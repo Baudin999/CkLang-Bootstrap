@@ -387,6 +387,20 @@ pub struct Interner {
     /// the floor loading first). Downstream stages key on the resulting
     /// [`TypeId`], never on this name.
     nominal_ids: HashMap<Symbol, TypeId>,
+    /// The **project-global trait roster**: every declared `trait`'s bare name →
+    /// its canonical [`TraitId`], bound once at N1 collection
+    /// (`ck_resolve::alloc_item`). The trait-side sibling of [`Self::nominal_ids`]
+    /// — traits, unlike types, have no cross-module scope fallback, so a type in
+    /// one unit that `composes` a trait declared in another (`Types.ck`'s
+    /// `String composes Equals`, `Equals` living in `Prelude.ck`) cannot resolve
+    /// the trait through its own module scope. This roster answers only an
+    /// **existence** question — "does any unit declare a trait by this name?" —
+    /// consulted by the composes-names-a-trait check (E0750) so a genuinely
+    /// absent name (`composes NoSuchTrait`) fires while a cross-module-real trait
+    /// stays clean. It is **not** a coherence/derive resolution path: the
+    /// per-module `scope.lookup` still governs which `TraitId` an `impl` /
+    /// auto-derive binds; this roster never changes that.
+    trait_ids: HashMap<Symbol, TraitId>,
     /// Every `impl` method's minted [`FnId`], keyed by its **method name-token
     /// span** (T-1b). Impls are anonymous, so their methods never enter a
     /// module symbol table; N1 collection mints one `FnId` per impl method here

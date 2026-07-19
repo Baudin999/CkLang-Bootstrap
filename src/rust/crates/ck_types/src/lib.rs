@@ -68,6 +68,8 @@ mod field_access;
 mod field_defaults;
 mod fields;
 mod generic_call;
+mod impl_conformance;
+pub use impl_conformance::check_impl_conformance;
 mod instantiate;
 mod let_pattern;
 mod loops;

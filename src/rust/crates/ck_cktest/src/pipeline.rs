@@ -19,8 +19,8 @@ use ck_span::FileId;
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes, render_cst};
 use ck_types::{
     ConstEvalBodies, ParsedModule, build_coherence_table, build_field_types, build_payload_types,
-    build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, lift_signatures,
-    type_check_module,
+    build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules,
+    check_impl_conformance, lift_signatures, type_check_module,
 };
 
 use crate::CkTest;
@@ -307,6 +307,13 @@ fn typecheck_pages(
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
+    let pages = || {
+        parsed.iter().map(|(idx, tree)| ParsedModule {
+            tree,
+            src: &test.pages[*idx].source,
+            module: linked.file_modules[*idx],
+        })
+    };
     let signatures = lift_signature_cache(test, parsed, linked, interner);
     // TY5 builds the project-global trait-method table (front-loaded like the
     // signature lift); the per-body walk reads it to resolve `r.f(…)` sugar. The
@@ -314,31 +321,13 @@ fn typecheck_pages(
     // parameter (the data-last trailing-`T` rule). Built **before** the coherence
     // table, which reads each trait's input positions (`plan_traits §1a`) to key
     // an impl by its operand arity.
-    let (trait_methods, trait_method_diags) = build_trait_methods(
-        parsed.iter().map(|(idx, tree)| {
-            let module = linked.file_modules[*idx];
-            ParsedModule {
-                tree,
-                src: &test.pages[*idx].source,
-                module,
-            }
-        }),
-        &linked.modules,
-        interner,
-    );
+    let (trait_methods, trait_method_diags) =
+        build_trait_methods(pages(), &linked.modules, interner);
     // TY4a builds the project-global coherence table; E0709 fires here on a
-    // duplicate impl. TY4b then consults the table at each generic call site to
-    // decide `T is Trait` predicates.
+    // duplicate impl. TY4b consults it at each generic call to decide predicates.
     let glyph_methods = standard_glyph_methods(interner);
     let (coherence, coherence_diags) = build_coherence_table(
-        parsed.iter().map(|(idx, tree)| {
-            let module = linked.file_modules[*idx];
-            ParsedModule {
-                tree,
-                src: &test.pages[*idx].source,
-                module,
-            }
-        }),
+        pages(),
         &linked.modules,
         &trait_methods,
         interner,
@@ -346,6 +335,17 @@ fn typecheck_pages(
     );
     diags.extend_from_slice(&coherence_diags);
     diags.extend_from_slice(&trait_method_diags);
+    // T-1b conformance (debt #36): every impl method's signature vs its trait's
+    // declaration under the impl head's substitution (**E0751**).
+    let conformance_diags = check_impl_conformance(
+        pages(),
+        &linked.modules,
+        &signatures,
+        &trait_methods,
+        interner,
+        &glyph_methods,
+    );
+    diags.extend_from_slice(&conformance_diags);
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     let payload_types = build_payload_cache(test, parsed, linked, interner);
     let receive_sets = build_receive_cache(test, parsed, linked, interner);

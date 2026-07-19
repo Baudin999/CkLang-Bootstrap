@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 
-use crate::{Interner, Symbol, TypeId};
+use crate::{Interner, Symbol, TraitId, TypeId};
 
 /// The three machine facts a **scalar leaf** `newtype` (`Floor.ck`) carries in
 /// its `{ size, signed, float }` attribute block — the whole of what the
@@ -253,6 +253,24 @@ impl Interner {
     #[must_use]
     pub fn nominal_id(&self, name: Symbol) -> Option<TypeId> {
         self.nominal_ids.get(&name).copied()
+    }
+
+    /// Register a declared `trait`'s bare `name` → its [`TraitId`] in the
+    /// project-global trait roster. First-declaration-wins, like
+    /// [`Self::register_nominal_id`]. Called once per `trait` declaration at N1.
+    pub fn register_trait_id(&mut self, name: Symbol, id: TraitId) {
+        self.trait_ids.entry(name).or_insert(id);
+    }
+
+    /// Whether **any** unit in the closure declares a `trait` named `name` — the
+    /// existence probe the composes-names-a-trait check (E0750) consults so a
+    /// cross-module-real trait (`Types.ck`'s `composes Equals`, `Equals` in
+    /// `Prelude.ck`) is not mistaken for a missing one. Existence only; it never
+    /// governs which `TraitId` an `impl` / auto-derive binds (that stays the
+    /// per-module `scope.lookup`).
+    #[must_use]
+    pub fn trait_name_declared(&self, name: Symbol) -> bool {
+        self.trait_ids.contains_key(&name)
     }
 
     /// Whether `id` is the well-known `String` or `EmptyString` type — the one

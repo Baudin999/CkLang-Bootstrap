@@ -1,0 +1,41 @@
+# page: /src/ImplParam.ck
+
+mod ImplParam
+
+trait Pair<A, B, R> {
+   fn combine(a: A, b: B) -> R
+}
+
+record X { v: X }
+
+record Y { v: Y }
+
+impl Pair<X, X, X> {
+   fn combine(a: Y, b: X) -> X = b
+}
+
+# trap
+
+E0751: 12, 18
+
+# expected: diagnostics
+
+note: trait method declared here
+ --> /src/ImplParam.ck:4:7
+  |
+2 |
+3 | trait Pair<A, B, R> {
+4 |    fn combine(a: A, b: B) -> R
+  |       ^^^^^^^ note
+5 | }
+6 |
+
+error[E0751]: parameter 1 of impl method `combine` has type `Y`, but the trait declares `X` (under this impl's type arguments)
+  note: trait method declared here
+  --> /src/ImplParam.ck:12:18
+   |
+10 |
+11 | impl Pair<X, X, X> {
+12 |    fn combine(a: Y, b: X) -> X = b
+   |                  ^ E0751
+13 | }

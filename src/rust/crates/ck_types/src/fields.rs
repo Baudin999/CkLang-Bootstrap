@@ -15,12 +15,17 @@
 //!   - **E0727** — a `record` field whose name collides with a field a composed
 //!     trait contributes ([decided 2026-05-28](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#whats-open)).
 //!
-//! Generic-record field types lift against an **empty** generic map today: a
+//! Generic-**record** field types still lift against an **empty** generic map: a
 //! field of a record's own type parameter (`record Box<T> { val: T }`) lifts to
 //! [`Ty::Unknown`] (fail-soft) rather than a `Ty::Var`, because records do not
-//! yet allocate `TypeVarId`s (only `fn` signatures do, slice TY3). The gating
-//! fixtures exercise only concrete and primitive field types; the `Ty::Var`
-//! path lands when record generics get canonical vars.
+//! yet allocate `TypeVarId`s (only `fn` signatures do, slice TY3). A **newtype**
+//! rep, however, DOES thread the declaration's own generics (debt #16): a rep
+//! component naming a type parameter (`newtype Box<T> = (| val: T |)`) lifts to
+//! that parameter's [`Ty::Var`] via [`newtype_generic_binders`], not `Unknown`.
+//! The var numbering is positional and local to the rep lift — a newtype rep is
+//! not yet consumed through an instantiating access path, so no downstream
+//! substitution depends on it; the same `Ty::Var` extension for records lands
+//! when record generics get canonical vars.
 
 use std::collections::HashMap;
 
@@ -31,7 +36,7 @@ use ck_syntax::{DataDecl, DeclHead, NameToken, RecordDecl, RecordField, child_no
 
 use crate::Ty;
 use crate::coherence::{ProjectCoherenceTable, Satisfies, is_derivable};
-use crate::diag::{e0711, e0727};
+use crate::diag::{e0711, e0727, e0753};
 use crate::field_access::trait_contributed_field;
 use crate::lift::lift_type_ref;
 use crate::signature::ParsedModule;
@@ -125,12 +130,17 @@ pub fn build_field_types<'a>(
                 // A `newtype`'s named-tuple rep components lift exactly like
                 // record fields: zip the [`FieldId`]s N1 registered with the
                 // rep's labeled component type references, in source order,
-                // and lift each through the one normal type-lift path.
+                // and lift each through the one normal type-lift path — under
+                // the newtype's OWN generic binders (debt #16), so a rep
+                // component naming a declaration type parameter (`newtype
+                // Box<T> = (| val: T |)`) lifts to its [`Ty::Var`] rather than
+                // the empty-generic-map fail-soft `Unknown`.
                 Some(DeclHead::Newtype(newtype)) => {
                     let ids = newtype_rep_ids(newtype.name(), page.src, scope, interner);
                     let Some(rep) = newtype.rep() else { continue };
+                    let generics = newtype_generic_binders(newtype, page.src, interner);
                     for (id, (_, tref)) in ids.iter().zip(rep.tuple_labeled_components()) {
-                        let ty = lift_type_ref(Some(tref), page.src, scope, interner, &[]);
+                        let ty = lift_type_ref(Some(tref), page.src, scope, interner, &generics);
                         table.types.insert(*id, ty);
                     }
                 }
@@ -185,6 +195,39 @@ fn newtype_rep_ids(
     }
 }
 
+/// The newtype's **type** generic parameters as a [`GenericParam`] map, in
+/// declaration order (`[T]` for `newtype Box<T>`), skipping value parameters
+/// (`size: Size` — a value parameter carries a type annotation). Each type
+/// parameter draws a positional [`TypeVarId`] so a rep component naming it
+/// (`(| val: T |)`) lifts to that `Ty::Var` (debt #16) instead of the empty-map
+/// `Unknown`. The var ids are local to this one rep lift — a newtype's rep
+/// components are not yet consumed through an instantiating access path, so the
+/// numbering need only be internally consistent (the same discipline
+/// [`crate::trait_methods`]'s `trait_type_params` follows).
+fn newtype_generic_binders(
+    newtype: ck_syntax::NewtypeDecl<'_>,
+    src: &str,
+    interner: &mut Interner,
+) -> Vec<crate::lift::GenericParam> {
+    let mut binders = Vec::new();
+    let mut next = 0u32;
+    for param in newtype.generic_params() {
+        // A value parameter (`size: Size`) carries an annotation and is NOT a
+        // type binder; only bare type parameters (`T`) bind here.
+        if param.annotation().is_some() {
+            continue;
+        }
+        let tok = param.name();
+        binders.push(crate::lift::GenericParam {
+            name: interner.intern(tok.text(src)),
+            var: crate::TypeVarId(next),
+            decl_span: tok.span,
+        });
+        next += 1;
+    }
+    binders
+}
+
 /// Zip a collected field-id list with the declaration's CST fields (in the same
 /// named-field source order N1 walked) and lift each field's type into `table`.
 fn collect_field_types<'a>(
@@ -222,23 +265,73 @@ pub fn check_field_rules<'a>(
         };
         for node in child_nodes(page.tree) {
             match DeclHead::from_node(node) {
-                Some(DeclHead::Record(record)) => check_one_record(
-                    record,
-                    page.src,
-                    scope,
-                    coherence,
-                    field_types,
-                    interner,
-                    &mut diagnostics,
-                ),
+                Some(DeclHead::Record(record)) => {
+                    check_composes_are_traits(
+                        record.composed_traits(),
+                        page.src,
+                        interner,
+                        &mut diagnostics,
+                    );
+                    check_one_record(
+                        record,
+                        page.src,
+                        scope,
+                        coherence,
+                        field_types,
+                        interner,
+                        &mut diagnostics,
+                    );
+                }
                 Some(DeclHead::Data(data)) => {
+                    check_composes_are_traits(
+                        data.composed_traits(),
+                        page.src,
+                        interner,
+                        &mut diagnostics,
+                    );
                     check_one_data(data, page.src, scope, coherence, interner, &mut diagnostics);
+                }
+                // A `newtype` composes traits too (`newtype String composes
+                // Equals, Ord, …`); it contributes no derive/collision check
+                // (no record body), but its `composes` names must still name
+                // real traits — the E0753 gate (debt #14).
+                Some(DeclHead::Newtype(newtype)) => {
+                    check_composes_are_traits(
+                        newtype.composed_traits(),
+                        page.src,
+                        interner,
+                        &mut diagnostics,
+                    );
                 }
                 _ => {}
             }
         }
     }
     diagnostics
+}
+
+/// **E0753** — every `composes` name must resolve to a real `trait`. A composed
+/// identifier that names **no** trait anywhere in the closure (`newtype X = u8
+/// composes NoSuchTrait`) is diagnosed at the `composes` site (debt #14). The
+/// probe is the project-global trait roster
+/// ([`Interner::trait_name_declared`]), not the per-module `scope.lookup`: a
+/// type may lawfully compose a trait declared in another unit (`Types.ck`'s
+/// `String composes Equals`, `Equals` living in `Prelude.ck`), and that
+/// cross-module-real trait must stay clean — only a name declared as a trait
+/// **nowhere** fires. One diagnostic per offending composed token.
+fn check_composes_are_traits(
+    composed: impl Iterator<Item = NameToken>,
+    src: &str,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for trait_tok in composed {
+        let text = trait_tok.text(src);
+        let sym = interner.intern(text);
+        if !interner.trait_name_declared(sym) {
+            diagnostics.push(e0753(text, trait_tok.span));
+        }
+    }
 }
 
 /// **E0711** for a `data` declaration: a `data … composes Equals` / `composes
@@ -540,5 +633,68 @@ newtype Bad = (| oops: Bogus |)
         let bad_rep = interner.newtype_rep(bad_id).to_vec();
         assert_eq!(bad_rep.len(), 1);
         assert_eq!(table.type_of(bad_rep[0]), Some(&Ty::Unknown));
+    }
+
+    /// Debt #16: a `newtype`'s rep component naming the declaration's OWN
+    /// generic parameter (`newtype Box<T> = (| val: T |)`) lifts to that
+    /// parameter's [`Ty::Var`] — threaded through the newtype's generic binders
+    /// — never the empty-generic-map fail-soft [`Ty::Unknown`]. A value
+    /// parameter (`size: Size`) is skipped, so `T` is the first (and only) type
+    /// binder, `Ty::Var(0)`.
+    #[test]
+    fn newtype_rep_component_naming_own_generic_lifts_to_var() {
+        let src = "mod M
+newtype Box<T> = (| val: T |)
+newtype Pair<T, size: Size> = (| first: T |)
+";
+        let out = ck_parser::parse(FileId(0), ck_lex::lex(FileId(0), src));
+        assert!(out.diagnostics.is_empty(), "parse: {:?}", out.diagnostics);
+        let mut interner = Interner::new();
+        crate::scalar::tests::register_test_leaves(&mut interner);
+        let linked = ck_resolve::link_project(
+            [ck_resolve::ModuleFile {
+                tree: &out.tree,
+                src,
+                role: ck_resolve::FileRole::Impl,
+            }],
+            &mut interner,
+        );
+        let table = build_field_types(
+            [crate::ParsedModule {
+                tree: &out.tree,
+                src,
+                module: linked.file_modules[0],
+            }],
+            &linked.modules,
+            &mut interner,
+        );
+        let scope = linked.modules.scope(linked.file_modules[0]).unwrap();
+
+        // `Box<T>`'s `val` lifts to the type binder `T` → `Ty::Var(0)`, not
+        // `Unknown` (the debt-#16 fix).
+        let box_sym = interner.intern("Box");
+        let ItemRef::Type(box_id) = scope.lookup(box_sym).unwrap().item else {
+            panic!("Box resolves to a type");
+        };
+        let box_rep = interner.newtype_rep(box_id).to_vec();
+        assert_eq!(box_rep.len(), 1);
+        assert_eq!(
+            table.type_of(box_rep[0]),
+            Some(&Ty::Var(crate::TypeVarId(0)))
+        );
+
+        // `Pair<T, size: Size>`'s `first` also resolves `T` to the FIRST type
+        // binder (`Ty::Var(0)`) — the value parameter `size` is not a binder,
+        // so it does not consume the `0` slot.
+        let pair_sym = interner.intern("Pair");
+        let ItemRef::Type(pair_id) = scope.lookup(pair_sym).unwrap().item else {
+            panic!("Pair resolves to a type");
+        };
+        let pair_rep = interner.newtype_rep(pair_id).to_vec();
+        assert_eq!(pair_rep.len(), 1);
+        assert_eq!(
+            table.type_of(pair_rep[0]),
+            Some(&Ty::Var(crate::TypeVarId(0)))
+        );
     }
 }

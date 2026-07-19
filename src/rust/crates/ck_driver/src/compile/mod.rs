@@ -36,7 +36,7 @@ use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, ReceiveSetTable,
     SignatureTable, SpawnSigTable, TraitMethodTable, build_coherence_table, build_field_types,
     build_payload_types, build_receive_sets, build_spawn_sigs, build_trait_methods,
-    check_field_rules, check_fn_body, lift_signatures,
+    check_field_rules, check_fn_body, check_impl_conformance, lift_signatures,
 };
 
 mod arena;
@@ -541,6 +541,16 @@ fn build_tables(
     );
     diags.extend(coherence_diags);
     diags.extend(trait_diags);
+    // T-1b conformance (debt #36): impl method signatures vs their trait
+    // declaration under the impl head's substitution (E0751).
+    diags.extend(check_impl_conformance(
+        std::iter::once(page()),
+        &linked.modules,
+        &signatures,
+        &trait_methods,
+        interner,
+        &glyph_methods,
+    ));
     let field_types = build_field_types(std::iter::once(page()), &linked.modules, interner);
     diags.extend(check_field_rules(
         std::iter::once(page()),

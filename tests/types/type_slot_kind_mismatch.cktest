@@ -1,0 +1,27 @@
+# page: /src/TypeSlotKind.ck
+
+mod TypeSlotKind
+
+record Cat { name: Cat }
+
+newtype Seq<T, size: Size> = (| p: Cat |)
+
+record Bad { s: Seq<4, 4> }
+
+record Good { s: Seq<Cat, 4> }
+
+# trap
+
+E0752: 7, 21
+
+# expected: diagnostics
+
+error[E0752]: the type parameter `T` of `Seq` takes a type argument; `4` is a literal, not a type
+ --> /src/TypeSlotKind.ck:7:21
+  |
+5 | newtype Seq<T, size: Size> = (| p: Cat |)
+6 |
+7 | record Bad { s: Seq<4, 4> }
+  |                     ^ E0752
+8 |
+9 | record Good { s: Seq<Cat, 4> }

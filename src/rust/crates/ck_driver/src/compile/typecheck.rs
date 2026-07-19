@@ -53,8 +53,8 @@ use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, check_fn_body,
-    check_receive_body, check_receive_slot_uniqueness, check_slot_body, check_value_param_args,
-    lift_signatures, receive_message_ty,
+    check_impl_conformance, check_receive_body, check_receive_slot_uniqueness, check_slot_body,
+    check_value_param_args, lift_signatures, receive_message_ty,
 };
 
 use super::{CompileError, Tables};
@@ -245,6 +245,16 @@ fn build_closure_tables(
     );
     diags.extend(coherence_diags);
     diags.extend(trait_diags);
+    // T-1b conformance (debt #36): each impl method's signature vs its trait's
+    // declaration, under the impl head's type-argument substitution (E0751).
+    diags.extend(check_impl_conformance(
+        page_iter(),
+        project,
+        &signatures,
+        &trait_methods,
+        interner,
+        &glyph_methods,
+    ));
     let field_types = build_field_types(page_iter(), project, interner);
     diags.extend(check_field_rules(
         page_iter(),

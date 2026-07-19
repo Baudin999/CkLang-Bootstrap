@@ -2,16 +2,29 @@
 
 mod RepMissingTrait
 
-// A `composes` clause naming a trait that does not exist resolves FAIL-SOFT
-// today — the same lazy name resolution a `record`'s / `data`'s composes
-// clause takes (the unknown-composed-trait diagnostic is a later slice's,
-// uniformly; see ck_types::fields::lookup_trait). This fixture pins the
-// measured V3c baseline: no diagnostic, for the newtype exactly as for the
-// record beside it.
+// A `composes` clause naming a trait declared NOWHERE in the closure is
+// **E0753** (debt #14) — for the newtype exactly as for the record beside it.
+// The probe is the project-global trait roster, so a cross-module-real trait
+// stays clean; only a genuinely-absent name fires (ck_types::fields).
 newtype Str<size: Size> = (| position: usize, len: usize |) composes Missing
 
 record R composes AlsoMissing { }
 
+# trap
+
+E0753: 7, 70
+E0753: 9, 19
+
 # expected: diagnostics
 
-(none)
+error[E0753]: `Missing` in a `composes` clause does not name a trait in scope — only a declared `trait` can be composed
+error[E0753]: `AlsoMissing` in a `composes` clause does not name a trait in scope — only a declared `trait` can be composed
+ --> /src/RepMissingTrait.ck:7:70
+  |
+5 | // The probe is the project-global trait roster, so a cross-module-real trait
+6 | // stays clean; only a genuinely-absent name fires (ck_types::fields).
+7 | newtype Str<size: Size> = (| position: usize, len: usize |) composes Missing
+  |                                                                      ^^^^^^^ E0753
+8 |
+9 | record R composes AlsoMissing { }
+  |                   ^^^^^^^^^^^ E0753

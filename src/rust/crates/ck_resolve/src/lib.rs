@@ -317,6 +317,10 @@ fn alloc_item(
         // prerequisite); method signatures stay deferred to `TY5`.
         DeclHead::Trait(d) => {
             let id = interner.alloc_trait(TraitData { name, span });
+            // Project-global trait roster (existence probe for E0750): a trait's
+            // name is reachable across the closure even though its `TraitId` is
+            // not bound in any other module's scope. First-declaration-wins.
+            interner.register_trait_id(name, id);
             let fields = collect_fields(d.fields(), src, interner);
             interner.register_trait_fields(id, fields);
             // A trait may itself `composes` other field-bearing traits; record

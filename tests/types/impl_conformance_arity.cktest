@@ -1,0 +1,39 @@
+# page: /src/ImplArity.ck
+
+mod ImplArity
+
+trait Pair<A, B, R> {
+   fn combine(a: A, b: B) -> R
+}
+
+record X { v: X }
+
+impl Pair<X, X, X> {
+   fn combine(a: X) -> X = a
+}
+
+# trap
+
+E0751: 10, 7
+
+# expected: diagnostics
+
+note: trait method declared here
+ --> /src/ImplArity.ck:4:7
+  |
+2 |
+3 | trait Pair<A, B, R> {
+4 |    fn combine(a: A, b: B) -> R
+  |       ^^^^^^^ note
+5 | }
+6 |
+
+error[E0751]: impl method `combine` takes 1 parameter, but the trait declares 2
+  note: trait method declared here
+  --> /src/ImplArity.ck:10:7
+   |
+ 8 |
+ 9 | impl Pair<X, X, X> {
+10 |    fn combine(a: X) -> X = a
+   |       ^^^^^^^ E0751
+11 | }

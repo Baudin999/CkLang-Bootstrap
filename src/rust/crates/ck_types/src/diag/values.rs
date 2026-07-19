@@ -111,6 +111,27 @@ pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
     )
 }
 
+/// **E0752** — a **literal argument in a type-parameter slot** — the reverse
+/// kind-mismatch of [`e0742`]. A parameterized head declares a *type* parameter
+/// at this position (`newtype List<T, size: Size>` — slot 0 is `T`), but the
+/// use-site fills it with a literal (`List<4, 4>` — the first `4` is a value
+/// where a type is required). A literal never names a type, so the slot absorbs
+/// to `Unknown` silently; this makes the kind mismatch a hard error at the
+/// lift/instantiation site. One diagnostic per offending slot, span on the
+/// literal. A value slot filled by a literal (`String<8>`, `List<u8, 4>`) is
+/// legal and never reaches here — the kind is per **declared** parameter.
+#[must_use]
+pub fn e0752(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0752",
+        format!(
+            "the type parameter `{param}` of `{head}` takes a type argument; \
+             `{arg}` is a literal, not a type"
+        ),
+        primary,
+    )
+}
+
 /// **E0748** — a **computed size overflow** (const-parameterised impl generics,
 /// OQ#25 / `plan_parameters.md` §5). A size-generic impl head's result arithmetic
 /// evaluated to a value above `Size::MAX` (`u16`, 65535) at this call — e.g. a

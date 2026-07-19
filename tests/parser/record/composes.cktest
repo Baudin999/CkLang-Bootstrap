@@ -4,6 +4,10 @@ mod User
 
 record User composes Show { name: String }
 
+# trap
+
+E0753: 3, 22
+
 # expected: cst
 
 /src/User.ck:
@@ -39,4 +43,10 @@ SourceFile [0..53]
 
 # expected: diagnostics
 
-(none)
+error[E0753]: `Show` in a `composes` clause does not name a trait in scope — only a declared `trait` can be composed
+ --> /src/User.ck:3:22
+  |
+1 | mod User
+2 |
+3 | record User composes Show { name: String }
+  |                      ^^^^ E0753

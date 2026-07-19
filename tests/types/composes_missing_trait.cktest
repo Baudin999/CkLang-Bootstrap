@@ -1,0 +1,27 @@
+# page: /src/ComposesMissing.ck
+
+mod ComposesMissing
+
+trait Real {
+   fn r(x: Int) -> Int
+}
+
+newtype Y = u8 composes NoSuchTrait
+
+newtype Z = u8 composes Real
+
+# trap
+
+E0753: 7, 25
+
+# expected: diagnostics
+
+error[E0753]: `NoSuchTrait` in a `composes` clause does not name a trait in scope — only a declared `trait` can be composed
+ --> /src/ComposesMissing.ck:7:25
+  |
+5 | }
+6 |
+7 | newtype Y = u8 composes NoSuchTrait
+  |                         ^^^^^^^^^^^ E0753
+8 |
+9 | newtype Z = u8 composes Real

@@ -27,7 +27,7 @@ use ck_diag::Diagnostic;
 use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind};
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
-use crate::diag::e0742;
+use crate::diag::{e0742, e0752};
 
 /// Walk `tree` and diagnose every non-literal argument in a value-parameter
 /// slot (**E0742**). Called once per module by the type-check drivers; the
@@ -114,12 +114,28 @@ fn check_type_expr(
                     slot += 1;
                 }
             }
+            // A literal (`4`, `"Admin"`) in a TYPE slot is the reverse
+            // kind-mismatch of E0742 — a value where a type is required (debt
+            // #12: `List<4, 4>`). A literal never names a type, so the slot
+            // silently absorbs to `Unknown`; diagnose it as E0752 here. A
+            // literal in a VALUE slot (`String<8>`, `List<u8, 4>`) is legal and
+            // passes. A wildcard `_` is an inference hole (a later slice) — it
+            // stays silent regardless of the slot's kind.
             SyntaxChild::Token(t)
-                if matches!(
-                    t.kind,
-                    SyntaxKind::IntLit | SyntaxKind::StringLit | SyntaxKind::Underscore
-                ) =>
+                if matches!(t.kind, SyntaxKind::IntLit | SyntaxKind::StringLit) =>
             {
+                if let Some(GenericParamDecl {
+                    name,
+                    kind: ParamKind::Type,
+                }) = params.get(slot)
+                {
+                    let param = interner.resolve(*name).to_owned();
+                    let arg = &src[t.span.start.to_usize()..t.span.end.to_usize()];
+                    diagnostics.push(e0752(&param, head, arg, t.span));
+                }
+                slot += 1;
+            }
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Underscore => {
                 slot += 1;
             }
             SyntaxChild::Token(_) => {}
@@ -261,6 +277,27 @@ mod tests {
         let bad = diagnostics_for("mod M\nfn f(p: Pair<Int, n>) -> Unit { }\n");
         assert_eq!(bad.len(), 1, "value slot only: {bad:?}");
         assert_eq!(bad[0].code, "E0742");
+    }
+
+    #[test]
+    fn literal_in_a_type_slot_fires_e0752() {
+        // `Pair<4, 4>` — a literal in the TYPE slot (`T`) is the reverse
+        // kind-mismatch (debt #12); the literal in the VALUE slot (`size`) is
+        // legal. One E0752, on the type slot only.
+        let diags = diagnostics_for("mod M\nfn f(p: Pair<4, 4>) -> Unit { }\n");
+        assert_eq!(diags.len(), 1, "type slot only: {diags:?}");
+        assert_eq!(diags[0].code, "E0752");
+        assert!(diags[0].message.contains("`T`"), "{}", diags[0].message);
+    }
+
+    #[test]
+    fn literal_in_a_value_slot_stays_clean() {
+        // `String<8>`-style value positions are legal — `Name<5>` and
+        // `Pair<Int, 4>` fill VALUE slots with literals and never fire E0752.
+        let name = diagnostics_for("mod M\nfn f(s: Name<5>) -> Unit { }\n");
+        assert!(name.is_empty(), "value slot literal is legal: {name:?}");
+        let pair = diagnostics_for("mod M\nfn f(p: Pair<Int, 4>) -> Unit { }\n");
+        assert!(pair.is_empty(), "type + value slots are clean: {pair:?}");
     }
 
     #[test]

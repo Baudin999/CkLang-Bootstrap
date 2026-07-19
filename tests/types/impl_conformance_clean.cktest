@@ -1,0 +1,27 @@
+# page: /src/ImplClean.ck
+
+mod ImplClean
+
+trait Show2<T> {
+   fn show(t: T) -> T
+}
+
+trait Eq2<T> {
+   fn eq(a: T, b: T) -> T
+}
+
+record Cat { name: Cat }
+
+newtype Boxed<n: Size> = (| p: Cat, l: Cat |)
+
+impl Show2<Cat> {
+   fn show(t: Cat) -> Cat = t
+}
+
+impl Eq2<Boxed<n>> {
+   fn eq(a: Boxed, b: Boxed) -> Boxed = a
+}
+
+# expected: diagnostics
+
+(none)

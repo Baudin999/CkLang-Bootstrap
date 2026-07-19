@@ -1,0 +1,117 @@
+//! Diagnostic builders for the **trait-conformance** codes — split out of
+//! [`super`] (the E07xx builder module) to keep it under architectural rule
+//! R3's file line-count cap, the same discipline as the `values` / `actors`
+//! siblings.
+
+use ck_diag::Diagnostic;
+use ck_hir::Interner;
+use ck_span::Span;
+
+use crate::Ty;
+use crate::check_util::render_ty;
+
+/// **E0753** — a `composes` clause names something that is **not a trait**. A
+/// `newtype` / `record` / `data` may only compose a declared `trait`
+/// (`docs/traits.md` — the composition surface); a composed name that resolves
+/// to a type, or to nothing at all (`newtype X = u8 composes NoSuchTrait`), is
+/// this hard error at the `composes` site rather than a silent no-op. Single
+/// span on the offending composed-trait token; names the composed identifier.
+/// (Renumbered from E0750 — that code landed first for the union-bound predicate
+/// check in [`super::constraints`].)
+#[must_use]
+pub fn e0753(name: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0753",
+        format!(
+            "`{name}` in a `composes` clause does not name a trait in scope — \
+             only a declared `trait` can be composed"
+        ),
+        primary,
+    )
+}
+
+/// **E0751** (arity) — an `impl` method's parameter **count** does not match the
+/// trait's declaration of that method. The impl body is checked against its own
+/// lifted signature (T-1b), but nothing else guarantees the method it *claims*
+/// to implement has the shape the trait declared: `impl Add<u8, u8, u8> { fn
+/// add(a: u8) -> u8 }` (arity 1) does not implement `fn add(a: A, b: B) -> R`
+/// (arity 2). Primary on the impl method name, secondary on the trait's
+/// declaration. The comparison is under the impl head's type-argument
+/// substitution (`plan_traits §1a`), respecting const-parameter binders.
+#[must_use]
+pub fn e0751_arity(
+    method: &str,
+    expected: usize,
+    found: usize,
+    primary: Span,
+    trait_decl: Span,
+) -> Diagnostic {
+    Diagnostic::error(
+        "E0751",
+        format!(
+            "impl method `{method}` takes {found} parameter{f_plural}, but the trait \
+             declares {expected}",
+            f_plural = if found == 1 { "" } else { "s" },
+        ),
+        primary,
+    )
+    .with_label(trait_decl, "trait method declared here")
+}
+
+/// **E0751** (param) — an `impl` method's parameter **type** does not match the
+/// trait's declaration, read under the impl head's type-argument substitution.
+/// `impl Add<u8, u8, u8> { fn add(a: u16, b: u8) -> u8 }` declares `a: u16`
+/// where the trait (with `A = u8`) requires `u8`. Primary on the offending
+/// parameter, secondary on the trait method declaration. A binder-generic
+/// position (`impl Equals<String<n>>`'s `n`) is **substituted, not rejected** —
+/// the check absorbs the symbolic / fail-soft positions.
+#[must_use]
+pub fn e0751_param(
+    method: &str,
+    position: usize,
+    actual: &Ty,
+    expected: &Ty,
+    primary: Span,
+    trait_decl: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    Diagnostic::error(
+        "E0751",
+        format!(
+            "parameter {n} of impl method `{method}` has type `{actual}`, but the trait \
+             declares `{expected}` (under this impl's type arguments)",
+            n = position + 1,
+            actual = render_ty(actual, interner),
+            expected = render_ty(expected, interner),
+        ),
+        primary,
+    )
+    .with_label(trait_decl, "trait method declared here")
+}
+
+/// **E0751** (return) — an `impl` method's **return type** does not match the
+/// trait's declaration under the impl head's type-argument substitution. `impl
+/// Add<u8, u8, u8> { fn add(a: u8, b: u8) -> Bool }` returns `Bool` where the
+/// trait (with `R = u8`) requires `u8`. Primary on the impl method's return
+/// type, secondary on the trait method declaration.
+#[must_use]
+pub fn e0751_return(
+    method: &str,
+    actual: &Ty,
+    expected: &Ty,
+    primary: Span,
+    trait_decl: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    Diagnostic::error(
+        "E0751",
+        format!(
+            "impl method `{method}` returns `{actual}`, but the trait declares `{expected}` \
+             (under this impl's type arguments)",
+            actual = render_ty(actual, interner),
+            expected = render_ty(expected, interner),
+        ),
+        primary,
+    )
+    .with_label(trait_decl, "trait method declared here")
+}
