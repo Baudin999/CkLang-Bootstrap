@@ -19,6 +19,7 @@ use ck_hir::{Body, ExprKind, FnId, Interner, ItemRef, LocalId, Resolution, Symbo
 
 use crate::Ty;
 use crate::coherence::ProjectCoherenceTable;
+use crate::coherence_key::SlotKey;
 use crate::const_value::{ConstExpr, ConstValue};
 use crate::trait_methods::TraitMethodTable;
 
@@ -188,7 +189,11 @@ fn resolve_method_impl(
         .into_iter()
         .find(|&t| cx.trait_methods.lookup(t, method, arity).is_some())
         .ok_or(ConstEvalErr::Unresolvable)?;
-    let inputs = vec![arith_id; arity];
+    // Size-arithmetic operands are scalar leaves (`u16`) with no value arguments —
+    // head-only slots.
+    let inputs: Vec<SlotKey> = std::iter::repeat_n(arith_id, arity)
+        .map(SlotKey::head_only)
+        .collect();
     let impl_id = cx
         .coherence
         .impl_for_inputs(trait_id, &inputs)

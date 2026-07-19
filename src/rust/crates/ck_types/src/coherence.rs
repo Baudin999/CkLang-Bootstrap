@@ -32,7 +32,9 @@ use ck_resolve::ProjectModuleTable;
 use ck_syntax::{DeclHead, ImplDecl, NameToken, child_nodes};
 
 use crate::Ty;
-use crate::coherence_key::{MAX_INPUT_ARITY, TypeArity, input_head_ids, trait_input_positions};
+use crate::coherence_key::{
+    MAX_INPUT_ARITY, SlotKey, TypeArity, input_slot_keys, trait_input_positions,
+};
 use crate::diag::{e0709, e0744, e0745};
 use crate::lift::lift_impl_head_arg;
 use crate::signature::ParsedModule;
@@ -101,7 +103,8 @@ impl ProjectCoherenceTable {
     /// [`Self::impl_for_inputs`] with the full operand list instead.
     #[must_use]
     pub fn impl_of(&self, trait_id: TraitId, ty: TypeId) -> Option<ImplId> {
-        self.impl_for_inputs(trait_id, &[ty])
+        // A bare `TypeId` subject carries no value arguments — a head-only slot.
+        self.impl_for_inputs(trait_id, &[SlotKey::head_only(ty)])
     }
 
     /// Whether `trait_id` is implemented over the single subject `ty` — the
@@ -112,14 +115,15 @@ impl ProjectCoherenceTable {
     }
 
     /// The impl registered for `trait_id` over the ordered input list `inputs` —
-    /// the general **one hash probe** (`plan_coherence §7`): `inputs` are the head
-    /// `TypeId`s filling the trait's input positions, in trait-parameter order. A
-    /// one-input trait passes a single element; a binary-op trait the operand
-    /// pair. An input arity beyond [`MAX_INPUT_ARITY`] cannot key, so it has no
-    /// row (the population pass already diagnosed E0744).
+    /// the general **one hash probe** (`plan_coherence §7`): `inputs` are the
+    /// [`SlotKey`]s (head constructor + concrete tags) filling the trait's input
+    /// positions, in trait-parameter order. A one-input trait passes a single
+    /// element; a binary-op trait the operand pair. An input arity beyond
+    /// [`MAX_INPUT_ARITY`] cannot key, so it has no row (the population pass
+    /// already diagnosed E0744).
     #[must_use]
-    pub(crate) fn impl_for_inputs(&self, trait_id: TraitId, inputs: &[TypeId]) -> Option<ImplId> {
-        let key = TypeArity::from_ids(inputs)?;
+    pub(crate) fn impl_for_inputs(&self, trait_id: TraitId, inputs: &[SlotKey]) -> Option<ImplId> {
+        let key = TypeArity::from_slot_keys(inputs)?;
         self.rows.get(&(trait_id, key)).copied()
     }
 
@@ -148,8 +152,8 @@ impl ProjectCoherenceTable {
     /// type-parameter vars so a method naming a non-primary parameter types
     /// concretely; the first argument is the implementing type.
     #[must_use]
-    pub(crate) fn type_args_for(&self, trait_id: TraitId, inputs: &[TypeId]) -> &[Ty] {
-        TypeArity::from_ids(inputs)
+    pub(crate) fn type_args_for(&self, trait_id: TraitId, inputs: &[SlotKey]) -> &[Ty] {
+        TypeArity::from_slot_keys(inputs)
             .and_then(|key| self.impl_type_args.get(&(trait_id, key)))
             .map_or(&[], Vec::as_slice)
     }
@@ -404,25 +408,26 @@ fn register_impl(
         return;
     }
     // The trait's input positions (indices into its type parameters that appear
-    // in a method operand position); the head `TypeId` at each is a key slot.
+    // in a method operand position); each position's [`SlotKey`] — head
+    // constructor + concrete tags — is a key slot.
     let input_positions = trait_input_positions(trait_methods, trait_id);
-    let Some(input_ids) = input_head_ids(&type_args, &input_positions) else {
+    let Some(input_keys) = input_slot_keys(&type_args, &input_positions) else {
         // A fail-soft input position (no nominal head) — no row, like an
         // unresolvable subject under the old single-`TypeId` key.
         return;
     };
-    if input_ids.len() > MAX_INPUT_ARITY {
+    if input_keys.len() > MAX_INPUT_ARITY {
         let trait_name = interner
             .resolve(interner.trait_data(trait_id).name)
             .to_owned();
-        diagnostics.push(e0744(&trait_name, input_ids.len(), span));
+        diagnostics.push(e0744(&trait_name, input_keys.len(), span));
         return;
     }
-    let key = TypeArity::from_ids(&input_ids).expect("arity ≤ MAX checked above");
+    let key = TypeArity::from_slot_keys(&input_keys).expect("arity ≤ MAX checked above");
     // The E0709 message names the implementing type — the first input head (the
     // classic subject). `input_positions` is never empty (it falls back to `[0]`)
-    // and every entry resolved to a head, so `input_ids` is non-empty here.
-    let subject = input_ids[0];
+    // and every entry resolved to a head, so `input_keys` is non-empty here.
+    let subject = input_keys[0].head();
     let impl_id = interner.alloc_impl(ImplData {
         trait_id,
         ty: subject,

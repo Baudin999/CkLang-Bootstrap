@@ -29,6 +29,7 @@ use ck_span::Span;
 
 use crate::check::Walker;
 use crate::coherence::ProjectCoherenceTable;
+use crate::coherence_key::{SlotKey, slot_key};
 use crate::const_eval::{ConstEvalCtx, ConstEvalErr, subst_and_eval_ty};
 use crate::const_value::{ConstExpr, ConstValue};
 use crate::diag::{e0702, e0720, e0728, e0729, e0748, e0749};
@@ -321,16 +322,19 @@ pub(crate) enum MethodResolution {
     Ambiguous(Vec<TraitId>),
 }
 
-/// The head [`TypeId`]s filling a candidate trait's **input positions**, in
+/// The [`SlotKey`]s filling a candidate trait's **input positions**, in
 /// trait-parameter order, projected from the call's `operands` (`plan_traits
 /// §1a`, `plan_coherence §1`). `operands` are data-last — `[args…, receiver]`,
 /// aligned to `sig.params` — so the operand at the param slot holding a trait
-/// type parameter *is* the concrete type filling it. An output-only parameter
-/// (no bare-`Var` param slot — `U` in `Convert<T, U>`) contributes nothing; a
-/// non-nominal operand (a `Var`, a union) has no head and drops out. This is the
-/// key the coherence table was populated under, so a binary-op call carries its
-/// operand pair and a one-input dot-call (`x.lt(y)`) carries its single subject.
-fn input_key_ids(sig: &TraitMethodSig, operands: &[Ty]) -> Vec<ck_hir::TypeId> {
+/// type parameter *is* the concrete type filling it. Each slot carries the
+/// operand's head constructor plus the concrete tags of its value arguments
+/// (`Money<USD>` → head `Money` + `USD`), so a tag-discriminated call probes the
+/// tag-specific row while a size call (`String<2>`, the size wildcarded) probes
+/// the one generic row — the SAME key the coherence table was populated under. An
+/// output-only parameter (no bare-`Var` param slot — `U` in `Convert<T, U>`)
+/// contributes nothing; a non-nominal operand (a `Var`, a union) has no head and
+/// drops out.
+fn input_key_ids(sig: &TraitMethodSig, operands: &[Ty]) -> Vec<SlotKey> {
     sig.type_param_vars
         .iter()
         .filter_map(|&var| {
@@ -338,10 +342,7 @@ fn input_key_ids(sig: &TraitMethodSig, operands: &[Ty]) -> Vec<ck_hir::TypeId> {
                 .params
                 .iter()
                 .position(|p| matches!(p, Ty::Var(v) if *v == var))?;
-            match operands.get(slot) {
-                Some(Ty::Nominal { id, .. }) => Some(*id),
-                _ => None,
-            }
+            slot_key(operands.get(slot)?)
         })
         .collect()
 }

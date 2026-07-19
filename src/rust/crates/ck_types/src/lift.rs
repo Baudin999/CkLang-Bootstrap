@@ -479,7 +479,14 @@ fn lift_generic_args(
     for child in &args_node.children {
         match child {
             SyntaxChild::Node(n) => {
-                if let Some(tref) = TypeRef::from_node(n.as_ref()) {
+                // A value parameter filled by a bare variant name (`Money<USD>`)
+                // is a concrete tag, not a type argument (`value_slot_tag`).
+                if let Some(tag) =
+                    value_slot_tag(n.as_ref(), params.get(slot), src, scope, interner)
+                {
+                    args.push(tag);
+                    slot += 1;
+                } else if let Some(tref) = TypeRef::from_node(n.as_ref()) {
                     args.push(lift_required_type_ref(tref, src, scope, interner, generics));
                     slot += 1;
                 }
@@ -559,6 +566,58 @@ fn value_param_binding(
         }) => (*name, resolve_named_type(*ty, scope, interner)),
         _ => (interner.intern(""), Ty::Unknown),
     }
+}
+
+/// The concrete-**tag** [`Ty::Value`] for a value slot filled by a nullary
+/// `data` variant naming a value of the parameter's declared type — the
+/// `Money<USD>` case (`plan_parameters.md` §0, `plan_coherence.md` §1b).
+///
+/// A value parameter (`currency: Currency`) may be pinned not only by a literal
+/// (`String<5>`) but by a **concrete tag**: a bare variant of the parameter's
+/// declared `data` union (`USD`, a nullary variant of `Currency`). The variant's
+/// own [`TypeId`] is the value's identity, so `Money<USD>` and `Money<EUR>` carry
+/// distinct [`ConstValue::Tag`]s — the discriminant that makes them distinct
+/// types and distinct coherence rows.
+///
+/// Returns `None` (deferring to the ordinary type-argument lift) unless: `param`
+/// is a value parameter, its declared type resolves to a `data` type, and `node`
+/// is a bare single-segment path naming a **nullary** variant of that type. The
+/// resolution is scoped to the parameter's declared type — no cross-`data`
+/// variant search, so it is unambiguous.
+pub(crate) fn value_slot_tag(
+    node: &SyntaxNode,
+    param: Option<&GenericParamDecl>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<Ty> {
+    let (name, decl_ty) = value_param_binding(param, scope, interner);
+    let Ty::Nominal { id: parent, .. } = decl_ty else {
+        return None;
+    };
+    // Only a bare `Name` path (no generic arguments) can name a tag.
+    if node.kind != SyntaxKind::TypeExpr
+        || first_node_of_kind(node, SyntaxKind::GenericArgs).is_some()
+    {
+        return None;
+    }
+    let path = first_node_of_kind(node, SyntaxKind::TypePath)?;
+    let segments = type_path_segments(path, src);
+    let [tag_name] = segments.as_slice() else {
+        return None;
+    };
+    let tag_sym = interner.intern(tag_name);
+    let vid = interner
+        .data_info(parent)?
+        .variants
+        .iter()
+        .find(|v| v.name == tag_sym && v.payload_arity == 0)
+        .map(|v| v.type_id)?;
+    Some(Ty::Value {
+        name,
+        ty: Box::new(decl_ty),
+        value: ConstValue::Tag(vid),
+    })
 }
 
 /// Build the `List<Elem, Bound>` nominal a collection literal synthesizes to.

@@ -61,6 +61,22 @@ fn write_const_expr(
     }
 }
 
+/// Render one value argument by its form: a literal (`12`), a concrete tag as
+/// its variant's name (`Money<USD>` shows `Currency::USD`), or a symbolic size
+/// expression as its tree (`String<sa + sb>` — user-facing only in an impl-head
+/// diagnostic; every resolved type carries the `Int` form).
+fn write_const_value(
+    value: &ConstValue,
+    interner: &Interner,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    match value {
+        ConstValue::Int(n) => write!(f, "{n}"),
+        ConstValue::Tag(tid) => f.write_str(interner.resolve(interner.type_data(*tid).name)),
+        ConstValue::Sym(expr) => write_const_expr(expr, interner, f),
+    }
+}
+
 fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match ty {
         // A scalar leaf, `String<N>`, `EmptyString`, and every user nominal all
@@ -92,18 +108,9 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
             Ok(())
         }
         Ty::Var(v) => write!(f, "?{}", v.0),
-        // A value argument renders as its literal (`List<Int, 12>` shows `12`).
-        Ty::Value {
-            value: ConstValue::Int(n),
-            ..
-        } => write!(f, "{n}"),
-        // A symbolic value argument (a generic impl head, `String<sa + sb>`)
-        // renders its expression tree — user-facing only in a head diagnostic;
-        // every resolved type carries the `Int` form above.
-        Ty::Value {
-            value: ConstValue::Sym(expr),
-            ..
-        } => write_const_expr(expr, interner, f),
+        // A value argument renders by its form (`List<Int, 12>` → `12`,
+        // `Money<USD>` → the tag's variant name, `String<sa + sb>` → its tree).
+        Ty::Value { value, .. } => write_const_value(value, interner, f),
         Ty::Fn { params, ret } => {
             f.write_str("Fn(")?;
             for (i, p) in params.iter().enumerate() {

@@ -11,6 +11,7 @@ use ck_hir::{TraitId, TypeId};
 
 use crate::Ty;
 use crate::TypeVarId;
+use crate::const_value::ConstValue;
 use crate::trait_methods::TraitMethodTable;
 
 /// The maximum number of **input** positions a trait's coherence key may carry
@@ -24,8 +25,79 @@ pub(crate) const MAX_INPUT_ARITY: usize = 6;
 /// bounded like every other CkLang collection.
 const TYPE_ARITY_BUCKET: usize = 8;
 
-/// The **input-position key** of a coherence row: the bounded, ordered list of
-/// the head [`TypeId`]s filling a trait's INPUT positions (`plan_traits §1a`,
+/// The fixed capacity of a [`SlotKey`]'s concrete-tag list — how many of an input
+/// position's immediate value arguments may act as key discriminants. Bounded,
+/// like everything else: a nominal beyond this many tag arguments does not
+/// discriminate on the excess (a limit no realistic tag-parameterized value type
+/// reaches — `Money<USD>` has one). Arguments past it fall to wildcard.
+const TAG_BUCKET: usize = 4;
+
+/// One input position's key: its **head constructor** plus the **concrete tags**
+/// of its immediate value arguments (`plan_coherence §1b`).
+///
+/// `head` is the nominal constructor (`Money<USD>` → `Money`); `tags[i]` is
+/// `Some(variant_id)` when the head's `i`-th immediate argument is a concrete
+/// nullary-variant **tag** ([`ConstValue::Tag`] — `USD`), and `None` for every
+/// **wildcard** argument: a size/binder value ([`ConstValue::Int`] /
+/// [`ConstValue::Sym`] — `String<sa>`, `List<Int, 12>`) or a type argument. So
+/// `Money<USD>` and `Money<EUR>` share the head `Money` but carry distinct tags
+/// (`plan_coherence §1b`: a concrete tag is a discriminant), while every size of
+/// `String<sa>` collapses to the one head-only slot (the size wildcarded).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct SlotKey {
+    head: TypeId,
+    tags: [Option<TypeId>; TAG_BUCKET],
+}
+
+impl SlotKey {
+    /// A head-only slot — no discriminated tags. The single-subject probe
+    /// ([`crate::ProjectCoherenceTable::impl_of`]) and the derive registration
+    /// build this from a bare [`TypeId`] (there are no value arguments to key on).
+    pub(crate) fn head_only(head: TypeId) -> Self {
+        Self {
+            head,
+            tags: [None; TAG_BUCKET],
+        }
+    }
+
+    /// The head constructor of this slot — the implementing type the E0709
+    /// message names (`Money` for `Money<USD>`).
+    pub(crate) fn head(&self) -> TypeId {
+        self.head
+    }
+}
+
+/// The [`SlotKey`] of one input-position type: the nominal head plus the concrete
+/// tags of its immediate value arguments. `None` for a type with no nominal head
+/// (a bare impl-generic `Ty::Var`, a union, …) — fully wildcarded, drops the row
+/// (mirroring the old "unresolvable subject → no row" fail-soft).
+pub(crate) fn slot_key(ty: &Ty) -> Option<SlotKey> {
+    let Ty::Nominal { id, args } = ty else {
+        return None;
+    };
+    let mut tags = [None; TAG_BUCKET];
+    for (tag, arg) in tags.iter_mut().zip(args) {
+        *tag = tag_of_arg(arg);
+    }
+    Some(SlotKey { head: *id, tags })
+}
+
+/// The concrete-tag discriminant of one immediate type argument: `Some(id)` for a
+/// [`ConstValue::Tag`] value argument (`USD`), `None` for everything else — a
+/// size/binder value ([`Int`](ConstValue::Int)/[`Sym`](ConstValue::Sym)) or a
+/// type argument, all wildcarded so a size-generic impl keeps one row.
+fn tag_of_arg(arg: &Ty) -> Option<TypeId> {
+    match arg {
+        Ty::Value {
+            value: ConstValue::Tag(id),
+            ..
+        } => Some(*id),
+        _ => None,
+    }
+}
+
+/// The **input-position key** of a coherence row: the bounded, ordered list of the
+/// [`SlotKey`]s filling a trait's INPUT positions (`plan_traits §1a`,
 /// `plan_coherence §1`).
 ///
 /// A parameter is a **key input** if it appears in an operand/parameter position
@@ -36,49 +108,55 @@ const TYPE_ARITY_BUCKET: usize = 8;
 /// and every output-only parameter are **never** here — two impls with the same
 /// inputs but a different output collide (**E0709**, an ambiguous result).
 ///
-/// Stored in a fixed `[Option<TypeId>; 8]` bucket. Two keys are equal iff they
-/// have the same length and the same head `TypeId`s in order — so `Add<i8, i8,
-/// i8>` (key `[i8, i8]`) and `Add<i8, f32, f32>` (key `[i8, f32]`) are **distinct
-/// rows**, no collision.
-///
-/// **Wildcard depth (`plan_coherence §1b`).** Each slot holds the **head
-/// constructor** of the input position: `impl Concat<String<sa>, …>` keys as
-/// `String` (the size parameter `sa` wildcarded — impl-generic params never spawn
-/// per-value rows). A lone impl-generic parameter (a bare `Ty::Var`) has no head
-/// and drops out (fully wildcarded). Concrete **tag** discrimination (`Money<USD>`
-/// vs `Money<EUR>`, both currently keying as `Money`) needs the tag captured into
-/// the slot — beyond the head `TypeId` the current representation supports;
-/// deferred until currency/tag impls land.
+/// Stored in a fixed `[Option<SlotKey>; 8]` bucket. Two keys are equal iff they
+/// have the same length and the same [`SlotKey`]s in order — so `Add<i8, i8, i8>`
+/// (key `[i8, i8]`) and `Add<i8, f32, f32>` (key `[i8, f32]`) are **distinct
+/// rows**, and `Add<Money<USD>, …>` and `Add<Money<EUR>, …>` are **distinct
+/// rows** (same `Money` head, distinct tags — `plan_coherence §1b`), while every
+/// `Concat<String<sa>, …>` size collapses to one row (the size wildcarded).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct TypeArity {
-    slots: [Option<TypeId>; TYPE_ARITY_BUCKET],
+    slots: [Option<SlotKey>; TYPE_ARITY_BUCKET],
     len: u8,
 }
 
 impl TypeArity {
-    /// Build a key from an ordered input-position `TypeId` list, or `None` when
+    /// Build a key from an ordered input-position [`SlotKey`] list, or `None` when
     /// the input arity exceeds [`MAX_INPUT_ARITY`] (the caller diagnoses E0744 and
-    /// drops the row).
-    pub(crate) fn from_ids(ids: &[TypeId]) -> Option<Self> {
-        if ids.len() > MAX_INPUT_ARITY {
+    /// drops the row). The general constructor — the population and read paths
+    /// both project their positions to [`SlotKey`]s ([`slot_key`]) and build here.
+    pub(crate) fn from_slot_keys(keys: &[SlotKey]) -> Option<Self> {
+        if keys.len() > MAX_INPUT_ARITY {
             return None;
         }
         let mut slots = [None; TYPE_ARITY_BUCKET];
-        for (slot, &id) in slots.iter_mut().zip(ids) {
-            *slot = Some(id);
+        for (slot, &key) in slots.iter_mut().zip(keys) {
+            *slot = Some(key);
         }
         #[allow(clippy::cast_possible_truncation)]
         Some(Self {
             slots,
-            len: ids.len() as u8,
+            len: keys.len() as u8,
         })
     }
 
-    /// Whether `id` fills any input slot — the looser candidate pre-filter
-    /// [`crate::ProjectCoherenceTable::traits_for`] reads (a type participating in
-    /// *any* input position of a trait is a method candidate).
+    /// Build a key from an ordered input-position `TypeId` list — the head-only
+    /// convenience for probes and registrations with no value arguments to key on
+    /// (the single-subject probe, an auto-derive row). Each `TypeId` becomes a
+    /// [`SlotKey::head_only`].
+    pub(crate) fn from_ids(ids: &[TypeId]) -> Option<Self> {
+        let keys: Vec<SlotKey> = ids.iter().copied().map(SlotKey::head_only).collect();
+        Self::from_slot_keys(&keys)
+    }
+
+    /// Whether `id` fills the **head** of any input slot — the looser candidate
+    /// pre-filter [`crate::ProjectCoherenceTable::traits_for`] reads (a type
+    /// participating in *any* input position of a trait is a method candidate).
+    /// Tags never widen this: a type is a candidate by its head constructor.
     pub(crate) fn contains(&self, id: TypeId) -> bool {
-        self.slots[..self.len as usize].contains(&Some(id))
+        self.slots[..self.len as usize]
+            .iter()
+            .any(|s| s.is_some_and(|k| k.head == id))
     }
 }
 
@@ -114,26 +192,17 @@ pub(crate) fn trait_input_positions(
     }
 }
 
-/// Project the head `TypeId`s of `type_args` at the given input positions, in
+/// Project the [`SlotKey`]s of `type_args` at the given input positions, in
 /// position order. `None` if any position is out of range or its type argument
 /// has no nominal head (a bare impl-generic `Ty::Var`, fully wildcarded) — a
 /// fail-soft that drops the whole row, mirroring the old "unresolvable subject →
-/// no row" behavior.
-pub(crate) fn input_head_ids(type_args: &[Ty], input_positions: &[usize]) -> Option<Vec<TypeId>> {
+/// no row" behavior. Each slot carries the head constructor plus the concrete
+/// tags of that position's value arguments (`plan_coherence §1b`).
+pub(crate) fn input_slot_keys(type_args: &[Ty], input_positions: &[usize]) -> Option<Vec<SlotKey>> {
     input_positions
         .iter()
-        .map(|&i| type_args.get(i).and_then(head_type_id))
+        .map(|&i| type_args.get(i).and_then(slot_key))
         .collect()
-}
-
-/// The head constructor [`TypeId`] of a type — a `Ty::Nominal`'s `id`. The key
-/// stores this head (`String<sa>` → `String`, `plan_coherence §1b`); a non-nominal
-/// (a bare `Ty::Var`, a union, …) has no head.
-pub(crate) fn head_type_id(ty: &Ty) -> Option<TypeId> {
-    match ty {
-        Ty::Nominal { id, .. } => Some(*id),
-        _ => None,
-    }
 }
 
 /// Whether `var` appears anywhere in `ty` — bare (`Ty::Var(var)`) or nested in a
@@ -231,25 +300,91 @@ mod tests {
     }
 
     /// Wildcard depth (`plan_coherence §1b`): the key slot is the **head
-    /// constructor** — `String<sa>` keys as `String` (the size arg wildcarded) —
-    /// while a bare impl-generic `Ty::Var` has no head and drops the position.
+    /// constructor** with **concrete tags** discriminated and every size/binder
+    /// wildcarded. `String<sa>` (a symbolic size) keys as head `String`, no tag;
+    /// `Money<USD>` keys as head `Money` plus the `USD` tag; a bare impl-generic
+    /// `Ty::Var` has no head and drops the position.
     #[test]
-    fn head_extraction_is_the_constructor_wildcarding_arguments() {
+    fn slot_key_discriminates_tags_and_wildcards_sizes() {
+        use crate::const_value::{ConstExpr, ConstValue};
+        use ck_hir::Symbol;
+        let name = Symbol(0);
         let string = TypeId(7);
-        // `String<sa>` lifts to `Nominal { String, [<sa>] }`; the head is String
-        // regardless of the (here symbolic) size argument.
+        let money = TypeId(11);
+        let (usd, eur) = (TypeId(20), TypeId(21));
+        let currency = TypeId(19);
+        // `String<sa>` — the symbolic size is wildcarded: head `String`, no tag.
         let string_sa = Ty::Nominal {
             id: string,
-            args: vec![Ty::Var(TypeVarId(9))],
+            args: vec![Ty::Value {
+                name,
+                ty: Box::new(Ty::Unknown),
+                value: ConstValue::Sym(ConstExpr::Param(name)),
+            }],
         };
-        assert_eq!(head_type_id(&string_sa), Some(string));
+        let sa_slot = slot_key(&string_sa).expect("String<sa> has a head");
+        assert_eq!(sa_slot, SlotKey::head_only(string));
+        // `Money<USD>` and `Money<EUR>` — same head, distinct tags → distinct slots.
+        let money_tag = |tag: TypeId| Ty::Nominal {
+            id: money,
+            args: vec![Ty::Value {
+                name,
+                ty: Box::new(Ty::nominal(currency, Vec::new())),
+                value: ConstValue::Tag(tag),
+            }],
+        };
+        let usd_slot = slot_key(&money_tag(usd)).expect("Money<USD> has a head");
+        let eur_slot = slot_key(&money_tag(eur)).expect("Money<EUR> has a head");
+        assert_ne!(usd_slot, eur_slot, "distinct tags are distinct slots");
+        assert_ne!(
+            usd_slot,
+            SlotKey::head_only(money),
+            "a tag is not head-only"
+        );
         // A lone impl-generic parameter has no head constructor.
-        assert_eq!(head_type_id(&Ty::Var(TypeVarId(9))), None);
-        // `input_head_ids` drops the whole row if any input position lacks a head.
+        assert_eq!(slot_key(&Ty::Var(TypeVarId(9))), None);
+        // `input_slot_keys` drops the whole row if any input position lacks a head.
         assert_eq!(
-            input_head_ids(&[string_sa.clone(), Ty::Var(TypeVarId(9))], &[0, 1]),
+            input_slot_keys(&[money_tag(usd), Ty::Var(TypeVarId(9))], &[0, 1]),
             None
         );
-        assert_eq!(input_head_ids(&[string_sa], &[0]), Some(vec![string]));
+        assert_eq!(
+            input_slot_keys(&[money_tag(usd)], &[0]),
+            Some(vec![usd_slot])
+        );
+    }
+
+    /// Debt #32 — the **read probe** discriminates tags. A binary-`Add` probe
+    /// hashes on `TypeArity::from_slot_keys(inputs)` (exactly what
+    /// [`crate::ProjectCoherenceTable::impl_for_inputs`] does), so a `Money<USD>`
+    /// operand pair keys distinctly from a `Money<EUR>` pair and from a bare
+    /// head-only `Money` pair — the same-key hits, the distinct-keys miss. This is
+    /// the dispatch counterpart to the population proof in `tests/coherence_arity`.
+    #[test]
+    fn read_probe_key_discriminates_tag_pairs() {
+        use crate::const_value::ConstValue;
+        use ck_hir::Symbol;
+        let money = TypeId(11);
+        let currency = TypeId(19);
+        let (usd, eur) = (TypeId(20), TypeId(21));
+        let money_tag = |tag: TypeId| {
+            slot_key(&Ty::Nominal {
+                id: money,
+                args: vec![Ty::Value {
+                    name: Symbol(0),
+                    ty: Box::new(Ty::nominal(currency, Vec::new())),
+                    value: ConstValue::Tag(tag),
+                }],
+            })
+            .unwrap()
+        };
+        let (usd_s, eur_s) = (money_tag(usd), money_tag(eur));
+        let head = SlotKey::head_only(money);
+        let key = |a, b| TypeArity::from_slot_keys(&[a, b]).unwrap();
+        // Same key → same row (a probe hits); distinct keys → distinct rows (miss).
+        assert_eq!(key(usd_s, usd_s), key(usd_s, usd_s));
+        assert_ne!(key(usd_s, usd_s), key(eur_s, eur_s));
+        assert_ne!(key(usd_s, usd_s), key(usd_s, eur_s));
+        assert_ne!(key(usd_s, usd_s), key(head, head));
     }
 }

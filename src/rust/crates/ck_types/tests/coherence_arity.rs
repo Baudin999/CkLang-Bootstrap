@@ -62,6 +62,72 @@ fn distinct_input_tuples_register_as_distinct_rows() {
     assert_eq!(rows, 2, "two distinct-arity rows register");
 }
 
+/// Debt #32 — **concrete-tag discrimination** (`plan_coherence §1b`,
+/// `plan_parameters §5`). A tag-parameterized `newtype Money<currency: Currency>`
+/// with two impls over **distinct** tags (`Money<USD>` vs `Money<EUR>`) register
+/// as **distinct rows**, no E0709 — the tag is a key discriminant, so the two
+/// distinct types get their own impls (the old head-only key collided them both
+/// as `Money`).
+#[test]
+fn distinct_concrete_tags_register_as_distinct_rows() {
+    let (rows, codes) = build(
+        "mod M\n\
+         trait Add<A, B, R> { fn add(x: A, y: B) -> R }\n\
+         data Currency { USD, EUR }\n\
+         newtype Money<currency: Currency>\n\
+         impl Add<Money<USD>, Money<USD>, Money<USD>> { }\n\
+         impl Add<Money<EUR>, Money<EUR>, Money<EUR>> { }\n",
+    );
+    assert!(
+        codes.is_empty(),
+        "distinct tags do not collide, got {codes:?}"
+    );
+    assert_eq!(rows, 2, "USD and EUR are two distinct-tag rows");
+}
+
+/// Debt #32 — the **negative golden**: two IDENTICAL concrete-tag keys still
+/// collide. `impl Add<Money<USD>, …>` written twice is the same `(Add, [Money<USD>,
+/// Money<USD>])` key — a duplicate impl, **E0709**. Tag discrimination refines the
+/// key; it does not weaken the strict-orphan uniqueness gate.
+#[test]
+fn identical_concrete_tags_still_collide_e0709() {
+    let (rows, codes) = build(
+        "mod M\n\
+         trait Add<A, B, R> { fn add(x: A, y: B) -> R }\n\
+         data Currency { USD, EUR }\n\
+         newtype Money<currency: Currency>\n\
+         impl Add<Money<USD>, Money<USD>, Money<USD>> { }\n\
+         impl Add<Money<USD>, Money<USD>, Money<USD>> { }\n",
+    );
+    assert_eq!(codes, vec!["E0709"], "identical tag keys collide");
+    assert_eq!(
+        rows, 1,
+        "only the first of the duplicate pair keeps its row"
+    );
+}
+
+/// Debt #32 — the **binder-wildcard** invariant stays green: a size-generic impl
+/// head (`String<sa>`, an impl-generic value parameter) keys as the bare head
+/// `String` (the size wildcarded), so `Concat<String<sa>, String<sb>, …>` is ONE
+/// row for every size pair — never a per-size collision, never a per-value row
+/// (`plan_coherence §1b`, `plan_parameters §5`). This is the const-param surface
+/// (landed fa75f9e) that tag discrimination must not disturb.
+#[test]
+fn size_generic_binder_head_keys_as_one_wildcard_row() {
+    let (rows, codes) = build(
+        "mod M\n\
+         trait Concat<A, B, R> { fn concat(x: A, y: B) -> R }\n\
+         newtype Size = u16\n\
+         newtype String<size: Size>\n\
+         impl Concat<String<sa>, String<sb>, String<sa + sb>> { }\n",
+    );
+    assert!(
+        codes.is_empty(),
+        "the one generic impl registers, got {codes:?}"
+    );
+    assert_eq!(rows, 1, "String<sa> is one wildcard row for all sizes");
+}
+
 /// Same **inputs** (`[I8, I8]`), different **output** (`I8` vs `F32`): the output
 /// is never in the key, so this is one ambiguous key — **E0709**.
 #[test]

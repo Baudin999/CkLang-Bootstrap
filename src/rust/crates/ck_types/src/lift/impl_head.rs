@@ -69,9 +69,9 @@ pub(crate) fn lift_impl_head_arg(
         return fallback(interner);
     };
     let params: Vec<GenericParamDecl> = interner.generic_params(id).to_vec();
-    let (args, any_symbolic) =
+    let (args, any_special) =
         collect_head_args(args_node, &params, glyph_methods, src, scope, interner);
-    if any_symbolic {
+    if any_special {
         Ty::nominal(id, args)
     } else {
         fallback(interner)
@@ -79,10 +79,13 @@ pub(crate) fn lift_impl_head_arg(
 }
 
 /// Lift each generic-argument slot of an impl-head `Name<…>`, dispatching by the
-/// head parameter's kind: a **value** slot filled by a value expression becomes a
-/// [`ConstValue::Sym`] argument (the symbolic path); a literal a [`ConstValue::Int`];
-/// a **type** slot the ordinary lift. Returns the lifted args and whether any
-/// slot was symbolic (only then is the nominal built symbolically).
+/// head parameter's kind: a **value** slot filled by a bare nullary variant
+/// becomes a concrete [`ConstValue::Tag`] (`Money<USD>` — a key discriminant);
+/// filled by a value expression a [`ConstValue::Sym`] (the symbolic size path);
+/// a literal a [`ConstValue::Int`]; a **type** slot the ordinary lift. Returns the
+/// lifted args and whether any slot was **special** (a tag or a symbolic value —
+/// only then is the nominal built richly rather than through the fallback lift,
+/// which resolves neither).
 fn collect_head_args(
     args_node: &SyntaxNode,
     params: &[GenericParamDecl],
@@ -93,7 +96,7 @@ fn collect_head_args(
 ) -> (Vec<Ty>, bool) {
     let mut args = Vec::new();
     let mut slot = 0usize;
-    let mut any_symbolic = false;
+    let mut any_special = false;
     for child in &args_node.children {
         match child {
             SyntaxChild::Node(n) => {
@@ -105,14 +108,24 @@ fn collect_head_args(
                     })
                 );
                 if is_value {
-                    if let Some(expr) = build_const_expr(n.as_ref(), glyph_methods, src, interner) {
+                    // A concrete tag (`Money<USD>`) is a key discriminant; a
+                    // value expression (`String<sa>`, `String<sa + sb>`) a
+                    // symbolic wildcard the head binds.
+                    if let Some(tag) =
+                        super::value_slot_tag(n.as_ref(), params.get(slot), src, scope, interner)
+                    {
+                        args.push(tag);
+                        any_special = true;
+                    } else if let Some(expr) =
+                        build_const_expr(n.as_ref(), glyph_methods, src, interner)
+                    {
                         let (name, ty) = value_param_binding(params.get(slot), scope, interner);
                         args.push(Ty::Value {
                             name,
                             ty: Box::new(ty),
                             value: ConstValue::Sym(expr),
                         });
-                        any_symbolic = true;
+                        any_special = true;
                     } else {
                         args.push(Ty::Unknown);
                     }
@@ -141,7 +154,7 @@ fn collect_head_args(
             SyntaxChild::Token(_) => {}
         }
     }
-    (args, any_symbolic)
+    (args, any_special)
 }
 
 /// Resolve a head identifier to its [`TypeId`] for the impl-head lift: the
