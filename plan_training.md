@@ -268,6 +268,32 @@ and countable.
   (soft/partial routing — a sample updating BOTH partitions with weights) is
   DEFERRED; only hard routing is claimed. The whole pipeline is DETERMINISTIC across
   two in-process runs (DV).
+- `tensor_fedv2` — VERIFIABLE FEDERATION (plan_ai.md §2, C5 — the LAST capability
+  stair): every shard's contribution is CHECKABLE, and a corrupted shard is caught by
+  VERIFICATION, not statistics. Pure CkLang over `Tensor.ck`'s scalar cores + the
+  merge law + the replay/bit-compare/verdict discipline — NO `/`, NO exp, NO float, NO
+  new kernel, NO floor change, NOTHING added to `Tensor.ck` (fedv2 is REUSE). EXTENDS
+  `tensor_fed`: K = 4 shards (y=2x family, shared init W = 0, lr = shift 4 — stable for
+  x ∈ {1,2,3}); shard 0 (x=1,t=32,1)→4 and shard 1 (x=3,t=96,1)→36 are HONEST; shard 2
+  (x=2,t=64,2, true 24) is BYZANTINE by WRONG WEIGHTS (submits 24+4 = 28) and shard 3
+  (x=1,t=32, declares 1 step, replay → 4) is BYZANTINE by a STEPS LIE (submits its true
+  2-step final 8). BOTH corrupt values are INSIDE the honest range [4,36] — plausibility
+  checks could not flag them; sorted submissions [4,8,28,36] have the HONEST 4/36 at the
+  EXTREMES and the BYZANTINE 8/28 in the INTERIOR, so outlier-trimming would keep exactly
+  the wrong shards. The coordinator REPLAYS each shard's declared (data, steps, lr) and
+  bit-compares against the submission → verdict [1,1,0,0]. Proves FED-4 (the replay-check
+  law — both honest shards' submissions bit-EQUAL their replays; an honest shard is
+  verifiable) and FED-5 (Byzantine detection by proof — both corrupt shards FAIL their
+  replay checks for two different roots; the VERIFIED-subset merge — verdict-masked
+  `(Σ verd·sub)>>1 = 20`, count 2 a power of two, the tensor_fed law over the two honest
+  — lands on the optimum after post-merge union training `20→28→31→32` loss 0, while the
+  NAIVE merge over ALL four `76>>2 = 19` DIVERGES, the "what statistics would have risked"
+  witness). Run exit 42, 12 native tests. Emits `fedv2.results` (24 deterministic words).
+  The whole pipeline is DETERMINISTIC across two in-process runs (DV). FED-3 (multi-process
+  / cross-machine shards + coordinator trust) remains DEFERRED, now NARROWED: the
+  verification LAW is proven and is process-shape-independent by DV (a replay reproduces
+  declared work bit-exactly regardless of where the shard ran); only the distribution is
+  deferred.
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -469,14 +495,66 @@ HETEROGENEOUS shards (x=1/truth=32, x=3/truth=96) from W = 0, one local step eac
   `post_w != 32` → **exit 18**, or `post_loss != 0` → **exit 19**. *Verified by:*
   the stone, exit 42.
 
-- **FED-3 — true multi-process / cross-machine / nonlinear federation (DEFERRED).**
-  *Claim (not made):* shards in SEPARATE OS processes (not in-process replicas);
-  cross-machine federation with a real coordinator; or exact composition past the
-  linear, K = 1 regime (K > 1 local steps, ReLU/depth, weighted or momentum
-  merges). *Why deferred:* multi-process needs an out-of-band coordinator; the
-  nonlinear cases are approximate by nature (client drift, activation nonlinearity)
-  and would need a tolerance-based claim, not bit-equality. Named so the linear,
-  single-step scope of FED-1/FED-2 is never oversold.
+- **FED-3 — multi-process / cross-machine distribution + coordinator trust
+  (DEFERRED, NARROWED by `tensor_fedv2`).** *Claim (not made):* shards in SEPARATE OS
+  processes (not in-process/sequential runs); cross-machine federation with a real
+  out-of-band coordinator whose honesty is itself trusted; or exact composition past
+  the linear, K = 1 regime (K > 1 local steps, ReLU/depth, weighted or momentum
+  merges). *What `tensor_fedv2` DID land (so FED-3 is narrowed, not the whole story):*
+  the VERIFICATION LAW — an honest shard's submission bit-equals a replay of its
+  declared work, a corrupted shard's does not — is PROVEN (FED-4/FED-5 below), and it
+  is PROCESS-SHAPE-INDEPENDENT by DV: a replay reproduces declared work bit-exactly
+  whether the shard ran in this process, another process, or another machine, so the
+  check does not change with the distribution. *Why still deferred:* the OS-level
+  process/machine plumbing (and a coordinator that is itself untrusted / needs its
+  own attestation) is out-of-band; the nonlinear/K>1 cases are approximate by nature
+  (client drift, activation nonlinearity) and would need a tolerance-based claim, not
+  bit-equality. Named so the sequential, single-process scope of FED-4/FED-5 — and
+  the linear, single-step scope of FED-1/FED-2 — is never oversold.
+
+- **FED-4 — the shard replay-check law (PROVEN, `tensor_fedv2`).** *Claim:* each
+  HONEST shard's submitted weight bit-EQUALS a replay of its declared
+  `(data, steps, lr)` from the shared init W = 0 — an honest shard is VERIFIABLE.
+  `tensor_fedv2`: K = 4 shards, lr = shift 4; shard 0 `(x=1,t=32,1)` submits and
+  replays to 4, shard 1 `(x=3,t=96,1)` to 36 — both verdicts PASS (1), the two honest
+  submissions genuinely differ. *Scope:* the constructed K = 4 federation, sequential
+  in one process; the law (submitted ≡ replay of declared work) is what is claimed,
+  process-shape-independent by DV. *Falsifier:* shard 0 replayed ≠ 4 → **exit 10**,
+  submitted ≠ 4 → **exit 11**, verdict ≠ PASS → **exit 12**; shard 1 the same → **exit
+  13/14/15**; the honest submissions not differing → **exit 16**. *Verified by:* the
+  stone, exit 42, and natively by `replay_check_law_on_honest_shards` +
+  `shard_trajectories_as_folds` + `verdict_pass_and_both_byzantine_fails`.
+
+- **FED-5 — Byzantine detection by proof (PROVEN, `tensor_fedv2`).** *Claim:* BOTH
+  hand-corrupted shards FAIL their replay checks — shard 2 by WRONG WEIGHTS (submits
+  28, but its declared 2-step work replays to 24), shard 3 by a STEPS LIE (submits its
+  true 2-step final 8, but declares 1 step, which replays to 4) — so both verdicts are
+  FAIL (0). Both corrupt values are INSIDE the honest range [4,36] (in fact the
+  interior — the honest 4/36 are the extremes), so outlier-trimming could not have
+  flagged them. The merge over the VERIFIED subset — verdict-masked
+  `(Σ verd·sub)>>1 = (4+36)>>1 = 20`, verified count 2 (a power of two, so a
+  division-free shift), the tensor_fed law over the two honest shards — is
+  pre-convergence (≠ 32) and, after post-merge UNION training, converges to the
+  optimum (`20→28→31→32`, total loss 0): the federation SURVIVED two Byzantine members
+  with ZERO statistics. The NAIVE merge over ALL FOUR submissions `(4+36+28+8)>>2 =
+  76>>2 = 19` DIFFERS from the verified 20 — the "what statistics would have risked"
+  witness. The replay cost is closed-form (Σ declared steps = 1+1+2+1 = 5). *Scope:*
+  the constructed two-Byzantine K = 4 federation; HARD exclusion by the replay verdict
+  (not weighted/robust aggregation). *Falsifier:* shard 2 replayed ≠ 24 → **exit 17**,
+  submitted ≠ 28 → **exit 18**, verdict not FAIL → **exit 19**; shard 3 the same →
+  **exit 20/21/22**; verified count ≠ 2 → **exit 23**; verified merge ≠ 20 → **exit
+  24**; the verified merge already 32 → **exit 25**; naive merge ≠ 19 → **exit 26**;
+  naive == verified (no divergence) → **exit 27**; post-merge ≠ 32 → **exit 28**;
+  post-merge loss ≠ 0 → **exit 29**; replay steps ≠ 5 → **exit 30**. *Verified by:* the
+  stone, exit 42, and natively by `byzantine_wrong_weights_detected` +
+  `byzantine_steps_lie_detected` + `verified_merge_and_survival` +
+  `verified_vs_naive_merge_diverge` + `post_merge_converges_after_exclusion` +
+  `corruptions_hide_inside_the_honest_range`.
+
+- **DV (determinism, PROVEN, `tensor_fedv2`).** *Claim:* the whole verifiable
+  federation run twice in-process yields identical words (submissions, verdicts, both
+  merges, post-merge). *Falsifier:* the two replicas differ → **exit 31**. *Verified
+  by:* the stone, exit 42, and natively by `pipeline_is_deterministic`.
 
 ### MATMUL — general matrix multiply & its transposed-view backward (`tensor_backprop`)
 
@@ -997,6 +1075,34 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 24   | **ISO-2**: countB == 4 (closed form)                      | `countB == 4` |
 | 25   | **DV**: the pipeline was deterministic (two in-process runs)| `run2 == run1` |
 
+### `tensor_fedv2` (verifiable federation — FED-4, FED-5, DV)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — FED-4, FED-5, DV all held                           | pass  |
+| 10   | shard 0 (honest) replayed weight = 4                       | `s0_rep == 4` |
+| 11   | shard 0 submitted weight = 4                               | `s0_sub == 4` |
+| 12   | **FED-4**: shard 0 verdict PASS (submitted ≡ replayed)     | `s0_v == 1` |
+| 13   | shard 1 (honest) replayed weight = 36                      | `s1_rep == 36` |
+| 14   | shard 1 submitted weight = 36                              | `s1_sub == 36` |
+| 15   | **FED-4**: shard 1 verdict PASS (submitted ≡ replayed)     | `s1_v == 1` |
+| 16   | the two honest submissions genuinely differ               | `s0_sub != s1_sub` |
+| 17   | shard 2 declared-work replay (2 steps) = 24               | `s2_rep == 24` |
+| 18   | shard 2 corrupted submission = 28 (in-range wrong weights) | `s2_sub == 28` |
+| 19   | **FED-5**: shard 2 verdict FAIL (wrong weights caught)     | `s2_v == 0` |
+| 20   | shard 3 declared-work replay (1 step) = 4                 | `s3_rep == 4` |
+| 21   | shard 3 steps-lie submission = 8 (in-range)               | `s3_sub == 8` |
+| 22   | **FED-5**: shard 3 verdict FAIL (steps-lie caught)         | `s3_v == 0` |
+| 23   | the verified count = 2 (a power of two)                   | `vcount == 2` |
+| 24   | **FED-5**: verified merge `(Σ verd·sub)>>1` = 20          | `vmerge == 20` |
+| 25   | the verified merge is pre-convergence (≠ 32)              | `vmerge != 32` |
+| 26   | the naive merge over all four `(Σ sub)>>2` = 19           | `nmerge == 19` |
+| 27   | **FED-5**: naive ≠ verified (the statistics-risk divergence)| `nmerge != vmerge` |
+| 28   | **FED-5**: post-merge converged to `W = 32` (survived)    | `post_w == 32` |
+| 29   | post-merge total loss = 0                                 | `ploss == 0` |
+| 30   | **CCR**: total replay steps = closed-form 5               | `rsteps == 5` |
+| 31   | **DV**: the pipeline was deterministic (two in-process runs)| `run2 == run1` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -1019,7 +1125,9 @@ each claim is worth. Five statuses, never blurred:
 | FED-1  | composition-exactness, linear K=1 (merged == centralized) | **PROVEN** | `tensor_fed` exit 42 (else 15) |
 | DV-4   | composition determinism (pipeline bit-identical, in-process) | **PROVEN** | `tensor_fed` exit 42 (else 17) |
 | FED-2  | post-merge convergence to W=32, loss 0      | **PROVEN**       | `tensor_fed` exit 42 (else 18/19) |
-| FED-3  | multi-process / cross-machine / nonlinear federation | **DEFERRED** | — (needs a coordinator; nonlinear is approximate) |
+| FED-3  | multi-PROCESS / cross-MACHINE shards + coordinator trust (narrowed by `tensor_fedv2`) | **DEFERRED** | — (the verification law is proven & process-shape-independent; distribution + untrusted-coordinator plumbing out-of-band; nonlinear/K>1 approximate) |
+| FED-4  | shard replay-check law: an honest shard's submission bit-equals a replay of its declared (data, steps, lr) | **PROVEN** | `tensor_fedv2` exit 42 (else 10..16) |
+| FED-5  | Byzantine detection by proof: 2 corrupt shards FAIL their replay checks (wrong weights + steps lie, both in-range); the verified-subset merge survives to the optimum; the naive all-four merge diverges | **PROVEN** | `tensor_fedv2` exit 42 (else 17..30) |
 | MM-1   | forward `A·B` vs hand table (58,64,139,154) | **PROVEN**       | `tensor_backprop` exit 42 (else 10..13) |
 | MM-2   | backward IS forward over transposed views (dA=dC·Bᵀ, dB=Aᵀ·dC, Cᵀ) | **PROVEN** | `tensor_backprop` exit 42 (else 14/15/16) |
 | MM-3   | a matmul-substrate descent step decreases loss (6400→538) | **PROVEN** | `tensor_backprop` exit 42 (else 17/18/19) |

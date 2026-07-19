@@ -150,16 +150,37 @@ sample may update; the other partition carries the sentinel.
   lobotomize training.
 - **ISO-3 (deferred)** — soft/partial routing; only hard routing is claimed.
 
-### C5 · verifiable federation v2 (extends `tensor_fed`)
+### C5 · `tensor_fedv2` — verifiable federation — **LANDED (2026-07-19)**
+
+*Status:* shipped on `slice-tensor-probes` — `tests/corpus/tensor_fedv2/`, run exit
+42, 12 native tests, `fedv2.results` (24 deterministic words) joining the runner's
+CROSS-INVOCATION act + a compact VERIFIABLE-FEDERATION act; FED-4/5 PROVEN, FED-3
+narrowed (plan_training.md §5 bullet, §7 FEDERATION, §8 table, §9 ledger). K = 4
+shards (y=2x family, shared init W = 0, lr = shift 4): shard 0 (x=1,t=32,1)→4 and
+shard 1 (x=3,t=96,1)→36 are HONEST; shard 2 (x=2,t=64,2, true 24) submits a
+wrong-weights 28 and shard 3 (x=1,t=32, declares 1 step) submits its true 2-step
+final 8 — both corrupt values INSIDE the honest range [4,36] (statistics could not
+flag them; the honest 4/36 are in fact the extremes, the Byzantine 8/28 the
+interior).
 
 *Every shard's contribution is checkable; a corrupted shard is caught by
-verification, not statistics.*
+verification, not statistics.* The coordinator replays each shard's declared work
+and bit-compares against the submission — verdict [1,1,0,0]; the verified subset
+(count 2, a power of two) merges by `(Σ verd·sub)>>1 = 20` (the tensor_fed law over
+the two honest), the naive merge over all four is `76>>2 = 19 ≠ 20`, and post-merge
+union training converges `20→28→31→32` (loss 0) — the federation survived.
 
-- **FED-4** — shard replay-check: each shard's submitted weights bit-equal a
-  replay of its declared (data, steps, lr) — an honest shard is verifiable.
-- **FED-5** — Byzantine detection: a hand-corrupted shard's submission FAILS its
-  replay check and is excluded; the merge over the verified rest still lands on
-  the optimum.
+- **FED-4 (PROVEN)** — shard replay-check: each honest shard's submitted weights
+  bit-equal a replay of its declared (data, steps, lr) — an honest shard is
+  verifiable. Both honest shards PASS (submitted ≡ replayed, to the bit).
+- **FED-5 (PROVEN)** — Byzantine detection: BOTH hand-corrupted shards FAIL their
+  replay checks (for two different roots — wrong words vs a steps-lie) and are
+  excluded; the merge over the verified rest lands on the optimum, while the naive
+  merge over ALL four diverges (the "what statistics would have risked" witness).
+- **FED-3 (narrowed, DEFERRED)** — multi-PROCESS / cross-MACHINE shards and
+  coordinator trust remain deferred; the verification LAW is what is proven, and it
+  is process-shape-independent by DV (a replay reproduces declared work bit-exactly
+  regardless of where the shard ran).
 
 ## 3. Order and dependencies
 
@@ -169,8 +190,16 @@ attention (landed)
         └─ C2 bisect     (LANDED — divergence bit-event + prefix replay + ⌈log2 N⌉ search)
              └─ C3 unlearn    (LANDED — checkpoint idiom + replay; the headline; BIS-3 landed here)
                   ├─ C4 isolate   (LANDED — hard routing + run-long sentinel; ATT-2 over a full run)
-                  └─ C5 fed v2    (replay-check over shards — the last stair)
+                  └─ C5 fed v2    (LANDED — replay-check over shards; Byzantine caught by proof, not statistics)
 ```
+
+**ALL FIVE capability stairs (C1–C5) have LANDED (2026-07-19).** The license (§1)
+and the staircase (§2) are complete: certified block injection, the bisectable run,
+exact unlearning, provable non-interference, and verifiable federation are each a
+shipped stone with a hand-derived exit-42 chain, native tests, a results file in the
+runner's cross-invocation act, and spec rows in `plan_training.md` (§5/§7/§8/§9).
+What remains is the horizon (§6): the micro-LM whose whole training run is a verified
+artifact — the capstone that composes all five capabilities.
 
 C1 first: it needs only landed pieces and answers the owner's block-reuse
 question directly. C2 before C3: bisection is unlearning's mechanism (replay +

@@ -48,6 +48,7 @@ COMPOSE_DIR="$REPO_ROOT/tests/corpus/tensor_compose"
 BISECT_DIR="$REPO_ROOT/tests/corpus/tensor_bisect"
 UNLEARN_DIR="$REPO_ROOT/tests/corpus/tensor_unlearn"
 ISOLATE_DIR="$REPO_ROOT/tests/corpus/tensor_isolate"
+FEDV2_DIR="$REPO_ROOT/tests/corpus/tensor_fedv2"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -228,6 +229,34 @@ interpret_isolate_exit() {
     23) echo "ISO-2 FALSIFIED: counted class-A steps != 4" ;;
     24) echo "ISO-2 FALSIFIED: counted class-B steps != 4" ;;
     25) echo "DV FALSIFIED: the pipeline was not deterministic (two in-process runs differed)" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_fedv2_exit() {
+  case "$1" in
+    42) echo "pass — FED-4, FED-5, DV all held" ;;
+    10) echo "shard 0 (honest) replayed weight was not 4" ;;
+    11) echo "shard 0 submitted weight was not 4" ;;
+    12) echo "FED-4 FALSIFIED: shard 0 verdict not PASS (submitted != replayed)" ;;
+    13) echo "shard 1 (honest) replayed weight was not 36" ;;
+    14) echo "shard 1 submitted weight was not 36" ;;
+    15) echo "FED-4 FALSIFIED: shard 1 verdict not PASS (submitted != replayed)" ;;
+    16) echo "the two honest submissions did not genuinely differ" ;;
+    17) echo "shard 2 declared-work replay (2 steps) was not 24" ;;
+    18) echo "shard 2 corrupted submission was not 28 (in-range wrong weights)" ;;
+    19) echo "FED-5 FALSIFIED: shard 2 (wrong weights) verdict not FAIL" ;;
+    20) echo "shard 3 declared-work replay (1 step) was not 4" ;;
+    21) echo "shard 3 steps-lie submission was not 8 (in-range)" ;;
+    22) echo "FED-5 FALSIFIED: shard 3 (steps lie) verdict not FAIL" ;;
+    23) echo "the verified count was not 2 (a power of two)" ;;
+    24) echo "FED-5 FALSIFIED: the verified merge was not 20" ;;
+    25) echo "the verified merge was already the optimum 32 (not pre-convergence)" ;;
+    26) echo "the naive merge over all four was not 19" ;;
+    27) echo "FED-5 FALSIFIED: naive == verified (no divergence — statistics witness broke)" ;;
+    28) echo "FED-5 FALSIFIED: post-merge did not converge to W = 32 (federation did not survive)" ;;
+    29) echo "post-merge total loss was not 0" ;;
+    30) echo "CCR: total replay steps was not the closed-form 5" ;;
+    31) echo "DV FALSIFIED: the verifiable pipeline was not deterministic (two runs differed)" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -885,6 +914,83 @@ act_isolation() {
   rm -f "$log"
 }
 
+# ── ACT 4g — THE VERIFIABLE-FEDERATION ACT (tensor_fedv2, one run) ───────────
+# Runs the fedv2 stone once and parses fedv2.results (24 LE Int words) by offset,
+# rendering verifiable federation: the four shards' declared steps / submitted /
+# replayed / verdict (2 honest PASS, 2 Byzantine FAIL for two different reasons), the
+# verified merge vs the naive merge (the divergence highlighted — the statistics
+# witness), the post-merge convergence, and the 'survived 2 Byzantine shards by
+# proof, not statistics' verdict.
+FV2_WORDS=()
+FV21_KEY="cklang_ai_fv2_1"
+act_fedv2() {
+  header "ACT IV·g · VERIFIABLE FEDERATION — a bad shard caught by proof, not statistics  (tensor_fedv2)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$FV21_KEY" "$FEDV2_DIR" "$log")"
+  local results="$WORK_ROOT/$FV21_KEY/fedv2.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_fedv2_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_fedv2 exit $code — $(interpret_fedv2_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "fedv2.results not found at $results"
+    mark_fail "tensor_fedv2 emitted no fedv2.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t FV2_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local s0s="${FV2_WORDS[1]}" s0r="${FV2_WORDS[2]}" s0v="${FV2_WORDS[3]}"
+  local s1s="${FV2_WORDS[5]}" s1r="${FV2_WORDS[6]}" s1v="${FV2_WORDS[7]}"
+  local s2st="${FV2_WORDS[8]}" s2s="${FV2_WORDS[9]}" s2r="${FV2_WORDS[10]}" s2v="${FV2_WORDS[11]}"
+  local s3st="${FV2_WORDS[12]}" s3s="${FV2_WORDS[13]}" s3r="${FV2_WORDS[14]}" s3v="${FV2_WORDS[15]}"
+  local vcount="${FV2_WORDS[16]}" vmerge="${FV2_WORDS[17]}" nmerge="${FV2_WORDS[18]}"
+  local postw="${FV2_WORDS[19]}" ploss="${FV2_WORDS[20]}" rsteps="${FV2_WORDS[21]}"
+  local k="${FV2_WORDS[22]}"
+
+  printf '  %sFED-4 · the replay-check law (K = %s shards; submitted ≡ replay of declared work?)%s\n' "$BOLD" "$k" "$RESET"
+  printf '  %sshard  submitted  replayed  verdict%s\n' "$DIM" "$RESET"
+  printf '  %s 0        %-3s       %-3s     %s%s\n' "$DIM" "$s0s" "$s0r" "$([ "$s0v" = 1 ] && echo 'PASS (honest)' || echo 'FAIL')" "$RESET"
+  printf '  %s 1        %-3s       %-3s     %s%s\n' "$DIM" "$s1s" "$s1r" "$([ "$s1v" = 1 ] && echo 'PASS (honest)' || echo 'FAIL')" "$RESET"
+  printf '  %s 2        %-3s       %-3s     %s%s\n' "$DIM" "$s2s" "$s2r" "$([ "$s2v" = 0 ] && echo 'FAIL (wrong weights, '"$s2st"'-step)' || echo 'PASS')" "$RESET"
+  printf '  %s 3        %-3s       %-3s     %s%s\n' "$DIM" "$s3s" "$s3r" "$([ "$s3v" = 0 ] && echo 'FAIL (steps lie, declared '"$s3st"')' || echo 'PASS')" "$RESET"
+  if [ "$s0v" = 1 ] && [ "$s1v" = 1 ] && [ "$s0s" = "$s0r" ] && [ "$s1s" = "$s1r" ]; then
+    ok "FED-4 PROVEN — both honest shards' submissions bit-equal their replays (exit 42, checks 10..15 held)"
+  else
+    bad "an honest shard did not verify — the stone would have exited 10..15"
+  fi
+
+  echo
+  printf '  %sFED-5 · Byzantine detection by PROOF (both corrupt values inside the honest range [%s,%s])%s\n' "$BOLD" "$s0s" "$s1s" "$RESET"
+  if [ "$s2v" = 0 ] && [ "$s3v" = 0 ]; then
+    ok "both Byzantine shards FAILED their replay checks — s2 (28 != 24, wrong weights), s3 (8 != 4, steps lie)"
+    note "sorted submissions [4,8,28,36]: the EXTREMES 4/36 are HONEST, the INTERIOR 8/28 BYZANTINE — outlier-trimming would keep exactly the wrong shards"
+  else
+    bad "a Byzantine shard was not detected — the stone would have exited 19/22"
+  fi
+  kv "verified count" "$vcount   (a power of two — the merge stays a division-free shift)"
+  kv "VERIFIED merge  (Σ verd·sub)>>1" "$vmerge   (over the two honest shards — the tensor_fed law)"
+  kv "NAIVE   merge  (Σ sub)>>2" "$nmerge   (over ALL four — what statistics would have risked)"
+  if [ "$nmerge" != "$vmerge" ] && [ "$vmerge" = 20 ] && [ "$nmerge" = 19 ]; then
+    ok "FED-5 PROVEN — verified merge $vmerge != naive merge $nmerge (the divergence; checks 23..27 held)"
+  else
+    bad "the merges did not diverge as derived — the stone would have exited 23..27"
+  fi
+
+  echo
+  printf '  %ssurvival · post-merge union training from the verified merge%s\n' "$BOLD" "$RESET"
+  kv "continue from verified" "$vmerge → … → W = $postw   (union steps, loss $ploss)"
+  kv "replay cost (Σ declared)" "$rsteps steps   (closed-form — the CCR discipline)"
+  if [ "$postw" = 32 ] && [ "$ploss" = 0 ]; then
+    ok "the federation SURVIVED 2 Byzantine shards by proof, not statistics — post-merge W = 32, loss 0 (checks 28..30 held)"
+  else
+    bad "post-merge did not converge — the stone would have exited 28/29"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -902,6 +1008,7 @@ act_cross() {
   local base_bis="$WORK_ROOT/$BIS1_KEY/bisect.results"
   local base_unl="$WORK_ROOT/$UNL1_KEY/unlearn.results"
   local base_iso="$WORK_ROOT/$ISO1_KEY/isolate.results"
+  local base_fv2="$WORK_ROOT/$FV21_KEY/fedv2.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -915,6 +1022,7 @@ act_cross() {
   note "tensor_bisect:    all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_unlearn:   all 17 words (bytes 0..136) — every word deterministic"
   note "tensor_isolate:   all 18 words (bytes 0..144) — every word deterministic"
+  note "tensor_fedv2:     all 24 words (bytes 0..192) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -1076,11 +1184,31 @@ act_cross() {
       fi
       rm -f "$ilog"
     fi
+
+    # tensor_fedv2: the whole file is deterministic — compare it in full.
+    if [ -f "$base_fv2" ]; then
+      local vkey="cklang_ai_fv2_$n"
+      local vlog; vlog="$(mktemp)"
+      local vcode; vcode="$(run_stone "$vkey" "$FEDV2_DIR" "$vlog")"
+      local vf="$WORK_ROOT/$vkey/fedv2.results"
+      if [ "$vcode" -ne 42 ]; then
+        bad "fedv2 run $n: exit $vcode — $(interpret_fedv2_exit "$vcode")"
+        mark_fail "tensor_fedv2 (run $n) exit $vcode" "$vcode"
+        identical="no"
+      elif cmp -s "$base_fv2" "$vf"; then
+        ok "fv2  run 1 vs run $n: ALL 24 words BYTE-IDENTICAL"
+      else
+        bad "fv2  run 1 vs run $n: fedv2.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: fedv2 run 1 vs run $n diverged" 1
+      fi
+      rm -f "$vlog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -1117,6 +1245,7 @@ act_tests() {
   run_suite "$BISECT_DIR"   cklang_ai_t_bisect   "tensor_bisect"
   run_suite "$UNLEARN_DIR"  cklang_ai_t_unlearn  "tensor_unlearn"
   run_suite "$ISOLATE_DIR"  cklang_ai_t_isolate  "tensor_isolate"
+  run_suite "$FEDV2_DIR"    cklang_ai_t_fedv2    "tensor_fedv2"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -1145,7 +1274,7 @@ act_summary() {
   ledger_line PROVEN   "FED-1" "composition-exactness, linear K=1: merged == centralized (tensor_fed else 15)"
   ledger_line PROVEN   "DV-4"  "composition determinism, pipeline bit-identical in-process (else 17)"
   ledger_line PROVEN   "FED-2" "post-merge convergence to W=32, loss 0 (else 18/19)"
-  ledger_line DEFERRED "FED-3" "multi-process / cross-machine / nonlinear federation (needs a coordinator)"
+  ledger_line DEFERRED "FED-3" "narrowed by tensor_fedv2: multi-PROCESS / cross-MACHINE shards + coordinator trust (the verification law is proven, process-shape-independent; nonlinear/K>1 stays approximate)"
   ledger_line PROVEN   "MM-1"  "forward A·B vs hand table (tensor_backprop exit 42 / else 10..13)"
   ledger_line PROVEN   "MM-2"  "backward IS forward over transposed views: dA=dC·Bᵀ, dB=Aᵀ·dC (else 14/15/16)"
   ledger_line PROVEN   "MM-3"  "a matmul-substrate descent step decreases loss 6400→538 (else 17/18/19)"
@@ -1168,6 +1297,8 @@ act_summary() {
   ledger_line PROVEN   "ISO-1" "run-long non-interference: the excluded partition bit-unchanged across a full run — single-class sentinels + interleaved guards + trajectory match (tensor_isolate exit 42 / else 10..20)"
   ledger_line PROVEN   "ISO-2" "isolation did not lobotomize: both partitions converge exactly (loss 0/0), per-class counts closed-form 4/4 (else 21..24)"
   ledger_line DEFERRED "ISO-3" "soft / partial routing (a sample updating both partitions with weights) — only hard routing is claimed"
+  ledger_line PROVEN   "FED-4" "the replay-check law: an honest shard's submission bit-equals a replay of its declared work (tensor_fedv2 exit 42 / else 10..16)"
+  ledger_line PROVEN   "FED-5" "Byzantine detection by proof: 2 corrupt shards FAIL their replay checks; the verified-subset merge survives to the optimum; naive merge diverges (else 17..30)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -1194,6 +1325,7 @@ main() {
   act_bisection
   act_unlearning
   act_isolation
+  act_fedv2
   act_cross
   act_tests
   act_summary

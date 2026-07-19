@@ -1,0 +1,230 @@
+mod Fv2
+
+"""
+Fv2 — the tensor_fedv2 stone's shared surface: the region accessors, the
+verdict/fold atoms, the PURE federation arithmetic, and the memory kernel that
+runs a VERIFIABLE federation over four shards. ONE module so BOTH Main.ck (the
+exit-42 proof chain) and Probes.ck (the native test fns) call the one definition
+(N5 / E0302 — a cross-module callee must be public via a `.ckh`; the
+`Fed`/`Unl`/`Iso` precedent). `put`/`lane` are the cross-module memory doorway
+that makes the kernel `test fn`-reachable (the per-module memory wall,
+plan_training.md §6.5).
+
+────────────────────────────────────────────────────────────────────────────────
+THE THESIS (plan_ai.md §2, C5 — verifiable federation; the LAST capability stair).
+In float-land federated learning a malicious or faulty shard is caught — MAYBE —
+by statistical outlier-trimming; it is a guess, and a smart adversary hides inside
+the honest range. On a bit-deterministic substrate every shard's contribution is
+CHECKABLE: an honest shard's submitted weights bit-EQUAL a replay of its DECLARED
+work; a corrupted shard's submission FAILS its replay check and is excluded by
+PROOF, not by suspicion. Byzantine robustness by VERIFICATION. This EXTENDS
+`tensor_fed` (the K=2 merge-as-shift law, FED-1/2, DV-4): the honest, verified
+subset here IS a tensor_fed federation, and it SURVIVES two Byzantine members with
+ZERO statistical machinery. NO `/`, NO exp, NO sqrt, NO float, NO new kernel, NO
+floor change, NOTHING added to `Tensor.ck` (fedv2 is REUSE of the training recipe +
+the merge law + the replay/bit-compare discipline + the verdict fold).
+
+SCOPE (stated honestly — the FED-3 residue). The coordinator runs the four shards
+SEQUENTIALLY in ONE process; multi-PROCESS / cross-MACHINE shards and coordinator
+TRUST remain DEFERRED (FED-3, narrowed). What is PROVEN is the verification LAW —
+"submitted bit-equals a replay of declared work" — and that law is
+PROCESS-SHAPE-INDEPENDENT by DV: a replay reproduces declared work bit-exactly
+whether the shard ran in this process, another process, or another machine, so the
+check is identical. The distribution is plumbing; the law is the claim.
+
+─── THE FEDERATION (K = 4 shards, y=2x family, shared init W = 0, lr = shift 4) ──
+The single linear neuron `pred = W·x` at fixed-point scale S = 16 toward the shared
+optimum slope 2 (`W* = 2·S = 32`). Because `dw` scales with x² (`dw = 2·(W·x−t)·x`),
+x is bounded per shard so ONE shift (lr = 4, rate 1/16) is stable for all: residual
+multiplier `1 − 2·(1/16)·x²` = 0.875 (x=1), 0.5 (x=2), −0.125 (x=3) — all |·|<1.
+Each shard DECLARES `(x, truth, steps, lr)`, trains from W = 0, and SUBMITS its
+final weight. `step1(w,x,t,4)`: `dw = 2·(w·x−t)·x`; `w := w − (dw>>4)`.
+
+  shard  role                x  truth  steps  TRUE final (by hand)
+  ────────────────────────────────────────────────────────────────
+   0     HONEST              1   32      1     0 →(dw −64, −64>>4=−4)→ 4
+   1     HONEST              3   96      1     0 →(dw −576, −576>>4=−36)→ 36
+   2     BYZANTINE weights   2   64      2     0 →(−256>>4=−16)→ 16 →(−128>>4=−8)→ 24
+   3     BYZANTINE steps     1   32     [1]    declared 1 → 4;  ACTUALLY ran 2:
+                                              4 →(dw −56, −56>>4=−4)→ 8
+
+─── THE CORRUPTION (two Byzantine shards, two DIFFERENT failure modes) ───────────
+Both corrupt submissions are chosen INSIDE the honest shards' range so PLAUSIBILITY
+checks could NOT catch them — the whole point vs statistics. Honest submissions are
+4 and 36, so the honest range is [4, 36]; the corrupt values sit in its INTERIOR:
+
+  · shard 2 — WRONG WEIGHTS: honest 2-step replay of its declared work is 24; it
+    SUBMITS 24 + 4 = 28 (a hand offset). 28 ∈ [4,36]. Its declared `(x=2,t=64,2)`
+    REPLAYS to 24 ≠ 28 → the wrong weights are caught (the replay of the exact
+    declared work does not reproduce the submission).
+  · shard 3 — STEPS LIE: it is HONEST about its data and its final IS a real
+    training result (8, after TWO steps), but it DECLARES only ONE step. The replay
+    of the DECLARED 1 step is 4 ≠ 8 → the lie is caught (the submission reflects
+    MORE steps than declared). 8 ∈ [4,36].
+
+THE STATISTICS WITNESS (why outlier-trimming provably FAILS here). Sort the four
+submissions: 4 (honest s0), 8 (Byz s3), 28 (Byz s2), 36 (honest s1). The EXTREMES
+are 4 and 36 — BOTH HONEST; the INTERIOR is 8 and 28 — BOTH BYZANTINE. Any
+outlier-trim / median rule discards the honest extremes and KEEPS the corrupted
+interior — statistics would exclude exactly the wrong shards. Verification excludes
+exactly the Byzantine two, by proof.
+
+─── THE VERIFICATION (replay-check → verdict-masked merge) ───────────────────────
+The coordinator (which does NOT know who is Byzantine) REPLAYS each shard's declared
+work and bit-compares against its submission:
+
+  shard  submitted  replayed(declared)  verdict
+  ────────────────────────────────────────────────
+   0        4            4                 1  (VERIFIED — honest)
+   1       36           36                 1  (VERIFIED — honest)
+   2       28           24                 0  (BYZANTINE — wrong weights)
+   3        8            4                 0  (BYZANTINE — steps lie)
+
+verdict vector = [1,1,0,0]; VERIFIED COUNT = 2 (a power of two — by design, so the
+merge over the verified subset stays a division-free shift). The VERIFIED merge is
+the VERDICT-MASKED average `(Σ verd·sub) >> 1 = (1·4 + 1·36 + 0·28 + 0·8) >> 1 =
+40 >> 1 = 20` — exactly the tensor_fed K=2 law over the two HONEST shards. The NAIVE
+merge over ALL FOUR is `(4+36+28+8) >> 2 = 76 >> 2 = 19` — a DIFFERENT value (the
+corrupted submissions polluted it): 19 ≠ 20, the "what statistics would have risked"
+witness.
+
+─── POST-MERGE (the federation SURVIVED — the tensor_fed FED-2 shape) ────────────
+The verified subset is exactly tensor_fed's two shards (x=1/t=32, x=3/t=96), so
+continuing UNION training from the verified merge 20 (summed gradient, shift 5 =
+4 + 1) converges to the shared optimum, hand-derived:
+
+  W=20: dwA+dwB = −240; −240>>5 = −8;  W := 28
+  W=28: dwA+dwB =  −80;  −80>>5 = −3;  W := 31
+  W=31: dwA+dwB =  −20;  −20>>5 = −1;  W := 32
+  W=32: dwA+dwB =    0;    0>>5 =  0;  W := 32   (fixed point — total loss 0)
+
+`20 → 28 → 31 → 32`, total loss `loss(32·1−32) + loss(32·3−96) = 0` — the federation
+landed on the optimum after excluding two Byzantine members, no statistics.
+
+─── REPLAY COST (CCR — closed form) ──────────────────────────────────────────────
+Each shard's replay executes exactly its DECLARED step count; the total is the
+closed-form Σ = 1 + 1 + 2 + 1 = 5. Every result word is deterministic.
+
+─── DV ───────────────────────────────────────────────────────────────────────────
+The whole pipeline run TWICE in-process yields identical words (submissions,
+verdicts, both merges, post-merge) — the verification is a deterministic artifact.
+
+─── THE CLAIMS (exit 42 iff all hold; 10..31 name the FIRST failure) ─────────────
+  FED-4 · replay-check law:
+    s0 replayed=4 (10) · s0 submitted=4 (11) · s0 verdict PASS=1 (12) ·
+    s1 replayed=36 (13) · s1 submitted=36 (14) · s1 verdict PASS=1 (15) ·
+    the two honest submissions genuinely differ (16)
+  FED-5 · Byzantine detection by proof + verified merge + negative control:
+    s2 replayed(declared 2-step)=24 (17) · s2 submitted(corrupt, in-range)=28 (18) ·
+    s2 verdict FAIL=0 (19) · s3 replayed(declared 1-step)=4 (20) ·
+    s3 submitted(steps-lie, in-range)=8 (21) · s3 verdict FAIL=0 (22) ·
+    verified count=2 (power of two) (23) · verified merge=20 (24) ·
+    verified merge pre-convergence !=32 (25) · naive merge=19 (26) ·
+    naive != verified (the statistics-risk divergence) (27) · post-merge W=32 (28) ·
+    post-merge total loss=0 (29) · replay steps=5 closed-form (30)
+  DV · pipeline deterministic across two in-process runs (31)
+
+─── THE RESULTS FILE (fedv2.results — 24 deterministic LE Int words) ─────────────
+  offset word field
+  ────────────────────────────────────────────────────────────────────────────────
+  [0]    0   shard 0 declared steps                 (= 1)
+  [8]    1   shard 0 submitted                       (= 4)
+  [16]   2   shard 0 replayed                        (= 4)
+  [24]   3   shard 0 verdict                         (= 1, VERIFIED)
+  [32]   4   shard 1 declared steps                  (= 1)
+  [40]   5   shard 1 submitted                       (= 36)
+  [48]   6   shard 1 replayed                        (= 36)
+  [56]   7   shard 1 verdict                         (= 1, VERIFIED)
+  [64]   8   shard 2 declared steps                  (= 2)
+  [72]   9   shard 2 submitted                       (= 28, corrupt — in [4,36])
+  [80]  10   shard 2 replayed                        (= 24)
+  [88]  11   shard 2 verdict                         (= 0, BYZANTINE)
+  [96]  12   shard 3 declared steps                  (= 1)
+  [104] 13   shard 3 submitted                       (= 8, steps-lie — in [4,36])
+  [112] 14   shard 3 replayed                        (= 4)
+  [120] 15   shard 3 verdict                         (= 0, BYZANTINE)
+  [128] 16   verified count                          (= 2, a power of two)
+  [136] 17   verified merge  (Σ verd·sub) >> 1       (= 20)
+  [144] 18   naive merge     (Σ sub) >> 2            (= 19, WRONG — polluted)
+  [152] 19   post-merge final W                      (= 32, the optimum)
+  [160] 20   post-merge total loss                   (= 0)
+  [168] 21   total replay steps (Σ declared)         (= 5)
+  [176] 22   K (shards)                              (= 4)
+  [184] 23   lr_shift (shards)                       (= 4)
+Every word is deterministic (no timing) — the runner byte-compares the WHOLE file
+across separate invocations (all 24 words).
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module still walls, but this one — reached across the
+/// module boundary — lowers, so Probes can read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>The DIFFERENCE requirement — the dual of `bad`'s equality: 0 when `a`
+/// and `b` DIFFER, else the failure `code`. The "honest shards genuinely differ",
+/// "verified merge pre-convergence", and "naive != verified" claims.</summary>
+fn differ(a: Int, b: Int, code: Int) -> Int
+
+/// <summary>ONE training step, PURE: `pred = w·x`, `err = pred − truth`,
+/// `dw = 2·err·x`, `w := w − (dw >> lr_shift)`. The tensor_train recipe over a
+/// SINGLE scalar weight — REUSES `Tensor::err_of`/`dloss`/`grad_w`/`sgd_step`, no new
+/// arithmetic. `test fn`-provable directly.</summary>
+fn step1(w: Int, x: Int, truth: Int, lr_shift: Int) -> Int
+
+/// <summary>TRAIN a scalar neuron for `steps` steps from `w0` on `(x, truth)` at
+/// shift `lr` — a shard's declared work, folded. This ONE function is BOTH a shard's
+/// training AND the coordinator's replay of its declared work: replaying the
+/// identical `(x, truth, steps, lr)` from the shared init reproduces an honest
+/// shard's submission BIT-EXACTLY (replay is exact by DV). Pure; the while<8> bound
+/// is the shared ceiling (declared steps ≤ 2 here).</summary>
+fn train_n(w0: Int, x: Int, truth: Int, steps: usize, lr: Int) -> Int
+
+/// <summary>THE REPLAY-CHECK VERDICT: 1 when a shard's submitted weight bit-equals
+/// the coordinator's replay of its declared work (VERIFIED — honest), else 0
+/// (Byzantine — caught by proof). Pure scalar; `test fn`-provable directly.</summary>
+fn verdict(sub: Int, rep: Int) -> Int
+
+/// <summary>The K = 2 FedAvg merge over the VERIFIED subset: `(a + b) >> 1`, one
+/// arithmetic right shift, no `/`. The verified count is 2 (a power of two by the
+/// corruption design), so the merge divides by the count as one shift. The tensor_fed
+/// law.</summary>
+fn merge2(a: Int, b: Int) -> Int
+
+/// <summary>The NAIVE merge over ALL K = 4 submissions (incl. the Byzantine ones):
+/// `(a + b + c + d) >> 2` (K = 4 a power of two — division-free). The "what
+/// statistics would have risked" merge — a DIFFERENT value than the verified merge,
+/// polluted by the corrupted submissions.</summary>
+fn merge4(a: Int, b: Int, c: Int, d: Int) -> Int
+
+/// <summary>One centralized UNION step over BOTH honest shards' samples:
+/// `sgd_step(w, dwA + dwB, lr)`, the summed gradient (the tensor_fed FED-2 law); the
+/// shift is the shards' shift + 1. Continuing from the verified merge converges to
+/// the shared optimum. Pure scalar.</summary>
+fn union_step(w: Int, xA: Int, tA: Int, xB: Int, tB: Int, lr: Int) -> Int
+
+/// <summary>The two-sample total squared-error loss at a shared weight — zero IFF
+/// `w` predicts BOTH honest samples exactly (`w = 32`). The post-merge convergence
+/// witness. Pure scalar over `err_of`/`loss`.</summary>
+fn total_loss(w: Int, xA: Int, tA: Int, xB: Int, tB: Int) -> Int
+
+/// <summary>RUN THE WHOLE VERIFIABLE FEDERATION into region slices: four shards
+/// SUBMIT (honest, or hand-corrupted); the coordinator REPLAYS each shard's DECLARED
+/// work into `rep`; the VERDICT is `submitted == replayed` per shard; the VERIFIED
+/// merge is the verdict-MASKED average over the passing subset (`Σ verd·sub`,
+/// division-free, count a power of two), the NAIVE merge averages ALL four; then
+/// POST-MERGE union training converges from the verified merge. Writes `sub`/`rep`/
+/// `verd` (4 lanes each) and `agg` (`[vcount, vmerge, nmerge, post_w, post_loss,
+/// replay_steps]`). Deterministic and replay-exact.</summary>
+fn run_federation(sub: Region, rep: Region, verd: Region, agg: Region, lr: Int) -> Unit
