@@ -2,7 +2,9 @@
 
 Owner-requested transition document (2026-07-19, end of eleventh session —
 the **IO session**: the sanctioned floor widening, the wayward, File/UDP/TCP
-stones, plus the wheel_v3 E0146 fix). Every claim below was machine-verified
+stones, the wheel_v3 E0146 fix — then, same day: the route parser, the HTTP
+wire slice, the Net/Udp/Tcp unit extraction with snake's yield, and the
+native-testing dogfood probe). Every claim below was machine-verified
 in the writing session — gates run by the orchestrator first-hand, footprints
 diff-proven, both new-leaf runtime stones re-run personally. `plan.md` is the
 sole order authority; this file is a witness, never a blueprint. It is the
@@ -21,8 +23,9 @@ unblocks the finishing pass: site coercions + ~20 fixture re-blessings +
 ratchet 120→98 → orchestrator post-check → rebase → land, slice 7 complete.
 **NEW obligation for that finishing pass (this session):** the corpus grew
 AFTER B2's 19-file migration sweep — `primes_actor_garage_wheel_v2/v3`
-(parallel session) and the three IO stones (`io_file_wayward`, `io_udp_echo`,
-`io_tcp_wayward`) must be compile-verified (and `+`→`++`-swept where they
+(parallel session) and the SIX new corpus apps (`io_file_wayward`,
+`io_udp_echo`, `io_tcp_wayward`, `route_parse`, `http_loopback`,
+`dogfood_tests`) must be compile-verified (and `+`→`++`-swept where they
 concat strings; the IO apps deliberately use none) when B2 rebases.
 
 ## What this session landed (six commits on `wip_v2`, oldest first)
@@ -35,8 +38,14 @@ concat strings; the IO apps deliberately use none) when B2 rebases.
 | `fa6caa7` | **The UDP loopback echo stone.** `io_udp_echo`: two `AF_INET`/`SOCK_DGRAM` sockets, every `sockaddr_in` spelled byte-by-byte (endianness = byte ORDER in source, port bytes copied verbatim), bind port 0 + `getsockname` discovery, 32-byte datagram round-trips over loopback, exit 42, freestanding 9,672 B. **First socket this compiler's output ever opened**; proves `socket`/`bind`/`getsockname`/`sendto`/`recvfrom`. |
 | `38bdc4c` | **The TCP-through-wayward stone.** `io_tcp_wayward`: listener (SO_REUSEADDR proven) → bind 0 + listen → discovery → `connect` via backlog → `accept4`; client sends 768 B in one write; server streams through the 4-way wayward (short-read-tolerant `while<8>` accumulation to the total, lookback probes) and echoes the checksum's low 4 bytes back; both directions verified, exit 42, freestanding 14,056 B. **Completes the runtime proof of all ten leaves.** Deadlock-impossible ordering documented in the header. |
 | (this commit) | **Docs + handoff.** New leaves `plan_wayward.md` / `plan_file.md` / `plan_net.md`; `plan.md` intrusion entry (the only doc citing them); `plan_intrinsics.md` §2 syscall list widened; this handoff. |
+| `6309aa4` | **plan_http.md** — the wire law (content-length framing through the wayward, declared protocol bounds, chunked deferred) + the typed-route endpoint model (the owner's `UsersApi` example as target; `docs/http-routing.md` re-ratified at the actors phase); `plan.md` dispatches HTTP + route-parsing. |
+| `ce3d053` | **plan_route_parsing.md + RouteParser.ck** — the span-based route matcher, pure CkLang: single-pass lockstep byte walk, spans ARE `Region`s (2-word law), captures to a caller-owned table, digit-accumulate Int parse. v1 grammar: literals + `{name}`/`{name: Type}`. Stone `route_parse` (5 cases incl. `{id: Int}`→42) exit 42. Foundation gaps → debts #55/#56. |
+| `e2f25ef` | **The unit-layering ruling** (owner): `Net` = the protocol-neutral foundation (NEVER names a socket type — the binding neutrality test), `Udp`/`Tcp` = protocol files picking the type, `Http` on `Tcp`. plan_net §6 rewritten. |
+| `951ac1d` | **The HTTP wire slice** — `Http.ck`/`.ckh` (span-based HTTP/1.1: CRLF/blank scan, request/status-line parse to span tables, case-folded Content-Length, cursor-threading serializers) + stone `http_loopback`: a 368 B GET (overflows one way) streamed through the 4-way wayward, parsed over the contiguous window, route-matched via RouteParser (`{id: Int}`==42), answered `200 user-42`, client-verified. **The first HTTP request this compiler's output ever served.** Exit 42, freestanding 19,200 B. Found: `\r\n` escapes fully decode in literals. |
+| `6038f42` | **The Net/Udp/Tcp extraction** — three units minted per the e2f25ef ruling (neutrality test holds); three stones rewired byte-for-byte identical (54 inline `Floor::` plumbing lines deleted for 34 unit calls; all exit 42 unchanged — the refactor-proof); **snake yields `Net` → `NetCap`** (owner ruling: fixtures never lead, the foundation does; snake is re-expressed OVER the real units at the effects phase, never graduated; zero diagnostic lines shifted). Zero Rust. |
+| `abe006c` | **The dogfood probe** (owner-directed, boundaries-not-improvements): 3 native `test fn` probes landed green (`Wayward::rotate` logic, file open/close, UDP socket open/close — all Assert-checked under `ckc test`); `ckc test` reporting proven cargo-grade (per-test verdicts, predicate + hint on failure, exit code tracks). **THE WALL → debt #57.** `Assert::guard` = clean E0503 (no provider), `Assert::any` = clean E0301 (not a member) — loud, not silent. |
 
-## Gates at stop (orchestrator-run, at `38bdc4c` content)
+## Gates at stop (orchestrator-run, at `abe006c` — the final tip)
 
 fmt 0 · clippy `-D warnings` 0 · `dead_code = "deny"` build clean · arch
 **19 rules green** (incl. F1/F2 with the widened closed set) ·
@@ -63,6 +72,15 @@ session's start-state's 4th failure (wheel_v3 reconciliation) is gone.
   → orchestrator post-check first-hand → commit in worktree → `--ff-only`
   merge onto `wip_v2` → delete worktree + branch. Manual worktree creation
   off a verified tip (tenth-session protocol) held.
+- **Fixtures never lead; the foundation does** (owner ruling, the snake
+  yield): a speculative corpus fixture's name/shape claim always yields to a
+  landed plan-ruled unit; the fixture is later re-expressed OVER the real
+  thing, never graduated into it.
+- **Resuming a stopped agent with a ruling works** (SendMessage): the
+  extraction agent stopped clean on the `Net` collision with options A/B/C;
+  the orchestrator ruled B from the newest owner law and resumed the SAME
+  agent, which applied it with full context. Cheaper and safer than a fresh
+  brief for a follow-up decision.
 - Carry forward verbatim: budget honesty, model ladder, tuple discipline,
   stop-triggers-need-a-concrete-case, never-`git checkout --`-against-live
   work.
@@ -106,6 +124,18 @@ session's start-state's 4th failure (wheel_v3 reconciliation) is gone.
     expression**: `(cc * 16)::usize` is E0050 (expected `)`); a bare
     identifier coerces fine. Whether `(expr)::T` should parse is an owner
     surface ruling; workaround is a named `let`. (plan_route_parsing §7.)
+57. **NEW — a `test fn` body cannot acquire memory (THE native-testing
+    wall).** `Floor::mmap` is unlowered on the test-fn emission path —
+    `Alloc::os_acquire` in a test fn is "codegen failed: unsupported Floor IR
+    form" (fine under `fn main`) — and test-fn parameters resolve only as
+    effect/mock interfaces, never data `Region`s, so a buffer cannot be
+    injected either. Consequence: everything needing a buffer (RouteParser,
+    Wayward streaming, IO round-trips) is natively untestable; the natively
+    testable surface today is syscall leaves + pure arithmetic (the three
+    landed dogfood probes). The syscalls themselves lower fine in test fns.
+    Closing this ONE gap unlocks native testing of the whole new stdlib.
+    Owner stance: improvements come in time — found and named, deliberately
+    not queued.
 45–49. Carry forward unchanged (doc pass #45/#47; #46 syntax.md ruling
     wanted; #48 novel-glyph lexer; #49 conditional on String ruling A).
 All earlier entries (1, 5–9, 12, 14–20, 22, 24, 26–32, 34, 36–42) carry
@@ -113,8 +143,11 @@ forward unchanged.
 
 ## State at stop
 
-- Branch `wip_v2`; chain `38bdc4c` → `fa6caa7` → `87f5234` → `0a25991` →
-  `f2a1ee7` → `18c7ed5` (+ the docs/handoff commit on top).
+- Branch `wip_v2`; tip `abe006c` (dogfood) → `6038f42` (extraction) →
+  `951ac1d` (http) → `e2f25ef` (layering ruling) → `ce3d053` (route parser)
+  → `6309aa4` (plan_http) → `635c85f` (handoff+IO leaves) → `38bdc4c` (tcp)
+  → `fa6caa7` (udp) → `87f5234` (wayward+file) → `0a25991` (floor widening)
+  → `f2a1ee7` (wheel_v3 fix) → `18c7ed5`.
 - Worktrees: `.worktrees/operators-b2` **LIVE** (B2, uncommitted, untouched
   this session — do not delete). Spent, awaiting owner delete word:
   `.claude/worktrees/agent-a869cf5e8b283f87f`, `agent-afeb1f75bbb7af68e`,
@@ -126,23 +159,26 @@ forward unchanged.
 
 1. **Owner rules the String-bounds question** → finish + land B2 (slice 7
    complete), including the debt-#52 corpus additions sweep.
-2. **The HTTP slice** (plan_http.md; RouteParser landed) — ready to dispatch, zero new Rust, zero
-   new floor: HTTP/1.1 request serializer + response parser in pure CkLang
-   over TCP + the wayward (lookback carries header/boundary straddles).
-   Single-process loopback stone per the §3 test discipline.
-3. **Debt #50 guard** — the >2-word record-crossing compile error (small,
+2. **Debt #50 guard** — the >2-word record-crossing compile error (small,
    surgical; prevents the silent segfault class).
-4. Phase boundary thereafter: the slice-8 (prelude/literals) plan for owner
+3. Phase boundary thereafter: the slice-8 (prelude/literals) plan for owner
    sign-off, per the tenth handoff.
+4. Noted, deliberately NOT queued (owner: "improvements will come in time"):
+   the `Http::read_message` framing-loop extraction (the wayward drive loop
+   currently lives in the http stone's two sites; it is HTTP's law, not
+   Tcp's — no fn pointers means the drive loop lives with the protocol that
+   knows its framing); debt #57 (the test-fn memory wall); debt #55's repro
+   fixture; the `Assert::guard` codegen slice.
 
 ## Pickup checklist
 
 ```
-git -C ~/Projects/CkLang log --oneline -7      # docs commit, 38bdc4c, fa6caa7, 87f5234, 0a25991, f2a1ee7, 18c7ed5
+git -C ~/Projects/CkLang log --oneline -13     # abe006c … f2a1ee7 (the twelve session commits) → 18c7ed5
 git -C ~/Projects/CkLang/.worktrees/operators-b2 status --short   # the live B2 worktree — untouched
 cd ~/Projects/CkLang/src/rust && cargo test --workspace --no-fail-fast
 # EXPECT: green except the 3 deliberate soft-assert canaries (debt #54).
-cargo test -p ck_driver --test io_tcp_wayward_run   # the newest stone, ~0.2 s
+cargo test -p ck_driver --test http_loopback_run    # the flagship stone, ~0.25 s
 ```
 Then read `plan.md` (the IO intrusion entry is new) → `plan_execution.md` →
-this file → `plan_wayward.md`/`plan_file.md`/`plan_net.md` for the IO law.
+this file → `plan_wayward.md`/`plan_file.md`/`plan_net.md`/`plan_http.md`/
+`plan_route_parsing.md` for the IO/HTTP law.
