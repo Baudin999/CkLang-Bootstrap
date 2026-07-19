@@ -139,11 +139,17 @@ and countable.
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
-- **Cross-invocation bit-identity** — the stones prove determinism WITHIN one
-  process (10 replicas identical). Proving two SEPARATE `ck` invocations produce
-  byte-identical `race.results` is a RUNNER-side diff of two output files, not an
-  in-stone check — out of scope here (and the absolute statm value already varies
-  run to run by design).
+- **Cross-invocation bit-identity (DV-2)** — the stones prove determinism WITHIN
+  one process (10 replicas identical, exit 13). Proving two SEPARATE `ck`
+  invocations produce byte-identical trained state is a RUNNER-side diff of two
+  output files, not an in-stone check. **As of the Evidence slice this is
+  MEASURED, not deferred:** `tensor_race`'s `race.results` now carries the 18
+  trained-state words (10 replica weights + replica 0's 8-lane curve, §7 DV-2),
+  and `scripts/cklang_ai.sh` runs the stone N times in separate work dirs and
+  `cmp`s those words across runs. The runner MEASURES the claim; it does not
+  compute a metric (the words are the stone's). The absolute statm value still
+  varies run to run by design and is EXCLUDED from the comparison. Cross-machine
+  / cross-compiler identity (DV-3) remains deferred.
 - **Throughput comparison / drag-race scoreboard** — ranking CkLang's ns/op
   against another runtime's is a runner-side comparison of emitted numbers, not a
   property a single stone can assert. The stone emits its numbers; the comparison
@@ -178,3 +184,168 @@ and countable.
    pages fault on first execution). **Workaround:** warm the sample path once,
    then take ALL THREE checkpoints INSIDE the loop (iters 1000/50000/99999), past
    the point the working set is fully faulted — then resident is flat.
+
+## 7. The Verification Specification — every metric as a falsifiable claim
+
+The three metrics of §2 are stated here as **falsifiable claims**, each with an
+explicit SCOPE (what it does and does NOT assert), a STATUS, and the exact
+mechanism that could falsify it. A claim is only worth stating if a run could
+prove it false; this section is the contract that says how. Two of the metrics
+split into a proven near-claim and a wider claim the stone does not (yet) make —
+naming both is the honesty the AI substrate is for.
+
+### DV — Deterministic Variance
+
+- **DV-1 — in-process bit-identity (PROVEN).** *Claim:* within ONE `ck`
+  invocation, all 10 replicas are bit-identical across every one of the 14 live
+  words. *Scope:* one process, one address space, one code path replayed 10×.
+  *Falsifier:* any single word of any replica differing from replica 0 →
+  `dv_check` non-zero → **exit 13**. Integer fixed-point lanes have no
+  rounding-order freedom, so the only non-falsifying outcome is TOTAL identity —
+  the proof a float pipeline structurally cannot give. *Verified by:* the stone
+  itself, exit 42 (which subsumes exit-13 having not fired).
+
+- **DV-2 — cross-invocation bit-identity (MEASURED, this slice).** *Claim:* two
+  or more SEPARATE `ck` invocations, in separate work dirs, produce byte-identical
+  TRAINED STATE — the 18 words of `race.results` at offsets [64..208): 10 replica
+  weights + replica 0's 8-lane loss curve. *Scope:* distinct processes on the SAME
+  machine and SAME compiler build; excludes the timing/statm words (offsets
+  [0..64)), which vary by design. *Falsifier:* `cmp` of the 18-word state region
+  of run i vs run j differing in any byte. *Verified by:* the RUNNER
+  (`scripts/cklang_ai.sh`, the CROSS-INVOCATION act) — it runs the stone N times
+  and diffs the words. The runner MEASURES; the words are the stone's. This is the
+  one claim in the ledger the runner itself certifies rather than reads off an
+  exit code.
+
+- **DV-3 — cross-machine / cross-compiler bit-identity (DEFERRED).** *Claim (not
+  made):* the same trained state on a DIFFERENT machine, OS, or compiler build.
+  *Why deferred:* requires a second host and a pinned toolchain matrix; nothing in
+  the current stones or runner attempts it. Stated so its absence is explicit, not
+  silent.
+
+### MSR — Memory Staticity
+
+- **MSR-1 — within-run flatness (PROVEN).** *Claim:* across a single 100,000-step
+  run, the process's resident set (read from `/proc/self/statm` in-language) is
+  IDENTICAL at three in-loop checkpoints (iters 1000/50000/99999). *Scope:* one
+  run, bounded at 100k steps; the ABSOLUTE resident value is not claimed (it
+  varies between invocations by page layout) — only its FLATNESS within the run.
+  *Falsifier:* the statm read returning 0 (**exit 14**), or `s0 ≠ s1` (**exit
+  15**), or `s1 ≠ s2` (**exit 16**). *Verified by:* the stone, exit 42.
+
+- **MSR-2 — unbounded-duration stability (ARGUED-BY-DESIGN).** *Claim:* resident
+  would stay flat for an ARBITRARILY long run, not just 100k steps. *Scope:* the
+  structural guarantee, not an executed measurement. *Argument:* NO
+  `Alloc::os_acquire` executes inside the hot loop — the statm buffer, parse
+  scratch, and sample slots are all carved up front, and the sample path is warmed
+  once so its pages fault before the first checkpoint. Zero allocation in the loop
+  means no page can be added, so resident cannot drift regardless of iteration
+  count. *Not falsifiable by a single finite run* — it is an argument from the
+  region discipline, witnessed (not proven) by MSR-1's flat 100k. Named separately
+  so "flat for 100k" is never oversold as "flat forever."
+
+### CCR — Convergence Cost
+
+- **CCR-1 — closed-form op accounting (PROVEN).** *Claim:* the dynamic count of
+  Region-kernel invocations EQUALS the derived constant `4 × 8 × 10 = 320`.
+  *Scope:* the op COUNT is knowable in closed form because bounded-everything
+  makes the work arithmetic, not a profiler's guess; this is the claim, not any
+  wall-clock figure. *Falsifier:* the counter ≠ 320 → **exit 17**. *Verified by:*
+  the stone, exit 42.
+
+- **CCR-2 — hardware-limit throughput (EXPLICITLY NOT CLAIMED).** *Claim (refused):*
+  that the elapsed ns represents a competitive or near-hardware-limit ns/op, or
+  beats another runtime. *Why not claimed:* the DV phase is 320 ops — far too small
+  to characterize throughput, and there is no baseline to rank against. The elapsed
+  ns is EMITTED (asserted only `> 0`, **exit 18**), never interpreted as a
+  throughput verdict. A real throughput claim needs a large matvec workload and a
+  measured baseline — a later slice. Refusing this claim is as much a part of the
+  spec as making the others.
+
+## 8. The exit-code contract — the machine-readable verification interface
+
+Each stone folds its checks first-failure-wins to a single process exit code. The
+code IS the verification interface: `42` means every claim in that stone's scope
+held; any `10..19` names the FIRST falsified claim. A harness (or the runner) reads
+the code and maps it through this table — no log parsing, no heuristics.
+
+### `tensor_race` (the drag race — DV-1, MSR-1, CCR-1)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — DV-1, MSR-1, CCR-1 all held                          | pass  |
+| 10   | replica 0 learned `W = 32` (the 2.0-in-S=16 fixed point)    | `fw == 32` |
+| 11   | replica 0's loss converged to exactly 0 by iter 6           | `c6 == 0` |
+| 12   | replica 0's initial loss was the geometric head 1024        | `c0 == 1024` |
+| 13   | **DV-1**: all 10 replicas bit-identical (Determinism == 0)  | `dv == 0` |
+| 14   | **MSR-1**: statm read yielded a positive resident set       | `s0 > 0` |
+| 15   | **MSR-1**: resident flat warmup → mid                       | `s0 == s1` |
+| 16   | **MSR-1**: resident flat mid → end                          | `s1 == s2` |
+| 17   | **CCR-1**: counted ops == derived constant 320              | `ops == derived` |
+| 18   | CCR clock advanced (elapsed emitted, asserted only `> 0`)   | `elapsed > 0` |
+
+### `tensor_train` (the learning proof — convergence of one neuron)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — the neuron learned `y = 2x` and the kernels held    | pass  |
+| 10   | forward+loss recorded the initial curve point 1024         | `loss_start == 1024` |
+| 11   | the iter-3 checkpoint is on the geometric curve (16)        | `loss_mid == 16` |
+| 12   | loss STRICTLY decreased, start → mid                        | `loss_start > loss_mid` |
+| 13   | loss STRICTLY decreased, mid → end                          | `loss_mid > loss_end` |
+| 14   | the final loss is exactly 0 — converged                     | `loss_end == 0` |
+| 15   | the learned weight is 32 (= 2.0 in S=16)                    | `final_w == 32` |
+| 16   | `backward_dot` weight gradients `dw = dy·x`                 | vector lanes |
+| 17   | `backward_dot` input gradients `dx = dy·w`                  | vector lanes |
+| 18   | `sgd_update` moved the vector weight per lane               | vector lanes |
+| 19   | `sse` summed the squared residuals (→ 25)                   | `sse_v == 25` |
+
+The runner interprets a non-42 exit through the failing stone's table (§C, the
+closing banner) — the exact line above is what it prints.
+
+## 9. The claims ledger — proven / measured / emitted / argued / deferred
+
+The single table an AI author (or the owner, live) reads to know EXACTLY how much
+each claim is worth. Five statuses, never blurred:
+
+| claim  | property                                    | status           | evidence |
+|--------|---------------------------------------------|------------------|----------|
+| DV-1   | in-process 10-replica bit-identity          | **PROVEN**       | `tensor_race` exit 42 (else 13) |
+| DV-2   | cross-invocation trained-state bit-identity | **MEASURED**     | runner `cmp` of 18 state words across N runs |
+| DV-3   | cross-machine / cross-compiler identity     | **DEFERRED**     | — (needs a second host + toolchain matrix) |
+| MSR-1  | within-run resident flatness (100k steps)   | **PROVEN**       | `tensor_race` exit 42 (else 14/15/16) |
+| MSR-2  | unbounded-duration resident stability       | **ARGUED-BY-DESIGN** | zero `os_acquire` in the hot loop |
+| CCR-1  | closed-form op accounting (320 == counted)  | **PROVEN**       | `tensor_race` exit 42 (else 17) |
+| CCR-2  | hardware-limit throughput / ns-per-op rank  | **NOT CLAIMED**  | — (needs large workload + baseline) |
+| elapsed| ns-to-convergence for the 320-op DV phase   | **EMITTED**      | `race.results[0]`, asserted only `> 0` |
+| LEARN  | one neuron learns `y = 2x` (loss 1024→0)    | **PROVEN**       | `tensor_train` exit 42 |
+
+**PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
+runner ran the experiment this slice and the observed data satisfied the claim
+(reproducible, not structurally forbidden). **EMITTED** = a number is shipped for
+inspection, asserted only trivially. **ARGUED-BY-DESIGN** = the code structure
+guarantees it; no single finite run can falsify it. **DEFERRED / NOT CLAIMED** =
+outside the current stones' and runner's scope, named so the gap is explicit.
+
+## 10. The runner's role — `scripts/cklang_ai.sh` is presentation tooling
+
+`scripts/cklang_ai.sh` sits in the `scripts/` tier — the SAME tier as
+`scripts/training/`'s Python: build/demo tooling that lives OUTSIDE the language
+and imports nothing from the binary. It is presentation-grade: it runs the stones
+and RENDERS what they emitted (exit codes, `race.results` words, test-suite
+tails), for the owner to demo live.
+
+**The runner never computes a metric.** It reads: the process exit code (mapped
+through §8), the 26 result words (parsed by byte offset from §7's stable layout),
+and the `test result:` tails of the three `ckc test` suites. The ONE thing it
+does beyond reading is `cmp` the 18 state words ACROSS separate invocations — and
+even there the WORDS are the stone's; the runner only checks equality (DV-2). It
+invents nothing: every number on screen traces to a stone's output. If the runner
+and a stone ever disagree, the stone wins — the runner is a lens, not a source.
+
+The runner's five acts map to the ledger: (1) LEARNING renders `tensor_train`'s
+fixed loss curve, certified by its exit 42; (2) INTEGRITY renders DV-1 / MSR-1 /
+CCR-1 from `tensor_race`'s words and exit; (3) CROSS-INVOCATION measures DV-2 by
+diffing runs; (4) TEST scoreboards the three native suites; (5) the SUMMARY panel
+prints this ledger with PROVEN/MEASURED/DEFERRED badges. The runner is where
+DV-2 becomes evidence; everything else it merely shows.

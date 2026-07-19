@@ -61,8 +61,31 @@
 // ─── THE RESULTS FILE ─────────────────────────────────────────────────────────
 // The measurements ship as raw Int words to "race.results" via the per-emit fd
 // discipline (`openat` O_WRONLY|O_CREAT|O_TRUNC=577 mode 420 → `write_bytes` →
-// `close`, the Meta.ck shape): [0] elapsed ns · [8] ops counted · [16] ops
-// derived · [24] statm s0 · [32] s1 · [40] s2 · [48] replicas · [56] iters.
+// `close`, the Meta.ck shape). ONE write ships 26 little-endian Int words (208
+// bytes); the layout is STABLE and parsed by byte offset from the host side
+// (scripts/cklang_ai.sh reads it with od). The first 8 words are the per-run
+// measurements; the trailing 18 are the TRAINED STATE — the material a second,
+// separate `ck` invocation is diffed against to MEASURE cross-invocation
+// bit-identity (DV-2, plan_training.md §2):
+//
+//   offset  word  field
+//   ─────────────────────────────────────────────────────────────────────────
+//   [0]      0    elapsed ns (CCR, emitted — not asserted beyond > 0)
+//   [8]      1    ops counted (CCR, dynamic invocation count)
+//   [16]     2    ops derived (CCR, closed-form constant 320)
+//   [24]     3    statm resident s0 (MSR, warmup checkpoint)
+//   [32]     4    statm resident s1 (MSR, mid checkpoint)
+//   [40]     5    statm resident s2 (MSR, end checkpoint)
+//   [48]     6    replicas (= 10)
+//   [56]     7    iters    (= 8)
+//   [64..136] 8..17  the FINAL WEIGHT of every replica r0..r9 (10 words) —
+//                    all 32 iff DV holds; the cross-invocation weight witness
+//   [144..200] 18..25 replica 0's full 8-lane LOSS CURVE (8 words:
+//                    1024,256,64,16,4,1,0,0) — the cross-invocation curve witness
+//
+// Words 8..25 (10 weights + 8 curve lanes) are the 18 STATE words the runner
+// bit-compares across separate invocations. Words 0..7 (timings, statm) vary
+// run to run BY DESIGN and are NOT part of the cross-invocation comparison.
 //
 // VERDICT: exit 42 iff DV == 0, replica 0 converged (W = 32, loss 0), MSR flat,
 // and the counted ops equal the derived constant. Distinct codes (10..18) name
@@ -239,7 +262,7 @@ fn main() -> Int {
   let statmbuf = Alloc::slice(base, 1344::usize, 256::usize);
   let scratch  = Alloc::slice(base, 1600::usize, 64::usize);
   let samp     = Alloc::slice(base, 1664::usize, 64::usize);
-  let results  = Alloc::slice(base, 1728::usize, 64::usize);
+  let results  = Alloc::slice(base, 1728::usize, 208::usize);
   Floor::store::<Int>(Floor::handle_at(stats, 0::usize), 0);
 
   let truth = (2 * 1) * 16;
@@ -284,8 +307,29 @@ fn main() -> Int {
   Floor::store::<Int>(Floor::handle_at(results, 40::usize), s2);
   Floor::store::<Int>(Floor::handle_at(results, 48::usize), Race::replicas_c());
   Floor::store::<Int>(Floor::handle_at(results, 56::usize), Race::iters_c());
+
+  // ── The TRAINED STATE (words 8..25): the cross-invocation bit-identity material.
+  // A second, separate `ck` invocation is diffed against these 18 words to MEASURE
+  // DV-2 (plan_training.md §2). The timings/statm above vary run to run; these do
+  // not — every replica's final weight is 32, and replica 0's curve is fixed.
+  // Words 8..17: the final weight of each replica r0..r9 (offset 64 + r·8).
+  let mut rw: usize = 0::usize;
+  while<10> rw < 10::usize {
+    let repw = replica_slice(base, rw);
+    let wv = Floor::load::<Int>(Floor::handle_at(repw, 0::usize));
+    Floor::store::<Int>(Floor::handle_at(results, 64::usize + (rw * 8::usize)), wv);
+    rw with mut rw + 1::usize;
+  }
+  // Words 18..25: replica 0's full 8-lane loss curve (offset 144 + lane·8).
+  let mut cw: usize = 0::usize;
+  while<8> cw < 8::usize {
+    let cv = Floor::load::<Int>(Floor::handle_at(curve0, cw * 8::usize));
+    Floor::store::<Int>(Floor::handle_at(results, 144::usize + (cw * 8::usize)), cv);
+    cw with mut cw + 1::usize;
+  }
+
   let fd = Floor::openat(-100, "race.results\0"::String, 577, 420);
-  Floor::write_bytes(fd, results, 64);
+  Floor::write_bytes(fd, results, 208);
   Floor::close(fd);
 
   Alloc::os_release(base);
