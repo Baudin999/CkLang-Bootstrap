@@ -8,9 +8,10 @@ properties of running it — determinism, memory staticity, throughput accountin
 Rust, NO shell, NO Python in the loop. The measurements, the verdicts, and the
 training itself are all CkLang over the registered floor leaves.
 `tests/corpus/tensor_train/` (the learning proof), `tests/corpus/tensor_race/`
-(the drag race), and `tests/corpus/tensor_fed/` (the federation proof) are the
-canonical stones, over `tests/corpus/stdlib/Tensor.ck`/`.ckh`; when this doc and
-that source disagree, the source wins.
+(the drag race), `tests/corpus/tensor_fed/` (the federation proof), and
+`tests/corpus/tensor_backprop/` (the general matmul + its zero-cost-transpose
+backward) are the canonical stones, over `tests/corpus/stdlib/Tensor.ck`/`.ckh`;
+when this doc and that source disagree, the source wins.
 
 It is not a log. It is the set of rules the substrate obeys, stated once.
 
@@ -145,6 +146,17 @@ and countable.
   bit-identical across two in-process replicas), and FED-2 (post-merge training
   converges to W = 32, total loss 0). Run exit 42, 10 native tests. Emits
   `fed.results` (12 deterministic words).
+- `tensor_backprop` — general strided matrix multiply (`Tensor::matmul`) and its
+  BACKWARD pass as THE SAME KERNEL over transposed views: `dA = dC·Bᵀ` and
+  `dB = Aᵀ·dC` are `matmul` calls with one operand's stride pair SWAPPED (zero
+  data movement, no new kernel logic — pure stride algebra). Proves MM-1 (forward
+  A·B vs the hand table), MM-2 (backward IS forward over transposed views — the
+  wrapper is byte-identical to a raw stride-swapped `matmul`, and the
+  forward-transpose identity `matmul(Bᵀ,Aᵀ) = Cᵀ` holds), MM-3 (one
+  gradient-descent step on A decreases loss 6400 → 538 — the matmul substrate
+  learns). Run exit 42, 6 native tests. Emits `backprop.results` (12
+  deterministic words). **The memory kernels are, for the FIRST time, asserted
+  natively in `test fn`s** — the memory wall partially fell (§6, 2026-07-19).
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -193,6 +205,32 @@ and countable.
    pages fault on first execution). **Workaround:** warm the sample path once,
    then take ALL THREE checkpoints INSIDE the loop (iters 1000/50000/99999), past
    the point the working set is fully faulted — then resident is flat.
+
+5. **THE MEMORY WALL PARTIALLY FELL (re-probed 2026-07-19, tensor_backprop
+   slice).** The wall of walls (debt #57) — "a `test fn` cannot acquire or touch
+   memory" — has NARROWED on the current workspace build (`cargo build -p ckc` at
+   the rebased tip; the parallel session's test-path generic-call stamping fix,
+   `ccb8d1c`). Re-probed with exact evidence, throwaway scratch apps under the
+   workspace `ckc`:
+   - `Alloc::os_acquire(…)` inside a `test fn` body → **LOWERS** (was the #57 root).
+   - `Floor::store::<Int>(…)` directly in a `test fn` body → **LOWERS**.
+   - a `test fn` calling a CROSS-MODULE kernel that loads/stores per element
+     (`Tensor::dot`, `Tensor::matmul`, a local `Kern::get0`) → **LOWERS, runs
+     green** (contradicting the sibling headers' "Tensor::dot … unreachable from a
+     test fn").
+   - what STILL walls: a `Floor::load::<Int>` **emitted in the same module as the
+     test fn** — direct in the test body OR in a same-module helper (even one also
+     reachable from `fn main`) → `codegen failed: unsupported Floor IR form` at the
+     `Floor::load::<Int>` leaf. `/` also now LOWERS on the Int path (`84 / 2` → 42;
+     `91 / 7` → 13), though the kernels still use shifts BY DESIGN (integer-native,
+     no rounding), not as a debt workaround.
+   The wall is therefore now **per-module**, not per-call-graph: route the region
+   READS through a module boundary (`Back::lane`) and the memory kernels become
+   fully `test fn`-reachable. `tensor_backprop`'s Probes.ck does exactly this —
+   the memory matmul kernels are asserted natively for the first time. **The
+   sibling stones' Probes headers, which state the stronger old wall, are left
+   UNCHANGED** (the owner forbade modifying the four existing stones); they are
+   accurate for the build they were pinned against, and this note is the erratum.
 
 ## 7. The Verification Specification — every metric as a falsifiable claim
 
@@ -327,6 +365,55 @@ HETEROGENEOUS shards (x=1/truth=32, x=3/truth=96) from W = 0, one local step eac
   and would need a tolerance-based claim, not bit-equality. Named so the linear,
   single-step scope of FED-1/FED-2 is never oversold.
 
+### MATMUL — general matrix multiply & its transposed-view backward (`tensor_backprop`)
+
+**The thesis.** A single stride-generic kernel — `Tensor::matmul`, `C[M,N] :=
+A[M,K]·B[K,N]` with every operand a strided VIEW — is BOTH the forward pass AND,
+called with a stride pair swapped, the entire backward pass. The reverse-mode
+gradients of `C = A·B` are `dA = dC·Bᵀ` and `dB = Aᵀ·dC`; `Bᵀ`/`Aᵀ` are the same
+regions walked with `(row_stride, col_stride)` reversed, so the backward has NO
+new kernel logic — it is pure stride algebra, zero data movement. `tensor_backprop`
+uses A (2×3) = `[[1,2,3],[4,5,6]]`, B (3×2) = `[[7,8],[9,10],[11,12]]`, upstream
+`dC = [[1,2],[3,4]]`, all integer fixed-point.
+
+- **MM-1 — forward correctness (PROVEN).** *Claim:* `matmul` reproduces the
+  hand-computed `C = A·B = [[58,64],[139,154]]`, cell for cell. *Scope:* the one
+  constructed 2×3·3×2 example, dense row-major operands. *Falsifier:* any C cell
+  ≠ its hand value → **exit 10/11/12/13**. *Verified by:* the stone, exit 42, and
+  natively by `matmul_forward_reproduces_hand_C` (a `test fn` over an acquired
+  region — the memory kernel asserted through CkLang's own test surface).
+
+- **MM-2 — backward IS forward over transposed views (PROVEN).** *Claim:* `dA =
+  dC·Bᵀ` and `dB = Aᵀ·dC` computed by `backward_a`/`backward_b` reproduce the
+  hand tables `dA = [[23,29,35],[53,67,81]]`, `dB = [[13,18],[17,24],[21,30]]`;
+  each wrapper is BYTE-IDENTICAL to a raw `matmul` with the operand's stride pair
+  swapped by hand; and the forward-transpose identity `matmul(Bᵀ,Aᵀ) = Cᵀ =
+  (A·B)ᵀ = [[58,139],[64,154]]` holds. *Scope:* the same example; the zero-cost-
+  transpose gradient law — a transpose is a stride swap, not a copy or a second
+  kernel. *Falsifier:* any dA lane → **exit 14**, any dB lane → **exit 15**, any
+  Cᵀ lane → **exit 16**. *Verified by:* the stone, exit 42, and natively by
+  `backward_is_forward_over_transposed_views` + `matmul_all_swapped_is_C_transpose`.
+
+- **MM-3 — a matmul-substrate descent step decreases loss (PROVEN).** *Claim:*
+  one gradient-descent step on A against a target `C* = C − 40` (each entry),
+  under objective `L = Σ (C − C*)²`, STRICTLY decreases the loss: `L0 = 6400`,
+  and after `A := A − (dA >> 10)` (learning rate a RIGHT SHIFT, no divide) the
+  re-forward gives `L1 = 538`. The gradient `dA = dC·Bᵀ` is the transposed-view
+  backward (MM-2), so the descent runs entirely on the matmul substrate. *Scope:*
+  one step, one constructed target and shift; the claim is STRICT DECREASE (loss
+  falls), not convergence to zero. *Falsifier:* `L0 ≠ 6400` → **exit 17**,
+  `L1 ≠ 538` → **exit 18**, `L1 ≥ L0` → **exit 19**. *Verified by:* the stone,
+  exit 42, and natively by `descent_step_decreases_loss`.
+
+- **MM-4 — batched / multi-step / nonlinear matmul training (DEFERRED).** *Claim
+  (not made):* accumulating gradients across a batch (the `+=` kernel variant),
+  multi-step convergence to a zero-loss optimum, or a nonlinearity (ReLU,
+  softmax) between the matmul and the loss. *Why deferred:* the `:=` kernel and a
+  single hand-checked step are what this slice proves; batched `+=`, an
+  activation, and a multi-layer chain are later slices (softmax/layernorm await
+  the value-type and float-lane work, §5). Named so MM-1/2/3's single-step,
+  linear scope is explicit.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -381,6 +468,22 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 18   | **FED-2**: post-merge training converged to `W = 32`       | `post_w == 32` |
 | 19   | **FED-2**: post-merge total loss was exactly 0             | `post_loss == 0` |
 
+### `tensor_backprop` (the matmul proof — MM-1, MM-2, MM-3)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — MM-1, MM-2, MM-3 all held                           | pass  |
+| 10   | **MM-1**: forward `C[0,0]` = 58                             | `c0 == 58` |
+| 11   | **MM-1**: forward `C[0,1]` = 64                             | `c1 == 64` |
+| 12   | **MM-1**: forward `C[1,0]` = 139                            | `c2 == 139` |
+| 13   | **MM-1**: forward `C[1,1]` = 154                            | `c3 == 154` |
+| 14   | **MM-2**: `dA = dC·Bᵀ` (backward-A, transposed view)       | dA lanes |
+| 15   | **MM-2**: `dB = Aᵀ·dC` (backward-B, transposed view)       | dB lanes |
+| 16   | **MM-2**: `Cᵀ = Bᵀ·Aᵀ` (all strides swapped)               | Cᵀ lanes |
+| 17   | **MM-3**: descent initial loss `L0` = 6400                 | `loss0 == 6400` |
+| 18   | **MM-3**: descent post-step loss `L1` = 538                | `loss1 == 538` |
+| 19   | **MM-3**: loss STRICTLY decreased (the substrate learned)  | `loss0 > loss1` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -404,6 +507,10 @@ each claim is worth. Five statuses, never blurred:
 | DV-4   | composition determinism (pipeline bit-identical, in-process) | **PROVEN** | `tensor_fed` exit 42 (else 17) |
 | FED-2  | post-merge convergence to W=32, loss 0      | **PROVEN**       | `tensor_fed` exit 42 (else 18/19) |
 | FED-3  | multi-process / cross-machine / nonlinear federation | **DEFERRED** | — (needs a coordinator; nonlinear is approximate) |
+| MM-1   | forward `A·B` vs hand table (58,64,139,154) | **PROVEN**       | `tensor_backprop` exit 42 (else 10..13) |
+| MM-2   | backward IS forward over transposed views (dA=dC·Bᵀ, dB=Aᵀ·dC, Cᵀ) | **PROVEN** | `tensor_backprop` exit 42 (else 14/15/16) |
+| MM-3   | a matmul-substrate descent step decreases loss (6400→538) | **PROVEN** | `tensor_backprop` exit 42 (else 17/18/19) |
+| MM-4   | batched / multi-step / nonlinear matmul training | **DEFERRED** | — (needs `+=` batch, activations, float lanes) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim

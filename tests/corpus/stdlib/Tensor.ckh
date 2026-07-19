@@ -76,6 +76,18 @@ fn dot(a: Region, b: Region, len: usize) -> Int
 /// `rows * 8`).</summary>
 fn matvec(mat: Region, rows: usize, cols: usize, row_stride: usize, col_stride: usize, vec: Region, out: Region) -> Unit
 
+/// <summary>The general strided matrix multiply: `C[M,N] := A[M,K] · B[K,N]`,
+/// every operand a strided VIEW. `C(i,j) = Σ over p of A(i,p)·B(p,j)`, each cell
+/// addressed by the ONE indexing law under that operand's own
+/// `(row_stride, col_stride)`. Because the geometry rides as scalars, ANY operand
+/// may be a TRANSPOSED view: pass its stride pair SWAPPED (and its extents the
+/// other way) and you have multiplied by its transpose — ZERO data movement, no
+/// copy, no second kernel. The form is `:=` (overwrite); `C` is written, not
+/// read. `Int` lanes (fixed-point, no float drift); each region fences its
+/// walked extent. This ONE kernel is also the whole backward pass — see
+/// `backward_a`/`backward_b`.</summary>
+fn matmul(a: Region, b: Region, c: Region, m: usize, k: usize, n: usize, a_rs: usize, a_cs: usize, b_rs: usize, b_cs: usize, c_rs: usize, c_cs: usize) -> Unit
+
 /// <summary>The rectifier — `max(x, 0)` as a branch, no float math: the
 /// activation half of the single-neuron forward pass
 /// `relu(dot(w, x, len) + bias)`.</summary>
@@ -146,3 +158,30 @@ fn backward_dot(w: Region, x: Region, dy: Int, dw: Region, dx: Region, len: usiz
 /// in place over the whole weight vector. A thin memory wrapper over the pure
 /// `sgd_step` core; `w` and `dw` fence `len * 8`.</summary>
 fn sgd_update(w: Region, dw: Region, len: usize, lr_shift: Int) -> Unit
+
+// ── The matmul backward — the SAME kernel over transposed views ──
+//
+// The reverse-mode gradients of `C = A·B` are `dA = dC·Bᵀ` and `dB = Aᵀ·dC` —
+// and BOTH are `matmul` calls with one operand's stride pair SWAPPED (transpose
+// is a view). NO new kernel logic; pure stride algebra. The two wrappers make the
+// intent legible and reusable; each body is one `matmul` call.
+
+/// <summary>Backward w.r.t. A: `dA[M,K] = dC[M,N] · Bᵀ`. One `matmul` with `B`'s
+/// stride pair SWAPPED — `Bᵀ` is a view over `B`'s untouched region, zero data
+/// movement. Pass the FORWARD geometry `(M, K, N)` and each operand's natural
+/// strides; the wrapper does the swap. `dA` is a fresh dense gradient buffer
+/// (`:=`).</summary>
+fn backward_a(dc: Region, b: Region, da: Region, m: usize, k: usize, n: usize, dc_rs: usize, dc_cs: usize, b_rs: usize, b_cs: usize, da_rs: usize, da_cs: usize) -> Unit
+
+/// <summary>Backward w.r.t. B: `dB[K,N] = Aᵀ · dC[M,N]`. One `matmul` with `A`'s
+/// stride pair SWAPPED — `Aᵀ` a view. Pass the FORWARD geometry `(M, K, N)` and
+/// natural strides; the wrapper does the swap. `dB` is a fresh dense gradient
+/// buffer (`:=`).</summary>
+fn backward_b(a: Region, dc: Region, db: Region, m: usize, k: usize, n: usize, a_rs: usize, a_cs: usize, dc_rs: usize, dc_cs: usize, db_rs: usize, db_cs: usize) -> Unit
+
+/// <summary>The upstream gradient of the squared-error loss over the FLATTENED
+/// output: `dout[i] = dloss(err_of(pred[i], truth[i])) = 2·(pred[i] − truth[i])`
+/// — the `dC` that feeds `backward_a`/`backward_b` for the objective
+/// `Σ (C − C*)²`. A thin dense-lane wrapper over the pure cores, like `sse`;
+/// `len` is `M·N`, all three regions dense row-major.</summary>
+fn backward_loss(pred: Region, truth: Region, dout: Region, len: usize) -> Unit

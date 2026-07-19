@@ -1,0 +1,46 @@
+mod Back
+
+"""
+Back — the tensor_backprop stone's shared surface: the region accessors and the
+verdict/fold atoms, in ONE module so BOTH Main.ck (the exit-42 proof chain) and
+Probes.ck (the native test fns) call the one definition (N5 / E0302 — a cross-
+module callee must be public via a `.ckh`; the `Fed`/`Race` precedent).
+
+WHY THE ACCESSORS LIVE HERE, NOT IN MAIN (the floor moved — 2026-07-19). The
+`test fn` memory wall (debt #57) has PARTIALLY FALLEN on the current workspace
+build. Re-probed this slice: `Alloc::os_acquire` and `Floor::store` now lower
+DIRECTLY inside a `test fn` body, and any `Floor::load` reached through a
+CROSS-MODULE call lowers too (a `test fn` calling `Tensor::dot`/`matmul` runs
+green). What still walls is a `Floor::load` emitted in the SAME module as the
+test fn — direct in the test body OR in a same-module helper → `codegen failed:
+unsupported Floor IR form` at the `Floor::load::<Int>` leaf. So the rule is now
+mechanical: put the region READS behind a module boundary and the memory kernels
+become `test fn`-reachable. `put`/`lane` live in THIS module (not in Main) for
+exactly that reason — Probes reads regions through them and, for the FIRST time,
+the memory matmul kernels are asserted natively through CkLang's own test
+surface (Probes.ck, HALF TWO). The pure cores stay here too, as with the sibling
+stones. NO new intrinsic, NO floor change — pure CkLang over the `Floor` leaves.
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a
+/// direct `Floor::load` in the test module still walls, but this one — reached
+/// across the module boundary — lowers, so Probes can read back region
+/// results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>One strict-order check: 0 when `hi > lo` (the loss STRICTLY
+/// decreased), else the failure `code`. The measured, not assumed,
+/// monotonicity.</summary>
+fn bad_gt(hi: Int, lo: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int

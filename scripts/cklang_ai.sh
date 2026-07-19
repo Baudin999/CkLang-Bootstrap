@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # cklang_ai.sh — the CkLang AI-substrate evidence runner + reporter.
 #
-# Runs the two training stones (tensor_train, tensor_race) and their native test
-# suites, then RENDERS what they emitted: the loss curve, the DV/MSR/CCR words of
-# race.results, the cross-invocation determinism diff, and the claims ledger. It
+# Runs the training stones (tensor_train, tensor_race, tensor_fed,
+# tensor_backprop) and their native test suites, then RENDERS what they emitted:
+# the loss curve, the DV/MSR/CCR words of race.results, the FedAvg glue, the
+# matmul forward/backward/descent of backprop.results, the cross-invocation
+# determinism diff, and the claims ledger. It
 # is PRESENTATION tooling in the scripts/ tier — the same tier as
 # scripts/training/'s Python: it lives OUTSIDE the language, imports nothing from
 # the binary, and INVENTS NOTHING. Every number on screen traces to a stone's
@@ -35,6 +37,7 @@ TRAIN_DIR="$REPO_ROOT/tests/corpus/tensor_train"
 RACE_DIR="$REPO_ROOT/tests/corpus/tensor_race"
 MATVEC_DIR="$REPO_ROOT/tests/corpus/tensor_matvec"
 FED_DIR="$REPO_ROOT/tests/corpus/tensor_fed"
+BACKPROP_DIR="$REPO_ROOT/tests/corpus/tensor_backprop"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -110,6 +113,22 @@ interpret_fed_exit() {
     17) echo "DV-4 FALSIFIED: the two pipeline replicas were not bit-identical" ;;
     18) echo "FED-2 FALSIFIED: post-merge did not converge to W = 32" ;;
     19) echo "FED-2 FALSIFIED: post-merge total loss was not 0" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_backprop_exit() {
+  case "$1" in
+    42) echo "pass — MM-1, MM-2, MM-3 all held" ;;
+    10) echo "forward C[0,0] was not 58" ;;
+    11) echo "forward C[0,1] was not 64" ;;
+    12) echo "forward C[1,0] was not 139" ;;
+    13) echo "forward C[1,1] was not 154" ;;
+    14) echo "MM-2 FALSIFIED: dA = dC·Bᵀ (backward over transposed view) wrong" ;;
+    15) echo "MM-2 FALSIFIED: dB = Aᵀ·dC (backward over transposed view) wrong" ;;
+    16) echo "MM-2 FALSIFIED: Cᵀ = Bᵀ·Aᵀ (all strides swapped) wrong" ;;
+    17) echo "MM-3: descent initial loss was not 6400" ;;
+    18) echo "MM-3: descent post-step loss was not 538" ;;
+    19) echo "MM-3 FALSIFIED: the loss did not strictly decrease" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -362,7 +381,67 @@ act_federation() {
   rm -f "$log"
 }
 
-# ── ACT 4 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
+# ── ACT 4 — THE MATMUL ACT (tensor_backprop, one run) ────────────────────────
+# Runs the matmul stone once and parses backprop.results (12 LE Int words) by
+# offset, rendering the forward A·B, the transposed-view backward (the same
+# kernel, strides swapped: dA = dC·Bᵀ, dB = Aᵀ·dC), and the one descent step that
+# decreases loss — the matmul substrate learns.
+BP_WORDS=()
+BP1_KEY="cklang_ai_bp_1"
+act_matmul() {
+  header "ACT IV · MATMUL — backward IS forward over transposed views  (tensor_backprop)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$BP1_KEY" "$BACKPROP_DIR" "$log")"
+  local results="$WORK_ROOT/$BP1_KEY/backprop.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_backprop_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_backprop exit $code — $(interpret_backprop_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "backprop.results not found at $results"
+    mark_fail "tensor_backprop emitted no backprop.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t BP_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local c0="${BP_WORDS[0]}" c1="${BP_WORDS[1]}" c2="${BP_WORDS[2]}" c3="${BP_WORDS[3]}"
+  local da0="${BP_WORDS[4]}" da5="${BP_WORDS[5]}" db0="${BP_WORDS[6]}" db5="${BP_WORDS[7]}"
+  local l0="${BP_WORDS[8]}" l1="${BP_WORDS[9]}" lr="${BP_WORDS[10]}" drop="${BP_WORDS[11]}"
+
+  printf '  %sMM-1 · forward  C = A·B  (2×3 · 3×2)%s\n' "$BOLD" "$RESET"
+  kv "C row 0" "$c0  $c1"
+  kv "C row 1" "$c2  $c3"
+  if [ "$c0" = 58 ] && [ "$c1" = 64 ] && [ "$c2" = 139 ] && [ "$c3" = 154 ]; then
+    ok "MM-1 PROVEN — forward matches the hand table (exit 42, checks 10..13 held)"
+  else
+    bad "forward C diverged from the hand table — the stone would have exited 10..13"
+  fi
+
+  echo
+  printf '  %sMM-2 · backward IS the SAME kernel, strides swapped (zero-cost transpose)%s\n' "$BOLD" "$RESET"
+  kv "dA = dC·Bᵀ (first/last)" "$da0 … $da5   (hand: 23 … 81)"
+  kv "dB = Aᵀ·dC (first/last)" "$db0 … $db5   (hand: 13 … 30)"
+  if [ "$da0" = 23 ] && [ "$da5" = 81 ] && [ "$db0" = 13 ] && [ "$db5" = 30 ]; then
+    ok "MM-2 PROVEN — dA/dB reproduced by matmul over transposed views (checks 14/15/16 held)"
+  else
+    bad "dA/dB diverged — the stone would have exited 14/15"
+  fi
+
+  echo
+  printf '  %sMM-3 · one descent step on A — the matmul substrate learns%s\n' "$BOLD" "$RESET"
+  kv "loss  L0 → L1" "$l0 → $l1   (drop $drop, lr = 1/2^$lr, a right shift)"
+  if [ "$l1" -lt "$l0" ] 2>/dev/null; then
+    ok "MM-3 PROVEN — loss strictly decreased ($l0 > $l1) (checks 17/18/19 held)"
+  else
+    bad "loss did not decrease — the stone would have exited 19"
+  fi
+  rm -f "$log"
+}
+
+# ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
 # across all runs. The timing/statm words (bytes 0..64) are EXCLUDED — they vary
@@ -370,16 +449,18 @@ act_federation() {
 # deterministic (no timing / statm), so the whole file is diffed. This is the ONE
 # claim the runner itself measures (§7 DV-2).
 act_cross() {
-  header "ACT IV · CROSS-INVOCATION — DV-2 measured over $RUNS runs"
+  header "ACT V · CROSS-INVOCATION — DV-2 measured over $RUNS runs"
   local base_results="$WORK_ROOT/$RACE1_KEY/race.results"
   local base_fed="$WORK_ROOT/$FED1_KEY/fed.results"
+  local base_bp="$WORK_ROOT/$BP1_KEY/backprop.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
     return
   fi
-  note "tensor_race: 18 state words (bytes 64..208) — weights + replica-0 curve"
-  note "tensor_fed:  all 12 words (bytes 0..96) — every word deterministic"
+  note "tensor_race:     18 state words (bytes 64..208) — weights + replica-0 curve"
+  note "tensor_fed:      all 12 words (bytes 0..96) — every word deterministic"
+  note "tensor_backprop: all 12 words (bytes 0..96) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -421,11 +502,31 @@ act_cross() {
       fi
       rm -f "$flog"
     fi
+
+    # tensor_backprop: the whole file is deterministic — compare it in full.
+    if [ -f "$base_bp" ]; then
+      local bkey="cklang_ai_bp_$n"
+      local blog; blog="$(mktemp)"
+      local bcode; bcode="$(run_stone "$bkey" "$BACKPROP_DIR" "$blog")"
+      local bf="$WORK_ROOT/$bkey/backprop.results"
+      if [ "$bcode" -ne 42 ]; then
+        bad "backprop run $n: exit $bcode — $(interpret_backprop_exit "$bcode")"
+        mark_fail "tensor_backprop (run $n) exit $bcode" "$bcode"
+        identical="no"
+      elif cmp -s "$base_bp" "$bf"; then
+        ok "bp   run 1 vs run $n: ALL 12 words BYTE-IDENTICAL"
+      else
+        bad "bp   run 1 vs run $n: backprop.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: backprop run 1 vs run $n diverged" 1
+      fi
+      rm -f "$blog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -451,14 +552,15 @@ run_suite() {
   fi
 }
 act_tests() {
-  header "ACT V · TESTS — the native CkLang test suites (scoreboard)"
-  run_suite "$MATVEC_DIR" cklang_ai_t_matvec "tensor_matvec"
-  run_suite "$TRAIN_DIR"  cklang_ai_t_train  "tensor_train"
-  run_suite "$RACE_DIR"   cklang_ai_t_race   "tensor_race"
-  run_suite "$FED_DIR"    cklang_ai_t_fed    "tensor_fed"
+  header "ACT VI · TESTS — the native CkLang test suites (scoreboard)"
+  run_suite "$MATVEC_DIR"   cklang_ai_t_matvec   "tensor_matvec"
+  run_suite "$TRAIN_DIR"    cklang_ai_t_train    "tensor_train"
+  run_suite "$RACE_DIR"     cklang_ai_t_race     "tensor_race"
+  run_suite "$FED_DIR"      cklang_ai_t_fed      "tensor_fed"
+  run_suite "$BACKPROP_DIR" cklang_ai_t_backprop "tensor_backprop"
 }
 
-# ── ACT 5 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
+# ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
 badge() {
   case "$1" in
     PROVEN)   printf '%s[ PROVEN   ]%s' "$GREEN" "$RESET" ;;
@@ -485,6 +587,10 @@ act_summary() {
   ledger_line PROVEN   "DV-4"  "composition determinism, pipeline bit-identical in-process (else 17)"
   ledger_line PROVEN   "FED-2" "post-merge convergence to W=32, loss 0 (else 18/19)"
   ledger_line DEFERRED "FED-3" "multi-process / cross-machine / nonlinear federation (needs a coordinator)"
+  ledger_line PROVEN   "MM-1"  "forward A·B vs hand table (tensor_backprop exit 42 / else 10..13)"
+  ledger_line PROVEN   "MM-2"  "backward IS forward over transposed views: dA=dC·Bᵀ, dB=Aᵀ·dC (else 14/15/16)"
+  ledger_line PROVEN   "MM-3"  "a matmul-substrate descent step decreases loss 6400→538 (else 17/18/19)"
+  ledger_line DEFERRED "MM-4"  "batched / multi-step / nonlinear matmul training (needs += batch, activations)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -505,6 +611,7 @@ main() {
   act_learning
   act_integrity
   act_federation
+  act_matmul
   act_cross
   act_tests
   act_summary

@@ -75,6 +75,42 @@ fn matvec(mat: Region, rows: usize, cols: usize, row_stride: usize, col_stride: 
   }
 }
 
+// The general strided matrix multiply: `C[M,N] := A[M,K] · B[K,N]`, every
+// operand a strided VIEW over its own region. The triple loop is the ONE
+// indexing law three times: `A(i,p)`, `B(p,j)`, `C(i,j)` each addressed by
+// `offset_of` under that operand's own `(row_stride, col_stride)`. Because the
+// geometry rides as scalars, ANY operand may be a TRANSPOSED view — pass its
+// stride pair SWAPPED (and its extents read the other way) and you have
+// multiplied by its transpose, with ZERO data movement: `Aᵀ` is `A`'s region
+// with `(a_rs, a_cs)` handed over as `(a_cs, a_rs)`. This is the whole payoff —
+// the backward pass (`backward_a`/`backward_b` below) is nothing but this kernel
+// called with a stride pair swapped. Accumulate in `Int` (fixed-point, no float
+// drift); the inner `acc` is the register law, reset per `(i, j)`. The form is
+// `:=` (overwrite): `C` is written, not read; the `+=` variant would seed `acc`
+// from `C(i,j)` (a one-line change, not shipped — fresh gradient buffers want
+// overwrite). The three `4096` ceilings are the shared bounded-everything choice
+// (as `dot`/`matvec`); `M`/`N`/`K` past it EXCEED the bound and raise
+// `IterationBound::Exceeded`, never spin. NO new intrinsic, NO floor change.
+fn matmul(a: Region, b: Region, c: Region, m: usize, k: usize, n: usize, a_rs: usize, a_cs: usize, b_rs: usize, b_cs: usize, c_rs: usize, c_cs: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < m {
+    let mut j: usize = 0::usize;
+    while<4096> j < n {
+      let mut p: usize = 0::usize;
+      let mut acc: Int = 0;
+      while<4096> p < k {
+        let av = Floor::load::<Int>(Floor::handle_at(a, offset_of(i, p, a_rs, a_cs)));
+        let bv = Floor::load::<Int>(Floor::handle_at(b, offset_of(p, j, b_rs, b_cs)));
+        acc with mut acc + (av * bv);
+        p with mut p + 1::usize;
+      }
+      Floor::store::<Int>(Floor::handle_at(c, offset_of(i, j, c_rs, c_cs)), acc);
+      j with mut j + 1::usize;
+    }
+    i with mut i + 1::usize;
+  }
+}
+
 // The rectifier — `max(x, 0)` as a branch (no float math, no abs trick): the
 // activation half of the single-neuron forward `relu(dot(w, x, len) + bias)`.
 fn relu(x: Int) -> Int {
@@ -170,6 +206,45 @@ fn sgd_update(w: Region, dw: Region, len: usize, lr_shift: Int) -> Unit {
     let wi = Floor::load::<Int>(Floor::handle_at(w, i * 8::usize));
     let di = Floor::load::<Int>(Floor::handle_at(dw, i * 8::usize));
     Floor::store::<Int>(Floor::handle_at(w, i * 8::usize), sgd_step(wi, di, lr_shift));
+    i with mut i + 1::usize;
+  }
+}
+
+// ── The matmul backward — the SAME kernel over transposed views ──
+//
+// The reverse-mode gradients of `C[M,N] = A[M,K]·B[K,N]` are, exactly:
+//   dA[M,K] = dC[M,N] · Bᵀ[N,K]     dB[K,N] = Aᵀ[K,M] · dC[M,N]
+// and BOTH are `matmul` calls — NO new kernel logic, pure STRIDE ALGEBRA. `Bᵀ`
+// is `B`'s region with its stride pair swapped; `Aᵀ` is `A`'s with its pair
+// swapped. The two wrappers below are the whole backward pass: each is ONE
+// `matmul` call with one operand's `(row_stride, col_stride)` handed over
+// reversed and the multiply's `(M, K, N)` re-labelled for the new shapes. That a
+// transpose costs zero — no copy, no second kernel — is the free-transpose payoff
+// stated in code. `dA`/`dB` are the fresh dense gradient buffers (`:=`).
+
+// Backward w.r.t. A: `dA[M,K] = dC[M,N] · Bᵀ`. The forward geometry `(M, K, N)`
+// is passed as-is; internally this is `matmul` at dims `(M, N, K)` with `B`'s
+// stride pair SWAPPED (`b_cs, b_rs`) — the transpose is a view, not a copy.
+fn backward_a(dc: Region, b: Region, da: Region, m: usize, k: usize, n: usize, dc_rs: usize, dc_cs: usize, b_rs: usize, b_cs: usize, da_rs: usize, da_cs: usize) -> Unit =
+  matmul(dc, b, da, m, n, k, dc_rs, dc_cs, b_cs, b_rs, da_rs, da_cs)
+
+// Backward w.r.t. B: `dB[K,N] = Aᵀ · dC[M,N]`. Forward geometry `(M, K, N)` as-is;
+// internally `matmul` at dims `(K, M, N)` with `A`'s stride pair SWAPPED
+// (`a_cs, a_rs`) — `Aᵀ` a view over the SAME untouched region.
+fn backward_b(a: Region, dc: Region, db: Region, m: usize, k: usize, n: usize, a_rs: usize, a_cs: usize, dc_rs: usize, dc_cs: usize, db_rs: usize, db_cs: usize) -> Unit =
+  matmul(a, dc, db, k, m, n, a_cs, a_rs, dc_rs, dc_cs, db_rs, db_cs)
+
+// The upstream gradient of the squared-error loss over the FLATTENED output:
+// `dout[i] = dloss(err_of(pred[i], truth[i])) = 2·(pred[i] − truth[i])`. The
+// `dC` that feeds `backward_a`/`backward_b` when the objective is
+// `Σ (C − C*)²`. A thin dense-lane wrapper over the pure `err_of`/`dloss` cores,
+// exactly like `sse` — `len` is `M·N`, the output read row-major dense.
+fn backward_loss(pred: Region, truth: Region, dout: Region, len: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < len {
+    let p = Floor::load::<Int>(Floor::handle_at(pred, i * 8::usize));
+    let t = Floor::load::<Int>(Floor::handle_at(truth, i * 8::usize));
+    Floor::store::<Int>(Floor::handle_at(dout, i * 8::usize), dloss(err_of(p, t)));
     i with mut i + 1::usize;
   }
 }
