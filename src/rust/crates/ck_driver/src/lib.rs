@@ -143,6 +143,18 @@ fn dispatch(args: &[String]) -> ExitCode {
 /// front-end (app + stdlib, resolving cross-module refs) via the same
 /// `closure_load` the `run` path and the `trap.md` harness share. `--traps` emits
 /// `trap.md` blocks instead of rendered diagnostics.
+///
+/// The positional path (and, for a directory, the stdlib root) is resolved
+/// against the process cwd (**canonicalized**) before anything downstream sees
+/// it — mirroring `run_cmd`'s existing `run::run_project`/`run_tests` guard
+/// (debt #58). Without this, a directory argument spelled with a `.`/`./`
+/// component normalizes differently than the loader's own lexical
+/// `ck_load::normalize`, so the closure's `starts_with(app_root)` file
+/// attribution silently matches nothing: `ckc check <relative-path>` would load
+/// zero app-owned files and print "is clean" over an empty closure rather than
+/// the real diagnostics the absolute-path spelling reports. A path that does
+/// not canonicalize (most often: it does not exist) is a hard error naming
+/// exactly what was passed.
 fn check_cmd(args: &[String]) -> ExitCode {
     let parsed = match parse_check_args(args) {
         Ok(parsed) => parsed,
@@ -151,17 +163,46 @@ fn check_cmd(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if parsed.path.is_dir() {
+    let path = match resolve_arg_path(&parsed.path) {
+        Ok(path) => path,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if path.is_dir() {
         match resolve_stdlib(parsed.stdlib) {
-            Ok(stdlib) => check_project(&parsed.path, &stdlib, parsed.traps),
+            Ok(stdlib) => match resolve_arg_path(&stdlib) {
+                Ok(stdlib) => check_project(&path, &stdlib, parsed.traps),
+                Err(message) => {
+                    eprintln!("{message}");
+                    ExitCode::FAILURE
+                }
+            },
             Err(message) => {
                 eprintln!("{message}");
                 ExitCode::FAILURE
             }
         }
     } else {
-        check_file(&parsed.path, parsed.traps)
+        check_file(&path, parsed.traps)
     }
+}
+
+/// Resolve a CLI-supplied path argument to its canonical, absolute form against
+/// the process's current working directory — the same guard `run`/`test`
+/// already apply (`run::run_project`'s and `run::run_tests`' own
+/// `canonicalize`, documented there). Every path-shaped positional argument
+/// this driver accepts funnels through here before it reaches a closure load,
+/// so a relative spelling and its absolute equivalent always name the identical
+/// filesystem entity to every downstream `starts_with(app_root)` attribution.
+///
+/// # Errors
+/// A message naming the offending path when it does not canonicalize (most
+/// often: it does not exist) — a hard error, never a silently empty run.
+fn resolve_arg_path(path: &Path) -> Result<PathBuf, String> {
+    std::fs::canonicalize(path)
+        .map_err(|source| format!("ckc: could not resolve `{}`: {source}", path.display()))
 }
 
 /// The positional path, an optional `--stdlib <path>`, and the `--traps` flag,
@@ -463,7 +504,20 @@ fn check_file(path: &Path, traps: bool) -> ExitCode {
 /// any. A clean app reports clean and exits 0; otherwise exits non-zero. Reuses
 /// [`app::closure_diagnostics`] — the same `closure_load` the `run` path and the
 /// corpus reconcile gate consume.
+///
+/// Before rendering, guards against the vacuous-green failure mode (debt #58):
+/// `dir` is already canonicalized by [`check_cmd`], but the closure could still
+/// attribute zero app-owned files (a genuinely empty directory, or a future
+/// regression re-opening the `starts_with(app_root)` mismatch) — that is a hard
+/// error, never a silent "is clean" over nothing.
 fn check_project(dir: &Path, stdlib: &Path, traps: bool) -> ExitCode {
+    if load::closure_app_file_count(dir, stdlib) == 0 {
+        eprintln!(
+            "ckc: check found no source files under `{}` — refusing to report a vacuous clean",
+            dir.display()
+        );
+        return ExitCode::FAILURE;
+    }
     // Plain `ckc check` validates the app fully — resolution **and** the type
     // checker (F5a), so it agrees with `ckc run` on well-typedness. `--traps`
     // emits `trap.md` blocks for the corpus reconcile, whose contract is

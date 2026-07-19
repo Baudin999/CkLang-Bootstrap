@@ -206,6 +206,24 @@ pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<Fi
     closure_load(app_root, stdlib_root).diagnostics
 }
 
+/// How many **app-owned** module files the loader actually attributes to
+/// `app_root` — used to tell a genuinely clean closure (every loaded file
+/// diagnostic-free) apart from a vacuously empty one (zero files attributed at
+/// all, debt #58). [`closure_diagnostics`]/[`closure_check_diagnostics`] omit a
+/// clean file from their result, so an empty `Vec` from either is ambiguous on
+/// its own; this is the count a caller checks first. `app_root` **must** already
+/// be canonicalized — the same `starts_with(app_root)` attribution
+/// [`closure_load_impl`] uses.
+#[must_use]
+pub(crate) fn closure_app_file_count(app_root: &Path, stdlib_root: &Path) -> usize {
+    let fs = DiskFs::new();
+    let loaded = load_project(&fs, app_root, Some(stdlib_root));
+    loaded
+        .module_files()
+        .filter(|f| f.path.starts_with(app_root))
+        .count()
+}
+
 /// The `ckc check` projection: resolution **plus** the type checker (F5a), so
 /// `ckc check <dir>` surfaces the SAME type diagnostics `ckc run` would. The
 /// only caller that folds the type stage in — the corpus `trap.md` reconcile
