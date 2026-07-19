@@ -79,7 +79,9 @@ use ck_types::{Ty, display, lift_required_type_ref, receive_message_ty};
 use crate::config;
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 
-use super::fn_main::collect_mem_types;
+use super::cross_module::lower_cross_module_fns;
+use super::fn_main::{collect_mem_types, cross_module_callees};
+use super::mono::MonoTable;
 use super::{CompileError, Tables, typecheck, user_fn_refs};
 
 /// One `receive<T>` slot's row in the per-actor **dispatch table**: the
@@ -600,7 +602,7 @@ fn emit_probe(
     interner: &mut Interner,
 ) -> Result<ReceiveProbe, CompileError> {
     let (f, scope, resolved, actor) = module;
-    let (_, analysis, tables, app_root) = project;
+    let (loaded, analysis, tables, app_root) = project;
     let seam = super::supervisor::seam_facts(
         analysis,
         super::arena::arena_wiring(analysis, interner),
@@ -647,8 +649,8 @@ fn emit_probe(
     let object = emit_probe_object(
         (f, scope),
         (&entry, &user_fns, &dispatch_ops),
-        analysis,
-        &tables.field_types,
+        (loaded, analysis, tables),
+        seam,
         interner,
     )?;
     let table = hoisted
@@ -665,19 +667,23 @@ fn emit_probe(
     Ok(ReceiveProbe { object, table })
 }
 
-/// The probe's codegen tail: FS4 mem-type widths over entry + user fns, then
-/// the freestanding object. LC7-minimal deliberately — no arena install
-/// (fixture handlers are pure by design; an allocating handler fails
-/// honestly in codegen). Split from [`emit_probe`] under the R4 cap.
+/// The probe's codegen tail: FS4 mem-type widths over entry + user fns, the
+/// FS3 cross-module fixpoint (Operators B2 / debt #35 — a handler's `m + 2` is
+/// a `Call(Add::add)` to a stdlib operator impl, cross-module exactly as
+/// `fn main` discovers its own; the same [`lower_cross_module_fns`] the state
+/// probe runs), then the freestanding object. LC7-minimal deliberately — no
+/// arena install (fixture handlers are pure), so cross-module discovery excludes
+/// no arena wiring. Split from [`emit_probe`] under the R4 cap.
 fn emit_probe_object(
     module: (&LoadedFile, &ModuleScope),
     lowered: (&Body, &[LoweredUserFn<'_>], &ck_codegen::OpDispatch),
-    analysis: &super::ClosureAnalysis,
-    field_types: &ck_types::FieldTypeTable,
+    project: (&LoadedProject, &super::ClosureAnalysis, &Tables),
+    seam: super::SeamFacts,
     interner: &mut Interner,
 ) -> Result<Vec<u8>, CompileError> {
     let (f, scope) = module;
     let (entry, user_fns, dispatch_ops) = lowered;
+    let (loaded, analysis, tables) = project;
     let mut mem_types = MemTypes::new();
     let mem_bodies: Vec<&Body> = std::iter::once(entry)
         .chain(user_fns.iter().map(|u| &u.body))
@@ -688,16 +694,29 @@ fn emit_probe_object(
         scope,
         &mem_bodies,
         interner,
-        (field_types, &f.path),
+        (&tables.field_types, &f.path),
         &mut mem_types,
     )?;
+    let mut mono = MonoTable::new();
+    let floor_fns = lower_cross_module_fns(
+        cross_module_callees(entry, user_fns, &[], (&analysis.intrinsics, None)),
+        loaded,
+        analysis,
+        tables,
+        interner,
+        seam,
+        &mut mem_types,
+        &mut mono,
+    )?;
+    let mut all_fns = user_fn_refs(user_fns);
+    all_fns.extend(user_fn_refs(&floor_fns));
     let variants = super::build_variant_tags(interner);
     ck_codegen::emit_fn_main_object_freestanding(
         entry,
         &f.src,
         &analysis.intrinsics,
         dispatch_ops,
-        &user_fn_refs(user_fns),
+        &all_fns,
         analysis.asserts,
         &variants,
         &mem_types,

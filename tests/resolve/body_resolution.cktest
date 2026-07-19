@@ -6,6 +6,21 @@ fn double(n: Int) -> Int { n + n }
 
 fn quad(n: Int) -> Int { let d = double(n); d + d }
 
+# trap
+
+E0728: 3, 30
+E0728: 5, 47
+
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
+ --> /src/Geometry.ck:3:30
+  |
+1 | mod Geometry
+2 |
+3 | fn double(n: Int) -> Int { n + n }
+  |                              ^ E0728
+4 |
+5 | fn quad(n: Int) -> Int { let d = double(n); d + d }
+  |                                               ^ E0728

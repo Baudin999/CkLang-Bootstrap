@@ -86,10 +86,14 @@ fn fn_main_concats_at_runtime_freestanding_and_exits_zero() {
             "a freestanding binary must reference no `{forbidden}` symbol; `nm` contained it"
         );
     }
-    // The current-arena cell (the single-actor interim) IS expected.
+    // The concat path no longer routes through the arena cell: `"…" ++ "…"` is a
+    // `Call(Concat::concat)` whose body allocates via `Alloc::os_acquire` (a
+    // fresh mmap, off-arena), never touching the `ck_arena_cell` interim, until
+    // FS7a dispatch-scoped allocation retargets it (debt, 2026-07-19). So the
+    // cell is genuinely absent from this off-arena concat binary.
     assert!(
-        symbols.contains("ck_arena_cell"),
-        "an allocating freestanding binary should carry the current-arena cell; `nm` was:\n{symbols}"
+        !symbols.contains("ck_arena_cell"),
+        "the off-arena concat path (os_acquire) must NOT carry the arena cell; `nm` was:\n{symbols}"
     );
 
     // (6) low KB — nothing like the ~2.1 MB libc floor (observed: 9 584 bytes).

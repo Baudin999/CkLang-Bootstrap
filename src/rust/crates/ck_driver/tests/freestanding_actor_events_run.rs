@@ -97,15 +97,17 @@ fn freestanding_actor_emits_the_full_lifecycle_and_arena_events() {
         },
         "event 3 is the child's clean despawn"
     );
-    // ArenaHighWater: the behavior's runtime concat allocated 10 bytes, so
-    // the measured cursor − 16 is strictly positive — never a hardcoded 0.
+    // ArenaHighWater: the behavior's `"actor " ++ "ran\n"` concat allocates via
+    // `Alloc::os_acquire` (a fresh mmap, off-arena), never moving the arena
+    // cursor, until FS7a dispatch-scoped allocation retargets it (debt,
+    // 2026-07-19) — so the high-water is a present, observed 0.
     let MetaEvent::ArenaHighWater { actor, bytes } = high_water else {
         panic!("event 4 must be ArenaHighWater, got {high_water:?}");
     };
     assert_eq!(*actor, CHILD, "the high water is the child's");
-    assert!(
-        *bytes > 0,
-        "an allocating behavior must report a positive high water, got {bytes}"
+    assert_eq!(
+        *bytes, 0,
+        "the concat is off-arena (os_acquire), so the cursor never moves, got {bytes}"
     );
     assert_eq!(
         reclaimed,

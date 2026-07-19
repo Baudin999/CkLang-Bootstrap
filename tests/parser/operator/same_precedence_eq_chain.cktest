@@ -6,6 +6,7 @@ fn f(a: Int, b: Int, c: Int) -> Bool = a == b == c
 
 # trap
 
+E0728: 3, 42
 E0146: 3, 47
 E0013: 3, 47
 
@@ -80,12 +81,14 @@ SourceFile [0..58]
 
 # expected: diagnostics
 
+error[E0728]: no method `equals` on type `i64` — no trait implemented for it declares `equals`
 error[E0146]: same-precedence operators do not chain without parentheses (no associativity is universal); write `(a op b) op c`
 error[E0013]: unexpected token at top level (expected a declaration keyword)
- --> /src/M.ck:3:47
+ --> /src/M.ck:3:42
   |
 1 | mod M
 2 |
 3 | fn f(a: Int, b: Int, c: Int) -> Bool = a == b == c
+  |                                          ^^ E0728
   |                                               ^ E0146
   |                                               ^ E0013

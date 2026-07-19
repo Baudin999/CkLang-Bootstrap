@@ -12,6 +12,11 @@ fn greet(u: User) -> String {
   return "hello, " ++ u.name
 }
 
+# trap
+
+E0055: 11, 1
+E0728: 10, 20
+
 # expected: tokens
 
 /src/main.ck:
@@ -87,10 +92,13 @@ fn greet(u: User) -> String {
 
 # expected: diagnostics
 
+error[E0728]: no method `concat` on type `String<64>` — no trait implemented for it declares `concat`
 error[E0055]: expected `;` to terminate statement
-  --> /src/main.ck:11:1
+  --> /src/main.ck:10:20
    |
+ 8 |
  9 | fn greet(u: User) -> String {
 10 |   return "hello, " ++ u.name
+   |                    ^^ E0728
 11 | }
    | ^ E0055

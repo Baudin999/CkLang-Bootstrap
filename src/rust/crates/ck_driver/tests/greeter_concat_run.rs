@@ -107,16 +107,20 @@ fn assert_main_lifecycle(events: &[MetaEvent]) {
     );
     assert_eq!(*reason, DespawnReason::Normal, "a clean run-to-completion");
 
-    // The two arena observations at despawn (slice M-start): greeter's `"Hi, " +
-    // name` concat really bump-allocates, so its arena high-water is nonzero, and
-    // the arena is reclaimed wholesale on despawn (the no-leak invariant). The
-    // dedicated `arena_reclaim_run.rs` gate pins the nonzero high-water; here we
-    // hold the golden's shape and the reclaim.
+    // The two arena observations at despawn (slice M-start): the arena is
+    // reclaimed wholesale on despawn (the no-leak invariant). The high-water is
+    // now 0: greeter's `"Hi, " ++ name` concat allocates via `Alloc::os_acquire`
+    // (a fresh mmap per concat), never moving the arena cursor, until FS7a
+    // dispatch-scoped allocation retargets it (debt, 2026-07-19). We hold the
+    // event's shape (present, the child's arena) and the reclaim.
     let MetaEvent::ArenaHighWater { actor, bytes } = &events[3] else {
         panic!("event 3 must be ArenaHighWater, got {:?}", events[3]);
     };
     assert_eq!(*actor, child, "the high-water is the child's arena");
-    assert!(*bytes > 0, "greeter's concat really allocated, got {bytes}");
+    assert_eq!(
+        *bytes, 0,
+        "concat allocates via os_acquire off-arena until FS7a, so the cursor never moves, got {bytes}"
+    );
     let MetaEvent::ArenaReclaimed { actor } = &events[4] else {
         panic!("event 4 must be ArenaReclaimed, got {:?}", events[4]);
     };

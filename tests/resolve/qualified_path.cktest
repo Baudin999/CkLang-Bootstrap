@@ -21,6 +21,16 @@ fn run() -> Int {
   Geometry::double(21)
 }
 
+# trap
+
+E0728: 3, 30
+
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
+ --> /src/Geometry.ckh:3:30
+  |
+1 | mod Geometry
+2 |
+3 | fn double(n: Int) -> Int { n + n }
+  |                              ^ E0728

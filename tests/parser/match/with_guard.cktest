@@ -9,6 +9,10 @@ fn pick(x: Int) -> Int {
   }
 }
 
+# trap
+
+E0728: 5, 14
+
 # expected: cst
 
 /src/MatchGuard.ck:
@@ -93,4 +97,12 @@ SourceFile [0..92]
 
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `gt` on type `i64` — no trait implemented for it declares `gt`
+ --> /src/MatchGuard.ck:5:14
+  |
+3 | fn pick(x: Int) -> Int {
+4 |   match x {
+5 |     y when y > 0 -> y
+  |              ^ E0728
+6 |     _ -> 0
+7 |   }

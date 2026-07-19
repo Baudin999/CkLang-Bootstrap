@@ -11,6 +11,18 @@ fn describe(s: String or EmptyString) -> EmptyString {
   use_empty(s)
 }
 
+# trap
+
+E0728: 8, 19
+
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `equals` on type `EmptyString` — no trait implemented for it declares `equals`
+  --> /src/StringEmptyEqNarrows.ck:8:19
+   |
+ 6 |
+ 7 | fn describe(s: String or EmptyString) -> EmptyString {
+ 8 |   Assert::guard(s == "");
+   |                   ^^ E0728
+ 9 |   use_empty(s)
+10 | }

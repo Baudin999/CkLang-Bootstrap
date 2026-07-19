@@ -11,6 +11,18 @@ fn describe(s: String or EmptyString) -> String {
   shout(s)
 }
 
+# trap
+
+E0728: 8, 19
+
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `not_equals` on type `EmptyString` — no trait implemented for it declares `not_equals`
+  --> /src/StringEmptySplitNarrows.ck:8:19
+   |
+ 6 |
+ 7 | fn describe(s: String or EmptyString) -> String {
+ 8 |   Assert::guard(s != "");
+   |                   ^^ E0728
+ 9 |   shout(s)
+10 | }

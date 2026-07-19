@@ -9,16 +9,18 @@
 //!   `String` *literal* (read-only data, not an arena allocation) and there are
 //!   no user-fn callees, so the actor is **fully bounded, 0 arena bytes**. A
 //!   literal is not an allocation — the honest answer is "nothing to size".
-//! - **greeter** — `spawn { greet("world") }` where `greet` logs `"Hi, " + name`:
-//!   the `String` concatenation is an arena allocation the **typed** run path
-//!   (LC1) sizes from its real type — the bounded 16-byte `(ptr, len)` handle in
-//!   `greet`'s frame — **plus** an unbounded `StringContent` component (the
-//!   honest "this uses a bare `String`" result), tagged under the `stack` region.
+//! - **greeter** — `spawn { greet("world") }` where `greet` logs `"Hi, " ++ name`:
+//!   post-Operators-B2 the concat is a `Call(Concat::concat)` whose body allocates
+//!   via `Alloc::os_acquire` (a fresh mmap, off-arena) until `FS7a` dispatch-scoped
+//!   allocation retargets it (debt, 2026-07-19). A bare call is not a frame
+//!   allocation (the callee's frame rides the call chain; `os_acquire` is not the
+//!   counted `Arena::alloc`), so greet's frame contributes nothing — the actor is
+//!   **fully bounded, 0 arena bytes**, the static twin of the runtime
+//!   `ArenaHighWater = 0`.
 
 use std::path::PathBuf;
 
 use ck_driver::compile::actor_arena_size;
-use ck_types::UnboundedReason;
 
 /// The repo root, reached from this crate's manifest dir
 /// (`<repo>/src/rust/crates/ck_driver`).
@@ -58,50 +60,33 @@ fn hello_world_is_fully_bounded_zero_bytes() {
 }
 
 #[test]
-fn greeter_reports_its_bare_string_concat_as_unbounded() {
-    // greeter's reachable `greet` body concatenates a `String` — an arena
-    // allocation the typed run path (LC1) sizes from its real `String` type.
-    // The honest result: the bounded 16-byte handle plus an unbounded
-    // `StringContent` component (never a fabricated content size).
+fn greeter_string_concat_is_off_arena_so_the_arena_is_bounded() {
+    // greeter's reachable `greet` body concatenates a `String` with `++` — post
+    // Operators-B2 a `Call(Concat::concat)` whose body allocates via
+    // `Alloc::os_acquire` (a fresh mmap, off-arena) until FS7a dispatch-scoped
+    // allocation retargets it (debt, 2026-07-19). A bare call is not a frame
+    // allocation (the callee's frame rides the call chain; `os_acquire` is not the
+    // counted `Arena::alloc`), so greet's frame sizes to nothing: the arena is
+    // fully bounded 0 — the static twin of the runtime `ArenaHighWater = 0`.
     let arena = actor_arena_size(&corpus("greeter"), &stdlib())
         .expect("greeter actor sizes without a front-end error");
     assert!(
-        !arena.is_bounded(),
-        "greeter uses a bare `String` concat, so it must report unbounded"
+        arena.is_bounded(),
+        "the concat is off-arena, so greeter's arena has no unbounded component: {:?}",
+        arena.unbounded
     );
     assert_eq!(
         arena.bounded_bytes(),
-        16,
-        "the concat's `(ptr, len)` String handle is the one bounded stack allocation"
+        0,
+        "greet's `++` is a bare call to Concat::concat (off-arena), so no frame allocation is sized"
     );
     assert_eq!(
-        arena.call_stack.frame_bytes, 16,
-        "the handle sits in `greet`'s frame on the call-stack region"
-    );
-    // The unbounded component lives on the call stack (inside `greet`'s frame),
-    // so its region-tagged path starts with `stack`.
-    assert!(
-        arena.unbounded.iter().any(|c| c.path.starts_with("stack")),
-        "the unbounded concat is on the call stack: {:?}",
-        arena.unbounded
-    );
-    // The concat HAS a computed type now (LC1), so the reason is the
-    // type-derived `StringContent` — and the pre-LC1 `UntypedAllocation`
-    // fallback must NOT appear (the LC1 gate).
-    assert!(
-        arena
-            .unbounded
-            .iter()
-            .any(|c| c.reason == UnboundedReason::StringContent),
-        "the concat's content is reported as bare String content: {:?}",
-        arena.unbounded
+        arena.call_stack.frame_bytes, 0,
+        "greet's frame carries no counted arena allocation (the concat left the arena)"
     );
     assert!(
-        arena
-            .unbounded
-            .iter()
-            .all(|c| c.reason != UnboundedReason::UntypedAllocation),
-        "a typed corpus app reports no UntypedAllocation: {:?}",
+        arena.unbounded.is_empty(),
+        "no unbounded arena component (the os_acquire content is off-arena): {:?}",
         arena.unbounded
     );
 }

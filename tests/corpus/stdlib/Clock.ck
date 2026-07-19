@@ -118,13 +118,13 @@ fn enroll(clock: Region, interval: Int, mailbox: Region, w0: Int, w1: Int, kind:
   let count = Floor::load::<Int>(Floor::handle_at(clock, 8::usize));
   let off = count * 56;
   let base = 16 + off;
-  Floor::store::<Int>(Floor::handle_at(clock, base), interval);
+  Floor::store::<Int>(Floor::handle_at(clock, base::usize), interval);
   let now = Time::now();
-  Floor::store::<Int>(Floor::handle_at(clock, base + 8), now + interval);
-  store_region(clock, base + 16, mailbox);
-  Floor::store::<Int>(Floor::handle_at(clock, base + 32), w0);
-  Floor::store::<Int>(Floor::handle_at(clock, base + 40), w1);
-  Floor::store::<Int>(Floor::handle_at(clock, base + 48), kind);
+  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 8::usize), now + interval);
+  store_region(clock, base::usize + 16::usize, mailbox);
+  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 32::usize), w0);
+  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 40::usize), w1);
+  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 48::usize), kind);
   Floor::store::<Int>(Floor::handle_at(clock, 8::usize), count + 1);
   count
 }
@@ -138,7 +138,7 @@ fn deregister(clock: Region, entry: Int) -> Int {
   guard_known(clock, entry);
   let off = entry * 56;
   let base = 16 + off;
-  Floor::store::<Int>(Floor::handle_at(clock, base + 48), 0);
+  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 48::usize), 0);
   0
 }
 
@@ -151,7 +151,7 @@ fn active(clock: Region) -> Int {
   while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0::usize)) < count {
     let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::usize));
     let base = 16 + i * 56;
-    let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 48));
+    let kind = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 48::usize));
     let total = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
     Floor::store::<Int>(Floor::handle_at(scratch, 8::usize), total + one_if_live(kind));
     Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), i + 1);
@@ -222,21 +222,21 @@ fn check_due(clock: Region, now: Int) -> Int {
 fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
   let off = i * 56;
   let base = 16 + off;
-  let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 48));
-  let due = Floor::load::<Int>(Floor::handle_at(clock, base + 8));
+  let kind = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 48::usize));
+  let due = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 8::usize));
   let should = is_due(kind, due, now);
   Floor::store::<Int>(Floor::handle_at(scratch, 16::usize), should * kind);
   while<1> Floor::load::<Int>(Floor::handle_at(scratch, 16::usize)) == 1 {
-    let mailbox = load_region(clock, base + 16);
-    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base + 32));
+    let mailbox = load_region(clock, base::usize + 16::usize);
+    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 32::usize));
     Mailbox::enqueue(mailbox, w0);
     re_anchor(clock, base, now);
     Floor::store::<Int>(Floor::handle_at(scratch, 16::usize), 0);
   }
   while<1> Floor::load::<Int>(Floor::handle_at(scratch, 16::usize)) == 2 {
-    let mailbox = load_region(clock, base + 16);
-    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base + 32));
-    let w1 = Floor::load::<Int>(Floor::handle_at(clock, base + 40));
+    let mailbox = load_region(clock, base::usize + 16::usize);
+    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 32::usize));
+    let w1 = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 40::usize));
     Mailbox::enqueue2(mailbox, w0, w1);
     re_anchor(clock, base, now);
     Floor::store::<Int>(Floor::handle_at(scratch, 16::usize), 0);
@@ -268,7 +268,7 @@ fn is_due(kind: Int, due: Int, now: Int) -> Int {
 fn consider(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
   let off = i * 56;
   let base = 16 + off;
-  let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 48));
+  let kind = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 48::usize));
   match kind == 0 {
     true  -> 0
     false -> improve(clock, base, now, scratch)

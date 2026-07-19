@@ -14,6 +14,13 @@ fn main() -> Nothing {
   }
 }
 
+# trap
+
+E0055: 6, 1
+E0301: 9, 3
+E0036: 9, 9
+E0728: 5, 12
+
 # expected: tokens
 
 /src/main.ck:
@@ -107,13 +114,16 @@ fn main() -> Nothing {
 
 # expected: diagnostics
 
+error[E0728]: no method `mul` on type `i64` — no trait implemented for it declares `mul`
 error[E0055]: expected `;` to terminate statement
 error[E0301]: cannot find `total` in this scope
 error[E0036]: expected `}` to close block
-  --> /src/main.ck:6:1
+  --> /src/main.ck:5:12
    |
+ 3 | /// Square a number.
  4 | fn square(x: Int) -> Int {
  5 |   return x * x
+   |            ^ E0728
  6 | }
    | ^ E0055
  7 |

@@ -57,7 +57,7 @@ data MailboxMisuse composes Error {
 // every other fn takes.
 fn install(capacity: Int, slot_width: Int) -> Region {
   let slots = capacity * slot_width;
-  let mb = Alloc::os_acquire(40 + slots);
+  let mb = Alloc::os_acquire(40::usize + slots::usize);
   Floor::store::<Int>(Floor::handle_at(mb, 0::usize), capacity);
   Floor::store::<Int>(Floor::handle_at(mb, 8::usize), slot_width);
   Floor::store::<Int>(Floor::handle_at(mb, 16::usize), 0);
@@ -106,7 +106,7 @@ fn put(mb: Region, value: Int) -> Int {
   let tail = Floor::load::<Int>(Floor::handle_at(mb, 24::usize));
   let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let at = tail * width;
-  Floor::store::<Int>(Floor::handle_at(mb, 40 + at), value);
+  Floor::store::<Int>(Floor::handle_at(mb, 40::usize + at::usize), value);
   let next = advance(tail, capacity);
   Floor::store::<Int>(Floor::handle_at(mb, 24::usize), next);
   Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count + 1);
@@ -121,7 +121,7 @@ fn take(mb: Region) -> Int {
   let head = Floor::load::<Int>(Floor::handle_at(mb, 16::usize));
   let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let at = head * width;
-  let value = Floor::load::<Int>(Floor::handle_at(mb, 40 + at));
+  let value = Floor::load::<Int>(Floor::handle_at(mb, 40::usize + at::usize));
   let next = advance(head, capacity);
   Floor::store::<Int>(Floor::handle_at(mb, 16::usize), next);
   Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count - 1);
@@ -166,7 +166,7 @@ fn peek(mb: Region, word: Int) -> Int {
   let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
   let head = Floor::load::<Int>(Floor::handle_at(mb, 16::usize));
   let at = head * width;
-  Floor::load::<Int>(Floor::handle_at(mb, (40 + at) + word * 8))
+  Floor::load::<Int>(Floor::handle_at(mb, (40::usize + at::usize) + word::usize * 8::usize))
 }
 
 // Consume the head slot (advance the head with wraparound, shrink the count)
@@ -191,8 +191,8 @@ fn put2(mb: Region, w0: Int, w1: Int) -> Int {
   let tail = Floor::load::<Int>(Floor::handle_at(mb, 24::usize));
   let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let at = tail * width;
-  Floor::store::<Int>(Floor::handle_at(mb, 40 + at), w0);
-  Floor::store::<Int>(Floor::handle_at(mb, (40 + at) + 8), w1);
+  Floor::store::<Int>(Floor::handle_at(mb, 40::usize + at::usize), w0);
+  Floor::store::<Int>(Floor::handle_at(mb, (40::usize + at::usize) + 8::usize), w1);
   let next = advance(tail, capacity);
   Floor::store::<Int>(Floor::handle_at(mb, 24::usize), next);
   Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count + 1);

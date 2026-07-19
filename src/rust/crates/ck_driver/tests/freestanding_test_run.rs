@@ -132,6 +132,12 @@ fn greeter_test_passes_freestanding_with_the_mock_over_arena() {
     let binary = work_dir_for(&free_name).join("greeter");
     assert_freestanding_elf(&binary);
 
+    // Re-recorded post-Operators-B2: the greeter's `"Hi, " ++ name` String
+    // concat migrated `+` → `++` (one byte), so every assert site's byte offset
+    // shifted +1 off the pre-B2 recording. libc is retired (FS8), so the golden
+    // is re-captured from the live freestanding run's raw `meta.stream` (its
+    // envelope timestamps are now REAL, not the pre-MA3b 0 — harmless, the
+    // event-level comparison drops the envelope).
     let libc_events = golden_events(include_bytes!("goldens/greeter_test_libc.meta"));
     assert_eq!(
         libc_events.len(),

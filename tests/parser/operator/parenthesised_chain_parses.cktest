@@ -4,6 +4,11 @@ mod M
 
 fn f(a: Int, b: Int, c: Int) -> Int = (a + b) + c
 
+# trap
+
+E0728: 3, 42
+E0728: 3, 47
+
 # expected: cst
 
 /src/M.ck:
@@ -78,4 +83,12 @@ SourceFile [0..57]
 
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
+ --> /src/M.ck:3:42
+  |
+1 | mod M
+2 |
+3 | fn f(a: Int, b: Int, c: Int) -> Int = (a + b) + c
+  |                                          ^ E0728
+  |                                               ^ E0728

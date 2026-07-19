@@ -65,17 +65,17 @@ fn as_str(r: Region, len: Int) -> String = intrinsic
 // verdict — `false`. Bounded at 65536 like `copy`; a longer `len` raises
 // `IterationBound::Exceeded`, never spins.
 fn byte_eq(a: Region, b: Region, len: Int) -> Bool {
-  let state = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(state, 0::usize), 0);
-  Floor::store::<Bool>(Floor::handle_at(state, 8::usize), true);
-  while<65536> Floor::load::<Int>(Floor::handle_at(state, 0::usize)) < len && Floor::load::<Bool>(Floor::handle_at(state, 8::usize)) {
-    let i = Floor::load::<Int>(Floor::handle_at(state, 0::usize));
+  let scratch = Alloc::os_acquire(64::usize);
+  Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), 0);
+  Floor::store::<Bool>(Floor::handle_at(scratch, 8::usize), true);
+  while<65536> Floor::load::<Int>(Floor::handle_at(scratch, 0::usize)) < len && Floor::load::<Bool>(Floor::handle_at(scratch, 8::usize)) {
+    let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::usize));
     let ba = Floor::load::<u8>(Floor::handle_at(a, i::usize));
     let bb = Floor::load::<u8>(Floor::handle_at(b, i::usize));
-    Floor::store::<Bool>(Floor::handle_at(state, 8::usize), ba == bb);
-    Floor::store::<Int>(Floor::handle_at(state, 0::usize), i + 1);
+    Floor::store::<Bool>(Floor::handle_at(scratch, 8::usize), ba == bb);
+    Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), i + 1);
   }
-  let result = Floor::load::<Bool>(Floor::handle_at(state, 8::usize));
-  Alloc::os_release(state);
+  let result = Floor::load::<Bool>(Floor::handle_at(scratch, 8::usize));
+  Alloc::os_release(scratch);
   result
 }

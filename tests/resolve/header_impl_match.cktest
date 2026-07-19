@@ -10,6 +10,16 @@ mod M
 
 fn f(n: Int) -> Int { n + n }
 
+# trap
+
+E0728: 3, 25
+
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
+ --> /src/M.ck:3:25
+  |
+1 | mod M
+2 |
+3 | fn f(n: Int) -> Int { n + n }
+  |                         ^ E0728

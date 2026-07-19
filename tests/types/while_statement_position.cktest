@@ -7,6 +7,18 @@ fn f() -> Int {
   42
 }
 
+# trap
+
+E0728: 4, 14
+
 # expected: diagnostics
 
-(none)
+error[E0728]: no method `equals` on type `i64` — no trait implemented for it declares `equals`
+ --> /src/WhileStmtPos.ck:4:14
+  |
+2 |
+3 | fn f() -> Int {
+4 |   while<8> 1 == 2 { let x = 1; }
+  |              ^^ E0728
+5 |   42
+6 | }

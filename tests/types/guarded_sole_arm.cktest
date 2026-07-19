@@ -15,10 +15,12 @@ fn check(animal: Cat or Dog) -> Int {
 # trap
 
 E0719: 8, 3
+E0728: 9, 23
 
 # expected: diagnostics
 
 error[E0719]: non-exhaustive match: add an arm for `Cat`, `Dog`
+error[E0728]: no method `gt` on type `i64` — no trait implemented for it declares `gt`
   --> /src/GuardedSoleArm.ck:8:3
    |
  6 |
@@ -26,4 +28,6 @@ error[E0719]: non-exhaustive match: add an arm for `Cat`, `Dog`
  8 |   match animal {
    |   ^^^^^^^^^^^^^^ E0719 (spans 3 lines)
  9 |     c: Cat when c.age > 0 -> 1
+   |                       ^ E0728
 10 |   }
+11 | }

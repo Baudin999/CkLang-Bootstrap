@@ -6,6 +6,7 @@ fn f(a: Int, b: Int, c: Int) -> Int = a + b + c
 
 # trap
 
+E0728: 3, 41
 E0146: 3, 45
 E0013: 3, 45
 
@@ -80,12 +81,14 @@ SourceFile [0..55]
 
 # expected: diagnostics
 
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
 error[E0146]: same-precedence operators do not chain without parentheses (no associativity is universal); write `(a op b) op c`
 error[E0013]: unexpected token at top level (expected a declaration keyword)
- --> /src/M.ck:3:45
+ --> /src/M.ck:3:41
   |
 1 | mod M
 2 |
 3 | fn f(a: Int, b: Int, c: Int) -> Int = a + b + c
+  |                                         ^ E0728
   |                                             ^ E0146
   |                                             ^ E0013

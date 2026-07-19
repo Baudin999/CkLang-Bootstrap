@@ -9,11 +9,6 @@
 //! `String` (`(ptr, len)`, two words) initializer. The R2c record destructure
 //! no longer lands here: since LC3 the pass desugars it into per-field
 //! `Load`-initialized simple binds.
-//!
-//! It also owns [`apply_int_binop`], the integer-operator application shared by
-//! the context-free [`value::emit_value`] and the locals-aware
-//! [`value::emit_scalar_value`] — factored here so arithmetic reads identically
-//! whether or not an operand is a `let`-bound local.
 
 use std::cmp::Ordering;
 

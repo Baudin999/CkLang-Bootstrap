@@ -62,21 +62,31 @@ fn mem_flag_prints_calculated_and_measured_arena_honestly() {
         "the measured runtime high-water is printed beside it: {err}"
     );
 
-    // Honesty, post-LC1: the greeter's `"Hi, " + name` concat lowers TYPED, so
-    // the calculated size carries its real 16-byte `String` handle in the
-    // call-stack region and the character content is reported AS unbounded with
-    // its type-derived reason — never collapsed to a fabricated number.
+    // Honesty, post-Operators-B2: the greeter's `"Hi, " ++ name` concat is now a
+    // `Call(Concat::concat)` whose body allocates via `Alloc::os_acquire` (a fresh
+    // mmap, off-arena) until FS7a dispatch-scoped allocation retargets it (debt,
+    // 2026-07-19). A bare call is not a frame allocation (the callee's frame is on
+    // the call chain, and `os_acquire` is not the counted `Arena::alloc`), so
+    // greet's frame contributes nothing: the calculated arena is fully bounded 0.
     assert!(
-        err.contains("call_stack 16"),
-        "the typed concat's bounded String handle is sized exactly: {err}"
+        err.contains("[state 0, call_stack 0, mailbox 0]"),
+        "the concat is off-arena, so no frame allocation is sized: {err}"
     );
     assert!(
-        err.contains("bare String content"),
-        "the unbounded content is surfaced with its type-derived reason: {err}"
+        err.contains("(fully bounded)"),
+        "the arena is fully bounded (the concat left the arena): {err}"
+    );
+    assert!(
+        !err.contains("bare String content"),
+        "no in-arena String content is reported (the concat is off-arena): {err}"
     );
     assert!(
         !err.contains("UntypedAllocation"),
         "a typed corpus app reports NO UntypedAllocation (the LC1 gate): {err}"
+    );
+    assert!(
+        err.contains("arena (measured high-water): 0 bytes"),
+        "the measured high-water is 0 (the concat never moved the cursor): {err}"
     );
 
     // It is a print only — never gated on the reconcile invariant.

@@ -231,7 +231,7 @@ fn lower_one_test<'a>(
     // E2 / P2.6: the effects this test names as parameters. Each effect's bundled
     // `test { }` mock is lowered ONCE into the shared cache (stable FnIds), so
     // several tests mocking it share one emission + one op→fn binding.
-    let mock_uses = collect_mock_uses(inner, &f.src, (loaded, analysis), mocks, interner)?;
+    let mock_uses = collect_mock_uses(inner, &f.src, (loaded, analysis), mocks, interner, tables)?;
     Ok(Some(LoweredTest {
         name,
         floor,
@@ -291,6 +291,7 @@ fn collect_mock_uses<'a>(
     closure: (&'a LoadedProject, &ClosureAnalysis),
     mocks: &mut MockCache<'a>,
     interner: &mut Interner,
+    tables: &Tables,
 ) -> Result<Vec<(EffectId, LocalId)>, CompileError> {
     let (loaded, analysis) = closure;
     let mut uses = Vec::new();
@@ -302,8 +303,9 @@ fn collect_mock_uses<'a>(
         let cached = match mocks.entry(effect) {
             Entry::Occupied(e) => e.into_mut(),
             Entry::Vacant(slot) => {
-                let shared =
-                    super::mock::lower_effect_mock_shared(effect, loaded, analysis, interner)?;
+                let shared = super::mock::lower_effect_mock_shared(
+                    effect, loaded, analysis, interner, tables,
+                )?;
                 slot.insert(shared)
             }
         };

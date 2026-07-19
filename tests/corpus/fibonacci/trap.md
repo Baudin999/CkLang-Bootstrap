@@ -28,7 +28,7 @@ omitted, and the harness asserts it stays clean.
 ### Main.ck
 
 ```trap
-E0301: 29, 30
-E0301: 30, 37
-E0301: 73, 58
+E0301: 29, 31
+E0301: 30, 38
+E0301: 73, 59
 ```

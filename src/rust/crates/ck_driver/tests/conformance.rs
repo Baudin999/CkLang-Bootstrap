@@ -66,7 +66,20 @@ use ck_cktest::{
 /// five were brought fully under `# trap` coverage — their pre-existing parser
 /// errors (E0042/E0043/E0045/E0046) included — so each contributes 0 and the cap
 /// tightens by 4 (the four malformed fixtures' formerly-untrapped parser errors).
-const MAX_UNTRAPPED_DIAGNOSTICS: usize = 98;
+///
+/// 94 (2026-07-19, Operators B2 — the content-driven operator law): a stdlib-less
+/// `a + b` / `x * x` / `"…" ++ …` is now a type-driven `MethodCall` that, with no
+/// stdlib impl in scope, fires a true **E0728** (no method `add`/`concat`/… on the
+/// operand). Twenty fixtures across `tests/lex,parser,resolve,types` gained one
+/// (2 each in `parenthesised_chain_parses` / `body_resolution`) — 22 E0728 total.
+/// Rather than let those authored-intent diagnostics ride untrapped (they pushed
+/// the total to 120), every affected fixture was brought fully under `# trap`
+/// coverage — `program_basic`'s pre-existing E0055/E0301/E0036 and
+/// `program_record`'s E0055 included — so each contributes 0. The cap tightens by
+/// 4 below the 22-E0728 estimate (98): those two lex fixtures' four pre-existing
+/// parser errors left the untrapped budget with them (the strict-exhaustive `#
+/// trap` rule admits no partial block).
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 94;
 
 /// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
 /// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap

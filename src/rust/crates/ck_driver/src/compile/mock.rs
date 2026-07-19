@@ -42,13 +42,16 @@ use ck_resolve::{
     ResolvedBody, lower_body, resolve_effect_mock_op_bodies, resolve_effect_mock_seed_bodies,
     resolve_effect_mock_state,
 };
+use ck_span::Span;
 use ck_syntax::{
-    DeclHead, EffectDecl, FnDecl, SyntaxChild, SyntaxKind, SyntaxNode, TestBlock, child_nodes,
+    DeclHead, EffectDecl, FnDecl, StateField, SyntaxChild, SyntaxKind, SyntaxNode, TestBlock,
+    child_nodes,
 };
 use ck_types::{Ty, TypeckResults, lift_required_type_ref};
 
 use super::ClosureAnalysis;
 use super::CompileError;
+use super::Tables;
 use crate::user_fns::LoweredUserFn;
 
 /// One mocked effect's lowered mock, resolved **once per effect** and shared by
@@ -122,6 +125,7 @@ pub(super) fn lower_effect_mock_shared<'a>(
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
+    tables: &Tables,
 ) -> Result<Option<SharedMock<'a>>, CompileError> {
     let Some((file, block)) = find_effect_mock(effect, loaded, interner) else {
         return Ok(None);
@@ -137,6 +141,7 @@ pub(super) fn lower_effect_mock_shared<'a>(
         (loaded, analysis),
         interner,
         &mut mock,
+        tables,
     )?;
     Ok(Some(mock))
 }
@@ -206,6 +211,7 @@ fn lower_effect_mock<'a>(
     closure: (&'a LoadedProject, &ClosureAnalysis),
     interner: &mut Interner,
     mock: &mut SharedMock<'a>,
+    tables: &Tables,
 ) -> Result<(), CompileError> {
     let (file, block) = mock_block;
     let (loaded, analysis) = closure;
@@ -240,6 +246,9 @@ fn lower_effect_mock<'a>(
     // at `LocalId(item_count)`. Pass that base so codegen binds `msg` to the local
     // its body references, above the state fields' locals.
     let param_base = test_block_item_count(block);
+    // Operators B2 / debt #35: the outer-frame state seeds so a type-checked op
+    // body resolves a bare `count`'s type (see `lower_mock_op`).
+    let state_seeds = mock_state_seeds(block, &file.src, scope, interner);
     let mut op_fns = Vec::new();
     for (op_fn, resolved) in block.op_fns().zip(&bodies) {
         if let Some(fn_id) = lower_mock_op(
@@ -249,6 +258,7 @@ fn lower_effect_mock<'a>(
             (analysis, interner),
             (list_methods, param_base),
             mock,
+            (scope, tables, &state_seeds),
         )? {
             op_fns.push(fn_id);
         }
@@ -589,7 +599,7 @@ fn record_fields_layout(
 /// method-call classification) under a fresh [`FnId`], and record the fn + its
 /// `OpId → FnId` binding. `param_base` is the [`LocalId`] the op's first
 /// parameter binds to (above the test-block items' locals).
-#[allow(clippy::too_many_arguments)] // the effect + its file, the op decl + its resolved body, the (analysis, interner) pair, the (E4 method names, E5 param base) pair, and the accumulator — each irreducible to lowering one mock op.
+#[allow(clippy::too_many_arguments)] // the effect + its file, the op decl + its resolved body, the (analysis, interner) pair, the (E4 method names, E5 param base) pair, the accumulator, and the (scope, project tables, outer-frame seeds) type-check context — each irreducible to lowering one mock op.
 fn lower_mock_op<'a>(
     effect: EffectId,
     file: &'a LoadedFile,
@@ -597,10 +607,12 @@ fn lower_mock_op<'a>(
     ctx: (&ClosureAnalysis, &mut Interner),
     lowering: (ListMethods, u32),
     mock: &mut SharedMock<'a>,
+    typeck: (&ModuleScope, &Tables, &[(Span, Ty)]),
 ) -> Result<Option<FnId>, CompileError> {
     let (op_fn, resolved) = op;
     let (analysis, interner) = ctx;
     let (list_methods, param_base) = lowering;
+    let (scope, tables, state_seeds) = typeck;
     let Some(name_tok) = op_fn.name() else {
         return Ok(None);
     };
@@ -625,18 +637,35 @@ fn lower_mock_op<'a>(
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
     let local_names = super::local_binder_names(resolved);
-    // LC1 sliver: a mock op body is unchecked by the A1 pass (module docs), so
-    // it honestly lowers untyped — and threads no match-arm tags (a
-    // bare-variant `match` in a mock body fails honestly, as before LC2).
-    let floor = ck_lower::lower_body_with(
+    // Operators B2 / debt #35: type-check the mock op body against the
+    // project-global tables, seeded with the outer-frame binders (state fields)
+    // plus this op's own parameters, so a `==` / `+` — now a `MethodCall` —
+    // resolves to its coherence-settled impl method. The seeded body checker is
+    // the `check_slot_body` twin the receive / spawn probes already use; its
+    // diagnostics reconcile against the front-end gate, so they are discarded.
+    let seeds = op_body_seeds(op_fn, &file.src, scope, state_seeds, interner);
+    let types = super::typecheck::slot_body_types(
+        &hir, body_node, resolved, &seeds, tables, &file.src, scope, interner,
+    );
+    let method_impls = super::mono::method_impls_for_body(&hir, &types, interner);
+    let floor = ck_lower::lower_body_full(
         &hir,
-        &TypeckResults::default(),
+        &types,
         &file.src,
         list_methods,
         &local_names,
         &ck_lower::VariantFacts::default(),
+        &ck_lower::layout::RecordLayouts::default(),
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
+        &method_impls,
+        &ck_lower::RaiseFacts::default(),
+        ck_lower::ArenaFacts::default(),
+        ck_lower::SupervisorFacts::default(),
+        ck_lower::TestFacts::default(),
+        ck_lower::LoopFacts::default(),
+        &ck_lower::StateFacts::default(),
+        ck_lower::SchedulerFacts::default(),
     )
     .map_err(|e| super::lowering_failed(&e))?;
     mock.fns.push(LoweredUserFn {
@@ -649,6 +678,54 @@ fn lower_mock_op<'a>(
     });
     mock.bindings.insert(op_id, fn_id);
     Ok(Some(fn_id))
+}
+
+/// The outer-frame type seeds for a mock member body's type-check: each
+/// `state { }` field's declared type keyed by its name-token span (the span the
+/// resolver binds the field's outer-frame local at — the same
+/// [`ck_types::actor_state_seeds`] discipline the actor path uses). A bare
+/// sibling reference (`count`) then synthesizes its declared type instead of the
+/// fail-soft `Unknown`. Empty for a mock with no `state { }` block.
+fn mock_state_seeds(
+    block: TestBlock<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Vec<(Span, Ty)> {
+    let Some(state) = block.state_block() else {
+        return Vec::new();
+    };
+    let mut seeds = Vec::new();
+    for field in state.fields() {
+        let (Some(name_tok), Some(tr)) = (StateField::name(&field), field.ty()) else {
+            continue;
+        };
+        let ty = lift_required_type_ref(tr, src, scope, interner, &[]);
+        seeds.push((name_tok.span, ty));
+    }
+    seeds
+}
+
+/// The full seed set for one op body's type-check: the shared outer-frame state
+/// seeds plus this op's own parameters (E5 — `fn info(msg: String)` seeds `msg`
+/// at `String`), each keyed by its name-token span. The two never collide (a
+/// param cannot re-use a sibling state field's name — E0305).
+fn op_body_seeds(
+    op_fn: FnDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    state_seeds: &[(Span, Ty)],
+    interner: &mut Interner,
+) -> Vec<(Span, Ty)> {
+    let mut seeds = state_seeds.to_vec();
+    for param in op_fn.params() {
+        let (Some(name_tok), Some(tr)) = (param.name(), param.ty()) else {
+            continue;
+        };
+        let ty = lift_required_type_ref(tr, src, scope, interner, &[]);
+        seeds.push((name_tok.span, ty));
+    }
+    seeds
 }
 
 /// Lift a mock op fn's parameter types off its signature (E5, manifest typing) —
