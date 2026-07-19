@@ -34,8 +34,8 @@ actor Main {
     ];
     for p in patterns {
       match Parser::parse(p) {
-        r: Route::Route     -> Log::info((("ok   " + p) + "  ->  ") + Route::show_route(r))
-        e: Parser::RouteErr -> Log::error((("bad  " + p) + "  ->  ") + e.hint)
+        r: Route::Route     -> Log::info((("ok   " ++ p) ++ "  ->  ") ++ Route::show_route(r))
+        e: Parser::RouteErr -> Log::error((("bad  " ++ p) ++ "  ->  ") ++ e.hint)
       }
     }
   }
@@ -69,7 +69,7 @@ test fn parses_literals_and_a_typed_placeholder() {
       ] },
       "parses two literals and a typed Int placeholder"
     )
-    e: Parser::RouteErr -> Assert::check(false, "should parse: " + e.hint)
+    e: Parser::RouteErr -> Assert::check(false, "should parse: " ++ e.hint)
   }
 }
 
@@ -84,7 +84,7 @@ test fn defaults_to_string_and_reads_the_optional_modifier() {
       ] },
       "an untyped placeholder defaults to String; '?' is the Optional modifier"
     )
-    e: Parser::RouteErr -> Assert::check(false, "should parse: " + e.hint)
+    e: Parser::RouteErr -> Assert::check(false, "should parse: " ++ e.hint)
   }
 }
 
@@ -100,7 +100,7 @@ test fn desugars_double_wildcard_to_anonymous_placeholder() {
       ] },
       "'**' desugars to {_: String+}"
     )
-    e: Parser::RouteErr -> Assert::check(false, "should parse: " + e.hint)
+    e: Parser::RouteErr -> Assert::check(false, "should parse: " ++ e.hint)
   }
 }
 
@@ -117,7 +117,7 @@ test fn show_route_round_trips_canonical_input() {
       "/api/users/{id: Int}/files/{path+}",
       "show_route renders the parsed AST back to its canonical pattern"
     )
-    e: Parser::RouteErr -> Assert::check(false, "should parse: " + e.hint)
+    e: Parser::RouteErr -> Assert::check(false, "should parse: " ++ e.hint)
   }
 }
 
@@ -130,7 +130,7 @@ test fn show_route_canonicalizes_the_explicit_string_type() {
       "/files/{path+}",
       "an explicit ': String' is the default, so it renders implicitly"
     )
-    e: Parser::RouteErr -> Assert::check(false, "should parse: " + e.hint)
+    e: Parser::RouteErr -> Assert::check(false, "should parse: " ++ e.hint)
   }
 }
 

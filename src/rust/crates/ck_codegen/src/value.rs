@@ -34,10 +34,10 @@ use ck_hir::LocalId;
 use ck_span::Span;
 use ck_types::Ty;
 
-use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution, UnOp};
+use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution};
 use ck_lower::layout::{self, ClifRepr, RecordLayout, RecordLayouts, ValueRepr};
 
-use super::binding::{apply_int_binop, apply_scalar_convert, apply_scalar_op};
+use super::binding::{apply_scalar_convert, apply_scalar_op};
 use super::strings::{emit_const, emit_scalar_const};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
@@ -107,6 +107,28 @@ pub(super) fn abi_layout_at(body: &floor_ir::Body, ty: &Ty) -> Option<Arc<Record
     }
     match layout::value_repr_of_ty(body, ty)? {
         ValueRepr::Record(layout) => Some(layout),
+        _ => None,
+    }
+}
+
+/// The flattened `(offset, type)` return words of a **multi-word by-value
+/// return** — the callee loads each off its result frame's base pointer to fill
+/// the signature's return slots. A **record** (FC-a) is its `record_flat_words`
+/// sequence; a **`String`** is its `(ptr, len)` pair — two pointer words at
+/// offsets `0` and one word (the transitional `ValueRepr::Str` residue: a String
+/// is a two-word value but not yet a `RecordLayout`, so it needs its own arm
+/// here until the slice-8 `Ty::String` collapse folds it into the generic record
+/// law). `None` for a single-word / `Unit` return (the caller uses `ValueWord`).
+pub(super) fn ret_flat_words(
+    body: &floor_ir::Body,
+    ty: &Ty,
+    pointer: Type,
+) -> Option<Vec<(i32, Type)>> {
+    if let Some(layout) = abi_layout_at(body, ty) {
+        return Some(record_flat_words(&layout, pointer));
+    }
+    match layout::value_repr_of_ty(body, ty)? {
+        ValueRepr::Str => Some(vec![(0, pointer), (pointer.bytes().cast_signed(), pointer)]),
         _ => None,
     }
 }
@@ -235,20 +257,6 @@ pub(super) fn emit_scalar_value(
         ExprKind::ScalarConvert { from, to, value } => {
             let v = emit_scalar_value(fb, module, inputs, locals, *value)?;
             Ok(apply_scalar_convert(fb, *from, *to, v))
-        }
-        // The transitional `BinaryOp` (an untyped body's operator — the mock
-        // sliver): shape-dispatched as integer arithmetic in scalar position.
-        ExprKind::BinaryOp { op, lhs, rhs } => {
-            let l = emit_scalar_value(fb, module, inputs, locals, *lhs)?;
-            let r = emit_scalar_value(fb, module, inputs, locals, *rhs)?;
-            apply_int_binop(fb, *op, (l, r), node.span)
-        }
-        ExprKind::UnaryOp {
-            op: UnOp::Neg,
-            operand,
-        } => {
-            let v = emit_scalar_value(fb, module, inputs, locals, *operand)?;
-            Ok(fb.ins().ineg(v))
         }
         // A call in value position (FS4): a machine-op / syscall leaf or a
         // value-returning user fn — one scalar word.
@@ -503,9 +511,9 @@ pub(crate) fn emit_arg(
         // A folded constant (LC2): an `Int` one word, a `String` its
         // `(ptr, len)` pair — the value is on the node, never span-read.
         ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
-        // A scalar op / repr conversion / untyped `BinaryOp` — one word, through
-        // the shared scalar frame exactly as in value position.
-        ExprKind::ScalarOp { .. } | ExprKind::ScalarConvert { .. } | ExprKind::BinaryOp { .. } => {
+        // A scalar op / repr conversion — one word, through the shared scalar
+        // frame exactly as in value position.
+        ExprKind::ScalarOp { .. } | ExprKind::ScalarConvert { .. } => {
             let value = emit_scalar_value(fb, module, inputs, locals, id)?;
             out.push(value);
             Ok(())

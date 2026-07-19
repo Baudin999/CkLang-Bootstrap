@@ -58,7 +58,7 @@
 use ck_hir::{FnId, ItemRef, Resolution};
 use ck_types::{Ty, TypeLayout, TypeSize, UnboundedReason, type_size};
 
-use crate::floor_ir::{BinOp, Body, Expr, ExprId, ExprKind};
+use crate::floor_ir::{Body, Expr, ExprId, ExprKind};
 
 /// The **frame arena footprint** of one function body: the Σ of every arena
 /// allocation reachable in the body's own expressions (see the module docs for
@@ -161,7 +161,6 @@ fn alloc_size_of(
             typed_alloc(body, id, layout, "list"),
             body.alloc_factor(id),
         )),
-        ExprKind::BinaryOp { op: BinOp::Add, .. } => concat_alloc(body, id, layout),
         _ => None,
     }
 }
@@ -188,29 +187,6 @@ fn typed_alloc(body: &Body, id: ExprId, layout: &impl TypeLayout, kind: &str) ->
             TypeSize::unbounded_component(kind, kind, UnboundedReason::UntypedAllocation)
         }
         Some(ty) => type_size(ty, layout),
-    }
-}
-
-/// Size a `+` node as an allocation *iff* it concatenates `String`s. A
-/// `String`-typed `+` allocates a `String` (16-byte handle + unbounded content);
-/// a known non-`String` `+` (an `Int` add) allocates nothing (`None`); a `+`
-/// with no usable type — no entry, or a recorded fail-soft [`Ty::Unknown`] — is
-/// a candidate allocation reported unbounded (honest — see module docs).
-fn concat_alloc(body: &Body, id: ExprId, layout: &impl TypeLayout) -> Option<TypeSize> {
-    let (string_id, empty_id) = body.string_ids();
-    match body.type_of(id) {
-        // A `String`/`EmptyString`-typed `+`, recognized by the well-known id
-        // (values V4, owned debt #3), never by name — its `type_size` is the
-        // 16-byte handle + (for a non-empty `String`) unbounded content.
-        Some(ty @ Ty::Nominal { id, .. }) if Some(*id) == string_id || Some(*id) == empty_id => {
-            Some(type_size(ty, layout))
-        }
-        Some(Ty::Unknown) | None => Some(TypeSize::unbounded_component(
-            "concat",
-            "String",
-            UnboundedReason::UntypedAllocation,
-        )),
-        Some(_) => None,
     }
 }
 

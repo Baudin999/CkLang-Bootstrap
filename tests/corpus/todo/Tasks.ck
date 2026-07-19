@@ -24,7 +24,7 @@ actor Tasks {
     match msg {
       Cmd::Add(title) -> match items.len() < 12 {
         true  -> {
-          items   = items + [Todo::Task { id: next_id, title: title, done: false }];
+          items   = items ++ [Todo::Task { id: next_id, title: title, done: false }];
           next_id = next_id + 1;
           sender.send(())
         }
@@ -39,7 +39,7 @@ actor Tasks {
           });
           sender.send(())
         }
-        false -> sender.send(Todo::TaskErr::NotFound(id, "no task with id " + Show::show(id)))
+        false -> sender.send(Todo::TaskErr::NotFound(id, "no task with id " ++ Show::show(id)))
       }
 
       Cmd::Report -> {
@@ -61,7 +61,7 @@ actor Tasks {
       match msg {
         Cmd::Add(title) -> match items.len() < 12 {
           true  -> {
-            items   = items + [Todo::Task { id: next_id, title: title, done: false }];
+            items   = items ++ [Todo::Task { id: next_id, title: title, done: false }];
             next_id = next_id + 1;
             sender.send(())
           }
@@ -76,7 +76,7 @@ actor Tasks {
             });
             sender.send(())
           }
-          false -> sender.send(Todo::TaskErr::NotFound(id, "no task with id " + Show::show(id)))
+          false -> sender.send(Todo::TaskErr::NotFound(id, "no task with id " ++ Show::show(id)))
         }
 
         Cmd::Report -> {

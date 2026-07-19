@@ -244,19 +244,29 @@ fn emit_machine_op(
         }
         // MA1.5: the String ABI-word selection tier (`str_abi_word`) — the
         // condemned `Bytes` compound pair (owning slice: prelude/String).
-        "of_str" | "str_len" => str_abi_word(fb, module, inputs, locals, (op, callee_span), args),
+        "of_str" | "str_len" | "as_str" => {
+            str_abi_word(fb, module, inputs, locals, (op, callee_span), args)
+        }
         _ => Err(CodegenError::Unsupported(callee_span)),
     }
 }
 
 /// The String ABI-word selection tier (MA1.5) — the condemned `Bytes` compound
-/// pair (owning slice: prelude/String). The String argument arrives as its
-/// `(ptr, len)` words. `Bytes::str_len` IS word 1 (the byte length), one word.
-/// `Bytes::of_str` builds an HONEST two-word `Region { offset: ptr, size: len }`
-/// frame and returns its base pointer — the exact shape `Alloc::os_acquire`'s
-/// Region return has — so a Region-typed syscall arg rebases to `.offset`
-/// ([`emit_syscall_arg`]) and `Bytes::copy` flattens it (FC-a) by the one generic
-/// value law, never a one-word lie the consumers each had to special-case.
+/// family (owning slice: prelude/String). All three ops are pure word picking /
+/// composition over the two-word `(ptr, len)` / `(offset, size)` value shapes,
+/// never an instruction:
+///
+/// - `str_len(s)` IS word 1 of the String (the byte length), one word.
+/// - `of_str(s)` builds an HONEST two-word `Region { offset: ptr, size: len }`
+///   frame and returns its base pointer — the exact shape `Alloc::os_acquire`'s
+///   Region return has — so a Region-typed syscall arg rebases to `.offset`
+///   ([`emit_syscall_arg`]) and `Bytes::copy` flattens it (FC-a) by the one
+///   generic value law.
+/// - `as_str(r, len)` is the INVERSE (operators B2): it selects `r`'s pointer
+///   word (`Region` word 0) and pairs it with the `len` argument into a two-word
+///   `(ptr, len)` String frame, returned as its base pointer — the same shape a
+///   String literal (`StrValue`) materializes. This is what lets `Concat` build
+///   its result String in pure CkLang, retiring the Rust concat lowering.
 fn str_abi_word(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -266,6 +276,25 @@ fn str_abi_word(
     args: &[ExprId],
 ) -> Result<Option<Value>, CodegenError> {
     let (op, callee_span) = name;
+    let word = inputs.pointer.bytes();
+    // `as_str(r, len)`: compose `r`'s pointer word with `len` into a String pair.
+    if op == "as_str" {
+        let [region, len_arg] = args else {
+            return Err(CodegenError::Unsupported(callee_span));
+        };
+        let mut region_words = Vec::new();
+        emit_arg(fb, module, inputs, locals, *region, &mut region_words)?;
+        let [ptr, _size] = region_words.as_slice() else {
+            return Err(CodegenError::Unsupported(callee_span));
+        };
+        let ptr = *ptr;
+        let len = emit_scalar_value(fb, module, inputs, locals, *len_arg)?;
+        let base = super::value::emit_frame_addr(fb, inputs.pointer, 2 * word);
+        fb.ins().store(MemFlags::trusted(), ptr, base, 0);
+        fb.ins()
+            .store(MemFlags::trusted(), len, base, word.cast_signed());
+        return Ok(Some(base));
+    }
     let [s] = args else {
         return Err(CodegenError::Unsupported(callee_span));
     };
@@ -279,7 +308,6 @@ fn str_abi_word(
     }
     // `of_str`: the two-word `Region` frame (`offset` at word 0, `size` at word 1),
     // returned as its base pointer — a genuine Region value like any record.
-    let word = inputs.pointer.bytes();
     let base = super::value::emit_frame_addr(fb, inputs.pointer, 2 * word);
     fb.ins().store(MemFlags::trusted(), *ptr, base, 0);
     fb.ins()

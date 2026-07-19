@@ -2,8 +2,28 @@
 //! the value-position type test (`value is Type`). Split out of `lower/mod.rs`
 //! so it stays under the R3 per-file line cap, mirroring `match_lower.rs`. The
 //! methods are `impl Lowering` blocks over the same struct.
+//!
+//! **Operators B2 — the compiler knows no operator (`plan_operators.md` §3/§4).**
+//! Every SYMBOL operator (`+`, `==`, `<<`, `&&`, `!`, …) is declared in
+//! `Operators.ck`; the parser already fed it into the CST. Here we read the
+//! declared [`Desugar`](ck_parser::Desugar) off the settled operator table
+//! ([`ck_parser::standard_operator_table`]) and rewrite the application from its
+//! declaration BODY — never a hard-coded operator/method name:
+//!
+//! - a `= trait.METHOD(a, b)` operator → a **data-last** [`ExprKind::MethodCall`]
+//!   (`a + b` → `add(a, b)` with `b` the receiver, `[a]` the leading args — the
+//!   exact operand order the coherence probe projects its key from). Arithmetic,
+//!   comparison, bitwise, shift, concat, and the prefix `-`/`~`/`!` all take this
+//!   one path; the trait impls (`Prelude.ck`) bottom out in `Floor.*`.
+//! - a witness-less `&&` / `||` (`= if a { … } else { … }`) → an
+//!   [`ExprKind::ShortCircuit`] carrying the declared `then_is_rhs`.
+//!
+//! The type-algebra WORDS `and` / `or` / `not` are **grammar, not operators**
+//! (owner ruling): they never touch the operator table — they lower to the
+//! compile-time-only [`ExprKind::TypeLogic`] / [`ExprKind::TypeNeg`] nodes.
 
-use ck_hir::{BinOp, ExprId, ExprKind, UnOp};
+use ck_hir::{ExprId, ExprKind, LogicOp};
+use ck_parser::Desugar;
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeTestExpr, child_nodes};
 
@@ -11,44 +31,100 @@ use super::Lowering;
 
 impl Lowering<'_> {
     /// Lower a `BinaryExpr` (`lhs op rhs`). The parser's Pratt loop emits the
-    /// shape `[lhs_node, op_token, rhs_node]` (see `ck_parser::expr`), so we
-    /// read the two child nodes and find the operator token between them. The
-    /// type-algebra `and` / `or` reach this matcher via [`bin_op_of_token`];
-    /// an unrecognized operator falls through to `Unsupported`.
+    /// shape `[lhs_node, op_token, rhs_node]`; we read the two operand nodes and
+    /// the operator token, then desugar by CONTENT:
+    ///
+    /// - the type-algebra words `and` / `or` (keyword tokens) → the compile-time
+    ///   [`ExprKind::TypeLogic`] narrowing node (grammar, not an operator);
+    /// - every declared SYMBOL operator → its [`Desugar`] read off the operator
+    ///   table: a `trait.METHOD` body becomes a data-last [`ExprKind::MethodCall`]
+    ///   (receiver = RHS, args = `[LHS]`), a witness-less `if` body becomes an
+    ///   [`ExprKind::ShortCircuit`].
+    ///
+    /// An undeclared glyph (the parser already errored) or a malformed node
+    /// falls through to a spanned `Unsupported`, keeping the tree total.
     pub(super) fn lower_binary(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
         let mut nodes = child_nodes(node);
-        let lhs_node = nodes.next();
-        let rhs_node = nodes.next();
-        let op_tok = node.children.iter().find_map(|c| match c {
-            SyntaxChild::Token(t) => bin_op_of_token(t.kind),
-            SyntaxChild::Node(_) => None,
-        });
-        match (lhs_node, rhs_node, op_tok) {
-            (Some(l), Some(r), Some(op)) => {
+        let (Some(l), Some(r)) = (nodes.next(), nodes.next()) else {
+            return self.builder.alloc(ExprKind::Unsupported, span);
+        };
+        let Some((op_kind, op_span)) = op_token(node) else {
+            return self.builder.alloc(ExprKind::Unsupported, span);
+        };
+        // The type-algebra words are grammar, not table operators.
+        if let Some(op) = type_logic_of(op_kind) {
+            let lhs = self.lower_expr(l);
+            let rhs = self.lower_expr(r);
+            return self
+                .builder
+                .alloc(ExprKind::TypeLogic { op, lhs, rhs }, span);
+        }
+        match ck_parser::standard_operator_table().infix_desugar(op_kind) {
+            Some(Desugar::TraitMethod(method)) => {
+                // Data-last: RHS is the receiver, LHS the single leading arg.
+                let receiver = self.lower_expr(r);
+                let lhs = self.lower_expr(l);
+                let method = self.interner.intern(method);
+                self.builder.alloc(
+                    ExprKind::MethodCall {
+                        receiver,
+                        method,
+                        method_span: op_span,
+                        args: vec![lhs],
+                    },
+                    span,
+                )
+            }
+            Some(Desugar::ShortCircuit { then_is_rhs }) => {
                 let lhs = self.lower_expr(l);
                 let rhs = self.lower_expr(r);
-                self.builder
-                    .alloc(ExprKind::BinaryOp { op, lhs, rhs }, span)
+                self.builder.alloc(
+                    ExprKind::ShortCircuit {
+                        then_is_rhs: *then_is_rhs,
+                        lhs,
+                        rhs,
+                    },
+                    span,
+                )
             }
-            _ => self.builder.alloc(ExprKind::Unsupported, span),
+            None => self.builder.alloc(ExprKind::Unsupported, span),
         }
     }
 
-    /// Lower a `UnaryExpr` (`op operand`) — prefix `-` (numeric negation),
-    /// prefix `not` (type-algebra logical negation), or prefix `!`
-    /// (value-logical negation, B6a), mapped by [`un_op_of_token`].
+    /// Lower a `UnaryExpr` (`op operand`). The prefix WORD `not` → the
+    /// compile-time [`ExprKind::TypeNeg`] narrowing node (grammar); every prefix
+    /// SYMBOL (`-` / `~` / `!`) → its declared [`Desugar::TraitMethod`] as a
+    /// data-last [`ExprKind::MethodCall`] on the operand (`-a` → `neg(a)`,
+    /// `!a` → `not(a)`).
     pub(super) fn lower_unary(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
-        let op_tok = node.children.iter().find_map(|c| match c {
-            SyntaxChild::Token(t) => un_op_of_token(t.kind),
-            SyntaxChild::Node(_) => None,
-        });
-        let operand_node = child_nodes(node).next();
-        match (op_tok, operand_node) {
-            (Some(op), Some(inner)) => {
-                let operand = self.lower_expr(inner);
-                self.builder.alloc(ExprKind::UnaryOp { op, operand }, span)
+        let Some((op_kind, op_span)) = op_token(node) else {
+            return self.builder.alloc(ExprKind::Unsupported, span);
+        };
+        let Some(operand_node) = child_nodes(node).next() else {
+            return self.builder.alloc(ExprKind::Unsupported, span);
+        };
+        if op_kind == SyntaxKind::Not {
+            let operand = self.lower_expr(operand_node);
+            return self.builder.alloc(ExprKind::TypeNeg { operand }, span);
+        }
+        match ck_parser::standard_operator_table().prefix_desugar(op_kind) {
+            Some(Desugar::TraitMethod(method)) => {
+                let receiver = self.lower_expr(operand_node);
+                let method = self.interner.intern(method);
+                self.builder.alloc(
+                    ExprKind::MethodCall {
+                        receiver,
+                        method,
+                        method_span: op_span,
+                        args: Vec::new(),
+                    },
+                    span,
+                )
             }
-            _ => self.builder.alloc(ExprKind::Unsupported, span),
+            // A prefix `ShortCircuit` is not a declared form; fall through.
+            Some(Desugar::ShortCircuit { .. }) | None => {
+                self.builder.alloc(ExprKind::Unsupported, span)
+            }
         }
     }
 
@@ -70,45 +146,37 @@ impl Lowering<'_> {
     }
 }
 
-/// Map an operator token kind to its HIR [`BinOp`]; `None` for a non-operator.
-/// `..` / `..=` are operator tokens too, but the parser wraps them under
-/// `RangeExpr` (a distinct node kind) rather than `BinaryExpr`, so they never
-/// reach this matcher. The type-algebra `and` / `or` map here (locked
-/// 2026-06-03); `is` / `is not` is a distinct node (`TypeTestExpr`), never a
-/// `BinaryExpr`, so it never reaches this matcher.
-fn bin_op_of_token(kind: SyntaxKind) -> Option<BinOp> {
-    Some(match kind {
-        SyntaxKind::Plus => BinOp::Add,
-        SyntaxKind::Minus => BinOp::Sub,
-        SyntaxKind::Star => BinOp::Mul,
-        SyntaxKind::Slash => BinOp::Div,
-        SyntaxKind::Percent => BinOp::Mod,
-        SyntaxKind::EqEq => BinOp::Eq,
-        SyntaxKind::BangEq => BinOp::Ne,
-        SyntaxKind::LAngle => BinOp::Lt,
-        SyntaxKind::LAngleEq => BinOp::Le,
-        SyntaxKind::RAngle => BinOp::Gt,
-        SyntaxKind::RAngleEq => BinOp::Ge,
-        SyntaxKind::And => BinOp::And,
-        SyntaxKind::Or => BinOp::Or,
-        // Value-logical short-circuit connectives (B6a, SYMBOLS) — DISTINCT HIR
-        // variants from the type-algebra `and` / `or`.
-        SyntaxKind::AmpAmp => BinOp::AndAnd,
-        SyntaxKind::PipePipe => BinOp::OrOr,
-        _ => return None,
+/// The operator/keyword token of a `BinaryExpr` / `UnaryExpr` node — its single
+/// non-trivia, non-node child. `None` for a parser-recovered node missing its
+/// operator.
+fn op_token(node: &SyntaxNode) -> Option<(SyntaxKind, Span)> {
+    node.children.iter().find_map(|c| match c {
+        SyntaxChild::Token(t) if !is_trivia(t.kind) => Some((t.kind, t.span)),
+        _ => None,
     })
 }
 
-/// Map a prefix-token kind to its HIR [`UnOp`]; `None` for a non-prefix.
-/// `-` is numeric negation; `not` is the type-algebra logical negation
-/// (value position, locked 2026-06-03).
-fn un_op_of_token(kind: SyntaxKind) -> Option<UnOp> {
-    Some(match kind {
-        SyntaxKind::Minus => UnOp::Neg,
-        SyntaxKind::Not => UnOp::Not,
-        // Value-logical negation (B6a, SYMBOL) — a DISTINCT HIR variant from the
-        // type-algebra `not`.
-        SyntaxKind::Bang => UnOp::LogicalNot,
-        _ => return None,
-    })
+/// The type-algebra connective a keyword token names (the WORDS `and` / `or`),
+/// or `None` for a symbol operator (handled by the operator table). `is` /
+/// `is not` is a distinct `TypeTestExpr` node and never reaches this matcher.
+fn type_logic_of(kind: SyntaxKind) -> Option<LogicOp> {
+    match kind {
+        SyntaxKind::And => Some(LogicOp::And),
+        SyntaxKind::Or => Some(LogicOp::Or),
+        _ => None,
+    }
+}
+
+/// Trivia tokens carry no operator meaning — skipped when finding a node's
+/// operator token. Mirrors `ck_syntax`'s private predicate (not re-exported).
+const fn is_trivia(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::Whitespace
+            | SyntaxKind::Newline
+            | SyntaxKind::LineComment
+            | SyntaxKind::BlockComment
+            | SyntaxKind::DocComment
+            | SyntaxKind::ProseBlock
+    )
 }

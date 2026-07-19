@@ -148,7 +148,11 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_syntax",
         ],
     ),
-    ("ck_resolve", &["ck_diag", "ck_hir", "ck_span", "ck_syntax"]),
+    // ck_parser (operators B2): the desugar reads the parser's settled operator table.
+    (
+        "ck_resolve",
+        &["ck_diag", "ck_hir", "ck_parser", "ck_span", "ck_syntax"],
+    ),
     ("ck_span", &[]),
     ("ck_syntax", &["ck_lex", "ck_span"]),
     // TY2 (the bidirectional core) lifts CST type positions, walks lowered

@@ -188,6 +188,16 @@ impl Equals<bit>  { fn equals(a: bit,  b: bit)  -> Bool = Floor::ieq(a, b)   fn 
 impl Equals<f32>  { fn equals(a: f32,  b: f32)  -> Bool = Floor::feq(a, b)   fn not_equals(a: f32,  b: f32)  -> Bool = Floor::fne(a, b) }
 impl Equals<f64>  { fn equals(a: f64,  b: f64)  -> Bool = Floor::feq(a, b)   fn not_equals(a: f64,  b: f64)  -> Bool = Floor::fne(a, b) }
 
+// String equality in PURE CkLang (operators B2): equal LENGTHS and then equal
+// BYTES (the `Bytes::byte_eq` loop). `&&` short-circuits, so a length mismatch
+// never runs the byte compare. `not_equals` is the `!` (`Not<Bool>`) negation.
+impl Equals<String> {
+   fn equals(a: String, b: String) -> Bool =
+      Bytes::str_len(a) == Bytes::str_len(b) && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), Bytes::str_len(a))
+   fn not_equals(a: String, b: String) -> Bool =
+      !(Bytes::str_len(a) == Bytes::str_len(b) && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), Bytes::str_len(a)))
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  Ordering — `<` `<=` `>` `>=`. `Ord<T>` is HOMOGENEOUS — you do not order across
 //  types (the strict-in boundary; owner-locked, plan_traits §1a), so the key fills
@@ -399,6 +409,21 @@ impl Not<Bool> { fn not(a: Bool) -> Bool = Floor::ieq(a, false) }
 // copy into a freshly-bounded region over Alloc.ck (impl lands with the String slice).
 trait Concat<A, B, R> {
    fn concat(a: A, b: B) -> R
+}
+
+// String concatenation in PURE CkLang (operators B2): acquire a fresh region of
+// the summed length, copy each operand's bytes into place (the `Bytes::copy`
+// floor loop), and pair the buffer with its length into a String (`Bytes::as_str`).
+// No Rust concat lowering. (List `Concat` still awaits its size-arithmetic fork.)
+impl Concat<String, String, String> {
+   fn concat(a: String, b: String) -> String {
+      let la = Bytes::str_len(a);
+      let lb = Bytes::str_len(b);
+      let dst = Alloc::os_acquire((la + lb)::usize);
+      Bytes::copy(Bytes::of_str(a), dst, 0, la);
+      Bytes::copy(Bytes::of_str(b), dst, la, lb);
+      Bytes::as_str(dst, la + lb)
+   }
 }
 
 // `pow(base, exp)` — compile-time-constant exponent, unrolled to straight-line

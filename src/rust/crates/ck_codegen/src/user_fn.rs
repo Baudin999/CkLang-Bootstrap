@@ -299,11 +299,12 @@ fn emit_user_fn_body(
         };
         // The return convention, selected on the return type's crossing shape
         // (never a name): `Unit` runs the tail for effect and returns void; a
-        // **record** (FC-a — a `RecordLayouts` row) returns its flattened word
-        // sequence; every other value type is the one-word `ValueWord`.
+        // **multi-word by-value** return (a record's flattened words, or a
+        // `String`'s `(ptr, len)` pair) returns its flattened word sequence
+        // ([`ret_flat_words`]); every other value type is the one-word `ValueWord`.
         let mode = if matches!(uf.ret, Ty::Unit) {
             ReturnMode::UnitVoid
-        } else if super::value::abi_layout_at(uf.body, &uf.ret).is_some() {
+        } else if super::value::ret_flat_words(uf.body, &uf.ret, pointer).is_some() {
             ReturnMode::ValueWords
         } else {
             ReturnMode::ValueWord

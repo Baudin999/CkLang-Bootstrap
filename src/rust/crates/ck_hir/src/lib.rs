@@ -706,8 +706,8 @@ fn push<T>(arena: &mut Vec<T>, item: T) -> u32 {
 // invariant (every node carries its source span).
 mod expr;
 pub use expr::{
-    Arm, BinOp, Body, BodyBuilder, Expr, ExprId, ExprKind, FieldInit, Lit, Pattern, PatternKind,
-    Resolution, Stmt, StmtKind, UnOp,
+    Arm, Body, BodyBuilder, Expr, ExprId, ExprKind, FieldInit, Lit, LogicOp, Pattern, PatternKind,
+    Resolution, Stmt, StmtKind,
 };
 
 // The same-name-by-arity default-instantiation methods of [`Interner`]; housed

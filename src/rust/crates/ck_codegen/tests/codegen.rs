@@ -14,7 +14,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use ck_hir::{BinOp, Body, BodyBuilder, ExprKind, Lit};
+use ck_hir::{Body, BodyBuilder, ExprKind, Lit};
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Ty, TypeckResults};
 
@@ -73,57 +73,10 @@ fn literal_binary_exits_with_the_literal() {
     assert_eq!(build_link_run(src, &hir, &types), 42);
 }
 
-/// `fn main() -> Int { 2 + 3 + 4 }` → `iconst`/`iadd` chain → exit code `9`.
-#[test]
-fn arith_binary_exits_with_the_sum() {
-    // Byte offsets into `fn main() -> Int { 2 + 3 + 4 }`.
-    let src = "fn main() -> Int { 2 + 3 + 4 }";
-    let two = span(19, 20);
-    let three = span(23, 24);
-    let four = span(27, 28);
-    let inner_span = span(19, 24); // `2 + 3`
-    let sum_span = span(19, 28); // `2 + 3 + 4`
-    let block_span = span(17, 30); // `{ 2 + 3 + 4 }`
-
-    let mut b = BodyBuilder::new();
-    let l2 = b.alloc(ExprKind::Lit(Lit::Int), two);
-    let l3 = b.alloc(ExprKind::Lit(Lit::Int), three);
-    let inner = b.alloc(
-        ExprKind::BinaryOp {
-            op: BinOp::Add,
-            lhs: l2,
-            rhs: l3,
-        },
-        inner_span,
-    );
-    let l4 = b.alloc(ExprKind::Lit(Lit::Int), four);
-    let sum = b.alloc(
-        ExprKind::BinaryOp {
-            op: BinOp::Add,
-            lhs: inner,
-            rhs: l4,
-        },
-        sum_span,
-    );
-    let block = b.alloc(
-        ExprKind::Block {
-            stmts: vec![],
-            tail: Some(sum),
-        },
-        block_span,
-    );
-    let hir: Body = b.finish(block);
-
-    let mut types = TypeckResults {
-        leaf_reprs: test_leafs(),
-        ..TypeckResults::default()
-    };
-    for id in [l2, l3, inner, l4, sum, block] {
-        types.types.insert(id, int());
-    }
-
-    assert_eq!(build_link_run(src, &hir, &types), 9);
-}
+// Operators B2: the raw-`BinaryOp` arithmetic codegen test is retired — `+` is
+// now a `MethodCall` dispatched to the `Add` impl (`Floor::iadd`), so `i64 + i64`
+// → `iadd` is covered end-to-end by the conformance corpus run tests, not a
+// hand-built `BinaryOp` body this level no longer has a node for.
 
 /// Drive the whole chain and return the linked binary's process exit code.
 fn build_link_run(src: &str, hir: &Body, types: &TypeckResults) -> i32 {

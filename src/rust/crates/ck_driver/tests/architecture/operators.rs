@@ -148,6 +148,67 @@ fn o1_no_hardcoded_operator_precedence_table() {
     );
 }
 
+/// The HIR/Floor operator-enum tokens (O3). Since operators B2 there is NO
+/// `BinOp` / `UnOp` enum anywhere: every arithmetic / comparison / bitwise
+/// operator is a `MethodCall` (trait dispatch → `Floor.*`), `&&` / `||` an
+/// `ExprKind::ShortCircuit`, and the type-algebra words an `ExprKind::TypeLogic`
+/// / `TypeNeg`. A surviving `BinOp` / `UnOp` — the enum, an arm, a re-export —
+/// is the compiler re-learning a built-in operator set. `ScalarBinOp` (the
+/// primitive-tier `Floor` op tag, still live) is NOT banned: it is a different
+/// whole token, and the both-boundary check below never matches it.
+const BANNED_OP_ENUMS: &[&str] = &["BinOp", "UnOp"];
+
+/// Whether `line` names `needle` as a WHOLE identifier token — both the char
+/// before AND after must not continue an identifier. Stricter than
+/// [`contains_token`] (which guards only the right edge), so `ScalarBinOp` does
+/// NOT match `BinOp` (the `r` before it is an ident char). Required for O3,
+/// whose needles are identifier SUFFIXES of live tokens.
+fn contains_whole_word(line: &str, needle: &str) -> bool {
+    let mut from = 0;
+    while let Some(rel) = line[from..].find(needle) {
+        let start = from + rel;
+        let end = start + needle.len();
+        let prev_is_ident = line[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let next_is_ident = line[end..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+        if !prev_is_ident && !next_is_ident {
+            return true;
+        }
+        from = end;
+    }
+    false
+}
+
+#[test]
+fn o3_no_binop_or_unop_operator_enum() {
+    let mut violations = Vec::new();
+    for (path, src) in &all_production_sources() {
+        for (i, line) in src.lines().enumerate() {
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            for needle in BANNED_OP_ENUMS {
+                if contains_whole_word(line, needle) {
+                    violations.push(format!("{}:{}: `{needle}`", path.display(), i + 1));
+                }
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule O3 violated (a `BinOp` / `UnOp` operator enum \
+         reappeared — plan_operators.md §6.1). Every operator desugars to a \
+         `MethodCall` / `ShortCircuit` / `TypeLogic`; there is no operator enum, \
+         no arm, no re-export:\n  - {}",
+        violations.join("\n  - ")
+    );
+}
+
 #[test]
 fn o2_pratt_engine_names_no_glyph_operator() {
     let expr_rs: Vec<(PathBuf, String)> = all_production_sources()

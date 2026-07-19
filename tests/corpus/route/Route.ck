@@ -25,7 +25,7 @@ mod Route
 fn show_route(r: Route) -> String {
   match r.segments {
     []                  -> "/"
-    segs: List<Segment> -> "/" + join(segs)
+    segs: List<Segment> -> "/" ++ join(segs)
   }
 }
 
@@ -36,7 +36,7 @@ fn join(segs: List<Segment>) -> String or EmptyString {
   match segs {
     []          -> ""
     [s]         -> show_segment(s)
-    [s, ..rest] -> (show_segment(s) + "/") + join(rest)
+    [s, ..rest] -> (show_segment(s) ++ "/") ++ join(rest)
   }
 }
 
@@ -48,7 +48,7 @@ fn join(segs: List<Segment>) -> String or EmptyString {
 fn show_segment(s: Segment) -> String {
   match s {
     Segment::Literal { value }                  -> value
-    Segment::Placeholder { name, ty, modifier } -> ((("{" + name) + show_type(ty)) + show_modifier(modifier)) + "}"
+    Segment::Placeholder { name, ty, modifier } -> ((("{" ++ name) ++ show_type(ty)) ++ show_modifier(modifier)) ++ "}"
   }
 }
 

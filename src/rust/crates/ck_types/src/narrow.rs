@@ -41,7 +41,7 @@
 //! span (the manifest-read discipline the turbofish and `let`-annotation
 //! readers use); the HIR `TypeTest` node carries only the value and negation.
 
-use ck_hir::{BinOp, ExprId, ExprKind, LocalId, Resolution, UnOp};
+use ck_hir::{ExprId, ExprKind, LocalId, LogicOp, Resolution};
 use ck_syntax::{SyntaxKind, TypeTestExpr};
 
 use crate::Ty;
@@ -86,14 +86,12 @@ fn recognize(cx: &mut Walker<'_>, pred: ExprId, flip: bool) -> Vec<(LocalId, Ty)
     // `&self.body`; deref them before the recursive calls take `&mut cx`.
     match &cx.body.expr(pred).kind {
         ExprKind::TypeTest { value, negated } => type_test_delta(cx, pred, *value, *negated ^ flip),
-        ExprKind::UnaryOp {
-            op: UnOp::Not,
-            operand,
-        } => recognize(cx, *operand, !flip),
+        // Type-algebra `not` (the WORD) — one outstanding negation.
+        ExprKind::TypeNeg { operand } => recognize(cx, *operand, !flip),
         // `and` is a conjunction (both sides hold) when un-flipped; under an
         // outstanding `not` it is De Morgan's disjunction `(not p) or (not q)`.
-        ExprKind::BinaryOp {
-            op: BinOp::And,
+        ExprKind::TypeLogic {
+            op: LogicOp::And,
             lhs,
             rhs,
         } => {
@@ -109,8 +107,8 @@ fn recognize(cx: &mut Walker<'_>, pred: ExprId, flip: bool) -> Vec<(LocalId, Ty)
         // `or` is a disjunction when un-flipped; under a `not` it is De Morgan's
         // conjunction `(not p) and (not q)` — the case that actually narrows
         // (`not (x is Cat or x is Dog)` ⇒ the residual after removing both).
-        ExprKind::BinaryOp {
-            op: BinOp::Or,
+        ExprKind::TypeLogic {
+            op: LogicOp::Or,
             lhs,
             rhs,
         } => {
@@ -123,20 +121,30 @@ fn recognize(cx: &mut Walker<'_>, pred: ExprId, flip: bool) -> Vec<(LocalId, Ty)
                 merge_disjunction(&lhs, &rhs)
             }
         }
-        // The value-algebra `String` split. `==` is the positive case (narrow
-        // to `EmptyString`), `!=` the negative (narrow to the residual) — the
-        // exact mirror of `is` / `is not`. Recognized only with no outstanding
-        // `not`, since the value- and type-algebras never mix in one expression.
-        ExprKind::BinaryOp {
-            op: BinOp::Eq,
-            lhs,
-            rhs,
-        } if !flip => string_split_delta(cx, *lhs, *rhs, false),
-        ExprKind::BinaryOp {
-            op: BinOp::Ne,
-            lhs,
-            rhs,
-        } if !flip => string_split_delta(cx, *lhs, *rhs, true),
+        // The value-algebra `String` split, now the desugared `==` / `!=`
+        // MethodCall (operators B2): `s == EmptyString` is `equals(s, …)` —
+        // data-last, so the two operands are `args[0]` and `receiver`. `equals`
+        // is the positive case (narrow to `EmptyString`), `not_equals` the
+        // negative (narrow to the residual) — recognized by the trait METHOD
+        // NAME (id-driven off the interner), never a `BinOp`, and only with no
+        // outstanding `not` (the value- and type-algebras never mix).
+        ExprKind::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } if !flip && args.len() == 1 => {
+            let (receiver, arg0) = (*receiver, args[0]);
+            let split = match cx.interner.resolve(*method) {
+                "equals" => Some(false),
+                "not_equals" => Some(true),
+                _ => None,
+            };
+            match split {
+                Some(negated) => string_split_delta(cx, arg0, receiver, negated),
+                None => Vec::new(),
+            }
+        }
         _ => Vec::new(),
     }
 }

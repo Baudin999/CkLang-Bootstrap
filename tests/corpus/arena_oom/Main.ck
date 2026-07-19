@@ -22,18 +22,18 @@ mod Main
 
 fn main() -> Unit {
   let s0 = "0123456789abcdef";
-  let s1 = s0 + s0;
-  let s2 = s1 + s1;
-  let s3 = s2 + s2;
-  let s4 = s3 + s3;
-  let s5 = s4 + s4;
-  let s6 = s5 + s5;
-  let s7 = s6 + s6;
-  let s8 = s7 + s7;
-  let s9 = s8 + s8;
-  let s10 = s9 + s9;
-  let s11 = s10 + s10;
-  let s12 = s11 + s11;
+  let s1 = s0 ++ s0;
+  let s2 = s1 ++ s1;
+  let s3 = s2 ++ s2;
+  let s4 = s3 ++ s3;
+  let s5 = s4 ++ s4;
+  let s6 = s5 ++ s5;
+  let s7 = s6 ++ s6;
+  let s8 = s7 ++ s7;
+  let s9 = s8 ++ s8;
+  let s10 = s9 ++ s9;
+  let s11 = s10 ++ s10;
+  let s12 = s11 ++ s11;
   let out_len = Bytes::str_len(s12);
   Floor::write_bytes(1::i64, Bytes::of_str(s12), out_len::i64);
 }

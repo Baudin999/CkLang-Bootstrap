@@ -476,17 +476,21 @@ impl Walker<'_> {
             ExprKind::Lit(lit) => self.synth_lit_at(*lit, expr.span),
             ExprKind::Ref(res) => self.synth_ref_at(*res, id),
             ExprKind::Call { callee, args } => self.synth_call(*callee, args, expr.span),
-            &ExprKind::BinaryOp { op, lhs, rhs } => self.synth_binary(op, lhs, rhs),
-            // Value-logical `!` (B6a) requires a `Bool` operand and is `Bool`;
-            // every other unary (`-`, type-algebra `not`) is fail-soft TY3/TY4.
-            &ExprKind::UnaryOp { op, operand } => {
+            // Type-algebra `and` / `or` (WORDS, grammar) — `Bool` operands +
+            // result. Every other operator is a `MethodCall` (trait-dispatched).
+            &ExprKind::TypeLogic { op, lhs, rhs } => self.synth_type_logic(op, lhs, rhs),
+            // Value-logical `&&` / `||` (SYMBOLS) — `Bool` operands + result
+            // (E0741), identical to the operators they replace.
+            &ExprKind::ShortCircuit {
+                then_is_rhs,
+                lhs,
+                rhs,
+            } => self.synth_short_circuit(then_is_rhs, lhs, rhs),
+            // Type-algebra `not` (the WORD) — a `Bool` operand, result `Bool`.
+            &ExprKind::TypeNeg { operand } => {
                 let operand_ty = self.synth(operand);
-                if op == ck_hir::UnOp::LogicalNot {
-                    self.require_bool_operand("!", &operand_ty, operand);
-                    crate::scalar::bool_ty(self.interner)
-                } else {
-                    Ty::Unknown
-                }
+                self.require_bool_operand("not", &operand_ty, operand);
+                crate::scalar::bool_ty(self.interner)
             }
             // TY7: a value-position type test (`x is T` / `x is not T`)
             // synthesizes `Bool`. Its narrowing effect on the continuation is
@@ -574,20 +578,33 @@ impl Walker<'_> {
         }
     }
 
-    /// Synthesize a binary operator. TY2 records totality; full trait-dispatched
-    /// operator typing is TY3/TY4 work. LC1 adds the synthesis-only `add_result`
-    /// (a declared boundary now checks the real result); B6a adds the
-    /// value-logical `&&` / `||` (`Bool` operands + result, E0741 otherwise).
-    fn synth_binary(&mut self, op: ck_hir::BinOp, lhs: ExprId, rhs: ExprId) -> Ty {
+    /// Synthesize a type-algebra `and` / `or` (the WORD connectives): both
+    /// operands `Bool`, result `Bool` (E0741 otherwise). Grammar, not a trait
+    /// operator — the narrowing effect on the continuation is applied by the
+    /// recognizer (`crate::narrow`), not here.
+    fn synth_type_logic(&mut self, op: ck_hir::LogicOp, lhs: ExprId, rhs: ExprId) -> Ty {
+        let sym = match op {
+            ck_hir::LogicOp::And => "and",
+            ck_hir::LogicOp::Or => "or",
+        };
         let l = self.synth(lhs);
         let r = self.synth(rhs);
-        // Value-logical `&&` / `||` (B6a): both operands `Bool`, result `Bool`.
-        if let Some(sym) = crate::check_util::value_logical_symbol(op) {
-            self.require_bool_operand(sym, &l, lhs);
-            self.require_bool_operand(sym, &r, rhs);
-            return crate::scalar::bool_ty(self.interner);
-        }
-        crate::check_util::add_result(op, &l, &r, self.scope, self.interner)
+        self.require_bool_operand(sym, &l, lhs);
+        self.require_bool_operand(sym, &r, rhs);
+        crate::scalar::bool_ty(self.interner)
+    }
+
+    /// Synthesize a value-logical `&&` / `||` short-circuit: both operands
+    /// `Bool`, result `Bool` (E0741 otherwise) — the exact typing the operators
+    /// it replaced carried. `then_is_rhs` distinguishes `&&` (`true`) from `||`
+    /// (`false`) only for the diagnostic's operator symbol.
+    fn synth_short_circuit(&mut self, then_is_rhs: bool, lhs: ExprId, rhs: ExprId) -> Ty {
+        let sym = if then_is_rhs { "&&" } else { "||" };
+        let l = self.synth(lhs);
+        let r = self.synth(rhs);
+        self.require_bool_operand(sym, &l, lhs);
+        self.require_bool_operand(sym, &r, rhs);
+        crate::scalar::bool_ty(self.interner)
     }
 
     /// Enforce a value-logical operand's `Bool` type (B6a, E0741) — fail-soft on

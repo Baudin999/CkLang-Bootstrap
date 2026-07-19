@@ -318,6 +318,10 @@ fn lower_handler_floor(
         &cx.tables.payload_types,
     );
     let record_layouts = super::record_abi::build_abi_layouts(interner, cx.tables);
+    // Operators B2 / debt #35: arm the resolved-method table so an
+    // operator (now a `MethodCall`) / trait call in this body rewrites to
+    // its `(ImplId, method) → FnId` `Call`, as the main path does.
+    let method_impls = crate::compile::mono::method_impls_for_body(hir, &types, interner);
     ck_lower::lower_body_full(
         hir,
         &types,
@@ -328,7 +332,7 @@ fn lower_handler_floor(
         &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
-        &ck_lower::MethodImpls::default(),
+        &method_impls,
         &raise_facts,
         cx.seam.arena,
         cx.seam.supervisor,

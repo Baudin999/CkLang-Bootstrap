@@ -118,7 +118,7 @@ actor Main {
   }
 
   receive<i64>(total) {
-    Log::info("count = " + Show::show(total));
+    Log::info("count = " ++ Show::show(total));
     stop()
   }
 

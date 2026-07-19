@@ -29,7 +29,7 @@ actor Main {
 // compared byte-for-byte against a literal.
 test fn strings_equal() {
   Assert::equal("hi", "hi", "equal literals compare equal");
-  Assert::equal("Hi, " + "world", "Hi, world", "a concat equals the literal it spells");
+  Assert::equal("Hi, " ++ "world", "Hi, world", "a concat equals the literal it spells");
 }
 
 // The failing direction: two different strings. The soft assert observes

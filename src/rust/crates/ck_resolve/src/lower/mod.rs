@@ -607,68 +607,61 @@ mod tests {
         assert!(body.expr(tail).span.start < body.expr(tail).span.end);
     }
 
+    /// A desugared operator's `(method-name, receiver, args)` off `MethodCall` `id`.
+    fn desugared<'a>(
+        body: &'a Body,
+        interner: &'a Interner,
+        id: ExprId,
+    ) -> (&'a str, ExprId, &'a [ExprId]) {
+        let ExprKind::MethodCall {
+            method,
+            receiver,
+            args,
+            ..
+        } = &body.expr(id).kind
+        else {
+            panic!("expected MethodCall, got {:?}", body.expr(id).kind);
+        };
+        (interner.resolve(*method), *receiver, args)
+    }
+
     #[test]
     fn lowers_arithmetic_binary_op() {
-        // `1 + 2` — the BinaryExpr wraps two literal operands under a Plus token.
-        let body = lower_first_fn("mod M\nfn f() -> Int { 1 + 2 }\n");
+        // `1 + 2` → data-last `add(receiver = 2, args = [1])`; no `BinaryOp` node.
+        let (body, interner) = lower_first_fn_with_interner("mod M\nfn f() -> Int { 1 + 2 }\n");
         let (_, tail) = root_block(&body);
-        let ExprKind::BinaryOp { op, lhs, rhs } = body.expr(tail.expect("tail")).kind else {
-            panic!("expected BinaryOp, got {:?}", body.expr(tail.unwrap()).kind);
-        };
-        assert_eq!(op, ck_hir::BinOp::Add);
-        assert_eq!(body.expr(lhs).kind, ExprKind::Lit(Lit::Int));
-        assert_eq!(body.expr(rhs).kind, ExprKind::Lit(Lit::Int));
+        let (m, recv, args) = desugared(&body, &interner, tail.expect("tail"));
+        assert_eq!(m, "add");
+        assert_eq!(body.expr(recv).kind, ExprKind::Lit(Lit::Int));
+        assert_eq!(body.expr(args[0]).kind, ExprKind::Lit(Lit::Int));
     }
 
     #[test]
     fn lowers_each_comparison_op() {
-        // One fixture per operator keeps a regression visible to whichever
-        // operator the lowering breaks.
-        let cases = [
-            ("==", ck_hir::BinOp::Eq),
-            ("!=", ck_hir::BinOp::Ne),
-            ("<", ck_hir::BinOp::Lt),
-            ("<=", ck_hir::BinOp::Le),
-            (">", ck_hir::BinOp::Gt),
-            (">=", ck_hir::BinOp::Ge),
-        ];
-        for (src_op, expected) in cases {
-            let src = format!("mod M\nfn f() -> Int {{ 1 {src_op} 2 }}\n");
-            let body = lower_first_fn(&src);
+        for (op, expected) in [
+            ("==", "equals"),
+            ("!=", "not_equals"),
+            ("<", "lt"),
+            ("<=", "le"),
+            (">", "gt"),
+            (">=", "ge"),
+        ] {
+            let (body, interner) =
+                lower_first_fn_with_interner(&format!("mod M\nfn f() -> Int {{ 1 {op} 2 }}\n"));
             let (_, tail) = root_block(&body);
-            let ExprKind::BinaryOp { op, .. } = body.expr(tail.expect("tail")).kind else {
-                panic!("expected BinaryOp for `{src_op}`");
-            };
-            assert_eq!(op, expected, "operator `{src_op}` lowered to wrong BinOp");
+            let (m, ..) = desugared(&body, &interner, tail.expect("tail"));
+            assert_eq!(m, expected, "operator `{op}`");
         }
     }
 
     #[test]
     fn lowers_unary_negation() {
-        // `-5` wraps the literal in a UnaryExpr with Minus token.
-        let body = lower_first_fn("mod M\nfn f() -> Int { -5 }\n");
+        let (body, interner) = lower_first_fn_with_interner("mod M\nfn f() -> Int { -5 }\n");
         let (_, tail) = root_block(&body);
-        let ExprKind::UnaryOp { op, operand } = body.expr(tail.expect("tail")).kind else {
-            panic!("expected UnaryOp, got {:?}", body.expr(tail.unwrap()).kind);
-        };
-        assert_eq!(op, ck_hir::UnOp::Neg);
-        assert_eq!(body.expr(operand).kind, ExprKind::Lit(Lit::Int));
-    }
-
-    #[test]
-    fn lowers_nested_arithmetic_with_correct_precedence() {
-        // `1 + 2 * 3` — precedence is the parser's job; we just check the
-        // shape: outer Add with rhs being a Mul.
-        let body = lower_first_fn("mod M\nfn f() -> Int { 1 + 2 * 3 }\n");
-        let (_, tail) = root_block(&body);
-        let ExprKind::BinaryOp { op, rhs, .. } = body.expr(tail.expect("tail")).kind else {
-            panic!("expected outer BinaryOp");
-        };
-        assert_eq!(op, ck_hir::BinOp::Add);
-        let ExprKind::BinaryOp { op: inner, .. } = body.expr(rhs).kind else {
-            panic!("expected nested BinaryOp on rhs");
-        };
-        assert_eq!(inner, ck_hir::BinOp::Mul);
+        let (m, recv, args) = desugared(&body, &interner, tail.expect("tail"));
+        assert_eq!(m, "neg");
+        assert!(args.is_empty());
+        assert_eq!(body.expr(recv).kind, ExprKind::Lit(Lit::Int));
     }
 
     #[test]

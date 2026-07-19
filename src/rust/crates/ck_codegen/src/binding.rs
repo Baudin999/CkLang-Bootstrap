@@ -25,7 +25,7 @@ use cranelift_object::ObjectModule;
 use ck_span::Span;
 
 use ck_hir::LeafRepr;
-use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
+use ck_lower::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
 use ck_lower::layout::{ClifRepr, ValueRepr};
 
 use super::value::emit_arg;
@@ -117,37 +117,6 @@ fn let_binds_string(inputs: &UnitMainBody<'_>, locals: &LocalSlots, id: ExprId) 
         }
         ExprKind::Load { repr, .. } => matches!(repr, ValueRepr::Str),
         _ => false,
-    }
-}
-
-/// Apply one integer binary operator to its already-emitted operand values:
-/// `+`/`-`/`*` lower to `iadd`/`isub`/`imul`; the comparisons `==`/`!=`/`<`/`>`/
-/// `<=`/`>=` lower to a signed integer `icmp` (`eq`/`ne`/`slt`/`sgt`/`sle`/`sge`),
-/// each an `i8` `Bool` 0/1 — the condition an `Assert::check` / a desugared
-/// `Assert::equal` reads, and the scalar scrutinee a `match a > b { … }` branches
-/// on (R2b). String / record / variant equality (beyond the scalar `icmp`) are
-/// later slices, so any other operator is [`CodegenError::Unsupported`]. Shared by
-/// the context-free [`super::emit_value`] and the locals-aware
-/// [`value::emit_scalar_value`] so arithmetic + comparison read the same whether
-/// or not an operand is a bound local (R2a/R2b). `operands` is `(lhs, rhs)`.
-pub(super) fn apply_int_binop(
-    fb: &mut FunctionBuilder,
-    op: BinOp,
-    operands: (Value, Value),
-    span: Span,
-) -> Result<Value, CodegenError> {
-    let (l, r) = operands;
-    match op {
-        BinOp::Add => Ok(fb.ins().iadd(l, r)),
-        BinOp::Sub => Ok(fb.ins().isub(l, r)),
-        BinOp::Mul => Ok(fb.ins().imul(l, r)),
-        BinOp::Eq => Ok(fb.ins().icmp(IntCC::Equal, l, r)),
-        BinOp::Ne => Ok(fb.ins().icmp(IntCC::NotEqual, l, r)),
-        BinOp::Lt => Ok(fb.ins().icmp(IntCC::SignedLessThan, l, r)),
-        BinOp::Gt => Ok(fb.ins().icmp(IntCC::SignedGreaterThan, l, r)),
-        BinOp::Le => Ok(fb.ins().icmp(IntCC::SignedLessThanOrEqual, l, r)),
-        BinOp::Ge => Ok(fb.ins().icmp(IntCC::SignedGreaterThanOrEqual, l, r)),
-        _ => Err(CodegenError::Unsupported(span)),
     }
 }
 

@@ -26,12 +26,28 @@ use ck_hir::{ExprId as HirExprId, ItemRef, LocalId, Resolution};
 use ck_span::Span;
 
 use crate::arena_cell;
-use crate::floor_ir::ExprKind;
+use crate::floor_ir::{ExprId, ExprKind, LetBinding, StmtKind};
 use crate::layout::ValueRepr;
 
 use super::{LowerError, Lowering};
 
 impl Lowering<'_> {
+    /// Bind a one-word value to a fresh synthetic local and return it — the
+    /// shared scalar-bind helper the arena desugaring threads its intermediate
+    /// `Load`s / calls through.
+    pub(super) fn bind_scalar(&mut self, value: ExprId, span: Span) -> LocalId {
+        let local = self.fresh_local();
+        self.push_stmt(
+            StmtKind::Let {
+                binding: LetBinding::Simple(Some(local)),
+                value,
+            },
+            span,
+        );
+        self.local_words.insert(local, 1);
+        local
+    }
+
     /// Desugar one arena allocation of `size` bytes (an already-lowered
     /// one-word size expression), returning the synthetic local bound to the
     /// allocated block's base pointer. `hid` is the allocated construct's HIR

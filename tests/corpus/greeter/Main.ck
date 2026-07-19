@@ -36,7 +36,7 @@ mod Main
 // (docs/effects.md · "Resolving an effect to a provider"). `Log::info` is an
 // effect operation, called in `::` form. Body is verbatim from docs/effects.md.
 fn greet(name: String) -> Unit effect Log {
-  Log::info("Hi, " + name)
+  Log::info("Hi, " ++ name)
 }
 
 // --- Entry actor ----------------------------------------------------------

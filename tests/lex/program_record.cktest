@@ -9,7 +9,7 @@ record User {
 }
 
 fn greet(u: User) -> String {
-  return "hello, " + u.name
+  return "hello, " ++ u.name
 }
 
 # expected: tokens
@@ -75,15 +75,15 @@ fn greet(u: User) -> String {
   [125..126]   Whitespace    " "
   [126..135]   StringLit     "\"hello, \""
   [135..136]   Whitespace    " "
-  [136..137]   Plus          "+"
-  [137..138]   Whitespace    " "
-  [138..139]   Ident         "u"
-  [139..140]   Dot           "."
-  [140..144]   Ident         "name"
-  [144..145]   Newline       "\n"
-  [145..146]   RBrace        "}"
-  [146..147]   Newline       "\n"
-  [147..147]   Eof
+  [136..138]   PlusPlus      "++"
+  [138..139]   Whitespace    " "
+  [139..140]   Ident         "u"
+  [140..141]   Dot           "."
+  [141..145]   Ident         "name"
+  [145..146]   Newline       "\n"
+  [146..147]   RBrace        "}"
+  [147..148]   Newline       "\n"
+  [148..148]   Eof
 
 # expected: diagnostics
 
@@ -91,6 +91,6 @@ error[E0055]: expected `;` to terminate statement
   --> /src/main.ck:11:1
    |
  9 | fn greet(u: User) -> String {
-10 |   return "hello, " + u.name
+10 |   return "hello, " ++ u.name
 11 | }
    | ^ E0055

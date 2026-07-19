@@ -26,9 +26,7 @@ use std::sync::Arc;
 use ck_hir::{LeafRepr, LocalId, Symbol, TypeId};
 use ck_types::Ty;
 
-use crate::floor_ir::{
-    BinOp, Body, BodyBuilder, ConstVal, ExprId, ExprKind, FieldInit, Resolution,
-};
+use crate::floor_ir::{Body, BodyBuilder, ConstVal, ExprId, ExprKind, FieldInit, Resolution};
 
 /// The byte width of one frame word. Every value word in the static frame
 /// layout — an `i64` scalar, a pointer, a `String` handle half — is one
@@ -322,13 +320,10 @@ pub fn value_repr(
         // genuine machine width (B2b), a widen-to-`Int` its one `Int` word.
         ExprKind::ScalarConvert { to, .. } => Some(scalar_repr(*to)),
         // An integer `ScalarOp` (arithmetic keeps `Int` today; a comparison is
-        // the `i8` Bool word) is one `Int` word. A `String` literal, a desugared
-        // concat result (LC4 `StrValue`), or an untyped transitional `+` (the
-        // mock sliver's concat candidate) is the `(ptr, len)` pair.
+        // the `i8` Bool word) is one `Int` word. A `String` literal or a
+        // desugared concat result (LC4 `StrValue`) is the `(ptr, len)` pair.
         ExprKind::ScalarOp { .. } => Some(ValueRepr::Int),
-        ExprKind::Const(ConstVal::Str(_))
-        | ExprKind::StrValue { .. }
-        | ExprKind::BinaryOp { op: BinOp::Add, .. } => Some(ValueRepr::Str),
+        ExprKind::Const(ConstVal::Str(_)) | ExprKind::StrValue { .. } => Some(ValueRepr::Str),
         ExprKind::Ref(Resolution::Variant(_)) => Some(ValueRepr::Variant),
         // A transitional list node (mock init) and a raw arena block's base
         // pointer (LC4 `Alloc`) are one buffer-pointer word alike.

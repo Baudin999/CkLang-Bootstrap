@@ -28,7 +28,7 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, Resolution};
+use ck_lower::floor_ir::{ConstVal, ExprId, ExprKind, Resolution};
 
 use super::strings::emit_bytes;
 use super::value::{emit_arg, emit_scalar_value};
@@ -88,27 +88,23 @@ pub(super) fn emit_check(
     )
 }
 
-/// Evaluate an `Assert::check` predicate to its `i8` `Bool`. A top-level `==`
-/// predicate routes through the operand-value-form dispatch [`emit_eq`] (so a
-/// `String` / record-field / list-element / mock-state operand is a valid
-/// predicate, not just a scalar) — the same machinery `Assert::equal` desugars
-/// to; any other predicate is a scalar `Bool` ([`emit_scalar_value`]).
+/// Evaluate an `Assert::check` predicate to its `i8` `Bool`. Since operators B2
+/// a `==` predicate is no longer a shape — it is an ordinary resolved `Call` to
+/// the `Equals::equals` impl the operand types selected (a `Floor::ieq` for a
+/// scalar, the CkLang byte-compare for a `String`), which the pass rewrote from
+/// the `MethodCall` (`method_impls` armed on the test path). So EVERY predicate
+/// — scalar `Bool`, `is`-test, or a resolved equality/comparison call — routes
+/// through the ONE typed scalar-value path ([`emit_scalar_value`]): a call in
+/// value position yields its one `Bool` word. No `==`-specific arm, no name
+/// probe — the equality is a call like any other.
 fn emit_predicate(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     pred: ExprId,
-    site: Span,
+    _site: Span,
 ) -> Result<Value, CodegenError> {
-    if let ExprKind::BinaryOp {
-        op: BinOp::Eq,
-        lhs,
-        rhs,
-    } = inputs.body.expr(pred).kind
-    {
-        return emit_eq(fb, module, inputs, locals, (lhs, rhs), site);
-    }
     emit_scalar_value(fb, module, inputs, locals, pred)
 }
 

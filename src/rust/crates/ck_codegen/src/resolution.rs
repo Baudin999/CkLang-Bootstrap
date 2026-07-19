@@ -214,7 +214,7 @@ pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
     if super::format::is_machine_opcode(op) {
         return true;
     }
-    matches!((module, op), ("Bytes", "of_str" | "str_len"))
+    matches!((module, op), ("Bytes", "of_str" | "str_len" | "as_str"))
 }
 
 /// The driver-settled **turbofish type-repr map** (FS4): each turbofished

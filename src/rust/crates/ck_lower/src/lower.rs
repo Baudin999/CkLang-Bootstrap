@@ -58,7 +58,7 @@ use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 use ck_types::{Ty, TypeckResults};
 
-use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, Stmt, StmtKind};
+use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, Stmt, StmtKind};
 use crate::layout::RecordLayout;
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so
@@ -181,12 +181,14 @@ impl Lowering<'_> {
             hir::ExprKind::Call { callee, args } => {
                 return self.lower_call_expr(hid, *callee, args);
             }
-            // A String-typed `+` desugars whole (LC4, `str_lower`); other
-            // operators fold or stay transitional.
-            hir::ExprKind::BinaryOp { op, lhs, rhs } => {
-                return self.lower_binary_expr(hid, *op, *lhs, *rhs);
-            }
-            &hir::ExprKind::UnaryOp { op, operand } => self.lower_unary_op(op, operand, span)?,
+            // Value-logical `&&` / `||` (`plan_operators.md` §4) short-circuit
+            // through the generic `Branch` + merge CFG (`short_circuit`); every
+            // other operator is a `MethodCall` now, no node of its own here.
+            &hir::ExprKind::ShortCircuit {
+                then_is_rhs,
+                lhs,
+                rhs,
+            } => return self.lower_short_circuit(hid, then_is_rhs, lhs, rhs),
             // A nested block in value position flattens into the current
             // block (inside its own LC10 scope: `defer`s run at its exits,
             // `trap`s merge at its end): its statements append here, its
@@ -452,33 +454,6 @@ impl Lowering<'_> {
         Ok(())
     }
 
-    /// Lower a prefix unary. Value-logical `!` (B6a) rides the SCALAR TIER
-    /// (`!a` ≡ `a == false`, an unsigned `icmp` of the 1-byte `Bool` truth word,
-    /// the SAME comparison the `==`/`!=` fold emits — no floor leaf, no new
-    /// codegen); every other unary (`-`) is the generic passthrough.
-    fn lower_unary_op(
-        &mut self,
-        op: hir::UnOp,
-        operand: HirExprId,
-        span: Span,
-    ) -> Result<ExprKind, LowerError> {
-        if op == hir::UnOp::LogicalNot {
-            let a = self.lower_expr(operand)?;
-            let b = self.const_bool(false, span);
-            return Ok(ExprKind::ScalarOp {
-                op: ScalarBinOp::Eq,
-                // The truth word's shape: an 8-bit unsigned compare.
-                ty: ck_hir::LeafRepr::unsigned_word(8),
-                a,
-                b,
-            });
-        }
-        Ok(ExprKind::UnaryOp {
-            op,
-            operand: self.lower_expr(operand)?,
-        })
-    }
-
     /// Append a statement to the current block.
     fn push_stmt(&mut self, kind: StmtKind, span: Span) {
         let block = self.current;
@@ -504,7 +479,6 @@ impl Lowering<'_> {
 
 mod alloc_lower;
 mod arena_facts;
-mod binop_lower;
 mod convert_lower;
 mod entry;
 mod error;
@@ -524,10 +498,10 @@ mod record_lower;
 mod record_seed;
 mod scheduler_facts;
 mod scheduler_lower;
+mod short_circuit;
 mod stamps;
 mod state_facts;
 mod state_lower;
-mod str_lower;
 mod supervisor_facts;
 mod supervisor_lower;
 mod synthetic;

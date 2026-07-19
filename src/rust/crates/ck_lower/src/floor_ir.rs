@@ -81,7 +81,7 @@ use std::collections::HashMap;
 use ck_span::Span;
 use ck_types::Ty;
 
-pub use ck_hir::{BinOp, Resolution, UnOp};
+pub use ck_hir::Resolution;
 use ck_hir::{FnId, LocalId, Symbol};
 
 use ck_hir::LeafRepr;
@@ -178,27 +178,6 @@ pub enum ExprKind {
         to: LeafRepr,
         /// The value being converted (one scalar word).
         value: ExprId,
-    },
-    /// `op operand` — a prefix unary operator.
-    UnaryOp {
-        /// The operator.
-        op: UnOp,
-        /// The operand.
-        operand: ExprId,
-    },
-    /// **Transitional** (mock residue since LC4): a binary operator the pass
-    /// could not prove integer-scalar — a `String` `==` (byte compare, still
-    /// codegen's assert tier) and any operator in a body lowered without
-    /// types (the unchecked mock sliver), which codegen still dispatches by
-    /// operand shape. A **typed** String `+` no longer reaches codegen: the
-    /// pass desugars it (LC4) into `Alloc` + two byte-copy loops.
-    BinaryOp {
-        /// The operator.
-        op: BinOp,
-        /// Left operand.
-        lhs: ExprId,
-        /// Right operand.
-        rhs: ExprId,
     },
     /// A **frame-local allocation** (LC3): a fixed-size slot in the enclosing
     /// function frame, the pass's explicit placement decision for a

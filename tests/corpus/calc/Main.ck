@@ -27,7 +27,7 @@ mod Main
 fn render(outcome: i64 or Calc::CalcErr) -> String {
   match outcome {
     n: i64            -> Show::show(n)
-    err: Calc::CalcErr -> "error: " + err.hint
+    err: Calc::CalcErr -> "error: " ++ err.hint
   }
 }
 
@@ -43,13 +43,13 @@ actor Main {
       left:  Calc::Expr::Add { left: Calc::Expr::Lit { value: 2 }, right: Calc::Expr::Lit { value: 3 } },
       right: Calc::Expr::Lit { value: 4 },
     };
-    Log::info("(2 + 3) * 4 = " + render(Calc::evaluate(ok)));
+    Log::info("(2 + 3) * 4 = " ++ render(Calc::evaluate(ok)));
 
     let by_zero = Calc::Expr::Div {
       left:  Calc::Expr::Lit { value: 1 },
       right: Calc::Expr::Lit { value: 0 },
     };
-    Log::info("1 / 0 = " + render(Calc::evaluate(by_zero)));
+    Log::info("1 / 0 = " ++ render(Calc::evaluate(by_zero)));
   }
 
   // Every actor carries a `test {}` block (docs/actors.md · "test"). `Main` has
@@ -74,7 +74,7 @@ test fn evaluates_a_nested_expression() {
   };
   match Calc::evaluate(e) {
     n: i64             -> Assert::equal(n, 10, "4 + 2*3 = 10")
-    err: Calc::CalcErr -> Assert::check(false, "a well-formed expression must not error: " + err.hint)
+    err: Calc::CalcErr -> Assert::check(false, "a well-formed expression must not error: " ++ err.hint)
   }
 }
 

@@ -42,3 +42,40 @@ fn of_str(s: String) -> Region = intrinsic
 // selection tier as `of_str`; together they let surface CkLang walk a
 // String's bytes without any hidden pass special form.
 fn str_len(s: String) -> Int = intrinsic
+
+// Build a String value from a content region `r` and a byte length `len` — the
+// INVERSE of `of_str`/`str_len`: it selects `r`'s pointer ABI word and pairs it
+// with `len` into the two-word `(ptr, len)` String value. An ABI-word selection
+// leaf (the `size_of` tier — pure word composition, no instruction at all),
+// registered in the compiler's closed floor registry alongside `of_str`.
+//
+// ORCHESTRATOR RULING (operators B2): `as_str` JOINS THE CONDEMNED String/Bytes
+// word-selector family (`of_str`/`str_len`, plan.md slice 1). It is re-expressed
+// as ordinary record construction when `String` becomes a real record (the
+// slice-8 `Ty::String` collapse) — SAME owning slice, not new permanent surface.
+// It exists now so `Concat` can build its result String in pure CkLang over the
+// floor `copy` loop, retiring the last Rust-side concat lowering.
+fn as_str(r: Region, len: Int) -> String = intrinsic
+
+// Compare `len` bytes of `a` and `b` for equality, in PURE CkLang — the byte
+// engine `Equals<String>` (Prelude) bottoms out in. A `while<65536>` over a
+// memory-held cursor (the `copy` shape, no `let mut`): the scratch word 0 is the
+// cursor, word 8 the running "equal so far" `Bool`. The loop stops at the FIRST
+// mismatch (the `&& equal` guard), so the final flag is that byte's `a == b`
+// verdict — `false`. Bounded at 65536 like `copy`; a longer `len` raises
+// `IterationBound::Exceeded`, never spins.
+fn byte_eq(a: Region, b: Region, len: Int) -> Bool {
+  let state = Alloc::os_acquire(64::usize);
+  Floor::store::<Int>(Floor::handle_at(state, 0::usize), 0);
+  Floor::store::<Bool>(Floor::handle_at(state, 8::usize), true);
+  while<65536> Floor::load::<Int>(Floor::handle_at(state, 0::usize)) < len && Floor::load::<Bool>(Floor::handle_at(state, 8::usize)) {
+    let i = Floor::load::<Int>(Floor::handle_at(state, 0::usize));
+    let ba = Floor::load::<u8>(Floor::handle_at(a, i::usize));
+    let bb = Floor::load::<u8>(Floor::handle_at(b, i::usize));
+    Floor::store::<Bool>(Floor::handle_at(state, 8::usize), ba == bb);
+    Floor::store::<Int>(Floor::handle_at(state, 0::usize), i + 1);
+  }
+  let result = Floor::load::<Bool>(Floor::handle_at(state, 8::usize));
+  Alloc::os_release(state);
+  result
+}

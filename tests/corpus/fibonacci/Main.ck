@@ -26,8 +26,8 @@ mod Main
 // the same renderer counter/ uses for its total.
 actor Main {
   spawn() -> Unit effect Log {
-    Log::info("fib(10) = " + Show::show(Fib::fib(10)));
-    Log::info("fib_linear(20) = " + Show::show(Fib::fib_linear(20)));
+    Log::info("fib(10) = " ++ Show::show(Fib::fib(10)));
+    Log::info("fib_linear(20) = " ++ Show::show(Fib::fib_linear(20)));
   }
 
   // Every actor carries a `test {}` block (docs/actors.md · "test"). `Main` has
@@ -70,7 +70,7 @@ test fn the_two_definitions_agree() {
     Assert::equal(
       Fib::fib(n),
       Fib::fib_linear(n),
-      "the naive and linear definitions agree at n = " + Show::show(n)
+      "the naive and linear definitions agree at n = " ++ Show::show(n)
     );
   }
 }

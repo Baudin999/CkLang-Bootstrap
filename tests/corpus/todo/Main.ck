@@ -11,8 +11,8 @@ mod Main
 
 fn render(t: Todo::Task) -> String {
   match t.done {
-    true  -> "[x] " + t.title
-    false -> "[ ] " + t.title
+    true  -> "[x] " ++ t.title
+    false -> "[ ] " ++ t.title
   }
 }
 
@@ -28,7 +28,7 @@ actor Main {
   receive<Unit or Todo::TaskErr>(r) {
     match r {
       ()                          -> ()
-      Todo::TaskErr::NotFound(id) -> Log::error("no task with id " + Show::show(id))
+      Todo::TaskErr::NotFound(id) -> Log::error("no task with id " ++ Show::show(id))
       Todo::TaskErr::Full         -> Log::error("the list is full")
     }
   }

@@ -40,7 +40,7 @@ fn parse(pattern: String) -> Route::Route or RouteErr {
                         e:    RouteErr             -> e
                         segs: List<Route::Segment> -> Route::Route { segments: segs }
                       }
-    cs: List<Char> -> RouteErr::Malformed(("a route must begin with '/': '" + pattern) + "'")
+    cs: List<Char> -> RouteErr::Malformed(("a route must begin with '/': '" ++ pattern) ++ "'")
   }
 }
 
@@ -65,7 +65,7 @@ fn walk(raw: List<List<Char>>) -> List<Route::Segment> or RouteErr {
                          true  -> RouteErr::GreedyNotLast("a greedy modifier ('+' or '*') may appear only in the final segment")
                          false -> match walk(rest) {
                            e:    RouteErr             -> e
-                           more: List<Route::Segment> -> [s] + more
+                           more: List<Route::Segment> -> [s] ++ more
                          }
                        }
                      }
@@ -110,7 +110,7 @@ fn classify(seg: List<Char>) -> Route::Segment or RouteErr {
 // literal's value is a non-empty `String`.
 fn classify_literal(cs: List<Char>) -> Route::Segment or RouteErr {
   match has_brace(cs) {
-    true  -> RouteErr::Malformed(("a literal segment may not contain '{' or '}': '" + hint_text(cs)) + "'")
+    true  -> RouteErr::Malformed(("a literal segment may not contain '{' or '}': '" ++ hint_text(cs)) ++ "'")
     false -> match String::from_chars(cs) {
                EmptyString -> RouteErr::Malformed("empty literal segment")
                s: String   -> Route::Segment::Literal { value: s }
@@ -138,9 +138,9 @@ fn strip_braces(seg: List<Char>) -> List<Char> or RouteErr {
   match seg {
     ['{', ..after] -> match after {
                         [..inner, '}'] -> inner
-                        cs: List<Char> -> RouteErr::Malformed(("placeholder is missing its closing '}': '{" + hint_text(cs)) + "'")
+                        cs: List<Char> -> RouteErr::Malformed(("placeholder is missing its closing '}': '{" ++ hint_text(cs)) ++ "'")
                       }
-    cs: List<Char> -> RouteErr::Malformed(("internal: strip_braces expected a '{'-prefixed segment, got '" + hint_text(cs)) + "'")
+    cs: List<Char> -> RouteErr::Malformed(("internal: strip_braces expected a '{'-prefixed segment, got '" ++ hint_text(cs)) ++ "'")
   }
 }
 
@@ -196,7 +196,7 @@ fn resolve_type(type_cs: List<Char>) -> Route::TypeRef or RouteErr {
     "Int"        -> Route::TypeRef::Int
     "Bool"       -> Route::TypeRef::Bool
     "UUID"       -> Route::TypeRef::UUID
-    name: String -> RouteErr::UnknownType(name, ("unknown placeholder type '" + name) + "'; the built-in path types are String, Int, Bool, UUID")
+    name: String -> RouteErr::UnknownType(name, ("unknown placeholder type '" ++ name) ++ "'; the built-in path types are String, Int, Bool, UUID")
   }
 }
 
@@ -212,11 +212,11 @@ fn split_on(cs: List<Char>, sep: Char) -> List<List<Char>> {
   let mut cur: List<Char>       = [];
   for c in cs {
     match c == sep {
-      true  -> { out = out + [cur]; cur = []; }
-      false -> { cur = cur + [c]; }
+      true  -> { out = out ++ [cur]; cur = []; }
+      false -> { cur = cur ++ [c]; }
     }
   }
-  out + [cur]
+  out ++ [cur]
 }
 
 // True if any character is a structural brace.

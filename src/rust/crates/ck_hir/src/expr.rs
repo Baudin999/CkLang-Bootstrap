@@ -60,55 +60,22 @@ pub enum Lit {
     Bool,
 }
 
-/// A binary operator: the arithmetic / comparison set, the type-algebra
-/// logical connectives `and` / `or` (value position, locked 2026-06-03 —
-/// `docs/impl/03-parser.md`), and the **value-logical** short-circuit
-/// connectives `&&` / `||` (B6a — SYMBOLS, value-level boolean logic on
-/// `Bool`). The three layers are DISTINCT (owner 2026-07-09): TYPE logical =
-/// WORDS (`and`/`or`/`is`), VALUE logical = SYMBOLS (`&&`/`||`), bitwise =
-/// symbols (B6b). `AndAnd` / `OrOr` are NOT the type-algebra `And` / `Or`.
+/// A type-algebra logical connective — the WORD operators `and` / `or` (value
+/// position, locked 2026-06-03 — `docs/impl/03-parser.md`). These are grammar,
+/// not operators (owner ruling): they never dispatch through a trait and are
+/// compile-time type-narrowing only, never lowered to machine code. Every OTHER
+/// operator — arithmetic, comparison, bitwise, the symbol `&&` / `||` / `!` —
+/// is a declared `Operators.ck` operator that desugars to its trait method (or,
+/// for `&&`/`||`, a short-circuit [`ExprKind::Match`]) in the resolver, so it
+/// has no [`ExprKind`] of its own. The three layers stay DISTINCT (owner
+/// 2026-07-09): TYPE logical = WORDS (`and`/`or`/`is`) — here; VALUE logical =
+/// SYMBOLS (`&&`/`||`) — a `Match`; bitwise = symbols — a `MethodCall`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum BinOp {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Mod,
-    Eq,
-    Ne,
-    Lt,
-    Le,
-    Gt,
-    Ge,
+pub enum LogicOp {
     /// Type-algebra logical conjunction (`P and Q`).
     And,
     /// Type-algebra logical disjunction (`P or Q`).
     Or,
-    /// Value-logical conjunction (`a && b`, B6a) — short-circuit boolean logic
-    /// on `Bool`, distinct from the type-algebra [`Self::And`]. Lowers via the
-    /// existing branch tier (`a && b` ≡ `if a then b else false`); `b` is
-    /// evaluated only when `a` is true.
-    AndAnd,
-    /// Value-logical disjunction (`a || b`, B6a) — short-circuit boolean logic
-    /// on `Bool`, distinct from the type-algebra [`Self::Or`]. Lowers via the
-    /// existing branch tier (`a || b` ≡ `if a then true else b`); `b` is
-    /// evaluated only when `a` is false.
-    OrOr,
-}
-
-/// A prefix unary operator: numeric negation (`-`), type-algebra logical
-/// negation (`not`, value position — locked 2026-06-03), and **value-logical**
-/// negation (`!`, B6a — a SYMBOL, boolean not on `Bool`, distinct from the
-/// type-algebra `not`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum UnOp {
-    Neg,
-    /// Type-algebra logical negation (`not P`).
-    Not,
-    /// Value-logical negation (`!a`, B6a) — boolean not on a `Bool` value,
-    /// distinct from the type-algebra [`Self::Not`]. Lowers via the scalar tier
-    /// (an unsigned `icmp` of the 1-byte truth word against `false`).
-    LogicalNot,
 }
 
 /// One lowered expression node: its [`ExprKind`] and its source [`Span`] (the
@@ -136,22 +103,46 @@ pub enum ExprKind {
         /// The argument expressions, in order.
         args: Vec<ExprId>,
     },
-    /// `lhs op rhs` — an arithmetic, comparison, type-algebra logical, or
-    /// value-logical short-circuit binary operator (see [`BinOp`]).
-    BinaryOp {
-        /// The operator.
-        op: BinOp,
+    /// `lhs and rhs` / `lhs or rhs` — a type-algebra logical connective (see
+    /// [`LogicOp`]). WORDS, not operators: compile-time type narrowing only
+    /// (`crate::narrow`), never lowered to machine code. Synthesizes `Bool`
+    /// with `Bool` operands (E0741).
+    TypeLogic {
+        /// The connective.
+        op: LogicOp,
         /// Left operand.
         lhs: ExprId,
         /// Right operand.
         rhs: ExprId,
     },
-    /// `op operand` — a prefix unary operator (see [`UnOp`]).
-    UnaryOp {
-        /// The operator.
-        op: UnOp,
-        /// The operand.
+    /// `not operand` — type-algebra logical negation (the WORD `not`, value
+    /// position — locked 2026-06-03). Grammar, not an operator; compile-time
+    /// narrowing only, never lowered. Synthesizes `Bool` with a `Bool` operand.
+    TypeNeg {
+        /// The negated operand.
         operand: ExprId,
+    },
+    /// `lhs && rhs` / `lhs || rhs` — a value-logical short-circuit connective
+    /// (the SYMBOLS `&&` / `||`). These are declared `Operators.ck` operators,
+    /// but — alone among operators — carry **no `trait:` witness**: their body
+    /// is an inline `if lhs { … } else { … }`, so the resolver desugars them to
+    /// this dedicated node rather than a [`Self::MethodCall`]. Short-circuit is
+    /// the whole point: exactly the taken branch evaluates `rhs`. Lowers to the
+    /// generic `Branch` + merge-block CFG (the same one `match` builds —
+    /// `plan_operators.md` §4: "they lower like any `if`"), never a floor leaf
+    /// and never a `hir::BinOp`. Synthesizes `Bool` with `Bool` operands
+    /// (E0741), identical to the operators it replaces.
+    ShortCircuit {
+        /// `true` when the `then` (LHS-true) branch evaluates `rhs` and the
+        /// eager side is the `false` constant (`&&`); `false` when the `then`
+        /// branch is the eager `true` constant and the else branch evaluates
+        /// `rhs` (`||`). Read from the operator's `if` body (`Operators.ck`),
+        /// never hard-coded.
+        then_is_rhs: bool,
+        /// Left operand (the short-circuit guard, always evaluated).
+        lhs: ExprId,
+        /// Right operand (evaluated only on the deciding branch).
+        rhs: ExprId,
     },
     /// `receiver.field_name` — a field/member read. Carries only the field's
     /// interned name: *which* field it is — a record's own field, a

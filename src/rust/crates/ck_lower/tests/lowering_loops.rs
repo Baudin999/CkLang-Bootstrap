@@ -10,7 +10,7 @@
 //! `Trap`-terminated dead continuation, and the back-edge `Jump` to an EARLIER
 //! block. An UNARMED table errors honestly — an unenforced bound never lowers.
 
-use ck_hir::{BinOp, Body, BodyBuilder, ExprKind, FnId, ItemRef, Lit, Stmt, StmtKind};
+use ck_hir::{Body, BodyBuilder, ExprKind, FnId, ItemRef, Lit, Stmt, StmtKind};
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Ty, TypeckResults};
 
@@ -52,18 +52,12 @@ const EXCEEDED: FnId = FnId(77);
 
 /// Build the typed HIR for `fn spin() -> Int { while<3> 1 < 2 { } 42 }`.
 fn while_body() -> (Body, TypeckResults, &'static str) {
-    let src = "fn spin() -> Int { while<3> 1 < 2 { } 42 }";
+    // Operators B2: the condition is a bare `Bool` literal (`<` is now a
+    // `MethodCall` resolved elsewhere) — the loop-lowering shape under test is
+    // independent of how the Bool condition was produced.
+    let src = "fn spin() -> Int { while<3> true  { } 42 }";
     let mut b = BodyBuilder::new();
-    let lhs = b.alloc(ExprKind::Lit(Lit::Int), span(28, 29)); // `1`
-    let rhs = b.alloc(ExprKind::Lit(Lit::Int), span(32, 33)); // `2`
-    let cmp = b.alloc(
-        ExprKind::BinaryOp {
-            op: BinOp::Lt,
-            lhs,
-            rhs,
-        },
-        span(28, 33),
-    );
+    let cmp = b.alloc(ExprKind::Lit(Lit::Bool), span(28, 32)); // `true`
     let inner = b.alloc(
         ExprKind::Block {
             stmts: vec![],
@@ -95,8 +89,6 @@ fn while_body() -> (Body, TypeckResults, &'static str) {
         leaf_reprs: test_leafs(),
         ..TypeckResults::default()
     };
-    types.types.insert(lhs, int());
-    types.types.insert(rhs, int());
     types.types.insert(cmp, bool_ty());
     types.types.insert(inner, Ty::Unit);
     types.types.insert(while_id, Ty::Unit);

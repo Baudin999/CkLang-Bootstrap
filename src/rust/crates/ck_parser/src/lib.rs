@@ -33,7 +33,7 @@ pub struct ParseOutput {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-pub use operator_table::{OperatorTable, standard_operator_table};
+pub use operator_table::{Desugar, OperatorTable, standard_operator_table};
 
 /// Parse a lexed file into a CST with the default operator table (settled from
 /// the bundled `Operators.ck`). Never fatally fails — every production

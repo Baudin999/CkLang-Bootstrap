@@ -195,6 +195,10 @@ fn lower_spawn_entry(
     let types = typecheck::slot_body_types(&hir, node, rb, &seeds, tables, src, scope, interner);
     let state_facts = super::state::state_facts_for(&layout, rb, ck_lower::StateRegion::Cell);
     let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
+    // Operators B2 / debt #35: arm the resolved-method table so an
+    // operator (now a `MethodCall`) / trait call in this body rewrites to
+    // its `(ImplId, method) → FnId` `Call`, as the main path does.
+    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner);
     ck_lower::lower_body_full(
         &hir,
         &types,
@@ -205,7 +209,7 @@ fn lower_spawn_entry(
         &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
-        &ck_lower::MethodImpls::default(),
+        &method_impls,
         &ck_lower::RaiseFacts::default(),
         seam.arena,
         seam.supervisor,

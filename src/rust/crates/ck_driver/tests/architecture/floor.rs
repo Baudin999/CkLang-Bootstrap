@@ -158,6 +158,11 @@ const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[
         "str_len",
         "owning slice: prelude/String — String ABI word 1 selection (plan_values_02 §5)",
     ),
+    (
+        "Bytes",
+        "as_str",
+        "owning slice: prelude/String — inverse String ABI-word selection (ptr+len → String), operators B2",
+    ),
 ];
 
 /// The repo root: two levels above the workspace root (`<repo>/src/rust`).

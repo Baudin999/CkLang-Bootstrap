@@ -20,9 +20,13 @@
 //     (the ruled int→float law, debt #33): the narrow operand reshapes through an
 //     EXPLICIT `Convert<i8, f32>` trait call — cross-class `::T` coercion is
 //     refused (values_02 §3) — bottoming out in the `Floor::fcvt_from_sint` leaf.
-//   • `Concat` / `Pow` / `Show` (and `Convert` beyond the one `i8→f32` impl) land
-//     as DECLARATIONS only — their bodies need String-value construction / Div
-//     lowering / `String<sa+sb>` arithmetic, none live today. Never invent a body.
+//   • `Concat<String, String, String>` and `Equals<String>` now LAND with real
+//     pure-CkLang bodies (operators B2): the `Bytes` ABI-word leaves (`of_str` /
+//     `str_len` / `as_str`) + the floor `copy` / `byte_eq` loops make String
+//     construction and value-equality expressible without a Rust concat/eq arm.
+//   • `Pow` / `Show` / list `Concat` (and `Convert` beyond the one `i8→f32` impl)
+//     land as DECLARATIONS only — their bodies still need Div lowering / itoa /
+//     `String<sa+sb>` size arithmetic, none live today. Never invent a body.
 // The primitive operator impls DO land with their real one-line Floor bodies: the
 // floor is live and (traits T-1b) these bodies now genuinely typecheck and lower.
 
@@ -165,6 +169,18 @@ impl Equals<Bool> { fn equals(a: Bool, b: Bool) -> Bool = Floor::ieq(a, b)   fn 
 impl Equals<bit>  { fn equals(a: bit,  b: bit)  -> Bool = Floor::ieq(a, b)   fn not_equals(a: bit,  b: bit)  -> Bool = Floor::ine(a, b) }
 impl Equals<f32>  { fn equals(a: f32,  b: f32)  -> Bool = Floor::feq(a, b)   fn not_equals(a: f32,  b: f32)  -> Bool = Floor::fne(a, b) }
 impl Equals<f64>  { fn equals(a: f64,  b: f64)  -> Bool = Floor::feq(a, b)   fn not_equals(a: f64,  b: f64)  -> Bool = Floor::fne(a, b) }
+
+// String equality in PURE CkLang (operators B2): equal LENGTHS and then equal
+// BYTES (the `Bytes::byte_eq` loop). `&&` short-circuits, so a length mismatch
+// never runs the byte compare. `not_equals` is the negation — the `!` operator
+// (`Not<Bool>`). This is the real value-equality byte compare the codegen assert
+// tier used to own, now expressed over the floor like every other operator.
+impl Equals<String> {
+   fn equals(a: String, b: String) -> Bool =
+      Bytes::str_len(a) == Bytes::str_len(b) && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), Bytes::str_len(a))
+   fn not_equals(a: String, b: String) -> Bool =
+      !(Bytes::str_len(a) == Bytes::str_len(b) && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), Bytes::str_len(a)))
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Ordering — `<` `<=` `>` `>=`. `Ord<T>` is HOMOGENEOUS. THE signedness split:
@@ -367,6 +383,22 @@ impl Not<Bool> { fn not(a: Bool) -> Bool = Floor::ieq(a, false) }
 // on the `from_literal` const-eval fork (OQ#25).
 trait Concat<A, B, R> {
    fn concat(a: A, b: B) -> R
+}
+
+// String concatenation in PURE CkLang (operators B2): acquire a fresh region of
+// the summed length, copy each operand's bytes into place (the `Bytes::copy`
+// floor loop), and pair the buffer with its length into a String (`Bytes::as_str`).
+// No Rust concat lowering — `++` on String is ordinary trait dispatch over the
+// floor. (List `Concat` is still pending its size-arithmetic fork.)
+impl Concat<String, String, String> {
+   fn concat(a: String, b: String) -> String {
+      let la = Bytes::str_len(a);
+      let lb = Bytes::str_len(b);
+      let dst = Alloc::os_acquire((la + lb)::usize);
+      Bytes::copy(Bytes::of_str(a), dst, 0, la);
+      Bytes::copy(Bytes::of_str(b), dst, la, lb);
+      Bytes::as_str(dst, la + lb)
+   }
 }
 
 // `pow(base, exp)` — compile-time-constant exponent, unrolled to straight-line

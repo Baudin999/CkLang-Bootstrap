@@ -7,8 +7,8 @@ mod Main
 
 fn render(t: Todo::Task) -> String {
   match t.done {
-    true  -> "[x] " + t.title
-    false -> "[ ] " + t.title
+    true  -> "[x] " ++ t.title
+    false -> "[ ] " ++ t.title
   }
 }
 
@@ -35,7 +35,7 @@ actor Main {
   spawn() -> Unit effect TaskStore, Log {
     match snapshot() {
       lines: List<String, 12> -> for line in lines { Log::info(line); }
-      e: Todo::TaskErr        -> Log::error("task store failed: " + e.hint)
+      e: Todo::TaskErr        -> Log::error("task store failed: " ++ e.hint)
     }
   }
 
@@ -55,7 +55,7 @@ test fn snapshot_marks_the_completed_task(store: TaskStore) {
       Assert::equal(lines[0], "[x] buy milk", "the completed task renders first");
       Assert::equal(lines[1], "[ ] write the docs", "the open task renders second");
     }
-    e: Todo::TaskErr -> Assert::check(false, "snapshot should succeed: " + e.hint)
+    e: Todo::TaskErr -> Assert::check(false, "snapshot should succeed: " ++ e.hint)
   }
 }
 

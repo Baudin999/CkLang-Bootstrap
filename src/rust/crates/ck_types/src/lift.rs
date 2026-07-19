@@ -671,19 +671,6 @@ pub(crate) fn string_literal_nominal(
     )
 }
 
-/// Build the **default** `String` nominal (`String<64>` — the same-name alias
-/// default): the well-known id with its registered arity-default value args, so
-/// it is IDENTICAL to what a bare `String` annotation lifts to. Used by the
-/// transitional `+`-concat result type so a concat crosses a `fn` boundary
-/// declaring `String` (= `String<64>`) by identity (`plan_values_02.md` §5;
-/// owned debt — dies with the `++` operator slice). Fail-soft to `Unknown`.
-pub(crate) fn default_string_nominal(scope: &ModuleScope, interner: &mut Interner) -> Ty {
-    let Some(string_id) = interner.string_id() else {
-        return Ty::Unknown;
-    };
-    Ty::nominal(string_id, arity_default_args(string_id, scope, interner))
-}
-
 /// Build the `EmptyString` nominal the `""` literal synthesizes to — the plain
 /// `record` (no generic parameter, `plan_values_02.md` §2a). Uses the well-known
 /// `EmptyString` id (the one canonical binding, as [`string_literal_nominal`]
@@ -700,13 +687,6 @@ pub(crate) fn empty_string_nominal(_scope: &ModuleScope, interner: &mut Interner
 #[must_use]
 pub(crate) fn bucket(measure: u64) -> u64 {
     measure.next_power_of_two().max(2)
-}
-
-/// Whether `ty` is a `String<N>` **or** `EmptyString` value — id-keyed
-/// (`Interner::is_string_or_empty`), never a name-string probe (values V4).
-#[must_use]
-pub fn is_string_or_empty_ty(ty: &Ty, interner: &Interner) -> bool {
-    matches!(ty, Ty::Nominal { id, .. } if interner.is_string_or_empty(*id))
 }
 
 /// Whether `ty` is specifically a non-empty `String<N>` (NOT `EmptyString`) —

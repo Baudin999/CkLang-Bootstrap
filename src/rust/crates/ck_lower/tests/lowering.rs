@@ -11,9 +11,7 @@
 //! preserved / inherited** (the projection invariant), and the **computed type
 //! rides the side-table**.
 
-use ck_hir::{
-    Arm, BinOp, Body, BodyBuilder, ExprKind, Lit, LocalId, Pattern, PatternKind, Resolution,
-};
+use ck_hir::{Arm, Body, BodyBuilder, ExprKind, Lit, LocalId, Pattern, PatternKind, Resolution};
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Ty, TypeckResults};
 
@@ -97,111 +95,6 @@ fn literal_returns_lowers_to_a_typed_spanned_const() {
     assert_eq!(floor.type_of(tail_id), Some(&int()));
 }
 
-/// `fn five() -> Int { 2 + 3 }` — typed-scalar arithmetic folds to the
-/// primitive `ScalarOp` over folded `Const` operands.
-#[test]
-fn typed_int_arith_lowers_to_a_primitive_intop() {
-    let src = "fn five() -> Int { 2 + 3 }";
-    let lhs_span = span(19, 20); // `2`
-    let rhs_span = span(23, 24); // `3`
-    let sum_span = span(19, 24); // `2 + 3`
-    let block_span = span(17, 26); // `{ 2 + 3 }`
-
-    let mut b = BodyBuilder::new();
-    let lhs = b.alloc(ExprKind::Lit(Lit::Int), lhs_span);
-    let rhs = b.alloc(ExprKind::Lit(Lit::Int), rhs_span);
-    let sum = b.alloc(
-        ExprKind::BinaryOp {
-            op: BinOp::Add,
-            lhs,
-            rhs,
-        },
-        sum_span,
-    );
-    let block = b.alloc(
-        ExprKind::Block {
-            stmts: vec![],
-            tail: Some(sum),
-        },
-        block_span,
-    );
-    let hir: Body = b.finish(block);
-
-    let mut types = TypeckResults {
-        leaf_reprs: test_leafs(),
-        ..TypeckResults::default()
-    };
-    for id in [lhs, rhs, sum, block] {
-        types.types.insert(id, int());
-    }
-
-    let floor = lower_body(&hir, &types, src).expect("lowers");
-    assert!(floor.iter().all(|e| e.span.start < e.span.end));
-
-    let [entry] = floor.blocks() else {
-        panic!("straight-line body lowers to one block");
-    };
-    let Terminator::Return(Some(sum_id)) = entry.terminator else {
-        panic!("entry should return the sum");
-    };
-    let floor_ir::ExprKind::ScalarOp { op, a, b, .. } = &floor.expr(sum_id).kind else {
-        panic!("a typed-Int `+` folds to the primitive ScalarOp");
-    };
-    assert_eq!(*op, ScalarBinOp::Add);
-    assert_eq!(floor.expr(sum_id).span, sum_span);
-    assert_eq!(
-        floor.expr(*a).kind,
-        floor_ir::ExprKind::Const(ConstVal::int_word(2))
-    );
-    assert_eq!(
-        floor.expr(*b).kind,
-        floor_ir::ExprKind::Const(ConstVal::int_word(3))
-    );
-    assert_eq!(floor.type_of(sum_id), Some(&int()));
-}
-
-/// An **untyped** `+` (the mock sliver) stays the transitional `BinaryOp` —
-/// codegen keeps dispatching it by operand shape until LC4 / mock typing.
-#[test]
-fn untyped_add_stays_the_transitional_binaryop() {
-    let src = " 2 + 3 ";
-    let mut b = BodyBuilder::new();
-    let lhs = b.alloc(ExprKind::Lit(Lit::Int), span(1, 2));
-    let rhs = b.alloc(ExprKind::Lit(Lit::Int), span(5, 6));
-    let sum = b.alloc(
-        ExprKind::BinaryOp {
-            op: BinOp::Add,
-            lhs,
-            rhs,
-        },
-        span(1, 6),
-    );
-    let hir: Body = b.finish(sum);
-
-    let floor = lower_body(
-        &hir,
-        &TypeckResults {
-            leaf_reprs: test_leafs(),
-            ..TypeckResults::default()
-        },
-        src,
-    )
-    .expect("lowers");
-    let [entry] = floor.blocks() else {
-        panic!("one block");
-    };
-    let Terminator::Return(Some(sum_id)) = entry.terminator else {
-        panic!("returns the sum");
-    };
-    assert!(
-        matches!(
-            floor.expr(sum_id).kind,
-            floor_ir::ExprKind::BinaryOp { op: BinOp::Add, .. }
-        ),
-        "an untyped `+` must not be guessed scalar"
-    );
-}
-
 // -- LC2: the scalar `match` → decision tree ---------------------------------
 
 /// The match fixture: `{ match a > b { true -> 1 false -> 42 } }` over two
@@ -210,19 +103,13 @@ fn untyped_add_stays_the_transitional_binaryop() {
 fn lowered_bool_match() -> (floor_ir::Body, Span) {
     // 0         1         2         3         4
     // 0123456789012345678901234567890123456789012345
-    let src = "{ match a > b { true -> 1 false -> 42 } }";
+    // Operators B2: the scrutinee is a bare `Bool` local (`>` is now a
+    // `MethodCall`, resolved elsewhere) — the match-lowering shape under test is
+    // independent of how the Bool was produced.
+    let src = "{ match b     { true -> 1 false -> 42 } }";
     let match_span = span(2, 40);
     let mut b = BodyBuilder::new();
-    let a_ref = b.alloc(ExprKind::Ref(Resolution::Local(LocalId(0))), span(8, 9));
-    let b_ref = b.alloc(ExprKind::Ref(Resolution::Local(LocalId(1))), span(12, 13));
-    let cmp = b.alloc(
-        ExprKind::BinaryOp {
-            op: BinOp::Gt,
-            lhs: a_ref,
-            rhs: b_ref,
-        },
-        span(8, 13),
-    );
+    let cmp = b.alloc(ExprKind::Ref(Resolution::Local(LocalId(0))), span(8, 9));
     let one = b.alloc(ExprKind::Lit(Lit::Int), span(24, 25));
     let forty2 = b.alloc(ExprKind::Lit(Lit::Int), span(35, 37));
     let arms = vec![
@@ -265,9 +152,6 @@ fn lowered_bool_match() -> (floor_ir::Body, Span) {
     };
     types.types.insert(cmp, bool_ty());
     types.types.insert(mtch, int());
-    for id in [a_ref, b_ref] {
-        types.types.insert(id, int());
-    }
     let floor = lower_body(&hir, &types, src).expect("lowers");
     assert!(
         floor.iter().all(|e| e.span.start < e.span.end),
@@ -297,16 +181,16 @@ fn scalar_match_desugars_to_a_branch_decision_tree() {
     else {
         panic!("scrutinee Let");
     };
-    assert!(scrut_local.0 >= 2, "synthetic local above the HIR's locals");
+    assert!(
+        scrut_local.0 >= 1,
+        "synthetic local above the HIR's local 0"
+    );
     assert!(
         matches!(
             floor.expr(*value).kind,
-            floor_ir::ExprKind::ScalarOp {
-                op: ScalarBinOp::Gt,
-                ..
-            }
+            floor_ir::ExprKind::Ref(Resolution::Local(_))
         ),
-        "the typed comparison folds to the primitive ScalarOp"
+        "the scrutinee (a Bool local) binds once into the synthetic local"
     );
     let Terminator::Branch {
         cond,

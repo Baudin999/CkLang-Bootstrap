@@ -34,7 +34,8 @@ pub(crate) fn is_condemned_compound(module: &str, op: &str) -> bool {
             | ("Test", "arm" | "head" | "entries" | "disarm")
             // Bytes.ck — owning slice: prelude/String. String ABI-word
             // selection (a String is the two-word `(ptr, len)` pair; `of_str`
-            // IS word 0, `str_len` word 1) — word selection, not an emission.
-            | ("Bytes", "of_str" | "str_len")
+            // IS word 0, `str_len` word 1, `as_str` composes the pair back) —
+            // word selection, not an emission.
+            | ("Bytes", "of_str" | "str_len" | "as_str")
     )
 }

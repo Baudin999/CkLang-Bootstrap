@@ -213,7 +213,7 @@ fn lower_one_test<'a>(
         interner,
     );
     let sids = (interner.string_id(), interner.empty_string_id());
-    let floor = lower_test_floor(&hir, &types, &f.src, seam, sids)?;
+    let floor = lower_test_floor(&hir, &types, &f.src, seam, sids, interner)?;
     let cx = DiscoveryCx {
         tree: &f.tree,
         src: &f.src,
@@ -251,7 +251,12 @@ fn lower_test_floor(
     src: &str,
     seam: SeamFacts,
     string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    interner: &Interner,
 ) -> Result<floor_ir::Body, CompileError> {
+    // Operators B2 / debt #35: arm the resolved-method table so an operator
+    // (now a `MethodCall`) or trait call in a `test fn` body — e.g. a `String`
+    // `==` / `++` — rewrites to its `(ImplId, method) → FnId` `Call`.
+    let method_impls = crate::compile::mono::method_impls_for_body(hir, types, interner);
     ck_lower::lower_body_full(
         hir,
         types,
@@ -263,7 +268,7 @@ fn lower_test_floor(
         // Values V4: the test body may `String`-concat, so thread the ids.
         string_ids,
         &ck_lower::GenericStamps::default(),
-        &ck_lower::MethodImpls::default(),
+        &method_impls,
         &ck_lower::RaiseFacts::default(),
         seam.arena,
         seam.supervisor,

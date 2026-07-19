@@ -11,9 +11,7 @@ use ck_span::{BytePos, FileId, Span};
 use ck_types::{ConstValue, Ty, TypeLayout, UnboundedReason};
 
 use super::frame_alloc_footprint;
-use crate::floor_ir::{
-    BinOp, Body, BodyBuilder, ConstVal, ExprId, ExprKind, FieldInit, Terminator,
-};
+use crate::floor_ir::{Body, BodyBuilder, ConstVal, ExprId, ExprKind, FieldInit, Terminator};
 
 // ---- fake type-layout (mirrors the ck_types arena_size test style) --------
 
@@ -99,17 +97,6 @@ fn nom(id: u32, args: Vec<Ty>) -> Ty {
 fn str_nom() -> Ty {
     nom(STRING, vec![])
 }
-fn empty_nom() -> Ty {
-    nom(EMPTY_STRING, vec![])
-}
-/// A `BodyBuilder` with the well-known `String`/`EmptyString` ids set, so the
-/// concat-allocation analysis (which reads `body.string_ids()`) recognizes a
-/// `String`-typed `+`.
-fn str_builder() -> BodyBuilder {
-    let mut b = BodyBuilder::new(span());
-    b.set_string_ids((Some(TypeId(STRING)), Some(TypeId(EMPTY_STRING))));
-    b
-}
 fn list_ty(elem: Ty, n: u64) -> Ty {
     nom(
         LIST,
@@ -163,14 +150,6 @@ fn record_node_with_field(value: ExprId) -> ExprKind {
 fn list_node() -> ExprKind {
     ExprKind::List { elements: vec![] }
 }
-fn add_node(lhs: ExprId, rhs: ExprId) -> ExprKind {
-    ExprKind::BinaryOp {
-        op: BinOp::Add,
-        lhs,
-        rhs,
-    }
-}
-
 // ---- allocating: records --------------------------------------------------
 
 #[test]
@@ -229,63 +208,6 @@ fn list_alloc_of_int_n0_is_handle_only() {
     let layout = FakeLayout::new();
     let body = body_with(list_node(), Some(list_ty(int(), 0)));
     assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 8);
-}
-
-// ---- allocating: String concat -------------------------------------------
-
-#[test]
-fn string_concat_reports_handle_and_unbounded_content() {
-    // A fn with a `String` `+` → the 16-byte handle counted, content unbounded.
-    let layout = FakeLayout::new();
-    let mut b = str_builder();
-    let l = b.alloc(str_const(), span());
-    let r = b.alloc(str_const(), span());
-    let add = b.alloc(add_node(l, r), span());
-    b.record_type(add, str_nom());
-    let entry = b.entry();
-    b.terminate(entry, Terminator::Return(Some(add)));
-    let body = b.finish();
-    let f = frame_alloc_footprint(&body, &layout);
-    assert_eq!(f.bounded_bytes, 16, "the fresh (ptr, len) handle");
-    assert_eq!(f.unbounded.len(), 1);
-    assert_eq!(f.unbounded[0].reason, UnboundedReason::StringContent);
-    assert!(!f.is_bounded());
-}
-
-#[test]
-fn empty_string_concat_is_fully_bounded() {
-    // A `+` typed `EmptyString` (statically empty) allocates a fixed handle only.
-    let layout = FakeLayout::new();
-    let mut b = str_builder();
-    let l = b.alloc(str_const(), span());
-    let r = b.alloc(str_const(), span());
-    let add = b.alloc(add_node(l, r), span());
-    b.record_type(add, empty_nom());
-    let entry = b.entry();
-    b.terminate(entry, Terminator::Return(Some(add)));
-    let body = b.finish();
-    let f = frame_alloc_footprint(&body, &layout);
-    assert_eq!(f.bounded_bytes, 16);
-    assert!(f.is_bounded());
-}
-
-#[test]
-fn int_add_is_not_an_allocation() {
-    // A `+` typed `Int` is an `iadd`, not an arena allocation → 0 bytes. (The
-    // pass folds a typed-Int `+` to the primitive `ScalarOp`, but the transitional
-    // `BinaryOp` arm must stay honest for a typed non-String `+` too.)
-    let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new(span());
-    let l = b.alloc(ExprKind::Const(ConstVal::int_word(2)), span());
-    let r = b.alloc(ExprKind::Const(ConstVal::int_word(3)), span());
-    let add = b.alloc(add_node(l, r), span());
-    b.record_type(add, int());
-    let entry = b.entry();
-    b.terminate(entry, Terminator::Return(Some(add)));
-    let body = b.finish();
-    let f = frame_alloc_footprint(&body, &layout);
-    assert_eq!(f.bounded_bytes, 0);
-    assert!(f.is_bounded());
 }
 
 // ---- allocating: nothing --------------------------------------------------
@@ -442,29 +364,6 @@ fn untyped_list_alloc_is_reported_unbounded() {
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.unbounded.len(), 1);
     assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
-}
-
-#[test]
-fn untyped_concat_is_reported_unbounded() {
-    // The mock-sliver shape: a `+` with no recorded type is a candidate String
-    // concat → honestly unbounded, never a fabricated number.
-    let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new(span());
-    let l = b.alloc(str_const(), span());
-    let r = b.alloc(ExprKind::Ref(dummy_local()), span());
-    let add = b.alloc(add_node(l, r), span());
-    let entry = b.entry();
-    b.terminate(entry, Terminator::Return(Some(add)));
-    let body = b.finish();
-    let f = frame_alloc_footprint(&body, &layout);
-    assert_eq!(f.bounded_bytes, 0);
-    assert_eq!(f.unbounded.len(), 1);
-    assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
-    assert_eq!(f.unbounded[0].ty, "String");
-}
-
-fn dummy_local() -> crate::floor_ir::Resolution {
-    crate::floor_ir::Resolution::Local(ck_hir::LocalId(0))
 }
 
 // ---- MA1.2: the loop multiplier (plan.md §4's loop-sizing rule) ------------

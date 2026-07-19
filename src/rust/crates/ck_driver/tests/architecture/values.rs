@@ -136,7 +136,8 @@ fn v2_no_pin_channel() {
 /// path); it extends the guard to the `String`/collection recognition sites.
 const V3_PARAM_ABI_PATH: &[&str] = &[
     "ck_lower/src/layout.rs",
-    "ck_lower/src/lower/binop_lower.rs",
+    // (operators B2: `binop_lower.rs` is deleted — `+`/`==`/… are `MethodCall`s
+    // that reach the floor through trait impls, no ABI decision path of their own.)
     "ck_lower/src/lower/raise_prop.rs",
     "ck_codegen/src/user_fn.rs",
     "ck_codegen/src/value.rs",

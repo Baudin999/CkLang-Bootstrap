@@ -21,7 +21,7 @@ actor TodoMem provides TaskStore {
     match items.len() < 12 {
       true  -> {
         let task = Todo::Task { id: next_id, title: title, done: false };
-        items   = items + [task];
+        items   = items ++ [task];
         next_id = next_id + 1;
         task
       }
@@ -37,7 +37,7 @@ actor TodoMem provides TaskStore {
           false -> t
         });
       }
-      false -> Todo::TaskErr::NotFound(id, "no task with id " + Show::show(id))
+      false -> Todo::TaskErr::NotFound(id, "no task with id " ++ Show::show(id))
     }
   }
 

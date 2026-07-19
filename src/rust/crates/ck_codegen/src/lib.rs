@@ -433,10 +433,10 @@ fn emit_return(
                 .body
                 .type_of(e)
                 .ok_or(CodegenError::Unsupported(span))?;
-            let layout =
-                value::abi_layout_at(inputs.body, ty).ok_or(CodegenError::Unsupported(span))?;
+            let words = value::ret_flat_words(inputs.body, ty, inputs.pointer)
+                .ok_or(CodegenError::Unsupported(span))?;
             let mut rets = Vec::new();
-            for (off, wty) in value::record_flat_words(&layout, inputs.pointer) {
+            for (off, wty) in words {
                 rets.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
             }
             fb.ins().return_(&rets);

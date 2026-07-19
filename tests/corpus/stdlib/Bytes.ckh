@@ -24,3 +24,14 @@ fn of_str(s: String) -> Region
 
 /// <summary>The String value's byte length (its length ABI word).</summary>
 fn str_len(s: String) -> Int
+
+/// <summary>Build a String from a content region and a byte length — the
+/// inverse ABI-word selection of `of_str`/`str_len` (pairs `r`'s pointer word
+/// with `len`). `Concat` uses it to return its freshly-copied result String in
+/// pure CkLang.</summary>
+fn as_str(r: Region, len: Int) -> String
+
+/// <summary>Compare `len` bytes of `a` and `b` for equality (pure CkLang, a
+/// bounded `while<65536>` byte loop). The engine `Equals<String>` bottoms out
+/// in.</summary>
+fn byte_eq(a: Region, b: Region, len: Int) -> Bool
