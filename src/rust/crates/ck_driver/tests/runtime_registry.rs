@@ -109,6 +109,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // shared `greet` → `Log::info` (mutating the mock's `List<LogLine>`); both
     // compile into one object and each reads back its OWN captured line at index 0.
     "greeter_two_tests",
+    // `dogfood_tests_run::dogfood_probes_run_all_green_under_ckc_test` — the
+    // dogfood probe: `test fn`s written to test the BOUNDARIES of CkLang's own
+    // testing library against the newly-landed stdlib units. Ships only the
+    // probes that pass — pure `Wayward::rotate` index logic + the syscall LEAVES
+    // (openat/socket/close) that lower in a test fn; the walls it found
+    // (`Alloc::os_acquire` unsupported in a test-fn body, a `Region`-typed
+    // test-fn param unsupported, `Assert::guard`→E0503 / `Assert::any`→E0301)
+    // are named in the run test's module docs, not shipped.
+    "dogfood_tests",
     // `freestanding_main_run::empty_fn_main_links_freestanding_and_exits_zero` —
     // the FS1 gate (`docs/stdlib.md` §7/§8): the pinned bare `fn main() -> Unit {}`
     // links to a freestanding static ELF (empty NEEDED, no undefined symbols, no
