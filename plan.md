@@ -426,8 +426,10 @@ the build order, and it must not widen the surface or the floor.
   E0146 parenthesisation fix. Found en route: the record-by-value ABI hole
   (>2-word record passed by value compiles then segfaults — handoff debt
   #50) and the primitive-path `%`/`/` lowering gap (dies with operators B2).
-  Next in this line, zero new floor: HTTP/1.1 in pure CkLang over TCP + the
-  wayward (plan_net §6).
+  Next in this line, zero new floor: **HTTP** → [plan_http.md](plan_http.md)
+  (the wire law + the typed-route endpoint model) standing on **route
+  parsing** → [plan_route_parsing.md](plan_route_parsing.md) (the span-based
+  matcher, `RouteParser.ck`).
 
 Functional and superseded work, moved out of the active root but kept:
 
