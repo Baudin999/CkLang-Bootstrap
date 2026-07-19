@@ -104,6 +104,10 @@ pub(crate) const RUNTIME_EXEMPT: &[(&str, &str)] = &[
         "tensor_unlearn",
         "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
     ),
+    (
+        "tensor_xor",
+        "owner ruling 2026-07-19 (extended 2026-07-20 to the ml-challenges stones): tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

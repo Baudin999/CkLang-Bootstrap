@@ -242,3 +242,47 @@ fn gather_rows(v: Region, sel: Region, o: Region, m: usize, dv: usize, v_rs: usi
 /// the sentinel survives on unselected rows). Caller zeroes `dv_out` first for the
 /// pure gradient. `do`/`dv_out` are `[m, dv]`/`[n, dv]` strided views.</summary>
 fn scatter_add_rows(do: Region, sel: Region, dv_out: Region, m: usize, dv: usize, do_rs: usize, do_cs: usize, dv_rs: usize, dv_cs: usize) -> Unit
+
+// ── The nonlinearity half — elementwise ReLU as a stored bitmask ──
+//
+// THE FIRST ACTIVATION WITH A GRADIENT THROUGH IT (tensor_xor: the hidden layer a
+// net needs to learn XOR — a line cannot). ReLU is a pure BIT law, no branch: a mask
+// `∈ {0, −1}` derived from each pre-activation's SIGN once at forward time and STORED
+// to its own region; forward `H = preH & mask` and backward `dpreH = dH & mask` are
+// then the SAME bitwise-AND over that stored mask. Two pure scalar cores
+// (`relu_mask_of`, `masked_of`, `test fn`-provable) + two thin `while<N>` Region
+// wrappers (`relu_mask_grid`, `masked_grid`) — the established core/wrapper split.
+// Three floor leaves only — `sshr`, `bnot`, `band`, all pure 1:1 scalar-ISA
+// intrinsics. NO new intrinsic, NO floor change, NO float, NO `/`.
+
+/// <summary>The NON-STRICT (≥ 0) ReLU mask of one pre-activation, branchless:
+/// `bnot(sshr(x, 63))`. `sshr(x, 63)` smears the sign bit across the word (0 when
+/// x ≥ 0, −1/all-ones when x < 0); `bnot` flips it to −1 (all ones) when x ≥ 0 and 0
+/// when x < 0 — pass-through exactly when x ≥ 0, INCLUDING x = 0. DELIBERATELY the
+/// non-strict convention, distinct from `relu`'s strict `x > 0` branch: at a zero
+/// pre-activation the gradient PASSES (x = 0 is on the active side). Pure scalar;
+/// `relu_mask_grid` stores it per cell.</summary>
+fn relu_mask_of(x: Int) -> Int
+
+/// <summary>Apply a stored mask to one value lane: `band(a, mask)` — the ONE
+/// bitwise-AND law at BOTH ends of the nonlinearity. Forward `H = preH & mask` (a
+/// survives when mask = −1, is zeroed when mask = 0 — exactly ReLU); backward
+/// `dpreH = dH & mask` (the gradient passes through the SAME mask the forward
+/// stored). With `mask ∈ {0, −1}` this is identity-or-zero, the multiplicative ReLU
+/// as pure bits. Pure scalar; `masked_grid` calls it per cell.</summary>
+fn masked_of(a: Int, mask: Int) -> Int
+
+/// <summary>Store the ReLU mask of a strided M×H pre-activation grid to its OWN
+/// region: `mask[i,c] = relu_mask_of(pre[i,c])` (−1 where pre ≥ 0, else 0). Computed
+/// at FORWARD time and reused verbatim by the backward pass — never recomputed from
+/// the activation (whose sign at the zeroed lanes is already lost; the mask is a
+/// datum). Thin `while<N>` walk over the ONE indexing law. Reads `pre`, writes
+/// `mask`.</summary>
+fn relu_mask_grid(pre: Region, mask: Region, m: usize, h: usize, pre_rs: usize, pre_cs: usize, mask_rs: usize, mask_cs: usize) -> Unit
+
+/// <summary>Apply a stored mask over a strided M×H grid: `out[i,c] = a[i,c] &
+/// mask[i,c]`. The SAME kernel serves both ends of the ReLU — forward `H = preH &
+/// mask` and backward `dpreH = dH & mask` — each reusing the mask `relu_mask_grid`
+/// stored (a datum, not a recomputation). Thin `while<N>` walk; reads `a`/`mask`,
+/// writes `out` (each a strided view over its own region).</summary>
+fn masked_grid(a: Region, mask: Region, out: Region, m: usize, h: usize, a_rs: usize, a_cs: usize, mask_rs: usize, mask_cs: usize, out_rs: usize, out_cs: usize) -> Unit

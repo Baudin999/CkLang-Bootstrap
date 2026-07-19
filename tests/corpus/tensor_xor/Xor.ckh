@@ -1,0 +1,76 @@
+mod Xor
+
+"""
+Xor — the tensor_xor stone's shared surface: the region accessors, the
+verdict/fold atoms, and the two composed training recipes (the MLP with a hidden
+ReLU layer + the LINEAR negative control), in ONE module so BOTH Main.ck (the
+exit-42 proof chain) and Probes.ck (the native test fns) call the one definition
+(N5 / E0302 — a cross-module callee must be public via a `.ckh`; the `Att`/`Fed`
+precedent).
+
+WHY THE ACCESSORS LIVE HERE, NOT IN MAIN (the per-module memory wall — the
+`Att.ckh` erratum, plan_training.md §6.5). `Alloc::os_acquire` and `Floor::store`
+lower directly inside a `test fn`, and a `Floor::load` reached through a
+CROSS-MODULE call lowers too — what still walls is a `Floor::load` emitted in the
+SAME module as the test fn. So the region READS route through `Xor::lane` (one
+module boundary away) and the training MEMORY kernels — matmul, backward_a/b,
+backward_loss, sgd_update, and the new relu_mask_grid / masked_grid — become fully
+`test fn`-reachable (Probes.ck). `put`/`lane` live HERE for exactly that reason.
+
+THE XOR DESIGN (integer-native, plan_training.md §7 XOR). A 2-layer MLP over the
+augmented 4×3 XOR inputs: `preH = X·W1` (matmul), `mask = relu_mask(preH)` (the
+NON-STRICT ≥ 0 mask, STORED at forward time), `H = preH & mask` (ReLU), `pred =
+H·w2` (matmul); backward flows the gradient THROUGH the nonlinearity —
+`dout = 2(pred−T)`, `dw2 = Hᵀ·dout`, `dH = dout·w2ᵀ`, `dpreH = dH & mask` (the SAME
+stored mask), `dW1 = Xᵀ·dpreH` — and the update is a RIGHT SHIFT (lr = 1/8). The MLP
+loss goes 14 → 1 → 0 EXACTLY; the LINEAR control (`pred = X·w`, no hidden layer)
+stagnates at the proven floor L* = 2 > 0: a line cannot learn XOR, a hidden layer
+can. NO softmax, NO exp, NO `/`, NO float, NO new intrinsic, NO floor change — pure
+CkLang REUSE of `Tensor.ck`'s kernels + the new ReLU-mask kernels.
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module still walls, but this one — reached across the
+/// module boundary — lowers, so Probes can read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>One dis-equality check: 0 when `got != forbidden` (the value MOVED off
+/// `forbidden`), else the failure `code`. Proves a weight actually changed.</summary>
+fn bad_ne(got: Int, forbidden: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>The MLP forward over all 4 XOR samples (batched as the matmul's M):
+/// `preH = X·W1`, `mask = relu_mask(preH)` (non-strict ≥ 0, STORED to `mask`),
+/// `H = preH & mask` (ReLU), `pred = H·w2`. Stone geometry (X 4×3, W1 3×2, H 4×2,
+/// w2 2×1, pred 4×1), dense row-major. The mask is stored here and reused by the
+/// backward — never recomputed.</summary>
+fn forward(x: Region, w1: Region, w2: Region, preH: Region, mask: Region, h: Region, pred: Region) -> Unit
+
+/// <summary>One MLP backward + SGD update given a forward already computed (`pred` +
+/// the stored `mask`): `dout = 2(pred−T)`, `dw2 = Hᵀ·dout`, `dH = dout·w2ᵀ`,
+/// `dpreH = dH & mask` (the SAME stored mask — gradient THROUGH the ReLU),
+/// `dW1 = Xᵀ·dpreH`; then `W1 −= dW1 >> 3`, `w2 −= dw2 >> 3` (the learning rate a
+/// RIGHT SHIFT, no divide). Pure REUSE of the matmul/backward/sgd kernels + the mask
+/// apply.</summary>
+fn mlp_bwd_update(x: Region, w1: Region, w2: Region, t: Region, mask: Region, h: Region, pred: Region, dout: Region, dw2: Region, dH: Region, dpreH: Region, dW1: Region) -> Unit
+
+/// <summary>The LINEAR control forward: `pred = X·w` (w length-3, no hidden layer,
+/// no ReLU). Same augmented X. A line cannot fit XOR — this stagnates at L* = 2 > 0,
+/// the negative control against the MLP's loss 0.</summary>
+fn linear_forward(x: Region, w: Region, pred: Region) -> Unit
+
+/// <summary>One linear step: forward `pred = X·w`, `dout = 2(pred−T)`,
+/// `dw = Xᵀ·dout`, `w −= dw >> 3`. No hidden layer, no mask — the negative
+/// control's recipe.</summary>
+fn linear_step(x: Region, w: Region, t: Region, pred: Region, dout: Region, dw: Region) -> Unit

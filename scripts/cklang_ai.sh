@@ -49,6 +49,7 @@ BISECT_DIR="$REPO_ROOT/tests/corpus/tensor_bisect"
 UNLEARN_DIR="$REPO_ROOT/tests/corpus/tensor_unlearn"
 ISOLATE_DIR="$REPO_ROOT/tests/corpus/tensor_isolate"
 FEDV2_DIR="$REPO_ROOT/tests/corpus/tensor_fedv2"
+XOR_DIR="$REPO_ROOT/tests/corpus/tensor_xor"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -263,6 +264,25 @@ interpret_fedv2_exit() {
     35) echo "FED-6: the median was not 18 (even-K middle-two average)" ;;
     36) echo "FED-6 FALSIFIED: trimmed/median == verified merge (no divergence from the checked answer)" ;;
     37) echo "FED-6 FALSIFIED: no first-step divergence (from 18 vs from 20 did not part at step 1)" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_xor_exit() {
+  case "$1" in
+    42) echo "pass — XOR-1, XOR-2, XOR-3 all held" ;;
+    10) echo "XOR-1 FALSIFIED: per-sample predictions were not (0,1,1,0)" ;;
+    11) echo "XOR-1 FALSIFIED: final W1 was not [[-2,1],[1,-3],[0,0]]" ;;
+    12) echo "XOR-1 FALSIFIED: final w2 was not (1,1)" ;;
+    13) echo "XOR-2: linear control initial loss was not 12" ;;
+    14) echo "XOR-2: linear control loss was not 10" ;;
+    15) echo "XOR-2 FALSIFIED: linear control stagnation loss was not L* = 2" ;;
+    16) echo "XOR-2 FALSIFIED: linear fixed point not bit-frozen at w = (0,0,1)" ;;
+    17) echo "XOR-3: MLP loss curve head was not 14" ;;
+    18) echo "XOR-3: MLP loss was not 1" ;;
+    19) echo "XOR-3 FALSIFIED: the MLP did not converge exactly (loss != 0)" ;;
+    20) echo "XOR-3 FALSIFIED: the ReLU mask was not bit-constant across forwards / not the hand table" ;;
+    21) echo "XOR-3 FALSIFIED: W1 did not move (W1_final == W1_init — no gradient through the nonlinearity)" ;;
+    22) echo "XOR-3 FALSIFIED: the converged weights were not a fixed point (an extra step moved them)" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -1022,6 +1042,74 @@ act_fedv2() {
   rm -f "$log"
 }
 
+# ── ACT 4e — THE XOR ACT (tensor_xor, one run) ───────────────────────────────
+# Runs the XOR stone once and parses xor.results (29 LE Int words) by offset,
+# rendering the first hidden layer / first nonlinearity: the trained MLP weights, the
+# loss curve 14→1→0, the bit-constant ReLU mask, the final predictions (0,1,1,0), and
+# the LINEAR control's 12→10→2 stagnation at the floor L*=2 (a line cannot learn XOR).
+XOR_WORDS=()
+XOR1_KEY="cklang_ai_xor_1"
+act_xor() {
+  header "ACT IV·e · XOR — the first hidden layer, the first nonlinearity  (tensor_xor)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$XOR1_KEY" "$XOR_DIR" "$log")"
+  local results="$WORK_ROOT/$XOR1_KEY/xor.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_xor_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_xor exit $code — $(interpret_xor_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "xor.results not found at $results"
+    mark_fail "tensor_xor emitted no xor.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t XOR_WORDS < <(od -An -td8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local w0="${XOR_WORDS[0]}" w1="${XOR_WORDS[1]}" w2="${XOR_WORDS[2]}"
+  local w3="${XOR_WORDS[3]}" w4="${XOR_WORDS[4]}" w5="${XOR_WORDS[5]}"
+  local o0="${XOR_WORDS[6]}" o1="${XOR_WORDS[7]}"
+  local l0="${XOR_WORDS[8]}" l1="${XOR_WORDS[9]}" l2="${XOR_WORDS[10]}"
+  local p0="${XOR_WORDS[11]}" p1="${XOR_WORDS[12]}" p2="${XOR_WORDS[13]}" p3="${XOR_WORDS[14]}"
+  local k0="${XOR_WORDS[15]}" k1="${XOR_WORDS[16]}" k2="${XOR_WORDS[17]}" k3="${XOR_WORDS[18]}"
+  local k4="${XOR_WORDS[19]}" k5="${XOR_WORDS[20]}" k6="${XOR_WORDS[21]}" k7="${XOR_WORDS[22]}"
+  local ll0="${XOR_WORDS[23]}" ll1="${XOR_WORDS[24]}" ll2="${XOR_WORDS[25]}"
+  local lw0="${XOR_WORDS[26]}" lw1="${XOR_WORDS[27]}" lw2="${XOR_WORDS[28]}"
+
+  printf '  %sXOR-3 · the MLP converges — loss 14 → 1 → 0 (gradient THROUGH the ReLU)%s\n' "$BOLD" "$RESET"
+  kv "MLP loss curve" "$l0 → $l1 → $l2   (strictly decreasing, hits 0 at step 2)"
+  kv "final predictions" "($p0,$p1,$p2,$p3)   (targets: 0,1,1,0)"
+  if [ "$l0" = 14 ] && [ "$l1" = 1 ] && [ "$l2" = 0 ] && [ "$p0" = 0 ] && [ "$p1" = 1 ] && [ "$p2" = 1 ] && [ "$p3" = 0 ]; then
+    ok "XOR-1 + XOR-3 PROVEN — the MLP learned XOR: predictions == (0,1,1,0), loss → 0 (checks 10, 17..19 held)"
+  else
+    bad "the MLP did not converge / predictions off — the stone would have exited 10/17..19"
+  fi
+
+  echo
+  printf '  %strained weights + the bit-constant ReLU mask (1 = active, 0 = blocked)%s\n' "$BOLD" "$RESET"
+  kv "W1_final (rows x1,x2,bias)" "[[$w0,$w1],[$w2,$w3],[$w4,$w5]]   (bias-h2 cell moved 1 → 0)"
+  kv "w2_final" "($o0,$o1)"
+  kv "ReLU mask (4×2)" "[$k0,$k1] [$k2,$k3] [$k4,$k5] [$k6,$k7]   (constant across every forward)"
+  if [ "$w5" = 0 ] && [ "$o0" = 1 ] && [ "$o1" = 1 ]; then
+    ok "XOR-1 + XOR-3 PROVEN — weights on the hand table, W1 moved through the nonlinearity (checks 11/12/20/21 held)"
+  else
+    bad "weights diverged from the hand table — the stone would have exited 11/12/20/21"
+  fi
+
+  echo
+  printf '  %sXOR-2 · the LINEAR negative control — a line CANNOT learn XOR%s\n' "$BOLD" "$RESET"
+  kv "linear loss curve" "$ll0 → $ll1 → $ll2   (stagnates: dw >> 3 floors to 0)"
+  kv "linear final w" "($lw0,$lw1,$lw2)   (bit-frozen fixed point)"
+  if [ "$ll0" = 12 ] && [ "$ll1" = 10 ] && [ "$ll2" = 2 ] && [ "$lw0" = 0 ] && [ "$lw1" = 0 ] && [ "$lw2" = 1 ]; then
+    ok "XOR-2 PROVEN — the line stagnates at the floor L* = 2 > 0 (checks 13..16 held) — the hidden layer is NECESSARY"
+  else
+    bad "the linear control did not stagnate at L* = 2 — the stone would have exited 13..16"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -1040,6 +1128,7 @@ act_cross() {
   local base_unl="$WORK_ROOT/$UNL1_KEY/unlearn.results"
   local base_iso="$WORK_ROOT/$ISO1_KEY/isolate.results"
   local base_fv2="$WORK_ROOT/$FV21_KEY/fedv2.results"
+  local base_xor="$WORK_ROOT/$XOR1_KEY/xor.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -1054,6 +1143,7 @@ act_cross() {
   note "tensor_unlearn:   all 17 words (bytes 0..136) — every word deterministic"
   note "tensor_isolate:   all 18 words (bytes 0..144) — every word deterministic"
   note "tensor_fedv2:     all 34 words (bytes 0..272) — every word deterministic"
+  note "tensor_xor:       all 29 words (bytes 0..232) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -1235,11 +1325,31 @@ act_cross() {
       fi
       rm -f "$vlog"
     fi
+
+    # tensor_xor: the whole file is deterministic — compare it in full.
+    if [ -f "$base_xor" ]; then
+      local xkey="cklang_ai_xor_$n"
+      local xlog; xlog="$(mktemp)"
+      local xcode; xcode="$(run_stone "$xkey" "$XOR_DIR" "$xlog")"
+      local xf="$WORK_ROOT/$xkey/xor.results"
+      if [ "$xcode" -ne 42 ]; then
+        bad "xor run $n: exit $xcode — $(interpret_xor_exit "$xcode")"
+        mark_fail "tensor_xor (run $n) exit $xcode" "$xcode"
+        identical="no"
+      elif cmp -s "$base_xor" "$xf"; then
+        ok "xor  run 1 vs run $n: ALL 29 words BYTE-IDENTICAL"
+      else
+        bad "xor  run 1 vs run $n: xor.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: xor run 1 vs run $n diverged" 1
+      fi
+      rm -f "$xlog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2 + xor)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -1277,6 +1387,7 @@ act_tests() {
   run_suite "$UNLEARN_DIR"  cklang_ai_t_unlearn  "tensor_unlearn"
   run_suite "$ISOLATE_DIR"  cklang_ai_t_isolate  "tensor_isolate"
   run_suite "$FEDV2_DIR"    cklang_ai_t_fedv2    "tensor_fedv2"
+  run_suite "$XOR_DIR"      cklang_ai_t_xor      "tensor_xor"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -1330,6 +1441,10 @@ act_summary() {
   ledger_line DEFERRED "ISO-3" "soft / partial routing (a sample updating both partitions with weights) — only hard routing is claimed"
   ledger_line PROVEN   "FED-4" "the replay-check law: an honest shard's submission bit-equals a replay of its declared work (tensor_fedv2 exit 42 / else 10..16)"
   ledger_line PROVEN   "FED-5" "Byzantine detection by proof: 2 corrupt shards FAIL their replay checks; the verified-subset merge survives to the optimum; naive merge diverges (else 17..30)"
+  ledger_line PROVEN   "XOR-1" "MLP forward exactness: predictions land on (0,1,1,0), weights on the hand table (tensor_xor exit 42 / else 10..12)"
+  ledger_line PROVEN   "XOR-2" "the linear negative control stagnates at the proven floor L* = 2 > 0 — a line cannot learn XOR (else 13..16)"
+  ledger_line PROVEN   "XOR-3" "convergence + the mask law: loss 14→1→0 exactly, ReLU mask bit-constant, W1 moved through the nonlinearity, converged fixed point (else 17..22)"
+  ledger_line DEFERRED "XOR-4" "general ReLU training with a MOVING mask, multi-layer / wider nets, other activations (constant-mask single-hidden-layer only claimed)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -1357,6 +1472,7 @@ main() {
   act_unlearning
   act_isolation
   act_fedv2
+  act_xor
   act_cross
   act_tests
   act_summary

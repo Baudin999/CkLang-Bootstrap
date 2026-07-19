@@ -349,3 +349,72 @@ fn scatter_add_rows(do: Region, sel: Region, dv_out: Region, m: usize, dv: usize
     i with mut i + 1::usize;
   }
 }
+
+// ── The nonlinearity half — elementwise ReLU as a stored bitmask ──
+//
+// The FIRST activation with a gradient THROUGH it (tensor_xor: the hidden layer
+// that lets a net learn XOR — a line cannot). ReLU is expressed as a pure BIT law,
+// no branch: a mask `∈ {0, −1}` is derived from each pre-activation's SIGN once at
+// forward time and STORED to its own region; the forward `H = preH & mask` and the
+// backward `dpreH = dH & mask` are then the SAME bitwise-AND over that stored mask.
+// Two pure scalar cores (`relu_mask_of`, `masked_of`, `test fn`-provable) + two thin
+// `while<N>` Region wrappers (`relu_mask_grid`, `masked_grid`) — the established
+// core/wrapper split. Three floor leaves only: `sshr`, `bnot`, `band` — all pure
+// 1:1 scalar-ISA intrinsics, NO new intrinsic, NO floor change, NO float.
+
+// The NON-STRICT (≥ 0) ReLU mask of one pre-activation, as a branchless bit trick:
+// `sshr(x, 63)` smears the sign bit across the whole word — 0 when x ≥ 0, −1 (all
+// ones) when x < 0 — and `bnot` flips it, giving −1 (all ones) when x ≥ 0 and 0 when
+// x < 0. So the mask is −1 (pass-through) exactly when x ≥ 0, INCLUDING x = 0. This
+// is DELIBERATELY the non-strict convention — distinct from `relu`'s strict `x > 0`
+// branch: at a zero pre-activation the gradient PASSES (x = 0 sits on the active
+// side), the choice a moving-mask training run must make consistently. Pure scalar;
+// `relu_mask_grid` stores it per cell.
+fn relu_mask_of(x: Int) -> Int = Floor::bnot::<Int>(Floor::sshr::<Int>(x, 63))
+
+// Apply a stored mask to one value lane: `band(a, mask)` — the ONE bitwise-AND law
+// at BOTH ends of the nonlinearity. Forward `H = preH & mask` (a survives when
+// mask = −1, is zeroed when mask = 0 — exactly ReLU); backward `dpreH = dH & mask`
+// (the gradient passes through the SAME mask the forward stored). With
+// `mask ∈ {0, −1}` this is identity-or-zero — the multiplicative ReLU as pure bits.
+// Pure scalar; `masked_grid` calls it per cell.
+fn masked_of(a: Int, mask: Int) -> Int = Floor::band::<Int>(a, mask)
+
+// Store the ReLU mask of a strided M×H pre-activation grid to its OWN region:
+// `mask[i,c] = relu_mask_of(pre[i,c])` (−1 where pre ≥ 0, else 0). Computed at
+// FORWARD time and reused verbatim by the backward pass — never recomputed from the
+// activation, whose sign at the zeroed lanes is already lost (hazard: the mask is a
+// datum). Thin `while<N>` walk over the ONE indexing law; the 4096 ceilings are the
+// shared bounded-everything choice. Reads `pre`, writes `mask`.
+fn relu_mask_grid(pre: Region, mask: Region, m: usize, h: usize, pre_rs: usize, pre_cs: usize, mask_rs: usize, mask_cs: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < m {
+    let mut c: usize = 0::usize;
+    while<4096> c < h {
+      let pv = Floor::load::<Int>(Floor::handle_at(pre, offset_of(i, c, pre_rs, pre_cs)));
+      Floor::store::<Int>(Floor::handle_at(mask, offset_of(i, c, mask_rs, mask_cs)), relu_mask_of(pv));
+      c with mut c + 1::usize;
+    }
+    i with mut i + 1::usize;
+  }
+}
+
+// Apply a stored mask over a strided M×H grid: `out[i,c] = masked_of(a[i,c],
+// mask[i,c]) = a[i,c] & mask[i,c]`. The SAME kernel serves both ends of the ReLU —
+// forward `H = preH & mask` and backward `dpreH = dH & mask` — each reusing the mask
+// `relu_mask_grid` stored (the mask is a datum, not a recomputation). Thin `while<N>`
+// walk over the indexing law; reads `a`/`mask`, writes `out` (each a strided view
+// over its own region).
+fn masked_grid(a: Region, mask: Region, out: Region, m: usize, h: usize, a_rs: usize, a_cs: usize, mask_rs: usize, mask_cs: usize, out_rs: usize, out_cs: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < m {
+    let mut c: usize = 0::usize;
+    while<4096> c < h {
+      let av = Floor::load::<Int>(Floor::handle_at(a, offset_of(i, c, a_rs, a_cs)));
+      let mv = Floor::load::<Int>(Floor::handle_at(mask, offset_of(i, c, mask_rs, mask_cs)));
+      Floor::store::<Int>(Floor::handle_at(out, offset_of(i, c, out_rs, out_cs)), masked_of(av, mv));
+      c with mut c + 1::usize;
+    }
+    i with mut i + 1::usize;
+  }
+}

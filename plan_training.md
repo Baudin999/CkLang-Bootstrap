@@ -300,6 +300,24 @@ and countable.
   verification LAW is proven and is process-shape-independent by DV (a replay reproduces
   declared work bit-exactly regardless of where the shard ran); only the distribution is
   deferred.
+- `tensor_xor` — THE FIRST HIDDEN LAYER, THE FIRST NONLINEARITY (the ml-challenges track):
+  a 2-layer MLP with a ReLU hidden layer LEARNS XOR — the canonical not-linearly-separable
+  function a single layer provably CANNOT fit — integer-native over the matmul substrate,
+  the gradient flowing THROUGH the nonlinearity. ReLU is a STORED bitmask
+  (`mask = ~(preH >> 63)`, the NON-STRICT ≥ 0 convention; forward `H = preH & mask`, backward
+  `dpreH = dH & mask` reusing the SAME mask) over three floor leaves — `sshr`, `bnot`, `band`
+  — NO branch, NO float, NO `/`. Batched forward via `matmul`, backward via the existing
+  `backward_a`/`backward_b`/`backward_loss` law twice + one masked step, update via `sgd_update`
+  (a right shift). Proves XOR-1 (forward exactness — predictions land on `(0,1,1,0)`, final
+  weights on the hand table `W1=[[-2,1],[1,-3],[0,0]]`, `w2=(1,1)`), XOR-2 (the linear negative
+  control — `pred = X·w`, no hidden layer — stagnates at the brute-forced floor `L* = 2 > 0`,
+  loss `12→10→2` then a bit-frozen fixed point `w=(0,0,1)`: a line cannot learn XOR, a hidden
+  layer can), XOR-3 (convergence + the mask law — MLP loss `14→1→0` EXACTLY, the ReLU mask
+  bit-constant across every forward, `W1` genuinely moved through the nonlinearity, converged
+  fixed point). Run exit 42, 7 native tests. Emits `xor.results` (29 deterministic words). New
+  reusable kernels in `Tensor.ck`: `relu_mask_of`, `masked_of` (pure cores) + `relu_mask_grid`,
+  `masked_grid` (Region wrappers) — all pure CkLang, no new intrinsic. XOR-4 (general ReLU
+  training with a MOVING mask, multi-layer nets) is DEFERRED.
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -1031,6 +1049,72 @@ ways so no accidental pattern hides a bug).
   routing needs a normalization discipline (still integer, a shift-sum, the ATT-4
   regime). Named so ISO-1/2's hard-routing scope is explicit.
 
+### XOR — the first hidden layer, the first nonlinearity (`tensor_xor`)
+
+**The thesis (the ml-challenges track).** A 2-layer MLP with a ReLU hidden layer
+LEARNS XOR — the canonical NOT-linearly-separable function a single layer provably
+CANNOT fit — entirely in integer arithmetic over the matmul substrate, with the
+gradient flowing THROUGH the nonlinearity. ReLU is expressed as a STORED bitmask
+(`mask = ~(preH >> 63)`, the NON-STRICT ≥ 0 convention; forward `H = preH & mask`,
+backward `dpreH = dH & mask` reusing the SAME stored mask) over three floor leaves —
+`sshr`, `bnot`, `band` — no branch, no float, no `/`. The forward is batched (all 4
+samples as one `matmul`'s M), the backward is the existing `backward_a`/`backward_b`/
+`backward_loss` law applied twice with one masked step at the ReLU boundary, the
+update is a right shift (lr = 1/8). `tensor_xor` uses the augmented XOR inputs X
+(4×3), T = (0,1,1,0), `W1_init = [[-2,1],[1,-3],[0,1]]`, `w2_init = (-1,-1)`; the MLP
+loss goes `14 → 1 → 0` EXACTLY (converged, `pred = T`), while a LINEAR control
+(`pred = X·w`, no hidden layer) stagnates at the proven floor `L* = 2 > 0`.
+
+- **XOR-1 — forward exactness (PROVEN).** *Claim:* after training, the per-sample
+  predictions land EXACTLY on `(0,1,1,0)` and the final weights equal the hand table
+  `W1_final = [[-2,1],[1,-3],[0,0]]`, `w2_final = (1,1)`. *Scope:* the one constructed
+  4-sample XOR problem, `S = 1` integer fixed-point, the hidden width 2. *Falsifier:*
+  any prediction ≠ its target → **exit 10**, any `W1_final` cell wrong → **exit 11**,
+  any `w2_final` cell wrong → **exit 12**. *Verified by:* the stone, exit 42, and
+  natively by `forward_reproduces_step0_hand_mlp`.
+
+- **XOR-2 — the linear negative control (PROVEN).** *Claim:* the LINEAR model
+  (`pred = X·w`, `w_init = (-1,-1,0)`, shift 3, the SAME kernels, no hidden layer)
+  runs its loss trajectory `12 → 10 → 2` and then FREEZES: at stagnation the loss is
+  EXACTLY 2 AND one more step leaves `w = (0,0,1)` bit-unchanged (a genuine fixed
+  point, not merely "hasn't moved yet"). The floor `L* = 2 > 0` (brute-forced over
+  `[-4,4]³`) is the headline: a line CANNOT learn XOR, a hidden layer can. *Scope:*
+  the constructed init/shift (the stagnating trajectory — the divergent and
+  limit-cycle branches of the design space are deliberately not chosen). *Falsifier:*
+  linear `loss0 ≠ 12` → **exit 13**, `loss1 ≠ 10` → **exit 14**, stagnation
+  `loss ≠ 2` → **exit 15**, the fixed point not bit-frozen at `(0,0,1)` → **exit 16**.
+  *Verified by:* the stone, exit 42, and natively by
+  `linear_control_stagnates_at_the_floor`.
+
+- **XOR-3 — convergence + the mask law (PROVEN).** *Claim:* the MLP loss trajectory
+  is EXACTLY `14, 1, 0` (strictly decreasing, hits 0 at step 2); the ReLU mask (4×2)
+  is BIT-IDENTICAL across every forward pass of the run (mask constancy — training is
+  linear-within-mask, an assertable bit-claim, even though several lanes sit exactly
+  at `preH = 0`, the non-strict boundary); `W1` actually MOVED (`W1_final ≠ W1_init` —
+  the one bias cell `1 → 0`, gradient THROUGH the nonlinearity, not shift-floored to
+  zero); and post-convergence one more step leaves ALL weights bit-unchanged (a fixed
+  point). *Scope:* the constructed trajectory; the mask is constant BECAUSE this run's
+  pre-activations never cross the `≥ 0` boundary (a property of these constants, not a
+  general ReLU-training guarantee — see XOR-4). *The integer substrate makes "the mask
+  never changed" and "this weight moved / did not move" bit-assertions, not epsilon
+  claims.* *Falsifier:* MLP `loss0 ≠ 14` → **exit 17**, `loss1 ≠ 1` → **exit 18**,
+  `loss2 ≠ 0` → **exit 19**, the mask not bit-constant / not the hand table →
+  **exit 20**, `W1` did NOT move → **exit 21**, the converged weights not a fixed
+  point → **exit 22**. *Verified by:* the stone, exit 42, and natively by
+  `relu_mask_of_is_non_strict_ge_zero`, `masked_of_is_identity_or_zero`,
+  `composed_relu_is_max_x_zero`,
+  `relu_grid_stores_mask_and_masked_grid_applies_it`,
+  `mlp_step_decreases_loss_through_the_nonlinearity`.
+
+- **XOR-4 — general ReLU training with a MOVING mask (DEFERRED).** *Claim (not
+  made):* multi-layer / wider nets, or a training run in which the ReLU mask CHANGES
+  across steps (pre-activations crossing the `≥ 0` boundary mid-training — the general
+  piecewise-linear regime), or other activations. *Why deferred:* this slice proves a
+  single hidden layer whose mask happens to stay constant (linear-within-mask); a
+  moving mask is a different, harder claim (the loss is no longer a single quadratic
+  and the trajectory tables would not be hand-closed-form). Named so XOR-1/2/3's
+  constant-mask, single-hidden-layer scope is explicit.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -1224,6 +1308,25 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 36   | **FED-6**: trimmed/median (18) ≠ verified merge (20)       | `trimmed != vmerge` |
 | 37   | **FED-6**: first-step divergence — from 18 → 27, from 20 → 28, 27 ≠ 28 | `step18 == 27 && step20 == 28 && step18 != step20` |
 
+### `tensor_xor` (the XOR proof — XOR-1, XOR-2, XOR-3)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — XOR-1, XOR-2, XOR-3 all held                        | pass  |
+| 10   | **XOR-1**: per-sample predictions == `(0,1,1,0)`           | pred lanes |
+| 11   | **XOR-1**: final `W1 = [[-2,1],[1,-3],[0,0]]`              | W1 lanes |
+| 12   | **XOR-1**: final `w2 = (1,1)`                              | w2 lanes |
+| 13   | **XOR-2**: linear control initial loss `12`               | `lloss0 == 12` |
+| 14   | **XOR-2**: linear control loss `10`                       | `lloss1 == 10` |
+| 15   | **XOR-2**: linear control stagnation loss `L* = 2`        | `lloss2 == 2` |
+| 16   | **XOR-2**: linear fixed point — `w = (0,0,1)` bit-frozen  | w lanes, `w' == w` |
+| 17   | **XOR-3**: MLP loss curve head `14`                       | `loss0 == 14` |
+| 18   | **XOR-3**: MLP loss `1`                                    | `loss1 == 1` |
+| 19   | **XOR-3**: MLP converged exactly (loss `0`)               | `loss2 == 0` |
+| 20   | **XOR-3**: ReLU mask bit-constant across forwards + table | mask lanes |
+| 21   | **XOR-3**: `W1` actually moved (`W1_final != W1_init`)    | `w1_bias_h2 != 1` |
+| 22   | **XOR-3**: converged weights are a fixed point           | `w' == w` (all lanes) |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -1273,6 +1376,10 @@ each claim is worth. Five statuses, never blurred:
 | ISO-1  | run-long non-interference: the excluded partition bit-unchanged across an entire training run (single-class phases + sentinel; interleaved guards + trajectory match) | **PROVEN** | `tensor_isolate` exit 42 (else 10..20) |
 | ISO-2  | isolation did not lobotomize: both partitions converge exactly (loss 0 / loss 0), per-class counts closed-form (4, 4) | **PROVEN** | `tensor_isolate` exit 42 (else 21..24) |
 | ISO-3  | soft / partial routing (a sample updating both partitions with weights) | **DEFERRED** | — (needs shift-sum normalization; only hard routing is claimed) |
+| XOR-1  | MLP forward exactness: predictions land on `(0,1,1,0)`, weights on the hand table | **PROVEN** | `tensor_xor` exit 42 (else 10..12) |
+| XOR-2  | the linear negative control stagnates at the proven floor `L* = 2 > 0` (a line cannot learn XOR) | **PROVEN** | `tensor_xor` exit 42 (else 13..16) |
+| XOR-3  | convergence + the mask law: loss `14→1→0` exactly, ReLU mask bit-constant, `W1` moved through the nonlinearity, converged fixed point | **PROVEN** | `tensor_xor` exit 42 (else 17..22) |
+| XOR-4  | general ReLU training with a MOVING mask, multi-layer / wider nets, other activations | **DEFERRED** | — (constant-mask single-hidden-layer only; a moving mask is not hand-closed-form) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim
@@ -1312,10 +1419,14 @@ highlighted, the stage-2 loss trajectory, and the sentinel/guard verdict; (4d)
 BISECTION renders BIS-1 / BIS-2 from `tensor_bisect`'s `bisect.results` words — the
 two trajectories' divergence point (bit-equal through c, first differ at c+1,
 persists to the end) and the bisection narrowing (culprit = sample c found in
-⌈log2 N⌉ from-zero replays, closed-form step cost); (5) CROSS-INVOCATION measures
+⌈log2 N⌉ from-zero replays, closed-form step cost); (4e) XOR renders XOR-1 / XOR-2 /
+XOR-3 from `tensor_xor`'s `xor.results` words — the final weights, the MLP loss curve
+14 → 1 → 0, the bit-constant ReLU mask, the final predictions (0,1,1,0), and the
+LINEAR control's 12 → 10 → 2 stagnation at the floor L* = 2 (a line cannot learn XOR,
+the hidden layer can); (5) CROSS-INVOCATION measures
 DV-2 by diffing `tensor_race`, `tensor_fed`, `tensor_backprop`, `tensor_attention`,
-`tensor_compose` AND `tensor_bisect` runs (the latter five's words are ALL
-deterministic, so each whole file is compared); (6) TEST scoreboards the EIGHT
+`tensor_compose`, `tensor_bisect` AND `tensor_xor` runs (the latter six's words are
+ALL deterministic, so each whole file is compared); (6) TEST scoreboards the TWELVE
 native suites; (7) the SUMMARY panel prints this ledger with
 PROVEN/MEASURED/DEFERRED badges. The runner is where DV-2 becomes evidence;
 everything else it merely shows.
