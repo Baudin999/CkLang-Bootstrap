@@ -1,6 +1,6 @@
 // Snake — the board vocabulary: what a cell, a snake, and a whole game frame
 // are, plus the two wire-shaped messages that cross the network edge. Pure
-// data, no behaviour — the shared seam World.ck, Rules.ck, Net.ck, and
+// data, no behaviour — the shared seam World.ck, Rules.ck, NetCap.ck, and
 // SocketNet.ck all speak. The domain-only split mirrors todo/Todo.ck: the types
 // live here, the policy and the actors live elsewhere.
 //
@@ -54,7 +54,7 @@ data Intent composes Equals {
 }
 
 /// A server -> client snapshot: the tick number and the board after it. What
-/// `Net::broadcast` pushes to every client each tick.
+/// `NetCap::broadcast` pushes to every client each tick.
 record Frame composes Equals {
   tick:  i64,
   board: Board,

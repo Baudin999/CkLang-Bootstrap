@@ -11,9 +11,9 @@ compiler grows; an empty block means "checked, currently clean".
 Generated with `ckc check --traps tests/corpus/snake` (the same `closure_load` +
 `diagnostics_to_traps` the reconcile gate reads). `snake/` is the North-Star
 MMO-snake server: a domain (`Snake.ck`), the pure ruleset (`Rules.ckh`/`.ck`),
-the game-networking effect `Net` (`Net.ckh`/`.ck`) and the raw bidirectional
+the game-networking effect `NetCap` (`NetCap.ckh`/`.ck`) and the raw bidirectional
 transport effect `Socket` (`Socket.ckh`/`.ck`), the production `SocketNet`
-provider that layers `Net` over `Socket` (`SocketNet.ck`), the server `actor
+provider that layers `NetCap` over `Socket` (`SocketNet.ck`), the server `actor
 World` (`World.ck`), and the entry + tests (`Main.ck`). Its gaps are `receive`
 slots that carry a return type / effect row the parser does not yet accept (the
 `E0110`/`E0105` cascade in `World.ck`), statement-position `match` in slot bodies
@@ -50,12 +50,12 @@ E0302: 106, 38
 E0302: 107, 38
 ```
 
-### Net.ckh
+### NetCap.ckh
 
 ```trap
 ```
 
-### Net.ck
+### NetCap.ck
 
 ```trap
 E0036: 26, 14

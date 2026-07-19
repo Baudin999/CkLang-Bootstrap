@@ -1,0 +1,77 @@
+mod Net
+
+"""
+Net — the protocol-neutral socket foundation: socket creation, `sockaddr_in`
+byte-spelling, bind, `getsockname` port discovery, and `setsockopt`, all as
+pure CkLang over the nine socket floor leaves. The implementation (over
+`Floor::socket`/`bind`/`getsockname`/`setsockopt` + `Floor::store`/`load`) is in
+Net.ck. Canonical law: plan_net.md.
+
+THE NEUTRALITY LAW (plan_net §6, owner ruling 2026-07-19). Net is the
+foundation a PROTOCOL sits on, so it NEVER names `SOCK_STREAM` or `SOCK_DGRAM`:
+`open` takes the socket type as its `stype` argument — the protocol file
+(`Udp.ck` / `Tcp.ck`) supplies that constant. The one `2` Net names is AF_INET,
+the ADDRESS family (the socket domain and the `sin_family` low byte), which is
+protocol-neutral; `reuse_addr`'s `1`/`2` are `SOL_SOCKET` / `SO_REUSEADDR`,
+socket-OPTION constants, likewise not a type. The moment Net would name a
+socket type, that code belongs upstairs in the protocol file.
+
+THE SOCKADDR LAW (plan_net §1). A `sockaddr_in` is 16 bytes SPELLED by `u8`
+stores: byte 0 = 2 (AF_INET, host-order low byte on x86-64), bytes 2-3 = the
+port in NETWORK order as two RAW bytes (never assembled into an integer, never
+swapped — there is no `htons` because endianness is byte ORDER in the source),
+bytes 4-7 = the IPv4 address in address order (127,0,0,1), everything else zero.
+`mmap` zero-fill covers the rest, so only the non-zero bytes are written.
+
+THE DISCOVERY PATTERN (plan_net §2). Bind port 0 (kernel-assigned) and read the
+actual port back with `getsockname` — fixed ports rot in TIME_WAIT and collide
+across parallel runs. `discover_port` seeds the addrlen cell to 16 and calls
+`getsockname`; `port_hi`/`port_lo` read the two network-order port bytes out of
+the result, ready to copy verbatim into a `sockaddr_loopback` destination.
+
+ABI SHAPE (debt #50). Every argument and return crosses a fn boundary as <= 2
+words: a sockaddr or a cell is a `Region` (the 2-word `(offset, size)` pair),
+fds and port bytes are one-word scalars. Each op body is LIGHT, so the two-Region
+floor calls (`getsockname`) live only here and are never forced up into a caller's
+register-dense body (debt #55).
+"""
+
+/// <summary>Open an AF_INET (domain 2) socket of the caller's type `stype`;
+/// protocol 0 lets the kernel pick the default for that type. `stype`
+/// (SOCK_STREAM / SOCK_DGRAM) is the protocol file's constant — Net stays
+/// neutral. Returns the fd (`< 0` on error).</summary>
+fn open(stype: i64) -> i64
+
+/// <summary>Write a port-0 / INADDR_ANY bind `sockaddr_in` into `addr`: only
+/// sin_family's low byte (2 = AF_INET) is non-zero — mmap zero-fill covers the
+/// port and address. The port-0 discovery pattern.</summary>
+fn sockaddr_any(addr: Region) -> Unit
+
+/// <summary>Write a loopback destination `sockaddr_in` into `addr`: sin_family
+/// (2), the discovered port bytes `p_hi`/`p_lo` copied VERBATIM into offsets
+/// 2/3 (network order), and 127.0.0.1 across bytes 4-7 (address order). The rest
+/// stays zero-filled.</summary>
+fn sockaddr_loopback(addr: Region, p_hi: u8, p_lo: u8) -> Unit
+
+/// <summary>Bind `fd` to the 16-byte `sockaddr_in` in `addr` (`addrlen` = 16).
+/// Returns `0` on success.</summary>
+fn bind16(fd: i64, addr: Region) -> i64
+
+/// <summary>Discover the kernel-assigned port after a port-0 bind: seed the
+/// addrlen cell `lencell` to 16 (socklen_t is u32), then `getsockname` writes
+/// the bound sockaddr into `name`. Returns `0` on success; read the port with
+/// `port_hi`/`port_lo`.</summary>
+fn discover_port(fd: i64, name: Region, lencell: Region) -> i64
+
+/// <summary>The high port byte (offset 2, network order) out of a `getsockname`
+/// result region.</summary>
+fn port_hi(name: Region) -> u8
+
+/// <summary>The low port byte (offset 3, network order) out of a `getsockname`
+/// result region.</summary>
+fn port_lo(name: Region) -> u8
+
+/// <summary>Set SO_REUSEADDR on `fd`: write optval = 1 (u32, 4 bytes) into
+/// `optval`, then `setsockopt(SOL_SOCKET = 1, SO_REUSEADDR = 2, ., 4)`. Returns
+/// `0` on success.</summary>
+fn reuse_addr(fd: i64, optval: Region) -> i64

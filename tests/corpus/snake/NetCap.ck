@@ -1,11 +1,11 @@
-// Net — impl: the self-specifying `effect Net` and its bundled test mock. The
-// module prose lives in Net.ckh; the types it moves (`Frame`, `Intent`) are in
-// Snake.ck. Rowless: the capability IS the effect, the sink lives in the provider
-// (SocketNet for production, the mock below for tests).
+// NetCap — impl: the self-specifying `effect NetCap` and its bundled test mock.
+// The module prose lives in NetCap.ckh; the types it moves (`Frame`, `Intent`) are
+// in Snake.ck. Rowless: the capability IS the effect, the sink lives in the
+// provider (SocketNet for production, the mock below for tests).
 
-mod Net
+mod NetCap
 
-effect Net {
+effect NetCap {
   /// <summary>Push this tick's board snapshot to every connected client.</summary>
   fn broadcast(frame: Snake::Frame) -> Unit
 

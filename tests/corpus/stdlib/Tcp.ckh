@@ -1,0 +1,49 @@
+mod Tcp
+
+"""
+Tcp — the stream protocol: the listen/accept/dial lifecycle over `Net` (the
+protocol-neutral foundation) plus the stream floor leaves, and the stream
+conventions the io_tcp_wayward stone proved. The implementation is in Tcp.ck.
+Canonical law: plan_net.md §6.
+
+WHY IT EXISTS. TCP is the connection lifecycle: a listener `open`s, binds and
+discovers its port through `Net`, `listen_on`s, and `accept`s; a client `open`s
+and `dial`s. This file NAMES the socket type Net may not (`SOCK_STREAM` = 1) and
+owns the lifecycle verbs; bind/sockaddr/discovery stay `Net`'s, unduplicated.
+
+STREAM READ/WRITE STAY FLOOR (owner ruling — a connected fd is just an fd).
+There is no `Tcp::read`/`write`: reads and writes on a connected socket are
+`Floor::read_bytes` / `Floor::write_bytes`, the SAME leaves a file uses. The
+file-descriptor read/write law is protocol-agnostic — TCP's only job was to
+produce the connected fd; adding a wrapper would be weight with nothing to add.
+
+STREAM CONVENTIONS (plan_net §3/§4). Short reads are legal: a receive loop
+ACCUMULATES toward a total under a declared bound, never counts chunks, and
+reads a stream of undetermined size through a FIXED wayward window
+(`Wayward.ck`) — that composition is the caller's, not wrapped here. Single-
+process loopback is ordered so nothing blocks: `dial` completes against the
+listen backlog before `accept`, reads happen only after a send is confirmed.
+
+ABI SHAPE (debt #50/#55). Every argument crosses as <= 2 words. `accept`
+forwards two `Region`s (src + srclen) to `accept4` in a light one-call body —
+the register pressure is the syscall's own, never a caller's dense frame.
+"""
+
+/// <summary>Open a TCP socket over AF_INET (`SOCK_STREAM` = 1 — the stream
+/// socket type Net will not name). Returns the fd (`< 0` on error).</summary>
+fn open() -> i64
+
+/// <summary>Mark `fd` a passive listener with the given `backlog`. Returns `0`
+/// on success.</summary>
+fn listen_on(fd: i64, backlog: i64) -> i64
+
+/// <summary>Connect `fd` to the 16-byte destination `sockaddr_in` in `addr`. On
+/// loopback the 3-way handshake completes against the listen backlog without an
+/// accept, so this returns before `accept`. Returns `0` on success.</summary>
+fn dial(fd: i64, addr: Region) -> i64
+
+/// <summary>Accept the next queued connection on the listener `fd`, recording
+/// the peer `sockaddr_in` in `src`; `srclen` is the in/out addrlen cell, seeded
+/// to 16 here (flags 0). Returns the accepted server-side fd (`< 0` on
+/// error).</summary>
+fn accept(fd: i64, src: Region, srclen: Region) -> i64

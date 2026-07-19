@@ -29,8 +29,14 @@
 // the payload compare) are reached only once `sendto` reports 32 to the correct
 // discovered port, so a failure returns a distinct code rather than blocking.
 //
+// The socket lifecycle is spelled over the `Net` + `Udp` stdlib units (plan_net
+// §6): `Udp::open` (SOCK_DGRAM), `Net::sockaddr_any`/`bind16`/`discover_port`/
+// `port_hi`/`port_lo`/`sockaddr_loopback`, `Udp::send_to`/`recv_from`. The inline
+// sockaddr byte-spelling and syscall wrapping that this stone used to carry now
+// live in those units; the behaviour (guards, exit codes, payload) is unchanged.
+//
 // Gated by `ck_driver/tests/io_udp_echo_run.rs`. Resolves against the LIVE
-// freestanding stdlib (tests/corpus/stdlib).
+// freestanding stdlib (tests/corpus/stdlib), including `Net.ck` / `Udp.ck`.
 
 mod Main
 
@@ -46,27 +52,22 @@ fn main() -> Int {
   let srcaddr     = Alloc::slice(r, 256::usize, 16::usize);  // recvfrom source addr
   let srclencell  = Alloc::slice(r, 272::usize, 8::usize);   // recvfrom addrlen
 
-  // The receiver socket, then its bind sockaddr_in (AF_INET, port 0, INADDR_ANY).
-  // mmap zeroed the page, so only sin_family's low byte is non-zero.
-  let rfd = Floor::socket(2::i64, 2::i64, 0::i64);
-  Floor::store::<u8>(Alloc::handle(bindaddr, 0::usize), 2::u8);
-  let bret = Floor::bind(rfd, bindaddr, 16::i64);
+  // The receiver socket (Udp), then its port-0 / INADDR_ANY bind sockaddr_in —
+  // Net::sockaddr_any spells the single non-zero family byte; mmap zeroed the rest.
+  let rfd = Udp::open();
+  Net::sockaddr_any(bindaddr);
+  let bret = Net::bind16(rfd, bindaddr);
 
-  // Discover the kernel-assigned port: seed the addrlen cell with 16, then read
-  // the two port bytes (offsets 2,3 — network order) straight out of the result.
-  Floor::store::<u32>(Alloc::handle(addrlencell, 0::usize), 16::u32);
-  let gret = Floor::getsockname(rfd, nameaddr, addrlencell);
-  let p2 = Floor::load::<u8>(Alloc::handle(nameaddr, 2::usize));
-  let p3 = Floor::load::<u8>(Alloc::handle(nameaddr, 3::usize));
+  // Discover the kernel-assigned port (Net seeds the addrlen cell + getsockname),
+  // then read the two port bytes (offsets 2,3 — network order) out of the result.
+  let gret = Net::discover_port(rfd, nameaddr, addrlencell);
+  let p2 = Net::port_hi(nameaddr);
+  let p3 = Net::port_lo(nameaddr);
 
-  // The sender socket, then its destination sockaddr_in: AF_INET, the discovered
-  // port bytes copied verbatim (network order), and 127.0.0.1 (bytes 4..7).
-  let sfd = Floor::socket(2::i64, 2::i64, 0::i64);
-  Floor::store::<u8>(Alloc::handle(destaddr, 0::usize), 2::u8);
-  Floor::store::<u8>(Alloc::handle(destaddr, 2::usize), p2);
-  Floor::store::<u8>(Alloc::handle(destaddr, 3::usize), p3);
-  Floor::store::<u8>(Alloc::handle(destaddr, 4::usize), 127::u8);
-  Floor::store::<u8>(Alloc::handle(destaddr, 7::usize), 1::u8);
+  // The sender socket (Udp), then its loopback destination sockaddr_in: AF_INET,
+  // the discovered port bytes verbatim (network order), and 127.0.0.1 (Net).
+  let sfd = Udp::open();
+  Net::sockaddr_loopback(destaddr, p2, p3);
 
   // Fill the payload with the pattern byte[i] = 7*i mod 256 (band 255 = mod 256).
   let mut i: Int = 0;
@@ -78,7 +79,7 @@ fn main() -> Int {
 
   // Send the datagram. (recvfrom is deferred into the guarded arm below so a
   // failed send returns a distinct code instead of blocking on an empty buffer.)
-  let sent = Floor::sendto(sfd, payload, 32::i64, 0::i64, destaddr, 16::i64);
+  let sent = Udp::send_to(sfd, payload, 32::i64, destaddr);
 
   let result = match rfd >= 0::i64 {
     false -> 1
@@ -91,9 +92,8 @@ fn main() -> Int {
           true -> match sent == 32::i64 {
             false -> 4
             true -> {
-              // Seed the source addrlen cell (16), receive, then compare.
-              Floor::store::<u32>(Alloc::handle(srclencell, 0::usize), 16::u32);
-              let recvd = Floor::recvfrom(rfd, recvbuf, 64::i64, 0::i64, srcaddr, srclencell);
+              // Receive (Udp seeds the source addrlen cell to 16), then compare.
+              let recvd = Udp::recv_from(rfd, recvbuf, 64::i64, srcaddr, srclencell);
               match recvd == 32::i64 {
                 false -> 5
                 true -> {

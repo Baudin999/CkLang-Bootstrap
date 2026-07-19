@@ -64,8 +64,17 @@
 // 12 = a lookback residency probe failed, 13 = client ack read() != 4,
 // 14 = the ack bytes did not match the precomputed checksum.
 //
+// The socket lifecycle is spelled over the `Net` + `Tcp` stdlib units (plan_net
+// §6): `Tcp::open` (SOCK_STREAM), `Net::reuse_addr`/`sockaddr_any`/`bind16`,
+// `Tcp::listen_on`, `Net::discover_port`/`port_hi`/`port_lo`/`sockaddr_loopback`,
+// `Tcp::dial`/`accept`; the connected-stream read/write stay `Floor::write_bytes`/
+// `read_bytes` (a connected fd is just an fd). The inline sockaddr byte-spelling
+// and syscall wrapping now live in those units; behaviour (guards, exit codes,
+// checksum) is unchanged.
+//
 // Gated by `ck_driver/tests/io_tcp_wayward_run.rs`. Resolves against the LIVE
-// freestanding stdlib (tests/corpus/stdlib), including `Wayward.ck`.
+// freestanding stdlib (tests/corpus/stdlib), including `Wayward.ck` / `Net.ck` /
+// `Tcp.ck`.
 
 mod Main
 
@@ -182,39 +191,32 @@ fn main() -> Int {
   // Seed the control block's `ok` flag to 1 (mmap zeroed head/total/csum/idx/done).
   Floor::store::<Int>(Floor::handle_at(ctl, 40::usize), 1);
 
-  // The listener socket (AF_INET=2, SOCK_STREAM=1).
-  let lfd = Floor::socket(2::i64, 1::i64, 0::i64);
+  // The listener socket (Tcp — SOCK_STREAM over AF_INET).
+  let lfd = Tcp::open();
 
-  // setsockopt SO_REUSEADDR — its runtime proof (optval = 1::u32, 4 bytes).
-  Floor::store::<u32>(Floor::handle_at(optval, 0::usize), 1::u32);
-  let sret = Floor::setsockopt(lfd, 1::i64, 2::i64, optval, 4::i64);
+  // setsockopt SO_REUSEADDR — its runtime proof (Net writes optval = 1, 4 bytes).
+  let sret = Net::reuse_addr(lfd, optval);
 
-  // Bind sockaddr_in (AF_INET, port 0, INADDR_ANY): only sin_family's low byte
-  // is non-zero — mmap zeroed the page.
-  Floor::store::<u8>(Alloc::handle(bindaddr, 0::usize), 2::u8);
-  let bret = Floor::bind(lfd, bindaddr, 16::i64);
-  let lret = Floor::listen(lfd, 1::i64);
+  // Bind sockaddr_in (port 0, INADDR_ANY — Net spells the single non-zero family
+  // byte; mmap zeroed the rest), then listen.
+  Net::sockaddr_any(bindaddr);
+  let bret = Net::bind16(lfd, bindaddr);
+  let lret = Tcp::listen_on(lfd, 1::i64);
 
-  // Discover the kernel-assigned port: seed the addrlen cell with 16, then read
-  // the two port bytes (offsets 2,3 — network order) out of the result.
-  Floor::store::<u32>(Alloc::handle(addrlencell, 0::usize), 16::u32);
-  let gret = Floor::getsockname(lfd, nameaddr, addrlencell);
-  let p2 = Floor::load::<u8>(Alloc::handle(nameaddr, 2::usize));
-  let p3 = Floor::load::<u8>(Alloc::handle(nameaddr, 3::usize));
+  // Discover the kernel-assigned port (Net seeds the addrlen cell + getsockname),
+  // then read the two port bytes (offsets 2,3 — network order) out of the result.
+  let gret = Net::discover_port(lfd, nameaddr, addrlencell);
+  let p2 = Net::port_hi(nameaddr);
+  let p3 = Net::port_lo(nameaddr);
 
-  // The client socket, then its destination sockaddr_in: AF_INET, the discovered
-  // port bytes copied verbatim (network order), and 127.0.0.1 (bytes 4..7).
-  let cfd = Floor::socket(2::i64, 1::i64, 0::i64);
-  Floor::store::<u8>(Alloc::handle(destaddr, 0::usize), 2::u8);
-  Floor::store::<u8>(Alloc::handle(destaddr, 2::usize), p2);
-  Floor::store::<u8>(Alloc::handle(destaddr, 3::usize), p3);
-  Floor::store::<u8>(Alloc::handle(destaddr, 4::usize), 127::u8);
-  Floor::store::<u8>(Alloc::handle(destaddr, 7::usize), 1::u8);
-  let cret = Floor::connect(cfd, destaddr, 16::i64);
+  // The client socket (Tcp), then its loopback destination sockaddr_in: AF_INET,
+  // the discovered port bytes verbatim (network order), and 127.0.0.1 (Net).
+  let cfd = Tcp::open();
+  Net::sockaddr_loopback(destaddr, p2, p3);
+  let cret = Tcp::dial(cfd, destaddr);
 
-  // Accept the queued connection — the accepted server-side socket.
-  Floor::store::<u32>(Alloc::handle(srclencell, 0::usize), 16::u32);
-  let sfd = Floor::accept4(lfd, srcaddr, srclencell, 0::i64);
+  // Accept the queued connection (Tcp seeds the addrlen cell) — the server socket.
+  let sfd = Tcp::accept(lfd, srcaddr, srclencell);
 
   // Fill and send the 768-byte payload in one write (Unit — a full send is
   // guarded by the stream's total below; its position forces the send-before-read

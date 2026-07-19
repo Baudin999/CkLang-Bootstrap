@@ -7,9 +7,11 @@
 //
 // THE RUN. `fn main` (one process, loopback, in order — the deadlock-impossible
 // discipline of io_tcp_wayward / plan_net §3):
-//   1-8. socket scaffolding VERBATIM from io_tcp_wayward: listener socket +
-//        `setsockopt(SO_REUSEADDR)` + bind port 0 + listen + `getsockname` port
-//        discovery + client socket + `connect` (via backlog) + `accept4` → sfd.
+//   1-8. socket scaffolding over the `Net` + `Tcp` units (as io_tcp_wayward,
+//        plan_net §6): `Tcp::open` listener + `Net::reuse_addr(SO_REUSEADDR)` +
+//        `Net::sockaddr_any`/`bind16` (port 0) + `Tcp::listen_on` +
+//        `Net::discover_port` port discovery + `Tcp::open` client +
+//        `Tcp::dial` (via backlog) + `Tcp::accept` → sfd.
 //   9.   the CLIENT builds a real GET request in `reqbuf`:
 //          `GET /api/users/42 HTTP/1.1` CRLF `Host: ck` CRLF `X-Pad: ` <300 'a'>
 //          CRLF `Content-Length: 0` CRLF CRLF  — 368 bytes TOTAL, so it exceeds
@@ -53,7 +55,7 @@
 //
 // Gated by `ck_driver/tests/http_loopback_run.rs`. Resolves against the LIVE
 // freestanding stdlib (tests/corpus/stdlib), incl. `Http.ck` / `RouteParser.ck` /
-// `Wayward.ck` / `Bytes.ck`.
+// `Wayward.ck` / `Bytes.ck` / `Net.ck` / `Tcp.ck`.
 
 mod Main
 
@@ -166,26 +168,19 @@ fn main() -> Int {
   let caps        = Alloc::slice(r, 2752::usize, 512::usize);  // route captures table
   let status_out  = Alloc::slice(r, 3264::usize, 64::usize);   // status-line spans
 
-  // --- socket scaffolding (io_tcp_wayward, verbatim) --------------------------
-  let lfd = Floor::socket(2::i64, 1::i64, 0::i64);
-  Floor::store::<u32>(Floor::handle_at(optval, 0::usize), 1::u32);
-  let sret = Floor::setsockopt(lfd, 1::i64, 2::i64, optval, 4::i64);
-  Floor::store::<u8>(Alloc::handle(bindaddr, 0::usize), 2::u8);
-  let bret = Floor::bind(lfd, bindaddr, 16::i64);
-  let lret = Floor::listen(lfd, 1::i64);
-  Floor::store::<u32>(Alloc::handle(addrlencell, 0::usize), 16::u32);
-  let gret = Floor::getsockname(lfd, nameaddr, addrlencell);
-  let p2 = Floor::load::<u8>(Alloc::handle(nameaddr, 2::usize));
-  let p3 = Floor::load::<u8>(Alloc::handle(nameaddr, 3::usize));
-  let cfd = Floor::socket(2::i64, 1::i64, 0::i64);
-  Floor::store::<u8>(Alloc::handle(destaddr, 0::usize), 2::u8);
-  Floor::store::<u8>(Alloc::handle(destaddr, 2::usize), p2);
-  Floor::store::<u8>(Alloc::handle(destaddr, 3::usize), p3);
-  Floor::store::<u8>(Alloc::handle(destaddr, 4::usize), 127::u8);
-  Floor::store::<u8>(Alloc::handle(destaddr, 7::usize), 1::u8);
-  let cret = Floor::connect(cfd, destaddr, 16::i64);
-  Floor::store::<u32>(Alloc::handle(srclencell, 0::usize), 16::u32);
-  let sfd = Floor::accept4(lfd, srcaddr, srclencell, 0::i64);
+  // --- socket scaffolding (io_tcp_wayward, now over the Net + Tcp units) -------
+  let lfd = Tcp::open();
+  let sret = Net::reuse_addr(lfd, optval);
+  Net::sockaddr_any(bindaddr);
+  let bret = Net::bind16(lfd, bindaddr);
+  let lret = Tcp::listen_on(lfd, 1::i64);
+  let gret = Net::discover_port(lfd, nameaddr, addrlencell);
+  let p2 = Net::port_hi(nameaddr);
+  let p3 = Net::port_lo(nameaddr);
+  let cfd = Tcp::open();
+  Net::sockaddr_loopback(destaddr, p2, p3);
+  let cret = Tcp::dial(cfd, destaddr);
+  let sfd = Tcp::accept(lfd, srcaddr, srclencell);
 
   // --- 9. client builds and sends the GET request (368 bytes, one write) ------
   let s_head: String = "GET /api/users/42 HTTP/1.1\r\nHost: ck\r\nX-Pad: ";

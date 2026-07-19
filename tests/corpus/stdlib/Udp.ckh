@@ -1,0 +1,39 @@
+mod Udp
+
+"""
+Udp — the datagram protocol: open/bind convenience and `sendto`/`recvfrom`
+traffic, a THIN file over `Net` (the protocol-neutral foundation) plus the
+datagram floor leaves. The implementation is in Udp.ck. Canonical law:
+plan_net.md §6.
+
+WHY THIN. UDP is thin over IP, so this file is thin over `Net`: it NAMES the
+socket type Net may not (`SOCK_DGRAM` = 2, in `open`) and forwards the traffic
+leaves with the flags/addrlen constants filled in. The file boundary carries
+the protocol LAW (the socket-type choice lives here, not in Net), not weight.
+
+BIND / DISCOVERY. A datagram socket binds and discovers its port with `Net`'s
+own `sockaddr_any` / `bind16` / `discover_port` — there is no UDP-specific bind
+convenience because `Net`'s is already the whole of it; a receiver opens with
+`Udp::open`, then binds through `Net`. Send-then-recv on one loopback process is
+safe: the datagram sits in the bound socket's buffer until read (plan_net §3).
+
+ABI SHAPE (debt #50/#55). Every argument crosses as <= 2 words. `send_to`
+forwards two `Region`s (buf + addr) and `recv_from` three (buf + src + srclen)
+to their six-argument floor leaf, each in a light one-call body — the register
+pressure is the syscall's own, never a caller's dense frame.
+"""
+
+/// <summary>Open a UDP socket over AF_INET (`SOCK_DGRAM` = 2 — the datagram
+/// socket type Net will not name). Returns the fd (`< 0` on error).</summary>
+fn open() -> i64
+
+/// <summary>Send `len` bytes of `buf` as one datagram to the 16-byte
+/// `sockaddr_in` in `addr` (flags 0). Returns the byte count sent (`< 0` on
+/// error).</summary>
+fn send_to(fd: i64, buf: Region, len: i64, addr: Region) -> i64
+
+/// <summary>Receive one datagram of up to `len` bytes into `buf` (flags 0),
+/// recording the source `sockaddr_in` in `src`; `srclen` is the in/out addrlen
+/// cell, seeded to 16 here. Returns the byte count received (`< 0` on
+/// error).</summary>
+fn recv_from(fd: i64, buf: Region, len: i64, src: Region, srclen: Region) -> i64

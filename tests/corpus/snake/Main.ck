@@ -1,12 +1,12 @@
 // Main — the snake server's entry actor and its tests. `spawn` logs one startup
 // line (in the full app the tick loop is driven by a Clock actor sending
 // `World::Cmd::Tick`); the behaviour worth pinning lives in the `test fn`s, which
-// drive `World` through its mock and assert on the `Net` mock's captured frames
+// drive `World` through its mock and assert on the `NetCap` mock's captured frames
 // and on the meta stream — the same test shape greeter/ and counter/ use.
 //
 // The North-Star scorecard for snake is fast / correct / observable /
 // cheat-detecting (north_star_mmo_snake); the last two are what these tests
-// demonstrate — `Net` frames are inspectable, and an illegal move surfaces on the
+// demonstrate — `NetCap` frames are inspectable, and an illegal move surfaces on the
 // meta substrate as a soft `AssertEvaluated { passed: false }`: cheat detection as
 // OBSERVATION, not a crash.
 
@@ -22,11 +22,11 @@ actor Main {
 
 // --- A join creates a snake and broadcasts a frame -------------------------
 //
-// Names two mocks: `World`'s behaviour mock (`w`) and the `Net` mock (`n`). The
-// intent is staged on the Net mock, one tick drains and applies it, and the board
+// Names two mocks: `World`'s behaviour mock (`w`) and the `NetCap` mock (`n`). The
+// intent is staged on the NetCap mock, one tick drains and applies it, and the board
 // and captured frames are read back directly (the same direct field inspection
 // greeter/ and todo/ use — effects.md · "Mocks as parameters").
-test fn a_join_creates_a_snake(w: World, n: Net) {
+test fn a_join_creates_a_snake(w: World, n: NetCap) {
   n.client_sends(Snake::Intent::Join(1));
   w.send(World::Cmd::Tick);
 
@@ -40,7 +40,7 @@ test fn a_join_creates_a_snake(w: World, n: Net) {
 // A snake spawns heading `Right`; a `Turn(.., Left)` is a 180-degree reversal, the
 // one move the server rejects. It is dropped (the snake keeps its heading) and the
 // rejection is a soft meta observation, matched on the stream by value.
-test fn an_illegal_reversal_is_dropped_and_observed(w: World, n: Net, meta: MetaStream) {
+test fn an_illegal_reversal_is_dropped_and_observed(w: World, n: NetCap, meta: MetaStream) {
   n.client_sends(Snake::Intent::Join(7));
   w.send(World::Cmd::Tick);
   n.client_sends(Snake::Intent::Turn(7, Snake::Dir::Left));

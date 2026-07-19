@@ -25,7 +25,7 @@ record ClientId composes Equals {
 }
 
 /// <summary>One inbound datagram: the client it came from and its raw bytes. A
-/// `poll` returns a bounded batch of these; the framing layer (`Net`) decodes the
+/// `poll` returns a bounded batch of these; the framing layer (`NetCap`) decodes the
 /// bytes into a `Snake::Intent`. `Bytes<1024>` bounds a single packet
 /// (bounded_collections).</summary>
 record Packet {

@@ -1,0 +1,27 @@
+mod NetCap
+
+"""
+`NetCap` — the game-networking capability the server is written against. It once
+held the bare name `Net`, but the socket foundation took `Net` per the owner's
+2026-07-19 plan_net §6 layering ruling (`Net.ck` = sockets / sockaddr / bind /
+`getsockname` / `setsockopt`); this fixture's effect-tier claim on the name was
+speculative and re-opens at the effects phase (plan_net §7 defers the `effect
+Net` capability layer to its own phase). Until then the game-networking effect
+lives here under `NetCap`. Where `Socket` moves raw `Bytes`, `NetCap` moves the
+game's OWN typed values: `broadcast` pushes a `Snake::Frame` (a tick's board
+snapshot) to every connected client, and `intents` pulls the `Snake::Intent`s
+clients have sent (join / turn / leave). Rowless capability — the interface IS
+the effect (effects.md).
+
+Two providers, two worlds. The bundled `test {}` mock (NetCap.ck) captures
+broadcast frames and replays scripted intents entirely in memory — a whole match
+with no sockets. The production provider `SocketNet` (SocketNet.ck) implements
+`NetCap` OVER the lower `Socket` effect: it encodes each `Frame` to `Bytes` and
+decodes inbound `Packet`s back to `Intent`s. That two-layer stack — World ->
+NetCap -> Socket -> TCP — is the same shape todo/ shows (Main -> TaskStore -> Sql
+-> SQLite).
+
+The effect and its mock live in NetCap.ck; every type it traffics in (`Frame`,
+`Intent`, `Board`) is domain vocabulary declared in Snake.ck, so this header
+carries the module prose and no supporting types of its own.
+"""

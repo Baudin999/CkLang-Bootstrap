@@ -1,6 +1,6 @@
 // World — the game-server actor: a thin mailbox around the pure `Rules`. Each
 // `Cmd::Tick` (driven by a Clock actor, ~20/s, in the full app) drains the client
-// intents `Net` has buffered, applies them, advances the board one pure
+// intents `NetCap` has buffered, applies them, advances the board one pure
 // `Rules::step`, and broadcasts the new frame. All game logic is in Rules.ck; this
 // file only sequences effects — "lowering belongs to lowering, running to running"
 // (split_by_responsibility).
@@ -19,19 +19,19 @@ actor World {
 
   spawn() -> Unit {}
 
-  // Directly calls `Net::intents` / `Net::broadcast`, so the row names exactly
-  // `Net` (effect-rows.md · direct effects only — not `Log` or `Assert`, which
-  // `apply` reaches). `apply`'s `Assert::check` is AMBIENT (never written on a
-  // row — assert_meta_model) and `Rules::*` is pure, so neither adds to the row.
-  receive<Cmd>(msg) -> Unit effect Net {
+  // Directly calls `NetCap::intents` / `NetCap::broadcast`, so the row names
+  // exactly `NetCap` (effect-rows.md · direct effects only — not `Log` or
+  // `Assert`, which `apply` reaches). `apply`'s `Assert::check` is AMBIENT (never
+  // written on a row — assert_meta_model) and `Rules::*` is pure, so neither adds.
+  receive<Cmd>(msg) -> Unit effect NetCap {
     match msg {
       Cmd::Tick -> {
-        for intent in Net::intents() {
+        for intent in NetCap::intents() {
           board = apply(board, intent);
         }
         board = Rules::step(board);
         tick  = tick + 1;
-        Net::broadcast(Snake::Frame { tick: tick, board: board })
+        NetCap::broadcast(Snake::Frame { tick: tick, board: board })
       }
     }
   }
