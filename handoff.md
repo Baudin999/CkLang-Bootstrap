@@ -93,6 +93,19 @@ session's start-state's 4th failure (wheel_v3 reconciliation) is gone.
     (`one_equals_two` ×2, `strings_differ`). Standing noise in every run;
     whether to restructure them as asserted-expected-failures is an owner
     call, deliberately not queued.
+55. **NEW — 2-Region-argument call under register pressure fails Cranelift
+    verification** ("Verifier errors" at codegen). Found by the route-parser
+    slice: a call to a 2-Region-param helper inside a dense body (many live
+    lets, nested matches) fails to verify, while the same call in a light
+    body — and the same body with a 1-Region call — both pass. A regalloc/
+    call-conv interaction, minimized and documented in plan_route_parsing §7;
+    worked around by isolating the per-segment body (`RouteParser::step`) and
+    inlining the byte compare. Real compiler bug (loud, not silent) — mint a
+    minimal repro fixture when scheduled.
+56. **NEW — the letter turbofish does not attach to a parenthesized
+    expression**: `(cc * 16)::usize` is E0050 (expected `)`); a bare
+    identifier coerces fine. Whether `(expr)::T` should parse is an owner
+    surface ruling; workaround is a named `let`. (plan_route_parsing §7.)
 45–49. Carry forward unchanged (doc pass #45/#47; #46 syntax.md ruling
     wanted; #48 novel-glyph lexer; #49 conditional on String ruling A).
 All earlier entries (1, 5–9, 12, 14–20, 22, 24, 26–32, 34, 36–42) carry
@@ -113,7 +126,7 @@ forward unchanged.
 
 1. **Owner rules the String-bounds question** → finish + land B2 (slice 7
    complete), including the debt-#52 corpus additions sweep.
-2. **The HTTP slice** (plan_net §6) — ready to dispatch, zero new Rust, zero
+2. **The HTTP slice** (plan_http.md; RouteParser landed) — ready to dispatch, zero new Rust, zero
    new floor: HTTP/1.1 request serializer + response parser in pure CkLang
    over TCP + the wayward (lookback carries header/boundary straddles).
    Single-process loopback stone per the §3 test discipline.

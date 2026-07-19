@@ -1,0 +1,68 @@
+mod RouteParser
+
+"""
+RouteParser — how CkLang matches an incoming request PATH against a typed route
+PATTERN and extracts its placeholders, as a SINGLE-PASS, SPAN-BASED,
+ZERO-ALLOCATION byte walk in pure CkLang. The public surface; the implementation
+(pure CkLang over the floor's byte load, `while<N>` loops, register-law `let mut`
+cursors) is in RouteParser.ck. Canonical law: plan_route_parsing.md; the full
+ist-era route grammar it implements a core subset of is docs/http-routing.md.
+
+A ROUTE IS TYPED STRUCTURE, NOT A STRING. `/api/users/{id: Int}` is three
+segments — two literals and one typed placeholder — and the matcher walks that
+structure against the path directly. It is the runtime half of HTTP dispatch:
+given a pattern and a path, decide match/no-match and hand the caller each
+captured segment's span.
+
+THE ONE WALK. `match_route` walks the pattern and the path in LOCKSTEP, one
+`/`-segment at a time, in a single forward pass. The core grammar is
+prefix-deterministic — at each segment the pattern says literal-or-capture — so
+there is NO regex engine, NO backtracking, NO copy. A literal segment
+byte-compares (early-exit on the first differing byte); a `{...}` placeholder
+captures the path segment's span and skips the pattern to the matching `}`.
+Every intermediate is a byte offset into a `Region` — no per-segment allocation,
+no copies.
+
+SPANS ARE REGIONS (debt #50). A span is exactly a `Region` — the 2-word
+`(offset, size)` pair, deliberately the largest value that crosses a fn boundary
+today. The pattern and the path enter as content bases (`pattern_pos` /
+`path_pos`) the caller carves from the pattern/path `String`s with the LIVE
+`Bytes::of_str` / `Bytes::str_len` selectors (the condemned selector tier —
+legal now, migrates mechanically at the slice-8 `Ty::String` collapse). Each
+capture is written as (offset, len) — two `Int` words, 16 bytes — into the
+caller-provided `captures` table; the caller owns the captures memory. The
+matcher's own four cursors live in ONE fixed 64-byte scratch frame it acquires
+per call and releases on return (the `Bytes::copy` per-call-scratch idiom) — a
+bounded frame, never per-segment allocation, never heap growth.
+
+THE V1 GRAMMAR SUBSET. Literal segments and REQUIRED placeholders `{name}` /
+`{name: Int}` / `{name: String}`. Modifiers (`?` `+` `*`), wildcards (`*` `**`),
+and the general `FromPathSegment` trait are DEFERRED to the actors phase (the
+full docs/http-routing.md grammar is re-ratified there). The typed conversion in
+v1 is `Int` (via `parse_int`) or `String` (the raw span). The matcher does NOT
+interpret the type name inside `{id: Int}` — it captures the span EITHER WAY;
+the declared type drives the CALLER's conversion choice, and the matcher's only
+job is to SKIP the whole `{...}` marker (everything between `{` and `}`).
+
+BOUNDS (bounded-everything). The segment walk is bounded at 64 segments, the
+byte scans / compares at 4096 bytes (max path/pattern length), the int parse at
+20 digits; a longer input RAISES `IterationBound::Exceeded`, never spins.
+"""
+
+/// <summary>Match `path_pos` (length `path_len`) against the route pattern
+/// `pattern_pos` (length `pattern_len`), writing each placeholder capture's span
+/// — its byte offset within the path, then its length, two `Int` words (16
+/// bytes) per capture — into the caller-owned `captures` table. Returns the
+/// number of captures on a FULL match, or `-1` on any mismatch (segment count,
+/// literal bytes, or too-few/too-many segments). Single pass, span-based, zero
+/// allocation — every arg is a `Region` (2 words) or an `Int` (1 word), never a
+/// wider record.</summary>
+fn match_route(pattern_pos: Region, pattern_len: Int, path_pos: Region, path_len: Int, captures: Region) -> Int
+
+/// <summary>Parse the first `len` bytes of `span_pos` as a base-10 `Int` (the
+/// i64 alias) by digit accumulation (`acc = acc*10 + (b - 48)`; no `/`, no `%`
+/// — debt #51). Returns `-1` on any non-digit byte. This is the v1 typed
+/// conversion for an `{id: Int}` placeholder — the caller carves the captured
+/// span with `Alloc::slice(path_pos, offset, len)` and calls this; a `String`
+/// placeholder is the raw span, unconverted.</summary>
+fn parse_int(span_pos: Region, len: Int) -> Int

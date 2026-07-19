@@ -174,6 +174,19 @@ const RUNTIME_TESTED: &[&str] = &[
     // reverse-direction ack round-tripped (distinct non-42 codes per failure
     // class); freestanding.
     "io_tcp_wayward",
+    // `route_parse_run::fn_main_matches_typed_routes_through_the_cklang_route_parser_freestanding`
+    // — the route-parser stone: the pure-CkLang span-based route matcher
+    // (`RouteParser.ck`, zero production Rust, zero floor change) matched end to
+    // end. A `-> Int` `fn main` runs five cases through `RouteParser::match_route`
+    // / `parse_int` — exact literal match (0 captures), literal mismatch (-1),
+    // extra-segment mismatch (-1), one `{id: Int}` placeholder (1 capture,
+    // id == 42), two placeholders `{id: Int}` + `{slug}` (id == 7, slug == "ck"),
+    // and too-few-segments (-1). Patterns/paths enter as `String`s carved into
+    // `Region`s by the live `Bytes::of_str`/`str_len` selectors; captured spans
+    // are `Region`s (debt #50); the `Int` conversion is digit-accumulate (no
+    // `/`/`%` — debt #51). Exit 42 iff every case holds (distinct non-42 codes
+    // per case); freestanding.
+    "route_parse",
     // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
     // gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds integer
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the
