@@ -81,15 +81,31 @@ cross to pure actors by message, never Regions.
   server→client. Proves `connect`/`listen`/`accept4`/`setsockopt`, completing
   the runtime proof of all nine leaves.
 
-## 6. What comes next (in order, all pure CkLang, zero new floor)
+## 6. The unit layering (owner ruling, 2026-07-19)
 
-1. **HTTP/1.1** over TCP + the wayward: request serializer and response
-   parser in CkLang — status line, headers, content-length body; `lookback`
-   carries values straddling reads. The first slice where the wayward's
-   window earns its keep on real protocol framing.
-2. A `Net.ck` stdlib unit (sockaddr builders, listen/dial helpers) once HTTP
-   is a second consumer — do not wrap for one caller.
-3. The `effect Net` capability layer (`docs/stdlib/effect_net.md`, still
-   Sketched) at its own phase; today's code becomes the provider substrate.
-   Its surface is re-ruled against the re-architected root then — not built
-   toward speculatively.
+Three files, one law boundary each — **`Net` is the protocol-neutral
+foundation; a protocol is a file on top of it**:
+
+- **`Net.ck`** — sockets, sockaddr_in byte-spelling, bind, `getsockname`
+  discovery, `setsockopt`, close. **The neutrality test: `Net.ck` never
+  names `SOCK_STREAM` or `SOCK_DGRAM`** — the socket type is the protocol
+  file's choice; the moment Net would name one, that code belongs upstairs.
+- **`Udp.ck`** — the datagram protocol: open/bind convenience,
+  `sendto`/`recvfrom` traffic. Thin because UDP is thin over IP — the file
+  boundary carries the law, not weight.
+- **`Tcp.ck`** — the stream protocol: listen/accept/dial lifecycle and the
+  stream conventions the TCP stone proved (accumulate-to-total under a
+  declared bound, never count chunks; receive through the wayward).
+
+`Http.ck` (plan_http.md) sits on `Tcp.ck`. Extraction is gated on the
+consumer rule (never wrap for one caller): it lands with the HTTP stone as
+the second stream consumer, rewiring all three stones (`io_udp_echo`,
+`io_tcp_wayward`, `http_loopback`) as the units' first callers — each
+stone's gate re-proving the refactor changed nothing.
+
+## 7. What comes later
+
+The `effect Net` capability layer (`docs/stdlib/effect_net.md`, still
+Sketched) at its own phase; today's code becomes the provider substrate.
+Its surface is re-ruled against the re-architected root then — not built
+toward speculatively.
