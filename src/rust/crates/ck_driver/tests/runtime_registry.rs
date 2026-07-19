@@ -700,6 +700,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // exit 0 with a positive score (every pass counted 78,498, with
     // 2/3/5/7/11/13 counted back in) and ≥ 5.0 s elapsed, freestanding.
     "primes_actor_garage_wheel_v3",
+    // `operator_leaves_run::fn_main_proves_the_operator_conformance_matrix_through_the_glyphs_freestanding`
+    // — the plan_operators.md §7 positive conformance matrix, reached THROUGH
+    // THE OPERATOR GLYPHS (never a qualified call): signed/unsigned `/` (sdiv
+    // vs udiv), `%` (srem vs urem), `<` (slt vs ult), `>>` (sshr vs ushr) — each
+    // pair numerically discriminating — plus `^` (bxor) and the heterogeneous
+    // `i8 + f32 -> fadd` delegation through `+` itself. Also closes tracked
+    // debt #51 (handoff.md #51): `%`/`/` proven end-to-end through the
+    // operators with exit-code verification. Exit 42, freestanding.
+    "operator_leaves",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

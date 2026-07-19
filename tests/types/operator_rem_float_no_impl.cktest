@@ -1,0 +1,32 @@
+# page: /src/M.ck
+
+mod M
+
+trait Rem<A, B, R> {
+  fn rem(a: A, b: B) -> R
+}
+
+impl Rem<i64, i64, i64> { fn rem(a: i64, b: i64) -> i64 { a } }
+
+fn okay(a: i64, b: i64) -> i64 {
+  a % b
+}
+
+fn bad() -> f64 {
+  3.0 % 2.0
+}
+
+# trap
+
+E0728: 14, 7
+
+# expected: diagnostics
+
+error[E0728]: no method `rem` on type `f64` — no trait implemented for it declares `rem`
+  --> /src/M.ck:14:7
+   |
+12 |
+13 | fn bad() -> f64 {
+14 |   3.0 % 2.0
+   |       ^ E0728
+15 | }

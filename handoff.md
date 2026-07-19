@@ -121,9 +121,12 @@ satisfied) · landed-chain tree hash == verified-stack tree hash.
 35. ~~operator `lower_body_full` arming~~ — **CLOSED by `e449d67`**.
 49. **RETIRED AT BIRTH** — ruling B landed the generic impl directly; the
     transitional site-coercion debt never existed.
-51. B2 landed; `%`/`/` now trait dispatch onto `Floor.srem`/`sdiv` — but the
-    corpus still avoids them, so the primitive-path gap is **unverified as
-    closed**. Mint one `%`-exercising stone, then close.
+51. ~~B2 landed; `%`/`/` now trait dispatch onto `Floor.srem`/`sdiv` — but the
+    corpus still avoids them~~ — **CLOSED**: `operator_leaves` (corpus stone +
+    `ck_driver/tests/operator_leaves_run.rs`) exercises `/` and `%` (signed AND
+    unsigned, through the `+`/`/`/`%`/`<`/`>>`/`^` GLYPHS, never a qualified
+    call) end-to-end with exit-code verification — ten discriminating checks,
+    exit 42.
 52. ~~B2 corpus-migration additions~~ — **CLOSED** (the rebased-tree full
     suite proved all six IO apps + wheel_v2/v3 under the new law).
 54. The 3 soft-assert canaries: note added — `strings_differ` caught a real
@@ -149,6 +152,27 @@ satisfied) · landed-chain tree hash == verified-stack tree hash.
     bodies are typed; `docs/types.md:133` "literal size arguments only"
     prose now stale against the landed const-param mechanism). Fold into
     the #45/#47 doc truth-up pass.
+62. **NEW — a mixed-operand-type binary-op call silently resolves clean when
+    the RECEIVER type has *some* impl of the trait, even when no impl exists
+    for the exact operand PAIR** (found landing the `plan_operators.md` §7
+    conformance matrix's negative row `u32 + i32`; contradicts §3a's "ordinary
+    unresolved `Add<A,B,?>`" mandate). Root cause, read not fixed (test-only
+    slice): `ck_types::method_call::resolve_method_call`
+    (`crates/ck_types/src/method_call.rs:528`) selects **candidate traits** via
+    `coherence.traits_for(recv_ty.id)` — "does this trait have ANY row for the
+    receiver's type" — never checking the full operand-pair coherence key at
+    candidate-selection time. With `impl Add<u32,u32,u32>` + `impl
+    Add<i32,i32,i32>` both declared (no `Add<u32,i32,_>`), `u32 + i32` finds
+    exactly one candidate trait (`Add`, via the `u32` receiver row) →
+    `Resolved`; the impl-selection miss (`capture_and_subst` /
+    `coherence.type_args_for`) then fails soft to `Ty::Unknown` for the
+    non-receiver parameter, and `assignable(i32, Unknown)` is permissive — so
+    the call typechecks with **zero diagnostics**. Reproduced both in a
+    `tests/types` `.cktest` fixture (a local `trait Add`) and against the REAL
+    `Prelude.ck` (`/tmp` probe, `fn bad(a: u32, b: i32) -> u32 { a + b }`
+    checks clean under `ckc check`). The `u32 + i32` negative golden could not
+    be landed (it would encode the bug as "expected") — this is a compiler gap
+    for the traits/coherence owner, not a test-authoring one.
 45–48, 50, 53, 55–57 carry forward unchanged (doc pass #45/#47; #46
 syntax.md ruling wanted; #48 novel-glyph lexer; #50 >2-word record ABI
 hole + guard; #53 stdlib.md syscall drift; #55 Cranelift verifier repro;

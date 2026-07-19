@@ -1,0 +1,22 @@
+# page: /src/M.ck
+
+mod M
+
+fn bad() -> String {
+  "a" + "b"
+}
+
+# trap
+
+E0728: 4, 7
+
+# expected: diagnostics
+
+error[E0728]: no method `add` on type `String<2>` — no trait implemented for it declares `add`
+ --> /src/M.ck:4:7
+  |
+2 |
+3 | fn bad() -> String {
+4 |   "a" + "b"
+  |       ^ E0728
+5 | }
