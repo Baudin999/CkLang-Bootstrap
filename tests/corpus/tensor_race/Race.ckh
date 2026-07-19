@@ -1,0 +1,50 @@
+// Race — the header of the drag-race's PURE cores: the closed-form op
+// arithmetic (CCR), the digit-accumulate step the statm parser rides (MSR), and
+// the verdict/fold atoms the DV check and the exit-code chain share. This is the
+// `.ckh`/`.ck` regular-module pair (docs/modules.md · "Two files per regular
+// module", the calc/ precedent): the header declares the public surface, the
+// sibling Race.ck carries the bodies.
+//
+// WHY THIS MODULE EXISTS: the memory wall (debt #57) severs a `test fn` from any
+// memory-touching helper, so the drag race's Region kernels (in Main.ck) are not
+// test-fn-reachable. But their PURE cores are — and rather than duplicate those
+// cores between Main (which runs them over regions) and Probes (which asserts
+// them), they live here ONCE, called from both. Every fn below is pure scalar
+// arithmetic: no memory, no effect, natively `test fn`-provable.
+
+mod Race
+
+/// <summary>The replica count of the race — ten independent training replicas
+/// run in one process for the Deterministic-Variance proof.</summary>
+fn replicas_c() -> Int
+
+/// <summary>The per-replica training iteration count — eight, two past the
+/// iter-6 convergence horizon (the honest fixed bound).</summary>
+fn iters_c() -> Int
+
+/// <summary>The Region-kernel invocations per training step — four: the forward
+/// `dot`, the `sse` loss, `backward_dot`, and `sgd_update`. The unit of the op
+/// accounting.</summary>
+fn ops_per_step() -> Int
+
+/// <summary>The STATIC op total in closed form:
+/// `ops_per_step × iters × replicas` (4 × 8 × 10 = 320). Main asserts the
+/// dynamically counted invocations equal this derived constant (the primes
+/// `count == 78498` discipline).</summary>
+fn derived_ops() -> Int
+
+/// <summary>One requirement of the verdict chain: `0` when the condition holds,
+/// else the check's failure `code`. The atom of both the DV per-word check and
+/// the final exit-code fold.</summary>
+fn req(ok: Bool, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier non-zero `sofar`, else take
+/// `next`. Folds the per-replica DV diffs and the verdict checks; `0` iff every
+/// input was `0`.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>The digit-accumulate STEP — fold one ASCII decimal `byte` into the
+/// running `acc`: `acc*10 + (byte − 48)`, no `/`, no `%` (debt #51). The pure
+/// inner law of the statm resident-pages parser (whose Region walk is not
+/// test-fn-reachable).</summary>
+fn accum_digit(acc: Int, byte: Int) -> Int
