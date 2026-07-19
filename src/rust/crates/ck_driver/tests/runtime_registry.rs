@@ -360,6 +360,18 @@ const RUNTIME_TESTED: &[&str] = &[
     // caller repacks) — no frame pointer crosses; `swap` proves the field words
     // travel; exit 42, freestanding.
     "record_fn_cross",
+    // `wide_return_run::fn_main_returns_a_five_word_record_through_the_return_area`
+    // — the return-area gate (the word-list ABI loses its ceiling): a 5-word
+    // record RETURN exceeds the 2-register SysV budget, so it crosses through a
+    // caller-allocated result frame (hidden leading pointer, callee stores +
+    // returns void); `build(2)` → `Five{3,5,7,11,16}` summed → exit 42.
+    "wide_return",
+    // `arena_return_run::fn_main_round_trips_the_arena_through_the_return_area`
+    // — the Alloc Arena return-area gate: `Alloc::arena_over` / `Alloc::reset`
+    // each return the 3-word `Arena` (past the 2-register budget) through the
+    // return area; write/read two words through the returned arena's handle,
+    // cursor reset → 11 + 31 = 42, freestanding.
+    "arena_return",
     // `tuple_fn_cross_run::fn_main_roundtrips_a_tuple_through_a_call_by_value`
     // — the S7 tuple-lowering gate: a `(| … |)` tuple VALUE, built from a
     // positional literal, crosses a user-fn boundary BY VALUE both ways (return

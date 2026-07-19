@@ -333,6 +333,8 @@ fn define_freestanding_entry(
         mock: &empty_mock,
         crash,
         alloc_target: Some(alloc_target),
+        // The test entry returns the exit code (one word) — never wide by-value.
+        ret_area: None,
     };
     let mut ctx = module.make_context();
     ctx.func.signature = sig;

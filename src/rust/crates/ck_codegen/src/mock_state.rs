@@ -61,10 +61,9 @@ static EMPTY_VARIANTS: LazyLock<VariantTags> = LazyLock::new(VariantTags::new);
 static EMPTY_USER_FNS: LazyLock<HashMap<FnId, FuncId>> = LazyLock::new(HashMap::new);
 static EMPTY_MOCK: LazyLock<MockStateCx> = LazyLock::new(MockStateCx::default);
 
-/// A [`UnitMainBody`] over one literal-only field-initializer body — enough
-/// for the layout/store paths, which read only the body + pointer type (never
-/// a raise boundary, LC10). `alloc_target` is the FS-test codegen-tier alloc
-/// retarget (`None` only in the pure-layout probes — FS8: every real path arms it).
+/// A [`UnitMainBody`] over one literal-only field-initializer body — enough for
+/// the layout/store paths (which read only the body + pointer type, never a raise
+/// boundary, LC10). `alloc_target` is `None` only in the pure-layout probes (FS8).
 fn literal_only<'a>(
     body: &'a floor_ir::Body,
     src: &'a str,
@@ -86,6 +85,7 @@ fn literal_only<'a>(
         mock: &EMPTY_MOCK,
         crash: super::raise::CrashSink::None,
         alloc_target,
+        ret_area: None, // a literal-only body returns void — no wide by-value area
     }
 }
 

@@ -185,13 +185,23 @@ fn user_fn_signature(module: &ObjectModule, pointer: Type, uf: &UserFn<'_>) -> S
     let leafs = uf.body.leaf_reprs();
     let record_layouts = uf.body.record_layouts();
     let string_ids = uf.body.string_ids();
+    // A by-value return too wide for the register file crosses through a hidden
+    // leading **return-area pointer**: the caller-allocated result frame the
+    // callee stores its words through, returning void. Otherwise the return
+    // rides back in registers as its flattened words.
+    let ret_area = super::value::ret_area_words(uf.body, &uf.ret, pointer);
+    if ret_area.is_some() {
+        sig.params.push(AbiParam::new(pointer));
+    }
     for ty in uf.params {
         for ct in abi_types(ty, pointer, leafs, record_layouts, string_ids) {
             sig.params.push(AbiParam::new(ct));
         }
     }
-    for ct in ret_types(&uf.ret, pointer, leafs, record_layouts, string_ids) {
-        sig.returns.push(AbiParam::new(ct));
+    if ret_area.is_none() {
+        for ct in ret_types(&uf.ret, pointer, leafs, record_layouts, string_ids) {
+            sig.returns.push(AbiParam::new(ct));
+        }
     }
     sig
 }
@@ -279,7 +289,7 @@ fn emit_user_fn_body(
         fb.append_block_params_for_function_params(entry);
         fb.switch_to_block(entry);
         fb.seal_block(entry);
-        let mut locals = bind_params(&mut fb, entry, uf, pointer);
+        let (mut locals, ret_area) = bind_params(&mut fb, entry, uf, pointer);
         let inputs = UnitMainBody {
             body: uf.body,
             src: uf.src,
@@ -297,6 +307,10 @@ fn emit_user_fn_body(
             // cell after the call (LC10's error-return transform).
             crash: super::raise::CrashSink::None,
             alloc_target,
+            // The hidden return-area pointer for a too-wide by-value return
+            // (`bind_params` skimmed it off the leading block param); the
+            // `ValueWords` return stores its flattened words through it.
+            ret_area,
         };
         // The return convention, selected on the return type's crossing shape
         // (never a name): `Unit` runs the tail for effect and returns void; a
@@ -333,13 +347,19 @@ fn bind_params(
     entry: cranelift_codegen::ir::Block,
     uf: &UserFn<'_>,
     pointer: Type,
-) -> LocalSlots {
+) -> (LocalSlots, Option<Value>) {
     let block_params: Vec<Value> = fb.block_params(entry).to_vec();
     let leafs = uf.body.leaf_reprs();
     let record_layouts = uf.body.record_layouts();
     let string_ids = uf.body.string_ids();
     let mut locals = LocalSlots::new();
-    let mut cursor = 0usize;
+    // A too-wide by-value return prepends the hidden return-area pointer as the
+    // FIRST block param — no user local binds it; the parameter cursor starts
+    // past it, and the `Return` stores the record's words through it.
+    let (mut cursor, ret_area) = match super::value::ret_area_words(uf.body, &uf.ret, pointer) {
+        Some(_) => (1usize, Some(block_params[0])),
+        None => (0usize, None),
+    };
     for (i, ty) in uf.params.iter().enumerate() {
         let width = abi_types(ty, pointer, leafs, record_layouts, string_ids).len();
         let words = &block_params[cursor..cursor + width];
@@ -358,7 +378,7 @@ fn bind_params(
         }
         cursor += width;
     }
-    locals
+    (locals, ret_area)
 }
 
 /// Emit one call argument onto the flat Cranelift value list — the boundary
@@ -397,10 +417,21 @@ pub(super) fn emit_user_call(
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     fn_id: FnId,
-    args: &[ExprId],
+    (call_id, args): (ExprId, &[ExprId]),
 ) -> Result<(), CodegenError> {
     let func_id = inputs.user_fns[&fn_id];
     let mut arg_vals = Vec::new();
+    // A too-wide by-value return still demands its hidden leading return-area
+    // pointer even in effect position (the result is discarded, but the ABI
+    // frame must match): allocate a throwaway result frame and pass its base.
+    if let Some((base, _)) = super::value::emit_return_area(
+        fb,
+        inputs.body,
+        inputs.body.type_of(call_id),
+        inputs.pointer,
+    ) {
+        arg_vals.push(base);
+    }
     for &arg in args {
         emit_call_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
     }
@@ -425,169 +456,42 @@ pub(super) fn emit_user_call_value(
     (call_id, args): (ExprId, &[ExprId]),
 ) -> Result<Value, CodegenError> {
     let func_id = inputs.user_fns[&fn_id];
+    let ret_ty = inputs.body.type_of(call_id);
+    // A too-wide by-value return crosses through a caller-allocated return area
+    // passed as the hidden leading argument; its base IS the returned record's
+    // frame (the callee stored the words there), bound directly with no repack.
+    let area = super::value::emit_return_area(fb, inputs.body, ret_ty, inputs.pointer);
     let mut arg_vals = Vec::new();
+    if let Some((base, _)) = &area {
+        arg_vals.push(*base);
+    }
     for &arg in args {
         emit_call_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
     }
     let func_ref = module.declare_func_in_func(func_id, fb.func);
     let call = fb.ins().call(func_ref, &arg_vals);
+    if let Some((base, _)) = area {
+        return Ok(base);
+    }
     let results = fb.inst_results(call).to_vec();
     if let [value] = results.as_slice() {
         return Ok(*value);
     }
-    // A record-returning callee yields its flattened words; repack them into a
-    // fresh caller frame and yield the base pointer. A **String** return (two flat
-    // `(ptr, len)` words — NOT a frame value) never reaches this single-`Value`
-    // path: it is consumed word-for-word through [`emit_user_call_words`], the
-    // multi-word twin. A String that DID arrive here would be a genuine scalar-
-    // position use of a two-word value — the honest `abi_layout_at → None`
-    // Unsupported.
-    let ty = inputs
-        .body
-        .type_of(call_id)
-        .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
-    let layout = super::value::abi_layout_at(inputs.body, ty)
-        .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
-    let base = super::value::emit_frame_addr(fb, inputs.pointer, layout.size);
-    for ((off, _wty), &value) in super::value::record_flat_words(&layout, inputs.pointer)
-        .iter()
-        .zip(&results)
-    {
-        fb.ins().store(MemFlags::trusted(), value, base, *off);
-    }
-    Ok(base)
+    // A record-returning callee that fit the register file yields its flattened
+    // words; repack them into a fresh caller frame and yield the base pointer. A
+    // **String** return (two flat `(ptr, len)` words — NOT a frame value) never
+    // reaches this single-`Value` path: it is consumed word-for-word through
+    // [`super::call::emit_call_words`], the multi-word twin.
+    super::value::repack_register_words(
+        fb,
+        inputs.body,
+        ret_ty,
+        inputs.pointer,
+        &results,
+        inputs.body.expr(call_id).span,
+    )
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use super::abi_types;
-    use ck_hir::{LeafRepr, LeafReprs, Symbol, TypeId};
-    use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr};
-    use ck_types::Ty;
-    use cranelift_codegen::ir::{Type, types};
-
-    /// The scalar fn-boundary ABI is **width-genuine** (B2): every scalar
-    /// leaf crosses as its REAL Cranelift width — a narrow int is a true
-    /// `I8`/`I16`/`I32`, NOT an `i64` flatten. This is the machine-checkable half
-    /// of the B2 mandate (the corpus gate proves it end-to-end at runtime); if a
-    /// future edit reintroduces the rejected i64-flatten ABI, this fails.
-    #[test]
-    fn scalar_params_cross_as_their_genuine_cranelift_width() {
-        let p = types::I64; // pointer width (unused for scalar rows)
-        // A snapshot with one leaf per repr under test, ids 0..n.
-        let reprs: &[(u64, bool, bool)] = &[
-            (8, false, false),  // u8
-            (8, true, false),   // i8
-            (16, false, false), // u16
-            (16, true, false),  // i16
-            (32, false, false), // u32
-            (32, true, false),  // i32
-            (64, true, false),  // i64 / Int
-            (64, false, false), // u64
-            (64, false, true),  // f64
-            (32, false, true),  // f32
-            (16, false, true),  // f16
-        ];
-        let mut leafs = LeafReprs::default();
-        for (i, &(size, signed, float)) in reprs.iter().enumerate() {
-            leafs.insert(
-                TypeId(u32::try_from(i).unwrap()),
-                LeafRepr {
-                    size,
-                    signed,
-                    float,
-                },
-            );
-        }
-        let empty = RecordLayouts::new();
-        let row = |i: u32| -> Vec<Type> {
-            abi_types(
-                &Ty::nominal(TypeId(i), vec![]),
-                p,
-                &leafs,
-                &empty,
-                (None, None),
-            )
-        };
-        // Narrow ints keep their real width — the whole point of B2.
-        assert_eq!(row(0), vec![types::I8]);
-        assert_eq!(row(1), vec![types::I8]);
-        assert_eq!(row(2), vec![types::I16]);
-        assert_eq!(row(3), vec![types::I16]);
-        assert_eq!(row(4), vec![types::I32]);
-        assert_eq!(row(5), vec![types::I32]);
-        // The word-width ints stay one i64 (a bare `Int` is untouched).
-        assert_eq!(row(6), vec![types::I64]);
-        assert_eq!(row(7), vec![types::I64]);
-        // Floats keep the A5a repr (f8/f16/f32 → F32; f64 → F64).
-        assert_eq!(row(8), vec![types::F64]);
-        assert_eq!(row(9), vec![types::F32]);
-        assert_eq!(row(10), vec![types::F32]);
-    }
-
-    /// FC-a gate 1: a record's `abi_types` is exactly its `RecordLayout`'s slot
-    /// reprs, in order and fully flattened — a scalar field one word at its
-    /// genuine width, a `String` field its `(position, len)` pair, and a
-    /// **nested record** field its own flattened slots (recursively, owner
-    /// decision 3). Proven with a two-field POD whose second field is itself a
-    /// record; selection is on the layout shape, never a type name.
-    #[test]
-    fn record_crosses_as_its_flattened_ordered_word_sequence() {
-        let p = types::I64; // pointer width
-        let u8_leaf = LeafRepr {
-            size: 8,
-            signed: false,
-            float: false,
-        };
-        let slot = |name, offset, repr| FieldSlot {
-            name: Symbol(name),
-            offset,
-            repr,
-        };
-        // Inner record `Pair { a: Int, b: String }` — [I64, ptr, ptr].
-        let inner = Arc::new(RecordLayout {
-            fields: vec![slot(0, 0, ValueRepr::Int), slot(1, 8, ValueRepr::Str)],
-            size: 24,
-        });
-        // Outer `Outer { tag: u8, pair: Pair }` — the nested record field
-        // flattens into the inner's slots: [I8, I64, ptr, ptr].
-        let outer = Arc::new(RecordLayout {
-            fields: vec![
-                slot(2, 0, ValueRepr::Scalar(u8_leaf)),
-                slot(3, 1, ValueRepr::Record(Arc::clone(&inner))),
-            ],
-            size: 25,
-        });
-        let mut layouts = RecordLayouts::new();
-        layouts.insert(TypeId(10), Arc::clone(&inner));
-        layouts.insert(TypeId(11), Arc::clone(&outer));
-        let leafs = LeafReprs::default();
-        let flat = |id| {
-            abi_types(
-                &Ty::nominal(TypeId(id), vec![]),
-                p,
-                &leafs,
-                &layouts,
-                (None, None),
-            )
-        };
-
-        // A flat record is exactly its slot reprs, in order.
-        assert_eq!(flat(10), vec![types::I64, p, p]);
-        // A nested record is fully flattened, its nested slots inlined in order.
-        assert_eq!(flat(11), vec![types::I8, types::I64, p, p]);
-        // `ret_types` of a record is the same flattened list (a `Unit` is void).
-        assert_eq!(
-            super::ret_types(
-                &Ty::nominal(TypeId(11), vec![]),
-                p,
-                &leafs,
-                &layouts,
-                (None, None)
-            ),
-            vec![types::I8, types::I64, p, p],
-        );
-    }
-}
+#[path = "user_fn_tests.rs"]
+mod tests;

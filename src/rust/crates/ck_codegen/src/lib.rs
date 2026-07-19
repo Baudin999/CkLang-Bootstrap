@@ -261,6 +261,13 @@ pub(crate) struct UnitMainBody<'a> {
     /// lay CFG loops. `None` on a path with no test floor — a codegen-tier
     /// allocation there is an honest error (FS8: no `ck_rt_alloc` fallback).
     alloc_target: Option<FuncId>,
+    /// The hidden **return-area pointer** for a `fn` whose by-value return is too
+    /// wide for the register file (>`RETURN_REGISTER_BUDGET` words): the
+    /// caller-allocated result frame `bind_params` skimmed off the leading block
+    /// param, that this body's `ValueWords` `Return` stores its flattened words
+    /// through (returning void). `None` for a register / one-word / `Unit`
+    /// return and for every non-user-fn wrapper.
+    ret_area: Option<Value>,
 }
 
 /// How a Floor [`Terminator::Return`] materializes in the enclosing entry
@@ -443,11 +450,22 @@ fn emit_return(
                 .ok_or(CodegenError::Unsupported(span))?;
             let words = value::ret_flat_words(inputs.body, ty, inputs.pointer)
                 .ok_or(CodegenError::Unsupported(span))?;
-            let mut rets = Vec::new();
-            for (off, wty) in words {
-                rets.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
+            if let Some(area) = inputs.ret_area {
+                // Return-area convention (too wide for registers): copy the
+                // flattened words from the result frame into the caller-provided
+                // area at the same offsets, and return no register values.
+                for (off, wty) in words {
+                    let w = fb.ins().load(wty, MemFlags::trusted(), base, off);
+                    fb.ins().store(MemFlags::trusted(), w, area, off);
+                }
+                fb.ins().return_(&[]);
+            } else {
+                let mut rets = Vec::new();
+                for (off, wty) in words {
+                    rets.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
+                }
+                fb.ins().return_(&rets);
             }
-            fb.ins().return_(&rets);
         }
         ReturnMode::UnitVoid => {
             if let Some(e) = operand {
@@ -491,7 +509,7 @@ pub(crate) fn emit_effect(
             if let Some(fn_id) = user_fn_callee(inputs, *callee)
                 && inputs.user_fns.contains_key(&fn_id)
             {
-                return user_fn::emit_user_call(fb, module, inputs, locals, fn_id, args);
+                return user_fn::emit_user_call(fb, module, inputs, locals, fn_id, (id, args));
             }
             call::emit_intrinsic_call(fb, module, inputs, locals, *callee, args)
         }

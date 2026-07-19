@@ -134,6 +134,68 @@ pub(super) fn ret_flat_words(
     }
 }
 
+/// The x86-64 `SysV` return-register budget for the by-value ABI: a flattened
+/// return of at most this many words rides back in registers (Cranelift's
+/// multi-value legalization — the integer `rax:rdx` / float `xmm0:xmm1` pairs);
+/// a WIDER return has no register file to fit and must cross through a
+/// caller-allocated **return area** — a result frame the caller passes as a
+/// hidden leading pointer argument, that the callee stores its words through
+/// instead of returning them. Selection is on the flattened word COUNT (the
+/// value's shape), never a type name.
+pub(super) const RETURN_REGISTER_BUDGET: usize = 2;
+
+/// The flattened return words of a `fn` whose by-value return exceeds the
+/// register file ([`RETURN_REGISTER_BUDGET`]) — the return-area case. `Some`
+/// selects the hidden-pointer convention at the signature and every call site;
+/// `None` means the return rides in registers ([`ret_flat_words`]'s ≤-budget
+/// case, or a one-word / `Unit` return). Selection is on the word count alone.
+pub(super) fn ret_area_words(
+    body: &floor_ir::Body,
+    ty: &Ty,
+    pointer: Type,
+) -> Option<Vec<(i32, Type)>> {
+    ret_flat_words(body, ty, pointer).filter(|w| w.len() > RETURN_REGISTER_BUDGET)
+}
+
+/// Allocate the caller-side **return area** for a call whose by-value result is
+/// too wide for registers ([`ret_area_words`]): the fresh result frame the
+/// callee stores its words through, passed as the call's hidden leading
+/// argument, plus the flattened words a words-consuming caller reads back. The
+/// base IS the returned record's frame pointer — a base-consuming caller binds
+/// it directly (the callee already filled it), no post-call repack. `None` when
+/// the result rides back in registers.
+pub(super) fn emit_return_area(
+    fb: &mut FunctionBuilder,
+    body: &floor_ir::Body,
+    ret_ty: Option<&Ty>,
+    pointer: Type,
+) -> Option<(Value, Vec<(i32, Type)>)> {
+    let words = ret_area_words(body, ret_ty?, pointer)?;
+    let layout = abi_layout_at(body, ret_ty?)?;
+    Some((emit_frame_addr(fb, pointer, layout.size), words))
+}
+
+/// Repack a **register**-returned multi-word record (≤[`RETURN_REGISTER_BUDGET`]
+/// words) into a fresh caller frame, yielding its base — the return-side unpack
+/// when the callee returned its words in registers (`ValueWords`, not the
+/// return area). `results` are those register words in flattened order.
+pub(super) fn repack_register_words(
+    fb: &mut FunctionBuilder,
+    body: &floor_ir::Body,
+    ret_ty: Option<&Ty>,
+    pointer: Type,
+    results: &[Value],
+    span: Span,
+) -> Result<Value, CodegenError> {
+    let ty = ret_ty.ok_or(CodegenError::Unsupported(span))?;
+    let layout = abi_layout_at(body, ty).ok_or(CodegenError::Unsupported(span))?;
+    let base = emit_frame_addr(fb, pointer, layout.size);
+    for ((off, _wty), &value) in record_flat_words(&layout, pointer).iter().zip(results) {
+        fb.ins().store(MemFlags::trusted(), value, base, *off);
+    }
+    Ok(base)
+}
+
 /// The flattened `(byte offset, Cranelift type)` list of a record's crossing
 /// words — in the exact order [`repr_types`] produces the types, so a record's
 /// caller-side flatten, callee-side repack, and record return all store/load

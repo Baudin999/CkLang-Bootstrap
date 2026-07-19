@@ -16,11 +16,13 @@
 // `Alloc::slice` (offset carving), `Alloc::handle` (→ `Floor::handle_at`),
 // `Floor::store`/`Floor::load`, and `Alloc::os_release` (munmap).
 //
-// NOT exercised (latent in this tree, reported by the alloc slice):
-// `Alloc::alloc` (a named-tuple return) and `Alloc::arena_over`/`Alloc::reset`
-// (a 3-word `Arena` return) both exceed the 2-register SysV integer return ABI
-// (StructReturn unimplemented); `Alloc::read`/`write` await the cross-module
-// generic-stamps fix on a parallel branch.
+// `Alloc::arena_over`/`Alloc::reset` (the 3-word `Arena` return) are now LIVE:
+// the return-area convention carries a >2-word by-value return past the
+// 2-register SysV budget (a caller-allocated result frame, a hidden leading
+// pointer), exercised by `arena_return` (this tree). `Alloc::alloc` (a
+// named-tuple `(| handle, arena |)` return) still awaits the separate
+// named-tuple slice (its fields cannot yet be projected); `Alloc::read`/`write`
+// await the cross-module generic-stamps fix on a parallel branch.
 //
 // Gated by `ck_driver/tests/alloc_roundtrip_run.rs` (asserts freestanding).
 

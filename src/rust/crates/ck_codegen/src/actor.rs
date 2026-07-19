@@ -95,6 +95,8 @@ pub(super) fn emit_behavior_fn(
         mock: &cx,
         crash,
         alloc_target,
+        // An actor behavior fn returns void — no wide by-value return area.
+        ret_area: None,
     };
     let mut ctx = module.make_context();
     ctx.func.signature = sig;

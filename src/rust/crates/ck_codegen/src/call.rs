@@ -173,13 +173,32 @@ pub(super) fn emit_call_words(
     if let Some(fn_id) = user_fn_callee(inputs, *callee)
         && let Some(&func_id) = inputs.user_fns.get(&fn_id)
     {
+        // A too-wide by-value return crosses through a caller-allocated return
+        // area passed as the hidden leading argument; the callee stores its
+        // words there, and we read them back onto `out` (the words the caller
+        // consumes). A register return yields its words as the call's results.
+        let area = super::value::emit_return_area(
+            fb,
+            inputs.body,
+            inputs.body.type_of(call_id),
+            inputs.pointer,
+        );
         let mut arg_vals = Vec::new();
+        if let Some((base, _)) = &area {
+            arg_vals.push(*base);
+        }
         for &arg in args {
             user_fn::emit_call_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
         }
         let func_ref = module.declare_func_in_func(func_id, fb.func);
         let call = fb.ins().call(func_ref, &arg_vals);
-        out.extend(fb.inst_results(call).to_vec());
+        if let Some((base, words)) = area {
+            for (off, wty) in words {
+                out.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
+            }
+        } else {
+            out.extend(fb.inst_results(call).to_vec());
+        }
         return Ok(());
     }
     let value = emit_call_value(fb, module, inputs, locals, call_id)?;

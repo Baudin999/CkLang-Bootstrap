@@ -95,13 +95,13 @@ pub fn emit_fn_main_object_freestanding(
         variants,
         mem_types,
         active_fn: None, // entry body — never a stamp, reads plain `(span, None)` widths
-        // A `fn main` may call a reshaping leaf (`Floor::handle_at`) directly over
-        // its own `let`-bound region (while/primes/roundtrip) — the real reshape.
+        // A `fn main` may call a reshaping leaf over its own region — real reshape.
         reshape,
         pointer,
         mock: &empty_mock,
         crash,
         alloc_target: None, // the codegen-tier retarget is the test path's (FS-test)
+        ret_area: None,     // the entry returns the `Int` exit code / void, never wide
     };
     // FS5-Arena: an allocating program installs its arena before the body.
     let install = resolve_install_id(arena_install, &user_ids)?;
