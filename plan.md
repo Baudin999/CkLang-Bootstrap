@@ -246,8 +246,15 @@ depend on earlier ones.
    `Literal<T>` trait) **plus the `Types.ck` world-types + literal pipeline relocated
    from values's old Step 6**: `Money`, `Color`, `Geo`, `Length`, `Date`… The pattern
    DSL is now **settled in `LiteralDSL.ck`** (the closed character-class set + the
-   closed grammar-form set + the capture-typing rule) and read by a generic bounded-
-   regular engine in Rust. This slice lands `LiteralDSL.ck` + the engine, fills the
+   closed grammar-form set + the capture-typing rule). **The matcher is `LiteralDSL.ck`
+   itself, run by a generic bounded evaluator** (owner-adopted redesign 2026-07-19):
+   the planned Rust bounded-regular engine is deleted unbuilt; Rust grows ONE generic
+   mechanism — the OQ#25 const-eval engine becomes a bounded compile-time evaluator of
+   CkLang HIR (`ck_types/src/bounded_eval.rs`: forms + synthetic memory + `while<N>`
+   bound + step budget, content-free by R8), and CkLang grows the `match_literal` /
+   `capture_shape` matcher in the RouteParser span idiom. Stage 2 (after actors): the
+   compiled matcher replaces the interpreter — the self-host seam. This slice lands
+   `LiteralDSL.ck` + the evaluator, fills the
    world-type `impl Literal<…>` claims (now that traits + operators exist), lands the
    `LiteralClaims` settle pass, kills the hardcoded `String`/`List` literal→type
    bindings, and collapses the bespoke `Ty::String`/`Ty::EmptyString` variants into

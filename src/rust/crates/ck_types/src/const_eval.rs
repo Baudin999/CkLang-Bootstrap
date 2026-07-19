@@ -14,8 +14,12 @@
 //! floor leaves are built for now (the closed foldable set).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use ck_hir::{Body, ExprKind, FnId, Interner, ItemRef, LocalId, Resolution, Symbol, TypeId};
+use ck_hir::{
+    Body, ExprId, ExprKind, FnId, Interner, ItemRef, LocalId, Resolution, Symbol, TypeId,
+};
+use ck_span::Span;
 
 use crate::Ty;
 use crate::coherence::ProjectCoherenceTable;
@@ -45,6 +49,29 @@ pub struct ConstEvalBodies {
     /// Each floor-intrinsic fn's opcode (`Floor::iadd` → `"iadd"`), read from
     /// its `= intrinsic.<opcode>` body — the leaf the fold bottoms at.
     opcodes: HashMap<FnId, String>,
+    /// Each interpretable fn's originating file source, so the bounded
+    /// evaluator ([`crate::bounded_eval`]) can read a `Lit` / literal-pattern's
+    /// value from its span (the HIR records only the `Lit` *kind*; the value is
+    /// the span's text). Keyed by [`FnId`]; a fn whose body spans no read
+    /// literal simply never indexes it.
+    srcs: HashMap<FnId, Arc<str>>,
+    /// Per-fn method-call resolution: within fn `F`, the `MethodCall` at
+    /// [`ExprId`] `e` dispatches to impl-method [`FnId`] `t`. The type checker
+    /// resolves each call (`resolved_method` → `impl_method`); the bounded
+    /// evaluator reads it to interpret `a + b` (a data-last `MethodCall`)
+    /// through the selected `add` impl. Empty for the size-arith fold path,
+    /// which never interprets a `MethodCall`.
+    method_targets: HashMap<FnId, HashMap<ExprId, FnId>>,
+    /// Per-fn turbofish byte-widths: within fn `F`, the memory `Call` at
+    /// [`ExprId`] `e` (`Floor::load::<u8>` / `store::<Int>`) moves `w` bytes.
+    /// The width is the call's type argument (`generic_insts`), read to the
+    /// scalar leaf's `byte_width`; the HIR `Call` node carries no turbofish.
+    call_widths: HashMap<FnId, HashMap<ExprId, u32>>,
+    /// Per-fn variant-arm heads: within fn `F`, the variant match-arm pattern
+    /// at [`Span`] `s` names variant [`TypeId`] `t`. The head is read off the
+    /// CST (`read_variant_pattern_head`) — it is not in the HIR pattern — so
+    /// the evaluator can test a `Some`/`None` scrutinee against an arm.
+    variant_heads: HashMap<FnId, HashMap<Span, TypeId>>,
 }
 
 impl ConstEvalBodies {
@@ -64,12 +91,75 @@ impl ConstEvalBodies {
         self.opcodes.insert(fn_id, opcode);
     }
 
+    /// Record fn `fn_id`'s originating file source (shared by every fn lowered
+    /// from the same page, so an `Arc` is cloned rather than the text copied).
+    pub fn insert_src(&mut self, fn_id: FnId, src: Arc<str>) {
+        self.srcs.insert(fn_id, src);
+    }
+
+    /// Record that the `MethodCall` at `call` inside fn `fn_id` dispatches to
+    /// impl-method `target` (the type checker's resolution).
+    pub fn insert_method_target(&mut self, fn_id: FnId, call: ExprId, target: FnId) {
+        self.method_targets
+            .entry(fn_id)
+            .or_default()
+            .insert(call, target);
+    }
+
+    /// Record that the memory `Call` at `call` inside fn `fn_id` moves `width`
+    /// bytes (its turbofish scalar's `byte_width`).
+    pub fn insert_call_width(&mut self, fn_id: FnId, call: ExprId, width: u32) {
+        self.call_widths
+            .entry(fn_id)
+            .or_default()
+            .insert(call, width);
+    }
+
+    /// Record that the variant match-arm pattern at `span` inside fn `fn_id`
+    /// names variant `variant`.
+    pub fn insert_variant_head(&mut self, fn_id: FnId, span: Span, variant: TypeId) {
+        self.variant_heads
+            .entry(fn_id)
+            .or_default()
+            .insert(span, variant);
+    }
+
     fn body(&self, fn_id: FnId) -> Option<&Body> {
         self.bodies.get(&fn_id)
     }
 
     fn opcode(&self, fn_id: FnId) -> Option<&str> {
         self.opcodes.get(&fn_id).map(String::as_str)
+    }
+
+    /// The interpretable body of `fn_id`, for the bounded evaluator.
+    pub(crate) fn eval_body(&self, fn_id: FnId) -> Option<&Body> {
+        self.bodies.get(&fn_id)
+    }
+
+    /// The floor opcode of `fn_id`, for the bounded evaluator.
+    pub(crate) fn eval_opcode(&self, fn_id: FnId) -> Option<&str> {
+        self.opcodes.get(&fn_id).map(String::as_str)
+    }
+
+    /// The originating source of `fn_id`, for reading literal spans.
+    pub(crate) fn eval_src(&self, fn_id: FnId) -> Option<&str> {
+        self.srcs.get(&fn_id).map(AsRef::as_ref)
+    }
+
+    /// The impl-method the `MethodCall` at `call` inside `fn_id` resolved to.
+    pub(crate) fn eval_method_target(&self, fn_id: FnId, call: ExprId) -> Option<FnId> {
+        self.method_targets.get(&fn_id)?.get(&call).copied()
+    }
+
+    /// The byte-width the memory `Call` at `call` inside `fn_id` moves.
+    pub(crate) fn eval_call_width(&self, fn_id: FnId, call: ExprId) -> Option<u32> {
+        self.call_widths.get(&fn_id)?.get(&call).copied()
+    }
+
+    /// The variant the arm pattern at `span` inside `fn_id` names.
+    pub(crate) fn eval_variant_head(&self, fn_id: FnId, span: Span) -> Option<TypeId> {
+        self.variant_heads.get(&fn_id)?.get(&span).copied()
     }
 
     /// The floor-leaf [`FnId`] a resolved impl method **inlines to**, or `None`

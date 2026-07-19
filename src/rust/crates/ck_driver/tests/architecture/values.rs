@@ -314,29 +314,40 @@ const R8_BANNED_CONST_EVAL_LITERALS: &[&str] = &[
     "\"List\"",
 ];
 
-/// R8 (const-parameterised impl generics, OQ#25): the const-eval engine
-/// (`ck_types/src/const_eval.rs`) stays content-free — it never matches on an
-/// operator glyph, a trait name, or a stdlib type name. The size-arithmetic fold
-/// routes through coherence (method Symbols) and the sanctioned opcode leaf-fold
-/// table (opcode strings) only. Red-proof: inserting `if name == "Add" { }` into
-/// `const_eval.rs` makes this fail; removing it restores green.
+/// The const-eval engine's content-free source files — the size-arithmetic fold
+/// (`const_eval.rs`) AND the bounded HIR evaluator (`bounded_eval.rs`, the
+/// `LiteralDSL.ck` matcher's compile-time interpreter, `plan_literals` slice 8b).
+/// Both are pinned content-free by R8: neither may embed an operator glyph, a
+/// trait name, a stdlib type name, a char-class table, a marker char, or any
+/// pattern/literal content. The interpreter keys ONLY on opcode strings + HIR
+/// shape; every literal value is read from a source span, every method target /
+/// turbofish width / variant head from a settled side-table.
+const R8_ENGINE_FILES: &[&str] = &["const_eval.rs", "bounded_eval.rs", "bounded_eval_model.rs"];
+
+/// R8 (const-parameterised impl generics OQ#25, extended for slice 8b): the
+/// const-eval engine files stay content-free — they never match on an operator
+/// glyph, a trait name, or a stdlib type name. The size-arithmetic fold and the
+/// bounded evaluator route through coherence (method Symbols), the sanctioned
+/// opcode leaf-fold table (opcode strings), and settled side-tables only. No
+/// pattern grammar ever enters Rust: no `Form` enum, no char-class table, no
+/// marker string, no literal content. Red-proof: inserting `if name == "Add" {
+/// }` into either engine file makes this fail; removing it restores green.
 #[test]
 fn r8_const_eval_engine_matches_no_glyph_trait_or_type_name() {
-    let root = workspace_root();
-    let path = root
-        .join("crates")
-        .join("ck_types")
-        .join("src")
-        .join("const_eval.rs");
-    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+    let dir = workspace_root().join("crates").join("ck_types").join("src");
     let mut violations = Vec::new();
-    for banned in R8_BANNED_CONST_EVAL_LITERALS {
-        if text.contains(banned) {
-            violations.push(format!(
-                "  - const_eval.rs matches on the banned literal {banned} \
-                 (operator glyph / trait name / type name) — the engine must key \
-                 on method Symbols (coherence) and opcode strings only"
-            ));
+    for file in R8_ENGINE_FILES {
+        let path = dir.join(file);
+        let text =
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+        for banned in R8_BANNED_CONST_EVAL_LITERALS {
+            if text.contains(banned) {
+                violations.push(format!(
+                    "  - {file} matches on the banned literal {banned} \
+                     (operator glyph / trait name / type name) — the engine must key \
+                     on method Symbols (coherence) and opcode strings only"
+                ));
+            }
         }
     }
     assert!(

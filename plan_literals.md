@@ -69,8 +69,11 @@ CkLang, so there is no closed `Shape` enum in Rust.
 ## 3. The pattern DSL — SETTLED in `LiteralDSL.ck` (owner, 2026-07-11)
 
 The pattern DSL is no longer an open fork: it is a canonical root unit,
-**`LiteralDSL.ck`**, read by a generic bounded-regular engine in Rust (content in
-CkLang, mechanism in Rust — §0). `LiteralDSL.ck` declares three closed things, each
+**`LiteralDSL.ck`**, whose own matcher (`match_literal` / `capture_shape`) is
+authored in CkLang and executed by the generic bounded evaluator (content in
+CkLang, mechanism in Rust — §0; the redesign is Implementation-plan item 2). The
+originally-planned Rust bounded-regular engine is deleted from the plan unbuilt.
+`LiteralDSL.ck` declares three closed things, each
 pinned by an arch-test like the closed `intrinsic.<op>` registry:
 
 1. **The character classes** (the CONTENT the engine matches) — the closed set
@@ -212,10 +215,26 @@ R5 line) holds.
 1. **`LiteralDSL.ck`** — the claim vocabulary (`Marker`, `Pattern`, `Captures`, the
    `Literal<T>` trait), the character classes, the closed `data Form` grammar set, and
    the capture-typing rule. Pure CkLang; a root unit. (Already authored.)
-2. **The bounded-regular engine** (`ck_lex`) — a generic, content-free matcher over
-   the `LiteralDSL.ck` DSL (§3). It scans by a handed pattern and yields captures; it
-   names no type. This is the one new Rust mechanism, *closed and bounded* by §1/§3
-   and pinned to `LiteralDSL.ck`'s `Form` set by an arch-test.
+2. **The matcher — `LiteralDSL.ck` itself, run by a generic bounded evaluator**
+   (owner-adopted redesign 2026-07-19). The originally-planned Rust bounded-regular
+   engine is **DELETED FROM THE PLAN UNBUILT**. Instead the split is:
+   - **Rust grows ONE generic mechanism** — the OQ#25 const-eval engine
+     (`ck_types/src/const_eval.rs`) becomes a **bounded compile-time evaluator** of
+     CkLang HIR (`ck_types/src/bounded_eval.rs`, slice 8b): expression forms, a
+     synthetic memory (`mmap`/`handle_at`/`load`/`store` by opcode + turbofish
+     width), `while<N>` bound enforcement, a step budget. It is content-free — no
+     `Form` enum, no char-class table, no marker char, no literal content ever
+     enters Rust (pinned by arch-rule R8, extended to `bounded_eval.rs`).
+   - **CkLang grows the actual matcher** — `LiteralDSL.ck` gains `match_literal` /
+     `capture_shape`, authored in the RouteParser span idiom (spans over text,
+     `while<N>` + `let mut` cursors, a small scratch frame). The evaluator runs it
+     at compile time. The character classes are CkLang predicate fns; the closed
+     `data Form` + surface-spelling table remain the declarative SPEC the matcher
+     interprets lockstep.
+   - **Stage 2 (next phase, after actors): the self-host seam.** The compiled
+     matcher replaces the interpreter — the same `LiteralDSL.ck` source, run
+     natively instead of interpreted. The interpreter is the bootstrap; the
+     compiled form is the destination.
 3. **`LiteralClaims` settle pass** (driver) — extract `(markers, pattern,
    from_literal, TypeId)` from `Types`'s compiled form; enforce marker-uniqueness
    (§6·3, new diag); thread to lex / check / lower (the `VariantTags` precedent).
@@ -233,10 +252,14 @@ R5 line) holds.
 - **`Marker` spelling — SETTLED**: `data Marker { Prefix, Suffix, Embedded }`
   (`Prefix("#")`, `Suffix("USD")`, `Embedded("°")`), in `LiteralDSL.ck`.
 - **`from_literal` — SETTLED as a foldable sublanguage** (§5): capture fields +
-  Prelude arithmetic + const-folding `if`/`match` + the constructor; no loops,
-  no I/O, no allocation. A constant literal folds to `iconst`(s); it is neither a
-  general CTFE nor a runtime call. (The suffix/embedded scanner strategy of §6·2 is a
-  mechanical lexer detail, not a language fork.) (`??` removed from the fold
+  Prelude arithmetic + const-folding `if`/`match` + the constructor + **bounded
+  loops (`while<N>`)**, no I/O, no allocation. (owner ruling 2026-07-19:
+  bounded-everything makes compile-time execution decidable — the evaluator is
+  exactly as strong as the language's boundedness; still not a general CTFE,
+  nothing unbounded enters the compiler.) A constant literal folds to
+  `iconst`(s); it is neither a general CTFE nor a runtime call. (The
+  suffix/embedded scanner strategy of §6·2 is a mechanical lexer detail, not a
+  language fork.) (`??` removed from the fold
   sublanguage (owner ruling 2026-07-19): today it would require Rust growth (the
   lexer glyph table — the novel-glyph lexer is open debt #48), so Option handling
   is const-folding match; `??` may return only as pure CkLang content — an
