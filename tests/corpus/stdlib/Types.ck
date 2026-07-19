@@ -104,3 +104,208 @@ record AssertViolation composes Error {}                 // raised on a failed p
 record OutOfMemory   composes Error {}
 record Unreachable   composes Error {}
 record HardwareFault composes Error {}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  The Literal claim — a `newtype` claims its literal syntax by composing `Literal<T>`
+//  and writing an `impl Literal<T>` block (FORM A: the claimed type is the trait
+//  PARAMETER, like `Add<T>`/`Ord<T>`; ONE impl syntax, no `impl … for …`). The claim
+//  vocabulary — `Marker`, `Pattern`, `Captures`, the `Literal<T>` trait — and the whole
+//  bounded-regular pattern DSL (character classes, the closed grammar-form set, and the
+//  capture-typing rule that gives `caps.name` its type) now live in **`LiteralDSL.ck`**,
+//  their own root unit. `Types.ck` just WRITES the claims (`impl Literal<Color>`, …
+//  below), in scope unqualified. The grammar is settled (LiteralDSL.ck, plan_literals §3).
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  World-types — money, colour, coordinates, units, time: the POINT of the value
+//  law, machine-checked so the compiler proves they aren't confused. Each ships
+//  its `newtype` + trait impls (`Ord`/`Equals`/`Add`/`Sub`) here, LIVE.
+//
+//  NO BLANKET IMPLS. CkLang is specific: a tag-parameterised type like `Money<c>`
+//  gets ONE concrete impl PER tag (`Money<USD>`, `Money<EUR>`, …), never a single
+//  `impl Add<Money<c>, Money<c>, Money<c>>` covering all currencies. The language never guesses that a
+//  family is uniform — you write each member. (This is why the forms below are
+//  expanded per tag, and why unlocked rosters — Length's units, the temporal reps —
+//  are stubs, not invented tag-sweeps.)
+//
+//  OWNED DIVERGENCE (literals 8a) — the `impl Literal<T>` CLAIMS and their
+//  `from_literal` folds are NOT written in this live seed yet. Each `newtype`
+//  `composes Literal` (fail-soft/silent today, debt #14 — the same shape as
+//  `String composes Equals`), but the claim block would trip **E0751**: the
+//  checker compares the fold's concrete captures record (`(| rgb: Int, a:
+//  Option<Int> |)`, …) against the trait's declared `Captures` slot, and the
+//  per-pattern capture SYNTHESIS that reconciles them (LiteralDSL.ck §capture-
+//  typing; plan_literals §3/§5) is the DEFERRED LiteralClaims consumption slice —
+//  not built yet. Writing the claims now regresses the stdlib-type-clean gate
+//  (8× E0751), so they wait for that pass, together with the fold helpers they
+//  call (`pack`/`signed`/`days_from_civil`). The FULL authored form — every claim,
+//  pattern, and fold — lives in the repo-root `Types.ck` authoring spec (the soll
+//  original), exactly as this file's header documents for the trimmed roster.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// The currency tags — a CLOSED set, and that closure IS the safety. Because
+// `Currency` is a `data` sum, `Money<currency: Currency>` admits ONLY its variants:
+// `Money<ZZZ>` is a compile error (no such variant). An OPEN tag —
+// `Money<currency: String<3>>` — would instead type-check `Money<"ZZZ">`, a nonsense
+// currency the compiler could not reject. So the tag is `Money<USD>` (a `Currency`
+// variant), never `Money<"USD">` (a bare string that would let any 3 letters in).
+// Two are locked (USD/EUR, plan_literals §4); add GBP/JPY/… here, each with its OWN
+// concrete impls below — no blanket shortcut.
+data Currency { USD, EUR }
+
+// ── Color — a packed RGBA `u32`, `#RRGGBB[AA]`. No arithmetic; ordered by value. ──
+newtype Color = u32 composes Literal, Ord, Equals, Show
+
+// impl Literal<Color> — `#RRGGBB[AA]`, `pack(rgb, alpha)` fold. DEFERRED to the
+// LiteralClaims consumption slice (E0751 capture-synthesis, see header); full
+// form in the root authoring `Types.ck`.
+impl Ord<Color> {
+   fn lt(a: Color, b: Color) -> Bool = a.value <  b.value     // delegate to the u32 impl
+   fn le(a: Color, b: Color) -> Bool = a.value <= b.value
+   fn gt(a: Color, b: Color) -> Bool = a.value >  b.value
+   fn ge(a: Color, b: Color) -> Bool = a.value >= b.value
+}
+impl Equals<Color> {
+   fn equals(a: Color, b: Color)     -> Bool = a.value == b.value
+   fn not_equals(a: Color, b: Color) -> Bool = a.value != b.value
+}
+// impl Show<Color> — hex format `#RRGGBBAA`; body is CkLang over the arena, lands
+// with plan_show (needs the itoa/hex writer). Declared complete, body pending.
+
+// ── Money<c> — `i64` minor units, currency in the type. Dual markers per currency
+//    (plan_literals §4). Arithmetic stays within one currency; cross-currency is
+//    `Convert`, never a coercion (explicit — that IS the safety). ──
+newtype Money<currency: Currency> = i64 composes Literal, Add, Sub, Ord, Equals, Show, Convert
+
+// impl Literal<Money<USD>> / <Money<EUR>> — dual markers (`$`/`USD`, `€`/`EUR`),
+// locale-swapped separators, `whole*100 + cents` fold. DEFERRED to the
+// LiteralClaims consumption slice (E0751 capture-synthesis, see header); full
+// form in the root authoring `Types.ck`.
+
+// Arithmetic — ONE concrete impl per currency (no blanket). USD and EUR carry
+// identical bodies but are DISTINCT impls; `usd + eur` never type-checks — coherence
+// has no row for the pair `[Money<USD>, Money<EUR>]`, and the widening is not written
+// (unlike the numeric tower, cross-currency is `Convert`, never an implicit coerce —
+// plan_coherence §1, keyed on the operand pair; plan_values_02 §4d).
+impl Add<Money<USD>, Money<USD>, Money<USD>> { fn add(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(a.value + b.value) }
+impl Add<Money<EUR>, Money<EUR>, Money<EUR>> { fn add(a: Money<EUR>, b: Money<EUR>) -> Money<EUR> = Money(a.value + b.value) }
+impl Sub<Money<USD>, Money<USD>, Money<USD>> { fn sub(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(a.value - b.value) }
+impl Sub<Money<EUR>, Money<EUR>, Money<EUR>> { fn sub(a: Money<EUR>, b: Money<EUR>) -> Money<EUR> = Money(a.value - b.value) }
+impl Ord<Money<USD>> {
+   fn lt(a: Money<USD>, b: Money<USD>) -> Bool = a.value <  b.value
+   fn le(a: Money<USD>, b: Money<USD>) -> Bool = a.value <= b.value
+   fn gt(a: Money<USD>, b: Money<USD>) -> Bool = a.value >  b.value
+   fn ge(a: Money<USD>, b: Money<USD>) -> Bool = a.value >= b.value
+}
+impl Ord<Money<EUR>> {
+   fn lt(a: Money<EUR>, b: Money<EUR>) -> Bool = a.value <  b.value
+   fn le(a: Money<EUR>, b: Money<EUR>) -> Bool = a.value <= b.value
+   fn gt(a: Money<EUR>, b: Money<EUR>) -> Bool = a.value >  b.value
+   fn ge(a: Money<EUR>, b: Money<EUR>) -> Bool = a.value >= b.value
+}
+impl Equals<Money<USD>> {
+   fn equals(a: Money<USD>, b: Money<USD>)     -> Bool = a.value == b.value
+   fn not_equals(a: Money<USD>, b: Money<USD>) -> Bool = a.value != b.value
+}
+impl Equals<Money<EUR>> {
+   fn equals(a: Money<EUR>, b: Money<EUR>)     -> Bool = a.value == b.value
+   fn not_equals(a: Money<EUR>, b: Money<EUR>) -> Bool = a.value != b.value
+}
+// impl Convert<Money<USD>, Money<EUR>> (and the reverse) — rate-based arithmetic,
+// NOT the `::T` coercion path (plan_values_02 §4d); the rate is app-supplied, so the
+// impl lands where the rate lives. impl Show<Money<USD>> / <Money<EUR>> — per
+// currency, land with plan_show. Both declared complete, bodies pending.
+
+// ── Geo — a `(lat, lon)` pair of `f64`. `°` + N/S/E/W is the marker (plan_literals
+//    §4). Ordered lexicographically (lat, then lon). ──
+newtype Geo = (| lat: f64, lon: f64 |) composes Literal, Ord, Equals, Show
+
+// impl Literal<Geo> — `40.7128°N 74.0060°W`, `signed(deg, dir)` fold. DEFERRED to
+// the LiteralClaims consumption slice (E0751 capture-synthesis, see header); full
+// form in the root authoring `Types.ck`.
+impl Equals<Geo> {
+   fn equals(a: Geo, b: Geo)     -> Bool = a.value.lat == b.value.lat and a.value.lon == b.value.lon
+   fn not_equals(a: Geo, b: Geo) -> Bool = !(a == b)
+}
+// impl Ord<Geo> — lexicographic (lat first, lon to break ties); CkLang over the
+// `f64` `Ord`. impl Show<Geo> — `lat°N lon°W` format (plan_show). Both declared
+// complete, bodies pending their dependency.
+
+// ── Length — ROSTER STUB, deliberately not expanded. Length's unit set and
+//    conversion factors are NOT owner-locked; writing per-unit impls now would be
+//    inventing unlocked design. Lands complete with its OWN per-unit impls once the
+//    owner locks the units + factors (plan_values_02 §4d).
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Temporal types (owner-locked 2026-07-10) — instants, dates, times, and the two
+//  SPANS between them. Each is a `newtype` over one `i64`, so the machine sees a
+//  single word (the value-type law). LOCKED REPRESENTATIONS (veto to change):
+//
+//    Date      = i64  days since 1970-01-01 (UTC civil date)
+//    Time      = i64  nanoseconds since midnight (0 ≤ t < 86_400·10⁹)
+//    DateTime  = i64  nanoseconds since the Unix epoch, UTC (timezone is a Show concern)
+//    TimeSpan  = i64  nanoseconds, signed (Go's `time.Duration`; ±292-year range)
+//    DateSpan  = i64  whole days, signed
+//
+//  The differences the owner named — the POINT of having two span types — produce a
+//  DIFFERENT type than their operands:
+//    Time     - Time     -> TimeSpan        DateTime - DateTime -> TimeSpan
+//    Date     - Date     -> DateSpan
+//  So `-` here binds to `Sub<A, B, R>` — the fully general binary-op trait (two
+//  operand types, one output; owner-locked 2026-07-10, plan_traits §1a). The impls
+//  below are in TARGET FORM; they register once slice 4 lands the `Op<A,B,R>` trait
+//  defs — declared complete, never faked. The mixed instant±span impls
+//  (`DateTime + TimeSpan -> DateTime`) fall out of the same generality.
+// ═══════════════════════════════════════════════════════════════════════════
+
+newtype TimeSpan = i64 composes Literal, Add, Sub, Ord, Equals, Show
+newtype DateSpan = i64 composes Add, Sub, Ord, Equals, Show
+newtype Date     = i64 composes Literal, Ord, Equals, Show
+newtype Time     = i64 composes Literal, Ord, Equals, Show
+newtype DateTime = i64 composes Literal, Ord, Equals, Show
+
+// impl Literal<TimeSpan> — duration literals `24s`/`2m13s`/`1h30m`/`500ms`, folding
+// to nanoseconds. impl Literal<Date>/<Time>/<DateTime> — ISO-8601 (`2026-07-10`,
+// `13:59:00`, `2026-07-10T13:59:00Z`), the civil→epoch `days_from_civil` fold.
+// ALL DEFERRED to the LiteralClaims consumption slice (E0751 capture-synthesis,
+// see header); full forms in the root authoring `Types.ck`.
+
+// Ordering & equality — every temporal type orders by its i64 rep, delegating to the
+// `i64` impls (the Color/Money pattern). Spelled per type (manifest, no blanket).
+impl Ord<TimeSpan> { fn lt(a: TimeSpan, b: TimeSpan) -> Bool = a.value < b.value   fn le(a: TimeSpan, b: TimeSpan) -> Bool = a.value <= b.value   fn gt(a: TimeSpan, b: TimeSpan) -> Bool = a.value > b.value   fn ge(a: TimeSpan, b: TimeSpan) -> Bool = a.value >= b.value }
+impl Ord<DateSpan> { fn lt(a: DateSpan, b: DateSpan) -> Bool = a.value < b.value   fn le(a: DateSpan, b: DateSpan) -> Bool = a.value <= b.value   fn gt(a: DateSpan, b: DateSpan) -> Bool = a.value > b.value   fn ge(a: DateSpan, b: DateSpan) -> Bool = a.value >= b.value }
+impl Ord<Date>         { fn lt(a: Date, b: Date) -> Bool = a.value < b.value   fn le(a: Date, b: Date) -> Bool = a.value <= b.value   fn gt(a: Date, b: Date) -> Bool = a.value > b.value   fn ge(a: Date, b: Date) -> Bool = a.value >= b.value }
+impl Ord<Time>         { fn lt(a: Time, b: Time) -> Bool = a.value < b.value   fn le(a: Time, b: Time) -> Bool = a.value <= b.value   fn gt(a: Time, b: Time) -> Bool = a.value > b.value   fn ge(a: Time, b: Time) -> Bool = a.value >= b.value }
+impl Ord<DateTime> { fn lt(a: DateTime, b: DateTime) -> Bool = a.value < b.value   fn le(a: DateTime, b: DateTime) -> Bool = a.value <= b.value   fn gt(a: DateTime, b: DateTime) -> Bool = a.value > b.value   fn ge(a: DateTime, b: DateTime) -> Bool = a.value >= b.value }
+impl Equals<TimeSpan> { fn equals(a: TimeSpan, b: TimeSpan) -> Bool = a.value == b.value   fn not_equals(a: TimeSpan, b: TimeSpan) -> Bool = a.value != b.value }
+impl Equals<DateSpan> { fn equals(a: DateSpan, b: DateSpan) -> Bool = a.value == b.value   fn not_equals(a: DateSpan, b: DateSpan) -> Bool = a.value != b.value }
+impl Equals<Date>         { fn equals(a: Date, b: Date) -> Bool = a.value == b.value   fn not_equals(a: Date, b: Date) -> Bool = a.value != b.value }
+impl Equals<Time>         { fn equals(a: Time, b: Time) -> Bool = a.value == b.value   fn not_equals(a: Time, b: Time) -> Bool = a.value != b.value }
+impl Equals<DateTime> { fn equals(a: DateTime, b: DateTime) -> Bool = a.value == b.value   fn not_equals(a: DateTime, b: DateTime) -> Bool = a.value != b.value }
+
+// Span arithmetic — a span ± a span is a span. `Add<A,B,R>`/`Sub<A,B,R>` form.
+impl Add<TimeSpan, TimeSpan, TimeSpan> { fn add(a: TimeSpan, b: TimeSpan) -> TimeSpan = TimeSpan(a.value + b.value) }
+impl Sub<TimeSpan, TimeSpan, TimeSpan> { fn sub(a: TimeSpan, b: TimeSpan) -> TimeSpan = TimeSpan(a.value - b.value) }
+impl Add<DateSpan, DateSpan, DateSpan> { fn add(a: DateSpan, b: DateSpan) -> DateSpan = DateSpan(a.value + b.value) }
+impl Sub<DateSpan, DateSpan, DateSpan> { fn sub(a: DateSpan, b: DateSpan) -> DateSpan = DateSpan(a.value - b.value) }
+
+// The DIFFERENCE impls — output type ≠ operand type, the reason the span types exist.
+impl Sub<Time, Time, TimeSpan>         { fn sub(a: Time, b: Time)         -> TimeSpan = TimeSpan(a.value - b.value) }
+impl Sub<DateTime, DateTime, TimeSpan> { fn sub(a: DateTime, b: DateTime) -> TimeSpan = TimeSpan(a.value - b.value) }
+impl Sub<Date, Date, DateSpan>         { fn sub(a: Date, b: Date)         -> DateSpan = DateSpan(a.value - b.value) }
+
+// The mixed instant ± span impls — fall out of `Op<A,B,R>` (a shifted instant/date).
+impl Add<DateTime, TimeSpan, DateTime> { fn add(a: DateTime, b: TimeSpan) -> DateTime = DateTime(a.value + b.value) }
+impl Sub<DateTime, TimeSpan, DateTime> { fn sub(a: DateTime, b: TimeSpan) -> DateTime = DateTime(a.value - b.value) }
+impl Add<Date, DateSpan, Date>         { fn add(a: Date, b: DateSpan)     -> Date     = Date(a.value + b.value) }
+impl Sub<Date, DateSpan, Date>         { fn sub(a: Date, b: DateSpan)     -> Date     = Date(a.value - b.value) }
+
+// Standard TimeSpan methods (roster — signatures locked, surface pending). These are
+// the ordinary constructors/accessors a duration needs; they land once the method /
+// associated-function surface for a `newtype` is confirmed (they are pure `i64`
+// arithmetic over `.value`, no new machinery):
+//   TimeSpan.seconds(n) / .minutes(n) / .hours(n) / .millis(n)   — constructors
+//   span.as_seconds() / .as_millis() / .as_nanos()               — extractors (truncating)
+//   span.abs() -> TimeSpan   span.negate() -> TimeSpan            — sign ops
+// impl Show<TimeSpan|Date|Time|DateTime|DateSpan> — canonical text (duration `2m13s`,
+// ISO for the civil types); bodies are CkLang over the arena, land with plan_show.
