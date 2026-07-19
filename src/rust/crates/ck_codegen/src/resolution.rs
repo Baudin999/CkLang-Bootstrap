@@ -232,9 +232,17 @@ pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
 /// [`VariantTags`]. Keyed by `Span` (globally unique in the closure) because a
 /// Floor IR `ExprId` is scoped to one body and this map spans `main` + its user
 /// fns.
+///
+/// **Per-stamp (LC6):** the callee span is SHARED across every monomorphization
+/// of a generic template (`Alloc::read<u8>` and `Alloc::read<u16>` alias the one
+/// `Floor::load::<T>` site in `Alloc.ck`), so the key is `(span, stamp)` — the
+/// stamp being the emitted body's [`FnId`] for a monomorphized copy, `None` for
+/// a plain / entry body. A stamp records the SUBSTITUTED concrete width under
+/// `(span, Some(stamp))`; codegen looks it up with the active body's `FnId`,
+/// falling back to the `(span, None)` plain entry.
 #[derive(Debug, Default, Clone)]
 pub struct MemTypes {
-    by_call: HashMap<Span, ValueRepr>,
+    by_call: HashMap<(Span, Option<FnId>), ValueRepr>,
 }
 
 impl MemTypes {
@@ -244,17 +252,23 @@ impl MemTypes {
         Self::default()
     }
 
-    /// Record that the `Memory` machine-op call whose callee occupies `span` was
-    /// turbofished with a `T` of representation `repr`.
-    pub fn insert(&mut self, span: Span, repr: ValueRepr) {
-        self.by_call.insert(span, repr);
+    /// Record the result-type representation `repr` of the machine-op call whose
+    /// callee occupies `span`, in the body emitted under `stamp` (`None` for a
+    /// plain / entry body; `Some(fn_id)` for a monomorphized stamp).
+    pub fn insert(&mut self, span: Span, stamp: Option<FnId>, repr: ValueRepr) {
+        self.by_call.insert((span, stamp), repr);
     }
 
-    /// The [`ValueRepr`] of the `T` pinned at the call whose callee is `span`, if
-    /// the driver resolved one.
+    /// The [`ValueRepr`] recorded for the call at `span` in the body currently
+    /// being emitted (`active` = its [`FnId`], `None` for a plain / entry body):
+    /// the per-stamp `(span, active)` entry if one exists, else the plain
+    /// `(span, None)` entry — so a plain body reads the shared width and a stamp
+    /// reads its own substituted one.
     #[must_use]
-    pub(super) fn lookup(&self, span: Span) -> Option<&ValueRepr> {
-        self.by_call.get(&span)
+    pub(super) fn lookup(&self, span: Span, active: Option<FnId>) -> Option<&ValueRepr> {
+        self.by_call
+            .get(&(span, active))
+            .or_else(|| self.by_call.get(&(span, None)))
     }
 }
 

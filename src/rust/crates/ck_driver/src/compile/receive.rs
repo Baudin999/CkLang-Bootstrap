@@ -685,8 +685,8 @@ fn emit_probe_object(
     let (entry, user_fns, dispatch_ops) = lowered;
     let (loaded, analysis, tables) = project;
     let mut mem_types = MemTypes::new();
-    let mem_bodies: Vec<&Body> = std::iter::once(entry)
-        .chain(user_fns.iter().map(|u| &u.body))
+    let mem_bodies: Vec<(Option<FnId>, &Body)> = std::iter::once((None, entry))
+        .chain(user_fns.iter().map(|u| (Some(u.fn_id), &u.body)))
         .collect();
     collect_mem_types(
         &f.tree,

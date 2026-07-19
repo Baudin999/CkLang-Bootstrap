@@ -372,7 +372,7 @@ pub(super) fn mem_scalar_type(
 ) -> Result<cranelift_codegen::ir::Type, CodegenError> {
     let repr = inputs
         .mem_types
-        .lookup(callee_span)
+        .lookup(callee_span, inputs.active_fn)
         .ok_or(CodegenError::Unsupported(callee_span))?;
     match super::value::repr_types(repr, inputs.pointer).as_slice() {
         [ty] => Ok(*ty),

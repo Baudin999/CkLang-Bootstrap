@@ -229,8 +229,15 @@ pub(crate) struct UnitMainBody<'a> {
     /// The bare-variant discriminant map (P2.3).
     variants: &'a VariantTags,
     /// The turbofish type-width map (FS4): each `Memory` machine-op call-site's
-    /// pinned `T`, keyed by callee span. Empty for a body with no `Memory` leaf.
+    /// result-type width, keyed by `(callee span, stamp)`. Empty for a body with
+    /// no `Memory` leaf.
     mem_types: &'a MemTypes,
+    /// The [`FnId`] of the body being emitted, when it is a user fn (a
+    /// monomorphized LC6 stamp included) — the active stamp key
+    /// [`MemTypes::lookup`] reads so a stamp reads its own substituted width.
+    /// `None` for the freestanding / actor / test / mock entry bodies (never
+    /// stamps; their widths are the plain `(span, None)` entries).
+    active_fn: Option<FnId>,
     /// The intrinsic-body operand reshape map: for a floor leaf whose
     /// `= intrinsic.<op>(…)` body projects a field off an operand's param
     /// (`Floor::handle_at`'s `base.offset`), the per-operand plan the emitter

@@ -192,8 +192,10 @@ fn lower_support_fns<'a>(
 ) -> Result<SupportFns<'a>, CompileError> {
     let (f, scope, floor, main_user_fns) = entry;
     let mut mem_types = MemTypes::new();
-    let mem_bodies: Vec<&floor_ir::Body> = std::iter::once(floor)
-        .chain(main_user_fns.iter().map(|u| &u.body))
+    // The entry floor is a plain body (`None`); each user fn — a monomorphized
+    // LC6 stamp included — keys its per-stamp widths under its own `FnId`.
+    let mem_bodies: Vec<(Option<FnId>, &floor_ir::Body)> = std::iter::once((None, floor))
+        .chain(main_user_fns.iter().map(|u| (Some(u.fn_id), &u.body)))
         .collect();
     collect_mem_types(
         &f.tree,
@@ -349,20 +351,40 @@ fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interne
         .is_some_and(|s| ck_types::is_word_int_ty(&s.ret, interner))
 }
 
-/// Merge the FS4 turbofish type-width entries of `bodies` (fns of ONE module,
-/// whose CST is `tree`) into `mem` ([`MemTypes`]): for every `Call` whose
-/// callee carries a turbofish, read + lift `T` off the module CST at the
-/// callee's span and record its scalar kind, keyed by that span (spans are
-/// file-keyed, so per-module merges never collide). A non-turbofished call
-/// (`os_acquire`/`os_release`/a user call) contributes nothing; a turbofished
-/// non-`Memory` call would too (harmless — codegen only reads the map for the
-/// machine-op leaves). `ck_lower` stays free of `ck_types`: the driver resolves
-/// `T` here and hands the widths down.
+/// Merge the FS4 machine-op width entries of `bodies` (fns of ONE module, whose
+/// CST is `tree`) into `mem` ([`MemTypes`]): for every turbofished `Call`
+/// (`load::<T>` / `fcvt_from_sint::<To, _>` / a width-coercion leaf
+/// `ireduce`/`sextend`/`uextend::<_, To>`), record the call's **result-type**
+/// width, keyed by `(callee span, stamp)`. The result type is the pinned target
+/// (`T` for `load`, `To` for a conversion) and — crucially — is already
+/// SUBSTITUTED in a monomorphized stamp's Floor IR (`TypeckResults::substituted`),
+/// so a generic body's `Floor::load::<T>` records the concrete stamp width
+/// without re-resolving the turbofish. The `stamp` component (`Some(fn_id)` for a
+/// monomorphized copy, `None` for a plain / entry body) disambiguates the SHARED
+/// template span across monomorphizations.
+///
+/// A non-turbofished call (`handle_at` / `os_acquire` / a user call) contributes
+/// nothing (the turbofish presence gate); a turbofished non-`Memory` call would
+/// (harmless — codegen only reads the map for the machine-op leaves).
+///
+/// **E0743 width refusal:** `Floor::{store,load}::<T>` are pure ONE-word machine
+/// leaves (`intrinsic.store`/`.load`, emitted 1:1). A multi-word `T` — a `Region`
+/// is two words — moved through them would silently store/reload a single frame
+/// word (the value's frame POINTER), not the value. It is REFUSED on the
+/// SUBSTITUTED Floor IR type (the value stored, or the value loaded), so a
+/// substituted multi-word stamp is refused too — layout-derived (the flattened
+/// machine-word count via the record value law), never the type's name;
+/// `size_of`/`handle_at` are exempt (they take a width, not a value).
+/// `ck_lower` stays free of `ck_types`: the driver reads the widths here and
+/// hands them down.
 pub(super) fn collect_mem_types(
     tree: &ck_syntax::SyntaxNode,
     src: &str,
     scope: &ModuleScope,
-    bodies: &[&floor_ir::Body],
+    // Each body paired with the stamp it is emitted under: `Some(fn_id)` for a
+    // monomorphized LC6 copy (its per-stamp width), `None` for a plain / entry
+    // body (the shared width).
+    bodies: &[(Option<FnId>, &floor_ir::Body)],
     interner: &mut Interner,
     // The FS4 width refusal's inputs: `T`'s layout comes from the record value
     // law over `field_types`; a refusal renders against the module's `path`.
@@ -370,39 +392,51 @@ pub(super) fn collect_mem_types(
     mem: &mut MemTypes,
 ) -> Result<(), CompileError> {
     let (field_types, path) = refusal;
-    for body in bodies {
-        for expr in body.iter() {
-            let ExprKind::Call { callee, .. } = &expr.kind else {
+    for (stamp, body) in bodies {
+        for (i, expr) in body.iter().enumerate() {
+            let ExprKind::Call { callee, args } = &expr.kind else {
                 continue;
             };
+            let call_id = floor_ir::ExprId(u32::try_from(i).expect("Floor IR expr index fits u32"));
             let callee_span = body.expr(*callee).span;
-            let Some(ty) =
-                ck_types::read_call_turbofish_type(tree, callee_span, src, scope, interner)
-            else {
-                continue;
-            };
-            // FS4: `Floor::{store,load}::<T>` are pure ONE-word machine leaves
-            // (`intrinsic.store`/`.load`, emitted 1:1). A multi-word `T` — a
-            // `Region` is two words — persisted through them would silently
-            // store/reload a single frame word (the value's frame POINTER), not
-            // the value. REFUSE it. The test is layout-derived (`T`'s flattened
-            // machine-word count via the record value law), never the type's
-            // name; `size_of`/`handle_at` are exempt (they take a width, not a
-            // value). Multi-word persistence is `Alloc::write::<R>`'s job
-            // (plan_handles.md).
-            if let Some(op) = store_or_load_op(src, callee_span)
-                && let Some(repr) = super::record_abi::value_repr_of(interner, field_types, &ty)
-                && repr.word_count() > 1
+            // Presence gate: only a turbofished call carries a machine-op target
+            // width (`load`/`store`/`size_of`/`fcvt_from_sint`/the coercion
+            // leaves). The lifted VALUE is discarded — a stamp's `::<T>` is a
+            // generic param — the width comes from the substituted RESULT type.
+            if ck_types::read_call_turbofish_type(tree, callee_span, src, scope, interner).is_none()
             {
-                let diag = e0743_multiword_leaf(op, &ty, repr.word_count(), callee_span, interner);
-                return Err(CompileError::FrontEnd(super::render_all(
-                    std::slice::from_ref(&diag),
-                    &crate::load::display_path(path),
-                    src,
-                )));
+                continue;
             }
-            if let Some(kind) = scalar_kind_of(&ty, interner) {
-                mem.insert(callee_span, kind);
+            // E0743: refuse a multi-word value through the one-word `store`/`load`
+            // leaf, checked on the substituted Floor IR type — the value STORED
+            // (the last arg) or the value LOADED (the call result).
+            if let Some(op) = store_or_load_op(src, callee_span) {
+                let moved = match op {
+                    "store" => args.last().copied(),
+                    _ => Some(call_id),
+                };
+                if let Some(mv) = moved
+                    && let Some(ty) = body.type_of(mv)
+                    && let Some(repr) = super::record_abi::value_repr_of(interner, field_types, ty)
+                    && repr.word_count() > 1
+                {
+                    let diag =
+                        e0743_multiword_leaf(op, ty, repr.word_count(), callee_span, interner);
+                    return Err(CompileError::FrontEnd(super::render_all(
+                        std::slice::from_ref(&diag),
+                        &crate::load::display_path(path),
+                        src,
+                    )));
+                }
+            }
+            // The recorded width is the call's RESULT type — the pinned target
+            // (`T` for `load`, `To` for a conversion), already substituted for a
+            // stamp. `store`'s `Unit` result yields nothing (its entry is unused;
+            // the value's own width drives the emit).
+            if let Some(ty) = body.type_of(call_id)
+                && let Some(kind) = scalar_kind_of(ty, interner)
+            {
+                mem.insert(callee_span, *stamp, kind);
             }
         }
     }

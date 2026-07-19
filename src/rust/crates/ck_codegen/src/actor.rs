@@ -87,6 +87,9 @@ pub(super) fn emit_behavior_fn(
         asserts: behavior.asserts,
         variants: behavior.variants,
         mem_types: &EMPTY_MEM_TYPES,
+        // An actor behavior body is never a stamp (its widths are the plain
+        // `(span, None)` entries — here always empty).
+        active_fn: None,
         reshape: behavior.reshape,
         pointer,
         mock: &cx,

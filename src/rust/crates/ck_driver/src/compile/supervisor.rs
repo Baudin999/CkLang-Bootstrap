@@ -600,8 +600,8 @@ fn lower_reachable_fns<'a>(
         parts.analysis.asserts,
     )?;
     let mut mem_types = MemTypes::new();
-    let mem_bodies: Vec<&Body> = std::iter::once(floor)
-        .chain(user_fns.iter().map(|u| &u.body))
+    let mem_bodies: Vec<(Option<FnId>, &Body)> = std::iter::once((None, floor))
+        .chain(user_fns.iter().map(|u| (Some(u.fn_id), &u.body)))
         .collect();
     collect_mem_types(
         &f.tree,

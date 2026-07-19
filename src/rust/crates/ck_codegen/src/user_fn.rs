@@ -289,6 +289,7 @@ fn emit_user_fn_body(
             asserts,
             variants,
             mem_types,
+            active_fn: Some(uf.fn_id), // per-stamp width key; falls back to `(span, None)`
             reshape,
             pointer,
             mock,

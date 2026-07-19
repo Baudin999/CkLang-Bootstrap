@@ -14,8 +14,8 @@
 //!   into the `icmp` instruction + its [`IntCC`] condition.
 //! - **[`Format::FloatCompare`]** — `fcmp(cc, l, r)`, the `fcmp_<cc>` split.
 //! - **[`Format::Convert`]** — the width coercions (`ireduce`/`sextend`/
-//!   `uextend`); their target width rides a second turbofish (`<From, To>`),
-//!   plumbed in the values slice, so lowering is an honest `Unsupported` here.
+//!   `uextend`); their target width is the leaf's RESULT type (`<From, To>`'s
+//!   second turbofish), read off the FS4 width map by callee span.
 //!
 //! The memory tier (`load` / `store`) and the syscall tier live in
 //! [`super::call`] / [`super::resolution`]; this module owns only the scalar
@@ -49,7 +49,8 @@ pub(super) enum Format {
     /// `fcmp(cc, l, r)` — the `fcmp_<cc>` opcode's condition.
     FloatCompare(FloatCC),
     /// A width coercion (`ireduce` / `sextend` / `uextend`): the target width is
-    /// a second turbofish param, plumbed in the values slice — `Unsupported`.
+    /// the leaf's RESULT type (`<From, To>`'s `To`), read off the FS4 width map
+    /// by callee span; the named opcode is emitted verbatim.
     Convert,
     /// The **signed-int → float** conversion leaf (`fcvt_from_sint`): one integer
     /// operand → one float result whose type is the pinned target `To` (the FIRST
@@ -123,10 +124,25 @@ pub(super) fn emit(
             let (l, r) = binary_operands(fb, module, inputs, locals, (args, reshape), callee_span)?;
             Ok(fb.ins().fcmp(*cc, l, r))
         }
-        // The width coercions carry their target width in a second turbofish
-        // (`<From, To>`) whose per-call plumbing is the values slice, not this
-        // stage — an honest `Unsupported` rather than a guessed width.
-        Format::Convert => Err(CodegenError::Unsupported(callee_span)),
+        // A width coercion leaf (`ireduce` / `sextend` / `uextend`): one integer
+        // operand → one integer of the pinned target `To` (the leaf's RESULT
+        // type — `<From, To>`'s second turbofish — read off the FS4 width map by
+        // callee span, exactly as [`Format::FromSint`] reads its `To`). The named
+        // opcode is emitted verbatim (1:1); the target type is data, never a
+        // per-type arm.
+        Format::Convert => {
+            let [a] = args else {
+                return Err(CodegenError::Unsupported(callee_span));
+            };
+            let a = emit_operand(fb, module, inputs, locals, (*a, operand_field(reshape, 0)))?;
+            let target = super::call::mem_scalar_type(inputs, callee_span)?;
+            Ok(match op {
+                "ireduce" => fb.ins().ireduce(target, a),
+                "sextend" => fb.ins().sextend(target, a),
+                "uextend" => fb.ins().uextend(target, a),
+                _ => return Err(CodegenError::Unsupported(callee_span)),
+            })
+        }
         // `fcvt_from_sint::<To, From>(x)`: one integer operand → one float of the
         // pinned target `To`, read off the FS4 turbofish map (its FIRST turbofish
         // — the same channel `load::<T>`'s width rides). The op is emitted

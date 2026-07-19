@@ -94,9 +94,9 @@ pub fn emit_fn_main_object_freestanding(
         asserts,
         variants,
         mem_types,
+        active_fn: None, // entry body — never a stamp, reads plain `(span, None)` widths
         // A `fn main` may call a reshaping leaf (`Floor::handle_at`) directly over
-        // its own `let`-bound region — the while/primes/roundtrip stones do — so
-        // the entry body threads the real reshape, not the empty one.
+        // its own `let`-bound region (while/primes/roundtrip) — the real reshape.
         reshape,
         pointer,
         mock: &empty_mock,

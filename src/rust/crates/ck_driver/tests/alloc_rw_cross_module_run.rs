@@ -25,21 +25,13 @@ const EXPECTED_EXIT: i32 = 42;
 /// across the module boundary, round-trip two distinct words through one region,
 /// and sum them: exit 42, freestanding.
 ///
-/// **Ignored — `Alloc::read`/`write` are still LATENT (debt #29).** The stone is
-/// front-end-clean and monomorphizes, but codegen fails: `ckc: codegen failed:
-/// unsupported Floor IR form` at `Alloc.ck`'s `Floor::load::<T>` (in the
-/// `read::<Int>` stamp). Root: the FS4 width map (`MemTypes`) is keyed by the
-/// `store`/`load` callee's SOURCE span, and `collect_mem_types` reads the
-/// turbofish `::<T>` verbatim off that span — a generic body's `Floor::load::<T>`
-/// resolves to the generic param, not a concrete width, so `scalar_kind_of`
-/// yields nothing and codegen's `mem_scalar_type` has no entry → `Unsupported`.
-/// The source span is moreover SHARED across every monomorphization (`read::<Int>`
-/// and a future `read::<Bool>` alias one `Floor::load::<T>` site), so the fix is
-/// not "resolve `T`" but a per-stamp width map keyed by (span, substitution) —
-/// a real cross-module-generic-width feature, not a one-line change. Un-ignore
-/// when that lands. (Verified 2026-07-17: exit was 101/codegen-fail, not 42.)
+/// The FS4 width map (`MemTypes`) is now keyed by `(callee span, stamp)` and
+/// records each machine-op call's SUBSTITUTED result-type width: a generic
+/// body's `Floor::load::<T>` records its concrete stamp width (`Int` here), and
+/// the two `read`/`write` stamps of the one shared `Alloc.ck` `Floor::load`/
+/// `store` site never collide. (Was `#[ignore]`d as debt #29 — the
+/// per-stamp-width feature — until this landed.)
 #[test]
-#[ignore = "Alloc::read/write latent — generic Floor::load::<T> has no FS4 width entry (debt #29; see doc comment)"]
 fn fn_main_round_trips_through_cross_module_alloc_read_write() {
     let app_name = "alloc_rw_cross_module";
     let name = unique_name(&format!("ck-{app_name}"));

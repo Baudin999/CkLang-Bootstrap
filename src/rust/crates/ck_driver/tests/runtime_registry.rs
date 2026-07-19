@@ -429,6 +429,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // truncates to 255, the same `0xFF` byte widens distinctly as `u8` (255) and
     // `i8` (-1), a same-width `::<Int>` folds to identity; exit 42, freestanding.
     "int_convert",
+    // `floor_width_ops_run::fn_main_runs_the_direct_width_coercion_leaves` — the
+    // `Format::Convert` gate: the DIRECT width-coercion floor leaves
+    // (`Floor::ireduce`/`sextend`/`uextend`, `<From, To>`) lower to the single
+    // named Cranelift op emitted verbatim, target width = the leaf's RESULT type
+    // `To`. `ireduce::<Int,u8>(511)` → 255, `uextend::<u8,Int>` → 255,
+    // `sextend::<i8,Int>` of the same `0xFF` byte → -1; exit 42, freestanding.
+    "floor_width_ops",
     // `turbofish_two_surface_run::fn_main_runs_both_turbofish_surfaces_and_the_usize_roundtrip`
     // — the §1b two-surface gate (turbofish slice): one freestanding program
     // exercises BOTH the letter-led coercion `<value>::Type` (`n::usize`,

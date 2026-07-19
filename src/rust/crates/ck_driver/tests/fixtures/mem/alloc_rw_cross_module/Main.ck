@@ -21,11 +21,11 @@
 mod Main
 
 fn main() -> Int {
-  let region = Alloc::os_acquire(64::<usize>);
-  Alloc::write::<Int>(region, 0::<usize>, 29);
-  Alloc::write::<Int>(region, 8::<usize>, 13);
-  let a = Alloc::read::<Int>(region, 0::<usize>);
-  let b = Alloc::read::<Int>(region, 8::<usize>);
+  let region = Alloc::os_acquire(64::usize);
+  Alloc::write::<Int>(region, 0::usize, 29);
+  Alloc::write::<Int>(region, 8::usize, 13);
+  let a = Alloc::read::<Int>(region, 0::usize);
+  let b = Alloc::read::<Int>(region, 8::usize);
   Alloc::os_release(region);
   a + b
 }

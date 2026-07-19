@@ -216,7 +216,10 @@ fn record_lowered_target<'a>(
         &f.tree,
         &f.src,
         scope,
-        &[&lowered.body],
+        // A cross-module target keys its widths under its emit `FnId` — a
+        // monomorphized stamp's per-stamp width, disambiguating the template span
+        // it shares with sibling monomorphizations.
+        &[(Some(lowered.fn_id), &lowered.body)],
         interner,
         (field_types, &f.path),
         mem_types,

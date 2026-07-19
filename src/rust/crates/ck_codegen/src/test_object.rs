@@ -325,6 +325,9 @@ fn define_freestanding_entry(
         asserts: shared.asserts,
         variants: shared.variants,
         mem_types: entry.mem_types,
+        // The test entry body is never a stamp (its widths are the plain
+        // `(span, None)` entries).
+        active_fn: None,
         reshape: shared.reshape,
         pointer,
         mock: &empty_mock,

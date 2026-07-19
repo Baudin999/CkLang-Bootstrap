@@ -80,6 +80,7 @@ fn literal_only<'a>(
         asserts: AssertOps::default(),
         variants: &EMPTY_VARIANTS,
         mem_types: &super::EMPTY_MEM_TYPES,
+        active_fn: None, // never a stamp — empty widths
         reshape: &super::EMPTY_RESHAPE,
         pointer,
         mock: &EMPTY_MOCK,
@@ -172,8 +173,7 @@ pub struct MockStateInput<'a> {
     /// The mock `seed fn` ids (E4): setup helpers that run once at test entry —
     /// after the region init, before the test body ([`seed_keyword`] /
     /// [`mock_testing_model`]: seeds are setup-only, the test never calls them).
-    /// They read + mutate the same state fields as op bodies (bare siblings), so
-    /// they share the op-body field-access cx.
+    /// They share the op-body field-access cx (same state fields, bare siblings).
     pub seed_fns: Vec<FnId>,
 }
 
