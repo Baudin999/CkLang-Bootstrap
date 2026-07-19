@@ -1,0 +1,82 @@
+mod Tensor
+
+"""
+Tensor — the geometric view: how CkLang addresses N-dimensional data over ONE
+fixed `Region` with ZERO allocation, zero copying, and zero new mechanism. The
+public surface; the implementation (pure CkLang over `Alloc` offset
+arithmetic) is in Tensor.ck.
+
+THE VIEW MENTAL MODEL. A tensor here is NOT an object that owns memory — it is
+a COORDINATE SYSTEM projected over a region the caller already fenced. The
+geometry (rows, cols, strides) maps a logical index `(r, c)` to the byte
+offset `(r * row_stride) + (c * col_stride)`; the memory is untouched. Strides
+are in BYTES (byte-grain, exactly as the wayward's `slot_size`), and every
+element is one 8-byte `Int` lane — fixed-point, deterministic, no float
+accumulation drift.
+
+TRANSPOSITION IS A VIEW CHANGE. The transposed tensor is the SAME region with
+`row_stride` and `col_stride` swapped (and `rows`/`cols` swapped). No data
+moves; no bytes are written; the ops below simply walk the same memory in the
+other order. There is deliberately NO `transpose` fn returning a `Tensor2D` —
+a 6-word record cannot cross a fn boundary today (the ABI shape, below); the
+caller swaps the scalars at the call site.
+
+ABI SHAPE (the bootstrap floor the compiler has today). The `record Tensor2D`
+below is the CALLER'S model: the app constructs it (the record literal, as
+`Alloc` builds a `Region`) and reads its fields. It is not passed across these
+op boundaries as one value — a `Tensor2D` is 6 words (Region + 4 scalars), and
+the bootstrap record-ABI reliably crosses only 2-word records by value
+(record_fn_cross's `Point`; wider records over-run the register file — the
+ceiling that also leaves `Alloc::alloc`'s 4-word record return "not
+exercised"). So each op takes the Region + the scalar geometry it needs (every
+arg ≤ 2 words). When the `ValueRepr::Record` word-list ABI lands, the ops MAY
+be re-spelled over `t: Tensor2D` — a re-spelling, not a semantic change.
+
+FENCE (caller's contract, like `Arena`'s `cursor + bytes ≤ size`): size the
+backing region so `rows * row_stride ≤ region.size` (and, for a transposed
+walk, `cols * col_stride ≤ region.size`); the ring-fence pass owns the
+defensive backstop, this unit is the arithmetic.
+
+PURITY. A tensor view is the PURE cousin of the wayward: the same
+geometry-over-region shape, but the contents do not rotate. An actor computing
+`matvec` over regions it filled itself is a pure function of its message
+history — deterministic and replayable from the message log alone. The unpure
+rim (a wayward streaming weights in from outside IO) stays at the boundary;
+the kernels here never touch it.
+"""
+
+/// <summary>The 2-D geometric view over one region — the caller's model.
+/// `rows`/`cols` are the logical extent; `row_stride`/`col_stride` are the
+/// BYTE steps between consecutive rows / consecutive elements (row-major over
+/// `Int` lanes: `row_stride = cols * 8`, `col_stride = 8`; the transposed view
+/// of the SAME region swaps the pairs). Construct with the record literal
+/// `Tensor2D { region, rows, cols, row_stride, col_stride }`; read its fields
+/// to feed the ops below.</summary>
+record Tensor2D { region: Region, rows: usize, cols: usize, row_stride: usize, col_stride: usize }
+
+/// <summary>The ONE indexing law: the byte offset of logical cell `(r, c)`
+/// under byte strides `(row_stride, col_stride)` —
+/// `(r * row_stride) + (c * col_stride)`. Pure scalar arithmetic, no memory;
+/// the free-transpose property IS its symmetry
+/// `offset_of(r, c, rs, cs) == offset_of(c, r, cs, rs)`.</summary>
+fn offset_of(r: usize, c: usize, row_stride: usize, col_stride: usize) -> usize
+
+/// <summary>The 1-D dot product over `Int` lanes: `sum(a[i] * b[i])` for
+/// `i in [0, len)` — the innermost kernel of every neural layer. `len` is the
+/// LANE count (each lane 8 bytes); both regions must fence at least
+/// `len * 8` bytes.</summary>
+fn dot(a: Region, b: Region, len: usize) -> Int
+
+/// <summary>The strided matrix–vector product: for each row `r`,
+/// `out[r] = sum over c of mat[(r * row_stride) + (c * col_stride)] * vec[c]`.
+/// Geometry rides as exploded scalars (the ABI shape, header prose); pass the
+/// row-major strides for `M · v`, the SWAPPED strides (and swapped
+/// `rows`/`cols`) for `Mᵀ · v` over the SAME untouched region. `vec` and
+/// `out` are dense 8-byte lanes (`vec` fences `cols * 8`, `out` fences
+/// `rows * 8`).</summary>
+fn matvec(mat: Region, rows: usize, cols: usize, row_stride: usize, col_stride: usize, vec: Region, out: Region) -> Unit
+
+/// <summary>The rectifier — `max(x, 0)` as a branch, no float math: the
+/// activation half of the single-neuron forward pass
+/// `relu(dot(w, x, len) + bias)`.</summary>
+fn relu(x: Int) -> Int
