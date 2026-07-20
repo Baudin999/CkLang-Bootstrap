@@ -101,6 +101,10 @@ pub(crate) const RUNTIME_EXEMPT: &[(&str, &str)] = &[
         "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
     ),
     (
+        "tensor_ttt",
+        "owner ruling 2026-07-19 (extended 2026-07-20 to the ml-challenges stones): tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
         "tensor_unlearn",
         "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
     ),

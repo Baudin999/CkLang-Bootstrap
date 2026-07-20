@@ -1,0 +1,116 @@
+mod Ttt
+
+"""
+Ttt — the tic-tac-toe perfect-play DATA-GENERATION surface (phase-2, slice 1 of
+the tensor_ttt corpus stone). This half computes the depth-aware perfect-play
+LABELS by a BOUNDED retrograde sweep and the TACTICAL DATASET by exhaustive
+enumeration — all in pure CkLang over the tiny floor (`Floor::load`/`store` +
+scalar ISA), NO recursion, NO `/`, NO `%`, NO float, NO new intrinsic, NO floor
+change. The training half (the frozen ReLU conjunction layer + the multi-class
+margin head, claims TTT-3..7) arrives in the NEXT slice; this unit proves TTT-1
+(labels) and TTT-2 (dataset).
+
+ENCODING. A board is one base-3 integer in [0, 3^9) = [0, 19683): 9 cells
+row-major, digit 0 = empty, 1 = X, 2 = O; X moves first, so #X == #O ⇒ X to move,
+#X == #O + 1 ⇒ O to move, else illegal parity. `decode` extracts the 9 digits by
+repeated subtraction against the `pow3` table — NO `/`, NO `%` (the primitive
+divide/modulo path has a known lowering gap; base-3 is done by subtraction).
+
+THE RETROGRADE SWEEP (§2). Perfect play is a FIXED-BOUND retrograde DP, not
+recursion: because a child board is the parent with one empty cell filled, its
+code is STRICTLY GREATER than the parent's (`child = code + m·pow3[i]`, m ∈ {1,2},
+pow3[i] ≥ 1). So a SINGLE descending pass over all 19683 codes settles every child
+before its parent — no ply loop, no recursion, one bounded `while<19683>`. Each
+node stores `(outcome ∈ {−1,0,+1}, dist)` from the mover's view: a terminal loss
+(opponent lined) is (−1, 0), a full-board draw is (0, 0), else the best over empty
+cells i of `(−child.outcome, child.dist + 1)`. The MOVE RANKING KEY is
+`(outcome, −outcome·dist)`, MAXIMISED with a STRICT `>` — win as FAST as possible,
+lose as SLOW as possible, and ties break to the LOWEST cell index (first-max-wins,
+the SAME rule as `Tensor::argmax_row`). Reads of the per-code tables ride mmap's
+zeroed pages before they are written; the descending order guarantees every REAL
+child read is already settled, and every dummy read (a non-empty cell's would-be
+child) is discarded by the `empty &&` gate.
+
+THE TACTICAL DATASET (§3). `count_dataset` enumerates all codes ascending and
+counts the tactical X-to-move states: X has an IMMEDIATE win (a line with two X +
+one empty) OR (no X win but) O threatens (a line with two O + one empty). It also
+counts the full label domain (legal X-to-move non-terminal = 2423) and records the
+first/last member code in ascending order. NO best-move array is read here — the
+membership test is purely the line geometry.
+
+PER-CODE TABLES live in bounded Regions the caller fences (outc/dist/best over
+19683 Int lanes each); `put`/`lane` are the cross-module memory doorway that keeps
+the kernels `test fn`-reachable (the per-module memory wall — the `Att.ckh`/
+`Xor.ckh` erratum, plan_training.md §6.5). One law, two call sites (Main + Probes).
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module walls, but this one — reached across the module
+/// boundary — lowers, so Probes/Main read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>Seed the base-3 place-value table `pow3[0..8] = 1,3,…,6561`.</summary>
+fn fill_pow3(pow3: Region) -> Unit
+
+/// <summary>Seed the 8 winning lines (24 lanes, 3 cell indices each): the three
+/// rows, three columns, two diagonals.</summary>
+fn fill_lines(lines: Region) -> Unit
+
+/// <summary>Decode board `code` into 9 base-3 digits written to `cells[0..8]`
+/// (row-major, 0 = empty, 1 = X, 2 = O) by repeated subtraction against `pow3` —
+/// NO `/`, NO `%`.</summary>
+fn decode(cells: Region, pow3: Region, code: Int) -> Unit
+
+/// <summary>Count the cells equal to `who` (0 = empty, 1 = X, 2 = O) over the
+/// decoded `cells` region.</summary>
+fn count_of(cells: Region, who: Int) -> Int
+
+/// <summary>Does `who` occupy a full winning line in `cells`? Returns 1 (yes) or
+/// 0 (no) — the Int/{0,1} truth convention the kernels use (a `-> Bool` user fn
+/// whose value crosses a loop does not lower under the bootstrap codegen).</summary>
+fn has_line(cells: Region, lines: Region, who: Int) -> Int
+
+/// <summary>1 iff some line holds exactly two `who` marks and one empty cell —
+/// `who` can complete it in one move (an immediate win for X, or an O threat) —
+/// else 0.</summary>
+fn two_empty(cells: Region, lines: Region, who: Int) -> Int
+
+/// <summary>Whose move: 1 (X) when #X == #O, 2 (O) when #X == #O + 1, else 0
+/// (illegal parity).</summary>
+fn to_move(cells: Region) -> Int
+
+/// <summary>1 iff the board is reachable in a real game (valid parity, not both
+/// players lined, and any line belongs to the player who just moved), else 0.
+/// </summary>
+fn is_legal(cells: Region, lines: Region) -> Int
+
+/// <summary>1 iff the game is over (either player lined, or the board is full),
+/// else 0.</summary>
+fn is_terminal(cells: Region, lines: Region) -> Int
+
+/// <summary>The depth-aware retrograde sweep: settle every legal board's
+/// `(outcome, dist, best_move)` in ONE descending pass over all 19683 codes
+/// (children have strictly greater codes, so are already settled). Writes the
+/// `outc`/`dist`/`best` tables; illegal codes are left 0. `best_move` is the
+/// perfect move (win-fast / lose-slow, ties to the lowest cell index); a terminal
+/// node's `best_move` is −1.</summary>
+fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region, best: Region) -> Unit
+
+/// <summary>Enumerate all codes ascending and write to `results`: [0] label-domain
+/// count (legal X-to-move non-terminal = 2423), [1] win states, [2] block states,
+/// [3] dataset size (win + block), [4] first member code, [5] last member code.
+/// Membership = X immediate win OR (no win but) O threat. Independent of the
+/// sweep — pure line geometry.</summary>
+fn count_dataset(pow3: Region, lines: Region, cells: Region, results: Region) -> Unit
