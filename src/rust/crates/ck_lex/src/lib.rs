@@ -28,8 +28,13 @@ use ck_diag::Diagnostic;
 use ck_span::{BytePos, FileId, Span};
 
 mod keywords;
+mod matcher;
+mod numeric;
+mod render;
 mod syntax_kind;
 mod token;
+pub use matcher::{LiteralMatch, LiteralMatcher, TypedLiteral};
+pub use render::render_tokens;
 pub use syntax_kind::SyntaxKind;
 pub use token::Token;
 
@@ -42,6 +47,10 @@ use keywords::keyword_lookup;
 pub struct LexOutput {
     pub tokens: Vec<Token>,
     pub diagnostics: Vec<Diagnostic>,
+    /// The exotic literals an injected [`LiteralMatcher`] claimed, span-keyed to
+    /// their claim (`plan_literals` §5). Empty on the content-free [`lex`] path;
+    /// kept OUT of the token stream so tokens stay lean.
+    pub typed_literals: Vec<TypedLiteral>,
 }
 
 /// Tokenize `src` belonging to `file`. Never fatally fails: invalid bytes
@@ -53,55 +62,47 @@ pub struct LexOutput {
 /// reported positions at `u32::MAX` rather than panicking.
 #[must_use]
 pub fn lex(file: FileId, src: &str) -> LexOutput {
-    Lexer::new(file, src).run()
+    Lexer::new(file, src, None).run()
 }
 
-/// Render a lex output deterministically for snapshot / `.cktest` goldens.
+/// Tokenize `src` with an injected [`LiteralMatcher`] consulted at every token
+/// boundary, so a claimed **exotic literal** (`#12121200`; `plan_literals` §5)
+/// becomes one [`SyntaxKind::TypedLit`] token plus a
+/// [`LexOutput::typed_literals`] side-record. Identical to [`lex`] wherever the
+/// matcher returns `None`, so a source with no exotic literal tokenizes the same.
 ///
-/// One line per token. Format: `  [<start>..<end>]   <Kind:14>` followed by
-/// the source slice in Rust debug-string form (`"foo"`, `" "`, `"\n"`) for
-/// non-empty spans. Eof and other zero-width tokens omit the text excerpt.
-/// Output is byte-stable; consumers (notably `ck_cktest::render`) build
-/// `# expected: tokens` sections by concatenating this against per-page
-/// headers.
+/// # Panics
+/// Never; the same clamp guarantee as [`lex`].
 #[must_use]
-pub fn render_tokens(out: &LexOutput, src: &str) -> String {
-    use std::fmt::Write as _;
-    let mut buf = String::new();
-    for token in &out.tokens {
-        // Pad the Kind column to width 14 only when a text excerpt follows;
-        // padding before EOL would leave trailing whitespace that editors
-        // strip and `.cktest` goldens would break on.
-        let _ = write!(buf, "  [{}..{}]   ", token.span.start.0, token.span.end.0);
-        let kind = format!("{:?}", token.kind);
-        if token.span.is_empty() {
-            let _ = writeln!(buf, "{kind}");
-        } else {
-            let start = token.span.start.to_usize();
-            let end = token.span.end.to_usize();
-            let excerpt = &src[start..end];
-            let _ = writeln!(buf, "{kind:<14}{excerpt:?}");
-        }
-    }
-    buf
+pub fn lex_with_matcher(file: FileId, src: &str, matcher: &dyn LiteralMatcher) -> LexOutput {
+    Lexer::new(file, src, Some(matcher)).run()
 }
 
 struct Lexer<'src> {
     file: FileId,
+    /// The source as text — needed to hand a `&str` to the [`LiteralMatcher`].
+    text: &'src str,
     src: &'src [u8],
     pos: usize,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
+    /// The injected exotic-literal capability, consulted at each token boundary
+    /// (`None` on the content-free [`lex`] path).
+    matcher: Option<&'src dyn LiteralMatcher>,
+    typed_literals: Vec<TypedLiteral>,
 }
 
 impl<'src> Lexer<'src> {
-    fn new(file: FileId, src: &'src str) -> Self {
+    fn new(file: FileId, src: &'src str, matcher: Option<&'src dyn LiteralMatcher>) -> Self {
         Self {
             file,
+            text: src,
             src: src.as_bytes(),
             pos: 0,
             tokens: Vec::new(),
             diagnostics: Vec::new(),
+            matcher,
+            typed_literals: Vec::new(),
         }
     }
 
@@ -117,10 +118,32 @@ impl<'src> Lexer<'src> {
         LexOutput {
             tokens: self.tokens,
             diagnostics: self.diagnostics,
+            typed_literals: self.typed_literals,
         }
     }
 
     fn next_token(&mut self) {
+        // Exotic-literal dispatch (`plan_literals` §5): before ordinary scanning,
+        // a claimed literal emits ONE `TypedLit` token (naming no type) + a
+        // span-keyed side-record. Content-free — the matcher owns all content.
+        if let Some(claimed) = self.try_typed_literal() {
+            let start = self.pos;
+            self.pos += claimed.len;
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            self.typed_literals.push(TypedLiteral {
+                span,
+                claim: claimed.claim,
+            });
+            self.tokens.push(Token {
+                kind: SyntaxKind::TypedLit,
+                span,
+            });
+            return;
+        }
         let start = self.pos;
         let byte = self.src[self.pos];
         let kind = match byte {
@@ -144,6 +167,14 @@ impl<'src> Lexer<'src> {
             BytePos(clamp_to_u32(end)),
         );
         self.tokens.push(Token { kind, span });
+    }
+
+    /// Ask the injected [`LiteralMatcher`] whether a claimed exotic literal
+    /// starts at the cursor, accepting only a well-formed match (positive length
+    /// that stays within the source — an over-reporting matcher is rejected).
+    fn try_typed_literal(&self) -> Option<LiteralMatch> {
+        let m = self.matcher?.try_match(self.text, self.pos)?;
+        (m.len > 0 && self.pos + m.len <= self.src.len()).then_some(m)
     }
 
     fn scan_horizontal_whitespace(&mut self) -> SyntaxKind {
@@ -237,186 +268,6 @@ impl<'src> Lexer<'src> {
         // whole offending region; parser sees the recovery boundary at EOF.
         self.push_lit_diag("E0002", "unterminated block comment", start);
         SyntaxKind::Error
-    }
-
-    /// Numeric literal: decimal int / float, hex (`0x`), binary (`0b`), or
-    /// octal (`0o`). Lowercase prefix only — `0X1F` falls through to the
-    /// decimal path and triggers E0008 ("unsupported form").
-    ///
-    /// Underscore separators are allowed only between two digits of the
-    /// same base (`1_000`, `0xCAFE_BABE`, `3.141_592`). Leading, trailing,
-    /// or consecutive underscores produce E0011.
-    ///
-    /// A trailing `.` (`42.`) is `IntLit` `Dot` — the float branch requires
-    /// a digit on both sides of the dot. Exponents (`1e10`) and type
-    /// suffixes (`42u32`) are not v0 and produce E0008.
-    fn scan_number_lit(&mut self, start: usize) -> SyntaxKind {
-        // Lowercase base prefix dispatch. `0` followed by `x`/`b`/`o`
-        // selects the based-int scanner; everything else (including
-        // uppercase `0X`/`0B`/`0O`) falls through to the decimal path so
-        // a single E0008 catches all "unsupported numeric form" cases.
-        if self.src[self.pos] == b'0' && self.pos + 1 < self.src.len() {
-            let base = match self.src[self.pos + 1] {
-                b'x' => Some(NumBase::Hex),
-                b'b' => Some(NumBase::Bin),
-                b'o' => Some(NumBase::Oct),
-                _ => None,
-            };
-            if let Some(base) = base {
-                return self.scan_based_int(start, base);
-            }
-        }
-        self.scan_decimal_number(start)
-    }
-
-    /// Scan a `0x` / `0b` / `0o` integer body. Called with `self.pos`
-    /// pointing at the leading `0`; consumes the prefix internally.
-    fn scan_based_int(&mut self, start: usize, base: NumBase) -> SyntaxKind {
-        self.pos += 2; // consume `0x` / `0b` / `0o`
-
-        let mut digit_count: usize = 0;
-        let mut malformed: Option<&'static str> = None;
-
-        loop {
-            if self.pos >= self.src.len() {
-                break;
-            }
-            let b = self.src[self.pos];
-            if base.is_digit(b) {
-                self.pos += 1;
-                digit_count += 1;
-                continue;
-            }
-            if b == b'_' {
-                if digit_count > 0
-                    && self.pos + 1 < self.src.len()
-                    && base.is_digit(self.src[self.pos + 1])
-                {
-                    self.pos += 2;
-                    digit_count += 1;
-                    continue;
-                }
-                malformed = Some(if digit_count == 0 {
-                    "underscore separator must be preceded by a digit"
-                } else if self.pos + 1 < self.src.len() && self.src[self.pos + 1] == b'_' {
-                    "consecutive underscores are not allowed"
-                } else {
-                    "cannot end with an underscore separator"
-                });
-                break;
-            }
-            if is_ident_continue(b) {
-                // Non-base digit (e.g. `G` in hex) or trailing suffix.
-                malformed = Some("invalid digit");
-                break;
-            }
-            break;
-        }
-
-        if let Some(reason) = malformed {
-            self.sweep_to_literal_end();
-            let span = Span::new(
-                self.file,
-                BytePos(clamp_to_u32(start)),
-                BytePos(clamp_to_u32(self.pos)),
-            );
-            self.diagnostics.push(Diagnostic::error(
-                "E0011",
-                format!("malformed {} literal: {reason}", base.name()),
-                span,
-            ));
-            return SyntaxKind::Error;
-        }
-
-        if digit_count == 0 {
-            let span = Span::new(
-                self.file,
-                BytePos(clamp_to_u32(start)),
-                BytePos(clamp_to_u32(self.pos)),
-            );
-            self.diagnostics.push(Diagnostic::error(
-                "E0011",
-                format!(
-                    "{} literal `{}` requires at least one digit after the prefix",
-                    base.name(),
-                    base.prefix_str(),
-                ),
-                span,
-            ));
-            return SyntaxKind::Error;
-        }
-
-        SyntaxKind::IntLit
-    }
-
-    fn scan_decimal_number(&mut self, start: usize) -> SyntaxKind {
-        if let Err(reason) = self.consume_dec_digit_run() {
-            self.sweep_to_literal_end();
-            let span = Span::new(
-                self.file,
-                BytePos(clamp_to_u32(start)),
-                BytePos(clamp_to_u32(self.pos)),
-            );
-            self.diagnostics.push(Diagnostic::error(
-                "E0011",
-                format!("malformed numeric literal: {reason}"),
-                span,
-            ));
-            return SyntaxKind::Error;
-        }
-
-        // Float branch requires a digit on BOTH sides of the dot:
-        // `42.` → `IntLit Dot`, `3.14` → `FloatLit`, `0..10` → range. A `_`
-        // immediately after the dot does not start a float either, so
-        // `3._x` is `IntLit Dot Ident`.
-        let mut is_float = false;
-        if self.pos + 1 < self.src.len()
-            && self.src[self.pos] == b'.'
-            && self.src[self.pos + 1].is_ascii_digit()
-        {
-            is_float = true;
-            self.pos += 1; // consume `.`
-            if let Err(reason) = self.consume_dec_digit_run() {
-                self.sweep_to_literal_end();
-                let span = Span::new(
-                    self.file,
-                    BytePos(clamp_to_u32(start)),
-                    BytePos(clamp_to_u32(self.pos)),
-                );
-                self.diagnostics.push(Diagnostic::error(
-                    "E0011",
-                    format!("malformed numeric literal: {reason}"),
-                    span,
-                ));
-                return SyntaxKind::Error;
-            }
-        }
-
-        // Catch extended-literal forms (suffix `42u32`, exponent `1e10`,
-        // uppercase base prefix `0X1F`) eagerly so the user sees a lexer
-        // diagnostic instead of a cryptic downstream parse error. Trigger
-        // is a letter or `_` immediately after the digit run; the whole
-        // ident-continue tail folds into the bad-literal span.
-        if self.pos < self.src.len() && is_extended_numeric_start(self.src[self.pos]) {
-            self.sweep_to_literal_end();
-            let span = Span::new(
-                self.file,
-                BytePos(clamp_to_u32(start)),
-                BytePos(clamp_to_u32(self.pos)),
-            );
-            self.diagnostics.push(Diagnostic::error(
-                "E0008",
-                "extended numeric literal not yet supported (type suffixes like `42u32`, exponent notation like `1e10`, and uppercase base prefixes like `0X1F` are not in v0)",
-                span,
-            ));
-            return SyntaxKind::Error;
-        }
-
-        if is_float {
-            SyntaxKind::FloatLit
-        } else {
-            SyntaxKind::IntLit
-        }
     }
 
     /// Consume `digit (digit | '_' digit)*` of decimal digits. Caller

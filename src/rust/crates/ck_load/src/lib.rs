@@ -26,7 +26,9 @@ mod manifest;
 pub use manifest::{Dependency, Manifest};
 
 mod loader;
-pub use loader::{LoadedFile, LoadedKind, LoadedProject, find_root, load_project};
+pub use loader::{
+    LoadedFile, LoadedKind, LoadedProject, find_root, load_project, load_project_with_matcher,
+};
 
 /// One entry returned by [`FileSystem::read_dir`]: a child path and whether it
 /// is itself a directory (so the loader can pick `<root>/src` vs. recurse into

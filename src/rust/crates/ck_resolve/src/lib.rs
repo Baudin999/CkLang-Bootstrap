@@ -57,7 +57,7 @@ mod link;
 pub use link::{LinkedProject, ModuleFile, ProjectModuleTable, link_project};
 
 mod lower;
-pub use lower::lower_body;
+pub use lower::{lower_body, lower_body_typed};
 
 mod paths;
 

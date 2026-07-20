@@ -288,10 +288,11 @@ fn v5_no_scalar_kind_width_bucket() {
 }
 
 /// The banned string literals proving the const-eval engine matches on an
-/// operator glyph, a trait name, or a stdlib type name — the forbidden shape
-/// (`resolve(...) == "Name"` / a `match` on a glyph). The engine keys ONLY on
-/// method Symbols coherence resolves and the opcode strings the leaf-fold table
-/// folds. (This file names them below; R8 scans only `const_eval.rs`, so its own
+/// operator glyph, a trait name, a stdlib type name, a world-type name, or a
+/// literal marker — the forbidden shape (`resolve(...) == "Name"` / a `match` on
+/// a glyph / a `# -> Color` map). The engine keys ONLY on method Symbols
+/// coherence resolves and the opcode strings the leaf-fold table folds. (This
+/// file names them below; R8 scans only the engine files, so this test's own
 /// text is exempt.) Opcode strings (`"iadd"`, …) are deliberately NOT banned —
 /// the leaf-fold table is the one sanctioned per-opcode map codegen emits.
 const R8_BANNED_CONST_EVAL_LITERALS: &[&str] = &[
@@ -312,6 +313,24 @@ const R8_BANNED_CONST_EVAL_LITERALS: &[&str] = &[
     // stdlib type names
     "\"String\"",
     "\"List\"",
+    // world-type names (slice 8d, owner-ratified 2026-07-20): a `newtype`'s
+    // literal claim lives in `Types.ck` / `LiteralDSL.ck` as CkLang; the engine
+    // must never key on a world-type name to fold its `from_literal`.
+    "\"Color\"",
+    "\"Money\"",
+    "\"Geo\"",
+    "\"Date\"",
+    "\"Time\"",
+    "\"DateTime\"",
+    "\"TimeSpan\"",
+    "\"DateSpan\"",
+    // literal marker content: the sigils / keywords a claim triggers on. Marker
+    // content flows from the settled claim table (source bytes) at runtime —
+    // never a Rust `# -> Color` / `USD -> Money` map in the content-free engine.
+    "\"USD\"",
+    "\"EUR\"",
+    "\"°\"",
+    "'#'",
 ];
 
 /// The const-eval engine's content-free source files — the size-arithmetic fold

@@ -279,6 +279,10 @@ impl Parser {
             | SyntaxKind::StringLit
             | SyntaxKind::CharLit
             | SyntaxKind::PatternLit
+            // An exotic literal (`#12121200`) the lexer already recognized as one
+            // `TypedLit` token — it parses as an ordinary literal primary; its
+            // claimed type is resolved downstream (`plan_literals` §5).
+            | SyntaxKind::TypedLit
             | SyntaxKind::TrueKw
             | SyntaxKind::FalseKw => self.parse_literal_primary(),
             // `Trait` heads a value path only as the operator-witness reference

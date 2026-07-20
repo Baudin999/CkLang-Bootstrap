@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use ck_diag::Diagnostic;
-use ck_lex::lex;
+use ck_lex::{LiteralMatcher, TypedLiteral, lex, lex_with_matcher};
 use ck_parser::parse;
 use ck_span::{FileId, Span};
 use ck_syntax::{DeclHead, ModuleHeader, SyntaxNode, child_nodes};
@@ -71,6 +71,11 @@ pub struct LoadedFile {
     pub src: String,
     pub tree: SyntaxNode,
     pub kind: LoadedKind,
+    /// The exotic literals the injected [`LiteralMatcher`] claimed in this file
+    /// (`plan_literals` §5), span-keyed to their claim. Empty unless this file
+    /// was loaded through [`load_project_with_matcher`] AND lies under the app
+    /// root; the driver reads it to resolve each claim to a `TypeId`.
+    pub typed_literals: Vec<TypedLiteral>,
 }
 
 impl LoadedFile {
@@ -139,7 +144,38 @@ pub fn find_root(fs: &dyn FileSystem, start: &Path) -> Option<PathBuf> {
 /// See the module docs for the L1/L2 steps and v0 boundaries.
 #[must_use]
 pub fn load_project(fs: &dyn FileSystem, root: &Path, stdlib: Option<&Path>) -> LoadedProject {
-    let mut ctx = Ctx::default();
+    load_closure(fs, root, stdlib, Ctx::default())
+}
+
+/// [`load_project`], but with an injected [`LiteralMatcher`] applied to the
+/// **app-owned** files only (those under `root`) so their exotic literals become
+/// `TypedLit` tokens + side-records (`plan_literals` §5). The `stdlib` is still
+/// lexed content-free — it is loaded before the app and its paths do not lie
+/// under `root`, so the chicken-and-egg is resolved by construction: settle the
+/// stdlib's claims first, build the matcher, then load the app through here.
+#[must_use]
+pub fn load_project_with_matcher(
+    fs: &dyn FileSystem,
+    root: &Path,
+    stdlib: Option<&Path>,
+    matcher: &dyn LiteralMatcher,
+) -> LoadedProject {
+    let ctx = Ctx {
+        matcher: Some(matcher),
+        app_root: Some(normalize(root)),
+        ..Ctx::default()
+    };
+    load_closure(fs, root, stdlib, ctx)
+}
+
+/// The shared closure walk both entries drive: load the injected `stdlib` first
+/// (so its modules join the same closure), then the app rooted at `root`.
+fn load_closure(
+    fs: &dyn FileSystem,
+    root: &Path,
+    stdlib: Option<&Path>,
+    mut ctx: Ctx<'_>,
+) -> LoadedProject {
     if let Some(stdlib_root) = stdlib {
         load_unit(fs, &normalize(stdlib_root), &mut ctx);
     }
@@ -171,15 +207,22 @@ fn normalize(path: &Path) -> PathBuf {
 
 /// Loader accumulator threaded through the recursive unit walk.
 #[derive(Default)]
-struct Ctx {
+struct Ctx<'a> {
     files: Vec<LoadedFile>,
     diagnostics: Vec<Diagnostic>,
     /// Roots already loaded — guards a dependency diamond/cycle from loading a
     /// unit (and re-reporting its modules) twice.
     visited: BTreeSet<PathBuf>,
+    /// The injected exotic-literal matcher (`plan_literals` §5), applied only to
+    /// files under [`app_root`](Self::app_root). `None` on the content-free path.
+    matcher: Option<&'a dyn LiteralMatcher>,
+    /// The normalized app root — a file whose path starts with it is app-owned
+    /// and gets matcher-aware lexing; the injected stdlib (a different root) does
+    /// not.
+    app_root: Option<PathBuf>,
 }
 
-impl Ctx {
+impl Ctx<'_> {
     /// Lex, parse, and store one file under a fresh [`FileId`], returning that
     /// id.
     ///
@@ -192,20 +235,32 @@ impl Ctx {
     /// for the linker and a future driver to consume.
     fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
         let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
-        let parsed = parse(file, lex(file, &src));
+        // App-owned files lex with the injected matcher (exotic literals become
+        // `TypedLit` tokens + side-records); the stdlib and dep files stay
+        // content-free (`plan_literals` §5). `starts_with` is on the normalized
+        // path, matching the normalized `app_root`.
+        let lexed = match self.matcher {
+            Some(m) if self.app_root.as_ref().is_some_and(|r| path.starts_with(r)) => {
+                lex_with_matcher(file, &src, m)
+            }
+            _ => lex(file, &src),
+        };
+        let typed_literals = lexed.typed_literals.clone();
+        let parsed = parse(file, lexed);
         self.files.push(LoadedFile {
             file,
             path,
             src,
             tree: parsed.tree,
             kind,
+            typed_literals,
         });
         file
     }
 }
 
 /// Load one unit (project or dependency) and recurse into its dependencies.
-fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) {
+fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
     if !ctx.visited.insert(root.to_path_buf()) {
         return; // already loaded via another dependency path.
     }
@@ -224,7 +279,7 @@ fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) {
 /// Read and parse `<root>/project.ck`, returning its [`Manifest`]. A missing
 /// manifest yields an empty one (no name, no deps) so a manifest-less directory
 /// still loads as a single bare unit rather than failing the whole build.
-fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) -> Manifest {
+fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) -> Manifest {
     let path = root.join("project.ck");
     let Ok(src) = fs.read(&path) else {
         return Manifest::default();
@@ -236,7 +291,7 @@ fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) -> Manifest {
 
 /// Discover and pair one unit's module files (L2). The module directory is
 /// `<root>/src` when present, else `<root>`.
-fn discover_modules(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) {
+fn discover_modules(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
     let module_dir = module_dir(fs, root);
     let mut paths = module_source_paths(fs, &module_dir);
     paths.sort(); // deterministic FileId assignment regardless of FS order.

@@ -17,14 +17,17 @@
 //! [`crate::bodies`]) already resolved every reference, keyed by its head-name
 //! span; lowering looks each up and hangs it on the `Ref` node.
 
+use std::collections::HashMap;
+
 use ck_hir::{
     Body, BodyBuilder, ExprId, ExprKind, FieldInit, Interner, Lit, LocalId, Pattern, PatternKind,
-    Resolution, Stmt, StmtKind,
+    Resolution, Stmt, StmtKind, TypeId,
 };
 use ck_span::Span;
 use ck_syntax::{
     CallExpr, CoercionExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr,
-    RecordExpr, RecordExprField, SpawnExpr, SyntaxKind, SyntaxNode, TupleExpr, child_nodes,
+    RecordExpr, RecordExprField, SpawnExpr, SyntaxChild, SyntaxKind, SyntaxNode, TupleExpr,
+    child_nodes,
 };
 
 use crate::bodies::ResolvedBody;
@@ -56,11 +59,34 @@ pub fn lower_body(
     src: &str,
     interner: &mut Interner,
 ) -> Body {
+    lower_body_typed(root, resolved, src, interner, &HashMap::new())
+}
+
+/// [`lower_body`], but with the driver-settled **exotic-literal type map**
+/// (`plan_literals` §5): each `TypedLit` token's span → the `TypeId` the settled
+/// `LiteralClaims` table resolved its claim to. A claimed literal whose span is
+/// in the map lowers to [`Lit::Typed`] (self-typing to that newtype); one absent
+/// from the map (an unregistered claim) lowers fail-soft to
+/// [`ExprKind::Unsupported`]. The content-free [`lower_body`] passes an empty
+/// map, so no ordinary body ever produces a `Typed` literal.
+#[must_use]
+pub fn lower_body_typed<S: std::hash::BuildHasher>(
+    root: &SyntaxNode,
+    resolved: &ResolvedBody,
+    src: &str,
+    interner: &mut Interner,
+    typed_literals: &HashMap<Span, TypeId, S>,
+) -> Body {
+    // Copy into a default-hasher map the non-generic `Lowering` borrows — a body
+    // carries only a handful of exotic literals, so this is trivial and keeps the
+    // 6 `impl Lowering` blocks free of a hasher type parameter.
+    let owned: HashMap<Span, TypeId> = typed_literals.iter().map(|(k, v)| (*k, *v)).collect();
     let mut cx = Lowering {
         builder: BodyBuilder::new(),
         resolved,
         src,
         interner,
+        typed_literals: &owned,
     };
     let root_id = cx.lower_expr(root);
     cx.builder.finish(root_id)
@@ -75,6 +101,10 @@ struct Lowering<'a> {
     resolved: &'a ResolvedBody,
     src: &'a str,
     interner: &'a mut Interner,
+    /// Each `TypedLit` token span → the claimed newtype's `TypeId` (empty on the
+    /// content-free path). Read by the `Literal` lowering arm to self-type an
+    /// exotic literal (`plan_literals` §5).
+    typed_literals: &'a HashMap<Span, TypeId>,
 }
 
 impl Lowering<'_> {
@@ -83,10 +113,7 @@ impl Lowering<'_> {
         let span = node.span;
         match node.kind {
             SyntaxKind::Literal => {
-                let kind = LiteralExpr::from_node(node)
-                    .and_then(|l| l.token_kind())
-                    .and_then(lit_of_token)
-                    .map_or(ExprKind::Unsupported, ExprKind::Lit);
+                let kind = self.lower_literal(node);
                 self.builder.alloc(kind, span)
             }
             SyntaxKind::PathExpr => {
@@ -433,6 +460,22 @@ impl Lowering<'_> {
         ))
     }
 
+    /// Lower a `Literal` CST node to its [`ExprKind`]. Ordinary literal tokens
+    /// map by kind ([`lit_of_token`]); an exotic `TypedLit` self-types to the
+    /// claim's `TypeId` via the driver-settled map (`plan_literals` §5),
+    /// fail-soft to [`ExprKind::Unsupported`] when its claim is unregistered.
+    fn lower_literal(&self, node: &SyntaxNode) -> ExprKind {
+        let Some(kind) = LiteralExpr::from_node(node).and_then(|l| l.token_kind()) else {
+            return ExprKind::Unsupported;
+        };
+        if kind == SyntaxKind::TypedLit {
+            return typed_lit_span(node)
+                .and_then(|s| self.typed_literals.get(&s).copied())
+                .map_or(ExprKind::Unsupported, |tid| ExprKind::Lit(Lit::Typed(tid)));
+        }
+        lit_of_token(kind).map_or(ExprKind::Unsupported, ExprKind::Lit)
+    }
+
     /// The resolution name resolution recorded for a path node, looked up by
     /// its head-name span (the key it uses). A path with no recorded
     /// resolution — e.g. a deferred data-variant access — lowers as
@@ -443,6 +486,15 @@ impl Lowering<'_> {
             .and_then(|head| self.resolved.resolutions.get(&head.span).copied())
             .unwrap_or(Resolution::Unresolved)
     }
+}
+
+/// The span of a `Literal` node's `TypedLit` token — the key the driver's
+/// exotic-literal type map is built against (the lexer's side-record span).
+fn typed_lit_span(node: &SyntaxNode) -> Option<Span> {
+    node.children.iter().find_map(|c| match c {
+        SyntaxChild::Token(t) if t.kind == SyntaxKind::TypedLit => Some(t.span),
+        _ => None,
+    })
 }
 
 /// Map a literal token kind to its HIR [`Lit`] kind; `None` for a non-literal.
@@ -459,371 +511,4 @@ fn lit_of_token(kind: SyntaxKind) -> Option<Lit> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{FileRole, ModuleFile, ProjectEffectTable, link_project, resolve_module_bodies};
-    use ck_hir::{Interner, ItemRef};
-    use ck_lex::lex;
-    use ck_parser::parse;
-    use ck_span::FileId;
-    use ck_syntax::{DeclHead, child_nodes};
-
-    /// Run the real N1→link→N3 pipeline on one page, then lower the first
-    /// function's body block (which pairs with `bodies[0]`). Returns the
-    /// lowered body and the populated interner (so a test can resolve an
-    /// interned field name back to its source text).
-    fn lower_first_fn_with_interner(src: &str) -> (Body, Interner) {
-        let file = FileId(0);
-        let parsed = parse(file, lex(file, src));
-        let mut interner = Interner::new();
-        let linked = link_project(
-            [ModuleFile {
-                tree: &parsed.tree,
-                src,
-                role: FileRole::Impl,
-            }],
-            &mut interner,
-        );
-        assert!(
-            linked.diagnostics.is_empty(),
-            "link: {:?}",
-            linked.diagnostics
-        );
-        let (_, scope) = linked.modules.iter().next().expect("one module");
-        let effects = ProjectEffectTable::default();
-        let resolved = resolve_module_bodies(
-            &parsed.tree,
-            src,
-            scope,
-            &linked.modules,
-            &effects,
-            &mut interner,
-        );
-        assert!(
-            resolved.diagnostics.is_empty(),
-            "resolve: {:?}",
-            resolved.diagnostics
-        );
-        let body_node = child_nodes(&parsed.tree)
-            .find_map(|n| match DeclHead::from_node(n) {
-                Some(DeclHead::Fn(f)) => f.body(),
-                _ => None,
-            })
-            .expect("a fn body block");
-        let body = lower_body(body_node, &resolved.bodies[0], src, &mut interner);
-        (body, interner)
-    }
-
-    /// As [`lower_first_fn_with_interner`], discarding the interner — the shape
-    /// the existing tests use. `pub(crate)` so the [`super::match_lower`] test
-    /// module reuses the same one-page pipeline harness.
-    pub(crate) fn lower_first_fn(src: &str) -> Body {
-        lower_first_fn_with_interner(src).0
-    }
-
-    /// The block at the body's root: its statements and trailing expression.
-    /// `pub(crate)` for the [`super::match_lower`] test module (see above).
-    pub(crate) fn root_block(body: &Body) -> (&[Stmt], Option<ExprId>) {
-        match &body.expr(body.root()).kind {
-            ExprKind::Block { stmts, tail } => (stmts, *tail),
-            other => panic!("body root should be a block, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn lowers_literal_let_and_trailing_reference() {
-        // `let x = 1; x` — a Let (binder + Int literal) then a trailing Ref to x.
-        let body = lower_first_fn("mod M\nfn f() -> Int { let x = 1; x }\n");
-        let (stmts, tail) = root_block(&body);
-        assert_eq!(stmts.len(), 1);
-        let StmtKind::Let { pattern, value, .. } = &stmts[0].kind else {
-            panic!("expected a let, got {:?}", stmts[0].kind);
-        };
-        let value = *value;
-        assert_eq!(
-            pattern.kind,
-            PatternKind::Binder(LocalId(0)),
-            "let binds the first local through the shared pattern primitive",
-        );
-        assert_eq!(body.expr(value).kind, ExprKind::Lit(Lit::Int));
-        let tail = tail.expect("a trailing expression");
-        assert_eq!(
-            body.expr(tail).kind,
-            ExprKind::Ref(Resolution::Local(LocalId(0))),
-            "trailing `x` resolves to the let binder",
-        );
-    }
-
-    #[test]
-    fn lowers_call_with_a_literal_argument() {
-        // `g(1)` — a call whose callee resolves to the module fn `g`.
-        let body = lower_first_fn("mod M\nfn f() -> Int { g(1) }\n\nfn g(n: Int) -> Int { n }\n");
-        let (_, tail) = root_block(&body);
-        let ExprKind::Call { callee, args } = &body.expr(tail.expect("trailing call")).kind else {
-            panic!("expected a call");
-        };
-        assert!(
-            matches!(
-                body.expr(*callee).kind,
-                ExprKind::Ref(Resolution::Item(ItemRef::Fn(_)))
-            ),
-            "callee resolves to fn g",
-        );
-        assert_eq!(args.len(), 1);
-        assert_eq!(body.expr(args[0]).kind, ExprKind::Lit(Lit::Int));
-    }
-
-    #[test]
-    fn parentheses_are_unwrapped() {
-        // `(1)` lowers to the literal directly — no grouping node survives.
-        let body = lower_first_fn("mod M\nfn f() -> Int { (1) }\n");
-        let (_, tail) = root_block(&body);
-        assert_eq!(
-            body.expr(tail.expect("trailing expr")).kind,
-            ExprKind::Lit(Lit::Int)
-        );
-    }
-
-    #[test]
-    fn lowers_list_literal_elements() {
-        // `[1, 2, 3]` lowers to `ExprKind::List` holding the three element
-        // literals in order; the `::<…>` turbofish (when present) is not an
-        // element and stays on the CST for the type stage.
-        let body = lower_first_fn("mod M\nfn f() -> Int { [1, 2, 3] }\n");
-        let (_, tail) = root_block(&body);
-        let ExprKind::List { elements } = &body.expr(tail.expect("trailing list")).kind else {
-            panic!("expected a list literal");
-        };
-        assert_eq!(elements.len(), 3);
-        for e in elements {
-            assert_eq!(body.expr(*e).kind, ExprKind::Lit(Lit::Int));
-        }
-    }
-
-    #[test]
-    fn lowers_empty_list_literal() {
-        // `[]` lowers to an `ExprKind::List` with no elements — no longer the
-        // `Unsupported` placeholder it was before the literals slice.
-        let body = lower_first_fn("mod M\nfn f() -> Int { [] }\n");
-        let (_, tail) = root_block(&body);
-        let ExprKind::List { elements } = &body.expr(tail.expect("trailing list")).kind else {
-            panic!("expected a list literal");
-        };
-        assert!(elements.is_empty());
-    }
-
-    #[test]
-    fn unlowered_form_becomes_a_spanned_placeholder() {
-        // `if` is outside this slice's frame: it lowers to Unsupported, but is
-        // still a real spanned node — nothing is silently dropped.
-        let body = lower_first_fn("mod M\nfn f() -> Int { if true { 1 } else { 0 } }\n");
-        let (_, tail) = root_block(&body);
-        let tail = tail.expect("trailing if-expr");
-        assert_eq!(body.expr(tail).kind, ExprKind::Unsupported);
-        assert!(body.expr(tail).span.start < body.expr(tail).span.end);
-    }
-
-    /// A desugared operator's `(method-name, receiver, args)` off `MethodCall` `id`.
-    fn desugared<'a>(
-        body: &'a Body,
-        interner: &'a Interner,
-        id: ExprId,
-    ) -> (&'a str, ExprId, &'a [ExprId]) {
-        let ExprKind::MethodCall {
-            method,
-            receiver,
-            args,
-            ..
-        } = &body.expr(id).kind
-        else {
-            panic!("expected MethodCall, got {:?}", body.expr(id).kind);
-        };
-        (interner.resolve(*method), *receiver, args)
-    }
-
-    #[test]
-    fn lowers_arithmetic_binary_op() {
-        // `1 + 2` → data-last `add(receiver = 2, args = [1])`; no `BinaryOp` node.
-        let (body, interner) = lower_first_fn_with_interner("mod M\nfn f() -> Int { 1 + 2 }\n");
-        let (_, tail) = root_block(&body);
-        let (m, recv, args) = desugared(&body, &interner, tail.expect("tail"));
-        assert_eq!(m, "add");
-        assert_eq!(body.expr(recv).kind, ExprKind::Lit(Lit::Int));
-        assert_eq!(body.expr(args[0]).kind, ExprKind::Lit(Lit::Int));
-    }
-
-    #[test]
-    fn lowers_each_comparison_op() {
-        for (op, expected) in [
-            ("==", "equals"),
-            ("!=", "not_equals"),
-            ("<", "lt"),
-            ("<=", "le"),
-            (">", "gt"),
-            (">=", "ge"),
-        ] {
-            let (body, interner) =
-                lower_first_fn_with_interner(&format!("mod M\nfn f() -> Int {{ 1 {op} 2 }}\n"));
-            let (_, tail) = root_block(&body);
-            let (m, ..) = desugared(&body, &interner, tail.expect("tail"));
-            assert_eq!(m, expected, "operator `{op}`");
-        }
-    }
-
-    #[test]
-    fn lowers_unary_negation() {
-        let (body, interner) = lower_first_fn_with_interner("mod M\nfn f() -> Int { -5 }\n");
-        let (_, tail) = root_block(&body);
-        let (m, recv, args) = desugared(&body, &interner, tail.expect("tail"));
-        assert_eq!(m, "neg");
-        assert!(args.is_empty());
-        assert_eq!(body.expr(recv).kind, ExprKind::Lit(Lit::Int));
-    }
-
-    #[test]
-    fn every_node_carries_a_real_span() {
-        // The projection invariant: every lowered node maps back to source.
-        let body = lower_first_fn(
-            "mod M\nfn f(a: Int) -> Int { let b = a; g(b) }\n\nfn g(n: Int) -> Int { n }\n",
-        );
-        assert!(
-            body.iter().all(|e| e.span.start < e.span.end),
-            "every HIR node must carry a non-empty source span",
-        );
-    }
-
-    #[test]
-    fn lowers_member_access_to_field_access() {
-        // `p.x` — a bare member access lowers to FieldAccess: the receiver is a
-        // Ref to the param local, and the interned field name is `x`.
-        let (body, interner) = lower_first_fn_with_interner("mod M\nfn f(p: Int) -> Int { p.x }\n");
-        let (_, tail) = root_block(&body);
-        let ExprKind::FieldAccess {
-            receiver,
-            field_name,
-        } = body.expr(tail.expect("trailing member access")).kind
-        else {
-            panic!(
-                "expected FieldAccess, got {:?}",
-                body.expr(tail.unwrap()).kind
-            );
-        };
-        assert_eq!(interner.resolve(field_name), "x", "field name is interned");
-        assert_eq!(
-            body.expr(receiver).kind,
-            ExprKind::Ref(Resolution::Local(LocalId(0))),
-            "receiver lowers to a Ref to the param local",
-        );
-    }
-
-    #[test]
-    fn lowers_record_literal() {
-        // `Point { x: 1, y: 2 }` lowers to `ExprKind::Record`: the head resolves
-        // to the record type, and the two field initializers carry interned
-        // names and literal values in source order.
-        let (body, interner) = lower_first_fn_with_interner(
-            "mod M\nrecord Point { x: Int, y: Int }\nfn f() -> Int { Point { x: 1, y: 2 } }\n",
-        );
-        let (_, tail) = root_block(&body);
-        let ExprKind::Record { ty, fields } = &body.expr(tail.expect("trailing record")).kind
-        else {
-            panic!("expected a Record, got {:?}", body.expr(tail.unwrap()).kind);
-        };
-        assert!(
-            matches!(ty, Some(Resolution::Item(ItemRef::Type(_)))),
-            "head resolves to the record type, got {ty:?}",
-        );
-        assert_eq!(fields.len(), 2);
-        assert_eq!(interner.resolve(fields[0].name), "x");
-        assert_eq!(interner.resolve(fields[1].name), "y");
-        assert_eq!(body.expr(fields[0].value).kind, ExprKind::Lit(Lit::Int));
-    }
-
-    #[test]
-    fn lowers_with_override() {
-        // `p with { x: 3 }` lowers to `ExprKind::With`: the base is a Ref to the
-        // local `p`, the value is a headless (anonymous) Record holding `x: 3`.
-        let body = lower_first_fn(
-            "mod M\nrecord Point { x: Int }\nfn f(p: Point) -> Point { p with { x: 3 } }\n",
-        );
-        let (_, tail) = root_block(&body);
-        let ExprKind::With { base, value } = body.expr(tail.expect("trailing with")).kind else {
-            panic!("expected a With, got {:?}", body.expr(tail.unwrap()).kind);
-        };
-        assert_eq!(
-            body.expr(base).kind,
-            ExprKind::Ref(Resolution::Local(LocalId(0))),
-            "base is the param local",
-        );
-        let ExprKind::Record { ty, fields } = &body.expr(value).kind else {
-            panic!("with value should be an anonymous Record");
-        };
-        assert!(ty.is_none(), "anonymous brace has no head type");
-        assert_eq!(fields.len(), 1);
-    }
-
-    #[test]
-    fn lowers_with_projection() {
-        // `Public {} with wide` lowers to `ExprKind::With`: the base is the
-        // projection-target shell `Public {}` (a head Record with no fields),
-        // the value is a Ref to the source local `wide`.
-        let body = lower_first_fn(
-            "mod M\nrecord Public { id: Int }\nrecord Wide { id: Int, extra: Int }\n\
-             fn f(wide: Wide) -> Public { Public {} with wide }\n",
-        );
-        let (_, tail) = root_block(&body);
-        let ExprKind::With { base, value } = body.expr(tail.expect("trailing with")).kind else {
-            panic!("expected a With, got {:?}", body.expr(tail.unwrap()).kind);
-        };
-        let ExprKind::Record { ty, fields } = &body.expr(base).kind else {
-            panic!("projection base should be a head Record shell");
-        };
-        assert!(
-            matches!(ty, Some(Resolution::Item(ItemRef::Type(_)))),
-            "projection target resolves to the record type",
-        );
-        assert!(
-            fields.is_empty(),
-            "the `Public {{}}` shell supplies no fields"
-        );
-        assert!(
-            matches!(body.expr(value).kind, ExprKind::Ref(Resolution::Local(_))),
-            "projection source is the `wide` local",
-        );
-    }
-
-    #[test]
-    fn method_call_lowers_to_method_call_node() {
-        // `p.f(1)` is the method-call form: it lowers to a `MethodCall` node
-        // (TY5's surface), NOT a `Call` over a `FieldAccess` callee — a method
-        // call never collapses into "field-access used as a callee". The
-        // receiver is the param local, the method name is interned, and the one
-        // argument is carried.
-        let (body, interner) =
-            lower_first_fn_with_interner("mod M\nfn f(p: Int) -> Int { p.f(1) }\n");
-        let (_, tail) = root_block(&body);
-        let ExprKind::MethodCall {
-            receiver,
-            method,
-            method_span,
-            args,
-        } = &body.expr(tail.expect("trailing method call")).kind
-        else {
-            panic!(
-                "expected MethodCall, got {:?}",
-                body.expr(tail.unwrap()).kind
-            );
-        };
-        assert_eq!(interner.resolve(*method), "f", "method name is interned");
-        assert_eq!(
-            body.expr(*receiver).kind,
-            ExprKind::Ref(Resolution::Local(LocalId(0))),
-            "receiver lowers to a Ref to the param local",
-        );
-        assert!(
-            method_span.start < method_span.end,
-            "the method name carries a real source span",
-        );
-        assert_eq!(args.len(), 1);
-    }
-}
+mod tests;

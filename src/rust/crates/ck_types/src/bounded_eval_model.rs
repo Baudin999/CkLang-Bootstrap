@@ -280,6 +280,10 @@ pub(crate) fn parse_lit(kind: Lit, text: &str) -> Result<Value, EvalError> {
         Lit::Float => parse_float_lit(t).map(Value::Float),
         Lit::Char => parse_char_lit(t).map(Value::Int),
         Lit::Str | Lit::Pattern => Ok(Value::Str(strip_delims(t).to_owned())),
+        // The bounded evaluator interprets stdlib matcher/fold code, which never
+        // contains an exotic literal (those live only in app source); an exotic
+        // literal here would be a structural error, not a value to decode.
+        Lit::Typed(_) => Err(EvalError::NotEvaluable("typed literal")),
     }
 }
 

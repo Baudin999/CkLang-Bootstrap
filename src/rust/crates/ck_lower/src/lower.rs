@@ -426,6 +426,12 @@ impl Lowering<'_> {
                 }),
                 None,
             ),
+            // An exotic literal (`#12121200`) self-types at check (slice 8d-i),
+            // but the `from_literal` const-fold to its representation word is
+            // slice 8d-ii. Until then a `Typed` literal that reaches lowering
+            // materializes as a spanned `Unsupported`, which codegen rejects
+            // honestly (`plan_literals` §5) — no half-built fold, no silent zero.
+            hir::Lit::Typed(_) => (ExprKind::Unsupported, None),
         };
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);

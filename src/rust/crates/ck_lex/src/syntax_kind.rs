@@ -150,6 +150,9 @@ pub enum SyntaxKind {
     /// `` `…` `` — a backtick **pattern literal**: one opaque, raw span (no
     /// escapes); slice 8's engine parses the DSL inside (`plan_literals` §3).
     PatternLit,
+    /// An **exotic literal** the injected [`crate::LiteralMatcher`] claimed
+    /// (`#12121200`; `plan_literals` §5) — one token, its claim span-keyed.
+    TypedLit,
     TrueKw,
     FalseKw,
 
@@ -290,15 +293,12 @@ pub enum SyntaxKind {
     /// ("in type position, only `or` produces a type (a union)"). Wraps
     /// two or more [`TypeExpr`] members joined by `Or` keyword tokens.
     /// A single type stays a bare [`TypeExpr`] with **no** `UnionType`
-    /// wrapper, so the common case keeps the slice-5 CST shape and only a
-    /// genuine union pays for the extra node — the same "wrap only when
-    /// the operator is present" rule [`BinaryExpr`] and [`ExprStmt`]
-    /// follow. The fold is greedy and lookahead-free: in every type
-    /// position a following `or` can only continue the union (a return
-    /// type stops at `effect` / `{`, a param at `,` / `)`, a generic arg
-    /// at `,` / `>`), so there is no value-vs-type `or` ambiguity to
-    /// resolve here. `and` / `not` / `is` stay constraint/predicate-only
-    /// and never enter type position.
+    /// wrapper, so only a genuine union pays for the extra node (the same
+    /// "wrap only when the operator is present" rule [`BinaryExpr`] and
+    /// [`ExprStmt`] follow). The fold is greedy and lookahead-free: in every
+    /// type position a following `or` can only continue the union, so there is
+    /// no value-vs-type `or` ambiguity. `and` / `not` / `is` stay
+    /// constraint/predicate-only and never enter type position.
     UnionType,
     /// A bare `_` standalone type — the `Error` existential in `trap(e: _)`, `Unknown` elsewhere (TY8).
     WildcardType,

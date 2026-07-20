@@ -67,6 +67,17 @@ pub enum Lit {
     /// forbidden, `plan_literals` §0), coercing to its declared type at the
     /// const-annotation site.
     Pattern,
+    /// An **exotic literal** claimed by a `newtype`'s `Literal` claim
+    /// (`#12121200` → `Color`, `2026-07-20` → `Date`; `plan_literals` §5). The
+    /// lexer matched it against the settled `LiteralClaims` table (a generic,
+    /// content-free engine — the sigil→type table stays forbidden, §0) and the
+    /// driver resolved the claim to the newtype's [`TypeId`], carried here so the
+    /// literal **self-types** to its claimed type with no by-name branch in the
+    /// checker. Its textual value lives in the node's span; the `from_literal`
+    /// fold that turns the captures into the representation word is a later slice
+    /// (8d-ii). An `Unknown`-claimed (unregistered) exotic literal never reaches
+    /// this variant — it lowers fail-soft to [`ExprKind::Unsupported`] instead.
+    Typed(TypeId),
 }
 
 /// A type-algebra logical connective — the WORD operators `and` / `or` (value

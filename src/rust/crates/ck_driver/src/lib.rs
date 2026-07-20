@@ -37,6 +37,9 @@ pub mod container;
 mod dispatch;
 pub mod harness;
 pub mod link;
+/// The driver's exotic-literal matcher — the `ck_lex` capability that turns an
+/// app's `#12121200` into a `TypedLit` token (`plan_literals` §5, slice 8d-i).
+pub mod literal_lex;
 mod load;
 pub mod matcher_eval;
 pub mod meta;

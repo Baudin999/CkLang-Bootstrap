@@ -68,6 +68,13 @@ impl Walker<'_> {
             // const initializers, so this arm is the fail-soft floor, not a
             // load-bearing type.
             Lit::Pattern => Ty::Unknown,
+            // An exotic literal (`#12121200`) SELF-TYPES to the newtype its
+            // `Literal` claim named (`plan_literals` §5, §1.1): the driver
+            // resolved the claim to `tid` at lower time and carried it here, so
+            // the checker names no type — it just wraps the resolved id. An
+            // unregistered claim never reaches this arm (it lowered fail-soft to
+            // `Unsupported` → `Unknown`), so there is no by-name fallback.
+            Lit::Typed(tid) => Ty::nominal(tid, Vec::new()),
         }
     }
 
