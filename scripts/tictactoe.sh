@@ -27,17 +27,25 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+CKC_OVERRIDE="${CKC:-}"   # non-empty only if the caller set $CKC to a trusted build
 CKC="${CKC:-$REPO_ROOT/src/rust/target/debug/ckc}"
 GAME_DIR="$REPO_ROOT/tests/corpus/ml_tictactoe"
 
-# The workspace compiler, built from cargo if absent (never the deployed copy).
-if [ ! -x "$CKC" ]; then
-  echo "workspace ckc not found at $CKC" >&2
-  echo "building it (cargo build -p ckc) — one-time, ~1-2 min on a cold cache…" >&2
+# The workspace compiler. Always `cargo build -p ckc` (incremental — near-instant
+# when up to date): a binary that merely EXISTS can be stale — built before the
+# --interactive flag landed — and would then fail with "unknown flag
+# `--interactive`". Rebuilding on every launch guarantees the binary matches the
+# source tree. Skipped only when $CKC was overridden to a trusted external build.
+if [ -z "$CKC_OVERRIDE" ]; then
+  echo "building the workspace ckc (cargo build -p ckc)…" >&2
   ( cd "$REPO_ROOT/src/rust" && cargo build -p ckc ) || {
     echo "ckc build failed" >&2
     exit 3
   }
+fi
+if [ ! -x "$CKC" ]; then
+  echo "ckc not found at $CKC" >&2
+  exit 3
 fi
 
 # Docker: the ck runtime executes the app inside an Alpine container.
