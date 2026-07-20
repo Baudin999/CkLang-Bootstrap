@@ -1,19 +1,28 @@
-// Ttt — the tic-tac-toe kernels for the INTERACTIVE TUI. These are COPIED
-// verbatim from `tests/corpus/tensor_ttt/Ttt.ck` (a corpus app compiles only its
-// own dir + stdlib, so the shared kernel is copied, never cross-referenced — the
-// C3/C5 stone precedent). Trimmed to the subset the TUI needs: the base-3 board
-// decode, the line/parity classifiers, the retrograde perfect-play sweep (labels),
-// the FROZEN 48-unit conjunction layer, the example table, and the multi-class
-// margin head trained to convergence. NOTHING here is special: a board is a base-3
-// integer, every op is a `Floor::load`/`store` leaf, a scalar compare/add/mul, or a
-// bounded loop. NO recursion, NO `/`, NO `%`, NO float, NO new intrinsic, NO floor
-// change. Predicates return Int {0,1} (the bootstrap-codegen shape — a `-> Bool`
-// user fn threaded across a loop does not lower; the `count_of` precedent), combine
-// with `*` (and) / `+`/compare (or), never `&&`/`||` inside a `while` in a user fn.
+// Ttt — the tic-tac-toe SELF-PLAY Q-learning kernels for the INTERACTIVE TUI.
+// COPIED verbatim from `tests/corpus/ttt_selfplay/Ttt.ck` (a corpus app compiles
+// only its own dir + stdlib, so the shared kernel is copied, never cross-referenced
+// — the C3/C5 stone precedent). Trimmed to the subset the TUI needs: the base-3
+// board mechanics (`decode`/`count_of`/`has_line`/`to_move`/`is_legal`/`is_terminal`),
+// the learning kernels (`greedy_move`/`negamax_target`/`play_and_update`/`train_sweep`),
+// and the one new `encode` helper (board → base-3 code, the inverse of `decode`).
 //
-// The head is trained at startup (retrain, not embed): identical data + identical
-// online order as tensor_ttt ⇒ the identical trained weights (whash
-// 12898097497737624469, policy 2010/2010). The TUI plays THAT trained model.
+// The agent learns game-theoretically OPTIMAL play from its OWN games via
+// DETERMINISTIC INTEGER TABULAR NEGAMAX Q-LEARNING (alpha = 1, gamma = 1). NO oracle:
+// the retrograde `sweep` / `outc` / `best` JUDGE is GONE — the TUI plays the learned
+// Q-table directly. EXPLORING STARTS drives it: every reachable (state, move) pair
+// roots one self-play game each sweep (ascending code/cell, greedy continuation,
+// backward negamax update). 5 sweeps converge to perfect play — a human draws at best.
+//
+// The Q-table stores the value to the SIDE-TO-MOVE at each state and covers ALL
+// reachable states (both X-to-move and O-to-move), so on the AI's turn `greedy_move`
+// already returns the AI's optimal move regardless of whether the AI is X or O — NO
+// mark-swap (the negamax convention, design.md).
+//
+// TRUTH IS Int {0,1}, NOT Bool (the bootstrap-codegen shape): every predicate returns
+// Int 0/1 and combines with `*` (and) / `+`/compare (or), never `&&`/`||` inside a
+// `while` in a user fn; `match` on a comparison scrutinee is the one branch form.
+// `put`/`lane`/`iget`/`iput` are the cross-module memory doorway. NO recursion, NO
+// `/`, NO `%`, NO float, NO new intrinsic, NO floor change.
 
 mod Ttt
 
@@ -21,18 +30,9 @@ fn put(r: Region, i: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::handle_
 
 fn lane(r: Region, i: usize) -> Int = Floor::load::<Int>(Floor::handle_at(r, i * 8::usize))
 
-// Int-indexed region doorway (training/inference carry Int cursors).
 fn iget(r: Region, i: Int) -> Int = lane(r, i::usize)
 
 fn iput(r: Region, i: Int, v: Int) -> Unit = put(r, i::usize, v)
-
-// First-non-zero fold (the verdict / label combinator).
-fn first(sofar: Int, next: Int) -> Int {
-  match sofar == 0 {
-    true  -> next
-    false -> sofar
-  }
-}
 
 // ── The constant tables ───────────────────────────────────────────────────────
 
@@ -53,7 +53,7 @@ fn fill_lines(lines: Region) -> Unit {
   put(lines, 21::usize, 2);  put(lines, 22::usize, 4);  put(lines, 23::usize, 6)
 }
 
-// ── Board decode + classification (read the decoded `cells` region) ────────────
+// ── Board decode/encode + classification (read the decoded `cells` region) ─────
 
 fn decode(cells: Region, pow3: Region, code: Int) -> Unit {
   let mut j: usize = 0::usize;
@@ -69,6 +69,18 @@ fn decode(cells: Region, pow3: Region, code: Int) -> Unit {
     put(cells, idx, d);
     j with mut j + 1::usize;
   }
+}
+
+// The base-3 code of the decoded board (the inverse of `decode`): the state key the
+// Q-table is indexed by. `code = sum_i cells[i] * pow3[i]`.
+fn encode(cells: Region, pow3: Region) -> Int {
+  let mut code: Int = 0;
+  let mut i: Int = 0;
+  while<9> i < 9 {
+    code with mut code + iget(cells, i) * iget(pow3, i);
+    i with mut i + 1;
+  }
+  code
 }
 
 fn count_of(cells: Region, who: Int) -> Int {
@@ -93,29 +105,6 @@ fn has_line(cells: Region, lines: Region, who: Int) -> Int {
            + (match lane(cells, b::usize) == who { true -> 1     false -> 0 }))
            + (match lane(cells, c::usize) == who { true -> 1     false -> 0 });
     found with mut match s == 3 { true -> 1     false -> found };
-    l with mut l + 1::usize;
-  }
-  found
-}
-
-fn two_empty(cells: Region, lines: Region, who: Int) -> Int {
-  let mut l: usize = 0::usize;
-  let mut found: Int = 0;
-  while<8> l < 8::usize {
-    let a = lane(lines, l * 3::usize);
-    let b = lane(lines, l * 3::usize + 1::usize);
-    let c = lane(lines, l * 3::usize + 2::usize);
-    let va = lane(cells, a::usize);
-    let vb = lane(cells, b::usize);
-    let vc = lane(cells, c::usize);
-    let nwho = ((match va == who { true -> 1     false -> 0 })
-              + (match vb == who { true -> 1     false -> 0 }))
-              + (match vc == who { true -> 1     false -> 0 });
-    let nemp = ((match va == 0 { true -> 1     false -> 0 })
-              + (match vb == 0 { true -> 1     false -> 0 }))
-              + (match vc == 0 { true -> 1     false -> 0 });
-    let hit = match nwho == 2 { true -> match nemp == 1 { true -> 1     false -> 0 }     false -> 0 };
-    found with mut match hit == 1 { true -> 1     false -> found };
     l with mut l + 1::usize;
   }
   found
@@ -152,214 +141,129 @@ fn is_terminal(cells: Region, lines: Region) -> Int {
   match ((xl + ol) + full) == 0 { true -> 0     false -> 1 }
 }
 
-// ── The retrograde sweep (one descending pass; perfect-play labels in `best`) ───
-
-fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region, best: Region) -> Unit {
-  let mut code: Int = 19682;
-  while<19683> code >= 0 {
-    decode(cells, pow3, code);
-    let leg = is_legal(cells, lines);
-    let m = to_move(cells);
-    let opp = match m == 1 { true -> 2     false -> 1 };
-    let oppline = has_line(cells, lines, opp);
-    let nemp = count_of(cells, 0);
-
-    let mut bo: Int = 0 - 2;
-    let mut bd: Int = 0;
-    let mut bk: Int = 0;
-    let mut bmv: Int = 0 - 1;
-    let mut i: usize = 0::usize;
-    while<9> i < 9::usize {
-      let empty = match lane(cells, i) == 0 { true -> 1     false -> 0 };
-      let raw_child = code + m * lane(pow3, i);
-      let safe_child = match empty == 1 { true -> raw_child     false -> 0 };
-      let co = lane(outc, safe_child::usize);
-      let cd = lane(dist, safe_child::usize);
-      let o = 0 - co;
-      let d = cd + 1;
-      let k2 = (0 - o) * d;
-      let keybetter = match o > bo { true -> 1     false -> match o == bo { true -> match k2 > bk { true -> 1     false -> 0 }     false -> 0 } };
-      let better = empty * keybetter;
-      let ii = i::Int;
-      bo  with mut match better == 1 { true -> o     false -> bo };
-      bd  with mut match better == 1 { true -> d     false -> bd };
-      bk  with mut match better == 1 { true -> k2    false -> bk };
-      bmv with mut match better == 1 { true -> ii    false -> bmv };
-      i with mut i + 1::usize;
-    }
-
-    let so  = match oppline == 1 { true -> 0 - 1     false -> match nemp == 0 { true -> 0         false -> bo } };
-    let sd  = match oppline == 1 { true -> 0         false -> match nemp == 0 { true -> 0         false -> bd } };
-    let smv = match oppline == 1 { true -> 0 - 1     false -> match nemp == 0 { true -> 0 - 1     false -> bmv } };
-    put(outc, code::usize, match leg == 1 { true -> so     false -> 0 });
-    put(dist, code::usize, match leg == 1 { true -> sd     false -> 0 });
-    put(best, code::usize, match leg == 1 { true -> smv    false -> 0 });
-    code with mut code - 1;
-  }
-}
-
-// ── The FROZEN conjunction-detector layer (48 units) ───────────────────────────
-
-fn fill_units(lines: Region, units: Region) -> Unit {
-  let mut l: Int = 0;
-  while<8> l < 8 {
-    let a = iget(lines, l * 3 + 0);
-    let b = iget(lines, l * 3 + 1);
-    let c = iget(lines, l * 3 + 2);
-    let mut ti: Int = 0;
-    while<3> ti < 3 {
-      let t = iget(lines, l * 3 + ti);
-      let u = match ti == 0 { true -> b     false -> a };
-      let v = match ti == 2 { true -> b     false -> c };
-      let mut p: Int = 1;
-      while<2> p <= 2 {
-        let k = (l * 6 + ti * 2) + (p - 1);
-        iput(units, k * 4 + 0, t);
-        iput(units, k * 4 + 1, u);
-        iput(units, k * 4 + 2, v);
-        iput(units, k * 4 + 3, p);
-        p with mut p + 1;
-      }
-      ti with mut ti + 1;
-    }
-    l with mut l + 1;
-  }
-}
-
-// unit(t,u,v,p) = relu([u==p] + [v==p] + [t==0] − 2): fires iff u,v hold p and t empty.
-fn hidden_into(cells: Region, units: Region, dst: Region, dbase: Int) -> Unit {
-  let mut k: Int = 0;
-  while<48> k < 48 {
-    let t = iget(units, k * 4 + 0);
-    let u = iget(units, k * 4 + 1);
-    let v = iget(units, k * 4 + 2);
-    let p = iget(units, k * 4 + 3);
-    let hu = match iget(cells, u) == p { true -> 1     false -> 0 };
-    let hv = match iget(cells, v) == p { true -> 1     false -> 0 };
-    let ht = match iget(cells, t) == 0 { true -> 1     false -> 0 };
-    iput(dst, dbase + k, (hu * hv) * ht);
-    k with mut k + 1;
-  }
-}
-
-// ── The example table — one record per tactical state (stride 59) ──────────────
-// [0] code, [1] label y (= best_move), [2..11] the 9 cells, [11..59] the 48 features.
-fn build_examples(pow3: Region, lines: Region, units: Region, cells: Region, best: Region, ex: Region) -> Int {
-  let mut i: Int = 0;
-  let mut e: Int = 0;
-  while<19683> i < 19683 {
-    decode(cells, pow3, i);
-    let leg = is_legal(cells, lines);
-    let mv1 = match to_move(cells) == 1 { true -> 1     false -> 0 };
-    let nterm = match is_terminal(cells, lines) == 0 { true -> 1     false -> 0 };
-    let xnt = (leg * mv1) * nterm;
-    let xwin = two_empty(cells, lines, 1);
-    let othreat = two_empty(cells, lines, 2);
-    let notwin = match xwin == 0 { true -> 1     false -> 0 };
-    let win = xnt * xwin;
-    let block = (xnt * notwin) * othreat;
-    let member = win + block;
-    let base = e * 59;
-    iput(ex, base + 0, i);
-    iput(ex, base + 1, iget(best, i));
-    let mut j: Int = 0;
-    while<9> j < 9 {
-      iput(ex, (base + 2) + j, iget(cells, j));
-      j with mut j + 1;
-    }
-    hidden_into(cells, units, ex, base + 11);
-    e with mut e + match member == 1 { true -> 1     false -> 0 };
-    i with mut i + 1;
-  }
-  e
-}
-
-// ── The multi-class margin head (9 classes × 48 units) ─────────────────────────
-
-fn scores_into(ex: Region, base: Int, wh: Region, z: Region) -> Unit {
-  let mut c: Int = 0;
-  while<9> c < 9 {
-    let mut s: Int = 0;
-    let mut k: Int = 0;
-    while<48> k < 48 {
-      s with mut s + iget(wh, c * 48 + k) * iget(ex, (base + 11) + k);
-      k with mut k + 1;
-    }
-    iput(z, c, s);
-    c with mut c + 1;
-  }
-}
-
-fn margin_grad_into(ex: Region, base: Int, y: Int, z: Region, dz: Region) -> Unit {
-  let mut c: Int = 0;
-  while<9> c < 9 { iput(dz, c, 0); c with mut c + 1; }
-  let zy = iget(z, y);
+// ── The greedy policy (what the TUI plays) — argmax over LEGAL cells ────────────
+// `argmax_{a in legal} Q[code*9 + a]`, first-max-wins (strict `>`, ties -> lowest
+// cell index). `code` is the state; `cells` its decoded board (for legality). The
+// value stored is to the SIDE-TO-MOVE, so on the AI's turn this returns the AI's
+// optimal move directly — no mark-swap. Returns -1 iff no legal cell (full board;
+// callers clamp before using it as an index).
+fn greedy_move(q: Region, cells: Region, code: Int) -> Int {
+  let mut best: Int = 0 - 1;
+  let mut bestv: Int = 0;
+  let mut picked: Int = 0;
   let mut j: Int = 0;
   while<9> j < 9 {
-    let empty = match iget(ex, (base + 2) + j) == 0 { true -> 1     false -> 0 };
-    let notY  = match j == y { true -> 0     false -> 1 };
-    let viol  = match (1 - (zy - iget(z, j))) > 0 { true -> 1     false -> 0 };
-    let hit   = (empty * notY) * viol;
-    iput(dz, y, iget(dz, y) - hit);
-    iput(dz, j, iget(dz, j) + hit);
+    let empty = match iget(cells, j) == 0 { true -> 1     false -> 0 };
+    let v = iget(q, code * 9 + j);
+    let gtr = match v > bestv { true -> 1     false -> 0 };
+    let take = empty * (match picked == 0 { true -> 1     false -> gtr });
+    best   with mut match take == 1 { true -> j     false -> best };
+    bestv  with mut match take == 1 { true -> v     false -> bestv };
+    picked with mut match empty == 1 { true -> 1     false -> picked };
     j with mut j + 1;
   }
+  best
 }
 
-fn update_pass(ex: Region, lim: Int, wh: Region, z: Region, dz: Region) -> Unit {
-  let mut e: Int = 0;
-  while<2010> e < lim {
-    let base = e * 59;
-    let y = iget(ex, base + 1);
-    scores_into(ex, base, wh, z);
-    margin_grad_into(ex, base, y, z, dz);
-    let mut c: Int = 0;
-    while<9> c < 9 {
-      let dzc = iget(dz, c);
-      let mut k: Int = 0;
-      while<48> k < 48 {
-        let idx = c * 48 + k;
-        iput(wh, idx, iget(wh, idx) - dzc * iget(ex, (base + 11) + k));
-        k with mut k + 1;
-      }
-      c with mut c + 1;
+// The negamax target of an INTERNAL child `ccode`: `- max_{a in legal(ccode)}
+// Q[ccode*9 + a]` (gamma = 1). Decodes `ccode` into `ncells` to find legal cells;
+// the `max` seeds on the first legal cell so an all-negative row is respected.
+fn negamax_target(q: Region, pow3: Region, ncells: Region, ccode: Int) -> Int {
+  decode(ncells, pow3, ccode);
+  let mut maxv: Int = 0;
+  let mut picked: Int = 0;
+  let mut j: Int = 0;
+  while<9> j < 9 {
+    let empty = match iget(ncells, j) == 0 { true -> 1     false -> 0 };
+    let v = iget(q, ccode * 9 + j);
+    let gtr = match v > maxv { true -> 1     false -> 0 };
+    let take = empty * (match picked == 0 { true -> 1     false -> gtr });
+    maxv   with mut match take == 1 { true -> v     false -> maxv };
+    picked with mut match empty == 1 { true -> 1     false -> picked };
+    j with mut j + 1;
+  }
+  0 - maxv
+}
+
+// ── One exploring-starts self-play game + the backward negamax update ──────────
+// Play a self-play game from root `code0` with the first move FORCED to `forced_a`
+// and GREEDY continuation to a terminal (no RNG — the deterministic schedule);
+// record the trajectory in `traj` (4 lanes/ply: code, a, child, termcode where
+// termcode 1=win / 0=draw / 2=internal); then update BACKWARD (terminal -> root)
+// so each internal target reads freshly-updated child values. alpha = 1 => each
+// update is a pure store `Q[code*9 + a] <- target`. The ONLY reward is the terminal
+// game result (+1 win / 0 draw). `active = 0` makes the whole call a no-op (returns
+// 0) — the caller's per-(s,a) gate, so no game is ever rooted at an illegal/terminal/
+// occupied (s,a). Returns the ply count.
+fn play_and_update(q: Region, pow3: Region, lines: Region, gcells: Region, ncells: Region, traj: Region, code0: Int, forced_a: Int, active: Int) -> Int {
+  decode(gcells, pow3, code0);
+  let mut code: Int = code0;
+  let mut a: Int = forced_a;
+  let mut done: Int = 1 - active;
+  let mut nply: Int = 0;
+  let mut ply: Int = 0;
+  while<9> ply < 9 {
+    let act = 1 - done;
+    let m = to_move(gcells);
+    let p = iget(pow3, a);
+    let ccode = code + m * p;
+    let old = iget(gcells, a);
+    iput(gcells, a, match act == 1 { true -> m     false -> old });
+    let win = has_line(gcells, lines, m);
+    let full = match count_of(gcells, 0) == 0 { true -> 1     false -> 0 };
+    let terminal = match win == 1 { true -> 1     false -> full };
+    let termcode = match win == 1 { true -> 1     false -> match full == 1 { true -> 0     false -> 2 } };
+    let base = ply * 4;
+    iput(traj, base + 0, match act == 1 { true -> code     false -> iget(traj, base + 0) });
+    iput(traj, base + 1, match act == 1 { true -> a        false -> iget(traj, base + 1) });
+    iput(traj, base + 2, match act == 1 { true -> ccode    false -> iget(traj, base + 2) });
+    iput(traj, base + 3, match act == 1 { true -> termcode false -> iget(traj, base + 3) });
+    nply with mut nply + act;
+    let internal = act * (1 - terminal);
+    let safe_ccode = match internal == 1 { true -> ccode     false -> 0 };
+    let g = greedy_move(q, gcells, safe_ccode);
+    a    with mut match internal == 1 { true -> g         false -> a };
+    code with mut match internal == 1 { true -> ccode     false -> code };
+    done with mut match (act * terminal) == 1 { true -> 1  false -> done };
+    ply with mut ply + 1;
+  }
+  let mut i: Int = nply - 1;
+  while<9> i >= 0 {
+    let base = i * 4;
+    let rc = iget(traj, base + 0);
+    let ra = iget(traj, base + 1);
+    let rcc = iget(traj, base + 2);
+    let tc = iget(traj, base + 3);
+    let nt = negamax_target(q, pow3, ncells, rcc);
+    let target = match tc == 2 { true -> nt     false -> tc };
+    iput(q, rc * 9 + ra, target);
+    i with mut i - 1;
+  }
+  nply
+}
+
+// One EXPLORING-STARTS sweep: every reachable non-terminal (state, move) pair is,
+// once, the root of a self-play game, enumerated ascending (code, cell). The cell
+// loop only runs for a legal non-terminal root (`alim = 9` iff root_ok, else 0);
+// `empty` is the per-cell activation. Returns the ply count = update count for the
+// sweep. The full training routine (5 of these) converges to perfect play.
+fn train_sweep(q: Region, pow3: Region, lines: Region, cells: Region, gcells: Region, ncells: Region, traj: Region) -> Int {
+  let mut plies: Int = 0;
+  let mut code: Int = 0;
+  while<19683> code < 19683 {
+    decode(cells, pow3, code);
+    let leg = is_legal(cells, lines);
+    let nterm = match is_terminal(cells, lines) == 0 { true -> 1     false -> 0 };
+    let root_ok = leg * nterm;
+    let alim = match root_ok == 1 { true -> 9     false -> 0 };
+    let mut a: Int = 0;
+    while<9> a < alim {
+      let empty = match iget(cells, a) == 0 { true -> 1     false -> 0 };
+      let n = play_and_update(q, pow3, lines, gcells, ncells, traj, code, a, empty);
+      plies with mut plies + n;
+      a with mut a + 1;
     }
-    e with mut e + 1;
+    code with mut code + 1;
   }
-}
-
-fn total_loss(ex: Region, nex: Int, wh: Region, z: Region) -> Int {
-  let mut e: Int = 0;
-  let mut ltot: Int = 0;
-  while<2010> e < nex {
-    let base = e * 59;
-    let y = iget(ex, base + 1);
-    scores_into(ex, base, wh, z);
-    let zy = iget(z, y);
-    let mut j: Int = 0;
-    while<9> j < 9 {
-      let empty = match iget(ex, (base + 2) + j) == 0 { true -> 1     false -> 0 };
-      let notY  = match j == y { true -> 0     false -> 1 };
-      let m = 1 - (zy - iget(z, j));
-      let add = match (empty * notY) == 1 { true -> match m > 0 { true -> m     false -> 0 }     false -> 0 };
-      ltot with mut ltot + add;
-      j with mut j + 1;
-    }
-    e with mut e + 1;
-  }
-  ltot
-}
-
-// Lean training driver: run online passes until the margin loss hits 0 (the closed
-// epoch 17). No checkpoint fingerprints — the TUI needs only the converged weights,
-// which are deterministic given identical data + order (the tensor_ttt witness).
-fn train_head(ex: Region, nex: Int, wh: Region, z: Region, dz: Region) -> Unit {
-  let mut ep: Int = 0;
-  while<64> ep < 64 {
-    let ltot = total_loss(ex, nex, wh, z);
-    let converged = match ltot == 0 { true -> 1     false -> 0 };
-    let lim = match converged == 1 { true -> 0     false -> nex };
-    update_pass(ex, lim, wh, z, dz);
-    ep with mut match converged == 1 { true -> 64     false -> ep + 1 };
-  }
+  plies
 }

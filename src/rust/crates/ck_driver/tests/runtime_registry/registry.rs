@@ -759,16 +759,19 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // (the DV proof). Pure CkLang over the tiny floor; NO new intrinsic, NO floor
     // change; ~1 s of compiled container CPU.
     "ttt_selfplay",
-    // `ml_tictactoe_run::scripted_game_pipes_through_interactive_stdin_and_the_trained_ai_wins`
+    // `ml_tictactoe_run::scripted_game_pipes_through_interactive_stdin_and_the_self_play_ai_draws`
     // — the ml-challenges capstone: the 100%-CkLang INTERACTIVE tic-tac-toe TUI played
     // end to end through the driver's new `--interactive` stdin plumbing (docker exec `-i`
     // + inherited stdin, owner 2026-07-20). A scripted move sequence is PIPED on stdin (no
     // TTY), proving the keystrokes reach the container app's `Floor::read_bytes(0, …)` leaf;
-    // the app renders the 3×3 grid, and the AI (O) responds with the TRAINED tensor_ttt
-    // policy (frozen conjunction features → retrained margin head → argmax over legal cells).
-    // The deterministic game (fixed input + deterministic retrain + deterministic argmax)
-    // reaches a decisive terminal — the AI completes the bottom row (`O | O | O`, the
-    // `has_line` win-check) and wins. Golden-asserts the legend, an AI move, the winning
-    // board row, and the announced result.
+    // the app renders the 3×3 grid, and the AI (O) responds with the SELF-PLAY-LEARNED
+    // policy (the tabular negamax Q-learning end-boss: 5 exploring-starts self-play sweeps
+    // at startup → `greedy_move` argmax over legal cells of the learned Q-row; no oracle,
+    // no mark-swap). The opponent is PERFECT — it never loses — so the deterministic game
+    // (fixed input + deterministic converged Q-table + deterministic argmax) is a DRAW: the
+    // human plays the optimal line `5 9 2 4 7`, the AI blocks every threat, and the board
+    // fills with no completed line (the `has_line`/full-board terminal check). Golden-asserts
+    // the self-play training line, the legend, an AI move, the exact drawn board, and that
+    // the result is `Draw.` and never a human win.
     "ml_tictactoe",
 ];

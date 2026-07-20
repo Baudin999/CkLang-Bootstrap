@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# tictactoe.sh — play tic-tac-toe against the trained CkLang model.
+# tictactoe.sh — play tic-tac-toe against the self-play-learned CkLang agent.
 #
 # Launches the 100%-CkLang interactive TUI at tests/corpus/ml_tictactoe with the
 # driver's --interactive stdin flag attached, so the app reads your keypresses
@@ -11,10 +11,10 @@
 #     7 | 8 | 9
 #
 # (digit + Enter — line-buffered; raw single-keypress needs termios the floor
-# deliberately lacks). The AI responds with the trained tensor_ttt policy
-# (frozen conjunction features -> trained margin head -> argmax over legal
-# cells): tactically sharp, honestly weak in quiet openings — it is the trained
-# model, not perfect-play search.
+# deliberately lacks). At launch the app LEARNS the game by self-play (5
+# exploring-starts tabular negamax Q-learning sweeps, ~1 s) and then responds with
+# the learned greedy policy (argmax over legal cells of the Q-row). The agent
+# converges to PERFECT play — it never loses, so you draw at best.
 #
 # Uses the WORKSPACE ckc (src/rust/target/debug/ckc), building it with cargo if
 # absent — never the deployed ~/.local/bin/ckc, which can lag the source tree.

@@ -1,13 +1,21 @@
-// ml_tictactoe — the INTERACTIVE tic-tac-toe TUI: play against the trained
-// tensor_ttt model, 100% CkLang over the tiny floor (the ml-challenges capstone).
+// ml_tictactoe — the INTERACTIVE tic-tac-toe TUI: play against the SELF-PLAY-LEARNED
+// end-boss (the tabular negamax Q-learning agent), 100% CkLang over the tiny floor
+// (the ml-challenges capstone).
 //
-// THE APP. `fn main` trains the head at startup (retrain, not embed — the same
-// data + online order as tensor_ttt ⇒ the identical converged weights, whash
-// 12898097497737624469, policy 2010/2010), then loops: render the 3×3 grid, read a
-// digit 1-9 from stdin (fd 0), place the human's X, generate + render the next
-// state, then let the AI (O) respond with the TRAINED policy — frozen conjunction
-// features → trained margin head → argmax over LEGAL cells. Win/draw is detected by
-// the same line-check as tensor_ttt; the result is announced and the game exits.
+// THE APP. `fn main` TRAINS the Q-table at startup — 5 exploring-starts self-play
+// sweeps (`Ttt::train_sweep` ×5, ~1 s) that converge to PERFECT play — then loops:
+// render the 3×3 grid, read a digit 1-9 from stdin (fd 0), place the human's X,
+// generate + render the next state, then let the AI (O) respond with the LEARNED
+// policy: `Ttt::greedy_move(q, board, code)` — argmax over LEGAL cells of the Q-row.
+// Win/draw is detected by the same `has_line`/full-board check; the result is
+// announced and the game exits.
+//
+// PERFECT PLAY. The Q-table stores the value to the SIDE-TO-MOVE at each state and
+// covers ALL reachable states (both X-to-move and O-to-move), so on the AI's turn
+// `greedy_move` returns the AI's optimal move directly — NO mark-swap, regardless of
+// whether the AI is X or O (the negamax convention). The agent learns 100% from its
+// own terminal self-play outcomes — NO oracle, NO retrograde JUDGE at play time. It
+// never loses: a human draws at best, and any blunder is punished with a loss.
 //
 // IO. Output is `Floor::write_bytes(1, …)` (fd 1 = stdout); input is
 // `Floor::read_bytes(0, …)` (fd 0 = stdin), attached by `ckc run --interactive`
@@ -18,20 +26,11 @@
 // TTY (one line per read) or a PIPE (the whole scripted game in one read) — that is
 // what makes the app gate-able by a scripted golden test with no TTY.
 //
-// HONEST AI SCOPE. The net is trained/claimed only on the 2010 TACTICAL states
-// (X has an immediate win, or must block an O threat). In a NON-tactical (quiet)
-// position no conjunction detector fires, every score ties at 0, and argmax
-// deterministically plays the LOWEST-index legal cell — so the AI is tactically
-// sharp (takes wins, blocks threats) but plays openings weakly. That is faithfully
-// "playing the trained model", NOT a perfect-play search (which would be a
-// different artifact — the retrograde `sweep` here only manufactures the training
-// LABELS, it is never consulted at play time).
-//
-// The board is a decoded 9-cell region (0 empty, 1 X, 2 O) mutated in place; only
-// the startup training uses the base-3 sweep + example table. Integer-native
-// throughout: NO `/`, NO `%`, NO float, NO new intrinsic, NO floor change. The
-// classifiers/training kernels are COPIED into `Ttt.ck` (a corpus app compiles only
-// its own dir — copy, never cross-reference).
+// The board is a decoded 9-cell region (0 empty, 1 X, 2 O) mutated in place; the
+// AI's turn re-encodes it to the base-3 state key (`Ttt::encode`) to index the
+// Q-table. Integer-native throughout: NO `/`, NO `%`, NO float, NO new intrinsic, NO
+// floor change. The learning kernels are COPIED into `Ttt.ck` (a corpus app compiles
+// only its own dir — copy, never cross-reference).
 
 mod Main
 
@@ -58,13 +57,6 @@ fn mark_char(v: Int) -> u8 {
   match v == 1 {
     true  -> 88::u8                                   // 'X'
     false -> match v == 2 { true -> 79::u8  false -> 32::u8 }  // 'O' else space
-  }
-}
-
-fn swap_mark(v: Int) -> Int {
-  match v == 1 {
-    true  -> 2
-    false -> match v == 2 { true -> 1  false -> 0 }
   }
 }
 
@@ -159,44 +151,6 @@ fn next_move_cell(board: Region, ictl: Region, inbuf: Region) -> Int {
   result
 }
 
-// ── The trained-model move ─────────────────────────────────────────────────────
-// The AI's cell for the side `aimark` to move: orient the board so the net always
-// sees X-to-move (swap 1↔2 when the AI is O), run the FROZEN features → TRAINED
-// head, then argmax over LEGAL (empty) cells — first-max-wins, ties → lowest index
-// (the exact `policy_correct` rule; the move index is swap-invariant).
-fn ai_move(board: Region, orient: Region, units: Region, wh: Region, hv: Region, gz: Region, aimark: Int) -> Int {
-  let mut i: Int = 0;
-  while<9> i < 9 {
-    let v = Ttt::iget(board, i);
-    Ttt::iput(orient, i, match aimark == 2 { true -> swap_mark(v)  false -> v });
-    i with mut i + 1;
-  }
-  Ttt::hidden_into(orient, units, hv, 0);
-  let mut c: Int = 0;
-  while<9> c < 9 {
-    let mut s: Int = 0;
-    let mut k: Int = 0;
-    while<48> k < 48 {
-      s with mut s + Ttt::iget(wh, c * 48 + k) * Ttt::iget(hv, k);
-      k with mut k + 1;
-    }
-    Ttt::iput(gz, c, s);
-    c with mut c + 1;
-  }
-  let mut best: Int = 0;
-  let mut picked: Int = 0;
-  let mut j: Int = 0;
-  while<9> j < 9 {
-    let empty = match Ttt::iget(board, j) == 0 { true -> 1  false -> 0 };
-    let gtr = match Ttt::iget(gz, j) > Ttt::iget(gz, best) { true -> 1  false -> 0 };
-    let take = empty * (match picked == 0 { true -> 1  false -> gtr });
-    best   with mut match take == 1 { true -> j  false -> best };
-    picked with mut match empty == 1 { true -> 1  false -> picked };
-    j with mut j + 1;
-  }
-  best
-}
-
 // 0 = play on, 1 = X (human) lined, 2 = O (AI) lined, 3 = draw (full board).
 fn terminal_after(board: Region, lines: Region) -> Int {
   let x = Ttt::has_line(board, lines, 1);
@@ -225,10 +179,13 @@ fn human_phase(board: Region, lines: Region, ictl: Region, inbuf: Region, outbuf
 }
 
 // The AI ply (only reached when the board is non-terminal, so a legal cell exists):
-// compute the trained move, announce + place O, render the next state.
-fn ai_phase(board: Region, orient: Region, lines: Region, units: Region, wh: Region, hv: Region, gz: Region, outbuf: Region, cp: Region) -> Int {
+// re-encode the board to its base-3 state key, pick the LEARNED greedy move (the
+// side-to-move Q-row → the AI's optimal cell, no mark-swap), announce + place O,
+// render the next state.
+fn ai_phase(board: Region, lines: Region, pow3: Region, q: Region, outbuf: Region, cp: Region) -> Int {
   let aim = Ttt::to_move(board);
-  let am = ai_move(board, orient, units, wh, hv, gz, aim);
+  let code = Ttt::encode(board, pow3);
+  let am = Ttt::greedy_move(q, board, code);
   say_move(outbuf, am);
   Ttt::iput(board, am, aim);
   let len = render_board_into(board, outbuf, cp);
@@ -244,38 +201,35 @@ fn announce(over: Int) -> Unit {
 }
 
 fn main() -> Int {
-  let region = Alloc::os_acquire(1600000::usize);
-  // ── Training scratch (the startup retrain — same layout as tensor_ttt). ──
+  let region = Alloc::os_acquire(1500000::usize);
+  // ── Constant tables + self-play training scratch. ──
   let pow3   = Alloc::slice(region, 0::usize, 72::usize);
   let lines  = Alloc::slice(region, 72::usize, 192::usize);
-  let units  = Alloc::slice(region, 264::usize, 1536::usize);
-  let tcells = Alloc::slice(region, 1800::usize, 72::usize);
-  let outc   = Alloc::slice(region, 1872::usize, 157464::usize);
-  let dist   = Alloc::slice(region, 159336::usize, 157464::usize);
-  let best   = Alloc::slice(region, 316800::usize, 157464::usize);
-  let ex     = Alloc::slice(region, 474264::usize, 949192::usize);
-  let z      = Alloc::slice(region, 1423456::usize, 72::usize);
-  let dz     = Alloc::slice(region, 1423528::usize, 72::usize);
-  let wh     = Alloc::slice(region, 1423600::usize, 3456::usize);
-  // ── Gameplay regions (survive alongside the trained `wh`). ──
-  let board  = Alloc::slice(region, 1427056::usize, 72::usize);
-  let orient = Alloc::slice(region, 1427128::usize, 72::usize);
-  let hv     = Alloc::slice(region, 1427200::usize, 384::usize);
-  let gz     = Alloc::slice(region, 1427584::usize, 72::usize);
-  let cellpos = Alloc::slice(region, 1427656::usize, 72::usize);
-  let outbuf = Alloc::slice(region, 1427728::usize, 128::usize);
-  let inbuf  = Alloc::slice(region, 1427856::usize, 256::usize);
-  let ictl   = Alloc::slice(region, 1428112::usize, 16::usize);
+  let tcells = Alloc::slice(region, 264::usize, 72::usize);    // train root-decode scratch
+  let gcells = Alloc::slice(region, 336::usize, 72::usize);    // self-play game-board scratch
+  let ncells = Alloc::slice(region, 408::usize, 72::usize);    // negamax decode scratch
+  let traj   = Alloc::slice(region, 480::usize, 288::usize);   // 9 plies × 4 lanes
+  // ── Gameplay regions. ──
+  let board   = Alloc::slice(region, 768::usize, 72::usize);
+  let cellpos = Alloc::slice(region, 840::usize, 72::usize);
+  let outbuf  = Alloc::slice(region, 912::usize, 128::usize);
+  let inbuf   = Alloc::slice(region, 1040::usize, 256::usize);
+  let ictl    = Alloc::slice(region, 1296::usize, 16::usize);
+  // ── The learned Q-table (19683 states × 9 cells = 177147 Int lanes). ──
+  let q       = Alloc::slice(region, 1312::usize, 1417176::usize);
 
-  // ── Build the tables + retrain the head to convergence. ──
+  // ── Build the tables + learn the Q-table by self-play (5 exploring-starts sweeps
+  //    ⇒ perfect play). The Q region comes zeroed from `os_acquire`. ──
   Ttt::fill_pow3(pow3);
   Ttt::fill_lines(lines);
-  Ttt::fill_units(lines, units);
-  say("ml_tictactoe — training the tensor_ttt model...\n"::String);
-  Ttt::sweep(pow3, lines, tcells, outc, dist, best);
-  let nex = Ttt::build_examples(pow3, lines, units, tcells, best, ex);
-  Ttt::train_head(ex, nex, wh, z, dz);
-  say("ready. you are X; the AI is O and plays the trained policy.\n"::String);
+  say("learning tic-tac-toe by self-play...\n"::String);
+  let mut sw: Int = 0;
+  while<5> sw < 5 {
+    Ttt::train_sweep(q, pow3, lines, tcells, gcells, ncells, traj);
+    sw with mut sw + 1;
+  }
+  say("ready. you are X; the AI is O.\n"::String);
+  say("it plays PERFECTLY - you draw at best.\n"::String);
 
   fill_cellpos(cellpos);
   say("cells are numbered:\n"::String);
@@ -290,7 +244,7 @@ fn main() -> Int {
     let o1 = human_phase(board, lines, ictl, inbuf, outbuf, cellpos);
     over with mut o1;
     let o2 = match over == 0 {
-      true  -> ai_phase(board, orient, lines, units, wh, hv, gz, outbuf, cellpos)
+      true  -> ai_phase(board, lines, pow3, q, outbuf, cellpos)
       false -> over
     };
     over with mut o2;

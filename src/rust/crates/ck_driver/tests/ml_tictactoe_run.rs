@@ -4,15 +4,17 @@
 //! `--interactive` stdin plumbing (docker exec `-i` + inherited stdin, owner
 //! decision 2026-07-20) actually delivers keystrokes to the container app's
 //! `Floor::read_bytes(0, …)` leaf — and that the 100%-CkLang TUI renders the board,
-//! reads digits 1-9, and plays the TRAINED `tensor_ttt` policy (frozen conjunction
-//! features → trained margin head → argmax over legal cells).
+//! reads digits 1-9, and plays the SELF-PLAY-LEARNED policy (the tabular negamax
+//! Q-learning end-boss: 5 exploring-starts self-play sweeps at startup → argmax over
+//! legal cells of the learned Q-row, `greedy_move(q, board, code)`).
 //!
-//! The scripted move sequence `1 5 9 3 7 2 4 6 8` (human = X) drives a fully
-//! DETERMINISTIC game — the head retrains to the same converged weights every run,
-//! the argmax is deterministic, and the input is fixed — so the final rendered
-//! board and result string are a stable golden. The AI (O) plays tactically:
-//! against this scripted opponent it completes the bottom row and wins, exercising
-//! the same `has_line` win-check `tensor_ttt` uses.
+//! The opponent is now PERFECT (it never loses; a human draws at best), so the golden
+//! is a DRAWN game. The scripted human (X) plays the optimal line `5 9 2 4 7` (center,
+//! opposite corner, block, fork-side, fill) — every AI reply is forced and
+//! deterministic (the Q-table converges to the same table every run, the argmax is
+//! deterministic, the input is fixed), so the final rendered board and result string
+//! are a stable golden. The AI (O) BLOCKS X's threats and the board fills to a draw,
+//! exercising the same `has_line`/full-board terminal check the agent learned from.
 //!
 //! Docker is a hard requirement (the app runs in the shared Alpine container), so
 //! this is not `#[ignore]`d; a process-unique work name plus a `Drop` guard keep it
@@ -25,11 +27,13 @@ use std::process::{Command, Stdio};
 use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// The scripted human (X) move sequence — digit-per-line, fed on stdin.
-const SCRIPT: &str = "1\n5\n9\n3\n7\n2\n4\n6\n8\n";
+/// The scripted human (X) move sequence — digit-per-line, fed on stdin. The optimal
+/// drawing line vs the perfect self-play AI (O): center, opposite corner, block,
+/// fork side, last fill.
+const SCRIPT: &str = "5\n9\n2\n4\n7\n";
 
 #[test]
-fn scripted_game_pipes_through_interactive_stdin_and_the_trained_ai_wins() {
+fn scripted_game_pipes_through_interactive_stdin_and_the_self_play_ai_draws() {
     let app_name = "ml_tictactoe";
     let name = unique_name(&format!("ck-{app_name}"));
     let guard = Teardown::new(&name);
@@ -37,31 +41,46 @@ fn scripted_game_pipes_through_interactive_stdin_and_the_trained_ai_wins() {
 
     let stdout = run_ck_scripted(&name, &app, SCRIPT);
 
-    // (1) The 1-9 key legend is rendered once at start.
+    // (1) The app announces it is learning by self-play (the Q-table training, not the
+    // old supervised head).
+    assert!(
+        stdout.contains("learning tic-tac-toe by self-play"),
+        "the app must train the self-play Q-table at startup; stdout was:\n{stdout}"
+    );
+
+    // (2) The 1-9 key legend is rendered once at start.
     assert!(
         stdout.contains(" 1 | 2 | 3 "),
         "the app must render the 1-9 key legend; stdout was:\n{stdout}"
     );
 
-    // (2) The AI responded through the trained policy (piped stdin round-tripped to
+    // (3) The AI responded through the learned policy (piped stdin round-tripped to
     // the `read` leaf, so the human moves were consumed and the AI moved back).
     assert!(
         stdout.contains("AI (O) plays cell"),
-        "the AI must announce its trained-policy moves; stdout was:\n{stdout}"
+        "the AI must announce its self-play-learned moves; stdout was:\n{stdout}"
     );
 
-    // (3) The AI completed a line — the final board shows the bottom row all O
-    // (the `has_line` win-check fired on a real board the app generated).
+    // (4) The final board — the exact drawn grid the app rendered, block by block:
+    // O and X interlock with no completed line for either side.
+    let final_board = concat!(
+        " O | X | O \n",
+        "-----------\n",
+        " X | X | O \n",
+        "-----------\n",
+        " X | O | X \n",
+    );
     assert!(
-        stdout.contains(" O | O | O "),
-        "the final board must show the AI's completed bottom row; stdout was:\n{stdout}"
+        stdout.contains(final_board),
+        "the final board must be the drawn grid; stdout was:\n{stdout}"
     );
 
-    // (4) The decisive terminal is announced (a real result, NOT an EOF `Bye.`),
-    // proving win detection over the interactively-played game.
+    // (5) The game ends in a DRAW (a real terminal, NOT an EOF `Bye.`) — the perfect
+    // AI blocked every threat, so the optimal human line only draws. It NEVER loses:
+    // there is no `X (you) win!` in a game played against the converged agent.
     assert!(
-        stdout.contains("O (AI) wins."),
-        "the game must end with the announced AI win; stdout was:\n{stdout}"
+        stdout.contains("Draw.") && !stdout.contains("X (you) win!"),
+        "the game must end in the announced draw, never a human win; stdout was:\n{stdout}"
     );
 
     drop(guard);
