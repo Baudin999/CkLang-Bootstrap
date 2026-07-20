@@ -34,7 +34,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::LazyLock;
 
-use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, MemFlags, TrapCode, Type, Value, types};
+use cranelift_codegen::ir::{
+    Block, BlockArg, InstBuilder, MemFlagsData, TrapCode, Type, Value, types,
+};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::FunctionBuilder;
@@ -494,7 +496,7 @@ fn emit_value_words_return(
     arg::store_value_at(fb, module, inputs, locals, e, scratch, 0)?;
     let rets: Vec<Value> = words
         .iter()
-        .map(|(off, wty)| fb.ins().load(*wty, MemFlags::trusted(), scratch, *off))
+        .map(|(off, wty)| fb.ins().load(*wty, MemFlagsData::trusted(), scratch, *off))
         .collect();
     fb.ins().return_(&rets);
     Ok(())

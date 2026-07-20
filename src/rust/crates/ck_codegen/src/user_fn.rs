@@ -20,7 +20,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Signature, Type, Value, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlagsData, Signature, Type, Value, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -370,7 +370,7 @@ fn bind_params(
                 .iter()
                 .zip(words)
             {
-                fb.ins().store(MemFlags::trusted(), value, base, *off);
+                fb.ins().store(MemFlagsData::trusted(), value, base, *off);
             }
             locals.insert(local, vec![base]);
         } else {
@@ -401,7 +401,7 @@ pub(super) fn emit_call_arg(
     {
         let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
         for (off, wty) in super::value::record_flat_words(&layout, inputs.pointer) {
-            out.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
+            out.push(fb.ins().load(wty, MemFlagsData::trusted(), base, off));
         }
         return Ok(());
     }

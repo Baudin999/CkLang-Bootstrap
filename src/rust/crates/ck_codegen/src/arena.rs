@@ -18,7 +18,7 @@
 //!    returned region base into the cell. The single-actor interim shape; the
 //!    `FS7a` supervisor owns a per-actor arena instead.
 
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Type};
+use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Type};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
@@ -50,7 +50,7 @@ pub(crate) fn emit_arena_install(
     let offset = results[0];
     let size = results[1];
     let cell = super::cell::cell_addr(fb, module, pointer, arena_cell::SYMBOL, arena_cell::SIZE)?;
-    fb.ins().store(MemFlags::trusted(), offset, cell, 0);
-    fb.ins().store(MemFlags::trusted(), size, cell, 8);
+    fb.ins().store(MemFlagsData::trusted(), offset, cell, 0);
+    fb.ins().store(MemFlagsData::trusted(), size, cell, 8);
     Ok(())
 }

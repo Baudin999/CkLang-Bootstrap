@@ -11,7 +11,7 @@
 //! off a record-typed receiver ([`emit_record_field`]). Selection is on the
 //! value's shape / recorded-type layout, never a type name.
 
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
+use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
@@ -141,9 +141,9 @@ pub(super) fn store_record_flat(
     };
     let src = emit_record_value(fb, module, inputs, locals, id)?;
     for (off, wty) in record_flat_words(&layout, inputs.pointer) {
-        let word = fb.ins().load(wty, MemFlags::trusted(), src, off);
+        let word = fb.ins().load(wty, MemFlagsData::trusted(), src, off);
         fb.ins()
-            .store(MemFlags::trusted(), word, base, base_offset + off);
+            .store(MemFlagsData::trusted(), word, base, base_offset + off);
     }
     Ok(true)
 }
@@ -204,7 +204,7 @@ pub(super) fn emit_record_field(
     let (base, slot) = record_field_slot(fb, module, inputs, locals, receiver, field_name)?;
     let mut off = word_offset(slot.offset);
     for ty in repr_types(&slot.repr, inputs.pointer) {
-        out.push(fb.ins().load(ty, MemFlags::trusted(), base, off));
+        out.push(fb.ins().load(ty, MemFlagsData::trusted(), base, off));
         off += word_offset(ty.bytes());
     }
     Ok(true)

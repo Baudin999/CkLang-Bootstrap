@@ -21,7 +21,7 @@
 //! This whole tier retires with mock typing / LC5 — it is the documented
 //! transitional residue, not a lowering surface for new constructs.
 
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
+use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
@@ -199,7 +199,10 @@ pub(super) fn try_emit_region_record_field(
     let elem_addr = element_address(fb, module, inputs, locals, buffer, elem.stride, *index)?;
     let mut offset = slot.offset;
     for ty in repr_types(&slot.repr, inputs.pointer) {
-        out.push(fb.ins().load(ty, MemFlags::trusted(), elem_addr, offset));
+        out.push(
+            fb.ins()
+                .load(ty, MemFlagsData::trusted(), elem_addr, offset),
+        );
         offset += word_offset(ty.bytes());
     }
     Ok(true)
@@ -280,10 +283,10 @@ fn emit_append(
     let base = list_region_base(fb, module, pointer, header);
     let ptr = fb
         .ins()
-        .load(pointer, MemFlags::trusted(), base, header.ptr_offset);
+        .load(pointer, MemFlagsData::trusted(), base, header.ptr_offset);
     let len = fb
         .ins()
-        .load(pointer, MemFlags::trusted(), base, header.len_offset);
+        .load(pointer, MemFlagsData::trusted(), base, header.len_offset);
 
     let stride_val = fb.ins().iconst(pointer, i64::from(stride));
     let old_bytes = fb.ins().imul(len, stride_val);
@@ -299,9 +302,9 @@ fn emit_append(
     store_value_at(fb, module, inputs, locals, arg, elem_addr, 0)?;
 
     fb.ins()
-        .store(MemFlags::trusted(), new_buf, base, header.ptr_offset);
+        .store(MemFlagsData::trusted(), new_buf, base, header.ptr_offset);
     fb.ins()
-        .store(MemFlags::trusted(), new_len, base, header.len_offset);
+        .store(MemFlagsData::trusted(), new_len, base, header.len_offset);
     Ok(())
 }
 
@@ -317,7 +320,7 @@ fn emit_clear(
     let base = list_region_base(fb, module, pointer, header);
     let zero = fb.ins().iconst(pointer, 0);
     fb.ins()
-        .store(MemFlags::trusted(), zero, base, header.len_offset);
+        .store(MemFlagsData::trusted(), zero, base, header.len_offset);
 }
 
 /// Load the value(s) of a scalar / `String` region index-read `s.items[i]`
@@ -343,7 +346,7 @@ pub(super) fn emit_index_values(
     for ty in repr_types(&repr, inputs.pointer) {
         out.push(
             fb.ins()
-                .load(ty, MemFlags::trusted(), elem, word_offset(offset)),
+                .load(ty, MemFlagsData::trusted(), elem, word_offset(offset)),
         );
         offset += ty.bytes();
     }

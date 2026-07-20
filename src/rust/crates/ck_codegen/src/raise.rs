@@ -20,7 +20,7 @@
 //!    stream (`ActorCrashed` + `Despawned { Crashed }`, `FS7b`) before this
 //!    boundary reports; the pre-FS8 `ck_rt` upcalls are gone.
 
-use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Type, Value, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlagsData, Type, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -100,7 +100,7 @@ pub(crate) fn emit_crash_check(
     let addr = super::cell::cell_addr(fb, module, pointer, raise_cell::SYMBOL, raise_cell::SIZE)?;
     let tag = fb.ins().load(
         types::I64,
-        MemFlags::trusted(),
+        MemFlagsData::trusted(),
         addr,
         word_off(raise_cell::TAG),
     );
@@ -118,7 +118,7 @@ pub(crate) fn emit_crash_check(
 fn load_report_words(fb: &mut FunctionBuilder, addr: Value) -> [Value; 7] {
     let word = |fb: &mut FunctionBuilder, off: u32| {
         fb.ins()
-            .load(types::I64, MemFlags::trusted(), addr, word_off(off))
+            .load(types::I64, MemFlagsData::trusted(), addr, word_off(off))
     };
     [
         word(fb, raise_cell::NAME_PTR),

@@ -34,7 +34,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Type, Value};
+use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Type, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -400,7 +400,7 @@ pub(super) fn init_region(
             let len = initial_list_len(field.init);
             let len_val = fb.ins().iconst(pointer, i64::from(len));
             fb.ins().store(
-                MemFlags::trusted(),
+                MemFlagsData::trusted(),
                 len_val,
                 base,
                 list_len_offset(slot.offset, pointer),
@@ -409,7 +409,7 @@ pub(super) fn init_region(
     }
     let gv = module.declare_data_in_func(region.global, fb.func);
     let gaddr = fb.ins().symbol_value(pointer, gv);
-    fb.ins().store(MemFlags::trusted(), base, gaddr, 0);
+    fb.ins().store(MemFlagsData::trusted(), base, gaddr, 0);
     Ok(())
 }
 
@@ -432,7 +432,7 @@ fn region_base(
 ) -> Value {
     let gv = module.declare_data_in_func(global, fb.func);
     let gaddr = fb.ins().symbol_value(pointer, gv);
-    fb.ins().load(pointer, MemFlags::trusted(), gaddr, 0)
+    fb.ins().load(pointer, MemFlagsData::trusted(), gaddr, 0)
 }
 
 /// Load one slot's value words at `base + offset` into `out` — a scalar / variant
@@ -447,7 +447,7 @@ fn load_slot(
 ) {
     let mut offset = slot.offset;
     for ty in repr_types(&slot.repr, pointer) {
-        out.push(fb.ins().load(ty, MemFlags::trusted(), base, offset));
+        out.push(fb.ins().load(ty, MemFlagsData::trusted(), base, offset));
         offset += word_offset(ty.bytes());
     }
 }
@@ -526,7 +526,7 @@ pub(super) fn region_list_buffer(
     let base = region_base(fb, module, inputs.pointer, region.global);
     let ptr = fb
         .ins()
-        .load(inputs.pointer, MemFlags::trusted(), base, slot.offset);
+        .load(inputs.pointer, MemFlagsData::trusted(), base, slot.offset);
     Some((ptr, elem))
 }
 

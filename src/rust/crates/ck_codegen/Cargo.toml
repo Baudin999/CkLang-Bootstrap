@@ -13,16 +13,18 @@ ck_types = { path = "../ck_types" }
 ck_lower = { path = "../ck_lower" }
 
 # Cranelift backend (F2): Floor IR → Cranelift IR → native host object. Pinned to
-# the 0.132.x line — the latest that builds on the workspace's pinned Rust 1.93
-# (`rust-toolchain.toml`); 0.133+ raised its MSRV to 1.94. The Bytecode Alliance
-# ships these together at one version. External (registry) crates: they are *not*
-# part of the workspace dependency graph, so they do not appear in the
-# architecture test's `EXPECTED_GRAPH` (which tracks only `path = ` deps).
-cranelift-codegen = "=0.132.0"
-cranelift-frontend = "=0.132.0"
-cranelift-module = "=0.132.0"
-cranelift-object = "=0.132.0"
-cranelift-native = "=0.132.0"
+# the 0.133.x line — bumped from 0.132.0 to escape an unsafe in-bounds CST-pointer
+# corruption traced to the 0.132 codegen (u32 entity-ref writes overwriting the low
+# 32 bits of live 64-bit pointers). 0.133 raised its MSRV to 1.94, satisfied by the
+# workspace toolchain (`rust-toolchain.toml`: 1.96). The Bytecode Alliance ships
+# these together at one version. External (registry) crates: they are *not* part of
+# the workspace dependency graph, so they do not appear in the architecture test's
+# `EXPECTED_GRAPH` (which tracks only `path = ` deps).
+cranelift-codegen = "=0.133.1"
+cranelift-frontend = "=0.133.1"
+cranelift-module = "=0.133.1"
+cranelift-object = "=0.133.1"
+cranelift-native = "=0.133.1"
 
 # `ck_driver` is a dev-dep so the F2 codegen goldens (`tests/codegen.rs`) can use
 # its linker glue (`link::link_executable`) — emit → link → run host-side. This

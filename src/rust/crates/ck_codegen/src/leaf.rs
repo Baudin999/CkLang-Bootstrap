@@ -10,7 +10,7 @@
 //! imports (`ck_rt_alloc`, libc `memcpy`/`memcmp`) died with the libc link.
 
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{BlockArg, InstBuilder, MemFlags, Type, Value, types};
+use cranelift_codegen::ir::{BlockArg, InstBuilder, MemFlagsData, Type, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
@@ -49,10 +49,10 @@ pub(super) fn emit_alloc(
     // The cell holds the arena `Region` as its two flattened words — `offset` at
     // 0, `size` at one word — exactly what `Arena::alloc`'s flattened `Region`
     // parameter expects (`Arena::install` wrote both).
-    let offset = fb.ins().load(pointer, MemFlags::trusted(), cell, 0);
+    let offset = fb.ins().load(pointer, MemFlagsData::trusted(), cell, 0);
     let size = fb.ins().load(
         pointer,
-        MemFlags::trusted(),
+        MemFlagsData::trusted(),
         cell,
         pointer.bytes().cast_signed(),
     );
@@ -88,9 +88,11 @@ pub(super) fn emit_byte_copy(
     fb.switch_to_block(body);
     fb.seal_block(body);
     let src_addr = fb.ins().iadd(src, i);
-    let byte = fb.ins().load(types::I8, MemFlags::trusted(), src_addr, 0);
+    let byte = fb
+        .ins()
+        .load(types::I8, MemFlagsData::trusted(), src_addr, 0);
     let dst_addr = fb.ins().iadd(dst, i);
-    fb.ins().store(MemFlags::trusted(), byte, dst_addr, 0);
+    fb.ins().store(MemFlagsData::trusted(), byte, dst_addr, 0);
     let one = fb.ins().iconst(pointer, 1);
     let next = fb.ins().iadd(i, one);
     fb.ins().jump(head, &[BlockArg::Value(next)]);
@@ -130,9 +132,9 @@ pub(super) fn emit_bytes_eq(
     fb.switch_to_block(body);
     fb.seal_block(body);
     let a_addr = fb.ins().iadd(a, i);
-    let a_byte = fb.ins().load(types::I8, MemFlags::trusted(), a_addr, 0);
+    let a_byte = fb.ins().load(types::I8, MemFlagsData::trusted(), a_addr, 0);
     let b_addr = fb.ins().iadd(b, i);
-    let b_byte = fb.ins().load(types::I8, MemFlags::trusted(), b_addr, 0);
+    let b_byte = fb.ins().load(types::I8, MemFlagsData::trusted(), b_addr, 0);
     let byte_eq = fb.ins().icmp(IntCC::Equal, a_byte, b_byte);
     let one = fb.ins().iconst(pointer, 1);
     let next = fb.ins().iadd(i, one);

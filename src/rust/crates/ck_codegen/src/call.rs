@@ -22,7 +22,7 @@
 //! user fn) go through [`emit_call_value`]. Both share these leaf emits, so a leaf
 //! lowers identically whether reached from `ck_entry`, a user fn, or an actor.
 
-use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Value, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlagsData, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -187,7 +187,7 @@ pub(super) fn emit_call_words(
         let call = fb.ins().call(func_ref, &arg_vals);
         if let Some((base, words)) = area {
             for (off, wty) in words {
-                out.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
+                out.push(fb.ins().load(wty, MemFlagsData::trusted(), base, off));
             }
         } else {
             out.extend(fb.inst_results(call).to_vec());
@@ -276,7 +276,7 @@ fn emit_machine_op(
             // ([`mem_scalar_type`] → `ValueRepr` → `clif_type`); no per-width
             // special case, no i64-staging (`uload8`) that widened the byte.
             let ty = mem_scalar_type(inputs, callee_span)?;
-            Ok(Some(fb.ins().load(ty, MemFlags::new(), addr, 0)))
+            Ok(Some(fb.ins().load(ty, MemFlagsData::new(), addr, 0)))
         }
         super::format::OP_STORE => {
             let [at, value] = args else {
@@ -288,7 +288,7 @@ fn emit_machine_op(
             // genuine machine width (a `42::<u8>` is a real `I8`, B2b (a)), so a
             // plain `store` writes exactly `T`'s bytes (one for `u8`, two for
             // `u16`, eight for `Int`). No `istore8` truncating an i64 stand-in.
-            fb.ins().store(MemFlags::new(), val, addr, 0);
+            fb.ins().store(MemFlagsData::new(), val, addr, 0);
             Ok(None)
         }
         _ => Err(CodegenError::Unsupported(callee_span)),
@@ -349,7 +349,10 @@ fn emit_syscall_arg(
     {
         // The region's base address is its `offset` field = word 0 of the frame.
         let base = emit_scalar_value(fb, module, inputs, locals, arg)?;
-        out.push(fb.ins().load(inputs.pointer, MemFlags::trusted(), base, 0));
+        out.push(
+            fb.ins()
+                .load(inputs.pointer, MemFlagsData::trusted(), base, 0),
+        );
         return Ok(());
     }
     emit_arg(fb, module, inputs, locals, arg, out)

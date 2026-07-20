@@ -9,7 +9,7 @@
 //! `(ptr, len)` pair, an `Int` one word); [`store_value_at`] writes one value's
 //! word(s) into a base pointer at a planned offset (the mock residue since LC4).
 
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
+use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
@@ -52,7 +52,7 @@ pub(crate) fn store_value_at(
     if let ExprKind::List { .. } = &node.kind {
         let (buffer, _stride) = super::list::emit_list_buffer(fb, module, inputs, locals, id)?;
         fb.ins()
-            .store(MemFlags::trusted(), buffer, base, base_offset);
+            .store(MemFlagsData::trusted(), buffer, base, base_offset);
         return Ok(());
     }
     // A record-typed value that is NOT a literal (a record-returning call, a
@@ -65,7 +65,7 @@ pub(crate) fn store_value_at(
     emit_arg(fb, module, inputs, locals, id, &mut values)?;
     let mut offset = base_offset;
     for value in values {
-        fb.ins().store(MemFlags::trusted(), value, base, offset);
+        fb.ins().store(MemFlagsData::trusted(), value, base, offset);
         offset += word_offset(fb.func.dfg.value_type(value).bytes());
     }
     Ok(())

@@ -41,11 +41,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use ck_codegen::BackendOpt;
 
 /// The ratcheting call-count ceiling — see the module doc's **RATCHET** note.
-/// 135 is commit 02eaf8e's recorded post-repair measurement (262 → 135); a
+/// 132 is the cranelift-0.133.1 measurement (262 → 135 at 02eaf8e → 132 at the
+/// bump — better emission, ratcheted per operating rule 3); a
 /// local build on a different `cc`/binutils toolchain measured 132, still
 /// comfortably inside the ceiling — a few `call`s of toolchain slack is
 /// expected and tolerated, a return to the 262-call pre-repair shape is not.
-const CALL_COUNT_CEILING: usize = 135;
+const CALL_COUNT_CEILING: usize = 132;
 
 /// The wheel-30030 drag-race stone's binary must never regress past its
 /// post-repair call count: compile + link the app freestanding (no

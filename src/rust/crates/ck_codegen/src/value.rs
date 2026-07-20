@@ -24,7 +24,7 @@
 //! [`super::arg`], split out to hold this file under its R3 line cap.
 
 use cranelift_codegen::ir::{
-    InstBuilder, MemFlags, StackSlotData, StackSlotKind, Type, Value, types,
+    InstBuilder, MemFlagsData, StackSlotData, StackSlotKind, Type, Value, types,
 };
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
@@ -193,7 +193,7 @@ pub(super) fn repack_register_words(
     let layout = abi_layout_at(body, ty).ok_or(CodegenError::Unsupported(span))?;
     let base = emit_frame_addr(fb, pointer, layout.size);
     for ((off, _wty), &value) in record_flat_words(&layout, pointer).iter().zip(results) {
-        fb.ins().store(MemFlags::trusted(), value, base, *off);
+        fb.ins().store(MemFlagsData::trusted(), value, base, *off);
     }
     Ok(base)
 }
@@ -445,7 +445,7 @@ pub(super) fn emit_load_words(
     let base = emit_scalar_value(fb, module, inputs, locals, *addr)?;
     let mut off = word_offset(*offset);
     for ty in repr_types(repr, inputs.pointer) {
-        out.push(fb.ins().load(ty, MemFlags::trusted(), base, off));
+        out.push(fb.ins().load(ty, MemFlagsData::trusted(), base, off));
         off += word_offset(ty.bytes());
     }
     Ok(())
