@@ -74,7 +74,7 @@ impl Walker<'_> {
             // the checker names no type — it just wraps the resolved id. An
             // unregistered claim never reaches this arm (it lowered fail-soft to
             // `Unsupported` → `Unknown`), so there is no by-name fallback.
-            Lit::Typed(tid) => Ty::nominal(tid, Vec::new()),
+            Lit::Typed(tid, _bits) => Ty::nominal(tid, Vec::new()),
         }
     }
 

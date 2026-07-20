@@ -71,11 +71,20 @@ pub struct AppRecursion {
 pub fn analyze_app_recursion(
     app_root: &Path,
     stdlib_root: &Path,
+    matcher: Option<&dyn ck_lex::LiteralMatcher>,
 ) -> Result<AppRecursion, CompileError> {
+    // Re-load through the SAME exotic-literal matcher the compile uses (when one
+    // is supplied), so an app carrying a claimed literal (`2026-07-20`) re-lexes
+    // to its `TypedLit` token here too — never content-free into a spurious parse
+    // error (slice 8d-i·b). The actor / mem-query paths pass `None` (their apps
+    // carry no claimed literal).
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
-    } = crate::load::closure_load(app_root, stdlib_root);
+    } = match matcher {
+        Some(m) => crate::load::closure_load_matched(app_root, stdlib_root, m),
+        None => crate::load::closure_load(app_root, stdlib_root),
+    };
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }

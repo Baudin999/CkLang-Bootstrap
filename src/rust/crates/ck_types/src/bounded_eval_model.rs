@@ -240,6 +240,19 @@ pub(crate) fn bind_pattern(pat: &Pattern, v: &Value, env: &mut HashMap<LocalId, 
     }
 }
 
+/// The constructed type of a construction-callee resolution, or `None` for any
+/// other callee. A `Resolution::Variant` (a `data` constructor) and a
+/// `Resolution::Item(Type)` (a `newtype` constructor — `Date(days)`) both build a
+/// payload-carrying value by the ONE generic construction law; every other
+/// resolution (a fn, a local) is not a constructor. Keyed on the resolution SHAPE
+/// alone — never a type name (the r8 discipline).
+pub(crate) fn construction_head(res: Resolution) -> Option<TypeId> {
+    match res {
+        Resolution::Variant(ty) | Resolution::Item(ItemRef::Type(ty)) => Some(ty),
+        _ => None,
+    }
+}
+
 /// The callee [`FnId`] of a call — the resolved item behind a `Ref`.
 pub(crate) fn fn_of(body: &Body, callee: ExprId) -> Result<FnId, EvalError> {
     match &body.expr(callee).kind {
@@ -283,7 +296,7 @@ pub(crate) fn parse_lit(kind: Lit, text: &str) -> Result<Value, EvalError> {
         // The bounded evaluator interprets stdlib matcher/fold code, which never
         // contains an exotic literal (those live only in app source); an exotic
         // literal here would be a structural error, not a value to decode.
-        Lit::Typed(_) => Err(EvalError::NotEvaluable("typed literal")),
+        Lit::Typed(..) => Err(EvalError::NotEvaluable("typed literal")),
     }
 }
 

@@ -14,11 +14,12 @@
 //! arithmetic subset the Cranelift backend supports; anything else surfaces as a
 //! codegen error. Wider language coverage rides the R-cascade, not F3.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use ck_codegen::{AssertOps, BackendOpt, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn};
 use ck_diag::{Diagnostic, render_file};
-use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
+use ck_hir::{Interner, ItemRef, ModuleId, Symbol, TypeId};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
 use ck_lower::floor_ir;
 use ck_resolve::{
@@ -26,7 +27,7 @@ use ck_resolve::{
     ResolvedBody, ResolvedModule, collect_project_effects, collect_project_providers, link_project,
     lower_body, resolve_module_bodies,
 };
-use ck_span::FileId;
+use ck_span::{FileId, Span};
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::config::{self, EnvConfig};
@@ -246,17 +247,29 @@ pub fn compile_project_object(
     stdlib_root: &Path,
     opt: BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
+    // Build the exotic-literal matcher ONCE (the unified builder, debt #72): the
+    // harness + settled claims share one interner, so a claimed literal both lexes
+    // to a `TypedLit` token AND const-folds to its representation word. The whole
+    // compile — diagnostics and emit — reads the SAME matcher-lexed closure, so
+    // the fold's `TypedLit` spans line up with the emitted body (`plan_literals`
+    // §5, slice 8d-i·b). The stdlib always declares its 8 claims, so the harness
+    // is built every compile; an app with no claimed literal is a pure no-op
+    // (empty fold map ⇒ byte-identical Floor IR).
+    let (harness, claims) = crate::matcher_eval::build_matcher_and_claims(stdlib_root);
+    let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
-    } = crate::load::closure_load(app_root, stdlib_root);
+    } = crate::load::closure_load_matched(app_root, stdlib_root, &matcher);
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }
     // FS5.2 — enforce the recursion-safety rule: every call cycle must declare a
     // `rec<N>` depth bound (E0901), and a `rec<N>` on a non-recursive fn is
     // rejected (E0902). Runs on the front-end-clean closure, before any emit.
-    if let Some(rendered) = recursion::analyze_app_recursion(app_root, stdlib_root)?.rendered {
+    if let Some(rendered) =
+        recursion::analyze_app_recursion(app_root, stdlib_root, Some(&matcher))?.rendered
+    {
         return Err(CompileError::FrontEnd(rendered));
     }
     // An `actor` entry wins when present. FS7a/FS8: the closure's CkLang
@@ -266,7 +279,7 @@ pub fn compile_project_object(
     if first_app_actor(&loaded, app_root).is_some() {
         return supervisor::emit_app_actor_freestanding(&loaded, app_root, opt);
     }
-    emit_app_fn_main(&loaded, app_root, opt)
+    emit_app_fn_main(&loaded, app_root, opt, &matcher, &claims)
 }
 
 /// The whole-closure analysis the two entry-emit paths share: the cross-module
@@ -406,6 +419,8 @@ fn emit_app_fn_main(
     loaded: &LoadedProject,
     app_root: &Path,
     opt: BackendOpt,
+    matcher: &crate::literal_lex::ClaimMatcher<'_>,
+    claims: &literal_claims::LiteralClaimTable,
 ) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner, opt);
@@ -423,6 +438,12 @@ fn emit_app_fn_main(
         &mut interner,
     )?;
 
+    // The exotic-literal fold map (slice 8d-i·b): each app-owned `TypedLit` span →
+    // its claimed `(TypeId, from_literal-folded bits)`, in THIS emit interner.
+    // Empty when the app carries no claimed literal — then the lowering path is a
+    // byte-identical no-op.
+    let typed_bits = build_typed_literal_map(loaded, app_root, matcher, claims, &mut interner);
+
     // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
     // provider lowering, FS3), so find the app-owned `fn main` file first, then
     // emit with the closure in hand.
@@ -430,8 +451,15 @@ fn emit_app_fn_main(
         .module_files()
         .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
     if let Some(f) = entry
-        && let Some(emitted) =
-            fn_main::try_emit_fn_main(f, loaded, &analysis, &env_config, &tables, &mut interner)?
+        && let Some(emitted) = fn_main::try_emit_fn_main(
+            f,
+            loaded,
+            &analysis,
+            &env_config,
+            &tables,
+            &typed_bits,
+            &mut interner,
+        )?
     {
         return Ok(emitted);
     }
@@ -439,6 +467,54 @@ fn emit_app_fn_main(
         "ckc: no `actor` or `fn main` declared in the app at `{}` to run",
         app_root.display()
     )))
+}
+
+/// The exotic-literal fold map for the app-owned files (`plan_literals` §5, slice
+/// 8d-i·b): each `TypedLit` side-record's span → the `(TypeId, bits)` its claim
+/// folds to. The `bits` are the claim's `from_literal` const-fold over the matched
+/// captures (run in the harness interner via `matcher`); the `TypeId` is the
+/// claimed newtype re-resolved in THIS emit `interner` (the harness id would be
+/// foreign to the lowered body). A literal whose fold or type-resolution does not
+/// land is left out — it lowers fail-soft to `Unsupported` (never a silent zero).
+fn build_typed_literal_map(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    matcher: &crate::literal_lex::ClaimMatcher<'_>,
+    claims: &literal_claims::LiteralClaimTable,
+    interner: &mut Interner,
+) -> HashMap<Span, (TypeId, i64)> {
+    let mut map = HashMap::new();
+    for f in loaded.module_files() {
+        if !f.path.starts_with(app_root) {
+            continue;
+        }
+        for tl in &f.typed_literals {
+            let Some(claim) = claims.claims().get(tl.claim as usize) else {
+                continue;
+            };
+            let lexeme = &f.src[tl.span.start.to_usize()..tl.span.end.to_usize()];
+            let (Some(bits), Some(tid)) = (
+                matcher.fold(lexeme, claim),
+                resolve_claim_type(&claim.type_key, interner),
+            ) else {
+                continue;
+            };
+            map.insert(tl.span, (tid, bits));
+        }
+    }
+    map
+}
+
+/// Re-resolve a claim's written type key (`Date`, `Money<USD>`) to its [`TypeId`]
+/// in `interner` — the claimed newtype's HEAD name (before any `<…>`), a
+/// well-known scalar or a project-global nominal. The claim carries a `TypeId`
+/// too, but from the harness interner; the lowered body needs THIS interner's id.
+fn resolve_claim_type(type_key: &str, interner: &mut Interner) -> Option<TypeId> {
+    let head = type_key.split('<').next().unwrap_or(type_key).trim();
+    let sym = interner.intern(head);
+    interner
+        .well_known_scalar(sym)
+        .or_else(|| interner.nominal_id(sym))
 }
 
 /// The first `fn main` declaration in `tree`, in source order, if any. Mirrors

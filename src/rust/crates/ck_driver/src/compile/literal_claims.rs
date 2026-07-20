@@ -97,6 +97,20 @@ impl LiteralClaimTable {
         }
     }
 
+    /// Assemble a table from already-extracted claims and their synthesized
+    /// captures map — the entry the unified builder ([`crate::matcher_eval::build_matcher_and_claims`])
+    /// uses so the claims' fold `FnId`s and the harness provider share ONE
+    /// interner (debt #72). `settle_literal_claims` builds its own via the
+    /// closure interner for conformance; this is the harness-interner twin the
+    /// fold drives.
+    #[must_use]
+    pub(crate) fn from_parts(claims: Vec<LiteralClaim>, captures_by_fn: HashMap<FnId, Ty>) -> Self {
+        Self {
+            claims,
+            captures_by_fn,
+        }
+    }
+
     /// The settled claims, in discovery order (inspectable by the settle-pass
     /// test + the lexer slice).
     #[must_use]
@@ -187,7 +201,7 @@ pub(crate) fn settle_literal_claims(
 /// Walk every app-owned page's `impl` blocks and extract the claim facts. A
 /// claim-bearing impl is one carrying `const` members (only `Literal` impls do);
 /// nothing here matches the trait name.
-fn extract_claims(
+pub(crate) fn extract_claims(
     loaded: &LoadedProject,
     app_root: &Path,
     linked: &LinkedProject,
@@ -329,7 +343,7 @@ fn literal_token_text<'a>(node: &SyntaxNode, src: &'a str, kind: SyntaxKind) -> 
 /// Each `<name: …>` capture name in a pattern, in order — a content-free byte
 /// scan (the names are pattern BYTES, never a Rust list). Matches
 /// `capture_shape`'s per-capture tag order.
-fn capture_names(pattern: &str) -> Vec<String> {
+pub(crate) fn capture_names(pattern: &str) -> Vec<String> {
     let bytes = pattern.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -354,7 +368,7 @@ fn capture_names(pattern: &str) -> Vec<String> {
 /// Run `LiteralDSL::capture_shape` over `pattern` through the bounded evaluator,
 /// returning the per-capture tag sequence (`0=Int 1=Float 2=Char 3=String`,
 /// `+10` = Optional). `None` if the harness lacks the matcher or the run fails.
-fn shape_tags(harness: &MatcherHarness, pattern: &str) -> Option<Vec<i64>> {
+pub(crate) fn shape_tags(harness: &MatcherHarness, pattern: &str) -> Option<Vec<i64>> {
     let fn_id = harness.fn_id("LiteralDSL", "capture_shape")?;
     let mut ev = BoundedEvaluator::new(&harness.provider);
     ev.set_region_fields(harness.region_fields().0, harness.region_fields().1);
@@ -383,7 +397,7 @@ fn shape_tags(harness: &MatcherHarness, pattern: &str) -> Option<Vec<i64>> {
 /// scalar-shaped captures are pinned concretely and DO catch a mismatch; an
 /// Option/sub-pattern reconstruction would need naming `Option` in Rust —
 /// forbidden — so those positions are left to the conformance wildcard).
-fn synth_captures(tags: &[i64], names: &[String], interner: &mut Interner) -> Ty {
+pub(crate) fn synth_captures(tags: &[i64], names: &[String], interner: &mut Interner) -> Ty {
     let mut components = Vec::with_capacity(tags.len());
     for (i, &tag) in tags.iter().enumerate() {
         let name = match names.get(i) {

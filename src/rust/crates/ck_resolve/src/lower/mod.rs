@@ -63,24 +63,27 @@ pub fn lower_body(
 }
 
 /// [`lower_body`], but with the driver-settled **exotic-literal type map**
-/// (`plan_literals` §5): each `TypedLit` token's span → the `TypeId` the settled
-/// `LiteralClaims` table resolved its claim to. A claimed literal whose span is
-/// in the map lowers to [`Lit::Typed`] (self-typing to that newtype); one absent
-/// from the map (an unregistered claim) lowers fail-soft to
-/// [`ExprKind::Unsupported`]. The content-free [`lower_body`] passes an empty
-/// map, so no ordinary body ever produces a `Typed` literal.
+/// (`plan_literals` §5): each `TypedLit` token's span → the `(TypeId, bits)` the
+/// settled `LiteralClaims` table resolved its claim to (`TypeId` the claimed
+/// newtype, `bits` the `from_literal` const-fold's representation word, slice
+/// 8d-i·b). A claimed literal whose span is in the map lowers to [`Lit::Typed`]
+/// (self-typing to that newtype, carrying the folded word); one absent from the
+/// map (an unregistered claim) lowers fail-soft to [`ExprKind::Unsupported`]. The
+/// content-free [`lower_body`] passes an empty map, so no ordinary body ever
+/// produces a `Typed` literal.
 #[must_use]
 pub fn lower_body_typed<S: std::hash::BuildHasher>(
     root: &SyntaxNode,
     resolved: &ResolvedBody,
     src: &str,
     interner: &mut Interner,
-    typed_literals: &HashMap<Span, TypeId, S>,
+    typed_literals: &HashMap<Span, (TypeId, i64), S>,
 ) -> Body {
     // Copy into a default-hasher map the non-generic `Lowering` borrows — a body
     // carries only a handful of exotic literals, so this is trivial and keeps the
     // 6 `impl Lowering` blocks free of a hasher type parameter.
-    let owned: HashMap<Span, TypeId> = typed_literals.iter().map(|(k, v)| (*k, *v)).collect();
+    let owned: HashMap<Span, (TypeId, i64)> =
+        typed_literals.iter().map(|(k, v)| (*k, *v)).collect();
     let mut cx = Lowering {
         builder: BodyBuilder::new(),
         resolved,
@@ -101,10 +104,11 @@ struct Lowering<'a> {
     resolved: &'a ResolvedBody,
     src: &'a str,
     interner: &'a mut Interner,
-    /// Each `TypedLit` token span → the claimed newtype's `TypeId` (empty on the
-    /// content-free path). Read by the `Literal` lowering arm to self-type an
-    /// exotic literal (`plan_literals` §5).
-    typed_literals: &'a HashMap<Span, TypeId>,
+    /// Each `TypedLit` token span → the claimed newtype's `(TypeId, folded bits)`
+    /// (empty on the content-free path). Read by the `Literal` lowering arm to
+    /// self-type an exotic literal and carry its representation word
+    /// (`plan_literals` §5, slice 8d-i·b).
+    typed_literals: &'a HashMap<Span, (TypeId, i64)>,
 }
 
 impl Lowering<'_> {
@@ -471,7 +475,9 @@ impl Lowering<'_> {
         if kind == SyntaxKind::TypedLit {
             return typed_lit_span(node)
                 .and_then(|s| self.typed_literals.get(&s).copied())
-                .map_or(ExprKind::Unsupported, |tid| ExprKind::Lit(Lit::Typed(tid)));
+                .map_or(ExprKind::Unsupported, |(tid, bits)| {
+                    ExprKind::Lit(Lit::Typed(tid, bits))
+                });
         }
         lit_of_token(kind).map_or(ExprKind::Unsupported, ExprKind::Lit)
     }

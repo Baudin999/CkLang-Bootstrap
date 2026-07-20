@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 
 use ck_diag::Diagnostic;
 use ck_hir::{Interner, ModuleId};
-use ck_load::{DiskFs, LoadedKind, LoadedProject, load_project};
+use ck_lex::LiteralMatcher;
+use ck_load::{DiskFs, LoadedKind, LoadedProject, load_project, load_project_with_matcher};
 use ck_resolve::{
     FileRole, ModuleFile, ModuleSource, collect_project_effects, link_project,
     resolve_module_bodies,
@@ -203,7 +204,12 @@ pub(crate) struct ClosureLoad {
 /// `trap.md` harness reconciles. Resolution-only (the reconcile's established
 /// front-end-completeness contract). See [`closure_load`] for the full contract.
 pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<FileDiagnostics> {
-    closure_load(app_root, stdlib_root).diagnostics
+    // Matcher-aware, exactly as the compile path: an app carrying a claimed exotic
+    // literal (`2026-07-20`) must reconcile the SAME `TypedLit` lexing the compile
+    // sees, never a content-free re-scan into a spurious parse error (slice 8d-i·b).
+    let (harness, claims) = crate::matcher_eval::build_matcher_and_claims(stdlib_root);
+    let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
+    closure_load_matched(app_root, stdlib_root, &matcher).diagnostics
 }
 
 /// How many **app-owned** module files the loader actually attributes to
@@ -232,7 +238,11 @@ pub(crate) fn closure_check_diagnostics(
     app_root: &Path,
     stdlib_root: &Path,
 ) -> Vec<FileDiagnostics> {
-    closure_load_impl(app_root, stdlib_root, true).diagnostics
+    // Matcher-aware, like `closure_diagnostics` / the compile path — so `ckc check`
+    // on an app with a claimed exotic literal sees its `TypedLit`, not a parse error.
+    let (harness, claims) = crate::matcher_eval::build_matcher_and_claims(stdlib_root);
+    let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
+    closure_load_impl(app_root, stdlib_root, true, Some(&matcher)).diagnostics
 }
 
 /// Run the whole front-end over the project closure rooted at `app_root`, with
@@ -257,19 +267,42 @@ pub(crate) fn closure_check_diagnostics(
 /// reconcile both consume this form; the type stage is folded in only through
 /// [`closure_check_diagnostics`] (the `ckc check` command).
 pub(crate) fn closure_load(app_root: &Path, stdlib_root: &Path) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false)
+    closure_load_impl(app_root, stdlib_root, false, None)
+}
+
+/// [`closure_load`], but with the exotic-literal `matcher` applied to the
+/// app-owned files so their claimed literals (`2026-07-20`, `#12121200`) lex to
+/// `TypedLit` tokens (`plan_literals` §5). The run path
+/// ([`crate::compile::compile_project_object`]) uses this so the SAME
+/// matcher-lexed closure it diagnoses is the one it emits — the fold's `TypedLit`
+/// side-records line up with the emitted body's spans (both from this load).
+pub(crate) fn closure_load_matched(
+    app_root: &Path,
+    stdlib_root: &Path,
+    matcher: &dyn LiteralMatcher,
+) -> ClosureLoad {
+    closure_load_impl(app_root, stdlib_root, false, Some(matcher))
 }
 
 /// The shared body of [`closure_load`] (resolution-only) and
 /// [`closure_check_diagnostics`] (resolution + type stage). `typecheck` gates
 /// the F5a fold; see the call site for the resolution-clean gate rationale.
-fn closure_load_impl(app_root: &Path, stdlib_root: &Path, typecheck: bool) -> ClosureLoad {
+/// `matcher` (when present) makes the app-owned files lex their exotic literals
+/// to `TypedLit` tokens; the stdlib stays content-free either way.
+fn closure_load_impl(
+    app_root: &Path,
+    stdlib_root: &Path,
+    typecheck: bool,
+    matcher: Option<&dyn LiteralMatcher>,
+) -> ClosureLoad {
     let fs = DiskFs::new();
-    let loaded = load_project(&fs, app_root, Some(stdlib_root));
+    let loaded = match matcher {
+        Some(m) => load_project_with_matcher(&fs, app_root, Some(stdlib_root), m),
+        None => load_project(&fs, app_root, Some(stdlib_root)),
+    };
     let mut interner = Interner::new();
 
-    // N2 + link run over the *whole* closure: that is what lets an app-owned
-    // ref bind to a stdlib (or dependency) symbol in the first place.
+    // N2 + link over the *whole* closure: what lets an app-owned ref bind a stdlib symbol.
     let effects = collect_project_effects(
         loaded.module_files().map(|f| ModuleSource {
             tree: &f.tree,
@@ -295,7 +328,7 @@ fn closure_load_impl(app_root: &Path, stdlib_root: &Path, typecheck: bool) -> Cl
     diags.extend(loaded.diagnostics.iter().cloned());
     diags.extend(effects.diagnostics.iter().cloned());
     diags.extend(linked.diagnostics.iter().cloned());
-    diags.extend(app_parse_diagnostics(&loaded, app_root));
+    diags.extend(app_parse_diagnostics(&loaded, app_root, matcher));
     diags.extend(resolve_app_bodies(
         &loaded,
         app_root,
@@ -342,12 +375,24 @@ fn closure_load_impl(app_root: &Path, stdlib_root: &Path, typecheck: bool) -> Cl
 /// diagnostics (its contract is the structural L1/L2 checks only — `loader.rs`),
 /// so without this the lexer/parser diagnostics (E0036 statement-`match`, E0048,
 /// …) the single-file [`front_end`] surfaced would silently vanish from the
-/// closure reconcile.
-fn app_parse_diagnostics(loaded: &LoadedProject, app_root: &Path) -> Vec<Diagnostic> {
+/// closure reconcile. The re-lex uses the same `matcher` (when present) the loader
+/// applied, so a claimed exotic literal (`2026-07-20`) re-derives as its `TypedLit`
+/// token here too — never re-scanned content-free into a spurious parse error.
+fn app_parse_diagnostics(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    matcher: Option<&dyn LiteralMatcher>,
+) -> Vec<Diagnostic> {
     loaded
         .module_files()
         .filter(|f| f.path.starts_with(app_root))
-        .flat_map(|f| ck_parser::parse(f.file, ck_lex::lex(f.file, &f.src)).diagnostics)
+        .flat_map(|f| {
+            let lexed = match matcher {
+                Some(m) => ck_lex::lex_with_matcher(f.file, &f.src, m),
+                None => ck_lex::lex(f.file, &f.src),
+            };
+            ck_parser::parse(f.file, lexed).diagnostics
+        })
         .collect()
 }
 

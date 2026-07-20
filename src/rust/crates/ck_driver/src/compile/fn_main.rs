@@ -8,13 +8,15 @@
 //! lowering is an honest codegen error — the pre-FS8 libc + `ck_rt` fallback
 //! link died with the `ck_rt` crate.
 
+use std::collections::HashMap;
+
 use ck_codegen::{MemTypes, OpDispatch, UserFn, VariantTags};
 use ck_diag::Diagnostic;
-use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
+use ck_hir::{FnId, Interner, ItemRef, ModuleScope, TypeId};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir::{self, ExprKind};
 use ck_lower::layout::ValueRepr;
-use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
+use ck_resolve::{ResolvedModule, lower_body_typed, resolve_module_bodies};
 use ck_span::Span;
 use ck_types::{FieldTypeTable, Ty};
 
@@ -37,32 +39,35 @@ use super::{
 /// binds compile-time dispatch (each interface op → its provider `fn`), lowers the
 /// dispatched CkLang provider fns cross-module (FS3), then delegates the link-mode
 /// choice + emit to [`emit_by_link_mode`].
+#[allow(clippy::too_many_arguments)] // the FS3 entry-emit context plus the slice-8d·i·b exotic-literal fold map, threaded to `main`'s body lowering.
 pub(super) fn try_emit_fn_main<'a>(
     f: &'a LoadedFile,
     loaded: &'a LoadedProject,
     analysis: &'a ClosureAnalysis,
     config: &EnvConfig,
     tables: &Tables,
+    typed_literals: &HashMap<Span, (TypeId, i64)>,
     interner: &mut Interner,
 ) -> Result<Option<Vec<u8>>, CompileError> {
-    // FS5-Arena/`FS7a`: a closure that ships the live CkLang `Arena.ck` /
-    // `Supervisor.ck` arms the pass's alloc retarget + supervisor special
-    // forms — a closure without the units stays inert and errors honestly at
-    // the first construct that needed them (FS8: no libc fallback).
+    // FS5-Arena/`FS7a`: arm the alloc retarget + supervisor special forms.
     let wiring = super::arena::arena_wiring(analysis, interner);
     let seam = super::supervisor::seam_facts(analysis, wiring, interner);
     let mut mono = super::mono::MonoTable::new();
-    let Some((scope, resolved, floor, pending)) =
-        resolve_fn_main(f, analysis, tables, interner, &mut mono, seam)?
-    else {
+    let resolved_main = resolve_fn_main(
+        f,
+        analysis,
+        tables,
+        typed_literals,
+        interner,
+        &mut mono,
+        seam,
+    )?;
+    let Some((scope, resolved, floor, pending)) = resolved_main else {
         return Ok(None);
     };
 
-    // S1: discover + lower the transitive same-module user-fn callees `main`
-    // reaches — including the LC6 stamps `main`'s own body instantiated
-    // (`pending`, sharing the compile-wide `mono` registry). Compile-time DI
-    // over `main` + those callees binds each interface op (`Log::info`) to its
-    // provider `fn` (`StdoutLog::info`).
+    // S1: discover + lower `main`'s transitive same-module callees (incl. its LC6
+    // stamps); compile-time DI binds each interface op to its provider.
     let main_user_fns = crate::user_fns::discover_main_user_fns(
         f,
         scope,
@@ -102,8 +107,7 @@ pub(super) fn try_emit_fn_main<'a>(
     all_user_fns.extend(user_fn_refs(&provider_fns));
     all_user_fns.extend(user_fn_refs(&arena_fns));
     let variants = build_variant_tags(interner);
-
-    // FS4: whether `main` returns an `Int` (its body value becomes the exit code).
+    // FS4: an `Int` return makes `main`'s body value the exit code.
     let main_returns_int = main_returns_int(scope, tables, interner);
 
     emit_freestanding_entry(
@@ -525,10 +529,12 @@ type ResolvedMain<'a> = (
 /// resolved bodies (owned — the caller reuses them for user-fn discovery), the
 /// lowered `main` body, and the LC6 stamps `main`'s own generic calls minted
 /// (the discovery worklist's seed).
+#[allow(clippy::too_many_arguments)] // the resolve-main context plus the exotic-literal fold map threaded to `lower_main_floor` (slice 8d·i·b).
 fn resolve_fn_main<'a>(
     f: &'a LoadedFile,
     analysis: &'a ClosureAnalysis,
     tables: &Tables,
+    typed_literals: &HashMap<Span, (TypeId, i64)>,
     interner: &mut Interner,
     mono: &mut super::mono::MonoTable,
     seam: SeamFacts,
@@ -570,6 +576,7 @@ fn resolve_fn_main<'a>(
         (scope, &resolved, body_idx),
         analysis,
         tables,
+        typed_literals,
         interner,
         (mono, seam),
     )?;
@@ -580,13 +587,14 @@ fn resolve_fn_main<'a>(
 /// (LC2/LC5) and its LC6 monomorphization stamps: each manifest generic
 /// instantiation in the body mints a stamp the pass retargets the callee to;
 /// the minted stamps are returned as the discovery worklist's seed.
-#[allow(clippy::too_many_arguments)] // the split of `resolve_fn_main` under the R4 cap: the file, the (decl, body, id) triple, the (scope, resolved-body) pair, the closure analysis, the tables, the interner, and the (LC6 registry, seam facts) pair.
+#[allow(clippy::too_many_arguments)] // the split of `resolve_fn_main` under the R4 cap: the file, the (decl, body, id) triple, the (scope, resolved-body) pair, the closure analysis, the tables, the exotic-literal fold map, the interner, and the (LC6 registry, seam facts) pair.
 fn lower_main_floor(
     f: &LoadedFile,
     main: (ck_syntax::FnDecl<'_>, &ck_syntax::SyntaxNode, FnId),
     scope_module: (&ModuleScope, &ResolvedModule, usize),
     analysis: &ClosureAnalysis,
     tables: &Tables,
+    typed_literals: &HashMap<Span, (TypeId, i64)>,
     interner: &mut Interner,
     stamping: (&mut super::mono::MonoTable, SeamFacts),
 ) -> Result<(floor_ir::Body, Vec<super::mono::PendingStamp>), CompileError> {
@@ -594,9 +602,10 @@ fn lower_main_floor(
     let (scope, resolved, body_idx) = scope_module;
     let (mono, seam) = stamping;
     let resolved_body = &resolved.bodies[body_idx];
-    let hir = lower_body(body_node, resolved_body, &f.src, interner);
-    // LC1: lower with `main`'s real `TypeckResults`, re-checked against the
-    // project-global tables (R2c binder names let a record destructure lower).
+    // `typed_literals` (slice 8d·i·b) lowers a claimed literal to its folded word;
+    // an empty map is the byte-identical no-op path.
+    let hir = lower_body_typed(body_node, resolved_body, &f.src, interner, typed_literals);
+    // LC1: `main`'s real `TypeckResults`, re-checked against the project tables.
     let types = typecheck::fn_body_types(
         fn_decl,
         &hir,
@@ -607,7 +616,7 @@ fn lower_main_floor(
         scope,
         interner,
     );
-    // LC6: enumerate `main`'s own generic call sites — each mints a stamp.
+    // LC6: each of `main`'s own generic call sites mints a stamp.
     let mut pending = Vec::new();
     let stamps = super::mono::stamps_for_body(
         &hir,
@@ -618,7 +627,6 @@ fn lower_main_floor(
         &mut pending,
         None,
     )?;
-    // LC2/LC5: the variant fact table (arm tags, mixed repr, layouts) from the HIR.
     let variant_facts = build_variant_facts(
         &f.tree,
         &f.src,

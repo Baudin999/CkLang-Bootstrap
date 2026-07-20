@@ -23,10 +23,11 @@
     clippy::cast_sign_loss
 )]
 
+use ck_hir::Symbol;
 use ck_lex::{LiteralMatch, LiteralMatcher};
-use ck_types::{BoundedEvaluator, Value};
+use ck_types::{BoundedEvaluator, Ty, Value};
 
-use crate::compile::literal_claims::{LiteralClaim, LiteralClaimTable};
+use crate::compile::literal_claims::{LiteralClaim, LiteralClaimTable, shape_tags};
 use crate::matcher_eval::MatcherHarness;
 
 /// A claim matcher over one settled table + harness. Borrows both, so the SAME
@@ -117,6 +118,139 @@ impl<'a> ClaimMatcher<'a> {
             }
         }
         None
+    }
+
+    /// Const-fold a matched exotic literal to its representation word
+    /// (`plan_literals` §5, slice 8d-i·b): strip the marker to the body, run
+    /// `LiteralDSL::match_literal` to segment the captures, decode each capture's
+    /// text to a `Value` by its shape tag, build the `from_literal` param record
+    /// with the harness-interned field symbols the fold body reads by name, and
+    /// `evaluate` the claim's fold over it — unwrapping the newtype-ctor result to
+    /// the representation bits. Content stays in CkLang: the shapes come from the
+    /// matcher, the fold IS the `from_literal` body, and Rust only moves bytes.
+    ///
+    /// `None` when any step is outside the folded set (a capture the evaluator
+    /// cannot decode, an optional capture — debt #71, so `Color`'s `<a>?` parks —
+    /// or a fold the evaluator cannot run, e.g. `Geo`'s float arithmetic), so the
+    /// caller lowers the literal fail-soft.
+    #[must_use]
+    pub fn fold(&self, lexeme: &str, claim: &LiteralClaim) -> Option<i64> {
+        let body = self.body_of(lexeme, claim)?;
+        let spans = self.capture_spans(&claim.pattern, body)?;
+        let tags = shape_tags(self.harness, &claim.pattern)?;
+        // The synthesized captures record carries the field symbols already
+        // interned in the harness interner — the SAME symbols the `from_literal`
+        // body's `x.field` access resolves against, so the built record's fields
+        // match. Its arity must line up with the segmented captures; an absent
+        // optional (fewer spans) parks the claim (debt #71).
+        let Some(Ty::NamedTuple(fields)) = &claim.captures else {
+            return None;
+        };
+        if spans.len() != tags.len() || fields.len() != tags.len() {
+            return None;
+        }
+        let mut record: Vec<(Symbol, Value)> = Vec::with_capacity(tags.len());
+        for (i, &tag) in tags.iter().enumerate() {
+            let (off, len) = spans[i];
+            let value = decode_capture(tag, body.get(off..off + len)?)?;
+            record.push((fields[i].0, value));
+        }
+        let fold_fn = *claim.fold_fns.first()?;
+        let mut ev = BoundedEvaluator::new(&self.harness.provider);
+        let (off, size) = self.harness.region_fields();
+        ev.set_region_fields(off, size);
+        match ev.evaluate(fold_fn, vec![Value::Record(record)]).ok()? {
+            // A bare scalar fold, or a newtype-ctor wrap (`Date(days)`) whose one
+            // payload word IS the representation (`plan_literals` §5).
+            Value::Int(n) => Some(n),
+            Value::Variant { payload, .. } => match payload.as_slice() {
+                [Value::Int(n)] => Some(*n),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The literal BODY the pattern matches, for the first marker that fits
+    /// `lexeme`: a `Prefix` is stripped, an `Embedded` marker keeps the whole
+    /// lexeme (the marker lives inside the pattern), a `Suffix` is stripped. The
+    /// pattern (via `is_full_match`) confirms the fit — the same arbiter the lexer
+    /// used, so the fold segments exactly what the lexer accepted.
+    fn body_of<'b>(&self, lexeme: &'b str, claim: &LiteralClaim) -> Option<&'b str> {
+        for marker in &claim.markers {
+            let body = match marker.position.as_str() {
+                "Prefix" => lexeme.strip_prefix(marker.text.as_str()),
+                "Embedded" => Some(lexeme).filter(|l| l.contains(marker.text.as_str())),
+                "Suffix" => lexeme.strip_suffix(marker.text.as_str()),
+                _ => None,
+            };
+            if let Some(body) = body
+                && self.is_full_match(&claim.pattern, body)
+            {
+                return Some(body);
+            }
+        }
+        None
+    }
+
+    /// Run `LiteralDSL::match_literal(pattern, body)` and read each capture's
+    /// `(offset, len)` span back out of the caps region (the 2-word-per-capture
+    /// ABI the matcher writes, mirroring the `matcher_eval_run` idiom). `None` on
+    /// a non-match (`count < 0`) or an evaluator failure.
+    fn capture_spans(&self, pattern: &str, body: &str) -> Option<Vec<(usize, usize)>> {
+        let fn_id = self.harness.fn_id("LiteralDSL", "match_literal")?;
+        let mut ev = BoundedEvaluator::new(&self.harness.provider);
+        let (off, size) = self.harness.region_fields();
+        ev.set_region_fields(off, size);
+        let pat = ev.load_region(pattern.as_bytes()).ok()?;
+        let sub = ev.load_region(body.as_bytes()).ok()?;
+        let caps = ev.empty_region(256).ok()?;
+        let count = ev
+            .evaluate(
+                fn_id,
+                vec![
+                    pat,
+                    Value::Int(pattern.len() as i64),
+                    sub,
+                    Value::Int(body.len() as i64),
+                    caps.clone(),
+                ],
+            )
+            .ok()?;
+        let Value::Int(count) = count else {
+            return None;
+        };
+        if count < 0 {
+            return None;
+        }
+        (0..count as u64)
+            .map(|k| {
+                let o = ev.region_word(&caps, k * 16).ok()?;
+                let l = ev.region_word(&caps, k * 16 + 8).ok()?;
+                Some((o as usize, l as usize))
+            })
+            .collect()
+    }
+}
+
+/// Decode one capture's body text to a [`Value`] by its shape tag (`LiteralDSL`'s
+/// capture-typing table: `0`=Int, `1`=Float, `2`=Char). An Int capture may carry
+/// grouping separators the pattern admitted (`1,000`) — they are dropped to the
+/// bare digits, exactly the "stripping is `from_literal`'s job" contract read as
+/// the decode's job. An optional (`≥10`) or sub-pattern (`<0`) tag is outside the
+/// fold (debt #71) — `None`, so the caller parks the claim.
+fn decode_capture(tag: i64, text: &str) -> Option<Value> {
+    match tag {
+        0 => {
+            let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+            digits.parse::<i64>().ok().map(Value::Int)
+        }
+        1 => text.parse::<f64>().ok().map(Value::Float),
+        2 => text
+            .chars()
+            .next()
+            .map(|c| Value::Int(i64::from(u32::from(c)))),
+        _ => None,
     }
 }
 

@@ -23,7 +23,7 @@ use std::sync::Arc;
 use ck_hir::{
     ExprId, ExprKind, FnId, Interner, ItemRef, LeafRepr, ModuleScope, Resolution, Symbol,
 };
-use ck_load::{DiskFs, LoadedFile, LoadedKind, load_project};
+use ck_load::{DiskFs, LoadedFile, LoadedKind, LoadedProject, load_project};
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
     collect_project_effects, link_project, lower_body, resolve_module_bodies,
@@ -34,6 +34,10 @@ use ck_types::{
     ReceiveSetTable, SignatureTable, SpawnSigTable, TraitMethodTable, Ty, build_coherence_table,
     build_field_types, build_payload_types, build_receive_sets, build_spawn_sigs,
     build_trait_methods, check_fn_body, lift_signatures, read_call_turbofish_type,
+};
+
+use crate::compile::literal_claims::{
+    LiteralClaimTable, capture_names, extract_claims, shape_tags, synth_captures,
 };
 
 /// A compiled stdlib closure with its bounded-evaluator provider — the bodies,
@@ -73,6 +77,50 @@ impl MatcherHarness {
 /// capture pass, not a reporting surface.
 #[must_use]
 pub fn build_matcher_harness(stdlib_root: &Path) -> MatcherHarness {
+    let (harness, _loaded, _linked) = build_harness_core(stdlib_root);
+    harness
+}
+
+/// Compile the stdlib closure ONCE and build **both** its bounded-evaluator
+/// harness and its settled `LiteralClaims` table over the SAME load / link /
+/// interner (debt #72). Because the claims are extracted from the very artifacts
+/// the harness captured, every claim's `from_literal` fold `FnId` is a key the
+/// harness provider resolves — so the driver can `evaluate` a claim's fold
+/// (slice 8d-i·b) instead of tripping `EvalError::Unresolved` on a foreign id.
+/// The captures records are synthesized here too (the same `capture_shape` run
+/// the settle pass drives), so the returned table is complete.
+#[must_use]
+pub fn build_matcher_and_claims(stdlib_root: &Path) -> (MatcherHarness, LiteralClaimTable) {
+    let (mut harness, loaded, linked) = build_harness_core(stdlib_root);
+    // Extract the claims from the SAME linked closure the harness captured, so the
+    // fold `FnId`s match the provider. `stdlib_root` is the app root here (the
+    // stdlib IS the unit whose `impl Literal<T>` claims we settle).
+    let mut claims = extract_claims(&loaded, stdlib_root, &linked, &mut harness.interner);
+    let mut captures_by_fn: HashMap<FnId, Ty> = HashMap::new();
+    for claim in &mut claims {
+        // `shape_tags` borrows the harness immutably and returns owned tags, so
+        // the borrow ends before `synth_captures` reborrows the interner mutably.
+        let Some(tags) = shape_tags(&harness, &claim.pattern) else {
+            continue;
+        };
+        let names = capture_names(&claim.pattern);
+        let record = synth_captures(&tags, &names, &mut harness.interner);
+        for &fold in &claim.fold_fns {
+            captures_by_fn.insert(fold, record.clone());
+        }
+        claim.captures = Some(record);
+    }
+    (
+        harness,
+        LiteralClaimTable::from_parts(claims, captures_by_fn),
+    )
+}
+
+/// The shared stdlib-closure capture: ONE load, ONE link, ONE interner, into the
+/// harness pieces — returned alongside the owned `loaded` / `linked` so the
+/// unified builder can extract the claims from the same artifacts. The closure is
+/// type-clean (the `stdlib_type_clean` gate), so check diagnostics are discarded.
+fn build_harness_core(stdlib_root: &Path) -> (MatcherHarness, LoadedProject, LinkedProject) {
     let fs = DiskFs::new();
     let loaded = load_project(&fs, stdlib_root, Some(stdlib_root));
     let mut interner = Interner::new();
@@ -93,31 +141,33 @@ pub fn build_matcher_harness(stdlib_root: &Path) -> MatcherHarness {
         &mut interner,
     );
 
-    let files: Vec<&_> = loaded.module_files().collect();
-    let tables = build_tables(&files, &linked, &mut interner);
-
     let mut provider = ConstEvalBodies::new();
     let mut fn_ids: HashMap<(String, String), FnId> = HashMap::new();
-    // Every floor opcode, gathered FIRST (across all pages) so a caller fn's
-    // `load`/`store` call sees its leaf's opcode regardless of file order.
-    let opcodes = capture_opcodes(&files, &linked, &mut provider, &mut fn_ids, &mut interner);
-    capture_bodies(
-        &files,
-        &linked,
-        &effects.table,
-        &tables,
-        &opcodes,
-        &mut provider,
-        &mut interner,
-    );
+    {
+        let files: Vec<&_> = loaded.module_files().collect();
+        let tables = build_tables(&files, &linked, &mut interner);
+        // Every floor opcode, gathered FIRST (across all pages) so a caller fn's
+        // `load`/`store` call sees its leaf's opcode regardless of file order.
+        let opcodes = capture_opcodes(&files, &linked, &mut provider, &mut fn_ids, &mut interner);
+        capture_bodies(
+            &files,
+            &linked,
+            &effects.table,
+            &tables,
+            &opcodes,
+            &mut provider,
+            &mut interner,
+        );
+    }
 
     let region_fields = (interner.intern("offset"), interner.intern("size"));
-    MatcherHarness {
+    let harness = MatcherHarness {
         provider,
         interner,
         fn_ids,
         region_fields,
-    }
+    };
+    (harness, loaded, linked)
 }
 
 /// The project-global type-table cascade over the whole closure (the driver's

@@ -73,11 +73,14 @@ pub enum Lit {
     /// content-free engine — the sigil→type table stays forbidden, §0) and the
     /// driver resolved the claim to the newtype's [`TypeId`], carried here so the
     /// literal **self-types** to its claimed type with no by-name branch in the
-    /// checker. Its textual value lives in the node's span; the `from_literal`
-    /// fold that turns the captures into the representation word is a later slice
-    /// (8d-ii). An `Unknown`-claimed (unregistered) exotic literal never reaches
-    /// this variant — it lowers fail-soft to [`ExprKind::Unsupported`] instead.
-    Typed(TypeId),
+    /// checker. Its textual value lives in the node's span; the second field is
+    /// the **representation word** the driver's `from_literal` const-fold produced
+    /// (`#12121200` → the packed `u32`, `2026-07-20` → the epoch-day count; slice
+    /// 8d-i·b) — carried so lowering emits it as a single `iconst` by the generic
+    /// value-type law, no runtime call. An `Unknown`-claimed (unregistered) exotic
+    /// literal never reaches this variant — it lowers fail-soft to
+    /// [`ExprKind::Unsupported`] instead.
+    Typed(TypeId, i64),
 }
 
 /// A type-algebra logical connective — the WORD operators `and` / `or` (value

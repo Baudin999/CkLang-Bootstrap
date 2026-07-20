@@ -35,7 +35,7 @@ fn stdlib() -> PathBuf {
 }
 
 fn codes(app: &str) -> Vec<&'static str> {
-    let r = analyze_app_recursion(&fixture(app), &stdlib())
+    let r = analyze_app_recursion(&fixture(app), &stdlib(), None)
         .unwrap_or_else(|e| panic!("`{app}` front-end must be clean: {e:?}"));
     r.diagnostics.iter().map(|d| d.code).collect()
 }
@@ -44,7 +44,7 @@ fn codes(app: &str) -> Vec<&'static str> {
 
 #[test]
 fn fib_bounded_type_checks_clean_and_sizes_to_eleven_frames() {
-    let r = analyze_app_recursion(&fixture("fib_bounded"), &stdlib())
+    let r = analyze_app_recursion(&fixture("fib_bounded"), &stdlib(), None)
         .expect("fib_bounded front-end is clean");
     assert!(
         r.diagnostics.is_empty(),
@@ -72,8 +72,8 @@ fn unbounded_self_recursion_is_e0901() {
 
 #[test]
 fn unbounded_mutual_recursion_is_e0901() {
-    let r =
-        analyze_app_recursion(&fixture("mutual_unbounded"), &stdlib()).expect("clean front-end");
+    let r = analyze_app_recursion(&fixture("mutual_unbounded"), &stdlib(), None)
+        .expect("clean front-end");
     let e0901: Vec<_> = r.diagnostics.iter().filter(|d| d.code == "E0901").collect();
     assert_eq!(e0901.len(), 1, "one cycle: {:?}", r.diagnostics);
     // The message names the full cycle path (both functions, closing back).
@@ -86,7 +86,7 @@ fn unbounded_mutual_recursion_is_e0901() {
 
 #[test]
 fn unbounded_transitive_recursion_is_one_e0901() {
-    let r = analyze_app_recursion(&fixture("transitive_unbounded"), &stdlib())
+    let r = analyze_app_recursion(&fixture("transitive_unbounded"), &stdlib(), None)
         .expect("clean front-end");
     let e0901: Vec<_> = r.diagnostics.iter().filter(|d| d.code == "E0901").collect();
     assert_eq!(e0901.len(), 1, "one maximal cycle: {:?}", r.diagnostics);
@@ -94,7 +94,8 @@ fn unbounded_transitive_recursion_is_one_e0901() {
 
 #[test]
 fn bounded_mutual_recursion_is_clean() {
-    let r = analyze_app_recursion(&fixture("mutual_bounded"), &stdlib()).expect("clean front-end");
+    let r = analyze_app_recursion(&fixture("mutual_bounded"), &stdlib(), None)
+        .expect("clean front-end");
     assert!(
         r.diagnostics.is_empty(),
         "one bound in the cycle satisfies the rule: {:?}",

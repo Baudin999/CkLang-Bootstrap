@@ -79,7 +79,8 @@ pub fn compile_state_probe(
     if let Some(rendered) = super::render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    if let Some(rendered) = super::recursion::analyze_app_recursion(app_root, stdlib_root)?.rendered
+    if let Some(rendered) =
+        super::recursion::analyze_app_recursion(app_root, stdlib_root, None)?.rendered
     {
         return Err(CompileError::FrontEnd(rendered));
     }

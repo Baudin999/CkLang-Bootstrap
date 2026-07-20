@@ -50,8 +50,8 @@ use ck_span::Span;
 use crate::ConstEvalBodies;
 pub use crate::bounded_eval_model::{EvalError, Value};
 use crate::bounded_eval_model::{
-    Memory, bind_pattern, classify_literal_text, eval_ref, fn_of, fold_scalar_opcode, parse_lit,
-    region_offset, region_value, span_text,
+    Memory, bind_pattern, classify_literal_text, construction_head, eval_ref, fn_of,
+    fold_scalar_opcode, parse_lit, region_offset, region_value, span_text,
 };
 
 /// The maximum user-fn call depth (`byte_at` → `handle_at` → `iadd` is depth 3);
@@ -417,13 +417,21 @@ impl<'a> BoundedEvaluator<'a> {
         env: &mut HashMap<LocalId, Value>,
         depth: u32,
     ) -> Result<Value, EvalError> {
-        // A variant constructor callee builds a payload-carrying variant value.
-        if let ExprKind::Ref(Resolution::Variant(ty)) = &body.expr(callee).kind {
+        // A variant constructor callee builds a payload-carrying variant value —
+        // and, by the SAME generic construction law, a `newtype` constructor
+        // (`Date(days)` / `Color(word)`, a callee resolving to a TYPE item) wraps
+        // its argument as the newtype's representation. Both key on the resolution
+        // SHAPE, never a type name (the r8 discipline): a value-type constructor
+        // is a one-word wrap the fold unwraps to the representation bits
+        // (`plan_literals` §5, slice 8d-i·b).
+        if let ExprKind::Ref(res) = &body.expr(callee).kind
+            && let Some(ty) = construction_head(*res)
+        {
             let mut payload = Vec::with_capacity(args.len());
             for a in args {
                 payload.push(self.interpret_expr(fn_id, body, *a, env, depth)?);
             }
-            return Ok(Value::Variant { ty: *ty, payload });
+            return Ok(Value::Variant { ty, payload });
         }
         let callee_fn = fn_of(body, callee)?;
         let mut arg_vals = Vec::with_capacity(args.len());

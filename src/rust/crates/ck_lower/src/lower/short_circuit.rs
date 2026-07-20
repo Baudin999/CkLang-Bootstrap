@@ -113,6 +113,20 @@ impl Lowering<'_> {
         self.leaf_id_of(hid).map(|(_, repr)| repr)
     }
 
+    /// Lower an exotic literal (`2026-07-20`) — its `from_literal` const-fold
+    /// already produced the representation `bits` (slice 8d-i·b) — as an `Int`
+    /// const at the claimed newtype's leaf width. The SAME generic value-type law
+    /// a `Char` const rides, so codegen emits ONE `iconst`, no runtime call and no
+    /// per-literal arm (`plan_literals` §5). The width is the checker's recorded
+    /// leaf repr (the newtype's registered scalar); an unregistered claim never
+    /// reaches here (it lowered `Unsupported`).
+    pub(super) fn typed_lit_const(&self, hid: HirExprId, bits: i64) -> ExprKind {
+        ExprKind::Const(ConstVal::Int {
+            bits,
+            ty: self.leaf_ty_of(hid).unwrap_or_else(LeafRepr::word_int),
+        })
+    }
+
     /// The `(TypeId, LeafRepr)` of the declared leaf the checker recorded for
     /// `hid`, or `None` for a non-leaf / untyped node.
     fn leaf_id_of(&self, hid: HirExprId) -> Option<(ck_hir::TypeId, LeafRepr)> {

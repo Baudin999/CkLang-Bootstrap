@@ -730,4 +730,16 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // over the PRELUDE's `Add` resolves cross-module (project-global trait roster), and the
     // scalar-rep `.value` reads the underlying `i64`. `20 + 22`, read via `.value`. Exit 42.
     "cross_impl_add",
+    // `date_literal_run::fn_main_folds_a_date_literal_to_an_immediate_freestanding` —
+    // the exotic-literal FOLD gate (`plan_literals` §5, slice 8d-i·b): a `2026-07-20`
+    // date literal — claimed by the stdlib's `impl Literal<Date>` — is lexed to one
+    // `TypedLit` by the CkLang matcher and CONST-FOLDED at compile time by the same
+    // claim's `from_literal` (`Date(days_from_civil(y, mo, d))`, run through the
+    // bounded evaluator over the segmented captures), lowering to a single
+    // `iconst 20654` (0x50ae, the epoch-day count) — NO runtime `days_from_civil`
+    // call, NO parser, NO per-literal codegen arm (the same value-type law a `Char`
+    // rides). `.value` reads the scalar-rep word; exit == 20654 & 0xFF == 174.
+    // Freestanding; the gate also asserts the `0x50ae` immediate and the absence of
+    // any fold-fn symbol.
+    "date_literal",
 ];

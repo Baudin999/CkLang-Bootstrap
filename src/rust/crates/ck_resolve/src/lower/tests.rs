@@ -415,14 +415,16 @@ fn typed_literal_lowers_to_lit_typed_via_map() {
             _ => None,
         })
         .expect("a fn body block");
-    // With the claim's type registered, the literal self-types to it.
+    // With the claim's type registered, the literal self-types to it and carries
+    // its `from_literal`-folded representation word (slice 8d-i·b).
     let tid = TypeId(0);
-    let map = HashMap::from([(span, tid)]);
+    let bits = 0x12_ab_ef_i64;
+    let map = HashMap::from([(span, (tid, bits))]);
     let typed = lower_body_typed(body_node, &resolved.bodies[0], src, &mut interner, &map);
     let (_, tail) = root_block(&typed);
     assert_eq!(
         typed.expr(tail.expect("trailing typed literal")).kind,
-        ExprKind::Lit(Lit::Typed(tid)),
+        ExprKind::Lit(Lit::Typed(tid, bits)),
     );
     // Without the map (an unregistered claim), it fail-softs to Unsupported.
     let bare = lower_body(body_node, &resolved.bodies[0], src, &mut interner);
