@@ -435,6 +435,24 @@ the build order, and it must not widen the surface or the floor.
   "autofit into larger types" resolution step ("make the law tight; maybe
   in a year").
 
+- **`ckc disassemble` — assembly visibility as a compiler verb** (owner
+  directive, 2026-07-20). Every historical perf diagnosis in this repo was a
+  hand-run `objdump` over the emitted freestanding ELF; this slice makes that
+  a `ckc` verb. `ckc disassemble <path> [query]` drives the SAME compile+link
+  path `ckc run` uses (minus the container exec), links the static ELF into a
+  Drop-cleaned scratch dir, shells out to host `objdump -d`, and prints it —
+  with `query`, filtered to the function block(s) whose emitted symbol
+  contains it (case-insensitive); a no-match query lists the available
+  symbols and exits 1. It only REVEALS what was emitted: no new compilation
+  mode, no name→symbol map — headers name the FnId-keyed emitted symbol
+  (`ck_entry`, `ck_user_fn_<id>`); Floor IR interleaving reported out (no
+  pretty-printer exists; building one would be compiler machinery — a
+  candidate future slice). New module `ck_driver/src/disassemble.rs`
+  (`pub(crate)`), gated end-to-end by `ckc/tests/disassemble_run.rs` against
+  the real binary; zero new deps, zero arch-cap changes. First of the
+  owner-directed tooling trio (T1 disassemble · T2 run-debug crash autopsy ·
+  T3 checked Alloc doorway).
+
 - **IO — the floor widening, the wayward, File/Net** (owner directive,
   2026-07-19) → [plan_wayward.md](plan_wayward.md) · [plan_file.md](plan_file.md) ·
   [plan_net.md](plan_net.md)

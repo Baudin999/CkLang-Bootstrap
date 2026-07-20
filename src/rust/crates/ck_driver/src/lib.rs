@@ -34,6 +34,7 @@ pub mod app;
 pub mod compile;
 mod config;
 pub mod container;
+mod disassemble;
 mod dispatch;
 pub mod harness;
 pub mod link;
@@ -68,6 +69,11 @@ usage:
              [--opt <level>] report pass/fail (reconciled from the meta stream);
                              `--mem` adds the calculated-vs-measured arena report
   ckc stop                   tear the `ckc` container down
+  ckc disassemble <path>     compile + link `path` freestanding (no container run)
+             [query]         and print the emitted ELF's disassembly; with `query`,
+             [--opt <level>] only the function(s) whose symbol contains it
+                             (case-insensitive) — a no-match query lists the
+                             available symbols and exits non-zero
 
 options:
   --container <name>         use container `name` instead of `ckc` (place before
@@ -131,6 +137,7 @@ fn dispatch(args: &[String]) -> ExitCode {
         Some("run") => run_cmd(&rest[1..], &container, &work_key),
         Some("test") => test_cmd(&rest[1..], &container, &work_key),
         Some("stop") => stop_cmd(&rest[1..], &container),
+        Some("disassemble") => disassemble::disassemble_cmd(&rest[1..], USAGE),
         Some(other) => {
             eprintln!("ckc: unknown argument `{other}`\n\n{USAGE}");
             ExitCode::FAILURE
