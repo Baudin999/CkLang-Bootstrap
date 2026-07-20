@@ -50,6 +50,7 @@ UNLEARN_DIR="$REPO_ROOT/tests/corpus/tensor_unlearn"
 ISOLATE_DIR="$REPO_ROOT/tests/corpus/tensor_isolate"
 FEDV2_DIR="$REPO_ROOT/tests/corpus/tensor_fedv2"
 XOR_DIR="$REPO_ROOT/tests/corpus/tensor_xor"
+TTT_DIR="$REPO_ROOT/tests/corpus/tensor_ttt"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -283,6 +284,23 @@ interpret_xor_exit() {
     20) echo "XOR-3 FALSIFIED: the ReLU mask was not bit-constant across forwards / not the hand table" ;;
     21) echo "XOR-3 FALSIFIED: W1 did not move (W1_final == W1_init — no gradient through the nonlinearity)" ;;
     22) echo "XOR-3 FALSIFIED: the converged weights were not a fixed point (an extra step moved them)" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_ttt_exit() {
+  case "$1" in
+    42) echo "pass — TTT-1 … TTT-7 all held" ;;
+    10) echo "TTT-1 FALSIFIED: empty-board outcome was not a draw" ;;
+    11) echo "TTT-1 FALSIFIED: a named label/outcome or the 2423 label domain was wrong" ;;
+    12) echo "TTT-2 FALSIFIED: the tactical dataset was not 2010 states" ;;
+    13) echo "TTT-2 FALSIFIED: the win/block split was not 1498/512" ;;
+    14) echo "TTT-3 FALSIFIED: the initial closed-form loss was not 4792" ;;
+    15) echo "TTT-4 FALSIFIED: training did not converge exactly (loss != 0)" ;;
+    16) echo "TTT-4 FALSIFIED: convergence was not at the closed epoch 17" ;;
+    17) echo "TTT-4 FALSIFIED: the 18-word loss trajectory did not match" ;;
+    18) echo "TTT-5 FALSIFIED: policy did not play the perfect move on all 2010" ;;
+    19) echo "TTT-6 FALSIFIED: a per-epoch weight-sum was not 0" ;;
+    20) echo "TTT-7 FALSIFIED: the two in-process runs diverged" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -1110,6 +1128,62 @@ act_xor() {
   rm -f "$log"
 }
 
+# ── ACT 4f — THE TTT ACT (tensor_ttt, one run) ───────────────────────────────
+# Runs the tic-tac-toe stone once and parses ttt.results (28 LE Int words) by offset,
+# rendering perfect-play learning over the frozen conjunction layer: the tactical
+# dataset (2010 = win + block), the NON-monotone loss curve 4792 → … → 0 in 17 epochs,
+# the perfect policy 2010/2010, and the deterministic weight fingerprint.
+TTT_WORDS=()
+TTT1_KEY="cklang_ai_ttt_1"
+act_ttt() {
+  header "ACT IV·f · TTT — perfect play over a frozen conjunction layer  (tensor_ttt)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$TTT1_KEY" "$TTT_DIR" "$log")"
+  local results="$WORK_ROOT/$TTT1_KEY/ttt.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_ttt_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_ttt exit $code — $(interpret_ttt_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "ttt.results not found at $results"
+    mark_fail "tensor_ttt emitted no ttt.results" 1
+    rm -f "$log"; return
+  fi
+
+  # Words 0..26 are signed; word 27 (the FNV weight hash) is unsigned 64-bit.
+  mapfile -t TTT_WORDS < <(od -An -td8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local whash; whash="$(od -An -tu8 -v -j 216 -N 8 "$results" | tr -d ' ')"
+  local n="${TTT_WORDS[0]}" ep="${TTT_WORDS[1]}" steps="${TTT_WORDS[2]}" pol="${TTT_WORDS[3]}"
+  local l0="${TTT_WORDS[4]}" l1="${TTT_WORDS[5]}" lf="${TTT_WORDS[6]}" nc="${TTT_WORDS[7]}"
+  local wsum="${TTT_WORDS[26]}"
+
+  printf '  %sTTT-1/2 · perfect-play labels + the tactical dataset%s\n' "$BOLD" "$RESET"
+  kv "dataset" "$n tactical X-to-move states (immediate win OR must-block), ascending code order"
+  printf '\n  %sTTT-4 · the head LEARNS — margin loss 4792 → 0 over a FROZEN conjunction layer%s\n' "$BOLD" "$RESET"
+  kv "loss curve" "$(printf '%s ' "${TTT_WORDS[@]:8:18}")  ($nc words, NON-monotone — margin-perceptron)"
+  kv "convergence" "loss $l0 → $l1 → … → $lf  in $ep epochs ($steps online steps)"
+  if [ "$n" = 2010 ] && [ "$ep" = 17 ] && [ "$lf" = 0 ] && [ "$l0" = 4792 ]; then
+    ok "TTT-3 + TTT-4 PROVEN — loss 4792 → 0 by the closed epoch 17 (checks 14..17 held)"
+  else
+    bad "the head did not converge on the declared curve — the stone would have exited 14..17"
+  fi
+
+  echo
+  printf '  %sTTT-5/6/7 · perfect policy, the balanced-update invariant, determinism%s\n' "$BOLD" "$RESET"
+  kv "policy" "$pol / $n legal-argmax == perfect move"
+  kv "Σ Wh (final)" "$wsum   (the balanced-update invariant — 0 at every epoch)"
+  kv "weight FNV-1a" "$whash   (deterministic; the whole file is cmp-able)"
+  if [ "$pol" = 2010 ] && [ "$wsum" = 0 ] && [ "$whash" = 12898097497737624469 ]; then
+    ok "TTT-5 + TTT-6 + TTT-7 PROVEN — policy 2010/2010, Σ Wh = 0, weight hash on the anchor (checks 18..20 held)"
+  else
+    bad "policy / invariant / determinism off — the stone would have exited 18..20"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -1129,6 +1203,7 @@ act_cross() {
   local base_iso="$WORK_ROOT/$ISO1_KEY/isolate.results"
   local base_fv2="$WORK_ROOT/$FV21_KEY/fedv2.results"
   local base_xor="$WORK_ROOT/$XOR1_KEY/xor.results"
+  local base_ttt="$WORK_ROOT/$TTT1_KEY/ttt.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -1144,6 +1219,7 @@ act_cross() {
   note "tensor_isolate:   all 18 words (bytes 0..144) — every word deterministic"
   note "tensor_fedv2:     all 34 words (bytes 0..272) — every word deterministic"
   note "tensor_xor:       all 29 words (bytes 0..232) — every word deterministic"
+  note "tensor_ttt:       all 28 words (bytes 0..224) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -1345,11 +1421,31 @@ act_cross() {
       fi
       rm -f "$xlog"
     fi
+
+    # tensor_ttt: the whole 224-byte file is deterministic — compare it in full.
+    if [ -f "$base_ttt" ]; then
+      local tkey="cklang_ai_ttt_$n"
+      local tlog; tlog="$(mktemp)"
+      local tcode; tcode="$(run_stone "$tkey" "$TTT_DIR" "$tlog")"
+      local tf="$WORK_ROOT/$tkey/ttt.results"
+      if [ "$tcode" -ne 42 ]; then
+        bad "ttt run $n: exit $tcode — $(interpret_ttt_exit "$tcode")"
+        mark_fail "tensor_ttt (run $n) exit $tcode" "$tcode"
+        identical="no"
+      elif cmp -s "$base_ttt" "$tf"; then
+        ok "ttt  run 1 vs run $n: ALL 28 words BYTE-IDENTICAL"
+      else
+        bad "ttt  run 1 vs run $n: ttt.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: ttt run 1 vs run $n diverged" 1
+      fi
+      rm -f "$tlog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2 + xor)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2 + xor + ttt)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -1388,6 +1484,7 @@ act_tests() {
   run_suite "$ISOLATE_DIR"  cklang_ai_t_isolate  "tensor_isolate"
   run_suite "$FEDV2_DIR"    cklang_ai_t_fedv2    "tensor_fedv2"
   run_suite "$XOR_DIR"      cklang_ai_t_xor      "tensor_xor"
+  run_suite "$TTT_DIR"      cklang_ai_t_ttt      "tensor_ttt"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -1444,6 +1541,13 @@ act_summary() {
   ledger_line PROVEN   "XOR-1" "MLP forward exactness: predictions land on (0,1,1,0), weights on the hand table (tensor_xor exit 42 / else 10..12)"
   ledger_line PROVEN   "XOR-2" "the linear negative control stagnates at the proven floor L* = 2 > 0 — a line cannot learn XOR (else 13..16)"
   ledger_line PROVEN   "XOR-3" "convergence + the mask law: loss 14→1→0 exactly, ReLU mask bit-constant, W1 moved through the nonlinearity, converged fixed point (else 17..22)"
+  ledger_line PROVEN   "TTT-1" "perfect-play labels: retrograde reproduces the 5 named labels, outcome(empty)=0, label domain 2423 (tensor_ttt exit 42 / else 10..11)"
+  ledger_line PROVEN   "TTT-2" "the tactical dataset is exactly 2010 states (1498 win + 512 block), ascending code order (else 12..13)"
+  ledger_line PROVEN   "TTT-3" "forward + initial margin loss from Wh=0 is 4792 = Σ(|legal|−1); the step-0 update writes column 22 balanced (else 14)"
+  ledger_line PROVEN   "TTT-4" "convergence: loss reaches EXACTLY 0 by epoch 17, the 18-word NON-monotone curve matches (checkpoint-anchored) (else 15..17)"
+  ledger_line PROVEN   "TTT-5" "policy exactness: argmax over legal cells == perfect move on all 2010 (else 18)"
+  ledger_line PROVEN   "TTT-6" "balanced-update invariant: Σ Wh ≡ 0 at every epoch checkpoint (else 19)"
+  ledger_line PROVEN   "TTT-7" "determinism: two in-process runs byte-identical — 28 words + final Wh (else 20)"
   ledger_line DEFERRED "XOR-4" "general ReLU training with a MOVING mask, multi-layer / wider nets, other activations (constant-mask single-hidden-layer only claimed)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
@@ -1473,6 +1577,7 @@ main() {
   act_isolation
   act_fedv2
   act_xor
+  act_ttt
   act_cross
   act_tests
   act_summary
