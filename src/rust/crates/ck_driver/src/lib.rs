@@ -63,8 +63,10 @@ usage:
                              closure). `--traps` emits `trap.md` blocks instead.
   ckc run <path> [--mem]     run `path` in the `ckc` container — a `.ck` file, or a
              [--opt <level>] project directory (app + stdlib closure). `--mem`
-                             prints the entry actor's calculated arena size vs the
+             [--interactive] prints the entry actor's calculated arena size vs the
                              measured high-water (project directory only).
+                             `--interactive`/`-i` attaches your stdin so the app
+                             can read the terminal.
   ckc test <dir> [--mem]     compile + run the app's `test fn`s in the container and
              [--opt <level>] report pass/fail (reconciled from the meta stream);
                              `--mem` adds the calculated-vs-measured arena report
@@ -91,7 +93,11 @@ options:
   --mem                      with `run`/`test`, print the entry actor's calculated
                              per-actor arena size beside the measured high-water
                              (honest: unbounded is printed as unbounded; print
-                             only, not gated on calculated >= measured)";
+                             only, not gated on calculated >= measured)
+  --interactive, -i          with `run`, attach the driver's stdin to the container
+                             process so the app can read the terminal (fd 0);
+                             default off — every non-interactive run keeps the
+                             historical null-stdin path unchanged";
 
 /// Entry point for the `ckc` binary: parse argv and dispatch.
 #[must_use]
@@ -271,7 +277,14 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        match run::run_project(&parsed.path, &stdlib, container, work_key, parsed.opt) {
+        match run::run_project(
+            &parsed.path,
+            &stdlib,
+            container,
+            work_key,
+            parsed.opt,
+            parsed.interactive,
+        ) {
             Ok(outcome) => {
                 if parsed.mem {
                     let measured = run::measured_high_water(&outcome.work_dir);
@@ -285,7 +298,13 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
             }
         }
     } else {
-        match run::run_file(&parsed.path, container, work_key, parsed.opt) {
+        match run::run_file(
+            &parsed.path,
+            container,
+            work_key,
+            parsed.opt,
+            parsed.interactive,
+        ) {
             Ok(outcome) => {
                 if parsed.mem {
                     eprintln!(
@@ -314,22 +333,30 @@ struct RunArgs {
     /// [`ck_codegen::BackendOpt::Speed`] — the 2026-07-18-validated strict
     /// improvement (owner ruling: the backend level is a flag, not a hardcode).
     opt: ck_codegen::BackendOpt,
+    /// `--interactive` / `-i`: attach the driver's stdin to the container process
+    /// so the app can read the terminal (owner decision 2026-07-20). **Default off**
+    /// — every existing caller (the whole suite, the corpus stones, `cklang_ai.sh`)
+    /// never passes it and so hits the identical historical null-stdin path.
+    interactive: bool,
 }
 
 /// Parse `run`/`test` arguments: one positional path, an optional `--stdlib
 /// <path>`, the `--mem` flag (print the entry actor's calculated arena size vs
-/// the measured high-water), and `--opt <none|speed>` (the backend optimization
-/// level, default `speed`). A second positional, an unknown flag, an unknown
-/// `--opt` value, or a missing path is an error.
+/// the measured high-water), `--opt <none|speed>` (the backend optimization
+/// level, default `speed`), and `--interactive`/`-i` (attach the driver's stdin
+/// so the app can read the terminal — default off). A second positional, an
+/// unknown flag, an unknown `--opt` value, or a missing path is an error.
 fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
     let mut path: Option<PathBuf> = None;
     let mut stdlib: Option<PathBuf> = None;
     let mut mem = false;
+    let mut interactive = false;
     let mut opt = ck_codegen::BackendOpt::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--mem" => mem = true,
+            "--interactive" | "-i" => interactive = true,
             "--stdlib" => {
                 let value = iter.next().ok_or("`--stdlib` needs a path")?;
                 stdlib = Some(PathBuf::from(value));
@@ -351,6 +378,7 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
         stdlib,
         mem,
         opt,
+        interactive,
     })
 }
 
@@ -662,5 +690,28 @@ mod tests {
     fn opt_flag_requires_a_value() {
         let err = parse_run_args(&argv(&["--opt"])).expect_err("`--opt` alone is rejected");
         assert!(err.contains("--opt"), "message names the flag: {err}");
+    }
+
+    /// `--interactive` is **default off**: a bare `run <path>` parses with
+    /// `interactive == false`, so every existing caller hits the historical
+    /// null-stdin path unchanged (owner decision 2026-07-20).
+    #[test]
+    fn interactive_flag_defaults_off() {
+        let parsed = parse_run_args(&argv(&["main.ck"])).expect("bare path parses");
+        assert!(
+            !parsed.interactive,
+            "interactive must default off so existing callers are byte-for-byte unchanged"
+        );
+    }
+
+    /// `--interactive` and its `-i` alias both flip the flag on (they attach the
+    /// driver's stdin to the container process at run time).
+    #[test]
+    fn interactive_flag_parses_long_and_short() {
+        let long =
+            parse_run_args(&argv(&["--interactive", "main.ck"])).expect("`--interactive` parses");
+        assert!(long.interactive, "`--interactive` sets the flag");
+        let short = parse_run_args(&argv(&["-i", "main.ck"])).expect("`-i` parses");
+        assert!(short.interactive, "`-i` sets the flag");
     }
 }

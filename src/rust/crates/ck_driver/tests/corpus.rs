@@ -46,6 +46,8 @@ fn run_corpus_main(app: &str) -> Vec<MetaEvent> {
         ck_driver::container::TEST_CONTAINER,
         &work_key,
         ck_codegen::BackendOpt::default(),
+        // Corpus apps run non-interactively (null stdin) — the historical path.
+        false,
     )
     .unwrap_or_else(|err| panic!("corpus app `{app}` failed to run:\n{err}"));
     assert_eq!(outcome.exit_code, 0, "corpus app `{app}` exits clean");

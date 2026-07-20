@@ -163,18 +163,51 @@ fn is_name_in_use(stderr: &str) -> bool {
 /// [`ContainerError`] if `docker` cannot be spawned. A non-zero *program* exit
 /// is **not** an error — it is the returned code (the program's value).
 pub fn exec(name: &str, work_subdir: &str, bin: &str) -> Result<i32, ContainerError> {
+    exec_inner(name, work_subdir, bin, false)
+}
+
+/// The **interactive** variant of [`exec`]: the docker exec is given `-i` and the
+/// child **inherits** the driver's stdin, so a container app can read the terminal
+/// (fd 0) — a piped or TTY stdin reaches the CkLang `read` leaf inside the
+/// container. Everything else is identical to [`exec`]; the non-interactive path is
+/// untouched (stdin stays [`Stdio::null`], no `-i`). Gated behind `ckc run
+/// --interactive` (owner decision 2026-07-20: attach stdin in the driver, behind an
+/// explicit interactive flag). This is a DRIVER change; the compiled binary and the
+/// floor are unaffected.
+///
+/// # Errors
+/// [`ContainerError`] if `docker` cannot be spawned. A non-zero *program* exit
+/// is **not** an error — it is the returned code (the program's value).
+pub fn exec_interactive(name: &str, work_subdir: &str, bin: &str) -> Result<i32, ContainerError> {
+    exec_inner(name, work_subdir, bin, true)
+}
+
+/// The shared body of [`exec`] / [`exec_interactive`]. When `interactive` is false
+/// (every existing caller) the exec is byte-for-byte the historical one: no `-i`,
+/// `stdin` = [`Stdio::null`]. When true, `-i` is appended and the child inherits
+/// the driver's stdin.
+fn exec_inner(
+    name: &str,
+    work_subdir: &str,
+    bin: &str,
+    interactive: bool,
+) -> Result<i32, ContainerError> {
     let workdir = format!("/work/{work_subdir}");
-    let status = Command::new("docker")
-        .args([
-            "exec",
-            "-w",
-            &workdir,
-            name,
-            &format!("/work/{work_subdir}/{bin}"),
-        ])
-        .stdin(Stdio::null())
-        .status()
-        .map_err(ContainerError::DockerNotFound)?;
+    let program = format!("/work/{work_subdir}/{bin}");
+    let mut command = Command::new("docker");
+    command.arg("exec").arg("-w").arg(&workdir);
+    if interactive {
+        // `-i` keeps docker exec's stdin open and forwarded to the container
+        // process; the child inherits the driver's own stdin (a pipe or TTY).
+        command.arg("-i");
+    }
+    command.arg(name).arg(&program);
+    command.stdin(if interactive {
+        Stdio::inherit()
+    } else {
+        Stdio::null()
+    });
+    let status = command.status().map_err(ContainerError::DockerNotFound)?;
     Ok(status.code().unwrap_or(128))
 }
 

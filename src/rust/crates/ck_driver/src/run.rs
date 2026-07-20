@@ -89,6 +89,7 @@ pub fn run_file(
     container_name: &str,
     work_key: &str,
     opt: ck_codegen::BackendOpt,
+    interactive: bool,
 ) -> Result<RunOutcome, RunError> {
     progress::compiling();
     let compile_start = Instant::now();
@@ -99,6 +100,7 @@ pub fn run_file(
         container_name,
         work_key,
         compile_start,
+        interactive,
     )
 }
 
@@ -128,6 +130,7 @@ pub fn run_project(
     container_name: &str,
     work_key: &str,
     opt: ck_codegen::BackendOpt,
+    interactive: bool,
 ) -> Result<RunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
@@ -141,6 +144,7 @@ pub fn run_project(
         container_name,
         work_key,
         compile_start,
+        interactive,
     )
 }
 
@@ -185,6 +189,8 @@ pub fn run_tests(
         container_name,
         work_key,
         compile_start,
+        // A `ckc test` run never reads a terminal — stdin stays null.
+        false,
     )?;
     let events = read_meta_stream(&outcome.work_dir.join(META_STREAM_FILE));
     Ok(TestRunOutcome {
@@ -269,6 +275,7 @@ fn link_and_run(
     container_name: &str,
     work_key: &str,
     compile_start: Instant,
+    interactive: bool,
 ) -> Result<RunOutcome, RunError> {
     let work_dir = work_dir_for(work_key);
     std::fs::create_dir_all(&work_dir).map_err(RunError::Io)?;
@@ -296,8 +303,15 @@ fn link_and_run(
     drop(std::fs::remove_file(&meta_path));
 
     let exec_start = Instant::now();
-    let exit_code =
-        container::exec(container_name, work_key, &binary_name).map_err(RunError::Container)?;
+    // Interactive runs (`ckc run --interactive`) attach the driver's stdin to the
+    // container process (docker exec `-i` + inherited stdin); every other run keeps
+    // the historical null-stdin path byte-for-byte.
+    let exit_code = if interactive {
+        container::exec_interactive(container_name, work_key, &binary_name)
+    } else {
+        container::exec(container_name, work_key, &binary_name)
+    }
+    .map_err(RunError::Container)?;
     let round_trip = exec_start.elapsed();
     // The honest program-runtime figure comes from what the floor observed on
     // the meta stream (first spawn → last despawn), not this host-side

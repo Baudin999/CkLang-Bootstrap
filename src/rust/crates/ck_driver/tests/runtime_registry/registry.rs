@@ -742,4 +742,16 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // Freestanding; the gate also asserts the `0x50ae` immediate and the absence of
     // any fold-fn symbol.
     "date_literal",
+    // `ml_tictactoe_run::scripted_game_pipes_through_interactive_stdin_and_the_trained_ai_wins`
+    // — the ml-challenges capstone: the 100%-CkLang INTERACTIVE tic-tac-toe TUI played
+    // end to end through the driver's new `--interactive` stdin plumbing (docker exec `-i`
+    // + inherited stdin, owner 2026-07-20). A scripted move sequence is PIPED on stdin (no
+    // TTY), proving the keystrokes reach the container app's `Floor::read_bytes(0, …)` leaf;
+    // the app renders the 3×3 grid, and the AI (O) responds with the TRAINED tensor_ttt
+    // policy (frozen conjunction features → retrained margin head → argmax over legal cells).
+    // The deterministic game (fixed input + deterministic retrain + deterministic argmax)
+    // reaches a decisive terminal — the AI completes the bottom row (`O | O | O`, the
+    // `has_line` win-check) and wins. Golden-asserts the legend, an AI move, the winning
+    // board row, and the announced result.
+    "ml_tictactoe",
 ];

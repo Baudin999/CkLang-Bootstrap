@@ -1,0 +1,69 @@
+mod Ttt
+
+"""
+Ttt — the tic-tac-toe kernels the interactive TUI (`Main`) calls across the module
+boundary. COPIED from `tests/corpus/tensor_ttt/Ttt.ck(h)` (a corpus app compiles
+only its own dir + stdlib — copy, never cross-reference), trimmed to the subset the
+TUI needs: the base-3 board classifiers, the retrograde perfect-play sweep (which
+manufactures the training LABELS only), the FROZEN 48-unit conjunction layer, the
+example table, and the multi-class margin head trained to convergence at startup.
+
+Pure CkLang over the tiny floor (`Floor::load`/`store` + the scalar ISA): NO
+recursion, NO `/`, NO `%`, NO float, NO new intrinsic, NO floor change. Predicates
+return Int {0,1} (a `-> Bool` value threaded across a loop does not lower under the
+bootstrap codegen — the `count_of` precedent). `iget`/`iput` are the Int-cursor
+region doorway (the per-module memory wall — `put`/`lane` cross the boundary).
+
+Retraining, not embedding: identical data + identical online order as tensor_ttt ⇒
+the identical converged head (whash 12898097497737624469, policy 2010/2010). The TUI
+plays THAT trained model — tactically sharp on the 2010 tactical states, weak in
+quiet openings (no feature fires ⇒ argmax plays the lowest-index legal cell).
+"""
+
+/// <summary>Int-indexed region read (`lane` with the one `Int → usize`
+/// conversion the cursors need).</summary>
+fn iget(r: Region, i: Int) -> Int
+
+/// <summary>Int-indexed region write (`put` with the one `Int → usize`
+/// conversion).</summary>
+fn iput(r: Region, i: Int, v: Int) -> Unit
+
+/// <summary>Seed the base-3 place-value table `pow3[0..8] = 1,3,…,6561`.</summary>
+fn fill_pow3(pow3: Region) -> Unit
+
+/// <summary>Seed the 8 winning lines (24 lanes, 3 cell indices each): rows,
+/// columns, diagonals.</summary>
+fn fill_lines(lines: Region) -> Unit
+
+/// <summary>Generate the 48 FROZEN conjunction-detector units into `units` (4 lanes
+/// each: target t, the two other line cells u/v, player p), emulate.py UNITS
+/// order.</summary>
+fn fill_units(lines: Region, units: Region) -> Unit
+
+/// <summary>Count the cells equal to `who` (0 empty, 1 X, 2 O) over `cells`.</summary>
+fn count_of(cells: Region, who: Int) -> Int
+
+/// <summary>1 iff `who` occupies a full winning line in `cells`, else 0.</summary>
+fn has_line(cells: Region, lines: Region, who: Int) -> Int
+
+/// <summary>Whose move: 1 (X) when #X == #O, 2 (O) when #X == #O + 1, else 0.</summary>
+fn to_move(cells: Region) -> Int
+
+/// <summary>The depth-aware retrograde sweep: settle every legal board's
+/// `(outcome, dist, best_move)` in ONE descending pass over all 19683 codes,
+/// writing `outc`/`dist`/`best` (the perfect-play LABELS used only to train).</summary>
+fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region, best: Region) -> Unit
+
+/// <summary>Write the 48-unit frozen hidden vector for the board in `cells` to
+/// `dst[dbase .. dbase+47]`: `unit(t,u,v,p) = [u==p]·[v==p]·[t==0]`.</summary>
+fn hidden_into(cells: Region, units: Region, dst: Region, dbase: Int) -> Unit
+
+/// <summary>Build the 2010-record example table (ascending code order, stride 59:
+/// [0] code, [1] label, [2..11] cells, [11..59] the 48 frozen features). Returns
+/// the dataset size (2010).</summary>
+fn build_examples(pow3: Region, lines: Region, units: Region, cells: Region, best: Region, ex: Region) -> Int
+
+/// <summary>Train the margin head to convergence (loss 0, the closed epoch 17) by
+/// online margin descent over the example table — the deterministic converged
+/// weights land in `wh`.</summary>
+fn train_head(ex: Region, nex: Int, wh: Region, z: Region, dz: Region) -> Unit
