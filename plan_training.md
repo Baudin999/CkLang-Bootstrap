@@ -1214,6 +1214,73 @@ block is load-bearing.
   checkpoint-anchorable; a moving mask is not hand-closed-form. Named so TTT-1..7's
   frozen-feature, tactical-set scope is explicit.
 
+### TTT-UNLEARN — exact unlearning of ONE GAME (`tensor_ttt_unlearn`)
+
+**The thesis (design_t4.md PART C3 — capability C3 in TTT form).** Take a real,
+human-readable playthrough — X-first, X wins, moves `[1,7,3,8,6,0,4,2,5]`, both
+sides tactically sound — and REMOVE it from the trained perfect-play head, PROVING
+the head no longer contains its influence. The game's visited X-to-move tactical
+states (even plies 4/6/8) are the removal set: codes 17526 (block, idx 1867), 18257
+(block, idx 1944), 18356 (win, idx 1959). `n = 2010 → n' = 2007`, `r = 3`,
+`i0 = 1867`. The stone REUSES the landed `tensor_ttt` kernels verbatim (frozen
+conjunction layer, 9×48 margin head, retrograde sweep, FNV/wsum) and adds the
+checkpoint idiom: a step-checkpoint at `K = 1024` (power of two), snapshot `cp =
+W_1024` at step `p = ⌊i0/K⌋·K = 1024 < i0`. **The replay law:** removal reshapes the
+ENTIRE stream, so all three runs execute a FIXED 17 update-passes (NO early stopping)
+— bit-equality is over the head after pass 17. Integer-native throughout: NO `/`, NO
+`%`, NO float, NO new intrinsic, NO floor change.
+
+- **TUL-1 — exact unlearning by replay (PROVEN).** *Claim:* resuming from `cp =
+  W_1024` (strictly before `i0 = 1867`) and replaying the shortened 2007-stream
+  BIT-EQUALS a from-scratch 17-pass run without the game — both the 432 head words
+  and the FNV hash (`10470115634278858613`). *Why exact:* `p < i0`, so the prefix
+  producing `W_1024` contains none of the removed states; the head is the only state
+  and each update depends only on the current head, so resume+suffix ≡ from-scratch
+  over the identical shortened list — exactness is a property of the checkpoint lying
+  before the removed sample, not an approximation. *Falsifier:* `p` not strictly
+  before `i0` → **exit 12**; unlearn ≠ fresh (bit) → **exit 13**; unlearn hash ≠ fresh
+  hash → **exit 14**. *Verified by:* the stone, exit 42, and natively by
+  `unlearn_replay_bit_equals_fresh_without`.
+
+- **TUL-2 — non-tautological prefix reuse (PROVEN).** *Claim:* the ORIGINAL run's
+  `W_1024` (over the full 2010-list) bit-equals the SHORTENED list's OWN
+  first-1024-step weight — a genuine shared state, not zero and not a coincidence.
+  *Why:* the removed indices are all `≥ 1867 > 1024`, so full-list samples `0..1023`
+  are byte-identical to shortened-list samples `0..1023`. *Falsifier:* mismatch →
+  **exit 11**. *Verified by:* the stone, exit 42, and natively by
+  `w1024_prefix_reuse_is_non_tautological`.
+
+- **TUL-3 — influence delta as artifact (PROVEN).** *Claim:* the original head
+  (`12898097497737624469`) and the unlearned head differ in EXACTLY 66 of 432 words
+  (L1 = 68, per-word FNV `1717141908028311467`) — a deterministic "what the game did"
+  witness, NONZERO so the unlearning is non-vacuous. *Falsifier:* delta zero (orig
+  hash == unlearn hash) → **exit 15**; no head word differs → **exit 16**. *Verified
+  by:* the stone, exit 42, and natively by `unlearn_replay_bit_equals_fresh_without`.
+
+- **TUL-4 — cost in closed form (PROVEN).** *Claim:* the unlearn replay applied
+  `17n' − p = 33095` updates, the from-scratch retrain `17n' = 34119`, the reused
+  prefix `p = 1024`, all counted DYNAMICALLY and equal to the derived constants.
+  *Falsifier:* `ul_steps ≠ 33095` → **exit 17**; `fs_steps ≠ 34119` → **exit 18**;
+  `reuse ≠ 1024` → **exit 19**. *Verified by:* the stone, exit 42.
+
+- **TUL-5 — the balanced-sum invariant survives unlearning (PROVEN).** *Claim:*
+  `Σ Wh_unlearn = 0` (the TTT-6 invariant is preserved by the removal). *Falsifier:*
+  `wsum_unlearn ≠ 0` → **exit 20**. *Verified by:* the stone, exit 42.
+
+- **DV — determinism (MEASURED).** *Claim:* the whole probe is deterministic; the
+  runner byte-compares the 25-word `ttt_unlearn.results` across separate `ck`
+  invocations. *Verified by:* the runner's cross-invocation `cmp`.
+
+**Honest wall (design_t4.md §C3.8 — reuse is capped BELOW ONE EPOCH by
+construction, NOT a bug).** Because removal reshapes the dataset for EVERY epoch, no
+checkpoint past epoch-0's pre-`i0` prefix is valid for the shortened run — the
+streams diverge at `i0` and stay divergent. Max reuse `< n'`; here 1024 of 34119
+(~3%). The demo proves EXACTNESS + NONZERO INFLUENCE + a genuine nonzero prefix, NOT
+large compute savings; sub-epoch reuse is inherent to multi-epoch online SGD with
+mid-stream removal, and the closed form (`17n' − p` vs `17n'`) states exactly that
+ceiling. Epoch checkpoints would give `W_0` (zero reuse — `i0` sits inside epoch 0),
+which is precisely why the finer sub-epoch spacing `K < i0` is the demo's motivation.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -1446,6 +1513,23 @@ the code and maps it through this table — no log parsing, no heuristics.
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
+### `tensor_ttt_unlearn` (exact unlearning of ONE GAME — TUL-1 … TUL-5)
+
+| exit | falsified claim                                            | check |
+|------|-----------------------------------------------------------|-------|
+| 42   | none — TUL-1 … TUL-5, DV all held                          | pass  |
+| 10   | original (LANDED) head hash intact                        | `orig_hash == 12898097497737624469` |
+| 11   | **TUL-2**: prefix reuse non-tautological                   | `W_p(full) == W_p(shortened)` |
+| 12   | **TUL-1**: resume strictly before `i0`                     | `0 < p < i0` |
+| 13   | **TUL-1**: unlearn bit-equals fresh                        | `Wh_unlearn == Wh_fresh` |
+| 14   | **TUL-1**: unlearn hash == fresh hash                      | `unlearn_hash == fresh_hash` |
+| 15   | **TUL-3**: influence nonzero                               | `orig_hash != unlearn_hash` |
+| 16   | **TUL-3**: ≥1 head word differs                            | `delta_words > 0` |
+| 17   | **TUL-4**: unlearn steps `= 17n'−p`                        | `ul_steps == 33095` |
+| 18   | **TUL-4**: from-scratch steps `= 17n'`                     | `fs_steps == 34119` |
+| 19   | **TUL-4**: reused prefix `= p`                             | `reuse == 1024` |
+| 20   | **TUL-5**: `Σ Wh_unlearn == 0`                             | `wsum_unlearn == 0` |
+
 ## 9. The claims ledger — proven / measured / emitted / argued / deferred
 
 The single table an AI author (or the owner, live) reads to know EXACTLY how much
@@ -1504,6 +1588,11 @@ each claim is worth. Five statuses, never blurred:
 | TTT-6  | balanced-update invariant: `Σ Wh ≡ 0` at every epoch checkpoint | **PROVEN** | `tensor_ttt` exit 42 (else 19) |
 | TTT-7  | determinism: two in-process runs byte-identical (28 words + final `Wh`) | **PROVEN** | `tensor_ttt` exit 42 (else 20) |
 | TTT-8  | end-to-end feature learning (moving ReLU mask) / whole-game perfect play | **DEFERRED** | — (frozen-feature, tactical-set scope only; a moving mask is the XOR-4 problem) |
+| TUL-1  | exact unlearning: resume-from-`W_1024` replay without the game bit-equals from-scratch-without (both hash `10470115634278858613`) | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 12..14) |
+| TUL-2  | non-tautological prefix reuse: original `W_1024` bit-equals the shortened list's own `W_1024` (removed indices all > 1024) | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 11) |
+| TUL-3  | influence delta as artifact: original vs unlearned differ in 66 of 432 words (L1 68, fnv `1717141908028311467`), NONZERO | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 15..16) |
+| TUL-4  | cost in closed form: unlearn replayed `17n'−p = 33095`, from-scratch `17n' = 34119`, reuse `p = 1024`, all counted dynamically | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 17..19) |
+| TUL-5  | balanced-sum invariant survives unlearning: `Σ Wh_unlearn = 0` (TTT-6 preserved) | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 20) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim

@@ -1,0 +1,235 @@
+mod Tul
+
+"""
+Tul — the ttt_unlearn stone's shared surface (capability C3: exact unlearning of
+ONE human-readable tic-tac-toe game). ONE module so BOTH Main.ck (the exit-42
+proof chain) and Probes.ck (the native `test fn`s) call the one definition. It
+REUSES the landed tensor_ttt kernels VERBATIM — the base-3 board model, the
+depth-aware retrograde sweep, the frozen 48-unit ReLU conjunction layer, the 9×48
+margin head, and the FNV/wsum fingerprints — and ADDS the unlearning pieces. NO
+recursion, NO `/`, NO `%`, NO float, NO new intrinsic, NO floor change; the kernels
+are COPIED (a corpus app compiles only its own dir + stdlib), never re-homed.
+
+────────────────────────────────────────────────────────────────────────────────
+THE THESIS (design_t4.md PART C3). "Remove this GAME and PROVE the model no longer
+contains its influence" is open research in float-land (influence is untraceable
+through rounding-order variance). On a bit-deterministic substrate unlearning IS
+retraining-without-it, made affordable by a step-CHECKPOINT and made PROVABLE by
+bit-comparison — and the removed game's influence is itself a deterministic
+artifact (the head bit-diff). The removed game — X-first, X wins —
+
+    moves [1, 7, 3, 8, 6, 0, 4, 2, 5]
+
+visits exactly THREE X-to-move tactical states (even plies 4/6/8): codes 17526
+(block, idx 1867), 18257 (block, idx 1944), 18356 (win, idx 1959). These are the
+removal set; `n = 2010 → n' = 2007`, `r = 3`, `i0 = 1867`.
+
+─── THE CHECKPOINT + RESUME LAW (§C3.2/§C3.3) ──────────────────────────────────
+Step-checkpoint spacing `K = 1024` (power of two), ON TOP of the fixed 17-pass
+schedule. During the ORIGINAL full run snapshot `cp = W_1024` at step
+`p = ⌊i0/K⌋·K = 1·1024 = 1024` (`cp_index = ⌊i0/K⌋ = 1`; the `⌊u/K⌋·K` arithmetic
+without division — `cp_index = i0 >> 10`, `p = cp_index · 1024`). `p = 1024 < i0 =
+1867`, STRICTLY before the first removed occurrence, so the reused prefix (1024) is
+nonzero. Epoch checkpoints would give `W_0` (zero reuse — `i0` sits inside epoch 0);
+only a SUB-epoch `K < i0` reuses a nonzero prefix, which is exactly the demo's
+motivation for the finer spacing.
+
+ALL THREE runs execute a FIXED 17 update-passes over their (possibly shortened)
+list — NO early stopping — so bit-equality is well-defined (§C3.3):
+  • ORIGINAL   — 17 passes over the 2010-list from `Wh=0`, snapshotting `cp=W_1024`.
+                 Final head hash `12898097497737624469` (the LANDED tensor_ttt anchor).
+  • FRESH      — 17 passes over the 2007-list from `Wh=0` → `Wh_fresh`.
+  • UNLEARN    — resume from `cp=W_1024` at step `p=1024` and replay the 2007-list
+                 suffix (17 passes, apply only when step ≥ p) → `Wh_unlearn`.
+
+─── THE CLAIMS (exit 42 iff all hold; 10..20 name the FIRST failure) ───────────
+  TUL-1 exact unlearning — `Wh_unlearn` BIT-EQUALS `Wh_fresh` (and their hashes;
+        both `10470115634278858613`). EXACT because `p<i0`: the prefix producing
+        `W_1024` contains none of the removed states, and the head is the only
+        state, so resume+suffix ≡ from-scratch over the identical shortened list.
+  TUL-2 non-tautological prefix reuse — the ORIGINAL `W_1024` bit-equals the
+        SHORTENED list's own first-1024-step weight (removed indices all ≥ 1867 >
+        1024, so samples 0..1023 are identical) → `prefix_ok = 1`.
+  TUL-3 influence delta as artifact — original head (`12898097497737624469`) vs
+        unlearned differ in 66 of 432 words (L1 = 68, fnv `1717141908028311467`),
+        NONZERO so the unlearning is non-vacuous.
+  TUL-4 cost in closed form — unlearn replayed `17n'−p = 33095`, from-scratch
+        `17n' = 34119`, reuse `p = 1024`, all counted dynamically.
+  TUL-5 balanced-sum invariant survives — `Σ Wh_unlearn = 0` (the TTT-6 invariant).
+  DV  — the whole probe is deterministic; the runner byte-compares the results
+        file across separate invocations (harness-guarded).
+
+─── THE EXIT-CODE TABLE (design_t4.md §C3.6; first-failure-wins) ───────────────
+  42 all held · 10 orig_hash intact · 11 TUL-2 prefix reuse · 12 TUL-1 0<p<i0 ·
+  13 TUL-1 unlearn≡fresh (bit) · 14 TUL-1 hash match · 15 TUL-3 nonzero ·
+  16 TUL-3 ≥1 word differs · 17 TUL-4 ul_steps=17n'−p · 18 TUL-4 fs_steps=17n' ·
+  19 TUL-4 reuse=p · 20 TUL-5 Σ Wh_unlearn=0.
+
+─── HONEST WALL (§C3.8) ────────────────────────────────────────────────────────
+Reuse is capped BELOW ONE EPOCH by construction: removal reshapes the dataset for
+EVERY epoch, so no checkpoint past epoch-0's pre-`i0` prefix is valid (the streams
+diverge at `i0` and stay divergent). Max reuse < n'; here 1024 of 34119 (~3%). The
+demo proves EXACTNESS + NONZERO INFLUENCE + a genuine nonzero prefix, NOT large
+compute savings — sub-epoch reuse is inherent to multi-epoch online SGD with
+mid-stream removal.
+
+─── THE RESULTS FILE (ttt_unlearn.results — 25 deterministic LE u64 words) ─────
+  [0]  n=2010          [1]  r=3            [2]  n'=2007        [3]  epochs=17
+  [4]  i0=1867         [5]  K=1024         [6]  p=1024         [7]  cp_index=1
+  [8]  orig_hash       [9]  fresh_hash     [10] unlearn_hash   [11] eq=1
+  [12] delta_nonzero=1 [13] delta_words=66 [14] delta_L1=68    [15] delta_hash
+  [16] ul_steps=33095  [17] fs_steps=34119 [18] reuse=1024     [19] prefix_ok=1
+  [20] wsum_unlearn=0  [21] fresh_loss=0   [22] code0=17526    [23] code1=18257
+  [24] code2=18356
+Every word is deterministic — the runner byte-compares the WHOLE 200-byte file
+across separate `ck` invocations (DV-2 for ttt_unlearn).
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). Cross-module so a
+/// `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). Cross-module by design — a direct
+/// `Floor::load` in the test module walls, but this one lowers.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>0 when `got == want`, else the failure `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>The NON-VACUITY atom: 0 when `a` and `b` DIFFER, else the failure
+/// `code` (the mirror of `bad`).</summary>
+fn bad_ne(a: Int, b: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>Int-indexed region read (`lane` with the one `Int → usize`
+/// conversion the training cursors need).</summary>
+fn iget(r: Region, i: Int) -> Int
+
+/// <summary>Int-indexed region write (`put` with the one `Int → usize`
+/// conversion).</summary>
+fn iput(r: Region, i: Int, v: Int) -> Unit
+
+/// <summary>Seed the base-3 place-value table `pow3[0..8] = 1,3,…,6561`.</summary>
+fn fill_pow3(pow3: Region) -> Unit
+
+/// <summary>Seed the 8 winning lines (24 lanes, 3 cell indices each).</summary>
+fn fill_lines(lines: Region) -> Unit
+
+/// <summary>Seed the removed game's move list `[1,7,3,8,6,0,4,2,5]`.</summary>
+fn fill_game(game: Region) -> Unit
+
+/// <summary>Decode board `code` into 9 base-3 digits in `cells[0..8]` by repeated
+/// subtraction — NO `/`, NO `%`.</summary>
+fn decode(cells: Region, pow3: Region, code: Int) -> Unit
+
+/// <summary>Encode the 9-cell board back to its base-3 code — `Σ cells[i]·pow3[i]`.
+/// </summary>
+fn encode(cells: Region, pow3: Region) -> Int
+
+/// <summary>Count cells equal to `who` (0 empty, 1 X, 2 O).</summary>
+fn count_of(cells: Region, who: Int) -> Int
+
+/// <summary>1 iff `who` fully occupies some winning line, else 0.</summary>
+fn has_line(cells: Region, lines: Region, who: Int) -> Int
+
+/// <summary>1 iff some line holds exactly two `who` marks and one empty cell (an
+/// immediate win for X, or an O threat), else 0.</summary>
+fn two_empty(cells: Region, lines: Region, who: Int) -> Int
+
+/// <summary>Whose move: 1 (X) when #X==#O, 2 (O) when #X==#O+1, else 0.</summary>
+fn to_move(cells: Region) -> Int
+
+/// <summary>1 iff the board is reachable in a real game, else 0.</summary>
+fn is_legal(cells: Region, lines: Region) -> Int
+
+/// <summary>1 iff the game is over (either player lined, or the board full), else
+/// 0.</summary>
+fn is_terminal(cells: Region, lines: Region) -> Int
+
+/// <summary>The depth-aware retrograde sweep: settle every legal board's
+/// `(outcome, dist, best_move)` in ONE descending pass over all 19683 codes.
+/// </summary>
+fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region, best: Region) -> Unit
+
+/// <summary>Generate the 48 FROZEN conjunction-detector units into `units` in
+/// emulate.py's UNITS order `k = line·6 + target·2 + (player−1)`.</summary>
+fn fill_units(lines: Region, units: Region) -> Unit
+
+/// <summary>Write the 48-unit frozen hidden vector for `cells` to
+/// `dst[dbase .. dbase+47]`: `unit(t,u,v,p) = [u==p]·[v==p]·[t==0]`.</summary>
+fn hidden_into(cells: Region, units: Region, dst: Region, dbase: Int) -> Unit
+
+/// <summary>Build the 2010-record example table (ascending code order, stride 59:
+/// [0] code, [1] label, [2..11] cells, [11..59] the 48 frozen features). Returns
+/// the dataset size (2010).</summary>
+fn build_examples(pow3: Region, lines: Region, units: Region, cells: Region, best: Region, ex: Region) -> Int
+
+/// <summary>Walk the removed game and record the visited X-to-move tactical state
+/// codes (even plies 4/6/8) into `out` ascending; returns the count (3).</summary>
+fn game_codes(pow3: Region, lines: Region, gb: Region, game: Region, out: Region) -> Int
+
+/// <summary>Build the shortened table (`out`) by copying every record of `ex`
+/// EXCEPT the three removed codes, order preserved; returns the shortened size
+/// (2007).</summary>
+fn filter_examples(ex: Region, nex: Int, out: Region, c0: Int, c1: Int, c2: Int) -> Int
+
+/// <summary>The ascending dataset index of the record whose code == `code`
+/// (−1 if absent).</summary>
+fn find_index(ex: Region, nex: Int, code: Int) -> Int
+
+/// <summary>Head scores `z[c] = Σ_k Wh[c·48+k]·h[k]` for the example at `base`.
+/// </summary>
+fn scores_into(ex: Region, base: Int, wh: Region, z: Region) -> Unit
+
+/// <summary>The margin subgradient into `dz` (reset in place): for each legal
+/// competitor j ≠ y with `1 − (z_y − z_j) > 0`, `dz[y] −= 1; dz[j] += 1`.</summary>
+fn margin_grad_into(ex: Region, base: Int, y: Int, z: Region, dz: Region) -> Unit
+
+/// <summary>Total margin loss over all `nex` examples at the current weights
+/// (0 at the shortened-set fixed point).</summary>
+fn total_loss(ex: Region, nex: Int, wh: Region, z: Region) -> Int
+
+/// <summary>Snapshot the 432 head words `wh -> cp` IFF `hit` (the loop bound is
+/// gated to 0 otherwise, so the per-step call is free).</summary>
+fn snapshot_if(wh: Region, cp: Region, hit: Int) -> Unit
+
+/// <summary>Copy the 432 head words `src -> dst` (seed a resume head from a
+/// checkpoint).</summary>
+fn copy_head(src: Region, dst: Region) -> Unit
+
+/// <summary>Run EXACTLY `npass` fixed passes (NO early stopping) over the
+/// `nex`-record table; apply an update only when the global step `>= start_step`
+/// (the resume gate) and snapshot `wh -> cp` when the step reaches `ckpt_at`
+/// (`ckpt_at < 0` disables). `wh` must be pre-seeded (zeroed, or a checkpoint for a
+/// resume). Returns the count of APPLIED updates (`npass·nex − start_step`).</summary>
+fn train_fixed(ex: Region, nex: Int, npass: Int, start_step: Int, ckpt_at: Int, wh: Region, cp: Region, z: Region, dz: Region) -> Int
+
+/// <summary>Σ over the 432 head weights (the balanced-update invariant `wsum ≡ 0`).
+/// </summary>
+fn wsum(wh: Region) -> Int
+
+/// <summary>FNV-1a-64 over `n` Int lanes of `r` from `base` — faithful to
+/// emulate.py.</summary>
+fn fnv_region(r: Region, base: Int, n: Int) -> Int
+
+/// <summary>FNV-1a of the 432 head weights (class-major flatten): the checkpoint
+/// anchor.</summary>
+fn whash(wh: Region) -> Int
+
+/// <summary>0 iff the first `n` lanes of `a` and `b` are equal, else 1 (the
+/// bit-equality witness).</summary>
+fn regions_differ(a: Region, b: Region, n: Int) -> Int
+
+/// <summary>The per-word influence delta `a − b` into `dst` (the "what the game
+/// did" artifact).</summary>
+fn wdiff_into(a: Region, b: Region, dst: Region, n: Int) -> Unit
+
+/// <summary>Count of the first `n` lanes of `d` that are non-zero (delta_words).
+/// </summary>
+fn count_nonzero(d: Region, n: Int) -> Int
+
+/// <summary>Σ |d[i]| over the first `n` lanes (delta_L1).</summary>
+fn abs_sum(d: Region, n: Int) -> Int
