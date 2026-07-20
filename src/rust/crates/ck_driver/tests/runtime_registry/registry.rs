@@ -742,6 +742,23 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // Freestanding; the gate also asserts the `0x50ae` immediate and the absence of
     // any fold-fn symbol.
     "date_literal",
+    // `ttt_selfplay_run::ttt_selfplay_learns_optimal_from_self_play_and_emits_the_deterministic_results`
+    // — the ml-challenges 100%-SELF-PLAY stone: an agent learns OPTIMAL tic-tac-toe
+    // from its own games via deterministic integer tabular negamax Q-learning
+    // (alpha=1, gamma=1), NO oracle in the learning loop (the retrograde solver is
+    // the evaluation JUDGE only — it grades the policy and drives the perfect audit
+    // opponent, never a Q-update). Explorer = EXPLORING STARTS: every reachable
+    // (state, move) pair roots one self-play game each sweep (ascending code/cell,
+    // greedy continuation, backward negamax) — 5 sweeps = 80835 games. The
+    // first-failure-wins exit chain proves SP-1..SP-6 (converges outcome-optimal on
+    // all 4520 reachable states; draws vs perfect with 0 avoidable losses; 0 losses
+    // over 20000 vs-random games; two training runs byte-identical + fixed FNV
+    // hashes; 221047 updates == plies, sweep curve 4015,4427,4506,4520,4520; every Q
+    // entry in {-1,0,+1}) -> exit 42. The gate asserts that exit, the freestanding
+    // sibling-gate properties, and the exact 17-word deterministic `selfplay.results`
+    // (the DV proof). Pure CkLang over the tiny floor; NO new intrinsic, NO floor
+    // change; ~1 s of compiled container CPU.
+    "ttt_selfplay",
     // `ml_tictactoe_run::scripted_game_pipes_through_interactive_stdin_and_the_trained_ai_wins`
     // — the ml-challenges capstone: the 100%-CkLang INTERACTIVE tic-tac-toe TUI played
     // end to end through the driver's new `--interactive` stdin plumbing (docker exec `-i`

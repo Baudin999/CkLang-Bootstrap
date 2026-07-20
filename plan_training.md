@@ -1346,6 +1346,64 @@ trap — the naive merge "looks fine" while containing unverifiable computation.
 replayed weights; it does not depend on HOW a shard computed, only on WHAT it
 submitted versus what its declaration reproduces.
 
+### TTT-SELFPLAY — 100% self-play convergence to optimal (`ttt_selfplay`)
+
+**The thesis.** A tabular agent trained PURELY by playing itself — no perfect-play
+label ever entering a Q-update — learns game-theoretically optimal tic-tac-toe,
+deterministically, in integers. A DIFFERENT model from `tensor_ttt` (which is
+SUPERVISED from the retrograde oracle): here the retrograde solver is the evaluation
+JUDGE ONLY (`sweep` → `outc`/`best`), used to GRADE the learned policy and drive the
+perfect audit opponent, NEVER to teach it (the oracle firewall — the training kernels
+`greedy_move`/`play_and_update`/`train_sweep` never read `outc`/`best`). Method:
+deterministic integer tabular NEGAMAX Q-learning over a flat `19683 × 9` Q-region
+(`qidx = code*9 + cell`), `α = 1` (a pure store, side-stepping the shift-lr dead-zone),
+`γ = 1` (values stay in `{−1, 0, +1}`). Explorer = EXPLORING STARTS (no RNG): every
+reachable `(state, move)` pair roots one self-play game each sweep, ascending
+`(code, cell)`, greedy continuation, backward negamax update. 5 sweeps = 80835 games.
+Integer-native: NO `/`, NO `%`, NO float, NO new intrinsic, NO floor change; the one
+LCG path is the vs-random audit only.
+
+- **SP-1 — convergence to optimal play (PROVEN).** *Claim:* after the 80835-game
+  exploring-starts run the greedy policy is OUTCOME-optimal on all 4520 reachable
+  non-terminal states (`−outc[child(greedy)] == outc[s]`), graded by the JUDGE.
+  *Scope:* outcome-optimality, NOT depth-refined move-identity. *Falsifier:* optimal
+  ≠ 4520 → **exit 10**. *Verified by:* the stone, exit 42, and natively by
+  `converges_to_optimal_and_matches_the_dv_hash`.
+
+- **SP-2 — never loses / wins the winnable (PROVEN).** *Claim:* vs a perfect opponent
+  the agent draws from empty as both X and O, and from every reachable state its
+  realized outcome equals the JUDGE optimum — 0 avoidable losses (632 forced losses
+  are already-lost positions where losing IS optimal). *Falsifier:* an empty result ≠
+  draw, or an avoidable loss → **exit 11**.
+
+- **SP-3 — beats imperfect play (MEASURED).** *Claim:* vs a fixed-seed LCG-random
+  opponent (0xB16B00B5) over 20000 alternating-side games: losses = 0 (wins 18043,
+  draws 1957). *Scope:* one fixed seed — a measurement. *Falsifier:* any loss vs
+  random → **exit 12**.
+
+- **SP-4 — determinism / DV (PROVEN).** *Claim:* two training runs are byte-identical;
+  reachable-row FNV hash = 4059275760441932967, full-table FNV hash =
+  17741627417868873681. *Falsifier:* `run2 ≠ run1`, or either hash off → **exit 13**.
+  *Verified by:* the stone, and the runner's byte-compare of the 17-word
+  `selfplay.results` across invocations.
+
+- **SP-5 — closed cost / CCR (PROVEN / MEASURED).** *Claim:* total updates = total
+  plies = 221047 (≤ `9 × 80835`); the per-sweep outcome-optimal curve is
+  `4015, 4427, 4506, 4520, 4520` (100% first reached at sweep 4). *Falsifier:* update
+  count off, or a curve word off → **exit 14**.
+
+- **SP-6 — the value law (PROVEN).** *Claim:* every Q entry ∈ `{−1, 0, +1}` (α = 1 ⇒ Q
+  is exactly the terminal-signed negamax value; no fixed-point scale). *Falsifier:* any
+  entry ∉ `{−1, 0, +1}` → **exit 15**.
+
+**Honest walls (named, not claimed).** (1) The NAIVE-FROM-EMPTY WALL: ε-greedy
+self-play from the empty board plateaus at 93.2% (4212/4520) with 209 avoidable losses
+even at 50000 games — coverage never completes; full optimality REQUIRES the
+exploring-starts coverage guarantee. (2) Move-identity is NOT claimed — greedy may pick
+a slower win / equally-losing move than the depth-refined `best_move`; only OUTCOME
+optimality is claimed. (3) Symmetry folding and a MOVING (learned-feature)
+representation are out of scope — this is a tabular agent.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -1616,6 +1674,18 @@ closing banner) — the exact line above is what it prints.
 | 23   | **TFD-3**: replay verdict-sum == 2                         | `replay_verdict_sum == 2` |
 | 24   | **TFD-5**: replay steps == 34170                          | `replay_steps == 34170` |
 
+### `ttt_selfplay` (100% self-play convergence — SP-1 … SP-6)
+
+| exit | falsified claim                                            | check |
+|------|-----------------------------------------------------------|-------|
+| 42   | none — SP-1 … SP-6, DV all held                            | pass  |
+| 10   | **SP-1**: greedy outcome-optimal on all states            | `optimal == 4520` |
+| 11   | **SP-2**: draws vs perfect, no avoidable loss             | `vsX==0 && vsO==0 && avoidable==0` |
+| 12   | **SP-3**: never loses to random                           | `rand_losses == 0` |
+| 13   | **SP-4**: determinism (two runs) + fixed hashes           | `run2==run1 && rows_hash==4059275760441932967` |
+| 14   | **SP-5**: closed cost + sweep curve                       | `updates==221047 && curve==[4015,4427,4506,4520,4520]` |
+| 15   | **SP-6**: value law                                       | `∀ Q[i] ∈ {−1,0,1}` |
+
 ## 9. The claims ledger — proven / measured / emitted / argued / deferred
 
 The single table an AI author (or the owner, live) reads to know EXACTLY how much
@@ -1685,6 +1755,12 @@ each claim is worth. Five statuses, never blurred:
 | TFD-4  | verified merge by power-of-two shift: count 2 → `(Wh0+Wh1)>>1 = 5158262737156228050` ≠ naive `(Σ)>>2 = 13006810372456514591` | **PROVEN** | `tensor_ttt_fed` exit 42 (else 17..20) |
 | TFD-5  | replay cost closed form `Σ declared = 34170` (verification doubles compute); verified-merge policy `1756/2010` | **PROVEN / MEASURED** | `tensor_ttt_fed` exit 42 (else 24) |
 | TFD-6  | post-merge policy is MEASURED not optimal (`1756` partial; naive `1807` HIGHER — the trap); process-shape-independence (fedv2 FED-3) | **MEASURED / ARGUED-BY-DESIGN** | `ttt_fed.results[23..24]`; the verdict is a weight bit-compare |
+| SP-1   | 100% self-play convergence: after 80835 exploring-starts games the greedy policy is outcome-optimal on all 4520 reachable states (JUDGE grades, never teaches) | **PROVEN** | `ttt_selfplay` exit 42 (else 10) |
+| SP-2   | never loses / wins the winnable: draws vs perfect from empty (X and O), 0 avoidable losses over all 4520 states (632 forced) | **PROVEN** | `ttt_selfplay` exit 42 (else 11) |
+| SP-3   | beats imperfect play: 0 losses over 20000 alternating vs-random games (18043 wins, 1957 draws, seed 0xB16B00B5) | **MEASURED** | `ttt_selfplay` exit 42 (else 12) |
+| SP-4   | determinism: two training runs byte-identical; reachable hash `4059275760441932967`, full-table hash `17741627417868873681` | **PROVEN** | `ttt_selfplay` exit 42 (else 13) + runner `cmp` of the 17-word `selfplay.results` |
+| SP-5   | closed cost: 221047 updates == plies (≤ 9·80835); per-sweep optimal curve `4015,4427,4506,4520,4520` (100% at sweep 4) | **PROVEN / MEASURED** | `ttt_selfplay` exit 42 (else 14) |
+| SP-6   | value law: every Q entry ∈ `{−1,0,+1}` (α=1 ⇒ terminal-signed negamax value, no fixed-point scale) | **PROVEN** | `ttt_selfplay` exit 42 (else 15) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim

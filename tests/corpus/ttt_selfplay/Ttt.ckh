@@ -1,0 +1,163 @@
+mod Ttt
+
+"""
+Ttt — the tic-tac-toe SELF-PLAY Q-learning surface (the `ttt_selfplay` corpus
+stone). An agent learns game-theoretically optimal tic-tac-toe from 100% SELF-PLAY
+via DETERMINISTIC INTEGER TABULAR NEGAMAX Q-LEARNING (alpha = 1, gamma = 1) — NO
+oracle in the learning loop. All pure CkLang over the tiny floor (`Floor::load`/
+`store` + scalar ISA), NO recursion, NO `/`, NO `%`, NO float, NO new intrinsic,
+NO floor change.
+
+ENCODING (SAME as `tensor_ttt`). A board is one base-3 integer in [0, 19683): 9
+cells row-major, 0 = empty, 1 = X, 2 = O; X first. `decode` peels digits by
+repeated subtraction (no `/`, no `%`).
+
+THE Q-TABLE is a flat integer region, 19683 x 9 = 177147 words, `qidx(code, cell)
+= code*9 + cell`, mmap-zeroed. With alpha = 1 every written value is exactly one of
+{-1, 0, +1} = {loss, draw, win}.
+
+THE ORACLE FIREWALL. `sweep` is the retrograde perfect-play JUDGE — it produces
+`outc`/`best` used ONLY to GRADE the learned policy (`outcome_optimal_count`) and to
+drive the perfect audit opponent (`play_perfect`). It NEVER feeds a Q-update. The
+learning kernels (`greedy_move`, `play_and_update`, `negamax_target`, `train_sweep`)
+learn purely from terminal self-play outcomes and never read `outc`/`best`.
+
+THE EXPLORER is EXPLORING STARTS — a deterministic systematic schedule (no RNG):
+every reachable (state, move) pair is, once per sweep, the root of one self-play
+game (ascending code, cell order), played to a terminal by greedy continuation,
+then updated backward by negamax. 5 sweeps = 80835 games; the per-sweep
+outcome-optimal curve is 4015, 4427, 4506, 4520, 4520 (100% first at sweep 4).
+
+`put`/`lane`/`iget`/`iput` are the cross-module memory doorway (per-module memory
+wall); one law, two call sites (Main + Probes).
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module store
+/// so a `test fn` may call it.</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). Cross-module by design.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>Int-indexed region read (`lane` with the one Int->usize conversion the
+/// training cursors need).</summary>
+fn iget(r: Region, i: Int) -> Int
+
+/// <summary>Int-indexed region write (`put` with the one Int->usize conversion).</summary>
+fn iput(r: Region, i: Int, v: Int) -> Unit
+
+/// <summary>One equality check: 0 when `got == want`, else the failure `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>Seed the base-3 place-value table `pow3[0..8] = 1,3,..,6561`.</summary>
+fn fill_pow3(pow3: Region) -> Unit
+
+/// <summary>Seed the 8 winning lines (24 lanes, 3 cell indices each).</summary>
+fn fill_lines(lines: Region) -> Unit
+
+/// <summary>Decode board `code` into 9 base-3 digits in `cells[0..8]` by repeated
+/// subtraction — NO `/`, NO `%`.</summary>
+fn decode(cells: Region, pow3: Region, code: Int) -> Unit
+
+/// <summary>Count cells equal to `who` (0/1/2) over the decoded `cells`.</summary>
+fn count_of(cells: Region, who: Int) -> Int
+
+/// <summary>1 iff `who` occupies a full winning line in `cells`, else 0.</summary>
+fn has_line(cells: Region, lines: Region, who: Int) -> Int
+
+/// <summary>Whose move: 1 (X) when #X == #O, 2 (O) when #X == #O+1, else 0.</summary>
+fn to_move(cells: Region) -> Int
+
+/// <summary>1 iff the board is reachable in a real game, else 0.</summary>
+fn is_legal(cells: Region, lines: Region) -> Int
+
+/// <summary>1 iff the game is over (a line, or full board), else 0.</summary>
+fn is_terminal(cells: Region, lines: Region) -> Int
+
+/// <summary>The retrograde perfect-play JUDGE: settle every legal board's
+/// `(outcome, dist, best_move)` in ONE descending pass over all 19683 codes; writes
+/// `outc`/`dist`/`best` (illegal codes 0, terminal best -1). EVALUATION ONLY — never
+/// touches a Q-update.</summary>
+fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region, best: Region) -> Unit
+
+/// <summary>The greedy policy over a Q region: `argmax_{a in legal} Q[code*9+a]`,
+/// first-max-wins (ties -> lowest cell index). Returns -1 iff no legal cell. THE
+/// reusable policy the TUI (S3) lifts.</summary>
+fn greedy_move(q: Region, cells: Region, code: Int) -> Int
+
+/// <summary>The negamax target of an internal child `ccode`:
+/// `- max_{a in legal(ccode)} Q[ccode*9+a]` (gamma = 1); decodes into `ncells`.</summary>
+fn negamax_target(q: Region, pow3: Region, ncells: Region, ccode: Int) -> Int
+
+/// <summary>Play ONE exploring-starts self-play game from root `code0` (first move
+/// forced = `forced_a`, greedy continuation) to a terminal, then update the
+/// trajectory BACKWARD by alpha=1 negamax (`Q[s,a] <- terminal reward, or
+/// -max Q(child)`). `active = 0` => no-op. The ONLY reward is the terminal game
+/// result. Returns the ply count.</summary>
+fn play_and_update(q: Region, pow3: Region, lines: Region, gcells: Region, ncells: Region, traj: Region, code0: Int, forced_a: Int, active: Int) -> Int
+
+/// <summary>One exploring-starts sweep: every reachable non-terminal (state, move)
+/// pair roots one self-play game (ascending code, cell). Returns the ply/update
+/// count for the sweep. Five of these is the training routine (lifted by S3).</summary>
+fn train_sweep(q: Region, pow3: Region, lines: Region, cells: Region, gcells: Region, ncells: Region, traj: Region) -> Int
+
+/// <summary>Grade the greedy policy vs the JUDGE: the count of reachable
+/// non-terminal states where the greedy move is OUTCOME-optimal
+/// (`-outc[child] == outc[s]`). 4520 at convergence. Reads `outc`, never writes
+/// Q.</summary>
+fn outcome_optimal_count(q: Region, pow3: Region, lines: Region, cells: Region, outc: Region) -> Int
+
+/// <summary>The reachable non-terminal state count (4520).</summary>
+fn reachable_states(pow3: Region, lines: Region, cells: Region) -> Int
+
+/// <summary>The reachable (s,a) domain size (16167).</summary>
+fn pair_domain(pow3: Region, lines: Region, cells: Region) -> Int
+
+/// <summary>Reachable (s,a) pairs whose Q is nonzero (the coverage proxy, 12994 — it
+/// undercounts genuine 0-draw targets).</summary>
+fn coverage_seen(q: Region, pow3: Region, lines: Region, cells: Region) -> Int
+
+/// <summary>SP-6 value law: count Q entries NOT in {-1,0,+1} over the first `n`
+/// words (0 at convergence).</summary>
+fn value_law_violations(q: Region, n: Int) -> Int
+
+/// <summary>FNV-1a-64 over `n` contiguous Int lanes of `r` from `base` — offset
+/// basis 1469598103934665603, prime 1099511628211; faithful to emulate.py.</summary>
+fn fnv_region(r: Region, base: Int, n: Int) -> Int
+
+/// <summary>FNV-1a-64 over the reachable-state Q rows (code ascending, cell
+/// ascending) — the stable DV hash 4059275760441932967.</summary>
+fn fnv_reachable(q: Region, pow3: Region, lines: Region, cells: Region) -> Int
+
+/// <summary>0 iff the first `n` lanes of `a` and `b` are equal, else 1 (the DV
+/// witness).</summary>
+fn regions_differ(a: Region, b: Region, n: Int) -> Int
+
+/// <summary>Play one game from `code0`: agent = greedy(Q), opponent = the JUDGE's
+/// perfect `best[code]`. `agent_is_x = 1` => agent is X. Returns the X-view result
+/// (+1/0/-1). `active = 0` => no-op. `best` is the audit opponent only.</summary>
+fn play_perfect(q: Region, best: Region, pow3: Region, lines: Region, gcells: Region, code0: Int, agent_is_x: Int, active: Int) -> Int
+
+/// <summary>Agent-to-move vs the perfect opponent from EVERY reachable state; writes
+/// `apres` = [realized==optimal (4520), avoidable losses (0), forced losses
+/// (632)].</summary>
+fn audit_vs_perfect_allstates(q: Region, best: Region, pow3: Region, lines: Region, cells: Region, gcells: Region, outc: Region, apres: Region) -> Unit
+
+/// <summary>The 64-bit MMIX/Knuth LCG step (wraps mod 2^64 via two's-complement
+/// imul/iadd).</summary>
+fn lcg_next(s: Int) -> Int
+
+/// <summary>`x mod k` for x in [0, 2^31), k in [1, 9], division-free (Horner
+/// remainder over 31 bits).</summary>
+fn mod_small(x: Int, k: Int) -> Int
+
+/// <summary>The `idx`-th empty cell of `cells` (0-based, ascending).</summary>
+fn nth_empty(cells: Region, idx: Int) -> Int
+
+/// <summary>20000 alternating-side games, agent greedy(Q) vs an LCG-random opponent
+/// (seed 0xB16B00B5); writes `rres` = [wins (18043), draws (1957), losses (0)]. The
+/// LCG advances once per random move.</summary>
+fn audit_vs_random(q: Region, pow3: Region, lines: Region, gcells: Region, rres: Region) -> Unit
