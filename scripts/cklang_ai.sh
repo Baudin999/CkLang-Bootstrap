@@ -10,7 +10,7 @@
 # compose.results, the bisectable-training-run words of bisect.results, the
 # exact-unlearning-by-replay words of unlearn.results, the provable-non-interference
 # words of isolate.results, the exact-unlearning-of-ONE-GAME words of
-# ttt_unlearn.results, the
+# ttt_unlearn.results, the verifiable-federation words of ttt_fed.results, the
 # cross-invocation determinism diff, and the claims ledger. It
 # is PRESENTATION tooling in the scripts/ tier — the same tier as
 # scripts/training/'s Python: it lives OUTSIDE the language, imports nothing from
@@ -53,6 +53,7 @@ FEDV2_DIR="$REPO_ROOT/tests/corpus/tensor_fedv2"
 XOR_DIR="$REPO_ROOT/tests/corpus/tensor_xor"
 TTT_DIR="$REPO_ROOT/tests/corpus/tensor_ttt"
 TTTU_DIR="$REPO_ROOT/tests/corpus/tensor_ttt_unlearn"
+TTTF_DIR="$REPO_ROOT/tests/corpus/tensor_ttt_fed"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -320,6 +321,27 @@ interpret_ttt_unlearn_exit() {
     18) echo "TUL-4 FALSIFIED: from-scratch steps != 17n' = 34119" ;;
     19) echo "TUL-4 FALSIFIED: the reused prefix != p = 1024" ;;
     20) echo "TUL-5 FALSIFIED: Σ Wh_unlearn != 0" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_ttt_fed_exit() {
+  case "$1" in
+    42) echo "pass — TFD-1 … TFD-5, DV all held" ;;
+    10) echo "shard 0 honest replay did not reproduce its final" ;;
+    11) echo "TFD-1 FALSIFIED: shard 0 verdict was not PASS" ;;
+    12) echo "TFD-1 FALSIFIED: shard 1 verdict was not PASS" ;;
+    13) echo "shard 2 wrong-weights submission did NOT differ from its replay" ;;
+    14) echo "TFD-2 FALSIFIED: shard 2 verdict was not FAIL (wrong weights)" ;;
+    15) echo "shard 3 steps-lie submission did NOT differ from its replay" ;;
+    16) echo "TFD-2 FALSIFIED: shard 3 verdict was not FAIL (steps lie)" ;;
+    17) echo "verified-subset count was not 2" ;;
+    18) echo "verified count was not a power of two" ;;
+    19) echo "TFD-4 FALSIFIED: the merge shift was not 1" ;;
+    20) echo "TFD-4 FALSIFIED: the naive merge did not differ from the verified merge" ;;
+    21) echo "TFD-3 FALSIFIED: a Byzantine submission fell outside the honest range [−6,10]" ;;
+    22) echo "TFD-3 FALSIFIED: the invariant filter did not accept all four (pass-sum != 4)" ;;
+    23) echo "TFD-3 FALSIFIED: the replay verdict-sum was not 2" ;;
+    24) echo "TFD-5 FALSIFIED: replay steps != Σ declared = 34170" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -1263,6 +1285,82 @@ act_ttt_unlearn() {
   rm -f "$log"
 }
 
+# ── ACT 4h — THE TTT-FED ACT (tensor_ttt_fed, one run) ────────────────────────
+# Runs the verifiable-federation stone once and parses ttt_fed.results (35 LE u64
+# words) by offset, rendering: the 4 shard split, the true/replay-vs-submitted
+# hashes and the [1,1,0,0] verdicts, the two Byzantine roots (wrong-weights /
+# steps-lie), the power-of-two shift-merge witnesses, and the FED-6 punchline — the
+# native invariant filter accepts all four while replay refuses the two Byzantine.
+TTF_WORDS=()
+TTF1_KEY="cklang_ai_ttt_fed_1"
+act_ttt_fed() {
+  header "ACT IV·h · TTT-FED — verify computation by REPLAY, not statistics  (tensor_ttt_fed)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$TTF1_KEY" "$TTTF_DIR" "$log")"
+  local results="$WORK_ROOT/$TTF1_KEY/ttt_fed.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_ttt_fed_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_ttt_fed exit $code — $(interpret_ttt_fed_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "ttt_fed.results not found at $results"
+    mark_fail "tensor_ttt_fed emitted no ttt_fed.results" 1
+    rm -f "$log"; return
+  fi
+
+  # 35 unsigned 64-bit words (the FNV hashes exceed i64, so read them all unsigned).
+  mapfile -t TTF_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local n="${TTF_WORDS[0]}" kk="${TTF_WORDS[1]}"
+  local s0="${TTF_WORDS[2]}" s1="${TTF_WORDS[3]}" s2="${TTF_WORDS[4]}" s3="${TTF_WORDS[5]}"
+  local rh0="${TTF_WORDS[6]}" rh1="${TTF_WORDS[7]}" rh2="${TTF_WORDS[8]}" rh3="${TTF_WORDS[9]}"
+  local sh0="${TTF_WORDS[10]}" sh1="${TTF_WORDS[11]}" sh2="${TTF_WORDS[12]}" sh3="${TTF_WORDS[13]}"
+  local v0="${TTF_WORDS[14]}" v1="${TTF_WORDS[15]}" v2="${TTF_WORDS[16]}" v3="${TTF_WORDS[17]}"
+  local vc="${TTF_WORDS[18]}" sft="${TTF_WORDS[19]}"
+  local vm="${TTF_WORDS[20]}" nm="${TTF_WORDS[21]}" md="${TTF_WORDS[22]}"
+  local vp="${TTF_WORDS[23]}" np="${TTF_WORDS[24]}"
+  local ips="${TTF_WORDS[25]}" rvs="${TTF_WORDS[26]}"
+  local b2i="${TTF_WORDS[28]}" b3i="${TTF_WORDS[30]}"
+  local rmin="${TTF_WORDS[31]}" rmax="${TTF_WORDS[32]}" rsteps="${TTF_WORDS[33]}" wvm="${TTF_WORDS[34]}"
+
+  printf '  %sTFD-1/2 · shard replay-check catches BOTH Byzantine roots%s\n' "$BOLD" "$RESET"
+  kv "shard split" "n=$n into $kk contiguous shards — sizes $s0 / $s1 / $s2 / $s3"
+  kv "shard 0 (honest)" "true/replay $rh0 == submitted $sh0 → verdict $v0"
+  kv "shard 1 (honest)" "true/replay $rh1 == submitted $sh1 → verdict $v1"
+  kv "shard 2 (WRONG-WEIGHTS)" "true/replay $rh2 != submitted $sh2 → verdict $v2"
+  kv "shard 3 (STEPS-LIE)" "true/replay $rh3 != submitted $sh3 → verdict $v3"
+  if [ "$v0" = 1 ] && [ "$v1" = 1 ] && [ "$v2" = 0 ] && [ "$v3" = 0 ]; then
+    ok "TFD-1 + TFD-2 PROVEN — honest shards replay-EQUAL, both Byzantine roots replay-DIFFER → verdicts [1,1,0,0] (checks 10..16 held)"
+  else
+    bad "verdicts were not [1,1,0,0] — the stone would have exited 10..16"
+  fi
+
+  echo
+  printf '  %sTFD-3 · the punchline — statistics ACCEPTS what verification REJECTS%s\n' "$BOLD" "$RESET"
+  kv "invariant filter" "per-column-sum-0 pass-sum = $ips of 4 (accepts BOTH Byzantine)"
+  kv "replay verdict" "verdict-sum = $rvs of 4 (refuses BOTH Byzantine)"
+  kv "honest range" "[$( [ "$rmin" = 18446744073709551610 ] && echo -6 || echo "$rmin" ), $rmax] — byz2 in-range $b2i, byz3 in-range $b3i"
+  if [ "$ips" = 4 ] && [ "$rvs" = 2 ] && [ "$b2i" = 1 ] && [ "$b3i" = 1 ]; then
+    ok "TFD-3 PROVEN — the ONE cheap statistic accepts all 4 (pass-sum 4); only replay refuses the 2 Byzantine (verdict-sum 2) (checks 21..23 held)"
+  else
+    bad "the statistics-vs-replay contrast did not hold — the stone would have exited 21..23"
+  fi
+
+  echo
+  printf '  %sTFD-4/5 · verified merge by power-of-two shift, replay cost%s\n' "$BOLD" "$RESET"
+  kv "verified merge" "(Wh0+Wh1) >> $sft = $vm  policy $vp/2010  (count $vc = 2^$sft, Σ Wh $( [ "$wvm" = 18446744073709551539 ] && echo -77 || echo "$wvm" ))"
+  kv "naive merge" "(Σ four) >> 2 = $nm  policy $np/2010  (differ $md — the trap: HIGHER yet unverified)"
+  kv "replay cost" "Σ declared = $rsteps steps (verification DOUBLES the federation's training compute)"
+  if [ "$sft" = 1 ] && [ "$md" = 1 ] && [ "$rsteps" = 34170 ]; then
+    ok "TFD-4 + TFD-5 PROVEN — verified merge (shift 1) ≠ naive merge, replay cost 34170 in closed form (checks 17..20, 24 held)"
+  else
+    bad "merge / replay-cost witnesses off — the stone would have exited 17..20 or 24"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -1284,6 +1382,7 @@ act_cross() {
   local base_xor="$WORK_ROOT/$XOR1_KEY/xor.results"
   local base_ttt="$WORK_ROOT/$TTT1_KEY/ttt.results"
   local base_ttu="$WORK_ROOT/$TTU1_KEY/ttt_unlearn.results"
+  local base_ttf="$WORK_ROOT/$TTF1_KEY/ttt_fed.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -1301,6 +1400,7 @@ act_cross() {
   note "tensor_xor:       all 29 words (bytes 0..232) — every word deterministic"
   note "tensor_ttt:       all 28 words (bytes 0..224) — every word deterministic"
   note "tensor_ttt_unlearn: all 25 words (bytes 0..200) — every word deterministic"
+  note "tensor_ttt_fed:   all 35 words (bytes 0..280) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -1542,11 +1642,31 @@ act_cross() {
       fi
       rm -f "$ulog2"
     fi
+
+    # tensor_ttt_fed: the whole 280-byte file is deterministic — compare in full.
+    if [ -f "$base_ttf" ]; then
+      local fkey2="cklang_ai_ttt_fed_$n"
+      local flog2; flog2="$(mktemp)"
+      local f2code; f2code="$(run_stone "$fkey2" "$TTTF_DIR" "$flog2")"
+      local ff2="$WORK_ROOT/$fkey2/ttt_fed.results"
+      if [ "$f2code" -ne 42 ]; then
+        bad "ttt_fed run $n: exit $f2code — $(interpret_ttt_fed_exit "$f2code")"
+        mark_fail "tensor_ttt_fed (run $n) exit $f2code" "$f2code"
+        identical="no"
+      elif cmp -s "$base_ttf" "$ff2"; then
+        ok "ttf  run 1 vs run $n: ALL 35 words BYTE-IDENTICAL"
+      else
+        bad "ttf  run 1 vs run $n: ttt_fed.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: ttt_fed run 1 vs run $n diverged" 1
+      fi
+      rm -f "$flog2"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2 + xor + ttt + ttt_unlearn)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2 + xor + ttt + ttt_unlearn + ttt_fed)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -1587,6 +1707,7 @@ act_tests() {
   run_suite "$XOR_DIR"      cklang_ai_t_xor      "tensor_xor"
   run_suite "$TTT_DIR"      cklang_ai_t_ttt      "tensor_ttt"
   run_suite "$TTTU_DIR"     cklang_ai_t_ttt_unl  "tensor_ttt_unlearn"
+  run_suite "$TTTF_DIR"     cklang_ai_t_ttt_fed  "tensor_ttt_fed"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -1655,6 +1776,11 @@ act_summary() {
   ledger_line PROVEN   "TUL-3" "influence delta as artifact: original vs unlearned differ in 66 of 432 words (L1 68), nonzero (else 15..16)"
   ledger_line PROVEN   "TUL-4" "cost in closed form: unlearn replayed 33095 = 17n'−p vs from-scratch 34119 = 17n', reuse 1024 = p (else 17..19)"
   ledger_line PROVEN   "TUL-5" "the balanced-sum invariant survives unlearning: Σ Wh_unlearn = 0 (else 20)"
+  ledger_line PROVEN   "TFD-1" "shard replay-check law: each honest shard's submission bit-equals a replay of its declared (range, 17, lr) from Wh=0; verdicts PASS (tensor_ttt_fed exit 42 / else 10..12)"
+  ledger_line PROVEN   "TFD-2" "Byzantine detection by proof, two roots: shard 2 wrong-weights + shard 3 steps-lie both FAIL replay → [1,1,0,0] (else 13..16)"
+  ledger_line PROVEN   "TFD-3" "invisible to statistics: both Byzantine preserve the column-sum-0 invariant and lie in [−6,10]; filter accepts all 4 (pass-sum 4), replay accepts 2 (verdict-sum 2) (else 21..23)"
+  ledger_line PROVEN   "TFD-4" "verified merge by power-of-two shift: count 2 → (Wh0+Wh1)>>1 = 5158262737156228050 ≠ naive (Σ)>>2 = 13006810372456514591 (else 17..20)"
+  ledger_line MEASURED "TFD-5" "replay cost Σ declared = 34170 (verification doubles compute); verified-merge policy 1756/2010 MEASURED (naive 1807 HIGHER — the trap) (else 24)"
   ledger_line DEFERRED "XOR-4" "general ReLU training with a MOVING mask, multi-layer / wider nets, other activations (constant-mask single-hidden-layer only claimed)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
@@ -1686,6 +1812,7 @@ main() {
   act_xor
   act_ttt
   act_ttt_unlearn
+  act_ttt_fed
   act_cross
   act_tests
   act_summary

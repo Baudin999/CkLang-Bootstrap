@@ -1281,6 +1281,71 @@ mid-stream removal, and the closed form (`17n' − p` vs `17n'`) states exactly 
 ceiling. Epoch checkpoints would give `W_0` (zero reuse — `i0` sits inside epoch 0),
 which is precisely why the finer sub-epoch spacing `K < i0` is the demo's motivation.
 
+### TTT-FED — verifiable federation (`tensor_ttt_fed`)
+
+**The thesis (design_t4.md PART C5 — capability C5 in TTT form).** Federated
+learning trusts every worker's submitted weights; on a bit-deterministic substrate
+the coordinator need not. It REPLAYS each declared `(index-range, 17 epochs, lr)`
+from `Wh = 0` and bit-compares the replay to the submission. The fixed 2010-list
+splits into FOUR contiguous shards (boundaries `[0, 503, 1005, 1508, 2010]` → sizes
+`503/502/503/502`); each trains a head from `Wh = 0` over the SHARED frozen 48-unit
+features, 17 fixed passes. True/replay finals: shard0 `2163253686300414747`, shard1
+`14329133665344329375`, shard2 `200948221688918917`, shard3 `14479507780539750355`.
+The stone REUSES the landed `tensor_ttt` kernels verbatim and adds the range trainer,
+the two Byzantine constructors, the replay verdict, and the power-of-two shift-merge.
+Integer-native: NO `/`, NO `%`, NO float, NO new intrinsic, NO floor change.
+
+- **TFD-1 — shard replay-check law (PROVEN).** *Claim:* each honest shard's submitted
+  head bit-equals a replay of its declared `(range, 17, lr)` from `Wh = 0`; the two
+  honest verdicts PASS. *Falsifier:* replay ≠ final → **exit 10**; shard0 / shard1
+  verdict not PASS → **exit 11 / 12**. *Verified by:* the stone, exit 42, and natively
+  by `shard_replay_verdicts_are_one_one_zero_zero`.
+
+- **TFD-2 — Byzantine detection by proof, two distinct roots (PROVEN).** *Claim:*
+  shard 2 (WRONG WEIGHTS — an invariant-preserving `+1/−1` in the first firing column
+  `k*=0`, submitted `2318272963322247071`) and shard 3 (STEPS LIE — declares 17
+  epochs, submits its genuine 1-epoch snapshot `14319591930173154397`) both FAIL
+  replay → verdicts `[1, 1, 0, 0]`. *Falsifier:* a Byzantine submission equals its
+  replay → **exit 13 / 15**; its verdict not FAIL → **exit 14 / 16**. *Verified by:*
+  the stone, exit 42, and natively by `shard_replay_verdicts_are_one_one_zero_zero`.
+
+- **TFD-3 — invisible to statistics (PROVEN — the punchline).** *Claim:* both
+  Byzantine submissions preserve the model's native invariant (per-hidden-unit
+  class-column sum 0) AND lie inside the honest element range `[−6, 10]`; the invariant
+  filter accepts ALL FOUR (pass-sum 4) while REPLAY accepts only 2 (verdict-sum 2).
+  Statistics keeps exactly what verification rejects (the `tensor_fedv2` FED-6 lesson).
+  *Falsifier:* a Byzantine submission out of range → **exit 21**; invariant pass-sum ≠
+  4 → **exit 22**; replay verdict-sum ≠ 2 → **exit 23**. *Verified by:* the stone, exit
+  42, and natively by `statistics_accepts_what_replay_rejects`.
+
+- **TFD-4 — verified merge by power-of-two shift (PROVEN).** *Claim:* verified count 2
+  (a power of two) → `(Wh0+Wh1) >> 1 = 5158262737156228050`; the naive merge over all
+  four `(Σ) >> 2 = 13006810372456514591` DIFFERS. The `>>` is the only division-like
+  op, exact power of two. *Falsifier:* count ≠ 2 → **exit 17**; not a power of two →
+  **exit 18**; shift ≠ 1 → **exit 19**; merges equal → **exit 20**. *Verified by:* the
+  stone, exit 42, and natively by `verified_merge_differs_from_naive_merge`.
+
+- **TFD-5 — replay cost + post-merge witness (PROVEN / MEASURED).** *Claim:* Σ declared
+  `= 17 × 2010 = 34170` (closed form — verification DOUBLES the federation's training
+  compute); the verified-merge argmax policy `1756/2010` is emitted as a MEASURED word.
+  *Falsifier:* replay steps ≠ 34170 → **exit 24**. *Verified by:* the stone, exit 42.
+
+- **DV — determinism (MEASURED).** *Claim:* the whole probe is deterministic; the
+  runner byte-compares the 35-word `ttt_fed.results` across separate `ck` invocations.
+  *Verified by:* the runner's cross-invocation `cmp`.
+
+**Honest walls (design_t4.md §C5.7).** (1) Replay DOUBLES total training compute
+(Σ declared = 34170) — the honest price of proof-instead-of-suspicion. (2) Replay
+kills LIED-ABOUT-COMPUTATION only; a shard that computed honestly over POISONED DATA
+is out of scope (a data-provenance problem where statistics legitimately re-enters).
+(3) The post-merge policy is MEASURED, not optimal — `1756/2010` is a partial count
+(the merged pair trained only on indices `0..1004`), claimed as measured, never as
+proven-perfect play; note the naive count is HIGHER (`1807`), which is exactly the
+trap — the naive merge "looks fine" while containing unverifiable computation.
+(4) Process-shape-independence (fedv2 FED-3): the verdict is a bit-compare of the
+replayed weights; it does not depend on HOW a shard computed, only on WHAT it
+submitted versus what its declaration reproduces.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -1530,6 +1595,27 @@ closing banner) — the exact line above is what it prints.
 | 19   | **TUL-4**: reused prefix `= p`                             | `reuse == 1024` |
 | 20   | **TUL-5**: `Σ Wh_unlearn == 0`                             | `wsum_unlearn == 0` |
 
+### `tensor_ttt_fed` (verifiable federation — TFD-1 … TFD-5)
+
+| exit | falsified claim                                            | check |
+|------|-----------------------------------------------------------|-------|
+| 42   | none — TFD-1 … TFD-5, DV all held                          | pass  |
+| 10   | shard 0 honest replay reproduces its final                | `final0 == replay0` |
+| 11   | **TFD-1**: shard 0 verdict PASS                            | `verdict0 == 1` |
+| 12   | **TFD-1**: shard 1 verdict PASS                            | `verdict1 == 1` |
+| 13   | shard 2 submission differs from its replay                 | `sub2 != replay2` |
+| 14   | **TFD-2**: shard 2 verdict FAIL (wrong weights)            | `verdict2 == 0` |
+| 15   | shard 3 submission differs from its replay                 | `sub3 != replay3` |
+| 16   | **TFD-2**: shard 3 verdict FAIL (steps lie)                | `verdict3 == 0` |
+| 17   | verified count == 2                                        | `vcount == 2` |
+| 18   | verified count a power of two                             | `vcount & (vcount-1) == 0` |
+| 19   | **TFD-4**: merge shift == 1                                | `shift == 1` |
+| 20   | **TFD-4**: naive ≠ verified merge                          | `nmerge != vmerge` |
+| 21   | **TFD-3**: both Byzantine in honest range                 | `byz2_inrange && byz3_inrange` |
+| 22   | **TFD-3**: invariant filter accepts all four              | `inv_pass_sum == 4` |
+| 23   | **TFD-3**: replay verdict-sum == 2                         | `replay_verdict_sum == 2` |
+| 24   | **TFD-5**: replay steps == 34170                          | `replay_steps == 34170` |
+
 ## 9. The claims ledger — proven / measured / emitted / argued / deferred
 
 The single table an AI author (or the owner, live) reads to know EXACTLY how much
@@ -1593,6 +1679,12 @@ each claim is worth. Five statuses, never blurred:
 | TUL-3  | influence delta as artifact: original vs unlearned differ in 66 of 432 words (L1 68, fnv `1717141908028311467`), NONZERO | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 15..16) |
 | TUL-4  | cost in closed form: unlearn replayed `17n'−p = 33095`, from-scratch `17n' = 34119`, reuse `p = 1024`, all counted dynamically | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 17..19) |
 | TUL-5  | balanced-sum invariant survives unlearning: `Σ Wh_unlearn = 0` (TTT-6 preserved) | **PROVEN** | `tensor_ttt_unlearn` exit 42 (else 20) |
+| TFD-1  | shard replay-check law: each honest shard's submission bit-equals a replay of its declared `(range, 17, lr)` from `Wh=0`; verdicts PASS | **PROVEN** | `tensor_ttt_fed` exit 42 (else 10..12) |
+| TFD-2  | Byzantine detection by proof, two roots: shard 2 (wrong-weights) + shard 3 (steps-lie) both FAIL replay → `[1,1,0,0]` | **PROVEN** | `tensor_ttt_fed` exit 42 (else 13..16) |
+| TFD-3  | invisible to statistics: both Byzantine preserve the column-sum-0 invariant and lie in `[−6,10]`; filter accepts all 4 (pass-sum 4), replay accepts 2 (verdict-sum 2) | **PROVEN** | `tensor_ttt_fed` exit 42 (else 21..23) |
+| TFD-4  | verified merge by power-of-two shift: count 2 → `(Wh0+Wh1)>>1 = 5158262737156228050` ≠ naive `(Σ)>>2 = 13006810372456514591` | **PROVEN** | `tensor_ttt_fed` exit 42 (else 17..20) |
+| TFD-5  | replay cost closed form `Σ declared = 34170` (verification doubles compute); verified-merge policy `1756/2010` | **PROVEN / MEASURED** | `tensor_ttt_fed` exit 42 (else 24) |
+| TFD-6  | post-merge policy is MEASURED not optimal (`1756` partial; naive `1807` HIGHER — the trap); process-shape-independence (fedv2 FED-3) | **MEASURED / ARGUED-BY-DESIGN** | `ttt_fed.results[23..24]`; the verdict is a weight bit-compare |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim
