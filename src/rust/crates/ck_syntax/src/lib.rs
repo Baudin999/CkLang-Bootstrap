@@ -96,6 +96,46 @@ impl SyntaxChild {
     }
 }
 
+impl Drop for SyntaxNode {
+    /// Tear the tree down **iteratively**, never recursing through child
+    /// `SyntaxNode`s.
+    ///
+    /// The compiler-generated drop glue for this tree is depth-recursive:
+    /// dropping a node drops its `children`, each boxed child node drops *its*
+    /// `children`, and so on down the full parse depth **on the native call
+    /// stack**. A deeply nested source — a long operator chain, deeply nested
+    /// parens/types — therefore turns teardown into unbounded native recursion,
+    /// which overflows the stack. CkLang's contract is bounded-everything and
+    /// stable memory (`CLAUDE.md`: "bounded-everything (collections, recursion,
+    /// arenas)"), so teardown must stay O(1) in native stack. We hoist every
+    /// descendant node onto an explicit heap worklist and drop them one at a
+    /// time, each with its `children` already drained so the re-entrant drop
+    /// glue finds nothing to recurse into. This is the standard rowan/syn
+    /// tree-drop discipline.
+    fn drop(&mut self) {
+        let mut work: Vec<SyntaxNode> = Vec::new();
+        drain_node_children(&mut self.children, &mut work);
+        while let Some(mut node) = work.pop() {
+            drain_node_children(&mut node.children, &mut work);
+            // `node` drops here with an empty `children` vec: its automatic drop
+            // glue re-enters this impl, finds nothing to drain, and returns — so
+            // native recursion depth never exceeds one frame.
+        }
+    }
+}
+
+/// Move every `Node` child out of `children` onto `work`, leaving `children`
+/// empty; `Token` children own no nested nodes and drop in place here. Nodes are
+/// unboxed onto the worklist (the `Box` is freed as its node moves out), so the
+/// worklist is a flat `Vec<SyntaxNode>` rather than a redundant `Vec<Box<_>>`.
+fn drain_node_children(children: &mut Vec<SyntaxChild>, work: &mut Vec<SyntaxNode>) {
+    for child in std::mem::take(children) {
+        if let SyntaxChild::Node(node) = child {
+            work.push(*node);
+        }
+    }
+}
+
 /// Push-style CST builder. The parser opens nodes with `start_node`,
 /// feeds tokens through `token`, and closes with `finish_node`. The
 /// builder maintains a stack of in-progress frames; closing pops the
@@ -550,5 +590,35 @@ mod tests {
                 "    [4..7]   Ident         \"Foo\"\n",
             )
         );
+    }
+
+    /// A pathologically deep CST must tear down without overflowing the native
+    /// stack. The compiler-generated drop glue is depth-recursive; a chain this
+    /// deep would blow the ~8 MB default stack were teardown not iterative. The
+    /// [`Drop for SyntaxNode`] worklist keeps native recursion at O(1), so this
+    /// drops cleanly. Guards the bounded-recursion invariant for tree teardown.
+    #[test]
+    fn deeply_nested_tree_drops_without_stack_overflow() {
+        const DEPTH: usize = 200_000;
+        let mut root = SyntaxNode {
+            kind: SyntaxKind::SourceFile,
+            span: Span::new(FileId(0), BytePos(0), BytePos(0)),
+            children: Vec::new(),
+        };
+        // Build a left-spine chain `DEPTH` nodes deep by repeatedly wrapping.
+        for _ in 0..DEPTH {
+            let child = std::mem::replace(
+                &mut root,
+                SyntaxNode {
+                    kind: SyntaxKind::ParenExpr,
+                    span: Span::new(FileId(0), BytePos(0), BytePos(0)),
+                    children: Vec::new(),
+                },
+            );
+            root.children.push(SyntaxChild::Node(Box::new(child)));
+        }
+        // Dropping `root` here must not recurse `DEPTH` frames deep. Reaching
+        // the end of the test (no SIGSEGV) is the assertion.
+        drop(root);
     }
 }
