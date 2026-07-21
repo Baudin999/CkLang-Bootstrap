@@ -80,20 +80,9 @@ pub(super) fn try_emit_fn_main<'a>(
         seam,
         &analysis.may_raise,
     )?;
-    let label = crate::load::display_path(&f.path);
-    let dispatch = resolve_dispatch(
-        &floor,
-        &main_user_fns,
-        &analysis.providers,
-        config,
-        interner,
-        &label,
-        &f.src,
-        analysis.asserts,
-    )?;
-    let (mem_types, provider_fns, arena_fns, install) = lower_support_fns(
+    let (dispatch, mem_types, provider_fns, arena_fns, install) = lower_support_fns(
         (f, scope, &floor, &main_user_fns),
-        &dispatch,
+        config,
         wiring,
         loaded,
         analysis,
@@ -153,9 +142,12 @@ fn emit_freestanding_entry(
 }
 
 /// What one `fn main` compile lowers BESIDE `main` + its same-module callees:
-/// the FS4 turbofish width map, the FS3 dispatched CkLang provider fns, the
-/// FS5 arena-unit fns, and the entry's install fn (when the program allocates).
+/// the compile-time DI dispatch (built here, over the entry + its same-module and
+/// cross-module direct callee bodies), the FS4 turbofish width map, the FS3
+/// dispatched CkLang provider fns, the FS5 arena-unit fns, and the entry's install
+/// fn (when the program allocates).
 type SupportFns<'a> = (
+    OpDispatch,
     MemTypes,
     Vec<LoweredUserFn<'a>>,
     Vec<LoweredUserFn<'a>>,
@@ -185,7 +177,7 @@ fn lower_support_fns<'a>(
         &floor_ir::Body,
         &[LoweredUserFn<'_>],
     ),
-    dispatch: &OpDispatch,
+    config: &EnvConfig,
     wiring: Option<super::arena::ArenaWiring>,
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
@@ -194,24 +186,18 @@ fn lower_support_fns<'a>(
     seam: SeamFacts,
     mono: &mut super::mono::MonoTable,
 ) -> Result<SupportFns<'a>, CompileError> {
-    let (f, scope, floor, main_user_fns) = entry;
+    let (f, _scope, floor, main_user_fns) = entry;
     let mut mem_types = MemTypes::new();
-    // The entry floor is a plain body (`None`); each user fn — a monomorphized
-    // LC6 stamp included — keys its per-stamp widths under its own `FnId`.
-    let mem_bodies: Vec<(Option<FnId>, &floor_ir::Body)> = std::iter::once((None, floor))
-        .chain(main_user_fns.iter().map(|u| (Some(u.fn_id), &u.body)))
-        .collect();
-    collect_mem_types(
-        &f.tree,
-        &f.src,
-        scope,
-        &mem_bodies,
-        interner,
-        (&tables.field_types, &f.path),
-        &mut mem_types,
-    )?;
-    let mut provider_fns = lower_dispatched_providers(
-        dispatch,
+    collect_entry_mem_types(entry, tables, interner, &mut mem_types)?;
+    // FS6 + the slot-fn law: lower the entry's cross-module DIRECT callees FIRST —
+    // the meta/supervisor floor AND the app actor's `spawn` slot body, which
+    // Bootstrap calls directly (`Main::Main::spawn()`; a slot is an ordinary fn).
+    // Dispatch-independent (lowering preserves `Op` refs), so they join the
+    // dispatch scan below — an interface op in a slot body dispatches like one in
+    // `fn main`. No providers lowered yet, so the exclusion set is empty here.
+    let cross = cross_module_callees(floor, main_user_fns, &[], (&analysis.intrinsics, wiring));
+    let mut direct_fns = lower_cross_module_fns(
+        cross,
         loaded,
         analysis,
         tables,
@@ -220,19 +206,25 @@ fn lower_support_fns<'a>(
         &mut mem_types,
         mono,
     )?;
-    // FS6: `main` (or a same-module user fn) can call a **cross-module** fn by
-    // qualified path — `Meta::crashed(…)`, the meta floor. Same-module discovery
-    // skips such a callee, so lower it here through the SAME cross-module fixpoint
-    // the dispatched providers ride ([`cross_module_callees`] excludes the already
-    // lowered same-module / provider / arena-wiring fns to avoid double-lowering).
-    let cross = cross_module_callees(
+    // Compile-time DI over every dispatch-independent body: entry + same-module +
+    // the cross-module direct callees just lowered.
+    let dispatch = resolve_dispatch(
         floor,
         main_user_fns,
-        &provider_fns,
-        (&analysis.intrinsics, wiring),
-    );
-    let mut direct_fns = lower_cross_module_fns(
-        cross,
+        &direct_fns,
+        &analysis.providers,
+        config,
+        interner,
+        &crate::load::display_path(&f.path),
+        &f.src,
+        analysis.asserts,
+    )?;
+    // FS3: lower each dispatched CkLang provider, skipping any already lowered as a
+    // direct callee (a fn both directly called and dispatched-to lowers once).
+    let already: std::collections::HashSet<FnId> = direct_fns.iter().map(|u| u.fn_id).collect();
+    let mut provider_fns = lower_dispatched_providers(
+        &dispatch,
+        &already,
         loaded,
         analysis,
         tables,
@@ -252,7 +244,38 @@ fn lower_support_fns<'a>(
         (seam, &mut mem_types),
         mono,
     )?;
-    Ok((mem_types, provider_fns, arena_fns, install))
+    Ok((dispatch, mem_types, provider_fns, arena_fns, install))
+}
+
+/// Collect the FS4 turbofish width entries of the entry floor + its same-module
+/// user fns into `mem_types`. Split from [`lower_support_fns`] to keep it under
+/// the R4 fn-LoC cap. The entry floor is a plain body (`None`); each user fn — a
+/// monomorphized LC6 stamp included — keys its per-stamp widths under its own
+/// `FnId`.
+fn collect_entry_mem_types(
+    entry: (
+        &LoadedFile,
+        &ModuleScope,
+        &floor_ir::Body,
+        &[LoweredUserFn<'_>],
+    ),
+    tables: &Tables,
+    interner: &mut Interner,
+    mem_types: &mut MemTypes,
+) -> Result<(), CompileError> {
+    let (f, scope, floor, main_user_fns) = entry;
+    let mem_bodies: Vec<(Option<FnId>, &floor_ir::Body)> = std::iter::once((None, floor))
+        .chain(main_user_fns.iter().map(|u| (Some(u.fn_id), &u.body)))
+        .collect();
+    collect_mem_types(
+        &f.tree,
+        &f.src,
+        scope,
+        &mem_bodies,
+        interner,
+        (&tables.field_types, &f.path),
+        mem_types,
+    )
 }
 
 /// FS5-Arena: when any lowered body allocates (a retargeted
@@ -679,6 +702,7 @@ fn lower_main_floor(
 #[allow(clippy::too_many_arguments)] // the FS3 provider fixpoint grew the shared LC6 mono registry, threaded so cross-module provider bodies can stamp their own generic calls.
 pub(super) fn lower_dispatched_providers<'a>(
     dispatch: &OpDispatch,
+    already: &std::collections::HashSet<FnId>,
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     tables: &Tables,
@@ -690,7 +714,7 @@ pub(super) fn lower_dispatched_providers<'a>(
     let targets: std::collections::HashSet<FnId> = dispatch
         .provider_fns()
         .into_iter()
-        .filter(|fn_id| !analysis.intrinsics.contains(*fn_id))
+        .filter(|fn_id| !analysis.intrinsics.contains(*fn_id) && !already.contains(fn_id))
         .collect();
     lower_cross_module_fns(
         targets, loaded, analysis, tables, interner, seam, mem_types, mono,
