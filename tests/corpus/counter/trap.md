@@ -11,10 +11,12 @@ compiler grows; an empty block means "checked, currently clean".
 `counter/` is the actor-messaging app, and its gaps are exactly the messaging
 surface the parser doesn't cover yet:
 
-- the `match msg { … }` body inside `receive<CounterMsg>` is not parsed — the
-  arms cascade into `E0062` ("expected `}` to close match body"), `E0063`
-  ("expected `->` in match arm") and `E0048` ("expected expression") at lines 58
-  and 80;
+- the `match msg { … }` body inside `receive<CounterMsg>` now PARSES — the arm
+  body is the language's single mutation operator, `count with mut count + 1`
+  (`docs/syntax.md` · "Mutation: `with` and `with mut`"; there is no bare-`=`
+  reassignment form), so the old `E0062`/`E0063`/`E0048` cascade at lines 58/80
+  is RETIRED. `CounterMsg::Inc`/`CounterMsg::Report` variant paths parse as
+  match patterns and `sender.send(count)` resolves;
 - `Counter::spawn()` now PARSES + TYPE-CHECKS to `Actor<Counter>` (the
   `<Actor>::spawn()` front end, 2026-07-07), so the old `E0052`/`E0055`/`E0048`
   spawn-parse cascade at lines 113/167 is RETIRED. Parsing now runs on into the
@@ -33,12 +35,6 @@ as the actor-messaging parser lands.
 ### Main.ck
 
 ```trap
-E0062: 58, 35
-E0063: 58, 43
-E0048: 58, 43
-E0062: 80, 37
-E0063: 80, 45
-E0048: 80, 45
 E0078: 173, 67
 E0078: 178, 71
 E0050: 183, 43

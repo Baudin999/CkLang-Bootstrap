@@ -55,7 +55,7 @@ actor Counter {
 
   fn receive<CounterMsg>(msg) {
     match msg {
-      CounterMsg::Inc    -> count = count + 1
+      CounterMsg::Inc    -> count with mut count + 1
       CounterMsg::Report -> {
         sender.send(count);
         stop()
@@ -77,7 +77,7 @@ actor Counter {
 
     fn receive<CounterMsg>(msg) {
       match msg {
-        CounterMsg::Inc    -> count = count + 1
+        CounterMsg::Inc    -> count with mut count + 1
         CounterMsg::Report -> {
           sender.send(count);
           stop()
