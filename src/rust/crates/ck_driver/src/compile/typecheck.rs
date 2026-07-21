@@ -67,8 +67,6 @@ use super::{CompileError, Tables};
 pub(super) enum Surface {
     /// The run path: check ordinary `fn` bodies only.
     Run,
-    /// The test path: check ordinary `fn` bodies **and** `test fn` bodies.
-    Tests,
 }
 
 /// Type-check the app-owned surface of the loaded closure with the same cascade
@@ -186,29 +184,6 @@ pub(crate) fn app_type_diagnostics(
         interner,
     )
     .1
-}
-
-/// Build the project-global [`Tables`] over the loaded closure **without**
-/// gating (LC1, the `--mem` sizing query): the table-builder diagnostics are
-/// discarded because the query only runs after `ckc run`'s own
-/// [`typecheck_app_closure`] gate has already surfaced them — the sizing pass is
-/// a pure read, never a second reporting surface.
-pub(super) fn closure_tables(
-    loaded: &LoadedProject,
-    linked: &LinkedProject,
-    interner: &mut Interner,
-) -> Tables {
-    let pages = closure_type_pages(loaded, linked, interner);
-    let mut discarded: Vec<Diagnostic> = Vec::new();
-    // A pure sizing read — no claim settle, so the `Captures` reconciliation map
-    // is empty (its diagnostics, if any, already surfaced at the run gate).
-    build_closure_tables(
-        &pages,
-        &linked.modules,
-        interner,
-        &HashMap::new(),
-        &mut discarded,
-    )
 }
 
 /// Build the const-eval body provider over the whole loaded closure: resolve
@@ -329,8 +304,8 @@ fn build_closure_tables(
     }
 }
 
-/// Type-check every app-owned `fn` body (and, on the [`Surface::Tests`] path,
-/// every `test fn` body) against the project-global `tables`. Each module is
+/// Type-check every app-owned `fn` body against the project-global `tables`.
+/// Each module is
 /// resolved once; bodies are keyed by `FnId` through `bodies_by_fn`, so the walk
 /// never depends on a positional body cursor (which an actor slot would desync).
 #[allow(clippy::too_many_arguments)] // the per-module check threads the closure inputs (loaded, root, link, effects, tables, surface) plus the interner and diagnostic sink through one entry point.
@@ -531,95 +506,14 @@ pub(crate) fn fn_body_types(
     )
 }
 
-/// The per-body `TypeckResults` for the **exact HIR slot body a lowering site is
-/// about to lower** (LC1) — the actor `spawn`-slot twin of [`fn_body_types`],
-/// through [`check_slot_body`]. Diagnostics are discarded for the same reason:
-/// [`typecheck_app_closure`] already ran this exact walk over the app-owned slot
-/// and surfaced them.
-#[allow(clippy::too_many_arguments)] // mirrors `check_slot_body`'s input set plus the MA3c-2a state seeds.
-pub(crate) fn slot_body_types(
-    hir: &ck_hir::Body,
-    body_cst: &SyntaxNode,
-    resolved_body: &ResolvedBody,
-    state_seeds: &[(ck_span::Span, ck_types::Ty)],
-    tables: &Tables,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    interner: &mut Interner,
-) -> TypeckResults {
-    let mut discarded: Vec<Diagnostic> = Vec::new();
-    check_slot_body(
-        hir,
-        Some(body_cst),
-        resolved_body,
-        state_seeds,
-        &tables.signatures,
-        &tables.coherence,
-        &tables.trait_methods,
-        &tables.const_eval,
-        &tables.field_types,
-        &tables.payload_types,
-        &tables.receive_sets,
-        &tables.spawn_sigs,
-        src,
-        scope,
-        interner,
-        &mut discarded,
-    )
-}
-
-/// The seeded-binder [`TypeckResults`] for the **exact receive-slot HIR body
-/// a lowering site is about to hoist** (`MA3c-1` — the [`slot_body_types`]
-/// twin over [`check_receive_body`], so the handler lowers with the message
-/// binder at its declared `receive<T>` type and the ambient `sender` seeded).
-/// Diagnostics are discarded for the same reason as [`fn_body_types`]': the
-/// app closure was already gated by [`typecheck_app_closure`], which ran the
-/// identical seeded walk.
-#[allow(clippy::too_many_arguments)] // mirrors `slot_body_types`' irreducible input set plus the two receive seeds (the pattern CST and the lifted message type).
-pub(crate) fn receive_body_types(
-    hir: &ck_hir::Body,
-    body_cst: &SyntaxNode,
-    pattern_cst: Option<&SyntaxNode>,
-    message_ty: ck_types::Ty,
-    resolved_body: &ResolvedBody,
-    state_seeds: &[(ck_span::Span, ck_types::Ty)],
-    tables: &Tables,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    interner: &mut Interner,
-) -> TypeckResults {
-    let mut discarded: Vec<Diagnostic> = Vec::new();
-    check_receive_body(
-        hir,
-        Some(body_cst),
-        pattern_cst,
-        message_ty,
-        resolved_body,
-        state_seeds,
-        &tables.signatures,
-        &tables.coherence,
-        &tables.trait_methods,
-        &tables.const_eval,
-        &tables.field_types,
-        &tables.payload_types,
-        &tables.receive_sets,
-        &tables.spawn_sigs,
-        src,
-        scope,
-        interner,
-        &mut discarded,
-    )
-}
-
 /// The [`FnDecl`] a top-level declaration contributes to the checked surface: an
-/// ordinary `fn` always, a `test fn`'s inner `fn` only on the [`Surface::Tests`]
+/// ordinary `fn` always, a `test fn`'s inner `fn` never (the test surface was
 /// path. Everything else (records, `data`, actors, traits, impls, consts) has no
 /// `fn` body this pass checks.
 fn fn_to_check(node: &SyntaxNode, surface: Surface) -> Option<FnDecl<'_>> {
     match DeclHead::from_node(node)? {
         DeclHead::Fn(f) => Some(f),
-        DeclHead::Test(t) => match surface {
-            Surface::Tests => t.inner_fn(),
+        DeclHead::Test(_) => match surface {
             Surface::Run => None,
         },
         _ => None,

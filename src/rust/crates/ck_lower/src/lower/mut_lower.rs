@@ -166,9 +166,8 @@ impl Lowering<'_> {
         id
     }
 
-    /// Lower `target with mut value`: an armed actor `state` field stores by the
-    /// store law (memory — `state_lower`); a `let mut` local rebinds by the
-    /// register law ([`Self::rebind_mut_local`]); anything else is the honest
+    /// Lower `target with mut value`: a `let mut` local rebinds by the register
+    /// law ([`Self::rebind_mut_local`]); anything else is the honest
     /// [`LowerError::WithMutTarget`].
     pub(super) fn lower_with_mut(
         &mut self,
@@ -177,9 +176,6 @@ impl Lowering<'_> {
         value: HirExprId,
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
-        if let Some(offset) = self.state_field_offset(target) {
-            return self.lower_state_field_store(hid, value, offset, span);
-        }
         if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(target).kind
             && self.mut_locals.is_mut(local)
         {

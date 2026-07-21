@@ -16,8 +16,8 @@ use ck_types::{Ty, TypeckResults};
 
 use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::{
-    ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, RaiseFacts, SupervisorFacts,
-    TestFacts, VariantFacts, lower_body_full,
+    ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, RaiseFacts, VariantFacts,
+    lower_body_full,
 };
 
 fn span(start: u32, end: u32) -> Span {
@@ -112,11 +112,7 @@ fn lower(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
         &ck_lower::MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        SupervisorFacts::default(),
-        TestFacts::default(),
         facts,
-        &ck_lower::StateFacts::default(),
-        ck_lower::SchedulerFacts::default(),
     )
 }
 
@@ -265,11 +261,7 @@ fn lower_for(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
         &ck_lower::MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        SupervisorFacts::default(),
-        TestFacts::default(),
         facts,
-        &ck_lower::StateFacts::default(),
-        ck_lower::SchedulerFacts::default(),
     )
 }
 
@@ -381,11 +373,7 @@ fn for_over_a_dynamic_iterable_is_an_honest_error() {
         &ck_lower::MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        SupervisorFacts::default(),
-        TestFacts::default(),
         LoopFacts::default(),
-        &ck_lower::StateFacts::default(),
-        ck_lower::SchedulerFacts::default(),
     )
     .expect_err("a dynamic iterable must not lower");
     assert!(matches!(err, LowerError::ForIterable(_)), "got {err:?}");

@@ -49,9 +49,9 @@ pub(super) fn try_emit_fn_main<'a>(
     typed_literals: &HashMap<Span, (TypeId, i64)>,
     interner: &mut Interner,
 ) -> Result<Option<Vec<u8>>, CompileError> {
-    // FS5-Arena/`FS7a`: arm the alloc retarget + supervisor special forms.
+    // FS5-Arena: arm the alloc retarget + loop-bound table.
     let wiring = super::arena::arena_wiring(analysis, interner);
-    let seam = super::supervisor::seam_facts(analysis, wiring, interner);
+    let seam = super::arena::seam_facts(analysis, wiring, interner);
     let mut mono = super::mono::MonoTable::new();
     let resolved_main = resolve_fn_main(
         f,
@@ -659,11 +659,7 @@ fn lower_main_floor(
         &method_impls,
         &raise_facts,
         seam.arena,
-        seam.supervisor,
-        seam.test,
         seam.loops,
-        &ck_lower::StateFacts::default(),
-        seam.scheduler,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok((floor, pending))

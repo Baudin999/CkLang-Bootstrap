@@ -11,7 +11,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 use super::synthetic::synthetic_base;
 use super::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, MethodImpls,
-    RaiseFacts, SchedulerFacts, StateFacts, SupervisorFacts, TestFacts, VariantFacts,
+    RaiseFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -88,11 +88,7 @@ pub fn lower_body_with(
         &MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        SupervisorFacts::default(),
-        TestFacts::default(),
         LoopFacts::default(),
-        &StateFacts::default(),
-        SchedulerFacts::default(),
     )
 }
 
@@ -100,26 +96,18 @@ pub fn lower_body_with(
 /// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
 /// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`)
 /// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
-/// `alloc_lower`) **plus** the `FS7a` [`SupervisorFacts`] (the supervisor
-/// special-form targets — `supervisor_lower`) **plus** the FS-test
-/// [`TestFacts`] (the test-floor special-form targets — `test_lower`) **plus**
-/// the MA1.2 [`LoopFacts`] (the `while<N>` bound-exceeded target —
-/// `loop_lower`; unarmed, a loop errors honestly rather than lowering an
-/// unenforced bound) **plus** the `MA3c-2a` [`StateFacts`] (the actor-state
-/// region + field offsets — `state_lower`; armed only on an actor `spawn` /
-/// hoisted `receive` body) **plus** the `MA3c-2b` [`SchedulerFacts`] (the
-/// kernel-cycle leaf + its CkLang `step` target — `scheduler_lower`; the ONE
-/// sanctioned unbounded back-edge). An
-/// inert (default) table keeps each slice out of the way: raise calls lower
-/// as plain calls, `trap` stays unsupported, arena allocations keep the
-/// `Alloc` node, and `Supervisor`/test-floor calls stay ordinary `Call`s —
-/// the pre-slice honest behaviors.
+/// `alloc_lower`) **plus** the MA1.2 [`LoopFacts`] (the `while<N>`
+/// bound-exceeded target — `loop_lower`; unarmed, a loop errors honestly
+/// rather than lowering an unenforced bound). An inert (default) table keeps
+/// each slice out of the way: raise calls lower as plain calls, `trap` stays
+/// unsupported, arena allocations keep the `Alloc` node — the pre-slice honest
+/// behaviors.
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
 #[expect(
     clippy::too_many_arguments,
-    reason = "the LC cascade's one-fact-table-per-slice convention: each driver-settled table is positional (LC6 stamps + LC10 raise facts + FS5 arena facts + FS7a supervisor facts + FS-test facts compose)"
+    reason = "the LC cascade's one-fact-table-per-slice convention: each driver-settled table is positional (LC6 stamps + LC10 raise facts + FS5 arena facts compose)"
 )]
 pub fn lower_body_full(
     hir: &hir::Body,
@@ -134,11 +122,7 @@ pub fn lower_body_full(
     method_impls: &MethodImpls,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
-    supervisor_facts: SupervisorFacts,
-    test_facts: TestFacts,
     loop_facts: LoopFacts,
-    state_facts: &StateFacts,
-    scheduler_facts: SchedulerFacts,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_span = hir.expr(root).span;
@@ -157,11 +141,7 @@ pub fn lower_body_full(
         method_impls,
         raise_facts,
         arena_facts,
-        supervisor_facts,
-        test_facts,
         loop_facts,
-        state_facts,
-        scheduler_facts,
         loop_factor: 1,
         builder: settled_builder(root_span, types),
         current: BlockId(0),

@@ -11,7 +11,24 @@
 
 use ck_hir::{FnId, Interner, ItemRef};
 
-use super::ClosureAnalysis;
+use super::{ClosureAnalysis, SeamFacts};
+
+/// The [`SeamFacts`] for one closure: the FS5-Arena alloc retarget (from the
+/// already-located `wiring`) and the MA1.2 loop-bound table. Inert halves stay
+/// inert.
+pub(super) fn seam_facts(
+    analysis: &ClosureAnalysis,
+    wiring: Option<ArenaWiring>,
+    interner: &mut Interner,
+) -> SeamFacts {
+    SeamFacts {
+        arena: wiring.map_or_else(ck_lower::ArenaFacts::new, |w| {
+            ck_lower::ArenaFacts::armed(w.alloc)
+        }),
+        loops: bounds_wiring(analysis, interner)
+            .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
+    }
+}
 
 /// The located CkLang arena unit: the two fns the seam wires. `alloc` is the
 /// pass's retarget target ([`ck_lower::ArenaFacts`]); `install` is the

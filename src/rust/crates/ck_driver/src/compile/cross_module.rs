@@ -309,11 +309,7 @@ fn lower_provider_fn<'a>(
         &method_impls,
         raise_facts,
         seam.arena,
-        seam.supervisor,
-        seam.test,
         seam.loops,
-        &ck_lower::StateFacts::default(),
-        seam.scheduler,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some(LoweredUserFn {

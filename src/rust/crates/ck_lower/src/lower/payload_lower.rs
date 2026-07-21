@@ -64,13 +64,6 @@ impl Lowering<'_> {
         {
             return self.lower_bare_mixed_variant(hid, vid);
         }
-        // MA3c-2a: a bare state-field read in an armed actor body desugars to
-        // a word `Load` off the actor's state region (`state_lower`).
-        if let hir::Resolution::Local(local) = res
-            && let Some(offset) = self.state_facts.offset_of(local)
-        {
-            return self.lower_state_field_read(hid, offset);
-        }
         // A bare `let mut` local read is a `Ref` to the local's current backing
         // (a register value, no `Load`) — the register law (`mut_lower`; owner
         // ruling, 2026-07-18 option b).
@@ -137,12 +130,6 @@ impl Lowering<'_> {
         {
             return self.lower_newtype_ctor(hid, args);
         }
-        // The armed special forms desugar whole at their call sites
-        // ([`Self::lower_special_form`] — supervisor / test-floor / the
-        // MA3c-2b kernel cycle).
-        if let Some(desugared) = self.lower_special_form(hid, callee, args) {
-            return desugared;
-        }
         // LC10: `Panic::raise` desugars whole (`raise_lower`); a call to a
         // may-raise fn is legal only where the statement/tail hooks placed a
         // post-call check — anywhere else is an honest error.
@@ -180,37 +167,6 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
         Ok(id)
-    }
-
-    /// The armed special-form intercepts, one gate for the three tables:
-    /// `FS7a`'s `Supervisor` forms (`supervisor_lower` — `CallIndirect` /
-    /// arena-cell store), FS-test's test-floor forms (`test_lower` —
-    /// byte-copy loop / `StrPair` split / test-cell word), and the `MA3c-2b`
-    /// kernel cycle (`scheduler_lower` — the ONE sanctioned unbounded
-    /// back-edge). `Some(result)` when `callee` names a registered form;
-    /// `None` for every ordinary call. Split from [`Self::lower_call_expr`]
-    /// under the R4 function-LoC cap.
-    fn lower_special_form(
-        &mut self,
-        hid: HirExprId,
-        callee: HirExprId,
-        args: &[HirExprId],
-    ) -> Option<Result<ExprId, LowerError>> {
-        let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(f))) =
-            self.hir.expr(callee).kind
-        else {
-            return None;
-        };
-        if let Some(form) = self.supervisor_facts.form(f) {
-            return Some(self.lower_supervisor_form(hid, form, args));
-        }
-        if let Some(form) = self.test_facts.form(f) {
-            return Some(self.lower_test_form(hid, form, args));
-        }
-        if let Some(step) = self.scheduler_facts.cycle_step(f) {
-            return Some(self.lower_scheduler_cycle(hid, step, args));
-        }
-        None
     }
 
     /// Lower a call's callee: a generic callee the driver stamped (LC6 —

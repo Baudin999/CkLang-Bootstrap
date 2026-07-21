@@ -1,17 +1,12 @@
-//! The **`<Actor>::spawn()` "spawn does not lower yet" gate**:
+//! The **`<Actor>::spawn()` actor-runtime-removed gate**:
 //! `tests/corpus/spawn_pending` is a real app whose `<Actor>::spawn()`
 //! expression TYPE-CHECKS (it PARSES — `spawn` recognized by the `Spawn` token
 //! after `::` — RESOLVES to the declared `Widget` actor, and synthesizes
-//! `Actor<Widget>` with its zero arguments matched against `Widget`'s `spawn`
-//! slot) but must FAIL AT COMPILE TIME with the honest spanned
-//! [`LowerError::SpawnUnsupported`], because bringing an actor instance to life
-//! (the spawn kernel) is the next slice.
-//!
-//! The `SendUnsupported` precedent: a construct the pass cannot lower is an
-//! explicit error, never a silently-dropped statement — this test pins that a
-//! spawn can neither run half-way nor vanish. No container needed: the failure
-//! is the compile stage's. When the spawn lowering lands, this gate flips into
-//! the real actor-birth gate and the app grows a genuine two-actor exchange.
+//! `Actor<Widget>`) but must FAIL AT COMPILE TIME with the honest
+//! `ActorRuntimeRemoved` gate: the Rust actor back-end was ripped out
+//! (delete-first slice), so any app declaring an `actor` no longer compiles to
+//! a runnable binary — the lifecycle is being re-expressed in CkLang. When the
+//! CkLang actor runtime lands, this gate flips back into the real spawn gate.
 
 use std::path::PathBuf;
 
@@ -27,15 +22,11 @@ fn spawn_pending_app_reports_the_honest_spawn_lowering_error() {
         &stdlib,
         ck_codegen::BackendOpt::default(),
     )
-    .expect_err("a `<Actor>::spawn()` must NOT lower yet — the spawn kernel is the next slice");
+    .expect_err("an app declaring an `actor` must NOT compile to a runnable binary");
     let msg = err.to_string();
     assert!(
-        msg.contains("does not lower yet") && msg.contains("spawn"),
-        "the failure must be the honest spawn lowering error, got:\n{msg}"
-    );
-    assert!(
-        msg.contains("Actor<T>"),
-        "the error names what the spawn already produces (`Actor<T>`), got:\n{msg}"
+        msg.contains("actor/test runtime is being re-expressed in CkLang"),
+        "the failure must be the honest actor-runtime-removed gate, got:\n{msg}"
     );
 }
 

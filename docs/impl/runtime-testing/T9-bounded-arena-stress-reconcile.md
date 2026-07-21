@@ -6,7 +6,7 @@
 | **Status** | 🚫 blocked (on R2: typed bounded runtime allocation, the "R2 wall" — [stdlib.md §9.4/§9.5](../../stdlib.md); and on [T5](T5-runtime-and-memory-inspection.md) memory inspection) |
 | **Depends on** | [T5](T5-runtime-and-memory-inspection.md) (memory events off the stream) + [T7](T7-fuzz-validator.md) (the boundary/input-generation machinery — this slice is the [fifth generator](../../compiler-level-testing.md) aimed at *memory*) |
 | **Co-lands with** | **R2** (typed bounded allocation / `Arena.ck` retiring `ck_rt_alloc`) — the slice that finally makes a runnable actor size to a **finite, non-zero** arena |
-| **Consumes (already landed)** | the static arena-size query [`ck_types::arena_size`](../../../src/rust/crates/ck_types/src/arena_size/) (FS5.0/5.1, 77 unit tests) + `ck_driver::compile::actor_arena_size` + the runtime `ArenaHighWater`/`ArenaReclaimed` meta events (emitted by the lowered CkLang [`Supervisor.ck`/`Meta.ck`](../../../tests/corpus/stdlib/) since FS7b/FS8 — the Rust `ck_rt` emitter is deleted) + the `--mem` report ([`mem_report_run.rs`](../../../src/rust/crates/ck_driver/tests/mem_report_run.rs)) |
+| **Consumes (already landed)** | the static arena-size query [`ck_types::arena_size`](../../../src/rust/crates/ck_types/src/arena_size/) (FS5.0/5.1, 77 unit tests) + `ck_driver::compile::actor_arena_size` + the runtime `ArenaHighWater`/`ArenaReclaimed` meta events (emitted by the lowered CkLang [`Supervisor.ck`/`Meta.ck`](../../../tests/corpus/stdlib/) since FS7b/FS8 — the Rust `ck_rt` emitter is deleted) + the `--mem` report (`mem_report_run.rs` (removed with the Rust actor back-end in the delete-first slice; returns with the CkLang `--mem` rebuild)) |
 | **Global slice #** | assigned at landing |
 
 The slice the whole project is ultimately built toward. Every other test asserts on *an example* — run **this** app, observe **these** events. This slice asserts on the **contract**: build an actor around its declared bounds, drive it with input engineered to saturate them, and prove the compiler's static arena reservation is a *true and tight upper bound* on what the running actor actually does.
@@ -19,7 +19,7 @@ The arena size is **computed** (static, [`arena_size`](../../../src/rust/crates/
 
 - the 77 static unit tests prove **the formula agrees with the formula** (composition, nesting, bounds, unbounded flagging);
 - [`arena_reclaim_run.rs`](../../../src/rust/crates/ck_driver/tests/arena_reclaim_run.rs) proves a real actor allocates (`ArenaHighWater > 0`) and is reclaimed (`ArenaReclaimed`);
-- [`mem_report_run.rs`](../../../src/rust/crates/ck_driver/tests/mem_report_run.rs) prints calculated **beside** measured — and **explicitly does not gate** `calculated ≥ measured` ([§9.4](../../stdlib.md)).
+- `mem_report_run.rs` (removed with the Rust actor back-end in the delete-first slice; returns with the CkLang `--mem` rebuild) prints calculated **beside** measured — and **explicitly does not gate** `calculated ≥ measured` ([§9.4](../../stdlib.md)).
 
 **Nothing gates the invariant that makes sizing sound rather than self-consistent: that a running actor never exceeds the arena the compiler reserved for it, and does not waste what it reserved.** That gate is currently unbuildable — the only runnable allocating corpus actor (greeter) sizes to *unbounded* (bare `String` concat → `UntypedAllocation`), and the only bounded one (helloWorld) sizes to *zero*. There is no finitely-bounded, non-zero, runnable subject. Producing one is exactly what R2 unblocks, and why this slice co-lands with it.
 

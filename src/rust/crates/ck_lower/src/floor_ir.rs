@@ -336,9 +336,9 @@ pub enum ExprKind {
     /// The base address of a named, writable, zero-initialized program-global
     /// cell — one per `symbol`, `Linkage::Local`, defined by codegen on first
     /// touch. Carries the cell's identity as DATA, so codegen stays generic
-    /// (never switching on which cell). The three cell laws lower to this —
-    /// raise ([`crate::raise_cell`]), arena ([`crate::arena_cell`]), test
-    /// ([`crate::test_cell`]); `symbol`/`size` are each law's `SYMBOL`/`SIZE`.
+    /// (never switching on which cell). The cell laws lower to this — raise
+    /// ([`crate::raise_cell`]), arena ([`crate::arena_cell`]); `symbol`/`size`
+    /// are each law's `SYMBOL`/`SIZE`.
     CellBase {
         /// The cell's `Linkage::Local` object symbol (a law's `SYMBOL`).
         symbol: &'static str,

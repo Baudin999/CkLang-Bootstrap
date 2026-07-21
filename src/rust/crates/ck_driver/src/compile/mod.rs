@@ -43,32 +43,17 @@ use ck_types::{
 mod arena;
 mod cross_module;
 mod fn_main;
-mod kernel;
 pub mod literal_claims;
 pub(crate) mod maps;
-mod mem;
-mod mock;
 pub(crate) mod mono;
 pub(crate) mod raise;
-mod receive;
 pub(crate) mod record_abi;
 mod recursion;
-mod state;
-mod state_probe;
-mod supervisor;
-mod test_compile;
-mod testfloor;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
 
-pub use mem::actor_arena_size;
-pub use receive::{
-    ReceiveDispatch, ReceiveDispatchEntry, ReceiveProbe, ReceiveProbeEntry, compile_receive_probe,
-};
 pub use recursion::{AppRecursion, analyze_app_recursion};
-pub use state_probe::{StateProbe, compile_state_probe};
-pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.
 #[derive(Debug)]
@@ -81,12 +66,20 @@ pub enum CompileError {
     /// `main`'s body is outside the F2 Cranelift subset (or another codegen
     /// failure). Carries the backend's message.
     Codegen(String),
+    /// The program declares an `actor` (or is a `ckc test` run): the Rust
+    /// actor and test runtime back-end was ripped out and is being re-expressed
+    /// in CkLang, so such a program does not compile to a runnable binary yet.
+    ActorRuntimeRemoved,
 }
 
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::FrontEnd(m) | Self::NoMain(m) | Self::Codegen(m) => write!(f, "{m}"),
+            Self::ActorRuntimeRemoved => write!(
+                f,
+                "ckc: actor/test runtime is being re-expressed in CkLang and does not run yet"
+            ),
         }
     }
 }
@@ -100,25 +93,17 @@ pub(crate) fn lowering_failed(e: &ck_lower::LowerError) -> CompileError {
     CompileError::Codegen(format!("ckc: lowering failed: {e}"))
 }
 
-/// The driver-settled **pass fact tables the entry paths arm together**
-/// — FS5-Arena's alloc retarget, `FS7a`'s supervisor special forms, FS-test's
-/// test-floor forms. Armed off the loaded closure's live CkLang units; a
-/// closure missing a unit leaves its half inert, and the lowering/codegen
-/// then fails honestly at the first construct that needed it (FS8: no libc
-/// fallback exists).
+/// The driver-settled **pass fact tables the entry paths arm together** —
+/// FS5-Arena's alloc retarget and the MA1.2 loop-bound table. Armed off the
+/// loaded closure's live CkLang units; a closure missing a unit leaves its
+/// half inert, and the lowering/codegen then fails honestly at the first
+/// construct that needed it (FS8: no libc fallback exists).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SeamFacts {
     /// The FS5-Arena alloc-retarget table.
     pub(crate) arena: ck_lower::ArenaFacts,
-    /// The `FS7a` supervisor special-form table.
-    pub(crate) supervisor: ck_lower::SupervisorFacts,
-    /// The FS-test special-form table (the freestanding `ckc test` path's).
-    pub(crate) test: ck_lower::TestFacts,
     /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
     pub(crate) loops: ck_lower::LoopFacts,
-    /// The `MA3c-2b` kernel-cycle table (the `Scheduler::cycle` → `step`
-    /// pair — the ONE sanctioned unbounded back-edge).
-    pub(crate) scheduler: ck_lower::SchedulerFacts,
 }
 
 /// The project-global type-check tables `check_fn_body` consults, owned together
@@ -204,11 +189,7 @@ pub fn compile_main_object(path: &Path, opt: BackendOpt) -> Result<Vec<u8>, Comp
     // runs its lifecycle since FS7a/FS8) — a single `.ck` file has none, so
     // this is an honest error, not a silently-trivial run.
     if first_actor_decl(&parse_out.tree).is_some() {
-        return Err(CompileError::Codegen(format!(
-            "ckc: `{path_str}` declares an `actor` — run its project directory \
-             (the actor lifecycle is the stdlib's CkLang `Supervisor.ck`, which a \
-             single-file run has no closure to resolve)"
-        )));
+        return Err(CompileError::ActorRuntimeRemoved);
     }
     emit_main(
         &parse_out.tree,
@@ -277,7 +258,7 @@ pub fn compile_project_object(
     // one entry shape; a closure missing those floor units is an honest
     // compile error (there is no libc actor path anymore).
     if first_app_actor(&loaded, app_root).is_some() {
-        return supervisor::emit_app_actor_freestanding(&loaded, app_root, opt);
+        return Err(CompileError::ActorRuntimeRemoved);
     }
     emit_app_fn_main(&loaded, app_root, opt, &matcher, &claims)
 }
