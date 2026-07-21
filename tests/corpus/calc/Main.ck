@@ -38,7 +38,7 @@ fn render(outcome: i64 or Calc::CalcErr) -> String {
 // lane: `evaluate` returns `CalcErr::DivByZero`, which `render` turns into its
 // hint. `spawn` declares only `effect Log` — `Calc::evaluate` is pure.
 actor Main {
-  spawn() -> Unit effect Log {
+  fn spawn() -> Unit effect Log {
     let ok = Calc::Expr::Mul {
       left:  Calc::Expr::Add { left: Calc::Expr::Lit { value: 2 }, right: Calc::Expr::Lit { value: 3 } },
       right: Calc::Expr::Lit { value: 4 },

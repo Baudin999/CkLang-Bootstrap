@@ -10,9 +10,9 @@ data CounterMsg {
 actor Counter {
   state { count: Int = 0 }
 
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
-  receive<CounterMsg>(_) {}
+  fn receive<CounterMsg>(_) {}
 
   test {}
 }

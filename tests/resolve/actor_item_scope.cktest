@@ -5,7 +5,7 @@ mod Greeter
 fn greet(name: String) -> Unit {}
 
 actor Main {
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     greet("world")
   }
 

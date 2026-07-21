@@ -26,7 +26,7 @@ mod Main
 // pattern is deliberately malformed (a greedy `**` before a later segment) to
 // show the returned-error arm firing.
 actor Main {
-  spawn() -> Unit effect Log {
+  fn spawn() -> Unit effect Log {
     let patterns = [
       "/api/users/{id: Int}/files/{path: String+}",
       "/api/users/me",

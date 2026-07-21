@@ -25,7 +25,7 @@ mod Main
 // nothing to the effect row. `Show::show` renders each `u64` for the message,
 // the same renderer counter/ uses for its total.
 actor Main {
-  spawn() -> Unit effect Log {
+  fn spawn() -> Unit effect Log {
     Log::info("fib(10) = " ++ Show::show(Fib::fib(10)));
     Log::info("fib_linear(20) = " ++ Show::show(Fib::fib_linear(20)));
   }

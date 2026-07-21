@@ -32,7 +32,7 @@ data Msg {
 }
 
 actor Main {
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     let c = make();
     c.send(Msg::Ping);
   }
@@ -41,9 +41,9 @@ actor Main {
 }
 
 actor Sink {
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
-  receive<Msg>(_) {}
+  fn receive<Msg>(_) {}
 
   test {}
 }

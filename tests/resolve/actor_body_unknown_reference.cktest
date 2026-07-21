@@ -3,7 +3,7 @@
 mod Main
 
 actor Main {
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     nonexistent_helper()
   }
 
@@ -20,7 +20,7 @@ error[E0301]: cannot find `nonexistent_helper` in this scope
  --> /src/Main.ck:5:5
   |
 3 | actor Main {
-4 |   spawn() -> Unit {
+4 |   fn spawn() -> Unit {
 5 |     nonexistent_helper()
   |     ^^^^^^^^^^^^^^^^^^ E0301
 6 |   }

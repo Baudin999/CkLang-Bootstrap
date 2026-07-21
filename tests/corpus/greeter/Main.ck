@@ -60,7 +60,7 @@ fn greet(name: String) -> Unit effect Log {
 // The TEST path needs neither file: a test resolves `Log` to its bundled mock
 // implicitly (below), and the mock ignores `LOG_LEVEL`.
 actor Main {
-  spawn() -> Unit effect Log {
+  fn spawn() -> Unit effect Log {
     greet("world"::String)
   }
 

@@ -5,7 +5,7 @@ mod ActorStateDefaultMismatch
 actor Counter {
   state { count: Int = "zero" }
 
-  spawn() -> Unit { count }
+  fn spawn() -> Unit { count }
 
   test {}
 }
@@ -26,4 +26,4 @@ error[E0702]: argument has type `String<4>`, parameter declared with type `i64`
   |           ^^^^^ note
   |                       ^^^^^^^ E0702
 5 |
-6 |   spawn() -> Unit { count }
+6 |   fn spawn() -> Unit { count }

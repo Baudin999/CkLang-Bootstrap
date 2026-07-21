@@ -7,13 +7,17 @@
 //! list of every hard keyword — a focused home makes drift against
 //! `docs/impl/02-lexer.md` reviewable at a glance.
 //!
-//! The set grows as syntax docs lock items. Slice 29 added `receive`,
-//! `despawn`, and `http` — the three actor slots that were not yet
-//! keywords (`actor` / `spawn` / `state` / `uses` already were). They are
-//! hard keywords, not contextual identifiers, because the parser holds no
-//! source text and `despawn()` / `http(...)` are structurally identical
-//! at the token level (`Ident (`); only a distinct keyword tells the
-//! parser which slot it is. See `docs/impl/03-parser.md#slice-29-actor-declarations`.
+//! The set grows as syntax docs lock items — and shrinks when a keyword is
+//! provably unnecessary. The actor phase (owner, 2026-07-21) de-keyworded
+//! `despawn` / `http`: they are ordinary `fn` slots now, recognized **by name**
+//! at the accessor (`ck_syntax::ast::actors`). `spawn` and `receive` KEEP
+//! keyword status among the actor slots — `receive` because its `<Msg>` is a
+//! generic-ARGUMENT the text-less parser cannot route through the
+//! fn-generic-PARAMETER grammar, `spawn` because it carries the `Actor<T>`
+//! producer + `::spawn` call form (its de-keywording is bundled with the
+//! spawn-kernel slice). Both accept an optional leading `fn` for a uniform
+//! surface; `actor` / `state` remain hard keywords (block/declaration grammar,
+//! no `fn` shape). See `docs/impl/03-parser.md#slice-29-actor-declarations`.
 
 use crate::SyntaxKind;
 
@@ -46,12 +50,10 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"const" => SyntaxKind::Const,
         b"data" => SyntaxKind::Data,
         b"defer" => SyntaxKind::Defer,
-        b"despawn" => SyntaxKind::Despawn,
         b"effect" => SyntaxKind::Effect,
         b"else" => SyntaxKind::Else,
         b"fn" => SyntaxKind::Fn,
         b"for" => SyntaxKind::For,
-        b"http" => SyntaxKind::Http,
         b"if" => SyntaxKind::If,
         b"impl" => SyntaxKind::Impl,
         b"in" => SyntaxKind::In,
@@ -81,6 +83,8 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // it appears in a fixed position and `grep rec<` enumerates every
         // declared recursion bound. FS5.2, docs/impl/memory-model/arenas.md.
         b"rec" => SyntaxKind::Rec,
+        // `receive` / `spawn` keep keyword status (owner, 2026-07-21) — see the
+        // module docstring for why `despawn`/`http` de-keyword but these don't.
         b"receive" => SyntaxKind::Receive,
         b"record" => SyntaxKind::Record,
         b"return" => SyntaxKind::Return,

@@ -60,11 +60,10 @@ pub(crate) fn resolve_effect_test_block(
 ) {
     let effect_kw_span = first_effect_keyword_span(eff.node()).unwrap_or(eff.node().span);
 
-    for kind in [
-        SyntaxKind::SpawnSlot,
-        SyntaxKind::ReceiveSlot,
-        SyntaxKind::DespawnSlot,
-    ] {
+    // Only `spawn` / `receive` keep distinct keyword-slot node kinds, so they
+    // are the ones detectable by kind here; `fn despawn` / `fn http` are
+    // ordinary `fn`s (indistinguishable from any test op) and no longer flagged.
+    for kind in [SyntaxKind::SpawnSlot, SyntaxKind::ReceiveSlot] {
         for slot in block.members_of_kind(kind) {
             let kw_span = leading_keyword_span(slot).unwrap_or(slot.span);
             diagnostics.push(actor_slot_in_effect_test_block(
@@ -361,10 +360,11 @@ fn duplicate_test_block_item(name: &str, duplicate_span: Span, original_span: Sp
     .with_label(original_span, format!("`{name}` first bound here"))
 }
 
-/// Build the **E0307** diagnostic: an actor-only slot (`spawn` / `receive` /
-/// `despawn`) appears in an effect's `test { … }` block, where only `state` /
+/// Build the **E0307** diagnostic: an actor-only keyword slot (`spawn` /
+/// `receive`) appears in an effect's `test { … }` block, where only `state` /
 /// `fn` / `seed fn` are legal. The label points at the enclosing `effect`
-/// keyword.
+/// keyword. (`despawn` / `http` are ordinary `fn`s since the actor phase and
+/// are no longer actor-only slots.)
 fn actor_slot_in_effect_test_block(
     kind: SyntaxKind,
     kw_span: Span,
@@ -372,9 +372,7 @@ fn actor_slot_in_effect_test_block(
 ) -> Diagnostic {
     let kw = match kind {
         SyntaxKind::SpawnSlot => "spawn",
-        SyntaxKind::ReceiveSlot => "receive",
-        SyntaxKind::DespawnSlot => "despawn",
-        _ => "actor slot",
+        _ => "receive",
     };
     Diagnostic::error(
         "E0307",

@@ -19,7 +19,7 @@
 mod Main
 
 actor Main {
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     Widget::spawn();
   }
 
@@ -27,7 +27,7 @@ actor Main {
 }
 
 actor Widget {
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
   test {}
 }

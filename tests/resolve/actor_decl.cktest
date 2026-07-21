@@ -5,7 +5,7 @@ mod Counter
 actor Counter {
   state { count: Int = 0 }
 
-  spawn() -> Unit { count }
+  fn spawn() -> Unit { count }
 
   fn tick() -> Unit { count }
 

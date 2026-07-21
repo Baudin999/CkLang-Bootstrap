@@ -11,9 +11,9 @@ data OtherMsg {
 }
 
 actor Counter {
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
-  receive<CounterMsg>(_) {}
+  fn receive<CounterMsg>(_) {}
 
   test {}
 }
@@ -35,7 +35,7 @@ note: actor `Counter` declared here — none of its `receive<T>` slots accepts t
 10 |
 11 | actor Counter {
    |       ^^^^^^^ note
-12 |   spawn() -> Unit {}
+12 |   fn spawn() -> Unit {}
 13 |
 
 error[E0736]: actor `Counter` declares no `receive` accepting `OtherMsg::Ping`

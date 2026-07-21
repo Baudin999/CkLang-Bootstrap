@@ -79,7 +79,7 @@ pub(crate) fn resolve_actor_decl(
     slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     let item_scope = collect_actor_item_scope(actor, src, interner, diagnostics);
-    diagnose_duplicate_single_kind_slots(actor, diagnostics);
+    diagnose_duplicate_single_kind_slots(actor, src, diagnostics);
 
     let cx = ResolveCx {
         src,
@@ -94,16 +94,16 @@ pub(crate) fn resolve_actor_decl(
     for slot in actor.spawn_slots() {
         resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
-    for slot in actor.despawn_slots() {
+    for slot in actor.despawn_slots(src) {
         resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
-    for slot in actor.http_slots() {
+    for slot in actor.http_slots(src) {
         resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
     for slot in actor.receive_slots() {
         resolve_receive_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
-    for helper in actor.helper_fns() {
+    for helper in actor.helper_fns(src) {
         let mut resolver = cx.new_resolver(interner);
         resolve_fn(&mut resolver, helper);
         bodies.push(resolver.finish(diagnostics));
@@ -261,7 +261,7 @@ fn collect_actor_item_scope(
     for const_slot in actor.root_consts() {
         push_item(const_slot.name(), src, interner, diagnostics, &mut items);
     }
-    for helper in actor.helper_fns() {
+    for helper in actor.helper_fns(src) {
         push_item(helper.name(), src, interner, diagnostics, &mut items);
     }
     items
@@ -298,7 +298,13 @@ fn push_item(
 /// this check.
 ///
 /// [1]: ../../../../docs/actors.md#the-actor-slot-model
-fn diagnose_duplicate_single_kind_slots(actor: ActorDecl<'_>, diagnostics: &mut Vec<Diagnostic>) {
+fn diagnose_duplicate_single_kind_slots(
+    actor: ActorDecl<'_>,
+    src: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    // `spawn` is a `SpawnSlot`: anchor E0306 on the `Spawn` token. `despawn` is
+    // a de-keyworded `FnDecl`: anchor on its name `Ident`.
     diagnose_single_kind(
         actor.spawn_slots().map(ActorMethodSlot::node),
         "spawn",
@@ -306,30 +312,30 @@ fn diagnose_duplicate_single_kind_slots(actor: ActorDecl<'_>, diagnostics: &mut 
         diagnostics,
     );
     diagnose_single_kind(
-        actor.despawn_slots().map(ActorMethodSlot::node),
+        actor.despawn_slots(src).map(ActorMethodSlot::node),
         "despawn",
-        SyntaxKind::Despawn,
+        SyntaxKind::Ident,
         diagnostics,
     );
 }
 
-/// Fire E0306 on every slot past the first in `slots`. `kw` is the keyword
-/// text (for the diagnostic message); `kw_kind` is the leading-keyword token
-/// kind (for span lookup).
+/// Fire E0306 on every slot past the first in `slots`. `kw` is the slot name;
+/// `anchor_kind` is the token to anchor on — `Spawn` for a `SpawnSlot`, or the
+/// name `Ident` for a de-keyworded `fn despawn`.
 fn diagnose_single_kind<'a, I>(
     slots: I,
     kw: &'static str,
-    kw_kind: SyntaxKind,
+    anchor_kind: SyntaxKind,
     diagnostics: &mut Vec<Diagnostic>,
 ) where
     I: IntoIterator<Item = &'a SyntaxNode>,
 {
-    let mut first_kw_span: Option<Span> = None;
+    let mut first_span: Option<Span> = None;
     for slot in slots {
-        let kw_span = leading_token_span(slot, kw_kind).unwrap_or(slot.span);
-        match first_kw_span {
-            None => first_kw_span = Some(kw_span),
-            Some(first) => diagnostics.push(duplicate_actor_slot(kw, kw_span, first)),
+        let anchor = leading_token_span(slot, anchor_kind).unwrap_or(slot.span);
+        match first_span {
+            None => first_span = Some(anchor),
+            Some(first) => diagnostics.push(duplicate_actor_slot(kw, anchor, first)),
         }
     }
 }
@@ -500,7 +506,7 @@ mod tests {
     fn duplicate_despawn_slot_fires_e0306() {
         // The single-kind rule applies to `despawn` the same way as
         // `spawn`. Two despawns → E0306.
-        let src = "mod M\nactor Bad { despawn() -> Unit {} despawn() -> Unit {} test {} }\n";
+        let src = "mod M\nactor Bad { fn despawn() -> Unit {} fn despawn() -> Unit {} test {} }\n";
         let (out, _) = resolve(src);
         let e0306: Vec<_> = out
             .diagnostics
@@ -519,7 +525,7 @@ mod tests {
     fn multiple_http_slots_are_legal_no_e0306() {
         // `http` is polymorphic (per-route), so two `http` slots in one
         // actor are fine at N8. Route-collision is a later check.
-        let src = "mod M\nactor Routes { http() -> Unit {} http() -> Unit {} test {} }\n";
+        let src = "mod M\nactor Routes { fn http() -> Unit {} fn http() -> Unit {} test {} }\n";
         let (out, _) = resolve(src);
         let e0306: Vec<_> = out
             .diagnostics

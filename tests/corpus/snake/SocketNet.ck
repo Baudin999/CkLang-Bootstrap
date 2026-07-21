@@ -21,7 +21,7 @@ actor SocketNet provides NetCap {
 
   // `spawn` calls `Socket::listen` directly, so it names `Socket` (effect-rows.md
   // · a row is exactly the DIRECT effects). The same holds for the two operations.
-  spawn() -> Unit effect Socket {
+  fn spawn() -> Unit effect Socket {
     Socket::listen(9000)
   }
 

@@ -51,9 +51,9 @@ actor Counter {
     count: i64 = 0,
   }
 
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
-  receive<CounterMsg>(msg) {
+  fn receive<CounterMsg>(msg) {
     match msg {
       CounterMsg::Inc    -> count = count + 1
       CounterMsg::Report -> {
@@ -73,9 +73,9 @@ actor Counter {
       count: i64 = 0,
     }
 
-    spawn() {}
+    fn spawn() {}
 
-    receive<CounterMsg>(msg) {
+    fn receive<CounterMsg>(msg) {
       match msg {
         CounterMsg::Inc    -> count = count + 1
         CounterMsg::Report -> {
@@ -109,7 +109,7 @@ actor Counter {
 // effect to a provider"). `Show::show` renders the `i64` for the message, the
 // same renderer todo/ uses for ids.
 actor Main {
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     let c = Counter::spawn();
     c.send(CounterMsg::Inc);
     c.send(CounterMsg::Inc);
@@ -117,7 +117,7 @@ actor Main {
     c.send(CounterMsg::Report);
   }
 
-  receive<i64>(total) {
+  fn receive<i64>(total) {
     Log::info("count = " ++ Show::show(total));
     stop()
   }

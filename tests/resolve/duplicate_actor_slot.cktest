@@ -3,8 +3,8 @@
 mod Bad
 
 actor Bad {
-  spawn() -> Unit {}
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
+  fn spawn() -> Unit {}
   test {}
 }
 
@@ -12,13 +12,13 @@ actor Bad {
 
 error[E0306]: duplicate `spawn` slot — an actor may declare at most one `spawn`
   note: `spawn` first declared here
- --> /src/Bad.ck:5:3
+ --> /src/Bad.ck:5:6
   |
 2 |
 3 | actor Bad {
-4 |   spawn() -> Unit {}
-  |   ^^^^^ note
-5 |   spawn() -> Unit {}
-  |   ^^^^^ E0306
+4 |   fn spawn() -> Unit {}
+  |      ^^^^^ note
+5 |   fn spawn() -> Unit {}
+  |      ^^^^^ E0306
 6 |   test {}
 7 | }

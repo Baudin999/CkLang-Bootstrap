@@ -84,9 +84,11 @@ impl<'a> TestBlock<'a> {
     }
 
     /// Direct child *nodes* matching `kind`. Used by N7's E0307 walk to look
-    /// for the actor-only slot kinds (`SpawnSlot` / `ReceiveSlot` /
-    /// `DespawnSlot`) the parser superset-accepts in any test block but the
-    /// resolver rejects inside an effect's block.
+    /// for the actor-only keyword-slot nodes ([`SyntaxKind::SpawnSlot`] /
+    /// [`SyntaxKind::ReceiveSlot`]) the parser superset-accepts in any test
+    /// block but the resolver rejects inside an effect's block (`despawn` /
+    /// `http` are ordinary `fn`s since the actor phase and are no longer
+    /// distinguishable slot kinds here).
     pub fn members_of_kind(&self, kind: SyntaxKind) -> impl Iterator<Item = &'a SyntaxNode> {
         child_nodes(self.0).filter(move |n| n.kind == kind)
     }

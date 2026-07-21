@@ -17,13 +17,13 @@ actor World {
     tick:  i64          = 0,
   }
 
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
   // Directly calls `NetCap::intents` / `NetCap::broadcast`, so the row names
   // exactly `NetCap` (effect-rows.md · direct effects only — not `Log` or
   // `Assert`, which `apply` reaches). `apply`'s `Assert::check` is AMBIENT (never
   // written on a row — assert_meta_model) and `Rules::*` is pure, so neither adds.
-  receive<Cmd>(msg) -> Unit effect NetCap {
+  fn receive<Cmd>(msg) -> Unit effect NetCap {
     match msg {
       Cmd::Tick -> {
         for intent in NetCap::intents() {

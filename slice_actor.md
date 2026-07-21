@@ -22,9 +22,14 @@ scheduler is a **tick-driven actor**.
    out in a `clock_*`/`nano*` syscall (added to `Floor.ck` in slice 1). This makes
    Step 5 a scheduler **redesign** (cycle/step/router → tick-driven actor), not the
    "pure re-home" the leaf's reduction budget implies.
-2. **`receive` binder — recommend the parameter form** `fn receive(msg: CounterMsg)`
-   (the ordinary-`fn` end state, `plan_actor` §2/Step 1) over `receive<CounterMsg>(msg)`.
-   Gates the Step 2 parser change; confirm before it lands.
+2. **`receive` binder — RESOLVED: generic-arg form kept, `receive` stays a
+   keyword** (owner, 2026-07-21). The parameter form `fn receive(msg: T)` is
+   REJECTED (it is overloading — two bodies at one path keyed by argument type,
+   which `plan_coherence.md` forbids); the `<Msg>` type-argument is the sanctioned
+   dispatch key. Because `<Msg>` is a generic-*argument* (union-capable) and the
+   parser is text-less, `receive` cannot route through the ordinary `fn` grammar,
+   so it keeps its keyword + `ReceiveSlot` node + `parse_generic_args` binder,
+   with an optional leading `fn` for a uniform surface.
 
 ## Depends on
 
@@ -41,21 +46,26 @@ scheduler is a **tick-driven actor**.
 
 ## The front-end spine (from `plan_actor.md`, anchors verified)
 
-- **Step 0 — `uses` is ALREADY deleted** from `ck_lex/src/keywords.rs` (the leaf's
-  premise is stale; the live dead-word list is the four slots). Confirm and skip.
-- **Step 2 — uniform slot grammar (one commit).** Delete `spawn`(`keywords.rs:88`)/
-  `despawn`(`:49`)/`receive`(`:80`)/`http`(`:54`) + their `SyntaxKind`s; the actor
-  body loop (`ck_parser/src/actor_decl.rs`, `try_parse_actor_member:117`) parses
-  slots as `FnDecl`; delete `parse_actor_method_slot`(`:174`)/`parse_receive_slot`
-  (`:201`) and the four slot `SyntaxKind`s.
-- **Step 3 — delete `SpawnExpr`.** `ck_parser/src/expr.rs:338–361`
-  (`parse_path_or_spawn` spawn-branch) + `ck_syntax/bodies.rs:388–411`; `Foo::spawn`
-  falls through to the universal static call. SpawnExpr touches 8 crates
-  (`ck_types/src/actor_spawn.rs`, `ck_syntax/bodies.rs`, `ck_resolve`,
-  `ck_lex/syntax_kind.rs`); the arch-test file-cap tracks its cost (`main.rs:407`).
-- **Step 4 — recognize slots by name (resolver).** `ck_resolve/src/actors.rs` (643
-  LoC) dispatches the closed name set `{spawn,despawn,receive,http,verbs}` by name
-  instead of `SyntaxKind`; re-key E0306 (`:303–316`) and E0737 onto the name.
+**FINAL front-end KILL-list (owner, 2026-07-21):** only `despawn` + `http`
+keywords + their `Despawn`/`Http` `SyntaxKind` tokens + `DespawnSlot`/`HttpSlot`
+slot nodes + `parse_despawn_slot`/`parse_http_slot`/`parse_actor_method_slot`
+die. **`spawn` and `receive` keywords SURVIVE**, as do `SpawnSlot`/`ReceiveSlot`,
+`parse_spawn_slot`/`parse_receive_slot`, and the whole `SpawnExpr` pipeline —
+`spawn`'s de-keywording + `SpawnExpr` deletion are bundled with the spawn-kernel
+slice. Both `spawn` and `receive` gain an optional-`fn` prefix.
+
+- **Step 0 — `uses` is ALREADY deleted.** Confirm and skip.
+- **Step 2 (DONE) — de-keyword `despawn`/`http` only.** Delete `despawn`/`http`
+  keywords + `SyntaxKind`s; the body loop (`try_parse_actor_member`) routes
+  `Spawn`/`Receive` (bare or after `fn`) to `parse_spawn_slot`/`parse_receive_slot`
+  and `fn despawn`/`fn http` to `parse_fn_decl`; delete `parse_actor_method_slot`
+  and the `Despawn`/`Http` slot `SyntaxKind`s. `despawn`/`http` are recognized
+  by name at the accessor (`ck_syntax::ast::actors`, which threads `src`).
+- **Step 3 — `SpawnExpr` deferred** (bundled with the spawn kernel), not this
+  slice. Left as-is.
+- **Step 4 (DONE) — recognize `despawn`/`http` by name (resolver/accessor).**
+  E0306 anchors on the `Spawn` token (spawn) / name `Ident` (despawn); E0737 keyed
+  on the receive message type is unchanged.
 
 ## The deep cut the leaf omits — driver-side synthesis + name-probes (~3400 LoC)
 

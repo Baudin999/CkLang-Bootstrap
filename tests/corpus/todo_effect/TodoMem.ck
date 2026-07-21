@@ -15,7 +15,7 @@ actor TodoMem provides TaskStore {
     next_id: i64                  = 1,
   }
 
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
   fn add(title: String) -> Todo::Task or Todo::TaskErr {
     match items.len() < 12 {

@@ -7,9 +7,9 @@ fn label(s: String) -> String {
 }
 
 actor Echo {
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
-  receive<Int>(n) {
+  fn receive<Int>(n) {
     label(n);
   }
 
@@ -37,7 +37,7 @@ error[E0702]: argument has type `i64`, parameter declared with type `String<64>`
   --> /src/ReceiveBinder.ck:11:11
    |
  9 |
-10 |   receive<Int>(n) {
+10 |   fn receive<Int>(n) {
 11 |     label(n);
    |           ^ E0702
 12 |   }

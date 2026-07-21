@@ -15,7 +15,7 @@ data CrashErr composes Error {
 }
 
 actor Main {
-  spawn() {
+  fn spawn() {
     Panic::raise(CrashErr::Boom, "the behavior crashed on purpose");
   }
 }

@@ -61,6 +61,6 @@ test fn stores_two(b: Bag) {
 }
 
 actor Main {
-  spawn() {}
+  fn spawn() {}
   test {}
 }

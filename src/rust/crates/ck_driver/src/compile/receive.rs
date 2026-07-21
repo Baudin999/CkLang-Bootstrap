@@ -151,7 +151,7 @@ pub(super) fn hoist_receive_handlers<'src>(
     let actor_name = actor
         .name()
         .map_or_else(|| "actor".to_owned(), |n| n.text(&f.src).to_owned());
-    let item_count = actor_item_count(actor);
+    let item_count = actor_item_count(actor, &f.src);
     // MA3c-2a: the actor's validated state layout (offsets off the region
     // the ABI's first word carries) + the declared-type seeds the body
     // checker reads — state fields READ/WRITE inside a handler now.
@@ -351,10 +351,12 @@ fn lower_handler_floor(
 /// `sender` in every slot body (`state` fields, actor-root `const`s, helper
 /// `fn`s — `ck_resolve::actors::collect_actor_item_scope`'s order). Duplicate
 /// item names are a front-end E0305, so post-gate the raw declaration count
-/// equals the bound count.
-fn actor_item_count(actor: ActorDecl<'_>) -> usize {
+/// equals the bound count. `src` threads through only because `helper_fns` now
+/// reads names to exclude the de-keyworded `despawn` / `http` slots (a pure
+/// arg pass; the count is identical to the pre-de-keyword model).
+fn actor_item_count(actor: ActorDecl<'_>, src: &str) -> usize {
     let state = actor.state_block().map_or(0, |s| s.fields().count());
-    state + actor.root_consts().count() + actor.helper_fns().count()
+    state + actor.root_consts().count() + actor.helper_fns(src).count()
 }
 
 /// Whether `ty` rides ONE mailbox word this slice (the `MA3a` slot

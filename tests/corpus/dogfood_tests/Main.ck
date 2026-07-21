@@ -29,7 +29,7 @@
 mod Main
 
 actor Main {
-  spawn() {}
+  fn spawn() {}
   test {}
 }
 

@@ -17,7 +17,7 @@ fn render(t: Todo::Task) -> String {
 }
 
 actor Main {
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     let ts = Tasks::spawn();
     ts.send(Tasks::Cmd::Add("buy milk"));
     ts.send(Tasks::Cmd::Add("write the docs"));
@@ -25,7 +25,7 @@ actor Main {
     ts.send(Tasks::Cmd::Report);
   }
 
-  receive<Unit or Todo::TaskErr>(r) {
+  fn receive<Unit or Todo::TaskErr>(r) {
     match r {
       ()                          -> ()
       Todo::TaskErr::NotFound(id) -> Log::error("no task with id " ++ Show::show(id))
@@ -33,7 +33,7 @@ actor Main {
     }
   }
 
-  receive<List<Todo::Task, 12>>(tasks) {
+  fn receive<List<Todo::Task, 12>>(tasks) {
     for t in tasks { Log::info(render(t)); }
     stop()
   }

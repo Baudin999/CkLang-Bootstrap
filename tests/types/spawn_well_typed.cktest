@@ -3,7 +3,7 @@
 mod SpawnWellTyped
 
 actor Widget {
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
   test {}
 }

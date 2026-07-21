@@ -32,7 +32,7 @@ fn snapshot() -> List<String, 12> or Todo::TaskErr effect TaskStore {
 }
 
 actor Main {
-  spawn() -> Unit effect TaskStore, Log {
+  fn spawn() -> Unit effect TaskStore, Log {
     match snapshot() {
       lines: List<String, 12> -> for line in lines { Log::info(line); }
       e: Todo::TaskErr        -> Log::error("task store failed: " ++ e.hint)

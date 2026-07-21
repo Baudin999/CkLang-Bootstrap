@@ -13,7 +13,7 @@
 mod Main
 
 actor Main {
-  spawn() -> Unit effect Log {
+  fn spawn() -> Unit effect Log {
     Log::info("snake server up: World steps the board each Clock tick and broadcasts a Frame")
   }
 

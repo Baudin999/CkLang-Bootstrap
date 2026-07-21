@@ -53,6 +53,6 @@ test fn appends_twice(b: Bag) {
 }
 
 actor Main {
-  spawn() {}
+  fn spawn() {}
   test {}
 }

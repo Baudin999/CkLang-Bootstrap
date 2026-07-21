@@ -13,9 +13,9 @@ data Ask {
 actor Counter {
   state { count: Int = 0 }
 
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
-  receive<Ask>(_) {
+  fn receive<Ask>(_) {
     sender.send(count);
     label(sender);
   }
@@ -43,7 +43,7 @@ error[E0702]: argument has type `Actor<_>`, parameter declared with type `String
   note: parameter declared here
   --> /src/SenderReply.ck:18:11
    |
-16 |   receive<Ask>(_) {
+16 |   fn receive<Ask>(_) {
 17 |     sender.send(count);
 18 |     label(sender);
    |           ^^^^^^ E0702

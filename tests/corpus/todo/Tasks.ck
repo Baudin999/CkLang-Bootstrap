@@ -18,9 +18,9 @@ actor Tasks {
     next_id: i64                  = 1,
   }
 
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
-  receive<Cmd>(msg) {
+  fn receive<Cmd>(msg) {
     match msg {
       Cmd::Add(title) -> match items.len() < 12 {
         true  -> {
@@ -55,9 +55,9 @@ actor Tasks {
       next_id: i64                  = 1,
     }
 
-    spawn() {}
+    fn spawn() {}
 
-    receive<Cmd>(msg) {
+    fn receive<Cmd>(msg) {
       match msg {
         Cmd::Add(title) -> match items.len() < 12 {
           true  -> {

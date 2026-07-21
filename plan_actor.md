@@ -139,50 +139,53 @@ source**: the compiler emits "this actor reserves *X* bytes" to the meta stream
 and *proves* the actor can never touch a byte outside its block. The ring-fence is
 the proof, not the hope.
 
-## 2. Slots are `fn`s recognized by name — not by lexer keyword.
+## 2. Slots — `despawn`/`http` de-keyword; `spawn`/`receive` stay keywords (owner, 2026-07-21)
 
-The fn-shaped slots — `spawn`, `despawn`, `http`, the verbs, **and `receive`** —
-are ordinary methods. Their names are recognized by the **resolver** against a
-closed set (the `Primitive::from_name` discipline), exactly as `bit` is a name and
-not a token. They are **not** hard keywords.
+**FINAL RULING (owner, 2026-07-21).** The four fn-shaped slots split into two
+groups, not one:
 
-- **`spawn`, `despawn`, `http`** are already, by grammar, a `fn` sig + body
-  (`actor_decl.rs:10-12`, `parse_actor_method_slot:174`). The keyword exists only
-  because the actor-member grammar **omits `fn`**, which makes `spawn(`
-  token-identical to a call — a parser-convenience justification the lexer table's
-  own comment concedes (`ck_lex/keywords.rs:12-16`). Write `fn spawn(…)`; the
-  omission and the keyword both go.
-- **`receive`'s untyped binder is itself the drift.** `receive<T>(msg)` puts the
-  message type in `<T>` and leaves `msg` untyped *only* to dodge the fn-less
-  grammar (`actor_decl.rs:26-33` says so outright). Written as an ordinary method
-  the type rides the parameter — `fn receive(msg: CounterMsg)` — and the binder
-  awkwardness disappears. An actor may declare several `fn receive`, one per
-  message type; that **multiplicity keyed by message type** is a *resolver rule*
-  (E0737), not a reason for a token.
-- **`state` and `actor` keep keyword status.** They have genuine block/declaration
-  grammar with no `fn` shape — `actor` is a top-level declaration form like
-  `record`/`trait`/`effect`; `state { field: T = default }` is a record-shaped
-  block like `record`. Keeping exactly these two is the minimal reserved surface.
-- **`uses` is a dead reserved word.** There is no `uses`/`<-` provider slot
-  (`actor_decl.rs:16-20`) and zero remaining usages in the tree. Pure deletion.
+- **`despawn` and `http` de-keyword to ordinary `fn`s**, recognized **by name**
+  at the accessor (`ck_syntax::ast::actors` — `despawn_slots(src)` /
+  `http_slots(src)` filter `FnDecl`s by name; `helper_fns(src)` excludes those
+  names). They carry no special call form or type, so the `Primitive::from_name`
+  discipline applies cleanly. Write `fn despawn(…)`, `fn http(…)`.
+- **`receive` keeps its keyword.** Its `<Msg>` is a generic-**argument** (a
+  concrete type / union dispatch key — e.g. `receive<Unit or Todo::TaskErr>`),
+  and the parser holds **no source text**, so it cannot be routed through the
+  ordinary `fn`-generic-**parameter** grammar (`parse_generic_params` rejects a
+  union; only `parse_generic_args` accepts it) nor recognized by identifier text.
+  It stays a token-routed `ReceiveSlot`. Multiplicity keyed by message type is a
+  *resolver rule* (E0737). **The parameter form `fn receive(msg: T)` is REJECTED**
+  — two `fn receive` at one path disambiguated by argument type is overloading,
+  which `plan_coherence.md` forbids; the `<Msg>` type-arg is the sanctioned key.
+- **`spawn` keeps its keyword.** It carries the `<Actor>::spawn(args)` call form
+  (`SpawnExpr`) and the `Actor<T>` **producer** semantics (`ExprKind::Spawn` →
+  `ck_types::actor_spawn::synth_actor_spawn`). De-keywording it would force
+  deleting `SpawnExpr` (the text-less parser recognizes `::spawn` only via the
+  `Spawn` token) AND re-implementing the `Actor<T>` type over the static-call
+  path — real work bundled with the **spawn-kernel slice** (where `Counter::spawn()`
+  first *runs*; today it is the honest `SpawnUnsupported`-at-lower). Not a
+  front-end subtraction.
+- **`state` and `actor` keep keyword status** (genuine block/declaration grammar).
+- **`uses` is already deleted.**
 
-**Owner-fork (surfaced, not decided):** whether `receive`'s message type is
-written on the parameter (`fn receive(msg: CounterMsg)`) or kept as a
-generic-arg (`receive<CounterMsg>(msg)`). The parameter form is the ordinary-`fn`
-end state this plan argues for; the generic form is the current surface. This is
-the one genuine surface choice — it goes to the owner before Step 2's parser
-change lands.
+**Uniform surface:** both `spawn` and `receive` accept an **optional leading
+`fn`** (`fn spawn(…)`, `fn receive<Msg>(msg)`), routed by peeking the token after
+`fn` (never identifier text), so all four slot declarations read `fn <name>`.
+**Reserved actor surface = `actor` / `state` / `spawn` / `receive`.**
 
-## 3. A slot *call* is the universal static call — there is no `SpawnExpr`.
+## 3. A slot *call* — `SpawnExpr` survives this slice (owner, 2026-07-21).
 
-`Counter::spawn(42)` is `Path :: ident ( args )` — the universal static-call form
-the language already parses everywhere. Today it detours through a bespoke
-`SpawnExpr` node (`ck_parser/expr.rs:338-361`, `ck_syntax/bodies.rs:388-411`) whose
-shape is *identical* to a static call, reserved only because `spawn` is a keyword
-the path parser cannot consume as a segment (`expr.rs:359-361`). De-keyword `spawn`
-(§2) and the reason evaporates: the call parses as an ordinary static call whose
-callee resolves to the actor's `spawn` fn. `docs/actors.md:58,149` already *calls*
-it "the static `Type::spawn(...)` call." Delete the node.
+`Counter::spawn(42)` is shape-identical to `Path :: ident ( args )`, but it is
+**still parsed via the bespoke `SpawnExpr` node** (`ck_parser/path.rs` recognizes
+`:: spawn` on the `Spawn` token). The eventual deletion of `SpawnExpr` in favour
+of the universal static call is **coupled to `spawn`'s de-keywording**, and both
+are **deferred to the spawn-kernel slice** (owner, 2026-07-21): the text-less
+parser cannot recognize `::spawn` once `spawn` is an ordinary `Ident`, and once
+`SpawnExpr` is gone the `Actor<T>` producer semantics (`ExprKind::Spawn` →
+`synth_actor_spawn`) must be re-expressed over the static-call path — real work,
+not a front-end subtraction. Until then `spawn` keeps its keyword and `SpawnExpr`
+stays exactly as-is.
 
 ## 4. The runtime is CkLang. The floor is one grain wider than the syscalls — deliberately.
 
@@ -239,26 +242,26 @@ The code currently treats "actor" as a first-class compiler concept in four
 descending layers. Every item is closed by **deletion + reuse of an existing
 generic law** — never by adding a case. Paths are relative to `src/rust/crates/`.
 
-- **Lexer — five dead/parser-convenience keywords.** `ck_lex/keywords.rs`:
-  delete `spawn` (`:88`), `despawn` (`:49`), `receive` (`:80`), `http` (`:54`),
-  `uses` (dead, `:12`). Keep `actor` (`:37`), `state` (`:89`). The `SyntaxKind`
-  variants for the deleted five are removed with them.
-- **Parser — bespoke slot productions that are already `fn`s.**
-  `ck_parser/actor_decl.rs`: delete `parse_spawn_slot`/`parse_despawn_slot`/
-  `parse_http_slot`/`parse_actor_method_slot` (`:154-194`) and `parse_receive_slot`
-  (`:201-244`); the actor body loop (`try_parse_actor_member:116`) parses slots as
-  `FnDecl`. Delete the `SpawnSlot`/`DespawnSlot`/`HttpSlot`/`ReceiveSlot`
-  `SyntaxKind`s (`ck_syntax`).
-- **Parser — the `SpawnExpr` detour.** `ck_parser/expr.rs:338-361`
-  (`parse_path_or_spawn` spawn-branch, `parse_spawn_tail`) and
-  `ck_syntax/bodies.rs:388-411` (`SpawnExpr` projection): delete. `Counter::spawn`
-  is an ordinary static call (§3).
-- **Resolver — recognize slots by name (the `from_name` move).**
-  `ck_resolve/actors.rs` (643 lines) maps the closed name set
-  `{ spawn, despawn, receive, http, verbs }` to lifecycle/dispatch roles **by
-  name**, replacing dispatch on `SyntaxKind`. E0306 (duplicate `spawn`/`despawn`,
-  `:293-316`) and E0737 (duplicate `receive` per message type) stay — now keyed on
-  the recognized name, not the node kind.
+- **Lexer — DONE (owner, 2026-07-21): only `despawn`/`http` die.** `ck_lex/keywords.rs`:
+  `despawn` and `http` deleted; **`spawn` and `receive` KEEP keyword status** (§2);
+  `uses` already gone; `actor`/`state` kept. The `Despawn`/`Http` `SyntaxKind`
+  token variants are removed with them.
+- **Parser — DONE: only `despawn`/`http` productions die.**
+  `ck_parser/actor_decl.rs`: `parse_despawn_slot`/`parse_http_slot`/
+  `parse_actor_method_slot` deleted; **`parse_spawn_slot` and `parse_receive_slot`
+  KEPT** (each now consumes an optional leading `fn`). The body loop routes
+  `Spawn`/`Receive` (bare or after `fn`) to their productions; `fn despawn`/
+  `fn http` fall through to `parse_fn_decl`. The `DespawnSlot`/`HttpSlot`
+  `SyntaxKind`s are deleted; **`SpawnSlot`/`ReceiveSlot` KEPT** (`ck_syntax`).
+- **Parser — `SpawnExpr` SURVIVES this slice** (§3): its deletion is coupled to
+  `spawn`'s de-keywording, deferred to the spawn-kernel slice. Left byte-for-byte
+  as-is.
+- **Resolver — recognize `despawn`/`http` by name (the `from_name` move).**
+  `ck_resolve/actors.rs` recognizes `{ despawn, http }` by name at the accessor;
+  `spawn`/`receive` stay node-kind-keyed. E0306 (duplicate `spawn`/`despawn`) and
+  E0737 (duplicate `receive` per message type) stay — E0306 now anchors on the
+  `Spawn` keyword token for `spawn` and the name `Ident` for the de-keyworded
+  `despawn`.
 - **Lowering — three driver fact-tables that name-probe stdlib symbols.**
   `ck_lower/lower/scheduler_facts.rs`, `supervisor_facts.rs`, `state_facts.rs`
   locate `FnId`s by their stdlib symbol name (the scheduler's recurrence,

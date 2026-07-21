@@ -42,6 +42,6 @@ test fn ping_dispatches(b: Beacon) {
 }
 
 actor Main {
-  spawn() {}
+  fn spawn() {}
   test {}
 }

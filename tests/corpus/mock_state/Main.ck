@@ -53,6 +53,6 @@ test fn reads_mock_state(s: Store) {
 }
 
 actor Main {
-  spawn() {}
+  fn spawn() {}
   test {}
 }

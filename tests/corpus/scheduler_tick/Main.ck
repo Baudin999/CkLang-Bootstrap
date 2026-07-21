@@ -92,13 +92,13 @@ actor Main {
     left:    Int = 4,
   }
 
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     let t = Clock::register2(clock, 25000000, mailbox, 1, 1);
     tick with mut t;
   }
 
   // Tag 0 — the poison slot (see the header).
-  receive<Int>(n) -> Unit {
+  fn receive<Int>(n) -> Unit {
     let p = poison(n);
   }
 
@@ -107,7 +107,7 @@ actor Main {
   // the one-pass deregister gate (`left` counts down; the gate pass drops
   // it to -1 so the `while<1>` bound holds) — the drain-exit trigger —
   // then verify the count (crash-or-clean).
-  receive<Msg>(m) -> Unit {
+  fn receive<Msg>(m) -> Unit {
     let xs = [seen, 7, 9];
     let hit = match m {
       Msg::Nop  -> 0

@@ -107,12 +107,10 @@ pub enum SyntaxKind {
     Const,
     Data,
     Defer,
-    Despawn,
     Effect,
     Else,
     Fn,
     For,
-    Http,
     If,
     Impl,
     In,
@@ -125,6 +123,8 @@ pub enum SyntaxKind {
     Newtype,
     Operator, // `operator <fixity> <glyph> { … } (…) -> R = body` decl; operators B1
     Provides,
+    // `receive`/`spawn` keep keyword status (owner, 2026-07-21); `despawn`/
+    // `http` are de-keyworded — see `keywords.rs` for the rationale.
     Receive,
     Record,
     Return,
@@ -476,9 +476,12 @@ pub enum SyntaxKind {
     /// `actor Name { ActorMember* }` top-level declaration
     /// ([actors.md](../../../../docs/actors.md)). An actor is a typed bag of
     /// named slots; the body holds an [`ActorConst`], a [`SpawnSlot`] /
-    /// [`ReceiveSlot`] / [`DespawnSlot`] / [`HttpSlot`], a reused
-    /// [`StateBlock`] / [`TestBlock`], and ordinary [`FnDecl`] internal
-    /// helpers. There is **no** `uses`/`<-` provider-binding slot: an actor's
+    /// [`ReceiveSlot`], a reused [`StateBlock`] / [`TestBlock`], and ordinary
+    /// [`FnDecl`]s — the lifecycle slots `despawn` / `http` are ordinary `fn`s
+    /// recognized **by name** at the accessor (owner, 2026-07-21), while `spawn`
+    /// and `receive` keep distinct nodes (spawn carries the `Actor<T>` producer;
+    /// receive its `<Msg>` generic-arg binder). There is **no** `uses`/`<-`
+    /// provider-binding slot: an actor's
     /// effects come from its slots' effect rows, and each effect resolves
     /// project-globally to its one provider (selected per environment by
     /// infra-as-code config) — the binding is callee-driven, not declared
@@ -495,31 +498,28 @@ pub enum SyntaxKind {
     /// names `lifetime` / `supervise` / `path` are recognized by the resolver,
     /// not the parser. Slice 29.
     ActorConst,
-    /// `spawn ParamList ReturnType? EffectClause? Block` — the one-time
+    /// `fn? spawn ParamList ReturnType? EffectClause? Block` — the one-time
     /// initializer slot ([actors.md#spawn](../../../../docs/actors.md#spawn)).
-    /// Reuses the [`FnDecl`] signature helpers (param list / return type /
-    /// effect clause / block); a distinct node kind so the AST projection's
-    /// `spawn()` accessor stays separate and the slot is greppable. Slice 29.
+    /// Reuses the [`FnDecl`] signature helpers; a distinct node kind so the
+    /// `spawn()` accessor stays separate. `spawn` keeps its keyword (owner,
+    /// 2026-07-21) — it carries the `Actor<T>` producer + `::spawn` call form,
+    /// deferred to the spawn-kernel slice — and accepts an optional leading
+    /// `fn` for surface uniformity. Slice 29.
     SpawnSlot,
-    /// `receive GenericArgs ( Pattern ) Block` — a typed mailbox handler, one
-    /// per accepted message type
+    /// `fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block` —
+    /// a typed mailbox handler, one per accepted message type
     /// ([actors.md#multi-typed-receive](../../../../docs/actors.md#multi-typed-receive)).
     /// The message type is the [`GenericArgs`] (`receive<CounterMsg>`); the
     /// binder is a single untyped [`crate::SyntaxKind::Pattern`] (`(msg)`,
-    /// `(_)`), not a typed [`ParamList`] — the type comes from the generic, so
-    /// `receive` cannot reuse the `spawn`/`despawn`/`http` slot helper. `self`
-    /// / `sender` / `stop()` being in scope is a resolver concern. Slice 29.
+    /// `(_)`), not a typed [`ParamList`] — the type comes from the generic.
+    /// `receive` keeps a distinct node kind (owner, 2026-07-21): its `<Msg>` is
+    /// a generic-ARGUMENT (a concrete type / union dispatch key), which the
+    /// text-less parser cannot route through the fn-generic-PARAMETER grammar,
+    /// so `receive` stays a token-routed slot (`SyntaxKind::Receive`) with
+    /// `parse_generic_args`. An optional leading `fn` is accepted for surface
+    /// uniformity. `despawn` / `http` are ordinary [`FnDecl`]s; `spawn` keeps
+    /// its own [`SpawnSlot`]. Slice 29 / actor phase.
     ReceiveSlot,
-    /// `despawn ParamList ReturnType? EffectClause? Block` — the cleanup slot
-    /// run once on termination ([actors.md#despawn](../../../../docs/actors.md#despawn)).
-    /// Same signature shape as [`SpawnSlot`] / [`HttpSlot`]; distinct node kind
-    /// for a greppable, separately-accessed slot. Slice 29.
-    DespawnSlot,
-    /// `http ParamList ReturnType? EffectClause? Block` — the HTTP endpoint
-    /// handler slot ([actors.md#http-actors-and-auto-routing](../../../../docs/actors.md#http-actors-and-auto-routing)).
-    /// Same signature shape as [`SpawnSlot`] / [`DespawnSlot`]; auto-routing,
-    /// `const path`, and `OpenAPI` emission are later-stage concerns. Slice 29.
-    HttpSlot,
     /// One literal in expression position: `IntLit`, `FloatLit`,
     /// `StringLit`, `CharLit`, `TrueKw`, or `FalseKw`. Wrapping every
     /// literal in one node kind lets the AST projection expose a single

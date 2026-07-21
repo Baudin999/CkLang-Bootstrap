@@ -3,7 +3,7 @@
 mod SpawnArgArity
 
 actor Widget {
-  spawn(size: Int) -> Unit {}
+  fn spawn(size: Int) -> Unit {}
 
   test {}
 }
@@ -23,8 +23,8 @@ note: callee declared here
   |
 2 |
 3 | actor Widget {
-4 |   spawn(size: Int) -> Unit {}
-  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ note
+4 |   fn spawn(size: Int) -> Unit {}
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ note
 5 |
 6 |   test {}
 

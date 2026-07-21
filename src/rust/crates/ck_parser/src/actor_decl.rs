@@ -5,13 +5,21 @@
 //! ```text
 //! ActorDecl    ::= actor Ident { ActorMember* }
 //! ActorMember  ::= ActorConst | SpawnSlot | ReceiveSlot
-//!                | StateBlock | DespawnSlot | TestBlock | HttpSlot | FnDecl
+//!                | StateBlock | TestBlock | FnDecl
 //! ActorConst   ::= const Ident = Expr
-//! SpawnSlot    ::= spawn   ParamList ReturnType? EffectClause? Block
-//! DespawnSlot  ::= despawn ParamList ReturnType? EffectClause? Block
-//! HttpSlot     ::= http    ParamList ReturnType? EffectClause? Block
-//! ReceiveSlot  ::= receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block
+//! SpawnSlot    ::= fn? spawn ParamList ReturnType? EffectClause? Block
+//! ReceiveSlot  ::= fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block
 //! ```
+//!
+//! The lifecycle slots `despawn` / `http` are **ordinary `FnDecl`s**
+//! (`fn despawn() { … }`, `fn http(…) { … }`), de-keyworded and recognized **by
+//! name** at the accessor (`ck_syntax::ast::actors`) — owner decision,
+//! 2026-07-21. `spawn` and `receive` keep distinct nodes/productions: `receive`
+//! because its `<Msg>` is a generic-ARGUMENT (a concrete type / union dispatch
+//! key) the text-less parser cannot route through the fn-generic-PARAMETER
+//! grammar; `spawn` because it carries the `Actor<T>` producer + `::spawn` call
+//! form (its de-keywording is bundled with the spawn-kernel slice). Both stay
+//! token-routed and accept an optional leading `fn` for surface uniformity.
 //!
 //! There is **no `uses`/`<-` provider-binding slot**. An actor's effects come
 //! from its slots' effect rows, and each effect resolves project-globally to
@@ -20,20 +28,8 @@
 //! per actor. Binding is not a choice, so there is nothing to wire here.
 //!
 //! `StateBlock` and `TestBlock` are reused verbatim from slice 27
-//! (`test_decl.rs`); `FnDecl` (internal helpers) is reused from slice 7.
-//! Three reuse / shape decisions:
-//!
-//! - **`receive` / `despawn` / `http` are hard keywords**, completing the
-//!   actor-slot set that `actor` / `spawn` / `state` already opened. The
-//!   parser holds no source text, and `despawn()` / `http(...)` are
-//!   structurally identical at the token level (`Ident (`), so only a
-//!   distinct keyword tells the parser which slot it is. `receive` also
-//!   forces the issue — its binder `(msg)` / `(_)` is *untyped* (the type
-//!   is the `<T>`), unlike the typed params of the other slots, so the
-//!   parser must know it is in a `receive` before reaching the binder.
-//!   (`seed`, the one remaining contextual modifier at the time of slice
-//!   29, was likewise promoted to a hard keyword in slice 30 once its
-//!   prior identifier uses were retired.)
+//! (`test_decl.rs`); `FnDecl` (despawn/http lifecycle slots + internal helpers)
+//! is reused from slice 7. Two shape decisions:
 //!
 //! - **An actor-root `const` has no type annotation and no `;`** — unlike the
 //!   module-level [`crate::SyntaxKind::ConstDecl`]. It is inside the actor
@@ -42,12 +38,9 @@
 //!   module-const gate (mandatory annotation + `;`) intact while matching
 //!   every actor example in `docs/actors.md`.
 //!
-//! - **`spawn` / `despawn` / `http` share one production** (a leading keyword
-//!   plus a [`crate::SyntaxKind::FnDecl`] signature and body), parameterised
-//!   by the node kind, so the three slots are one grammar rule with three
-//!   greppable node kinds. `receive` is separate because of its untyped
-//!   binder. The slot productions are `pub(super)` so the slice-27 test block
-//!   (`test { spawn ... receive ... despawn ... }`) reuses them.
+//! - **`despawn` / `http` parse through the ordinary `fn` production**; the
+//!   `spawn` and `receive` productions are `pub(super)` so the slice-27 test
+//!   block reuses them (all fn-shaped members flow through the `Fn` dispatch).
 //!
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3).
@@ -100,7 +93,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0105",
-                "expected an actor member (`const`, `spawn`, `receive`, `state`, `despawn`, `test`, `http`, `fn`) or `}`",
+                "expected an actor member (`const`, `state`, `spawn`, `receive`, `test`, `fn`) or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
@@ -116,12 +109,16 @@ impl Parser {
     fn try_parse_actor_member(&mut self) -> bool {
         match self.current() {
             SyntaxKind::Const => self.parse_actor_const(),
+            // `spawn` / `receive` keep keyword nodes (see module docs); each is
+            // token-routed, bare or with an optional leading `fn` peeked via
+            // `nth(1)` (never identifier text). `fn despawn` / `fn http` and
+            // helpers fall through to the ordinary `FnDecl` production.
             SyntaxKind::Spawn => self.parse_spawn_slot(),
             SyntaxKind::Receive => self.parse_receive_slot(),
             SyntaxKind::State => self.parse_state_block(),
-            SyntaxKind::Despawn => self.parse_despawn_slot(),
             SyntaxKind::Test => self.parse_test_block(),
-            SyntaxKind::Http => self.parse_http_slot(),
+            SyntaxKind::Fn if self.nth(1) == SyntaxKind::Spawn => self.parse_spawn_slot(),
+            SyntaxKind::Fn if self.nth(1) == SyntaxKind::Receive => self.parse_receive_slot(),
             SyntaxKind::Fn => self.parse_fn_decl(false),
             _ => return false,
         }
@@ -149,31 +146,20 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// `spawn ParamList ReturnType? EffectClause? Block`. `pub(super)` so the
+    /// `fn? spawn ParamList ReturnType? EffectClause? Block` — a keyword slot
+    /// ([`crate::SyntaxKind::SpawnSlot`]; see module docs). An **optional
+    /// leading `fn`** is accepted. Reuses the `FnDecl` signature helpers
+    /// (E0030..E0034); the body-open brace is E0110. `pub(super)` so the
     /// slice-27 test block reuses it.
     pub(super) fn parse_spawn_slot(&mut self) {
-        self.parse_actor_method_slot(SyntaxKind::SpawnSlot);
-    }
-
-    /// `despawn ParamList ReturnType? EffectClause? Block`. `pub(super)` so the
-    /// slice-27 test block reuses it.
-    pub(super) fn parse_despawn_slot(&mut self) {
-        self.parse_actor_method_slot(SyntaxKind::DespawnSlot);
-    }
-
-    /// `http ParamList ReturnType? EffectClause? Block`.
-    fn parse_http_slot(&mut self) {
-        self.parse_actor_method_slot(SyntaxKind::HttpSlot);
-    }
-
-    /// Shared body for the three function-shaped actor slots (`spawn`,
-    /// `despawn`, `http`): a leading keyword, a typed param list, an optional
-    /// return type and effect clause, and a block body. Reuses the `FnDecl`
-    /// signature helpers verbatim (E0030..E0034); the body-open brace is
-    /// E0110, shared across all four slots (same grammatical role).
-    fn parse_actor_method_slot(&mut self, kind: SyntaxKind) {
-        self.builder.start_node(kind);
-        self.bump(); // consume the slot keyword
+        self.builder.start_node(SyntaxKind::SpawnSlot);
+        // Optional uniform-surface `fn` prefix — the router peeked `Spawn` at
+        // `nth(1)`, so any leading `fn` here belongs to us.
+        if self.at(SyntaxKind::Fn) {
+            self.bump(); // consume `fn`
+            self.eat_trivia();
+        }
+        self.bump(); // consume `spawn`
         if self.at(SyntaxKind::LParen) {
             self.parse_param_list();
         } else {
@@ -193,13 +179,21 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// `receive GenericArgs ( Pattern ) Block`. The message type is the
-    /// generic argument (`receive<CounterMsg>`); the binder is a single
-    /// untyped slice-13 [`crate::SyntaxKind::Pattern`] (`(msg)`, `(_)`), so
-    /// `receive` cannot reuse the typed param-list helper. `pub(super)` so the
-    /// slice-27 test block reuses it.
+    /// `fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block` —
+    /// a keyword slot ([`crate::SyntaxKind::ReceiveSlot`]; see module docs). The
+    /// message type is the generic **argument** (`receive<CounterMsg>`, a
+    /// concrete type / union); the binder is a single untyped slice-13
+    /// [`crate::SyntaxKind::Pattern`] (`(msg)`, `(_)`), so it cannot reuse the
+    /// typed param-list helper. An **optional leading `fn`** is accepted.
+    /// `pub(super)` so the slice-27 test block reuses it.
     pub(super) fn parse_receive_slot(&mut self) {
         self.builder.start_node(SyntaxKind::ReceiveSlot);
+        // Optional uniform-surface `fn` prefix — the router peeked `Receive` at
+        // `nth(1)`, so any leading `fn` here belongs to us.
+        if self.at(SyntaxKind::Fn) {
+            self.bump(); // consume `fn`
+            self.eat_trivia();
+        }
         self.bump(); // consume `receive`
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_args();

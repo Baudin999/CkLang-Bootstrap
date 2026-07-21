@@ -7,7 +7,7 @@ effect Notify {
 
   test {
     state {}
-    spawn() -> Unit {}
+    fn spawn() -> Unit {}
   }
 }
 
@@ -25,7 +25,7 @@ error[E0307]: `spawn` is an actor slot; an effect's `test { … }` block accepts
  5 |
  6 |   test {
  7 |     state {}
- 8 |     spawn() -> Unit {}
-   |     ^^^^^ E0307
+ 8 |     fn spawn() -> Unit {}
+   |     ^^ E0307
  9 |   }
 10 | }

@@ -34,18 +34,18 @@ data Cmd {
 }
 
 actor Main {
-  spawn() -> Unit {}
+  fn spawn() -> Unit {}
 
   // Tag 0. The binder `m` receives the message word itself; the handler
   // proves it arrived by transforming it (`19 → 21`).
-  receive<Int>(m) -> Int {
+  fn receive<Int>(m) -> Int {
     m + 2
   }
 
   // Tag 1. The message word is `Cmd`'s variant tag; the match proves the
   // WORD (not just the routing) — tag 1 selects `Snd`'s 21, tag 0 would
   // yield `Fst`'s 7.
-  receive<Cmd>(c) -> Int {
+  fn receive<Cmd>(c) -> Int {
     match c {
       Cmd::Fst -> 7
       Cmd::Snd -> 21

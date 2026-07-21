@@ -1,8 +1,10 @@
-//! `ActorDecl` and its slot productions (slice 29): `const` / `uses` /
-//! `spawn` / `receive` / `state` / `despawn` / `test` / `http` / `fn`.
+//! `ActorDecl` and its slot productions (slice 29 / actor phase). `spawn` and
+//! `receive` keep keyword slot nodes (each accepting an optional leading `fn`);
+//! `despawn` / `http` are de-keyworded `FnDecl`s recognized by name.
 
 use super::*;
 use ck_lex::SyntaxKind;
+use ck_syntax::ActorDecl;
 
 // -- Happy paths ------------------------------------------------------
 
@@ -19,16 +21,17 @@ fn empty_actor_parses_cleanly() {
 
 #[test]
 fn actor_with_all_slot_kinds_parses() {
+    // The uniform `fn` surface across all four slot kinds.
     let src = "mod M\n\
         actor UsersApi {\n\
         \x20 const path = \"/api/users/*\"\n\
         \x20 state { hits: Int = 0 }\n\
-        \x20 spawn() -> Unit {}\n\
-        \x20 receive<Msg>(msg) { handle(msg) }\n\
-        \x20 http(path: String, req: Request) -> Response effect Db { respond() }\n\
-        \x20 despawn() -> Unit {}\n\
+        \x20 fn spawn() -> Unit {}\n\
+        \x20 fn receive<Msg>(msg) { handle(msg) }\n\
+        \x20 fn http(path: String, req: Request) -> Response effect Db { respond() }\n\
+        \x20 fn despawn() -> Unit {}\n\
         \x20 fn respond() -> Response { ok() }\n\
-        \x20 test { spawn() {} }\n\
+        \x20 test { fn spawn() {} }\n\
         }\n";
     let out = parse_str(src);
     assert!(
@@ -36,15 +39,16 @@ fn actor_with_all_slot_kinds_parses() {
         "unexpected diagnostics: {:?}",
         out.diagnostics
     );
-    let actor = find_first(&out.tree, SyntaxKind::ActorDecl).expect("ActorDecl");
-    assert!(find_first(actor, SyntaxKind::ActorConst).is_some());
-    assert!(find_first(actor, SyntaxKind::StateBlock).is_some());
-    assert!(find_first(actor, SyntaxKind::SpawnSlot).is_some());
-    assert!(find_first(actor, SyntaxKind::ReceiveSlot).is_some());
-    assert!(find_first(actor, SyntaxKind::HttpSlot).is_some());
-    assert!(find_first(actor, SyntaxKind::DespawnSlot).is_some());
-    assert!(find_first(actor, SyntaxKind::FnDecl).is_some());
-    assert!(find_first(actor, SyntaxKind::TestBlock).is_some());
+    let actor_node = find_first(&out.tree, SyntaxKind::ActorDecl).expect("ActorDecl");
+    assert!(find_first(actor_node, SyntaxKind::ActorConst).is_some());
+    assert!(find_first(actor_node, SyntaxKind::StateBlock).is_some());
+    assert!(find_first(actor_node, SyntaxKind::SpawnSlot).is_some());
+    assert!(find_first(actor_node, SyntaxKind::ReceiveSlot).is_some());
+    assert!(find_first(actor_node, SyntaxKind::FnDecl).is_some());
+    assert!(find_first(actor_node, SyntaxKind::TestBlock).is_some());
+    let actor = ActorDecl::from_node(actor_node).expect("ActorDecl view");
+    assert!(actor.despawn_slots(src).next().is_some(), "despawn slot");
+    assert!(actor.http_slots(src).next().is_some(), "http slot");
 }
 
 #[test]
@@ -100,7 +104,7 @@ fn multiple_receive_blocks_parse() {
 fn actor_test_block_mirrors_actor_slots() {
     // The slice-27 test block, extended by slice 29 to accept actor slots.
     let out = parse_str(
-        "mod M\nactor Counter {\n  test {\n    state { count: Int = 0 }\n    spawn(initial: Int) { go() }\n    receive<Msg>(msg) { go() }\n    despawn() {}\n    seed fn current() -> Int { count }\n  }\n}\n",
+        "mod M\nactor Counter {\n  test {\n    state { count: Int = 0 }\n    fn spawn(initial: Int) { go() }\n    fn receive<Msg>(msg) { go() }\n    fn despawn() {}\n    seed fn current() -> Int { count }\n  }\n}\n",
     );
     assert!(
         out.diagnostics.is_empty(),
@@ -110,7 +114,7 @@ fn actor_test_block_mirrors_actor_slots() {
     let tb = find_first(&out.tree, SyntaxKind::TestBlock).expect("TestBlock");
     assert!(find_first(tb, SyntaxKind::SpawnSlot).is_some());
     assert!(find_first(tb, SyntaxKind::ReceiveSlot).is_some());
-    assert!(find_first(tb, SyntaxKind::DespawnSlot).is_some());
+    assert!(find_first(tb, SyntaxKind::FnDecl).is_some());
     assert!(find_first(tb, SyntaxKind::SeedFn).is_some());
 }
 
@@ -179,7 +183,7 @@ fn slot_missing_body_brace_emits_e0110() {
 
 #[test]
 fn actor_tree_is_byte_complete() {
-    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  state { count: Int = 0 }\n  spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  despawn() -> Unit {}\n  test { spawn() {} }\n}\n";
+    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  state { count: Int = 0 }\n  spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  fn despawn() -> Unit {}\n  test { spawn() {} }\n}\n";
     let out = parse_str(src);
     assert!(
         out.diagnostics.is_empty(),

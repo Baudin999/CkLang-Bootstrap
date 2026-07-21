@@ -312,7 +312,7 @@ fn emit_seconds(buf: Region, pw: Region, gl: Region, work: Region, ns: Int) -> I
 // --- The actor: race for five seconds, then report -------------------------
 
 actor Main {
-  spawn() -> Unit {
+  fn spawn() -> Unit {
     let pw = Alloc::os_acquire(128::usize);
     let gl = Alloc::os_acquire(16::usize);
     let work = Alloc::os_acquire(128::usize);
