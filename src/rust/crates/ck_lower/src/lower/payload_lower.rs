@@ -72,6 +72,25 @@ impl Lowering<'_> {
         {
             return Ok(self.lower_mut_local_read(hid, local));
         }
+        // A bare actor-`state` field read (`count`) desugars to `state.count` —
+        // a `Load` at the field's slot in the `let mut state` record (owner,
+        // 2026-07-21). Over the ordinary record projection law; no ambient cell.
+        if let hir::Resolution::Local(local) = res
+            && let Some((base, slot)) = self.state_field_slot(local)
+        {
+            let span = self.hir.expr(hid).span;
+            let addr = self.local_ref(base, span);
+            let id = self.builder.alloc(
+                ExprKind::Load {
+                    addr,
+                    offset: slot.offset,
+                    repr: slot.repr,
+                },
+                span,
+            );
+            self.record_type(id, hid);
+            return Ok(id);
+        }
         // The coercion turbofish on a local (`a::<u8>`): the reference node was
         // checked at the target type while the local keeps its own — the `Ref`
         // (the source-repr word) rides the ONE `coerce` entry (`convert_lower`),

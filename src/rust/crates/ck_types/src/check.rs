@@ -215,6 +215,64 @@ pub fn check_fn_body(
     cx.results
 }
 
+/// [`check_fn_body`] **plus** the actor-`state` field seeds (owner, 2026-07-21):
+/// an actor's fn-shaped slot (`fn spawn` / `fn despawn` / `fn http`, the slot-fn
+/// law) is an ordinary fn, but its body reads the `state { … }` fields by bare
+/// name and mutates them with `with mut` — so each field's declared type + its
+/// membership in the mutable-target set are seeded before the walk, exactly as
+/// the `receive` path does ([`crate::check_receive_body`]). An empty seed slice
+/// is byte-identical to [`check_fn_body`].
+#[allow(clippy::too_many_arguments)]
+// Reason: mirrors `check_fn_body`'s irreducible input set plus the MA3c-2a
+// state seeds the slot body reads its `state` fields at.
+pub fn check_fn_body_seeded(
+    fn_decl: FnDecl<'_>,
+    body: &Body,
+    resolved: &ResolvedBody,
+    signature: &FnSignature,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    const_eval: &crate::ConstEvalBodies,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
+    state_seeds: &[(ck_span::Span, Ty)],
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut ck_hir::Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> TypeckResults {
+    let return_type_span = fn_decl
+        .return_type()
+        .map_or(fn_decl_name_span(fn_decl), |t| t.node().span);
+    let mut cx = Walker::new(
+        body,
+        fn_decl.body(),
+        resolved,
+        signatures,
+        coherence,
+        trait_methods,
+        const_eval,
+        field_types,
+        payload_types,
+        receive_sets,
+        scope,
+        &signature.type_params,
+        &signature.predicates,
+        signature.ret.clone(),
+        return_type_span,
+        src,
+        interner,
+        diagnostics,
+    );
+    cx.seed_parameters(fn_decl, signature);
+    crate::actor_state::seed_state_fields(&cx.resolved.locals, &mut cx.results, state_seeds);
+    let root = body.root();
+    cx.check(root, &signature.ret, return_type_span);
+    cx.results
+}
+
 /// The walker state: the body + side-tables under construction, plus the
 /// project-level lookups the walk consults.
 pub(crate) struct Walker<'a> {

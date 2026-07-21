@@ -271,16 +271,20 @@ fn lower_provider_fn<'a>(
     let stamp_args: Option<Vec<Ty>> = mono_table.stamp_origin(emit_id).map(|(_, a)| a.to_vec());
     let (subst, params, ret) = stamp_signature(sig, stamp_args.as_deref());
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
-    let types = typecheck::fn_body_types(
+    // The actor-`state` desugar (owner, 2026-07-21): a state-carrying fn-shaped
+    // slot seeds its field types for the LC1 re-check and threads the `let mut
+    // state` block the lowering materializes; `None` for every ordinary fn.
+    let (types, slot_state) = seeded_slot_types(
+        f,
         fn_decl,
         &hir,
         resolved_body,
         orig,
-        tables,
-        &f.src,
         scope,
+        tables,
         interner,
     );
+    let state_block = slot_state.as_ref().map(|(_, block)| block);
     // A stamp lowers the template body with its type args substituted (plan.md §5).
     let types = if stamp_args.is_some() {
         types.substituted(&subst)
@@ -296,7 +300,7 @@ fn lower_provider_fn<'a>(
     // impl body (the delegating `Add` impls) rewrites to its `(ImplId, method) →
     // FnId` `Call` as `main` / same-module fns do, else it lowers `Unsupported`.
     let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner, tables);
-    let body = ck_lower::lower_body_full(
+    let body = ck_lower::lower_body_state(
         &hir,
         &types,
         &f.src,
@@ -310,6 +314,7 @@ fn lower_provider_fn<'a>(
         raise_facts,
         seam.arena,
         seam.loops,
+        state_block,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some(LoweredUserFn {
@@ -320,6 +325,55 @@ fn lower_provider_fn<'a>(
         src: &f.src,
         param_base: 0,
     }))
+}
+
+/// A state-carrying slot's desugar facts: its field seeds (typing the bare
+/// state reads at the LC1 re-check) paired with the `let mut state` block the
+/// lowering materializes (`slot_state`).
+type SlotState = (Vec<(ck_span::Span, Ty)>, ck_lower::StateBlock);
+
+/// Settle a cross-module body's LC1 `TypeckResults` **with** the actor-`state`
+/// desugar (owner, 2026-07-21): if `orig` is a state-carrying fn-shaped slot,
+/// resolve its `(field seeds, StateBlock)` and seed the re-check so the bare
+/// state reads (`count`, `count + N`) type; the returned block threads to the
+/// lowering. A non-slot / stateless body seeds nothing — byte-identical to the
+/// pre-desugar path. The owned block is returned so the caller borrows it for
+/// [`ck_lower::lower_body_state`] after the (stamp) substitution runs.
+#[allow(clippy::too_many_arguments)] // mirrors `fn_body_types`' input set plus the slot resolution's file / scope / tables.
+fn seeded_slot_types(
+    f: &LoadedFile,
+    fn_decl: ck_syntax::FnDecl<'_>,
+    hir: &ck_hir::Body,
+    resolved_body: &ck_resolve::ResolvedBody,
+    orig: FnId,
+    scope: &ModuleScope,
+    tables: &Tables,
+    interner: &mut Interner,
+) -> (ck_types::TypeckResults, Option<SlotState>) {
+    let slot_state = crate::compile::slot_state::slot_state_block(
+        &f.tree,
+        &f.src,
+        scope,
+        orig,
+        resolved_body,
+        tables,
+        interner,
+    );
+    let state_seeds = slot_state
+        .as_ref()
+        .map_or(&[][..], |(seeds, _)| seeds.as_slice());
+    let types = typecheck::fn_body_types_seeded(
+        fn_decl,
+        hir,
+        resolved_body,
+        orig,
+        tables,
+        state_seeds,
+        &f.src,
+        scope,
+        interner,
+    );
+    (types, slot_state)
 }
 
 /// The provider body's own **variant facts** (`build_variant_facts` over its HIR,

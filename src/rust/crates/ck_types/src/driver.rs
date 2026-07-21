@@ -19,7 +19,7 @@ use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::ConstEvalBodies;
-use crate::check::{TypeckResults, check_fn_body};
+use crate::check::TypeckResults;
 use crate::coherence::ProjectCoherenceTable;
 use crate::fields::FieldTypeTable;
 use crate::payload::PayloadTypeTable;
@@ -303,6 +303,7 @@ fn check_one_fn(
         field_types,
         payload_types,
         receive_sets,
+        &[],
         interner,
         out,
     );
@@ -330,6 +331,11 @@ fn check_actor_slots(
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
+    // Owner 2026-07-21: every fn-shaped slot body reads the actor's `state`
+    // fields by bare name and mutates them with `with mut`, so seed each field's
+    // declared type + mutable-target membership before the walk (as the receive
+    // path does). Same seeds `check_receive_slots` builds.
+    let state_seeds = crate::actor_state_seeds(actor, src, scope, interner);
     let slots = actor
         .spawn_slots(src)
         .chain(actor.despawn_slots(src))
@@ -352,6 +358,7 @@ fn check_actor_slots(
             field_types,
             payload_types,
             receive_sets,
+            &state_seeds,
             interner,
             out,
         );
@@ -396,6 +403,7 @@ fn check_impl_methods(
             field_types,
             payload_types,
             receive_sets,
+            &[],
             interner,
             out,
         );
@@ -421,6 +429,7 @@ fn check_fn_by_id(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    state_seeds: &[(ck_span::Span, crate::Ty)],
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -442,7 +451,7 @@ fn check_fn_by_id(
     // `signatures`. The signature is tiny (a Vec<Ty> + Ty), so the clone cost
     // is negligible compared to the body walk.
     let signature_owned = signature.clone();
-    let results = check_fn_body(
+    let results = crate::check::check_fn_body_seeded(
         fn_decl,
         &body,
         resolved_body,
@@ -454,6 +463,7 @@ fn check_fn_by_id(
         field_types,
         payload_types,
         receive_sets,
+        state_seeds,
         src,
         scope,
         interner,

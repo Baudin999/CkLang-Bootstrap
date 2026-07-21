@@ -530,7 +530,7 @@ impl Lowering<'_> {
 /// operand of a `with`-override), or `None` for any other shape. A free
 /// function over the HIR body so the returned slice borrows the body arena,
 /// not `&self`.
-fn headless_brace(hir: &hir::Body, hid: HirExprId) -> Option<&[hir::FieldInit]> {
+pub(super) fn headless_brace(hir: &hir::Body, hid: HirExprId) -> Option<&[hir::FieldInit]> {
     match &hir.expr(hid).kind {
         hir::ExprKind::Record { ty: None, fields } => Some(fields),
         _ => None,

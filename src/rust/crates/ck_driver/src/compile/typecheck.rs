@@ -53,7 +53,7 @@ use ck_resolve::{
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, Ty, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
-    build_receive_sets, build_trait_methods, check_field_rules, check_fn_body,
+    build_receive_sets, build_trait_methods, check_field_rules, check_fn_body_seeded,
     check_impl_conformance, check_receive_body, check_receive_slot_uniqueness,
     check_value_param_args, lift_signatures, receive_message_ty,
 };
@@ -350,7 +350,16 @@ fn check_app_fn_bodies(
             let Some(fn_decl) = fn_to_check(node, surface) else {
                 continue;
             };
-            check_one_body(fn_decl, &f.src, scope, &resolved, tables, interner, diags);
+            check_one_body(
+                fn_decl,
+                &f.src,
+                scope,
+                &resolved,
+                tables,
+                &[],
+                interner,
+                diags,
+            );
         }
     }
 }
@@ -370,6 +379,11 @@ fn check_spawn_slot_bodies(
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
+    // MA3c-2a / owner 2026-07-21: every slot body (spawn/despawn/http) reads the
+    // actor's `state` fields by bare name and mutates them with `with mut`, so
+    // seed each field's declared type + mutable-target membership before the
+    // walk — exactly as the `receive` path does.
+    let state_seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
     let slots = actor
         .spawn_slots(src)
         .chain(actor.despawn_slots(src))
@@ -381,6 +395,7 @@ fn check_spawn_slot_bodies(
             scope,
             resolved,
             tables,
+            &state_seeds,
             interner,
             diags,
         );
@@ -458,6 +473,37 @@ pub(crate) fn fn_body_types(
     scope: &ck_hir::ModuleScope,
     interner: &mut Interner,
 ) -> TypeckResults {
+    fn_body_types_seeded(
+        fn_decl,
+        hir,
+        resolved_body,
+        fn_id,
+        tables,
+        &[],
+        src,
+        scope,
+        interner,
+    )
+}
+
+/// [`fn_body_types`] with the actor-`state` field seeds applied before the LC1
+/// re-check (owner, 2026-07-21): a fn-shaped slot body reads its `state` fields
+/// by bare name and mutates them with `with mut`, so the lowering-facing
+/// `TypeckResults` must carry each field's declared type + mutable-target
+/// membership — else `count + N` fails to resolve its `+` impl. An empty seed
+/// slice is byte-identical to [`fn_body_types`].
+#[allow(clippy::too_many_arguments)] // mirrors `fn_body_types` plus the MA3c-2a state seeds.
+pub(crate) fn fn_body_types_seeded(
+    fn_decl: FnDecl<'_>,
+    hir: &ck_hir::Body,
+    resolved_body: &ResolvedBody,
+    fn_id: FnId,
+    tables: &Tables,
+    state_seeds: &[(ck_span::Span, ck_types::Ty)],
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+) -> TypeckResults {
     let Some(signature) = tables.signatures.fn_signature(fn_id).cloned() else {
         // Fail-soft (no lifted signature): still carry the settled leaf
         // snapshot so the lowering pass classifies scalars honestly.
@@ -467,7 +513,7 @@ pub(crate) fn fn_body_types(
         };
     };
     let mut discarded: Vec<Diagnostic> = Vec::new();
-    check_fn_body(
+    check_fn_body_seeded(
         fn_decl,
         hir,
         resolved_body,
@@ -479,6 +525,7 @@ pub(crate) fn fn_body_types(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
+        state_seeds,
         src,
         scope,
         interner,
@@ -511,6 +558,7 @@ fn check_one_body(
     scope: &ck_hir::ModuleScope,
     resolved: &ck_resolve::ResolvedModule,
     tables: &Tables,
+    state_seeds: &[(ck_span::Span, ck_types::Ty)],
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
@@ -538,7 +586,7 @@ fn check_one_body(
     };
     let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, src, interner);
-    check_fn_body(
+    check_fn_body_seeded(
         fn_decl,
         &hir,
         resolved_body,
@@ -550,6 +598,7 @@ fn check_one_body(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
+        state_seeds,
         src,
         scope,
         interner,

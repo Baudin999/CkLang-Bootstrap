@@ -31,6 +31,6 @@ pub mod raise_cell;
 mod lower;
 pub use lower::{
     ArenaFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LoopFacts, LowerError,
-    MethodImpls, PayloadSlot, RaiseFacts, VariantFacts, VariantLayout, lower_body, lower_body_full,
-    lower_body_with,
+    MethodImpls, PayloadSlot, RaiseFacts, StateBlock, VariantFacts, VariantLayout, lower_body,
+    lower_body_full, lower_body_state, lower_body_with,
 };

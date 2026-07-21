@@ -1,67 +1,48 @@
-// actor_state — the MA3c-2a stone: an actor's `state { … }` block is REAL
-// persistent storage at the base of the actor's arena bump space
-// (docs/actors.md · "State"; decisions-scheduler-model.md · "The scheduler
-// is an actor": `state` = the post-state region words the per-dispatch
-// watermark law resets to).
+// actor_state — the RUN gate for a stateful actor (owner, 2026-07-21: an
+// actor's `state { }` block IS a `let mut state: State` record; "zero
+// difference between `let x: u8 = 1` and `state { x: u8 }`"). A single actor
+// whose `spawn` slot READS and MUTATES its `state` field in place, RUNning in
+// pure CkLang over the ordinary record + `let mut` laws — no ambient cell, no
+// state region address, no fact channel.
 //
-// The layout law: one word per field right after Arena.ck's two header
-// words — `acc` at byte 16, `seen` at byte 24; the spawn-side init writes
-// the cursor to 32 (the post-state watermark) and stores each field's
-// declared default before this `spawn` body runs.
-//
-// What the ordinary `ckc run` proves (spawn-side, exact by crash-or-clean):
-// `seen` reads its nonzero default (2), `with mut` — the SINGLE mutation
-// operator — stores 2 + 5 = 7 in place, and the re-read of BOTH fields
-// (3 + 7 = 10) feeds `verify`, which RAISES unless the sum is exactly 10 —
-// a stale read, a lost write, an offset swap, or a skipped default each
-// produce a different sum → exit 101 with the report on stderr. Clean run:
-// exit 0 with the ordinary 5-event lifecycle stream.
-//
-// What the gate's probe adds (`ck_driver/tests/actor_state_run.rs` — the
-// MA3c-1 synthetic-driver precedent, no kernel exists to dispatch yet):
-// after running this spawn through the REAL path it dispatches the
-// `receive<Int>` handler TWICE with the actor's real region as the first
-// ABI word — d1 (m=4): 3 + 7 + 4 = 14, then `acc with mut acc + m` → 7;
-// d2 (m=14): 7 + 7 + 14 = 28 — the write PERSISTED across dispatches;
-// 14 + 28 = 42 is the exit, exact-value.
+// The state field `count` is a record slot with a computed size (one 8-byte
+// `Int` word), reached by being passed to the slot as a `let mut state` record.
+// The spawn body reads `count` (its default, 0), stores `count + 40` in place,
+// stores again (`count + 2`), then re-reads it into `verify` — which RAISES
+// unless the re-read is exactly 42. A stale read, a lost store, or a skipped
+// default each produce a different value → the raise fires → the lifecycle
+// aborts. A CLEAN run (exit 0, the ordinary Main lifecycle on the meta stream)
+// is the exact-value proof that the state record was built, mutated in place,
+// and re-read correctly.
 
 mod Main
 
 trait Error { hint: String }
 
 // The stone's own error shape (`data X composes Error` — the no-Exception
-// rule): raised by `verify` when the state words are wrong.
+// rule): raised by `verify` when the re-read state word is wrong.
 data StateBroken composes Error {
   Wrong,
 }
 
-// The crash-or-clean discriminator: the Arena.ck value-position-match shape.
-// `total` must be exactly `acc`'s default (3) + `seen`'s mutated value (7).
+// The crash-or-clean discriminator (the Arena.ck value-position-match shape):
+// `total` must be exactly the mutated `count` (0 with mut +40 with mut +2 = 42).
 fn verify(total: Int) -> Int {
-  match total == 10 {
+  match total == 42 {
     true  -> 0
-    false -> Panic::raise(StateBroken::Wrong, "actor state did not hold: expected acc(3) + seen(2 with mut +5) == 10")
+    false -> Panic::raise(StateBroken::Wrong, "actor state did not hold: expected count(0 with mut +40 with mut +2) == 42")
   }
 }
 
 actor Main {
   state {
-    acc:  Int = 3,
-    seen: Int = 2,
+    count: Int = 0,
   }
 
   fn spawn() -> Unit {
-    seen with mut seen + 5;
-    let r = verify(acc + seen);
-  }
-
-  // The probe's cross-dispatch channel: read BOTH fields plus the message
-  // word, then mutate `acc` with a message-derived value — the next
-  // dispatch's read proves the store persisted in the state region.
-  fn receive<Int>(m) -> Int {
-    let r = (acc + seen) + m;
-    acc with mut acc + m;
-    r
+    count with mut count + 40;
+    count with mut count + 2;
+    let r = verify(count);
   }
 
   test {}

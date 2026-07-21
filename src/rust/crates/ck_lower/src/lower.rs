@@ -131,6 +131,25 @@ struct Lowering<'a> {
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
     record_locals: HashMap<LocalId, Arc<RecordLayout>>,
+    /// The subset of [`Self::record_locals`] bound by a **`let mut` record**
+    /// binder (or the actor-`state` desugar's synthesized state record): a
+    /// record value mutated **in place**. A field read is the ordinary record
+    /// projection `Load`; a `record.field with mut e` / `record with mut { … }`
+    /// stores over the field's slot(s) in the same frame — no copy, the record
+    /// value law extended from scalar `with mut` to a frame. There is ZERO
+    /// difference between `let x: Int = 1` + `x with mut …` and a `let mut`
+    /// record field's in-place store (owner, 2026-07-21: the actor `state`
+    /// block IS a `let mut state: State` record).
+    mut_records: std::collections::HashSet<LocalId>,
+    /// The actor-`state` desugar (owner, 2026-07-21). The `state { … }` block IS
+    /// a `let mut state: State` record: `state_base` is the synthesized record
+    /// local it lowers to, and `state_fields` maps each bare state-field local
+    /// (the resolver's per-actor item-scope local, referenced as `count`) to its
+    /// field name in that record — so a bare read `count` becomes `state.count`
+    /// (a `Load`) and `count with mut …` an in-place store, over the ordinary
+    /// record + `let mut` laws. `None` / empty for every non-slot body.
+    state_base: Option<LocalId>,
+    state_fields: HashMap<LocalId, Symbol>,
     /// The register law's `let mut` bookkeeping (owner ruling, 2026-07-18
     /// "option b"): each in-scope mutable local's current value as a synthetic
     /// backing local, plus the lexical scope stack. A read is a `Ref` (no
@@ -511,11 +530,12 @@ mod state_lower;
 mod synthetic;
 
 pub use arena_facts::ArenaFacts;
-pub use entry::{lower_body, lower_body_full, lower_body_with};
+pub use entry::{lower_body, lower_body_full, lower_body_state, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_str};
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
+pub use mut_lower::StateBlock;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use stamps::GenericStamps;

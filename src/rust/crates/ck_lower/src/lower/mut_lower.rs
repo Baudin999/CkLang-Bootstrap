@@ -29,22 +29,45 @@
 //! the head dominates it and its param value is live there — no exit param and
 //! no `Branch`-carried arg needed (`Branch` carries none by design).
 //!
-//! Actor `state` fields KEEP the store law — they are the persistent, observable
-//! mutable state (memory, visible stores; `state_lower`). Only body-local `let
-//! mut` scalars ride registers.
+//! A **`let mut` RECORD** local rides a frame, not a register (a record is a
+//! sized value, not a word): the binder allocates the frame (the ordinary
+//! record ctor), a field read is the record projection `Load`, and
+//! `record.field with mut …` / `record with mut { … }` store over the field's
+//! slot IN PLACE — no copy. The actor `state { … }` block IS such a `let mut
+//! state: State` record (owner, 2026-07-21): the driver-settled [`StateBlock`]
+//! desugars bare field reads to `state.field` and `count with mut …` to that
+//! in-place store — pure record + `let mut`, no ambient cell, no state region.
+//! Only body-local `let mut` scalars ride registers.
 
 use std::collections::BTreeMap;
 
-use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
+use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 use ck_types::Ty;
 
 use crate::floor_ir::{BlockId, ExprId, LetBinding, StmtKind};
-use crate::layout::{ValueRepr, value_repr_of_ty};
+use crate::layout::{FieldSlot, ValueRepr, value_repr_of_ty};
 
 use super::{LowerError, Lowering};
 
-/// The register law's bookkeeping: each in-scope `let mut` local's CURRENT value
+/// The actor-`state` block, desugared to a `let mut state: State` record (owner,
+/// 2026-07-21). The driver settles it per slot body: the state record's frame
+/// [`RecordLayout`], each field's const-folded default (in layout-field order),
+/// and the bare state-field local of this body (the resolver's item-scope local
+/// referenced as `count`) paired with its field name. The pass builds the frame
+/// once at the body's entry and threads the field-local map, so `count` reads
+/// `state.count` and `count with mut …` stores in place — pure record + `let
+/// mut`, no ambient cell.
+pub struct StateBlock {
+    /// The state record's frame layout (field name → slot).
+    pub layout: std::sync::Arc<crate::layout::RecordLayout>,
+    /// Each field's const-folded default value, parallel to `layout.fields`.
+    pub defaults: Vec<crate::floor_ir::ConstVal>,
+    /// Each bare state-field local of THIS body, paired with its field name.
+    pub field_locals: Vec<(LocalId, Symbol)>,
+}
+
+/// The register law's `let mut` bookkeeping: each in-scope mutable local's value
 /// (the synthetic backing local a read references) plus the lexical scope stack
 /// that drops a local from scope when its declaring block ends.
 #[derive(Default)]
@@ -144,6 +167,33 @@ impl Lowering<'_> {
         span: Span,
     ) -> Result<(), LowerError> {
         let to = self.types.locals.get(&user).cloned();
+        // The generic `let mut` RECORD local (owner, 2026-07-21: the actor
+        // `state` block IS a `let mut state: State` record). A record-typed
+        // binder — or a record-like initializer — binds a frame the record
+        // machinery already builds (LC3, `record_lower`); it is registered as a
+        // mutable record local so `state.f with mut …` / `state with mut { … }`
+        // store over the same frame in place. There is no actor-special path:
+        // this is the ONE record + `let mut` law, judged on the value shape.
+        let is_record = matches!(
+            to.as_ref().map(|ty| value_repr_of_ty(&self.builder, ty)),
+            Some(Some(ValueRepr::Record(_)))
+        );
+        if is_record || self.hir_record_like(value) {
+            let (base, layout) = self.lower_record_like(value)?;
+            let base_ref = self.local_ref(base, span);
+            self.record_type(base_ref, value);
+            self.push_stmt(
+                StmtKind::Let {
+                    binding: LetBinding::Simple(Some(user)),
+                    value: base_ref,
+                },
+                span,
+            );
+            self.record_locals.insert(user, layout);
+            self.local_words.insert(user, 1);
+            self.mut_records.insert(user);
+            return Ok(());
+        }
         let ok = to
             .as_ref()
             .is_some_and(|ty| value_repr_of_ty(&self.builder, ty) == Some(ValueRepr::Int));
@@ -154,6 +204,76 @@ impl Lowering<'_> {
         let cur = self.push_mut_value(value_id, span);
         self.mut_locals.declare(user, cur);
         Ok(())
+    }
+
+    /// Whether `local` is a **`let mut` record** local — a record value mutated
+    /// in place (the [`Lowering::mut_records`] set). Guards the record arms of
+    /// [`Self::lower_with_mut`].
+    pub(super) fn is_mut_record(&self, local: LocalId) -> bool {
+        self.mut_records.contains(&local)
+    }
+
+    /// The `(state record base, field slot)` a bare state-field local resolves
+    /// to, or `None` if `local` is not a state field of this slot body (the
+    /// actor-`state` desugar). A hit means `count` reads `state.count` and
+    /// `count with mut …` stores over that slot in place.
+    pub(super) fn state_field_slot(&self, local: LocalId) -> Option<(LocalId, FieldSlot)> {
+        let base = self.state_base?;
+        let name = *self.state_fields.get(&local)?;
+        let slot = self.record_locals.get(&base)?.field(name).cloned()?;
+        Some((base, slot))
+    }
+
+    /// Register `local` as a mutable record local over `layout` (the actor
+    /// `state` desugar's entry: a synthesized state frame that field reads /
+    /// `with mut` writes route through, exactly as a `let mut` record binder).
+    pub(super) fn declare_mut_record(
+        &mut self,
+        local: LocalId,
+        layout: std::sync::Arc<crate::layout::RecordLayout>,
+    ) {
+        self.record_locals.insert(local, layout);
+        self.local_words.insert(local, 1);
+        self.mut_records.insert(local);
+    }
+
+    /// Materialize the actor-`state` block as a `let mut state: State` record at
+    /// the body's entry (owner, 2026-07-21): a [`ExprKind::FrameAlloc`] of the
+    /// state record's size, one [`ExprKind::Store`] per field seeding its
+    /// const-folded default, registered as a mutable record local. The
+    /// field-local map is recorded so bare reads / `with mut` writes route to
+    /// this frame's slots. Nothing here is actor-special — it is the ordinary
+    /// record ctor + `let mut` record law, driven by driver-settled facts.
+    pub(super) fn build_state_block(&mut self, sb: &StateBlock, span: Span) {
+        // A fresh base local bound to the state record's `FrameAlloc` — untyped
+        // (no source HIR id); the arena-footprint walk reads the size off the
+        // field stores below, so an untyped alloc here is honest.
+        let alloc = self.builder.alloc(
+            crate::floor_ir::ExprKind::FrameAlloc {
+                size: sb.layout.size,
+            },
+            span,
+        );
+        let base = self.fresh_local();
+        self.push_stmt(
+            StmtKind::Let {
+                binding: LetBinding::Simple(Some(base)),
+                value: alloc,
+            },
+            span,
+        );
+        self.local_words.insert(base, 1);
+        for (slot, default) in sb.layout.fields.iter().zip(&sb.defaults) {
+            let value = self
+                .builder
+                .alloc(crate::floor_ir::ExprKind::Const(default.clone()), span);
+            self.push_store(base, slot.offset, value, span);
+        }
+        self.declare_mut_record(base, std::sync::Arc::clone(&sb.layout));
+        self.state_base = Some(base);
+        for &(local, name) in &sb.field_locals {
+            self.state_fields.insert(local, name);
+        }
     }
 
     /// A bare `let mut` read: a fresh `Ref` to the current backing local, typed
@@ -181,7 +301,94 @@ impl Lowering<'_> {
         {
             return self.rebind_mut_local(hid, local, value, span);
         }
+        // A bare state-field local (`count with mut count + m`): the actor-state
+        // desugar maps the field-local to its slot in the `let mut state`
+        // record, so this stores over that slot in place — the same in-place
+        // store a `state.count with mut …` produces.
+        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(target).kind
+            && let Some((base, slot)) = self.state_field_slot(local)
+        {
+            return self.store_record_field(hid, base, slot.offset, value, span);
+        }
+        // `record.field with mut e` over a `let mut` record local: an in-place
+        // store over that field's slot in the same frame (no copy).
+        if let hir::ExprKind::FieldAccess {
+            receiver,
+            field_name,
+        } = self.hir.expr(target).kind
+            && let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(receiver).kind
+            && self.is_mut_record(local)
+        {
+            let layout = std::sync::Arc::clone(&self.record_locals[&local]);
+            let slot = layout
+                .field(field_name)
+                .ok_or(LowerError::WithMutTarget(self.hir.expr(target).span))?;
+            let offset = slot.offset;
+            return self.store_record_field(hid, local, offset, value, span);
+        }
+        // `record with mut { f: e, … }` over a `let mut` record local: store
+        // each override field over its slot in the same frame in place.
+        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(target).kind
+            && self.is_mut_record(local)
+        {
+            return self.store_record_overrides(hid, local, value, span);
+        }
         Err(LowerError::WithMutTarget(self.hir.expr(target).span))
+    }
+
+    /// Store `value` over `slot` in the mutable record frame based at `base` —
+    /// the shared in-place field update (`record.field with mut …` and the
+    /// actor-state field desugar both land here). Yields the folded `Unit`
+    /// dummy (`with mut` mutates, it produces no value).
+    fn store_record_field(
+        &mut self,
+        hid: HirExprId,
+        base: LocalId,
+        offset: u32,
+        value: HirExprId,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        self.reject_payload_value(value)?;
+        // The value was checked to match the field's declared type; lowering it
+        // yields the word(s) the slot holds (`None` → the identity coercion).
+        let value_id = self.lower_mut_init(value, None, span)?;
+        self.push_store(base, offset, value_id, span);
+        let dummy = self.int_const(0, span);
+        self.record_type(dummy, hid);
+        Ok(dummy)
+    }
+
+    /// Store each override field of a headless brace over its slot in the
+    /// mutable record frame based at `local`, in place (`record with mut { … }`).
+    fn store_record_overrides(
+        &mut self,
+        hid: HirExprId,
+        local: LocalId,
+        value: HirExprId,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let layout = std::sync::Arc::clone(&self.record_locals[&local]);
+        // The override brace borrows the HIR arena (`'a`), not `&self`, so the
+        // per-field lowering below may take `&mut self` freely (as
+        // `lower_with_update` does).
+        let overrides: Vec<(Symbol, HirExprId, Span)> =
+            super::record_lower::headless_brace(self.hir, value)
+                .ok_or(LowerError::WithMutTarget(self.hir.expr(value).span))?
+                .iter()
+                .map(|f| (f.name, f.value, f.name_span))
+                .collect();
+        for (name, field_value, name_span) in overrides {
+            self.reject_payload_value(field_value)?;
+            let slot = layout
+                .field(name)
+                .cloned()
+                .ok_or(LowerError::UnknownField(name_span))?;
+            let value_id = self.lower_mut_init(field_value, None, span)?;
+            self.push_store(local, slot.offset, value_id, span);
+        }
+        let dummy = self.int_const(0, span);
+        self.record_type(dummy, hid);
+        Ok(dummy)
     }
 
     /// Rebind a `let mut` local by the register law: evaluate + coerce the value
