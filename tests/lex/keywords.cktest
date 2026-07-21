@@ -28,7 +28,7 @@ fnord truely is_not uses assert
   [43..44]   Whitespace    " "
   [44..48]   Data          "data"
   [48..49]   Newline       "\n"
-  [49..54]   Spawn         "spawn"
+  [49..54]   Ident         "spawn"
   [54..55]   Whitespace    " "
   [55..60]   State         "state"
   [60..61]   Whitespace    " "

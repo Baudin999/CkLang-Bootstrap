@@ -12,6 +12,20 @@ fn make() -> Widget {
   Widget::spawn()
 }
 
+# trap
+
+E0722: 9, 20
+
 # expected: diagnostics
 
-(none)
+error[E0722]: returning `Unit` is outside the declared surface `Actor<Widget>`
+  note: declared return here
+  --> /src/SpawnWellTyped.ck:9:20
+   |
+ 7 | }
+ 8 |
+ 9 | fn make() -> Widget {
+   |              ^^^^^^ note
+   |                    ^^ E0722 (spans 3 lines)
+10 |   Widget::spawn()
+11 | }

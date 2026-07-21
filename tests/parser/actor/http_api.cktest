@@ -15,20 +15,20 @@ actor UsersApi {
   fn get_user(p: String) -> Response effect Db { lookup(p) }
 
   fn despawn() -> Unit {}
-  test { spawn() {} }
+  test { fn spawn() {} }
 }
 
 # expected: cst
 
 /src/UsersApi.ck:
-SourceFile [0..296]
+SourceFile [0..299]
   ModuleHeader [0..12]
     [0..3]   Mod           "mod"
     [3..4]   Whitespace    " "
     [4..12]   Ident         "UsersApi"
   [12..13]   Newline       "\n"
   [13..14]   Newline       "\n"
-  ActorDecl [14..295]
+  ActorDecl [14..298]
     [14..19]   Actor         "actor"
     [19..20]   Whitespace    " "
     [20..28]   Ident         "UsersApi"
@@ -55,10 +55,10 @@ SourceFile [0..296]
       [71..72]   RBrace        "}"
     [72..73]   Newline       "\n"
     [73..75]   Whitespace    "  "
-    SpawnSlot [75..96]
+    FnDecl [75..96]
       [75..77]   Fn            "fn"
       [77..78]   Whitespace    " "
-      [78..83]   Spawn         "spawn"
+      [78..83]   Ident         "spawn"
       ParamList [83..85]
         [83..84]   LParen        "("
         [84..85]   RParen        ")"
@@ -193,25 +193,27 @@ SourceFile [0..296]
         [270..271]   RBrace        "}"
     [271..272]   Newline       "\n"
     [272..274]   Whitespace    "  "
-    TestBlock [274..293]
+    TestBlock [274..296]
       [274..278]   Test          "test"
       [278..279]   Whitespace    " "
       [279..280]   LBrace        "{"
       [280..281]   Whitespace    " "
-      SpawnSlot [281..291]
-        [281..286]   Spawn         "spawn"
-        ParamList [286..288]
-          [286..287]   LParen        "("
-          [287..288]   RParen        ")"
-        Block [288..291]
-          [288..289]   Whitespace    " "
-          [289..290]   LBrace        "{"
-          [290..291]   RBrace        "}"
-      [291..292]   Whitespace    " "
-      [292..293]   RBrace        "}"
-    [293..294]   Newline       "\n"
-    [294..295]   RBrace        "}"
-  [295..296]   Newline       "\n"
+      FnDecl [281..294]
+        [281..283]   Fn            "fn"
+        [283..284]   Whitespace    " "
+        [284..289]   Ident         "spawn"
+        ParamList [289..291]
+          [289..290]   LParen        "("
+          [290..291]   RParen        ")"
+        Block [291..294]
+          [291..292]   Whitespace    " "
+          [292..293]   LBrace        "{"
+          [293..294]   RBrace        "}"
+      [294..295]   Whitespace    " "
+      [295..296]   RBrace        "}"
+    [296..297]   Newline       "\n"
+    [297..298]   RBrace        "}"
+  [298..299]   Newline       "\n"
 
 # expected: diagnostics
 

@@ -14,26 +14,28 @@ fn make() -> Widget {
 
 # trap
 
+E0722: 9, 20
 E0702: 10, 17
 
 # expected: diagnostics
 
-note: parameter declared here
- --> /src/SpawnArgType.ck:4:3
-  |
-2 |
-3 | actor Widget {
-4 |   fn spawn(size: Int) -> Unit {}
-  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ note
-5 |
-6 |   test {}
-
+error[E0722]: returning `Unit` is outside the declared surface `Actor<Widget>`
+  note: declared return here
 error[E0702]: argument has type `String<4>`, parameter declared with type `i64`
   note: parameter declared here
-  --> /src/SpawnArgType.ck:10:17
+  --> /src/SpawnArgType.ck:9:20
    |
+ 2 |
+ 3 | actor Widget {
+ 4 |   fn spawn(size: Int) -> Unit {}
+   |      ^^^^^ note
+ 5 |
+ 6 |   test {}
+ 7 | }
  8 |
  9 | fn make() -> Widget {
+   |              ^^^^^^ note
+   |                    ^^ E0722 (spans 3 lines)
 10 |   Widget::spawn("big")
    |                 ^^^^^ E0702
 11 | }
