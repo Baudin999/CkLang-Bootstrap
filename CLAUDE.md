@@ -124,6 +124,64 @@ persistent state** (`state { }`; [docs/actors.md](docs/actors.md);
 B16). One `grep state` dissolved it. Unchecked, CkLang would have grown a
 `static` it neither needs nor wants.
 
+# The actor model — a runtime boundary, nothing more (owner, 2026-07-21)
+
+**An `actor { }` is a runtime boundary — a unit of deployment. That is ALL it
+is.** It is not a compiler concept, not a special shape, not an ambient state
+holder. Strip the boundary and an actor is plain CkLang:
+
+```
+mod Something
+
+record State { x: u8 }
+let mut state: State = { x: 1::u8 }
+
+fn main() -> Unit {
+  // do something or exit
+}
+```
+
+Inside the actor, **functions are just functions; state is just state.** There
+is **zero difference** between `let x: u8 = 1` and `state { x: u8 }` — the `state`
+block IS a module-level `let mut state: State` record (a *plex*, in Douglas T.
+Ross's sense): a value with a computed size, reached by being **passed to the
+functions**, never through an ambient cell. Any "current-actor cell" /
+`CellBase` / adopt-evict reachability for state is a **foreign problem** imported
+from C/GC runtimes — **REJECTED**. State is a value; whatever the compiler does
+for a `let mut` record local is exactly what actor `state` does. No actor-special
+state law.
+
+**The boundary supplies exactly ONE extra thing: how messages cross it —
+`receive`.** `fn receive<Message>(m: Message) -> Unit { … }` are *signals with a
+body* that you send to an actor. It is a **tight** system: the `Message` types
+are defined **OUTSIDE** the actor, so both sides agree on the type and its size.
+
+**The receive memory model — deterministic concurrency over a ring of blocks:**
+
+- A `Message` has a known size (e.g. 2 ints + 3 `String<64>`). The `receive` fn
+  and the functions it calls may allocate more (e.g. +1 `String<64>`). One
+  **block** = the whole reservation that one receive call-chain needs (here:
+  2 ints + 4 `String<64>`) — the message plus the max transient of the chain.
+- We **declare how many concurrent calls** a receiver allows, `concurrency(R)`,
+  and reserve `concurrency(R) × block_size(R)` — that many blocks.
+- Dispatch **cycles the offset**: an incoming message bumps to the next block,
+  fills it with the message, and calls the fn. At the fn's end the call is marked
+  done and the block becomes reusable. **We never free — we over-write.**
+- All blocks in use + another call arrives → **crash the system.** Bounded,
+  **deterministic concurrency** — no dynamic allocation, no blocking, no waiting.
+
+**Therefore every size is calculable — the whole point of CkLang:**
+
+```
+actor_size   = header + sizeof(state record)
+             + Σ over receivers R of  concurrency(R) × block_size(R)
+program_size = Σ over actors
+```
+
+Get the size calculation right and the rest follows: the Supervisor's registry
+is just its `state` record, a mailbox is just a `Region`, and send / dispatch /
+drain are CkLang over records and values. Nothing is ambient; nothing is dynamic.
+
 # The tuple discipline — three forms, never confused (owner, 2026-07-11)
 
 Agents repeatedly conflate these; the law is `plan_values_02.md` §2a. Read it
