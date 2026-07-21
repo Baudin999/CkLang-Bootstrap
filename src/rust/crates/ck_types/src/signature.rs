@@ -120,6 +120,7 @@ impl SignatureTable {
 /// source text, and the module-id the linker assigned it. A module spanning a
 /// header + impl pair yields two `ParsedModule` entries with the same
 /// `module` field — `lift_signatures` deduplicates per-`FnId`.
+#[derive(Clone, Copy)]
 pub struct ParsedModule<'a> {
     pub tree: &'a SyntaxNode,
     pub src: &'a str,

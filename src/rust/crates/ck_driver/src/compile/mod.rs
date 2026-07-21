@@ -45,6 +45,7 @@ mod cross_module;
 mod fn_main;
 pub mod literal_claims;
 pub(crate) mod maps;
+mod mem;
 pub(crate) mod mono;
 pub(crate) mod raise;
 pub(crate) mod record_abi;
@@ -53,6 +54,7 @@ pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
 
+pub use mem::actor_arena_size;
 pub use recursion::{AppRecursion, analyze_app_recursion};
 
 /// A failure to compile a `.ck` file to object bytes.
