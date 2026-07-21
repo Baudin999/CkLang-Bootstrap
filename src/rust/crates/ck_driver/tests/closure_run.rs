@@ -31,7 +31,7 @@ use ck_driver::run::work_dir_for;
 
 /// A trivial entry actor — the `noop` corpus shape: no state, no effects, an
 /// empty `spawn` body and the mandatory empty `test`.
-const MAIN_SRC: &str = "mod Main\n\nactor Main {\n  spawn() {}\n  test {}\n}\n";
+const MAIN_SRC: &str = "mod Main\n\nactor Main {\n  fn spawn() {}\n  test {}\n}\n";
 
 /// A second app module the closure must load alongside `Main` — proves the run
 /// path resolves a *multi-module* project, not one file in isolation. A lone

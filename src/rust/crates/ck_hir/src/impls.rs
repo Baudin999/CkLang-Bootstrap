@@ -21,7 +21,7 @@
 //! the `ImplId` (via `coherence.impl_of`), and this maps that to the method's
 //! `FnId` for a direct static `Call`.
 
-use crate::{FnId, ImplId, Interner, Symbol};
+use crate::{ActorId, FnId, ImplId, Interner, Symbol};
 use ck_span::Span;
 
 impl Interner {
@@ -67,5 +67,49 @@ impl Interner {
     #[must_use]
     pub fn impl_method(&self, impl_id: ImplId, method: Symbol) -> Option<FnId> {
         self.impl_method_registry.get(&(impl_id, method)).copied()
+    }
+
+    /// Record the [`FnId`] N1 minted for the actor fn-shaped slot whose name
+    /// token spans `span` (the slot-fn law — the actor mirror of
+    /// [`Self::register_impl_method_fn`]). One entry per slot.
+    ///
+    /// # Panics
+    /// Panics if `span` already has a slot `FnId` registered.
+    pub fn register_slot_fn(&mut self, span: Span, fn_id: FnId) {
+        let prev = self.slot_fns.insert(span, fn_id);
+        assert!(
+            prev.is_none(),
+            "ck_hir: slot FnId already registered for {span:?}",
+        );
+    }
+
+    /// The [`FnId`] minted for the actor slot whose name token spans `span`, if
+    /// one was collected. Read by N3 body resolution, the signature lift, typing,
+    /// and driver discovery to reach a slot's handle from its CST — and by
+    /// `Actor::slot` path resolution.
+    #[must_use]
+    pub fn slot_fn(&self, span: Span) -> Option<FnId> {
+        self.slot_fns.get(&span).copied()
+    }
+
+    /// Register the slot call-site mapping `(actor_id, slot) → fn_id` (the
+    /// slot-fn law), built at N1 collection where the `ActorId` is minted.
+    ///
+    /// # Panics
+    /// Panics if `(actor_id, slot)` is already registered (a double walk).
+    pub fn register_actor_slot(&mut self, actor_id: ActorId, slot: Symbol, fn_id: FnId) {
+        let prev = self.slot_registry.insert((actor_id, slot), fn_id);
+        assert!(
+            prev.is_none(),
+            "ck_hir: slot registry already has ({actor_id:?}, {slot:?})",
+        );
+    }
+
+    /// The [`FnId`] of `actor_id`'s fn-shaped slot named `slot`, if collection
+    /// registered one. The bridge a qualified `Actor::slot` /
+    /// `Module::Actor::slot` path crosses to reach the slot's concrete body.
+    #[must_use]
+    pub fn actor_slot(&self, actor_id: ActorId, slot: Symbol) -> Option<FnId> {
+        self.slot_registry.get(&(actor_id, slot)).copied()
     }
 }

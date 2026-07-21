@@ -196,6 +196,11 @@ pub(crate) fn collect_file_decls(
             FileRole::Impl => (Visibility::Private, false, true),
         };
         let item = alloc_item(&head, sym, name_tok.span, src, interner);
+        // An actor's fn-shaped slots join the `FnId` spine (the slot-fn law):
+        // mint one `FnId` per slot now the `ActorId` is minted (`collect_*`).
+        if let (DeclHead::Actor(actor_decl), ItemRef::Actor(actor_id)) = (&head, item) {
+            crate::actors::collect_actor_slot_fns(*actor_decl, actor_id, src, interner);
+        }
         let entry = SymbolEntry {
             name: sym,
             name_span: name_tok.span,

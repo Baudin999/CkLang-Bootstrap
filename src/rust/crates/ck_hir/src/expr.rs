@@ -379,20 +379,6 @@ pub enum ExprKind {
         /// `true` for the inclusive `..=` form.
         inclusive: bool,
     },
-    /// `<Actor>::spawn(args)` — the actor spawn expression. Brings an actor
-    /// instance to life; synthesizes to `Actor<T>` (the manifest actor
-    /// reference the target names). Carries only the argument expressions: the
-    /// target actor path is **manifest-read** off the CST at synth time (the
-    /// same discipline [`Self::TypeTest`] and the turbofish reader use), lifted
-    /// to `Ty::Actor` and checked against the target's `spawn` slot params
-    /// (E0738 on a non-actor target). The `spawn` keyword makes `Foo::spawn`
-    /// unrepresentable as a path, so this is its own node rather than a
-    /// [`Self::Call`]. Front-end only: a spawn reaching the lowering pass is
-    /// the honest `SpawnUnsupported` error (the transport is the next slice).
-    Spawn {
-        /// The spawn argument expressions, in source order.
-        args: Vec<ExprId>,
-    },
     /// A surface form not yet lowered. Still spanned, so the projection holds
     /// and nothing is silently dropped; a later slice replaces it.
     Unsupported,

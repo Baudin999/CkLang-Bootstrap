@@ -9,15 +9,15 @@
 //!
 //! The set grows as syntax docs lock items — and shrinks when a keyword is
 //! provably unnecessary. The actor phase (owner, 2026-07-21) de-keyworded
-//! `despawn` / `http`: they are ordinary `fn` slots now, recognized **by name**
-//! at the accessor (`ck_syntax::ast::actors`). `spawn` and `receive` KEEP
-//! keyword status among the actor slots — `receive` because its `<Msg>` is a
-//! generic-ARGUMENT the text-less parser cannot route through the
-//! fn-generic-PARAMETER grammar, `spawn` because it carries the `Actor<T>`
-//! producer + `::spawn` call form (its de-keywording is bundled with the
-//! spawn-kernel slice). Both accept an optional leading `fn` for a uniform
-//! surface; `actor` / `state` remain hard keywords (block/declaration grammar,
-//! no `fn` shape). See `docs/impl/03-parser.md#slice-29-actor-declarations`.
+//! `despawn` / `http`, and the spawn-kernel slice de-keyworded `spawn`: all
+//! three are ordinary `fn` slots now, recognized **by name** at the accessor
+//! (`ck_syntax::ast::actors`), and `<Actor>::spawn()` is an ordinary path call
+//! (no `SpawnExpr`, no `Spawn` token). Only `receive` KEEPS keyword status
+//! among the actor slots — its `<Msg>` is a generic-ARGUMENT the text-less
+//! parser cannot route through the fn-generic-PARAMETER grammar; it accepts an
+//! optional leading `fn` for a uniform surface. `actor` / `state` remain hard
+//! keywords (block/declaration grammar, no `fn` shape). See
+//! `docs/impl/03-parser.md#slice-29-actor-declarations`.
 
 use crate::SyntaxKind;
 
@@ -83,8 +83,8 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // it appears in a fixed position and `grep rec<` enumerates every
         // declared recursion bound. FS5.2, docs/impl/memory-model/arenas.md.
         b"rec" => SyntaxKind::Rec,
-        // `receive` / `spawn` keep keyword status (owner, 2026-07-21) — see the
-        // module docstring for why `despawn`/`http` de-keyword but these don't.
+        // `receive` keeps keyword status (owner, 2026-07-21); `spawn` de-keyworded
+        // at the spawn-kernel slice — see the module docstring.
         b"receive" => SyntaxKind::Receive,
         b"record" => SyntaxKind::Record,
         b"return" => SyntaxKind::Return,
@@ -93,7 +93,6 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // its two prior identifier uses — `TestStarted.seed` and
         // `l.seed.clear()` — were removed as design drift).
         b"seed" => SyntaxKind::Seed,
-        b"spawn" => SyntaxKind::Spawn,
         b"state" => SyntaxKind::State,
         b"test" => SyntaxKind::Test,
         b"trait" => SyntaxKind::Trait,

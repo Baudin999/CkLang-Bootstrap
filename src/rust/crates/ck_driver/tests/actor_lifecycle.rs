@@ -30,9 +30,9 @@ use ck_driver::run::work_dir_for;
 
 /// The smallest actor that resolves clean single-file — the `noop` corpus shape:
 /// no state, no effects, an empty `spawn` body and the mandatory empty `test`.
-const ACTOR_SRC: &str = "mod Main\n\nactor Main {\n  spawn() {}\n  test {}\n}\n";
+const ACTOR_SRC: &str = "mod Main\n\nactor Main {\n  fn spawn() {}\n  test {}\n}\n";
 
-/// `ck run` on `actor Main { spawn() {} test {} }` boots the root supervisor,
+/// `ck run` on `actor Main { fn spawn() {} test {} }` boots the root supervisor,
 /// spawns `Main` under it, and despawns it `Normal` — three lifecycle events on
 /// the meta stream, in order, with the parent linkage intact.
 #[test]

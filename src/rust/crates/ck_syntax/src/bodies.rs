@@ -396,43 +396,6 @@ impl<'a> CallExpr<'a> {
     }
 }
 
-/// An actor spawn expression (`SpawnExpr`): `TypePath :: spawn ArgList` — the
-/// `<Actor>::spawn(args)` form. The [`target`](Self::target) is the actor-type
-/// path (a [`PathExpr`]); the [`args`](Self::args) are the spawn-slot
-/// arguments. Front-end only this slice (parse + resolve + typecheck →
-/// `Actor<T>`); lowering is the next slice's honest error.
-#[derive(Debug, Clone, Copy)]
-pub struct SpawnExpr<'a>(&'a SyntaxNode);
-
-impl<'a> SpawnExpr<'a> {
-    /// View `node` as a spawn expression, or `None` if it is a different kind.
-    #[must_use]
-    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
-        (node.kind == SyntaxKind::SpawnExpr).then_some(Self(node))
-    }
-
-    /// The target actor-type path (`Foo` in `Foo::spawn(args)`) — the first
-    /// child node that is not the argument list. `None` for a parser-recovered
-    /// malformed spawn missing its target.
-    #[must_use]
-    pub fn target(&self) -> Option<&'a SyntaxNode> {
-        child_nodes(self.0).find(|n| n.kind != SyntaxKind::ArgList)
-    }
-
-    /// The spawn arguments, in order (the child nodes of the `ArgList`).
-    pub fn args(&self) -> impl Iterator<Item = &'a SyntaxNode> {
-        node_of_kind(self.0, SyntaxKind::ArgList)
-            .into_iter()
-            .flat_map(child_nodes)
-    }
-
-    /// The underlying CST node.
-    #[must_use]
-    pub const fn node(self) -> &'a SyntaxNode {
-        self.0
-    }
-}
-
 /// A parenthesized expression (`ParenExpr`): `( Expr )`, a pure grouping node
 /// that lowering unwraps.
 #[derive(Debug, Clone, Copy)]

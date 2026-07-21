@@ -1,32 +1,30 @@
-//! The **`<Actor>::spawn()` actor-runtime-removed gate**:
-//! `tests/corpus/spawn_pending` is a real app whose `<Actor>::spawn()`
-//! expression TYPE-CHECKS (it PARSES — `spawn` recognized by the `Spawn` token
-//! after `::` — RESOLVES to the declared `Widget` actor, and synthesizes
-//! `Actor<Widget>`) but must FAIL AT COMPILE TIME with the honest
-//! `ActorRuntimeRemoved` gate: the Rust actor back-end was ripped out
-//! (delete-first slice), so any app declaring an `actor` no longer compiles to
-//! a runnable binary — the lifecycle is being re-expressed in CkLang. When the
-//! CkLang actor runtime lands, this gate flips back into the real spawn gate.
+//! The **`<Actor>::spawn()` slot-call compiles** gate:
+//! `tests/corpus/spawn_pending` is a real app whose `Main` `spawn` body calls
+//! `Widget::spawn()` — a **same-module actor slot call**. Since the spawn-kernel
+//! slice, `spawn` is de-keyworded and an actor's slots are ordinary fns (the
+//! slot-fn law), so `Widget::spawn()` is an ordinary static call that RESOLVES
+//! to the slot's minted `FnId` and LOWERS to a direct call — no `SpawnExpr`, no
+//! `SpawnUnsupported` error. The app therefore compiles to a runnable object.
+//! (This was the actor-runtime-removed gate before the spawn-kernel slice.)
 
 use std::path::PathBuf;
 
 #[test]
-fn spawn_pending_app_reports_the_honest_spawn_lowering_error() {
+fn spawn_pending_app_compiles_via_the_slot_fn_law() {
     let app = repo_root()
         .join("tests")
         .join("corpus")
         .join("spawn_pending");
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
-    let err = ck_driver::compile::compile_project_object(
+    let object = ck_driver::compile::compile_project_object(
         &app,
         &stdlib,
         ck_codegen::BackendOpt::default(),
     )
-    .expect_err("an app declaring an `actor` must NOT compile to a runnable binary");
-    let msg = err.to_string();
+    .expect("`Widget::spawn()` is a same-module slot call — the slot-fn law lowers it");
     assert!(
-        msg.contains("actor/test runtime is being re-expressed in CkLang"),
-        "the failure must be the honest actor-runtime-removed gate, got:\n{msg}"
+        object.starts_with(&[0x7f, b'E', b'L', b'F']),
+        "the app compiles to an ELF object (the slot call lowered to a direct call)"
     );
 }
 

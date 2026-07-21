@@ -21,11 +21,15 @@ fn send_pending_app_reports_the_honest_send_lowering_error() {
         &stdlib,
         ck_codegen::BackendOpt::default(),
     )
-    .expect_err("an app declaring an `actor` must NOT compile to a runnable binary");
+    .expect_err("an app whose `spawn` body sends must NOT compile to a runnable binary");
     let msg = err.to_string();
+    // Since the spawn-kernel slice, an actor app compiles past the entry (the
+    // slot-fn law runs its `spawn` body); the honest failure is now the REAL
+    // `SendUnsupported` lowering error the `.send` reaches — the Mailbox
+    // transport (MA3) is still the next slice — not the removed runtime gate.
     assert!(
-        msg.contains("actor/test runtime is being re-expressed in CkLang"),
-        "the failure must be the honest actor-runtime-removed gate, got:\n{msg}"
+        msg.contains("does not lower yet") && msg.contains("`send`"),
+        "the failure must be the honest `send` lowering error, got:\n{msg}"
     );
 }
 

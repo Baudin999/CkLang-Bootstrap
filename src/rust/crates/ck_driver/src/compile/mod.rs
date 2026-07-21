@@ -35,9 +35,9 @@ use crate::dispatch::build_op_dispatch;
 use crate::user_fns::LoweredUserFn;
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, ReceiveSetTable,
-    SignatureTable, SpawnSigTable, TraitMethodTable, build_coherence_table, build_field_types,
-    build_payload_types, build_receive_sets, build_spawn_sigs, build_trait_methods,
-    check_field_rules, check_fn_body, check_impl_conformance, lift_signatures,
+    SignatureTable, TraitMethodTable, build_coherence_table, build_field_types,
+    build_payload_types, build_receive_sets, build_trait_methods, check_field_rules, check_fn_body,
+    check_impl_conformance, lift_signatures,
 };
 
 mod arena;
@@ -123,9 +123,6 @@ pub(crate) struct Tables {
     /// `MA2c`: each actor's declared `receive<T>` message types — the `.send`
     /// check's substrate (E0736) and the receive-body binder's type source.
     pub(crate) receive_sets: ReceiveSetTable,
-    /// Each actor's `spawn`-slot parameter types — the `<Actor>::spawn(args)`
-    /// arg-check substrate (E0701 / E0702 / E0738).
-    pub(crate) spawn_sigs: SpawnSigTable,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -253,13 +250,10 @@ pub fn compile_project_object(
     {
         return Err(CompileError::FrontEnd(rendered));
     }
-    // An `actor` entry wins when present. FS7a/FS8: the closure's CkLang
-    // `Supervisor.ck` (+ `Arena.ck`) runs the actor's whole lifecycle — the
-    // one entry shape; a closure missing those floor units is an honest
-    // compile error (there is no libc actor path anymore).
-    if first_app_actor(&loaded, app_root).is_some() {
-        return Err(CompileError::ActorRuntimeRemoved);
-    }
+    // One entry shape (docs/bootstrap.md §1): a plain app runs its own
+    // `fn main`; an actor app runs the stdlib `Bootstrap.ck`'s `fn main`, which
+    // spawns the first actor and drives its lifecycle over the CkLang
+    // `Supervisor.ck` / `Meta.ck` floor. `emit_app_fn_main` chooses between them.
     emit_app_fn_main(&loaded, app_root, opt, &matcher, &claims)
 }
 
@@ -426,11 +420,20 @@ fn emit_app_fn_main(
     let typed_bits = build_typed_literal_map(loaded, app_root, matcher, claims, &mut interner);
 
     // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
-    // provider lowering, FS3), so find the app-owned `fn main` file first, then
-    // emit with the closure in hand.
-    let entry = loaded
-        .module_files()
-        .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
+    // provider lowering, FS3), so find the entry `fn main` file first, then emit
+    // with the closure in hand. There is ONE entry shape (docs/bootstrap.md §1):
+    // a plain app's entry is its own app-owned `fn main`; an **actor app** has
+    // no `fn main` of its own — its entry is the stdlib `Bootstrap.ck`'s `fn
+    // main`, which spawns the first actor and runs its lifecycle.
+    let entry = if first_app_actor(loaded, app_root).is_some() {
+        loaded.module_files().find(|f| {
+            f.module_name() == Some("Bootstrap") && find_fn_main(&f.tree, &f.src).is_some()
+        })
+    } else {
+        loaded
+            .module_files()
+            .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some())
+    };
     if let Some(f) = entry
         && let Some(emitted) = fn_main::try_emit_fn_main(
             f,
@@ -627,7 +630,6 @@ fn build_tables(
     ));
     let payload_types = build_payload_types(std::iter::once(page()), &linked.modules, interner);
     let receive_sets = build_receive_sets(std::iter::once(page()), &linked.modules, interner);
-    let spawn_sigs = build_spawn_sigs(std::iter::once(page()), &linked.modules, interner);
     Tables {
         signatures,
         coherence,
@@ -638,7 +640,6 @@ fn build_tables(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
     }
 }
 
@@ -726,7 +727,6 @@ fn emit_main(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
-        &tables.spawn_sigs,
         src,
         scope,
         interner,

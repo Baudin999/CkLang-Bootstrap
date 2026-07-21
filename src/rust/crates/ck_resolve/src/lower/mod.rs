@@ -26,8 +26,7 @@ use ck_hir::{
 use ck_span::Span;
 use ck_syntax::{
     CallExpr, CoercionExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr,
-    RecordExpr, RecordExprField, SpawnExpr, SyntaxChild, SyntaxKind, SyntaxNode, TupleExpr,
-    child_nodes,
+    RecordExpr, RecordExprField, SyntaxChild, SyntaxKind, SyntaxNode, TupleExpr, child_nodes,
 };
 
 use crate::bodies::ResolvedBody;
@@ -125,7 +124,6 @@ impl Lowering<'_> {
                 self.builder.alloc(ExprKind::Ref(res), span)
             }
             SyntaxKind::CallExpr => self.lower_call(node, span),
-            SyntaxKind::SpawnExpr => self.lower_spawn(node, span),
             SyntaxKind::MemberExpr => self.lower_member(node, span),
             SyntaxKind::BinaryExpr => self.lower_binary(node, span),
             SyntaxKind::UnaryExpr => self.lower_unary(node, span),
@@ -179,22 +177,6 @@ impl Lowering<'_> {
             None => Vec::new(),
         };
         self.builder.alloc(ExprKind::Call { callee, args }, span)
-    }
-
-    /// Lower an actor spawn expression `<Actor>::spawn(args)` to
-    /// [`ExprKind::Spawn`]. Only the argument expressions are lowered here; the
-    /// target actor path is **not** lowered to a value `Ref` (an actor name is
-    /// not a value — the four-symbol grammar gives actors no value form), it is
-    /// manifest-read off the CST by the type stage which lifts it to
-    /// `Actor<T>` and checks the args against the target's `spawn` slot (E0738
-    /// on a non-actor target). A malformed spawn missing its arg list (the
-    /// parser already diagnosed with E0126) lowers to zero args.
-    fn lower_spawn(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
-        let args: Vec<ExprId> = match SpawnExpr::from_node(node) {
-            Some(spawn_expr) => spawn_expr.args().map(|a| self.lower_expr(a)).collect(),
-            None => Vec::new(),
-        };
-        self.builder.alloc(ExprKind::Spawn { args }, span)
     }
 
     /// Lower a method-call-sugar form `r.f(args…)` to [`ExprKind::MethodCall`].

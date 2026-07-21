@@ -53,8 +53,8 @@ use ck_resolve::{
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, Ty, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
-    build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, check_fn_body,
-    check_impl_conformance, check_receive_body, check_receive_slot_uniqueness, check_slot_body,
+    build_receive_sets, build_trait_methods, check_field_rules, check_fn_body,
+    check_impl_conformance, check_receive_body, check_receive_slot_uniqueness,
     check_value_param_args, lift_signatures, receive_message_ty,
 };
 
@@ -289,7 +289,6 @@ fn build_closure_tables(
     ));
     let payload_types = build_payload_types(page_iter(), project, interner);
     let receive_sets = build_receive_sets(page_iter(), project, interner);
-    let spawn_sigs = build_spawn_sigs(page_iter(), project, interner);
     Tables {
         signatures,
         coherence,
@@ -300,7 +299,6 @@ fn build_closure_tables(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
     }
 }
 
@@ -357,13 +355,12 @@ fn check_app_fn_bodies(
     }
 }
 
-/// Type-check each `spawn` slot body of an app-owned actor (LC1 — the
-/// TY2-actor-extension sliver closed). A slot body is keyed by its block node's
-/// span through `slot_bodies`; a slot the resolver never paired (malformed,
-/// already diagnosed upstream) is skipped. A slot has no `FnDecl` and no lifted
-/// signature, so it goes through [`check_slot_body`]: every in-body diagnostic
-/// fires as in a `fn` body, but the slot's declared `-> Ret` boundary is not
-/// asserted (lifting slot signatures is a later `ck_types` slice).
+/// Type-check each fn-shaped (`fn spawn` / `fn despawn` / `fn http`) slot body
+/// of an app-owned actor. Since the spawn-kernel slice, a slot is an ordinary
+/// fn (the slot-fn law): its `FnId` is looked up by name span (`slot_fn`), its
+/// body located through `bodies_by_fn`, and it is checked through
+/// [`check_fn_body`] against its lifted signature — the same path a top-level fn
+/// takes. (`receive` slots keep their bespoke seeded-binder checker below.)
 fn check_spawn_slot_bodies(
     actor: ActorDecl<'_>,
     src: &str,
@@ -373,32 +370,17 @@ fn check_spawn_slot_bodies(
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
-    // MA3c-2a: the actor's state-field declared types, seeded so bare state
-    // reads inside the spawn body synthesize their manifest types.
-    let state_seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
-    for slot in actor.spawn_slots() {
-        let Some(body_node) = slot.body() else {
-            continue;
-        };
-        let Some(resolved_body) = resolved.slot_bodies.get(&body_node.span) else {
-            continue;
-        };
-        let hir = lower_body(body_node, resolved_body, src, interner);
-        check_slot_body(
-            &hir,
-            Some(body_node),
-            resolved_body,
-            &state_seeds,
-            &tables.signatures,
-            &tables.coherence,
-            &tables.trait_methods,
-            &tables.const_eval,
-            &tables.field_types,
-            &tables.payload_types,
-            &tables.receive_sets,
-            &tables.spawn_sigs,
+    let slots = actor
+        .spawn_slots(src)
+        .chain(actor.despawn_slots(src))
+        .chain(actor.http_slots(src));
+    for slot in slots {
+        check_one_body(
+            slot.as_fn_decl(),
             src,
             scope,
+            resolved,
+            tables,
             interner,
             diags,
         );
@@ -446,7 +428,6 @@ fn check_receive_slot_bodies(
             &tables.field_types,
             &tables.payload_types,
             &tables.receive_sets,
-            &tables.spawn_sigs,
             src,
             scope,
             interner,
@@ -498,7 +479,6 @@ pub(crate) fn fn_body_types(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
-        &tables.spawn_sigs,
         src,
         scope,
         interner,
@@ -537,9 +517,15 @@ fn check_one_body(
     let Some(name) = fn_decl.name() else {
         return;
     };
+    // A top-level fn's `FnId` is in the module scope by name; an actor slot's
+    // (the slot-fn law) is anonymous — keyed by its name span in `slot_fn`.
     let sym = interner.intern(name.text(src));
-    let Some(ItemRef::Fn(fn_id)) = scope.lookup(sym).map(|e| e.item) else {
-        return;
+    let fn_id = match scope.lookup(sym).map(|e| e.item) {
+        Some(ItemRef::Fn(id)) => id,
+        _ => match interner.slot_fn(name.span) {
+            Some(id) => id,
+            None => return,
+        },
     };
     let Some(&body_idx) = resolved.bodies_by_fn.get(&fn_id) else {
         return;
@@ -564,7 +550,6 @@ fn check_one_body(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
-        &tables.spawn_sigs,
         src,
         scope,
         interner,

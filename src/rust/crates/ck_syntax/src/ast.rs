@@ -583,7 +583,7 @@ mod members;
 pub use members::MemberExpr;
 pub(crate) use members::composes_clause_names;
 
-// Actor-declaration projections (`actor` head + its `const` / `spawn` /
+// Actor-declaration projections (`actor` head + its `const` / `fn spawn` /
 // `despawn` / `http` / `receive` slots) — a child module reaching the helpers
 // above and the shared `FnDecl` / mock-block projections, split out for the R3
 // line-count cap. Slice N8.

@@ -19,8 +19,8 @@ use ck_span::FileId;
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes, render_cst};
 use ck_types::{
     ConstEvalBodies, ParsedModule, build_coherence_table, build_field_types, build_payload_types,
-    build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules,
-    check_impl_conformance, lift_signatures, type_check_module,
+    build_receive_sets, build_trait_methods, check_field_rules, check_impl_conformance,
+    lift_signatures, type_check_module,
 };
 
 use crate::CkTest;
@@ -349,7 +349,6 @@ fn typecheck_pages(
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     let payload_types = build_payload_cache(test, parsed, linked, interner);
     let receive_sets = build_receive_cache(test, parsed, linked, interner);
-    let spawn_sigs = build_spawn_cache(test, parsed, linked, interner);
     // The const-eval body provider, over every page (see `closure_const_eval`).
     let const_eval = closure_const_eval(test, parsed, linked, resolved_per_page, interner);
     for (idx, resolved, module) in resolved_per_page {
@@ -373,7 +372,6 @@ fn typecheck_pages(
             &field_types,
             &payload_types,
             &receive_sets,
-            &spawn_sigs,
             interner,
         );
         diags.extend_from_slice(&typecheck.diagnostics);
@@ -465,20 +463,6 @@ fn build_receive_cache(
 /// parameter types, the `<Actor>::spawn(args)` arg-check substrate (E0701 /
 /// E0702 / E0738). A pure cache build like [`build_receive_cache`]: no
 /// diagnostics of its own.
-fn build_spawn_cache(
-    test: &CkTest,
-    parsed: &[(usize, SyntaxNode)],
-    linked: &ck_resolve::LinkedProject,
-    interner: &mut Interner,
-) -> ck_types::SpawnSigTable {
-    let pages = parsed.iter().map(|(idx, tree)| ParsedModule {
-        tree,
-        src: &test.pages[*idx].source,
-        module: linked.file_modules[*idx],
-    });
-    build_spawn_sigs(pages, &linked.modules, interner)
-}
-
 /// A `.ckh` page is a module's public header; every other page (`.ck`) is its
 /// impl. This mirrors the two-file split the on-disk loader makes, derived here
 /// from the page path's extension.

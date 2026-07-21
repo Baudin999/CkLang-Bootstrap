@@ -177,10 +177,36 @@ pub fn lift_signatures<'a>(
                         lift_fn_signature_for(id, method, page.src, scope, interner, &mut table);
                     }
                 }
+                // An actor's fn-shaped slots join the ordinary `FnId` spine (the
+                // slot-fn law): each `fn spawn` / `fn despawn` / `fn http` is
+                // lifted like a top-level fn, keyed by the `FnId` N1 minted for
+                // it (looked up by the slot name span, `slot_fn`), so the type
+                // stage checks its body and driver discovery reads its params/ret
+                // off the same table. (`receive` slots type through the
+                // receive-set path, not here.)
+                DeclHead::Actor(actor) => {
+                    let slots = actor
+                        .spawn_slots(page.src)
+                        .chain(actor.despawn_slots(page.src))
+                        .chain(actor.http_slots(page.src));
+                    for slot in slots {
+                        let Some(name) = slot.name() else { continue };
+                        let Some(id) = interner.slot_fn(name.span) else {
+                            continue;
+                        };
+                        lift_fn_signature_for(
+                            id,
+                            slot.as_fn_decl(),
+                            page.src,
+                            scope,
+                            interner,
+                            &mut table,
+                        );
+                    }
+                }
                 DeclHead::Record(_)
                 | DeclHead::Data(_)
                 | DeclHead::Const(_)
-                | DeclHead::Actor(_)
                 | DeclHead::Newtype(_)
                 | DeclHead::TypeAlias(_)
                 | DeclHead::Trait(_) => {}

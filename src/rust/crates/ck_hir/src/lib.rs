@@ -433,6 +433,24 @@ pub struct Interner {
     /// `coherence.impl_of`), and this maps that to the method's `FnId` for a
     /// direct static `Call`. Mirrors `record_fields`; methods in [`crate::impls`].
     impl_method_registry: HashMap<(ImplId, Symbol), FnId>,
+    /// Every actor **fn-shaped slot**'s minted [`FnId`], keyed by its **slot
+    /// name-token span** (the spawn-kernel slot-fn law). A slot (`fn spawn` /
+    /// `fn despawn` / `fn http`) is an anonymous fn — it never enters a module
+    /// symbol table — so N1 collection mints one `FnId` per slot here, exactly
+    /// as [`Self::impl_method_fns`] does for impl methods: the span is a stable,
+    /// globally-unique key, so N3 body resolution, the signature lift, typing,
+    /// and driver discovery all re-derive it from the CST to reach the SAME
+    /// `FnId`. A qualified `Actor::slot` path resolves to it (see
+    /// `ck_resolve::paths`). Methods in [`crate::impls`].
+    slot_fns: HashMap<Span, FnId>,
+    /// The slot call-site registry: one fn-shaped slot's minted [`FnId`] keyed
+    /// by its owning `(ActorId, slot Symbol)` (the slot-fn law). Built at N1
+    /// collection alongside [`Self::slot_fns`] (both known there — the `ActorId`
+    /// is minted just before its slots). A qualified `Actor::slot` /
+    /// `Module::Actor::slot` path reaches the slot's `FnId` through it for a
+    /// direct static `Call`. The actor mirror of [`Self::impl_method_registry`].
+    /// Methods in [`crate::impls`].
+    slot_registry: HashMap<(ActorId, Symbol), FnId>,
 }
 
 impl Interner {

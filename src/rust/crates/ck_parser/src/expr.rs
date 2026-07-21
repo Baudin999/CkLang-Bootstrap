@@ -290,7 +290,7 @@ impl Parser {
             // contextually a value there, resolved by B2. Everywhere else a
             // bare `trait` in value position falls through to resolve as an
             // unresolved name, exactly as before.
-            SyntaxKind::Ident | SyntaxKind::Trait => self.parse_path_or_spawn(),
+            SyntaxKind::Ident | SyntaxKind::Trait => self.parse_path_expr(),
             SyntaxKind::LParen => {
                 // Disambiguate lambda (`( params? ) =>`) from a
                 // parenthesized expression with a non-consuming paren-

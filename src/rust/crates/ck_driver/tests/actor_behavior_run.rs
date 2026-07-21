@@ -41,7 +41,7 @@ use ck_driver::run::work_dir_for;
 /// is not). `String` is bare because the alias carries its bound.
 fn concrete_src(text: &str) -> String {
     format!(
-        "mod Main\n\nactor Main {{\n  spawn() -> Unit {{\n    StdoutLog::info(\"{text}\"::String)\n  }}\n  test {{}}\n}}\n"
+        "mod Main\n\nactor Main {{\n  fn spawn() -> Unit {{\n    StdoutLog::info(\"{text}\"::String)\n  }}\n  test {{}}\n}}\n"
     )
 }
 
@@ -50,7 +50,7 @@ fn concrete_src(text: &str) -> String {
 /// (`StdoutLog`) by compile-time sole-impl dispatch — no concrete provider named.
 fn interface_src(text: &str) -> String {
     format!(
-        "mod Main\n\nactor Main {{\n  spawn() -> Unit effect Log {{\n    Log::info(\"{text}\")\n  }}\n  test {{}}\n}}\n"
+        "mod Main\n\nactor Main {{\n  fn spawn() -> Unit effect Log {{\n    Log::info(\"{text}\")\n  }}\n  test {{}}\n}}\n"
     )
 }
 

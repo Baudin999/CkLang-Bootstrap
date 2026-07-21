@@ -28,8 +28,8 @@ use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
-    DeclHead, EffectDecl, Expr, ModuleHeader, NameToken, Pat, PathExpr, RecordExpr, SpawnExpr,
-    SyntaxNode, classify_expr, classify_pat,
+    DeclHead, EffectDecl, Expr, ModuleHeader, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode,
+    classify_expr, classify_pat,
 };
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -229,7 +229,7 @@ fn resolve_decl_head(
             }
             bodies.push(resolver.finish(diagnostics));
         }
-        // An `actor` (N8): resolved through its per-actor item scope (`crate::actors`).
+        // An `actor` (N8): its fn-shaped slot bodies join `bodies_by_fn` (slot-fn law).
         DeclHead::Actor(a) => crate::actors::resolve_actor_decl(
             a,
             src,
@@ -241,9 +241,9 @@ fn resolve_decl_head(
             diagnostics,
             field_defaults,
             slot_bodies,
+            bodies_by_fn,
         ),
-        // An `impl` block's method bodies join the ordinary `FnId` spine (T-1b):
-        // each resolved like a top-level fn, into `bodies_by_fn`.
+        // An `impl` block's method bodies join the `FnId` spine (T-1b, `bodies_by_fn`).
         DeclHead::Impl(impl_decl) => resolve_impl_bodies(
             impl_decl,
             src,
@@ -495,19 +495,17 @@ impl<'a> BodyResolver<'a> {
     }
 
     /// Resolve an expression node not special-cased by [`Self::resolve_expr`]: a
-    /// record literal, a spawn, a bare-angle qualified trait call, or the generic
-    /// recurse-into-children default. Both the spawn and the trait call resolve
-    /// only their **argument** expressions — their callee/target is a *type* path,
-    /// not a value (resolving it as one would misclassify it, cascading E0738 /
-    /// E0301). The trait call lowers to a data-last `MethodCall` whose dispatch
-    /// the type stage settles (coherence, §1b / debt #33).
+    /// record literal, a bare-angle qualified trait call, or the generic
+    /// recurse-into-children default. The trait call resolves only its
+    /// **argument** expressions — its callee is a *type* path, not a value
+    /// (resolving it as one would misclassify it, cascading E0301). The trait
+    /// call lowers to a data-last `MethodCall` whose dispatch the type stage
+    /// settles (coherence, §1b / debt #33). `<Actor>::spawn(args)` is now an
+    /// ordinary `CallExpr` — its callee path resolves through the generic
+    /// `Actor::slot` arm ([`crate::paths`]), no bespoke handling here.
     fn resolve_other_expr(&mut self, other: &SyntaxNode) {
         if let Some(rec) = RecordExpr::from_node(other) {
             self.resolve_record(rec);
-        } else if let Some(spawn) = SpawnExpr::from_node(other) {
-            for arg in spawn.args() {
-                self.resolve_expr(arg);
-            }
         } else if crate::trait_call::qualified_trait_call_callee(other).is_some() {
             if let Some(call) = ck_syntax::CallExpr::from_node(other) {
                 for arg in call.args() {

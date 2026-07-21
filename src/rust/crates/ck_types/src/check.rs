@@ -181,7 +181,6 @@ pub fn check_fn_body(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &crate::SpawnSigTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -201,7 +200,6 @@ pub fn check_fn_body(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
         scope,
         &signature.type_params,
         &signature.predicates,
@@ -214,73 +212,6 @@ pub fn check_fn_body(
     cx.seed_parameters(fn_decl, signature);
     let root = body.root();
     cx.check(root, &signature.ret, return_type_span);
-    cx.results
-}
-
-/// Type-check a **non-`fn` slot body** — an actor's `spawn` slot (the
-/// TY2-actor-extension entry, LC1). A slot is not a `fn`: it has no parameters,
-/// no generic binders, and no lifted [`FnSignature`], so this is the mechanical
-/// no-`FnDecl` form of [`check_fn_body`] — the same [`Walker`] with an empty
-/// caller context, synthesizing the body root so the side-table is total.
-///
-/// Because no signature exists, the walker's return surface is [`Ty::Unknown`]
-/// (`assignable` absorbs it): the slot's declared `-> Ret` boundary is **not**
-/// asserted here — lifting a slot signature is a later `ck_types` slice. Every
-/// in-body diagnostic (call arity/type, field access, match) fires exactly as
-/// in a `fn` body.
-///
-/// `state_seeds` (`MA3c-2a`) carries the enclosing actor's state-field
-/// declared types keyed by name-token span ([`crate::actor_state_seeds`]);
-/// they are seeded onto the item-scope locals before the walk, so a bare
-/// state-field read synthesizes its declared type instead of the fail-soft
-/// `Unknown`.
-#[allow(clippy::too_many_arguments)]
-// Reason: mirrors `check_fn_body`'s irreducible input set minus the decl /
-// signature a slot does not have — the resolver output, the five project
-// tables, the source, scope, interner, and the diagnostic sink — plus the
-// MA3c-2a state seeds.
-pub fn check_slot_body(
-    body: &Body,
-    body_cst: Option<&SyntaxNode>,
-    resolved: &ResolvedBody,
-    state_seeds: &[(Span, Ty)],
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &crate::ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
-    spawn_sigs: &crate::SpawnSigTable,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    interner: &mut ck_hir::Interner,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> TypeckResults {
-    let root_span = body.expr(body.root()).span;
-    let mut cx = Walker::new(
-        body,
-        body_cst,
-        resolved,
-        signatures,
-        coherence,
-        trait_methods,
-        const_eval,
-        field_types,
-        payload_types,
-        receive_sets,
-        spawn_sigs,
-        scope,
-        &[],
-        &[],
-        Ty::Unknown,
-        root_span,
-        src,
-        interner,
-        diagnostics,
-    );
-    crate::actor_state::seed_state_fields(&cx.resolved.locals, &mut cx.results, state_seeds);
-    cx.synth(body.root());
     cx.results
 }
 
@@ -319,9 +250,6 @@ pub(crate) struct Walker<'a> {
     /// method-call walk reads it via [`crate::actor_send`] to check a
     /// message's type against the target actor's declared `receive<T>` set.
     pub(crate) receive_sets: &'a ReceiveSetTable,
-    /// The project-global `spawn`-slot parameter table — the arg-check
-    /// substrate for `<Actor>::spawn(args)`. Read by [`crate::actor_spawn`].
-    pub(crate) spawn_sigs: &'a crate::SpawnSigTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     pub(crate) scope: &'a ck_hir::ModuleScope,
@@ -371,7 +299,6 @@ impl<'a> Walker<'a> {
         field_types: &'a FieldTypeTable,
         payload_types: &'a PayloadTypeTable,
         receive_sets: &'a ReceiveSetTable,
-        spawn_sigs: &'a crate::SpawnSigTable,
         scope: &'a ck_hir::ModuleScope,
         caller_generics: &'a [GenericParam],
         caller_predicates: &'a [Predicate],
@@ -393,7 +320,6 @@ impl<'a> Walker<'a> {
             field_types,
             payload_types,
             receive_sets,
-            spawn_sigs,
             scope,
             caller_generics,
             caller_predicates,
@@ -576,16 +502,10 @@ impl Walker<'_> {
             &ExprKind::Range { start, end, .. } => {
                 crate::loops::synth_range_value(self, start, end, expr.span)
             }
-            // `<Actor>::spawn(args)` — the producer of a `Ty::Actor`. The
-            // target actor path is manifest-read off the CST, lifted to
-            // `Actor<T>`, and the args checked against its `spawn` slot; the
-            // arm lives in `actor_spawn` (the `.send` consumer's mirror),
-            // keeping this file under the R3 cap. `args` is cloned so the
-            // `self.body` borrow releases before the walk takes `&mut self`.
-            ExprKind::Spawn { args } => {
-                let args = args.clone();
-                crate::actor_spawn::synth_actor_spawn(self, expr.span, &args)
-            }
+            // `<Actor>::spawn(args)` is now an ordinary `Call` (`spawn`
+            // de-keyworded; the slot is an ordinary fn — the slot-fn law), so it
+            // type-checks against the slot's lifted signature through the normal
+            // call path. No bespoke `Spawn` arm.
             ExprKind::Unsupported => Ty::Unknown,
         }
     }
