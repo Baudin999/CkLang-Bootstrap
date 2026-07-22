@@ -178,32 +178,14 @@ pub fn lift_signatures<'a>(
                         lift_fn_signature_for(id, method, page.src, scope, interner, &mut table);
                     }
                 }
-                // An actor's fn-shaped slots join the ordinary `FnId` spine (the
-                // slot-fn law): each `fn spawn` / `fn despawn` / `fn http` is
-                // lifted like a top-level fn, keyed by the `FnId` N1 minted for
-                // it (looked up by the slot name span, `slot_fn`), so the type
-                // stage checks its body and driver discovery reads its params/ret
-                // off the same table. (`receive` slots type through the
-                // receive-set path, not here.)
+                // An actor's slots join the ordinary `FnId` spine (the slot-fn
+                // law): the fn-shaped `spawn` / `despawn` / `http` AND the
+                // `receive` slots each contribute a signature keyed by their
+                // minted `FnId`, so the type stage checks their bodies and driver
+                // discovery reads their params/ret off the same table
+                // ([`lift_actor_slot_signatures`]).
                 DeclHead::Actor(actor) => {
-                    let slots = actor
-                        .spawn_slots(page.src)
-                        .chain(actor.despawn_slots(page.src))
-                        .chain(actor.http_slots(page.src));
-                    for slot in slots {
-                        let Some(name) = slot.name() else { continue };
-                        let Some(id) = interner.slot_fn(name.span) else {
-                            continue;
-                        };
-                        lift_fn_signature_for(
-                            id,
-                            slot.as_fn_decl(),
-                            page.src,
-                            scope,
-                            interner,
-                            &mut table,
-                        );
-                    }
+                    lift_actor_slot_signatures(actor, page.src, scope, interner, &mut table);
                 }
                 DeclHead::Record(_)
                 | DeclHead::Data(_)
@@ -215,6 +197,53 @@ pub fn lift_signatures<'a>(
         }
     }
     table
+}
+
+/// Lift every slot signature an `actor` contributes to the `FnId` spine (the
+/// slot-fn law). The fn-shaped `spawn` / `despawn` / `http` slots lift like
+/// top-level fns (`lift_fn_signature_for`, keyed by the slot name span). A
+/// `receive` slot has no `FnDecl` — its binder is a `(pattern)` and its message
+/// type the `<T>` generic ARGUMENT — so it is given a one-parameter
+/// `(Message) -> Unit` signature directly (the message type from
+/// [`crate::receive_message_ty`]; the declared `-> Ret` tail is unused, a
+/// receive yields no value), keyed by the `receive` keyword span.
+fn lift_actor_slot_signatures(
+    actor: ck_syntax::ActorDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    table: &mut SignatureTable,
+) {
+    let slots = actor
+        .spawn_slots(src)
+        .chain(actor.despawn_slots(src))
+        .chain(actor.http_slots(src));
+    for slot in slots {
+        let Some(name) = slot.name() else { continue };
+        let Some(id) = interner.slot_fn(name.span) else {
+            continue;
+        };
+        lift_fn_signature_for(id, slot.as_fn_decl(), src, scope, interner, table);
+    }
+    for slot in actor.receive_slots() {
+        let Some(key) = slot.key_span() else { continue };
+        let Some(id) = interner.slot_fn(key) else {
+            continue;
+        };
+        if table.fns.contains_key(&id) {
+            continue;
+        }
+        let (message_ty, _) = crate::receive_message_ty(slot, src, scope, interner);
+        table.fns.insert(
+            id,
+            FnSignature {
+                params: vec![message_ty],
+                ret: Ty::Unit,
+                type_params: Vec::new(),
+                predicates: Vec::new(),
+            },
+        );
+    }
 }
 
 /// Lift one function declaration's signature into `table`, keyed by its

@@ -70,6 +70,29 @@ pub(crate) fn collect_actor_slot_fns(
         interner.register_slot_fn(name.span, fn_id);
         interner.register_actor_slot(actor_id, sym, fn_id);
     }
+    // A `receive` slot joins the same slot-fn spine (owner, 2026-07-22): it is a
+    // callable fn the supervisor reaches as `Actor::receive(msg)`, so it mints a
+    // `FnId` exactly like `spawn`. A receive slot has no name `Ident`, so its
+    // stable key is the `receive` keyword span (`key_span`); it registers under
+    // the interned name `receive`. Keep-first on a second `receive` (the
+    // multi-typed dispatch table is a later slice; E0737 already flags a
+    // duplicate message type).
+    let receive_sym = interner.intern("receive");
+    for slot in actor_decl.receive_slots() {
+        let Some(key) = slot.key_span() else {
+            continue;
+        };
+        if interner.actor_slot(actor_id, receive_sym).is_some() {
+            continue;
+        }
+        let fn_id = interner.alloc_fn(FnData {
+            name: receive_sym,
+            span: key,
+            kind: FnKind::Regular,
+        });
+        interner.register_slot_fn(key, fn_id);
+        interner.register_actor_slot(actor_id, receive_sym, fn_id);
+    }
 }
 
 /// Resolve an `Actor::slot` access (the slot-fn law): the slot name is `segs`
@@ -180,7 +203,15 @@ pub(crate) fn resolve_actor_decl(
         resolve_method_slot(slot, &cx, interner, bodies, diagnostics, bodies_by_fn);
     }
     for slot in actor.receive_slots() {
-        resolve_receive_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
+        resolve_receive_slot(
+            slot,
+            &cx,
+            interner,
+            bodies,
+            diagnostics,
+            slot_bodies,
+            bodies_by_fn,
+        );
     }
     for helper in actor.helper_fns(src) {
         let mut resolver = cx.new_resolver(interner);
@@ -288,8 +319,12 @@ fn resolve_method_slot(
 /// The ambient **`sender`** — "the actor that sent the current message, as an
 /// opaque `Actor<_>`" (`docs/actors.md` · "Inside any receive") — is bound
 /// first, as a synthetic local anchored on the `receive` keyword, so a reply
-/// (`sender.send(count)`) resolves. `self` and `stop()` are NOT bound yet:
-/// they stay honest E0301s until their slices land.
+/// (`sender.send(count)`) resolves. The ambient **`stop`** — "terminate the
+/// actor" (`docs/actors.md` · "Inside any receive") — is bound next, the same
+/// way, so `stop()` resolves as a zero-arg `-> Unit` callee (the type stage
+/// seeds its `Fn` type; with no scheduler yet the actor is one-shot, so the
+/// call is a no-op that evaluates to `Unit`). `self` is NOT bound yet: it
+/// stays an honest E0301 until its slice lands.
 ///
 /// The finished body is pushed onto the `bodies` arena (as before) **and**
 /// recorded in the span-keyed `slot_bodies` side-channel (keyed by the body
@@ -302,12 +337,14 @@ fn resolve_receive_slot(
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
     slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
+    bodies_by_fn: &mut std::collections::HashMap<ck_hir::FnId, usize>,
 ) {
     let receive_kw_span =
         leading_token_span(slot.node(), SyntaxKind::Receive).unwrap_or(slot.node().span);
     let mut resolver = cx.new_resolver(interner);
     resolver.push_frame();
     resolver.bind_synthetic("sender", receive_kw_span);
+    resolver.bind_synthetic("stop", receive_kw_span);
     if let Some(pattern) = slot.pattern() {
         resolver.bind_pattern_node(pattern);
     }
@@ -319,6 +356,15 @@ fn resolve_receive_slot(
     let finished_body = resolver.finish(diagnostics);
     if let Some(span) = body_span {
         slot_bodies.insert(span, finished_body.clone());
+    }
+    // The slot-fn law (owner, 2026-07-22): a `receive` slot mints a `FnId`
+    // (keyed by its `receive` keyword span, `N1`'s `register_slot_fn`), so its
+    // body also joins the ordinary `FnId` spine — recorded in `bodies_by_fn`
+    // under that id, exactly as a `spawn` slot's body is, so driver discovery
+    // (`fn_decls_by_id` / the cross-module fixpoint) locates + lowers it when the
+    // supervisor calls `Actor::receive(msg)`.
+    if let Some(fn_id) = interner.slot_fn(receive_kw_span) {
+        bodies_by_fn.insert(fn_id, bodies.len());
     }
     bodies.push(finished_body);
 }
@@ -544,12 +590,13 @@ mod tests {
         let src = "mod M\nactor A { fn spawn() -> Unit {} receive<Int>(m) { sender } test {} }\n";
         let (out, _) = resolve(src);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        // The receive body: two locals (`sender` first, then the binder `m`)
-        // and the one `sender` reference resolving to a Local.
+        // The receive body: three locals (the ambient `sender` and `stop`
+        // first, then the binder `m`) and the one `sender` reference resolving
+        // to a Local.
         let receive_body = out
             .slot_bodies
             .values()
-            .find(|b| b.locals.len() == 2)
+            .find(|b| b.locals.len() == 3)
             .expect("the receive body is recorded in slot_bodies");
         let (_, res) = receive_body
             .resolutions
@@ -559,6 +606,33 @@ mod tests {
         assert!(
             matches!(res, Resolution::Local(_)),
             "`sender` resolves to the ambient local, got {res:?}"
+        );
+    }
+
+    #[test]
+    fn stop_call_resolves_inside_a_receive_body() {
+        // The ambient `stop` (docs/actors.md · "Inside any receive") is a
+        // synthetic local the resolver binds alongside `sender`, so `stop()`
+        // resolves as a Local callee instead of E0301 — the type stage seeds
+        // its zero-arg `-> Unit` Fn type.
+        let src = "mod M\nactor A { fn spawn() -> Unit {} receive<Int>(m) { stop() } test {} }\n";
+        let (out, _) = resolve(src);
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        // The receive body: three locals (`sender`, `stop`, then binder `m`)
+        // and the one `stop` reference resolving to a Local.
+        let receive_body = out
+            .slot_bodies
+            .values()
+            .find(|b| b.locals.len() == 3)
+            .expect("the receive body is recorded in slot_bodies");
+        let (_, res) = receive_body
+            .resolutions
+            .iter()
+            .next()
+            .expect("the body references `stop`");
+        assert!(
+            matches!(res, Resolution::Local(_)),
+            "`stop` resolves to the ambient local, got {res:?}"
         );
     }
 

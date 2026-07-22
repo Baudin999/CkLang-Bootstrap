@@ -12,6 +12,7 @@
 use super::{FnDecl, NameToken, StateBlock, TestBlock, child_nodes, first_ident_token};
 use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind;
+use ck_span::Span;
 
 /// An `actor Name { … }` declaration (slice N8). The body's slots are
 /// projected through dedicated accessors so the resolver walks them without
@@ -297,5 +298,20 @@ impl<'a> ReceiveSlot<'a> {
     #[must_use]
     pub const fn node(self) -> &'a SyntaxNode {
         self.0
+    }
+
+    /// The `receive` keyword token span — the slot-fn law's stable key for a
+    /// receive slot (the analogue of a fn-shaped slot's name-token span). A
+    /// receive slot has no name `Ident`, so its minted [`FnId`]
+    /// (`register_slot_fn`) and its state-block ownership are keyed here, so the
+    /// supervisor's `Actor::receive(msg)` call reaches the same lowered body a
+    /// `spawn` slot's `Actor::spawn(…)` call does. `None` for a parser-recovered
+    /// slot with no keyword token.
+    #[must_use]
+    pub fn key_span(&self) -> Option<Span> {
+        self.0.children.iter().find_map(|c| match c {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Receive => Some(t.span),
+            _ => None,
+        })
     }
 }

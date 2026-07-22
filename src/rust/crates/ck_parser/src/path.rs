@@ -54,7 +54,14 @@ impl Parser {
                 break;
             }
             self.bump(); // consume `::`
-            if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
+            // A `receive` slot keeps its keyword token (unlike de-keyworded
+            // `spawn` / `despawn` / `http`), yet it is a callable slot the
+            // supervisor names as the terminal segment `Actor::Actor::receive`
+            // (owner, 2026-07-22). Accept the `Receive` keyword here as a path
+            // segment; every other segment is an ordinary `Ident`.
+            if self.at(SyntaxKind::Receive) {
+                self.bump();
+            } else if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
                 break;
             }
             // A bare-angle generic list may also sit on an inner segment

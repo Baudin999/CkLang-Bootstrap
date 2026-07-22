@@ -301,7 +301,12 @@ impl<'a> PathExpr<'a> {
     /// path's own segments only, never the types it is parameterised by.
     pub fn segments(&self) -> impl Iterator<Item = NameToken> + '_ {
         self.0.children.iter().filter_map(|child| match child {
-            SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+            // `Ident`, plus the `receive` keyword when it is a terminal slot
+            // segment (`Actor::Actor::receive`) — a receive slot keeps its
+            // keyword token yet is named like any slot (owner, 2026-07-22).
+            SyntaxChild::Token(t)
+                if t.kind == SyntaxKind::Ident || t.kind == SyntaxKind::Receive =>
+            {
                 Some(NameToken { span: t.span })
             }
             _ => None,

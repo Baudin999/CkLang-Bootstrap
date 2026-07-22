@@ -85,14 +85,22 @@ pub(crate) fn slot_state_block(
     None
 }
 
-/// Whether `slot_fn` is one of `actor`'s fn-shaped slots (`spawn` / `despawn` /
-/// `http`) — matched by the `FnId` N1 minted for the slot's name span.
+/// Whether `slot_fn` is one of `actor`'s state-carrying slots — the fn-shaped
+/// `spawn` / `despawn` / `http` (matched by the `FnId` N1 minted for the slot's
+/// name span) or a `receive` slot (matched by the `FnId` keyed on its `receive`
+/// keyword span). A `receive` body reads and mutates `state` exactly as a
+/// `spawn` body does (owner, 2026-07-22), so it materializes the same `let mut
+/// state` block.
 fn slot_belongs(actor: ActorDecl<'_>, src: &str, slot_fn: FnId, interner: &Interner) -> bool {
-    actor
+    let fn_shaped = actor
         .spawn_slots(src)
         .chain(actor.despawn_slots(src))
         .chain(actor.http_slots(src))
-        .any(|slot| slot.name().and_then(|name| interner.slot_fn(name.span)) == Some(slot_fn))
+        .any(|slot| slot.name().and_then(|name| interner.slot_fn(name.span)) == Some(slot_fn));
+    fn_shaped
+        || actor
+            .receive_slots()
+            .any(|slot| slot.key_span().and_then(|k| interner.slot_fn(k)) == Some(slot_fn))
 }
 
 /// The [`ck_hir::LocalId`] the resolver bound at `span` in `body`'s locals — the

@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const EXPECTED_EXIT: i32 = 0;
 
 /// The exact stdout of three successful spawns.
-const EXPECTED_STDOUT: &str = "Foo spawned\nFoo spawned\nFoo spawned\n";
+const EXPECTED_STDOUT: &str = "Foo spawned\nFoo spawned\nFoo spawned\nBar spawned\n";
 
 /// A `fn main` supervisor spawns `Foo` three times across a module boundary,
 /// each `Foo` initializing its own region — freestanding, exit 0, three lines.

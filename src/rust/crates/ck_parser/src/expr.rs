@@ -312,6 +312,15 @@ impl Parser {
             SyntaxKind::LBracket => self.parse_list_expr(),
             SyntaxKind::Match => self.parse_match_expr(),
             SyntaxKind::If => self.parse_if_expr(),
+            // `state` in value position — the actor's state record as a value
+            // (owner, 2026-07-22: state is "global" for the actor). One
+            // `StateExpr` node wrapping the keyword; `.field` postfix and
+            // `with mut` fold over it exactly as over any primary.
+            SyntaxKind::State => {
+                self.builder.start_node(SyntaxKind::StateExpr);
+                self.bump(); // consume `state`
+                self.builder.finish_node();
+            }
             // NB: `while` is NOT a primary. MA1.1b re-homed it as a
             // block-bodied STATEMENT (`parse_while_stmt`, dispatched by
             // `try_parse_stmt_keyword` beside `for`) — iteration is a

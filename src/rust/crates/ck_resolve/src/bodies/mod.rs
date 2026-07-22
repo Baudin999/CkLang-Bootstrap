@@ -504,6 +504,9 @@ impl<'a> BodyResolver<'a> {
     /// ordinary `CallExpr` — its callee path resolves through the generic
     /// `Actor::slot` arm ([`crate::paths`]), no bespoke handling here.
     fn resolve_other_expr(&mut self, other: &SyntaxNode) {
+        if self.resolve_state_form(other) {
+            return;
+        }
         if let Some(rec) = RecordExpr::from_node(other) {
             self.resolve_record(rec);
         } else if crate::trait_call::qualified_trait_call_callee(other).is_some() {
@@ -858,6 +861,8 @@ fn collect_unknown_intrinsics(root: &SyntaxNode, src: &str, diagnostics: &mut Ve
         ));
     }
 }
+
+mod state_form;
 
 #[cfg(test)]
 mod tests;

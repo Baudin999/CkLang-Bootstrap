@@ -15,7 +15,7 @@ actor Bar {
 
   // this is the state of foo, it is just syntactic sugar over your
   state {
-    id: Int
+    id: Int = 1
   }
 
   // spawn does not get any arguments, passing it's Id might seem like a good idea,
@@ -28,10 +28,10 @@ actor Bar {
   // this is how we pass messages to an actor
   fn receive<Int>(idValue: Int) {
     // update the state, as you can see, `state` is in scope
-    state with mut { id: idValue }
+    state with mut { id: idValue };
 
     // we can always read from the state
-    readback(state.id, idValue);
+    verify(state.id, idValue);
 
     // Observable proof this init ran: one line per spawn on stdout.
     announce();

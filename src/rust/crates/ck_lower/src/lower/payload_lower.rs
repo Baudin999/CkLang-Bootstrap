@@ -132,6 +132,13 @@ impl Lowering<'_> {
         callee: HirExprId,
         args: &[HirExprId],
     ) -> Result<ExprId, LowerError> {
+        // The ambient `stop()` (owner, 2026-07-22): a call whose callee is a `Ref`
+        // to a LOCAL is uniquely the `receive`-body `stop` binder — CkLang has no
+        // first-class function values, so no other value-local is ever a callee.
+        // It folds to the `Unit` dummy (`lower_local_call_noop`).
+        if let hir::ExprKind::Ref(hir::Resolution::Local(_)) = self.hir.expr(callee).kind {
+            return self.lower_local_call_noop(hid);
+        }
         if let hir::ExprKind::Ref(hir::Resolution::Variant(vid)) = self.hir.expr(callee).kind
             && self.variant_facts.is_mixed(vid)
         {
@@ -186,6 +193,16 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// Fold `stop()` — a call to a `receive`-body ambient value-local — to the
+    /// `Unit` dummy (`0`), the same no-value shape `with mut` yields (owner,
+    /// 2026-07-22). With no scheduler yet the actor is one-shot, so terminating
+    /// it is a no-op that evaluates to `Unit`.
+    fn lower_local_call_noop(&mut self, hid: HirExprId) -> Result<ExprId, LowerError> {
+        let dummy = self.int_const(0, self.hir.expr(hid).span);
+        self.record_type(dummy, hid);
+        Ok(dummy)
     }
 
     /// Lower a call's callee: a generic callee the driver stamped (LC6 —

@@ -221,6 +221,17 @@ impl Lowering<'_> {
         let member = MemberExpr::from_node(node);
         let receiver = member.and_then(|m| m.receiver());
         let field = member.and_then(|m| m.field_name());
+        // `state.field` (owner, 2026-07-22): the field name was anchored at its
+        // span to the actor's state-field local in name resolution, so this
+        // reads it exactly as a bare state-field reference — no `FieldAccess`
+        // over the `state` keyword, no state record type. The existing
+        // actor-state desugar (`mut_lower`) then routes it to the frame slot.
+        if receiver.map(|r| r.kind) == Some(SyntaxKind::StateExpr) {
+            let res = field
+                .and_then(|name| self.resolved.resolutions.get(&name.span).copied())
+                .unwrap_or(Resolution::Unresolved);
+            return self.builder.alloc(ExprKind::Ref(res), span);
+        }
         match (receiver, field) {
             (Some(r), Some(name_tok)) => {
                 let receiver = self.lower_expr(r);

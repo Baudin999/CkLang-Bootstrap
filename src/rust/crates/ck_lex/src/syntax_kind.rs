@@ -218,6 +218,11 @@ pub enum SyntaxKind {
     /// projection (`{}::<Admin> with u`); [records.md](../../../../docs/records.md).
     WithExpr,
     WithMutExpr, // `Expr with mut Expr` — `with`'s in-place form (docs/syntax.md · Mutation); MA3c-2a
+    /// `state` in value position — the actor's `state { … }` record, reachable
+    /// as a value from any slot body (owner, 2026-07-22: state is "global" for
+    /// the actor). Wraps the `state` keyword token; `state.field` is a
+    /// [`MemberExpr`] over it and `state with mut { … }` a [`WithMutExpr`].
+    StateExpr,
     /// `data Name <Generics>? <Composes>? { Variant (, Variant)* ,? }`
     /// declaration ([types.md](../../../../docs/types.md)). Slice 6; the
     /// optional [`ComposesClause`] reuses the record-side production

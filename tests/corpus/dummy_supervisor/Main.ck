@@ -31,6 +31,17 @@
 
 mod Main
 
+// `Foo`'s state layout, as the supervisor sees it: one `Int` of state, written
+// at the base of the region `Foo::spawn` initializes (`Foo.ck`). It is an
+// ordinary `record` (the actor's `state` IS a record — CLAUDE.md · "The actor
+// model": "the `state` block IS a module-level `let mut state: State` record"),
+// so `sizeof::<FooState>()` folds through the ONE record-layout law to `Foo`'s
+// footprint. Declared HERE, in the supervisor, because it is the supervisor that
+// reserves the region — the size it allocates is a fact it owns.
+record FooState {
+  id: Int
+}
+
 // spawn ONE Foo: the whole spawn operation in two lines of ordinary CkLang —
 // allocate the actor's region, then run its `spawn` init over it. Generic and
 // repeatable; there is no special form here, just a memory acquire and a static
@@ -49,13 +60,25 @@ fn spawnFoo(id: Int) -> Unit {
   Foo::Foo::spawn(region, id);                            // 2. init: run Foo's spawn over it
 }
 
+// spawn ONE Bar and hand it a message — the exploration of what SEND + RECEIVE
+// are, stripped to their essence. `receive` is not a magic operation any more
+// than `spawn` is: it is an ordinary slot fn (the slot-fn law) the supervisor
+// reaches as the three-segment `Bar::Bar::receive(msg)` static call, its body
+// lowered through the SAME path `spawn`'s is (state block, `with mut`, calls).
+//
+// The wire is pure CkLang over `Mailbox.ck` + the floor — no runtime transport:
+//   1. SPIN UP: run Bar's `spawn` init. Bar keeps no region-backed state at init
+//      (Bar.ck: "we do not init anything"), so `spawn` takes no memory.
+//   2. SEND: a one-slot mailbox is Bar's inbox; `send` is `Mailbox::enqueue`.
+//   3. RECEIVE STEP: with no scheduler yet, the supervisor drives ONE step by
+//      hand — `Mailbox::dequeue` the word, then run Bar's `receive` over it.
 fn spawnBar(id: Int) -> Unit {
-  // it should be
-  let region = Alloc::os_acquire(sizeof::<Bar>()); // the literal actor
-  Bar::Bar::spawn();
+  Bar::Bar::spawn();                        // 1. spin up (empty init)
 
-  // here we need to send a message to Bar
-  Bar::Bar::send<Int>(id);
+  let inbox = Mailbox::install(1, 8);       // Bar's inbox: one one-word slot
+  Mailbox::enqueue(inbox, id);              // 2. send: enqueue the message
+  let msg = Mailbox::dequeue(inbox);        // 3a. receive step: dequeue
+  Bar::Bar::receive(msg);                   // 3b. run Bar's receive over it
 }
 
 // The dummySupervisor: it spawns `Foo` three times. A real supervisor would
