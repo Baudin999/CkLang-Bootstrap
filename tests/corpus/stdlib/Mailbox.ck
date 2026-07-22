@@ -38,6 +38,25 @@ mod Mailbox
 
 trait Error { hint: String }
 
+// `Mailbox<T>` — the ring region TAGGED with the actor `T` it delivers to: a
+// phantom-`T` newtype over the raw `Region` (the `Money = i64` scalar-newtype
+// precedent, a one-word/zero-instruction retype). The tag carries the delivery
+// target IN THE TYPE, so `mailbox.send(msg)` recovers the actor from the
+// mailbox's own type — the mailbox is a first-class value distinct from the
+// actor (owner: co-location is rejected; the mailbox is a separate typed object).
+newtype Mailbox<T> = Region
+
+// `install::<Bar>()` — the actor-typed installer (owner's target model): a
+// mailbox FOR actor `T`, turbofished on the actor. It wraps the raw ring
+// (`install_raw`) and tags it `Mailbox<T>`, so the caller never sizes the ring
+// by hand. Sizing the ring transparently from `T`'s receive set (each accepted
+// message type × its block size) is the next step; today it installs the
+// one-slot single-word shape the hand-driven wire used.
+fn install<T>() -> Mailbox<T> {
+  let mb = install_raw(1, 8);
+  Mailbox::<T>(mb)
+}
+
 data MailboxFull composes Error {
   NoFreeSlot
 }
@@ -54,8 +73,10 @@ data MailboxMisuse composes Error {
 // Pre-allocate the ring ONCE: acquire the region and write the two install
 // parameters into the header. head/tail/count start 0 — stored explicitly,
 // the Arena::install precedent. Returns the region base: the mailbox handle
-// every other fn takes.
-fn install(capacity: Int, slot_width: Int) -> Region {
+// every other fn takes. The RAW ring primitive — the sized `install::<T>()`
+// above wraps it; ring-level tests (`mailbox_ring`/`mailbox_full`/clock) call
+// it directly with explicit `(capacity, slot_width)`.
+fn install_raw(capacity: Int, slot_width: Int) -> Region {
   let slots = capacity * slot_width;
   let mb = Alloc::os_acquire(40::usize + slots::usize);
   Floor::store::<Int>(Floor::handle_at(mb, 0::usize), capacity);

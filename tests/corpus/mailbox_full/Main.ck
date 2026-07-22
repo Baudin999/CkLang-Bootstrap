@@ -19,7 +19,7 @@
 mod Main
 
 fn main() -> Unit {
-  let mb = Mailbox::install(2, 8);
+  let mb = Mailbox::install_raw(2, 8);
   Mailbox::enqueue(mb, 1);
   Mailbox::enqueue(mb, 2);
   Mailbox::enqueue(mb, 3);

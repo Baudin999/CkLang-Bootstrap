@@ -315,7 +315,14 @@ fn alloc_item(
             kind: FnKind::Test,
         })),
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
-        DeclHead::Actor(_) => ItemRef::Actor(interner.alloc_actor(ActorData { name, span })),
+        DeclHead::Actor(_) => {
+            let id = interner.alloc_actor(ActorData { name, span });
+            // Project-global actor roster: a qualified `Mod::Actor` type path
+            // (the typed-mailbox tag `Mailbox<Bar::Bar>`) resolves the actor here,
+            // the actor sibling of the `register_nominal_id` type roster.
+            interner.register_actor_id(name, id);
+            ItemRef::Actor(id)
+        }
         // A `trait` is a named top-level item (slice `TY4a`): it collects into the
         // flat namespace like any other kind and collides under E0304. Its body
         // field set is collected the same way a record's is (the `TY4c`

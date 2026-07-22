@@ -396,6 +396,16 @@ pub struct Interner {
     /// the floor loading first). Downstream stages key on the resulting
     /// [`TypeId`], never on this name.
     nominal_ids: HashMap<Symbol, TypeId>,
+    /// The **project-global actor roster**: every declared `actor`'s bare name →
+    /// its canonical [`ActorId`], bound once at N1 collection
+    /// (`ck_resolve::alloc_item`). The actor-side sibling of [`Self::nominal_ids`].
+    /// An actor lives inside its own module (`mod Bar`'s `actor Bar`), so a
+    /// referencing unit naming it in **type position** (`Mailbox<Bar::Bar>` — the
+    /// typed-mailbox tag) cannot reach it through the referencing module's own
+    /// scope; this roster answers the "which actor does this qualified type path
+    /// name?" question the type lift consults for the actor-reference `Ty::Actor`.
+    /// Downstream stages key on the resulting [`ActorId`], never on this name.
+    actor_ids: HashMap<Symbol, ActorId>,
     /// The **project-global trait roster**: every declared `trait`'s bare name →
     /// its canonical [`TraitId`], bound once at N1 collection
     /// (`ck_resolve::alloc_item`). The trait-side sibling of [`Self::nominal_ids`]

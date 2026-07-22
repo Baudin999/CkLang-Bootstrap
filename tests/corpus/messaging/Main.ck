@@ -199,8 +199,8 @@ fn serve(req: Region, reply: Region) -> Unit {
 // same pure-CkLang `Mailbox` ring; the only difference is the slot width the
 // message needs — the codec, not the transport, knows the shape.
 fn main() -> Int {
-  let req = Mailbox::install(4, 16);
-  let reply = Mailbox::install(1, 8);
+  let req = Mailbox::install_raw(4, 16);
+  let reply = Mailbox::install_raw(1, 8);
 
   // Producer: fill the request ring with the whole burst up front.
   send(req, Cmd::Add(7));

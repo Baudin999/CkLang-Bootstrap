@@ -161,9 +161,21 @@ fn lift_type_expr(
     };
     let segments = type_path_segments(path, src);
     if segments.len() != 1 {
-        // Qualified type paths (`Net::Tcp::Socket`) are the wider
-        // type-position resolution slice, not TY2's. Lift to `Unknown` so the
-        // body still types vacuously.
+        // A qualified `Mod::Actor` type path naming a declared actor (the
+        // typed-mailbox tag `Mailbox<Bar::Bar>`, where the actor lives in its own
+        // module and is unreachable through the referencing scope) lifts to the
+        // actor-reference type via the project-global actor roster — the actor
+        // sibling of `lift_scope_head`'s cross-unit nominal fallback. An actor
+        // takes no type arguments (a `Bar::Bar<T>` fail-softs). Every other
+        // qualified type path (`Net::Tcp::Socket`) is the wider type-position
+        // resolution slice, not TY2's — `Unknown`, so the body types vacuously.
+        let generic_args = first_node_of_kind(node, SyntaxKind::GenericArgs);
+        if segments.len() == 2 && generic_args.is_none() {
+            let last = interner.intern(segments[1]);
+            if let Some(actor_id) = interner.actor_id_by_name(last) {
+                return Ty::Actor(crate::ActorTarget::Declared(actor_id));
+            }
+        }
         return Ty::Unknown;
     }
     let head = segments[0];

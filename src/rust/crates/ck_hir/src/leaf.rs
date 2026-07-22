@@ -269,6 +269,23 @@ impl Interner {
         self.nominal_ids.get(&name).copied()
     }
 
+    /// Register a declared `actor`'s bare `name` → its [`ActorId`] in the
+    /// project-global actor roster. First-declaration-wins, like
+    /// [`Self::register_nominal_id`]. Called once per `actor` declaration at N1.
+    pub fn register_actor_id(&mut self, name: Symbol, id: crate::ActorId) {
+        self.actor_ids.entry(name).or_insert(id);
+    }
+
+    /// The canonical [`ActorId`] a declared `actor`'s bare `name` resolves to
+    /// across the whole closure, if any unit declared it — the type lift's
+    /// cross-unit actor fallback for a qualified `Mod::Actor` type path in
+    /// type-argument position (`Mailbox<Bar::Bar>`), the actor sibling of
+    /// [`Self::nominal_id`].
+    #[must_use]
+    pub fn actor_id_by_name(&self, name: Symbol) -> Option<crate::ActorId> {
+        self.actor_ids.get(&name).copied()
+    }
+
     /// Register a declared `trait`'s bare `name` → its [`TraitId`] in the
     /// project-global trait roster. First-declaration-wins, like
     /// [`Self::register_nominal_id`]. Called once per `trait` declaration at N1.

@@ -60,25 +60,31 @@ fn spawnFoo(id: Int) -> Unit {
   Foo::Foo::spawn(region, id);                            // 2. init: run Foo's spawn over it
 }
 
-// spawn ONE Bar and hand it a message — the exploration of what SEND + RECEIVE
-// are, stripped to their essence. `receive` is not a magic operation any more
-// than `spawn` is: it is an ordinary slot fn (the slot-fn law) the supervisor
-// reaches as the three-segment `Bar::Bar::receive(msg)` static call, its body
-// lowered through the SAME path `spawn`'s is (state block, `with mut`, calls).
+// spawn ONE Bar and hand it a message — the TARGET SEND/RECEIVE model (owner),
+// no longer the hand-driven wire. Three lines of ordinary CkLang, the supervisor
+// driving nothing by hand:
 //
-// The wire is pure CkLang over `Mailbox.ck` + the floor — no runtime transport:
-//   1. SPIN UP: run Bar's `spawn` init. Bar keeps no region-backed state at init
-//      (Bar.ck: "we do not init anything"), so `spawn` takes no memory.
-//   2. SEND: a one-slot mailbox is Bar's inbox; `send` is `Mailbox::enqueue`.
-//   3. RECEIVE STEP: with no scheduler yet, the supervisor drives ONE step by
-//      hand — `Mailbox::dequeue` the word, then run Bar's `receive` over it.
+//   1. SPIN UP: run Bar's `spawn` init (empty here — Bar inits no state).
+//   2. INSTALL a mailbox FOR Bar: `Mailbox::install::<Bar::Bar>()` is turbofished
+//      on the ACTOR and returns a `Mailbox<Bar>` — the ring TAGGED with its
+//      delivery target. The tag carries the actor in the type; the supervisor
+//      never sizes the ring by hand (`install` owns the sizing).
+//   3. SEND, routed BY TYPE: `mailbox.send(id)` — the message's type (`Int`)
+//      selects Bar's `receive<Int>` at compile time (the actor recovered from the
+//      mailbox's `Mailbox<Bar>` tag), and delivery is GUARANTEED: with no
+//      scheduler yet, `send` IS the dispatch — it delivers synchronously to Bar's
+//      `receive` (the no-scheduler resolution of "who drives receive"). The
+//      supervisor no longer `enqueue`s / `dequeue`s / calls `receive` by hand.
+//
+// Still pure CkLang over `Mailbox.ck` + the floor — no runtime transport. `.send`
+// is the actor model's one built-in call site (like `Ty::Actor` send), diverted
+// before the trait tables and lowered to the resolved `receive` dispatch.
 fn spawnBar(id: Int) -> Unit {
-  Bar::Bar::spawn();                        // 1. spin up (empty init)
+  Bar::Bar::spawn();                          // 1. spin up (empty init)
 
-  let inbox = Mailbox::install(1, 8);       // Bar's inbox: one one-word slot
-  Mailbox::enqueue(inbox, id);              // 2. send: enqueue the message
-  let msg = Mailbox::dequeue(inbox);        // 3a. receive step: dequeue
-  Bar::Bar::receive(msg);                   // 3b. run Bar's receive over it
+  let mailbox = Mailbox::install::<Bar::Bar>();  // 2. Bar's inbox, tagged Mailbox<Bar>
+  mailbox.send(id);                           // 3. send routes id → Bar's receive<Int>,
+                                              //    delivered synchronously (fill + dispatch)
 }
 
 // The dummySupervisor: it spawns `Foo` three times. A real supervisor would

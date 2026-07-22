@@ -48,68 +48,73 @@ Three slices, each a small compiler desugar onto primitives that already run:
      `ck_driver/compile/slot_state.rs` (state block for receive bodies),
      `ck_driver/compile/cross_module.rs` (`lower_receive_slot`, `receive_decls_by_id`).
 
-## The current shortcut — NOT the target model
+## The target model — LANDED (2026-07-22)
 
-`Main.ck`'s `spawnBar` is the honest-but-crude wire:
-
-```
-Bar::Bar::spawn();                    // empty init
-let inbox = Mailbox::install(1, 8);   // a raw ring: literal capacity + slot width
-Mailbox::enqueue(inbox, id);          // send == raw enqueue of one Int word
-let msg = Mailbox::dequeue(inbox);    // supervisor hand-drives ONE receive step
-Bar::Bar::receive(msg);
-```
-
-This RUNS and is 100% CkLang, but it is a stand-in, not the design:
-- `Mailbox::install(1, 8)` hard-codes the ring size — the supervisor is doing sizing
-  the compiler should do.
-- `send` is a raw word enqueue with **no type routing** — it does not know it is
-  delivering to *Bar*, nor which `receive` handles the type.
-- The supervisor drives dispatch by hand (`dequeue` + `receive`).
-- (Co-location of the mailbox inside the actor's region — an earlier proposal — was
-  **rejected**: co-allocation hides complexity. The mailbox is a separate, typed
-  object. That decision stands.)
-
-## The target model (owner) — what I need built next
+`Main.ck`'s `spawnBar` is now the owner's target model, and it RUNS:
 
 ```
 fn spawnBar(id: Int) -> Unit {
-  Bar::Bar::spawn();                     // spin up (empty init)
-  let mailbox = Mailbox::install<Bar>(); // a mailbox FOR Bar, sized from Bar's receive set
-  mailbox::send<Int>(id);                // send routes BY MESSAGE TYPE; delivery to Bar is guaranteed
+  Bar::Bar::spawn();                              // spin up (empty init)
+  let mailbox = Mailbox::install::<Bar::Bar>();   // a mailbox FOR Bar → Mailbox<Bar>
+  mailbox.send(id);                               // routes id → Bar's receive<Int>, delivered
 }
 ```
 
-The load-bearing ideas:
+The supervisor hand-drives NOTHING — no `install(1,8)`, no `enqueue`, no `dequeue`,
+no by-hand `receive`. Two spellings differ from the original pseudocode, both forced
+by the grammar / to avoid inventing surface:
 
-- **`Mailbox::install<Bar>()`** — turbofished on the **actor type**. The mailbox is
-  shaped by *Bar's `receive` functions*: the compiler sizes the ring transparently
-  from the receive set (each accepted message type + its block size). This is the
-  whole reason `receive` is a keyword with `fn` sugar on top — the compiler owns the
-  receive surface, so the sizing is not the caller's problem. The result is a typed
-  `Mailbox<Bar>`, a first-class value distinct from the actor.
+- **`::<Bar::Bar>`** not `<Bar>`: turbofish is `::<T>` (never bare `<T>`), and the
+  actor lives in its own module (`mod Bar`'s `actor Bar`), reached as `Bar::Bar` —
+  the same qualified spelling `Bar::Bar::receive`/`spawn` already use.
+- **`mailbox.send(id)`** (dot, message-type INFERRED from `id`) not
+  `mailbox::send<Int>(id)`: a lowercase-local `::` is already the *coercion*
+  surface (`x::T`), so a `::`-method send would collide; the dot is the existing
+  receiver-call surface (the canonical `counter/` `c.send(msg)` spelling). The
+  message type is manifest in the argument, so the `::<Int>` pin is redundant.
 
-- **`mailbox::send<Int>(id)`** — turbofished on the **message type**. Routing is by
-  type: the mailbox maps `Int` → Bar's matching `receive<Int>` handler (the
-  compiler-settled tag → handler dispatch table already exists, MA3c-1). **The mailbox
-  guarantees delivery to Bar** — the caller does not dequeue or hand-drive anything.
+### What landed (all compiler desugars onto `Mailbox.ck` + the floor — no Rust transport)
 
-## The gap = the next slice
+1. **`Mailbox<T>`** — a phantom-`T` newtype over `Region` (`newtype Mailbox<T> = Region`,
+   `Mailbox.ck`): the ring TAGGED with the actor it delivers to. Zero-instruction
+   retype (the `Money = i64` scalar-newtype law). A first-class value distinct from
+   the actor (co-location stays rejected).
+2. **`Mailbox::install::<T>() -> Mailbox<T>`** — the actor-typed installer (wraps the
+   raw ring, now `install_raw`). Return-type instantiation gives the `let mailbox`
+   local the type `Mailbox<Bar>`, so `.send` recovers Bar from the tag.
+3. **`mailbox.send(msg)`** — diverted in the method-call walk when the receiver is a
+   `Mailbox<Actor>` (`ck_types::method_call`/`actor_send::synth_mailbox_send`),
+   before the trait tables, exactly like the `Ty::Actor` built-in send. It checks the
+   message against the actor's receive set (E0736) and types `Unit`. The driver
+   settles the actor's `receive` handler off the tag (`compile::mono::settle_mailbox_sends`),
+   and the pass lowers the send to a direct `receive(msg)` call
+   (`ck_lower::method_impls`).
+4. **Qualified actor in type position** — `Bar::Bar` in a type arg now lifts to
+   `Ty::Actor` via a new project-global actor roster (`Interner::register_actor_id` /
+   `actor_id_by_name`, the actor sibling of the nominal roster), so a cross-module
+   actor can tag a mailbox.
 
-1. **`Mailbox::install<T: actor>()`** — accept an actor-type turbofish and compute
-   `(capacity, slot_width)` from `T`'s receive signatures (transparent sizing).
-   Today `install(capacity, slot_width)` takes literals.
-2. **`mailbox::send<M>(msg)`** — a typed send that routes `M` onto the actor's
-   tag → handler table and enqueues `(tag, payload)`. Replaces the raw
-   `Mailbox::enqueue`. Generalizes to N receive types (Bar has one, `receive<Int>`).
-3. **Delivery guarantee / who drives `receive`.** Today the supervisor hand-drives one
-   `dequeue` + `receive`. "The mailbox guarantees delivery" needs a decision for the
-   **no-scheduler bootstrap**: does `send` deliver synchronously, or does a mailbox
-   drain step run the handler? This is the one genuinely open design question —
-   resolve it before wiring `send<M>`.
+### Gap #3 resolved (owner's open question): SYNCHRONOUS delivery
 
-All three are compiler desugars onto `Mailbox.ck` + the floor. No Rust transport —
-the `messaging` corpus already proves the ring/codec/dispatch run freestanding.
+"Who drives `receive` with no scheduler?" — **`send` IS the dispatch.** It delivers
+synchronously by calling the resolved `receive` handler (the CLAUDE.md memory model's
+"fills the block, calls the fn", collapsed to a direct call for the no-scheduler
+bootstrap). The mailbox is still installed and sized; a buffered drain step is the
+scheduler slice.
+
+## Carried forward (NOT blockers — deliberate next steps)
+
+1. **Ring sizing from the receive set.** `install::<T>()` today installs the literal
+   one-slot single-word shape; computing `(capacity, slot_width)` from `T`'s receive
+   signatures (the `ck_types::arena_size` `Mailbox { max_messages, message_size }`
+   factor, currently 0-stubbed) is the next step — the `sizeof::<T>()` fold is the
+   precedent.
+2. **Buffered drain / N-typed dispatch.** Delivery is a direct call to Bar's single
+   `receive`; a multi-typed actor keys `message Ty → handler` off the receive set
+   (the join `settle_mailbox_sends` anchors), and a real ring drain arrives with the
+   scheduler.
+3. **Method-position turbofish `.send::<Int>()`** is unbuilt (redundant here — the
+   message type is inferred from the argument, as `counter/` does).
 
 ## Known red gates (do not mistake for regressions in this feature)
 

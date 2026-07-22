@@ -85,7 +85,56 @@ pub(crate) fn method_impls_for_body(
             }
         }
     }
+    settle_mailbox_sends(hir, types, interner, &mut table);
     table
+}
+
+/// Settle each typed-mailbox send (`mailbox.send(msg)`) in this body to the
+/// actor `receive` handler it dispatches to. A mailbox send is **not** a trait
+/// method — the typecheck diverts it before the trait tables
+/// ([`ck_types::actor_send`]), so it never lands in `resolved_method`. Detect it
+/// structurally off the receiver's checked type: a `Ty::Nominal` named `Mailbox`
+/// (recognized by name — v0 has no well-known-`TypeId` registry — the same
+/// rationale as the typecheck diversion and `check_util::ASSERT_VIOLATION`) whose
+/// sole type arg is a declared actor. The handler is the actor's minted `receive`
+/// slot [`FnId`], reached the same way the resolver reaches a `Actor::receive`
+/// call. Single-slot dispatch (Bar has one `receive`); a multi-typed actor keys
+/// `Ty → handler` off the receive set, the generalization this join anchors.
+fn settle_mailbox_sends(
+    hir: &ck_hir::Body,
+    types: &TypeckResults,
+    interner: &Interner,
+    table: &mut MethodImpls,
+) {
+    let Some(receive_sym) = interner.symbol("receive") else {
+        return;
+    };
+    for expr in hir.iter() {
+        let ExprKind::MethodCall {
+            receiver,
+            method,
+            method_span,
+            ..
+        } = &expr.kind
+        else {
+            continue;
+        };
+        if interner.resolve(*method) != "send" {
+            continue;
+        }
+        let Ty::Nominal { id, args } = types.type_of(*receiver) else {
+            continue;
+        };
+        if interner.resolve(interner.type_data(*id).name) != "Mailbox" {
+            continue;
+        }
+        let Some(ck_types::Ty::Actor(ck_types::ActorTarget::Declared(actor))) = args.first() else {
+            continue;
+        };
+        if let Some(receive_fn) = interner.actor_slot(*actor, receive_sym) {
+            table.insert_send(*method_span, receive_fn);
+        }
+    }
 }
 
 /// Whether `leaf` needs **no** call-site turbofish — every type parameter of its
