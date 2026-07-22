@@ -74,24 +74,25 @@ pub(crate) fn collect_actor_slot_fns(
     // callable fn the supervisor reaches as `Actor::receive(msg)`, so it mints a
     // `FnId` exactly like `spawn`. A receive slot has no name `Ident`, so its
     // stable key is the `receive` keyword span (`key_span`); it registers under
-    // the interned name `receive`. Keep-first on a second `receive` (the
-    // multi-typed dispatch table is a later slice; E0737 already flags a
-    // duplicate message type).
+    // the interned name `receive`. EACH slot mints its own span-keyed `FnId` (the
+    // per-slot handler the message-type → handler dispatch routes onto — an actor
+    // may accept several message types, `receive<Inc>` + `receive<Report>`); the
+    // name-keyed `(actor, "receive")` registry keeps first only (it panics on a
+    // double register, and the by-type dispatch reads the span-keyed `slot_fn`).
     let receive_sym = interner.intern("receive");
     for slot in actor_decl.receive_slots() {
         let Some(key) = slot.key_span() else {
             continue;
         };
-        if interner.actor_slot(actor_id, receive_sym).is_some() {
-            continue;
-        }
         let fn_id = interner.alloc_fn(FnData {
             name: receive_sym,
             span: key,
             kind: FnKind::Regular,
         });
         interner.register_slot_fn(key, fn_id);
-        interner.register_actor_slot(actor_id, receive_sym, fn_id);
+        if interner.actor_slot(actor_id, receive_sym).is_none() {
+            interner.register_actor_slot(actor_id, receive_sym, fn_id);
+        }
     }
 }
 

@@ -39,6 +39,12 @@ pub struct ReceiveEntry {
     pub ty: Ty,
     /// The `<T>` argument's source span.
     pub span: Span,
+    /// The minted `receive` slot [`FnId`] this entry's message type dispatches
+    /// to — the message-type → handler join `mailbox.send(msg)` routes on (a
+    /// multi-typed actor picks the entry whose `ty` accepts the sent message,
+    /// then calls this handler). `None` when the slot minted no `FnId` (a
+    /// malformed slot, already diagnosed).
+    pub handler: Option<ck_hir::FnId>,
 }
 
 /// The project-global receive-set table: each declared actor's lifted
@@ -114,11 +120,15 @@ fn collect_actor_receive_set(
     };
     for slot in actor.receive_slots() {
         let (ty, span) = receive_message_ty(slot, src, scope, interner);
+        // The slot's minted handler `FnId`, keyed by its `receive` keyword span
+        // (the per-slot identity the resolver registered — `mailbox.send` routes
+        // the sent message type onto it).
+        let handler = slot.key_span().and_then(|k| interner.slot_fn(k));
         table
             .sets
             .entry(actor_id)
             .or_default()
-            .push(ReceiveEntry { ty, span });
+            .push(ReceiveEntry { ty, span, handler });
     }
 }
 

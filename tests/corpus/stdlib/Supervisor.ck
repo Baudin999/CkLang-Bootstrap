@@ -87,6 +87,24 @@ fn finish() -> Unit {
   Meta::arena_reclaimed(1);
 }
 
+// Spin up an actor GENERICALLY — `Supervisor::spawnActor::<Counter::Counter>()`
+// returns a `Mailbox<Counter>`, a mailbox FOR that actor, and it is the SAME two
+// lines for ANY actor `T`. "Spinning an actor up by allocating its memory is what
+// a supervisor does, for any actor; `spawn` is just the init we run after"
+// (owner) — so the GENERIC step is the allocation: `Mailbox::install::<T>()`
+// reserves `T`'s inbox, sized from `T` (its receive set, transparently). The `T`
+// turbofish forwards to `install`'s (cross-module monomorphization, the
+// `generic_cross_module` precedent), so the caller never repeats the
+// spawn/install dance the raw `dummy_supervisor` wrote by hand.
+//
+// `T`'s `spawn` INIT (run after) is empty for the actors here, so there is
+// nothing to run; running a NON-empty init generically needs slot dispatch
+// through the type parameter (`T::spawn()`) — a resolver step not yet built, so
+// the init call is omitted rather than faked.
+fn spawnActor<T>() -> Mailbox<T> {
+  Mailbox::install::<T>()
+}
+
 // Run one actor lifecycle: emit the two spawn events, install + adopt the
 // arena, register the teardown (events + evict + release, both exits), and
 // run the behavior. `behavior` is the compiled spawn body's address handle.
