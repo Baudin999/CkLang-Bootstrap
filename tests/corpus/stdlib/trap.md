@@ -19,5 +19,5 @@ entry contract:
 ### Bootstrap.ck
 
 ```trap
-E0301: 22, 3
+E0301: 26, 3
 ```

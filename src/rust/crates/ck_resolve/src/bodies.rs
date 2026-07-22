@@ -731,11 +731,33 @@ impl<'a> BodyResolver<'a> {
             // `Item(Type)` → `Unknown` at the type stage, exactly as an in-scope
             // type name already does — no new value-position acceptance.
             Resolution::Item(ck_hir::ItemRef::Type(id))
+        } else if text == "sizeof" && let Some(fid) = self.ambient_sizeof() {
+            // The ambient `sizeof::<T>()` builtin (owner, 2026-07-22): a bare
+            // compile-time size query, resolvable UNQUALIFIED everywhere — the
+            // fn is declared once in `Prelude.ck`, reached here by name like a
+            // language primitive (the `size_of` leaf's successor). A user's own
+            // `sizeof` (a local or a same-module decl) shadows it, because both
+            // the local and module-scope lookups run first. Every call folds to
+            // an `iconst` in the driver.
+            Resolution::Item(ck_hir::ItemRef::Fn(fid))
         } else {
             self.diagnostics.push(unresolved_name(text, tok.span));
             Resolution::Unresolved
         };
         self.resolutions.insert(tok.span, resolution);
+    }
+
+    /// The `FnId` of the ambient `Prelude::sizeof` builtin, if `Prelude` is in
+    /// the closure (it is for every real app; absent only in a stdlib-less unit
+    /// test, where a bare `sizeof` then honestly stays `E0301`).
+    fn ambient_sizeof(&mut self) -> Option<FnId> {
+        let prelude = self.interner.intern("Prelude");
+        let sizeof = self.interner.intern("sizeof");
+        let module = self.modules.module(prelude)?;
+        match self.modules.scope(module)?.lookup(sizeof)?.item {
+            ck_hir::ItemRef::Fn(fid) => Some(fid),
+            _ => None,
+        }
     }
 
     /// Resolve a qualified path (N4) and record its outcome at the head span —

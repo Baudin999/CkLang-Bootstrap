@@ -150,7 +150,7 @@ fn lower_module_targets<'a>(
         done.insert(t);
         record_lowered_target(
             lowered,
-            (f, scope, &tables.field_types),
+            (f, scope, &tables.field_types, &tables.payload_types),
             analysis,
             interner,
             (done, next, out),
@@ -200,7 +200,12 @@ fn module_targets_here<'a, 'b>(
 /// the same `(done, next, out)` triple [`lower_module_targets`] threads.
 fn record_lowered_target<'a>(
     lowered: LoweredUserFn<'a>,
-    module: (&LoadedFile, &ModuleScope, &ck_types::FieldTypeTable),
+    module: (
+        &LoadedFile,
+        &ModuleScope,
+        &ck_types::FieldTypeTable,
+        &ck_types::PayloadTypeTable,
+    ),
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
     acc: (
@@ -210,7 +215,7 @@ fn record_lowered_target<'a>(
     ),
     mem_types: &mut MemTypes,
 ) -> Result<(), CompileError> {
-    let (f, scope, field_types) = module;
+    let (f, scope, field_types, payload_types) = module;
     let (done, next, out) = acc;
     collect_mem_types(
         &f.tree,
@@ -222,6 +227,7 @@ fn record_lowered_target<'a>(
         &[(Some(lowered.fn_id), &lowered.body)],
         interner,
         (field_types, &f.path),
+        payload_types,
         mem_types,
     )?;
     for c in crate::user_fns::user_callees(&lowered.body, &analysis.intrinsics) {

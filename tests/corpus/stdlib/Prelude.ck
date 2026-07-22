@@ -462,3 +462,18 @@ trait Convert<T, U> {
 trait Show<T> {
    fn show(x: T) -> String
 }
+
+// `sizeof::<T>() -> usize` — the ambient compile-time SIZE query (owner,
+// 2026-07-22; successor to the old `size_of` leaf that "died with the leaf",
+// u8_roundtrip). It is resolvable UNQUALIFIED everywhere (the resolver's
+// ambient-`sizeof` fallback, ck_resolve::bodies), and every call FOLDS at
+// compile time to `T`'s byte footprint as an `iconst` (computed by the driver
+// through the one record-layout law, `ck_types::type_size`; a call never
+// survives to a runtime emission). The `T` param appears only in the turbofish
+// — a size query takes a width, not a value. This body is a never-emitted
+// placeholder: the driver rewrites every call, and a call reaching codegen
+// unfolded is a hard error, never this `0`.
+fn sizeof<T>() -> usize = 0::usize
+
+// the general error trait
+trait Error { hint: String }

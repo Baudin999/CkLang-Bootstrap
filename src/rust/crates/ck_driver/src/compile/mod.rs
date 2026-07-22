@@ -434,18 +434,25 @@ fn emit_app_fn_main(
     // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
     // provider lowering, FS3), so find the entry `fn main` file first, then emit
     // with the closure in hand. There is ONE entry shape (docs/bootstrap.md §1):
-    // a plain app's entry is its own app-owned `fn main`; an **actor app** has
-    // no `fn main` of its own — its entry is the stdlib `Bootstrap.ck`'s `fn
-    // main`, which spawns the first actor and runs its lifecycle.
-    let entry = if first_app_actor(loaded, app_root).is_some() {
-        loaded.module_files().find(|f| {
-            f.module_name() == Some("Bootstrap") && find_fn_main(&f.tree, &f.src).is_some()
-        })
-    } else {
-        loaded
-            .module_files()
-            .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some())
-    };
+    // a bare `fn main`. The app's OWN `fn main` always wins — it is the program's
+    // supervisor, and spawning an actor is nothing special (allocate the actor's
+    // region, then run its `spawn` init slot — a plain `Module::Actor::spawn(…)`
+    // static call, the slot-fn law). Only when an actor app declares NO `fn main`
+    // of its own does the entry fall back to the stdlib `Bootstrap.ck`'s `fn
+    // main` — the default supervisor that starts one actor and runs its
+    // lifecycle. (Owner, 2026-07-22: "spinning up an actor by allocating its
+    // memory is what a supervisor does, for any actor; `spawn` is just the init
+    // we run after. Bootstrap must not hard-wire one actor.")
+    let app_main = loaded
+        .module_files()
+        .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
+    let entry = app_main.or_else(|| {
+        first_app_actor(loaded, app_root).is_some().then(|| {
+            loaded.module_files().find(|f| {
+                f.module_name() == Some("Bootstrap") && find_fn_main(&f.tree, &f.src).is_some()
+            })
+        })?
+    });
     if let Some(f) = entry
         && let Some(emitted) = fn_main::try_emit_fn_main(
             f,

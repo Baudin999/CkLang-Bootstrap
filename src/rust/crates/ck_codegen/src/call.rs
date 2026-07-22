@@ -119,6 +119,13 @@ pub(super) fn emit_call_value(
     let ExprKind::Call { callee, args } = &node.kind else {
         return Err(CodegenError::Unsupported(node.span));
     };
+    // The ambient `sizeof::<T>()` fold: the driver settled `T`'s byte footprint
+    // for this call site (`ck_types::type_size`), so bake it as an immediate and
+    // never emit the call — the compile-time size query has no runtime emission.
+    let callee_span = inputs.body.expr(*callee).span;
+    if let Some(bytes) = inputs.mem_types.sizeof_at(callee_span, inputs.active_fn) {
+        return Ok(fb.ins().iconst(types::I64, bytes));
+    }
     // A value-returning user fn (its return value is the call's value).
     if let Some(fn_id) = user_fn_callee(inputs, *callee)
         && inputs.user_fns.contains_key(&fn_id)
@@ -163,6 +170,15 @@ pub(super) fn emit_call_words(
     let ExprKind::Call { callee, args } = &node.kind else {
         return Err(CodegenError::Unsupported(node.span));
     };
+    // The ambient `sizeof::<T>()` fold, in argument/consumption position (the
+    // `emit_call_value` twin): a size query is one word, baked as an `iconst`.
+    // Must precede the user-fn path — the `sizeof` placeholder fn IS in
+    // `user_fns`, so without this the call would emit a real (0-returning) call.
+    let sizeof_callee_span = inputs.body.expr(*callee).span;
+    if let Some(bytes) = inputs.mem_types.sizeof_at(sizeof_callee_span, inputs.active_fn) {
+        out.push(fb.ins().iconst(types::I64, bytes));
+        return Ok(());
+    }
     if let Some(fn_id) = user_fn_callee(inputs, *callee)
         && let Some(&func_id) = inputs.user_fns.get(&fn_id)
     {

@@ -274,8 +274,21 @@ fn collect_entry_mem_types(
         &mem_bodies,
         interner,
         (&tables.field_types, &f.path),
+        &tables.payload_types,
         mem_types,
     )
+}
+
+/// Whether the turbofished callee at `callee_span` is the ambient `sizeof`
+/// builtin — its final path segment, with the turbofish dropped, is `sizeof`
+/// (the `store_or_load_op` scope-guard pattern; a bare `sizeof` has no module
+/// qualifier, so the segment IS the whole callee).
+fn is_sizeof_callee(src: &str, callee_span: Span) -> bool {
+    let Some(text) = src.get(callee_span.start.to_usize()..callee_span.end.to_usize()) else {
+        return false;
+    };
+    let head = text.split("::<").next().unwrap_or(text);
+    head.rsplit("::").next().unwrap_or("").trim() == "sizeof"
 }
 
 /// FS5-Arena: when any lowered body allocates (a retargeted
@@ -404,6 +417,7 @@ fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interne
 /// `size_of`/`handle_at` are exempt (they take a width, not a value).
 /// `ck_lower` stays free of `ck_types`: the driver reads the widths here and
 /// hands them down.
+#[allow(clippy::too_many_arguments)] // the FS4 width inputs (tree/src/scope/bodies/interner/field-types+path) plus the payload-type table the `sizeof` fold needs to size an or-union `T`.
 pub(super) fn collect_mem_types(
     tree: &ck_syntax::SyntaxNode,
     src: &str,
@@ -416,9 +430,18 @@ pub(super) fn collect_mem_types(
     // The FS4 width refusal's inputs: `T`'s layout comes from the record value
     // law over `field_types`; a refusal renders against the module's `path`.
     refusal: (&FieldTypeTable, &std::path::Path),
+    // The payload-type table completing the record-layout law — needed to size a
+    // `sizeof::<T>()` whose `T` has `data`-payload fields (an or-union).
+    payloads: &ck_types::PayloadTypeTable,
     mem: &mut MemTypes,
 ) -> Result<(), CompileError> {
     let (field_types, path) = refusal;
+    let list_id = scope
+        .lookup(interner.intern("List"))
+        .and_then(|e| match e.item {
+            ItemRef::Type(id) => Some(id),
+            _ => None,
+        });
     for (stamp, body) in bodies {
         for (i, expr) in body.iter().enumerate() {
             let ExprKind::Call { callee, args } = &expr.kind else {
@@ -426,6 +449,31 @@ pub(super) fn collect_mem_types(
             };
             let call_id = floor_ir::ExprId(u32::try_from(i).expect("Floor IR expr index fits u32"));
             let callee_span = body.expr(*callee).span;
+            // The ambient `sizeof::<T>()` fold (owner, 2026-07-22): settle `T`'s
+            // byte footprint through the one record-layout law and record it for
+            // codegen to bake as an `iconst`. Handled before the machine-op width
+            // path — a size query names no `store`/`load` leaf. Runs on EVERY
+            // collected body (entry + same-module + cross-module targets), so a
+            // `sizeof` in any emitted fn is folded, never left to reach codegen as
+            // a call to the placeholder.
+            if is_sizeof_callee(src, callee_span) {
+                if let Some(ty) =
+                    ck_types::read_call_turbofish_type(tree, callee_span, src, scope, interner)
+                {
+                    let layout = ck_types::InternerLayout::new(interner, field_types, payloads, list_id);
+                    let size = ck_types::type_size(&ty, &layout);
+                    if !size.unbounded.is_empty() {
+                        let ty_str = ck_types::display(&ty, interner).to_string();
+                        return Err(CompileError::FrontEnd(format!(
+                            "ckc: `sizeof::<{ty_str}>()` has no static size — `{ty_str}` is unbounded (a bare `String` or un-`N`'d collection); a compile-time size query needs a bounded type ({})",
+                            crate::load::display_path(path),
+                        )));
+                    }
+                    let bytes = i64::try_from(size.bounded_bytes).unwrap_or(i64::MAX);
+                    mem.insert_sizeof(callee_span, *stamp, bytes);
+                }
+                continue;
+            }
             // Presence gate: only a turbofished call carries a machine-op target
             // width (`load`/`store`/`size_of`/`fcvt_from_sint`/the coercion
             // leaves). The lifted VALUE is discarded — a stamp's `::<T>` is a
