@@ -852,8 +852,10 @@ design.
 
 ---
 
-**Ratification ledger — every decision this file makes (PROPOSED — owner
-ratification pending), for one-pass review:** P1 `Request`/`Response` field
+**Ratification ledger — RATIFIED IN FULL (owner, 2026-07-23: "I agree with
+plan_actor_networking.md").** Every inline **(PROPOSED)** mark in this file
+reads as ratified by that ruling; the marks are kept so each decision stays
+findable. The ledger, for one-pass review:** P1 `Request`/`Response` field
 shapes + bounds (§2); P2 the wire-form law (§2b); P3 `FromJson`/`ToJson`
 naming, `Json.ck` unit, bootstrap out-Region ABI (§3a); P4 the JSON error law
 + v0 grammar subset (§3a/§3b); P5 the `File.ck` op roster + errno mapping +
