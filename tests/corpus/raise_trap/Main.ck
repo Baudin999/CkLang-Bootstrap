@@ -21,15 +21,15 @@ data BoomErr composes Error {
 
 fn risky(r: Region) -> Int {
   defer {
-    Floor::store::<Int>(Floor::handle_at(r, 0::u64), 42);
+    Floor::store::<Int>(Floor::address_at(r, 0::u64), 42);
   };
-  Floor::store::<Int>(Floor::handle_at(r, 0::u64), 7);
+  Floor::store::<Int>(Floor::address_at(r, 0::u64), 7);
   Panic::raise(BoomErr::Oops, "risky failed past its defer")
 }
 
 fn run(r: Region) -> Int effect Log {
   trap(e: BoomErr) {
-    Floor::load::<Int>(Floor::handle_at(r, 0::u64));
+    Floor::load::<Int>(Floor::address_at(r, 0::u64));
     Log::info("trapped error");
   }
   let x = risky(r);

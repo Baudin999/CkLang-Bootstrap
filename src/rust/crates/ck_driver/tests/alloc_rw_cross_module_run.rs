@@ -4,7 +4,7 @@
 //! across the module boundary (the L6 cross-module path landed in `cbde9f9`).
 //! `generic_cross_module` covers a bespoke `Helper` generic; this stone crosses
 //! the seam through the REAL stdlib memory surface (`Floor::store`/`load` over
-//! `Floor::handle_at`, one word at `T = Int`).
+//! `Floor::address_at`, one word at `T = Int`).
 //!
 //! One fixture, exiting **42**: acquire a region, `Alloc::write::<Int>` 29 at
 //! offset 0 and 13 at offset 8, `Alloc::read::<Int>` both back, and sum. A

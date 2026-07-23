@@ -77,8 +77,8 @@ mod Meta
 fn spawned_root() -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   let region = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 10);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), 10);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
   Floor::write_bytes(fd, region, 22);
   Floor::close(fd);
   Alloc::os_release(region);
@@ -89,11 +89,11 @@ fn spawned_root() -> Unit {
 fn spawned(actor_id: Int, parent_id: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   let region = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 14);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
-  Floor::store::<Int>(Floor::handle_at(region, 21::usize), 1);
-  Floor::store::<Int>(Floor::handle_at(region, 22::usize), parent_id);
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), 14);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 13::usize), actor_id);
+  Floor::store::<Int>(Floor::address_at(region, 21::usize), 1);
+  Floor::store::<Int>(Floor::address_at(region, 22::usize), parent_id);
   Floor::write_bytes(fd, region, 26);
   Floor::close(fd);
   Alloc::os_release(region);
@@ -104,11 +104,11 @@ fn spawned(actor_id: Int, parent_id: Int) -> Unit {
 fn despawned(actor_id: Int, reason: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   let region = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 6);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(region, 12::usize), 1);
-  Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
-  Floor::store::<Int>(Floor::handle_at(region, 17::usize), reason);
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), 6);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 12::usize), 1);
+  Floor::store::<Int>(Floor::address_at(region, 13::usize), actor_id);
+  Floor::store::<Int>(Floor::address_at(region, 17::usize), reason);
   Floor::write_bytes(fd, region, 18);
   Floor::close(fd);
   Alloc::os_release(region);
@@ -119,11 +119,11 @@ fn despawned(actor_id: Int, reason: Int) -> Unit {
 fn arena_high_water(actor_id: Int, bytes: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   let region = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 13);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(region, 12::usize), 8);
-  Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
-  Floor::store::<Int>(Floor::handle_at(region, 17::usize), bytes);
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), 13);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 12::usize), 8);
+  Floor::store::<Int>(Floor::address_at(region, 13::usize), actor_id);
+  Floor::store::<Int>(Floor::address_at(region, 17::usize), bytes);
   Floor::write_bytes(fd, region, 25);
   Floor::close(fd);
   Alloc::os_release(region);
@@ -133,10 +133,10 @@ fn arena_high_water(actor_id: Int, bytes: Int) -> Unit {
 fn arena_reclaimed(actor_id: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   let region = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 5);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(region, 12::usize), 9);
-  Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), 5);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 12::usize), 9);
+  Floor::store::<Int>(Floor::address_at(region, 13::usize), actor_id);
   Floor::write_bytes(fd, region, 17);
   Floor::close(fd);
   Alloc::os_release(region);
@@ -194,11 +194,11 @@ fn test_event(tag: Int, actor_id: Int, name: String) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   let region = Alloc::os_acquire(4096::usize);
   let n = str_len(name);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 9 + n);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(region, 12::usize), tag);
-  Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
-  Floor::store::<Int>(Floor::handle_at(region, 17::usize), n);
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), 9 + n);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 12::usize), tag);
+  Floor::store::<Int>(Floor::address_at(region, 13::usize), actor_id);
+  Floor::store::<Int>(Floor::address_at(region, 17::usize), n);
   append_str(region, 21, name);
   Floor::write_bytes(fd, region, 21 + n);
   Floor::close(fd);
@@ -224,19 +224,19 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
   let region = Alloc::os_acquire(4096::usize);
   let p = str_len(text);
   let h = str_len(hint);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), (28 + p) + h);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(region, 12::usize), 4);
-  Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
-  Floor::store::<Int>(Floor::handle_at(region, 18::usize), p);
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), (28 + p) + h);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 12::usize), 4);
+  Floor::store::<Int>(Floor::address_at(region, 13::usize), actor_id);
+  Floor::store::<Int>(Floor::address_at(region, 18::usize), p);
   append_str(region, 22, text);
-  Floor::store::<Int>(Floor::handle_at(region, 22::usize + p::usize), passed);
-  Floor::store::<Int>(Floor::handle_at(region, 23::usize + p::usize), 1);
-  Floor::store::<Int>(Floor::handle_at(region, 24::usize + p::usize), h);
+  Floor::store::<Int>(Floor::address_at(region, 22::usize + p::usize), passed);
+  Floor::store::<Int>(Floor::address_at(region, 23::usize + p::usize), 1);
+  Floor::store::<Int>(Floor::address_at(region, 24::usize + p::usize), h);
   append_str(region, 28 + p, hint);
-  Floor::store::<Int>(Floor::handle_at(region, (28::usize + p::usize) + h::usize), site_file);
-  Floor::store::<Int>(Floor::handle_at(region, (32::usize + p::usize) + h::usize), site_start);
-  Floor::store::<Int>(Floor::handle_at(region, (36::usize + p::usize) + h::usize), site_end);
+  Floor::store::<Int>(Floor::address_at(region, (28::usize + p::usize) + h::usize), site_file);
+  Floor::store::<Int>(Floor::address_at(region, (32::usize + p::usize) + h::usize), site_start);
+  Floor::store::<Int>(Floor::address_at(region, (36::usize + p::usize) + h::usize), site_end);
   Floor::write_bytes(fd, region, (40 + p) + h);
   Floor::close(fd);
   Alloc::os_release(region);
@@ -250,13 +250,13 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
 fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   let region = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 25);
-  Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(region, 12::usize), 10);
-  Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
-  Floor::store::<Int>(Floor::handle_at(region, 25::usize), site_file);
-  Floor::store::<Int>(Floor::handle_at(region, 29::usize), site_start);
-  Floor::store::<Int>(Floor::handle_at(region, 33::usize), site_end);
+  Floor::store::<Int>(Floor::address_at(region, 0::usize), 25);
+  Floor::store::<Int>(Floor::address_at(region, 4::usize), Time::now());
+  Floor::store::<Int>(Floor::address_at(region, 12::usize), 10);
+  Floor::store::<Int>(Floor::address_at(region, 13::usize), actor_id);
+  Floor::store::<Int>(Floor::address_at(region, 25::usize), site_file);
+  Floor::store::<Int>(Floor::address_at(region, 29::usize), site_start);
+  Floor::store::<Int>(Floor::address_at(region, 33::usize), site_end);
   Floor::write_bytes(fd, region, 37);
   Floor::close(fd);
   Alloc::os_release(region);

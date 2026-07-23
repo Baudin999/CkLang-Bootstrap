@@ -7,7 +7,7 @@
 // change, NO per-type arm anywhere.
 //
 // LOAD/STORE SPELLING (the honest bootstrap): the element access rides
-// `Floor::load`/`store::<Int>` over `Floor::handle_at` DIRECTLY — the
+// `Floor::load`/`store::<Int>` over `Floor::address_at` DIRECTLY — the
 // `Bytes.ck` idiom — because the `Alloc::read`/`write` generic doorway does
 // not lower yet (`alloc_roundtrip`'s note: they await the cross-module
 // generic-instantiation slice; today `Floor::load::<T>` inside `Alloc::read`
@@ -46,8 +46,8 @@ fn dot(a: Region, b: Region, len: usize) -> Int {
   let mut i: usize = 0::usize;
   let mut acc: Int = 0;
   while<4096> i < len {
-    let av = Floor::load::<Int>(Floor::handle_at(a, i * 8::usize));
-    let bv = Floor::load::<Int>(Floor::handle_at(b, i * 8::usize));
+    let av = Floor::load::<Int>(Floor::address_at(a, i * 8::usize));
+    let bv = Floor::load::<Int>(Floor::address_at(b, i * 8::usize));
     acc with mut acc + (av * bv);
     i with mut i + 1::usize;
   }
@@ -65,12 +65,12 @@ fn matvec(mat: Region, rows: usize, cols: usize, row_stride: usize, col_stride: 
     let mut c: usize = 0::usize;
     let mut acc: Int = 0;
     while<4096> c < cols {
-      let m = Floor::load::<Int>(Floor::handle_at(mat, offset_of(r, c, row_stride, col_stride)));
-      let v = Floor::load::<Int>(Floor::handle_at(vec, c * 8::usize));
+      let m = Floor::load::<Int>(Floor::address_at(mat, offset_of(r, c, row_stride, col_stride)));
+      let v = Floor::load::<Int>(Floor::address_at(vec, c * 8::usize));
       acc with mut acc + (m * v);
       c with mut c + 1::usize;
     }
-    Floor::store::<Int>(Floor::handle_at(out, r * 8::usize), acc);
+    Floor::store::<Int>(Floor::address_at(out, r * 8::usize), acc);
     r with mut r + 1::usize;
   }
 }
@@ -99,12 +99,12 @@ fn matmul(a: Region, b: Region, c: Region, m: usize, k: usize, n: usize, a_rs: u
       let mut p: usize = 0::usize;
       let mut acc: Int = 0;
       while<4096> p < k {
-        let av = Floor::load::<Int>(Floor::handle_at(a, offset_of(i, p, a_rs, a_cs)));
-        let bv = Floor::load::<Int>(Floor::handle_at(b, offset_of(p, j, b_rs, b_cs)));
+        let av = Floor::load::<Int>(Floor::address_at(a, offset_of(i, p, a_rs, a_cs)));
+        let bv = Floor::load::<Int>(Floor::address_at(b, offset_of(p, j, b_rs, b_cs)));
         acc with mut acc + (av * bv);
         p with mut p + 1::usize;
       }
-      Floor::store::<Int>(Floor::handle_at(c, offset_of(i, j, c_rs, c_cs)), acc);
+      Floor::store::<Int>(Floor::address_at(c, offset_of(i, j, c_rs, c_cs)), acc);
       j with mut j + 1::usize;
     }
     i with mut i + 1::usize;
@@ -171,8 +171,8 @@ fn sse(pred: Region, truth: Region, len: usize) -> Int {
   let mut i: usize = 0::usize;
   let mut acc: Int = 0;
   while<4096> i < len {
-    let p = Floor::load::<Int>(Floor::handle_at(pred, i * 8::usize));
-    let t = Floor::load::<Int>(Floor::handle_at(truth, i * 8::usize));
+    let p = Floor::load::<Int>(Floor::address_at(pred, i * 8::usize));
+    let t = Floor::load::<Int>(Floor::address_at(truth, i * 8::usize));
     acc with mut acc + loss(err_of(p, t));
     i with mut i + 1::usize;
   }
@@ -189,10 +189,10 @@ fn sse(pred: Region, truth: Region, len: usize) -> Int {
 fn backward_dot(w: Region, x: Region, dy: Int, dw: Region, dx: Region, len: usize) -> Unit {
   let mut i: usize = 0::usize;
   while<4096> i < len {
-    let xi = Floor::load::<Int>(Floor::handle_at(x, i * 8::usize));
-    let wi = Floor::load::<Int>(Floor::handle_at(w, i * 8::usize));
-    Floor::store::<Int>(Floor::handle_at(dw, i * 8::usize), grad_w(dy, xi));
-    Floor::store::<Int>(Floor::handle_at(dx, i * 8::usize), grad_x(dy, wi));
+    let xi = Floor::load::<Int>(Floor::address_at(x, i * 8::usize));
+    let wi = Floor::load::<Int>(Floor::address_at(w, i * 8::usize));
+    Floor::store::<Int>(Floor::address_at(dw, i * 8::usize), grad_w(dy, xi));
+    Floor::store::<Int>(Floor::address_at(dx, i * 8::usize), grad_x(dy, wi));
     i with mut i + 1::usize;
   }
 }
@@ -203,9 +203,9 @@ fn backward_dot(w: Region, x: Region, dy: Int, dw: Region, dx: Region, len: usiz
 fn sgd_update(w: Region, dw: Region, len: usize, lr_shift: Int) -> Unit {
   let mut i: usize = 0::usize;
   while<4096> i < len {
-    let wi = Floor::load::<Int>(Floor::handle_at(w, i * 8::usize));
-    let di = Floor::load::<Int>(Floor::handle_at(dw, i * 8::usize));
-    Floor::store::<Int>(Floor::handle_at(w, i * 8::usize), sgd_step(wi, di, lr_shift));
+    let wi = Floor::load::<Int>(Floor::address_at(w, i * 8::usize));
+    let di = Floor::load::<Int>(Floor::address_at(dw, i * 8::usize));
+    Floor::store::<Int>(Floor::address_at(w, i * 8::usize), sgd_step(wi, di, lr_shift));
     i with mut i + 1::usize;
   }
 }
@@ -242,9 +242,9 @@ fn backward_b(a: Region, dc: Region, db: Region, m: usize, k: usize, n: usize, a
 fn backward_loss(pred: Region, truth: Region, dout: Region, len: usize) -> Unit {
   let mut i: usize = 0::usize;
   while<4096> i < len {
-    let p = Floor::load::<Int>(Floor::handle_at(pred, i * 8::usize));
-    let t = Floor::load::<Int>(Floor::handle_at(truth, i * 8::usize));
-    Floor::store::<Int>(Floor::handle_at(dout, i * 8::usize), dloss(err_of(p, t)));
+    let p = Floor::load::<Int>(Floor::address_at(pred, i * 8::usize));
+    let t = Floor::load::<Int>(Floor::address_at(truth, i * 8::usize));
+    Floor::store::<Int>(Floor::address_at(dout, i * 8::usize), dloss(err_of(p, t)));
     i with mut i + 1::usize;
   }
 }
@@ -272,7 +272,7 @@ fn max2(a: Int, b: Int) -> Int {
 fn fill(r: Region, len: usize, v: Int) -> Unit {
   let mut i: usize = 0::usize;
   while<4096> i < len {
-    Floor::store::<Int>(Floor::handle_at(r, i * 8::usize), v);
+    Floor::store::<Int>(Floor::address_at(r, i * 8::usize), v);
     i with mut i + 1::usize;
   }
 }
@@ -287,9 +287,9 @@ fn fill(r: Region, len: usize, v: Int) -> Unit {
 fn argmax_row(s: Region, row: usize, n: usize, row_stride: usize, col_stride: usize) -> usize {
   let mut j: usize = 1::usize;
   let mut best_j: usize = 0::usize;
-  let mut best_v: Int = Floor::load::<Int>(Floor::handle_at(s, offset_of(row, 0::usize, row_stride, col_stride)));
+  let mut best_v: Int = Floor::load::<Int>(Floor::address_at(s, offset_of(row, 0::usize, row_stride, col_stride)));
   while<4096> j < n {
-    let v = Floor::load::<Int>(Floor::handle_at(s, offset_of(row, j, row_stride, col_stride)));
+    let v = Floor::load::<Int>(Floor::address_at(s, offset_of(row, j, row_stride, col_stride)));
     let repl = v > best_v;
     best_j with mut match repl { true -> j     false -> best_j };
     best_v with mut match repl { true -> v     false -> best_v };
@@ -306,7 +306,7 @@ fn argmax_rows(s: Region, sel: Region, m: usize, n: usize, row_stride: usize, co
   let mut i: usize = 0::usize;
   while<4096> i < m {
     let bj = argmax_row(s, i, n, row_stride, col_stride);
-    Floor::store::<Int>(Floor::handle_at(sel, i * 8::usize), bj::Int);
+    Floor::store::<Int>(Floor::address_at(sel, i * 8::usize), bj::Int);
     i with mut i + 1::usize;
   }
 }
@@ -318,11 +318,11 @@ fn argmax_rows(s: Region, sel: Region, m: usize, n: usize, row_stride: usize, co
 fn gather_rows(v: Region, sel: Region, o: Region, m: usize, dv: usize, v_rs: usize, v_cs: usize, o_rs: usize, o_cs: usize) -> Unit {
   let mut i: usize = 0::usize;
   while<4096> i < m {
-    let si = Floor::load::<Int>(Floor::handle_at(sel, i * 8::usize));
+    let si = Floor::load::<Int>(Floor::address_at(sel, i * 8::usize));
     let mut c: usize = 0::usize;
     while<4096> c < dv {
-      let val = Floor::load::<Int>(Floor::handle_at(v, offset_of(si::usize, c, v_rs, v_cs)));
-      Floor::store::<Int>(Floor::handle_at(o, offset_of(i, c, o_rs, o_cs)), val);
+      let val = Floor::load::<Int>(Floor::address_at(v, offset_of(si::usize, c, v_rs, v_cs)));
+      Floor::store::<Int>(Floor::address_at(o, offset_of(i, c, o_rs, o_cs)), val);
       c with mut c + 1::usize;
     }
     i with mut i + 1::usize;
@@ -338,12 +338,12 @@ fn gather_rows(v: Region, sel: Region, o: Region, m: usize, dv: usize, v_rs: usi
 fn scatter_add_rows(do: Region, sel: Region, dv_out: Region, m: usize, dv: usize, do_rs: usize, do_cs: usize, dv_rs: usize, dv_cs: usize) -> Unit {
   let mut i: usize = 0::usize;
   while<4096> i < m {
-    let si = Floor::load::<Int>(Floor::handle_at(sel, i * 8::usize));
+    let si = Floor::load::<Int>(Floor::address_at(sel, i * 8::usize));
     let mut c: usize = 0::usize;
     while<4096> c < dv {
-      let g = Floor::load::<Int>(Floor::handle_at(do, offset_of(i, c, do_rs, do_cs)));
-      let cur = Floor::load::<Int>(Floor::handle_at(dv_out, offset_of(si::usize, c, dv_rs, dv_cs)));
-      Floor::store::<Int>(Floor::handle_at(dv_out, offset_of(si::usize, c, dv_rs, dv_cs)), cur + g);
+      let g = Floor::load::<Int>(Floor::address_at(do, offset_of(i, c, do_rs, do_cs)));
+      let cur = Floor::load::<Int>(Floor::address_at(dv_out, offset_of(si::usize, c, dv_rs, dv_cs)));
+      Floor::store::<Int>(Floor::address_at(dv_out, offset_of(si::usize, c, dv_rs, dv_cs)), cur + g);
       c with mut c + 1::usize;
     }
     i with mut i + 1::usize;
@@ -391,8 +391,8 @@ fn relu_mask_grid(pre: Region, mask: Region, m: usize, h: usize, pre_rs: usize, 
   while<4096> i < m {
     let mut c: usize = 0::usize;
     while<4096> c < h {
-      let pv = Floor::load::<Int>(Floor::handle_at(pre, offset_of(i, c, pre_rs, pre_cs)));
-      Floor::store::<Int>(Floor::handle_at(mask, offset_of(i, c, mask_rs, mask_cs)), relu_mask_of(pv));
+      let pv = Floor::load::<Int>(Floor::address_at(pre, offset_of(i, c, pre_rs, pre_cs)));
+      Floor::store::<Int>(Floor::address_at(mask, offset_of(i, c, mask_rs, mask_cs)), relu_mask_of(pv));
       c with mut c + 1::usize;
     }
     i with mut i + 1::usize;
@@ -410,9 +410,9 @@ fn masked_grid(a: Region, mask: Region, out: Region, m: usize, h: usize, a_rs: u
   while<4096> i < m {
     let mut c: usize = 0::usize;
     while<4096> c < h {
-      let av = Floor::load::<Int>(Floor::handle_at(a, offset_of(i, c, a_rs, a_cs)));
-      let mv = Floor::load::<Int>(Floor::handle_at(mask, offset_of(i, c, mask_rs, mask_cs)));
-      Floor::store::<Int>(Floor::handle_at(out, offset_of(i, c, out_rs, out_cs)), masked_of(av, mv));
+      let av = Floor::load::<Int>(Floor::address_at(a, offset_of(i, c, a_rs, a_cs)));
+      let mv = Floor::load::<Int>(Floor::address_at(mask, offset_of(i, c, mask_rs, mask_cs)));
+      Floor::store::<Int>(Floor::address_at(out, offset_of(i, c, out_rs, out_cs)), masked_of(av, mv));
       c with mut c + 1::usize;
     }
     i with mut i + 1::usize;

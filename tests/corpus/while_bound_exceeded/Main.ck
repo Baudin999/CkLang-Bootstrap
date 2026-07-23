@@ -17,8 +17,8 @@ mod Main
 
 fn main() -> Unit {
   let cell = Alloc::os_acquire(64::usize);
-  while<4> Floor::load::<Int>(Floor::handle_at(cell, 0::u64)) < 100 {
-    Floor::store::<Int>(Floor::handle_at(cell, 0::u64), 1);
+  while<4> Floor::load::<Int>(Floor::address_at(cell, 0::u64)) < 100 {
+    Floor::store::<Int>(Floor::address_at(cell, 0::u64), 1);
   }
   let out_len = Bytes::str_len("the bound was not enforced"::String);
   Floor::write_bytes(1::i64, Bytes::of_str("the bound was not enforced"::String), out_len::i64);

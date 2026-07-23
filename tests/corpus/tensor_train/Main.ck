@@ -57,10 +57,10 @@ mod Main
 // --- fn main: the memory kernels (the exit-42 proof chain) -----------------
 
 // Write Int `v` into lane `lane` of `r` (lanes are 8-byte).
-fn put(r: Region, lane: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::handle_at(r, lane * 8::usize), v)
+fn put(r: Region, lane: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::address_at(r, lane * 8::usize), v)
 
 // Read lane `lane` of `r`.
-fn lane(r: Region, lane: usize) -> Int = Floor::load::<Int>(Floor::handle_at(r, lane * 8::usize))
+fn lane(r: Region, lane: usize) -> Int = Floor::load::<Int>(Floor::address_at(r, lane * 8::usize))
 
 // One equality check: 0 when `got == want`, else the check's failure code.
 fn bad(got: Int, want: Int, code: Int) -> Int {

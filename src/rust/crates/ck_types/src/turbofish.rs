@@ -30,7 +30,7 @@ use crate::signature::FnSignature;
 /// callee `PathExpr` occupies `callee_span`, lifted to a [`Ty`]. `None` when the
 /// callee has no turbofish (or the span names no `PathExpr`).
 ///
-/// The FS4 driver uses this to settle each `Memory::{load,store,handle_at,
+/// The FS4 driver uses this to settle each `Memory::{load,store,address_at,
 /// …}::<T>` call's `T` into the codegen turbofish-width map without
 /// re-running the checker: `ck_lower` cannot depend on `ck_types`, so the driver
 /// reads `T` here and hands the width/Cranelift-type down. The callee span comes

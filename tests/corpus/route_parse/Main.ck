@@ -62,8 +62,8 @@ fn main() -> Int {
   let cnt4   = RouteParser::match_route(
                  Bytes::of_str(s_pid), Bytes::str_len(s_pid),
                  q4, Bytes::str_len(s_42), caps);
-  let off4   = Floor::load::<Int>(Floor::handle_at(caps, 0::usize));
-  let len4   = Floor::load::<Int>(Floor::handle_at(caps, 8::usize));
+  let off4   = Floor::load::<Int>(Floor::address_at(caps, 0::usize));
+  let len4   = Floor::load::<Int>(Floor::address_at(caps, 8::usize));
   let id4    = RouteParser::parse_int(Alloc::slice(q4, off4::usize, len4::usize), len4);
 
   // Case 5: two placeholders — Int id and String slug (raw span).
@@ -71,14 +71,14 @@ fn main() -> Int {
   let cnt5   = RouteParser::match_route(
                  Bytes::of_str(s_two), Bytes::str_len(s_two),
                  q5, Bytes::str_len(s_7ck), caps);
-  let a0     = Floor::load::<Int>(Floor::handle_at(caps, 0::usize));
-  let l0     = Floor::load::<Int>(Floor::handle_at(caps, 8::usize));
-  let a1     = Floor::load::<Int>(Floor::handle_at(caps, 16::usize));
-  let l1     = Floor::load::<Int>(Floor::handle_at(caps, 24::usize));
+  let a0     = Floor::load::<Int>(Floor::address_at(caps, 0::usize));
+  let l0     = Floor::load::<Int>(Floor::address_at(caps, 8::usize));
+  let a1     = Floor::load::<Int>(Floor::address_at(caps, 16::usize));
+  let l1     = Floor::load::<Int>(Floor::address_at(caps, 24::usize));
   let id5    = RouteParser::parse_int(Alloc::slice(q5, a0::usize, l0::usize), l0);
   let slug   = Alloc::slice(q5, a1::usize, l1::usize);
-  let sb0    = Floor::load::<u8>(Floor::handle_at(slug, 0::usize));
-  let sb1    = Floor::load::<u8>(Floor::handle_at(slug, 1::usize));
+  let sb0    = Floor::load::<u8>(Floor::address_at(slug, 0::usize));
+  let sb1    = Floor::load::<u8>(Floor::address_at(slug, 1::usize));
 
   let result = match c1 == 0 {
     false -> 1

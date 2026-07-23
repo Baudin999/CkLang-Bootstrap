@@ -6,9 +6,9 @@
 
 mod Att
 
-fn put(r: Region, i: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::handle_at(r, i * 8::usize), v)
+fn put(r: Region, i: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::address_at(r, i * 8::usize), v)
 
-fn lane(r: Region, i: usize) -> Int = Floor::load::<Int>(Floor::handle_at(r, i * 8::usize))
+fn lane(r: Region, i: usize) -> Int = Floor::load::<Int>(Floor::address_at(r, i * 8::usize))
 
 fn bad(got: Int, want: Int, code: Int) -> Int {
   match got == want {

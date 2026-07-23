@@ -403,7 +403,7 @@ fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interne
 /// monomorphized copy, `None` for a plain / entry body) disambiguates the SHARED
 /// template span across monomorphizations.
 ///
-/// A non-turbofished call (`handle_at` / `os_acquire` / a user call) contributes
+/// A non-turbofished call (`address_at` / `os_acquire` / a user call) contributes
 /// nothing (the turbofish presence gate); a turbofished non-`Memory` call would
 /// (harmless — codegen only reads the map for the machine-op leaves).
 ///
@@ -414,7 +414,7 @@ fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interne
 /// SUBSTITUTED Floor IR type (the value stored, or the value loaded), so a
 /// substituted multi-word stamp is refused too — layout-derived (the flattened
 /// machine-word count via the record value law), never the type's name;
-/// `size_of`/`handle_at` are exempt (they take a width, not a value).
+/// `size_of`/`address_at` are exempt (they take a width, not a value).
 /// `ck_lower` stays free of `ck_types`: the driver reads the widths here and
 /// hands them down.
 #[allow(clippy::too_many_arguments)] // the FS4 width inputs (tree/src/scope/bodies/interner/field-types+path) plus the payload-type table the `sizeof` fold needs to size an or-union `T`.
@@ -522,7 +522,7 @@ pub(super) fn collect_mem_types(
 /// The `store` / `load` machine-op a turbofished callee names, read off the
 /// callee's source text (the leaf FUNCTION name, never a type name) — the FS4
 /// width path's scope guard so the multi-word refusal (E0743) fires ONLY on the
-/// one-word `Floor::{store,load}` leaves, not on `size_of`/`handle_at` (which
+/// one-word `Floor::{store,load}` leaves, not on `size_of`/`address_at` (which
 /// take a width) or an ordinary generic call passing a record by value.
 fn store_or_load_op(src: &str, callee_span: Span) -> Option<&'static str> {
     let text = src.get(callee_span.start.to_usize()..callee_span.end.to_usize())?;

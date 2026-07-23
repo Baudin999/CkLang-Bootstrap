@@ -4,12 +4,12 @@
 //! freestanding, no libc, no Rust std, no `ck_rt`.
 //!
 //! HONEST cross-mmap round-trip: the store and load are split into `put` and
-//! `get`, each taking the region BY VALUE and recomputing `Floor::handle_at(r,
-//! 4096)` in its OWN frame. Under the dropped-base bug (`handle_at` = &frame + at)
+//! `get`, each taking the region BY VALUE and recomputing `Floor::address_at(r,
+//! 4096)` in its OWN frame. Under the dropped-base bug (`address_at` = &frame + at)
 //! `put` and `get` would address two DIFFERENT stack frames, so `get` would read
-//! garbage — not 42; only a `handle_at` that reads `r.offset` makes both resolve
+//! garbage — not 42; only a `address_at` that reads `r.offset` makes both resolve
 //! to the SAME mmap address (the non-zero offset also proves it is added on top
-//! of `r.offset`). `Floor::store`/`load`/`handle_at` lower to single Cranelift
+//! of `r.offset`). `Floor::store`/`load`/`address_at` lower to single Cranelift
 //! ops; `Alloc::os_acquire`/`os_release` lower to `mmap`(9)/`munmap`(11) via the
 //! hand-asm `ck_syscall` trampoline. The crt `_start` forwards `ck_entry`'s
 //! `i64` return to `exit_group`, so:

@@ -136,8 +136,8 @@ mod Main
 // asserts the arithmetic) call the one definition.
 
 // ── Region helpers ──
-fn put(r: Region, off: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::handle_at(r, off), v)
-fn get(r: Region, off: usize) -> Int = Floor::load::<Int>(Floor::handle_at(r, off))
+fn put(r: Region, off: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::address_at(r, off), v)
+fn get(r: Region, off: usize) -> Int = Floor::load::<Int>(Floor::address_at(r, off))
 
 // ── The replica geometry: one replica block is two 64-byte shard slices ──
 // shard A @ +0, shard B @ +64. Each shard slice: w@0 · x@8 · dw@16 · dx@24 ·

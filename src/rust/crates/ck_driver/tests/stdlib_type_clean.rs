@@ -7,7 +7,7 @@
 //! a `usize`/`u64` parameter) or any other type error there is a latent break in
 //! every downstream binary. This gate makes that an ERROR: it fails the build the
 //! moment any stdlib unit stops type-checking, holding the closure at the
-//! zero-diagnostic bar the alloc slice brought it to (every `Floor::handle_at`
+//! zero-diagnostic bar the alloc slice brought it to (every `Floor::address_at`
 //! offset, `Alloc::os_acquire` size, and wire offset pinned to its word width;
 //! the `openat` path spelled through `Bytes::of_str`).
 //!

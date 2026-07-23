@@ -80,7 +80,7 @@ pub(super) fn build_intrinsic_targets(
 /// Build the codegen-side **intrinsic-body operand reshape** map (parallel to
 /// [`build_intrinsic_targets`]): for each floor `= intrinsic.<op>(operands)` fn
 /// whose body applies a record projection to one of its operands, the per-operand
-/// plan codegen replays at the call site. `Floor::handle_at(base: Region, offset:
+/// plan codegen replays at the call site. `Floor::address_at(base: Region, offset:
 /// usize) = intrinsic.iadd(base.offset, offset)` yields `[Some(offset), None]` —
 /// operand 0 projects the `offset` field of param `base`, operand 1 passes through.
 ///

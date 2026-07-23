@@ -112,7 +112,7 @@ fn run(behavior: Int) -> Unit {
   Meta::spawned_root();
   Meta::spawned(1, 0);
   let arena = Arena::install();
-  let capacity = Floor::load::<Int>(Floor::handle_at(arena, 8::usize));
+  let capacity = Floor::load::<Int>(Floor::address_at(arena, 8::usize));
   adopt(arena);
   defer teardown(arena, capacity);
   dispatch(behavior);
@@ -124,7 +124,7 @@ fn run(behavior: Int) -> Unit {
 // floor's exact event order (despawn before the two arena events, reclaim
 // event after the region is actually freed).
 fn teardown(arena: Region, capacity: Int) -> Unit {
-  let high_water = Floor::load::<Int>(Floor::handle_at(arena, 0::usize)) - 16;
+  let high_water = Floor::load::<Int>(Floor::address_at(arena, 0::usize)) - 16;
   exit_events(raise_word(0));
   Meta::arena_high_water(1, high_water);
   evict();

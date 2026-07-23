@@ -71,7 +71,7 @@ impl IntrinsicTargets {
 /// The driver-settled **intrinsic-body operand reshape** (parallel to
 /// [`IntrinsicTargets`]): for each floor intrinsic fn whose `= intrinsic.<op>(…)`
 /// body applies a **record projection** to one of its operands, the per-operand
-/// plan the emitter replays at the call site. `Floor::handle_at(base: Region,
+/// plan the emitter replays at the call site. `Floor::address_at(base: Region,
 /// offset: usize) = intrinsic.iadd(base.offset, offset)` reshapes operand 0 —
 /// `base.offset` projects the `offset` field of the `base` param — while operand
 /// 1 (`offset`) passes straight through.
@@ -212,7 +212,7 @@ fn syscall_by_opcode(op: &str) -> Option<SyscallSpec> {
 /// floor keys off the **body opcode** — every scalar-ISA opcode and the memory
 /// `load`/`store` route through the format-driven strategy ([`super::format`]),
 /// recognized module-agnostically off the raw opcode (`Floor.iadd`'s body is
-/// `intrinsic.iadd`, `Floor.handle_at`'s is `intrinsic.iadd`, `Floor.ieq`'s is
+/// `intrinsic.iadd`, `Floor.address_at`'s is `intrinsic.iadd`, `Floor.ieq`'s is
 /// `intrinsic.icmp_eq`); the fn name never decides. Syscalls are NOT here —
 /// they fall through to [`syscall_spec`]. There is no name-keyed arm: the last
 /// (the condemned `Bytes` String word-selectors) retired to pure CkLang over
@@ -223,7 +223,7 @@ pub(super) fn is_machine_op(_module: &str, op: &str) -> bool {
 }
 
 /// The driver-settled **turbofish type-repr map** (FS4): each turbofished
-/// `Memory` machine-op call-site (`load::<T>` / `store::<T>` / `handle_at::<T>` /
+/// `Memory` machine-op call-site (`load::<T>` / `store::<T>` / `address_at::<T>` /
 /// `size_of::<T>`, and the `fcvt_from_sint::<To, From>` conversion leaf) keyed by
 /// its **callee span** to the general [`ValueRepr`] of its pinned `T` (the FIRST
 /// turbofish — `T` for `load`, the target `To` for `fcvt_from_sint`). Carries the

@@ -12,7 +12,7 @@
 // So the round-trip is a genuine width crossing at 2- and 4-byte granularity,
 // not a coincidence of a word-sized store/load.
 //
-// `handle_at` reads `r.offset` (the two writes/reads share the SAME mmap base at
+// `address_at` reads `r.offset` (the two writes/reads share the SAME mmap base at
 // distinct offsets), `store`/`load` lower to single width-typed Cranelift ops,
 // `Alloc::os_acquire` to `mmap`(9). Exit 42 iff BOTH widths round-trip exactly.
 // Resolves against the LIVE freestanding stdlib (tests/corpus/stdlib). Gated by
@@ -22,10 +22,10 @@ mod Main
 
 fn main() -> Int {
   let r = Alloc::os_acquire(65536::usize);
-  Floor::store::<u16>(Floor::handle_at(r, 4096::usize), 4000::u16);
-  Floor::store::<u32>(Floor::handle_at(r, 8192::usize), 300000::u32);
-  let a = Floor::load::<u16>(Floor::handle_at(r, 4096::usize));
-  let b = Floor::load::<u32>(Floor::handle_at(r, 8192::usize));
+  Floor::store::<u16>(Floor::address_at(r, 4096::usize), 4000::u16);
+  Floor::store::<u32>(Floor::address_at(r, 8192::usize), 300000::u32);
+  let a = Floor::load::<u16>(Floor::address_at(r, 4096::usize));
+  let b = Floor::load::<u32>(Floor::address_at(r, 8192::usize));
   match a == 4000::u16 {
     true -> match b == 300000::u32 {
       true -> 42

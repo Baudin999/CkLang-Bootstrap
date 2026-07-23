@@ -20,14 +20,14 @@ fn plus_twenty(v: Int) -> Int {
 }
 
 fn work(r: Region) -> Unit {
-  defer Floor::store::<Int>(Floor::handle_at(r, 0::u64), twice(Floor::load::<Int>(Floor::handle_at(r, 0::u64))));
-  defer Floor::store::<Int>(Floor::handle_at(r, 0::u64), plus_twenty(Floor::load::<Int>(Floor::handle_at(r, 0::u64))));
-  Floor::store::<Int>(Floor::handle_at(r, 0::u64), 1);
+  defer Floor::store::<Int>(Floor::address_at(r, 0::u64), twice(Floor::load::<Int>(Floor::address_at(r, 0::u64))));
+  defer Floor::store::<Int>(Floor::address_at(r, 0::u64), plus_twenty(Floor::load::<Int>(Floor::address_at(r, 0::u64))));
+  Floor::store::<Int>(Floor::address_at(r, 0::u64), 1);
 }
 
 fn run(r: Region) -> Int {
   work(r);
-  Floor::load::<Int>(Floor::handle_at(r, 0::u64))
+  Floor::load::<Int>(Floor::address_at(r, 0::u64))
 }
 
 fn main() -> Int {

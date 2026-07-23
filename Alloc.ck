@@ -1,6 +1,6 @@
 // Alloc.ck — the CkLang region library: "give me a region, I cut it up myself."
 //
-// This sits DIRECTLY on the OS floor (`Floor.mmap`/`munmap`/`handle_at`/`load`/
+// This sits DIRECTLY on the OS floor (`Floor.mmap`/`munmap`/`address_at`/`load`/
 // `store`) and is the whole memory model. There is NO heap, NO garbage collector,
 // NO free-list, NO borrow checker, NO general-purpose bump allocator that grows.
 // A program reserves ONE region per actor from the OS, sized at COMPILE TIME
@@ -10,8 +10,8 @@
 //
 // Everything here is offsets, never addresses (plan_values_02 §4): a `Region` is a
 // `(base, size)` fence; a value is a `(position, length)` offset relative to that
-// base. The ONE place an absolute machine address appears is a `Handle` (base +
-// offset), computed at the load/store boundary by `Floor.handle_at` and consumed
+// base. The ONE place an absolute machine address appears is an `Address` (base +
+// offset), computed at the load/store boundary by `Floor.address_at` and consumed
 // immediately by `Floor.load`/`store`. No address is ever stored or crosses a send.
 //
 // Bounded-everything pays out here: because every `String<N>`, `List<T,N>`, POD,
@@ -51,15 +51,15 @@ fn os_release(r: Region) -> Unit = Floor::munmap(r.offset, r.size)
 fn slice(r: Region, at: usize, len: usize) -> Region = Region { offset: r.offset + at, size: len }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Value access — a `Handle` is the one absolute address, computed at the access
+//  Value access — an `Address` is the one absolute address, computed at the access
 //  boundary and consumed immediately. `read`/`write` are the typed doorway over
-//  the `Floor` load/store leaves; the element type rides the method (`Handle` is
+//  the `Floor` load/store leaves; the element type rides the method (`Address` is
 //  NOT generic, Types.ck), so `T` is what makes a bare word a value.
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn handle(r: Region, at: usize) -> Handle          = Floor::handle_at(r, at)
-fn read<T>(r: Region, at: usize) -> T              = Floor::load::<T>(Floor::handle_at(r, at))
-fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor::store::<T>(Floor::handle_at(r, at), value)
+fn address(r: Region, at: usize) -> Address          = Floor::address_at(r, at)
+fn read<T>(r: Region, at: usize) -> T              = Floor::load::<T>(Floor::address_at(r, at))
+fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor::store::<T>(Floor::address_at(r, at), value)
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Arena — the per-dispatch scratch. A bump cursor over a fenced region: `alloc`
@@ -77,8 +77,8 @@ record Arena { region: Region, cursor: usize }
 
 fn arena_over(r: Region) -> Arena = Arena { region: r, cursor: 0 }
 
-fn alloc(a: Arena, bytes: usize) -> (| handle: Handle, arena: Arena |) =
-   (| handle: Floor::handle_at(a.region, a.cursor),
+fn alloc(a: Arena, bytes: usize) -> (| handle: Address, arena: Arena |) =
+   (| handle: Floor::address_at(a.region, a.cursor),
       arena:  Arena { region: a.region, cursor: a.cursor + bytes } |)
 
 // End-of-dispatch reclamation — the "pop". O(1): one cursor reset, no per-value free.

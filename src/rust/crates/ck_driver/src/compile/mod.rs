@@ -269,7 +269,7 @@ struct ClosureAnalysis {
     linked: LinkedProject,
     intrinsics: IntrinsicTargets,
     /// The intrinsic-body operand reshape map (parallel to `intrinsics`):
-    /// `Floor::handle_at`'s `base.offset` projection, replayed at the call site.
+    /// `Floor::address_at`'s `base.offset` projection, replayed at the call site.
     reshape: IntrinsicReshape,
     providers: ProviderTable,
     /// The ambient `Assert` built-in op handles, for lowering `Assert::*` (P2.1).

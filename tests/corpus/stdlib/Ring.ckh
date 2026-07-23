@@ -1,0 +1,73 @@
+mod Ring
+
+"""
+The bounded ring of fixed-size blocks — the load-bearing memory idea of the
+runtime, in PURE CkLang over the `Floor` word ops. Impl in Ring.ck. A receive
+slot is a ring of blocks; a mailbox is a ring of slots; the scheduler's
+deterministic concurrency is `concurrency × block_size` blocks in one ring —
+so this one shape underlies the whole actor runtime. Canonical:
+plan_actor_state.md §4 (the write cursor CYCLES, never bumps; full = crash,
+never backpressure) + CLAUDE.md · the actor model (every size calculable).
+
+Bounded-everything, generic-free bootstrap like Arena.ck / Mailbox.ck:
+`capacity` (the block count) and `block_size` (bytes per block) are fixed
+forever at `install` and held in the region header, not yet a type-level
+`Ring<T, N>` surface; block content is word-addressed (`stage`/`peek` take a
+0-based, block-local word index). `install` acquires the whole region ONCE and
+every enqueue reuses a block — the ring NEVER allocates per message, NEVER
+frees (a consumed block is over-written), NEVER blocks (a full ring RAISES).
+`cycle` and the guards stay module-private: cursor arithmetic is an
+implementation detail, not surface. The reader drains check-then-read: probe
+`len`, then read — a read on an empty ring RAISES (misuse; parking an empty
+reader is the scheduler's job, never the ring's).
+"""
+
+/// <summary>Install the ring once: a region of `capacity` blocks of
+/// `block_size` bytes behind five header words (capacity, block_size,
+/// read_cursor, write_cursor, count). Both sizes are fixed forever at this
+/// call. Returns the region base — the ring handle every other fn takes.</summary>
+fn install(capacity: Int, block_size: Int) -> Region
+
+/// <summary>FIFO enqueue of a single-word `value`: copy it into the next free
+/// block and CYCLE the write cursor. Raises `RingFull::NoFreeBlock` when every
+/// block is live — a ring never blocks and never allocates (the locked
+/// no-backpressure decision). Returns a dummy `0`; discard it.</summary>
+fn enqueue(ring: Region, value: Int) -> Int
+
+/// <summary>FIFO dequeue of a single-word value: read the oldest block and
+/// CYCLE the read cursor. Raises `RingEmpty::NoBlock` on an empty ring — probe
+/// `len` first; an empty read is drain-loop misuse, never a wait.</summary>
+fn dequeue(ring: Region) -> Int
+
+/// <summary>Stage one word into the current write block WITHOUT cycling
+/// (`word` = the 0-based, block-local word index) — fill a multi-word block by
+/// staging each word, then `commit`. Raises `RingFull::NoFreeBlock` on a full
+/// ring, `RingMisuse::WordOutOfBlock` on a word past the block width. Returns a
+/// dummy `0`.</summary>
+fn stage(ring: Region, word: Int, value: Int) -> Int
+
+/// <summary>Seal the staged write block: CYCLE the write cursor to the next
+/// block (over-writing the recycled slot, never freeing) and grow the live
+/// count. Raises `RingFull::NoFreeBlock` on a full ring. Returns a dummy
+/// `0`.</summary>
+fn commit(ring: Region) -> Int
+
+/// <summary>Read one word of the OLDEST block WITHOUT consuming it (`word` =
+/// the 0-based, block-local word index) — the multi-word dequeue is peek each
+/// word, then `consume`. Raises `RingEmpty::NoBlock` on an empty ring,
+/// `RingMisuse::WordOutOfBlock` on a word past the block width.</summary>
+fn peek(ring: Region, word: Int) -> Int
+
+/// <summary>Release the oldest block (read-cursor CYCLE + count shrink) without
+/// reading it — the `peek` twin. The block is now reusable and will be
+/// over-written by a future `stage`. Raises `RingEmpty::NoBlock` on an empty
+/// ring.</summary>
+fn consume(ring: Region) -> Int
+
+/// <summary>The live block count — the drain loop's emptiness probe
+/// (`len(ring) > 0` gates every dequeue).</summary>
+fn len(ring: Region) -> Int
+
+/// <summary>The fixed block count set at install — the ring can never hold more
+/// than this many live blocks at once.</summary>
+fn capacity(ring: Region) -> Int

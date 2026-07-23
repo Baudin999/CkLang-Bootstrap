@@ -484,18 +484,18 @@ trait Show<T> {
 fn show_u64(n: u64) -> String {
    let buf = Alloc::os_acquire(20::usize);   // digit bytes, filled right-to-left
    let st  = Alloc::os_acquire(16::usize);   // word 0: remaining · word 8: write pos
-   Floor::store::<u8>(Floor::handle_at(buf, 19::usize), Floor::ireduce::<u64, u8>(48::u64 + n % 10::u64));
-   Floor::store::<u64>(Floor::handle_at(st, 0::usize), n / 10::u64);
-   Floor::store::<usize>(Floor::handle_at(st, 8::usize), 19::usize);
-   while<20> Floor::load::<u64>(Floor::handle_at(st, 0::usize)) > 0::u64 {
-      let rem = Floor::load::<u64>(Floor::handle_at(st, 0::usize));
-      let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+   Floor::store::<u8>(Floor::address_at(buf, 19::usize), Floor::ireduce::<u64, u8>(48::u64 + n % 10::u64));
+   Floor::store::<u64>(Floor::address_at(st, 0::usize), n / 10::u64);
+   Floor::store::<usize>(Floor::address_at(st, 8::usize), 19::usize);
+   while<20> Floor::load::<u64>(Floor::address_at(st, 0::usize)) > 0::u64 {
+      let rem = Floor::load::<u64>(Floor::address_at(st, 0::usize));
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
       let p1  = pos - 1::usize;
-      Floor::store::<u8>(Floor::handle_at(buf, p1), Floor::ireduce::<u64, u8>(48::u64 + rem % 10::u64));
-      Floor::store::<usize>(Floor::handle_at(st, 8::usize), p1);
-      Floor::store::<u64>(Floor::handle_at(st, 0::usize), rem / 10::u64);
+      Floor::store::<u8>(Floor::address_at(buf, p1), Floor::ireduce::<u64, u8>(48::u64 + rem % 10::u64));
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+      Floor::store::<u64>(Floor::address_at(st, 0::usize), rem / 10::u64);
    }
-   let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+   let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
    let len = 20::usize - pos;
    let s = Bytes::as_str(Alloc::slice(buf, pos, len), len::Int);
    Alloc::os_release(st);
@@ -512,27 +512,27 @@ fn show_i64(n: i64) -> String {
       true  -> 48::i64 - first_rem
       false -> 48::i64 + first_rem
    };
-   Floor::store::<u8>(Floor::handle_at(buf, 20::usize), Floor::ireduce::<i64, u8>(first_digit));
-   Floor::store::<i64>(Floor::handle_at(st, 0::usize), n / 10::i64);
-   Floor::store::<usize>(Floor::handle_at(st, 8::usize), 20::usize);
-   while<20> Floor::load::<i64>(Floor::handle_at(st, 0::usize)) != 0::i64 {
-      let value = Floor::load::<i64>(Floor::handle_at(st, 0::usize));
+   Floor::store::<u8>(Floor::address_at(buf, 20::usize), Floor::ireduce::<i64, u8>(first_digit));
+   Floor::store::<i64>(Floor::address_at(st, 0::usize), n / 10::i64);
+   Floor::store::<usize>(Floor::address_at(st, 8::usize), 20::usize);
+   while<20> Floor::load::<i64>(Floor::address_at(st, 0::usize)) != 0::i64 {
+      let value = Floor::load::<i64>(Floor::address_at(st, 0::usize));
       let rem = value % 10::i64;
       let digit = match rem < 0::i64 {
          true  -> 48::i64 - rem
          false -> 48::i64 + rem
       };
-      let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
       let p1 = pos - 1::usize;
-      Floor::store::<u8>(Floor::handle_at(buf, p1), Floor::ireduce::<i64, u8>(digit));
-      Floor::store::<usize>(Floor::handle_at(st, 8::usize), p1);
-      Floor::store::<i64>(Floor::handle_at(st, 0::usize), value / 10::i64);
+      Floor::store::<u8>(Floor::address_at(buf, p1), Floor::ireduce::<i64, u8>(digit));
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+      Floor::store::<i64>(Floor::address_at(st, 0::usize), value / 10::i64);
    }
-   let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+   let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
    let start = match n < 0::i64 {
       true -> {
          let p1 = pos - 1::usize;
-         Floor::store::<u8>(Floor::handle_at(buf, p1), 45::u8);
+         Floor::store::<u8>(Floor::address_at(buf, p1), 45::u8);
          p1
       }
       false -> pos

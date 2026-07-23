@@ -6,7 +6,7 @@
 // no per-type arm, no signedness pick, no name→opcode table.
 //
 // THE FLOOR DEPENDS ON NOTHING. It is the root: it declares its own machine types
-// (the scalar leaves + `usize`/`Region`/`Handle`/`TickHandle`, in Floor.ckh) and
+// (the scalar leaves + `usize`/`Region`/`Address`/`TickHandle`, in Floor.ckh) and
 // names no unit above it. Everything else — Alloc, Types, Prelude, Operators, and
 // the stdlib (Buffer, File, …) — depends on the floor; the floor depends on no
 // one. The only non-floor names it may use are the two compiler-known atoms,
@@ -105,9 +105,9 @@ fn fcvt_from_sint<To, From>(x: From) -> To where From is i8 or i16 or i32 or i64
 
 // ── Memory machine-ops — genuinely polymorphic over any value type (no `where`) ──
 // The region is offsets, never addresses (values_02 §4).
-fn handle_at(base: Region, offset: usize) -> Handle = intrinsic.iadd(base.offset, offset)
-fn load<T>(at: Handle) -> T                          = intrinsic.load(at)
-fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value)
+fn address_at(base: Region, offset: usize) -> Address = intrinsic.iadd(base.offset, offset)
+fn load<T>(at: Address) -> T                          = intrinsic.load(at)
+fn store<T>(at: Address, value: T) -> Unit            = intrinsic.store(at, value)
 
 // ── Syscalls — the per-OS NUMBER stays in ck_codegen::resolution::syscall_spec ──
 // A syscall's pointer arg is a `Region` (an offset); codegen rebases it base+offset

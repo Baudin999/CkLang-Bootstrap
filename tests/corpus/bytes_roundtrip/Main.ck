@@ -22,17 +22,17 @@ mod Main
 fn main() -> Int {
   let src = Alloc::os_acquire(64::usize);
   let dst = Alloc::os_acquire(64::usize);
-  Floor::store::<u8>(Floor::handle_at(src, 0::u64), 40::u8);
-  Floor::store::<u8>(Floor::handle_at(src, 1::u64), 2::u8);
-  Floor::store::<u8>(Floor::handle_at(src, 2::u64), 9::u8);
+  Floor::store::<u8>(Floor::address_at(src, 0::u64), 40::u8);
+  Floor::store::<u8>(Floor::address_at(src, 1::u64), 2::u8);
+  Floor::store::<u8>(Floor::address_at(src, 2::u64), 9::u8);
   Bytes::copy(src, dst, 3, 2);
   let s: String = "ck";
   Bytes::copy(Bytes::of_str(s), dst, 6, Bytes::str_len(s));
-  let a = Floor::load::<u8>(Floor::handle_at(dst, 3::u64));
-  let b = Floor::load::<u8>(Floor::handle_at(dst, 4::u64));
-  let over = Floor::load::<u8>(Floor::handle_at(dst, 5::u64));
-  let c0 = Floor::load::<u8>(Floor::handle_at(dst, 6::u64));
-  let k1 = Floor::load::<u8>(Floor::handle_at(dst, 7::u64));
+  let a = Floor::load::<u8>(Floor::address_at(dst, 3::u64));
+  let b = Floor::load::<u8>(Floor::address_at(dst, 4::u64));
+  let over = Floor::load::<u8>(Floor::address_at(dst, 5::u64));
+  let c0 = Floor::load::<u8>(Floor::address_at(dst, 6::u64));
+  let k1 = Floor::load::<u8>(Floor::address_at(dst, 7::u64));
   match a == 40::u8 {
     true -> match b == 2::u8 {
       true -> match over == 0::u8 {

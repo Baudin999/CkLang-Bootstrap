@@ -65,7 +65,7 @@ fn checksum(r: Region, n: Int) -> Int {
   let mut acc: Int = 0;
   let mut k: Int = 0;
   while<256> k < n {
-    let b = Floor::load::<u8>(Floor::handle_at(r, k::usize));
+    let b = Floor::load::<u8>(Floor::address_at(r, k::usize));
     acc with mut acc + b::Int;
     k with mut k + 1;
   }
@@ -79,7 +79,7 @@ fn checksum(r: Region, n: Int) -> Int {
 // 5-word `Wayward` record never crosses a boundary (see Wayward.ckh).
 fn verify_prev(ways: Region, head: usize, idx: Int, ok: Int) -> Int {
   let prev = Wayward::lookback(ways, 256::usize, 4::usize, head, 1::usize);
-  let got  = Floor::load::<u8>(Floor::handle_at(prev, 0::usize));
+  let got  = Floor::load::<u8>(Floor::address_at(prev, 0::usize));
   let want = expected_byte((idx - 1) * 256);
   match got == want {
     true  -> ok
@@ -100,17 +100,17 @@ fn check_lookback(ways: Region, head: usize, idx: Int, ok: Int) -> Int {
 // run the lookback check, advance the chunk index, and rotate the cursor (the
 // stored `head` is `rotate`'s next cursor — it genuinely drives the rotation).
 fn accumulate(ctl: Region, ways: Region, head: usize, cur: Region, n: Int) -> Int {
-  let idx   = Floor::load::<Int>(Floor::handle_at(ctl, 32::usize));
-  let total = Floor::load::<Int>(Floor::handle_at(ctl, 16::usize));
-  let csum  = Floor::load::<Int>(Floor::handle_at(ctl, 24::usize));
-  let ok    = Floor::load::<Int>(Floor::handle_at(ctl, 40::usize));
+  let idx   = Floor::load::<Int>(Floor::address_at(ctl, 32::usize));
+  let total = Floor::load::<Int>(Floor::address_at(ctl, 16::usize));
+  let csum  = Floor::load::<Int>(Floor::address_at(ctl, 24::usize));
+  let ok    = Floor::load::<Int>(Floor::address_at(ctl, 40::usize));
   let ok2      = check_lookback(ways, head, idx, ok);
   let new_head = Wayward::rotate(head, 4::usize);
-  Floor::store::<Int>(Floor::handle_at(ctl, 16::usize), total + n);
-  Floor::store::<Int>(Floor::handle_at(ctl, 24::usize), csum + checksum(cur, n));
-  Floor::store::<Int>(Floor::handle_at(ctl, 40::usize), ok2);
-  Floor::store::<Int>(Floor::handle_at(ctl, 32::usize), idx + 1);
-  Floor::store::<usize>(Floor::handle_at(ctl, 8::usize), new_head);
+  Floor::store::<Int>(Floor::address_at(ctl, 16::usize), total + n);
+  Floor::store::<Int>(Floor::address_at(ctl, 24::usize), csum + checksum(cur, n));
+  Floor::store::<Int>(Floor::address_at(ctl, 40::usize), ok2);
+  Floor::store::<Int>(Floor::address_at(ctl, 32::usize), idx + 1);
+  Floor::store::<usize>(Floor::address_at(ctl, 8::usize), new_head);
   0
 }
 
@@ -130,22 +130,22 @@ fn step(ctl: Region, ways: Region, head: usize, cur: Region, n: Int) -> Int {
 // next chunk in, folds it in, and stores the fresh EOF flag (0 keeps looping;
 // 1 stops at the next condition check).
 fn stream(fd: i64, ways: Region, ctl: Region) -> Unit {
-  while<8> Floor::load::<Int>(Floor::handle_at(ctl, 0::usize)) == 0 {
-    let head = Floor::load::<usize>(Floor::handle_at(ctl, 8::usize));
+  while<8> Floor::load::<Int>(Floor::address_at(ctl, 0::usize)) == 0 {
+    let head = Floor::load::<usize>(Floor::address_at(ctl, 8::usize));
     let w    = Wayward { region: ways, slot_size: 256::usize, slot_count: 4::usize, head: head };
     let cur  = Wayward::current(w.region, w.slot_size, w.head);
     let n    = Floor::read_bytes(fd, cur, 256);
     let eof  = step(ctl, ways, head, cur, n);
-    Floor::store::<Int>(Floor::handle_at(ctl, 0::usize), eof);
+    Floor::store::<Int>(Floor::address_at(ctl, 0::usize), eof);
   }
 }
 
 // The verdict — distinct exit codes per failure class, 42 iff all four hold.
 fn verdict(ctl: Region) -> Int {
-  let eof   = Floor::load::<Int>(Floor::handle_at(ctl, 0::usize));
-  let total = Floor::load::<Int>(Floor::handle_at(ctl, 16::usize));
-  let csum  = Floor::load::<Int>(Floor::handle_at(ctl, 24::usize));
-  let ok    = Floor::load::<Int>(Floor::handle_at(ctl, 40::usize));
+  let eof   = Floor::load::<Int>(Floor::address_at(ctl, 0::usize));
+  let total = Floor::load::<Int>(Floor::address_at(ctl, 16::usize));
+  let csum  = Floor::load::<Int>(Floor::address_at(ctl, 24::usize));
+  let ok    = Floor::load::<Int>(Floor::address_at(ctl, 40::usize));
   match total == 1000 {
     false -> 10
     true  -> match eof == 1 {
@@ -172,8 +172,8 @@ fn main() -> Int {
 
   let ways = Alloc::os_acquire(65536::usize);
   let ctl  = Alloc::os_acquire(64::usize);
-  Floor::store::<usize>(Floor::handle_at(ctl, 8::usize), 0::usize);
-  Floor::store::<Int>(Floor::handle_at(ctl, 40::usize), 1);
+  Floor::store::<usize>(Floor::address_at(ctl, 8::usize), 0::usize);
+  Floor::store::<Int>(Floor::address_at(ctl, 40::usize), 1);
 
   let fd_r = Floor::openat(-100, "wayward.dat\0"::String, 0, 0);
   stream(fd_r, ways, ctl);

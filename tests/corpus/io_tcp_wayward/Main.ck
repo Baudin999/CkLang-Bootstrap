@@ -105,7 +105,7 @@ fn checksum(r: Region, n: Int) -> Int {
   let mut acc: Int = 0;
   let mut k: Int = 0;
   while<256> k < n {
-    let b = Floor::load::<u8>(Floor::handle_at(r, k::usize));
+    let b = Floor::load::<u8>(Floor::address_at(r, k::usize));
     acc with mut acc + b::Int;
     k with mut k + 1;
   }
@@ -118,7 +118,7 @@ fn checksum(r: Region, n: Int) -> Int {
 // fixed geometry (256/4) rides as literals — the 5-word `Wayward` never crosses.
 fn verify_prev(ways: Region, head: usize, idx: Int, ok: Int) -> Int {
   let prev = Wayward::lookback(ways, 256::usize, 4::usize, head, 1::usize);
-  let got  = Floor::load::<u8>(Floor::handle_at(prev, 0::usize));
+  let got  = Floor::load::<u8>(Floor::address_at(prev, 0::usize));
   let want = expected_byte((idx - 1) * 256);
   match got == want {
     true  -> ok
@@ -139,18 +139,18 @@ fn check_lookback(ways: Region, head: usize, idx: Int, ok: Int) -> Int {
 // lookback residency check, advance the chunk index, and rotate the cursor.
 // Returns the next `done` flag — 1 once the full 768 bytes have streamed.
 fn accumulate(ctl: Region, ways: Region, head: usize, cur: Region, n: Int) -> Int {
-  let idx   = Floor::load::<Int>(Floor::handle_at(ctl, 32::usize));
-  let total = Floor::load::<Int>(Floor::handle_at(ctl, 16::usize));
-  let csum  = Floor::load::<Int>(Floor::handle_at(ctl, 24::usize));
-  let ok    = Floor::load::<Int>(Floor::handle_at(ctl, 40::usize));
+  let idx   = Floor::load::<Int>(Floor::address_at(ctl, 32::usize));
+  let total = Floor::load::<Int>(Floor::address_at(ctl, 16::usize));
+  let csum  = Floor::load::<Int>(Floor::address_at(ctl, 24::usize));
+  let ok    = Floor::load::<Int>(Floor::address_at(ctl, 40::usize));
   let ok2       = check_lookback(ways, head, idx, ok);
   let new_head  = Wayward::rotate(head, 4::usize);
   let new_total = total + n;
-  Floor::store::<Int>(Floor::handle_at(ctl, 16::usize), new_total);
-  Floor::store::<Int>(Floor::handle_at(ctl, 24::usize), csum + checksum(cur, n));
-  Floor::store::<Int>(Floor::handle_at(ctl, 40::usize), ok2);
-  Floor::store::<Int>(Floor::handle_at(ctl, 32::usize), idx + 1);
-  Floor::store::<usize>(Floor::handle_at(ctl, 8::usize), new_head);
+  Floor::store::<Int>(Floor::address_at(ctl, 16::usize), new_total);
+  Floor::store::<Int>(Floor::address_at(ctl, 24::usize), csum + checksum(cur, n));
+  Floor::store::<Int>(Floor::address_at(ctl, 40::usize), ok2);
+  Floor::store::<Int>(Floor::address_at(ctl, 32::usize), idx + 1);
+  Floor::store::<usize>(Floor::address_at(ctl, 8::usize), new_head);
   match new_total < 768 {
     true  -> 0
     false -> 1
@@ -162,13 +162,13 @@ fn accumulate(ctl: Region, ways: Region, head: usize, cur: Region, n: Int) -> In
 // here — never passed on), reads the current way from the socket, folds the
 // chunk in, and stores the fresh `done` flag (0 keeps looping; 1 stops).
 fn stream(fd: i64, ways: Region, ctl: Region) -> Unit {
-  while<8> Floor::load::<Int>(Floor::handle_at(ctl, 0::usize)) == 0 {
-    let head = Floor::load::<usize>(Floor::handle_at(ctl, 8::usize));
+  while<8> Floor::load::<Int>(Floor::address_at(ctl, 0::usize)) == 0 {
+    let head = Floor::load::<usize>(Floor::address_at(ctl, 8::usize));
     let w    = Wayward { region: ways, slot_size: 256::usize, slot_count: 4::usize, head: head };
     let cur  = Wayward::current(w.region, w.slot_size, w.head);
     let n    = Floor::read_bytes(fd, cur, 256);
     let done = accumulate(ctl, ways, head, cur, n);
-    Floor::store::<Int>(Floor::handle_at(ctl, 0::usize), done);
+    Floor::store::<Int>(Floor::address_at(ctl, 0::usize), done);
   }
 }
 
@@ -189,7 +189,7 @@ fn main() -> Int {
   let ctl         = Alloc::slice(r, 2048::usize, 64::usize);  // stream control block
 
   // Seed the control block's `ok` flag to 1 (mmap zeroed head/total/csum/idx/done).
-  Floor::store::<Int>(Floor::handle_at(ctl, 40::usize), 1);
+  Floor::store::<Int>(Floor::address_at(ctl, 40::usize), 1);
 
   // The listener socket (Tcp — SOCK_STREAM over AF_INET).
   let lfd = Tcp::open();
@@ -242,9 +242,9 @@ fn main() -> Int {
                   false -> 8
                   true -> {
                     stream(sfd, ways, ctl);
-                    let total = Floor::load::<Int>(Floor::handle_at(ctl, 16::usize));
-                    let csum  = Floor::load::<Int>(Floor::handle_at(ctl, 24::usize));
-                    let ok    = Floor::load::<Int>(Floor::handle_at(ctl, 40::usize));
+                    let total = Floor::load::<Int>(Floor::address_at(ctl, 16::usize));
+                    let csum  = Floor::load::<Int>(Floor::address_at(ctl, 24::usize));
+                    let ok    = Floor::load::<Int>(Floor::address_at(ctl, 40::usize));
                     match total == 768 {
                       false -> 10
                       true -> match csum == 97920 {
@@ -255,13 +255,13 @@ fn main() -> Int {
                             // Reverse direction: server sends the checksum's low
                             // 4 bytes; the client reads them back and matches its
                             // own precomputed checksum (97920).
-                            Floor::store::<u32>(Alloc::handle(acksend, 0::usize), csum::u32);
+                            Floor::store::<u32>(Alloc::address(acksend, 0::usize), csum::u32);
                             Floor::write_bytes(sfd, acksend, 4);
                             let ackn = Floor::read_bytes(cfd, ackrecv, 4);
                             match ackn == 4::i64 {
                               false -> 13
                               true -> {
-                                let echoed = Floor::load::<u32>(Alloc::handle(ackrecv, 0::usize));
+                                let echoed = Floor::load::<u32>(Alloc::address(ackrecv, 0::usize));
                                 match echoed == 97920::u32 {
                                   false -> 14
                                   true  -> 42

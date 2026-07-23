@@ -160,7 +160,7 @@ const deg: Pattern = `digit+ '.' digit+`;       // Float
 
 // One byte of `r` at offset `i`, as an `Int` in 0..255 (a genuine `u8` load
 // widened to the Int arithmetic domain). Callers fence `i < len` before reading.
-fn cb(r: Region, i: Int) -> Int = Floor::load::<u8>(Floor::handle_at(r, i::usize))::Int
+fn cb(r: Region, i: Int) -> Int = Floor::load::<u8>(Floor::address_at(r, i::usize))::Int
 
 // The closed character-class predicate set (plan_literals §3) — each classifies
 // ONE byte, beside the declarative `const CharClass` specs above (which remain
@@ -428,8 +428,8 @@ fn match_literal(pat_pos: Region, pat_len: Int, txt_pos: Region, txt_len: Int, c
                 true -> {
                   let o0: Int = cc * 16;
                   let o1: Int = (cc * 16) + 8;
-                  Floor::store::<Int>(Floor::handle_at(caps, o0::usize), qi);
-                  Floor::store::<Int>(Floor::handle_at(caps, o1::usize), m);
+                  Floor::store::<Int>(Floor::address_at(caps, o0::usize), qi);
+                  Floor::store::<Int>(Floor::address_at(caps, o1::usize), m);
                   qi with mut qi + m;
                   cc with mut cc + 1;
                   pi with mut iend;
@@ -483,7 +483,7 @@ fn capture_shape(pat_pos: Region, pat_len: Int, out: Region) -> Int {
         let base = inner_tag(pat_pos, colon + 1, gt);
         let tag = base + (opt * 10);
         let o: Int = cc * 8;
-        Floor::store::<Int>(Floor::handle_at(out, o::usize), tag);
+        Floor::store::<Int>(Floor::address_at(out, o::usize), tag);
         cc with mut cc + 1;
         pi with mut (gt + 1) + opt;
       }

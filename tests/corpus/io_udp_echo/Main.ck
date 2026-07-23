@@ -8,7 +8,7 @@
 // numbered in `ck_codegen::resolution` — `socket`(41), `bind`(49),
 // `getsockname`(51), `sendto`(44), `recvfrom`(45) — plus the already-proven
 // `close`(3). Every sockaddr_in is built in a mmapped `Region` by SPELLING each
-// byte with a `u8` store (`Floor::store::<u8>` over `Alloc::handle`), so no
+// byte with a `u8` store (`Floor::store::<u8>` over `Alloc::address`), so no
 // endianness assumption is baked into an integer store: the sin_family low byte
 // is 2 (AF_INET on little-endian x86), the port is kept in NETWORK byte order as
 // two raw bytes copied verbatim out of getsockname's result into the
@@ -73,7 +73,7 @@ fn main() -> Int {
   let mut i: Int = 0;
   while<32> i < 32 {
     let b = Floor::band::<Int>(7 * i, 255);
-    Floor::store::<u8>(Alloc::handle(payload, i::usize), b::u8);
+    Floor::store::<u8>(Alloc::address(payload, i::usize), b::u8);
     i with mut i + 1;
   }
 
@@ -100,7 +100,7 @@ fn main() -> Int {
                   let mut mism: Int = 0;
                   let mut k: Int = 0;
                   while<32> k < 32 {
-                    let got = Floor::load::<u8>(Alloc::handle(recvbuf, k::usize));
+                    let got = Floor::load::<u8>(Alloc::address(recvbuf, k::usize));
                     let want = Floor::band::<Int>(7 * k, 255);
                     let bad = match got == want::u8 {
                       true  -> 0

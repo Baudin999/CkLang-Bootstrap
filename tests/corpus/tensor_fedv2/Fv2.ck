@@ -14,9 +14,9 @@
 
 mod Fv2
 
-fn put(r: Region, i: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::handle_at(r, i * 8::usize), v)
+fn put(r: Region, i: usize, v: Int) -> Unit = Floor::store::<Int>(Floor::address_at(r, i * 8::usize), v)
 
-fn lane(r: Region, i: usize) -> Int = Floor::load::<Int>(Floor::handle_at(r, i * 8::usize))
+fn lane(r: Region, i: usize) -> Int = Floor::load::<Int>(Floor::address_at(r, i * 8::usize))
 
 // One equality check: 0 when `got == want`, else the failure `code`.
 fn bad(got: Int, want: Int, code: Int) -> Int {

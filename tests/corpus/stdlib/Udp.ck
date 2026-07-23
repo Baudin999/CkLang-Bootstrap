@@ -24,6 +24,6 @@ fn send_to(fd: i64, buf: Region, len: i64, addr: Region) -> i64 =
 // source `sockaddr_in` in `src` — `srclen` is the in/out addrlen cell, seeded to
 // 16 here. Returns the byte count received (< 0 on error).
 fn recv_from(fd: i64, buf: Region, len: i64, src: Region, srclen: Region) -> i64 {
-  Floor::store::<u32>(Alloc::handle(srclen, 0::usize), 16::u32);
+  Floor::store::<u32>(Alloc::address(srclen, 0::usize), 16::u32);
   Floor::recvfrom(fd, buf, len, 0::i64, src, srclen)
 }

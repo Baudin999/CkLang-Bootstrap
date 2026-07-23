@@ -51,7 +51,7 @@ pub struct ActorBehavior<'a> {
     /// `TypeId` to its integer tag. Empty for a body that references no variant.
     pub variants: &'a VariantTags,
     /// The intrinsic-body operand reshape map: a `spawn`/test body may call a
-    /// reshaping leaf (`Floor::handle_at`) directly over a region, so it threads
+    /// reshaping leaf (`Floor::address_at`) directly over a region, so it threads
     /// the real reshape rather than the empty one.
     pub reshape: &'a IntrinsicReshape,
 }

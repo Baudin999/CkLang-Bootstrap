@@ -199,7 +199,7 @@ fn operand_field(reshape: &[Option<Symbol>], i: usize) -> Option<&Symbol> {
 /// `field` off the argument's record ([`record_value::emit_record_field`]) — one
 /// word. A non-record receiver, an absent field, or a multi-word field in this
 /// scalar position is an upstream type error, surfaced as `Unsupported` (never a
-/// silently taken word). `Floor::handle_at`'s `base.offset` reaches here.
+/// silently taken word). `Floor::address_at`'s `base.offset` reaches here.
 fn emit_operand(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,

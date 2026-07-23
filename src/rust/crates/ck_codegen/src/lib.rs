@@ -101,7 +101,7 @@ static EMPTY_MEM_TYPES: LazyLock<resolution::MemTypes> = LazyLock::new(resolutio
 
 /// The empty [`IntrinsicReshape`] every entry / actor / mock / test body threads:
 /// none of those paths emits a floor leaf whose body reshapes an operand (the one
-/// reshaping leaf, `Floor::handle_at`, is only ever called from the arena / alloc
+/// reshaping leaf, `Floor::address_at`, is only ever called from the arena / alloc
 /// user fns, emitted on the [`user_fn`] path). `'static`, so one instance backs
 /// them all regardless of lifetime; only the user-fn path threads a populated map.
 static EMPTY_RESHAPE: LazyLock<resolution::IntrinsicReshape> =
@@ -242,7 +242,7 @@ pub(crate) struct UnitMainBody<'a> {
     active_fn: Option<FnId>,
     /// The intrinsic-body operand reshape map: for a floor leaf whose
     /// `= intrinsic.<op>(…)` body projects a field off an operand's param
-    /// (`Floor::handle_at`'s `base.offset`), the per-operand plan the emitter
+    /// (`Floor::address_at`'s `base.offset`), the per-operand plan the emitter
     /// replays at the call site. Empty (`EMPTY_RESHAPE`) for every body but the
     /// arena / alloc user fns — the only callers of a reshaping leaf.
     reshape: &'a IntrinsicReshape,

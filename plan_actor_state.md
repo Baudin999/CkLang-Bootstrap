@@ -167,7 +167,7 @@ blessed `Actor` lang-item would trip `tests/architecture/traits.rs`.
 
 ```ck
 trait Actor<T> {
-  fn start()    -> Handle<T>   // acquire whole region, field-init, run spawn, register → Handle { id }
+  fn start()    -> ActorRef<T>   // acquire whole region, field-init, run spawn, register → ActorRef { id }
   fn stop(c: T) -> Unit         // deregister (id from c's header) + free the region — §3a hard kill
 }
 
@@ -180,8 +180,10 @@ trait Receive<T, M> {
 }
 ```
 
-`Handle<T>` = `{ id }` — the durable, typed *identity* of one spawned instance
-(owner, 2026-07-23). **Not** a mailbox, **not** a region pointer: a cached
+`ActorRef<T>` = `{ id }` — the durable, typed *identity* of one spawned instance
+(owner, 2026-07-23). [renamed Handle<T> → ActorRef<T> — owner, 2026-07-23: "name
+things what they are"; the floor's machine-address type is likewise Address, not
+Handle]. **Not** a mailbox, **not** a region pointer: a cached
 region/mailbox **dangles on respawn** (the Supervisor can respawn a crashed
 instance under the same id, fresh region), so the id is the one durable field and
 everything else is resolved fresh from the registry. It is a POD value type,
@@ -237,11 +239,11 @@ record Counter {
 
 // COMPILER-GENERATED — the lifecycle plumbing (per actor; it inlines).
 impl Actor<Counter> {
-  fn start() -> Handle<Counter> {
+  fn start() -> ActorRef<Counter> {
     let region = Alloc::os_acquire(sizeof::<Counter>()); // the WHOLE region — mailbox is a field, so the record fold covers it
     Counter::init(region);                               // record default-init: field defaults + mailbox cursors (§3) — no separate `install`
     ActorSpawn::spawn(region);                           // USER init, BEFORE the instance can route
-    Supervisor::register::<Counter>(region)              // route-eligible now (§4) — returns Handle { id }
+    Supervisor::register::<Counter>(region)              // route-eligible now (§4) — returns ActorRef { id }
   }
   fn stop(c: Counter) -> Unit {
     Supervisor::deregister::<Counter>(c.id);             // deregister by id — no drain (§3a)
@@ -364,7 +366,7 @@ in what the caller already holds:
 | caller | holds | path |
 |---|---|---|
 | **self** (option 1) | the receiver region `c: T`; `c.id` is a field | `stop()` → `Actor::stop(c)`: deregister `c.id`, free `c` (region in hand) |
-| **spawner** (option 2) | `Handle<T> = { id }` | `h.stop()` → `Supervisor::stop::<T>(h.id)`: look up region by id, deregister, free |
+| **spawner** (option 2) | `ActorRef<T> = { id }` | `h.stop()` → `Supervisor::stop::<T>(h.id)`: look up region by id, deregister, free |
 | **supervisor** (option 3) | ids in its own registry | `Supervisor::stop::<T>(id)`: same core |
 
 All three bottom out in **deregister-by-id + free-region**; the self-stopper skips
@@ -432,7 +434,7 @@ you ("any `T` will do"). `M` is always pinned — it selects the ring and fixes 
 size; `T` selects the registry list and compile-checks that `T` actually has a
 `receive<M>`. There is no `...varargs`: a message is one typed value `m: M`.
 
-At a spawn site you hold a `Handle<T> = { id }` (§2a), so the id stays encapsulated
+At a spawn site you hold a `ActorRef<T> = { id }` (§2a), so the id stays encapsulated
 and `T` comes from the handle — the two handle verbs are just this primitive and
 the §3a kill:
 
@@ -544,29 +546,29 @@ multi-instance rule.
 Read through the rule: `spawnActor` allocates the actor's scope (its region — the
 **whole** region, since the mailbox is a field, §3), runs the scope's initializers
 (field defaults, then `spawn`), and **registers** the instance, handing back a
-`Handle<T> = { id }`.
+`ActorRef<T> = { id }`.
 
 Under §2a this whole body **is `Actor::start()`** — a **compiler-generated
 `impl Actor<T>`** (CkLang traits have no default bodies, so the plumbing is emitted
 per actor, monomorphized on `T`); the free-function `spawnActor<T>` here is just its
 pre-desugar spelling, and the DRY alternative if you prefer one generic fn over a
 generated impl. The registration step is `Supervisor::register::<T>(region)` (a
-plain fn over the Supervisor's registry `let mut`, §4) — it returns the `Handle`;
+plain fn over the Supervisor's registry `let mut`, §4) — it returns the `ActorRef`;
 `Mailbox::install` **disappears** (the mailbox is a field default-inited at
 scope-entry, not a separately-installed region). `stop` is the §3a hard kill.
 
 ```ck
-fn spawnActor<T>() -> Handle<T> {
+fn spawnActor<T>() -> ActorRef<T> {
   let region = Alloc::os_acquire(sizeof::<T>());   // 1. allocate the actor's scope — the WHOLE region (mailbox is a field, §3)
   T::init(region);                                  // 2. record default-init: field defaults + mailbox cursors (§3) — no separate `install`
   T::spawn(region);                                 // 3. run `spawn` — the USER init, over the region
-  Supervisor::register::<T>(region)                 // 4. register the instance; returns Handle { id } (§4)
+  Supervisor::register::<T>(region)                 // 4. register the instance; returns ActorRef { id } (§4)
 }
 ```
 
 `Supervisor::register::<T>(region)` **registers this instance** into the
 Supervisor's registry `Map<ActorType, List<instance>>` under key `T`, mints its
-`id`, and **returns `Handle<T> = { id }`** (§4) — the mailbox is a *field of the
+`id`, and **returns `ActorRef<T> = { id }`** (§4) — the mailbox is a *field of the
 region*, so nothing but the region base is registered and nothing but an id comes
 back. `stop` is its twin — deregister by id and free the region (§3a). Only one
 thing here is genuinely new machinery: generic **`T::spawn(region)` slot dispatch
@@ -603,7 +605,7 @@ releases the one region, and one free reclaims state + mailbox + arena together.
   **`counted to: 0`**; the target is **`counted to: 5`**.
 - **`spawnActor` is a bare alias for `install`** (`Supervisor.ck` —
   `Mailbox::install::<T>()`): no region ownership, no registry `register`, no
-  `spawn`, returns a mailbox not a `Handle`. Must become §5.
+  `spawn`, returns a mailbox not a `ActorRef`. Must become §5.
 - **`install::<T>()` allocates its own ring-only region** (`Mailbox.ck` —
   `install_raw(1, 8)`, 48 bytes, no bindings window). Must be **deleted**: the
   mailbox is a *field* of the actor region (§3, §6), default-inited at spawn — not
@@ -625,7 +627,7 @@ it:
    No hidden windows.
 2. **The Supervisor registry** — its own actor-scope `let mut`
    `Map<ActorType, List<instance>>` (§4); `Supervisor::register::<T>(region)` adds
-   the instance and returns `Handle<T> = { id }`; `Supervisor::stop::<T>(id)`
+   the instance and returns `ActorRef<T> = { id }`; `Supervisor::stop::<T>(id)`
    removes it and frees the region (§3a).
 3. **The send layering (§4)** — `Supervisor::send::<T, M>(id, m)` is the
    id-addressed enqueue **primitive**; `Target::send::<M>(m)` is **round-robin
@@ -647,10 +649,10 @@ it:
    and default-inited at spawn (§3). The "extend `sizeof` to actor types" step of
    earlier drafts is **gone**: no actor-special `sizeof` arm, only the record fold
    over a record that now has a `mailbox` field.
-7. `spawnActor<T>` returns `Handle<T>` (§5): acquire the whole region, field
+7. `spawnActor<T>` returns `ActorRef<T>` (§5): acquire the whole region, field
    default-init, `T::spawn(region)`, `Supervisor::register`. `-> Mailbox<T>` is
    retired.
-8. `Actor::start` (register → Handle) / `Actor::stop` (deregister-by-id + free)
+8. `Actor::start` (register → ActorRef) / `Actor::stop` (deregister-by-id + free)
    and `ActorSpawn::spawn` init — as **trait impls (§2a): a compiler-generated
    `impl Actor<T>` for `start`/`stop`, user-authored `impl ActorSpawn<T>` /
    `impl Receive<T, M>` for `spawn`/`receive`** — dispatched by the **existing

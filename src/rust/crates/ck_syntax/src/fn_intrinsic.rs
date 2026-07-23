@@ -54,7 +54,7 @@ impl crate::ast::FnDecl<'_> {
     /// argument expressions (`intrinsic.iadd(base.offset, off)`). `None` for a
     /// bare `= intrinsic` body. The 1:1 leaves pass their params straight through,
     /// so codegen normally emits over the *call* arguments; this accessor exposes
-    /// the body arguments for the few leaves that reshape them (`handle_at`).
+    /// the body arguments for the few leaves that reshape them (`address_at`).
     #[must_use]
     pub fn intrinsic_arg_list(&self) -> Option<&SyntaxNode> {
         let body = crate::bodies::node_of_kind(self.node(), SyntaxKind::IntrinsicBody)?;

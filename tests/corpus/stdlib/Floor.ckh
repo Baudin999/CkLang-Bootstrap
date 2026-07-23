@@ -3,7 +3,7 @@
 // Every pure 1:1 machine emission, named. Each `fn` here is bodyless (its body
 // — `= intrinsic.<opcode>(args)`, one machine instruction emitted verbatim —
 // lives in Floor.ck). The floor's own machine types (the scalar leaves +
-// `usize`/`Region`/`Handle`/`TickHandle`) are declared here so they are PUBLIC:
+// `usize`/`Region`/`Address`/`TickHandle`) are declared here so they are PUBLIC:
 // the tiers above (Alloc, Prelude, …) reach the machine only by naming
 // `Floor.<fn>` over these types. THE FLOOR DEPENDS ON NOTHING.
 //
@@ -37,7 +37,7 @@ newtype Char { size: 32, signed: false, float: false }
 // ── Floor-facing types — the low-level types the floor speaks in ──
 type    usize      = u64
 record  Region     { offset: usize, size: usize }
-newtype Handle     = usize
+newtype Address     = usize
 newtype TickHandle = usize
 
 // ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
@@ -95,9 +95,9 @@ fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
 fn fcvt_from_sint<To, From>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is f8 or f16 or f32 or f64
 
 // ── Memory machine-ops — polymorphic over any value type (no `where`) ──
-fn handle_at(base: Region, offset: usize) -> Handle
-fn load<T>(at: Handle) -> T
-fn store<T>(at: Handle, value: T) -> Unit
+fn address_at(base: Region, offset: usize) -> Address
+fn load<T>(at: Address) -> T
+fn store<T>(at: Address, value: T) -> Unit
 
 // ── Syscalls — the per-OS number stays in ck_codegen::resolution::syscall_spec ──
 fn mmap(bytes: usize) -> usize

@@ -1,6 +1,6 @@
 // alloc_rw_cross_module — the cross-module `Alloc::read`/`Alloc::write` stone
 // (debt #29). `Alloc::read<T>`/`Alloc::write<T>` are GENERIC stdlib fns
-// (`Alloc.ck` — `Floor::load::<T>`/`store::<T>` over `Floor::handle_at`); an
+// (`Alloc.ck` — `Floor::load::<T>`/`store::<T>` over `Floor::address_at`); an
 // app pins them with a concrete turbofish from ANOTHER module (`Main`), so
 // each call monomorphizes across the module boundary (the L6 cross-module
 // path, landed in cbde9f9 — before it, an app could not pin a stdlib generic
