@@ -106,7 +106,10 @@ const SHOW_REQUIRED: &[&str] = &[
     "u16",
     "u32",
     "u64",
-    "usize",
+    // `usize` is NOT a row: `type usize = u64` is a transparent alias (same
+    // TypeId — the link.rs alias-registration fixpoint, desugar slice), so
+    // `impl Show<u64>` covers it and a separate impl is an E0709 duplicate
+    // (one was deleted for exactly that reason).
     "byte",
     "Bool",
     "Char",
