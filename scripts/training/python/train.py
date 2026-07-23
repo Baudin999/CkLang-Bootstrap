@@ -19,7 +19,8 @@ Produces:
   runs/cklang-e4b/       — TRL trainer logs + per-epoch checkpoints.
 
 Built on Unsloth's FastModel for memory-efficient QLoRA on a single 4090.
-Default configuration sized for ~12GB VRAM with headroom.
+Default configuration is conservative for a 24GB card: microbatch 1,
+sequence length 1024, and gradient accumulation 16.
 
 Run via `./train.sh` (preferred) or:
     cd scripts/training && uv run --extra train python python/train.py
@@ -41,6 +42,7 @@ os.environ["TORCH_COMPILE_DISABLE"] = "1"
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 import argparse
+import gc
 from pathlib import Path
 
 # Unsloth MUST be imported before trl/transformers/peft so its monkey-patches
@@ -56,8 +58,8 @@ from trl import SFTConfig, SFTTrainer
 disable_caching()
 
 DEFAULT_MODEL = "unsloth/gemma-4-E4B-it"
-DEFAULT_MAX_SEQ_LENGTH = 2048
-DEFAULT_RANK = 16
+DEFAULT_MAX_SEQ_LENGTH = 1024
+DEFAULT_RANK = 8
 SEED = 42
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -83,8 +85,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--epochs", type=int, default=3)
     p.add_argument("--pretrain-epochs", type=int, default=1,
                    help="Epochs for the CPT phase (raw-text exposure).")
-    p.add_argument("--batch-size", type=int, default=4)
-    p.add_argument("--grad-accum", type=int, default=4)
+    p.add_argument("--batch-size", type=int, default=1,
+                   help="Per-device microbatch. Keep at 1 on a 24GB GPU.")
+    p.add_argument("--grad-accum", type=int, default=16,
+                   help="Gradient accumulation; raises effective batch without raising peak VRAM.")
     p.add_argument("--lr", type=float, default=2e-4)
     p.add_argument("--pretrain-lr", type=float, default=5e-5,
                    help="CPT learning rate — lower than SFT to avoid "
@@ -118,7 +122,8 @@ def main() -> int:
         lora_dropout=0,
         bias="none",
         target_modules="all-linear",
-        use_gradient_checkpointing=True,
+        use_gradient_checkpointing="unsloth",
+        max_seq_length=args.max_seq_length,
         random_state=SEED,
     )
 
@@ -148,6 +153,11 @@ def main() -> int:
             weight_decay=0.01,
             bf16=is_bfloat16_supported(),
             fp16=not is_bfloat16_supported(),
+            gradient_checkpointing=True,
+            gradient_checkpointing_kwargs={"use_reentrant": False},
+            use_cache=False,
+            activation_offloading=True,
+            torch_empty_cache_steps=1,
             logging_steps=1,
             save_strategy="no",
             report_to="none",
@@ -161,12 +171,21 @@ def main() -> int:
         print(f"  Corpus chunks   : {len(pt)}  ({args.pretrain})")
         print(f"  Epochs / LR     : {args.pretrain_epochs} / {args.pretrain_lr}")
         print("=" * 60)
-        SFTTrainer(
+        cpt_trainer = SFTTrainer(
             model=model,
             processing_class=tokenizer,
             train_dataset=pt,
             args=pt_config,
-        ).train()
+        )
+        cpt_trainer.train()
+        # Release the CPT optimizer and dataloader before constructing SFT's
+        # trainer around the same model.
+        del cpt_trainer, pt, pt_config
+        gc.collect()
+        model.zero_grad(set_to_none=True)
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     elif args.skip_pretrain:
         print("CPT phase skipped (--skip-pretrain).")
     else:
@@ -206,9 +225,16 @@ def main() -> int:
         weight_decay=0.01,
         bf16=is_bfloat16_supported(),
         fp16=not is_bfloat16_supported(),
+        gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+        use_cache=False,
+        activation_offloading=True,
+        torch_empty_cache_steps=1,
         logging_steps=1,
         save_strategy="epoch",
         eval_strategy="epoch",
+        per_device_eval_batch_size=1,
+        eval_accumulation_steps=1,
         report_to="none",
         seed=SEED,
         packing=False,
@@ -224,10 +250,16 @@ def main() -> int:
         args=sft_config,
     )
 
-    # TODO: re-enable train_on_responses_only once Unsloth + TRL + dill
-    # compat is fixed (closure captures torch._dynamo ConfigModuleInstance
-    # which dill can't pickle). For 140-example corpus the assistant
-    # tokens dominate the loss anyway, so skipping the mask is benign.
+    # Do not spend gradient budget teaching the model to reproduce system and
+    # user prompts. This operates on the already-rendered Gemma chat markers,
+    # avoiding the dill/pickling path that previously broke this step.
+    from unsloth.chat_templates import train_on_responses_only
+    trainer = train_on_responses_only(
+        trainer,
+        instruction_part="<|turn>user\n",
+        response_part="<|turn>model\n",
+        tokenizer=tokenizer,
+    )
 
     print("=" * 60)
     print("Phase 2/2: SFT (instruction tuning)")

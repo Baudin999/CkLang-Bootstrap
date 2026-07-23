@@ -27,6 +27,9 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 import argparse
 import json
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 import torch
@@ -50,6 +53,13 @@ def parse_args() -> argparse.Namespace:
                    help="Pretty-print the first N predictions to stderr.")
     p.add_argument("--limit", type=int, default=None,
                    help="Optional cap on eval examples (for quick checks).")
+    p.add_argument("--compiler", type=Path,
+                   default=None,
+                   help="ckc binary. Defaults to the workspace debug binary, then PATH.")
+    p.add_argument("--stdlib", type=Path, default=None,
+                   help="CkLang stdlib root passed to ckc check.")
+    p.add_argument("--no-compile", action="store_true",
+                   help="Skip compiler validation (only useful for model smoke tests).")
     return p.parse_args()
 
 
@@ -62,6 +72,59 @@ def split_last_assistant(messages: list[dict]) -> tuple[list[dict], str]:
 
 def load_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def compiler_path(requested: Path | None) -> str:
+    if requested is not None:
+        if not requested.is_file():
+            raise SystemExit(f"compiler not found: {requested}")
+        return str(requested)
+    workspace = REPO_ROOT / "src" / "rust" / "target" / "debug" / "ckc"
+    if workspace.is_file():
+        return str(workspace)
+    found = shutil.which("ckc")
+    if found:
+        return found
+    raise SystemExit(
+        "ckc not found; build it with `cargo build -p ckc` or pass --compiler"
+    )
+
+
+def generated_source(text: str) -> str:
+    """Extract a fenced response without hiding the original generation."""
+    stripped = text.strip()
+    if "```" not in stripped:
+        return stripped
+    lines = stripped.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.strip().startswith("```")), None)
+    if start is None:
+        return stripped
+    end = next((i for i in range(start + 1, len(lines))
+                if lines[i].strip() == "```"), None)
+    return "\n".join(lines[start + 1:end] if end is not None else lines[start + 1:]).strip()
+
+
+def check_source(source: str, compiler: str, stdlib: Path | None) -> dict:
+    """Compile one generated file and return machine-readable oracle output."""
+    with tempfile.TemporaryDirectory(prefix="cklang-eval-") as tmp:
+        path = Path(tmp) / "Main.ck"
+        path.write_text(source + "\n", encoding="utf-8")
+        command = [compiler, "check", str(path)]
+        if stdlib is not None:
+            command += ["--stdlib", str(stdlib)]
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    diagnostics = (result.stdout + result.stderr).strip()
+    return {
+        "compiled": result.returncode == 0,
+        "compiler_exit_code": result.returncode,
+        "compiler_output": diagnostics,
+    }
 
 
 def print_sample(idx: int, record: dict) -> None:
@@ -81,6 +144,10 @@ def main() -> int:
     if not args.eval_corpus.exists():
         raise SystemExit(f"eval corpus not found: {args.eval_corpus} — run build-corpus.sh first.")
 
+    ckc = None if args.no_compile else compiler_path(args.compiler)
+    if ckc:
+        print(f"Compiler oracle    : {ckc}")
+
     model, tokenizer = FastModel.from_pretrained(
         model_name=str(args.adapter),
         max_seq_length=2048,
@@ -99,6 +166,8 @@ def main() -> int:
     diag_total = 0
     codegen_nonempty = 0
     codegen_total = 0
+    codegen_compiled = 0
+    codegen_compile_total = 0
 
     for idx, ex in enumerate(examples):
         prompt_messages, expected = split_last_assistant(ex["messages"])
@@ -122,6 +191,14 @@ def main() -> int:
             "expected": expected,
             "generated": generated,
         }
+        if ckc and ex["kind"] in ("code-gen", "impl-from-header"):
+            source = generated_source(generated)
+            record["normalized_source"] = source
+            oracle = check_source(source, ckc, args.stdlib)
+            record.update(oracle)
+            codegen_compile_total += 1
+            if oracle["compiled"]:
+                codegen_compiled += 1
         results.append(record)
 
         if ex["kind"] == "diagnostics":
@@ -148,6 +225,9 @@ def main() -> int:
     if codegen_total:
         print(f"Code-gen non-empty : {codegen_nonempty}/{codegen_total} "
               f"({100 * codegen_nonempty / codegen_total:.1f}%)")
+    if codegen_compile_total:
+        print(f"Code-gen compiles  : {codegen_compiled}/{codegen_compile_total} "
+              f"({100 * codegen_compiled / codegen_compile_total:.1f}%)")
     print(f"Predictions saved  -> {args.out}")
     return 0
 
