@@ -21,13 +21,14 @@ use super::CodegenError;
 
 /// Emit one arena allocation of `n` bytes, returning the block's pointer:
 /// call the emitted CkLang `Arena::alloc(arena, n)` over the current-arena
-/// cell. `Arena::alloc(arena: Region, bytes: usize)` takes its `Region`
-/// argument **flattened** (FC-a — `offset` then `size`, the two words
-/// `Arena::install` stored into the cell), so this passes both cell words plus
-/// `n`, matching the callee's `(offset, size, bytes)` signature. The LC10
-/// post-call raise check is NOT emitted here: a mock-region OOM leaves the raise
-/// cell pending and surfaces at the entry boundary's crash check — stated
-/// honestly.
+/// cell. Under the region law (`plan_actor_state.md` §8 step 5)
+/// `Arena::alloc(arena: Region, bytes: usize)` takes its `Region` argument
+/// **by reference** — ONE base word — so this passes the cell's address (which
+/// IS the `Region`'s base: `Arena::install` wrote `offset` at word 0, `size` at
+/// word 1) plus `n`, matching the callee's `(region_base, bytes)` signature.
+/// The LC10 post-call raise check is NOT emitted here: a mock-region OOM leaves
+/// the raise cell pending and surfaces at the entry boundary's crash check —
+/// stated honestly.
 ///
 /// An unarmed `alloc_target` (`None`) is an honest [`CodegenError`]: since
 /// FS8 there is no `ck_rt_alloc` to fall back to — a codegen-tier allocation
@@ -45,19 +46,13 @@ pub(super) fn emit_alloc(
                 .to_owned(),
         ));
     };
+    // The cell holds the arena `Region` as its two words — `offset` at 0, `size`
+    // at one word (`Arena::install` wrote both). The cell's address IS that
+    // `Region`'s base, so under the by-reference region law it is the whole
+    // argument: `Arena::alloc` projects `arena.offset` / `arena.size` off it.
     let cell = super::cell::cell_addr(fb, module, pointer, arena_cell::SYMBOL, arena_cell::SIZE)?;
-    // The cell holds the arena `Region` as its two flattened words — `offset` at
-    // 0, `size` at one word — exactly what `Arena::alloc`'s flattened `Region`
-    // parameter expects (`Arena::install` wrote both).
-    let offset = fb.ins().load(pointer, MemFlagsData::trusted(), cell, 0);
-    let size = fb.ins().load(
-        pointer,
-        MemFlagsData::trusted(),
-        cell,
-        pointer.bytes().cast_signed(),
-    );
     let alloc_ref = module.declare_func_in_func(alloc, fb.func);
-    let alloc_call = fb.ins().call(alloc_ref, &[offset, size, n]);
+    let alloc_call = fb.ins().call(alloc_ref, &[cell, n]);
     Ok(fb.inst_results(alloc_call)[0])
 }
 

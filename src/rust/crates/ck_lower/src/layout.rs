@@ -200,6 +200,12 @@ pub struct RecordLayout {
     pub fields: Vec<FieldSlot>,
     /// The frame's total byte size (Σ field widths).
     pub size: u32,
+    /// Whether a PARAMETER of this layout's type crosses **by reference** (one
+    /// base word — the region law, `plan_actor_state.md` §8 step 5). `true`
+    /// for a declared record's shared ABI row (FC-a); `false` for a mixed
+    /// union / narrowed-variant frame (FC-b) and for structural tuple frames —
+    /// sealed values with no receiver law, which keep the by-value flatten.
+    pub by_ref: bool,
 }
 
 impl RecordLayout {
@@ -465,6 +471,7 @@ fn plan_tuple<'t>(
     Some(Arc::new(RecordLayout {
         fields,
         size: cursor,
+        by_ref: false,
     }))
 }
 
@@ -522,5 +529,6 @@ pub fn plan_record_fields(
     Some(RecordLayout {
         fields: slots,
         size: cursor,
+        by_ref: false,
     })
 }

@@ -160,13 +160,7 @@ impl Lowering<'_> {
             self.hir.expr(callee).kind,
             hir::ExprKind::Ref(hir::Resolution::Op(_))
         );
-        let mut lowered_args = Vec::with_capacity(args.len());
-        for &arg in args {
-            if op_callee {
-                self.reject_payload_value(arg)?;
-            }
-            lowered_args.push(self.lower_expr(arg)?);
-        }
+        let lowered_args = self.lower_call_args(hid, args, op_callee)?;
         let kind = ExprKind::Call {
             callee: self.lower_callee(callee)?,
             args: lowered_args,
@@ -174,6 +168,37 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// Lower a call's arguments. The region law's marked RELEASE call
+    /// (`lower::seats`): in the §2a-generated `Actor::stop`, the first
+    /// argument of the munmap call is the receiver's base word — `c` IS the
+    /// region (§3/§6) — never the FE-placeholder literal the emitted text
+    /// carries. Every other call lowers its args verbatim.
+    fn lower_call_args(
+        &mut self,
+        hid: HirExprId,
+        args: &[HirExprId],
+        op_callee: bool,
+    ) -> Result<Vec<ExprId>, LowerError> {
+        let release_recv = self.seats.release(self.hir.expr(hid).span);
+        let mut lowered = Vec::with_capacity(args.len());
+        for (i, &arg) in args.iter().enumerate() {
+            if op_callee {
+                self.reject_payload_value(arg)?;
+            }
+            if i == 0
+                && let Some(recv) = release_recv
+            {
+                let span = self.hir.expr(arg).span;
+                let base = self.local_ref(recv, span);
+                self.record_type(base, arg);
+                lowered.push(base);
+                continue;
+            }
+            lowered.push(self.lower_expr(arg)?);
+        }
+        Ok(lowered)
     }
 
     /// Fold `stop()` — a call to a `receive`-body ambient value-local — to the

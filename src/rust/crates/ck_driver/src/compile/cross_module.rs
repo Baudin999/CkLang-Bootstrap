@@ -349,6 +349,8 @@ fn lower_provider_fn<'a>(
     // impl body (the delegating `Add` impls) rewrites to its `(ImplId, method) →
     // FnId` `Call` as `main` / same-module fns do, else it lowers `Unsupported`.
     let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner, tables);
+    // The §2a-generated `impl Actor<T>` region seats (`compile::seat_facts_for`).
+    let seats = crate::compile::seat_facts_for(f, resolved_body);
     let body = ck_lower::lower_body_full(
         &hir,
         &types,
@@ -363,6 +365,7 @@ fn lower_provider_fn<'a>(
         raise_facts,
         seam.arena,
         seam.loops,
+        &seats,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some(LoweredUserFn {

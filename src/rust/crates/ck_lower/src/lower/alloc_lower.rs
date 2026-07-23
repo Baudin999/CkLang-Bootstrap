@@ -27,7 +27,6 @@ use ck_span::Span;
 
 use crate::arena_cell;
 use crate::floor_ir::{ExprId, ExprKind, LetBinding, StmtKind};
-use crate::layout::ValueRepr;
 
 use super::{LowerError, Lowering};
 
@@ -65,50 +64,28 @@ impl Lowering<'_> {
             self.builder.record_alloc_factor(alloc, self.loop_factor);
             return Ok(self.bind_scalar(alloc, span));
         };
-        // arena = Load(arena cell) — the installed arena's whole `Region`
-        // value, its two flattened words `{ offset, size }` (FC-a). The cell
-        // holds both (the entry install wrote them from the real
-        // `Alloc::os_acquire` Region); `Arena::alloc(arena: Region, bytes)`
-        // takes the `Region` by value, so its callee ABI expects those two
-        // words followed by `bytes`. Load and pass both, so the caller's
-        // flattened arg sequence matches the callee ABI.
-        let offset_slot = self
+        // arena = the current-arena cell's BASE — the installed `Region`'s base
+        // pointer. The cell holds the `Region`'s two words `{ offset, size }` at
+        // words 0/1 (the entry install wrote them from the real
+        // `Alloc::os_acquire` Region), so the cell's address IS that `Region`.
+        // Under the region law (`plan_actor_state.md` §8 step 5)
+        // `Arena::alloc(arena: Region, bytes)` takes the `Region` BY REFERENCE —
+        // one base word — so the caller passes that base ahead of `bytes`, and
+        // the callee projects `arena.offset` / `arena.size` off it.
+        let arena_base = self
             .builder
             .cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
-        let offset_load = self.builder.alloc(
-            ExprKind::Load {
-                addr: offset_slot,
-                offset: 0,
-                repr: ValueRepr::Int,
-            },
-            span,
-        );
-        let arena_offset = self.bind_scalar(offset_load, span);
-        let size_slot = self
-            .builder
-            .cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
-        let size_load = self.builder.alloc(
-            ExprKind::Load {
-                addr: size_slot,
-                offset: 8,
-                repr: ValueRepr::Int,
-            },
-            span,
-        );
-        let arena_size = self.bind_scalar(size_load, span);
-        // Call(Arena::alloc, [arena.offset, arena.size, bytes]) — an ordinary
-        // user-fn call; the driver discovers + lowers the callee cross-module
-        // like a provider. The `Region` argument crosses as its flattened words
-        // (FC-a), so the caller passes them positionally ahead of `bytes`.
+        let arena = self.bind_scalar(arena_base, span);
+        // Call(Arena::alloc, [arena_base, bytes]) — an ordinary user-fn call;
+        // the driver discovers + lowers the callee cross-module like a provider.
         let callee = self
             .builder
             .alloc(ExprKind::Ref(Resolution::Item(ItemRef::Fn(alloc_fn))), span);
-        let offset_ref = self.local_ref(arena_offset, span);
-        let size_ref = self.local_ref(arena_size, span);
+        let arena_ref = self.local_ref(arena, span);
         let call = self.builder.alloc(
             ExprKind::Call {
                 callee,
-                args: vec![offset_ref, size_ref, size],
+                args: vec![arena_ref, size],
             },
             span,
         );

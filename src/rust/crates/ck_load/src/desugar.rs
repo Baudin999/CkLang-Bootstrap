@@ -61,6 +61,32 @@ pub struct DesugaredModule {
     /// expansion declared (the `--mem` sizing and the driver's entry probe
     /// read them; the keyword itself is gone from the re-parsed page).
     pub actor_names: Vec<String>,
+    /// The generated `Actor::start` region seats (the region law, §5/§6):
+    /// each marks the default-init record literal that lays over the acquired
+    /// region base instead of a fresh frame.
+    pub seats: Vec<RegionSeat>,
+    /// The generated `Actor::stop` release calls: each marks the munmap call
+    /// whose first argument is the receiver's base (`c` IS the region).
+    pub releases: Vec<ReleaseSeat>,
+}
+
+/// One seated record literal in a generated `Actor::start` body — byte ranges
+/// into the DESUGARED source (the driver turns them into spans + locals).
+#[derive(Debug, Clone, Copy)]
+pub struct RegionSeat {
+    /// The full record-literal text (`Foo { … }`).
+    pub literal: (usize, usize),
+    /// The region binder's name token (`region` in `let region = …`).
+    pub region_binder: (usize, usize),
+}
+
+/// One marked release call in a generated `Actor::stop` body.
+#[derive(Debug, Clone, Copy)]
+pub struct ReleaseSeat {
+    /// The full munmap call text (`Floor::munmap(…)`).
+    pub call: (usize, usize),
+    /// The receiver param's name token (`c` in `fn stop(c: Foo)`).
+    pub receiver_binder: (usize, usize),
 }
 
 /// Expand every `actor` declaration in `tree` (parsed from `src`) to its §2a
@@ -77,6 +103,8 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
     let mut out = String::with_capacity(src.len() + 512);
     let mut diagnostics = Vec::new();
     let mut actor_names = Vec::new();
+    let mut seats = Vec::new();
+    let mut releases = Vec::new();
     let mut cursor = 0usize;
     for actor in actors {
         let start = actor.span.start.to_usize();
@@ -85,7 +113,13 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         if let Some(name) = first_ident(src, actor) {
             actor_names.push(name.to_owned());
         }
-        expand_actor(src, actor, &mut out, &mut diagnostics);
+        expand_actor(
+            src,
+            actor,
+            &mut out,
+            &mut diagnostics,
+            (&mut seats, &mut releases),
+        );
         cursor = end;
     }
     out.push_str(&src[cursor..]);
@@ -93,6 +127,8 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         src: out,
         diagnostics,
         actor_names,
+        seats,
+        releases,
     })
 }
 
@@ -318,7 +354,13 @@ fn receive_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<ReceiveParts<
 // The expansion
 // ---------------------------------------------------------------------------
 
-fn expand_actor(src: &str, actor: &SyntaxNode, out: &mut String, diags: &mut Vec<Diagnostic>) {
+fn expand_actor(
+    src: &str,
+    actor: &SyntaxNode,
+    out: &mut String,
+    diags: &mut Vec<Diagnostic>,
+    marks: (&mut Vec<RegionSeat>, &mut Vec<ReleaseSeat>),
+) {
     let Some(name) = first_ident(src, actor).map(str::to_owned) else {
         // A nameless actor was already parser-diagnosed; drop the block.
         return;
@@ -345,7 +387,7 @@ fn expand_actor(src: &str, actor: &SyntaxNode, out: &mut String, diags: &mut Vec
             tail = r.tail_text,
         );
     }
-    emit_actor_impl(&name, out);
+    emit_actor_impl(&name, &bindings, out, marks);
 }
 
 /// Collect the actor's fn-shaped members: the one `fn spawn` (E0306 on a
@@ -485,27 +527,62 @@ fn emit_helper_trait(
 }
 
 /// The COMPILER-GENERATED `impl Actor<Foo>` — the lifecycle plumbing (plan §5,
-/// staged): acquire the whole region off the record fold, run the record's
-/// field defaults + the user spawn, hand back `ActorRef { id }`. STAGING
-/// (this slice): `spawn` receives a default-initialized FRAME value —
-/// `c`-is-the-region is §8 step 5 (next slice); the id is 0 until
-/// `Supervisor::register` lands (registry slice, plan §5 step 4); `stop`
-/// deregisters + releases only once both exist (plan §3a) — a no-op today
-/// rather than a fabricated free of a frame copy.
-fn emit_actor_impl(name: &str, out: &mut String) {
-    let _ = writeln!(
-        out,
-        "impl Actor<{name}> {{\n\
-         \x20 fn start() -> ActorRef<{name}> {{\n\
-         \x20   let region = Alloc::os_acquire(sizeof::<{name}>());\n\
-         \x20   let c = {name} {{ id: 0::u8 }};\n\
-         \x20   ActorSpawn::spawn(c);\n\
-         \x20   Actor::ActorRef {{ id: 0::u8 }}\n\
-         \x20 }}\n\
-         \x20 fn stop(c: {name}) -> Unit {{\n\
-         \x20 }}\n\
-         }}"
-    );
+/// the region law §8 steps 4+5): `start` acquires the region off the record
+/// fold (`Floor::mmap(sizeof::<Foo>())` — the raw base word; `Region`-typing
+/// it arrives with the registry slice), default-initializes the record ONCE
+/// **over that region** (the SEATED literal — every field explicit, header
+/// first then the bindings' initializers), runs the user `spawn` with the
+/// region base as the receiver (records pass by reference), and hands back
+/// `ActorRef { id }` (id staged 0 until `Supervisor::register`, plan §5 step
+/// 4). `stop` is the §3a hard kill: release the receiver's region — the
+/// munmap's first argument is compiler-seated to `c`'s base (the record IS
+/// the region, §3/§6; the `0::usize` in the text is only the FE-clean
+/// placeholder the seat ALWAYS rewrites); deregister still stages (registry
+/// slice).
+fn emit_actor_impl(
+    name: &str,
+    bindings: &[Binding],
+    out: &mut String,
+    marks: (&mut Vec<RegionSeat>, &mut Vec<ReleaseSeat>),
+) {
+    let (seats, releases) = marks;
+    let _ = writeln!(out, "impl Actor<{name}> {{");
+    let _ = writeln!(out, "  fn start() -> ActorRef<{name}> {{");
+    out.push_str("    let ");
+    let rb_start = out.len();
+    out.push_str("region");
+    let region_binder = (rb_start, out.len());
+    let _ = writeln!(out, " = Floor::mmap(sizeof::<{name}>());");
+    out.push_str("    let c = ");
+    let lit_start = out.len();
+    let _ = write!(out, "{name} {{ id: 0::u8");
+    for b in bindings {
+        let _ = write!(out, ", {}: {}", b.name, b.init_text);
+    }
+    out.push_str(" }");
+    seats.push(RegionSeat {
+        literal: (lit_start, out.len()),
+        region_binder,
+    });
+    out.push_str("; // seated over `region` (compiler mark — the record IS the region, §6)\n");
+    let _ = writeln!(out, "    ActorSpawn::spawn(c);");
+    let _ = writeln!(out, "    Actor::ActorRef {{ id: 0::u8 }}");
+    let _ = writeln!(out, "  }}");
+    out.push_str("  fn stop(");
+    let recv_start = out.len();
+    out.push('c');
+    let receiver_binder = (recv_start, out.len());
+    let _ = writeln!(out, ": {name}) -> Unit {{");
+    out.push_str("    ");
+    let call_start = out.len();
+    let _ = write!(out, "Floor::munmap(0::usize, sizeof::<{name}>())");
+    releases.push(ReleaseSeat {
+        call: (call_start, out.len()),
+        receiver_binder,
+    });
+    out.push_str("; // arg 0 is compiler-seated to `c`'s base (§3a hard kill)\n");
+    let _ = writeln!(out, "  }}");
+    let _ = writeln!(out, "}}");
 }
 
 /// Collect the actor-scope `let mut` bindings (§2's surface). A non-`mut`

@@ -141,6 +141,11 @@ struct Lowering<'a> {
     /// record field's in-place store (owner, 2026-07-21: the actor `state`
     /// block IS a `let mut state: State` record).
     mut_records: std::collections::HashSet<LocalId>,
+    /// The region-seat facts for the §2a-generated `impl Actor<T>` bodies
+    /// (`lower::seats`): a seated record literal lowers over the acquired
+    /// region base instead of a fresh frame, and a marked release call frees
+    /// the receiver's base. Empty for every ordinary body.
+    seats: &'a SeatFacts,
     /// The register law's `let mut` bookkeeping (owner ruling, 2026-07-18
     /// "option b"): each in-scope mutable local's current value as a synthetic
     /// backing local, plus the lexical scope stack. A read is a `Ref` (no
@@ -515,6 +520,8 @@ mod raise_lower;
 mod raise_prop;
 mod record_lower;
 mod record_seed;
+mod record_shape;
+mod seats;
 mod short_circuit;
 mod stamps;
 mod state_lower;
@@ -528,4 +535,5 @@ use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_st
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
+pub use seats::SeatFacts;
 pub use stamps::GenericStamps;

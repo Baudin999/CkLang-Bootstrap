@@ -85,6 +85,9 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
     /// unioned into the per-walk raise facts so a discovered body's call to
     /// another module's raising fn gets its post-call cell check.
     pub may_raise: &'a HashSet<FnId>,
+    /// The entry file — the §2a-generated region seats (`compile::seat_facts_for`)
+    /// read off it per discovered body.
+    pub file: &'a ck_load::LoadedFile,
 }
 
 /// Discover + lower the transitive user-fn callees the `fn main` body `floor`
@@ -122,6 +125,7 @@ pub(crate) fn discover_main_user_fns<'a>(
         tables,
         seam,
         may_raise,
+        file: f,
     };
     collect_user_fns(floor, &cx, interner, mono, pending)
 }
@@ -374,6 +378,20 @@ fn lower_callee_body(
     // `Call`s the walk then discovers transitively.
     let method_impls =
         crate::compile::mono::method_impls_for_body(&hir, &types, interner, cx.tables);
+    // The §2a pinned trait calls (`Actor::start::<T>()`) settle here too — a
+    // same-module discovered body starts a child actor exactly as a
+    // cross-module one does (`compile::mono::settle_pinned_trait_calls`).
+    let mut stamps = stamps;
+    crate::compile::mono::settle_pinned_trait_calls(
+        &hir,
+        cx.tree,
+        cx.src,
+        cx.scope,
+        cx.tables,
+        interner,
+        &mut stamps,
+    );
+    let seats = crate::compile::seat_facts_for(cx.file, &cx.resolved.bodies[body_idx]);
     ck_lower::lower_body_full(
         &hir,
         &types,
@@ -388,6 +406,7 @@ fn lower_callee_body(
         raise_facts,
         cx.seam.arena,
         cx.seam.loops,
+        &seats,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }

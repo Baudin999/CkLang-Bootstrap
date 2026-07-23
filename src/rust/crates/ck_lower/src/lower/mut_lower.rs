@@ -281,7 +281,7 @@ impl Lowering<'_> {
         // per-field lowering below may take `&mut self` freely (as
         // `lower_with_update` does).
         let overrides: Vec<(Symbol, HirExprId, Span)> =
-            super::record_lower::headless_brace(self.hir, value)
+            super::record_shape::headless_brace(self.hir, value)
                 .ok_or(LowerError::WithMutTarget(self.hir.expr(value).span))?
                 .iter()
                 .map(|f| (f.name, f.value, f.name_span))
