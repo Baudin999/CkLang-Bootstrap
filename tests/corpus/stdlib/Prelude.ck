@@ -24,9 +24,10 @@
 //     pure-CkLang bodies (operators B2): the `Bytes` ABI-word leaves (`of_str` /
 //     `str_len` / `as_str`) + the floor `copy` / `byte_eq` loops make String
 //     construction and value-equality expressible without a Rust concat/eq arm.
-//   • `Pow` / `Show` / list `Concat` (and `Convert` beyond the one `i8→f32` impl)
-//     land as DECLARATIONS only — their bodies still need Div lowering / itoa /
-//     `String<sa+sb>` size arithmetic, none live today. Never invent a body.
+//   • `Show` now LANDS its integer/Bool/Char/String impls over the live CkLang
+//     itoa engines below (2026-07-23); float `Show` stays LAW-deferred on dtoa.
+//   • `Pow` / list `Concat` (and `Convert` beyond the one `i8→f32` impl) land as
+//     DECLARATIONS only — their bodies still need their forks. Never invent a body.
 // The primitive operator impls DO land with their real one-line Floor bodies: the
 // floor is live and (traits T-1b) these bodies now genuinely typecheck and lower.
 

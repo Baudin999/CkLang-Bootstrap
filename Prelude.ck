@@ -39,9 +39,11 @@
 // out beats clever. The repetition is the point — every path is visible.
 //
 // Target-state: the traits land in plan.md slice 4 (traits); the operator symbols
-// that reach these methods land in slice 5 (operators). `Concat` / `Pow` /
-// `Convert` / `Show` are DECLARED here; their CkLang impls need the String/List
-// value type and land with plan_values_02 Steps 5–6 — noted below, not faked.
+// that reach these methods land in slice 5 (operators). String `Concat`, String
+// `Equals`, and the `Show` integer/Bool/Char/String impls now LAND with real
+// pure-CkLang bodies (the itoa engines below — backported from the live stdlib,
+// 2026-07-23); `Pow` / list `Concat` / further `Convert` stay declarations —
+// their forks are still open, never faked.
 
 mod Prelude
 
@@ -291,6 +293,18 @@ impl Ord<Char> {                                    // codepoints are non-negati
    fn gt(a: Char, b: Char) -> Bool = Floor::ugt(a, b)
    fn ge(a: Char, b: Char) -> Bool = Floor::uge(a, b)
 }
+impl Ord<Bool> {                                    // false < true — the 0 < 1 of its u8 word
+   fn lt(a: Bool, b: Bool) -> Bool = Floor::ult(a, b)
+   fn le(a: Bool, b: Bool) -> Bool = Floor::ule(a, b)
+   fn gt(a: Bool, b: Bool) -> Bool = Floor::ugt(a, b)
+   fn ge(a: Bool, b: Bool) -> Bool = Floor::uge(a, b)
+}
+impl Ord<bit> {                                     // 0 < 1 — unsigned over the 1-bit word
+   fn lt(a: bit, b: bit) -> Bool = Floor::ult(a, b)
+   fn le(a: bit, b: bit) -> Bool = Floor::ule(a, b)
+   fn gt(a: bit, b: bit) -> Bool = Floor::ugt(a, b)
+   fn ge(a: bit, b: bit) -> Bool = Floor::uge(a, b)
+}
 impl Ord<f8> {
    fn lt(a: f8, b: f8) -> Bool = Floor::flt(a, b)
    fn le(a: f8, b: f8) -> Bool = Floor::fle(a, b)
@@ -489,6 +503,236 @@ trait Convert<T, U> {
 trait Show<T> {
    fn show(x: T) -> String
 }
+
+// itoa in PURE CkLang — an unsigned integer to its decimal text, over the floor
+// `Div`/`Rem` leaves and the `Bytes`/`Alloc` region library. NO Rust formatter:
+// the digits are the arithmetic `n % 10` / `n / 10`, the bytes are ASCII `48 + d`
+// stored one-per-slot, and the result is one `Bytes::as_str` over the filled
+// tail of a scratch region — the same shape `Concat` uses to return a String.
+//
+// LOOP SHAPE (the Bytes.ck bootstrap idiom, no `let mut`): the running remainder
+// and the write cursor live in a scratch region; a `while<20>` drains the value
+// ten at a time. Digits fill the 20-byte buffer RIGHT-to-left (least significant
+// last), so the finished number is the tail slice `[pos, 20)`. The units digit is
+// written UNCONDITIONALLY before the loop, so `n == 0` still renders `"0"` (a
+// `while` tests first and would otherwise emit nothing). 20 is the bound: a `u64`
+// is at most 20 decimal digits, so the loop can never exceed it.
+// Every integer literal is pinned to its `u64`/`usize` width: synthesis-only
+// inference defaults a bare literal to `i64`, so `n % 10` would seek a
+// `Rem<u64, i64, …>` that no impl declares — the turbofish is the universal pin.
+// The digit byte narrows `u64 → u8` through the explicit `Floor::ireduce` leaf
+// (the `::u8` coercion sugar over a *computed* operand does not lower here).
+fn show_u64(n: u64) -> String {
+   let buf = Alloc::os_acquire(20::usize);   // digit bytes, filled right-to-left
+   let st  = Alloc::os_acquire(16::usize);   // word 0: remaining · word 8: write pos
+   Floor::store::<u8>(Floor::address_at(buf, 19::usize), Floor::ireduce::<u64, u8>(48::u64 + n % 10::u64));
+   Floor::store::<u64>(Floor::address_at(st, 0::usize), n / 10::u64);
+   Floor::store::<usize>(Floor::address_at(st, 8::usize), 19::usize);
+   while<20> Floor::load::<u64>(Floor::address_at(st, 0::usize)) > 0::u64 {
+      let rem = Floor::load::<u64>(Floor::address_at(st, 0::usize));
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+      let p1  = pos - 1::usize;
+      Floor::store::<u8>(Floor::address_at(buf, p1), Floor::ireduce::<u64, u8>(48::u64 + rem % 10::u64));
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+      Floor::store::<u64>(Floor::address_at(st, 0::usize), rem / 10::u64);
+   }
+   let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+   let len = 20::usize - pos;
+   let s = Bytes::as_str(Alloc::slice(buf, pos, len), len::Int);
+   Alloc::os_release(st);
+   s
+}
+
+// Signed itoa keeps the running value signed. A negative remainder is converted
+// to its digit with `48 - rem`, so this also handles i64::MIN without negating it.
+fn show_i64(n: i64) -> String {
+   let buf = Alloc::os_acquire(21::usize);
+   let st  = Alloc::os_acquire(16::usize);   // word 0: value · word 8: write pos
+   let first_rem = n % 10::i64;
+   let first_digit = match first_rem < 0::i64 {
+      true  -> 48::i64 - first_rem
+      false -> 48::i64 + first_rem
+   };
+   Floor::store::<u8>(Floor::address_at(buf, 20::usize), Floor::ireduce::<i64, u8>(first_digit));
+   Floor::store::<i64>(Floor::address_at(st, 0::usize), n / 10::i64);
+   Floor::store::<usize>(Floor::address_at(st, 8::usize), 20::usize);
+   while<20> Floor::load::<i64>(Floor::address_at(st, 0::usize)) != 0::i64 {
+      let value = Floor::load::<i64>(Floor::address_at(st, 0::usize));
+      let rem = value % 10::i64;
+      let digit = match rem < 0::i64 {
+         true  -> 48::i64 - rem
+         false -> 48::i64 + rem
+      };
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+      let p1 = pos - 1::usize;
+      Floor::store::<u8>(Floor::address_at(buf, p1), Floor::ireduce::<i64, u8>(digit));
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+      Floor::store::<i64>(Floor::address_at(st, 0::usize), value / 10::i64);
+   }
+   let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+   let start = match n < 0::i64 {
+      true -> {
+         let p1 = pos - 1::usize;
+         Floor::store::<u8>(Floor::address_at(buf, p1), 45::u8);
+         p1
+      }
+      false -> pos
+   };
+   let len = 21::usize - start;
+   let s = Bytes::as_str(Alloc::slice(buf, start, len), len::Int);
+   Alloc::os_release(st);
+   s
+}
+
+// Width-padded signed itoa — `show_i64` with a MINIMUM digit count: after the
+// drain, '0' bytes fill leftward until `width` digits stand (the sign, when
+// negative, is prepended OUTSIDE the width — `show_padded(-7, 2)` is `"-07"`).
+// The world-type formats (Types.ck) are built on this one engine: `Date`'s
+// 4-digit year, the 2-digit month/day/hh/mm/ss, `Money`'s 2-digit cents.
+// Bounds: digits ≤ 20 and width ≤ 20 fit the same `while<20>`/21-byte scratch
+// the plain engine uses; a wider `width` exceeds the declared bound and raises
+// IterationBound::Exceeded (bounded-everything), never spins.
+fn show_padded(n: i64, width: usize) -> String {
+   let buf = Alloc::os_acquire(21::usize);
+   let st  = Alloc::os_acquire(16::usize);   // word 0: value · word 8: write pos
+   let first_rem = n % 10::i64;
+   let first_digit = match first_rem < 0::i64 {
+      true  -> 48::i64 - first_rem
+      false -> 48::i64 + first_rem
+   };
+   Floor::store::<u8>(Floor::address_at(buf, 20::usize), Floor::ireduce::<i64, u8>(first_digit));
+   Floor::store::<i64>(Floor::address_at(st, 0::usize), n / 10::i64);
+   Floor::store::<usize>(Floor::address_at(st, 8::usize), 20::usize);
+   while<20> Floor::load::<i64>(Floor::address_at(st, 0::usize)) != 0::i64 {
+      let value = Floor::load::<i64>(Floor::address_at(st, 0::usize));
+      let rem = value % 10::i64;
+      let digit = match rem < 0::i64 {
+         true  -> 48::i64 - rem
+         false -> 48::i64 + rem
+      };
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+      let p1 = pos - 1::usize;
+      Floor::store::<u8>(Floor::address_at(buf, p1), Floor::ireduce::<i64, u8>(digit));
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+      Floor::store::<i64>(Floor::address_at(st, 0::usize), value / 10::i64);
+   }
+   while<20> (21::usize - Floor::load::<usize>(Floor::address_at(st, 8::usize))) < width {
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+      let p1 = pos - 1::usize;
+      Floor::store::<u8>(Floor::address_at(buf, p1), 48::u8);
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+   }
+   let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+   let start = match n < 0::i64 {
+      true -> {
+         let p1 = pos - 1::usize;
+         Floor::store::<u8>(Floor::address_at(buf, p1), 45::u8);
+         p1
+      }
+      false -> pos
+   };
+   let len = 21::usize - start;
+   let s = Bytes::as_str(Alloc::slice(buf, start, len), len::Int);
+   Alloc::os_release(st);
+   s
+}
+
+// Keep only `s`'s text when `keep` holds, else the EMPTY tail of the same
+// region (`len 0`) — the scalar-selection idiom that lets a format choose
+// between a group and nothing without a String crossing a `match` arm
+// (debt #50). `TimeSpan`'s zero-group omission is built on this.
+fn take_if(s: String, keep: Bool) -> String {
+   let len = match keep { true -> Bytes::str_len(s) false -> 0 };
+   Bytes::as_str(Bytes::of_str(s), len)
+}
+
+// The per-type `Show` impls — each widens its value to the `u64` the one itoa
+// engine drains (the unsigned integers ARE u64 under `uextend`; the narrow slots
+// carry no sign). Signed `show` is implemented above; float `dtoa` remains
+// deferred to its own slice.
+impl Show<u64>   { fn show(x: u64)   -> String = show_u64(x) }
+impl Show<usize> { fn show(x: usize) -> String = show_u64(x) }
+impl Show<u32>   { fn show(x: u32)   -> String = show_u64(Floor::uextend::<u32, u64>(x)) }
+impl Show<u16>   { fn show(x: u16)   -> String = show_u64(Floor::uextend::<u16, u64>(x)) }
+impl Show<u8>    { fn show(x: u8)    -> String = show_u64(Floor::uextend::<u8, u64>(x)) }
+impl Show<i64>   { fn show(x: i64)   -> String = show_i64(x) }
+
+// The signed narrow slots widen through the explicit `sextend` leaf (it accepts
+// i8/i16/i32 — Floor.ckh) into the one signed engine; `byte` is its own leaf
+// newtype (distinct from `u8` — `Show<u8>` does not cover it), widened unsigned.
+impl Show<i32>  { fn show(x: i32)  -> String = show_i64(Floor::sextend::<i32, i64>(x)) }
+impl Show<i16>  { fn show(x: i16)  -> String = show_i64(Floor::sextend::<i16, i64>(x)) }
+impl Show<i8>   { fn show(x: i8)   -> String = show_i64(Floor::sextend::<i8, i64>(x)) }
+impl Show<byte> { fn show(x: byte) -> String = show_u64(Floor::uextend::<byte, u64>(x)) }
+
+// `Show<Bool>` — `"true"`/`"false"`. A String may not cross a `match` arm (a
+// multi-word value in an arm is unsupported lowering, debt #50), so BOTH texts
+// are laid into one 9-byte scratch (`truefalse`) and the match selects the
+// scalar (offset, len) pair — the same tail-slice `Bytes::as_str` shape the
+// itoa engine returns through. ASCII: t=116 r=114 u=117 e=101 f=102 a=97 l=108 s=115.
+impl Show<Bool> {
+   fn show(x: Bool) -> String {
+      let buf = Alloc::os_acquire(9::usize);
+      Floor::store::<u8>(Floor::address_at(buf, 0::usize), 116::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 1::usize), 114::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 2::usize), 117::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 3::usize), 101::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 4::usize), 102::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 5::usize), 97::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 6::usize), 108::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 7::usize), 115::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 8::usize), 101::u8);
+      let off = match x { true -> 0::usize false -> 4::usize };
+      let len = match x { true -> 4::usize false -> 5::usize };
+      Bytes::as_str(Alloc::slice(buf, off, len), len::Int)
+   }
+}
+
+// UTF-8 encode one codepoint into a fresh region — the `Show<Char>` engine.
+// Pure CkLang arithmetic over `Div`/`Rem` (no shift needed): the standard
+// 1/2/3/4-byte thresholds (0x80 / 0x800 / 0x10000); continuation bytes are
+// `128 + (cp / 64^k) % 64`, lead bytes carry the length prefix. A `Char` is a
+// scalar codepoint by construction, so no surrogate/range guard is needed here.
+fn utf8_text(cp: Int) -> String {
+   let buf = Alloc::os_acquire(4::usize);
+   let len = match cp < 128 {
+      true -> {
+         Floor::store::<u8>(Floor::address_at(buf, 0::usize), Floor::ireduce::<i64, u8>(cp));
+         1
+      }
+      false -> match cp < 2048 {
+         true -> {
+            Floor::store::<u8>(Floor::address_at(buf, 0::usize), Floor::ireduce::<i64, u8>(192 + (cp / 64)));
+            Floor::store::<u8>(Floor::address_at(buf, 1::usize), Floor::ireduce::<i64, u8>(128 + (cp % 64)));
+            2
+         }
+         false -> match cp < 65536 {
+            true -> {
+               Floor::store::<u8>(Floor::address_at(buf, 0::usize), Floor::ireduce::<i64, u8>(224 + (cp / 4096)));
+               Floor::store::<u8>(Floor::address_at(buf, 1::usize), Floor::ireduce::<i64, u8>(128 + ((cp / 64) % 64)));
+               Floor::store::<u8>(Floor::address_at(buf, 2::usize), Floor::ireduce::<i64, u8>(128 + (cp % 64)));
+               3
+            }
+            false -> {
+               Floor::store::<u8>(Floor::address_at(buf, 0::usize), Floor::ireduce::<i64, u8>(240 + (cp / 262144)));
+               Floor::store::<u8>(Floor::address_at(buf, 1::usize), Floor::ireduce::<i64, u8>(128 + ((cp / 4096) % 64)));
+               Floor::store::<u8>(Floor::address_at(buf, 2::usize), Floor::ireduce::<i64, u8>(128 + ((cp / 64) % 64)));
+               Floor::store::<u8>(Floor::address_at(buf, 3::usize), Floor::ireduce::<i64, u8>(128 + (cp % 64)));
+               4
+            }
+         }
+      }
+   };
+   Bytes::as_str(buf, len)
+}
+
+// `Show<Char>` — the character ITSELF, UTF-8 encoded (mirrors the `'c'` literal's
+// content, quotes are spelling not value). The codepoint read is the intlike
+// `::Int` widening (the same read `LiteralDSL::signed` uses).
+impl Show<Char> { fn show(x: Char) -> String = utf8_text(x::Int) }
+
+// `Show<String>` — identity (plan_traits §7): a String already IS its text.
+impl Show<String<n>> { fn show(x: String) -> String = x }
 
 // `sizeof::<T>() -> usize` — the ambient compile-time SIZE query (owner,
 // 2026-07-22; successor to the old `size_of` leaf that "died with the leaf",
