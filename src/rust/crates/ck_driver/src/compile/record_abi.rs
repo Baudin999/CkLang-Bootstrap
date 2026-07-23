@@ -92,6 +92,7 @@ pub(crate) fn resolve_record(
     Some(Arc::new(RecordLayout {
         fields,
         size: cursor,
+        by_ref: true,
     }))
 }
 
@@ -151,6 +152,7 @@ fn field_repr(
         return Some(ValueRepr::Record(Arc::new(RecordLayout {
             fields,
             size: cursor,
+            by_ref: false,
         })));
     }
     if let Ty::Nominal { id, args } = field_ty {

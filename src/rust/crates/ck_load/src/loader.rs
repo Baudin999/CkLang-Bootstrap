@@ -84,6 +84,11 @@ pub struct LoadedFile {
     /// how the compiler knows the boundary, `plan_actor_state.md` §2a), and
     /// the desugared tree no longer carries the keyword.
     pub actors: Vec<String>,
+    /// The generated `Actor::start` region seats (`crate::desugar::RegionSeat`)
+    /// — byte ranges into THIS file's (desugared) `src`.
+    pub seats: Vec<crate::desugar::RegionSeat>,
+    /// The generated `Actor::stop` release marks (`crate::desugar::ReleaseSeat`).
+    pub releases: Vec<crate::desugar::ReleaseSeat>,
 }
 
 impl LoadedFile {
@@ -247,6 +252,8 @@ impl Ctx<'_> {
         let mut typed_literals = lexed.typed_literals.clone();
         let mut parsed = parse(file, lexed);
         let mut actors = Vec::new();
+        let mut seats = Vec::new();
+        let mut releases = Vec::new();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
         // page is regenerated as its record + trait-impl expansion and
         // re-parsed, so every later stage consumes only ordinary CkLang. The
@@ -255,6 +262,8 @@ impl Ctx<'_> {
         // already owns); an actor-free page keeps its original parse untouched.
         if let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree) {
             actors = d.actor_names;
+            seats = d.seats;
+            releases = d.releases;
             self.diagnostics.extend(d.diagnostics);
             let (new_src, lexed) = self.lex_file(file, &path, d.src);
             src = new_src;
@@ -270,6 +279,8 @@ impl Ctx<'_> {
             kind,
             typed_literals,
             actors,
+            seats,
+            releases,
         });
         file
     }

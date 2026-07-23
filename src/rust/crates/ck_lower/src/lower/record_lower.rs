@@ -33,6 +33,7 @@ use ck_span::Span;
 use crate::floor_ir::{ExprId, ExprKind, LetBinding, StmtKind};
 use crate::layout::{self, FieldSlot, RecordLayout, ValueRepr};
 
+use super::record_shape::{headless_brace, rest_binding};
 use super::{LowerError, Lowering};
 
 impl Lowering<'_> {
@@ -92,7 +93,7 @@ impl Lowering<'_> {
             lowered.push((field.name, self.lower_expr(field.value)?, value_span));
         }
         let layout = self.plan_lowered_fields(&lowered)?;
-        let base = self.bind_frame_base(hid, layout.size, span);
+        let base = self.ctor_base(hid, span, layout.size);
         for (slot, (_, value, value_span)) in layout.fields.iter().zip(&lowered) {
             self.push_store(base, slot.offset, *value, *value_span);
         }
@@ -472,6 +473,7 @@ impl Lowering<'_> {
         Ok(RecordLayout {
             fields,
             size: cursor,
+            by_ref: false,
         })
     }
 
@@ -524,29 +526,4 @@ impl Lowering<'_> {
         self.builder
             .alloc(ExprKind::Ref(hir::Resolution::Local(local)), span)
     }
-}
-
-/// The field initializers of a headless record brace (`{ f: v }`, the right
-/// operand of a `with`-override), or `None` for any other shape. A free
-/// function over the HIR body so the returned slice borrows the body arena,
-/// not `&self`.
-pub(super) fn headless_brace(hir: &hir::Body, hid: HirExprId) -> Option<&[hir::FieldInit]> {
-    match &hir.expr(hid).kind {
-        hir::ExprKind::Record { ty: None, fields } => Some(fields),
-        _ => None,
-    }
-}
-
-/// Reduce a list-shaped `let` pattern to a [`LetBinding::RestList`] iff it is
-/// the one irrefutable list pattern — a single `[..rest]` capturing element
-/// (E0731); anything else drops to `Simple(None)`.
-fn rest_binding(elements: &[hir::Pattern]) -> LetBinding {
-    if let [only] = elements
-        && let hir::PatternKind::Rest {
-            binder: Some(local),
-        } = only.kind
-    {
-        return LetBinding::RestList(local);
-    }
-    LetBinding::Simple(None)
 }

@@ -344,7 +344,11 @@ fn union_frame(size: u32) -> RecordLayout {
             repr: ValueRepr::Int,
         })
         .collect();
-    RecordLayout { fields, size }
+    RecordLayout {
+        fields,
+        size,
+        by_ref: false,
+    }
 }
 
 /// The frame representation of one positional payload type — the LC5 slice of

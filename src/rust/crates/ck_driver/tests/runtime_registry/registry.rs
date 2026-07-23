@@ -230,6 +230,14 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // (each handle recomputed across a call boundary, so 3+4+5+6+7+8+9 = 42
     // holds only when `address_at` reads `region.offset`); exit 42, freestanding.
     "alloc_roundtrip",
+    // `actor_state_run::actor_state_persists_across_receiver_calls_and_stop_releases`
+    // — the region law (`plan_actor_state.md` §0/§8 steps 4+5): the actor's
+    // `let mut` binding lives in the REGION `Actor::start` acquired and
+    // default-initialized once (the seated literal); the receiver crosses BY
+    // REFERENCE, so two separate impl-fn calls mutate the same instance
+    // (14 + 28) and a third observes `42`; `stop()` releases that region
+    // (§3a hard kill). Container-proven output `42`, exit 0.
+    "actor_state",
     // `freestanding_crash_meta_run::fn_main_emits_a_host_readable_meta_record_freestanding`
     // — the FS6 gate: `Meta::crashed(7)` frames an `ActorCrashed` wire record
     // (word stores + `write_bytes`), host-decoded by the unchanged reader.

@@ -94,6 +94,7 @@ fn record_crosses_as_its_flattened_ordered_word_sequence() {
     let inner = Arc::new(RecordLayout {
         fields: vec![slot(0, 0, ValueRepr::Int), slot(1, 8, ValueRepr::Str)],
         size: 24,
+        by_ref: true,
     });
     // Outer `Outer { tag: u8, pair: Pair }` — the nested record field
     // flattens into the inner's slots: [I8, I64, ptr, ptr].
@@ -103,6 +104,7 @@ fn record_crosses_as_its_flattened_ordered_word_sequence() {
             slot(3, 1, ValueRepr::Record(Arc::clone(&inner))),
         ],
         size: 25,
+        by_ref: true,
     });
     let mut layouts = RecordLayouts::new();
     layouts.insert(TypeId(10), Arc::clone(&inner));
@@ -120,6 +122,19 @@ fn record_crosses_as_its_flattened_ordered_word_sequence() {
 
     // A flat record is exactly its slot reprs, in order.
     assert_eq!(flat(10), vec![types::I64, p, p]);
+    // The region law (§8 step 5): a record PARAMETER crosses by reference —
+    // one pointer word, its base — while the by-value `abi_types` (returns)
+    // stays the flattened sequence above.
+    assert_eq!(
+        super::param_abi_types(
+            &Ty::nominal(TypeId(10), vec![]),
+            p,
+            &leafs,
+            &layouts,
+            (None, None),
+        ),
+        vec![p]
+    );
     // A nested record is fully flattened, its nested slots inlined in order.
     assert_eq!(flat(11), vec![types::I8, types::I64, p, p]);
     // `ret_types` of a record is the same flattened list (a `Unit` is void).

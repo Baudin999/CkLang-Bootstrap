@@ -12,10 +12,19 @@
 //! **One uniform ABI for n≥0 parameters and the return** (the project owner's
 //! hard constraint), selected on the value's shape/width from the settled
 //! snapshots — never a type name ([`abi_types`]): a `String` is its
-//! `(position, len)` pair, a scalar its genuine machine width, a **record** its
-//! fully flattened word sequence (FC-a — flattened at the caller, repacked at
-//! the callee), a floor handle one word. `Unit` is void; a 0-parameter fn is
-//! the `n = 0` case. There is no separate parameterless / by-pointer path.
+//! `(position, len)` pair, a scalar its genuine machine width, a floor handle
+//! one word. `Unit` is void; a 0-parameter fn is the `n = 0` case.
+//!
+//! **Records** (FC-a, revised by the region law — `plan_actor_state.md` §0/§8
+//! step 5): a record **parameter** crosses **by reference** — ONE pointer word,
+//! the record's base — so the callee's local IS the caller's record and an
+//! in-place `with mut` through a receiver writes the memory the caller passed
+//! (the actor region law: `ActorSpawn::spawn(c)` hands the region base, and a
+//! binding mutated in one dispatch is observed by the next). A record
+//! **return** still crosses by value as its flattened word sequence (a callee
+//! frame dies at return — returning its base would dangle). Selection stays on
+//! the shape (`RecordLayouts` row), never a name; tuples and mixed unions keep
+//! their by-value flatten (sealed values, no receiver law).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -159,6 +168,45 @@ fn abi_types(
     }
 }
 
+/// Whether `ty` crosses a parameter boundary **by reference** — a monomorphic
+/// nominal with a shared [`RecordLayouts`] row (an FC-a record; the actor
+/// record is one). `String`/`EmptyString` keep their `(position, len)` pair
+/// (checked by well-known id first, the `abi_types` precedence); tuples and
+/// unions have no nominal row here and keep their flatten. Shape-keyed, never
+/// a name.
+fn is_byref_record_param(
+    ty: &Ty,
+    record_layouts: &RecordLayouts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+) -> bool {
+    if let Ty::Nominal { id, args } = ty
+        && args.is_empty()
+        && Some(*id) != string_ids.0
+        && Some(*id) != string_ids.1
+    {
+        // The row's own flag separates FC-a records (by-ref) from FC-b
+        // union/variant frames (by-value) — same table, one discriminator.
+        return record_layouts.get(id).is_some_and(|l| l.by_ref);
+    }
+    false
+}
+
+/// The Cranelift value list one **parameter** type occupies: a by-reference
+/// record ([`is_byref_record_param`]) is ONE pointer word — its base — and
+/// every other shape reuses [`abi_types`] (the by-value law).
+fn param_abi_types(
+    ty: &Ty,
+    pointer: Type,
+    leafs: &ck_hir::LeafReprs,
+    record_layouts: &RecordLayouts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+) -> Vec<Type> {
+    if is_byref_record_param(ty, record_layouts, string_ids) {
+        return vec![pointer];
+    }
+    abi_types(ty, pointer, leafs, record_layouts, string_ids)
+}
+
 /// The Cranelift return value list a user fn's return type lowers to: `Unit` is
 /// void (an empty list), and every other type reuses [`abi_types`] — a scalar
 /// one word, a **record** its fully flattened word sequence (FC-a), a floor
@@ -194,7 +242,7 @@ fn user_fn_signature(module: &ObjectModule, pointer: Type, uf: &UserFn<'_>) -> S
         sig.params.push(AbiParam::new(pointer));
     }
     for ty in uf.params {
-        for ct in abi_types(ty, pointer, leafs, record_layouts, string_ids) {
+        for ct in param_abi_types(ty, pointer, leafs, record_layouts, string_ids) {
             sig.params.push(AbiParam::new(ct));
         }
     }
@@ -335,13 +383,12 @@ fn emit_user_fn_body(
 }
 
 /// Bind each parameter to the block-param values it occupies: parameter `i` is
-/// `LocalId(i)`, and its value list is the next `abi_types(param).len()` block
-/// params. A `String` claims two (ptr, len); an `Int` one. A **record** (FC-a)
-/// arrives as its flattened words — those are repacked into a fresh frame (the
-/// same stack slot a record literal allocates), and the param binds the frame's
-/// **base pointer** (one word), so the callee projects its fields off the frame
-/// exactly as a `let`-bound record does. That is the sole boundary unpack; the
-/// record-local representation inside the body is unchanged.
+/// `LocalId(i)`, and its value list is the next `param_abi_types(param).len()`
+/// block params. A `String` claims two (ptr, len); an `Int` one. A **record**
+/// arrives BY REFERENCE (the region law, §8 step 5): its one pointer word is
+/// bound directly as the record local's base, so the callee projects — and
+/// `with mut`-stores — the CALLER's memory. Tuples / mixed unions still arrive
+/// as flattened words repacked into a fresh frame.
 fn bind_params(
     fb: &mut FunctionBuilder,
     entry: cranelift_codegen::ir::Block,
@@ -361,10 +408,15 @@ fn bind_params(
         None => (0usize, None),
     };
     for (i, ty) in uf.params.iter().enumerate() {
-        let width = abi_types(ty, pointer, leafs, record_layouts, string_ids).len();
+        let width = param_abi_types(ty, pointer, leafs, record_layouts, string_ids).len();
         let words = &block_params[cursor..cursor + width];
         let local = LocalId(uf.param_base + u32::try_from(i).unwrap_or(u32::MAX));
-        if let Some(layout) = super::value::abi_layout_at(uf.body, ty) {
+        // The region law (§8 step 5): a by-reference record param's ONE word IS
+        // the record's base — bound directly, no repack, so field projections
+        // and in-place `with mut` stores address the CALLER's memory.
+        if is_byref_record_param(ty, record_layouts, string_ids) {
+            locals.insert(local, words.to_vec());
+        } else if let Some(layout) = super::value::abi_layout_at(uf.body, ty) {
             let base = super::value::emit_frame_addr(fb, pointer, layout.size);
             for ((off, _ty), &value) in super::value::record_flat_words(&layout, pointer)
                 .iter()
@@ -396,14 +448,22 @@ pub(super) fn emit_call_arg(
     arg: ExprId,
     out: &mut Vec<Value>,
 ) -> Result<(), CodegenError> {
-    if let Some(ty) = inputs.body.type_of(arg)
-        && let Some(layout) = super::value::abi_layout_at(inputs.body, ty)
-    {
-        let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
-        for (off, wty) in super::value::record_flat_words(&layout, inputs.pointer) {
-            out.push(fb.ins().load(wty, MemFlagsData::trusted(), base, off));
+    if let Some(ty) = inputs.body.type_of(arg) {
+        // The region law (§8 step 5): a record argument crosses BY REFERENCE —
+        // its base word, verbatim — so the callee's receiver IS this record.
+        if is_byref_record_param(ty, inputs.body.record_layouts(), inputs.body.string_ids()) {
+            let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
+            out.push(base);
+            return Ok(());
         }
-        return Ok(());
+        // Tuples / mixed unions keep the by-value flatten (sealed values).
+        if let Some(layout) = super::value::abi_layout_at(inputs.body, ty) {
+            let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
+            for (off, wty) in super::value::record_flat_words(&layout, inputs.pointer) {
+                out.push(fb.ins().load(wty, MemFlagsData::trusted(), base, off));
+            }
+            return Ok(());
+        }
     }
     super::emit_arg(fb, module, inputs, locals, arg, out)
 }

@@ -13,9 +13,11 @@
 
 use std::sync::Arc;
 
-use ck_hir::LocalId;
+use ck_hir::{ExprId as HirExprId, LocalId};
+use ck_span::Span;
 use ck_types::Ty;
 
+use crate::floor_ir::{LetBinding, StmtKind};
 use crate::layout::RecordLayout;
 
 use super::Lowering;
@@ -35,6 +37,40 @@ impl Lowering<'_> {
         for (local, layout) in seeds {
             self.record_locals.insert(local, layout);
             self.local_words.insert(local, 1);
+            // The region law (§0/§2a): a record-typed local — the receiver
+            // param foremost — is an in-place `with mut` target; records pass
+            // by reference, so the store lands in the memory the caller passed
+            // (the actor region for a §2a receiver). A `let`-bound record is
+            // re-registered by its binder path unchanged; marking it here
+            // additionally makes its fields in-place-mutable, the same one
+            // record + `with mut` law.
+            self.mut_records.insert(local);
+        }
+    }
+
+    /// The base local a record construction lays its fields over. Ordinarily a
+    /// fresh frame (`bind_frame_base`); for a SEATED literal — the
+    /// §2a-generated `Actor::start`'s default-init (`lower::seats`,
+    /// `plan_actor_state.md` §5/§6) — it is the acquired REGION base, so the
+    /// initializers run ONCE into the actor's region and the receiver the
+    /// caller passes on IS that region.
+    pub(super) fn ctor_base(&mut self, hid: HirExprId, span: Span, size: u32) -> LocalId {
+        match self.seats.seated(span) {
+            Some(region) => {
+                let addr = self.local_ref(region, span);
+                self.record_type(addr, hid);
+                let seated = self.fresh_local();
+                self.push_stmt(
+                    StmtKind::Let {
+                        binding: LetBinding::Simple(Some(seated)),
+                        value: addr,
+                    },
+                    span,
+                );
+                self.local_words.insert(seated, 1);
+                seated
+            }
+            None => self.bind_frame_base(hid, size, span),
         }
     }
 

@@ -99,6 +99,7 @@ fn try_lower(hir: &Body, method_impls: &MethodImpls) -> ck_lower::floor_ir::Body
         &RaiseFacts::default(),
         ArenaFacts::default(),
         ck_lower::LoopFacts::default(),
+        &ck_lower::SeatFacts::default(),
     )
     .expect("the resolved method call lowers")
 }

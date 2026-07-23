@@ -744,6 +744,8 @@ fn lower_main_floor(
         &raise_facts,
         seam.arena,
         seam.loops,
+        // `fn main` is never a generated `impl Actor<T>` body — no seats.
+        &ck_lower::SeatFacts::default(),
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok((floor, pending))
