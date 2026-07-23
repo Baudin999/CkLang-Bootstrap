@@ -22,7 +22,7 @@
 //! `const_eval.rs`.
 //!
 //! **Memory emulation.** The one genuinely new piece is a synthetic flat address
-//! space: `mmap` bump-allocates a fresh base address (capped), `handle_at` is
+//! space: `mmap` bump-allocates a fresh base address (capped), `address_at` is
 //! plain `base.offset + k` arithmetic over a `Region` record, and `load`/`store`
 //! move their turbofish width of bytes little-endian. A `Region` is an ordinary
 //! record [`Value`]; a `Handle` is just an integer address.
@@ -54,7 +54,7 @@ use crate::bounded_eval_model::{
     fold_scalar_opcode, parse_lit, region_offset, region_value, span_text,
 };
 
-/// The maximum user-fn call depth (`byte_at` → `handle_at` → `iadd` is depth 3);
+/// The maximum user-fn call depth (`byte_at` → `address_at` → `iadd` is depth 3);
 /// over it is a bounded-everything error, never a stack overflow. Chosen well
 /// above the matcher's helper nesting and the size-arith fold's depth-2 chains.
 const MAX_CALL_DEPTH: u32 = 64;
@@ -79,7 +79,7 @@ pub struct BoundedEvaluator<'a> {
     steps: u64,
     step_budget: u64,
     /// The interned `(offset, size)` field symbols a `Region` record is built
-    /// with, so a CkLang `base.offset` (`handle_at`'s body) resolves against a
+    /// with, so a CkLang `base.offset` (`address_at`'s body) resolves against a
     /// test-/harness-injected region. Default: the content-free sentinels
     /// [`region_value`] uses when no CkLang body reads the fields by name.
     region_fields: (Symbol, Symbol),
@@ -106,7 +106,7 @@ impl<'a> BoundedEvaluator<'a> {
 
     /// Set the interned `(offset, size)` field symbols the evaluator builds a
     /// `Region` record with — the harness / lexer integration passes the real
-    /// symbols from the interner so a matcher's `base.offset` (`handle_at`)
+    /// symbols from the interner so a matcher's `base.offset` (`address_at`)
     /// resolves against an injected region.
     pub fn set_region_fields(&mut self, offset: Symbol, size: Symbol) {
         self.region_fields = (offset, size);

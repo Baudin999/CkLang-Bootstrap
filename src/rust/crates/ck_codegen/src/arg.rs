@@ -131,7 +131,7 @@ pub(crate) fn emit_arg(
             super::list::emit_index_values(fb, module, inputs, locals, id, out)
         }
         // An intrinsic-leaf / value-returning-user call in argument position
-        // (FS4): `Floor::mmap(64)` as the base address, `handle_at` / `load`
+        // (FS4): `Floor::mmap(64)` as the base address, `address_at` / `load`
         // nested in another call, or a value-returning user fn. A leaf yields one
         // scalar word; a user fn yields its result WORDS — one for a scalar, the
         // `(ptr, len)` pair for a two-word `String` (the concat `++` desugaring's

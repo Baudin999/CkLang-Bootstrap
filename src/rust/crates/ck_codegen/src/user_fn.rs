@@ -39,7 +39,7 @@ use super::{
 /// The six compile-time resolution maps every user-fn body lowers through — the
 /// intrinsic targets, interface dispatch, ambient `Assert::*` ops, variant tags,
 /// the FS4 `Memory` turbofish type-width map, and the intrinsic-body operand
-/// reshape map (`Floor::handle_at`'s `base.offset` projection) — bundled so the
+/// reshape map (`Floor::address_at`'s `base.offset` projection) — bundled so the
 /// emit signatures stay under the argument-count lint. This is the path that
 /// emits the arena / alloc fns, the sole callers of a reshaping leaf; every other
 /// emit path threads `EMPTY_RESHAPE`. (The R2d match-arm tag map moved into the

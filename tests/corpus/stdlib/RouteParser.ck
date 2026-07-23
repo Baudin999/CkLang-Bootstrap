@@ -1,5 +1,5 @@
 // RouteParser — impl: the span-based route matcher, pure CkLang over the
-// floor's byte load (`Floor::load::<u8>` + `Floor::handle_at`) driven by
+// floor's byte load (`Floor::load::<u8>` + `Floor::address_at`) driven by
 // `while<N>` bounded loops and register-law `let mut` cursors. Public surface +
 // the "typed structure, single-pass span walk" prose in RouteParser.ckh. Every
 // line here is CkLang over the registered floor ISA; NO production Rust, NO new
@@ -37,7 +37,7 @@ mod RouteParser
 // One byte of a region at byte offset `i` (a genuine `I8` load through the
 // `::<u8>` width). The offset coerces Int -> usize by the same-width identity
 // (turbofish_two_surface).
-fn byte_at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::handle_at(r, i::usize))
+fn byte_at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::address_at(r, i::usize))
 
 // Is the pattern byte at `i` an opening brace `{` (ASCII 123) — the marker that
 // opens a `{name}` / `{name: Type}` capture.
@@ -91,11 +91,11 @@ fn parse_int(span_pos: Region, len: Int) -> Int {
 // Frame layout (all `Int`, 8 bytes each): `pi`@0, `qi`@8, `cc`@16, `st`@24
 // (0 running / 1 matched / 2 mismatched), `pattern_len`@32, `path_len`@40.
 fn step(pattern_pos: Region, path_pos: Region, captures: Region, w: Region) -> Unit {
-  let pi = Floor::load::<Int>(Floor::handle_at(w, 0::usize));
-  let qi = Floor::load::<Int>(Floor::handle_at(w, 8::usize));
-  let cc = Floor::load::<Int>(Floor::handle_at(w, 16::usize));
-  let pattern_len = Floor::load::<Int>(Floor::handle_at(w, 32::usize));
-  let path_len    = Floor::load::<Int>(Floor::handle_at(w, 40::usize));
+  let pi = Floor::load::<Int>(Floor::address_at(w, 0::usize));
+  let qi = Floor::load::<Int>(Floor::address_at(w, 8::usize));
+  let cc = Floor::load::<Int>(Floor::address_at(w, 16::usize));
+  let pattern_len = Floor::load::<Int>(Floor::address_at(w, 32::usize));
+  let path_len    = Floor::load::<Int>(Floor::address_at(w, 40::usize));
   // End flags; `inSeg` means both cursors are mid-path.
   let atP: Int = match pi >= pattern_len { true -> 1  false -> 0 };
   let atQ: Int = match qi >= path_len    { true -> 1  false -> 0 };
@@ -164,16 +164,16 @@ fn step(pattern_pos: Region, path_pos: Region, captures: Region, w: Region) -> U
     true  -> {
       let o0: Int = cc * 16;
       let o1: Int = cc * 16 + 8;
-      Floor::store::<Int>(Floor::handle_at(captures, o0::usize), qs);
-      Floor::store::<Int>(Floor::handle_at(captures, o1::usize), qe - qs);
+      Floor::store::<Int>(Floor::address_at(captures, o0::usize), qs);
+      Floor::store::<Int>(Floor::address_at(captures, o1::usize), qe - qs);
       cc + 1
     }
     false -> cc
   };
-  Floor::store::<Int>(Floor::handle_at(w, 0::usize),  npi);
-  Floor::store::<Int>(Floor::handle_at(w, 8::usize),  nqi);
-  Floor::store::<Int>(Floor::handle_at(w, 16::usize), ncc);
-  Floor::store::<Int>(Floor::handle_at(w, 24::usize), nst);
+  Floor::store::<Int>(Floor::address_at(w, 0::usize),  npi);
+  Floor::store::<Int>(Floor::address_at(w, 8::usize),  nqi);
+  Floor::store::<Int>(Floor::address_at(w, 16::usize), ncc);
+  Floor::store::<Int>(Floor::address_at(w, 24::usize), nst);
 }
 
 // Match `path_pos` (length `path_len`) against the route pattern `pattern_pos`
@@ -188,13 +188,13 @@ fn step(pattern_pos: Region, path_pos: Region, captures: Region, w: Region) -> U
 // cursors, so only the two lengths are seeded.
 fn match_route(pattern_pos: Region, pattern_len: Int, path_pos: Region, path_len: Int, captures: Region) -> Int {
   let w = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(w, 32::usize), pattern_len);
-  Floor::store::<Int>(Floor::handle_at(w, 40::usize), path_len);
-  while<64> Floor::load::<Int>(Floor::handle_at(w, 24::usize)) == 0 {
+  Floor::store::<Int>(Floor::address_at(w, 32::usize), pattern_len);
+  Floor::store::<Int>(Floor::address_at(w, 40::usize), path_len);
+  while<64> Floor::load::<Int>(Floor::address_at(w, 24::usize)) == 0 {
     step(pattern_pos, path_pos, captures, w);
   }
-  let fst = Floor::load::<Int>(Floor::handle_at(w, 24::usize));
-  let fcc = Floor::load::<Int>(Floor::handle_at(w, 16::usize));
+  let fst = Floor::load::<Int>(Floor::address_at(w, 24::usize));
+  let fcc = Floor::load::<Int>(Floor::address_at(w, 16::usize));
   Alloc::os_release(w);
   match fst == 1 { true -> fcc  false -> 0 - 1 }
 }

@@ -26,10 +26,10 @@
 // `reset` (the 3-word `Arena` return-area ABI it was written to gate) — and
 // still writes through the RESET arena, a deliberate exercise of the reset path;
 // the record-copy caveat it once sidestepped no longer applies (both `region`
-// words survive), so `handle_at`'s `region.offset` + `cursor` reads stay honest
+// words survive), so `address_at`'s `region.offset` + `cursor` reads stay honest
 // for the reason they always were, not to dodge a dropped word.
 //
-// Concrete `Floor::store`/`load::<Int>` through `Alloc::handle` (never the
+// Concrete `Floor::store`/`load::<Int>` through `Alloc::address` (never the
 // generic `Alloc::read`/`write`, which await the cross-module generic-stamps
 // fix), exactly as `alloc_roundtrip` does.
 //
@@ -49,11 +49,11 @@ fn main() -> Int {
   // Write two distinct words at the base and one bump-step on, addressed through
   // the arena's own (region, cursor) — the fields projected off the 3-word value
   // the return area delivered.
-  Floor::store::<Int>(Alloc::handle(arena1.region, arena1.cursor), 11);
-  Floor::store::<Int>(Alloc::handle(arena1.region, arena1.cursor + 8::usize), 31);
+  Floor::store::<Int>(Alloc::address(arena1.region, arena1.cursor), 11);
+  Floor::store::<Int>(Alloc::address(arena1.region, arena1.cursor + 8::usize), 31);
 
-  let a = Floor::load::<Int>(Alloc::handle(arena1.region, arena1.cursor));
-  let b = Floor::load::<Int>(Alloc::handle(arena1.region, arena1.cursor + 8::usize));
+  let a = Floor::load::<Int>(Alloc::address(arena1.region, arena1.cursor));
+  let b = Floor::load::<Int>(Alloc::address(arena1.region, arena1.cursor + 8::usize));
 
   Alloc::os_release(region);
 

@@ -1,6 +1,6 @@
 // alloc_named_tuple — the debt #38 stone: `Alloc::alloc` is callable END TO END.
 //
-// `Alloc::alloc(a, bytes)` returns a NAMED TUPLE `(| handle: Handle, arena:
+// `Alloc::alloc(a, bytes)` returns a NAMED TUPLE `(| handle: Address, arena:
 // Arena |)` — the arena library's functional thread: the fresh handle plus the
 // advanced arena. Before this slice the named tuple could not be PROJECTED
 // (`p.handle` died E0718 at resolve because the literal lost its labels; `p.0`
@@ -9,7 +9,7 @@
 // components to that type's labels, and `v.name` projects by offset through the
 // SAME generic record-layout law records use — one law, two spellings
 // (`plan_values_02.md` §2a). The `handle` component is a `newtype`-over-scalar
-// (`Handle = usize`), which now contributes its scalar word to the tuple frame
+// (`Address = usize`), which now contributes its scalar word to the tuple frame
 // by the §4a value law; the `arena` component is the 3-word `Arena` record.
 //
 // The flow, twice through `alloc` so BOTH projected components are load-bearing:

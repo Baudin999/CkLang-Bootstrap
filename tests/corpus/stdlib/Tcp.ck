@@ -33,6 +33,6 @@ fn dial(fd: i64, addr: Region) -> i64 = Floor::connect(fd, addr, 16::i64)
 // `sockaddr_in` in `src` — `srclen` is the in/out addrlen cell, seeded to 16
 // here (flags 0). Returns the accepted server-side fd (< 0 on error).
 fn accept(fd: i64, src: Region, srclen: Region) -> i64 {
-  Floor::store::<u32>(Alloc::handle(srclen, 0::usize), 16::u32);
+  Floor::store::<u32>(Alloc::address(srclen, 0::usize), 16::u32);
   Floor::accept4(fd, src, srclen, 0::i64)
 }

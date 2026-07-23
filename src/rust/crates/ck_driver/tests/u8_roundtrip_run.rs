@@ -1,6 +1,6 @@
 //! The **MA1.4 `U8` byte-width** gate (`plan.md` row 14a item (3), the FS4
 //! pattern's third machine-op width): `Floor::{load,store,
-//! handle_at}::<u8>` round-trip individual BYTES through a region, each
+//! address_at}::<u8>` round-trip individual BYTES through a region, each
 //! width PROVEN by full-width `==` (exit codes truncate to 8 bits, so
 //! exit arithmetic alone cannot see a word-smear).
 //!

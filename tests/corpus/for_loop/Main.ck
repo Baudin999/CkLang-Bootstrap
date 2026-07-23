@@ -18,12 +18,12 @@ mod Main
 fn main() -> Int {
   let cell = Alloc::os_acquire(64::usize);
   for i in 0..5 {
-    let v = Floor::load::<Int>(Floor::handle_at(cell, 0::u64));
-    Floor::store::<Int>(Floor::handle_at(cell, 0::u64), v + i);
+    let v = Floor::load::<Int>(Floor::address_at(cell, 0::u64));
+    Floor::store::<Int>(Floor::address_at(cell, 0::u64), v + i);
   }
   for x in [10, 11, 11] {
-    let v = Floor::load::<Int>(Floor::handle_at(cell, 0::u64));
-    Floor::store::<Int>(Floor::handle_at(cell, 0::u64), v + x);
+    let v = Floor::load::<Int>(Floor::address_at(cell, 0::u64));
+    Floor::store::<Int>(Floor::address_at(cell, 0::u64), v + x);
   }
-  Floor::load::<Int>(Floor::handle_at(cell, 0::u64))
+  Floor::load::<Int>(Floor::address_at(cell, 0::u64))
 }

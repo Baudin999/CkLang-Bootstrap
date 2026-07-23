@@ -31,8 +31,8 @@ data SleepBound composes Error {
 fn now() -> Int {
   let ts = Alloc::os_acquire(64::usize);
   Floor::clock_gettime(0, ts);
-  let sec = Floor::load::<Int>(Floor::handle_at(ts, 0::usize));
-  let nsec = Floor::load::<Int>(Floor::handle_at(ts, 8::usize));
+  let sec = Floor::load::<Int>(Floor::address_at(ts, 0::usize));
+  let nsec = Floor::load::<Int>(Floor::address_at(ts, 8::usize));
   Alloc::os_release(ts);
   let scaled = sec * 1000000000;
   scaled + nsec
@@ -72,8 +72,8 @@ fn guard_domain(ns: Int) -> Int {
 // never correctness.
 fn park(ns: Int) -> Int {
   let req = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(req, 0::usize), 0);
-  Floor::store::<Int>(Floor::handle_at(req, 8::usize), ns);
+  Floor::store::<Int>(Floor::address_at(req, 0::usize), 0);
+  Floor::store::<Int>(Floor::address_at(req, 8::usize), ns);
   Floor::nanosleep(req, 0);
   Alloc::os_release(req);
   0

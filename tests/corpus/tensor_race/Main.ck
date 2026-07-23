@@ -117,7 +117,7 @@ fn train_step(rep: Region, truth: Int, lr: Int) -> Int {
   let predr = Alloc::slice(rep, 32::usize, 8::usize);
   let truthr = Alloc::slice(rep, 40::usize, 8::usize);
   let pred = Tensor::dot(w, x, 1::usize);
-  Floor::store::<Int>(Floor::handle_at(predr, 0::usize), pred);
+  Floor::store::<Int>(Floor::address_at(predr, 0::usize), pred);
   let ls = Tensor::sse(predr, truthr, 1::usize);
   let err = Tensor::err_of(pred, truth);
   let dy = Tensor::dloss(err);
@@ -133,15 +133,15 @@ fn run_replica(rep: Region, stats: Region, truth: Int, lr: Int) -> Unit {
   let x      = Alloc::slice(rep, 8::usize, 8::usize);
   let truthr = Alloc::slice(rep, 40::usize, 8::usize);
   let curve  = Alloc::slice(rep, 48::usize, 64::usize);
-  Floor::store::<Int>(Floor::handle_at(w, 0::usize), 0);
-  Floor::store::<Int>(Floor::handle_at(x, 0::usize), 1);
-  Floor::store::<Int>(Floor::handle_at(truthr, 0::usize), truth);
+  Floor::store::<Int>(Floor::address_at(w, 0::usize), 0);
+  Floor::store::<Int>(Floor::address_at(x, 0::usize), 1);
+  Floor::store::<Int>(Floor::address_at(truthr, 0::usize), truth);
   let mut i: usize = 0::usize;
   while<8> i < 8::usize {
     let ls = train_step(rep, truth, lr);
-    Floor::store::<Int>(Floor::handle_at(curve, i * 8::usize), ls);
-    let c = Floor::load::<Int>(Floor::handle_at(stats, 0::usize));
-    Floor::store::<Int>(Floor::handle_at(stats, 0::usize), c + 4);
+    Floor::store::<Int>(Floor::address_at(curve, i * 8::usize), ls);
+    let c = Floor::load::<Int>(Floor::address_at(stats, 0::usize));
+    Floor::store::<Int>(Floor::address_at(stats, 0::usize), c + 4);
     i with mut i + 1::usize;
   }
 }
@@ -152,8 +152,8 @@ fn run_replica(rep: Region, stats: Region, truth: Int, lr: Int) -> Unit {
 // Two separate loads then compare (the Bytes::byte_eq shape — no two-region call
 // inside one expression).
 fn word_eq(a: Region, b: Region, off: usize) -> Int {
-  let av = Floor::load::<Int>(Floor::handle_at(a, off));
-  let bv = Floor::load::<Int>(Floor::handle_at(b, off));
+  let av = Floor::load::<Int>(Floor::address_at(a, off));
+  let bv = Floor::load::<Int>(Floor::address_at(b, off));
   match av == bv {
     true  -> 0
     false -> 1
@@ -200,30 +200,30 @@ fn sample_resident(buf: Region, scratch: Region) -> Int {
   let fd = Floor::openat(-100, "/proc/self/statm\0"::String, 0, 0);
   let n = Floor::read_bytes(fd, buf, 200);
   Floor::close(fd);
-  Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), 0);
-  Floor::store::<Int>(Floor::handle_at(scratch, 8::usize), 0);
-  Floor::store::<Int>(Floor::handle_at(scratch, 16::usize), 0);
-  Floor::store::<Int>(Floor::handle_at(scratch, 24::usize), 0);
-  Floor::store::<Int>(Floor::handle_at(scratch, 32::usize), 0);
-  while<256> Floor::load::<Int>(Floor::handle_at(scratch, 0::usize)) < n && Floor::load::<Int>(Floor::handle_at(scratch, 32::usize)) < 2 {
-    let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::usize));
-    let b = Floor::load::<u8>(Floor::handle_at(buf, i::usize));
+  Floor::store::<Int>(Floor::address_at(scratch, 0::usize), 0);
+  Floor::store::<Int>(Floor::address_at(scratch, 8::usize), 0);
+  Floor::store::<Int>(Floor::address_at(scratch, 16::usize), 0);
+  Floor::store::<Int>(Floor::address_at(scratch, 24::usize), 0);
+  Floor::store::<Int>(Floor::address_at(scratch, 32::usize), 0);
+  while<256> Floor::load::<Int>(Floor::address_at(scratch, 0::usize)) < n && Floor::load::<Int>(Floor::address_at(scratch, 32::usize)) < 2 {
+    let i = Floor::load::<Int>(Floor::address_at(scratch, 0::usize));
+    let b = Floor::load::<u8>(Floor::address_at(buf, i::usize));
     let d = b::Int - 48;
     let isdigit = match d >= 0 && d <= 9 { true -> 1  false -> 0 };
-    let acc = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
-    let fc  = Floor::load::<Int>(Floor::handle_at(scratch, 32::usize));
+    let acc = Floor::load::<Int>(Floor::address_at(scratch, 8::usize));
+    let fc  = Floor::load::<Int>(Floor::address_at(scratch, 32::usize));
     let newacc = match isdigit == 1 { true -> Race::accum_digit(acc, b::Int)  false -> 0 };
     let boundary = match isdigit == 1 { true -> 0  false -> 1 };
     let slotoff: usize = 16::usize + (fc::usize * 8::usize);
-    let prev = Floor::load::<Int>(Floor::handle_at(scratch, slotoff));
+    let prev = Floor::load::<Int>(Floor::address_at(scratch, slotoff));
     let newslot = match boundary == 1 { true -> acc  false -> prev };
     let newfc = match boundary == 1 { true -> fc + 1  false -> fc };
-    Floor::store::<Int>(Floor::handle_at(scratch, slotoff), newslot);
-    Floor::store::<Int>(Floor::handle_at(scratch, 8::usize), newacc);
-    Floor::store::<Int>(Floor::handle_at(scratch, 32::usize), newfc);
-    Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), i + 1);
+    Floor::store::<Int>(Floor::address_at(scratch, slotoff), newslot);
+    Floor::store::<Int>(Floor::address_at(scratch, 8::usize), newacc);
+    Floor::store::<Int>(Floor::address_at(scratch, 32::usize), newfc);
+    Floor::store::<Int>(Floor::address_at(scratch, 0::usize), i + 1);
   }
-  Floor::load::<Int>(Floor::handle_at(scratch, 24::usize))
+  Floor::load::<Int>(Floor::address_at(scratch, 24::usize))
 }
 
 // The MSR loop: run replica 0's converged state for 100,000 more full training
@@ -233,22 +233,22 @@ fn sample_resident(buf: Region, scratch: Region) -> Int {
 // working set). The while<100000> bound is exact: the loop runs i = 0..99999.
 fn msr_run(rep: Region, statmbuf: Region, scratch: Region, samp: Region, truth: Int, lr: Int) -> Unit {
   let warm = sample_resident(statmbuf, scratch);
-  Floor::store::<Int>(Floor::handle_at(samp, 0::usize), warm);
-  Floor::store::<Int>(Floor::handle_at(samp, 8::usize), warm);
-  Floor::store::<Int>(Floor::handle_at(samp, 16::usize), warm);
+  Floor::store::<Int>(Floor::address_at(samp, 0::usize), warm);
+  Floor::store::<Int>(Floor::address_at(samp, 8::usize), warm);
+  Floor::store::<Int>(Floor::address_at(samp, 16::usize), warm);
   let mut j: usize = 0::usize;
   while<100000> j < 100000::usize {
     let ls = train_step(rep, truth, lr);
-    Floor::store::<Int>(Floor::handle_at(samp, 24::usize), ls);
+    Floor::store::<Int>(Floor::address_at(samp, 24::usize), ls);
     let at0: Int = match j == 1000::usize  { true -> 1  false -> 0 };
     let at1: Int = match j == 50000::usize { true -> 1  false -> 0 };
     let at2: Int = match j == 99999::usize { true -> 1  false -> 0 };
-    let s0now = match at0 == 1 { true -> sample_resident(statmbuf, scratch)  false -> Floor::load::<Int>(Floor::handle_at(samp, 0::usize)) };
-    Floor::store::<Int>(Floor::handle_at(samp, 0::usize), s0now);
-    let s1now = match at1 == 1 { true -> sample_resident(statmbuf, scratch)  false -> Floor::load::<Int>(Floor::handle_at(samp, 8::usize)) };
-    Floor::store::<Int>(Floor::handle_at(samp, 8::usize), s1now);
-    let s2now = match at2 == 1 { true -> sample_resident(statmbuf, scratch)  false -> Floor::load::<Int>(Floor::handle_at(samp, 16::usize)) };
-    Floor::store::<Int>(Floor::handle_at(samp, 16::usize), s2now);
+    let s0now = match at0 == 1 { true -> sample_resident(statmbuf, scratch)  false -> Floor::load::<Int>(Floor::address_at(samp, 0::usize)) };
+    Floor::store::<Int>(Floor::address_at(samp, 0::usize), s0now);
+    let s1now = match at1 == 1 { true -> sample_resident(statmbuf, scratch)  false -> Floor::load::<Int>(Floor::address_at(samp, 8::usize)) };
+    Floor::store::<Int>(Floor::address_at(samp, 8::usize), s1now);
+    let s2now = match at2 == 1 { true -> sample_resident(statmbuf, scratch)  false -> Floor::load::<Int>(Floor::address_at(samp, 16::usize)) };
+    Floor::store::<Int>(Floor::address_at(samp, 16::usize), s2now);
     j with mut j + 1::usize;
   }
 }
@@ -263,7 +263,7 @@ fn main() -> Int {
   let scratch  = Alloc::slice(base, 1600::usize, 64::usize);
   let samp     = Alloc::slice(base, 1664::usize, 64::usize);
   let results  = Alloc::slice(base, 1728::usize, 208::usize);
-  Floor::store::<Int>(Floor::handle_at(stats, 0::usize), 0);
+  Floor::store::<Int>(Floor::address_at(stats, 0::usize), 0);
 
   let truth = (2 * 1) * 16;
 
@@ -284,29 +284,29 @@ fn main() -> Int {
   // Replica 0's convergence witnesses (curve[0] = 1024, curve[6] = 0, W = 32).
   let rep0 = replica_slice(base, 0::usize);
   let curve0 = Alloc::slice(base, 48::usize, 64::usize);
-  let c0 = Floor::load::<Int>(Floor::handle_at(curve0, 0::usize));
-  let c6 = Floor::load::<Int>(Floor::handle_at(curve0, 48::usize));
-  let fw = Floor::load::<Int>(Floor::handle_at(rep0, 0::usize));
+  let c0 = Floor::load::<Int>(Floor::address_at(curve0, 0::usize));
+  let c6 = Floor::load::<Int>(Floor::address_at(curve0, 48::usize));
+  let fw = Floor::load::<Int>(Floor::address_at(rep0, 0::usize));
 
   // ── MSR: 100k more steps on replica 0, resident sampled at three points. ──
   msr_run(rep0, statmbuf, scratch, samp, truth, 2);
-  let s0 = Floor::load::<Int>(Floor::handle_at(samp, 0::usize));
-  let s1 = Floor::load::<Int>(Floor::handle_at(samp, 8::usize));
-  let s2 = Floor::load::<Int>(Floor::handle_at(samp, 16::usize));
+  let s0 = Floor::load::<Int>(Floor::address_at(samp, 0::usize));
+  let s1 = Floor::load::<Int>(Floor::address_at(samp, 8::usize));
+  let s2 = Floor::load::<Int>(Floor::address_at(samp, 16::usize));
 
   // ── The op accounting: counted vs derived. ──
-  let ops = Floor::load::<Int>(Floor::handle_at(stats, 0::usize));
+  let ops = Floor::load::<Int>(Floor::address_at(stats, 0::usize));
   let derived = Race::derived_ops();
 
   // ── Emit the results file (per-emit fd discipline; measurements, not asserts). ──
-  Floor::store::<Int>(Floor::handle_at(results, 0::usize), elapsed);
-  Floor::store::<Int>(Floor::handle_at(results, 8::usize), ops);
-  Floor::store::<Int>(Floor::handle_at(results, 16::usize), derived);
-  Floor::store::<Int>(Floor::handle_at(results, 24::usize), s0);
-  Floor::store::<Int>(Floor::handle_at(results, 32::usize), s1);
-  Floor::store::<Int>(Floor::handle_at(results, 40::usize), s2);
-  Floor::store::<Int>(Floor::handle_at(results, 48::usize), Race::replicas_c());
-  Floor::store::<Int>(Floor::handle_at(results, 56::usize), Race::iters_c());
+  Floor::store::<Int>(Floor::address_at(results, 0::usize), elapsed);
+  Floor::store::<Int>(Floor::address_at(results, 8::usize), ops);
+  Floor::store::<Int>(Floor::address_at(results, 16::usize), derived);
+  Floor::store::<Int>(Floor::address_at(results, 24::usize), s0);
+  Floor::store::<Int>(Floor::address_at(results, 32::usize), s1);
+  Floor::store::<Int>(Floor::address_at(results, 40::usize), s2);
+  Floor::store::<Int>(Floor::address_at(results, 48::usize), Race::replicas_c());
+  Floor::store::<Int>(Floor::address_at(results, 56::usize), Race::iters_c());
 
   // ── The TRAINED STATE (words 8..25): the cross-invocation bit-identity material.
   // A second, separate `ck` invocation is diffed against these 18 words to MEASURE
@@ -316,15 +316,15 @@ fn main() -> Int {
   let mut rw: usize = 0::usize;
   while<10> rw < 10::usize {
     let repw = replica_slice(base, rw);
-    let wv = Floor::load::<Int>(Floor::handle_at(repw, 0::usize));
-    Floor::store::<Int>(Floor::handle_at(results, 64::usize + (rw * 8::usize)), wv);
+    let wv = Floor::load::<Int>(Floor::address_at(repw, 0::usize));
+    Floor::store::<Int>(Floor::address_at(results, 64::usize + (rw * 8::usize)), wv);
     rw with mut rw + 1::usize;
   }
   // Words 18..25: replica 0's full 8-lane loss curve (offset 144 + lane·8).
   let mut cw: usize = 0::usize;
   while<8> cw < 8::usize {
-    let cv = Floor::load::<Int>(Floor::handle_at(curve0, cw * 8::usize));
-    Floor::store::<Int>(Floor::handle_at(results, 144::usize + (cw * 8::usize)), cv);
+    let cv = Floor::load::<Int>(Floor::address_at(curve0, cw * 8::usize));
+    Floor::store::<Int>(Floor::address_at(results, 144::usize + (cw * 8::usize)), cv);
     cw with mut cw + 1::usize;
   }
 

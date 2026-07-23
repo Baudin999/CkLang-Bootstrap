@@ -1,6 +1,6 @@
 // u8_roundtrip — the MA1.4 byte-width stone (plan row 14a item (3), the FS4
 // pattern's third machine-op width): `Floor::{load,store}::<u8>` +
-// `Floor::handle_at` round-trip individual BYTES through a region, with each
+// `Floor::address_at` round-trip individual BYTES through a region, with each
 // width PROVEN, not assumed — exit-code arithmetic alone cannot see a
 // word-smear (exit codes truncate to 8 bits), so every check is a full-width
 // `==` in a `match`:
@@ -27,11 +27,11 @@ mod Main
 
 fn main() -> Int {
   let region = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(region, 0::u64), 511);
-  Floor::store::<u8>(Floor::handle_at(region, 0::u64), 42::u8);
-  let low = Floor::load::<u8>(Floor::handle_at(region, 0::u64));
-  let high = Floor::load::<u8>(Floor::handle_at(region, 1::u64));
-  let word = Floor::load::<Int>(Floor::handle_at(region, 0::u64));
+  Floor::store::<Int>(Floor::address_at(region, 0::u64), 511);
+  Floor::store::<u8>(Floor::address_at(region, 0::u64), 42::u8);
+  let low = Floor::load::<u8>(Floor::address_at(region, 0::u64));
+  let high = Floor::load::<u8>(Floor::address_at(region, 1::u64));
+  let word = Floor::load::<Int>(Floor::address_at(region, 0::u64));
   match word == 298 {
     true -> match low == 42::u8 {
       true -> match high == 1::u8 {

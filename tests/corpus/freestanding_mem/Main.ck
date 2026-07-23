@@ -8,15 +8,15 @@
 //
 // HONEST cross-mmap round-trip (alloc slice): the store and the load are SPLIT
 // into two fns, `put` and `get`, each taking the region BY VALUE and recomputing
-// `Floor::handle_at(r, 4096)` in its OWN frame. Under the dropped-base bug
-// (handle_at = &frame + at) `put` and `get` would address two DIFFERENT stack
-// frames, so `get` would read an uninitialized word — not 42. Only a `handle_at`
+// `Floor::address_at(r, 4096)` in its OWN frame. Under the dropped-base bug
+// (address_at = &frame + at) `put` and `get` would address two DIFFERENT stack
+// frames, so `get` would read an uninitialized word — not 42. Only a `address_at`
 // that reads `r.offset` makes both resolve to the SAME mmap address, so exit 42
 // is a genuine store→load crossing of the mmapped region and NOT a
 // write-then-read-same-frame coincidence. The non-zero 4096 offset also proves
 // the offset is added on top of `r.offset`. (No `let` in the hot path — R2.)
 //
-// The machine-op leaves lower to single Cranelift ops (`Floor::handle_at` →
+// The machine-op leaves lower to single Cranelift ops (`Floor::address_at` →
 // `iadd` of `r.offset` and the offset, `store`/`load` → `store`/`load`);
 // `Alloc::os_acquire` → `mmap`(9) and `Alloc::os_release` → `munmap`(11) via the
 // hand-asm `ck_syscall` trampoline (custom marshalling: anon private rw).
@@ -30,9 +30,9 @@
 
 mod Main
 
-fn put(r: Region) -> Unit = Floor::store::<Int>(Floor::handle_at(r, 4096::usize), 42)
+fn put(r: Region) -> Unit = Floor::store::<Int>(Floor::address_at(r, 4096::usize), 42)
 
-fn get(r: Region) -> Int  = Floor::load::<Int>(Floor::handle_at(r, 4096::usize))
+fn get(r: Region) -> Int  = Floor::load::<Int>(Floor::address_at(r, 4096::usize))
 
 fn roundtrip(r: Region) -> Int {
   put(r);

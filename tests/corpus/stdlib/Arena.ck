@@ -1,6 +1,6 @@
 // Arena — impl: the `fn main` bump allocator over the Memory floor (FS5-Arena).
 // Public surface + prose in Arena.ckh. Ordinary CkLang — records of words in an
-// mmap'd region, `Floor::{load,store,handle_at}` machine ops, and a REAL LC10
+// mmap'd region, `Floor::{load,store,address_at}` machine ops, and a REAL LC10
 // `Panic::raise` on exhaustion — the proof the allocator is not a native
 // runtime library. The compiler's `Alloc` primitive lowers to `Arena::alloc`
 // on the freestanding path (the lowering.md §4 seam, closed at FS5-Arena);
@@ -26,8 +26,8 @@ data OutOfMemory composes Error {
 // interim cell; the FS7a supervisor will own a per-actor arena instead).
 fn install() -> Region {
   let region = Alloc::os_acquire(65536::usize);
-  Floor::store::<usize>(Floor::handle_at(region, 0::usize), 16::usize);
-  Floor::store::<usize>(Floor::handle_at(region, 8::usize), 65536::usize);
+  Floor::store::<usize>(Floor::address_at(region, 0::usize), 16::usize);
+  Floor::store::<usize>(Floor::address_at(region, 8::usize), 65536::usize);
   region
 }
 
@@ -35,9 +35,9 @@ fn install() -> Region {
 // the header, check the bound, and either raise the catastrophic OOM path — a
 // REAL raise through the LC10 machinery, observed at the entry boundary — or
 // advance the cursor and hand back the carved block's address.
-fn alloc(arena: Region, bytes: usize) -> Handle {
-  let cursor = Floor::load::<usize>(Floor::handle_at(arena, 0::usize));
-  let capacity = Floor::load::<usize>(Floor::handle_at(arena, 8::usize));
+fn alloc(arena: Region, bytes: usize) -> Address {
+  let cursor = Floor::load::<usize>(Floor::address_at(arena, 0::usize));
+  let capacity = Floor::load::<usize>(Floor::address_at(arena, 8::usize));
   match cursor + bytes > capacity {
     true  -> Panic::raise(OutOfMemory::Exhausted, "the bump arena's fixed 65536-byte region is exhausted; the allocation does not fit")
     false -> bump(arena, cursor, bytes)
@@ -46,7 +46,7 @@ fn alloc(arena: Region, bytes: usize) -> Handle {
 
 // The happy path's advance: store the new cursor, return the old cursor's
 // address — the freshly carved block.
-fn bump(arena: Region, cursor: usize, bytes: usize) -> Handle {
-  Floor::store::<usize>(Floor::handle_at(arena, 0::usize), cursor + bytes);
-  Floor::handle_at(arena, cursor)
+fn bump(arena: Region, cursor: usize, bytes: usize) -> Address {
+  Floor::store::<usize>(Floor::address_at(arena, 0::usize), cursor + bytes);
+  Floor::address_at(arena, cursor)
 }

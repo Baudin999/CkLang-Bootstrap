@@ -73,21 +73,21 @@ data ClockMisuse composes Error {
 // silently persist a frame pointer). `Alloc::write<R>` is the eventual typed
 // home (plan_handles.md).
 fn store_region(r: Region, at: usize, value: Region) -> Unit {
-  Floor::store::<usize>(Floor::handle_at(r, at), value.offset);
-  Floor::store::<usize>(Floor::handle_at(r, at + 8::usize), value.size);
+  Floor::store::<usize>(Floor::address_at(r, at), value.offset);
+  Floor::store::<usize>(Floor::address_at(r, at + 8::usize), value.size);
 }
 
 // Reconstruct the two-word `Region` persisted at [at, at+8) of `r` — the load
 // half of `store_region`.
 fn load_region(r: Region, at: usize) -> Region =
-  Region { offset: Floor::load::<usize>(Floor::handle_at(r, at)), size: Floor::load::<usize>(Floor::handle_at(r, at + 8::usize)) }
+  Region { offset: Floor::load::<usize>(Floor::address_at(r, at)), size: Floor::load::<usize>(Floor::address_at(r, at + 8::usize)) }
 
 // Acquire the fixed-capacity timer table and write its header (capacity 8,
 // count 0 — stored explicitly, the Arena::install precedent).
 fn install() -> Region {
   let clock = Alloc::os_acquire(512::usize);
-  Floor::store::<Int>(Floor::handle_at(clock, 0::usize), 8);
-  Floor::store::<Int>(Floor::handle_at(clock, 8::usize), 0);
+  Floor::store::<Int>(Floor::address_at(clock, 0::usize), 8);
+  Floor::store::<Int>(Floor::address_at(clock, 8::usize), 0);
   clock
 }
 
@@ -115,17 +115,17 @@ fn register2(clock: Region, interval: Int, mailbox: Region, tag: Int, msg: Int) 
 fn enroll(clock: Region, interval: Int, mailbox: Region, w0: Int, w1: Int, kind: Int) -> Int {
   guard_interval(interval);
   guard_free(clock);
-  let count = Floor::load::<Int>(Floor::handle_at(clock, 8::usize));
+  let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
   let off = count * 56;
   let base = 16 + off;
-  Floor::store::<Int>(Floor::handle_at(clock, base::usize), interval);
+  Floor::store::<Int>(Floor::address_at(clock, base::usize), interval);
   let now = Time::now();
-  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 8::usize), now + interval);
+  Floor::store::<Int>(Floor::address_at(clock, base::usize + 8::usize), now + interval);
   store_region(clock, base::usize + 16::usize, mailbox);
-  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 32::usize), w0);
-  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 40::usize), w1);
-  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 48::usize), kind);
-  Floor::store::<Int>(Floor::handle_at(clock, 8::usize), count + 1);
+  Floor::store::<Int>(Floor::address_at(clock, base::usize + 32::usize), w0);
+  Floor::store::<Int>(Floor::address_at(clock, base::usize + 40::usize), w1);
+  Floor::store::<Int>(Floor::address_at(clock, base::usize + 48::usize), kind);
+  Floor::store::<Int>(Floor::address_at(clock, 8::usize), count + 1);
   count
 }
 
@@ -138,7 +138,7 @@ fn deregister(clock: Region, entry: Int) -> Int {
   guard_known(clock, entry);
   let off = entry * 56;
   let base = 16 + off;
-  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 48::usize), 0);
+  Floor::store::<Int>(Floor::address_at(clock, base::usize + 48::usize), 0);
   0
 }
 
@@ -147,16 +147,16 @@ fn deregister(clock: Region, entry: Int) -> Int {
 // exit condition). Scratch words: [0] the walk cursor, [8] the live total.
 fn active(clock: Region) -> Int {
   let scratch = Alloc::os_acquire(64::usize);
-  let count = Floor::load::<Int>(Floor::handle_at(clock, 8::usize));
-  while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0::usize)) < count {
-    let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::usize));
+  let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
+  while<8> Floor::load::<Int>(Floor::address_at(scratch, 0::usize)) < count {
+    let i = Floor::load::<Int>(Floor::address_at(scratch, 0::usize));
     let base = 16 + i * 56;
-    let kind = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 48::usize));
-    let total = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
-    Floor::store::<Int>(Floor::handle_at(scratch, 8::usize), total + one_if_live(kind));
-    Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), i + 1);
+    let kind = Floor::load::<Int>(Floor::address_at(clock, base::usize + 48::usize));
+    let total = Floor::load::<Int>(Floor::address_at(scratch, 8::usize));
+    Floor::store::<Int>(Floor::address_at(scratch, 8::usize), total + one_if_live(kind));
+    Floor::store::<Int>(Floor::address_at(scratch, 0::usize), i + 1);
   }
-  let live_total = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
+  let live_total = Floor::load::<Int>(Floor::address_at(scratch, 8::usize));
   Alloc::os_release(scratch);
   live_total
 }
@@ -176,14 +176,14 @@ fn one_if_live(kind: Int) -> Int {
 // far (-1 = none seen).
 fn next_due(clock: Region, now: Int) -> Int {
   let scratch = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(scratch, 8::usize), 0 - 1);
-  let count = Floor::load::<Int>(Floor::handle_at(clock, 8::usize));
-  while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0::usize)) < count {
-    let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::usize));
+  Floor::store::<Int>(Floor::address_at(scratch, 8::usize), 0 - 1);
+  let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
+  while<8> Floor::load::<Int>(Floor::address_at(scratch, 0::usize)) < count {
+    let i = Floor::load::<Int>(Floor::address_at(scratch, 0::usize));
     consider(clock, i, now, scratch);
-    Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), i + 1);
+    Floor::store::<Int>(Floor::address_at(scratch, 0::usize), i + 1);
   }
-  let best = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
+  let best = Floor::load::<Int>(Floor::address_at(scratch, 8::usize));
   Alloc::os_release(scratch);
   match best < 0 {
     true  -> 0
@@ -198,15 +198,15 @@ fn next_due(clock: Region, now: Int) -> Int {
 // fired total, [16] the per-entry fire gate.
 fn check_due(clock: Region, now: Int) -> Int {
   let scratch = Alloc::os_acquire(64::usize);
-  let count = Floor::load::<Int>(Floor::handle_at(clock, 8::usize));
-  while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0::usize)) < count {
-    let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::usize));
+  let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
+  while<8> Floor::load::<Int>(Floor::address_at(scratch, 0::usize)) < count {
+    let i = Floor::load::<Int>(Floor::address_at(scratch, 0::usize));
     let fired = fire_entry(clock, i, now, scratch);
-    let total = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
-    Floor::store::<Int>(Floor::handle_at(scratch, 8::usize), total + fired);
-    Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), i + 1);
+    let total = Floor::load::<Int>(Floor::address_at(scratch, 8::usize));
+    Floor::store::<Int>(Floor::address_at(scratch, 8::usize), total + fired);
+    Floor::store::<Int>(Floor::address_at(scratch, 0::usize), i + 1);
   }
-  let fired_total = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
+  let fired_total = Floor::load::<Int>(Floor::address_at(scratch, 8::usize));
   Alloc::os_release(scratch);
   fired_total
 }
@@ -222,24 +222,24 @@ fn check_due(clock: Region, now: Int) -> Int {
 fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
   let off = i * 56;
   let base = 16 + off;
-  let kind = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 48::usize));
-  let due = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 8::usize));
+  let kind = Floor::load::<Int>(Floor::address_at(clock, base::usize + 48::usize));
+  let due = Floor::load::<Int>(Floor::address_at(clock, base::usize + 8::usize));
   let should = is_due(kind, due, now);
-  Floor::store::<Int>(Floor::handle_at(scratch, 16::usize), should * kind);
-  while<1> Floor::load::<Int>(Floor::handle_at(scratch, 16::usize)) == 1 {
+  Floor::store::<Int>(Floor::address_at(scratch, 16::usize), should * kind);
+  while<1> Floor::load::<Int>(Floor::address_at(scratch, 16::usize)) == 1 {
     let mailbox = load_region(clock, base::usize + 16::usize);
-    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 32::usize));
+    let w0 = Floor::load::<Int>(Floor::address_at(clock, base::usize + 32::usize));
     Mailbox::enqueue(mailbox, w0);
     re_anchor(clock, base, now);
-    Floor::store::<Int>(Floor::handle_at(scratch, 16::usize), 0);
+    Floor::store::<Int>(Floor::address_at(scratch, 16::usize), 0);
   }
-  while<1> Floor::load::<Int>(Floor::handle_at(scratch, 16::usize)) == 2 {
+  while<1> Floor::load::<Int>(Floor::address_at(scratch, 16::usize)) == 2 {
     let mailbox = load_region(clock, base::usize + 16::usize);
-    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 32::usize));
-    let w1 = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 40::usize));
+    let w0 = Floor::load::<Int>(Floor::address_at(clock, base::usize + 32::usize));
+    let w1 = Floor::load::<Int>(Floor::address_at(clock, base::usize + 40::usize));
     Mailbox::enqueue2(mailbox, w0, w1);
     re_anchor(clock, base, now);
-    Floor::store::<Int>(Floor::handle_at(scratch, 16::usize), 0);
+    Floor::store::<Int>(Floor::address_at(scratch, 16::usize), 0);
   }
   should
 }
@@ -247,8 +247,8 @@ fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
 // The coalescing re-anchor (the locked multi-period catch-up decision):
 // next_due = now + interval, off check_due's `now` parameter.
 fn re_anchor(clock: Region, base: Int, now: Int) -> Int {
-  let interval = Floor::load::<Int>(Floor::handle_at(clock, base::usize));
-  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 8::usize), now + interval);
+  let interval = Floor::load::<Int>(Floor::address_at(clock, base::usize));
+  Floor::store::<Int>(Floor::address_at(clock, base::usize + 8::usize), now + interval);
   0
 }
 
@@ -268,7 +268,7 @@ fn is_due(kind: Int, due: Int, now: Int) -> Int {
 fn consider(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
   let off = i * 56;
   let base = 16 + off;
-  let kind = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 48::usize));
+  let kind = Floor::load::<Int>(Floor::address_at(clock, base::usize + 48::usize));
   match kind == 0 {
     true  -> 0
     false -> improve(clock, base, now, scratch)
@@ -278,10 +278,10 @@ fn consider(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
 // Offer one active entry's wait (due - now, floored at 0) against the best
 // so far (scratch word 8; -1 = none yet).
 fn improve(clock: Region, base: Int, now: Int, scratch: Region) -> Int {
-  let due = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 8::usize));
+  let due = Floor::load::<Int>(Floor::address_at(clock, base::usize + 8::usize));
   let delta = due - now;
   let clamped = floor_zero(delta);
-  let best = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));
+  let best = Floor::load::<Int>(Floor::address_at(scratch, 8::usize));
   match best < 0 {
     true  -> take_best(scratch, clamped)
     false -> match clamped < best {
@@ -293,7 +293,7 @@ fn improve(clock: Region, base: Int, now: Int, scratch: Region) -> Int {
 
 // Write a new best wait into the scratch minimum.
 fn take_best(scratch: Region, value: Int) -> Int {
-  Floor::store::<Int>(Floor::handle_at(scratch, 8::usize), value);
+  Floor::store::<Int>(Floor::address_at(scratch, 8::usize), value);
   0
 }
 
@@ -309,8 +309,8 @@ fn floor_zero(v: Int) -> Int {
 // The registration-bound check: a full table RAISES (the Mailbox-full
 // shape — capacity violations are designed-in, never silent).
 fn guard_free(clock: Region) -> Int {
-  let capacity = Floor::load::<Int>(Floor::handle_at(clock, 0::usize));
-  let count = Floor::load::<Int>(Floor::handle_at(clock, 8::usize));
+  let capacity = Floor::load::<Int>(Floor::address_at(clock, 0::usize));
+  let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
   match count == capacity {
     true  -> Panic::raise(ClockFull::NoFreeEntry, "the clock's fixed 8-entry timer table is full; deregister a tick, or wait for the entry-reuse slice")
     false -> 0
@@ -329,7 +329,7 @@ fn guard_interval(interval: Int) -> Int {
 // The deregister range check: an index outside the registered entries would
 // be a wild write — RAISE, never write wild.
 fn guard_known(clock: Region, entry: Int) -> Int {
-  let count = Floor::load::<Int>(Floor::handle_at(clock, 8::usize));
+  let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
   match entry < 0 {
     true -> Panic::raise(ClockMisuse::UnknownEntry, "the tick entry handle is not one this clock registered; deregister takes exactly the index register returned")
     false -> match entry < count {

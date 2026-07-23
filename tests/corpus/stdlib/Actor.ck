@@ -23,29 +23,29 @@ mod Actor
 
 // `ActorId` — a plain POD registry key (plan_actor_state.md §4·1): a prelude-style
 // alias over an int, NOT a first-class actor object. The Supervisor's registry is
-// id-indexed; a `Handle` carries one; because it is a plain value it can even be a
+// id-indexed; an `ActorRef` carries one; because it is a plain value it can even be a
 // message field (actor-to-actor addressing falls out for free). Widen the int when
 // instance counts demand it. (`type Int = i64`, Types.ck — the same alias law.)
 type ActorId = u8
 
-// `Handle<T>` — the durable, typed IDENTITY of one spawned instance
+// `ActorRef<T>` — the durable, typed identity/reference of one spawned instance
 // (plan_actor_state.md §2a/§4). NOT a mailbox, NOT a region pointer: a cached
 // region/mailbox dangles on respawn (the Supervisor can respawn a crashed instance
 // under the same id, fresh region), so the id is the one durable field and
 // everything else is resolved fresh from the registry. A POD value type, phantom-
 // typed on `T`; its two verbs (`h.send::<M>(m)`, `h.stop()`) are `id → registry →
 // instance`. Nothing but an id value crosses.
-record Handle<T> {
+record ActorRef<T> {
   id: ActorId,
 }
 
 // `Actor<T>` — the lifecycle. COMPILER-GENERATED per actor (plan_actor_state.md
 // §2a/§5): `start` acquires the whole region, runs field-init, runs the user
-// `spawn`, and registers the instance → `Handle { id }`; `stop` deregisters by the
+// `spawn`, and registers the instance → `ActorRef { id }`; `stop` deregisters by the
 // id in `c`'s header and frees the one region — the §3a HARD KILL (halt, do not
 // drain).
 trait Actor<T> {
-  fn start()    -> Handle<T>
+  fn start()    -> ActorRef<T>
   fn stop(c: T) -> Unit
 }
 

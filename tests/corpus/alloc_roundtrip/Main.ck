@@ -2,18 +2,18 @@
 // sub-region by offset arithmetic, and round-trip seven DISTINCT-offset words
 // through it via the typed load/store boundary, then release the region.
 //
-// The whole point is `Floor::handle_at` (behind `Alloc::handle`): a `Handle` is
-// `region.offset + at`, computed at the access boundary. Each `Alloc::handle`
+// The whole point is `Floor::address_at` (behind `Alloc::address`): an `Address` is
+// `region.offset + at`, computed at the access boundary. Each `Alloc::address`
 // call recomputes the handle in its OWN frame, so the store-side handle and the
 // load-side handle at a given offset are only the SAME machine address if
-// `handle_at` reads `region.offset` from its `Region` argument. The dropped-base
-// bug (handle_at = &frame + at) gave each call a different stack frame, so the
+// `address_at` reads `region.offset` from its `Region` argument. The dropped-base
+// bug (address_at = &frame + at) gave each call a different stack frame, so the
 // loads would read uninitialized words — never the pinned sum.
 //
 // Discriminating: seven distinct values 3+4+5+6+7+8+9 = 42 stored at offsets
 // 0,8,…,48 and summed back. A collision (offset dropped) or a base drop (frame
 // pointer) flips the exit off 42. Exercises `Alloc::os_acquire` (mmap),
-// `Alloc::slice` (offset carving), `Alloc::handle` (→ `Floor::handle_at`),
+// `Alloc::slice` (offset carving), `Alloc::address` (→ `Floor::address_at`),
 // `Floor::store`/`Floor::load`, and `Alloc::os_release` (munmap).
 //
 // `Alloc::arena_over`/`Alloc::reset` (the 3-word `Arena` return) are now LIVE:
@@ -33,24 +33,24 @@
 mod Main
 
 // Seven distinct-offset stores, then seven loads summed. `sub` is held BY VALUE
-// as a parameter; every `Alloc::handle(sub, off)` is a fresh call, so the round
-// trip is honest — the store and load at each offset agree only if `handle_at`
+// as a parameter; every `Alloc::address(sub, off)` is a fresh call, so the round
+// trip is honest — the store and load at each offset agree only if `address_at`
 // reads `sub.offset`.
 fn roundtrip(sub: Region) -> Int {
-  Floor::store::<Int>(Alloc::handle(sub, 0::usize),  3);
-  Floor::store::<Int>(Alloc::handle(sub, 8::usize),  4);
-  Floor::store::<Int>(Alloc::handle(sub, 16::usize), 5);
-  Floor::store::<Int>(Alloc::handle(sub, 24::usize), 6);
-  Floor::store::<Int>(Alloc::handle(sub, 32::usize), 7);
-  Floor::store::<Int>(Alloc::handle(sub, 40::usize), 8);
-  Floor::store::<Int>(Alloc::handle(sub, 48::usize), 9);
-  ((((((Floor::load::<Int>(Alloc::handle(sub, 0::usize))
-    + Floor::load::<Int>(Alloc::handle(sub, 8::usize)))
-    + Floor::load::<Int>(Alloc::handle(sub, 16::usize)))
-    + Floor::load::<Int>(Alloc::handle(sub, 24::usize)))
-    + Floor::load::<Int>(Alloc::handle(sub, 32::usize)))
-    + Floor::load::<Int>(Alloc::handle(sub, 40::usize)))
-    + Floor::load::<Int>(Alloc::handle(sub, 48::usize)))
+  Floor::store::<Int>(Alloc::address(sub, 0::usize),  3);
+  Floor::store::<Int>(Alloc::address(sub, 8::usize),  4);
+  Floor::store::<Int>(Alloc::address(sub, 16::usize), 5);
+  Floor::store::<Int>(Alloc::address(sub, 24::usize), 6);
+  Floor::store::<Int>(Alloc::address(sub, 32::usize), 7);
+  Floor::store::<Int>(Alloc::address(sub, 40::usize), 8);
+  Floor::store::<Int>(Alloc::address(sub, 48::usize), 9);
+  ((((((Floor::load::<Int>(Alloc::address(sub, 0::usize))
+    + Floor::load::<Int>(Alloc::address(sub, 8::usize)))
+    + Floor::load::<Int>(Alloc::address(sub, 16::usize)))
+    + Floor::load::<Int>(Alloc::address(sub, 24::usize)))
+    + Floor::load::<Int>(Alloc::address(sub, 32::usize)))
+    + Floor::load::<Int>(Alloc::address(sub, 40::usize)))
+    + Floor::load::<Int>(Alloc::address(sub, 48::usize)))
 }
 
 fn main() -> Int {

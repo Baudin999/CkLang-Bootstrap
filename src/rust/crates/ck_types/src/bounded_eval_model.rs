@@ -56,7 +56,7 @@ impl Value {
     /// scalar. A `Bool` is an `Int` (`0`/`1`) here, so it reads back as one. A
     /// `Region` record folds to its **word 0** — its `offset` field — the same
     /// 2-word ABI a floor opcode acts on when it is handed a `Region` operand
-    /// (`handle_at`'s `intrinsic.iadd(base.offset, offset)`: `base`'s first word
+    /// (`address_at`'s `intrinsic.iadd(base.offset, offset)`: `base`'s first word
     /// IS `base.offset`).
     pub(crate) fn as_int(&self) -> Result<i64, EvalError> {
         match self {

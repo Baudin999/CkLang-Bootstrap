@@ -341,7 +341,7 @@ fn match_over_option_binds_the_payload() {
 }
 
 /// A record construction + field read: `Region { offset: 7, size: 64 }.offset`
-/// evaluates to `7` — the `os_acquire`/`handle_at` field path.
+/// evaluates to `7` — the `os_acquire`/`address_at` field path.
 #[test]
 fn record_construction_and_field_access() {
     let mut p = base_provider();

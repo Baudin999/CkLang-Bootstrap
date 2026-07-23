@@ -60,7 +60,7 @@
 mod Main
 
 // One byte of `r` at offset `i` — the local byte load (Http::byte_at is impl-only).
-fn byte_at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::handle_at(r, i::usize))
+fn byte_at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::address_at(r, i::usize))
 
 // Fill `dst`'s bytes `[at, at + n)` with `'a'` (97) — the padding header body that
 // pushes the request past one 256-byte way. Returns the advanced cursor.
@@ -68,7 +68,7 @@ fn fill_pad(dst: Region, at: Int, n: Int) -> Int {
   let mut i: Int = 0;
   while<512> i < n {
     let o = at + i;
-    Floor::store::<u8>(Floor::handle_at(dst, o::usize), 97::u8);
+    Floor::store::<u8>(Floor::address_at(dst, o::usize), 97::u8);
     i with mut i + 1;
   }
   at + n
@@ -196,10 +196,10 @@ fn main() -> Int {
 
   // --- 11. server parses the request ------------------------------------------
   let rl_ok  = Http::parse_request_line(backing, total, reqline_out);
-  let m_off  = Floor::load::<Int>(Floor::handle_at(reqline_out, 0::usize));
-  let m_len  = Floor::load::<Int>(Floor::handle_at(reqline_out, 8::usize));
-  let p_off  = Floor::load::<Int>(Floor::handle_at(reqline_out, 16::usize));
-  let p_len  = Floor::load::<Int>(Floor::handle_at(reqline_out, 24::usize));
+  let m_off  = Floor::load::<Int>(Floor::address_at(reqline_out, 0::usize));
+  let m_len  = Floor::load::<Int>(Floor::address_at(reqline_out, 8::usize));
+  let p_off  = Floor::load::<Int>(Floor::address_at(reqline_out, 16::usize));
+  let p_len  = Floor::load::<Int>(Floor::address_at(reqline_out, 24::usize));
   let get_ok = is_get(backing, m_off, m_len);
   let rl_crlf = Http::find_crlf(backing, 0, total);
   let hstart  = rl_crlf + 2;
@@ -208,8 +208,8 @@ fn main() -> Int {
   let path    = Alloc::slice(backing, p_off::usize, p_len::usize);
   let pat: String = "/api/users/{id: Int}";
   let cnt     = RouteParser::match_route(Bytes::of_str(pat), Bytes::str_len(pat), path, p_len, caps);
-  let id_off  = Floor::load::<Int>(Floor::handle_at(caps, 0::usize));
-  let id_len  = Floor::load::<Int>(Floor::handle_at(caps, 8::usize));
+  let id_off  = Floor::load::<Int>(Floor::address_at(caps, 0::usize));
+  let id_len  = Floor::load::<Int>(Floor::address_at(caps, 8::usize));
   let id      = RouteParser::parse_int(Alloc::slice(path, id_off::usize, id_len::usize), id_len);
 
   // --- 12. server builds and sends the fixed 200 response ---------------------
@@ -220,8 +220,8 @@ fn main() -> Int {
   // --- 13. client reads and parses the response -------------------------------
   let rn: Int = Floor::read_bytes(cfd, resprecv, 256);
   let st_ok   = Http::parse_status_line(resprecv, rn, status_out);
-  let sc_off  = Floor::load::<Int>(Floor::handle_at(status_out, 16::usize));
-  let sc_len  = Floor::load::<Int>(Floor::handle_at(status_out, 24::usize));
+  let sc_off  = Floor::load::<Int>(Floor::address_at(status_out, 16::usize));
+  let sc_len  = Floor::load::<Int>(Floor::address_at(status_out, 24::usize));
   let status  = RouteParser::parse_int(Alloc::slice(resprecv, sc_off::usize, sc_len::usize), sc_len);
   let r2_crlf = Http::find_crlf(resprecv, 0, rn);
   let rhs     = r2_crlf + 2;

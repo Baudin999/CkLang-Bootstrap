@@ -7,7 +7,7 @@
 //! Rust `ck_rt_alloc` leaf (a libc-linked symbol), so the shape could not
 //! link freestanding at all. Now the pass retargets the allocation to an
 //! ordinary `Call` on the **CkLang `Arena::alloc`** (the live stdlib's
-//! `Arena.ck` — a bump allocator over `Alloc::os_acquire`/`handle_at`/
+//! `Arena.ck` — a bump allocator over `Alloc::os_acquire`/`address_at`/
 //! `load`/`store`, lowered through the whole pipeline like any user fn), and
 //! the `ck_entry` wrapper installs the arena (`Arena::install()` — one `mmap`
 //! plus two header stores) before the body runs — the `docs/lowering.md` §4

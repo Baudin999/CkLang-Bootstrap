@@ -171,7 +171,7 @@ impl Interner {
 
     /// Register a **`newtype`-over-a-scalar**'s underlying machine repr under its
     /// OWN [`TypeId`], plus the `target` scalar leaf it reads/constructs at — a
-    /// `newtype Handle = usize` / `newtype Celsius = f64` / `newtype Money<c> =
+    /// `newtype Address = usize` / `newtype Celsius = f64` / `newtype Money<c> =
     /// i64` reaches the machine as its scalar leaf (`plan_values_02.md` §4a), so
     /// the value-type layout law resolves it as one scalar word by the SAME
     /// [`Self::leaf_repr`] path a declared leaf uses. Unlike [`Self::register_leaf`]

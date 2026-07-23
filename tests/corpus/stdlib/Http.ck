@@ -1,6 +1,6 @@
 // Http — impl: HTTP/1.1 as PURE CkLang over the floor's byte load. Public
 // surface + prose in Http.ckh. Every line here is CkLang over the registered
-// floor ISA (`Floor::load/store::<u8>` + `Floor::handle_at`) driven by `while<N>`
+// floor ISA (`Floor::load/store::<u8>` + `Floor::address_at`) driven by `while<N>`
 // bounded loops and register-law `let mut` cursors, plus `Bytes::copy`/`of_str`/
 // `str_len` for serialization. NO production Rust, NO new intrinsic, NO floor
 // change. Canonical law: plan_http.md.
@@ -32,7 +32,7 @@ mod Http
 
 // One byte of `r` at byte offset `i` (a genuine `I8` load through the `::<u8>`
 // width). The offset coerces Int -> usize by the same-width identity.
-fn byte_at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::handle_at(r, i::usize))
+fn byte_at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::address_at(r, i::usize))
 
 // ASCII case-fold one byte to lower case: an upper-case `A..Z` (65..90) maps by
 // `+ 32`, every other byte is unchanged. Pure arithmetic, no table.
@@ -122,12 +122,12 @@ fn parse_request_line(r: Region, len: Int, out: Region) -> Int {
   let ve = scan_to(r, vs, len, 13::u8);       // version end (CR)
   let pl = pe - ps;
   let vl = ve - vs;
-  Floor::store::<Int>(Floor::handle_at(out, 0::usize),  0);
-  Floor::store::<Int>(Floor::handle_at(out, 8::usize),  me);
-  Floor::store::<Int>(Floor::handle_at(out, 16::usize), ps);
-  Floor::store::<Int>(Floor::handle_at(out, 24::usize), pl);
-  Floor::store::<Int>(Floor::handle_at(out, 32::usize), vs);
-  Floor::store::<Int>(Floor::handle_at(out, 40::usize), vl);
+  Floor::store::<Int>(Floor::address_at(out, 0::usize),  0);
+  Floor::store::<Int>(Floor::address_at(out, 8::usize),  me);
+  Floor::store::<Int>(Floor::address_at(out, 16::usize), ps);
+  Floor::store::<Int>(Floor::address_at(out, 24::usize), pl);
+  Floor::store::<Int>(Floor::address_at(out, 32::usize), vs);
+  Floor::store::<Int>(Floor::address_at(out, 40::usize), vl);
   match me < len {
     true  -> match pe < len { true -> 1  false -> 0 }
     false -> 0
@@ -145,12 +145,12 @@ fn parse_status_line(r: Region, len: Int, out: Region) -> Int {
   let re = scan_to(r, rs, len, 13::u8);       // reason end (CR)
   let sl = se - ss;
   let rl = re - rs;
-  Floor::store::<Int>(Floor::handle_at(out, 0::usize),  0);
-  Floor::store::<Int>(Floor::handle_at(out, 8::usize),  ve);
-  Floor::store::<Int>(Floor::handle_at(out, 16::usize), ss);
-  Floor::store::<Int>(Floor::handle_at(out, 24::usize), sl);
-  Floor::store::<Int>(Floor::handle_at(out, 32::usize), rs);
-  Floor::store::<Int>(Floor::handle_at(out, 40::usize), rl);
+  Floor::store::<Int>(Floor::address_at(out, 0::usize),  0);
+  Floor::store::<Int>(Floor::address_at(out, 8::usize),  ve);
+  Floor::store::<Int>(Floor::address_at(out, 16::usize), ss);
+  Floor::store::<Int>(Floor::address_at(out, 24::usize), sl);
+  Floor::store::<Int>(Floor::address_at(out, 32::usize), rs);
+  Floor::store::<Int>(Floor::address_at(out, 40::usize), rl);
   match ve < len {
     true  -> match se < len { true -> 1  false -> 0 }
     false -> 0
@@ -262,8 +262,8 @@ fn put_str(dst: Region, at: Int, s: String) -> Int {
 
 // Append one CR-LF (bytes 13,10) into `dst` at `at`; return `at + 2`.
 fn put_crlf(dst: Region, at: Int) -> Int {
-  Floor::store::<u8>(Floor::handle_at(dst, at::usize), 13::u8);
+  Floor::store::<u8>(Floor::address_at(dst, at::usize), 13::u8);
   let a1 = at + 1;
-  Floor::store::<u8>(Floor::handle_at(dst, a1::usize), 10::u8);
+  Floor::store::<u8>(Floor::address_at(dst, a1::usize), 10::u8);
   at + 2
 }

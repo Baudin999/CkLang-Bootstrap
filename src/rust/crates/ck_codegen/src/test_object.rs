@@ -89,7 +89,7 @@ pub struct SharedTestArtifacts<'a> {
     /// The bare-variant discriminant map (P2.3): each `data` variant's own
     /// `TypeId` to its integer tag.
     pub variants: &'a VariantTags,
-    /// The intrinsic-body operand reshape map: `Floor::handle_at`'s `base.offset`
+    /// The intrinsic-body operand reshape map: `Floor::address_at`'s `base.offset`
     /// projection, replayed when the shared arena / alloc user fns lower.
     pub reshape: &'a IntrinsicReshape,
 }

@@ -1,6 +1,6 @@
 // Bytes — impl: byte operations in PURE CkLang (MA1.5, plan row 14a item
 // (4)). Public surface + prose in Bytes.ckh. Every line here is CkLang over
-// the registered floor ISA — `Floor::{load,store}::<u8>` + `Floor::handle_at` (MA1.4's
+// the registered floor ISA — `Floor::{load,store}::<u8>` + `Floor::address_at` (MA1.4's
 // byte width) driven by a `while<N>` loop (MA1.2) — plus the three String
 // selectors below, now PURE CkLang over the newtype convention (`s.value` rep
 // read + `String((| .. |))` construction), no `= intrinsic` left. This unit is
@@ -24,11 +24,11 @@ mod Bytes
 // never move.
 fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
   let cursor = Alloc::os_acquire(64::usize);
-  while<65536> Floor::load::<Int>(Floor::handle_at(cursor, 0::usize)) < len {
-    let i = Floor::load::<Int>(Floor::handle_at(cursor, 0::usize));
-    let b = Floor::load::<u8>(Floor::handle_at(src, i::usize));
-    Floor::store::<u8>(Floor::handle_at(dst, at::usize + i::usize), b);
-    Floor::store::<Int>(Floor::handle_at(cursor, 0::usize), i + 1);
+  while<65536> Floor::load::<Int>(Floor::address_at(cursor, 0::usize)) < len {
+    let i = Floor::load::<Int>(Floor::address_at(cursor, 0::usize));
+    let b = Floor::load::<u8>(Floor::address_at(src, i::usize));
+    Floor::store::<u8>(Floor::address_at(dst, at::usize + i::usize), b);
+    Floor::store::<Int>(Floor::address_at(cursor, 0::usize), i + 1);
   }
   Alloc::os_release(cursor);
 }
@@ -62,16 +62,16 @@ fn as_str(r: Region, len: Int) -> String = String((| r.offset, len::usize |))
 // `IterationBound::Exceeded`, never spins.
 fn byte_eq(a: Region, b: Region, len: Int) -> Bool {
   let scratch = Alloc::os_acquire(64::usize);
-  Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), 0);
-  Floor::store::<Bool>(Floor::handle_at(scratch, 8::usize), true);
-  while<65536> Floor::load::<Int>(Floor::handle_at(scratch, 0::usize)) < len && Floor::load::<Bool>(Floor::handle_at(scratch, 8::usize)) {
-    let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::usize));
-    let ba = Floor::load::<u8>(Floor::handle_at(a, i::usize));
-    let bb = Floor::load::<u8>(Floor::handle_at(b, i::usize));
-    Floor::store::<Bool>(Floor::handle_at(scratch, 8::usize), ba == bb);
-    Floor::store::<Int>(Floor::handle_at(scratch, 0::usize), i + 1);
+  Floor::store::<Int>(Floor::address_at(scratch, 0::usize), 0);
+  Floor::store::<Bool>(Floor::address_at(scratch, 8::usize), true);
+  while<65536> Floor::load::<Int>(Floor::address_at(scratch, 0::usize)) < len && Floor::load::<Bool>(Floor::address_at(scratch, 8::usize)) {
+    let i = Floor::load::<Int>(Floor::address_at(scratch, 0::usize));
+    let ba = Floor::load::<u8>(Floor::address_at(a, i::usize));
+    let bb = Floor::load::<u8>(Floor::address_at(b, i::usize));
+    Floor::store::<Bool>(Floor::address_at(scratch, 8::usize), ba == bb);
+    Floor::store::<Int>(Floor::address_at(scratch, 0::usize), i + 1);
   }
-  let result = Floor::load::<Bool>(Floor::handle_at(scratch, 8::usize));
+  let result = Floor::load::<Bool>(Floor::address_at(scratch, 8::usize));
   Alloc::os_release(scratch);
   result
 }

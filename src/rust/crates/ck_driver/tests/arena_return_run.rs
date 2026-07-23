@@ -13,7 +13,7 @@
 //!   both 3-word returns crossed intact and reset rewound the cursor. (`alloc`'s
 //!   named-tuple return awaits the separate named-tuple slice; writes go through
 //!   the reset arena to sidestep a separate pre-existing record-copy bug —
-//!   `handle_at` reads only `region.offset` + `cursor`, both of which survive.)
+//!   `address_at` reads only `region.offset` + `cursor`, both of which survive.)
 //!
 //! The freestanding "Done when" properties mirror the other stones: empty
 //! NEEDED, empty `nm -u`, no libc/`ck_rt` symbols, low KB. Docker + host

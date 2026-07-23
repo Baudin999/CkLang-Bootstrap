@@ -73,7 +73,7 @@ pub(super) fn emit_intrinsic_call(
     let (module_name, op, callee_span, fn_id) = intrinsic_name(inputs, callee)?;
 
     // A machine-op leaf (FS4): `Memory::store` emits a `store` (Unit, no value);
-    // `handle_at`/`load` would produce a value that is discarded here.
+    // `address_at`/`load` would produce a value that is discarded here.
     if resolution::is_machine_op(module_name, op) {
         emit_machine_op(
             fb,
@@ -104,7 +104,7 @@ pub(super) fn emit_intrinsic_call(
 /// Lower a call **for its value** — the value-position twin of
 /// [`emit_intrinsic_call`]. A value-returning **user fn** (FS4's `roundtrip`)
 /// folds to its emitted Cranelift function; a **machine-op leaf** that yields a
-/// value (`handle_at` → `iadd`, `load` → `load`) or a
+/// value (`address_at` → `iadd`, `load` → `load`) or a
 /// **syscall leaf** value (`os_acquire` → `mmap`'s returned address) emits the op
 /// and returns its result. `store` / `os_release` are Unit and
 /// are not value calls (an `Unsupported`).
@@ -245,14 +245,14 @@ fn intrinsic_name<'a>(
 
 /// Emit a **machine-op leaf** as a single Cranelift IR op, keyed off the
 /// **body opcode** (`Floor.ck`): a scalar-ISA opcode routes through the
-/// format-driven strategy ([`super::format`] — `Floor::handle_at`'s body
+/// format-driven strategy ([`super::format`] — `Floor::address_at`'s body
 /// `intrinsic.iadd` emits an `iadd` like any other Binary leaf); `load(at)` →
 /// a `load` of `T`'s Cranelift type (from the driver's turbofish map, keyed by
 /// the callee span); `store(at, v)` → a `store` of `v`'s word (Unit — returns
 /// `None`). The `load`/`store` arms are the only fn-name-keyed leaves left
 /// (they carry no scalar-ISA opcode to route through [`super::format`]).
 /// Operands are emitted through the shared scalar value frame
-/// ([`emit_scalar_value`]), so a nested `handle_at` inside a `load`/`store`
+/// ([`emit_scalar_value`]), so a nested `address_at` inside a `load`/`store`
 /// recomputes the SAME address.
 fn emit_machine_op(
     fb: &mut FunctionBuilder,

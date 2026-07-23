@@ -6,7 +6,7 @@
 // no per-type arm, no signedness pick, no name→opcode table.
 //
 // THE FLOOR DEPENDS ON NOTHING. It is the root: it declares its own machine types
-// (the scalar leaves + `usize`/`Region`/`Handle`/`TickHandle`) and names no unit
+// (the scalar leaves + `usize`/`Region`/`Address`/`TickHandle`) and names no unit
 // above it. Everything else — Alloc, Types, Prelude, Operators, and the stdlib
 // (Buffer, File, …) — depends on the floor; the floor depends on no one. The only
 // non-floor names it may use are the two compiler-known atoms, `Unit`/`Nothing`.
@@ -89,7 +89,7 @@ newtype Char { size: 32, signed: false, float: false }
 // ═══════════════════════════════════════════════════════════════════════════
 //  Floor-facing types — the low-level types the floor speaks in, declared HERE so
 //  the floor depends on nothing (fix: the root owns its own widths). `usize` is the
-//  machine pointer/offset width; a `Region` is a `(base, size)` fence; a `Handle` is
+//  machine pointer/offset width; a `Region` is a `(base, size)` fence; an `Address` is
 //  the one absolute address (Region base + offset); a `TickHandle` an opaque receipt
 //  from `Floor.tick`. Types.ck's `Int`/`Float`/`Size` language aliases live one tier
 //  up and are NOT used here — the floor never depends on a unit above it.
@@ -97,7 +97,7 @@ newtype Char { size: 32, signed: false, float: false }
 
 type    usize      = u64             // pointer/offset width (bootstrap target = 64-bit)
 record  Region     { offset: usize, size: usize }   // a fenced span: base offset + byte size
-newtype Handle     = usize           // one absolute address = Region base + byte offset. NOT
+newtype Address     = usize           // one absolute address = Region base + byte offset. NOT
                                      //   generic — the element type rides `Floor.load<T>`/`store<T>`.
 newtype TickHandle = usize           // opaque one-word receipt from `Floor.tick`; held in `state`,
                                      //   handed to `defer` to deregister.
@@ -162,9 +162,9 @@ fn fcvt_from_sint<To, From>(x: From) -> To where From is i8 or i16 or i32 or i64
 
 // ── Memory machine-ops — genuinely polymorphic over any value type (no `where`) ──
 // The region is offsets, never addresses (values_02 §4).
-fn handle_at(base: Region, offset: usize) -> Handle = intrinsic.iadd(base.offset, offset)
-fn load<T>(at: Handle) -> T                          = intrinsic.load(at)
-fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value)
+fn address_at(base: Region, offset: usize) -> Address = intrinsic.iadd(base.offset, offset)
+fn load<T>(at: Address) -> T                          = intrinsic.load(at)
+fn store<T>(at: Address, value: T) -> Unit            = intrinsic.store(at, value)
 
 // ── Syscalls — the per-OS NUMBER stays in ck_codegen::resolution::syscall_spec ──
 // A syscall's pointer arg is a `Region` (an offset); codegen rebases it base+offset
