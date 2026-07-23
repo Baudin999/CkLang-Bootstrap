@@ -8,10 +8,6 @@
 /// The runtime-coverage allow-list (see the module doc): every entry names
 /// the `#[test]` that drives it; the exhaustiveness gate makes it error-level.
 pub(crate) const RUNTIME_TESTED: &[&str] = &[
-    // `noop_corpus_app_loads_and_runs_main_through_a_clean_lifecycle`.
-    "noop",
-    // `assertions_corpus_app_runs_main_through_a_clean_lifecycle`.
-    "assertions",
     // `fs8_default_run::hello_world_runs_freestanding_on_the_default_stdlib_path`
     // — the FS8 SESSION STOP gate: `ckc run` on the DEFAULT stdlib path →
     // freestanding ELF, `hello, world`, the 5-event stream golden-diffed
@@ -19,65 +15,6 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // path routes through the closure and effect execution landed — the
     // retirement condition its trap.md declared.)
     "helloWorld",
-    // `fs8_default_run::greeter_runs_freestanding_on_the_default_stdlib_path`
-    // (run: `Hi, world`) + `freestanding_test_run::greeter_test_passes_…`
-    // (test on the DEFAULT path) + `greeter_concat_run` / `greeter_test_run` /
-    // `arena_reclaim_run` / `mem_report_run`. (trap.md retired at FS8 with
-    // helloWorld's, per its own bookkeeping note.)
-    "greeter",
-    // `soft_assert_run::soft_asserts_emit_pass_and_fail_observations_non_fatally`
-    // (P2.1) + `freestanding_test_run::*` (FS-test, against the live stdlib).
-    "soft_asserts",
-    // `record_fields_run::record_field_projections_pass_under_ckc_test` — the P2.2
-    // gate (record construction + field projection asserted via `ckc test`).
-    "record_fields",
-    // `alloc_rw_test_fn_run::generic_alloc_calls_stamp_and_round_trip_under_ckc_test`
-    // — the test-path generic-stamps gate (slice w2-testgen): a `test fn` acquires
-    // an OS region and round-trips a byte through the GENERIC `Alloc::write::<u8>`
-    // / `Alloc::read::<u8>`, proving a `test fn` body now stamps generic calls
-    // (through the one shared `MonoTable`) and threads the FC-a record-ABI layouts
-    // exactly as a fn-main body does — the divergent test path narrowed.
-    "alloc_rw_test_fn",
-    // `variants_run::bare_variants_compare_by_tag_under_ckc_test` — the P2.3 gate
-    // (bare-variant construction + equality + variant record field via `ckc test`).
-    "variants",
-    // `lists_run::list_index_reads_pass_under_ckc_test` — the P2.4 gate (list-literal
-    // construction + index-read, incl. `xs[0].field` on a list of records, via `ckc test`).
-    "lists",
-    // `string_eq_run::string_equality_passes_and_fails_under_ckc_test` — the P2.5 gate
-    // (`String == String` byte comparison: passing literal/concat + a failing direction).
-    "string_eq",
-    // `mock_dispatch_run::effect_op_dispatches_to_bundled_mock_under_ckc_test` — the
-    // E2 gate (a `test fn`'s effect-parameter op routes to the bundled `test { }`
-    // mock, proven by the mock's soft assert firing via `ckc test`).
-    "mock_dispatch",
-    // `mock_state_run::mock_state_region_initializes_and_reads_under_ckc_test` — the
-    // E3 gate (a bundled mock's initialized `state { }` region read by the op body
-    // as a bare sibling and by the test via `param.field`, incl. `s.items[0]`).
-    "mock_state",
-    // `mock_mutate_run::mock_list_append_and_seed_run_under_ckc_test` — the E4 gate
-    // (a bundled mock mutates a `List` state field via `.append` from empty +
-    // executes a `seed fn` that clears it before the body, read back via `b.xs[i]`).
-    "mock_mutate",
-    // `mock_two_tests_run::two_tests_sharing_an_effect_run_with_isolated_state` —
-    // the P2.6 shared-emission gate: TWO `test fn`s share a user fn + a mock op +
-    // the effect region (no duplicate `ck_user_fn_*` / `ck_mock_state_*` symbol)
-    // and each sees its OWN fresh mock state (a bleed flips one `xs[0]` assert).
-    "mock_two_tests",
-    // `greeter_two_tests_run::two_log_tests_share_greet_and_run_isolated` — the
-    // exact user scenario: the greeter with TWO `Log` `test fn`s, both calling the
-    // shared `greet` → `Log::info` (mutating the mock's `List<LogLine>`); both
-    // compile into one object and each reads back its OWN captured line at index 0.
-    "greeter_two_tests",
-    // `dogfood_tests_run::dogfood_probes_run_all_green_under_ckc_test` — the
-    // dogfood probe: `test fn`s written to test the BOUNDARIES of CkLang's own
-    // testing library against the newly-landed stdlib units. Ships only the
-    // probes that pass — pure `Wayward::rotate` index logic + the syscall LEAVES
-    // (openat/socket/close) that lower in a test fn; the walls it found
-    // (`Alloc::os_acquire` unsupported in a test-fn body, a `Region`-typed
-    // test-fn param unsupported, `Assert::guard`→E0503 / `Assert::any`→E0301)
-    // are named in the run test's module docs, not shipped.
-    "dogfood_tests",
     // `freestanding_main_run::empty_fn_main_links_freestanding_and_exits_zero` —
     // the FS1 gate (`docs/stdlib.md` §7/§8): the pinned bare `fn main() -> Unit {}`
     // links to a freestanding static ELF (empty NEEDED, no undefined symbols, no
@@ -278,12 +215,6 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // and lands in the caller's `trap(e: BoomErr)` (dispatch by error type),
     // whose handler converts it to a value; freestanding, exit 42.
     "raise_trap",
-    // `raise_crash_run::an_untrapped_raise_crashes_the_actor_and_the_meta_stream_records_why`
-    // — the LC10 crash gate (§0 lock: a crash is a VALID outcome provided the
-    // supervisor observes it and the meta stream records why): the untrapped
-    // raise exits 101 with `ActorCrashed` + `ActorDespawned { Crashed }`
-    // streamed, arena reclaimed; `FS7b` twin: `freestanding_actor_events_run`.
-    "raise_crash",
     // `freestanding_concat_run::fn_main_concats_at_runtime_freestanding_and_exits_zero`
     // — the FS5-Arena headline gate: the first runtime String construction
     // freestanding (`"Hi, " + "ck"` through the CkLang `Arena.ck`), exit 0.
@@ -530,15 +461,6 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // — the MA1.2 ENFORCEMENT gate (`arena_oom` twin): `while<4>` never
     // falsifies → 4 iterations → the REAL IterationBound raise → 101, NO SPIN.
     "while_bound_exceeded",
-    // `freestanding_actor_run::actor_spawn_runs_freestanding_via_the_cklang_supervisor`
-    // — the FS7a gate (`docs/stdlib.md` §8, plan.md §3 row 10): a trivial actor's
-    // spawn body is hoisted as the compiled behavior and driven by the CkLang
-    // `Supervisor::run` (install/adopt the arena → `CallIndirect` the behavior
-    // → evict/release via `defer`), freestanding — correct stdout, exit 0,
-    // mmap+munmap compiled in, no `ck_rt` symbols. `FS7b`'s
-    // `freestanding_actor_events_run.rs` gates the same run's meta substrate —
-    // the `Meta.ck` 5-event stream, shape-diffed against the libc actor's.
-    "freestanding_actor",
     // `mailbox_run::fn_main_roundtrips_fifo_messages_through_the_cklang_mailbox_ring`
     // — the MA3a gate: the pure-CkLang `Mailbox.ck` bounded FIFO ring proves
     // arrival order + head/tail wraparound over recycled slots (never a
@@ -549,19 +471,6 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // `MailboxFull::NoFreeSlot` (full = raise, NEVER backpressure — the
     // locked decision); stderr report, exit 101, no stdout past the raise.
     "mailbox_full",
-    // `send_pending_run::send_pending_app_reports_the_honest_send_lowering_error`
-    // — the `MA2c` gate: the app's send TYPE-CHECKS (message ∈ the target's
-    // receive set) and its one observable behavior TODAY is the honest
-    // compile-time stop (`LowerError::SendUnsupported` — MA3 owns the
-    // transport). When MA3 lands, this flips into the real enqueue gate.
-    "send_pending",
-    // `spawn_pending_run::spawn_pending_app_compiles_via_the_slot_fn_law`
-    // — the `<Actor>::spawn()` slot-call gate: the app's `Widget::spawn()` is a
-    // same-module actor slot call which, since the spawn-kernel slice, RESOLVES
-    // to the slot's minted `FnId` (the slot-fn law) and LOWERS to a direct call,
-    // so the app compiles to a runnable object (no `SpawnExpr`, no
-    // `SpawnUnsupported`). The two-actor mailbox exchange is a later slice.
-    "spawn_pending",
     // `clock_tick_run::fn_main_accumulates_four_parked_ticks_through_the_cklang_clock`
     // — the `MA3b` gate (the tick stone): a registered 30 ms tick delivers
     // four ordinary messages through the `Mailbox.ck` ring (`Clock.ck`'s
@@ -577,54 +486,19 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // (re-anchored to now + interval — coalesce, never a burst); exit 42,
     // freestanding, wall-clock ≥ the 70 ms stall around the container exec.
     "clock_coalesce",
-    // `receive_dispatch_run::dispatch_routes_each_message_word_to_its_declared_handler_freestanding`
-    // — the `MA3c-1` gate (receive-slot LOWERING): the stone's two
-    // `receive<T>` slots hoist to handler fns and its tag → handler table
-    // routes each message word to the RIGHT binder through the real lowered
-    // path (`FuncAddr` + `CallIndirect`, the LC7 mechanism) — exit 42
-    // freestanding; the compile-only companions in the same file pin the
-    // honest sender/codec/actor-item lowering errors live.
-    "receive_dispatch",
-    // `actor_state_run::the_stone_runs_freestanding_through_the_ordinary_actor_path`
-    // (spawn-side, crash-or-clean: defaults + `with mut` + two-field re-read
-    // feed a `verify` that RAISES unless the sum is exact — exit 0) +
-    // `actor_state_run::state_persists_across_dispatches_through_the_region_word_freestanding`
-    // — the `MA3c-2a` gate (the actor-STATE bootstrap): the probe dispatches
-    // the stone's `receive<Int>` handler TWICE with the actor's REAL region
-    // as the ABI's first word; a `with mut` store from dispatch 1 is read by
-    // dispatch 2 (14 + 28 = exit 42, exact-value); the compile-only
-    // companions pin the width/default/target scope-outs + bare-`=` live.
-    "actor_state",
-    // `arena_state_size_run::actor_state_block_sizes_as_a_record` (+ the
-    // unbounded/no-actor honest-error companions in the same file) — the
-    // actor-`state`-sizes-as-a-record gate over the `--mem` arena query.
-    "actor_state_size",
     // (`counter` carries a trap.md — the ambient `stop()` in a helper, legal
     // only once the `plan_actor_state.md` §2a slices land — so it may not sit
     // in this list yet; its `counter_run.rs` §8 target gate re-registers it
     // the moment the trap.md empties.)
-    // `dummy_supervisor_run::a_fn_main_supervisor_spawns_an_actor_three_times_in_pure_cklang`
-    // — the by-hand actor model (the `plan_actor_state.md` reference corpus):
-    // a plain `fn main` supervisor acquires regions, spawns, sends — no sugar.
-    "dummy_supervisor",
+    //
+    // (Every OTHER actor-using corpus app — `dummy_supervisor` included — is
+    // parked under `tests/corpus_parked/` for the `plan_actor_state.md`
+    // re-architecture, owner ruling 2026-07-23, and its row here removed with
+    // it; each revives with its app. `messaging` stays: pure CkLang over
+    // records/regions, no `actor` keyword.)
     // `messaging_run::fn_main_runs_a_pure_cklang_request_reply_dialogue_without_actors`
     // — pure-CkLang message passing over records/regions, no actor keyword.
     "messaging",
-    // `show_int_run::show_renders_each_unsigned_width_to_exact_decimal_text` —
-    // the pure-CkLang itoa gate: `Show::show` over u8..u64/usize/i64 renders
-    // exact decimal text through the Prelude `while<20>` digit drain.
-    "show_int",
-    // `scheduler_tick_run::the_kernel_dispatches_four_parked_ticks_and_drain_exits`
-    // — the `MA3c-2b` gate (the KERNEL CYCLE + the Scheduler actor): the
-    // stone's `spawn` registers a 25 ms tick against the compiler-installed
-    // mailbox/clock state handles; the kernel parks → delivers → dispatches
-    // `receive<Msg>` run-to-completion ×4 → deregister → drain-exit — exit 0
-    // (crash-or-clean count proof), wall-clock ≥ 4×25 ms around the timed
-    // container re-exec (parked, never a burst), ArenaHighWater EXACTLY
-    // state + ONE dispatch's transient (the per-dispatch reset's
-    // observable — a reset-less kernel reports ×4), the 5-event lifecycle
-    // stream with live timestamps, freestanding.
-    "scheduler_tick",
     // `primes_run::fn_main_sieves_a_million_and_lands_the_known_prime_count` —
     // the first computational-scale stone (the Primes drag-race seed): a
     // byte-flag sieve of Eratosthenes to 1,000,000 (~3.1M `while<N>`
@@ -632,98 +506,6 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // bit ops, no in-loop allocation) proves `count == 78498` + four
     // marked/unmarked spot checks; exit 42 freestanding, round-trip reported.
     "primes",
-    // `primes_actor_run::actor_sieves_a_million_and_lands_the_known_prime_count_crash_or_clean`
-    // — the actor-hosted sieve (the `primes` computation, now inside an actor
-    // over the supervised lifecycle): the five proof properties become
-    // crash-or-clean raises, so exit 0 IS the proof (count == 78498 + four
-    // marked/unmarked spot checks all held; any falsified one raises its own
-    // `SieveBroken` variant, exit 101); freestanding, round-trip reported.
-    "primes_actor",
-    // `primes_actor_garage_run::actor_races_five_seconds_and_reports_a_wellformed_drag_race_line`
-    // — CkLang's Dave's-Garage drag-race entry: an actor races verified sieve
-    // passes (each `want_count` raises on a wrong count) to a `start + 5 s`
-    // deadline, then prints one `cklang;<passes>;<seconds>;1;algorithm=base,
-    // faithful=yes,bits=8` line; exit 0 with a positive score and ≥ 5.0 s
-    // elapsed, freestanding.
-    "primes_actor_garage",
-    // `primes_actor_garage_bitwise_run::actor_races_five_seconds_bit_packed_and_reports_a_wellformed_drag_race_line`
-    // — the `bits=1` drag-race sibling: the same verified 5 s race, but the
-    // flag storage is one BIT per odd candidate (62,500 bytes, addressed via
-    // the floor's `band`/`bor`/`ishl`/`sshr` leaves — no operator sugar), so
-    // its pass count measures the bit-packing against the byte version; one
-    // `cklang;<passes>;<seconds>;1;algorithm=base,faithful=yes,bits=1` line;
-    // exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
-    "primes_actor_garage_bitwise",
-    // `primes_actor_garage_bitwise_v2_run::actor_races_five_seconds_on_let_mut_cursors_and_reports_a_wellformed_drag_race_line`
-    // — the `let mut` drag-race sibling (the loop-carried-locals payoff): the
-    // same verified 5 s bit-packed race, but every loop cursor / accumulator
-    // is a `let mut` register cursor threaded through the loop head (the register
-    // law) instead of a scratch-`Region` word, so its pass count measures the
-    // cursor lowering against `primes_actor_garage_bitwise`; same drag-race line;
-    // exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
-    "primes_actor_garage_bitwise_v2",
-    // `primes_actor_garage_bitwise_v3_run::actor_races_five_seconds_on_word_grain_count_and_reports_a_wellformed_drag_race_line`
-    // — the WORD-GRAIN drag-race sibling (the grain payoff, pure CkLang, zero
-    // compiler change): the same verified 5 s bit-packed race with
-    // register-law cursors, but the count walk reads the flag region one u64
-    // WORD at a time and counts set bits with a source-level SWAR popcount
-    // over existing leaves (`band`/`ushr` + overflow-free shift-adds) — 7,813
-    // count iterations instead of 499,999 — so its pass count measures the
-    // walk GRAIN against `primes_actor_garage_bitwise_v2`; same drag-race
-    // line; exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
-    "primes_actor_garage_bitwise_v3",
-    // `primes_actor_garage_bitwise_v4_run::actor_races_five_seconds_on_a_recycled_region_and_reports_a_wellformed_drag_race_line`
-    // — the RECYCLED-REGION drag-race sibling (allocation lifetime as a SOURCE
-    // decision, zero compiler change): the same verified 5 s bit-packed race
-    // as v3, but the flag region is `os_acquire`d ONCE in `spawn` and re-zeroed
-    // in place at word grain every pass (zero per-pass kernel crossings), the
-    // strike cursor is strength-reduced to bit space, and the count walk takes
-    // two words per iteration — so its pass count measures allocation
-    // recycling + cursor grain against `primes_actor_garage_bitwise_v3`; same
-    // drag-race line; exit 0 with a positive score and ≥ 5.0 s elapsed,
-    // freestanding.
-    "primes_actor_garage_bitwise_v4",
-    // `primes_actor_garage_wheel_v1_run::actor_races_five_seconds_on_wheel30_and_reports_a_wellformed_drag_race_line`
-    // — the WHEEL-CLASS drag-race sibling (algorithm class as a SOURCE
-    // decision, honestly tagged `algorithm=wheel`): a wheel-30 sieve on the v4
-    // recycled-region chassis — one bit per residue of {1,7,11,13,17,19,23,29}
-    // mod 30, sieving from f = 7, each prime's walk unrolling its 8 multiplier
-    // residue classes; `/30`/`%30` via multiply-shift, the wheel's shape as
-    // DATA in a table region — so its pass count measures the algorithm CLASS
-    // against the base siblings; wheel drag-race line; exit 0 with a positive
-    // score (every pass counted 78,498, with 2/3/5 counted back in) and
-    // ≥ 5.0 s elapsed, freestanding.
-    "primes_actor_garage_wheel_v1",
-    // `primes_actor_garage_wheel_v2_run::actor_races_five_seconds_on_wheel30_records_and_reports_a_wellformed_drag_race_line`
-    // — the ABSTRACTION-TOLL drag-race sibling (expression as a SOURCE
-    // decision, zero compiler change): wheel_v1's ALGORITHM verbatim, but the
-    // hand-flattened scalar blocks re-expressed through the language's own
-    // features on every COLD path — the magic /30 named once (`wheel_byte`),
-    // the byte/residue split a record-returning fn (`Slot`), each strike
-    // class crossing into the epilogue as a `Strike` record param, the
-    // primality probe a sum type (`Candidacy`), `pop_bits` called in the
-    // count walk — while the hot loop's 8 RMWs stay inline (the measured
-    // break-the-glass: all-helpers ran ×0.26 of v1, the final shape ×0.87),
-    // so its pass count vs v1's measures the call overhead the readable form
-    // pays without an inliner; same wheel drag-race line; exit 0 with a
-    // positive score (every pass counted 78,498) and ≥ 5.0 s elapsed,
-    // freestanding.
-    "primes_actor_garage_wheel_v2",
-    // `primes_actor_garage_wheel_v3_run::actor_races_five_seconds_on_wheel30030_and_reports_a_wellformed_drag_race_line`
-    // — the WHEEL-30030 drag-race sibling: six primes baked into the wheel
-    // (2·3·5·7·11·13), the flag region an odd-candidate bitmap, and the
-    // wheel's 5,760 half-gaps COMPUTED at setup in pure CkLang (a
-    // 30,030-byte scratch, a branchless gap walk, shape-guarded to exactly
-    // phi(30030), doubled so the strike walk never wraps) — data built by
-    // the language, zero compiler change; a factor strikes through FOUR
-    // interleaved chains advanced by a 4-step-sum stride table, the
-    // register file's measured width (the 8-chain body spills; the descent
-    // and the one REJECT are recorded in the entry's header). ~149k strikes
-    // per pass vs wheel-30's ~320k, ~2.3× the cost per strike — the entry
-    // races v1 to measure exactly that trade; same wheel drag-race line;
-    // exit 0 with a positive score (every pass counted 78,498, with
-    // 2/3/5/7/11/13 counted back in) and ≥ 5.0 s elapsed, freestanding.
-    "primes_actor_garage_wheel_v3",
     // `string_value_run::fn_main_reads_and_constructs_a_newtype_through_its_rep_end_to_end`
     // — the newtype-convention run gate (`Types.ck`, TWO CONVENTIONS): a `-> Int`
     // `fn main` drives BOTH synthetic newtype surfaces over a real `String` — the

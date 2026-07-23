@@ -19,7 +19,7 @@
 
 ## Gating fixture
 
-The canonical entry actor from the [greeter corpus](../../../tests/corpus/greeter/Main.ck) resolves and lowers cleanly, and a duplicate `spawn` slot fires E0306:
+The canonical entry actor from the [greeter corpus](../../../tests/corpus_parked/greeter/Main.ck) resolves and lowers cleanly, and a duplicate `spawn` slot fires E0306:
 
 - `actor Main { spawn() -> Unit effect Log { greet("world") } test {} }` — `Main` is registered as an `ActorId` in the module's symbol table; the `spawn` slot's body lowers via N6 with `greet` resolving to a module-level `FnId`; the `test` block lowers as an (empty) body; no diagnostics.
 - `actor Counter { state { count: Int = 0 } spawn() -> Unit { count + 1 } test {} }` — the `state` field `count` is registered in the per-actor item scope as a `FieldId`; the bare reference `count` inside `spawn`'s body resolves to that `FieldId` via the new scope level (the same lookup chain N3 already drives, with one more frame inserted).

@@ -4,7 +4,7 @@
 //! live CkLang stdlib, and the `ck_rt` crate / `libck_rt.a` / `stdlib_old/` no
 //! longer exist to fall back to.
 //!
-//! Two assertions carry the slice's definition of done:
+//! The declared target carries the slice's definition of done:
 //!
 //! - **helloWorld** — `ckc run tests/corpus/helloWorld` (default stdlib)
 //!   produces a freestanding static ELF (empty `NEEDED`, `nm -u` empty, no
@@ -15,9 +15,10 @@
 //!   lowering's recorded stream; the declared `FS7b` residue is that the
 //!   freestanding `kind` strings ship empty. Timestamps are REAL since `MA3b`
 //!   — the shape diff compares event types, envelope-free by construction).
-//! - **greeter** — `ckc run tests/corpus/greeter` prints exactly `Hi, world`
-//!   and exits 0 on the same default path (its `ckc test` twin is gated by
-//!   `freestanding_test_run.rs`, also on the default path).
+//!
+//! (`greeter`'s DEFAULT-path twin — this file used to also gate it — is
+//! parked with the app under `tests/corpus_parked/` per
+//! `plan_actor_state.md`, owner ruling 2026-07-23; it revives with the app.)
 //!
 //! Docker + host binutils (`readelf`, `nm`) are hard requirements, so this is
 //! not `#[ignore]`d; process-unique work dirs plus `Drop` guards keep it
@@ -107,28 +108,6 @@ fn hello_world_runs_freestanding_on_the_default_stdlib_path() {
         free_shape, golden_shape,
         "helloWorld's freestanding stream shape must equal the libc golden's"
     );
-
-    drop(guard);
-}
-
-/// `ckc run tests/corpus/greeter` on the DEFAULT stdlib path: prints
-/// `Hi, world` (the runtime concat through the CkLang `Arena.ck`), exits 0 —
-/// the ledger's "greeter live-stdlib run" row, formally gated.
-#[test]
-fn greeter_runs_freestanding_on_the_default_stdlib_path() {
-    let name = unique_name("ck-fs8-greeter");
-    let guard = Teardown::new(&name);
-
-    let output = run_ck_default(&name, &corpus_app("greeter"));
-    assert_eq!(output.status.code(), Some(0), "greeter exits clean");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(
-        stdout, "Hi, world",
-        "greeter greets through the concat (raw bytes, no trailing newline)"
-    );
-
-    let binary = work_dir_for(&name).join("greeter");
-    assert_freestanding_elf(&binary);
 
     drop(guard);
 }

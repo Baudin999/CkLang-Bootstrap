@@ -180,7 +180,7 @@ uses `File`) or a server provider (which uses `Net` + `Async`). If the lower
 effects leaked into the caller's row, swapping the backend would change every
 database-touching signature in the program. Encapsulation is what makes the
 backend a deployment choice instead of a source-code choice — the same
-property [the greeter](../../tests/corpus/greeter/Main.ck) relies on for `Log`.
+property [the greeter](../../tests/corpus_parked/greeter/Main.ck) relies on for `Log`.
 
 This is **not** the "umbrella `Io` effect" anti-pattern (see
 [../effects.md](../effects.md)). An umbrella effect bundles *unrelated*

@@ -47,11 +47,11 @@ Within a fixture, `test fn`s are isolated by the same construction (fresh mocks,
 
 ## Corpus apps are loaded through the same VFS
 
-A [corpus](../../../tests/corpus/README.md) app — `greeter`, `todo`, `route` — is **not** a `.cktest` file. It is a folder of real `.ck` / `.ckh` source plus `config.{env}.ck`. The runner loads it through the *same page-VFS the module loader uses for a real build*: read the files, form the unit set, resolve the module closure. From step 2 onward the evaluation loop is identical to a fixture's — the unit is the app, and the `test fn`s are the ones declared in the app's source (e.g. [greeter's `greet_uses_the_name`](../../../tests/corpus/greeter/Main.ck)).
+A [corpus](../../../tests/corpus/README.md) app — `greeter`, `todo`, `route` — is **not** a `.cktest` file. It is a folder of real `.ck` / `.ckh` source plus `config.{env}.ck`. The runner loads it through the *same page-VFS the module loader uses for a real build*: read the files, form the unit set, resolve the module closure. From step 2 onward the evaluation loop is identical to a fixture's — the unit is the app, and the `test fn`s are the ones declared in the app's source (e.g. [greeter's `greet_uses_the_name`](../../../tests/corpus_parked/greeter/Main.ck)).
 
 The difference is only at the edges:
 
-- **Provider resolution.** A fixture's `# tests` block runs against bundled mocks. A corpus app additionally has a `config.{env}.ck` selecting *production* providers — but **tests still resolve effects to their bundled `test {}` mocks**, implicitly, ignoring the config ([effects.md](../../effects.md#writing-tests); greeter's [config.dev.ck](../../../tests/corpus/greeter/config.dev.ck) is the production path only). So the runner ignores `config.*.ck` when running `test fn`s and consults it only for a real `ckc run`.
+- **Provider resolution.** A fixture's `# tests` block runs against bundled mocks. A corpus app additionally has a `config.{env}.ck` selecting *production* providers — but **tests still resolve effects to their bundled `test {}` mocks**, implicitly, ignoring the config ([effects.md](../../effects.md#writing-tests); greeter's [config.dev.ck](../../../tests/corpus_parked/greeter/config.dev.ck) is the production path only). So the runner ignores `config.*.ck` when running `test fn`s and consults it only for a real `ckc run`.
 - **Entry point.** A real run starts at `actor Main`; a test run does not — it invokes `test fn`s directly. Running the app (vs. testing it) is the executor's job, reached at [R8](../runtime/R8-the-floor.md).
 
 Reaching each corpus app is tracked in [README · reaching the corpus](README.md#reaching-the-corpus).
