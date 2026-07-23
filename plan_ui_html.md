@@ -33,6 +33,20 @@ foreign problem this rule refuses to import.
 
 ## 1. The HTML subset — the closed v0 grammar
 
+**The subset is browser-valid by construction (owner ruling, 2026-07-23).**
+The owner's "test the HTML and the reactivity through a browser" makes a
+real browser the *reference renderer* for these grammars: everything the
+v0 subsets admit must be plain, valid HTML/CSS that a stock browser
+renders identically to the native renderer's law — which is why the
+rosters below contain no invented tags, no custom syntax, and why the
+Svelte-style control directives (`{#if}`/`{#each}`) stay rejected (§1e):
+the subset must mean the same thing to the browser seat, the native seat,
+and the compiler. Binding braces (`{name}`) and event attributes
+(`onClick={Msg}`) never reach a browser — they are compiled away into the
+node/binding tables; what the browser seat receives is their *serialized*
+form (bound values in generated spans, htmx attributes on the shell —
+`plan_ui_reactivity.md` §5a). **(PROPOSED as UH-P9.)**
+
 ### 1a. Productions
 
 ```
@@ -366,6 +380,11 @@ This file's rows in the umbrella's §9 order: **1** `Html.ck` + `html_parse`
   re-layout (§6).
 - **UH-P8** — parse timing: build-target / spawn-bootstrap / runtime-never;
   `Html.ck` as the self-hosting parser (§7).
+- **UH-P9** *(under the owner ruling 2026-07-23)* — the subsets are
+  browser-valid by construction; the browser is the reference renderer
+  validating the grammars; the serialized form (generated binding spans,
+  shell-owned htmx attributes) is what the browser seat receives (§1,
+  `plan_ui_reactivity.md` §5a).
 
 **References:** `plan_ui_native.md` (umbrella); `plan_ui_reactivity.md`
 (bindings, patches, the web direction); `plan_actor_networking.md` §3b (the
