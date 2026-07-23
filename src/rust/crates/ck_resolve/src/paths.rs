@@ -79,19 +79,6 @@ pub(crate) fn resolve_qualified(
         )),
         HeadKind::Module(module) => narrow_in_module(cx, module, &segs, interner, diags),
         HeadKind::Other => {
-            // `Actor::slot` (`Counter::spawn()`) — the head names a *same-module
-            // actor* (an [`ItemRef::Actor`] in the current scope; not a type, not
-            // a module, so it fell through to `Other`). Its fn-shaped slots are
-            // ordinary fns (the slot-fn law), so `segs[1]` resolves to the slot's
-            // minted `FnId` for a direct static call. Generic — keyed on
-            // "is-a-slot", never on a name.
-            if let Some(ItemRef::Actor(actor_id)) =
-                cx.current_scope.lookup(head_sym).map(|e| e.item)
-            {
-                return Some(crate::actors::resolve_actor_slot(
-                    cx, actor_id, &segs, 1, interner, diags,
-                ));
-            }
             if let Some(effect) = cx.effects.effect(head_sym) {
                 Some(narrow_in_effect(cx, effect, &segs, interner, diags))
             } else if let Some(parent_id) = interner.nominal_id(head_sym) {
@@ -348,15 +335,6 @@ fn narrow_in_module(
         return Some(Resolution::Unresolved);
     };
     let (item, vis) = (entry.item, entry.vis);
-    // `Module::Actor::slot` (`Bootstrap.ck`'s `Main::Main::spawn()`) — an actor's
-    // fn-shaped lifecycle slots are its PUBLIC runtime surface, reached by the
-    // supervisor / bootstrap regardless of the actor's module-visibility (a
-    // headerless app's `actor Main` is module-private). Resolve before the gate.
-    if let (ItemRef::Actor(actor_id), true) = (item, segs.len() > 2) {
-        return Some(crate::actors::resolve_actor_slot(
-            cx, actor_id, segs, 2, interner, diags,
-        ));
-    }
     // Privacy: a private declaration is invisible from any *other* module.
     if module != cx.current && vis == Visibility::Private {
         let module_name = interner
@@ -494,14 +472,13 @@ fn value_or_wrong_kind(
 ) -> Resolution {
     match item {
         ItemRef::Fn(_) | ItemRef::Const(_) => Resolution::Item(item),
-        // `ItemRef::Actor` is not a value: an actor name is not callable from
         // a qualified path in value position. Surface it as a wrong-kind
         // reference (the four-symbol grammar deliberately does not give actors
         // a value form — actor lifetime is supervisor-driven, not call-site).
         // A `trait` name is never a value either: traits appear only in
         // `composes` clauses, generic bounds, and `is` / `is not` predicates
         // (`docs/traits.md`), never in value position.
-        ItemRef::Type(_) | ItemRef::Module(_) | ItemRef::Actor(_) | ItemRef::Trait(_) => {
+        ItemRef::Type(_) | ItemRef::Module(_) | ItemRef::Trait(_) => {
             diags.push(wrong_kind(seg.text(src), item.kind_str(), seg.span));
             Resolution::Unresolved
         }

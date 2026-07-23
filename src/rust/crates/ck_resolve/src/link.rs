@@ -167,6 +167,34 @@ pub fn link_project<'a>(
         modules.scopes.insert(group.module, scope);
     }
 
+    // The alias-transparency second pass: `register_scalar_alias` (N1) can
+    // only bind an alias whose target leaf was ALREADY registered, which made
+    // the one law silently order-dependent across files (`type ActorId = u8`
+    // in `Actor.ck` collects before `Floor.ck` registers `u8` — alphabetical
+    // FileId order). Re-walk every file's aliases to a fixpoint now the whole
+    // closure has collected, so alias chains bind regardless of file order.
+    loop {
+        let mut changed = false;
+        for group in &groups {
+            for (file, _) in &group.files {
+                for node in child_nodes(file.tree) {
+                    if let Some(DeclHead::TypeAlias(d)) = DeclHead::from_node(node)
+                        && let Some(name_tok) = d.name()
+                    {
+                        let sym = interner.intern(name_tok.text(file.src));
+                        if interner.well_known_scalar(sym).is_none() {
+                            crate::register_scalar_alias(d, sym, file.src, interner);
+                            changed |= interner.well_known_scalar(sym).is_some();
+                        }
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
     // L5: mine cross-module edges from the linked modules' bodies, order the
     // closure dependency-first, and report any cycle (E0601).
     let units: Vec<GraphUnit<'a>> = groups

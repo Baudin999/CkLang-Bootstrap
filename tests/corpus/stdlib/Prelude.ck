@@ -548,7 +548,10 @@ fn show_i64(n: i64) -> String {
 // carry no sign). Signed `show` is implemented above; float `dtoa` remains
 // deferred to its own slice.
 impl Show<u64>   { fn show(x: u64)   -> String = show_u64(x) }
-impl Show<usize> { fn show(x: usize) -> String = show_u64(x) }
+// `usize` needs no row of its own: `type usize = u64` is a transparent scalar
+// alias (Floor.ckh; the one alias law), so `Show<u64>` IS `Show<usize>` — a
+// second impl was a duplicate row (E0709) once the alias-registration
+// order-dependence was fixed (link-time fixpoint, slice actors-pure).
 impl Show<u32>   { fn show(x: u32)   -> String = show_u64(Floor::uextend::<u32, u64>(x)) }
 impl Show<u16>   { fn show(x: u16)   -> String = show_u64(Floor::uextend::<u16, u64>(x)) }
 impl Show<u8>    { fn show(x: u8)    -> String = show_u64(Floor::uextend::<u8, u64>(x)) }

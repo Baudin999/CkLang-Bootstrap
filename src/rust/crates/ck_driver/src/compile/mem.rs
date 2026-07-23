@@ -1,37 +1,31 @@
 //! The **per-actor arena-size query** — the `--mem` static analysis.
 //!
-//! An actor's `state { … }` block IS an ordinary record (`plan_actor.md` §1·1,
-//! the owner's "no difference between `let x: u8 = 1` and `state { x: u8 }`"
-//! principle): a value with a **compile-time-computable size** obtained by the
-//! ONE generic record-layout law — a record's size is the Σ of its fields'
-//! sizes (`ck_types::arena_size` · `walk_record`). This module reads the entry
-//! actor's declared `state` field types and sizes them through exactly that
-//! law; there is **no** state-specific sizing, no cell, no fabricated/zero
-//! number.
-//!
-//! The state region is the primary, load-bearing term (`plan_actor.md` §1a:
-//! `actor_region = header + Σ sizeof(state field) + mailbox + …`). The call
-//! stack and mailbox terms are `0` this slice — they depend on lowering the
-//! whole body through the (deleted) actor back-end and on `send`/`Mailbox<Msg,
-//! N>`, which follow once state-as-record lands. A `state` field of an
-//! unbounded type (a bare `String`, an un-`N`'d `List`) is reported **as
-//! unbounded**, never guessed (`ck_types::arena_size`'s honesty record).
+//! Under the §2a desugar (`plan_actor_state.md` §3) the actor's region **is
+//! the actor record**: its `let mut` bindings are fields, the `id` header is a
+//! field, and (with the mailbox/region slice) the mailbox will be a field too
+//! — so the region size is **just the ordinary record fold over the actor
+//! record**, no actor-special `sizeof` arm, no second law. This module sizes
+//! the app's entry actor by looking its desugared record up on its module
+//! scope and folding it through the ONE generic record-layout law
+//! (`ck_types::arena_size` · `type_size`). A field of an unbounded type (a
+//! bare `String`, an un-`N`'d `List`) is reported **as unbounded**, never
+//! guessed.
 
 use std::path::Path;
 
 use ck_hir::{Interner, ItemRef};
 use ck_types::{
-    ArenaSize, InternerLayout, ParsedModule, Ty, actor_state_seeds, arena_size, build_field_types,
-    build_payload_types,
+    ArenaSize, InternerLayout, ParsedModule, Ty, arena_size, build_field_types, build_payload_types,
 };
 
-use super::{CompileError, analyze_closure, first_actor_decl, render_closure_diagnostics};
+use super::{CompileError, analyze_closure, render_closure_diagnostics};
 
-/// Compute the per-actor [`ArenaSize`] of the app's entry `actor` from its
-/// `state` block, read as an ordinary record. Loads the closure (app + injected
-/// stdlib), finds the entry actor, lifts each `state` field's declared type, and
-/// sizes the region as the Σ of those types through the generic record-layout
-/// law. Call-stack and mailbox regions are `0` this slice (see the module doc).
+/// Compute the per-actor [`ArenaSize`] of the app's entry `actor` — the plain
+/// record fold over its §2a-desugared record (`plan_actor_state.md` §3). Loads
+/// the closure (app + injected stdlib), finds the first app file that declared
+/// an actor (the loader's keyword-driven `actors` names), resolves the record
+/// on the module scope, and folds it. Call-stack and mailbox regions are `0`
+/// this slice (the mailbox becomes a record field with the routing slice).
 ///
 /// # Errors
 /// [`CompileError::FrontEnd`] if the closure raises a front-end diagnostic;
@@ -51,8 +45,8 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
     let analysis = analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
 
     // The type-layout facts the size walk reads: every closure module's record /
-    // variant field types (a `state` field may name a cross-module record), plus
-    // the built-in `List` id resolved through the entry actor's scope.
+    // variant field types (a binding may name a cross-module record), plus the
+    // built-in `List` id resolved through the entry actor's scope.
     let pages: Vec<ParsedModule<'_>> = loaded
         .module_files()
         .filter_map(|f| {
@@ -82,58 +76,35 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
         if !f.path.starts_with(app_root) {
             continue;
         }
-        let Some(actor) = first_actor_decl(&f.tree) else {
+        let Some(actor_name) = f.actors.first() else {
             continue;
         };
-        let Some(module_id) = f
+        let Some(scope) = f
             .module_name()
             .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
+            .and_then(|id| analysis.linked.modules.scope(id))
         else {
             continue;
         };
-        let Some(scope) = analysis.linked.modules.scope(module_id) else {
+        let Some(ItemRef::Type(record_id)) =
+            scope.lookup(interner.intern(actor_name)).map(|e| e.item)
+        else {
             continue;
         };
-        return Ok(size_state_region(
-            actor,
-            &f.src,
-            scope,
-            &field_types,
-            &payload_types,
-            &mut interner,
-        ));
+        // The region IS the record (§3): one fold over the actor record.
+        let record_ty = Ty::nominal(record_id, Vec::new());
+        let list_id = scope
+            .lookup(interner.intern("List"))
+            .and_then(|e| match e.item {
+                ItemRef::Type(id) => Some(id),
+                _ => None,
+            });
+        let layout = InternerLayout::new(&interner, &field_types, &payload_types, list_id);
+        return Ok(arena_size(&[record_ty], &[], &layout));
     }
 
     Err(CompileError::NoMain(format!(
         "ckc: no `actor` declared in the app at `{}` to size",
         app_root.display()
     )))
-}
-
-/// Size one entry actor's `state` block as an ordinary record: lift each field's
-/// declared type and Σ them through the generic record-layout law
-/// ([`ck_types::arena_size`], `call_chain = []` this slice). A bare-`String` /
-/// un-`N`'d-`List` field reports **unbounded**, never a guessed number.
-fn size_state_region(
-    actor: ck_syntax::ActorDecl<'_>,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    field_types: &ck_types::FieldTypeTable,
-    payload_types: &ck_types::PayloadTypeTable,
-    interner: &mut Interner,
-) -> ArenaSize {
-    // The `state` block's fields, lifted to their declared types — the record
-    // whose size IS the actor's state region.
-    let state_tys: Vec<Ty> = actor_state_seeds(actor, src, scope, interner)
-        .into_iter()
-        .map(|(_, ty)| ty)
-        .collect();
-    let list_id = scope
-        .lookup(interner.intern("List"))
-        .and_then(|e| match e.item {
-            ItemRef::Type(id) => Some(id),
-            _ => None,
-        });
-    let layout = InternerLayout::new(interner, field_types, payload_types, list_id);
-    arena_size(&state_tys, &[], &layout)
 }

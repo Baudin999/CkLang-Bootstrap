@@ -180,7 +180,6 @@ fn all_bodies(resolved: &ResolvedModule) -> impl Iterator<Item = &ResolvedBody> 
     resolved
         .bodies
         .iter()
-        .chain(resolved.slot_bodies.values())
         .chain(resolved.field_defaults.values())
 }
 

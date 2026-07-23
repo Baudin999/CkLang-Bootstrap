@@ -25,6 +25,9 @@ pub use disk::DiskFs;
 mod manifest;
 pub use manifest::{Dependency, Manifest};
 
+mod desugar;
+pub use desugar::{DesugaredModule, desugar_actors};
+
 mod loader;
 pub use loader::{
     LoadedFile, LoadedKind, LoadedProject, find_root, load_project, load_project_with_matcher,

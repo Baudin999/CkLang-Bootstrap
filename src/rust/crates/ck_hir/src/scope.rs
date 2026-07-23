@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use ck_span::Span;
 
-use crate::{ActorId, ConstId, FnId, ModuleId, Symbol, TraitId, TypeId};
+use crate::{ConstId, FnId, ModuleId, Symbol, TraitId, TypeId};
 
 /// What a top-level name refers to. Grows with `Effect` as that resolution
 /// slice lands.
@@ -26,10 +26,6 @@ pub enum ItemRef {
     /// the flat per-module namespace (a collision with another kind is E0304);
     /// `impl` blocks resolve their trait reference to this handle.
     Trait(TraitId),
-    /// An `actor Name { … }` declaration (slice N8). Like other top-level
-    /// items, actors are part of the flat per-module namespace and collide
-    /// with same-named kinds under E0304.
-    Actor(ActorId),
 }
 
 impl ItemRef {
@@ -41,7 +37,6 @@ impl ItemRef {
             ItemRef::Type(_) => "type",
             ItemRef::Fn(_) => "function",
             ItemRef::Const(_) => "const",
-            ItemRef::Actor(_) => "actor",
             ItemRef::Trait(_) => "trait",
         }
     }

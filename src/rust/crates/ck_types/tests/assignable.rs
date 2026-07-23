@@ -3,9 +3,9 @@
 //! thin orchestrator) into an integration test — idiomatic, since `assignable`
 //! / `display` / the type IR are all public.
 
-use ck_hir::{ActorData, ActorId, Interner, Symbol, TypeData, TypeId};
+use ck_hir::{Interner, Symbol, TypeData, TypeId};
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{ActorTarget, ConstValue, ExistentialKind, Ty, assignable, display};
+use ck_types::{ConstValue, ExistentialKind, Ty, assignable, display};
 
 // ---- construction helpers ------------------------------------------------
 
@@ -147,25 +147,6 @@ fn error_existential_is_identity_only() {
     // member of a union it belongs to (case 2).
     assert!(assignable(&Ty::Nothing, &err));
     assert!(assignable(&err, &Ty::union([err.clone(), cat()])));
-}
-
-#[test]
-fn actor_references_are_identity_only() {
-    // MA2c: an actor reference is manifest and identity-only — no width,
-    // no subtyping. Two declared actors' references are distinct types,
-    // the opaque `sender` (`Actor<_>`) is not interchangeable with a
-    // declared reference in either direction, and `Nothing` still flows
-    // in (case 3 — the send_pending bootstrap channel).
-    let counter = Ty::Actor(ActorTarget::Declared(ActorId(0)));
-    let world = Ty::Actor(ActorTarget::Declared(ActorId(1)));
-    let opaque = Ty::Actor(ActorTarget::Opaque);
-    assert!(assignable(&counter, &counter));
-    assert!(assignable(&opaque, &opaque));
-    assert!(!assignable(&counter, &world));
-    assert!(!assignable(&opaque, &counter));
-    assert!(!assignable(&counter, &opaque));
-    assert!(!assignable(&cat(), &counter));
-    assert!(assignable(&Ty::Nothing, &counter));
 }
 
 #[test]
@@ -557,30 +538,6 @@ fn display_renders_each_variant_in_its_keyword_form() {
             display(&Ty::func(vec![int_nominal], bool_nominal), &i),
         ),
         "Fn(i64) -> Bool",
-    );
-}
-
-#[test]
-fn actor_reference_renders_in_the_documented_actor_form() {
-    // MA2c: an actor reference renders as `Actor<T>` (docs/actors.md ·
-    // "Actor IDs and references"); the ambient `sender` is the opaque
-    // `Actor<_>`.
-    let mut i = Interner::new();
-    let counter_name = i.intern("Counter");
-    let counter_id = i.alloc_actor(ActorData {
-        name: counter_name,
-        span: Span::new(FileId(0), BytePos(10), BytePos(17)),
-    });
-    assert_eq!(
-        format!(
-            "{}",
-            display(&Ty::Actor(ActorTarget::Declared(counter_id)), &i)
-        ),
-        "Actor<Counter>"
-    );
-    assert_eq!(
-        format!("{}", display(&Ty::Actor(ActorTarget::Opaque), &i)),
-        "Actor<_>"
     );
 }
 

@@ -5,10 +5,16 @@
 //! ```text
 //! ActorDecl    ::= actor Ident { ActorMember* }
 //! ActorMember  ::= ActorConst | ReceiveSlot
-//!                | StateBlock | TestBlock | FnDecl
+//!                | LetStmt | TestBlock | FnDecl
 //! ActorConst   ::= const Ident = Expr
 //! ReceiveSlot  ::= fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block
 //! ```
+//!
+//! An actor-scope `LetStmt` (`let mut count: u8 = 0::u8;`) is the actor's
+//! persistent state (`plan_actor_state.md` §2) — the ordinary `let mut`
+//! production, reused verbatim; only the scope differs. This surface RETIRED
+//! the actor-scope `state { }` block (owner, 2026-07-23); `state { }` survives
+//! only inside effect/test mock blocks (`test_decl.rs`).
 //!
 //! The lifecycle slots `spawn` / `despawn` / `http` are **ordinary `FnDecl`s**
 //! (`fn spawn() { … }`, `fn despawn() { … }`, `fn http(…) { … }`), de-keyworded
@@ -26,9 +32,10 @@
 //! dependency graph is built callee-driven from effect rows, not declared
 //! per actor. Binding is not a choice, so there is nothing to wire here.
 //!
-//! `StateBlock` and `TestBlock` are reused verbatim from slice 27
-//! (`test_decl.rs`); `FnDecl` (spawn/despawn/http lifecycle slots + internal
-//! helpers) is reused from slice 7. Two shape decisions:
+//! `TestBlock` is reused verbatim from slice 27 (`test_decl.rs`; `state { }`
+//! survives only inside effect/test mock blocks); `FnDecl` (spawn/despawn/http
+//! lifecycle slots + internal helpers) is reused from slice 7. Two shape
+//! decisions:
 //!
 //! - **An actor-root `const` has no type annotation and no `;`** — unlike the
 //!   module-level [`crate::SyntaxKind::ConstDecl`]. It is inside the actor
@@ -93,7 +100,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0105",
-                "expected an actor member (`const`, `state`, `receive`, `test`, `fn`) or `}`",
+                "expected an actor member (`const`, `let mut`, `receive`, `test`, `fn`) or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
@@ -114,7 +121,12 @@ impl Parser {
             // identifier text). `fn spawn` / `fn despawn` / `fn http` and
             // helpers fall through to the ordinary `FnDecl` production.
             SyntaxKind::Receive => self.parse_receive_slot(),
-            SyntaxKind::State => self.parse_state_block(),
+            // An actor-scope `let mut` binding — the actor's persistent state
+            // (`plan_actor_state.md` §2: any name, any number, record or scalar;
+            // this production RETIRES the actor-scope `state { }` block). Reuses
+            // the ordinary statement production verbatim: the binding IS a
+            // `let mut`, only its scope differs (§0's one rule).
+            SyntaxKind::Let => self.parse_let_stmt(),
             SyntaxKind::Test => self.parse_test_block(),
             SyntaxKind::Fn if self.nth(1) == SyntaxKind::Receive => self.parse_receive_slot(),
             SyntaxKind::Fn => self.parse_fn_decl(false),

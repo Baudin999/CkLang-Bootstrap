@@ -82,16 +82,8 @@ pub struct ResolvedModule {
     /// CST ([`ck_syntax::RecordField::value`]) — so this side-channel stays out
     /// of the fragile source-order `bodies` cursor the fn walk indexes by.
     /// `data`-variant payload and `trait` field defaults are rejected (E0308),
-    /// not stored. Actor `state` field defaults flow through here too.
+    /// not stored.
     pub field_defaults: BTreeMap<Span, ResolvedBody>,
-    /// Each actor `spawn` / `despawn` / `http` slot body, resolved against its
-    /// actor item scope and keyed by the **slot body block's span**. Like
-    /// [`Self::field_defaults`], a span is a stable, source-ordered key the
-    /// driver re-derives by walking the same CST
-    /// ([`ck_syntax::ActorMethodSlot::body`]) — so the codegen path can recover a
-    /// `spawn` slot's resolved body to lower as the actor's behavior, without an
-    /// `FnId` (slots have none) and off the fragile source-order `bodies` cursor.
-    pub slot_bodies: BTreeMap<Span, ResolvedBody>,
 }
 
 /// Resolve every function body and `const` initializer in `root` against
@@ -112,7 +104,6 @@ pub fn resolve_module_bodies(
     let mut bodies = Vec::new();
     let mut bodies_by_fn: HashMap<FnId, usize> = HashMap::new();
     let mut field_defaults: BTreeMap<Span, ResolvedBody> = BTreeMap::new();
-    let mut slot_bodies: BTreeMap<Span, ResolvedBody> = BTreeMap::new();
     // The floor-intrinsic membership check (E0309) for every `= intrinsic`-bodied
     // fn in this file — a self-contained pass over the module's own name.
     collect_unknown_intrinsics(root, src, &mut diagnostics);
@@ -128,8 +119,6 @@ pub fn resolve_module_bodies(
                 &mut bodies,
                 &mut diagnostics,
                 &mut bodies_by_fn,
-                &mut field_defaults,
-                &mut slot_bodies,
             );
             // Field `= default` initializers (a record's into the side-channel;
             // a misplaced trait/data default → E0308) are span-keyed, off the
@@ -172,7 +161,6 @@ pub fn resolve_module_bodies(
         diagnostics,
         bodies_by_fn,
         field_defaults,
-        slot_bodies,
     }
 }
 
@@ -194,8 +182,6 @@ fn resolve_decl_head(
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
     bodies_by_fn: &mut HashMap<FnId, usize>,
-    field_defaults: &mut BTreeMap<Span, ResolvedBody>,
-    slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     match decl {
         // A function (an `= intrinsic` body skips resolution — E0309 is separate).
@@ -229,20 +215,6 @@ fn resolve_decl_head(
             }
             bodies.push(resolver.finish(diagnostics));
         }
-        // An `actor` (N8): its fn-shaped slot bodies join `bodies_by_fn` (slot-fn law).
-        DeclHead::Actor(a) => crate::actors::resolve_actor_decl(
-            a,
-            src,
-            scope,
-            modules,
-            effects,
-            interner,
-            bodies,
-            diagnostics,
-            field_defaults,
-            slot_bodies,
-            bodies_by_fn,
-        ),
         // An `impl` block's method bodies join the `FnId` spine (T-1b, `bodies_by_fn`).
         DeclHead::Impl(impl_decl) => resolve_impl_bodies(
             impl_decl,
@@ -255,9 +227,14 @@ fn resolve_decl_head(
             diagnostics,
             bodies_by_fn,
         ),
-        // Type declarations with no resolvable value body. Field `= default`
-        // initializers are the separate `crate::field_defaults` walk.
-        DeclHead::Record(_)
+        // Type declarations with no resolvable value body (field `= default`
+        // initializers are the separate `crate::field_defaults` walk) — and an
+        // `actor` block, which never reaches body resolution on the driver
+        // path: the §2a desugar (`ck_load`) expanded it into a record + impls
+        // at load, so an undesugared page (a direct parse) resolves no actor
+        // bodies.
+        DeclHead::Actor(_)
+        | DeclHead::Record(_)
         | DeclHead::Data(_)
         | DeclHead::Newtype(_)
         | DeclHead::TypeAlias(_)
@@ -607,13 +584,6 @@ impl<'a> BodyResolver<'a> {
     }
 
     /// Introduce every binder of `node` into the current (top) frame.
-    /// `pub(crate)` so [`crate::actors`] can bind a `receive<T>(pattern)`
-    /// slot's pattern through the same machinery (slice N8).
-    pub(crate) fn bind_pattern_node(&mut self, node: &SyntaxNode) {
-        self.bind_pattern(node);
-    }
-
-    /// Introduce every binder of `node` into the current (top) frame.
     fn bind_pattern(&mut self, node: &SyntaxNode) {
         match classify_pat(node) {
             Pat::Ident(p) => self.bind(p.name()),
@@ -644,23 +614,6 @@ impl<'a> BodyResolver<'a> {
             // `_`, literals, and unrecognized (error-recovery) nodes bind
             // nothing.
             Pat::Wildcard | Pat::Literal | Pat::Other => {}
-        }
-    }
-
-    /// Bind a **compiler-introduced** name (no source token) into the current
-    /// frame — the ambient `sender` every `receive` body carries
-    /// (`docs/actors.md` · "Inside any receive"). The binder inherits `span`
-    /// (the enclosing slot's keyword) per the projection invariant: a
-    /// synthesized binding still blames a source location. No E0305 check:
-    /// the ambient binding is pushed first into a fresh frame, so it can
-    /// never collide; a *user* binder of the same name in the same frame
-    /// collides against it through the ordinary [`Self::bind`] path.
-    pub(crate) fn bind_synthetic(&mut self, name: &str, span: Span) {
-        let sym = self.interner.intern(name);
-        let id = LocalId(u32::try_from(self.locals.len()).expect("ck_resolve: LocalId overflow"));
-        self.locals.push(LocalData { name: sym, span });
-        if let Some(frame) = self.frames.last_mut() {
-            frame.insert(sym, id);
         }
     }
 

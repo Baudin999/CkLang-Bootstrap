@@ -34,10 +34,9 @@ use crate::config::{self, EnvConfig};
 use crate::dispatch::build_op_dispatch;
 use crate::user_fns::LoweredUserFn;
 use ck_types::{
-    FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, ReceiveSetTable,
-    SignatureTable, TraitMethodTable, build_coherence_table, build_field_types,
-    build_payload_types, build_receive_sets, build_trait_methods, check_field_rules, check_fn_body,
-    check_impl_conformance, lift_signatures,
+    FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
+    TraitMethodTable, build_coherence_table, build_field_types, build_payload_types,
+    build_trait_methods, check_field_rules, check_fn_body, check_impl_conformance, lift_signatures,
 };
 
 mod arena;
@@ -50,7 +49,6 @@ pub(crate) mod mono;
 pub(crate) mod raise;
 pub(crate) mod record_abi;
 mod recursion;
-pub(crate) mod slot_state;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
@@ -123,9 +121,6 @@ pub(crate) struct Tables {
     pub(crate) const_eval: ck_types::ConstEvalBodies,
     pub(crate) field_types: FieldTypeTable,
     pub(crate) payload_types: PayloadTypeTable,
-    /// `MA2c`: each actor's declared `receive<T>` message types — the `.send`
-    /// check's substrate (E0736) and the receive-body binder's type source.
-    pub(crate) receive_sets: ReceiveSetTable,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -447,7 +442,7 @@ fn emit_app_fn_main(
         .module_files()
         .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
     let entry = app_main.or_else(|| {
-        first_app_actor(loaded, app_root).is_some().then(|| {
+        app_declares_actor(loaded, app_root).then(|| {
             loaded.module_files().find(|f| {
                 f.module_name() == Some("Bootstrap") && find_fn_main(&f.tree, &f.src).is_some()
             })
@@ -571,14 +566,16 @@ fn render_closure_diagnostics(files: &[crate::load::FileDiagnostics]) -> Option<
     (!out.is_empty()).then_some(out)
 }
 
-/// The first `actor` declared in an **app-owned** module of the loaded closure
+/// Whether an **app-owned** module of the loaded closure declared an `actor`
 /// (the injected stdlib's own modules are skipped — the entry is the app's).
-/// Files iterate in `FileId` order, so this is deterministic.
-fn first_app_actor(loaded: &LoadedProject, app_root: &Path) -> Option<String> {
+/// Read off the loader's `actors` names: the §2a desugar replaced the
+/// keyword with its record + impl expansion at load, and the keyword is how
+/// the compiler knows the actor boundary (`plan_actor_state.md` §2a).
+fn app_declares_actor(loaded: &LoadedProject, app_root: &Path) -> bool {
     loaded
         .module_files()
         .filter(|f| f.path.starts_with(app_root))
-        .find_map(|f| first_actor_name(&f.tree, &f.src))
+        .any(|f| !f.actors.is_empty())
 }
 
 /// Resolve the single module's bodies against its merged scope.
@@ -648,7 +645,6 @@ fn build_tables(
         interner,
     ));
     let payload_types = build_payload_types(std::iter::once(page()), &linked.modules, interner);
-    let receive_sets = build_receive_sets(std::iter::once(page()), &linked.modules, interner);
     Tables {
         signatures,
         coherence,
@@ -658,20 +654,7 @@ fn build_tables(
         const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
-        receive_sets,
     }
-}
-
-/// The first `actor` declaration's name in source order, if the module declares
-/// one. An actor binary auto-spawns this actor at boot (order-5a) instead of
-/// running a `fn main`; name uniqueness is already enforced by name resolution.
-fn first_actor_name(tree: &SyntaxNode, src: &str) -> Option<String> {
-    child_nodes(tree)
-        .filter_map(DeclHead::from_node)
-        .find_map(|d| match d {
-            DeclHead::Actor(a) => a.name().map(|n| n.text(src).to_owned()),
-            _ => None,
-        })
 }
 
 /// The first `actor` declaration in `tree`, in source order, if any — the
@@ -745,7 +728,6 @@ fn emit_main(
         &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
-        &tables.receive_sets,
         src,
         scope,
         interner,

@@ -33,11 +33,9 @@
 //! sized value, not a word): the binder allocates the frame (the ordinary
 //! record ctor), a field read is the record projection `Load`, and
 //! `record.field with mut …` / `record with mut { … }` store over the field's
-//! slot IN PLACE — no copy. The actor `state { … }` block IS such a `let mut
-//! state: State` record (owner, 2026-07-21): the driver-settled [`StateBlock`]
-//! desugars bare field reads to `state.field` and `count with mut …` to that
-//! in-place store — pure record + `let mut`, no ambient cell, no state region.
-//! Only body-local `let mut` scalars ride registers.
+//! slot IN PLACE — no copy. Only body-local `let mut` scalars ride registers.
+//! (An actor-scope `let mut` is a field of the §2a-desugared actor record —
+//! `plan_actor_state.md` §2a — so no actor-special state path exists here.)
 
 use std::collections::BTreeMap;
 
@@ -46,26 +44,9 @@ use ck_span::Span;
 use ck_types::Ty;
 
 use crate::floor_ir::{BlockId, ExprId, LetBinding, StmtKind};
-use crate::layout::{FieldSlot, ValueRepr, value_repr_of_ty};
+use crate::layout::{ValueRepr, value_repr_of_ty};
 
 use super::{LowerError, Lowering};
-
-/// The actor-`state` block, desugared to a `let mut state: State` record (owner,
-/// 2026-07-21). The driver settles it per slot body: the state record's frame
-/// [`RecordLayout`], each field's const-folded default (in layout-field order),
-/// and the bare state-field local of this body (the resolver's item-scope local
-/// referenced as `count`) paired with its field name. The pass builds the frame
-/// once at the body's entry and threads the field-local map, so `count` reads
-/// `state.count` and `count with mut …` stores in place — pure record + `let
-/// mut`, no ambient cell.
-pub struct StateBlock {
-    /// The state record's frame layout (field name → slot).
-    pub layout: std::sync::Arc<crate::layout::RecordLayout>,
-    /// Each field's const-folded default value, parallel to `layout.fields`.
-    pub defaults: Vec<crate::floor_ir::ConstVal>,
-    /// Each bare state-field local of THIS body, paired with its field name.
-    pub field_locals: Vec<(LocalId, Symbol)>,
-}
 
 /// The register law's `let mut` bookkeeping: each in-scope mutable local's value
 /// (the synthetic backing local a read references) plus the lexical scope stack
@@ -213,69 +194,6 @@ impl Lowering<'_> {
         self.mut_records.contains(&local)
     }
 
-    /// The `(state record base, field slot)` a bare state-field local resolves
-    /// to, or `None` if `local` is not a state field of this slot body (the
-    /// actor-`state` desugar). A hit means `count` reads `state.count` and
-    /// `count with mut …` stores over that slot in place.
-    pub(super) fn state_field_slot(&self, local: LocalId) -> Option<(LocalId, FieldSlot)> {
-        let base = self.state_base?;
-        let name = *self.state_fields.get(&local)?;
-        let slot = self.record_locals.get(&base)?.field(name).cloned()?;
-        Some((base, slot))
-    }
-
-    /// Register `local` as a mutable record local over `layout` (the actor
-    /// `state` desugar's entry: a synthesized state frame that field reads /
-    /// `with mut` writes route through, exactly as a `let mut` record binder).
-    pub(super) fn declare_mut_record(
-        &mut self,
-        local: LocalId,
-        layout: std::sync::Arc<crate::layout::RecordLayout>,
-    ) {
-        self.record_locals.insert(local, layout);
-        self.local_words.insert(local, 1);
-        self.mut_records.insert(local);
-    }
-
-    /// Materialize the actor-`state` block as a `let mut state: State` record at
-    /// the body's entry (owner, 2026-07-21): a [`ExprKind::FrameAlloc`] of the
-    /// state record's size, one [`ExprKind::Store`] per field seeding its
-    /// const-folded default, registered as a mutable record local. The
-    /// field-local map is recorded so bare reads / `with mut` writes route to
-    /// this frame's slots. Nothing here is actor-special — it is the ordinary
-    /// record ctor + `let mut` record law, driven by driver-settled facts.
-    pub(super) fn build_state_block(&mut self, sb: &StateBlock, span: Span) {
-        // A fresh base local bound to the state record's `FrameAlloc` — untyped
-        // (no source HIR id); the arena-footprint walk reads the size off the
-        // field stores below, so an untyped alloc here is honest.
-        let alloc = self.builder.alloc(
-            crate::floor_ir::ExprKind::FrameAlloc {
-                size: sb.layout.size,
-            },
-            span,
-        );
-        let base = self.fresh_local();
-        self.push_stmt(
-            StmtKind::Let {
-                binding: LetBinding::Simple(Some(base)),
-                value: alloc,
-            },
-            span,
-        );
-        self.local_words.insert(base, 1);
-        for (slot, default) in sb.layout.fields.iter().zip(&sb.defaults) {
-            let value = self
-                .builder
-                .alloc(crate::floor_ir::ExprKind::Const(default.clone()), span);
-            self.push_store(base, slot.offset, value, span);
-        }
-        self.declare_mut_record(base, std::sync::Arc::clone(&sb.layout));
-        self.state_base = Some(base);
-        for &(local, name) in &sb.field_locals {
-            self.state_fields.insert(local, name);
-        }
-    }
-
     /// A bare `let mut` read: a fresh `Ref` to the current backing local, typed
     /// with the read's checked type — no `Load`, the value rides a register.
     pub(super) fn lower_mut_local_read(&mut self, hid: HirExprId, user: LocalId) -> ExprId {
@@ -300,15 +218,6 @@ impl Lowering<'_> {
             && self.mut_locals.is_mut(local)
         {
             return self.rebind_mut_local(hid, local, value, span);
-        }
-        // A bare state-field local (`count with mut count + m`): the actor-state
-        // desugar maps the field-local to its slot in the `let mut state`
-        // record, so this stores over that slot in place — the same in-place
-        // store a `state.count with mut …` produces.
-        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(target).kind
-            && let Some((base, slot)) = self.state_field_slot(local)
-        {
-            return self.store_record_field(hid, base, slot.offset, value, span);
         }
         // `record.field with mut e` over a `let mut` record local: an in-place
         // store over that field's slot in the same frame (no copy).

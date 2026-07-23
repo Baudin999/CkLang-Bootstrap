@@ -18,17 +18,15 @@
 // program. (docs/effects.md · "Resolving an effect to a provider".)
 //
 // Every actor carries a `test {}` block (docs/actors.md · "test"); empty here
-// because `Main` owns no state and has nothing to mock — the compiler infers an
-// empty `spawn` for the test, and `test {}` is the whole ceremony.
+// because `Main` owns no state and has nothing to mock — an empty `test {}` is
+// pure ceremony and drops with the §2a sugar.
 //
-// IMPL NOTE: this is full intended CkLang, not what the bootstrap slice runs
-// today. The single-file loader cannot yet resolve the stdlib `Log` effect (the
-// stdlib-unit slice is unbuilt), so loading this app currently fails with E0301
-// on `Log`. That exact failure is *trapped* in `ck_driver/tests/corpus.rs`
-// (`hello_world_traps_unresolved_stdlib_log_until_resolution_lands`): the trap
-// is full both ways — it stays green while `Log` is unresolvable and goes RED
-// the moment stdlib resolution lands, forcing the test to ratchet up to assert
-// the clean lifecycle and the logged "hello, world" line.
+// IMPL NOTE: under the §2a desugar (`plan_actor_state.md`) this block IS
+// `record Main` (just the `id: ActorId` header — no bindings) plus a user
+// `impl ActorSpawn<Main>` and the compiler-generated `impl Actor<Main>`;
+// Bootstrap starts it with `Actor::start::<Main::Main>()` through the ordinary
+// coherence row. `ckc run` proves the whole path (`fs8_default_run`): prints
+// `hello, world`, exits 0, freestanding.
 
 mod Main
 

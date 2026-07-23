@@ -4,12 +4,11 @@
 //! A child module of [`crate::ast`] (not a sibling) so it can reach the
 //! parent's `child_nodes` / `first_ident_token` helpers and the shared
 //! [`FnDecl`] projection; split out only to keep `ast.rs` under architectural
-//! rule R3's file line-count cap. The bundled-mock projections an actor shares
-//! with effects ([`StateBlock`], [`TestBlock`]) live in the sibling
-//! [`crate::ast::mock`] module and are reached here through the parent's
-//! re-exports. Slice N8.
+//! rule R3's file line-count cap. The bundled-mock [`TestBlock`] projection an
+//! actor shares with effects lives in the sibling [`crate::ast::mock`] module
+//! and is reached here through the parent's re-exports. Slice N8.
 
-use super::{FnDecl, NameToken, StateBlock, TestBlock, child_nodes, first_ident_token};
+use super::{FnDecl, NameToken, TestBlock, child_nodes, first_ident_token};
 use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind;
 use ck_span::Span;
@@ -19,7 +18,8 @@ use ck_span::Span;
 /// matching `SyntaxKind` itself. Each slot kind has its own thin wrapper
 /// downstream:
 ///
-/// - [`StateBlock`] / [`TestBlock`] are reused from the test-decl projection.
+/// - [`TestBlock`] is reused from the test-decl projection (`state { }` lives
+///   only in effect/test mock blocks since the §2a `let mut` surface).
 /// - [`ActorConst`] is an actor-root `const Name = Expr` (no annotation, no
 ///   `;` — see [`crate::ast::ActorConst`]).
 /// - [`ActorMethodSlot`] wraps the fn-shaped lifecycle slots `fn spawn` /
@@ -48,14 +48,6 @@ impl<'a> ActorDecl<'a> {
     #[must_use]
     pub fn name(&self) -> Option<NameToken> {
         first_ident_token(self.0)
-    }
-
-    /// The actor's `state { … }` sub-block, if any. An actor with no `state`
-    /// section yields none; a `state {}` with no fields yields `Some` with an
-    /// empty field list.
-    #[must_use]
-    pub fn state_block(&self) -> Option<StateBlock<'a>> {
-        child_nodes(self.0).find_map(StateBlock::from_node)
     }
 
     /// The actor's bundled `test { … }` mock slot, if any. The actor model

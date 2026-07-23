@@ -124,53 +124,6 @@ pub fn lower_body_full(
     arena_facts: ArenaFacts,
     loop_facts: LoopFacts,
 ) -> Result<floor_ir::Body, LowerError> {
-    lower_body_state(
-        hir,
-        types,
-        src,
-        methods,
-        local_names,
-        variant_facts,
-        record_layouts,
-        string_ids,
-        generic_stamps,
-        method_impls,
-        raise_facts,
-        arena_facts,
-        loop_facts,
-        None,
-    )
-}
-
-/// [`lower_body_full`] **plus** the actor-`state` desugar (owner, 2026-07-21):
-/// when `state_block` is present the pass materializes the `state { … }` block
-/// as a `let mut state: State` record at the body's entry and routes bare
-/// state-field reads / `with mut` writes to that frame's slots — pure record +
-/// `let mut`, no ambient cell. `None` is every non-slot body (a `fn main`, a
-/// helper fn), byte-identical to the pre-desugar path.
-///
-/// # Errors
-/// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the LC cascade's one-fact-table-per-slice convention plus the actor-state block; each driver-settled input is positional"
-)]
-pub fn lower_body_state(
-    hir: &hir::Body,
-    types: &TypeckResults,
-    src: &str,
-    methods: ListMethods,
-    local_names: &[Symbol],
-    variant_facts: &VariantFacts,
-    record_layouts: &crate::layout::RecordLayouts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
-    generic_stamps: &GenericStamps,
-    method_impls: &MethodImpls,
-    raise_facts: &RaiseFacts,
-    arena_facts: ArenaFacts,
-    loop_facts: LoopFacts,
-    state_block: Option<&super::mut_lower::StateBlock>,
-) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_span = hir.expr(root).span;
     // A bare (non-`Block`) root is a mock `state { }` field initializer — the
@@ -196,8 +149,6 @@ pub fn lower_body_state(
         local_words: HashMap::new(),
         record_locals: HashMap::new(),
         mut_records: std::collections::HashSet::new(),
-        state_base: None,
-        state_fields: HashMap::new(),
         mut_locals: super::mut_lower::MutLocals::default(),
         list_locals: HashMap::new(),
         bare_root,
@@ -208,11 +159,6 @@ pub fn lower_body_state(
     cx.builder.set_string_ids(string_ids); // values V4: the two-word handle by id
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
     cx.seed_records();
-    // The actor `state { … }` block, materialized as a `let mut state: State`
-    // record at the body's entry (owner, 2026-07-21) — before the body lowers.
-    if let Some(sb) = state_block {
-        cx.build_state_block(sb, root_span);
-    }
     // The resolver's invariant makes a fn body's root a `Block`; a mock
     // `state { }` field initializer's root is its bare value expression. Both
     // flatten to `Return`-terminated straight-line code unless a `match` (or

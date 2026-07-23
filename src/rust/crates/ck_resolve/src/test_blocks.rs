@@ -96,61 +96,6 @@ pub(crate) fn resolve_effect_test_block(
     }
 }
 
-/// Resolve an actor's bundled `test { … }` mock slot — the entry point N8
-/// reuses ([N7][1] is the same shape, different parent). Unlike
-/// [`resolve_effect_test_block`], this skips the E0307 actor-slot check
-/// (actor-only slots inside an actor's test block are legitimate mock
-/// overrides — see the [actor `test` slot][2]) and threads the actor's
-/// per-actor item scope as an outer frame above the per-test-block scope, so
-/// a bare reference inside an op body resolves to a sibling state field /
-/// seed fn / op fn first, then to the actor's items (state / consts /
-/// helpers), then to the module.
-///
-/// [1]: ../../../../docs/impl/resolution/N7-test-decl.md
-/// [2]: ../../../../docs/actors.md
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn resolve_actor_test_block(
-    block: TestBlock<'_>,
-    src: &str,
-    scope: &ModuleScope,
-    modules: &ProjectModuleTable,
-    effects: &ProjectEffectTable,
-    interner: &mut Interner,
-    actor_items: &[TestBlockItem],
-    bodies: &mut Vec<ResolvedBody>,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    let item_scope = collect_test_block_items(block, src, interner, diagnostics);
-
-    if let Some(state) = block.state_block() {
-        for field in state.fields() {
-            if let Some(value) = field.value() {
-                let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
-                resolver.push_outer_bindings(actor_items);
-                resolver.push_outer_bindings(&item_scope);
-                resolver.resolve_expr(value);
-                bodies.push(resolver.finish(diagnostics));
-            }
-        }
-    }
-    for seed in block.seed_fns() {
-        if let Some(inner) = seed.inner_fn() {
-            let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
-            resolver.push_outer_bindings(actor_items);
-            resolver.push_outer_bindings(&item_scope);
-            resolve_fn(&mut resolver, inner);
-            bodies.push(resolver.finish(diagnostics));
-        }
-    }
-    for op in block.op_fns() {
-        let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
-        resolver.push_outer_bindings(actor_items);
-        resolver.push_outer_bindings(&item_scope);
-        resolve_fn(&mut resolver, op);
-        bodies.push(resolver.finish(diagnostics));
-    }
-}
-
 /// Resolve just an effect mock's **operation-fn bodies** — the resolution half
 /// of the driver's E2 test-mock dispatch. Returns one [`ResolvedBody`] per
 /// [`TestBlock::op_fns`], in that iterator's source order, so the driver can

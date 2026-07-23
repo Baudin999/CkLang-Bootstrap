@@ -423,7 +423,6 @@ impl<L: TypeLayout> Calc<'_, L> {
             Ty::Existential(_) => unsizable(path, "Error", UnboundedReason::Opaque),
             // An actor reference is a runtime handle whose storage story is
             // MA4's (nothing constructs one yet) — honestly opaque, not a guess.
-            Ty::Actor(_) => unsizable(path, "Actor", UnboundedReason::Opaque),
             Ty::Union(members) => self.walk_union(path, members),
             Ty::Tuple(components) => self.walk_tuple(path, components),
             // A named tuple is the same contiguous **product** as an unnamed

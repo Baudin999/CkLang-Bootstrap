@@ -16,15 +16,13 @@
 use ck_diag::Diagnostic;
 use ck_hir::{Interner, ModuleScope};
 use ck_resolve::{ResolvedModule, lower_body};
-use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::ConstEvalBodies;
 use crate::check::TypeckResults;
 use crate::coherence::ProjectCoherenceTable;
 use crate::fields::FieldTypeTable;
 use crate::payload::PayloadTypeTable;
-use crate::receive_body::check_receive_body;
-use crate::receive_set::{ReceiveSetTable, check_receive_slot_uniqueness, receive_message_ty};
 use crate::signature::SignatureTable;
 use crate::trait_methods::TraitMethodTable;
 
@@ -55,7 +53,6 @@ pub fn type_check_module(
     const_eval: &ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
@@ -70,7 +67,6 @@ pub fn type_check_module(
         const_eval,
         field_types,
         payload_types,
-        receive_sets,
         interner,
         &mut out,
     );
@@ -101,7 +97,6 @@ pub fn type_check_module(
         const_eval,
         field_types,
         payload_types,
-        receive_sets,
         interner,
         &mut out,
     );
@@ -133,7 +128,6 @@ fn check_fn_bodies(
     const_eval: &ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -150,7 +144,6 @@ fn check_fn_bodies(
                 const_eval,
                 field_types,
                 payload_types,
-                receive_sets,
                 interner,
                 out,
             );
@@ -176,47 +169,12 @@ fn check_decl(
     const_eval: &ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
     let fn_decl = match decl {
         DeclHead::Fn(f) => Some(f),
         DeclHead::Test(t) => t.inner_fn(),
-        DeclHead::Actor(actor) => {
-            check_receive_slot_uniqueness(actor, src, scope, interner, &mut out.diagnostics);
-            check_receive_slots(
-                actor,
-                src,
-                scope,
-                resolved,
-                signatures,
-                coherence,
-                trait_methods,
-                const_eval,
-                field_types,
-                payload_types,
-                receive_sets,
-                interner,
-                out,
-            );
-            check_actor_slots(
-                actor,
-                src,
-                scope,
-                resolved,
-                signatures,
-                coherence,
-                trait_methods,
-                const_eval,
-                field_types,
-                payload_types,
-                receive_sets,
-                interner,
-                out,
-            );
-            None
-        }
         DeclHead::Impl(impl_decl) => {
             check_impl_methods(
                 impl_decl,
@@ -229,13 +187,17 @@ fn check_decl(
                 const_eval,
                 field_types,
                 payload_types,
-                receive_sets,
                 interner,
                 out,
             );
             None
         }
-        DeclHead::Const(_)
+        // An `actor` block is expanded at load (the §2a desugar); its impls
+        // and record type-check through the ordinary paths above — an
+        // undesugared page contributes no checkable bodies, like the other
+        // body-less declaration kinds here.
+        DeclHead::Actor(_)
+        | DeclHead::Const(_)
         | DeclHead::Record(_)
         | DeclHead::Data(_)
         | DeclHead::Newtype(_)
@@ -254,7 +216,6 @@ fn check_decl(
             const_eval,
             field_types,
             payload_types,
-            receive_sets,
             interner,
             out,
         );
@@ -277,7 +238,6 @@ fn check_one_fn(
     const_eval: &ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -302,69 +262,12 @@ fn check_one_fn(
         const_eval,
         field_types,
         payload_types,
-        receive_sets,
-        &[],
         interner,
         out,
     );
 }
 
 /// Type-check every fn-shaped slot body of one `actor` (the slot-fn law). Each
-/// `fn spawn` / `fn despawn` / `fn http` is located by the `FnId` N1 minted for
-/// it (keyed by the slot name span, `slot_fn`) and checked through
-/// [`check_fn_by_id`] against its own lifted signature — the same path a
-/// top-level fn and an impl method take. (`receive` slots type through
-/// [`check_receive_slots`], not here.)
-#[allow(clippy::too_many_arguments)]
-fn check_actor_slots(
-    actor: ck_syntax::ActorDecl<'_>,
-    src: &str,
-    scope: &ModuleScope,
-    resolved: &ResolvedModule,
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
-    interner: &mut Interner,
-    out: &mut ModuleTypecheck,
-) {
-    // Owner 2026-07-21: every fn-shaped slot body reads the actor's `state`
-    // fields by bare name and mutates them with `with mut`, so seed each field's
-    // declared type + mutable-target membership before the walk (as the receive
-    // path does). Same seeds `check_receive_slots` builds.
-    let state_seeds = crate::actor_state_seeds(actor, src, scope, interner);
-    let slots = actor
-        .spawn_slots(src)
-        .chain(actor.despawn_slots(src))
-        .chain(actor.http_slots(src));
-    for slot in slots {
-        let Some(name) = slot.name() else { continue };
-        let Some(id) = interner.slot_fn(name.span) else {
-            continue;
-        };
-        check_fn_by_id(
-            id,
-            slot.as_fn_decl(),
-            src,
-            scope,
-            resolved,
-            signatures,
-            coherence,
-            trait_methods,
-            const_eval,
-            field_types,
-            payload_types,
-            receive_sets,
-            &state_seeds,
-            interner,
-            out,
-        );
-    }
-}
-
 /// Type-check every method body of one `impl` block (T-1b). Each is located by
 /// the `FnId` N1 minted for it (keyed by the method name span) and checked
 /// through [`check_fn_by_id`] against its own lifted signature — the same path
@@ -381,7 +284,6 @@ fn check_impl_methods(
     const_eval: &ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -402,8 +304,6 @@ fn check_impl_methods(
             const_eval,
             field_types,
             payload_types,
-            receive_sets,
-            &[],
             interner,
             out,
         );
@@ -428,8 +328,6 @@ fn check_fn_by_id(
     const_eval: &ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
-    state_seeds: &[(ck_span::Span, crate::Ty)],
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -451,7 +349,7 @@ fn check_fn_by_id(
     // `signatures`. The signature is tiny (a Vec<Ty> + Ty), so the clone cost
     // is negligible compared to the body walk.
     let signature_owned = signature.clone();
-    let results = crate::check::check_fn_body_seeded(
+    let results = crate::check::check_fn_body(
         fn_decl,
         &body,
         resolved_body,
@@ -462,8 +360,6 @@ fn check_fn_by_id(
         const_eval,
         field_types,
         payload_types,
-        receive_sets,
-        state_seeds,
         src,
         scope,
         interner,
@@ -473,62 +369,6 @@ fn check_fn_by_id(
 }
 
 /// Type-check each `receive<T>` slot body of one actor (`MA2c`): pair the slot
-/// with its resolved body through the span-keyed `slot_bodies` side-channel,
-/// lift the slot's declared message type, and run the seeded-binder walk
-/// ([`check_receive_body`]). A slot the resolver never paired (malformed,
-/// already diagnosed upstream) is skipped.
-#[allow(clippy::too_many_arguments)]
-// Reason: the same project-global caches `check_one_fn` threads.
-fn check_receive_slots(
-    actor: ActorDecl<'_>,
-    src: &str,
-    scope: &ModuleScope,
-    resolved: &ResolvedModule,
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
-    interner: &mut Interner,
-    out: &mut ModuleTypecheck,
-) {
-    // MA3c-2a: the actor's state-field declared types, seeded so bare
-    // state reads inside the body synthesize their manifest types.
-    let state_seeds = crate::actor_state_seeds(actor, src, scope, interner);
-    for slot in actor.receive_slots() {
-        let Some(body_node) = slot.body() else {
-            continue;
-        };
-        let Some(resolved_body) = resolved.slot_bodies.get(&body_node.span) else {
-            continue;
-        };
-        let (message_ty, _) = receive_message_ty(slot, src, scope, interner);
-        let hir = lower_body(body_node, resolved_body, src, interner);
-        let results = check_receive_body(
-            &hir,
-            Some(body_node),
-            slot.pattern(),
-            message_ty,
-            resolved_body,
-            &state_seeds,
-            signatures,
-            coherence,
-            trait_methods,
-            const_eval,
-            field_types,
-            payload_types,
-            receive_sets,
-            src,
-            scope,
-            interner,
-            &mut out.diagnostics,
-        );
-        out.bodies.push(results);
-    }
-}
-
 /// TY8 E0724: scan every `fn` declaration's declared return type for an
 /// `AssertViolation` tag in its `or`-surface and diagnose it. Iterates all fn
 /// declarations (header-only included), independent of the body-checking
