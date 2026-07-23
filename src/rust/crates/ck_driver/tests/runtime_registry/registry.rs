@@ -225,10 +225,10 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     "arena_oom",
     // `alloc_roundtrip_run::fn_main_round_trips_the_alloc_surface_freestanding` —
     // the alloc-slice Alloc-surface gate: `os_acquire` → `slice` → seven
-    // distinct-offset `Alloc::handle` (→ `Floor::handle_at`) store/load
-    // round-trips → `os_release`; the honest handle_at operand-reshape proof
+    // distinct-offset `Alloc::handle` (→ `Floor::address_at`) store/load
+    // round-trips → `os_release`; the honest address_at operand-reshape proof
     // (each handle recomputed across a call boundary, so 3+4+5+6+7+8+9 = 42
-    // holds only when `handle_at` reads `region.offset`); exit 42, freestanding.
+    // holds only when `address_at` reads `region.offset`); exit 42, freestanding.
     "alloc_roundtrip",
     // `freestanding_crash_meta_run::fn_main_emits_a_host_readable_meta_record_freestanding`
     // — the FS6 gate: `Meta::crashed(7)` frames an `ActorCrashed` wire record
@@ -471,6 +471,22 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // `MailboxFull::NoFreeSlot` (full = raise, NEVER backpressure — the
     // locked decision); stderr report, exit 101, no stdout past the raise.
     "mailbox_full",
+    // `ring_roundtrip_run::fn_main_roundtrips_values_through_the_cklang_ring_with_a_cycling_cursor`
+    // — the `Ring.ck` gate (owner request 2026-07-23): the bounded ring of
+    // fixed-size blocks in PURE CkLang generalizes the load-bearing runtime
+    // memory idea (receive blocks, mailboxes). Three enqueues fill a capacity-4
+    // ring, two dequeues drain the OLDEST (FIFO), three more CYCLE the write
+    // cursor past the end (block 3 → wrap to 0 → 1, recycled storage, never a
+    // fresh allocation), a full drain proves arrival order across the wrap,
+    // `len == 0` closes; every value proven by full-width `==`; exit 42,
+    // freestanding.
+    "ring_roundtrip",
+    // `ring_overflow_run::an_enqueue_into_a_full_ring_raises_and_crashes_with_the_report`
+    // — the `Ring.ck` crash twin (`mailbox_full` pattern): a capacity-2 ring's
+    // third enqueue fires `RingFull::NoFreeBlock` (full = raise, NEVER
+    // backpressure, NEVER allocate — plan_actor_state.md §4); stderr report,
+    // exit 101, no stdout past the raise.
+    "ring_overflow",
     // `clock_tick_run::fn_main_accumulates_four_parked_ticks_through_the_cklang_clock`
     // — the `MA3b` gate (the tick stone): a registered 30 ms tick delivers
     // four ordinary messages through the `Mailbox.ck` ring (`Clock.ck`'s
