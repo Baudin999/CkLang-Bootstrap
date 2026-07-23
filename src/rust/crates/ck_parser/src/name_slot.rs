@@ -70,7 +70,17 @@ impl Parser {
 /// 2026-07-18). This is the single, generic definition of the contextual-name
 /// set; [`Parser::expect_name`] is its only consumer, so widening the set
 /// (should the owner ever rule another keyword contextual) is a one-line edit
-/// here — never a per-callsite `== "not"` probe. Today the set is exactly `not`.
+/// here — never a per-callsite `== "not"` probe. The set is:
+///
+/// - `not` — contextual in name position (owner 2026-07-18), so `trait Not<T>`
+///   can spell `fn not(a: T) -> T`.
+/// - `receive` — the actor-substrate trait `Receive<T, M>` must spell
+///   `fn receive(c: T, m: M)` for the §2a desugar output to be hand-writable
+///   (`plan_actor_state.md` §2a). `receive` keeps keyword status in the `actor`
+///   block's token-routed slot grammar (its `<Msg>` is a generic ARGUMENT), so
+///   admitting it here — a plain trait-method name slot — is the same
+///   contextual-name path `not` already rides. Its keyword status is retired
+///   entirely by a later slice; this widening is on that shrink path.
 const fn is_contextual_name_kw(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::Not)
+    matches!(kind, SyntaxKind::Not | SyntaxKind::Receive)
 }
