@@ -100,6 +100,12 @@ pub fn analyze_app_recursion(
         if !f.path.starts_with(app_root) {
             continue;
         }
+        // Headers publish signatures, but contain no executable bodies. Recursion
+        // belongs to the implementation declaration; analyzing the header as a
+        // separate graph would turn every header-side `rec<N>` into E0902.
+        if !matches!(f.kind, ck_load::LoadedKind::Module { is_header: false }) {
+            continue;
+        }
         let Some(module_id) = f
             .module_name()
             .and_then(|m| analysis.linked.modules.module(interner.intern(m)))

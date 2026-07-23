@@ -8,27 +8,13 @@ scalars). Reconciled strict-exhaustive both ways by the corpus harness
 diagnostic with no trap (`untrapped`) fails the build. Ratchet down as the
 compiler grows; an empty block means "checked, currently clean".
 
-`fibonacci/` is a `.ckh`/`.ck` regular-module pair plus an app, and it is almost
-all the way there: with `"""` module prose lexed, closure resolution landed, and
-the boolean-`match` / `for-in` / turbofish-literal surface all parsing, the
-`Fib` module is **clean both ways** and every cross-module `Fib::*` name in the
-app resolves. What remains is one straggler:
+`fibonacci/` is a `.ckh`/`.ck` regular-module pair plus an app, and it is now
+**clean both ways**: with `"""` module prose lexed, closure resolution landed,
+the boolean-`match` / `for-in` / turbofish-literal surface all parsing, and the
+bare `Show::show(x)` trait-call surface resolving (its type parameter inferred
+from the argument, dispatched through coherence), every name in the app resolves.
 
-- **Unresolved stdlib `Show`.** The app renders each `u64` for its log line and
-  its assertion message with `Show::show`, but the single-file loader can't yet
-  resolve the stdlib `Show` trait (the stdlib-unit slice is unbuilt) — the same
-  gap counter/ and calc/ trap for their own `Show::show`. Each of the three call
-  sites surfaces one `E0301`.
-
-That ratchets away when stdlib resolution lands; the source itself invents
-nothing (it is reference material, cited inline). `Fib.ck` and `Fib.ckh` carry no
-heading here because they are already clean — a file with no diagnostics is
-omitted, and the harness asserts it stays clean.
-
-### Main.ck
-
-```trap
-E0301: 29, 31
-E0301: 30, 38
-E0301: 73, 59
-```
+The former straggler — the three `Show::show` sites that surfaced `E0301` while
+the bare trait-call form was unresolved — closed when that surface landed (the
+same fix counter/ and calc/ rely on). Each `.ck` file is clean, so none carries a
+heading here; the harness asserts they stay clean.

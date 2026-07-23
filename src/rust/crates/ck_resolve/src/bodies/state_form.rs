@@ -55,12 +55,11 @@ impl BodyResolver<'_> {
     fn resolve_state_field(&mut self, name: NameToken) {
         let text = name.text(self.src);
         let sym = self.interner.intern(text);
-        let resolution = match self.lookup_local(sym) {
-            Some(local) => Resolution::Local(local),
-            None => {
-                self.diagnostics.push(unresolved_name(text, name.span));
-                Resolution::Unresolved
-            }
+        let resolution = if let Some(local) = self.lookup_local(sym) {
+            Resolution::Local(local)
+        } else {
+            self.diagnostics.push(unresolved_name(text, name.span));
+            Resolution::Unresolved
         };
         self.resolutions.insert(name.span, resolution);
     }

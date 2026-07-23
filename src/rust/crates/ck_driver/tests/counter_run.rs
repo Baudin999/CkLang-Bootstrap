@@ -11,8 +11,10 @@
 //!   `receive<Inc>`, `send(Counter::Report {})` to `receive<Report>` — the
 //!   message type IS the dispatch, no `match`.
 //!
-//! Proof: **exit 0**, stdout `counter: inc\ncounter: report\n` — the generic
-//! spawn ran, the mailbox routed each message to its own handler in order.
+//! Proof: **exit 0**, stdout `counted to: 5\n` — the generic spawn ran, the five
+//! `Inc`s routed to `receive<Inc>` and each accumulated into the SAME persistent
+//! actor state (the `state` record living in the actor's own region, not a fresh
+//! per-handler frame), and the final `Report` observed the accumulated `5`.
 //!
 //! Freestanding "Done when" properties mirror `dummy_supervisor_run.rs`: empty
 //! NEEDED, empty `nm -u`, no libc/`ck_rt` symbols, low KB. Docker + host binutils
@@ -27,9 +29,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// A clean run exits 0 (both messages delivered, no raise).
 const EXPECTED_EXIT: i32 = 0;
 
-/// The exact stdout: the two typed messages, each routed to its own `receive`
-/// slot, in send order.
-const EXPECTED_STDOUT: &str = "counter: inc\ncounter: report\n";
+/// The exact stdout: five `Inc`s accumulate into the actor's persistent `state`
+/// (no per-handler reset), and the final `Report` observes the accumulated `5`.
+const EXPECTED_STDOUT: &str = "counted to: 5\n";
 
 /// Bootstrap spins up `Main`, whose `spawn` spawns `Counter` via the generic
 /// `Supervisor::spawnActor::<T>()` and sends it two typed messages that route by
@@ -50,10 +52,10 @@ fn a_supervisor_spawns_an_actor_generically_and_routes_typed_messages() {
         "the `{app_name}` run should exit {EXPECTED_EXIT}; stderr was:\n{stderr}"
     );
 
-    // (2) the two typed messages, each routed to its own slot, in order.
+    // (2) five `Inc`s accumulate into ONE persistent state, `Report` reads `5`.
     assert_eq!(
         stdout, EXPECTED_STDOUT,
-        "`Inc` should route to `receive<Inc>` and `Report` to `receive<Report>`; stdout was:\n{stdout}"
+        "five `Inc`s should accumulate into the actor's persistent state and `Report` observe `5`; stdout was:\n{stdout}"
     );
 
     // The linked binary lands in the container bind-mount, named after the app dir.

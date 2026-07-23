@@ -26,7 +26,9 @@ actor Bar {
   }
 
   // this is how we pass messages to an actor
-  fn receive<Int>(idValue: Int) {
+  fn receive<Int>(idValue: Int) -> Unit effect Log {
+    Log::info("here we go!!");
+
     // update the state, as you can see, `state` is in scope
     state with mut { id: idValue };
 
@@ -40,6 +42,12 @@ actor Bar {
     stop();
   }
 
+  fn announce() -> Unit effect Log {
+    Log::info("this is the announce");
+    let line: String = "Bar spawned: " ++ state.id::String;
+    Log::info(line);
+  }
+
   test {}
 }
 
@@ -51,9 +59,4 @@ fn verify(readback: Int, id: Int) -> Int {
     true  -> 0
     false -> Panic::raise(FooBroken::BadRegion, "Foo's spawn init did not round-trip its id through its own region — the supervisor handed the wrong memory")
   }
-}
-
-fn announce() -> Unit effect Log {
-  let line: String = "Bar spawned\n";
-  Log::info(line);
 }

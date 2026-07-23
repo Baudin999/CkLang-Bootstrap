@@ -137,7 +137,7 @@ impl Lowering<'_> {
         // first-class function values, so no other value-local is ever a callee.
         // It folds to the `Unit` dummy (`lower_local_call_noop`).
         if let hir::ExprKind::Ref(hir::Resolution::Local(_)) = self.hir.expr(callee).kind {
-            return self.lower_local_call_noop(hid);
+            return Ok(self.lower_local_call_noop(hid));
         }
         if let hir::ExprKind::Ref(hir::Resolution::Variant(vid)) = self.hir.expr(callee).kind
             && self.variant_facts.is_mixed(vid)
@@ -199,10 +199,10 @@ impl Lowering<'_> {
     /// `Unit` dummy (`0`), the same no-value shape `with mut` yields (owner,
     /// 2026-07-22). With no scheduler yet the actor is one-shot, so terminating
     /// it is a no-op that evaluates to `Unit`.
-    fn lower_local_call_noop(&mut self, hid: HirExprId) -> Result<ExprId, LowerError> {
+    fn lower_local_call_noop(&mut self, hid: HirExprId) -> ExprId {
         let dummy = self.int_const(0, self.hir.expr(hid).span);
         self.record_type(dummy, hid);
-        Ok(dummy)
+        dummy
     }
 
     /// Lower a call's callee: a generic callee the driver stamped (LC6 —

@@ -366,8 +366,6 @@ error[E0301]: cannot find `Bound` in this scope
 6 |   state { count: Int = 0 }
 
 error[E0301]: cannot find `handle` in this scope
-error[E0301]: cannot find `stop` in this scope
-error[E0301]: cannot find `step` in this scope
   --> /src/Counter.ck:13:5
    |
 11 |
@@ -376,11 +374,10 @@ error[E0301]: cannot find `step` in this scope
    |     ^^^^^^ E0301
 14 |   }
 15 |
-16 |   fn receive<LifetimeSignal>(_) {
-17 |     stop()
-   |     ^^^^ E0301
-18 |   }
-19 |
+
+error[E0301]: cannot find `step` in this scope
+  --> /src/Counter.ck:22:29
+   |
 20 |   fn despawn() -> Unit {}
 21 |
 22 |   fn bump(n: Int) -> Unit { step(n) }

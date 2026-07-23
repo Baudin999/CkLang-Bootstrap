@@ -460,7 +460,8 @@ pub(super) fn collect_mem_types(
                 if let Some(ty) =
                     ck_types::read_call_turbofish_type(tree, callee_span, src, scope, interner)
                 {
-                    let layout = ck_types::InternerLayout::new(interner, field_types, payloads, list_id);
+                    let layout =
+                        ck_types::InternerLayout::new(interner, field_types, payloads, list_id);
                     let size = ck_types::type_size(&ty, &layout);
                     if !size.unbounded.is_empty() {
                         let ty_str = ck_types::display(&ty, interner).to_string();

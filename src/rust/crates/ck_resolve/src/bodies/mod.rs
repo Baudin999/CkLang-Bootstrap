@@ -28,8 +28,8 @@ use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
-    DeclHead, EffectDecl, Expr, ModuleHeader, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode,
-    classify_expr, classify_pat,
+    DeclHead, EffectDecl, Expr, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode, classify_expr,
+    classify_pat,
 };
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -509,7 +509,9 @@ impl<'a> BodyResolver<'a> {
         }
         if let Some(rec) = RecordExpr::from_node(other) {
             self.resolve_record(rec);
-        } else if crate::trait_call::qualified_trait_call_callee(other).is_some() {
+        } else if crate::trait_call::qualified_trait_call_callee(other).is_some()
+            || crate::trait_call::bare_trait_call_callee(other, self.src, self.interner).is_some()
+        {
             if let Some(call) = ck_syntax::CallExpr::from_node(other) {
                 for arg in call.args() {
                     self.resolve_expr(arg);
@@ -734,7 +736,9 @@ impl<'a> BodyResolver<'a> {
             // `Item(Type)` → `Unknown` at the type stage, exactly as an in-scope
             // type name already does — no new value-position acceptance.
             Resolution::Item(ck_hir::ItemRef::Type(id))
-        } else if text == "sizeof" && let Some(fid) = self.ambient_sizeof() {
+        } else if text == "sizeof"
+            && let Some(fid) = self.ambient_sizeof()
+        {
             // The ambient `sizeof::<T>()` builtin (owner, 2026-07-22): a bare
             // compile-time size query, resolvable UNQUALIFIED everywhere — the
             // fn is declared once in `Prelude.ck`, reached here by name like a
@@ -813,54 +817,8 @@ fn unresolved_name(name: &str, span: Span) -> Diagnostic {
     Diagnostic::error("E0301", format!("cannot find `{name}` in this scope"), span)
 }
 
-/// Emit **E0309** for every `= intrinsic`-bodied top-level `fn` that is
-/// neither a floor leaf nor an allow-listed condemned compound. Floor
-/// membership is the syntactic fact (slice 1): the body names its opcode
-/// (`= intrinsic.<opcode>`) and the module is `Floor` — no name→opcode table.
-/// A bare `= intrinsic` body (no opcode) is legal only for the ratcheting
-/// condemned-compound allow-list (`crate::intrinsics`), each entry owned by
-/// the slice that re-expresses it as CkLang. The module name (`mod Name`) is
-/// the allow-list key prefix; a malformed file with no header is skipped. A
-/// self-contained pass, so body resolution stays untouched.
-fn collect_unknown_intrinsics(root: &SyntaxNode, src: &str, diagnostics: &mut Vec<Diagnostic>) {
-    let Some(module) = child_nodes(root)
-        .find_map(ModuleHeader::from_node)
-        .and_then(|h| h.name())
-        .map(|tok| tok.text(src))
-    else {
-        return;
-    };
-    for node in child_nodes(root) {
-        let Some(DeclHead::Fn(f)) = DeclHead::from_node(node) else {
-            continue;
-        };
-        let Some(span) = f.intrinsic_keyword_span() else {
-            continue; // not an `= intrinsic` body
-        };
-        let Some(op) = f.name().map(|n| n.text(src)) else {
-            continue;
-        };
-        // The live floor unit: a `mod Floor` fn whose body is the opcode form
-        // (`= intrinsic.<opcode>(args)`, detected by the presence of an opcode
-        // identifier) IS a floor emission — the closed set is the source-named
-        // opcode, checked mechanically here rather than by a per-name table
-        // (and pinned closed by the architecture test).
-        if module == "Floor" && f.intrinsic_opcode_span().is_some() {
-            continue;
-        }
-        if crate::intrinsics::is_condemned_compound(module, op) {
-            continue;
-        }
-        diagnostics.push(Diagnostic::error(
-            "E0309",
-            format!(
-                "`{module}::{op}` is not a known floor intrinsic; only a registered \
-                 floor operation may use an `= intrinsic` body"
-            ),
-            span,
-        ));
-    }
-}
+mod intrinsics_scan;
+use intrinsics_scan::collect_unknown_intrinsics;
 
 mod state_form;
 

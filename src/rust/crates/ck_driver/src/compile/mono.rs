@@ -122,7 +122,11 @@ fn settle_mailbox_sends(
         if interner.resolve(*method) != "send" {
             continue;
         }
-        let Ty::Nominal { id, args: type_args } = types.type_of(*receiver) else {
+        let Ty::Nominal {
+            id,
+            args: type_args,
+        } = types.type_of(*receiver)
+        else {
             continue;
         };
         if interner.resolve(interner.type_data(*id).name) != "Mailbox" {

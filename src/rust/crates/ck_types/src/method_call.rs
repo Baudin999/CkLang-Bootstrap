@@ -72,7 +72,10 @@ pub(crate) fn synth_method_call(
     // is recognized by name (v0 has no well-known-`TypeId` registry yet; the
     // same rationale as `check_util::ASSERT_VIOLATION`), the name reserved by the
     // global type-uniqueness rule.
-    if let Ty::Nominal { id, args: type_args } = &recv_ty
+    if let Ty::Nominal {
+        id,
+        args: type_args,
+    } = &recv_ty
         && cx.interner.resolve(cx.interner.type_data(*id).name) == crate::actor_send::MAILBOX_NAME
         && cx.interner.resolve(method) == crate::actor_send::SEND_METHOD
     {

@@ -15,6 +15,7 @@
 //!   the trait's explicit type args need no HIR slot because the coherence table
 //!   keys on the operand types (the args, coercion-pinned to match).
 
+use ck_hir::Interner;
 use ck_syntax::{CallExpr, PathExpr, SyntaxKind, SyntaxNode, child_nodes};
 
 /// The callee [`PathExpr`] of a bare-angle qualified trait call
@@ -37,4 +38,40 @@ pub(crate) fn qualified_trait_call_callee(node: &SyntaxNode) -> Option<PathExpr<
     let path = PathExpr::from_node(callee)?;
     // A method segment must follow the trait head (`Trait<…>::method`).
     (path.segments().count() >= 2).then_some(path)
+}
+
+/// The callee [`PathExpr`] of a **bare** qualified trait call `Trait::method(a)`
+/// — the same data-last dispatch as [`qualified_trait_call_callee`] but with the
+/// trait's type parameter INFERRED from the argument types rather than pinned by
+/// an explicit `<Args>` head (the turbofish is discarded either way; coherence
+/// keys on the operands). `None` unless `node` is a `CallExpr` whose callee is a
+/// two-segment path with NO `GenericArgs` (that shape is the turbofish form) AND
+/// whose head names a **declared trait** in the interner's closure-global roster.
+/// That last check is the one bit of resolution this shape needs: it is what
+/// tells `Show::show` (a trait) apart from `Log::info` (an effect) or
+/// `Bytes::copy` (a module), which are syntactically identical. Interning the
+/// head is idempotent, so the `&mut Interner` never mints a fresh symbol here.
+pub(crate) fn bare_trait_call_callee<'a>(
+    node: &'a SyntaxNode,
+    src: &str,
+    interner: &mut Interner,
+) -> Option<PathExpr<'a>> {
+    let callee = CallExpr::from_node(node)?.callee()?;
+    if callee.kind != SyntaxKind::PathExpr {
+        return None;
+    }
+    // A `<Args>` head is the turbofish form ([`qualified_trait_call_callee`]);
+    // the bare form carries none.
+    if child_nodes(callee).any(|n| n.kind == SyntaxKind::GenericArgs) {
+        return None;
+    }
+    let path = PathExpr::from_node(callee)?;
+    let segments: Vec<_> = path.segments().collect();
+    // `Trait::method` — exactly the trait head and its method (a trait is named
+    // bare, never module-qualified, so a longer path is some other surface).
+    let [head, _method] = segments.as_slice() else {
+        return None;
+    };
+    let head_sym = interner.intern(head.text(src));
+    interner.trait_id(head_sym).map(|_| path)
 }

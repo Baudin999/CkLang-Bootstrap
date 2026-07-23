@@ -79,7 +79,12 @@ use ck_cktest::{
 /// 4 below the 22-E0728 estimate (98): those two lex fixtures' four pre-existing
 /// parser errors left the untrapped budget with them (the strict-exhaustive `#
 /// trap` rule admits no partial block).
-const MAX_UNTRAPPED_DIAGNOSTICS: usize = 94;
+///
+/// 93 (was 94): the `Show::show`/coercion slice added
+/// `tests/types/coercion_scalar_to_string.cktest` under full `# trap` coverage (it
+/// contributes 0), so the actual untrapped total sits one below the prior cap —
+/// tightened here to match (ratchets only ever tighten).
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 93;
 
 /// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
 /// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap

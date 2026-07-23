@@ -27,12 +27,12 @@ mod Calc
 // `err: CalcErr -> return err` arm re-returns the inner error, which is exactly
 // what puts `or CalcErr` on this signature (docs/errors.md). The tuple is built
 // and matched with the `(l, r)` shape of docs/syntax.md · "Patterns".
-fn combine(left: Expr, right: Expr) -> (i64, i64) or CalcErr {
+fn combine(left: Expr, right: Expr) -> (| i64, i64 |) or CalcErr {
   match eval(left) {
     err: CalcErr -> return err
     l: i64 -> match eval(right) {
       err: CalcErr -> return err
-      r: i64 -> (l, r)
+      r: i64 -> (| l, r |)
     }
   }
 }

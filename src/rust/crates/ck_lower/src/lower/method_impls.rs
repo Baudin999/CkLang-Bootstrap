@@ -128,20 +128,20 @@ impl Lowering<'_> {
 /// **method-name span** mapped to the impl method [`FnId`] it must target.
 #[derive(Debug, Default, Clone)]
 pub struct MethodImpls {
-    by_method_span: HashMap<Span, FnId>,
+    dispatch: HashMap<Span, FnId>,
     /// The direct-to-instruction inline map (`plan_traits.md` §4): a resolved
     /// method call whose impl body is a single floor leaf forwarding its
     /// parameters maps here to that leaf's [`FnId`], so the pass emits the leaf
     /// inline instead of a `Call` to the one-instruction impl fn. A shape the
     /// driver settled off the impl body ([`ck_types::ConstEvalBodies::inline_leaf`]);
     /// a via-trait impl contributes no entry and keeps its ordinary `Call`.
-    inline_by_method_span: HashMap<Span, FnId>,
+    inline_leaves: HashMap<Span, FnId>,
     /// The typed-mailbox send channel (`mailbox.send(msg)`): a resolved send's
     /// method-name span → the actor `receive` handler [`FnId`] the driver settled
     /// off the receiver's `Mailbox<Actor>` tag. A hit lowers the send to a direct
     /// synchronous dispatch `receive(msg)` — the message alone crosses (not
     /// data-last; the mailbox value is a compile-time tag, not a runtime arg).
-    send_by_method_span: HashMap<Span, FnId>,
+    sends: HashMap<Span, FnId>,
 }
 
 impl MethodImpls {
@@ -158,13 +158,13 @@ impl MethodImpls {
     /// region read resolves but the inline leaf's scalar-operand path does not —
     /// keeps its ordinary impl `Call`s (there is no hot loop there to inline).
     pub fn clear_inline(&mut self) {
-        self.inline_by_method_span.clear();
+        self.inline_leaves.clear();
     }
 
     /// Record that the method call whose method-name token occupies `span`
     /// dispatches to the impl method `fn_id`.
     pub fn insert(&mut self, span: Span, fn_id: FnId) {
-        self.by_method_span.insert(span, fn_id);
+        self.dispatch.insert(span, fn_id);
     }
 
     /// Record that the resolved method call at `span` inlines to the floor leaf
@@ -172,27 +172,27 @@ impl MethodImpls {
     /// (`ck_types::ConstEvalBodies::inline_leaf`). Set only alongside an
     /// [`Self::insert`] for the same span.
     pub fn insert_inline(&mut self, span: Span, leaf: FnId) {
-        self.inline_by_method_span.insert(span, leaf);
+        self.inline_leaves.insert(span, leaf);
     }
 
     /// The impl method the call whose method-name token occupies `span`
     /// dispatches to, if the driver settled one.
     #[must_use]
     pub fn lookup(&self, span: Span) -> Option<FnId> {
-        self.by_method_span.get(&span).copied()
+        self.dispatch.get(&span).copied()
     }
 
     /// Record that the typed-mailbox send whose method-name token occupies
     /// `span` dispatches to the actor `receive` handler `receive_fn`.
     pub fn insert_send(&mut self, span: Span, receive_fn: FnId) {
-        self.send_by_method_span.insert(span, receive_fn);
+        self.sends.insert(span, receive_fn);
     }
 
     /// The actor `receive` handler a typed-mailbox send at `span` dispatches to,
     /// if the driver settled one off the receiver's `Mailbox<Actor>` tag.
     #[must_use]
     pub fn send_target(&self, span: Span) -> Option<FnId> {
-        self.send_by_method_span.get(&span).copied()
+        self.sends.get(&span).copied()
     }
 
     /// The floor leaf the call whose method-name token occupies `span` inlines
@@ -200,12 +200,12 @@ impl MethodImpls {
     /// settled the direct-to-instruction shape for it.
     #[must_use]
     pub fn inline_leaf(&self, span: Span) -> Option<FnId> {
-        self.inline_by_method_span.get(&span).copied()
+        self.inline_leaves.get(&span).copied()
     }
 
     /// Whether the table holds no dispatches.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.by_method_span.is_empty()
+        self.dispatch.is_empty()
     }
 }

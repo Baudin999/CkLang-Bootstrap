@@ -175,7 +175,10 @@ pub(super) fn emit_call_words(
     // Must precede the user-fn path — the `sizeof` placeholder fn IS in
     // `user_fns`, so without this the call would emit a real (0-returning) call.
     let sizeof_callee_span = inputs.body.expr(*callee).span;
-    if let Some(bytes) = inputs.mem_types.sizeof_at(sizeof_callee_span, inputs.active_fn) {
+    if let Some(bytes) = inputs
+        .mem_types
+        .sizeof_at(sizeof_callee_span, inputs.active_fn)
+    {
         out.push(fb.ins().iconst(types::I64, bytes));
         return Ok(());
     }

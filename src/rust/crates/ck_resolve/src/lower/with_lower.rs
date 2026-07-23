@@ -40,11 +40,7 @@ impl Lowering<'_> {
         // each override — exactly the bare-field mutation the existing actor-state
         // desugar (`mut_lower`) lowers. No `state` record value, no whole-record
         // rebind.
-        if with_mut
-            .and_then(|w| w.target())
-            .map(|t| t.kind)
-            == Some(SyntaxKind::StateExpr)
-        {
+        if with_mut.and_then(|w| w.target()).map(|t| t.kind) == Some(SyntaxKind::StateExpr) {
             return self.lower_state_with_mut(with_mut, span);
         }
         let target = match with_mut.and_then(|w| w.target()) {
@@ -85,7 +81,10 @@ impl Lowering<'_> {
                 Some(v) => self.lower_expr(v),
                 None => self.builder.alloc(ExprKind::Unsupported, span),
             };
-            stores.push(self.builder.alloc(ExprKind::WithMut { target, value }, span));
+            stores.push(
+                self.builder
+                    .alloc(ExprKind::WithMut { target, value }, span),
+            );
         }
         match stores.len() {
             0 => self.builder.alloc(ExprKind::Unsupported, span),

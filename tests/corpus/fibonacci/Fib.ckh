@@ -19,7 +19,7 @@
 //     self-call that walks the sequence once.
 //
 // Both are the purest kind of function in the corpus: **total**. Fibonacci over
-// `u64` cannot divide by zero and (for the inputs shown) cannot overflow, so —
+// `Int` cannot divide by zero and (for the inputs shown) cannot overflow, so —
 // unlike calc/ — neither signature carries an `or` error surface and neither
 // touches the raise transport. This is the app that shows a `fn` with nothing on
 // it but its arguments and its result.
@@ -51,9 +51,9 @@ recursion-bound rule ([[project_recursion_bounds]]).
 adjacent Fibonacci numbers in accumulator arguments; it recurses once per step,
 so its call depth is exactly `n`.
 
-Both take and return `u64`. The base-case guard (`n <= 1`, `remaining == 0`) is
+Both take and return `Int`. The base-case guard (`n <= 1`, `remaining == 0`) is
 what keeps the `n - 1` / `n - 2` / `remaining - 1` subtractions from underflowing
-`u64` — an unsigned decrement is only reached once the value is known to be
+`Int` — an unsigned decrement is only reached once the value is known to be
 non-zero. Pure: the module declares no effects, and neither function can fail, so
 neither carries an `or` error surface (contrast calc/, whose reason to exist is
 the failure model).
@@ -66,7 +66,7 @@ the failure model).
 // [[project_recursion_bounds]] this is the signature that carries a depth
 // annotation once the spelling lands — omitted here while it is open, the same
 // way route/ and calc/ omit theirs.
-fn fib(n: u64) -> u64
+fn rec<100> fib(n: Int) -> Int
 
 /// <summary>The n-th Fibonacci number, computed in a single linear pass.</summary>
 /// <param name="n">Which Fibonacci number to compute; agrees with `fib` on every input.</param>
@@ -74,4 +74,4 @@ fn fib(n: u64) -> u64
 // Not itself recursive — it seeds and delegates to the private `fib_acc` in the
 // sibling file, which is the tail-recursive cycle. Same result as `fib`, linear
 // call depth instead of exponential call count.
-fn fib_linear(n: u64) -> u64
+fn fib_linear(n: Int) -> Int

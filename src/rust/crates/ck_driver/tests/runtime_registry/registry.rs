@@ -595,6 +595,25 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // dispatch 2 (14 + 28 = exit 42, exact-value); the compile-only
     // companions pin the width/default/target scope-outs + bare-`=` live.
     "actor_state",
+    // `arena_state_size_run::actor_state_block_sizes_as_a_record` (+ the
+    // unbounded/no-actor honest-error companions in the same file) — the
+    // actor-`state`-sizes-as-a-record gate over the `--mem` arena query.
+    "actor_state_size",
+    // (`counter` carries a trap.md — the ambient `stop()` in a helper, legal
+    // only once the `plan_actor_state.md` §2a slices land — so it may not sit
+    // in this list yet; its `counter_run.rs` §8 target gate re-registers it
+    // the moment the trap.md empties.)
+    // `dummy_supervisor_run::a_fn_main_supervisor_spawns_an_actor_three_times_in_pure_cklang`
+    // — the by-hand actor model (the `plan_actor_state.md` reference corpus):
+    // a plain `fn main` supervisor acquires regions, spawns, sends — no sugar.
+    "dummy_supervisor",
+    // `messaging_run::fn_main_runs_a_pure_cklang_request_reply_dialogue_without_actors`
+    // — pure-CkLang message passing over records/regions, no actor keyword.
+    "messaging",
+    // `show_int_run::show_renders_each_unsigned_width_to_exact_decimal_text` —
+    // the pure-CkLang itoa gate: `Show::show` over u8..u64/usize/i64 renders
+    // exact decimal text through the Prelude `while<20>` digit drain.
+    "show_int",
     // `scheduler_tick_run::the_kernel_dispatches_four_parked_ticks_and_drain_exits`
     // — the `MA3c-2b` gate (the KERNEL CYCLE + the Scheduler actor): the
     // stone's `spawn` registers a 25 ms tick against the compiler-installed

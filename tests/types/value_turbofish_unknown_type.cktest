@@ -14,7 +14,7 @@ E0739: 5, 14
 
 # expected: diagnostics
 
-error[E0739]: turbofish pin `F32` names no type — a value conversion pin must name a valid target type (the fixed-width scalars are lowercase: `f32`, `u8`, `i64`, …)
+error[E0739]: `F32` is not a valid value-conversion target — a `::T` conversion pins a SAME-CLASS scalar width (the fixed-width scalars are lowercase: `f32`, `u8`, `i64`, …), never an unresolved name or a cross-class / non-scalar type like `String` (render with `Show::show`, not a coercion)
  --> /src/ValueTurbofishUnknownType.ck:5:14
   |
 3 | fn main() -> Int {

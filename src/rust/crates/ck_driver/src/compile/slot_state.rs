@@ -116,9 +116,12 @@ fn local_for_span(body: &ResolvedBody, span: Span) -> Option<ck_hir::LocalId> {
 
 /// Const-fold a state field's `= default` initializer to the [`ConstVal`] its
 /// slot holds. This slice folds the scalar-literal defaults the corpus uses (an
-/// integer literal into an `Int` / narrow-int slot); a non-scalar or
-/// non-literal default yields `None`, so the slot is not desugared and the
-/// lowering reports the honest gap rather than a fabricated value.
+/// integer literal into an `Int` / narrow-int slot), including a literal that
+/// carries its own `::<width>` type ascription (`0::u8`) — the ascription pins
+/// the literal's type at the front end but adds nothing to the folded value, so
+/// it is stripped before the parse. A non-scalar or non-literal default yields
+/// `None`, so the slot is not desugared and the lowering reports the honest gap
+/// rather than a fabricated value.
 fn fold_default(src: &str, value: &ck_syntax::SyntaxNode, repr: &ValueRepr) -> Option<ConstVal> {
     let text = src
         .get(value.span.start.0 as usize..value.span.end.0 as usize)?
@@ -128,6 +131,59 @@ fn fold_default(src: &str, value: &ck_syntax::SyntaxNode, repr: &ValueRepr) -> O
         ValueRepr::Scalar(l) if !l.float => *l,
         _ => return None,
     };
-    let bits: i64 = text.parse().ok()?;
+    let bits: i64 = int_literal_bits(text)?;
     Some(ConstVal::Int { bits, ty: leaf })
+}
+
+/// Parse `text` as an integer literal, tolerating a trailing `::<width>` type
+/// ascription (`0::u8`, `-5::i8`). The bare-integer case (`42`) parses whole; the
+/// ascribed case strips the suffix and parses only the literal, requiring the
+/// prefix to be a clean integer so a non-literal default (`1::u8 + 2`) still
+/// yields `None` rather than a silently truncated fold.
+fn int_literal_bits(text: &str) -> Option<i64> {
+    if let Ok(bits) = text.parse::<i64>() {
+        return Some(bits);
+    }
+    let (lit, width) = text.split_once("::")?;
+    // The suffix must be a lone type token (`u8`, `usize`) — not `u8 + 2`, so a
+    // non-literal default that merely contains `::` is rejected, not truncated.
+    let width = width.trim();
+    if width.is_empty() || !width.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    lit.trim().parse::<i64>().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::int_literal_bits;
+
+    #[test]
+    fn bare_integer_folds() {
+        assert_eq!(int_literal_bits("0"), Some(0));
+        assert_eq!(int_literal_bits("42"), Some(42));
+        assert_eq!(int_literal_bits("-5"), Some(-5));
+    }
+
+    #[test]
+    fn ascribed_literal_folds_to_the_bare_value() {
+        // The `::<width>` pins the front-end type but adds nothing to the value:
+        // `0::u8` folds to the same `0` a bare literal does (the regression this
+        // fix closes — the naive `text.parse` choked on the suffix).
+        assert_eq!(int_literal_bits("0::u8"), Some(0));
+        assert_eq!(int_literal_bits("255::u8"), Some(255));
+        assert_eq!(int_literal_bits("-5::i8"), Some(-5));
+        assert_eq!(int_literal_bits("7::usize"), Some(7));
+    }
+
+    #[test]
+    fn a_non_literal_default_is_rejected_not_truncated() {
+        // A default that merely *contains* `::` but is not a lone ascribed literal
+        // must yield `None`, so the slot is left un-desugared and the lowering
+        // reports the honest gap — never a silently truncated fold to `1`.
+        assert_eq!(int_literal_bits("1::u8 + 2"), None);
+        assert_eq!(int_literal_bits("Foo::Bar"), None);
+        assert_eq!(int_literal_bits("1::"), None);
+        assert_eq!(int_literal_bits("x + 1"), None);
+    }
 }
