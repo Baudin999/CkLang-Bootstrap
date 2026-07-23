@@ -21,8 +21,7 @@ use ck_types::TypeckResults;
 
 use ck_lower::floor_ir::ExprKind;
 use ck_lower::{
-    ArenaFacts, GenericStamps, ListMethods, MethodImpls, RaiseFacts, SchedulerFacts,
-    SupervisorFacts, VariantFacts, lower_body_full,
+    ArenaFacts, GenericStamps, ListMethods, MethodImpls, RaiseFacts, VariantFacts, lower_body_full,
 };
 
 fn span(start: u32, end: u32) -> Span {
@@ -99,11 +98,7 @@ fn try_lower(hir: &Body, method_impls: &MethodImpls) -> ck_lower::floor_ir::Body
         method_impls,
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        SupervisorFacts::default(),
-        ck_lower::TestFacts::default(),
         ck_lower::LoopFacts::default(),
-        &ck_lower::StateFacts::default(),
-        SchedulerFacts::default(),
     )
     .expect("the resolved method call lowers")
 }

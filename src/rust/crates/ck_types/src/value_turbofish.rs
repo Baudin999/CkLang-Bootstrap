@@ -357,6 +357,19 @@ fn coerce_scalar_into(
             diagnostics.push(e0739(target_name, target_span));
             Ty::Unknown
         }
+        // A resolvable NON-SCALAR target (`String`, a `record`, `Region`, a list)
+        // is a cross-class coercion the floor has no machine op for — REFUSED
+        // (values_02 §3). This is the hole that let `state.index::String` type as
+        // `u8` and miscompile: a scalar cannot coerce to `String` (render with
+        // `Show::show`). A `Ty::Var` (a generic parameter) is exempt — it names no
+        // concrete class to refuse — as is a scalar of the OTHER numeric class
+        // (int↔float), which keeps the source type until its explicit `Convert`
+        // call is written (the machine op is out of scope for a coercion, not an
+        // error here). `leaf_repr_of` is `Some` for exactly the scalar leaves.
+        p if !matches!(p, Ty::Var(_)) && scalar::leaf_repr_of(p, interner).is_none() => {
+            diagnostics.push(e0739(target_name, target_span));
+            Ty::Unknown
+        }
         _ => from_ty,
     }
 }

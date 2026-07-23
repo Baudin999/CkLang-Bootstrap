@@ -1,41 +1,30 @@
-//! The **`<Actor>::spawn()` "spawn does not lower yet" gate**:
-//! `tests/corpus/spawn_pending` is a real app whose `<Actor>::spawn()`
-//! expression TYPE-CHECKS (it PARSES — `spawn` recognized by the `Spawn` token
-//! after `::` — RESOLVES to the declared `Widget` actor, and synthesizes
-//! `Actor<Widget>` with its zero arguments matched against `Widget`'s `spawn`
-//! slot) but must FAIL AT COMPILE TIME with the honest spanned
-//! [`LowerError::SpawnUnsupported`], because bringing an actor instance to life
-//! (the spawn kernel) is the next slice.
-//!
-//! The `SendUnsupported` precedent: a construct the pass cannot lower is an
-//! explicit error, never a silently-dropped statement — this test pins that a
-//! spawn can neither run half-way nor vanish. No container needed: the failure
-//! is the compile stage's. When the spawn lowering lands, this gate flips into
-//! the real actor-birth gate and the app grows a genuine two-actor exchange.
+//! The **`<Actor>::spawn()` slot-call compiles** gate:
+//! `tests/corpus/spawn_pending` is a real app whose `Main` `spawn` body calls
+//! `Widget::spawn()` — a **same-module actor slot call**. Since the spawn-kernel
+//! slice, `spawn` is de-keyworded and an actor's slots are ordinary fns (the
+//! slot-fn law), so `Widget::spawn()` is an ordinary static call that RESOLVES
+//! to the slot's minted `FnId` and LOWERS to a direct call — no `SpawnExpr`, no
+//! `SpawnUnsupported` error. The app therefore compiles to a runnable object.
+//! (This was the actor-runtime-removed gate before the spawn-kernel slice.)
 
 use std::path::PathBuf;
 
 #[test]
-fn spawn_pending_app_reports_the_honest_spawn_lowering_error() {
+fn spawn_pending_app_compiles_via_the_slot_fn_law() {
     let app = repo_root()
         .join("tests")
         .join("corpus")
         .join("spawn_pending");
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
-    let err = ck_driver::compile::compile_project_object(
+    let object = ck_driver::compile::compile_project_object(
         &app,
         &stdlib,
         ck_codegen::BackendOpt::default(),
     )
-    .expect_err("a `<Actor>::spawn()` must NOT lower yet — the spawn kernel is the next slice");
-    let msg = err.to_string();
+    .expect("`Widget::spawn()` is a same-module slot call — the slot-fn law lowers it");
     assert!(
-        msg.contains("does not lower yet") && msg.contains("spawn"),
-        "the failure must be the honest spawn lowering error, got:\n{msg}"
-    );
-    assert!(
-        msg.contains("Actor<T>"),
-        "the error names what the spawn already produces (`Actor<T>`), got:\n{msg}"
+        object.starts_with(&[0x7f, b'E', b'L', b'F']),
+        "the app compiles to an ELF object (the slot call lowered to a direct call)"
     );
 }
 

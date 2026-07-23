@@ -387,11 +387,7 @@ fn lower_callee_body(
         &method_impls,
         raise_facts,
         cx.seam.arena,
-        cx.seam.supervisor,
-        cx.seam.test,
         cx.seam.loops,
-        &ck_lower::StateFacts::default(),
-        cx.seam.scheduler,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }
@@ -419,7 +415,7 @@ pub(crate) fn user_callees(body: &floor_ir::Body, intrinsics: &IntrinsicTargets)
 /// fn's declaration by its `FnId` in any closure module.
 pub(crate) fn fn_decls_by_id<'a>(
     tree: &'a SyntaxNode,
-    src: &str,
+    src: &'a str,
     scope: &ModuleScope,
     interner: &mut Interner,
 ) -> HashMap<FnId, FnDecl<'a>> {
@@ -446,6 +442,25 @@ pub(crate) fn fn_decls_by_id<'a>(
                     let Some(name) = method.name() else { continue };
                     if let Some(fn_id) = interner.impl_method_fn(name.span) {
                         map.insert(fn_id, method);
+                    }
+                }
+            }
+            // The slot-fn law: an actor's fn-shaped slots (`fn spawn` /
+            // `fn despawn` / `fn http`) are anonymous fns (no scope entry) that
+            // join the discovery spine — a resolved `Actor::slot` call lowers to
+            // a `Ref` to the slot's minted `FnId`, which `user_callees` finds.
+            // Map each slot's `FnId` (by its name span, `slot_fn`) to its
+            // `FnDecl` so `resolve_work` locates + lowers it, exactly as for an
+            // impl method.
+            Some(DeclHead::Actor(actor)) => {
+                let slots = actor
+                    .spawn_slots(src)
+                    .chain(actor.despawn_slots(src))
+                    .chain(actor.http_slots(src));
+                for slot in slots {
+                    let Some(name) = slot.name() else { continue };
+                    if let Some(fn_id) = interner.slot_fn(name.span) {
+                        map.insert(fn_id, slot.as_fn_decl());
                     }
                 }
             }

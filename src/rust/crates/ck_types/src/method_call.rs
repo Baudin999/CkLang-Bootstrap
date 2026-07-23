@@ -65,6 +65,22 @@ pub(crate) fn synth_method_call(
     {
         return crate::actor_send::synth_actor_send(cx, *target, method_span, args);
     }
+    // `mailbox.send(msg)` on a typed `Mailbox<Actor>` (the dummy_supervisor
+    // model): the mailbox is the ring tagged with its delivery target, so the
+    // actor is recovered from the receiver's own type arg. Same built-in status
+    // as the `Ty::Actor` send above — diverted before the trait tables. Mailbox
+    // is recognized by name (v0 has no well-known-`TypeId` registry yet; the
+    // same rationale as `check_util::ASSERT_VIOLATION`), the name reserved by the
+    // global type-uniqueness rule.
+    if let Ty::Nominal {
+        id,
+        args: type_args,
+    } = &recv_ty
+        && cx.interner.resolve(cx.interner.type_data(*id).name) == crate::actor_send::MAILBOX_NAME
+        && cx.interner.resolve(method) == crate::actor_send::SEND_METHOD
+    {
+        return crate::actor_send::synth_mailbox_send(cx, type_args, method_span, args);
+    }
     // Synthesize every explicit argument **once**, here — the resolver needs the
     // argument types to project the trait's input positions (the operand-pair
     // key, `plan_traits §1a`), and the leading-argument E0702 check reads the

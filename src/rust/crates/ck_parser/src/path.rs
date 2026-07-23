@@ -1,15 +1,15 @@
 //! Path / turbofish / coercion-target productions, split out of `expr.rs`
 //! (turbofish slice, debt #33) when adding the bare-angle qualified-call head
 //! (`Add<f32, f32, f32>::add`) pushed `expr.rs` over the R3 file-LoC cap. This
-//! is the value-position path grammar and its three `::`-led tails — the
-//! `::<…>` specialization turbofish, the `::Type` coercion target (§1b), and the
-//! `:: spawn` actor-spawn form — plus the bare-angle generic-argument head. All
+//! is the value-position path grammar and its two `::`-led tails — the
+//! `::<…>` specialization turbofish and the `::Type` coercion target (§1b) —
+//! plus the bare-angle generic-argument head. `<Actor>::spawn(args)` is now an
+//! ordinary path call (`spawn` de-keyworded), no bespoke tail. All
 //! methods are `impl Parser`; the visibilities mirror the ones they had in
 //! `expr.rs` so the callers there (`parse_primary`, `parse_literal_primary`,
 //! `parse_list_expr`) and the pattern parser reach them unchanged.
 
 use ck_lex::SyntaxKind;
-use ck_syntax::Checkpoint;
 
 use crate::Parser;
 
@@ -53,16 +53,15 @@ impl Parser {
             if self.nth(1) == SyntaxKind::LAngle {
                 break;
             }
-            // `:: spawn` is the actor spawn expression, not a path segment
-            // (`spawn` is a reserved keyword, never an `Ident`). Stop here and
-            // leave the `:: spawn` for `parse_spawn_tail` (dispatched by the
-            // `parse_primary` caller) to wrap the parsed target in a
-            // `SpawnExpr`.
-            if self.nth(1) == SyntaxKind::Spawn {
-                break;
-            }
             self.bump(); // consume `::`
-            if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
+            // A `receive` slot keeps its keyword token (unlike de-keyworded
+            // `spawn` / `despawn` / `http`), yet it is a callable slot the
+            // supervisor names as the terminal segment `Actor::Actor::receive`
+            // (owner, 2026-07-22). Accept the `Receive` keyword here as a path
+            // segment; every other segment is an ordinary `Ident`.
+            if self.at(SyntaxKind::Receive) {
+                self.bump();
+            } else if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
                 break;
             }
             // A bare-angle generic list may also sit on an inner segment
@@ -146,41 +145,6 @@ impl Parser {
         false
     }
 
-    /// Parse an `Ident`-headed primary: a value-position path, or — when a
-    /// `:: spawn` follows the path — the actor spawn expression
-    /// `<TypePath>::spawn(args)`. The path parser stops before a `:: spawn` (it
-    /// cannot consume the reserved `spawn` keyword as a path segment); this
-    /// wrapper then folds the parsed target path + arg list into a `SpawnExpr`.
-    /// Any other path stays a bare `PathExpr`. `spawn` stays reserved: this is
-    /// the only value-position site it is legal (beside the actor `spawn` SLOT).
-    pub(super) fn parse_path_or_spawn(&mut self) {
-        let cp = self.builder.checkpoint();
-        self.parse_path_expr();
-        if self.at(SyntaxKind::Colon2) && self.nth(1) == SyntaxKind::Spawn {
-            self.parse_spawn_tail(cp);
-        }
-    }
-
-    /// Wrap an already-parsed target path (at checkpoint `cp`) and the
-    /// trailing `:: spawn (args)` in a [`SyntaxKind::SpawnExpr`] — the actor
-    /// spawn expression `<TypePath>::spawn(args)`. The caller
-    /// ([`Self::parse_primary`]) has verified the cursor sits on `:: spawn`
-    /// after the target path. The `Spawn` token kind is the signal — `spawn`
-    /// stays a reserved keyword with no contextual re-interpretation. A
-    /// missing `(` after `spawn` is **E0126** (the arg list is mandatory: a
-    /// spawn is always a call).
-    fn parse_spawn_tail(&mut self, cp: Checkpoint) {
-        self.builder.start_node_at(cp, SyntaxKind::SpawnExpr);
-        self.bump(); // consume `::`
-        self.bump(); // consume the `spawn` keyword
-        if self.at(SyntaxKind::LParen) {
-            self.parse_arg_list();
-        } else {
-            self.emit_error_at_cursor("E0126", "expected `(` after `spawn`");
-        }
-        self.builder.finish_node();
-    }
-
     /// True iff the cursor sits on the two-token turbofish opener
     /// (`::` immediately followed by `<`, modulo trivia). Used by
     /// [`Self::parse_path_expr`] and by the pattern parser to keep one
@@ -208,8 +172,7 @@ impl Parser {
     /// immediately followed by an `Ident` (the letter-led target of the
     /// `<value>::Type` coercion surface, §1b). Distinct from
     /// [`Self::at_turbofish_start`] (`::<`, specialization) by the first token
-    /// after `::`. A `:: spawn` (reserved keyword, not an `Ident`) is never a
-    /// coercion target; the actor spawn path claims it upstream.
+    /// after `::`.
     pub(super) fn at_coercion_target_start(&self) -> bool {
         self.at(SyntaxKind::Colon2) && self.nth(1) == SyntaxKind::Ident
     }

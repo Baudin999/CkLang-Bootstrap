@@ -35,40 +35,28 @@ use crate::dispatch::build_op_dispatch;
 use crate::user_fns::LoweredUserFn;
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, ReceiveSetTable,
-    SignatureTable, SpawnSigTable, TraitMethodTable, build_coherence_table, build_field_types,
-    build_payload_types, build_receive_sets, build_spawn_sigs, build_trait_methods,
-    check_field_rules, check_fn_body, check_impl_conformance, lift_signatures,
+    SignatureTable, TraitMethodTable, build_coherence_table, build_field_types,
+    build_payload_types, build_receive_sets, build_trait_methods, check_field_rules, check_fn_body,
+    check_impl_conformance, lift_signatures,
 };
 
 mod arena;
 mod cross_module;
 mod fn_main;
-mod kernel;
 pub mod literal_claims;
 pub(crate) mod maps;
 mod mem;
-mod mock;
 pub(crate) mod mono;
 pub(crate) mod raise;
-mod receive;
 pub(crate) mod record_abi;
 mod recursion;
-mod state;
-mod state_probe;
-mod supervisor;
-mod test_compile;
-mod testfloor;
+pub(crate) mod slot_state;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
 
 pub use mem::actor_arena_size;
-pub use receive::{
-    ReceiveDispatch, ReceiveDispatchEntry, ReceiveProbe, ReceiveProbeEntry, compile_receive_probe,
-};
 pub use recursion::{AppRecursion, analyze_app_recursion};
-pub use state_probe::{StateProbe, compile_state_probe};
-pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.
 #[derive(Debug)]
@@ -81,12 +69,20 @@ pub enum CompileError {
     /// `main`'s body is outside the F2 Cranelift subset (or another codegen
     /// failure). Carries the backend's message.
     Codegen(String),
+    /// The program declares an `actor` (or is a `ckc test` run): the Rust
+    /// actor and test runtime back-end was ripped out and is being re-expressed
+    /// in CkLang, so such a program does not compile to a runnable binary yet.
+    ActorRuntimeRemoved,
 }
 
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::FrontEnd(m) | Self::NoMain(m) | Self::Codegen(m) => write!(f, "{m}"),
+            Self::ActorRuntimeRemoved => write!(
+                f,
+                "ckc: actor/test runtime is being re-expressed in CkLang and does not run yet"
+            ),
         }
     }
 }
@@ -100,25 +96,17 @@ pub(crate) fn lowering_failed(e: &ck_lower::LowerError) -> CompileError {
     CompileError::Codegen(format!("ckc: lowering failed: {e}"))
 }
 
-/// The driver-settled **pass fact tables the entry paths arm together**
-/// — FS5-Arena's alloc retarget, `FS7a`'s supervisor special forms, FS-test's
-/// test-floor forms. Armed off the loaded closure's live CkLang units; a
-/// closure missing a unit leaves its half inert, and the lowering/codegen
-/// then fails honestly at the first construct that needed it (FS8: no libc
-/// fallback exists).
+/// The driver-settled **pass fact tables the entry paths arm together** —
+/// FS5-Arena's alloc retarget and the MA1.2 loop-bound table. Armed off the
+/// loaded closure's live CkLang units; a closure missing a unit leaves its
+/// half inert, and the lowering/codegen then fails honestly at the first
+/// construct that needed it (FS8: no libc fallback exists).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SeamFacts {
     /// The FS5-Arena alloc-retarget table.
     pub(crate) arena: ck_lower::ArenaFacts,
-    /// The `FS7a` supervisor special-form table.
-    pub(crate) supervisor: ck_lower::SupervisorFacts,
-    /// The FS-test special-form table (the freestanding `ckc test` path's).
-    pub(crate) test: ck_lower::TestFacts,
     /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
     pub(crate) loops: ck_lower::LoopFacts,
-    /// The `MA3c-2b` kernel-cycle table (the `Scheduler::cycle` → `step`
-    /// pair — the ONE sanctioned unbounded back-edge).
-    pub(crate) scheduler: ck_lower::SchedulerFacts,
 }
 
 /// The project-global type-check tables `check_fn_body` consults, owned together
@@ -138,9 +126,6 @@ pub(crate) struct Tables {
     /// `MA2c`: each actor's declared `receive<T>` message types — the `.send`
     /// check's substrate (E0736) and the receive-body binder's type source.
     pub(crate) receive_sets: ReceiveSetTable,
-    /// Each actor's `spawn`-slot parameter types — the `<Actor>::spawn(args)`
-    /// arg-check substrate (E0701 / E0702 / E0738).
-    pub(crate) spawn_sigs: SpawnSigTable,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -204,11 +189,7 @@ pub fn compile_main_object(path: &Path, opt: BackendOpt) -> Result<Vec<u8>, Comp
     // runs its lifecycle since FS7a/FS8) — a single `.ck` file has none, so
     // this is an honest error, not a silently-trivial run.
     if first_actor_decl(&parse_out.tree).is_some() {
-        return Err(CompileError::Codegen(format!(
-            "ckc: `{path_str}` declares an `actor` — run its project directory \
-             (the actor lifecycle is the stdlib's CkLang `Supervisor.ck`, which a \
-             single-file run has no closure to resolve)"
-        )));
+        return Err(CompileError::ActorRuntimeRemoved);
     }
     emit_main(
         &parse_out.tree,
@@ -272,13 +253,10 @@ pub fn compile_project_object(
     {
         return Err(CompileError::FrontEnd(rendered));
     }
-    // An `actor` entry wins when present. FS7a/FS8: the closure's CkLang
-    // `Supervisor.ck` (+ `Arena.ck`) runs the actor's whole lifecycle — the
-    // one entry shape; a closure missing those floor units is an honest
-    // compile error (there is no libc actor path anymore).
-    if first_app_actor(&loaded, app_root).is_some() {
-        return supervisor::emit_app_actor_freestanding(&loaded, app_root, opt);
-    }
+    // One entry shape (docs/bootstrap.md §1): a plain app runs its own
+    // `fn main`; an actor app runs the stdlib `Bootstrap.ck`'s `fn main`, which
+    // spawns the first actor and drives its lifecycle over the CkLang
+    // `Supervisor.ck` / `Meta.ck` floor. `emit_app_fn_main` chooses between them.
     emit_app_fn_main(&loaded, app_root, opt, &matcher, &claims)
 }
 
@@ -385,10 +363,18 @@ fn user_fn_refs<'a>(fns: &'a [LoweredUserFn<'a>]) -> Vec<UserFn<'a>> {
 /// its sole provider `fn`, and a 0 / 2+ provider count is a resolution error. The
 /// production paths carry no test mocks, so the pre-binding map is empty; the
 /// test path builds its own mock-aware dispatch (E2, [`test_compile`]).
+///
+/// `user_fns` is the entry's same-module callees; `cross_fns` is its cross-module
+/// **direct** callees — the meta/supervisor floor AND (the slot-fn law) the app
+/// actor's `spawn` slot body, which Bootstrap calls directly (`Main::Main::spawn()`).
+/// Both are dispatch-independent bodies (lowering preserves `Op` refs), so an
+/// interface op in a slot body dispatches to its provider exactly like one in
+/// `fn main` — the fifth spine slots join.
 #[allow(clippy::too_many_arguments)] // Reason: the dispatch inputs are irreducible — bodies, DI tables, config, interner, plus the render label + source the diagnostics blame.
 fn resolve_dispatch(
     entry: &floor_ir::Body,
     user_fns: &[LoweredUserFn<'_>],
+    cross_fns: &[LoweredUserFn<'_>],
     providers: &ProviderTable,
     config: &EnvConfig,
     interner: &Interner,
@@ -396,9 +382,10 @@ fn resolve_dispatch(
     src: &str,
     asserts: AssertOps,
 ) -> Result<OpDispatch, CompileError> {
-    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
+    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + cross_fns.len() + 1);
     bodies.push(entry);
     bodies.extend(user_fns.iter().map(|u| &u.body));
+    bodies.extend(cross_fns.iter().map(|u| &u.body));
     let no_mocks = std::collections::HashMap::new();
     let (dispatch, diags) =
         build_op_dispatch(&bodies, providers, config, interner, asserts, &no_mocks);
@@ -445,11 +432,27 @@ fn emit_app_fn_main(
     let typed_bits = build_typed_literal_map(loaded, app_root, matcher, claims, &mut interner);
 
     // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
-    // provider lowering, FS3), so find the app-owned `fn main` file first, then
-    // emit with the closure in hand.
-    let entry = loaded
+    // provider lowering, FS3), so find the entry `fn main` file first, then emit
+    // with the closure in hand. There is ONE entry shape (docs/bootstrap.md §1):
+    // a bare `fn main`. The app's OWN `fn main` always wins — it is the program's
+    // supervisor, and spawning an actor is nothing special (allocate the actor's
+    // region, then run its `spawn` init slot — a plain `Module::Actor::spawn(…)`
+    // static call, the slot-fn law). Only when an actor app declares NO `fn main`
+    // of its own does the entry fall back to the stdlib `Bootstrap.ck`'s `fn
+    // main` — the default supervisor that starts one actor and runs its
+    // lifecycle. (Owner, 2026-07-22: "spinning up an actor by allocating its
+    // memory is what a supervisor does, for any actor; `spawn` is just the init
+    // we run after. Bootstrap must not hard-wire one actor.")
+    let app_main = loaded
         .module_files()
         .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
+    let entry = app_main.or_else(|| {
+        first_app_actor(loaded, app_root).is_some().then(|| {
+            loaded.module_files().find(|f| {
+                f.module_name() == Some("Bootstrap") && find_fn_main(&f.tree, &f.src).is_some()
+            })
+        })?
+    });
     if let Some(f) = entry
         && let Some(emitted) = fn_main::try_emit_fn_main(
             f,
@@ -646,7 +649,6 @@ fn build_tables(
     ));
     let payload_types = build_payload_types(std::iter::once(page()), &linked.modules, interner);
     let receive_sets = build_receive_sets(std::iter::once(page()), &linked.modules, interner);
-    let spawn_sigs = build_spawn_sigs(std::iter::once(page()), &linked.modules, interner);
     Tables {
         signatures,
         coherence,
@@ -657,7 +659,6 @@ fn build_tables(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
     }
 }
 
@@ -745,7 +746,6 @@ fn emit_main(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
-        &tables.spawn_sigs,
         src,
         scope,
         interner,

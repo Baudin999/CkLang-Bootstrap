@@ -1,52 +1,20 @@
 # Traps — counter
 
 Declared gap between this app (full intended CkLang) and today's unfinished
-front-end. One `### <File>` heading per module file; each `​```trap` block uses
-the `.cktest` `# trap` grammar (`E####: line, col`, 1-based, column in Unicode
-scalars). Reconciled strict-exhaustive both ways by the corpus harness
-(`ck_driver/tests/corpus.rs`) — a trap that stops firing (`unfired`) or a
-diagnostic with no trap (`untrapped`) fails the build. Ratchet down as the
-compiler grows; an empty block means "checked, currently clean".
+front-end. Reconciled strict-exhaustive both ways by the corpus harness
+(`ck_driver/tests/corpus.rs`); ratchet down as the compiler grows.
 
-`counter/` is the actor-messaging app, and its gaps are exactly the messaging
-surface the parser doesn't cover yet:
+One trap: the ambient `stop()` called from the helper `announce`. Under
+`plan_actor_state.md` §2a the actor desugars to a record + trait impls and
+every actor fn reaches lifecycle through the receiver (`stop()` →
+`Actor::stop(c)`), so a helper calling `stop()` is exactly as legal as a
+`receive` body doing it. Today's front-end binds the synthetic `stop` only in
+`receive` bodies, so the helper use is an honest `E0301`. Ratchets away with
+the actor-state slices; the runtime gate (`counter_run.rs`, `counted to: 5`)
+is the same slices' target.
 
-- the `match msg { … }` body inside `receive<CounterMsg>` is not parsed — the
-  arms cascade into `E0062` ("expected `}` to close match body"), `E0063`
-  ("expected `->` in match arm") and `E0048` ("expected expression") at lines 58
-  and 80;
-- `Counter::spawn()` now PARSES + TYPE-CHECKS to `Actor<Counter>` (the
-  `<Actor>::spawn()` front end, 2026-07-07), so the old `E0052`/`E0055`/`E0048`
-  spawn-parse cascade at lines 113/167 is RETIRED. Parsing now runs on into the
-  `test fn`'s `Assert::any((e: MetaEvent) => e is MessageSent { … }, …)` calls,
-  which the parser does not yet cover — the record-pattern-in-type-test and the
-  multi-line lambda arg trip `E0078` / `E0050` / `E0036` at lines 173/178/183,
-  leaving their `meta` / `Assert` heads dangling (`E0301` at 171/176/181).
-
-Everything those broken parses leave dangling — `count`, `CounterMsg`, `Log`,
-`Show`, `MetaStream` — then resolves to nothing (`E0301`). Closure resolution
-has landed (so closure-reachable names resolve), and the ambient `sender` binds
-inside `receive` bodies since MA2c (its E0301 retired); `stop()` is still
-unbound (its slice has not landed), so line 61/122 stay. The rest ratchets away
-as the actor-messaging parser lands.
-
-### Main.ck
+### Counter.ck
 
 ```trap
-E0062: 58, 35
-E0063: 58, 43
-E0048: 58, 43
-E0062: 80, 37
-E0063: 80, 45
-E0048: 80, 45
-E0078: 173, 67
-E0078: 178, 71
-E0050: 183, 43
-E0036: 183, 43
-E0301: 61, 9
-E0301: 121, 29
-E0301: 122, 5
-E0301: 171, 11
-E0301: 176, 11
-E0301: 181, 11
+E0301: 43, 5
 ```

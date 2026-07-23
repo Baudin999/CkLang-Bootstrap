@@ -196,6 +196,11 @@ pub(crate) fn collect_file_decls(
             FileRole::Impl => (Visibility::Private, false, true),
         };
         let item = alloc_item(&head, sym, name_tok.span, src, interner);
+        // An actor's fn-shaped slots join the `FnId` spine (the slot-fn law):
+        // mint one `FnId` per slot now the `ActorId` is minted (`collect_*`).
+        if let (DeclHead::Actor(actor_decl), ItemRef::Actor(actor_id)) = (&head, item) {
+            crate::actors::collect_actor_slot_fns(*actor_decl, actor_id, src, interner);
+        }
         let entry = SymbolEntry {
             name: sym,
             name_span: name_tok.span,
@@ -310,7 +315,14 @@ fn alloc_item(
             kind: FnKind::Test,
         })),
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
-        DeclHead::Actor(_) => ItemRef::Actor(interner.alloc_actor(ActorData { name, span })),
+        DeclHead::Actor(_) => {
+            let id = interner.alloc_actor(ActorData { name, span });
+            // Project-global actor roster: a qualified `Mod::Actor` type path
+            // (the typed-mailbox tag `Mailbox<Bar::Bar>`) resolves the actor here,
+            // the actor sibling of the `register_nominal_id` type roster.
+            interner.register_actor_id(name, id);
+            ItemRef::Actor(id)
+        }
         // A `trait` is a named top-level item (slice `TY4a`): it collects into the
         // flat namespace like any other kind and collides under E0304. Its body
         // field set is collected the same way a record's is (the `TY4c`

@@ -4,22 +4,21 @@
 //!
 //! ```text
 //! ActorDecl    ::= actor Ident { ActorMember* }
-//! ActorMember  ::= ActorConst | SpawnSlot | ReceiveSlot
+//! ActorMember  ::= ActorConst | ReceiveSlot
 //!                | StateBlock | TestBlock | FnDecl
 //! ActorConst   ::= const Ident = Expr
-//! SpawnSlot    ::= fn? spawn ParamList ReturnType? EffectClause? Block
 //! ReceiveSlot  ::= fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block
 //! ```
 //!
-//! The lifecycle slots `despawn` / `http` are **ordinary `FnDecl`s**
-//! (`fn despawn() { … }`, `fn http(…) { … }`), de-keyworded and recognized **by
-//! name** at the accessor (`ck_syntax::ast::actors`) — owner decision,
-//! 2026-07-21. `spawn` and `receive` keep distinct nodes/productions: `receive`
-//! because its `<Msg>` is a generic-ARGUMENT (a concrete type / union dispatch
-//! key) the text-less parser cannot route through the fn-generic-PARAMETER
-//! grammar; `spawn` because it carries the `Actor<T>` producer + `::spawn` call
-//! form (its de-keywording is bundled with the spawn-kernel slice). Both stay
-//! token-routed and accept an optional leading `fn` for surface uniformity.
+//! The lifecycle slots `spawn` / `despawn` / `http` are **ordinary `FnDecl`s**
+//! (`fn spawn() { … }`, `fn despawn() { … }`, `fn http(…) { … }`), de-keyworded
+//! and recognized **by name** at the accessor (`ck_syntax::ast::actors`) — owner
+//! decision, 2026-07-21 (spawn at the spawn-kernel slice). `<Actor>::spawn()` is
+//! an ordinary path call (no `SpawnExpr`). Only `receive` keeps a distinct
+//! node/production: its `<Msg>` is a generic-ARGUMENT (a concrete type / union
+//! dispatch key) the text-less parser cannot route through the
+//! fn-generic-PARAMETER grammar; it stays token-routed and accepts an optional
+//! leading `fn` for surface uniformity.
 //!
 //! There is **no `uses`/`<-` provider-binding slot**. An actor's effects come
 //! from its slots' effect rows, and each effect resolves project-globally to
@@ -28,8 +27,8 @@
 //! per actor. Binding is not a choice, so there is nothing to wire here.
 //!
 //! `StateBlock` and `TestBlock` are reused verbatim from slice 27
-//! (`test_decl.rs`); `FnDecl` (despawn/http lifecycle slots + internal helpers)
-//! is reused from slice 7. Two shape decisions:
+//! (`test_decl.rs`); `FnDecl` (spawn/despawn/http lifecycle slots + internal
+//! helpers) is reused from slice 7. Two shape decisions:
 //!
 //! - **An actor-root `const` has no type annotation and no `;`** — unlike the
 //!   module-level [`crate::SyntaxKind::ConstDecl`]. It is inside the actor
@@ -38,9 +37,10 @@
 //!   module-const gate (mandatory annotation + `;`) intact while matching
 //!   every actor example in `docs/actors.md`.
 //!
-//! - **`despawn` / `http` parse through the ordinary `fn` production**; the
-//!   `spawn` and `receive` productions are `pub(super)` so the slice-27 test
-//!   block reuses them (all fn-shaped members flow through the `Fn` dispatch).
+//! - **`spawn` / `despawn` / `http` parse through the ordinary `fn`
+//!   production**; the `receive` production is `pub(super)` so the slice-27
+//!   test block reuses it (all fn-shaped members flow through the `Fn`
+//!   dispatch).
 //!
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3).
@@ -93,7 +93,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0105",
-                "expected an actor member (`const`, `state`, `spawn`, `receive`, `test`, `fn`) or `}`",
+                "expected an actor member (`const`, `state`, `receive`, `test`, `fn`) or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
@@ -109,15 +109,13 @@ impl Parser {
     fn try_parse_actor_member(&mut self) -> bool {
         match self.current() {
             SyntaxKind::Const => self.parse_actor_const(),
-            // `spawn` / `receive` keep keyword nodes (see module docs); each is
-            // token-routed, bare or with an optional leading `fn` peeked via
-            // `nth(1)` (never identifier text). `fn despawn` / `fn http` and
+            // `receive` keeps its keyword node (see module docs): token-routed,
+            // bare or with an optional leading `fn` peeked via `nth(1)` (never
+            // identifier text). `fn spawn` / `fn despawn` / `fn http` and
             // helpers fall through to the ordinary `FnDecl` production.
-            SyntaxKind::Spawn => self.parse_spawn_slot(),
             SyntaxKind::Receive => self.parse_receive_slot(),
             SyntaxKind::State => self.parse_state_block(),
             SyntaxKind::Test => self.parse_test_block(),
-            SyntaxKind::Fn if self.nth(1) == SyntaxKind::Spawn => self.parse_spawn_slot(),
             SyntaxKind::Fn if self.nth(1) == SyntaxKind::Receive => self.parse_receive_slot(),
             SyntaxKind::Fn => self.parse_fn_decl(false),
             _ => return false,
@@ -142,39 +140,6 @@ impl Parser {
             "expected `=` in actor constant declaration",
         ) {
             self.parse_expr(0);
-        }
-        self.builder.finish_node();
-    }
-
-    /// `fn? spawn ParamList ReturnType? EffectClause? Block` — a keyword slot
-    /// ([`crate::SyntaxKind::SpawnSlot`]; see module docs). An **optional
-    /// leading `fn`** is accepted. Reuses the `FnDecl` signature helpers
-    /// (E0030..E0034); the body-open brace is E0110. `pub(super)` so the
-    /// slice-27 test block reuses it.
-    pub(super) fn parse_spawn_slot(&mut self) {
-        self.builder.start_node(SyntaxKind::SpawnSlot);
-        // Optional uniform-surface `fn` prefix — the router peeked `Spawn` at
-        // `nth(1)`, so any leading `fn` here belongs to us.
-        if self.at(SyntaxKind::Fn) {
-            self.bump(); // consume `fn`
-            self.eat_trivia();
-        }
-        self.bump(); // consume `spawn`
-        if self.at(SyntaxKind::LParen) {
-            self.parse_param_list();
-        } else {
-            self.emit_error_at_cursor("E0030", "expected `(` to open parameter list");
-        }
-        if self.at(SyntaxKind::Arrow) {
-            self.parse_return_type();
-        }
-        if self.at(SyntaxKind::Effect) {
-            self.parse_effect_clause();
-        }
-        if self.at(SyntaxKind::LBrace) {
-            self.parse_block();
-        } else {
-            self.emit_error_at_cursor("E0110", "expected `{` to open actor slot body");
         }
         self.builder.finish_node();
     }

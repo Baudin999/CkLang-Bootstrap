@@ -29,6 +29,12 @@ use crate::{ActorTarget, Ty, assignable};
 /// The interned spelling the method-call walk recognizes as the actor send.
 pub(crate) const SEND_METHOD: &str = "send";
 
+/// The interned name of the typed-mailbox transport type `Mailbox<Actor>`.
+/// Recognition is by name for the same reason as
+/// [`crate::check_util::ASSERT_VIOLATION`]: v0 has no well-known-`TypeId`
+/// registry yet, and the global type-uniqueness rule reserves the name.
+pub(crate) const MAILBOX_NAME: &str = "Mailbox";
+
 /// The ambient reply binder's spelling — the resolver binds it synthetically
 /// into every `receive` body, and [`crate::check`] seeds it as `Actor<_>`.
 pub(crate) const SENDER_BINDER: &str = "sender";
@@ -56,6 +62,30 @@ pub(crate) fn synth_actor_send(
     let msg_ty = &arg_tys[0];
     if let ActorTarget::Declared(actor) = target {
         check_message_in_receive_set(cx, actor, msg_ty, cx.body.expr(args[0]).span);
+    }
+    Ty::Unit
+}
+
+/// Type one `mailbox.send(msg)` call on a typed `Mailbox<Actor>`. The delivery
+/// target is the actor tagged in the receiver's type arg (`Mailbox<Bar>` →
+/// `Bar`); everything else mirrors [`synth_actor_send`]: one-message arity, the
+/// receive-set membership check (**E0736**), and a `Ty::Unit` result. A mailbox
+/// whose tag is not a declared actor (`Unknown`/opaque) skips the check
+/// fail-soft — its real error already fired at the type-arg site.
+pub(crate) fn synth_mailbox_send(
+    cx: &mut Walker<'_>,
+    type_args: &[Ty],
+    method_span: Span,
+    args: &[ExprId],
+) -> Ty {
+    let arg_tys: Vec<Ty> = args.iter().map(|a| cx.synth(*a)).collect();
+    if args.len() != 1 {
+        cx.diagnostics
+            .push(e0701(1, args.len(), method_span, method_span));
+        return Ty::Unit;
+    }
+    if let Some(Ty::Actor(ActorTarget::Declared(actor))) = type_args.first() {
+        check_message_in_receive_set(cx, *actor, &arg_tys[0], cx.body.expr(args[0]).span);
     }
     Ty::Unit
 }

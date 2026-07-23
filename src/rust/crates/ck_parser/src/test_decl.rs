@@ -104,18 +104,13 @@ impl Parser {
                 self.parse_state_block();
                 continue;
             }
-            // Actor test blocks mirror the actor surface: `spawn` / `receive`
-            // are token-routed keyword slots (bare or with an optional leading
-            // `fn`, peeked via `nth(1)`); `fn despawn` / `fn http` fall through
-            // to the `fn` production. (An effect test block never carries these
-            // — that an actor block does is a later semantic check, the same
-            // superset-accept stance the parser takes everywhere.)
-            if self.at(SyntaxKind::Spawn)
-                || (self.at(SyntaxKind::Fn) && self.nth(1) == SyntaxKind::Spawn)
-            {
-                self.parse_spawn_slot();
-                continue;
-            }
+            // Actor test blocks mirror the actor surface: `receive` is a
+            // token-routed keyword slot (bare or with an optional leading `fn`,
+            // peeked via `nth(1)`); `fn spawn` / `fn despawn` / `fn http` fall
+            // through to the `fn` production. (An effect test block never
+            // carries these — that an actor block does is a later semantic
+            // check, the same superset-accept stance the parser takes
+            // everywhere.)
             if self.at(SyntaxKind::Receive)
                 || (self.at(SyntaxKind::Fn) && self.nth(1) == SyntaxKind::Receive)
             {
@@ -124,8 +119,9 @@ impl Parser {
             }
             if self.at(SyntaxKind::Fn) {
                 // A test-block operation body is a full function (signature
-                // plus block) — including the `fn despawn` / `fn http`
-                // lifecycle slots — unlike an effect-declaration signature.
+                // plus block) — including the `fn spawn` / `fn despawn` /
+                // `fn http` lifecycle slots — unlike an effect-declaration
+                // signature.
                 self.parse_fn_decl(false);
                 continue;
             }
@@ -138,7 +134,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0095",
-                "expected a test member (`state`, `fn`, `seed fn`, `spawn`, `receive`) or `}`",
+                "expected a test member (`state`, `fn`, `seed fn`, `receive`) or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);

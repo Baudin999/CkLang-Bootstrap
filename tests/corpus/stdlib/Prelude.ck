@@ -462,3 +462,109 @@ trait Convert<T, U> {
 trait Show<T> {
    fn show(x: T) -> String
 }
+
+// itoa in PURE CkLang — an unsigned integer to its decimal text, over the floor
+// `Div`/`Rem` leaves and the `Bytes`/`Alloc` region library. NO Rust formatter:
+// the digits are the arithmetic `n % 10` / `n / 10`, the bytes are ASCII `48 + d`
+// stored one-per-slot, and the result is one `Bytes::as_str` over the filled
+// tail of a scratch region — the same shape `Concat` uses to return a String.
+//
+// LOOP SHAPE (the Bytes.ck bootstrap idiom, no `let mut`): the running remainder
+// and the write cursor live in a scratch region; a `while<20>` drains the value
+// ten at a time. Digits fill the 20-byte buffer RIGHT-to-left (least significant
+// last), so the finished number is the tail slice `[pos, 20)`. The units digit is
+// written UNCONDITIONALLY before the loop, so `n == 0` still renders `"0"` (a
+// `while` tests first and would otherwise emit nothing). 20 is the bound: a `u64`
+// is at most 20 decimal digits, so the loop can never exceed it.
+// Every integer literal is pinned to its `u64`/`usize` width: synthesis-only
+// inference defaults a bare literal to `i64`, so `n % 10` would seek a
+// `Rem<u64, i64, …>` that no impl declares — the turbofish is the universal pin.
+// The digit byte narrows `u64 → u8` through the explicit `Floor::ireduce` leaf
+// (the `::u8` coercion sugar over a *computed* operand does not lower here).
+fn show_u64(n: u64) -> String {
+   let buf = Alloc::os_acquire(20::usize);   // digit bytes, filled right-to-left
+   let st  = Alloc::os_acquire(16::usize);   // word 0: remaining · word 8: write pos
+   Floor::store::<u8>(Floor::handle_at(buf, 19::usize), Floor::ireduce::<u64, u8>(48::u64 + n % 10::u64));
+   Floor::store::<u64>(Floor::handle_at(st, 0::usize), n / 10::u64);
+   Floor::store::<usize>(Floor::handle_at(st, 8::usize), 19::usize);
+   while<20> Floor::load::<u64>(Floor::handle_at(st, 0::usize)) > 0::u64 {
+      let rem = Floor::load::<u64>(Floor::handle_at(st, 0::usize));
+      let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+      let p1  = pos - 1::usize;
+      Floor::store::<u8>(Floor::handle_at(buf, p1), Floor::ireduce::<u64, u8>(48::u64 + rem % 10::u64));
+      Floor::store::<usize>(Floor::handle_at(st, 8::usize), p1);
+      Floor::store::<u64>(Floor::handle_at(st, 0::usize), rem / 10::u64);
+   }
+   let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+   let len = 20::usize - pos;
+   let s = Bytes::as_str(Alloc::slice(buf, pos, len), len::Int);
+   Alloc::os_release(st);
+   s
+}
+
+// Signed itoa keeps the running value signed. A negative remainder is converted
+// to its digit with `48 - rem`, so this also handles i64::MIN without negating it.
+fn show_i64(n: i64) -> String {
+   let buf = Alloc::os_acquire(21::usize);
+   let st  = Alloc::os_acquire(16::usize);   // word 0: value · word 8: write pos
+   let first_rem = n % 10::i64;
+   let first_digit = match first_rem < 0::i64 {
+      true  -> 48::i64 - first_rem
+      false -> 48::i64 + first_rem
+   };
+   Floor::store::<u8>(Floor::handle_at(buf, 20::usize), Floor::ireduce::<i64, u8>(first_digit));
+   Floor::store::<i64>(Floor::handle_at(st, 0::usize), n / 10::i64);
+   Floor::store::<usize>(Floor::handle_at(st, 8::usize), 20::usize);
+   while<20> Floor::load::<i64>(Floor::handle_at(st, 0::usize)) != 0::i64 {
+      let value = Floor::load::<i64>(Floor::handle_at(st, 0::usize));
+      let rem = value % 10::i64;
+      let digit = match rem < 0::i64 {
+         true  -> 48::i64 - rem
+         false -> 48::i64 + rem
+      };
+      let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+      let p1 = pos - 1::usize;
+      Floor::store::<u8>(Floor::handle_at(buf, p1), Floor::ireduce::<i64, u8>(digit));
+      Floor::store::<usize>(Floor::handle_at(st, 8::usize), p1);
+      Floor::store::<i64>(Floor::handle_at(st, 0::usize), value / 10::i64);
+   }
+   let pos = Floor::load::<usize>(Floor::handle_at(st, 8::usize));
+   let start = match n < 0::i64 {
+      true -> {
+         let p1 = pos - 1::usize;
+         Floor::store::<u8>(Floor::handle_at(buf, p1), 45::u8);
+         p1
+      }
+      false -> pos
+   };
+   let len = 21::usize - start;
+   let s = Bytes::as_str(Alloc::slice(buf, start, len), len::Int);
+   Alloc::os_release(st);
+   s
+}
+
+// The per-type `Show` impls — each widens its value to the `u64` the one itoa
+// engine drains (the unsigned integers ARE u64 under `uextend`; the narrow slots
+// carry no sign). Signed `show` is implemented above; float `dtoa` remains
+// deferred to its own slice.
+impl Show<u64>   { fn show(x: u64)   -> String = show_u64(x) }
+impl Show<usize> { fn show(x: usize) -> String = show_u64(x) }
+impl Show<u32>   { fn show(x: u32)   -> String = show_u64(Floor::uextend::<u32, u64>(x)) }
+impl Show<u16>   { fn show(x: u16)   -> String = show_u64(Floor::uextend::<u16, u64>(x)) }
+impl Show<u8>    { fn show(x: u8)    -> String = show_u64(Floor::uextend::<u8, u64>(x)) }
+impl Show<i64>   { fn show(x: i64)   -> String = show_i64(x) }
+
+// `sizeof::<T>() -> usize` — the ambient compile-time SIZE query (owner,
+// 2026-07-22; successor to the old `size_of` leaf that "died with the leaf",
+// u8_roundtrip). It is resolvable UNQUALIFIED everywhere (the resolver's
+// ambient-`sizeof` fallback, ck_resolve::bodies), and every call FOLDS at
+// compile time to `T`'s byte footprint as an `iconst` (computed by the driver
+// through the one record-layout law, `ck_types::type_size`; a call never
+// survives to a runtime emission). The `T` param appears only in the turbofish
+// — a size query takes a width, not a value. This body is a never-emitted
+// placeholder: the driver rewrites every call, and a call reaching codegen
+// unfolded is a hard error, never this `0`.
+fn sizeof<T>() -> usize = 0::usize
+
+// the general error trait
+trait Error { hint: String }

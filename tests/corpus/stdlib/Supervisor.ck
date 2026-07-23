@@ -57,6 +57,54 @@
 
 mod Supervisor
 
+// --- Single-actor spawn protocol (the spawn-kernel slice) ------------------
+//
+// The minimal spawner/registry for the ONE empty/literal actor case. Bootstrap
+// (`Bootstrap.ck`) names the first actor and drives it: `begin()` emits the two
+// spawn events, then Bootstrap calls the actor's `spawn` slot directly (an
+// ordinary static call — the slot-fn law), then `finish()` emits the despawn +
+// the two arena observations. No behavior-address handle, no arena-cell
+// intrinsics, no scheduler cycle: an empty spawn allocates nothing, so the
+// high water is honestly 0 and there is nothing to dispatch through a pointer.
+// The multi-actor registry, the arena install/adopt, and the crash path are
+// later slices (the `run`/`teardown` protocol below is the vision, not yet
+// wired).
+
+// Emit the two spawn events: the root supervisor (actor 0, no parent), then the
+// first child actor (actor 1, parented to the root). Single-actor ids, stated
+// honestly — the multi-actor slice parameterizes them.
+fn begin() -> Unit {
+  Meta::spawned_root();
+  Meta::spawned(1, 0);
+}
+
+// Emit the child's despawn + the two arena observations, in the libc floor's
+// event order (despawn, then high water, then reclaim). The empty spawn body
+// allocates nothing, so the high water is a measured-honest 0.
+fn finish() -> Unit {
+  Meta::despawned(1, 0);
+  Meta::arena_high_water(1, 0);
+  Meta::arena_reclaimed(1);
+}
+
+// Spin up an actor GENERICALLY — `Supervisor::spawnActor::<Counter::Counter>()`
+// returns a `Mailbox<Counter>`, a mailbox FOR that actor, and it is the SAME two
+// lines for ANY actor `T`. "Spinning an actor up by allocating its memory is what
+// a supervisor does, for any actor; `spawn` is just the init we run after"
+// (owner) — so the GENERIC step is the allocation: `Mailbox::install::<T>()`
+// reserves `T`'s inbox, sized from `T` (its receive set, transparently). The `T`
+// turbofish forwards to `install`'s (cross-module monomorphization, the
+// `generic_cross_module` precedent), so the caller never repeats the
+// spawn/install dance the raw `dummy_supervisor` wrote by hand.
+//
+// `T`'s `spawn` INIT (run after) is empty for the actors here, so there is
+// nothing to run; running a NON-empty init generically needs slot dispatch
+// through the type parameter (`T::spawn()`) — a resolver step not yet built, so
+// the init call is omitted rather than faked.
+fn spawnActor<T>() -> Mailbox<T> {
+  Mailbox::install::<T>()
+}
+
 // Run one actor lifecycle: emit the two spawn events, install + adopt the
 // arena, register the teardown (events + evict + release, both exits), and
 // run the behavior. `behavior` is the compiled spawn body's address handle.

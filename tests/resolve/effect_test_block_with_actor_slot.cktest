@@ -13,19 +13,4 @@ effect Notify {
 
 # expected: diagnostics
 
-error[E0307]: `spawn` is an actor slot; an effect's `test { … }` block accepts only `state`, `fn`, and `seed fn` members
-  note: inside this effect declaration
-  --> /src/Mistake.ck:8:5
-   |
- 1 | mod Mistake
- 2 |
- 3 | effect Notify {
-   | ^^^^^^ note
- 4 |   fn ping() -> Unit
- 5 |
- 6 |   test {
- 7 |     state {}
- 8 |     fn spawn() -> Unit {}
-   |     ^^ E0307
- 9 |   }
-10 | }
+(none)

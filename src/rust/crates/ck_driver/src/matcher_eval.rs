@@ -31,9 +31,9 @@ use ck_resolve::{
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ConstEvalBodies, FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable,
-    ReceiveSetTable, SignatureTable, SpawnSigTable, TraitMethodTable, Ty, build_coherence_table,
-    build_field_types, build_payload_types, build_receive_sets, build_spawn_sigs,
-    build_trait_methods, check_fn_body, lift_signatures, read_call_turbofish_type,
+    ReceiveSetTable, SignatureTable, TraitMethodTable, Ty, build_coherence_table,
+    build_field_types, build_payload_types, build_receive_sets, build_trait_methods, check_fn_body,
+    lift_signatures, read_call_turbofish_type,
 };
 
 use crate::compile::literal_claims::{
@@ -179,7 +179,6 @@ struct Tables {
     field_types: FieldTypeTable,
     payload_types: PayloadTypeTable,
     receive_sets: ReceiveSetTable,
-    spawn_sigs: SpawnSigTable,
 }
 
 /// Build the full type-table cascade (see [`Tables`]).
@@ -208,7 +207,6 @@ fn build_tables(files: &[&LoadedFile], linked: &LinkedProject, interner: &mut In
         field_types: build_field_types(pages(), &linked.modules, interner),
         payload_types: build_payload_types(pages(), &linked.modules, interner),
         receive_sets: build_receive_sets(pages(), &linked.modules, interner),
-        spawn_sigs: build_spawn_sigs(pages(), &linked.modules, interner),
         signatures,
         trait_methods,
         coherence,
@@ -317,7 +315,6 @@ fn capture_one(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
-        &tables.spawn_sigs,
         &f.src,
         scope,
         interner,

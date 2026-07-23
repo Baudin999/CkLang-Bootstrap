@@ -60,18 +60,12 @@ pub(crate) fn resolve_effect_test_block(
 ) {
     let effect_kw_span = first_effect_keyword_span(eff.node()).unwrap_or(eff.node().span);
 
-    // Only `spawn` / `receive` keep distinct keyword-slot node kinds, so they
-    // are the ones detectable by kind here; `fn despawn` / `fn http` are
+    // Only `receive` keeps a distinct keyword-slot node kind, so it is the one
+    // detectable by kind here; `fn spawn` / `fn despawn` / `fn http` are
     // ordinary `fn`s (indistinguishable from any test op) and no longer flagged.
-    for kind in [SyntaxKind::SpawnSlot, SyntaxKind::ReceiveSlot] {
-        for slot in block.members_of_kind(kind) {
-            let kw_span = leading_keyword_span(slot).unwrap_or(slot.span);
-            diagnostics.push(actor_slot_in_effect_test_block(
-                kind,
-                kw_span,
-                effect_kw_span,
-            ));
-        }
+    for slot in block.members_of_kind(SyntaxKind::ReceiveSlot) {
+        let kw_span = leading_keyword_span(slot).unwrap_or(slot.span);
+        diagnostics.push(actor_slot_in_effect_test_block(kw_span, effect_kw_span));
     }
 
     let item_scope = collect_test_block_items(block, src, interner, diagnostics);
@@ -360,25 +354,15 @@ fn duplicate_test_block_item(name: &str, duplicate_span: Span, original_span: Sp
     .with_label(original_span, format!("`{name}` first bound here"))
 }
 
-/// Build the **E0307** diagnostic: an actor-only keyword slot (`spawn` /
-/// `receive`) appears in an effect's `test { … }` block, where only `state` /
-/// `fn` / `seed fn` are legal. The label points at the enclosing `effect`
-/// keyword. (`despawn` / `http` are ordinary `fn`s since the actor phase and
+/// Build the **E0307** diagnostic: the actor-only `receive` keyword slot
+/// appears in an effect's `test { … }` block, where only `state` / `fn` /
+/// `seed fn` are legal. The label points at the enclosing `effect` keyword.
+/// (`spawn` / `despawn` / `http` are ordinary `fn`s since the actor phase and
 /// are no longer actor-only slots.)
-fn actor_slot_in_effect_test_block(
-    kind: SyntaxKind,
-    kw_span: Span,
-    effect_kw_span: Span,
-) -> Diagnostic {
-    let kw = match kind {
-        SyntaxKind::SpawnSlot => "spawn",
-        _ => "receive",
-    };
+fn actor_slot_in_effect_test_block(kw_span: Span, effect_kw_span: Span) -> Diagnostic {
     Diagnostic::error(
         "E0307",
-        format!(
-            "`{kw}` is an actor slot; an effect's `test {{ … }}` block accepts only `state`, `fn`, and `seed fn` members",
-        ),
+        "`receive` is an actor slot; an effect's `test { … }` block accepts only `state`, `fn`, and `seed fn` members",
         kw_span,
     )
     .with_label(effect_kw_span, "inside this effect declaration")
@@ -511,11 +495,13 @@ mod tests {
 
     #[test]
     fn actor_slot_in_effect_test_block_fires_e0307() {
-        // The parser superset-accepts `spawn` inside any test block; the
+        // The parser superset-accepts `receive` inside any test block; the
         // resolver rejects it for an effect-context block with E0307. The
-        // diagnostic points at the offending `spawn` keyword and labels the
-        // enclosing `effect` keyword.
-        let src = "mod M\neffect E {\n  fn op() -> Unit\n  test {\n    state {}\n    spawn() -> Unit {}\n  }\n}\n";
+        // diagnostic points at the offending `receive` keyword and labels the
+        // enclosing `effect` keyword. (`spawn` / `despawn` / `http` are ordinary
+        // `fn`s since the spawn-kernel slice and are no longer flagged here —
+        // `receive` is the only actor-only keyword slot left.)
+        let src = "mod M\neffect E {\n  fn op() -> Unit\n  test {\n    state {}\n    receive<Int>(_) {}\n  }\n}\n";
         let (out, _) = resolve(src);
         let e0307: Vec<_> = out
             .diagnostics
@@ -526,7 +512,7 @@ mod tests {
         let d = e0307[0];
         assert_eq!(d.labels.len(), 1, "has a secondary label");
         // Label points before the primary (the `effect` keyword precedes the
-        // `spawn` slot in source).
+        // `receive` slot in source).
         assert!(d.labels[0].span.start < d.span.start);
     }
 }

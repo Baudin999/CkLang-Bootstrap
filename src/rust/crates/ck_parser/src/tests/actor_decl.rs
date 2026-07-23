@@ -42,11 +42,11 @@ fn actor_with_all_slot_kinds_parses() {
     let actor_node = find_first(&out.tree, SyntaxKind::ActorDecl).expect("ActorDecl");
     assert!(find_first(actor_node, SyntaxKind::ActorConst).is_some());
     assert!(find_first(actor_node, SyntaxKind::StateBlock).is_some());
-    assert!(find_first(actor_node, SyntaxKind::SpawnSlot).is_some());
     assert!(find_first(actor_node, SyntaxKind::ReceiveSlot).is_some());
     assert!(find_first(actor_node, SyntaxKind::FnDecl).is_some());
     assert!(find_first(actor_node, SyntaxKind::TestBlock).is_some());
     let actor = ActorDecl::from_node(actor_node).expect("ActorDecl view");
+    assert!(actor.spawn_slots(src).next().is_some(), "spawn slot");
     assert!(actor.despawn_slots(src).next().is_some(), "despawn slot");
     assert!(actor.http_slots(src).next().is_some(), "http slot");
 }
@@ -112,7 +112,6 @@ fn actor_test_block_mirrors_actor_slots() {
         out.diagnostics
     );
     let tb = find_first(&out.tree, SyntaxKind::TestBlock).expect("TestBlock");
-    assert!(find_first(tb, SyntaxKind::SpawnSlot).is_some());
     assert!(find_first(tb, SyntaxKind::ReceiveSlot).is_some());
     assert!(find_first(tb, SyntaxKind::FnDecl).is_some());
     assert!(find_first(tb, SyntaxKind::SeedFn).is_some());
@@ -137,18 +136,18 @@ fn actor_missing_open_brace_emits_e0103_and_recovers() {
 
 #[test]
 fn actor_unterminated_body_emits_e0104() {
-    let out = parse_str("mod M\nactor W {\n  spawn() {}\n");
+    let out = parse_str("mod M\nactor W {\n  fn spawn() {}\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0104"), "codes={codes:?}");
 }
 
 #[test]
 fn actor_stray_member_emits_e0105_and_recovers() {
-    let out = parse_str("mod M\nactor W {\n  42\n  spawn() {}\n}\n");
+    let out = parse_str("mod M\nactor W {\n  42\n  fn spawn() {}\n}\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0105"), "codes={codes:?}");
-    // Recovery: the slot after the stray token still surfaces.
-    assert!(find_first(&out.tree, SyntaxKind::SpawnSlot).is_some());
+    // Recovery: the fn-shaped slot after the stray token still surfaces.
+    assert!(find_first(&out.tree, SyntaxKind::FnDecl).is_some());
 }
 
 #[test]
@@ -173,17 +172,19 @@ fn actor_const_missing_eq_emits_e0111() {
 }
 
 #[test]
-fn slot_missing_body_brace_emits_e0110() {
-    let out = parse_str("mod M\nactor W {\n  spawn() -> Unit\n}\n");
+fn slot_missing_body_brace_emits_e0035() {
+    // A fn-shaped slot (`fn spawn`) with no body is an ordinary `FnDecl`
+    // missing its body — E0035, the fn-decl code, since `spawn` de-keyworded.
+    let out = parse_str("mod M\nactor W {\n  fn spawn() -> Unit\n}\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0110"), "codes={codes:?}");
+    assert!(codes.contains(&"E0035"), "codes={codes:?}");
 }
 
 // -- Lossless CST -----------------------------------------------------
 
 #[test]
 fn actor_tree_is_byte_complete() {
-    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  state { count: Int = 0 }\n  spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  fn despawn() -> Unit {}\n  test { spawn() {} }\n}\n";
+    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  state { count: Int = 0 }\n  fn spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  fn despawn() -> Unit {}\n  test { fn spawn() {} }\n}\n";
     let out = parse_str(src);
     assert!(
         out.diagnostics.is_empty(),

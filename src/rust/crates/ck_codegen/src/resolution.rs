@@ -248,6 +248,12 @@ pub(super) fn is_machine_op(_module: &str, op: &str) -> bool {
 #[derive(Debug, Default, Clone)]
 pub struct MemTypes {
     by_call: HashMap<(Span, Option<FnId>), ValueRepr>,
+    /// The ambient `sizeof::<T>()` fold (owner, 2026-07-22): each call site's
+    /// pinned `T` byte footprint (the driver's `ck_types::type_size`), keyed by
+    /// the same `(callee span, stamp)` discipline as `by_call`. Codegen bakes it
+    /// as an `iconst` in place of the call — the compile-time size query never
+    /// survives to a runtime emission.
+    sizeof: HashMap<(Span, Option<FnId>), i64>,
 }
 
 impl MemTypes {
@@ -255,6 +261,23 @@ impl MemTypes {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Record the folded byte footprint of a `sizeof::<T>()` call whose callee
+    /// occupies `span`, in the body emitted under `stamp`.
+    pub fn insert_sizeof(&mut self, span: Span, stamp: Option<FnId>, bytes: i64) {
+        self.sizeof.insert((span, stamp), bytes);
+    }
+
+    /// The folded byte footprint of the `sizeof::<T>()` call at `span` in the
+    /// body currently being emitted (`active` = its [`FnId`], `None` for a plain
+    /// / entry body) — the per-stamp entry if one exists, else the plain entry.
+    #[must_use]
+    pub(super) fn sizeof_at(&self, span: Span, active: Option<FnId>) -> Option<i64> {
+        self.sizeof
+            .get(&(span, active))
+            .or_else(|| self.sizeof.get(&(span, None)))
+            .copied()
     }
 
     /// Record the result-type representation `repr` of the machine-op call whose

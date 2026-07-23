@@ -83,10 +83,10 @@ SourceFile [0..470]
     [81..82]   Newline       "\n"
     [82..83]   Newline       "\n"
     [83..85]   Whitespace    "  "
-    SpawnSlot [85..151]
+    FnDecl [85..151]
       [85..87]   Fn            "fn"
       [87..88]   Whitespace    " "
-      [88..93]   Spawn         "spawn"
+      [88..93]   Ident         "spawn"
       ParamList [93..107]
         [93..94]   LParen        "("
         Param [94..106]
@@ -278,10 +278,10 @@ SourceFile [0..470]
         [358..359]   RBrace        "}"
       [359..360]   Newline       "\n"
       [360..364]   Whitespace    "    "
-      SpawnSlot [364..404]
+      FnDecl [364..404]
         [364..366]   Fn            "fn"
         [366..367]   Whitespace    " "
-        [367..372]   Spawn         "spawn"
+        [367..372]   Ident         "spawn"
         ParamList [372..386]
           [372..373]   LParen        "("
           Param [373..385]
@@ -366,8 +366,6 @@ error[E0301]: cannot find `Bound` in this scope
 6 |   state { count: Int = 0 }
 
 error[E0301]: cannot find `handle` in this scope
-error[E0301]: cannot find `stop` in this scope
-error[E0301]: cannot find `step` in this scope
   --> /src/Counter.ck:13:5
    |
 11 |
@@ -376,11 +374,10 @@ error[E0301]: cannot find `step` in this scope
    |     ^^^^^^ E0301
 14 |   }
 15 |
-16 |   fn receive<LifetimeSignal>(_) {
-17 |     stop()
-   |     ^^^^ E0301
-18 |   }
-19 |
+
+error[E0301]: cannot find `step` in this scope
+  --> /src/Counter.ck:22:29
+   |
 20 |   fn despawn() -> Unit {}
 21 |
 22 |   fn bump(n: Int) -> Unit { step(n) }

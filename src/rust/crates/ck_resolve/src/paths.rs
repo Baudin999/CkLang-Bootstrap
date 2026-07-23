@@ -79,6 +79,19 @@ pub(crate) fn resolve_qualified(
         )),
         HeadKind::Module(module) => narrow_in_module(cx, module, &segs, interner, diags),
         HeadKind::Other => {
+            // `Actor::slot` (`Counter::spawn()`) — the head names a *same-module
+            // actor* (an [`ItemRef::Actor`] in the current scope; not a type, not
+            // a module, so it fell through to `Other`). Its fn-shaped slots are
+            // ordinary fns (the slot-fn law), so `segs[1]` resolves to the slot's
+            // minted `FnId` for a direct static call. Generic — keyed on
+            // "is-a-slot", never on a name.
+            if let Some(ItemRef::Actor(actor_id)) =
+                cx.current_scope.lookup(head_sym).map(|e| e.item)
+            {
+                return Some(crate::actors::resolve_actor_slot(
+                    cx, actor_id, &segs, 1, interner, diags,
+                ));
+            }
             if let Some(effect) = cx.effects.effect(head_sym) {
                 Some(narrow_in_effect(cx, effect, &segs, interner, diags))
             } else if let Some(parent_id) = interner.nominal_id(head_sym) {
@@ -335,6 +348,15 @@ fn narrow_in_module(
         return Some(Resolution::Unresolved);
     };
     let (item, vis) = (entry.item, entry.vis);
+    // `Module::Actor::slot` (`Bootstrap.ck`'s `Main::Main::spawn()`) — an actor's
+    // fn-shaped lifecycle slots are its PUBLIC runtime surface, reached by the
+    // supervisor / bootstrap regardless of the actor's module-visibility (a
+    // headerless app's `actor Main` is module-private). Resolve before the gate.
+    if let (ItemRef::Actor(actor_id), true) = (item, segs.len() > 2) {
+        return Some(crate::actors::resolve_actor_slot(
+            cx, actor_id, segs, 2, interner, diags,
+        ));
+    }
     // Privacy: a private declaration is invisible from any *other* module.
     if module != cx.current && vis == Visibility::Private {
         let module_name = interner
@@ -371,6 +393,9 @@ fn deeper_segment(
     if let ItemRef::Type(parent_id) = item {
         return resolve_module_variant(cx, parent_id, segs, interner, diags);
     }
+    // `Module::Actor::slot` is handled in `narrow_in_module` before the privacy
+    // gate (an actor's slots are its public runtime surface), so it never
+    // reaches here.
     let seg = segs[2];
     diags.push(unresolved_head(seg.text(cx.src), seg.span));
     Resolution::Unresolved
@@ -487,7 +512,7 @@ fn value_or_wrong_kind(
 
 /// **E0301** — the head of a qualified path names no visible module or effect
 /// (also used for a stray segment after a terminal one).
-fn unresolved_head(name: &str, span: Span) -> Diagnostic {
+pub(crate) fn unresolved_head(name: &str, span: Span) -> Diagnostic {
     Diagnostic::error(
         "E0301",
         format!("cannot find module or effect `{name}`"),
@@ -496,7 +521,7 @@ fn unresolved_head(name: &str, span: Span) -> Diagnostic {
 }
 
 /// **E0301** — a segment names nothing in the module / effect it narrows.
-fn not_in_namespace(name: &str, kind: &str, container: &str, span: Span) -> Diagnostic {
+pub(crate) fn not_in_namespace(name: &str, kind: &str, container: &str, span: Span) -> Diagnostic {
     Diagnostic::error(
         "E0301",
         format!("cannot find `{name}` in {kind} `{container}`"),

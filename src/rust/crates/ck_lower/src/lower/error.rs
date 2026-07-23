@@ -119,15 +119,6 @@ pub enum LowerError {
     /// explicit error (the [`Self::LoopUnsupported`] precedent), never a
     /// silently-dropped statement through an unread `Unsupported` node.
     SendUnsupported(Span),
-    /// A `<Actor>::spawn(args)` expression reaching the pass (the
-    /// `<Actor>::spawn()` lowering slice's precursor). Spawn expressions have
-    /// a full FRONT END since this slice (they PARSE, RESOLVE, and TYPECHECK to
-    /// `Actor<T>` — the target actor and its `spawn` slot params are checked),
-    /// but NO lowering: bringing an actor instance to life (the spawn kernel +
-    /// the actor's state region + the supervisor wiring) is the next slice's
-    /// work. An explicit error (the [`Self::SendUnsupported`] precedent), never
-    /// a silently-dropped statement through an unread `Unsupported` node.
-    SpawnUnsupported(Span),
     /// A `receive<T>` whose declared message type cannot ride ONE mailbox
     /// word yet (`MA3c-1`): this slice dispatches an `Int` word or a
     /// bare-variant `data` tag (the `MA3a` single-word Mailbox slot
@@ -269,7 +260,6 @@ impl std::fmt::Display for LowerError {
                  the send TYPE-CHECKED (its message is in the target actor's \
                  receive set), but there is no transport to enqueue it onto"
             ),
-            Self::SpawnUnsupported(span) => write_spawn_unsupported(f, *span),
             Self::ForIterable(span) => write_for_iterable(f, *span),
             // The MA3c-1 receive-family messages render through free helper
             // fns below — one line per arm keeps this `fmt` under the
@@ -311,19 +301,6 @@ fn write_supervisor_shape(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::f
         "the `Supervisor` special-form call at {span:?} does not match its \
          declared shape (`dispatch(behavior)` / `adopt(region)` / `evict()`, \
          FS7a)"
-    )
-}
-
-/// [`LowerError::SpawnUnsupported`]'s rendering (split from `Display::fmt`
-/// under the pedantic fn-length cap, like the `SendUnsupported` twin).
-fn write_spawn_unsupported(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
-    write!(
-        f,
-        "the `<Actor>::spawn()` at {span:?} does not lower yet: bringing an \
-         actor instance to life is the `<Actor>::spawn()` lowering slice — the \
-         spawn TYPE-CHECKED (its target is a declared actor and its arguments \
-         match the actor's `spawn` slot, yielding `Actor<T>`), but there is no \
-         kernel to construct the instance"
     )
 }
 

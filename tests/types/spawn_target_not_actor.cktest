@@ -11,21 +11,16 @@ fn make() -> Int {
 
 # trap
 
-E0738: 6, 3
+E0301: 6, 11
 
 # expected: diagnostics
 
-error[E0738]: `Widget` is not an actor — `<Actor>::spawn()` requires a declared `actor` target
-  note: `Widget` is declared here, but it is not an `actor`
- --> /src/SpawnNotActor.ck:6:3
+error[E0301]: cannot find `spawn` in data type `Widget`
+ --> /src/SpawnNotActor.ck:6:11
   |
-1 | mod SpawnNotActor
-2 |
-3 | record Widget { size: Int }
-  |        ^^^^^^ note
 4 |
 5 | fn make() -> Int {
 6 |   Widget::spawn();
-  |   ^^^^^^ E0738
+  |           ^^^^^ E0301
 7 |   0
 8 | }

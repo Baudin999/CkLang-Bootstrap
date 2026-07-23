@@ -1,0 +1,19 @@
+# page: /src/CoercionScalarToString.ck
+
+mod CoercionScalarToString
+
+fn render(n: u8) -> String { n::String }
+
+# trap
+
+E0739: 3, 33
+
+# expected: diagnostics
+
+error[E0739]: `String` is not a valid value-conversion target — a `::T` conversion pins a SAME-CLASS scalar width (the fixed-width scalars are lowercase: `f32`, `u8`, `i64`, …), never an unresolved name or a cross-class / non-scalar type like `String` (render with `Show::show`, not a coercion)
+ --> /src/CoercionScalarToString.ck:3:33
+  |
+1 | mod CoercionScalarToString
+2 |
+3 | fn render(n: u8) -> String { n::String }
+  |                                 ^^^^^^ E0739

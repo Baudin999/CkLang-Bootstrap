@@ -113,23 +113,8 @@ struct Lowering<'a> {
     /// main` path, where an arena allocation becomes an ordinary `Call` on
     /// the CkLang `Arena::alloc` ([`ArenaFacts`]).
     arena_facts: ArenaFacts,
-    /// The `FS7a` supervisor special-form table: armed on the freestanding
-    /// paths whose closure ships the live `Supervisor.ck`, where its three
-    /// `= intrinsic` fns desugar at the call site ([`SupervisorFacts`]).
-    supervisor_facts: SupervisorFacts,
-    /// The FS-test special-form table: armed on the freestanding test path
-    /// whose closure ships the live test floor, its six `= intrinsic` fns
-    /// desugaring at the call site ([`TestFacts`]).
-    test_facts: TestFacts,
     /// The MA1.2 loop-bound facts (the `Bounds::exceeded` target).
     loop_facts: LoopFacts,
-    /// The `MA3c-2b` kernel-cycle facts — see [`SchedulerFacts`].
-    scheduler_facts: SchedulerFacts,
-    /// The `MA3c-2a` actor-state facts: armed on an actor `spawn` / hoisted
-    /// `receive` body, where a bare state-field reference lowers to a word
-    /// `Load` off the actor's state region and `field with mut value` to the
-    /// matching `Store` ([`StateFacts`]).
-    state_facts: &'a StateFacts,
     /// The product of the enclosing loops' declared bounds — the worst-case
     /// run count of an arena-allocation site emitted here (MA1.2, plan.md
     /// §4's loop-sizing rule). `1` outside any loop; `arena_alloc_local`
@@ -146,6 +131,25 @@ struct Lowering<'a> {
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
     record_locals: HashMap<LocalId, Arc<RecordLayout>>,
+    /// The subset of [`Self::record_locals`] bound by a **`let mut` record**
+    /// binder (or the actor-`state` desugar's synthesized state record): a
+    /// record value mutated **in place**. A field read is the ordinary record
+    /// projection `Load`; a `record.field with mut e` / `record with mut { … }`
+    /// stores over the field's slot(s) in the same frame — no copy, the record
+    /// value law extended from scalar `with mut` to a frame. There is ZERO
+    /// difference between `let x: Int = 1` + `x with mut …` and a `let mut`
+    /// record field's in-place store (owner, 2026-07-21: the actor `state`
+    /// block IS a `let mut state: State` record).
+    mut_records: std::collections::HashSet<LocalId>,
+    /// The actor-`state` desugar (owner, 2026-07-21). The `state { … }` block IS
+    /// a `let mut state: State` record: `state_base` is the synthesized record
+    /// local it lowers to, and `state_fields` maps each bare state-field local
+    /// (the resolver's per-actor item-scope local, referenced as `count`) to its
+    /// field name in that record — so a bare read `count` becomes `state.count`
+    /// (a `Load`) and `count with mut …` an in-place store, over the ordinary
+    /// record + `let mut` laws. `None` / empty for every non-slot body.
+    state_base: Option<LocalId>,
+    state_fields: HashMap<LocalId, Symbol>,
     /// The register law's `let mut` bookkeeping (owner ruling, 2026-07-18
     /// "option b"): each in-scope mutable local's current value as a synthetic
     /// backing local, plus the lexical scope stack. A read is a `Ref` (no
@@ -290,12 +294,10 @@ impl Lowering<'_> {
             // The general postfix coercion `value::Type` (§1b) rides the ONE
             // `coerce` entry (`convert_lower`) — see [`Self::lower_coerce`].
             &hir::ExprKind::Coerce { value } => self.lower_coerce(hid, value),
-            // `with mut` (MA3c-2a, `state_lower`): an armed state-field
-            // target stores at the field's offset; anything else is the
-            // honest [`LowerError::WithMutTarget`].
+            // `with mut` (`mut_lower`): a `let mut` local rebinds by the
+            // register law; anything else is the honest
+            // [`LowerError::WithMutTarget`].
             hir::ExprKind::WithMut { target, value } => self.lower_with_mut(hid, *target, *value),
-            // `<Actor>::spawn(args)` type-checks but has NO lowering yet.
-            hir::ExprKind::Spawn { .. } => Err(LowerError::SpawnUnsupported(span)),
             _ => {
                 let id = self.builder.alloc(ExprKind::Unsupported, span);
                 self.record_type(id, hid);
@@ -522,28 +524,18 @@ mod raise_lower;
 mod raise_prop;
 mod record_lower;
 mod record_seed;
-mod scheduler_facts;
-mod scheduler_lower;
 mod short_circuit;
 mod stamps;
-mod state_facts;
 mod state_lower;
-mod supervisor_facts;
-mod supervisor_lower;
 mod synthetic;
-mod test_facts;
-mod test_lower;
 
 pub use arena_facts::ArenaFacts;
-pub use entry::{lower_body, lower_body_full, lower_body_with};
+pub use entry::{lower_body, lower_body_full, lower_body_state, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_str};
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
+pub use mut_lower::StateBlock;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
-pub use scheduler_facts::SchedulerFacts;
 pub use stamps::GenericStamps;
-pub use state_facts::{StateFacts, StateRegion};
-pub use supervisor_facts::{SupervisorFacts, SupervisorForm};
-pub use test_facts::{TestFacts, TestForm};

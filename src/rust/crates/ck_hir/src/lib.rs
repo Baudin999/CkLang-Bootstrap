@@ -396,6 +396,16 @@ pub struct Interner {
     /// the floor loading first). Downstream stages key on the resulting
     /// [`TypeId`], never on this name.
     nominal_ids: HashMap<Symbol, TypeId>,
+    /// The **project-global actor roster**: every declared `actor`'s bare name →
+    /// its canonical [`ActorId`], bound once at N1 collection
+    /// (`ck_resolve::alloc_item`). The actor-side sibling of [`Self::nominal_ids`].
+    /// An actor lives inside its own module (`mod Bar`'s `actor Bar`), so a
+    /// referencing unit naming it in **type position** (`Mailbox<Bar::Bar>` — the
+    /// typed-mailbox tag) cannot reach it through the referencing module's own
+    /// scope; this roster answers the "which actor does this qualified type path
+    /// name?" question the type lift consults for the actor-reference `Ty::Actor`.
+    /// Downstream stages key on the resulting [`ActorId`], never on this name.
+    actor_ids: HashMap<Symbol, ActorId>,
     /// The **project-global trait roster**: every declared `trait`'s bare name →
     /// its canonical [`TraitId`], bound once at N1 collection
     /// (`ck_resolve::alloc_item`). The trait-side sibling of [`Self::nominal_ids`]
@@ -433,6 +443,24 @@ pub struct Interner {
     /// `coherence.impl_of`), and this maps that to the method's `FnId` for a
     /// direct static `Call`. Mirrors `record_fields`; methods in [`crate::impls`].
     impl_method_registry: HashMap<(ImplId, Symbol), FnId>,
+    /// Every actor **fn-shaped slot**'s minted [`FnId`], keyed by its **slot
+    /// name-token span** (the spawn-kernel slot-fn law). A slot (`fn spawn` /
+    /// `fn despawn` / `fn http`) is an anonymous fn — it never enters a module
+    /// symbol table — so N1 collection mints one `FnId` per slot here, exactly
+    /// as [`Self::impl_method_fns`] does for impl methods: the span is a stable,
+    /// globally-unique key, so N3 body resolution, the signature lift, typing,
+    /// and driver discovery all re-derive it from the CST to reach the SAME
+    /// `FnId`. A qualified `Actor::slot` path resolves to it (see
+    /// `ck_resolve::paths`). Methods in [`crate::impls`].
+    slot_fns: HashMap<Span, FnId>,
+    /// The slot call-site registry: one fn-shaped slot's minted [`FnId`] keyed
+    /// by its owning `(ActorId, slot Symbol)` (the slot-fn law). Built at N1
+    /// collection alongside [`Self::slot_fns`] (both known there — the `ActorId`
+    /// is minted just before its slots). A qualified `Actor::slot` /
+    /// `Module::Actor::slot` path reaches the slot's `FnId` through it for a
+    /// direct static `Call`. The actor mirror of [`Self::impl_method_registry`].
+    /// Methods in [`crate::impls`].
+    slot_registry: HashMap<(ActorId, Symbol), FnId>,
 }
 
 impl Interner {

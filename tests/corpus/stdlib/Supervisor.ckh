@@ -15,6 +15,23 @@ module-private (N5): the actor lifecycle (and its meta events) is
 entry bypasses source resolution, like `Arena::alloc`'s retarget).
 """
 
+/// <summary>Emit the two spawn events — the root supervisor (actor 0, no
+/// parent) and the first child actor (actor 1, parented to the root). The
+/// single-actor spawn protocol's opening half; `Bootstrap.ck` calls it, then
+/// the actor's `spawn` slot, then [`finish`].</summary>
+fn begin() -> Unit
+
+/// <summary>Emit the child's `ActorDespawned` + `ArenaHighWater` (0 for the
+/// empty-spawn case) + `ArenaReclaimed`, in the libc floor's event order. The
+/// single-actor spawn protocol's closing half.</summary>
+fn finish() -> Unit
+
+/// <summary>Spin up actor `T` generically — allocate a `Mailbox<T>` for it and
+/// return the mailbox: `Supervisor::spawnActor::<Counter::Counter>()`. The same
+/// two lines for any actor. `T`'s empty `spawn` init needs nothing run after;
+/// running a non-empty init generically awaits type-param slot dispatch.</summary>
+fn spawnActor<T>() -> Mailbox<T>
+
 /// <summary>Call the compiled behavior through its opaque `Int` address
 /// handle (`= intrinsic`, pass-desugared to LC7's `CallIndirect` under the
 /// no-arg `Unit` signature, plus the LC10 post-call raise check).</summary>

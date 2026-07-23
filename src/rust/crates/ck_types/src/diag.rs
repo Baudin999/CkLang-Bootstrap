@@ -548,9 +548,10 @@ pub fn e0739(pin_name: &str, primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0739",
         format!(
-            "turbofish pin `{pin_name}` names no type — a value conversion pin must \
-             name a valid target type (the fixed-width scalars are lowercase: \
-             `f32`, `u8`, `i64`, …)"
+            "`{pin_name}` is not a valid value-conversion target — a `::T` conversion \
+             pins a SAME-CLASS scalar width (the fixed-width scalars are lowercase: \
+             `f32`, `u8`, `i64`, …), never an unresolved name or a cross-class / \
+             non-scalar type like `String` (render with `Show::show`, not a coercion)"
         ),
         primary,
     )
@@ -749,7 +750,7 @@ mod constraints;
 pub use constraints::{e0710_concrete, e0710_discharge, e0712, e0750};
 
 mod actors;
-pub use actors::{e0736, e0737, e0738};
+pub use actors::{e0736, e0737};
 
 mod values;
 pub use values::{e0741, e0742, e0745, e0746, e0747, e0748, e0749, e0752};

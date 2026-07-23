@@ -64,13 +64,6 @@ impl Lowering<'_> {
         {
             return self.lower_bare_mixed_variant(hid, vid);
         }
-        // MA3c-2a: a bare state-field read in an armed actor body desugars to
-        // a word `Load` off the actor's state region (`state_lower`).
-        if let hir::Resolution::Local(local) = res
-            && let Some(offset) = self.state_facts.offset_of(local)
-        {
-            return self.lower_state_field_read(hid, offset);
-        }
         // A bare `let mut` local read is a `Ref` to the local's current backing
         // (a register value, no `Load`) — the register law (`mut_lower`; owner
         // ruling, 2026-07-18 option b).
@@ -78,6 +71,25 @@ impl Lowering<'_> {
             && self.mut_locals.is_mut(local)
         {
             return Ok(self.lower_mut_local_read(hid, local));
+        }
+        // A bare actor-`state` field read (`count`) desugars to `state.count` —
+        // a `Load` at the field's slot in the `let mut state` record (owner,
+        // 2026-07-21). Over the ordinary record projection law; no ambient cell.
+        if let hir::Resolution::Local(local) = res
+            && let Some((base, slot)) = self.state_field_slot(local)
+        {
+            let span = self.hir.expr(hid).span;
+            let addr = self.local_ref(base, span);
+            let id = self.builder.alloc(
+                ExprKind::Load {
+                    addr,
+                    offset: slot.offset,
+                    repr: slot.repr,
+                },
+                span,
+            );
+            self.record_type(id, hid);
+            return Ok(id);
         }
         // The coercion turbofish on a local (`a::<u8>`): the reference node was
         // checked at the target type while the local keeps its own — the `Ref`
@@ -120,6 +132,13 @@ impl Lowering<'_> {
         callee: HirExprId,
         args: &[HirExprId],
     ) -> Result<ExprId, LowerError> {
+        // The ambient `stop()` (owner, 2026-07-22): a call whose callee is a `Ref`
+        // to a LOCAL is uniquely the `receive`-body `stop` binder — CkLang has no
+        // first-class function values, so no other value-local is ever a callee.
+        // It folds to the `Unit` dummy (`lower_local_call_noop`).
+        if let hir::ExprKind::Ref(hir::Resolution::Local(_)) = self.hir.expr(callee).kind {
+            return Ok(self.lower_local_call_noop(hid));
+        }
         if let hir::ExprKind::Ref(hir::Resolution::Variant(vid)) = self.hir.expr(callee).kind
             && self.variant_facts.is_mixed(vid)
         {
@@ -136,12 +155,6 @@ impl Lowering<'_> {
             self.hir.expr(callee).kind
         {
             return self.lower_newtype_ctor(hid, args);
-        }
-        // The armed special forms desugar whole at their call sites
-        // ([`Self::lower_special_form`] — supervisor / test-floor / the
-        // MA3c-2b kernel cycle).
-        if let Some(desugared) = self.lower_special_form(hid, callee, args) {
-            return desugared;
         }
         // LC10: `Panic::raise` desugars whole (`raise_lower`); a call to a
         // may-raise fn is legal only where the statement/tail hooks placed a
@@ -182,35 +195,14 @@ impl Lowering<'_> {
         Ok(id)
     }
 
-    /// The armed special-form intercepts, one gate for the three tables:
-    /// `FS7a`'s `Supervisor` forms (`supervisor_lower` — `CallIndirect` /
-    /// arena-cell store), FS-test's test-floor forms (`test_lower` —
-    /// byte-copy loop / `StrPair` split / test-cell word), and the `MA3c-2b`
-    /// kernel cycle (`scheduler_lower` — the ONE sanctioned unbounded
-    /// back-edge). `Some(result)` when `callee` names a registered form;
-    /// `None` for every ordinary call. Split from [`Self::lower_call_expr`]
-    /// under the R4 function-LoC cap.
-    fn lower_special_form(
-        &mut self,
-        hid: HirExprId,
-        callee: HirExprId,
-        args: &[HirExprId],
-    ) -> Option<Result<ExprId, LowerError>> {
-        let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(f))) =
-            self.hir.expr(callee).kind
-        else {
-            return None;
-        };
-        if let Some(form) = self.supervisor_facts.form(f) {
-            return Some(self.lower_supervisor_form(hid, form, args));
-        }
-        if let Some(form) = self.test_facts.form(f) {
-            return Some(self.lower_test_form(hid, form, args));
-        }
-        if let Some(step) = self.scheduler_facts.cycle_step(f) {
-            return Some(self.lower_scheduler_cycle(hid, step, args));
-        }
-        None
+    /// Fold `stop()` — a call to a `receive`-body ambient value-local — to the
+    /// `Unit` dummy (`0`), the same no-value shape `with mut` yields (owner,
+    /// 2026-07-22). With no scheduler yet the actor is one-shot, so terminating
+    /// it is a no-op that evaluates to `Unit`.
+    fn lower_local_call_noop(&mut self, hid: HirExprId) -> ExprId {
+        let dummy = self.int_const(0, self.hir.expr(hid).span);
+        self.record_type(dummy, hid);
+        dummy
     }
 
     /// Lower a call's callee: a generic callee the driver stamped (LC6 —

@@ -22,8 +22,9 @@ scheduler's job, never the ring's).
 
 /// <summary>Pre-allocate the ring once: a region of `capacity` slots of
 /// `slot_width` bytes behind five header words (capacity, width, head, tail,
-/// count). Returns the region base — the mailbox handle.</summary>
-fn install(capacity: Int, slot_width: Int) -> Region
+/// count). Returns the region base — the mailbox handle. The RAW ring
+/// primitive; `install::<T>()` wraps it with actor-typed sizing.</summary>
+fn install_raw(capacity: Int, slot_width: Int) -> Region
 
 /// <summary>Append `value` at the tail (FIFO). Raises
 /// `MailboxFull::NoFreeSlot` when `count == capacity` — a send never parks
@@ -57,3 +58,13 @@ fn peek(mb: Region, word: Int) -> Int
 /// reading it — the `peek` twin. Empty raises
 /// `MailboxEmpty::NothingQueued`.</summary>
 fn consume(mb: Region) -> Int
+
+/// <summary>The typed mailbox: a ring `Region` tagged with the actor `T` it
+/// delivers to (phantom-`T` newtype over `Region`). `mailbox.send(msg)` recovers
+/// the delivery target from this tag.</summary>
+newtype Mailbox<T> = Region
+
+/// <summary>Install a mailbox typed for actor `T` — `install::<Bar>()` returns
+/// `Mailbox<Bar>`, a mailbox FOR Bar. Wraps `install_raw`; ring sizing from
+/// `T`'s receive set follows.</summary>
+fn install<T>() -> Mailbox<T>

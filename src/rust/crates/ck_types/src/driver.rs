@@ -19,14 +19,13 @@ use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::ConstEvalBodies;
-use crate::check::{TypeckResults, check_fn_body};
+use crate::check::TypeckResults;
 use crate::coherence::ProjectCoherenceTable;
 use crate::fields::FieldTypeTable;
 use crate::payload::PayloadTypeTable;
 use crate::receive_body::check_receive_body;
 use crate::receive_set::{ReceiveSetTable, check_receive_slot_uniqueness, receive_message_ty};
 use crate::signature::SignatureTable;
-use crate::spawn_sig::SpawnSigTable;
 use crate::trait_methods::TraitMethodTable;
 
 /// One module's TY2 output: the per-`FnId` `TypeckResults` (in source order)
@@ -57,7 +56,6 @@ pub fn type_check_module(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
@@ -73,7 +71,6 @@ pub fn type_check_module(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
         interner,
         &mut out,
     );
@@ -105,7 +102,6 @@ pub fn type_check_module(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
         interner,
         &mut out,
     );
@@ -138,7 +134,6 @@ fn check_fn_bodies(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -156,7 +151,6 @@ fn check_fn_bodies(
                 field_types,
                 payload_types,
                 receive_sets,
-                spawn_sigs,
                 interner,
                 out,
             );
@@ -183,7 +177,6 @@ fn check_decl(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -204,7 +197,21 @@ fn check_decl(
                 field_types,
                 payload_types,
                 receive_sets,
-                spawn_sigs,
+                interner,
+                out,
+            );
+            check_actor_slots(
+                actor,
+                src,
+                scope,
+                resolved,
+                signatures,
+                coherence,
+                trait_methods,
+                const_eval,
+                field_types,
+                payload_types,
+                receive_sets,
                 interner,
                 out,
             );
@@ -223,7 +230,6 @@ fn check_decl(
                 field_types,
                 payload_types,
                 receive_sets,
-                spawn_sigs,
                 interner,
                 out,
             );
@@ -249,7 +255,6 @@ fn check_decl(
             field_types,
             payload_types,
             receive_sets,
-            spawn_sigs,
             interner,
             out,
         );
@@ -273,7 +278,6 @@ fn check_one_fn(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -299,10 +303,66 @@ fn check_one_fn(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
+        &[],
         interner,
         out,
     );
+}
+
+/// Type-check every fn-shaped slot body of one `actor` (the slot-fn law). Each
+/// `fn spawn` / `fn despawn` / `fn http` is located by the `FnId` N1 minted for
+/// it (keyed by the slot name span, `slot_fn`) and checked through
+/// [`check_fn_by_id`] against its own lifted signature — the same path a
+/// top-level fn and an impl method take. (`receive` slots type through
+/// [`check_receive_slots`], not here.)
+#[allow(clippy::too_many_arguments)]
+fn check_actor_slots(
+    actor: ck_syntax::ActorDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    const_eval: &ConstEvalBodies,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
+    interner: &mut Interner,
+    out: &mut ModuleTypecheck,
+) {
+    // Owner 2026-07-21: every fn-shaped slot body reads the actor's `state`
+    // fields by bare name and mutates them with `with mut`, so seed each field's
+    // declared type + mutable-target membership before the walk (as the receive
+    // path does). Same seeds `check_receive_slots` builds.
+    let state_seeds = crate::actor_state_seeds(actor, src, scope, interner);
+    let slots = actor
+        .spawn_slots(src)
+        .chain(actor.despawn_slots(src))
+        .chain(actor.http_slots(src));
+    for slot in slots {
+        let Some(name) = slot.name() else { continue };
+        let Some(id) = interner.slot_fn(name.span) else {
+            continue;
+        };
+        check_fn_by_id(
+            id,
+            slot.as_fn_decl(),
+            src,
+            scope,
+            resolved,
+            signatures,
+            coherence,
+            trait_methods,
+            const_eval,
+            field_types,
+            payload_types,
+            receive_sets,
+            &state_seeds,
+            interner,
+            out,
+        );
+    }
 }
 
 /// Type-check every method body of one `impl` block (T-1b). Each is located by
@@ -322,7 +382,6 @@ fn check_impl_methods(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -344,7 +403,7 @@ fn check_impl_methods(
             field_types,
             payload_types,
             receive_sets,
-            spawn_sigs,
+            &[],
             interner,
             out,
         );
@@ -370,7 +429,7 @@ fn check_fn_by_id(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &SpawnSigTable,
+    state_seeds: &[(ck_span::Span, crate::Ty)],
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -392,7 +451,7 @@ fn check_fn_by_id(
     // `signatures`. The signature is tiny (a Vec<Ty> + Ty), so the clone cost
     // is negligible compared to the body walk.
     let signature_owned = signature.clone();
-    let results = check_fn_body(
+    let results = crate::check::check_fn_body_seeded(
         fn_decl,
         &body,
         resolved_body,
@@ -404,7 +463,7 @@ fn check_fn_by_id(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
+        state_seeds,
         src,
         scope,
         interner,
@@ -432,7 +491,6 @@ fn check_receive_slots(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -462,7 +520,6 @@ fn check_receive_slots(
             field_types,
             payload_types,
             receive_sets,
-            spawn_sigs,
             src,
             scope,
             interner,

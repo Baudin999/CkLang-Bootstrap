@@ -11,7 +11,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 use super::synthetic::synthetic_base;
 use super::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, MethodImpls,
-    RaiseFacts, SchedulerFacts, StateFacts, SupervisorFacts, TestFacts, VariantFacts,
+    RaiseFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -88,11 +88,7 @@ pub fn lower_body_with(
         &MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        SupervisorFacts::default(),
-        TestFacts::default(),
         LoopFacts::default(),
-        &StateFacts::default(),
-        SchedulerFacts::default(),
     )
 }
 
@@ -100,26 +96,18 @@ pub fn lower_body_with(
 /// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
 /// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`)
 /// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
-/// `alloc_lower`) **plus** the `FS7a` [`SupervisorFacts`] (the supervisor
-/// special-form targets — `supervisor_lower`) **plus** the FS-test
-/// [`TestFacts`] (the test-floor special-form targets — `test_lower`) **plus**
-/// the MA1.2 [`LoopFacts`] (the `while<N>` bound-exceeded target —
-/// `loop_lower`; unarmed, a loop errors honestly rather than lowering an
-/// unenforced bound) **plus** the `MA3c-2a` [`StateFacts`] (the actor-state
-/// region + field offsets — `state_lower`; armed only on an actor `spawn` /
-/// hoisted `receive` body) **plus** the `MA3c-2b` [`SchedulerFacts`] (the
-/// kernel-cycle leaf + its CkLang `step` target — `scheduler_lower`; the ONE
-/// sanctioned unbounded back-edge). An
-/// inert (default) table keeps each slice out of the way: raise calls lower
-/// as plain calls, `trap` stays unsupported, arena allocations keep the
-/// `Alloc` node, and `Supervisor`/test-floor calls stay ordinary `Call`s —
-/// the pre-slice honest behaviors.
+/// `alloc_lower`) **plus** the MA1.2 [`LoopFacts`] (the `while<N>`
+/// bound-exceeded target — `loop_lower`; unarmed, a loop errors honestly
+/// rather than lowering an unenforced bound). An inert (default) table keeps
+/// each slice out of the way: raise calls lower as plain calls, `trap` stays
+/// unsupported, arena allocations keep the `Alloc` node — the pre-slice honest
+/// behaviors.
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
 #[expect(
     clippy::too_many_arguments,
-    reason = "the LC cascade's one-fact-table-per-slice convention: each driver-settled table is positional (LC6 stamps + LC10 raise facts + FS5 arena facts + FS7a supervisor facts + FS-test facts compose)"
+    reason = "the LC cascade's one-fact-table-per-slice convention: each driver-settled table is positional (LC6 stamps + LC10 raise facts + FS5 arena facts compose)"
 )]
 pub fn lower_body_full(
     hir: &hir::Body,
@@ -134,11 +122,54 @@ pub fn lower_body_full(
     method_impls: &MethodImpls,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
-    supervisor_facts: SupervisorFacts,
-    test_facts: TestFacts,
     loop_facts: LoopFacts,
-    state_facts: &StateFacts,
-    scheduler_facts: SchedulerFacts,
+) -> Result<floor_ir::Body, LowerError> {
+    lower_body_state(
+        hir,
+        types,
+        src,
+        methods,
+        local_names,
+        variant_facts,
+        record_layouts,
+        string_ids,
+        generic_stamps,
+        method_impls,
+        raise_facts,
+        arena_facts,
+        loop_facts,
+        None,
+    )
+}
+
+/// [`lower_body_full`] **plus** the actor-`state` desugar (owner, 2026-07-21):
+/// when `state_block` is present the pass materializes the `state { … }` block
+/// as a `let mut state: State` record at the body's entry and routes bare
+/// state-field reads / `with mut` writes to that frame's slots — pure record +
+/// `let mut`, no ambient cell. `None` is every non-slot body (a `fn main`, a
+/// helper fn), byte-identical to the pre-desugar path.
+///
+/// # Errors
+/// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the LC cascade's one-fact-table-per-slice convention plus the actor-state block; each driver-settled input is positional"
+)]
+pub fn lower_body_state(
+    hir: &hir::Body,
+    types: &TypeckResults,
+    src: &str,
+    methods: ListMethods,
+    local_names: &[Symbol],
+    variant_facts: &VariantFacts,
+    record_layouts: &crate::layout::RecordLayouts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    generic_stamps: &GenericStamps,
+    method_impls: &MethodImpls,
+    raise_facts: &RaiseFacts,
+    arena_facts: ArenaFacts,
+    loop_facts: LoopFacts,
+    state_block: Option<&super::mut_lower::StateBlock>,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_span = hir.expr(root).span;
@@ -157,17 +188,16 @@ pub fn lower_body_full(
         method_impls,
         raise_facts,
         arena_facts,
-        supervisor_facts,
-        test_facts,
         loop_facts,
-        state_facts,
-        scheduler_facts,
         loop_factor: 1,
         builder: settled_builder(root_span, types),
         current: BlockId(0),
         next_synthetic: synthetic_base(hir, local_names),
         local_words: HashMap::new(),
         record_locals: HashMap::new(),
+        mut_records: std::collections::HashSet::new(),
+        state_base: None,
+        state_fields: HashMap::new(),
         mut_locals: super::mut_lower::MutLocals::default(),
         list_locals: HashMap::new(),
         bare_root,
@@ -178,6 +208,11 @@ pub fn lower_body_full(
     cx.builder.set_string_ids(string_ids); // values V4: the two-word handle by id
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
     cx.seed_records();
+    // The actor `state { … }` block, materialized as a `let mut state: State`
+    // record at the body's entry (owner, 2026-07-21) — before the body lowers.
+    if let Some(sb) = state_block {
+        cx.build_state_block(sb, root_span);
+    }
     // The resolver's invariant makes a fn body's root a `Block`; a mock
     // `state { }` field initializer's root is its bare value expression. Both
     // flatten to `Return`-terminated straight-line code unless a `match` (or
@@ -187,8 +222,7 @@ pub fn lower_body_full(
         _ => Some(cx.lower_expr(root)?),
     };
     // FC-b: a mixed-union RETURN crosses BY VALUE — the tail is the union value's
-    // one-word frame base; the codegen ABI flattens/repacks its words (the record
-    // word-list law), so the old arena-copy return path is gone.
+    // one-word frame base; the codegen ABI flattens/repacks its words.
     cx.builder.terminate(cx.current, Terminator::Return(tail));
     Ok(cx.builder.finish())
 }

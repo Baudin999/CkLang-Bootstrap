@@ -24,7 +24,7 @@
 mod Main
 
 fn main() -> Int {
-  let mb = Mailbox::install(8, 8);
+  let mb = Mailbox::install_raw(8, 8);
   let clock = Clock::install();
   let t = Clock::register(clock, 30000000, mb, 7);
   defer Clock::deregister(clock, t);

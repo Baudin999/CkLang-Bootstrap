@@ -555,12 +555,12 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // compile-time stop (`LowerError::SendUnsupported` — MA3 owns the
     // transport). When MA3 lands, this flips into the real enqueue gate.
     "send_pending",
-    // `spawn_pending_run::spawn_pending_app_reports_the_honest_spawn_lowering_error`
-    // — the `<Actor>::spawn()` front-end gate: the app's `Widget::spawn()`
-    // PARSES + RESOLVES + TYPE-CHECKS to `Actor<Widget>`, and its one
-    // observable behavior TODAY is the honest compile-time stop
-    // (`LowerError::SpawnUnsupported` — the spawn kernel is the next slice).
-    // When that lands, this flips into the real actor-birth gate.
+    // `spawn_pending_run::spawn_pending_app_compiles_via_the_slot_fn_law`
+    // — the `<Actor>::spawn()` slot-call gate: the app's `Widget::spawn()` is a
+    // same-module actor slot call which, since the spawn-kernel slice, RESOLVES
+    // to the slot's minted `FnId` (the slot-fn law) and LOWERS to a direct call,
+    // so the app compiles to a runnable object (no `SpawnExpr`, no
+    // `SpawnUnsupported`). The two-actor mailbox exchange is a later slice.
     "spawn_pending",
     // `clock_tick_run::fn_main_accumulates_four_parked_ticks_through_the_cklang_clock`
     // — the `MA3b` gate (the tick stone): a registered 30 ms tick delivers
@@ -595,6 +595,25 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // dispatch 2 (14 + 28 = exit 42, exact-value); the compile-only
     // companions pin the width/default/target scope-outs + bare-`=` live.
     "actor_state",
+    // `arena_state_size_run::actor_state_block_sizes_as_a_record` (+ the
+    // unbounded/no-actor honest-error companions in the same file) — the
+    // actor-`state`-sizes-as-a-record gate over the `--mem` arena query.
+    "actor_state_size",
+    // (`counter` carries a trap.md — the ambient `stop()` in a helper, legal
+    // only once the `plan_actor_state.md` §2a slices land — so it may not sit
+    // in this list yet; its `counter_run.rs` §8 target gate re-registers it
+    // the moment the trap.md empties.)
+    // `dummy_supervisor_run::a_fn_main_supervisor_spawns_an_actor_three_times_in_pure_cklang`
+    // — the by-hand actor model (the `plan_actor_state.md` reference corpus):
+    // a plain `fn main` supervisor acquires regions, spawns, sends — no sugar.
+    "dummy_supervisor",
+    // `messaging_run::fn_main_runs_a_pure_cklang_request_reply_dialogue_without_actors`
+    // — pure-CkLang message passing over records/regions, no actor keyword.
+    "messaging",
+    // `show_int_run::show_renders_each_unsigned_width_to_exact_decimal_text` —
+    // the pure-CkLang itoa gate: `Show::show` over u8..u64/usize/i64 renders
+    // exact decimal text through the Prelude `while<20>` digit drain.
+    "show_int",
     // `scheduler_tick_run::the_kernel_dispatches_four_parked_ticks_and_drain_exits`
     // — the `MA3c-2b` gate (the KERNEL CYCLE + the Scheduler actor): the
     // stone's `spawn` registers a 25 ms tick against the compiler-installed

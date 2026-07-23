@@ -1,15 +1,11 @@
-//! The **`MA2c` "send does not lower yet" gate** (`plan.md` row 14b's second
-//! half): `tests/corpus/send_pending` is a real app whose `send` TYPE-CHECKS
-//! (the message is in the target actor's receive set — `MA2c`'s E0736 check
-//! passes) but must FAIL AT COMPILE TIME with the honest spanned
-//! [`LowerError::SendUnsupported`], because the transport a send enqueues onto
-//! (the CkLang `Mailbox.ck` + `Scheduler.ck` floor) is MA3's slice.
-//!
-//! The `LoopUnsupported` precedent: a construct the pass cannot lower is an
-//! explicit error, never a silently-dropped statement — this test pins that a
-//! send can neither run half-way nor vanish. No container needed: the failure
-//! is the compile stage's. When MA3 lands the send lowering, this gate flips
-//! into the real enqueue/dequeue gate and the app grows a genuine exchange.
+//! The **`send` actor-runtime-removed gate** (`plan.md` row 14b's second half):
+//! `tests/corpus/send_pending` is a real app whose `send` TYPE-CHECKS (the
+//! message is in the target actor's receive set — `MA2c`'s E0736 check passes)
+//! but must FAIL AT COMPILE TIME with the honest `ActorRuntimeRemoved` gate:
+//! the Rust actor back-end was ripped out (delete-first slice), so any app
+//! declaring an `actor` no longer compiles to a runnable binary — the transport
+//! is being re-expressed in CkLang. When the CkLang runtime lands, this gate
+//! flips back into the real enqueue/dequeue gate.
 
 use std::path::PathBuf;
 
@@ -25,15 +21,15 @@ fn send_pending_app_reports_the_honest_send_lowering_error() {
         &stdlib,
         ck_codegen::BackendOpt::default(),
     )
-    .expect_err("MA2c: a send must NOT lower yet — MA3 owns the transport");
+    .expect_err("an app whose `spawn` body sends must NOT compile to a runnable binary");
     let msg = err.to_string();
+    // Since the spawn-kernel slice, an actor app compiles past the entry (the
+    // slot-fn law runs its `spawn` body); the honest failure is now the REAL
+    // `SendUnsupported` lowering error the `.send` reaches — the Mailbox
+    // transport (MA3) is still the next slice — not the removed runtime gate.
     assert!(
-        msg.contains("does not lower yet") && msg.contains("send"),
-        "the failure must be the honest MA2c send error, got:\n{msg}"
-    );
-    assert!(
-        msg.contains("MA3"),
-        "the error names the slice that closes it (MA3), got:\n{msg}"
+        msg.contains("does not lower yet") && msg.contains("`send`"),
+        "the failure must be the honest `send` lowering error, got:\n{msg}"
     );
 }
 

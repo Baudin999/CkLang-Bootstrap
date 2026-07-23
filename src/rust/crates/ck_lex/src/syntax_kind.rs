@@ -123,13 +123,12 @@ pub enum SyntaxKind {
     Newtype,
     Operator, // `operator <fixity> <glyph> { … } (…) -> R = body` decl; operators B1
     Provides,
-    // `receive`/`spawn` keep keyword status (owner, 2026-07-21); `despawn`/
+    // `receive` keeps keyword status (owner, 2026-07-21); `spawn`/`despawn`/
     // `http` are de-keyworded — see `keywords.rs` for the rationale.
     Receive,
     Record,
     Return,
     Seed,
-    Spawn,
     State,
     Test,
     Trait,
@@ -219,6 +218,11 @@ pub enum SyntaxKind {
     /// projection (`{}::<Admin> with u`); [records.md](../../../../docs/records.md).
     WithExpr,
     WithMutExpr, // `Expr with mut Expr` — `with`'s in-place form (docs/syntax.md · Mutation); MA3c-2a
+    /// `state` in value position — the actor's `state { … }` record, reachable
+    /// as a value from any slot body (owner, 2026-07-22: state is "global" for
+    /// the actor). Wraps the `state` keyword token; `state.field` is a
+    /// [`MemberExpr`] over it and `state with mut { … }` a [`WithMutExpr`].
+    StateExpr,
     /// `data Name <Generics>? <Composes>? { Variant (, Variant)* ,? }`
     /// declaration ([types.md](../../../../docs/types.md)). Slice 6; the
     /// optional [`ComposesClause`] reuses the record-side production
@@ -475,12 +479,12 @@ pub enum SyntaxKind {
     SeedFn,
     /// `actor Name { ActorMember* }` top-level declaration
     /// ([actors.md](../../../../docs/actors.md)). An actor is a typed bag of
-    /// named slots; the body holds an [`ActorConst`], a [`SpawnSlot`] /
-    /// [`ReceiveSlot`], a reused [`StateBlock`] / [`TestBlock`], and ordinary
-    /// [`FnDecl`]s — the lifecycle slots `despawn` / `http` are ordinary `fn`s
-    /// recognized **by name** at the accessor (owner, 2026-07-21), while `spawn`
-    /// and `receive` keep distinct nodes (spawn carries the `Actor<T>` producer;
-    /// receive its `<Msg>` generic-arg binder). There is **no** `uses`/`<-`
+    /// named slots; the body holds an [`ActorConst`], a [`ReceiveSlot`], a
+    /// reused [`StateBlock`] / [`TestBlock`], and ordinary [`FnDecl`]s — the
+    /// lifecycle slots `spawn` / `despawn` / `http` are ordinary `fn`s
+    /// recognized **by name** at the accessor (owner, 2026-07-21), while
+    /// `receive` keeps a distinct node (its `<Msg>` generic-arg binder). There
+    /// is **no** `uses`/`<-`
     /// provider-binding slot: an actor's
     /// effects come from its slots' effect rows, and each effect resolves
     /// project-globally to its one provider (selected per environment by
@@ -498,14 +502,6 @@ pub enum SyntaxKind {
     /// names `lifetime` / `supervise` / `path` are recognized by the resolver,
     /// not the parser. Slice 29.
     ActorConst,
-    /// `fn? spawn ParamList ReturnType? EffectClause? Block` — the one-time
-    /// initializer slot ([actors.md#spawn](../../../../docs/actors.md#spawn)).
-    /// Reuses the [`FnDecl`] signature helpers; a distinct node kind so the
-    /// `spawn()` accessor stays separate. `spawn` keeps its keyword (owner,
-    /// 2026-07-21) — it carries the `Actor<T>` producer + `::spawn` call form,
-    /// deferred to the spawn-kernel slice — and accepts an optional leading
-    /// `fn` for surface uniformity. Slice 29.
-    SpawnSlot,
     /// `fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block` —
     /// a typed mailbox handler, one per accepted message type
     /// ([actors.md#multi-typed-receive](../../../../docs/actors.md#multi-typed-receive)).
@@ -517,8 +513,8 @@ pub enum SyntaxKind {
     /// text-less parser cannot route through the fn-generic-PARAMETER grammar,
     /// so `receive` stays a token-routed slot (`SyntaxKind::Receive`) with
     /// `parse_generic_args`. An optional leading `fn` is accepted for surface
-    /// uniformity. `despawn` / `http` are ordinary [`FnDecl`]s; `spawn` keeps
-    /// its own [`SpawnSlot`]. Slice 29 / actor phase.
+    /// uniformity. `spawn` / `despawn` / `http` are ordinary [`FnDecl`]s
+    /// recognized by name. Slice 29 / actor phase.
     ReceiveSlot,
     /// One literal in expression position: `IntLit`, `FloatLit`,
     /// `StringLit`, `CharLit`, `TrueKw`, or `FalseKw`. Wrapping every
@@ -551,10 +547,6 @@ pub enum SyntaxKind {
     /// span to point at, mirroring [`ParamList`] on the declaration
     /// side. Slice 10.
     ArgList,
-    /// `TypePath :: spawn ArgList` — the `<Actor>::spawn(args)` actor spawn
-    /// expression; `spawn` stays reserved, recognized by the `Spawn` token after
-    /// `::`. Front-end only ([actors.md#spawn](../../../../docs/actors.md#spawn)).
-    SpawnExpr,
     /// `Receiver . Ident` — field / method access in value position
     /// per the four-symbol rule (`.` is value access; `::` is path).
     /// The right-hand side is restricted to a single Ident; chained

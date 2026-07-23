@@ -31,7 +31,8 @@ impl super::Lowering<'_> {
         call: Option<CallExpr<'_>>,
         span: Span,
     ) -> Option<ExprId> {
-        let path = crate::trait_call::qualified_trait_call_callee(node)?;
+        let path = crate::trait_call::qualified_trait_call_callee(node)
+            .or_else(|| crate::trait_call::bare_trait_call_callee(node, self.src, self.interner))?;
         let call = call?;
         // The method is the LAST segment; the trait head precedes it
         // (`Trait<…>::method`) — the recogniser guarantees ≥ 2 segments.

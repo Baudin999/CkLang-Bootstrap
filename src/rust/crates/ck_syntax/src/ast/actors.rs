@@ -12,6 +12,7 @@
 use super::{FnDecl, NameToken, StateBlock, TestBlock, child_nodes, first_ident_token};
 use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind;
+use ck_span::Span;
 
 /// An `actor Name { … }` declaration (slice N8). The body's slots are
 /// projected through dedicated accessors so the resolver walks them without
@@ -21,10 +22,9 @@ use ck_lex::SyntaxKind;
 /// - [`StateBlock`] / [`TestBlock`] are reused from the test-decl projection.
 /// - [`ActorConst`] is an actor-root `const Name = Expr` (no annotation, no
 ///   `;` — see [`crate::ast::ActorConst`]).
-/// - [`ActorMethodSlot`] wraps the fn-shaped lifecycle slots: `spawn` (the
-///   keyword [`SpawnSlot`](crate::SyntaxKind::SpawnSlot) node) plus the
-///   de-keyworded `fn despawn` / `fn http`, ordinary [`FnDecl`]s recognized by
-///   NAME (owner, 2026-07-21) — why those accessors take `src`.
+/// - [`ActorMethodSlot`] wraps the fn-shaped lifecycle slots `fn spawn` /
+///   `fn despawn` / `fn http`, all ordinary [`FnDecl`]s recognized by NAME
+///   (owner, 2026-07-21) — why those accessors take `src`.
 /// - [`ReceiveSlot`] keeps a distinct node kind (`fn? receive<Msg>(pattern)`).
 /// - [`FnDecl`] members are actor helper functions, with the de-keyworded
 ///   lifecycle names excluded by [`Self::helper_fns`].
@@ -74,13 +74,10 @@ impl<'a> ActorDecl<'a> {
         child_nodes(self.0).filter_map(ActorConst::from_node)
     }
 
-    /// The actor's `fn? spawn(…) { … }` slot(s), in source order. `spawn` keeps
-    /// its keyword ([`SyntaxKind::SpawnSlot`], needs no `src`); at most one is
-    /// legal (E0306, in the resolver).
-    pub fn spawn_slots(&self) -> impl Iterator<Item = ActorMethodSlot<'a>> {
-        child_nodes(self.0)
-            .filter(|n| n.kind == SyntaxKind::SpawnSlot)
-            .map(ActorMethodSlot)
+    /// The actor's `fn spawn(…) { … }` slot(s), in source order — a de-keyworded
+    /// `FnDecl` recognized by name (E0306: at most one, in the resolver).
+    pub fn spawn_slots(&self, src: &'a str) -> impl Iterator<Item = ActorMethodSlot<'a>> + '_ {
+        self.fn_slots_named(src, LIFECYCLE_SPAWN)
     }
 
     /// The actor's `fn despawn(…) { … }` slot(s), in source order — a
@@ -96,7 +93,8 @@ impl<'a> ActorDecl<'a> {
     }
 
     /// Every direct-child `FnDecl` whose name equals `name`, as an
-    /// [`ActorMethodSlot`] — the one name-recognition law for `{despawn, http}`.
+    /// [`ActorMethodSlot`] — the one name-recognition law for the fn-shaped
+    /// lifecycle slots `{spawn, despawn, http}`.
     fn fn_slots_named(
         &self,
         src: &'a str,
@@ -116,10 +114,10 @@ impl<'a> ActorDecl<'a> {
     }
 
     /// The actor's internal helper `FnDecl`s, in source order. **Excludes** the
-    /// de-keyworded lifecycle names `{despawn, http}` so a lifecycle slot is not
-    /// also counted as a helper (the item scope + local numbering stay identical
-    /// to the pre-de-keyword model). `spawn` / `receive` are keyword nodes, so
-    /// they are excluded structurally. Needs `src` to read the names.
+    /// de-keyworded lifecycle names `{spawn, despawn, http}` so a lifecycle slot
+    /// is not also counted as a helper (the item scope + local numbering stay
+    /// identical to the pre-de-keyword model). `receive` is a keyword node, so
+    /// it is excluded structurally. Needs `src` to read the names.
     pub fn helper_fns(&self, src: &'a str) -> impl Iterator<Item = FnDecl<'a>> + '_ {
         child_nodes(self.0)
             .filter_map(|n| (n.kind == SyntaxKind::FnDecl).then_some(FnDecl(n)))
@@ -135,11 +133,12 @@ impl<'a> ActorDecl<'a> {
 }
 
 /// The closed set of **de-keyworded** lifecycle-slot names — the ONE place the
-/// recognized names live (owner, 2026-07-21). `spawn` / `receive` keep keyword
-/// nodes, so they are not here.
+/// recognized names live (owner, 2026-07-21). `receive` keeps its keyword node,
+/// so it is not here.
+const LIFECYCLE_SPAWN: &str = "spawn";
 const LIFECYCLE_DESPAWN: &str = "despawn";
 const LIFECYCLE_HTTP: &str = "http";
-const LIFECYCLE_NAMES: [&str; 2] = [LIFECYCLE_DESPAWN, LIFECYCLE_HTTP];
+const LIFECYCLE_NAMES: [&str; 3] = [LIFECYCLE_SPAWN, LIFECYCLE_DESPAWN, LIFECYCLE_HTTP];
 
 /// Whether `fn_node`'s declared name equals `name`, read from `src` (the CST
 /// stores name spans, not text).
@@ -148,7 +147,7 @@ fn fn_decl_name_is(fn_node: &SyntaxNode, src: &str, name: &str) -> bool {
 }
 
 /// Whether `fn_node` is one of the de-keyworded lifecycle slots
-/// (`despawn` / `http`) — so [`ActorDecl::helper_fns`] can exclude it.
+/// (`spawn` / `despawn` / `http`) — so [`ActorDecl::helper_fns`] can exclude it.
 fn is_lifecycle_fn(fn_node: &SyntaxNode, src: &str) -> bool {
     FnDecl(fn_node)
         .name()
@@ -194,11 +193,10 @@ impl<'a> ActorConst<'a> {
     }
 }
 
-/// One function-shaped actor lifecycle slot — `spawn` (a keyword
-/// [`SpawnSlot`](crate::SyntaxKind::SpawnSlot) node) or the de-keyworded
+/// One function-shaped actor lifecycle slot — the de-keyworded `fn spawn` /
 /// `fn despawn` / `fn http` ([`FnDecl`] nodes). This wrapper exposes one
-/// slot-facing API (`body()` / `node()` / [`params`](Self::params)) over either
-/// shape — both carry the same `Block` child and `ParamList`. Slice N8.
+/// slot-facing API (`body()` / `node()` / [`params`](Self::params)) — each
+/// carries the same `Block` child and `ParamList`. Slice N8.
 #[derive(Debug, Clone, Copy)]
 pub struct ActorMethodSlot<'a>(&'a SyntaxNode);
 
@@ -214,9 +212,26 @@ impl<'a> ActorMethodSlot<'a> {
         })
     }
 
+    /// The slot's declared name token (`spawn` / `despawn` / `http`) — every
+    /// fn-shaped slot is a [`FnDecl`], so this delegates to [`FnDecl::name`].
+    /// The name span is the slot-fn law's stable key (`register_slot_fn`) and
+    /// the E0306 anchor.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        FnDecl(self.0).name()
+    }
+
+    /// View the slot as an ordinary [`FnDecl`] — every fn-shaped slot is a
+    /// `FnDecl` node (the slot-fn law), so the signature lift, typing, and
+    /// driver discovery reuse the top-level-fn machinery on it verbatim.
+    #[must_use]
+    pub fn as_fn_decl(&self) -> FnDecl<'a> {
+        FnDecl(self.0)
+    }
+
     /// The underlying CST node — the resolver reaches the slot's E0306 anchor
-    /// (the `spawn` token for a `SpawnSlot`, the name `Ident` for `fn despawn`)
-    /// and [`crate::bodies`] reaches the parameter list through it.
+    /// (the name `Ident` of the `fn`) and [`crate::bodies`] reaches the
+    /// parameter list through it.
     #[must_use]
     pub const fn node(self) -> &'a SyntaxNode {
         self.0
@@ -283,5 +298,20 @@ impl<'a> ReceiveSlot<'a> {
     #[must_use]
     pub const fn node(self) -> &'a SyntaxNode {
         self.0
+    }
+
+    /// The `receive` keyword token span — the slot-fn law's stable key for a
+    /// receive slot (the analogue of a fn-shaped slot's name-token span). A
+    /// receive slot has no name `Ident`, so its minted [`FnId`]
+    /// (`register_slot_fn`) and its state-block ownership are keyed here, so the
+    /// supervisor's `Actor::receive(msg)` call reaches the same lowered body a
+    /// `spawn` slot's `Actor::spawn(…)` call does. `None` for a parser-recovered
+    /// slot with no keyword token.
+    #[must_use]
+    pub fn key_span(&self) -> Option<Span> {
+        self.0.children.iter().find_map(|c| match c {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Receive => Some(t.span),
+            _ => None,
+        })
     }
 }

@@ -23,7 +23,7 @@
 mod Main
 
 fn main() -> Int {
-  let mb = Mailbox::install(4, 8);
+  let mb = Mailbox::install_raw(4, 8);
   Mailbox::enqueue(mb, 7);
   Mailbox::enqueue(mb, 11);
   Mailbox::enqueue(mb, 13);

@@ -85,7 +85,74 @@ pub(crate) fn method_impls_for_body(
             }
         }
     }
+    settle_mailbox_sends(hir, types, interner, tables, &mut table);
     table
+}
+
+/// Settle each typed-mailbox send (`mailbox.send(msg)`) in this body to the
+/// actor `receive` handler it dispatches to. A mailbox send is **not** a trait
+/// method — the typecheck diverts it before the trait tables
+/// ([`ck_types::actor_send`]), so it never lands in `resolved_method`. Detect it
+/// structurally off the receiver's checked type: a `Ty::Nominal` named `Mailbox`
+/// (recognized by name — v0 has no well-known-`TypeId` registry — the same
+/// rationale as the typecheck diversion and `check_util::ASSERT_VIOLATION`) whose
+/// sole type arg is a declared actor. The handler is the actor's minted `receive`
+/// slot [`FnId`], reached the same way the resolver reaches a `Actor::receive`
+/// call. Dispatch is BY MESSAGE TYPE: a multi-typed actor (`receive<Inc>` +
+/// `receive<Report>`) routes each send to the slot whose message type accepts the
+/// sent value (`tables.receive_sets`, each entry carrying its handler `FnId`);
+/// the single-slot actor is the degenerate one-entry case.
+fn settle_mailbox_sends(
+    hir: &ck_hir::Body,
+    types: &TypeckResults,
+    interner: &Interner,
+    tables: &Tables,
+    table: &mut MethodImpls,
+) {
+    for expr in hir.iter() {
+        let ExprKind::MethodCall {
+            receiver,
+            method,
+            method_span,
+            args,
+        } = &expr.kind
+        else {
+            continue;
+        };
+        if interner.resolve(*method) != "send" {
+            continue;
+        }
+        let Ty::Nominal {
+            id,
+            args: type_args,
+        } = types.type_of(*receiver)
+        else {
+            continue;
+        };
+        if interner.resolve(interner.type_data(*id).name) != "Mailbox" {
+            continue;
+        }
+        let Some(ck_types::Ty::Actor(ck_types::ActorTarget::Declared(actor))) = type_args.first()
+        else {
+            continue;
+        };
+        // Route the sent message onto the handler whose receive type accepts it —
+        // the first entry `assignable` from the argument's checked type (the same
+        // membership the `.send` typecheck already enforced, so exactly one holds).
+        let Some(msg) = args.first() else {
+            continue;
+        };
+        let msg_ty = types.type_of(*msg);
+        if let Some(handler) = tables
+            .receive_sets
+            .entries(*actor)
+            .iter()
+            .find(|e| ck_types::assignable(msg_ty, &e.ty))
+            .and_then(|e| e.handler)
+        {
+            table.insert_send(*method_span, handler);
+        }
+    }
 }
 
 /// Whether `leaf` needs **no** call-site turbofish — every type parameter of its

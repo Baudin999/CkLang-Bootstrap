@@ -23,15 +23,117 @@
 //! [1]: ../../../../docs/actors.md#the-actor-slot-model
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ModuleScope};
+use ck_hir::{ActorId, FnData, FnKind, Interner, ItemRef, ModuleScope};
 use ck_span::Span;
 use ck_syntax::{
     ActorDecl, ActorMethodSlot, NameToken, ReceiveSlot, SyntaxChild, SyntaxKind, SyntaxNode,
 };
 
-use crate::bodies::{BodyResolver, ResolvedBody, TestBlockItem, resolve_fn};
+use crate::bodies::{BodyResolver, Resolution, ResolvedBody, TestBlockItem, resolve_fn};
+use crate::paths::{PathCx, not_in_namespace, unresolved_head};
 use crate::{ProjectEffectTable, ProjectModuleTable};
 use std::collections::BTreeMap;
+
+/// Mint one [`ck_hir::FnId`] per fn-shaped actor slot (`fn spawn` / `fn despawn`
+/// / `fn http`) — the slot-fn law, the actor mirror of
+/// [`crate::collect_impl_method_fns`]. Keyed both by name-span
+/// ([`Interner::register_slot_fn`], for CST re-derivation by later stages) and by
+/// `(ActorId, slot)` ([`Interner::register_actor_slot`], for `Actor::slot` path
+/// resolution). `receive` slots keep the span-keyed `slot_bodies` channel (their
+/// `<Msg>` receive-set typing is a separate path).
+pub(crate) fn collect_actor_slot_fns(
+    actor_decl: ActorDecl<'_>,
+    actor_id: ActorId,
+    src: &str,
+    interner: &mut Interner,
+) {
+    let slots = actor_decl
+        .spawn_slots(src)
+        .chain(actor_decl.despawn_slots(src))
+        .chain(actor_decl.http_slots(src));
+    for slot in slots {
+        let Some(name) = slot.name() else {
+            continue;
+        };
+        let sym = interner.intern(name.text(src));
+        // Keep-first on a duplicate slot name (two `fn spawn` — E0306 already
+        // diagnoses it): the `(ActorId, slot)` registry holds the first, so a
+        // later same-named slot is not re-registered (which would double-insert).
+        if interner.actor_slot(actor_id, sym).is_some() {
+            continue;
+        }
+        let fn_id = interner.alloc_fn(FnData {
+            name: sym,
+            span: name.span,
+            kind: FnKind::Regular,
+        });
+        interner.register_slot_fn(name.span, fn_id);
+        interner.register_actor_slot(actor_id, sym, fn_id);
+    }
+    // A `receive` slot joins the same slot-fn spine (owner, 2026-07-22): it is a
+    // callable fn the supervisor reaches as `Actor::receive(msg)`, so it mints a
+    // `FnId` exactly like `spawn`. A receive slot has no name `Ident`, so its
+    // stable key is the `receive` keyword span (`key_span`); it registers under
+    // the interned name `receive`. EACH slot mints its own span-keyed `FnId` (the
+    // per-slot handler the message-type → handler dispatch routes onto — an actor
+    // may accept several message types, `receive<Inc>` + `receive<Report>`); the
+    // name-keyed `(actor, "receive")` registry keeps first only (it panics on a
+    // double register, and the by-type dispatch reads the span-keyed `slot_fn`).
+    let receive_sym = interner.intern("receive");
+    for slot in actor_decl.receive_slots() {
+        let Some(key) = slot.key_span() else {
+            continue;
+        };
+        let fn_id = interner.alloc_fn(FnData {
+            name: receive_sym,
+            span: key,
+            kind: FnKind::Regular,
+        });
+        interner.register_slot_fn(key, fn_id);
+        if interner.actor_slot(actor_id, receive_sym).is_none() {
+            interner.register_actor_slot(actor_id, receive_sym, fn_id);
+        }
+    }
+}
+
+/// Resolve an `Actor::slot` access (the slot-fn law): the slot name is `segs`
+/// at `slot_idx` (1 for same-module `Actor::slot`, 2 for cross-module
+/// `Module::Actor::slot`); its minted `FnId` is looked up in
+/// [`Interner::actor_slot`]. A missing slot segment (trailing `::`, already
+/// parser-diagnosed) is silently unresolved; an unknown slot is **E0301**; a
+/// stray following segment is **E0301** (a slot is terminal).
+pub(crate) fn resolve_actor_slot(
+    cx: &PathCx,
+    actor_id: ActorId,
+    segs: &[NameToken],
+    slot_idx: usize,
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) -> Resolution {
+    let Some(slot_seg) = segs.get(slot_idx) else {
+        return Resolution::Unresolved;
+    };
+    let slot_sym = interner.intern(slot_seg.text(cx.src));
+    let Some(fn_id) = interner.actor_slot(actor_id, slot_sym) else {
+        let actor_name = interner
+            .resolve(interner.actor_data(actor_id).name)
+            .to_owned();
+        diags.push(not_in_namespace(
+            slot_seg.text(cx.src),
+            "actor",
+            &actor_name,
+            slot_seg.span,
+        ));
+        return Resolution::Unresolved;
+    };
+    // A slot is terminal — a further segment cannot be navigated.
+    if segs.len() > slot_idx + 1 {
+        let seg = segs[slot_idx + 1];
+        diags.push(unresolved_head(seg.text(cx.src), seg.span));
+        return Resolution::Unresolved;
+    }
+    Resolution::Item(ItemRef::Fn(fn_id))
+}
 
 /// Read-only inputs shared across every actor-resolution helper. Bundling
 /// them keeps the per-helper signatures terse and lets the dispatcher in
@@ -77,6 +179,7 @@ pub(crate) fn resolve_actor_decl(
     diagnostics: &mut Vec<Diagnostic>,
     field_defaults: &mut BTreeMap<Span, ResolvedBody>,
     slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
+    bodies_by_fn: &mut std::collections::HashMap<ck_hir::FnId, usize>,
 ) {
     let item_scope = collect_actor_item_scope(actor, src, interner, diagnostics);
     diagnose_duplicate_single_kind_slots(actor, src, diagnostics);
@@ -91,17 +194,25 @@ pub(crate) fn resolve_actor_decl(
 
     resolve_state_initializers(actor, &cx, interner, bodies, diagnostics, field_defaults);
     resolve_root_consts(actor, &cx, interner, bodies, diagnostics);
-    for slot in actor.spawn_slots() {
-        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
+    for slot in actor.spawn_slots(src) {
+        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, bodies_by_fn);
     }
     for slot in actor.despawn_slots(src) {
-        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
+        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, bodies_by_fn);
     }
     for slot in actor.http_slots(src) {
-        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
+        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, bodies_by_fn);
     }
     for slot in actor.receive_slots() {
-        resolve_receive_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
+        resolve_receive_slot(
+            slot,
+            &cx,
+            interner,
+            bodies,
+            diagnostics,
+            slot_bodies,
+            bodies_by_fn,
+        );
     }
     for helper in actor.helper_fns(src) {
         let mut resolver = cx.new_resolver(interner);
@@ -168,33 +279,35 @@ fn resolve_root_consts(
     }
 }
 
-/// Resolve a `spawn` / `despawn` / `http` slot body: push the actor item
-/// scope, push the slot's parameter frame, bind each parameter, walk the
-/// body, finish. The finished body is both pushed onto the `bodies` arena (as
-/// before) and recorded in the span-keyed `slot_bodies` side-channel (keyed by
-/// the slot body block's span) so the codegen path can recover a `spawn` body to
-/// lower as the actor's behavior — the slot has no `FnId` to index by.
+/// Resolve a fn-shaped `spawn` / `despawn` / `http` slot body: push the actor
+/// item scope, push the slot's parameter frame, bind each parameter, walk the
+/// body, finish. The finished body joins the ordinary `FnId` spine (the slot-fn
+/// law) — it is pushed onto the `bodies` arena and recorded in `bodies_by_fn`
+/// under the slot's minted `FnId` (re-derived from the slot's name-token span,
+/// the [`Interner::slot_fn`] handle N1 minted), exactly as an impl method's body
+/// is. A slot whose `FnId` N1 never minted (a nameless, parser-recovered slot)
+/// is still resolved (diagnostics flow) but not indexed.
 fn resolve_method_slot(
     slot: ActorMethodSlot<'_>,
     cx: &ResolveCx<'_>,
     interner: &mut Interner,
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
-    slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
+    bodies_by_fn: &mut std::collections::HashMap<ck_hir::FnId, usize>,
 ) {
+    let fn_id = slot.name().and_then(|name| interner.slot_fn(name.span));
     let mut resolver = cx.new_resolver(interner);
     resolver.push_frame();
     for param in slot.params() {
         resolver.bind(param.name());
     }
-    let body_span = slot.body().map(|b| b.span);
     if let Some(body) = slot.body() {
         resolver.resolve_expr(body);
     }
     resolver.pop_frame();
     let finished_body = resolver.finish(diagnostics);
-    if let Some(span) = body_span {
-        slot_bodies.insert(span, finished_body.clone());
+    if let Some(fn_id) = fn_id {
+        bodies_by_fn.insert(fn_id, bodies.len());
     }
     bodies.push(finished_body);
 }
@@ -207,8 +320,12 @@ fn resolve_method_slot(
 /// The ambient **`sender`** — "the actor that sent the current message, as an
 /// opaque `Actor<_>`" (`docs/actors.md` · "Inside any receive") — is bound
 /// first, as a synthetic local anchored on the `receive` keyword, so a reply
-/// (`sender.send(count)`) resolves. `self` and `stop()` are NOT bound yet:
-/// they stay honest E0301s until their slices land.
+/// (`sender.send(count)`) resolves. The ambient **`stop`** — "terminate the
+/// actor" (`docs/actors.md` · "Inside any receive") — is bound next, the same
+/// way, so `stop()` resolves as a zero-arg `-> Unit` callee (the type stage
+/// seeds its `Fn` type; with no scheduler yet the actor is one-shot, so the
+/// call is a no-op that evaluates to `Unit`). `self` is NOT bound yet: it
+/// stays an honest E0301 until its slice lands.
 ///
 /// The finished body is pushed onto the `bodies` arena (as before) **and**
 /// recorded in the span-keyed `slot_bodies` side-channel (keyed by the body
@@ -221,12 +338,14 @@ fn resolve_receive_slot(
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
     slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
+    bodies_by_fn: &mut std::collections::HashMap<ck_hir::FnId, usize>,
 ) {
     let receive_kw_span =
         leading_token_span(slot.node(), SyntaxKind::Receive).unwrap_or(slot.node().span);
     let mut resolver = cx.new_resolver(interner);
     resolver.push_frame();
     resolver.bind_synthetic("sender", receive_kw_span);
+    resolver.bind_synthetic("stop", receive_kw_span);
     if let Some(pattern) = slot.pattern() {
         resolver.bind_pattern_node(pattern);
     }
@@ -238,6 +357,15 @@ fn resolve_receive_slot(
     let finished_body = resolver.finish(diagnostics);
     if let Some(span) = body_span {
         slot_bodies.insert(span, finished_body.clone());
+    }
+    // The slot-fn law (owner, 2026-07-22): a `receive` slot mints a `FnId`
+    // (keyed by its `receive` keyword span, `N1`'s `register_slot_fn`), so its
+    // body also joins the ordinary `FnId` spine — recorded in `bodies_by_fn`
+    // under that id, exactly as a `spawn` slot's body is, so driver discovery
+    // (`fn_decls_by_id` / the cross-module fixpoint) locates + lowers it when the
+    // supervisor calls `Actor::receive(msg)`.
+    if let Some(fn_id) = interner.slot_fn(receive_kw_span) {
+        bodies_by_fn.insert(fn_id, bodies.len());
     }
     bodies.push(finished_body);
 }
@@ -303,12 +431,12 @@ fn diagnose_duplicate_single_kind_slots(
     src: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // `spawn` is a `SpawnSlot`: anchor E0306 on the `Spawn` token. `despawn` is
-    // a de-keyworded `FnDecl`: anchor on its name `Ident`.
+    // `spawn` and `despawn` are both de-keyworded `FnDecl`s: anchor E0306 on
+    // the slot's name `Ident`.
     diagnose_single_kind(
-        actor.spawn_slots().map(ActorMethodSlot::node),
+        actor.spawn_slots(src).map(ActorMethodSlot::node),
         "spawn",
-        SyntaxKind::Spawn,
+        SyntaxKind::Ident,
         diagnostics,
     );
     diagnose_single_kind(
@@ -415,7 +543,7 @@ mod tests {
         // A clean actor with an empty spawn and an empty test block: it
         // takes one slot in the module's flat top-level namespace with
         // ItemRef::Actor, and its spawn body resolves with no diagnostics.
-        let src = "mod M\nactor Counter { spawn() -> Unit {} test {} }\n";
+        let src = "mod M\nactor Counter { fn spawn() -> Unit {} test {} }\n";
         let (out, mut interner) = resolve(src);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         // The spawn body lowers to its own body entry (no references, but
@@ -434,8 +562,7 @@ mod tests {
         // The state field `count` lives in the per-actor item scope. The
         // bare `count` inside the spawn body must resolve to that scope
         // entry (a Local in the resolver model), not E0301.
-        let src =
-            "mod M\nactor Counter { state { count: Int = 0 } spawn() -> Unit { count } test {} }\n";
+        let src = "mod M\nactor Counter { state { count: Int = 0 } fn spawn() -> Unit { count } test {} }\n";
         let (out, _) = resolve(src);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         // Two bodies: the state-field initializer (`0`) and the spawn body
@@ -461,15 +588,16 @@ mod tests {
         // so a reply resolves as a Local instead of E0301. The receive body
         // is also recorded in the span-keyed `slot_bodies` side-channel so
         // the type stage can pair it with its slot CST.
-        let src = "mod M\nactor A { spawn() -> Unit {} receive<Int>(m) { sender } test {} }\n";
+        let src = "mod M\nactor A { fn spawn() -> Unit {} receive<Int>(m) { sender } test {} }\n";
         let (out, _) = resolve(src);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        // The receive body: two locals (`sender` first, then the binder `m`)
-        // and the one `sender` reference resolving to a Local.
+        // The receive body: three locals (the ambient `sender` and `stop`
+        // first, then the binder `m`) and the one `sender` reference resolving
+        // to a Local.
         let receive_body = out
             .slot_bodies
             .values()
-            .find(|b| b.locals.len() == 2)
+            .find(|b| b.locals.len() == 3)
             .expect("the receive body is recorded in slot_bodies");
         let (_, res) = receive_body
             .resolutions
@@ -483,10 +611,37 @@ mod tests {
     }
 
     #[test]
+    fn stop_call_resolves_inside_a_receive_body() {
+        // The ambient `stop` (docs/actors.md · "Inside any receive") is a
+        // synthetic local the resolver binds alongside `sender`, so `stop()`
+        // resolves as a Local callee instead of E0301 — the type stage seeds
+        // its zero-arg `-> Unit` Fn type.
+        let src = "mod M\nactor A { fn spawn() -> Unit {} receive<Int>(m) { stop() } test {} }\n";
+        let (out, _) = resolve(src);
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        // The receive body: three locals (`sender`, `stop`, then binder `m`)
+        // and the one `stop` reference resolving to a Local.
+        let receive_body = out
+            .slot_bodies
+            .values()
+            .find(|b| b.locals.len() == 3)
+            .expect("the receive body is recorded in slot_bodies");
+        let (_, res) = receive_body
+            .resolutions
+            .iter()
+            .next()
+            .expect("the body references `stop`");
+        assert!(
+            matches!(res, Resolution::Local(_)),
+            "`stop` resolves to the ambient local, got {res:?}"
+        );
+    }
+
+    #[test]
     fn duplicate_spawn_slot_fires_e0306() {
         // Two `spawn` slots in one actor — E0306, primary on the second
         // occurrence, secondary "first declared here" on the first.
-        let src = "mod M\nactor Bad { spawn() -> Unit {} spawn() -> Unit {} test {} }\n";
+        let src = "mod M\nactor Bad { fn spawn() -> Unit {} fn spawn() -> Unit {} test {} }\n";
         let (out, _) = resolve(src);
         let e0306: Vec<_> = out
             .diagnostics
@@ -543,7 +698,8 @@ mod tests {
     fn duplicate_actor_item_name_fires_e0305() {
         // A state field and a helper fn sharing one name collide in the
         // per-actor item scope (flat namespace, like a test block's).
-        let src = "mod M\nactor A { state { x: Int = 0 } fn x() {} spawn() -> Unit {} test {} }\n";
+        let src =
+            "mod M\nactor A { state { x: Int = 0 } fn x() {} fn spawn() -> Unit {} test {} }\n";
         let (out, _) = resolve(src);
         let e0305: Vec<_> = out
             .diagnostics
@@ -557,7 +713,7 @@ mod tests {
     fn actor_collides_with_module_fn_under_e0304() {
         // The flat top-level namespace applies uniformly: a `fn` and an
         // `actor` of the same name are a duplicate, regardless of kind.
-        let src = "mod M\nfn Counter() {}\nactor Counter { spawn() -> Unit {} test {} }\n";
+        let src = "mod M\nfn Counter() {}\nactor Counter { fn spawn() -> Unit {} test {} }\n";
         let file = FileId(0);
         let parsed = parse(file, lex(file, src));
         let mut interner = Interner::new();
@@ -588,7 +744,7 @@ mod tests {
     fn helper_fn_inside_actor_resolves_via_item_scope() {
         // A bare reference to a helper fn from inside spawn must resolve to
         // a per-actor item-scope local, not fall back to the module.
-        let src = "mod M\nactor A { spawn() -> Unit { tick() } fn tick() -> Unit {} test {} }\n";
+        let src = "mod M\nactor A { fn spawn() -> Unit { tick() } fn tick() -> Unit {} test {} }\n";
         let (out, _) = resolve(src);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         let spawn_body = out
@@ -612,7 +768,7 @@ mod tests {
     fn root_const_resolves_inside_spawn() {
         // An actor-root const declared inside the actor is part of the
         // per-actor item scope and resolves as a local inside spawn.
-        let src = "mod M\nactor A { const PI = 3 spawn() -> Unit { PI } test {} }\n";
+        let src = "mod M\nactor A { const PI = 3 fn spawn() -> Unit { PI } test {} }\n";
         let (out, _) = resolve(src);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         // Two bodies: const initializer (`3`) + spawn body (`PI`).
@@ -632,7 +788,7 @@ mod tests {
         // reference that's NOT a per-actor item must still resolve via the
         // module's symbol table.
         let src =
-            "mod M\nfn helper() -> Unit {}\nactor A { spawn() -> Unit { helper() } test {} }\n";
+            "mod M\nfn helper() -> Unit {}\nactor A { fn spawn() -> Unit { helper() } test {} }\n";
         let (out, _) = resolve(src);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         let spawn_body = out

@@ -67,7 +67,6 @@ pub fn check_receive_body(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
-    spawn_sigs: &crate::SpawnSigTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -85,7 +84,6 @@ pub fn check_receive_body(
         field_types,
         payload_types,
         receive_sets,
-        spawn_sigs,
         scope,
         &[],
         &[],
@@ -104,20 +102,32 @@ pub fn check_receive_body(
     cx.results
 }
 
+/// The ambient terminate binder's spelling — the resolver binds it
+/// synthetically into every `receive` body ("`stop()` — terminate the actor",
+/// `docs/actors.md` · "Inside any receive"), and [`seed_receive_binders`]
+/// seeds it as the zero-arg `-> Unit` callee below.
+const STOP_BINDER: &str = "stop";
+
 /// Seed a `receive` body's ambient binders (`MA2c` —
 /// [`check_receive_body`]'s pre-walk step): the message binder from the
 /// slot's declared `receive<T>` type (bare-name patterns only — the
-/// documented receive surface), and the resolver's synthetic `sender`
-/// local as the opaque actor reference `Actor<_>`. The sender seed keys
-/// on the **first** local of that name: the resolver binds the ambient
-/// `sender` before the pattern and the body, so any user re-binding
-/// (`let sender = …`) allocates a later local and overwrites its own type
-/// when its `let` is walked.
+/// documented receive surface), the resolver's synthetic `sender` local as
+/// the opaque actor reference `Actor<_>`, and its synthetic `stop` local as
+/// the zero-arg `-> Unit` callee (`stop()` — terminate the actor; a no-op
+/// evaluating to `Unit` with no scheduler yet). Each ambient seed keys on the
+/// **first** local of that name: the resolver binds it before the pattern and
+/// the body, so any user re-binding (`let sender = …`) allocates a later local
+/// and overwrites its own type when its `let` is walked.
 fn seed_receive_binders(cx: &mut Walker<'_>, pattern_cst: Option<&SyntaxNode>, message_ty: Ty) {
     let sender_sym = cx.interner.intern(crate::actor_send::SENDER_BINDER);
     if let Some(idx) = cx.resolved.locals.iter().position(|l| l.name == sender_sym) {
         let id = LocalId(u32::try_from(idx).expect("ck_types: LocalId fits in u32"));
         cx.results.locals.insert(id, Ty::Actor(ActorTarget::Opaque));
+    }
+    let stop_sym = cx.interner.intern(STOP_BINDER);
+    if let Some(idx) = cx.resolved.locals.iter().position(|l| l.name == stop_sym) {
+        let id = LocalId(u32::try_from(idx).expect("ck_types: LocalId fits in u32"));
+        cx.results.locals.insert(id, Ty::func(Vec::new(), Ty::Unit));
     }
     if let Some(pattern) = pattern_cst
         && let Pat::Ident(p) = classify_pat(pattern)

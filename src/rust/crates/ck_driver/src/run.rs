@@ -175,29 +175,13 @@ pub fn run_tests(
     work_key: &str,
     opt: ck_codegen::BackendOpt,
 ) -> Result<TestRunOutcome, RunError> {
-    let dir = canonicalize(dir)?;
-    let stdlib_root = canonicalize(stdlib_root)?;
-    progress::compiling();
-    let compile_start = Instant::now();
-    // FS8: one link mode — the test binary is freestanding, its lifecycle
-    // the lowered CkLang test floor (`Test.ck`/`Assert.ck`).
-    let object =
-        compile::compile_tests_object(&dir, &stdlib_root, opt).map_err(RunError::Compile)?;
-    let outcome = link_and_run(
-        &object,
-        binary_name_for(&dir),
-        container_name,
-        work_key,
-        compile_start,
-        // A `ckc test` run never reads a terminal — stdin stays null.
-        false,
-    )?;
-    let events = read_meta_stream(&outcome.work_dir.join(META_STREAM_FILE));
-    Ok(TestRunOutcome {
-        events,
-        exit_code: outcome.exit_code,
-        work_dir: outcome.work_dir,
-    })
+    // Each `test fn` ran as a supervised actor on the Rust test floor; that
+    // floor was ripped out with the actor back-end and is being re-expressed in
+    // CkLang (`Test.ck` over `state`). Until it lands, `ckc test` does not run.
+    let _ = (dir, stdlib_root, container_name, work_key, opt);
+    Err(RunError::Compile(
+        compile::CompileError::ActorRuntimeRemoved,
+    ))
 }
 
 /// The peak arena `ArenaHighWater` (in bytes) this run recorded in `work_dir`'s

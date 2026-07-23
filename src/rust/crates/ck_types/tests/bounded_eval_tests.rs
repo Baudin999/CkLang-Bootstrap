@@ -391,7 +391,7 @@ fn unimplemented_form_is_a_soft_error() {
     let mut p = base_provider();
     let mut b = BodyBuilder::new();
     let sp = Span::new(FileId(0), BytePos(0), BytePos(1));
-    let root = b.alloc(ExprKind::Spawn { args: vec![] }, sp);
+    let root = b.alloc(ExprKind::Unsupported, sp);
     p.insert_body(CALLER, b.finish(root));
     p.insert_src(CALLER, Arc::from(""));
 
