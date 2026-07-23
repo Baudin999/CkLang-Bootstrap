@@ -18,7 +18,7 @@ The slice the whole project is ultimately built toward. Every other test asserts
 The arena size is **computed** (static, [`arena_size`](../../../src/rust/crates/ck_types/src/arena_size/)) and **observed** (runtime, `ArenaHighWater`). Both halves are tested — but only *against themselves*:
 
 - the 77 static unit tests prove **the formula agrees with the formula** (composition, nesting, bounds, unbounded flagging);
-- [`arena_reclaim_run.rs`](../../../src/rust/crates/ck_driver/tests/arena_reclaim_run.rs) proves a real actor allocates (`ArenaHighWater > 0`) and is reclaimed (`ArenaReclaimed`);
+- `arena_reclaim_run.rs` proved a real actor allocates (`ArenaHighWater > 0`) and is reclaimed (`ArenaReclaimed`) — retired with its subject (`greeter`), parked under `tests/corpus_parked/` per `plan_actor_state.md`, owner ruling 2026-07-23; it revives with the app;
 - `mem_report_run.rs` (removed with the Rust actor back-end in the delete-first slice; returns with the CkLang `--mem` rebuild) prints calculated **beside** measured — and **explicitly does not gate** `calculated ≥ measured` ([§9.4](../../stdlib.md)).
 
 **Nothing gates the invariant that makes sizing sound rather than self-consistent: that a running actor never exceeds the arena the compiler reserved for it, and does not waste what it reserved.** That gate is currently unbuildable — the only runnable allocating corpus actor (greeter) sizes to *unbounded* (bare `String` concat → `UntypedAllocation`), and the only bounded one (helloWorld) sizes to *zero*. There is no finitely-bounded, non-zero, runnable subject. Producing one is exactly what R2 unblocks, and why this slice co-lands with it.

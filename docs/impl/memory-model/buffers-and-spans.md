@@ -46,7 +46,7 @@ in [type_buffer.md](../../stdlib/type_buffer.md)).
 
 A **span** is a `(pointer, length)` view into memory something else owns —
 substring, sub-slice, or tokenize **without allocating**. The motivating case is
-right here in the repo: the [`route/` corpus parser](../../../tests/corpus/route/Parser.ck)
+right here in the repo: the [`route/` corpus parser](../../../tests/corpus_parked/route/Parser.ck) (parked under `tests/corpus_parked/` per `plan_actor_state.md`, owner ruling 2026-07-23)
 allocates a fresh `String` for every literal and placeholder name; over spans it
 would yield segments that **borrow slices of the original pattern**, parsing with
 zero allocation.

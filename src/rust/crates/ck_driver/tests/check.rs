@@ -20,43 +20,10 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-#[test]
-fn project_traps_emit_wellformed_grammar_for_todo() {
-    let root = repo_root();
-    let dir = root.join("tests").join("corpus").join("todo");
-    let stdlib = root.join("tests").join("corpus").join("stdlib");
-    assert!(
-        dir.is_dir(),
-        "corpus `todo` app exists at {}",
-        dir.display()
-    );
-
-    for (file, traps) in ck_driver::project_traps(&dir, &stdlib) {
-        // Every block heads a PascalCase `.ck` module file.
-        assert!(
-            std::path::Path::new(&file)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("ck")),
-            "trap heading names a `.ck` file: {file}"
-        );
-        assert!(
-            file.chars().next().is_some_and(|c| c.is_ascii_uppercase()),
-            "trap heading names a module (PascalCase) file: {file}",
-        );
-        // Every lowered line is the `E####: line, col` grammar the gate parses.
-        for trap in &traps {
-            assert!(
-                trap.code.starts_with('E') && trap.code[1..].bytes().all(|b| b.is_ascii_digit()),
-                "well-formed diagnostic code in {file}: {}",
-                trap.code,
-            );
-            assert!(
-                trap.line >= 1 && trap.col >= 1,
-                "1-based span in {file}: {trap}"
-            );
-        }
-    }
-}
+// (`project_traps_emit_wellformed_grammar_for_todo` used to live here,
+// against `tests/corpus/todo`; `todo` is parked with the other actor-using
+// corpus apps under `tests/corpus_parked/` per `plan_actor_state.md`, owner
+// ruling 2026-07-23. It revives with the app.)
 
 /// F5a — `ckc check <dir>` runs the type checker, so a program that
 /// name-resolves cleanly but is ill-typed is REPORTED (before this slice it was

@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 
 use ck_cktest::{TrapLine, diagnostics_to_traps, parse_trap_lines, reconcile_diagnostic_traps};
 use ck_driver::app::closure_diagnostics;
-use ck_wire::{ActorId, DespawnReason, MetaEvent};
 
 /// Where the repo's `tests/corpus/` lives, relative to this integration test's
 /// own crate. `CARGO_MANIFEST_DIR` is `<repo>/src/rust/crates/ck_driver`; the
@@ -29,110 +28,6 @@ fn repo_root() -> PathBuf {
         .next()
         .expect("repo root reachable from CARGO_MANIFEST_DIR")
         .to_path_buf()
-}
-
-/// Compile + run one corpus actor app in the shared test container (the REAL
-/// freestanding pipeline — FS8 upgraded these gates from the deleted `ck_rt`
-/// in-memory model to compiled binaries), returning the decoded meta stream.
-/// Panics on any compile/run failure — the corpus contract is that these apps
-/// always pass.
-fn run_corpus_main(app: &str) -> Vec<MetaEvent> {
-    let dir = repo_root().join("tests").join("corpus").join(app);
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
-    let work_key = format!("ck-corpus-{app}-{}", std::process::id());
-    let outcome = ck_driver::run::run_project(
-        &dir,
-        &stdlib,
-        ck_driver::container::TEST_CONTAINER,
-        &work_key,
-        ck_codegen::BackendOpt::default(),
-        // Corpus apps run non-interactively (null stdin) — the historical path.
-        false,
-    )
-    .unwrap_or_else(|err| panic!("corpus app `{app}` failed to run:\n{err}"));
-    assert_eq!(outcome.exit_code, 0, "corpus app `{app}` exits clean");
-    let events = read_meta_stream(&outcome.work_dir.join(ck_driver::meta::META_STREAM_FILE));
-    let _ = std::fs::remove_dir_all(&outcome.work_dir);
-    events
-}
-
-/// Poll the bind-mounted stream until the 5-event lifecycle decodes (or a
-/// generous deadline elapses, returning what streamed so the shape assert
-/// fails honestly).
-fn read_meta_stream(path: &std::path::Path) -> Vec<MetaEvent> {
-    let mut reader = ck_driver::meta::StreamReader::new(path);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    let mut events = Vec::new();
-    loop {
-        events.extend(reader.poll());
-        if events.len() >= 5 || std::time::Instant::now() >= deadline {
-            return events;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-}
-
-/// The clean single-actor lifecycle every corpus actor emits (`FS7b`'s 5-event
-/// stream, emitted by the lowered CkLang `Supervisor.ck` through `Meta.ck`):
-/// root spawn → child spawn → clean despawn → `ArenaHighWater` →
-/// `ArenaReclaimed`. The `kind` strings ship EMPTY (the declared `FS7b` residue
-/// — the actor kind is not threaded into `Supervisor::run` yet) and are
-/// asserted as such, never papered over.
-fn assert_clean_lifecycle(events: &[MetaEvent], actor_name: &str) {
-    let [boot, spawn, despawn, high_water, reclaimed] = events else {
-        panic!(
-            "expected 5 lifecycle events for `{actor_name}`, got {}: {events:#?}",
-            events.len()
-        );
-    };
-
-    assert_eq!(
-        boot,
-        &MetaEvent::ActorSpawned {
-            actor: ActorId(0),
-            kind: String::new(),
-            parent: None,
-        },
-        "first event is the root supervisor's spawn (kind empty: FS7b residue)"
-    );
-    assert_eq!(
-        spawn,
-        &MetaEvent::ActorSpawned {
-            actor: ActorId(1),
-            kind: String::new(),
-            parent: Some(ActorId(0)),
-        },
-        "second event spawns `{actor_name}`'s actor (kind empty: FS7b residue)"
-    );
-    assert_eq!(
-        despawn,
-        &MetaEvent::ActorDespawned {
-            actor: ActorId(1),
-            reason: DespawnReason::Normal,
-        },
-        "the trivial behavior runs to completion"
-    );
-    assert!(
-        matches!(
-            high_water,
-            MetaEvent::ArenaHighWater {
-                actor: ActorId(1),
-                ..
-            }
-        ),
-        "event 4 is the child's ArenaHighWater, got {high_water:?}"
-    );
-    assert_eq!(
-        reclaimed,
-        &MetaEvent::ArenaReclaimed { actor: ActorId(1) },
-        "event 5 is the wholesale reclaim observation"
-    );
-}
-
-#[test]
-fn noop_corpus_app_loads_and_runs_main_through_a_clean_lifecycle() {
-    let events = run_corpus_main("noop");
-    assert_clean_lifecycle(&events, "Main");
 }
 
 // ===========================================================================
@@ -511,31 +406,6 @@ fn inspect_module(name: &str, actual: &[TrapLine], declared: &BTreeMap<String, V
     }
 }
 
-// -- assertions app: order-1 lifecycle ------------------------------------
-//
-// The `assertions` app carries three `test fn` fixtures (a passing soft assert,
-// a failing soft assert, a fatal `Assert::guard`) that the tree-walker used to
-// evaluate. The tree-walker is retired; execution is now solely the codegen
-// path (lowering → Cranelift → run), which has not landed, so nothing runs
-// those bodies yet. What stays observable today is the same order-1 lifecycle
-// `noop` exercises: the empty `actor Main` boots, spawns, and despawns cleanly.
-// The fixtures remain as forward-looking codegen targets.
-
-#[test]
-fn assertions_corpus_app_runs_main_through_a_clean_lifecycle() {
-    let events = run_corpus_main("assertions");
-    assert_clean_lifecycle(&events, "Main");
-}
-
-// The `primes_actor` stone is `corpus/primes`' sieve HOSTED IN AN ACTOR (so
-// the run emits the meta-observed span a bare `fn main` cannot). Its five
-// exact-value invariants — `count == 78498`, the top prime unmarked, a
-// composite marked, 2 unmarked, 4 marked — are crash-or-clean guards, so a
-// clean lifecycle (exit 0, spawn → despawn Normal) IS the proof every
-// invariant held; a broken sieve raises `SieveBroken` and exits 101, which
-// `run_corpus_main`'s exit-0 assert turns into a gate failure.
-#[test]
-fn primes_actor_corpus_app_sieves_a_million_through_a_clean_lifecycle() {
-    let events = run_corpus_main("primes_actor");
-    assert_clean_lifecycle(&events, "Main");
-}
+// (The `assertions`/`noop`/`primes_actor` order-1-lifecycle gates that used to
+// live here are parked with their apps under `tests/corpus_parked/` per
+// `plan_actor_state.md`, owner ruling 2026-07-23; they revive with the apps.)

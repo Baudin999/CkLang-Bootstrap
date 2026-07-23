@@ -22,8 +22,9 @@ returned past the owner's frame — C#'s `ref struct` rule), which gives safety
 
 ## Gating fixture
 
-A parser (the [`route/` corpus parser](../../../tests/corpus/route/Parser.ck) is
-the motivating case) tokenizes its input into spans with **zero allocation**, and
+A parser (the [`route/` corpus parser](../../../tests/corpus_parked/route/Parser.ck) is
+the motivating case; `route` is parked under `tests/corpus_parked/` per
+`plan_actor_state.md`, owner ruling 2026-07-23) tokenizes its input into spans with **zero allocation**, and
 an attempt to let a span escape its owner's frame (store it, return it, send it)
 is a compile error.
 
