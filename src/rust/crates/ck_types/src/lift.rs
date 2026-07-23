@@ -161,19 +161,21 @@ fn lift_type_expr(
     };
     let segments = type_path_segments(path, src);
     if segments.len() != 1 {
-        // A qualified `Mod::Actor` type path naming a declared actor (the
-        // typed-mailbox tag `Mailbox<Bar::Bar>`, where the actor lives in its own
-        // module and is unreachable through the referencing scope) lifts to the
-        // actor-reference type via the project-global actor roster — the actor
-        // sibling of `lift_scope_head`'s cross-unit nominal fallback. An actor
-        // takes no type arguments (a `Bar::Bar<T>` fail-softs). Every other
-        // qualified type path (`Net::Tcp::Socket`) is the wider type-position
-        // resolution slice, not TY2's — `Unknown`, so the body types vacuously.
+        // A qualified `Mod::Type` type path naming a declared nominal in
+        // another module (`Counter::Counter` — the §2a actor record, or any
+        // cross-module record the referencing scope cannot reach) lifts
+        // through the project-global nominal roster
+        // ([`Interner::nominal_id`]) — the same cross-unit fallback
+        // `lift_scope_head` uses for a bare head. Name-keyed (the roster is
+        // first-declaration-wins), no type arguments (a qualified generic
+        // head fail-softs). Every other qualified type path
+        // (`Net::Tcp::Socket`) is the wider type-position resolution slice,
+        // not TY2's — `Unknown`, so the body types vacuously.
         let generic_args = first_node_of_kind(node, SyntaxKind::GenericArgs);
         if segments.len() == 2 && generic_args.is_none() {
             let last = interner.intern(segments[1]);
-            if let Some(actor_id) = interner.actor_id_by_name(last) {
-                return Ty::Actor(crate::ActorTarget::Declared(actor_id));
+            if let Some(id) = interner.nominal_id(last) {
+                return Ty::nominal(id, Vec::new());
             }
         }
         return Ty::Unknown;
@@ -288,18 +290,6 @@ fn lift_scope_head(
     // else a type declared in another unit (the project-global nominal roster).
     let sym = interner.intern(head);
     let type_id = match scope.lookup(sym).map(|e| e.item) {
-        // MA2c: an annotation naming a declared **actor** (`w: World` — the
-        // mock-as-parameter surface) lifts to the manifest actor-reference
-        // type, the `Actor<T>` docs/actors.md calls "the thing send() is
-        // called on". An actor takes no type arguments; a malformed `World<T>`
-        // fail-softs.
-        Some(ItemRef::Actor(actor_id)) => {
-            return Some(if generic_args.is_some() {
-                Ty::Unknown
-            } else {
-                Ty::Actor(crate::ActorTarget::Declared(actor_id))
-            });
-        }
         Some(ItemRef::Type(id)) => id,
         // A same-module non-type entry (a `fn` / `const` sharing the flat
         // namespace) names that item, not a like-named foreign type — fall

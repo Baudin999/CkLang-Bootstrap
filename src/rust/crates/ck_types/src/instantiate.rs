@@ -213,11 +213,6 @@ where
         // reference is a leaf as well: actors take no type arguments (MA2c).
         // (`String<N>` / `EmptyString` are now `Ty::Nominal` — the arm above
         // rewrites their args, a no-op over the `Value` bound.)
-        Ty::Nothing
-        | Ty::Unit
-        | Ty::Existential(_)
-        | Ty::Actor(_)
-        | Ty::Unknown
-        | Ty::Value { .. } => ty.clone(),
+        Ty::Nothing | Ty::Unit | Ty::Existential(_) | Ty::Unknown | Ty::Value { .. } => ty.clone(),
     }
 }

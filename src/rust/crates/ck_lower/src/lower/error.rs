@@ -255,10 +255,10 @@ impl std::fmt::Display for LowerError {
             ),
             Self::SendUnsupported(span) => write!(
                 f,
-                "the `send` at {span:?} does not lower yet: message delivery is \
-                 MA3's slice (the CkLang `Mailbox.ck` + `Scheduler.ck` floor) — \
-                 the send TYPE-CHECKED (its message is in the target actor's \
-                 receive set), but there is no transport to enqueue it onto"
+                "the `send` at {span:?} does not lower yet: an `ActorRef`'s \
+                 send routes through the Supervisor registry to the instance's \
+                 mailbox ring (plan_actor_state.md §4), which the routing slice \
+                 builds — there is no transport to enqueue onto yet"
             ),
             Self::ForIterable(span) => write_for_iterable(f, *span),
             // The MA3c-1 receive-family messages render through free helper

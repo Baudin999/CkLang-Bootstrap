@@ -25,7 +25,7 @@ fn actor_with_all_slot_kinds_parses() {
     let src = "mod M\n\
         actor UsersApi {\n\
         \x20 const path = \"/api/users/*\"\n\
-        \x20 state { hits: Int = 0 }\n\
+        \x20 let mut hits: Int = 0;\n\
         \x20 fn spawn() -> Unit {}\n\
         \x20 fn receive<Msg>(msg) { handle(msg) }\n\
         \x20 fn http(path: String, req: Request) -> Response effect Db { respond() }\n\
@@ -41,7 +41,7 @@ fn actor_with_all_slot_kinds_parses() {
     );
     let actor_node = find_first(&out.tree, SyntaxKind::ActorDecl).expect("ActorDecl");
     assert!(find_first(actor_node, SyntaxKind::ActorConst).is_some());
-    assert!(find_first(actor_node, SyntaxKind::StateBlock).is_some());
+    assert!(find_first(actor_node, SyntaxKind::LetStmt).is_some());
     assert!(find_first(actor_node, SyntaxKind::ReceiveSlot).is_some());
     assert!(find_first(actor_node, SyntaxKind::FnDecl).is_some());
     assert!(find_first(actor_node, SyntaxKind::TestBlock).is_some());
@@ -184,7 +184,7 @@ fn slot_missing_body_brace_emits_e0035() {
 
 #[test]
 fn actor_tree_is_byte_complete() {
-    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  state { count: Int = 0 }\n  fn spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  fn despawn() -> Unit {}\n  test { fn spawn() {} }\n}\n";
+    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  let mut count: Int = 0;\n  fn spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  fn despawn() -> Unit {}\n  test { fn spawn() {} }\n}\n";
     let out = parse_str(src);
     assert!(
         out.diagnostics.is_empty(),

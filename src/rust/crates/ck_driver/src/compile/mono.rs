@@ -85,74 +85,7 @@ pub(crate) fn method_impls_for_body(
             }
         }
     }
-    settle_mailbox_sends(hir, types, interner, tables, &mut table);
     table
-}
-
-/// Settle each typed-mailbox send (`mailbox.send(msg)`) in this body to the
-/// actor `receive` handler it dispatches to. A mailbox send is **not** a trait
-/// method — the typecheck diverts it before the trait tables
-/// ([`ck_types::actor_send`]), so it never lands in `resolved_method`. Detect it
-/// structurally off the receiver's checked type: a `Ty::Nominal` named `Mailbox`
-/// (recognized by name — v0 has no well-known-`TypeId` registry — the same
-/// rationale as the typecheck diversion and `check_util::ASSERT_VIOLATION`) whose
-/// sole type arg is a declared actor. The handler is the actor's minted `receive`
-/// slot [`FnId`], reached the same way the resolver reaches a `Actor::receive`
-/// call. Dispatch is BY MESSAGE TYPE: a multi-typed actor (`receive<Inc>` +
-/// `receive<Report>`) routes each send to the slot whose message type accepts the
-/// sent value (`tables.receive_sets`, each entry carrying its handler `FnId`);
-/// the single-slot actor is the degenerate one-entry case.
-fn settle_mailbox_sends(
-    hir: &ck_hir::Body,
-    types: &TypeckResults,
-    interner: &Interner,
-    tables: &Tables,
-    table: &mut MethodImpls,
-) {
-    for expr in hir.iter() {
-        let ExprKind::MethodCall {
-            receiver,
-            method,
-            method_span,
-            args,
-        } = &expr.kind
-        else {
-            continue;
-        };
-        if interner.resolve(*method) != "send" {
-            continue;
-        }
-        let Ty::Nominal {
-            id,
-            args: type_args,
-        } = types.type_of(*receiver)
-        else {
-            continue;
-        };
-        if interner.resolve(interner.type_data(*id).name) != "Mailbox" {
-            continue;
-        }
-        let Some(ck_types::Ty::Actor(ck_types::ActorTarget::Declared(actor))) = type_args.first()
-        else {
-            continue;
-        };
-        // Route the sent message onto the handler whose receive type accepts it —
-        // the first entry `assignable` from the argument's checked type (the same
-        // membership the `.send` typecheck already enforced, so exactly one holds).
-        let Some(msg) = args.first() else {
-            continue;
-        };
-        let msg_ty = types.type_of(*msg);
-        if let Some(handler) = tables
-            .receive_sets
-            .entries(*actor)
-            .iter()
-            .find(|e| ck_types::assignable(msg_ty, &e.ty))
-            .and_then(|e| e.handler)
-        {
-            table.insert_send(*method_span, handler);
-        }
-    }
 }
 
 /// Whether `leaf` needs **no** call-site turbofish — every type parameter of its
@@ -209,7 +142,72 @@ fn collect_ty_vars(ty: &Ty, out: &mut std::collections::HashSet<ck_types::TypeVa
             collect_ty_vars(ret, out);
         }
         Ty::Value { ty, .. } => collect_ty_vars(ty, out),
-        Ty::Nothing | Ty::Unit | Ty::Existential(_) | Ty::Actor(_) | Ty::Unknown => {}
+        Ty::Nothing | Ty::Unit | Ty::Existential(_) | Ty::Unknown => {}
+    }
+}
+
+/// Settle each **turbofish-pinned qualified trait call** in one body —
+/// `Trait::method::<Type>(…)` with the implementing type named by the pin
+/// rather than by an operand (the zero-operand form the §2a actor lifecycle
+/// entry uses: `Actor::start::<Main::Main>()`). The turbofish is the universal
+/// pin (CLAUDE.md · "Language, in one breath"), and dispatch stays the ONE
+/// existing coherence law: the pinned type keys `coherence.impl_of(trait, ty)`
+/// — one row, no ranking, no name probe — and the winning impl's method
+/// [`FnId`] retargets the call through the same span-keyed [`GenericStamps`]
+/// channel a monomorphized generic call rides. Nothing new dispatches: the
+/// driver settles, the pass retargets, coherence decides.
+///
+/// The candidate shape is exact: a `Call` whose callee `Ref` resolution is
+/// `Unresolved` (the resolver deliberately SKIPS a trait-headed callee —
+/// `ck_resolve::trait_call`), whose source is a two-segment `Trait::method`
+/// path, whose head names a declared trait, and whose turbofish's first type
+/// argument lifts to a nominal. Anything else contributes nothing and keeps
+/// its honest unresolved lowering.
+pub(crate) fn settle_pinned_trait_calls(
+    hir: &ck_hir::Body,
+    tree: &ck_syntax::SyntaxNode,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    tables: &Tables,
+    interner: &mut Interner,
+    stamps: &mut GenericStamps,
+) {
+    for expr in hir.iter() {
+        let ExprKind::Call { callee, .. } = &expr.kind else {
+            continue;
+        };
+        if !matches!(
+            hir.expr(*callee).kind,
+            ExprKind::Ref(ck_hir::Resolution::Unresolved)
+        ) {
+            continue;
+        }
+        let span = hir.expr(*callee).span;
+        let Some(text) = src.get(span.start.to_usize()..span.end.to_usize()) else {
+            continue;
+        };
+        // `Actor::start::<Main::Main>` → head `Actor`, method `start`.
+        let path = text.split("::<").next().unwrap_or(text);
+        let segs: Vec<&str> = path.split("::").map(str::trim).collect();
+        let [head, method] = segs.as_slice() else {
+            continue;
+        };
+        let head_sym = interner.intern(head);
+        let Some(trait_id) = interner.trait_id(head_sym) else {
+            continue;
+        };
+        let Some(Ty::Nominal { id, .. }) =
+            ck_types::read_call_turbofish_type(tree, span, src, scope, interner)
+        else {
+            continue;
+        };
+        let Some(impl_id) = tables.coherence.impl_of(trait_id, id) else {
+            continue;
+        };
+        let method_sym = interner.intern(method);
+        if let Some(fn_id) = interner.impl_method(impl_id, method_sym) {
+            stamps.insert(span, fn_id);
+        }
     }
 }
 
@@ -413,6 +411,6 @@ fn contains_var(ty: &Ty) -> bool {
         Ty::Value { ty, .. } => contains_var(ty),
         // `String<N>`/`EmptyString` are `Ty::Nominal` now — the arm above walks
         // their args (a no-op over the concrete `Value` bound).
-        Ty::Nothing | Ty::Unit | Ty::Existential(_) | Ty::Actor(_) | Ty::Unknown => false,
+        Ty::Nothing | Ty::Unit | Ty::Existential(_) | Ty::Unknown => false,
     }
 }

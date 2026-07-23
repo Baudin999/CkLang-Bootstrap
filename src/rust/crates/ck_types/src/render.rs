@@ -4,7 +4,7 @@
 use ck_hir::{Interner, Symbol};
 use std::fmt;
 
-use crate::{ActorTarget, ConstExpr, ConstValue, ExistentialKind, Ty};
+use crate::{ConstExpr, ConstValue, ExistentialKind, Ty};
 
 /// Render `ty` as the user-facing string the diagnostic templates name it by
 /// (the "named in display form" phrase in the TY2 spec). The interner resolves
@@ -133,17 +133,6 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
         Ty::Unit => f.write_str("Unit"),
         // The only existential renders by its source name (`trap(e: _)`).
         Ty::Existential(ExistentialKind::Error) => f.write_str("Error"),
-        // An actor reference renders in the documented `Actor<T>` form
-        // (docs/actors.md · "Actor IDs and references"); the ambient `sender`
-        // is the opaque `Actor<_>`.
-        Ty::Actor(ActorTarget::Declared(id)) => {
-            write!(
-                f,
-                "Actor<{}>",
-                interner.resolve(interner.actor_data(*id).name)
-            )
-        }
-        Ty::Actor(ActorTarget::Opaque) => f.write_str("Actor<_>"),
         Ty::Unknown => f.write_str("_"),
     }
 }

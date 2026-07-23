@@ -34,8 +34,6 @@
 //! method-call sugar — and the open type-position / data-variant axes are
 //! tracked in the stage README; everything else above is complete.
 
-mod actors;
-
 mod bodies;
 pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
 
@@ -75,9 +73,9 @@ pub use test_blocks::{
 
 use ck_diag::Diagnostic;
 use ck_hir::{
-    ActorData, Conflict, ConstData, DataInfo, FieldData, FieldId, FnData, FnKind, GenericParamDecl,
-    Interner, ItemRef, ModuleData, ModuleScope, ParamKind, Symbol, SymbolEntry, TraitData,
-    TypeData, TypeId, VariantInfo, Visibility,
+    Conflict, ConstData, DataInfo, FieldData, FieldId, FnData, FnKind, GenericParamDecl, Interner,
+    ItemRef, ModuleData, ModuleScope, ParamKind, Symbol, SymbolEntry, TraitData, TypeData, TypeId,
+    VariantInfo, Visibility,
 };
 use ck_span::Span;
 use ck_syntax::{
@@ -196,11 +194,6 @@ pub(crate) fn collect_file_decls(
             FileRole::Impl => (Visibility::Private, false, true),
         };
         let item = alloc_item(&head, sym, name_tok.span, src, interner);
-        // An actor's fn-shaped slots join the `FnId` spine (the slot-fn law):
-        // mint one `FnId` per slot now the `ActorId` is minted (`collect_*`).
-        if let (DeclHead::Actor(actor_decl), ItemRef::Actor(actor_id)) = (&head, item) {
-            crate::actors::collect_actor_slot_fns(*actor_decl, actor_id, src, interner);
-        }
         let entry = SymbolEntry {
             name: sym,
             name_span: name_tok.span,
@@ -315,13 +308,15 @@ fn alloc_item(
             kind: FnKind::Test,
         })),
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
+        // An `actor` names its §2a record type (`plan_actor_state.md` §2a —
+        // the desugar expands the block at load, so an `ActorDecl` reaching N1
+        // is an undesugared page, e.g. a direct single-file parse). It takes a
+        // plain type slot so the name still dedups (E0304) and resolves; its
+        // fields exist only on the desugared page.
         DeclHead::Actor(_) => {
-            let id = interner.alloc_actor(ActorData { name, span });
-            // Project-global actor roster: a qualified `Mod::Actor` type path
-            // (the typed-mailbox tag `Mailbox<Bar::Bar>`) resolves the actor here,
-            // the actor sibling of the `register_nominal_id` type roster.
-            interner.register_actor_id(name, id);
-            ItemRef::Actor(id)
+            let id = interner.alloc_type(TypeData { name, span });
+            interner.register_nominal_id(name, id);
+            ItemRef::Type(id)
         }
         // A `trait` is a named top-level item (slice `TY4a`): it collects into the
         // flat namespace like any other kind and collides under E0304. Its body
@@ -363,7 +358,7 @@ fn alloc_item(
 /// substitution of *non-scalar* alias targets is still the documented
 /// follow-up (it needs the lift to reach the target's `TypeRef` in the
 /// alias's own module scope).
-fn register_scalar_alias(
+pub(crate) fn register_scalar_alias(
     d: ck_syntax::TypeAliasDecl<'_>,
     name: Symbol,
     src: &str,

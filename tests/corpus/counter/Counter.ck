@@ -1,47 +1,48 @@
-// Counter — the receiving actor, in its own module (spawned cross-module by the
-// supervisor, the `dummy_supervisor`/`Bar` precedent). It accepts TWO message
-// types, each with its OWN `receive` slot: the mailbox routes every `send` BY
-// TYPE to the matching slot — the message type IS the dispatch, no `match`.
+// Counter — the receiving actor, in its own module. It accepts TWO message
+// types (the header's `record Inc {}` / `record Report {}` — message types are
+// defined OUTSIDE the actor so both sides agree on the type and its size), one
+// `receive` per type: the message type IS the dispatch, no `match`.
+//
+// The state surface is `plan_actor_state.md` §2: the actor's persistent state
+// is its actor-scope `let mut` bindings — no `state { }` block, no privileged
+// name. Under the §2a desugar this whole block IS `record Counter` (the
+// binding as a defaulted field, plus the compiler-appended `id` header) plus
+// impls of `ActorSpawn<Counter>` / `Receive<Counter, Inc>` /
+// `Receive<Counter, Report>` and a per-actor `CounterOps` trait for the
+// helper — all dispatched by the ordinary coherence law.
+//
+// RUNTIME GATE (declared red): `counter_run.rs`'s `counted to: 5` stays red
+// until the routing slice — the receiver still reaches a frame copy (the
+// §8-step-5 region-receiver generalization is the next slice) and `send` has
+// no registry route yet (plan §4).
 
 mod Counter
 
-// The two message types, defined OUTSIDE the actor (owner: message types live
-// outside so both sides agree on the type + its size). Distinct types, so the
-// mailbox maps each to its own handler.
-data Messages {
-  Inc,
-  Report
-}
-
 actor Counter {
 
-  state {
-    index: u8 = 0::u8
-  }
+  let mut index: u8 = 0::u8;
 
-  // `spawn` is the empty init — the supervisor spins Counter up by ALLOCATING
-  // its mailbox (`Supervisor::spawnActor::<Counter::Counter>()`).
+  // `spawn` is the user init — nothing to initialize beyond the field
+  // defaults, which run at `Actor::start` (plan §5).
   fn spawn() -> Unit {}
 
-  // One slot per message type. `send`ing an `Inc` routes HERE; a `Report` routes
-  // to the slot below — the compiler-settled message-type → handler dispatch.
+  // One receive per message type. Sending an `Inc` routes HERE; a `Report`
+  // routes below — by-type dispatch through the `Receive<Counter, M>` rows.
   fn receive<Inc>(m: Inc) {
-    let newValue:u8 = state.index + 1::u8;
-    state with mut { index: newValue }
+    index with mut (index + 1::u8);
   }
 
   fn receive<Report>(m: Report) -> Unit {
-    let message: String = ("counted to: " ++ Show::show(state.index::u64)) ++ "\n";
-    announce(message);
+    announce(("counted to: " ++ Show::show(index::u64)) ++ "\n");
   }
 
-  // Observable proof each message arrived and routed to its slot — one stdout line
-  // per delivered message (the `Bar spawned` announce precedent).
+  // Helper — touches `stop`, so it takes the receiver under §2a
+  // (`announce(…)` becomes `CounterOps::announce(c, …)`; `stop()` becomes
+  // `Actor::stop(c)` — a helper stopping the actor is exactly as legal as a
+  // `receive` body doing it, plan §7).
   fn announce(line: String) -> Unit effect Log {
     Log::info(line);
 
     stop();
   }
-
-  test {}
 }

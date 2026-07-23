@@ -5,7 +5,7 @@ mod Counter
 actor Counter {
   const lifetime = Bound
 
-  state { count: Int = 0 }
+  let mut count: Int = 0;
 
   fn spawn(initial: Int) -> Unit effect Time {
     bump(initial)
@@ -34,14 +34,14 @@ actor Counter {
 # expected: cst
 
 /src/Counter.ck:
-SourceFile [0..470]
+SourceFile [0..469]
   ModuleHeader [0..11]
     [0..3]   Mod           "mod"
     [3..4]   Whitespace    " "
     [4..11]   Ident         "Counter"
   [11..12]   Newline       "\n"
   [12..13]   Newline       "\n"
-  ActorDecl [13..469]
+  ActorDecl [13..468]
     [13..18]   Actor         "actor"
     [18..19]   Whitespace    " "
     [19..26]   Ident         "Counter"
@@ -61,326 +61,298 @@ SourceFile [0..470]
     [53..54]   Newline       "\n"
     [54..55]   Newline       "\n"
     [55..57]   Whitespace    "  "
-    StateBlock [57..81]
-      [57..62]   State         "state"
-      [62..63]   Whitespace    " "
-      [63..64]   LBrace        "{"
-      [64..65]   Whitespace    " "
-      StateField [65..79]
-        [65..70]   Ident         "count"
+    LetStmt [57..80]
+      [57..60]   Let           "let"
+      [60..61]   Whitespace    " "
+      [61..64]   Mut           "mut"
+      TypeAssertPattern [64..75]
+        IdentPattern [64..70]
+          [64..65]   Whitespace    " "
+          [65..70]   Ident         "count"
         [70..71]   Colon         ":"
         [71..72]   Whitespace    " "
         TypeExpr [72..75]
           TypePath [72..75]
             [72..75]   Ident         "Int"
-        [75..76]   Whitespace    " "
-        [76..77]   Eq            "="
-        Literal [77..79]
-          [77..78]   Whitespace    " "
-          [78..79]   IntLit        "0"
-      [79..80]   Whitespace    " "
-      [80..81]   RBrace        "}"
+      [75..76]   Whitespace    " "
+      [76..77]   Eq            "="
+      Literal [77..79]
+        [77..78]   Whitespace    " "
+        [78..79]   IntLit        "0"
+      [79..80]   Semicolon     ";"
+    [80..81]   Newline       "\n"
     [81..82]   Newline       "\n"
-    [82..83]   Newline       "\n"
-    [83..85]   Whitespace    "  "
-    FnDecl [85..151]
-      [85..87]   Fn            "fn"
-      [87..88]   Whitespace    " "
-      [88..93]   Ident         "spawn"
-      ParamList [93..107]
-        [93..94]   LParen        "("
-        Param [94..106]
-          [94..101]   Ident         "initial"
-          [101..102]   Colon         ":"
-          [102..103]   Whitespace    " "
-          TypeExpr [103..106]
-            TypePath [103..106]
-              [103..106]   Ident         "Int"
-        [106..107]   RParen        ")"
-      ReturnType [107..115]
-        [107..108]   Whitespace    " "
-        [108..110]   Arrow         "->"
-        [110..111]   Whitespace    " "
-        TypeExpr [111..115]
-          TypePath [111..115]
-            [111..115]   Ident         "Unit"
-      EffectClause [115..127]
-        [115..116]   Whitespace    " "
-        [116..122]   Effect        "effect"
-        [122..123]   Whitespace    " "
-        [123..127]   Ident         "Time"
-      Block [127..151]
-        [127..128]   Whitespace    " "
-        [128..129]   LBrace        "{"
-        [129..130]   Newline       "\n"
-        [130..134]   Whitespace    "    "
-        CallExpr [134..147]
-          PathExpr [134..138]
-            [134..138]   Ident         "bump"
-          ArgList [138..147]
-            [138..139]   LParen        "("
-            PathExpr [139..146]
-              [139..146]   Ident         "initial"
-            [146..147]   RParen        ")"
-        [147..148]   Newline       "\n"
-        [148..150]   Whitespace    "  "
-        [150..151]   RBrace        "}"
+    [82..84]   Whitespace    "  "
+    FnDecl [84..150]
+      [84..86]   Fn            "fn"
+      [86..87]   Whitespace    " "
+      [87..92]   Ident         "spawn"
+      ParamList [92..106]
+        [92..93]   LParen        "("
+        Param [93..105]
+          [93..100]   Ident         "initial"
+          [100..101]   Colon         ":"
+          [101..102]   Whitespace    " "
+          TypeExpr [102..105]
+            TypePath [102..105]
+              [102..105]   Ident         "Int"
+        [105..106]   RParen        ")"
+      ReturnType [106..114]
+        [106..107]   Whitespace    " "
+        [107..109]   Arrow         "->"
+        [109..110]   Whitespace    " "
+        TypeExpr [110..114]
+          TypePath [110..114]
+            [110..114]   Ident         "Unit"
+      EffectClause [114..126]
+        [114..115]   Whitespace    " "
+        [115..121]   Effect        "effect"
+        [121..122]   Whitespace    " "
+        [122..126]   Ident         "Time"
+      Block [126..150]
+        [126..127]   Whitespace    " "
+        [127..128]   LBrace        "{"
+        [128..129]   Newline       "\n"
+        [129..133]   Whitespace    "    "
+        CallExpr [133..146]
+          PathExpr [133..137]
+            [133..137]   Ident         "bump"
+          ArgList [137..146]
+            [137..138]   LParen        "("
+            PathExpr [138..145]
+              [138..145]   Ident         "initial"
+            [145..146]   RParen        ")"
+        [146..147]   Newline       "\n"
+        [147..149]   Whitespace    "  "
+        [149..150]   RBrace        "}"
+    [150..151]   Newline       "\n"
     [151..152]   Newline       "\n"
-    [152..153]   Newline       "\n"
-    [153..155]   Whitespace    "  "
-    ReceiveSlot [155..204]
-      [155..157]   Fn            "fn"
-      [157..158]   Whitespace    " "
-      [158..165]   Receive       "receive"
-      GenericArgs [165..177]
-        [165..166]   LAngle        "<"
-        TypeExpr [166..176]
-          TypePath [166..176]
-            [166..176]   Ident         "CounterMsg"
-        [176..177]   RAngle        ">"
-      [177..178]   LParen        "("
-      IdentPattern [178..181]
-        [178..181]   Ident         "msg"
-      [181..182]   RParen        ")"
-      [182..183]   Whitespace    " "
-      Block [183..204]
-        [183..184]   LBrace        "{"
-        [184..185]   Newline       "\n"
-        [185..189]   Whitespace    "    "
-        CallExpr [189..200]
-          PathExpr [189..195]
-            [189..195]   Ident         "handle"
-          ArgList [195..200]
-            [195..196]   LParen        "("
-            PathExpr [196..199]
-              [196..199]   Ident         "msg"
-            [199..200]   RParen        ")"
-        [200..201]   Newline       "\n"
-        [201..203]   Whitespace    "  "
-        [203..204]   RBrace        "}"
+    [152..154]   Whitespace    "  "
+    ReceiveSlot [154..203]
+      [154..156]   Fn            "fn"
+      [156..157]   Whitespace    " "
+      [157..164]   Receive       "receive"
+      GenericArgs [164..176]
+        [164..165]   LAngle        "<"
+        TypeExpr [165..175]
+          TypePath [165..175]
+            [165..175]   Ident         "CounterMsg"
+        [175..176]   RAngle        ">"
+      [176..177]   LParen        "("
+      IdentPattern [177..180]
+        [177..180]   Ident         "msg"
+      [180..181]   RParen        ")"
+      [181..182]   Whitespace    " "
+      Block [182..203]
+        [182..183]   LBrace        "{"
+        [183..184]   Newline       "\n"
+        [184..188]   Whitespace    "    "
+        CallExpr [188..199]
+          PathExpr [188..194]
+            [188..194]   Ident         "handle"
+          ArgList [194..199]
+            [194..195]   LParen        "("
+            PathExpr [195..198]
+              [195..198]   Ident         "msg"
+            [198..199]   RParen        ")"
+        [199..200]   Newline       "\n"
+        [200..202]   Whitespace    "  "
+        [202..203]   RBrace        "}"
+    [203..204]   Newline       "\n"
     [204..205]   Newline       "\n"
-    [205..206]   Newline       "\n"
-    [206..208]   Whitespace    "  "
-    ReceiveSlot [208..254]
-      [208..210]   Fn            "fn"
-      [210..211]   Whitespace    " "
-      [211..218]   Receive       "receive"
-      GenericArgs [218..234]
-        [218..219]   LAngle        "<"
-        TypeExpr [219..233]
-          TypePath [219..233]
-            [219..233]   Ident         "LifetimeSignal"
-        [233..234]   RAngle        ">"
-      [234..235]   LParen        "("
-      WildcardPattern [235..236]
-        [235..236]   Underscore    "_"
-      [236..237]   RParen        ")"
-      [237..238]   Whitespace    " "
-      Block [238..254]
-        [238..239]   LBrace        "{"
-        [239..240]   Newline       "\n"
-        [240..244]   Whitespace    "    "
-        CallExpr [244..250]
-          PathExpr [244..248]
-            [244..248]   Ident         "stop"
-          ArgList [248..250]
-            [248..249]   LParen        "("
-            [249..250]   RParen        ")"
-        [250..251]   Newline       "\n"
-        [251..253]   Whitespace    "  "
-        [253..254]   RBrace        "}"
+    [205..207]   Whitespace    "  "
+    ReceiveSlot [207..253]
+      [207..209]   Fn            "fn"
+      [209..210]   Whitespace    " "
+      [210..217]   Receive       "receive"
+      GenericArgs [217..233]
+        [217..218]   LAngle        "<"
+        TypeExpr [218..232]
+          TypePath [218..232]
+            [218..232]   Ident         "LifetimeSignal"
+        [232..233]   RAngle        ">"
+      [233..234]   LParen        "("
+      WildcardPattern [234..235]
+        [234..235]   Underscore    "_"
+      [235..236]   RParen        ")"
+      [236..237]   Whitespace    " "
+      Block [237..253]
+        [237..238]   LBrace        "{"
+        [238..239]   Newline       "\n"
+        [239..243]   Whitespace    "    "
+        CallExpr [243..249]
+          PathExpr [243..247]
+            [243..247]   Ident         "stop"
+          ArgList [247..249]
+            [247..248]   LParen        "("
+            [248..249]   RParen        ")"
+        [249..250]   Newline       "\n"
+        [250..252]   Whitespace    "  "
+        [252..253]   RBrace        "}"
+    [253..254]   Newline       "\n"
     [254..255]   Newline       "\n"
-    [255..256]   Newline       "\n"
-    [256..258]   Whitespace    "  "
-    FnDecl [258..281]
-      [258..260]   Fn            "fn"
-      [260..261]   Whitespace    " "
-      [261..268]   Ident         "despawn"
-      ParamList [268..270]
-        [268..269]   LParen        "("
-        [269..270]   RParen        ")"
-      ReturnType [270..278]
-        [270..271]   Whitespace    " "
-        [271..273]   Arrow         "->"
-        [273..274]   Whitespace    " "
-        TypeExpr [274..278]
-          TypePath [274..278]
-            [274..278]   Ident         "Unit"
-      Block [278..281]
-        [278..279]   Whitespace    " "
-        [279..280]   LBrace        "{"
-        [280..281]   RBrace        "}"
+    [255..257]   Whitespace    "  "
+    FnDecl [257..280]
+      [257..259]   Fn            "fn"
+      [259..260]   Whitespace    " "
+      [260..267]   Ident         "despawn"
+      ParamList [267..269]
+        [267..268]   LParen        "("
+        [268..269]   RParen        ")"
+      ReturnType [269..277]
+        [269..270]   Whitespace    " "
+        [270..272]   Arrow         "->"
+        [272..273]   Whitespace    " "
+        TypeExpr [273..277]
+          TypePath [273..277]
+            [273..277]   Ident         "Unit"
+      Block [277..280]
+        [277..278]   Whitespace    " "
+        [278..279]   LBrace        "{"
+        [279..280]   RBrace        "}"
+    [280..281]   Newline       "\n"
     [281..282]   Newline       "\n"
-    [282..283]   Newline       "\n"
-    [283..285]   Whitespace    "  "
-    FnDecl [285..320]
-      [285..287]   Fn            "fn"
-      [287..288]   Whitespace    " "
-      [288..292]   Ident         "bump"
-      ParamList [292..300]
-        [292..293]   LParen        "("
-        Param [293..299]
-          [293..294]   Ident         "n"
-          [294..295]   Colon         ":"
-          [295..296]   Whitespace    " "
-          TypeExpr [296..299]
-            TypePath [296..299]
-              [296..299]   Ident         "Int"
-        [299..300]   RParen        ")"
-      ReturnType [300..308]
-        [300..301]   Whitespace    " "
-        [301..303]   Arrow         "->"
-        [303..304]   Whitespace    " "
-        TypeExpr [304..308]
-          TypePath [304..308]
-            [304..308]   Ident         "Unit"
-      Block [308..320]
-        [308..309]   Whitespace    " "
-        [309..310]   LBrace        "{"
-        [310..311]   Whitespace    " "
-        CallExpr [311..318]
-          PathExpr [311..315]
-            [311..315]   Ident         "step"
-          ArgList [315..318]
-            [315..316]   LParen        "("
-            PathExpr [316..317]
-              [316..317]   Ident         "n"
-            [317..318]   RParen        ")"
-        [318..319]   Whitespace    " "
-        [319..320]   RBrace        "}"
+    [282..284]   Whitespace    "  "
+    FnDecl [284..319]
+      [284..286]   Fn            "fn"
+      [286..287]   Whitespace    " "
+      [287..291]   Ident         "bump"
+      ParamList [291..299]
+        [291..292]   LParen        "("
+        Param [292..298]
+          [292..293]   Ident         "n"
+          [293..294]   Colon         ":"
+          [294..295]   Whitespace    " "
+          TypeExpr [295..298]
+            TypePath [295..298]
+              [295..298]   Ident         "Int"
+        [298..299]   RParen        ")"
+      ReturnType [299..307]
+        [299..300]   Whitespace    " "
+        [300..302]   Arrow         "->"
+        [302..303]   Whitespace    " "
+        TypeExpr [303..307]
+          TypePath [303..307]
+            [303..307]   Ident         "Unit"
+      Block [307..319]
+        [307..308]   Whitespace    " "
+        [308..309]   LBrace        "{"
+        [309..310]   Whitespace    " "
+        CallExpr [310..317]
+          PathExpr [310..314]
+            [310..314]   Ident         "step"
+          ArgList [314..317]
+            [314..315]   LParen        "("
+            PathExpr [315..316]
+              [315..316]   Ident         "n"
+            [316..317]   RParen        ")"
+        [317..318]   Whitespace    " "
+        [318..319]   RBrace        "}"
+    [319..320]   Newline       "\n"
     [320..321]   Newline       "\n"
-    [321..322]   Newline       "\n"
-    [322..324]   Whitespace    "  "
-    TestBlock [324..467]
-      [324..328]   Test          "test"
-      [328..329]   Whitespace    " "
-      [329..330]   LBrace        "{"
-      [330..331]   Newline       "\n"
-      [331..335]   Whitespace    "    "
-      StateBlock [335..359]
-        [335..340]   State         "state"
-        [340..341]   Whitespace    " "
-        [341..342]   LBrace        "{"
-        [342..343]   Whitespace    " "
-        StateField [343..357]
-          [343..348]   Ident         "count"
-          [348..349]   Colon         ":"
-          [349..350]   Whitespace    " "
-          TypeExpr [350..353]
-            TypePath [350..353]
-              [350..353]   Ident         "Int"
-          [353..354]   Whitespace    " "
-          [354..355]   Eq            "="
-          Literal [355..357]
-            [355..356]   Whitespace    " "
-            [356..357]   IntLit        "0"
-        [357..358]   Whitespace    " "
-        [358..359]   RBrace        "}"
-      [359..360]   Newline       "\n"
-      [360..364]   Whitespace    "    "
-      FnDecl [364..404]
-        [364..366]   Fn            "fn"
-        [366..367]   Whitespace    " "
-        [367..372]   Ident         "spawn"
-        ParamList [372..386]
-          [372..373]   LParen        "("
-          Param [373..385]
-            [373..380]   Ident         "initial"
-            [380..381]   Colon         ":"
-            [381..382]   Whitespace    " "
-            TypeExpr [382..385]
-              TypePath [382..385]
-                [382..385]   Ident         "Int"
-          [385..386]   RParen        ")"
-        Block [386..404]
-          [386..387]   Whitespace    " "
-          [387..388]   LBrace        "{"
-          [388..389]   Whitespace    " "
-          CallExpr [389..402]
-            PathExpr [389..393]
-              [389..393]   Ident         "bump"
-            ArgList [393..402]
-              [393..394]   LParen        "("
-              PathExpr [394..401]
-                [394..401]   Ident         "initial"
-              [401..402]   RParen        ")"
-          [402..403]   Whitespace    " "
-          [403..404]   RBrace        "}"
-      [404..405]   Newline       "\n"
-      [405..409]   Whitespace    "    "
-      FnDecl [409..424]
-        [409..411]   Fn            "fn"
-        [411..412]   Whitespace    " "
-        [412..419]   Ident         "despawn"
-        ParamList [419..421]
-          [419..420]   LParen        "("
-          [420..421]   RParen        ")"
-        Block [421..424]
-          [421..422]   Whitespace    " "
-          [422..423]   LBrace        "{"
-          [423..424]   RBrace        "}"
-      [424..425]   Newline       "\n"
-      [425..429]   Whitespace    "    "
-      SeedFn [429..463]
-        [429..433]   Seed          "seed"
-        FnDecl [433..463]
-          [433..434]   Whitespace    " "
-          [434..436]   Fn            "fn"
-          [436..437]   Whitespace    " "
-          [437..444]   Ident         "current"
-          ParamList [444..446]
-            [444..445]   LParen        "("
-            [445..446]   RParen        ")"
-          ReturnType [446..453]
-            [446..447]   Whitespace    " "
-            [447..449]   Arrow         "->"
-            [449..450]   Whitespace    " "
-            TypeExpr [450..453]
-              TypePath [450..453]
-                [450..453]   Ident         "Int"
-          Block [453..463]
-            [453..454]   Whitespace    " "
-            [454..455]   LBrace        "{"
-            [455..456]   Whitespace    " "
-            PathExpr [456..461]
-              [456..461]   Ident         "count"
-            [461..462]   Whitespace    " "
-            [462..463]   RBrace        "}"
-      [463..464]   Newline       "\n"
-      [464..466]   Whitespace    "  "
-      [466..467]   RBrace        "}"
-    [467..468]   Newline       "\n"
-    [468..469]   RBrace        "}"
-  [469..470]   Newline       "\n"
+    [321..323]   Whitespace    "  "
+    TestBlock [323..466]
+      [323..327]   Test          "test"
+      [327..328]   Whitespace    " "
+      [328..329]   LBrace        "{"
+      [329..330]   Newline       "\n"
+      [330..334]   Whitespace    "    "
+      StateBlock [334..358]
+        [334..339]   State         "state"
+        [339..340]   Whitespace    " "
+        [340..341]   LBrace        "{"
+        [341..342]   Whitespace    " "
+        StateField [342..356]
+          [342..347]   Ident         "count"
+          [347..348]   Colon         ":"
+          [348..349]   Whitespace    " "
+          TypeExpr [349..352]
+            TypePath [349..352]
+              [349..352]   Ident         "Int"
+          [352..353]   Whitespace    " "
+          [353..354]   Eq            "="
+          Literal [354..356]
+            [354..355]   Whitespace    " "
+            [355..356]   IntLit        "0"
+        [356..357]   Whitespace    " "
+        [357..358]   RBrace        "}"
+      [358..359]   Newline       "\n"
+      [359..363]   Whitespace    "    "
+      FnDecl [363..403]
+        [363..365]   Fn            "fn"
+        [365..366]   Whitespace    " "
+        [366..371]   Ident         "spawn"
+        ParamList [371..385]
+          [371..372]   LParen        "("
+          Param [372..384]
+            [372..379]   Ident         "initial"
+            [379..380]   Colon         ":"
+            [380..381]   Whitespace    " "
+            TypeExpr [381..384]
+              TypePath [381..384]
+                [381..384]   Ident         "Int"
+          [384..385]   RParen        ")"
+        Block [385..403]
+          [385..386]   Whitespace    " "
+          [386..387]   LBrace        "{"
+          [387..388]   Whitespace    " "
+          CallExpr [388..401]
+            PathExpr [388..392]
+              [388..392]   Ident         "bump"
+            ArgList [392..401]
+              [392..393]   LParen        "("
+              PathExpr [393..400]
+                [393..400]   Ident         "initial"
+              [400..401]   RParen        ")"
+          [401..402]   Whitespace    " "
+          [402..403]   RBrace        "}"
+      [403..404]   Newline       "\n"
+      [404..408]   Whitespace    "    "
+      FnDecl [408..423]
+        [408..410]   Fn            "fn"
+        [410..411]   Whitespace    " "
+        [411..418]   Ident         "despawn"
+        ParamList [418..420]
+          [418..419]   LParen        "("
+          [419..420]   RParen        ")"
+        Block [420..423]
+          [420..421]   Whitespace    " "
+          [421..422]   LBrace        "{"
+          [422..423]   RBrace        "}"
+      [423..424]   Newline       "\n"
+      [424..428]   Whitespace    "    "
+      SeedFn [428..462]
+        [428..432]   Seed          "seed"
+        FnDecl [432..462]
+          [432..433]   Whitespace    " "
+          [433..435]   Fn            "fn"
+          [435..436]   Whitespace    " "
+          [436..443]   Ident         "current"
+          ParamList [443..445]
+            [443..444]   LParen        "("
+            [444..445]   RParen        ")"
+          ReturnType [445..452]
+            [445..446]   Whitespace    " "
+            [446..448]   Arrow         "->"
+            [448..449]   Whitespace    " "
+            TypeExpr [449..452]
+              TypePath [449..452]
+                [449..452]   Ident         "Int"
+          Block [452..462]
+            [452..453]   Whitespace    " "
+            [453..454]   LBrace        "{"
+            [454..455]   Whitespace    " "
+            PathExpr [455..460]
+              [455..460]   Ident         "count"
+            [460..461]   Whitespace    " "
+            [461..462]   RBrace        "}"
+      [462..463]   Newline       "\n"
+      [463..465]   Whitespace    "  "
+      [465..466]   RBrace        "}"
+    [466..467]   Newline       "\n"
+    [467..468]   RBrace        "}"
+  [468..469]   Newline       "\n"
 
 # expected: diagnostics
 
-error[E0301]: cannot find `Bound` in this scope
- --> /src/Counter.ck:4:20
-  |
-2 |
-3 | actor Counter {
-4 |   const lifetime = Bound
-  |                    ^^^^^ E0301
-5 |
-6 |   state { count: Int = 0 }
-
-error[E0301]: cannot find `handle` in this scope
-  --> /src/Counter.ck:13:5
-   |
-11 |
-12 |   fn receive<CounterMsg>(msg) {
-13 |     handle(msg)
-   |     ^^^^^^ E0301
-14 |   }
-15 |
-
-error[E0301]: cannot find `step` in this scope
-  --> /src/Counter.ck:22:29
-   |
-20 |   fn despawn() -> Unit {}
-21 |
-22 |   fn bump(n: Int) -> Unit { step(n) }
-   |                             ^^^^ E0301
-23 |
-24 |   test {
+(none)

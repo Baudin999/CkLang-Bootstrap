@@ -18,16 +18,14 @@
 
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_span::Span;
-use ck_syntax::{ActorDecl, DeclHead, RecordDecl, SyntaxNode, child_nodes};
+use ck_syntax::{DeclHead, RecordDecl, SyntaxNode, child_nodes};
 
 use crate::check::Walker;
 use crate::coherence::ProjectCoherenceTable;
 use crate::diag::e0702;
 use crate::field_access::{field_type_of_id, record_field_id};
 use crate::fields::FieldTypeTable;
-use crate::lift::lift_type_ref;
 use crate::payload::PayloadTypeTable;
-use crate::receive_set::ReceiveSetTable;
 use crate::signature::SignatureTable;
 use crate::trait_methods::TraitMethodTable;
 use crate::{ModuleTypecheck, Ty, assignable};
@@ -49,13 +47,12 @@ pub fn check_field_defaults(
     const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
     for node in child_nodes(tree) {
-        match DeclHead::from_node(node) {
-            Some(DeclHead::Record(d)) => check_record_defaults(
+        if let Some(DeclHead::Record(d)) = DeclHead::from_node(node) {
+            check_record_defaults(
                 d,
                 src,
                 scope,
@@ -66,26 +63,9 @@ pub fn check_field_defaults(
                 const_eval,
                 field_types,
                 payload_types,
-                receive_sets,
                 interner,
                 out,
-            ),
-            Some(DeclHead::Actor(a)) => check_state_defaults(
-                a,
-                src,
-                scope,
-                resolved,
-                signatures,
-                coherence,
-                trait_methods,
-                const_eval,
-                field_types,
-                payload_types,
-                receive_sets,
-                interner,
-                out,
-            ),
-            _ => {}
+            );
         }
     }
 }
@@ -104,7 +84,6 @@ fn check_record_defaults(
     const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -147,57 +126,6 @@ fn check_record_defaults(
             const_eval,
             field_types,
             payload_types,
-            receive_sets,
-            interner,
-            out,
-        );
-    }
-}
-
-/// Type-check each actor `state` field default against the field's declared
-/// type. Unlike a record field, a `state` field is not in the `FieldTypeTable`
-/// (it is not a record member), so its type is lifted directly from the field's
-/// annotation. A default that references actor-scope names whose types this pass
-/// cannot see degrades to `Unknown` (fail-soft) — no false diagnostic.
-#[allow(clippy::too_many_arguments)]
-fn check_state_defaults(
-    actor: ActorDecl<'_>,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    resolved: &ResolvedModule,
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &crate::ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
-    interner: &mut ck_hir::Interner,
-    out: &mut ModuleTypecheck,
-) {
-    let Some(state) = actor.state_block() else {
-        return;
-    };
-    for field in state.fields() {
-        let Some(value) = field.value() else { continue };
-        let field_ty = lift_type_ref(field.ty(), src, scope, interner, &[]);
-        // No `FieldId` for a `state` field (not a record member); the E0702
-        // secondary points at the field name token.
-        let decl_span = field.name().map_or(value.span, |n| n.span);
-        type_one_default(
-            value,
-            &field_ty,
-            decl_span,
-            resolved,
-            src,
-            scope,
-            signatures,
-            coherence,
-            trait_methods,
-            const_eval,
-            field_types,
-            payload_types,
-            receive_sets,
             interner,
             out,
         );
@@ -221,7 +149,6 @@ fn type_one_default(
     const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -251,7 +178,6 @@ fn type_one_default(
         const_eval,
         field_types,
         payload_types,
-        receive_sets,
         scope,
         &[],
         &[],

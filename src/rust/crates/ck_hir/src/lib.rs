@@ -70,11 +70,6 @@ define_id!(/// Handle to an `effect` declaration.
     EffectId);
 define_id!(/// Handle to one operation of an effect; its data carries the parent `EffectId`.
     OpId);
-define_id!(/// Handle to an `actor` declaration (slice N8). Actors share the module's
-    /// flat top-level namespace (a duplicate fires E0304 like any other top-level
-    /// kind), and own a per-actor item scope the resolver consults at lookup
-    /// level 2 (`docs/impl/resolution/N8-actor-decl.md`).
-    ActorId);
 define_id!(/// Body-scoped binding handle: unique only within its owning body,
     /// never compared across bodies. Allocated per-body in slice N3, not here.
     LocalId);
@@ -144,17 +139,6 @@ pub struct OpData {
     pub name: Symbol,
     pub span: Span,
     pub effect: EffectId,
-}
-
-/// Declaration-level data for an `actor`. Mirrors [`FnData`] / [`TypeData`] —
-/// just the name and source link. The actor's slot lists (state fields, root
-/// consts, slot fns, the `test` body) live in side-tables built by the
-/// resolver in slice N8 and grow as later stages need them; the interner
-/// carries only the symbol-table-level handle ([`ActorId`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ActorData {
-    pub name: Symbol,
-    pub span: Span,
 }
 
 /// Declaration-level data for a `trait`. Mirrors [`TypeData`] — the name and
@@ -292,7 +276,6 @@ pub struct Interner {
     consts: Vec<ConstData>,
     effects: Vec<EffectData>,
     ops: Vec<OpData>,
-    actors: Vec<ActorData>,
     traits: Vec<TraitData>,
     impls: Vec<ImplData>,
     fields: Vec<FieldData>,
@@ -396,16 +379,6 @@ pub struct Interner {
     /// the floor loading first). Downstream stages key on the resulting
     /// [`TypeId`], never on this name.
     nominal_ids: HashMap<Symbol, TypeId>,
-    /// The **project-global actor roster**: every declared `actor`'s bare name →
-    /// its canonical [`ActorId`], bound once at N1 collection
-    /// (`ck_resolve::alloc_item`). The actor-side sibling of [`Self::nominal_ids`].
-    /// An actor lives inside its own module (`mod Bar`'s `actor Bar`), so a
-    /// referencing unit naming it in **type position** (`Mailbox<Bar::Bar>` — the
-    /// typed-mailbox tag) cannot reach it through the referencing module's own
-    /// scope; this roster answers the "which actor does this qualified type path
-    /// name?" question the type lift consults for the actor-reference `Ty::Actor`.
-    /// Downstream stages key on the resulting [`ActorId`], never on this name.
-    actor_ids: HashMap<Symbol, ActorId>,
     /// The **project-global trait roster**: every declared `trait`'s bare name →
     /// its canonical [`TraitId`], bound once at N1 collection
     /// (`ck_resolve::alloc_item`). The trait-side sibling of [`Self::nominal_ids`]
@@ -443,24 +416,6 @@ pub struct Interner {
     /// `coherence.impl_of`), and this maps that to the method's `FnId` for a
     /// direct static `Call`. Mirrors `record_fields`; methods in [`crate::impls`].
     impl_method_registry: HashMap<(ImplId, Symbol), FnId>,
-    /// Every actor **fn-shaped slot**'s minted [`FnId`], keyed by its **slot
-    /// name-token span** (the spawn-kernel slot-fn law). A slot (`fn spawn` /
-    /// `fn despawn` / `fn http`) is an anonymous fn — it never enters a module
-    /// symbol table — so N1 collection mints one `FnId` per slot here, exactly
-    /// as [`Self::impl_method_fns`] does for impl methods: the span is a stable,
-    /// globally-unique key, so N3 body resolution, the signature lift, typing,
-    /// and driver discovery all re-derive it from the CST to reach the SAME
-    /// `FnId`. A qualified `Actor::slot` path resolves to it (see
-    /// `ck_resolve::paths`). Methods in [`crate::impls`].
-    slot_fns: HashMap<Span, FnId>,
-    /// The slot call-site registry: one fn-shaped slot's minted [`FnId`] keyed
-    /// by its owning `(ActorId, slot Symbol)` (the slot-fn law). Built at N1
-    /// collection alongside [`Self::slot_fns`] (both known there — the `ActorId`
-    /// is minted just before its slots). A qualified `Actor::slot` /
-    /// `Module::Actor::slot` path reaches the slot's `FnId` through it for a
-    /// direct static `Call`. The actor mirror of [`Self::impl_method_registry`].
-    /// Methods in [`crate::impls`].
-    slot_registry: HashMap<(ActorId, Symbol), FnId>,
 }
 
 impl Interner {
@@ -553,15 +508,6 @@ impl Interner {
         OpId(push(&mut self.ops, data))
     }
 
-    /// Allocate an `actor` handle.
-    ///
-    /// # Panics
-    /// Panics if the actor id space is exhausted (more than `u32::MAX`).
-    #[must_use]
-    pub fn alloc_actor(&mut self, data: ActorData) -> ActorId {
-        ActorId(push(&mut self.actors, data))
-    }
-
     /// Allocate a `trait` handle.
     ///
     /// # Panics
@@ -632,15 +578,6 @@ impl Interner {
     #[must_use]
     pub fn op_data(&self, id: OpId) -> &OpData {
         &self.ops[id.0 as usize]
-    }
-
-    /// The data behind an [`ActorId`].
-    ///
-    /// # Panics
-    /// Panics if `id` was not produced by this interner.
-    #[must_use]
-    pub fn actor_data(&self, id: ActorId) -> &ActorData {
-        &self.actors[id.0 as usize]
     }
 
     /// The data behind a [`TraitId`].

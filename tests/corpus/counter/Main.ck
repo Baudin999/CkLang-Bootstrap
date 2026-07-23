@@ -1,27 +1,25 @@
-// counter — the Supervisor/Bootstrap worked example: spawn an actor GENERICALLY
-// through the supervisor, then talk to it. Where `dummy_supervisor` spelled the
-// spawn/install/send dance by hand for one actor, this drives it through the
-// generic `Supervisor::spawnActor::<T>()` — the SAME call for any actor.
+// counter — the actor-state worked example (`plan_actor_state.md` §8 target):
+// the root actor `Main` starts a `Counter` instance through the generated
+// lifecycle (`Actor::start` — acquire the region off the record fold, run the
+// field defaults, run the user `spawn`, hand back `ActorRef { id }`), then
+// talks to it by sending typed messages through the handle.
 //
-// The entry is `Bootstrap.ck` (this app declares no `fn main`): it spins up this
-// root actor `Main`, whose `spawn` slot IS the supervisor. `spawn` spins up the
-// `Counter` actor generically and sends it typed messages. `send` is ENQUEUE:
-// each message is copied into Counter's mailbox ring and returns immediately; the
-// `Floor.tick` later drains the ring and calls the matching `receive<CounterMsg>`
-// (send and dispatch are decoupled — see `plan_actor_state.md` §4).
+// STAGING (declared honestly): `Actor::start::<Counter::Counter>()` resolves
+// through the coherence row the §2a desugar registered — but the ROUTE from
+// `counter.send(…)` to the per-instance mailbox is the routing slice's (plan
+// §4: registry → ring → tick drain). Until it lands, the handle's `send` has
+// no lowering — the runtime gate (`counter_run.rs`, `counted to: 5`) stays
+// red; this app's job THIS slice is to COMPILE under the new surface.
 
 mod Main
 
 actor Main {
 
-  // The supervisor logic, run by `Bootstrap`'s `Main::Main::spawn()` call:
-  //   1. spin up Counter generically — a `Mailbox<Counter>`, sized for Counter,
-  //      with NONE of the by-hand `install`/wire the raw supervisor wrote;
-  //   2. send it typed messages — each `send` ENQUEUES a `CounterMsg` into
-  //      Counter's mailbox ring and returns; the tick drains and dispatches to
-  //      `receive<CounterMsg>` (enqueue on send / dequeue-and-call on tick).
+  // The supervisor logic, run by Bootstrap's `Actor::start::<Main::Main>()`:
+  // start Counter through its generated lifecycle, then send it five `Inc`s
+  // and a `Report` — enqueue-and-return once routing lands (plan §4).
   fn spawn() -> Unit {
-    let counter = Supervisor::spawnActor::<Counter::Counter>();
+    let counter = Actor::start::<Counter::Counter>();
     counter.send(Counter::Inc {});
     counter.send(Counter::Inc {});
     counter.send(Counter::Inc {});
@@ -29,6 +27,4 @@ actor Main {
     counter.send(Counter::Inc {});
     counter.send(Counter::Report {});
   }
-
-  test {}
 }

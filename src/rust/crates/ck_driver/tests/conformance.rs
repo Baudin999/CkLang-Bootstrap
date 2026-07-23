@@ -84,7 +84,7 @@ use ck_cktest::{
 /// `tests/types/coercion_scalar_to_string.cktest` under full `# trap` coverage (it
 /// contributes 0), so the actual untrapped total sits one below the prior cap —
 /// tightened here to match (ratchets only ever tighten).
-const MAX_UNTRAPPED_DIAGNOSTICS: usize = 93;
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 87;
 
 /// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
 /// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap

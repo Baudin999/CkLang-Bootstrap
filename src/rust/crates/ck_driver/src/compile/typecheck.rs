@@ -50,12 +50,11 @@ use ck_resolve::{
     LinkedProject, ProjectEffectTable, ProjectModuleTable, ResolvedBody, lower_body,
     resolve_module_bodies,
 };
-use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, Ty, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
-    build_receive_sets, build_trait_methods, check_field_rules, check_fn_body_seeded,
-    check_impl_conformance, check_receive_body, check_receive_slot_uniqueness,
-    check_value_param_args, lift_signatures, receive_message_ty,
+    build_trait_methods, check_field_rules, check_fn_body, check_impl_conformance,
+    check_value_param_args, lift_signatures,
 };
 
 use super::{CompileError, Tables};
@@ -288,7 +287,6 @@ fn build_closure_tables(
         interner,
     ));
     let payload_types = build_payload_types(page_iter(), project, interner);
-    let receive_sets = build_receive_sets(page_iter(), project, interner);
     Tables {
         signatures,
         coherence,
@@ -298,7 +296,6 @@ fn build_closure_tables(
         const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
-        receive_sets,
     }
 }
 
@@ -338,116 +335,11 @@ fn check_app_fn_bodies(
         // harness runs via `type_check_module`.
         check_value_param_args(&f.tree, &f.src, scope, interner, diags);
         for node in child_nodes(&f.tree) {
-            if let Some(DeclHead::Actor(actor)) = DeclHead::from_node(node) {
-                // MA3c-1: one `receive` slot per message type (E0737) — the
-                // per-actor dispatch is a tag → handler table, so a second
-                // slot for one type has nowhere to live.
-                check_receive_slot_uniqueness(actor, &f.src, scope, interner, diags);
-                check_spawn_slot_bodies(actor, &f.src, scope, &resolved, tables, interner, diags);
-                check_receive_slot_bodies(actor, &f.src, scope, &resolved, tables, interner, diags);
-                continue;
-            }
             let Some(fn_decl) = fn_to_check(node, surface) else {
                 continue;
             };
-            check_one_body(
-                fn_decl,
-                &f.src,
-                scope,
-                &resolved,
-                tables,
-                &[],
-                interner,
-                diags,
-            );
+            check_one_body(fn_decl, &f.src, scope, &resolved, tables, interner, diags);
         }
-    }
-}
-
-/// Type-check each fn-shaped (`fn spawn` / `fn despawn` / `fn http`) slot body
-/// of an app-owned actor. Since the spawn-kernel slice, a slot is an ordinary
-/// fn (the slot-fn law): its `FnId` is looked up by name span (`slot_fn`), its
-/// body located through `bodies_by_fn`, and it is checked through
-/// [`check_fn_body`] against its lifted signature — the same path a top-level fn
-/// takes. (`receive` slots keep their bespoke seeded-binder checker below.)
-fn check_spawn_slot_bodies(
-    actor: ActorDecl<'_>,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    resolved: &ck_resolve::ResolvedModule,
-    tables: &Tables,
-    interner: &mut Interner,
-    diags: &mut Vec<Diagnostic>,
-) {
-    // MA3c-2a / owner 2026-07-21: every slot body (spawn/despawn/http) reads the
-    // actor's `state` fields by bare name and mutates them with `with mut`, so
-    // seed each field's declared type + mutable-target membership before the
-    // walk — exactly as the `receive` path does.
-    let state_seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
-    let slots = actor
-        .spawn_slots(src)
-        .chain(actor.despawn_slots(src))
-        .chain(actor.http_slots(src));
-    for slot in slots {
-        check_one_body(
-            slot.as_fn_decl(),
-            src,
-            scope,
-            resolved,
-            tables,
-            &state_seeds,
-            interner,
-            diags,
-        );
-    }
-}
-
-/// Type-check each `receive<T>` slot body of an app-owned actor (`MA2c` — the
-/// seeded-binder checker entry). A receive body is keyed by its block node's
-/// span through `slot_bodies`, like a `spawn` slot's; unlike a `spawn` slot it
-/// checks through [`check_receive_body`], which seeds the message binder from
-/// the slot's declared `receive<T>` argument and the ambient `sender` as the
-/// opaque `Actor<_>` before the walk. Sends inside the body check against the
-/// project-global receive-set table exactly as sends anywhere else do.
-fn check_receive_slot_bodies(
-    actor: ActorDecl<'_>,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    resolved: &ck_resolve::ResolvedModule,
-    tables: &Tables,
-    interner: &mut Interner,
-    diags: &mut Vec<Diagnostic>,
-) {
-    // MA3c-2a: the state-field seeds, exactly as the spawn-slot check's.
-    let state_seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
-    for slot in actor.receive_slots() {
-        let Some(body_node) = slot.body() else {
-            continue;
-        };
-        let Some(resolved_body) = resolved.slot_bodies.get(&body_node.span) else {
-            continue;
-        };
-        let (message_ty, _) = receive_message_ty(slot, src, scope, interner);
-        let hir = lower_body(body_node, resolved_body, src, interner);
-        check_receive_body(
-            &hir,
-            Some(body_node),
-            slot.pattern(),
-            message_ty,
-            resolved_body,
-            &state_seeds,
-            &tables.signatures,
-            &tables.coherence,
-            &tables.trait_methods,
-            &tables.const_eval,
-            &tables.field_types,
-            &tables.payload_types,
-            &tables.receive_sets,
-            src,
-            scope,
-            interner,
-            diags,
-        );
     }
 }
 
@@ -473,37 +365,6 @@ pub(crate) fn fn_body_types(
     scope: &ck_hir::ModuleScope,
     interner: &mut Interner,
 ) -> TypeckResults {
-    fn_body_types_seeded(
-        fn_decl,
-        hir,
-        resolved_body,
-        fn_id,
-        tables,
-        &[],
-        src,
-        scope,
-        interner,
-    )
-}
-
-/// [`fn_body_types`] with the actor-`state` field seeds applied before the LC1
-/// re-check (owner, 2026-07-21): a fn-shaped slot body reads its `state` fields
-/// by bare name and mutates them with `with mut`, so the lowering-facing
-/// `TypeckResults` must carry each field's declared type + mutable-target
-/// membership — else `count + N` fails to resolve its `+` impl. An empty seed
-/// slice is byte-identical to [`fn_body_types`].
-#[allow(clippy::too_many_arguments)] // mirrors `fn_body_types` plus the MA3c-2a state seeds.
-pub(crate) fn fn_body_types_seeded(
-    fn_decl: FnDecl<'_>,
-    hir: &ck_hir::Body,
-    resolved_body: &ResolvedBody,
-    fn_id: FnId,
-    tables: &Tables,
-    state_seeds: &[(ck_span::Span, ck_types::Ty)],
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    interner: &mut Interner,
-) -> TypeckResults {
     let Some(signature) = tables.signatures.fn_signature(fn_id).cloned() else {
         // Fail-soft (no lifted signature): still carry the settled leaf
         // snapshot so the lowering pass classifies scalars honestly.
@@ -513,7 +374,7 @@ pub(crate) fn fn_body_types_seeded(
         };
     };
     let mut discarded: Vec<Diagnostic> = Vec::new();
-    check_fn_body_seeded(
+    check_fn_body(
         fn_decl,
         hir,
         resolved_body,
@@ -524,8 +385,6 @@ pub(crate) fn fn_body_types_seeded(
         &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
-        &tables.receive_sets,
-        state_seeds,
         src,
         scope,
         interner,
@@ -558,22 +417,15 @@ fn check_one_body(
     scope: &ck_hir::ModuleScope,
     resolved: &ck_resolve::ResolvedModule,
     tables: &Tables,
-    state_seeds: &[(ck_span::Span, ck_types::Ty)],
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
     let Some(name) = fn_decl.name() else {
         return;
     };
-    // A top-level fn's `FnId` is in the module scope by name; an actor slot's
-    // (the slot-fn law) is anonymous — keyed by its name span in `slot_fn`.
     let sym = interner.intern(name.text(src));
-    let fn_id = match scope.lookup(sym).map(|e| e.item) {
-        Some(ItemRef::Fn(id)) => id,
-        _ => match interner.slot_fn(name.span) {
-            Some(id) => id,
-            None => return,
-        },
+    let Some(ItemRef::Fn(fn_id)) = scope.lookup(sym).map(|e| e.item) else {
+        return;
     };
     let Some(&body_idx) = resolved.bodies_by_fn.get(&fn_id) else {
         return;
@@ -586,7 +438,7 @@ fn check_one_body(
     };
     let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, src, interner);
-    check_fn_body_seeded(
+    check_fn_body(
         fn_decl,
         &hir,
         resolved_body,
@@ -597,8 +449,6 @@ fn check_one_body(
         &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
-        &tables.receive_sets,
-        state_seeds,
         src,
         scope,
         interner,

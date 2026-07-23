@@ -76,6 +76,14 @@ pub struct LoadedFile {
     /// was loaded through [`load_project_with_matcher`] AND lies under the app
     /// root; the driver reads it to resolve each claim to a `TypeId`.
     pub typed_literals: Vec<TypedLiteral>,
+    /// The `actor`s this file declared before the §2a load-time desugar
+    /// replaced each with its record + trait-impl expansion
+    /// (`crate::desugar_actors`) — each entry is the desugared record's name.
+    /// The driver's entry choice and the `--mem` sizing read this: the
+    /// "is/what is the actor?" probe is keyword-driven (the `actor` keyword is
+    /// how the compiler knows the boundary, `plan_actor_state.md` §2a), and
+    /// the desugared tree no longer carries the keyword.
+    pub actors: Vec<String>,
 }
 
 impl LoadedFile {
@@ -235,18 +243,25 @@ impl Ctx<'_> {
     /// for the linker and a future driver to consume.
     fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
         let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
-        // App-owned files lex with the injected matcher (exotic literals become
-        // `TypedLit` tokens + side-records); the stdlib and dep files stay
-        // content-free (`plan_literals` §5). `starts_with` is on the normalized
-        // path, matching the normalized `app_root`.
-        let lexed = match self.matcher {
-            Some(m) if self.app_root.as_ref().is_some_and(|r| path.starts_with(r)) => {
-                lex_with_matcher(file, &src, m)
-            }
-            _ => lex(file, &src),
-        };
-        let typed_literals = lexed.typed_literals.clone();
-        let parsed = parse(file, lexed);
+        let (mut src, lexed) = self.lex_file(file, &path, src);
+        let mut typed_literals = lexed.typed_literals.clone();
+        let mut parsed = parse(file, lexed);
+        let mut actors = Vec::new();
+        // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
+        // page is regenerated as its record + trait-impl expansion and
+        // re-parsed, so every later stage consumes only ordinary CkLang. The
+        // GENERATED text's parse diagnostics are surfaced (a parse error there
+        // is a desugar defect, never a user-source condition the parser gate
+        // already owns); an actor-free page keeps its original parse untouched.
+        if let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree) {
+            actors = d.actor_names;
+            self.diagnostics.extend(d.diagnostics);
+            let (new_src, lexed) = self.lex_file(file, &path, d.src);
+            src = new_src;
+            typed_literals.clone_from(&lexed.typed_literals);
+            parsed = parse(file, lexed);
+            self.diagnostics.extend(parsed.diagnostics.clone());
+        }
         self.files.push(LoadedFile {
             file,
             path,
@@ -254,8 +269,24 @@ impl Ctx<'_> {
             tree: parsed.tree,
             kind,
             typed_literals,
+            actors,
         });
         file
+    }
+
+    /// Lex one file's text, matcher-aware for app-owned files. App-owned files
+    /// lex with the injected matcher (exotic literals become `TypedLit` tokens
+    /// plus side-records); the stdlib and dep files stay content-free
+    /// (`plan_literals` §5) — `starts_with` is on the normalized path, matching
+    /// the normalized `app_root`.
+    fn lex_file(&self, file: FileId, path: &Path, src: String) -> (String, ck_lex::LexOutput) {
+        let lexed = match self.matcher {
+            Some(m) if self.app_root.as_ref().is_some_and(|r| path.starts_with(r)) => {
+                lex_with_matcher(file, &src, m)
+            }
+            _ => lex(file, &src),
+        };
+        (src, lexed)
     }
 }
 

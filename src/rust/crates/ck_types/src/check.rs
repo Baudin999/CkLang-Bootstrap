@@ -45,7 +45,6 @@ use crate::lift::GenericParam;
 use crate::method_call::ResolvedMethod;
 use crate::payload::PayloadTypeTable;
 use crate::predicate::Predicate;
-use crate::receive_set::ReceiveSetTable;
 use crate::signature::{FnSignature, SignatureTable};
 use crate::trait_methods::TraitMethodTable;
 use crate::{Ty, assignable};
@@ -180,7 +179,6 @@ pub fn check_fn_body(
     const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -199,7 +197,6 @@ pub fn check_fn_body(
         const_eval,
         field_types,
         payload_types,
-        receive_sets,
         scope,
         &signature.type_params,
         &signature.predicates,
@@ -210,64 +207,6 @@ pub fn check_fn_body(
         diagnostics,
     );
     cx.seed_parameters(fn_decl, signature);
-    let root = body.root();
-    cx.check(root, &signature.ret, return_type_span);
-    cx.results
-}
-
-/// [`check_fn_body`] **plus** the actor-`state` field seeds (owner, 2026-07-21):
-/// an actor's fn-shaped slot (`fn spawn` / `fn despawn` / `fn http`, the slot-fn
-/// law) is an ordinary fn, but its body reads the `state { … }` fields by bare
-/// name and mutates them with `with mut` — so each field's declared type + its
-/// membership in the mutable-target set are seeded before the walk, exactly as
-/// the `receive` path does ([`crate::check_receive_body`]). An empty seed slice
-/// is byte-identical to [`check_fn_body`].
-#[allow(clippy::too_many_arguments)]
-// Reason: mirrors `check_fn_body`'s irreducible input set plus the MA3c-2a
-// state seeds the slot body reads its `state` fields at.
-pub fn check_fn_body_seeded(
-    fn_decl: FnDecl<'_>,
-    body: &Body,
-    resolved: &ResolvedBody,
-    signature: &FnSignature,
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &crate::ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    receive_sets: &ReceiveSetTable,
-    state_seeds: &[(ck_span::Span, Ty)],
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    interner: &mut ck_hir::Interner,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> TypeckResults {
-    let return_type_span = fn_decl
-        .return_type()
-        .map_or(fn_decl_name_span(fn_decl), |t| t.node().span);
-    let mut cx = Walker::new(
-        body,
-        fn_decl.body(),
-        resolved,
-        signatures,
-        coherence,
-        trait_methods,
-        const_eval,
-        field_types,
-        payload_types,
-        receive_sets,
-        scope,
-        &signature.type_params,
-        &signature.predicates,
-        signature.ret.clone(),
-        return_type_span,
-        src,
-        interner,
-        diagnostics,
-    );
-    cx.seed_parameters(fn_decl, signature);
-    crate::actor_state::seed_state_fields(&cx.resolved.locals, &mut cx.results, state_seeds);
     let root = body.root();
     cx.check(root, &signature.ret, return_type_span);
     cx.results
@@ -304,10 +243,6 @@ pub(crate) struct Walker<'a> {
     /// variant pattern reads it via [`crate::match_check`] to type its
     /// payload binders (`Maybe::Some(s)` ⇒ `s: Int`).
     pub(crate) payload_types: &'a PayloadTypeTable,
-    /// The project-global receive-set table (`MA2c`); the `.send` arm of the
-    /// method-call walk reads it via [`crate::actor_send`] to check a
-    /// message's type against the target actor's declared `receive<T>` set.
-    pub(crate) receive_sets: &'a ReceiveSetTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     pub(crate) scope: &'a ck_hir::ModuleScope,
@@ -356,7 +291,6 @@ impl<'a> Walker<'a> {
         const_eval: &'a crate::ConstEvalBodies,
         field_types: &'a FieldTypeTable,
         payload_types: &'a PayloadTypeTable,
-        receive_sets: &'a ReceiveSetTable,
         scope: &'a ck_hir::ModuleScope,
         caller_generics: &'a [GenericParam],
         caller_predicates: &'a [Predicate],
@@ -377,7 +311,6 @@ impl<'a> Walker<'a> {
             const_eval,
             field_types,
             payload_types,
-            receive_sets,
             scope,
             caller_generics,
             caller_predicates,

@@ -749,9 +749,6 @@ pub fn e0735(primary: Span) -> Diagnostic {
 mod constraints;
 pub use constraints::{e0710_concrete, e0710_discharge, e0712, e0750};
 
-mod actors;
-pub use actors::{e0736, e0737};
-
 mod values;
 pub use values::{e0741, e0742, e0745, e0746, e0747, e0748, e0749, e0752};
 

@@ -690,7 +690,7 @@ fn lower_main_floor(
     );
     // LC6: each of `main`'s own generic call sites mints a stamp.
     let mut pending = Vec::new();
-    let stamps = super::mono::stamps_for_body(
+    let mut stamps = super::mono::stamps_for_body(
         &hir,
         &types,
         &analysis.intrinsics,
@@ -699,6 +699,18 @@ fn lower_main_floor(
         &mut pending,
         None,
     )?;
+    // The §2a actor-lifecycle entry: settle each turbofish-pinned qualified
+    // trait call (`Actor::start::<Main::Main>()`) to its coherence-selected
+    // impl method through the same span-keyed retarget channel.
+    super::mono::settle_pinned_trait_calls(
+        &hir,
+        &f.tree,
+        &f.src,
+        scope,
+        tables,
+        interner,
+        &mut stamps,
+    );
     let variant_facts = build_variant_facts(
         &f.tree,
         &f.src,

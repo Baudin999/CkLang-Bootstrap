@@ -5,7 +5,7 @@
 
 use ck_hir::{Symbol, TypeId};
 
-use crate::{ActorTarget, ConstValue, ExistentialKind, TypeVarId};
+use crate::{ConstValue, ExistentialKind, TypeVarId};
 
 /// A type, as the checker reasons about it.
 ///
@@ -107,17 +107,6 @@ pub enum Ty {
     /// general `assignable` rule
     /// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`).
     Existential(ExistentialKind),
-    /// An **actor reference** — the `Actor<T>` of `docs/actors.md` ("value-like
-    /// reference; the thing `send()` is called on"), `MA2c`'s manifest value
-    /// type. Sourced only from manifest annotation sites (a parameter / `let`
-    /// / return annotation naming a declared actor) and from the ambient
-    /// `sender` binder inside a `receive` body (the opaque `Actor<_>`).
-    /// Identity-only under [`assignable`](crate::assignable) (case 1): no
-    /// subtyping, no width, and the opaque reference is not interchangeable with
-    /// a declared one. The actor's field surface (mock `state` reads like
-    /// `c.count`) is not typed yet — a field access on an actor reference
-    /// fail-softs to [`Unknown`](Ty::Unknown), the declared mock-typing residue.
-    Actor(ActorTarget),
     /// The checker-internal **fail-soft sentinel** — a type the upstream
     /// resolver could not pin down (an unresolved reference, an unsupported
     /// type-position shape, an `Unsupported` HIR placeholder, …). It is not a

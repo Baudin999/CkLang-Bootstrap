@@ -15,7 +15,7 @@
 //!   leaf `Ty::Nominal`; its machine facts are its interner-registered
 //!   [`ck_hir::LeafRepr`], never a name) — `scalar`;
 //! - the supporting leaves [`ConstValue`] / [`ExistentialKind`] /
-//!   [`ActorTarget`] / [`TypeVarId`] — one file each.
+//!   [`TypeVarId`] — one file each.
 //!
 //! Design: `docs/impl/type-system/type-representation.md` (the keystone) and the
 //! TY1 spec `docs/impl/type-system/TY1-type-ir-and-assignability.md`.
@@ -24,8 +24,6 @@
 //! consults; the first fired `E07xx` (an argument-type mismatch) lands with TY2.
 
 // ---- the type IR (one concern per file) ------------------------------------
-mod actor_target;
-pub use actor_target::ActorTarget;
 mod assignable;
 pub use assignable::assignable;
 mod const_value;
@@ -56,9 +54,6 @@ pub use lift::{
 mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
-mod actor_send;
-mod actor_state;
-pub use actor_state::actor_state_seeds;
 mod check;
 mod check_block;
 mod check_lit;
@@ -88,9 +83,6 @@ pub use param_args::check_value_param_args;
 mod payload;
 mod predicate;
 mod predicate_check;
-mod receive_body;
-pub use receive_body::check_receive_body;
-mod receive_set;
 mod render;
 pub use render::{TyDisplay, display};
 mod trait_methods;
@@ -98,17 +90,13 @@ mod turbofish;
 pub use turbofish::{read_call_turbofish_head, read_call_turbofish_type};
 mod value_turbofish;
 mod variant_ctor;
-pub use check::{GenericInst, TypeckResults, check_fn_body, check_fn_body_seeded};
+pub use check::{GenericInst, TypeckResults, check_fn_body};
 pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};
 pub use fields::{FieldTypeTable, build_field_types, check_field_rules};
 pub use method_call::ResolvedMethod;
 pub use panic_raise::is_raise_op;
 pub use payload::{PayloadTypeTable, build_payload_types};
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
-pub use receive_set::{
-    ReceiveEntry, ReceiveSetTable, build_receive_sets, check_receive_slot_uniqueness,
-    receive_message_ty,
-};
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 
 mod driver;
