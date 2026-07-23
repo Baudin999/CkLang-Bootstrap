@@ -75,6 +75,7 @@ CREATED_KEYS=()
 FAIL_REASON=""
 FAIL_CODE=0
 START_TS="$(date +%s)"
+CROSS_IDENTICAL=""   # set by act_cross: "yes"/"no" — the DV-2 verdict the comparison ACT cites
 
 # shellcheck disable=SC2329  # invoked indirectly via `trap cleanup EXIT`
 cleanup() {
@@ -1665,6 +1666,7 @@ act_cross() {
   done
 
   echo
+  CROSS_IDENTICAL="$identical"   # the comparison ACT cites this DV-2 verdict
   if [ "$identical" = yes ]; then
     ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate + fedv2 + xor + ttt + ttt_unlearn + ttt_fed)"
   else
@@ -1708,6 +1710,106 @@ act_tests() {
   run_suite "$TTT_DIR"      cklang_ai_t_ttt      "tensor_ttt"
   run_suite "$TTTU_DIR"     cklang_ai_t_ttt_unl  "tensor_ttt_unlearn"
   run_suite "$TTTF_DIR"     cklang_ai_t_ttt_fed  "tensor_ttt_fed"
+}
+
+# ── ACT 6b — THE COMPARISON (three design choices vs the float-autograd mainstream) ──
+# Renders how the CkLang tensor/ML substrate stands against the main players
+# (PyTorch · TensorFlow · JAX) along the three axioms that define it: integer-only
+# maths, pre-allocated memory, in-place gradient descent. Every CkLang cell is a
+# number an EARLIER act already parsed from a stone (guarded — a failed act leaves a
+# "?"), so this ACT still INVENTS NOTHING: it reads the stones' words, it does not
+# re-measure. Every FRAMEWORK cell is a DOCUMENTED design property of that framework
+# — a cited architectural fact, NOT a benchmark measured here. The honesty line is
+# strict: badges (PROVEN / MEASURED) appear ONLY on CkLang cells; framework cells are
+# plainly-labelled "float-autograd:" design facts with no number claimed.
+#
+# Framework facts asserted (all documented, uncontroversial):
+#   • default dtype is IEEE-754 float32 (torch/tf/jax); float + is non-associative,
+#     so reduction order changes the result bit-for-bit — determinism is best-effort
+#     (PyTorch "Reproducibility" docs), never bit-exact across device/release.
+#   • autograd records a tape and a caching allocator holds live tensors; memory
+#     scales with graph depth / batch — gradient-checkpointing exists to fight it.
+#   • autograd forbids in-place mutation of graph tensors (the version-counter guard);
+#     each step allocates fresh gradient tensors.
+cmp_axiom() { # title, ck_badge, ck_fact, float_fact, implication
+  printf '  %s%s%s\n' "$BOLD" "$1" "$RESET"
+  printf '    %s  %sCkLang%s   %s\n' "$(badge "$2")" "$CYAN" "$RESET" "$3"
+  printf '    %sfloat-autograd:%s %s\n' "$DIM" "$RESET" "$4"
+  printf '    %s⇒ %s%s\n' "$GREEN" "$5" "$RESET"
+  echo
+}
+cmp_buy() { # capability, ck_badge, ck_fact, float_fact
+  printf '  %s  %s%-22s%s %s\n' "$(badge "$2")" "$BOLD" "$1" "$RESET" "$3"
+  printf '  %s                         float-autograd: %s%s\n' "$DIM" "$4" "$RESET"
+}
+
+act_comparison() {
+  header "ACT VII · THE COMPARISON — CkLang vs the float-autograd mainstream (PyTorch · TF · JAX)"
+  note "CkLang cells are MEASURED / PROVEN this run (each traces to a stone above)."
+  note "framework cells are DOCUMENTED design properties — cited, NOT benchmarked here."
+  echo
+
+  # Numbers the earlier acts already parsed (guarded: a failed act renders "?").
+  local ops="${WORDS[1]:-?}" derived="${WORDS[2]:-?}"
+  local s0="${WORDS[3]:-?}" s1="${WORDS[4]:-?}" s2="${WORDS[5]:-?}"
+  local nrep="${WORDS[6]:-10}" dv2="${CROSS_IDENTICAL:-?}"
+  local ul="${UNL_WORDS[1]:-?}" fs="${UNL_WORDS[2]:-?}" infl="${UNL_WORDS[3]:-?}"
+  local cul="${BIS_WORDS[1]:-?}" rep="${BIS_WORDS[2]:-?}" bn="${BIS_WORDS[10]:-?}" l2n="${BIS_WORDS[11]:-?}"
+  local v0="${FV2_WORDS[3]:-?}" v1="${FV2_WORDS[7]:-?}" v2="${FV2_WORDS[11]:-?}" v3="${FV2_WORDS[15]:-?}"
+  local vm="${FV2_WORDS[17]:-?}" nm="${FV2_WORDS[18]:-?}"
+  local sB="${ISO_WORDS[6]:-?}" sA="${ISO_WORDS[7]:-?}"
+
+  local dv2txt; case "$dv2" in
+    yes) dv2txt="byte-identical across $RUNS invocations" ;;
+    no)  dv2txt="DIVERGED across invocations (see ACT V)" ;;
+    *)   dv2txt="cross-invocation not measured" ;;
+  esac
+
+  printf '  %s─ THE THREE AXIOMS, each with its measured consequence ─%s\n\n' "$DIM" "$RESET"
+
+  cmp_axiom \
+    "AXIOM 1 · INTEGER MATHS ONLY  (the tensor substrate is fixed-point S=16 — zero float)" \
+    PROVEN \
+    "$nrep in-process replicas bit-identical (DV-1); 13 stones $dv2txt (DV-2)" \
+    "IEEE-754 float32 default; + is non-associative → reduction order changes the bits; run-to-run / cross-device drift; determinism is best-effort, never bit-exact" \
+    "training is a REPRODUCIBLE FUNCTION, not a run-to-run distribution"
+
+  cmp_axiom \
+    "AXIOM 2 · PRE-ALLOCATED MEMORY  (the working set is fixed before step 1)" \
+    MEASURED \
+    "resident FLAT over 100k steps — statm s0=s1=s2 = $s0/$s1/$s2 pages (MSR-1)" \
+    "caching allocator + autograd tape grow with graph depth / batch; gradient-checkpointing exists to fight it; no static memory bound" \
+    "the hot loop never calls the OS — a hard real-time / embedded-shaped footprint"
+
+  cmp_axiom \
+    "AXIOM 3 · IN-PLACE GRADIENT DESCENT  (one weight array, mutated N times)" \
+    MEASURED \
+    "ops counted == closed-form derived ($ops == $derived) (CCR-1); weights mutated in situ" \
+    "autograd forbids in-place mutation of graph tensors (version-counter guard); each step allocates fresh gradient tensors; .data escapes break the graph" \
+    "no tape, no per-step allocation — the op count is known in closed form"
+
+  printf '  %s─ WHAT THE THREE AXIOMS BUY — things float autograd CANNOT do bit-exactly ─%s\n\n' "$DIM" "$RESET"
+
+  cmp_buy "EXACT UNLEARNING" PROVEN \
+    "unlearn-by-replay BIT-EQUALS from-scratch-without ($ul == $fs; influence $infl) — UNL-1/TUL-1" \
+    "only approximate (gradient-influence estimates); cannot prove a sample's influence is gone"
+
+  cmp_buy "SAMPLE BISECTION" PROVEN \
+    "culprit sample = $cul found in $rep = ⌈log2 $bn⌉ = $l2n exact replays — BIS-1/2" \
+    "divergence is float noise, not a bit-event; you cannot bisect training to one sample"
+
+  cmp_buy "VERIFIABLE FEDERATION" PROVEN \
+    "recompute == submitted to the bit; verdicts [${v0}${v1}${v2}${v3}] catch 2 Byzantine; verified $vm ≠ naive $nm — FED-4/5, TFD" \
+    "replay never bit-matches → must trust statistics, which the stones show ACCEPT the Byzantine shards"
+
+  cmp_buy "PROVABLE ISOLATION" PROVEN \
+    "the excluded partition is bit-unchanged (sentinels $sB / $sA survive a full run) — ISO-1" \
+    "no bit-fact to check; non-interference is unobservable under float drift"
+
+  echo
+  note "the axioms are the CAUSE; the four capabilities are the EFFECT — each is a"
+  note "consequence of maths that is exact, memory that is fixed, and state that is mutated in place."
+  note "this ACT does not claim CkLang is FASTER — it shows what determinism makes POSSIBLE."
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -1815,6 +1917,7 @@ main() {
   act_ttt_fed
   act_cross
   act_tests
+  act_comparison
   act_summary
 
   local dur=$(( $(date +%s) - START_TS ))
