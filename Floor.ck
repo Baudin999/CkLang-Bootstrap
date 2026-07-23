@@ -114,17 +114,20 @@ fn udiv<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64 = intrins
 fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.srem(a, b)
 fn urem<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64 = intrinsic.urem(a, b)
 
-// ── Integer comparison — eq/ne sign-blind over every int-repr type; ordering split ──
+// ── Integer comparison — eq/ne sign-blind over every int-repr type; ordering
+// split. The u-family also accepts Bool/bit (owner, 2026-07-23): a
+// type-ACCEPTANCE widening of the same 1:1 leaf (false < true, 0 < 1 as
+// unsigned words), never a new opcode. ──
 fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_eq(a, b)
 fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ne(a, b)
 fn slt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_slt(a, b)
 fn sle<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_sle(a, b)
 fn sgt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_sgt(a, b)
 fn sge<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_sge(a, b)
-fn ult<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_ult(a, b)
-fn ule<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_ule(a, b)
-fn ugt<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_ugt(a, b)
-fn uge<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_uge(a, b)
+fn ult<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ult(a, b)
+fn ule<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ule(a, b)
+fn ugt<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ugt(a, b)
+fn uge<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_uge(a, b)
 
 // ── Bitwise & shifts — sign-blind incl. bit; right-shift is the signedness split ──
 fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.band(a, b)

@@ -259,9 +259,20 @@ impl Equals<Geo> {
    fn equals(a: Geo, b: Geo)     -> Bool = a.value.lat == b.value.lat and a.value.lon == b.value.lon
    fn not_equals(a: Geo, b: Geo) -> Bool = !(a == b)
 }
-// impl Ord<Geo> — lexicographic (lat first, lon to break ties); CkLang over the
-// `f64` `Ord`. impl Show<Geo> — `lat°N lon°W` format (plan_show). Both declared
-// complete, bodies pending their dependency.
+// Ord<Geo> — LEXICOGRAPHIC: latitude first, longitude breaks ties (the pair
+// reads `(lat, lon)` in declaration order — the same left-to-right law a tuple
+// compare would use; documented choice, Types.ck:250 comment). Bottoms out in
+// the `f64` `Ord` impls (IEEE compare semantics — a NaN component is unordered,
+// exactly as bare `f64` is; no extra total-order invention).
+impl Ord<Geo> {
+   fn lt(a: Geo, b: Geo) -> Bool = (a.value.lat < b.value.lat) || ((a.value.lat == b.value.lat) && (a.value.lon < b.value.lon))
+   fn le(a: Geo, b: Geo) -> Bool = (a.value.lat < b.value.lat) || ((a.value.lat == b.value.lat) && (a.value.lon <= b.value.lon))
+   fn gt(a: Geo, b: Geo) -> Bool = (a.value.lat > b.value.lat) || ((a.value.lat == b.value.lat) && (a.value.lon > b.value.lon))
+   fn ge(a: Geo, b: Geo) -> Bool = (a.value.lat > b.value.lat) || ((a.value.lat == b.value.lat) && (a.value.lon >= b.value.lon))
+}
+// impl Show<Geo> — `lat°N lon°W`, mirroring its literal. PARKED: the body needs
+// float→text (dtoa), which is LAW-deferred to its own slice (plan_traits §7 —
+// precision is a compile-time const supplied to the show operation); never faked.
 
 // ── Length — ROSTER STUB, deliberately not expanded. Length's unit set and
 //    conversion factors are NOT owner-locked; writing per-unit impls now would be
