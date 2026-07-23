@@ -523,6 +523,11 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // patch precision with ZERO runtime dependency tracking — write-set ×
     // read-set patch plans as compile-time constants (exit 42, freestanding).
     "reactive_dirty",
+    // `browser_emit_run` — the browser-seat serializer (owner ruling
+    // 2026-07-23: test HTML + reactivity through a browser): the Counter
+    // node table + reactive slots emit the full page and the HTMX-style
+    // patch fragment byte-for-byte (exit 42, freestanding).
+    "browser_emit",
     // `primes_run::fn_main_sieves_a_million_and_lands_the_known_prime_count` —
     // the first computational-scale stone (the Primes drag-race seed): a
     // byte-flag sieve of Eratosthenes to 1,000,000 (~3.1M `while<N>`

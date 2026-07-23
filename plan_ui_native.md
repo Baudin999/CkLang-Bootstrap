@@ -19,6 +19,16 @@ Owner commission (2026-07-23): *the awesomeness of HTMX combined with Svelte
 up 1.5GB to host a browser"); native is the point, Linux first; render like a
 game — fast; first target app: an IDE for CkLang itself.*
 
+Owner ruling (2026-07-23, subsequent — law): *"Test the HTML and the
+reactivity through a browser. This way we can test if it works. If we are
+reactive over http, we can be reactive over Udp when native."* The browser
+is thereby the **v0 test seat** — the reference renderer that validates the
+grammars and the patch law over the ratified networking wire *before* the
+native renderer exists (§4c, §10) — and the patch wire is
+**transport-agnostic by design**: one `NodePatch` format, N carriers (Ring /
+HTTP / UDP — `plan_ui_reactivity.md` §5). This does not soften "NOT
+browser-first": the browser is the test bench, never the product.
+
 Governing law it composes (never restates): `docs/ui/reactivity.md` (the
 owner's reactivity model — the actor loop IS Svelte 4; no VDOM; `reactive` as
 a checked manifest label); `plan_actor_state.md` (actors are records + trait
@@ -287,7 +297,34 @@ and provable: the parsers, the graph, layout, paint-into-a-region, and the
 carry the gate ladder to a real interactive program before the first
 Wayland gate (§10).
 
-### 4c. Input — the honest v0 keyboard note **(PROPOSED)**
+### 4c. The browser — the v0 REFERENCE SEAT (owner ruling, 2026-07-23)
+
+Before either native renderer runs, the whole pipeline is validated
+through a **real browser** served over the **ratified networking law** —
+the owner's ruling, and the cheapest possible reference: a mature
+HTML/CSS implementation we did not write renders the v0 subsets, and
+HTMX-style fragment responses exercise the patch law end to end
+("reactive over http" first; the same patches ride UDP/Ring "when
+native" — the transport law, `plan_ui_reactivity.md` §5).
+
+- **Zero new machinery:** the browser seat is `serve_index_http` +
+  `counter_http` (`plan_actor_networking.md` §10) with this plan's
+  serializer in the handler — a parallel test server is *rejected* (§11).
+- **Zero new floor surface:** it needs no §4b leaf — it front-runs them.
+- **What it proves / what it can't:** grammar validity, patch precision,
+  the fragment format, the wire path — yes; native frame budgets, damage
+  rects, text rendering — no (the native gates' job, unchanged).
+- The serializer itself is **landed today** as the `browser_emit` stone
+  (§10); the live gate `browser_counter` rides the actor slices.
+
+The judgment on ordering (**PROPOSED**): the browser seat comes **first
+in the validation order** — the grammars and patch law are proven against
+the reference renderer before the native seat consumes them — while the
+native ladder (leaves, Wayland codec, Surface) proceeds **alongside**, as
+its dependencies are owner-gated anyway. Nothing native waits on the
+browser except the formats it would otherwise have guessed.
+
+### 4d. Input — the honest v0 keyboard note **(PROPOSED)**
 
 `wl_keyboard` delivers keycodes plus a keymap **fd** in xkb text format;
 full xkb parsing is a large grammar this plan refuses to smuggle in. v0:
@@ -464,6 +501,13 @@ Pure-CkLang, leaf-free steps front-run every dependency (the networking
 2. **The reactivity desugar, by hand** + stone **`reactive_dirty`** — dirty
    mask, const dep table, precise recompute, message-driven, no actors
    (`plan_ui_reactivity.md` §4/§8). *(landed with this plan.)*
+2b. **The browser-seat serializer** + stone **`browser_emit`** — the page
+   walk + the patch-fragment walk emitting the §4c seat's exact bytes
+   (`plan_ui_reactivity.md` §5a), byte-for-byte asserted; no actors, no
+   networking. *(landed — owner ruling 2026-07-23.)*
+2c. **Gate `browser_counter`** — the browser seat LIVE over the ratified
+   wire (§10); rides the actor slices + `counter_http` machinery, so it
+   lands the moment they do — ahead of every native-renderer gate.
 3. **`Css.ck` v0 parser** + a `css_parse` stone — the property roster to a
    flat rule table (`plan_ui_html.md` §2).
 4. **The layout law** + a `layout_flex` stone — node table + rules + a
@@ -504,6 +548,26 @@ stones** (this plan's run), the rest are named targets:
   `with mut` + dirty mask, a `const` write-set×read-set table, and the
   assertion that **exactly** the dependent "nodes" recompute — Svelte-4
   semantics, zero runtime tracking, no actors.
+- **`browser_emit`** *(landed, `ck_driver/tests/browser_emit_run.rs` —
+  owner ruling 2026-07-23)* — the browser seat's wire format proven today:
+  the Counter node table + reactive slots emit the full page (103 bytes)
+  and the Inc patch-fragment response (52 bytes, the `hx-swap-oob` shape),
+  both asserted byte-for-byte; document-order walk with the open-element
+  stack; generated `ck-<instance>-<node>` patch targets. This is the
+  `browser_counter` gate's serializer, landed early — not a mock.
+- **`browser_counter`** *(target — FIRST live gate in the validation
+  order, §4c)* — the `counter_http` composition with the `browser_emit`
+  serializer in the handler: `Main` spawns the Counter component + the
+  listener; `GET /` serves the page shell + component (initial render);
+  `POST /inc` dispatches `Inc` and answers the §5a fragment; the
+  in-process Tcp client (the `serve_index_http` client shape) asserts
+  **initial page bytes** and **a patch round-trip** byte-for-byte —
+  curl-level CI, no browser binary required. What CI cannot assert —
+  the browser actually *rendering* the subset and htmx actually
+  *swapping* — is the human-in-a-browser check on the same served URL
+  (and, today, on `browser_emit`'s page written to a file): a manual
+  validation aid, never a gate. Rides: the actor slices +
+  `plan_actor_networking.md` §8/§10 machinery; nothing else.
 - **`css_parse`**, **`layout_flex`**, **`glyph_psf2`** — steps 3-5 above,
   each a freestanding numeric assertion.
 - **`tui_counter`** — the counter component live in a terminal: keys in
@@ -549,6 +613,11 @@ Each is §1 again; any interim states its honesty and dies into this design.
   deferred to a consumer-driven slice, none blocking the ladder.
 - **A second reactivity model for the web target** — one graph, one patch
   law; the wire carries the same patches as the Surface ring.
+- **A parallel test server for the browser seat** — `browser_counter` is
+  `counter_http`'s machinery with this plan's serializer in the handler;
+  a bespoke test listener would be a second wire law (owner ruling
+  2026-07-23 folded in via §4c; the networking gates are REUSED, never
+  duplicated).
 
 ## 12. Relationship to prior docs
 
@@ -593,7 +662,7 @@ ratified by this run:**
   `ftruncate`, and the `mmap` widening — five pure 1:1 rows, owner-pending;
   no `ioctl` (§4b).
 - **UI-P7** — v0 keyboard: built-in us-layout keycode table; xkb/IME
-  deferred (§4c).
+  deferred (§4d).
 - **UI-P8** — the frame loop on the serving tick; the no-per-frame-
   allocation inventory; configure-clamp (not crash) at the declared max;
   damage-coarsen (not grow) on rect overflow (§5).
@@ -605,6 +674,18 @@ ratified by this run:**
   `ide_shell` (§10).
 - **UI-P12** — `docs/editor.md` revision: egui shell superseded by the
   native substrate; node table realizes the `UI` ADT (§12).
+- **UI-P13** *(under the owner ruling 2026-07-23 — the ruling is law, the
+  elaboration PROPOSED)* — the browser as the v0 REFERENCE SEAT: validated
+  over the ratified networking machinery (no parallel server), first in
+  the validation order with the native ladder proceeding alongside; the
+  `browser_emit` stone (landed) + `browser_counter` gate and its
+  §10/§5b assertability split (curl-level CI now; human-in-a-browser as a
+  manual aid only) (§4c, §9·2b-2c, §10).
+- **UI-P14** *(same ruling)* — the transport-agnostic patch wire: one
+  `NodePatch` format over Ring / HTTP-fragment / UDP-datagram carriers;
+  UDP is the native *transport* layer and Wayland the *present* layer —
+  composed, not competing (the full law and its open option:
+  `plan_ui_reactivity.md` §5, UR-P10/P11).
 
 Grammar-level decisions (HTML/CSS subsets, node model, layout law) are
 ledgered in `plan_ui_html.md`; reactivity-law decisions in
