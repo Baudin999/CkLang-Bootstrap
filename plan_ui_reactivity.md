@@ -375,7 +375,8 @@ handler).
   no structural patches on any carrier (§5).
 - **UR-P11** — the UDP/Wayland layering: UDP is a patch *transport*
   between processes, Wayland is the *present* layer; they compose, they
-  do not compete — surfaced for the owner rather than guessed (§5).
+  do not compete (§5). **RATIFIED (owner, 2026-07-23): "yes, that's what
+  I mean — a split presentation layer with a 'backend layer'."**
 - **UR-P12** — the browser as v0 reference seat and the §5b
   assertability split (bytes now; HTTP round-trip at `browser_counter`;
   human-in-a-browser as manual aid only, never CI).
