@@ -515,6 +515,14 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // `messaging_run::fn_main_runs_a_pure_cklang_request_reply_dialogue_without_actors`
     // — pure-CkLang message passing over records/regions, no actor keyword.
     "messaging",
+    // `html_parse_run` — the first plan_ui_html.md gate: the closed v0 HTML
+    // subset parses to the flat index-linked node table in pure CkLang
+    // (bounded nodes, exit 42, freestanding).
+    "html_parse",
+    // `reactive_dirty_run` — the first plan_ui_reactivity.md gate: Svelte-4
+    // patch precision with ZERO runtime dependency tracking — write-set ×
+    // read-set patch plans as compile-time constants (exit 42, freestanding).
+    "reactive_dirty",
     // `primes_run::fn_main_sieves_a_million_and_lands_the_known_prime_count` —
     // the first computational-scale stone (the Primes drag-race seed): a
     // byte-flag sieve of Eratosthenes to 1,000,000 (~3.1M `while<N>`
