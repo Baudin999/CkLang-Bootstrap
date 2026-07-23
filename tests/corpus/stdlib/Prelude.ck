@@ -555,6 +555,68 @@ fn show_i64(n: i64) -> String {
    s
 }
 
+// Width-padded signed itoa — `show_i64` with a MINIMUM digit count: after the
+// drain, '0' bytes fill leftward until `width` digits stand (the sign, when
+// negative, is prepended OUTSIDE the width — `show_padded(-7, 2)` is `"-07"`).
+// The world-type formats (Types.ck) are built on this one engine: `Date`'s
+// 4-digit year, the 2-digit month/day/hh/mm/ss, `Money`'s 2-digit cents.
+// Bounds: digits ≤ 20 and width ≤ 20 fit the same `while<20>`/21-byte scratch
+// the plain engine uses; a wider `width` exceeds the declared bound and raises
+// IterationBound::Exceeded (bounded-everything), never spins.
+fn show_padded(n: i64, width: usize) -> String {
+   let buf = Alloc::os_acquire(21::usize);
+   let st  = Alloc::os_acquire(16::usize);   // word 0: value · word 8: write pos
+   let first_rem = n % 10::i64;
+   let first_digit = match first_rem < 0::i64 {
+      true  -> 48::i64 - first_rem
+      false -> 48::i64 + first_rem
+   };
+   Floor::store::<u8>(Floor::address_at(buf, 20::usize), Floor::ireduce::<i64, u8>(first_digit));
+   Floor::store::<i64>(Floor::address_at(st, 0::usize), n / 10::i64);
+   Floor::store::<usize>(Floor::address_at(st, 8::usize), 20::usize);
+   while<20> Floor::load::<i64>(Floor::address_at(st, 0::usize)) != 0::i64 {
+      let value = Floor::load::<i64>(Floor::address_at(st, 0::usize));
+      let rem = value % 10::i64;
+      let digit = match rem < 0::i64 {
+         true  -> 48::i64 - rem
+         false -> 48::i64 + rem
+      };
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+      let p1 = pos - 1::usize;
+      Floor::store::<u8>(Floor::address_at(buf, p1), Floor::ireduce::<i64, u8>(digit));
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+      Floor::store::<i64>(Floor::address_at(st, 0::usize), value / 10::i64);
+   }
+   while<20> (21::usize - Floor::load::<usize>(Floor::address_at(st, 8::usize))) < width {
+      let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+      let p1 = pos - 1::usize;
+      Floor::store::<u8>(Floor::address_at(buf, p1), 48::u8);
+      Floor::store::<usize>(Floor::address_at(st, 8::usize), p1);
+   }
+   let pos = Floor::load::<usize>(Floor::address_at(st, 8::usize));
+   let start = match n < 0::i64 {
+      true -> {
+         let p1 = pos - 1::usize;
+         Floor::store::<u8>(Floor::address_at(buf, p1), 45::u8);
+         p1
+      }
+      false -> pos
+   };
+   let len = 21::usize - start;
+   let s = Bytes::as_str(Alloc::slice(buf, start, len), len::Int);
+   Alloc::os_release(st);
+   s
+}
+
+// Keep only `s`'s text when `keep` holds, else the EMPTY tail of the same
+// region (`len 0`) — the scalar-selection idiom that lets a format choose
+// between a group and nothing without a String crossing a `match` arm
+// (debt #50). `TimeSpan`'s zero-group omission is built on this.
+fn take_if(s: String, keep: Bool) -> String {
+   let len = match keep { true -> Bytes::str_len(s) false -> 0 };
+   Bytes::as_str(Bytes::of_str(s), len)
+}
+
 // The per-type `Show` impls — each widens its value to the `u64` the one itoa
 // engine drains (the unsigned integers ARE u64 under `uextend`; the narrow slots
 // carry no sign). Signed `show` is implemented above; float `dtoa` remains

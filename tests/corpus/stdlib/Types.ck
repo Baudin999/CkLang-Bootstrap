@@ -163,6 +163,109 @@ fn days_from_civil(y0: Int, m: Int, d: Int) -> Int = {
    ((era * 146097) + doe) - 719468
 }
 
+// ── Show format helpers — the pure-CkLang text engines the world-type `Show`
+//    impls below share. Built on the Prelude itoa engines (`show_i64` /
+//    `show_padded` / `take_if`) + `Concat` (`++`); every body is integer
+//    arithmetic — the float-rendering world types (Geo) stay PARKED on dtoa.
+//    Formats: settled ones follow the in-file notes (Color `#RRGGBBAA`,
+//    civil ISO, duration groups); the rest are marked PROPOSED at their impl. ──
+
+// Floor division for a POSITIVE divisor (the civil-calendar eras need floored,
+// not truncated, quotients for pre-1970 days). `fdiv(-1, 400)` is `-1`.
+fn fdiv(a: Int, b: Int) -> Int {
+   let q = a / b;
+   let r = a % b;
+   match (r != 0) && (a < 0) { true -> q - 1 false -> q }
+}
+
+// Epoch days → ISO `YYYY-MM-DD` — Howard Hinnant's branch-free civil_from_days
+// (the exact inverse of `days_from_civil` above), then the padded writer:
+// 4-digit year, 2-digit month/day (a year outside 0..9999 renders unpadded-wide
+// or signed — the engine grows honestly, never truncates).
+fn date_text(days: Int) -> String {
+   let z = days + 719468;
+   let era = fdiv(z, 146097);
+   let doe = z - (era * 146097);
+   let yoe = (((doe - (doe / 1460)) + (doe / 36524)) - (doe / 146096)) / 365;
+   let y0 = yoe + (era * 400);
+   let doy = doe - (((365 * yoe) + (yoe / 4)) - (yoe / 100));
+   let mp = ((5 * doy) + 2) / 153;
+   let d = (doy - (((153 * mp) + 2) / 5)) + 1;
+   let m = match mp < 10 { true -> mp + 3 false -> mp - 9 };
+   let y = match m <= 2 { true -> y0 + 1 false -> y0 };
+   let dash: String = "-";
+   ((Prelude::show_padded(y, 4::usize) ++ dash) ++ (Prelude::show_padded(m, 2::usize) ++ dash)) ++ Prelude::show_padded(d, 2::usize)
+}
+
+// Nanoseconds-since-midnight → `HH:MM:SS` (PROPOSED: sub-second truncated —
+// the Time literal grammar carries no fraction; Show mirrors the literal).
+fn time_text(ns: Int) -> String {
+   let h = ns / 3600000000000;
+   let mi = (ns / 60000000000) % 60;
+   let s = (ns / 1000000000) % 60;
+   let colon: String = ":";
+   ((Prelude::show_padded(h, 2::usize) ++ colon) ++ (Prelude::show_padded(mi, 2::usize) ++ colon)) ++ Prelude::show_padded(s, 2::usize)
+}
+
+// Minor units → `-W.CC` decimal text (PROPOSED: no grouping separators — the
+// literal's `1,000` grouping is input sugar; Show emits the plain decimal).
+// Sign is carried explicitly so `-50` minor renders `-0.50` (a truncated
+// `whole` of 0 would otherwise drop it); every magnitude is remainder-bounded,
+// so the full i64 range (MIN included) renders exactly.
+fn money_text(minor: Int) -> String {
+   let whole = minor / 100;
+   let mag = match whole < 0 { true -> 0 - whole false -> whole };
+   let rem = minor % 100;
+   let cents = match rem < 0 { true -> 0 - rem false -> rem };
+   let sbuf = Alloc::os_acquire(1::usize);
+   Floor::store::<u8>(Floor::address_at(sbuf, 0::usize), 45::u8);
+   let sign_len = match minor < 0 { true -> 1 false -> 0 };
+   let sign = Bytes::as_str(sbuf, sign_len);
+   let dot: String = ".";
+   ((sign ++ Prelude::show_i64(mag)) ++ dot) ++ Prelude::show_padded(cents, 2::usize)
+}
+
+// Signed nanoseconds → duration groups `[-][Nh][Nm][Ns][Nms]`, zero groups
+// omitted (`133s` never; `2m13s` yes — mirrors the TimeSpan literal), `0s` for
+// the zero span. PROPOSED: sub-millisecond truncated (the literal grammar's
+// finest unit is `ms`). Each component magnitude is a remainder (or a /3600
+// quotient), so negation never overflows — i64::MIN renders exactly.
+fn span_text(ns0: Int) -> String {
+   let total_s = ns0 / 1000000000;
+   let rem_ns = ns0 % 1000000000;
+   let ms0 = rem_ns / 1000000;
+   let ms = match ms0 < 0 { true -> 0 - ms0 false -> ms0 };
+   let h0 = total_s / 3600;
+   let h = match h0 < 0 { true -> 0 - h0 false -> h0 };
+   let m0 = (total_s / 60) % 60;
+   let m = match m0 < 0 { true -> 0 - m0 false -> m0 };
+   let s0 = total_s % 60;
+   let s = match s0 < 0 { true -> 0 - s0 false -> s0 };
+   let hu: String = "h";
+   let mu: String = "m";
+   let su: String = "s";
+   let msu: String = "ms";
+   let zu: String = "0s";
+   let ht = Prelude::take_if(Prelude::show_i64(h) ++ hu, h != 0);
+   let mt = Prelude::take_if(Prelude::show_i64(m) ++ mu, m != 0);
+   let st = Prelude::take_if(Prelude::show_i64(s) ++ su, s != 0);
+   let mst = Prelude::take_if(Prelude::show_i64(ms) ++ msu, ms != 0);
+   let body = ((ht ++ mt) ++ st) ++ mst;
+   let full = body ++ Prelude::take_if(zu, Bytes::str_len(body) == 0);
+   let sbuf = Alloc::os_acquire(1::usize);
+   Floor::store::<u8>(Floor::address_at(sbuf, 0::usize), 45::u8);
+   let sign_len = match ns0 < 0 { true -> 1 false -> 0 };
+   Bytes::as_str(sbuf, sign_len) ++ full
+}
+
+// One uppercase hex digit of `v` at bit offset `shift` (PROPOSED: uppercase —
+// the literal's `hex` class admits both cases; Show emits `A`..`F`).
+fn hex_char(v: u64, shift: u64) -> u8 {
+   let d = (v >> shift) & 15::u64;
+   let code = match d < 10::u64 { true -> 48::u64 + d false -> 55::u64 + d };
+   Floor::ireduce::<u64, u8>(code)
+}
+
 // The currency tags — a CLOSED set, and that closure IS the safety. Because
 // `Currency` is a `data` sum, `Money<currency: Currency>` admits ONLY its variants:
 // `Money<ZZZ>` is a compile error (no such variant). An OPEN tag —
@@ -192,8 +295,25 @@ impl Equals<Color> {
    fn equals(a: Color, b: Color)     -> Bool = a.value == b.value
    fn not_equals(a: Color, b: Color) -> Bool = a.value != b.value
 }
-// impl Show<Color> — hex format `#RRGGBBAA`; body is CkLang over the arena, lands
-// with plan_show (needs the itoa/hex writer). Declared complete, body pending.
+// Show<Color> — `#RRGGBBAA` (the in-file settled format; alpha always spelled,
+// `FF` for the opaque default — mirrors the widest literal form): '#' + 8 hex
+// nibbles of the packed u32, most significant first, via `hex_char`.
+impl Show<Color> {
+   fn show(c: Color) -> String {
+      let buf = Alloc::os_acquire(9::usize);
+      let v = Floor::uextend::<u32, u64>(c.value);
+      Floor::store::<u8>(Floor::address_at(buf, 0::usize), 35::u8);
+      Floor::store::<u8>(Floor::address_at(buf, 1::usize), hex_char(v, 28::u64));
+      Floor::store::<u8>(Floor::address_at(buf, 2::usize), hex_char(v, 24::u64));
+      Floor::store::<u8>(Floor::address_at(buf, 3::usize), hex_char(v, 20::u64));
+      Floor::store::<u8>(Floor::address_at(buf, 4::usize), hex_char(v, 16::u64));
+      Floor::store::<u8>(Floor::address_at(buf, 5::usize), hex_char(v, 12::u64));
+      Floor::store::<u8>(Floor::address_at(buf, 6::usize), hex_char(v, 8::u64));
+      Floor::store::<u8>(Floor::address_at(buf, 7::usize), hex_char(v, 4::u64));
+      Floor::store::<u8>(Floor::address_at(buf, 8::usize), hex_char(v, 0::u64));
+      Bytes::as_str(buf, 9)
+   }
+}
 
 // ── Money<c> — `i64` minor units, currency in the type. Dual markers per currency
 //    (plan_literals §4). Arithmetic stays within one currency; cross-currency is
@@ -242,8 +362,29 @@ impl Equals<Money<EUR>> {
 }
 // impl Convert<Money<USD>, Money<EUR>> (and the reverse) — rate-based arithmetic,
 // NOT the `::T` coercion path (plan_values_02 §4d); the rate is app-supplied, so the
-// impl lands where the rate lives. impl Show<Money<USD>> / <Money<EUR>> — per
-// currency, land with plan_show. Both declared complete, bodies pending.
+// impl lands where the rate lives. Declared complete, body pending.
+
+// Show<Money<c>> — PROPOSED format `-W.CC USD` / `-W.CC EUR` (decimal from the
+// minor-unit rep + the ISO code as suffix; no grouping separators — the
+// literal's `1,000` grouping is input sugar). One impl per tag, no blanket.
+// KNOWN GAP (pre-existing, 2026-07-23): the impls typecheck and the bodies are
+// the same engines the temporal Shows run through, but an app-side
+// `Show::show(m)` / `m.show()` on a TAG-parameterised type lowers Unsupported
+// today (the operator path dispatches on tags — cross_impl_add — the
+// qualified/method trait-call path does not yet). The call surface lands with
+// that dispatch fix; nothing here is faked.
+impl Show<Money<USD>> {
+   fn show(x: Money<USD>) -> String {
+      let tag: String = " USD";
+      money_text(x.value) ++ tag
+   }
+}
+impl Show<Money<EUR>> {
+   fn show(x: Money<EUR>) -> String {
+      let tag: String = " EUR";
+      money_text(x.value) ++ tag
+   }
+}
 
 // ── Geo — a `(lat, lon)` pair of `f64`. `°` + N/S/E/W is the marker (plan_literals
 //    §4). Ordered lexicographically (lat, then lon). ──
@@ -373,5 +514,29 @@ impl Sub<Date, DateSpan, Date>         { fn sub(a: Date, b: DateSpan)     -> Dat
 //   TimeSpan.seconds(n) / .minutes(n) / .hours(n) / .millis(n)   — constructors
 //   span.as_seconds() / .as_millis() / .as_nanos()               — extractors (truncating)
 //   span.abs() -> TimeSpan   span.negate() -> TimeSpan            — sign ops
-// impl Show<TimeSpan|Date|Time|DateTime|DateSpan> — canonical text (duration `2m13s`,
-// ISO for the civil types); bodies are CkLang over the arena, land with plan_show.
+
+// Show for the temporal tier — canonical text mirroring each type's literal:
+//   TimeSpan → duration groups (`2m13s`; PROPOSED details at `span_text`)
+//   Date     → ISO `YYYY-MM-DD` (`date_text`, the civil_from_days inverse)
+//   Time     → `HH:MM:SS` (PROPOSED: sub-second truncated, at `time_text`)
+//   DateTime → `<date>T<time>Z` (UTC — the rep is UTC ns; the `Z` is honest)
+//   DateSpan → `<days>d` (PROPOSED: DateSpan claims no literal; `d` mirrors the
+//              day unit the type counts — `5d`, `-2d`, `0d`)
+impl Show<TimeSpan> { fn show(x: TimeSpan) -> String = span_text(x.value) }
+impl Show<Date>     { fn show(x: Date)     -> String = date_text(x.value) }
+impl Show<Time>     { fn show(x: Time)     -> String = time_text(x.value) }
+impl Show<DateTime> {
+   fn show(x: DateTime) -> String {
+      let days = fdiv(x.value, 86400000000000);
+      let ns = x.value - (days * 86400000000000);
+      let tsep: String = "T";
+      let zsuf: String = "Z";
+      ((date_text(days) ++ tsep) ++ time_text(ns)) ++ zsuf
+   }
+}
+impl Show<DateSpan> {
+   fn show(x: DateSpan) -> String {
+      let du: String = "d";
+      Prelude::show_i64(x.value) ++ du
+   }
+}
