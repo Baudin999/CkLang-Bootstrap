@@ -43,25 +43,51 @@ owner call → implement) worked twice; keep them for design-touching slices.
   the niladic trait never changed. KILL: `supervisor_cell.rs` whole + the
   entire CellSeat/cells mark channel. Net Rust −4. Also: architecture
   scanner hardened (literal-interior fn-signature false matches dropped).
-- **Suite: 87 test suites green / 1 red, DECLARED:** `raise_trap_run`
-  (pre-existing LC10 codegen gap — "unsupported Floor IR form" in
-  defer/Panic::raise; owned by a later runtime slice). `counter_run` is
-  GREEN: `ckc run tests/corpus/counter` prints `counted to: 5`, exits 0.
+- **Suite (post branch-sync): 2 failing binaries.** `raise_trap_run` —
+  DECLARED (pre-existing LC10 codegen gap — "unsupported Floor IR form" in
+  defer/Panic::raise; owned by a later runtime slice). `stdlib_type_clean` —
+  a MERGE-SEMANTIC REGRESSION under repair: syncing `wip_v2` into this
+  branch (to pick up `counter_inc`) brought the traits-fill Show matrix
+  (`Types.ck` +194) together with the routing slice's stricter settling
+  (calls typed by the settled impl's return signature) for the first time —
+  Show impls now red with E0722/E0702 String-width mismatches
+  (`String<320/256/384>` returned/passed against declared `String<64>`
+  surfaces). Both sides were green alone; the combination is not. A fix
+  agent owns it; do NOT land the payload slice over this red. `counter_run`
+  is GREEN: `ckc run tests/corpus/counter` prints `counted to: 5`, exits 0.
 
 ## NEXT: the payload slice (owner-reordered — the fundamentals first)
 
 Owner ruling (2026-07-24): payload crossing and the tick are FUNDAMENTAL and
-jump the queue. The owner is authoring a new counter corpus whose message
-carries an actual Int value to increment by (name TBD — check
-`tests/corpus/` for a new counter-like app before dispatching; if absent,
-ask). That corpus is the gate. The slice: per-receive rings,
-`concurrency(R) × block_size(R)` block sizing (message + max transient,
-CLAUDE.md receive memory model), copy-in at enqueue, payload delivery at
-dispatch (today only empty `M {}` routes; a payloaded M fails typecheck at
-the generated dispatch literal — the honest staging to remove). Constraint
-from the landed rewrite: a message is a module-qualified record literal
-declared in the target actor's module (`Counter::Inc { by: 2::u8 }`); if the
-owner wants a bare-value surface, that is a design point for the brief.
+jump the queue. **The gate is the owner's hand-authored
+`tests/corpus/counter_inc`** (committed on `wip_v2`, merged into this
+branch): the message is a **sum type** — `data CounterMessage { Inc(Int),
+Report }` in `Counter.ck` — NOT a record-per-message. As authored it is the
+STARTING point: the send sites still write the empty pre-payload form
+(`counter.send(Counter::Inc {})`) and `receive<Inc>` still increments by
+`1::u8`; the slice evolves corpus + surface together so an actual `Int`
+crosses the ring and the counter increments BY it (e.g. `Inc(2)` — sum-type
+variant construction at the send site, payload consumed via `m` in the
+receive). Owner requirements, explicit (2026-07-24, verbatim intent):
+**(1)** the value passed to `CounterMessage::Inc` is ADDED to the counter
+state value (`index with mut (index + m-payload)` — not `+ 1`);
+**(2)** the agent AUTHORS a sibling corpus **`counter_inc_record`** whose
+message is a record `Inc` carrying BOTH a `value` AND an `operation`
+(add | sub | multiply — an or-union field), the receive applying the
+operation to the state — that is the record-passing proof. Both corpora
+green = the slice's gate. `counter_inc`'s two declared `E0301`s (its
+trap.md) are the slice's KILL — ratchet trap.md to empty and land
+`counter_inc_run` asserting the summed total. `data` is sugar (variants ARE records
+under the hood), so the block-sizing law should be ONE law over the variant
+payloads: per-receive rings, `concurrency(R) × block_size(R)` (message +
+max transient, CLAUDE.md receive memory model), copy-in at enqueue, payload
+delivery at dispatch (today only empty `M {}` routes; a payloaded M fails
+typecheck at the generated dispatch literal — the honest staging to remove).
+The landed rewrite requires module-qualified message construction in the
+target actor's module (`Counter::Inc`/…) — the sum-type surface must
+resolve the variant the same way; how a variant literal spells at the send
+site (`Counter::Inc(2)`) is a design point the brief must settle from
+`plan_literals.md`/`docs` before coding.
 
 ## The queue after payloads (owner-ordered, each a FRESH agent)
 
@@ -140,7 +166,7 @@ git status --short          # expect: clean
 cd src/rust && cargo test -p ck_driver --test architecture   # 23/23
 cargo test -p ck_driver --test counter_run --test actor_state_run --test fs8_default_run  # green
 # the one declared red: raise_trap_run — pre-existing LC10, owned later
-ls ../../tests/corpus/ | grep -i count   # owner's new Int-payload corpus landed yet?
+cat ../../tests/corpus/counter_inc/Counter.ck   # the payload gate — sum-type Inc(Int)
 ```
 Then read `plan_actor_state.md` (the law; §4 owner blockquote) and dispatch
 the payload slice per the NEXT section above.

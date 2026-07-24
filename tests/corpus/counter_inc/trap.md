@@ -1,17 +1,21 @@
-# Traps — counter
+# Traps — counter_inc (the payload-slice gate, DECLARED RED)
 
 Declared gap between this app (full intended CkLang) and today's unfinished
 front-end. Reconciled strict-exhaustive both ways by the corpus harness
 (`ck_driver/tests/corpus.rs`); ratchet down as the compiler grows.
 
-**No front-end traps.** Under the §2a desugar (`plan_actor_state.md`) the
-whole app is front-end clean: `stop()` in the helper resolves as
-`Actor::stop(c)` through the generated `impl Actor<Counter>`, and the
-routing slice settles the rest — `Actor::start::<…>` types by its settled
-impl signature, and `counter.send(…)` rewrites at load into the registry
-route (`Counter::ck_send_*` over the Supervisor registry cell).
+This is the owner's hand-authored payload gate (2026-07-24): the message is
+a **sum type** — `data CounterMessage { Inc(Int), Report }` — and the
+routing machinery cannot yet route a payload-carrying variant: the generated
+send/dispatch text resolves only empty `M {}` messages, so the desugared
+page trips two `E0301`s at the generated lines. **These traps are the
+payload slice's KILL**: when payloads cross (copy-in at enqueue, delivery at
+dispatch, the value ADDED to the counter state — not `+ 1`), this file
+ratchets to empty and `counter_inc_run` asserts the summed total.
 
-The RUNTIME gate is GREEN (the routing slice, plan §4/§8): five `Inc`s
-enqueue into the instance's in-region ring, the root pump drains them into
-`receive<Inc>` over the SAME region, `Report` observes the accumulated 5,
-prints, and self-stops — the registry empties and the program exits 0.
+### Counter.ck
+
+```trap
+E0301: 105, 23
+E0301: 110, 23
+```
