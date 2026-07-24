@@ -1,0 +1,108 @@
+// Zed tasks for CkLang — compile / run / test corpus stones and the gates.
+//
+// The tagged tasks light up as ▶ gutter buttons via the extension's
+// runnables.scm: `test fn` → ck-test, `fn main` / `actor Main` → ck-run,
+// `mod` header → ck-check. Everything is also reachable via `task: spawn`.
+//
+// `ckc run`/`ckc test` execute inside the `ckc` container (docker) — the
+// front-end tasks (`check`, corpus inspect, gates) need no container.
+[
+  // ── tagged: gutter runnables ────────────────────────────────────────────
+  {
+    "label": "ck test — $ZED_DIRNAME",
+    "command": "cargo run -q -p ckc -- test \"$ZED_DIRNAME\"",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "tags": ["ck-test"],
+    "reveal": "always"
+  },
+  {
+    "label": "ck run — $ZED_DIRNAME",
+    "command": "cargo run -q -p ckc -- run \"$ZED_DIRNAME\"",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "tags": ["ck-run"],
+    "reveal": "always"
+  },
+  {
+    "label": "ck check — $ZED_FILE",
+    "command": "cargo run -q -p ckc -- check \"$ZED_FILE\"",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "tags": ["ck-check"],
+    "reveal": "always"
+  },
+
+  // ── spawnable: file / stone level ───────────────────────────────────────
+  {
+    "label": "ck: check current file (front-end diagnostics)",
+    "command": "cargo run -q -p ckc -- check \"$ZED_FILE\"",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: check current file (trap.md blocks)",
+    "command": "cargo run -q -p ckc -- check \"$ZED_FILE\" --traps",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: run current stone (container)",
+    "command": "cargo run -q -p ckc -- run \"$ZED_DIRNAME\"",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: run current stone (container, --mem arena report)",
+    "command": "cargo run -q -p ckc -- run \"$ZED_DIRNAME\" --mem",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: test current stone (in-language test fns, container)",
+    "command": "cargo run -q -p ckc -- test \"$ZED_DIRNAME\"",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: corpus inspect current stone (parse + resolve)",
+    "command": "./scripts/test.sh --corpus:$(basename \"$ZED_DIRNAME\")",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: driver gate for current stone (cargo test <stone>_run)",
+    "command": "cargo test -p ck_driver --test \"$(basename \"$ZED_DIRNAME\")_run\" -- --nocapture",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "reveal": "always"
+  },
+
+  // ── spawnable: suites & gates ───────────────────────────────────────────
+  {
+    "label": "ck: full quality gates (fmt + clippy + workspace tests)",
+    "command": "./scripts/test.sh",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: corpus inspect — everything",
+    "command": "./scripts/test.sh --corpus",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: grammar gate (tree-sitter over full corpus)",
+    "command": "./editors/tree-sitter-cklang/check-corpus.sh",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: reinstall Zed extension (grammar + queries)",
+    "command": "./editors/zed-cklang/install-dev.sh",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    "label": "ck: stop the ckc container",
+    "command": "cargo run -q -p ckc -- stop",
+    "cwd": "$ZED_WORKTREE_ROOT/src/rust",
+    "reveal": "always"
+  }
+]

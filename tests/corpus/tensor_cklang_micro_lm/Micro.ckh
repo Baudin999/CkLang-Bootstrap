@@ -1,0 +1,24 @@
+mod Micro
+
+"""
+The first CkLang-native micro language model. It is deliberately small: a
+three-token alphabet, two-token contexts, hard attention selecting the latest
+token, and a 3x3 integer margin head. The model learns the cyclic language
+`a -> c`, `b -> a`, `c -> b`.
+
+The stone is not a claim about Gemma-scale quality. It is the smallest useful
+language-model artifact whose forward pass, loss, update, prediction, and
+replay are all CkLang. It uses the existing Tensor kernels and no new floor
+operation.
+"""
+
+fn put(r: Region, i: usize, v: Int) -> Unit
+fn lane(r: Region, i: usize) -> Int
+fn bad(got: Int, want: Int, code: Int) -> Int
+fn first(sofar: Int, next: Int) -> Int
+fn target_of(token: Int) -> Int
+fn attention_forward(contexts: Region, scores: Region, selected: Region, hidden: Region) -> Unit
+fn forward(hidden: Region, weights: Region, scores: Region) -> Unit
+fn margin_loss(scores: Region, targets: Region, contexts: Region) -> Int
+fn train_epoch(hidden: Region, targets: Region, contexts: Region, weights: Region, scores: Region, dz: Region) -> Unit
+fn predictions(scores: Region, contexts: Region, out: Region) -> Unit

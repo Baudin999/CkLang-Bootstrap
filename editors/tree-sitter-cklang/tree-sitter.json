@@ -1,0 +1,22 @@
+{
+  "grammars": [
+    {
+      "name": "cklang",
+      "camelcase": "Cklang",
+      "scope": "source.cklang",
+      "path": ".",
+      "file-types": ["ck", "ckh"],
+      "highlights": "queries/highlights.scm",
+      "injection-regex": "^(ck|cklang)$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "CkLang grammar for tree-sitter",
+    "authors": [{ "name": "CkLang" }],
+    "links": {
+      "repository": "https://github.com/Baudin999/CkLang"
+    }
+  }
+}

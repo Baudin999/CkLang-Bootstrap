@@ -1,0 +1,1 @@
+../../zed-cklang/languages/cklang/highlights.scm

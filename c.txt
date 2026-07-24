@@ -1,0 +1,24 @@
+.worktrees/actors-pure
+
+● All stopped, worktree clean at f7d21fa. Everything's committed and safe for tomorrow.
+
+  Where we landed
+
+  Branch slice-actors-pure (in worktree .worktrees/actors-pure, off wip_v2) — 8 commits, net −7137 Rust / +72 CkLang. Your main tree is untouched.
+
+  Working, verified against real binaries:
+  - Rust actor+test runtime backend deleted (−7914) — no more resolve()=="Supervisor" hand-synthesis
+  - Single stateless actors run (hello_world), interface effect-ops dispatch
+  - Single stateful actor runs — the 42 proof; state {} is an ordinary let mut record, no cell
+  - Actor size calculated as a record; slots are ordinary fns; SpawnExpr gone
+  - The actor-model law written into CLAUDE.md (ece7115): actor = runtime boundary; state = plain let mut record; the receive block-ring concurrency
+  model
+
+  Not yet built (tomorrow's start): message-passing — send, receive dispatch, the drain, multi-actor → counter, then explosion.
+
+  The one thing to carry into tomorrow
+
+  The messaging spine is where three agents stalled — they kept anchoring on the ist (assuming "self-send needs a mailbox," inventing a slot-ABI
+  change). The unblock is already identified and is the natural first move: prove receive as a callable fn that threads state as a value by calling it
+  directly from spawn (count→3, no mailbox). Once that green intermediate lands, send + drain just routes the same handler. That's the note for the
+  fresh start.
