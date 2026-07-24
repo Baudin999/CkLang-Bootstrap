@@ -612,4 +612,33 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // the self-play training line, the legend, an AI move, the exact drawn board, and that
     // the result is `Draw.` and never a human win.
     "ml_tictactoe",
+    // `records_01_run::fn_main_constructs_a_record_and_reads_every_field_at_its_offset`
+    // — the records mandate (owner 2026-07-24), part 1: record CREATION +
+    // MEMORY LAYOUT over the mandated `Address` (bounded-String fields + an
+    // all-bare-union `Type` field, one inline tag word — the shared ABI row's
+    // new `ValueRepr::Variant` arm); distinct per-field values re-read at
+    // their offsets + the String-free record's `sizeof` fold; exit 42,
+    // freestanding.
+    "records_01",
+    // `records_02_run::fn_main_nests_records_and_projects_through_the_chain`
+    // — part 2: NESTED records (`Person { …, Address: Address }`) laid inline
+    // — the projection chain `p.Address.PostalCodeL.value.len` is offset
+    // arithmetic over ONE 88-byte frame; built inline AND from a variable,
+    // extracted back out intact; nested String-free `sizeof` fold; exit 42.
+    "records_02",
+    // `records_03_run::fn_main_passes_records_through_fns_and_mutates_in_place`
+    // — part 3: the mandated fn shapes (`createPerson() -> Person`,
+    // `updatePersonAddress(p, newAddress) -> Person` via the copying `with`)
+    // + the two mutation surfaces (`with mut { FirstName: … }` in place, the
+    // nested `with mut { Address: … with { Type: … } }`), every untouched
+    // field re-asserted; exit 42, freestanding.
+    "records_03",
+    // `records_04_run::a_record_crosses_the_actor_boundary_is_mutated_and_comes_back`
+    // — part 4, the round trip: a whole `Person` crosses the actor boundary
+    // INSIDE a message (the payload law: block sizing off the ABI width,
+    // copy-in at enqueue, delivery at dispatch), is mutated by the Mutator
+    // actor with the records_03 sequence, and comes BACK through the
+    // `replyTo: ActorRef<T>` field the message carried; the Requester's
+    // receive slot asserts every field; exit 0, stdout `roundtrip: 42`.
+    "records_04",
 ];

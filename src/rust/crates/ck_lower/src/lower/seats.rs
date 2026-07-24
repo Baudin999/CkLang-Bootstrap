@@ -35,6 +35,11 @@ pub struct SeatFacts {
     seated: HashMap<Span, LocalId>,
     /// Release call: the call's span → the receiver's local (arg 0 rewrites).
     releases: HashMap<Span, LocalId>,
+    /// Width seat: a generated `0::usize` placeholder's span → the message
+    /// record's ABI byte width (driver-resolved off the shared layout row) —
+    /// the routing text's block sizing, the one number surface text cannot
+    /// spell (`sizeof` is the arena fold and refuses String-bearing records).
+    widths: HashMap<Span, u32>,
 }
 
 impl SeatFacts {
@@ -54,6 +59,11 @@ impl SeatFacts {
         self.releases.insert(span, local);
     }
 
+    /// Record that the placeholder at `span` lowers to the constant `width`.
+    pub fn insert_width(&mut self, span: Span, width: u32) {
+        self.widths.insert(span, width);
+    }
+
     /// The region local the literal at `span` seats over, if marked. Matched
     /// END-anchored (file + end byte): a CST value-position node's span may
     /// carry LEADING trivia the desugar's byte range does not, while the end
@@ -70,6 +80,13 @@ impl SeatFacts {
         Self::end_anchored(&self.releases, span)
     }
 
+    /// The constant width the placeholder at `span` lowers to, if marked.
+    /// End-anchored like [`Self::seated`].
+    #[must_use]
+    pub fn width(&self, span: Span) -> Option<u32> {
+        Self::end_anchored(&self.widths, span)
+    }
+
     fn end_anchored<V: Copy>(map: &HashMap<Span, V>, span: Span) -> Option<V> {
         if let Some(&local) = map.get(&span) {
             return Some(local);
@@ -82,6 +99,6 @@ impl SeatFacts {
     /// Whether the table holds no facts.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.seated.is_empty() && self.releases.is_empty()
+        self.seated.is_empty() && self.releases.is_empty() && self.widths.is_empty()
     }
 }

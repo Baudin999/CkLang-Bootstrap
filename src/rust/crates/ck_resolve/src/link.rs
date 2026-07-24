@@ -271,8 +271,55 @@ fn build_module_scope(
         // promotion law a `provides` module rides, keyed on the compiler's
         // own naming, never on a user or stdlib name.
         promote_generated_runtime(&mut scope, impl_.tree, impl_.src, interner);
+        // An ACTOR page publishes its whole surface (CLAUDE.md · the actor
+        // model; the counter corpus's documented design): its message types
+        // are declared OUTSIDE the actor so both sides agree on the type and
+        // its size, and the SENDER names them cross-module
+        // (`Counter::Inc {}` / `Counter::CounterMessage::Inc(2)`) — yet a
+        // `.ckh` cannot exist for the page (the desugared routing surface is
+        // load-generated). Detection is keyed on the desugar's own reserved
+        // namespace — the page carries a generated `fn ck_start` — never on a
+        // user or stdlib name.
+        if declares_generated_lifecycle(impl_.tree, impl_.src) {
+            promote_actor_page(&mut scope, impl_.tree, impl_.src, interner);
+        }
     }
     scope
+}
+
+/// Whether the page carries the §2a desugar's generated lifecycle entry
+/// (`fn ck_start`) — the structural "this page declared an `actor`" signal
+/// after the keyword is expanded away.
+fn declares_generated_lifecycle(tree: &SyntaxNode, src: &str) -> bool {
+    child_nodes(tree).any(|node| {
+        matches!(DeclHead::from_node(node), Some(DeclHead::Fn(f))
+            if f.name().is_some_and(|n| n.text(src) == "ck_start"))
+    })
+}
+
+/// Promote every named top-level declaration of an actor page to
+/// [`Visibility::Public`] — "an actor module publishes its whole surface"
+/// (see [`build_module_scope`]): the message records / `data` unions beside
+/// the actor are the cross-module send surface, and the desugared record type
+/// itself is named in `ActorRef<Mod::Ty>` annotations.
+fn promote_actor_page(
+    scope: &mut ModuleScope,
+    tree: &SyntaxNode,
+    src: &str,
+    interner: &mut Interner,
+) {
+    for node in child_nodes(tree) {
+        let Some(head) = DeclHead::from_node(node) else {
+            continue;
+        };
+        let Some(name) = head.name() else {
+            continue;
+        };
+        let sym = interner.intern(name.text(src));
+        if let Some(entry) = scope.lookup_mut(sym) {
+            entry.vis = Visibility::Public;
+        }
+    }
 }
 
 /// Promote every top-level `fn ck_*` of an impl page to

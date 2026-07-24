@@ -160,6 +160,18 @@ fn field_repr(
             by_ref: false,
         })));
     }
+    // An **all-bare or-union** field (`Type: AddressType` where every member
+    // is a payload-free variant) is ONE immediate tag word — the P2.3 repr,
+    // `docs/lowering.md` LC5's `FieldRepr::Variant` case. Shape-selected (all
+    // members bare variants), never a name. A union with ANY payload variant
+    // keeps NO row — the LC5 scope-out holds (a mixed-union value in a record
+    // field would alias its frame pointer).
+    if let Ty::Union(members) = field_ty
+        && !members.is_empty()
+        && members.iter().all(|m| is_bare_variant(interner, m))
+    {
+        return Some(ValueRepr::Variant);
+    }
     if let Ty::Nominal { id, args } = field_ty {
         // `String<N>`/`EmptyString` field → the `(position, len)` pair, by the
         // well-known id (owned debt #3), never a name. Checked first: `String`
@@ -168,14 +180,37 @@ fn field_repr(
         if interner.is_string_or_empty(*id) {
             return Some(ValueRepr::Str);
         }
-        if args.is_empty() {
-            if let Some(leaf) = interner.leaf_repr(*id) {
-                return Some(scalar_repr(leaf));
-            }
-            if interner.is_record(*id) && interner.generic_params(*id).is_empty() {
-                return resolve_record(interner, field_types, *id, visiting).map(ValueRepr::Record);
-            }
+        if args.is_empty()
+            && let Some(leaf) = interner.leaf_repr(*id)
+        {
+            return Some(scalar_repr(leaf));
+        }
+        // A nested record field flattens to its own slots — including the
+        // phantom-parameter case (`ActorRef<T> = { id: ActorId }` as a
+        // message field): the layout law is the FIELDS' shapes, never the
+        // parameter list, and `resolve_record` self-guards — a genuinely
+        // generic record's `Var`-typed field yields no repr, so it still
+        // resolves `None` honestly.
+        if interner.is_record(*id) {
+            return resolve_record(interner, field_types, *id, visiting).map(ValueRepr::Record);
         }
     }
     None
+}
+
+/// Whether a union member is a **bare** (payload-free) `data` variant — the
+/// per-member test of the all-bare-union field arm above: a registered variant
+/// nominal whose `payload_arity` is 0. Structural (the interner's variant
+/// roster), never a name probe.
+fn is_bare_variant(interner: &Interner, member: &Ty) -> bool {
+    let Ty::Nominal { id, .. } = member else {
+        return false;
+    };
+    let Some(parent) = interner.variant_parent(*id) else {
+        return false;
+    };
+    interner
+        .data_info(parent)
+        .and_then(|info| info.variants.iter().find(|v| v.type_id == *id))
+        .is_some_and(|v| v.payload_arity == 0)
 }

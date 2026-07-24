@@ -4,35 +4,50 @@
 //! in-region mailbox ring), the monomorphic send/drain/dispatch runtime fns,
 //! and the receive-less root's registry pump. All emitted text is ordinary,
 //! hand-writable CkLang; the only compiler cooperation is the span-keyed mark
-//! channel (`ck_lower::lower::seats`) for the three identities surface text
-//! cannot spell — the record IS the region (seat), a call's arg 0 IS a
-//! local's base word (release), and arg 0 IS the registry cell (cell).
+//! channel (`ck_lower::lower::seats` + `ck_types::SeatTypes`) for the
+//! identities surface text cannot spell — the record IS the region (seat), a
+//! call's arg 0 IS a local's base word (release), a routing expression IS a
+//! record's base word (type seat), and a placeholder IS a message's ABI byte
+//! width (width seat).
+//!
+//! **The payload law** (2026-07-24 — the `counter_inc` gate's kill): a message
+//! CROSSES AS ITS VALUE. One generic law over the message record's layout:
+//! - **block sizing** — one ring per instance, 8 blocks of
+//!   `8 (tag) + max over the receive set of width(M)` bytes (`ck_blk`, each
+//!   width a driver-settled width seat off the shared ABI row);
+//! - **copy-in at enqueue** — `ck_send_M(cell, target, m)` hands `m`'s base
+//!   word (type-seated `usize`) to `ck_put`, which stages the tag and the
+//!   message words into the next free block and commits (`Ring.ck`);
+//! - **delivery at dispatch** — `ck_step` reads the oldest block's tag and
+//!   payload address, consumes the block, and dispatches; `ck_recv_i` passes
+//!   the payload address to `Receive::receive` type-seated at the row's `M`,
+//!   so codegen hands it over as the by-ref record base — the record IS the
+//!   block.
 //!
 //! Staging, stated honestly:
-//! - the mailbox is ONE FIFO ring per instance (tag-word blocks) laid INSIDE
-//!   the actor's single region, directly behind the record
-//!   (`Floor::mmap(sizeof::<T>() + RING_BYTES)`); §3a's cross-type FIFO
-//!   ("the five `Inc`s complete before `Report`") requires the one queue.
-//!   Per-receive rings (and payload blocks) arrive with real message
-//!   payloads — today a message CROSSES AS ITS TAG ONLY, so only empty
-//!   message records route (a payloaded `M` fails typecheck honestly at the
-//!   generated `M {}` dispatch literal, never silently);
+//! - one FIFO ring per instance (§3a's cross-type FIFO — "the five `Inc`s
+//!   complete before `Report`" needs the one queue), laid INSIDE the actor's
+//!   single region directly behind the record;
+//! - the copy loop is bounded `while<64>` — a message wider than 64 words
+//!   (512 B) trips the loop bound honestly at runtime;
+//! - a block is CONSUMED before its handler runs (the pre-payload dequeue
+//!   order, kept so a self-stopping handler never touches its freed ring):
+//!   the payload words stay intact until the write cursor cycles back over
+//!   the block — over-write, never free (`CLAUDE.md` · the actor model);
 //! - the drain runs on the receive-less root's synchronous pump: `Floor.tick`
-//!   has no emission yet, so the tick grain's decoupled drain awaits it. The
-//!   dispatch itself is the §4 law — static tag → `Receive::receive(c, m)`
-//!   through ordinary coherence, no `CallIndirect`, no vtable, no name probe.
+//!   has no emission yet. The dispatch itself is the §4 law — static tag →
+//!   `Receive::receive(c, m)` through ordinary coherence, no `CallIndirect`,
+//!   no vtable, no name probe.
 
 use std::fmt::Write as _;
 
 use ck_lex::SyntaxKind;
 use ck_syntax::{SyntaxChild, SyntaxNode};
 
-use super::{Binding, Marks, ReceiveParts, RegionSeat, ReleaseSeat, child_nodes, node_text};
-
-/// One instance's mailbox ring, in bytes: the Ring.ck five-word header plus
-/// 8 one-word (tag) blocks — `concurrency × block_size` with the v0 tag-only
-/// envelope. A full ring + another send RAISES (`Ring::stage`'s guard).
-pub(super) const RING_BYTES: u32 = 40 + 8 * 8;
+use super::{
+    Binding, Marks, ReceiveParts, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat, child_nodes,
+    node_text,
+};
 
 /// The full-field record literal `Foo { id: 0::u8, sup: <sup>, x: <init>, … }`
 /// — shared by the seated `ck_start` literal (`sup` = the passed registry base)
@@ -55,10 +70,11 @@ fn msg_leaf(msg: &str) -> &str {
     msg.rsplit("::").next().unwrap_or(msg).trim()
 }
 
-/// Emit the per-actor runtime fns (only for an actor WITH receives): the ring
-/// view, the liveness-checked drain, the static tag → `Receive::receive`
-/// dispatch, and one send fn per message. All monomorphic — `T` selected
-/// these statically at generation time (plan §4: "no dynamic Map machinery").
+/// Emit the per-actor runtime fns (only for an actor WITH receives): the send
+/// fns (payload copy-in), the block-sizing fold, the ring view, the
+/// liveness-checked drain, and the static tag → `Receive::receive` dispatch
+/// (payload delivery). All monomorphic — `T` selected these statically at
+/// generation time (plan §4: "no dynamic Map machinery").
 pub(super) fn emit_runtime_fns(
     name: &str,
     bindings: &[Binding],
@@ -66,58 +82,162 @@ pub(super) fn emit_runtime_fns(
     out: &mut String,
     marks: &mut Marks,
 ) {
-    let rb = RING_BYTES;
+    out.push_str(
+        "// ck-generated actor runtime (payload slice, plan_actor_state.md §4/§8):\n\
+         // monomorphic send/drain/dispatch over the Supervisor registry and the\n\
+         // in-region mailbox ring — hand-writable CkLang, one set per actor.\n",
+    );
+    let msg_anns = emit_send_fns(receives, out, marks);
+    // Block sizing: 8 (the tag word) + the max message ABI width, each
+    //    width a driver-settled seat off the shared layout row (`sizeof` is
+    //    the arena fold and refuses String-bearing records — the width seat
+    //    is the value-width law's carrier instead).
+    out.push_str("fn ck_max(a: Int, b: Int) -> Int {\n  match a < b {\n    true -> b\n    false -> a\n  }\n}\n\n");
+    out.push_str("fn ck_blk() -> Int {\n");
+    for (i, ann) in msg_anns.iter().enumerate() {
+        let _ = write!(out, "  let w{i} = ");
+        let ph_start = out.len();
+        out.push_str("0::usize");
+        marks.width_seats.push(WidthSeat {
+            expr: (ph_start, out.len()),
+            type_ref: *ann,
+        });
+        out.push_str("; // width-seated: this message's ABI byte width\n");
+    }
+    out.push_str("  8 + ");
+    for i in 0..receives.len() {
+        let _ = write!(out, "ck_max(w{i}::Int, ");
+    }
+    out.push('0');
+    for _ in 0..receives.len() {
+        out.push(')');
+    }
+    out.push_str("\n}\n\n");
     let _ = write!(
         out,
-        "// ck-generated actor runtime (routing slice, plan_actor_state.md §4/§8):\n\
-         // monomorphic send/drain/dispatch over the Supervisor registry and the\n\
-         // in-region mailbox ring — hand-writable CkLang, one set per actor.\n\
-         fn ck_ring(base: usize) -> Region {{\n  Region {{ offset: base + sizeof::<{name}>(), size: {rb}::usize }}\n}}\n\n\
+        "fn ck_ringbytes() -> Int {{\n  40 + 8 * ck_blk()\n}}\n\n\
+         fn ck_ring(base: usize) -> Region {{\n  let rb = ck_ringbytes();\n  \
+         Region {{ offset: base + sizeof::<{name}>(), size: rb::usize }}\n}}\n\n\
          fn ck_pending(cell: usize, id: u8) -> Int {{\n  match Supervisor::peek_base(cell, id) == 0 {{\n    true  -> 0\n    false -> Ring::len(ck_ring(Supervisor::base_of(cell, id)))\n  }}\n}}\n\n\
          fn ck_drain(cell: usize, id: u8) -> Int {{\n  while<64> ck_pending(cell, id) > 0 {{\n    ck_step(cell, id);\n  }}\n  0\n}}\n\n"
     );
     emit_step_fn(name, bindings, out, marks);
     let _ = write!(
         out,
-        "fn ck_dispatch(c: {name}, tag: Int) -> Int {{\n  match tag {{\n"
+        "fn ck_dispatch(c: {name}, tag: Int, mp: usize) -> Int {{\n  match tag {{\n"
     );
     for (i, _) in receives.iter().enumerate() {
-        let _ = writeln!(out, "    {i} -> ck_recv_{i}(c)");
+        let _ = writeln!(out, "    {i} -> ck_recv_{i}(c, mp)");
     }
     out.push_str("    _ -> 0\n  }\n}\n\n");
-    for (i, r) in receives.iter().enumerate() {
+    // 4. Delivery: `mp` (the block's payload address) is type-seated at the
+    //    receive row's message type — the record IS the block, handed to the
+    //    by-ref record ABI as its base word.
+    for (i, _) in receives.iter().enumerate() {
         let _ = write!(
             out,
-            "fn ck_recv_{i}(c: {name}) -> Int {{\n  Receive::receive(c, {msg} {{}});\n  0\n}}\n\n",
-            msg = r.msg_text,
+            "fn ck_recv_{i}(c: {name}, mp: usize) -> Int {{\n  Receive::receive(c, "
         );
-    }
-    for (i, r) in receives.iter().enumerate() {
-        let _ = write!(
-            out,
-            "fn ck_send_{leaf}(cell: usize, target: u8) -> Unit {{\n  \
-             let base = Supervisor::must_base(cell, target);\n  \
-             Ring::enqueue(ck_ring(base), {i});\n}}\n\n",
-            leaf = msg_leaf(&r.msg_text),
-        );
+        let mp_start = out.len();
+        out.push_str("mp");
+        marks.type_seats.push(TypeSeat {
+            expr: (mp_start, out.len()),
+            type_ref: msg_anns[i],
+        });
+        out.push_str("); // `mp` is type-seated at this row's message type — the record IS the block\n  0\n}\n\n");
     }
 }
 
-/// `ck_step` — dequeue one tag from the instance's ring and dispatch it over
-/// the instance's region. The dispatch call's arg 0 (an FE-clean decoy
-/// literal) is release-marked to the `base` local: the record IS the region.
+/// Emit one `ck_send_<Msg>` per receive (the copy-in hand-off: `m` type-seated
+/// `usize`, the byte-count placeholder width-seated to the message's ABI
+/// width) plus the shared `ck_put` copy loop — stage the tag word, then the
+/// message words off the source base, then commit; bounded `while<64>`
+/// (≤ 512-byte messages). Returns each message-type annotation's byte range —
+/// the `TypeRef` every later seat for that message points at.
+fn emit_send_fns(
+    receives: &[ReceiveParts<'_>],
+    out: &mut String,
+    marks: &mut Marks,
+) -> Vec<(usize, usize)> {
+    let mut msg_anns: Vec<(usize, usize)> = Vec::with_capacity(receives.len());
+    for (i, r) in receives.iter().enumerate() {
+        let _ = write!(
+            out,
+            "fn ck_send_{leaf}(cell: usize, target: u8, m: ",
+            leaf = msg_leaf(&r.msg_text),
+        );
+        let ann_start = out.len();
+        out.push_str(r.msg_text.trim());
+        msg_anns.push((ann_start, out.len()));
+        out.push_str(") -> Unit {\n  let base = Supervisor::must_base(cell, target);\n  ck_put(");
+        let m_start = out.len();
+        out.push('m');
+        let m_arg = (m_start, out.len());
+        let _ = write!(out, ", ck_ring(base), {i}, ");
+        let ph_start = out.len();
+        out.push_str("0::usize");
+        let width_ph = (ph_start, out.len());
+        out.push_str(
+            "); // `m` is type-seated `usize` (its base word); the 0 is width-seated to the message's ABI width\n}\n\n",
+        );
+        marks.width_seats.push(WidthSeat {
+            expr: width_ph,
+            type_ref: msg_anns[i],
+        });
+        marks.type_seats.push(TypeSeat {
+            expr: m_arg,
+            // Patched to `src: usize`'s annotation below (emitted next).
+            type_ref: (0, 0),
+        });
+    }
+    let first_type_seat = marks.type_seats.len() - receives.len();
+    out.push_str("fn ck_put(src: ");
+    let src_ann_start = out.len();
+    out.push_str("usize");
+    let src_ann = (src_ann_start, out.len());
+    out.push_str(
+        ", ring: Region, tag: Int, bytes: usize) -> Int {\n  \
+         Ring::stage(ring, 0, tag);\n  \
+         let srcr = Region { offset: src, size: bytes };\n  \
+         let total = bytes::Int;\n  \
+         let mut w: Int = 1;\n  \
+         let mut off: Int = 0;\n  \
+         while<64> off < total {\n    \
+         let a = Floor::address_at(srcr, off::usize);\n    \
+         Ring::stage(ring, w, Floor::load::<Int>(a));\n    \
+         w with mut w + 1;\n    \
+         off with mut off + 8;\n  \
+         }\n  \
+         Ring::commit(ring);\n  \
+         0\n}\n\n",
+    );
+    for seat in &mut marks.type_seats[first_type_seat..] {
+        seat.type_ref = src_ann;
+    }
+    msg_anns
+}
+
+/// `ck_step` — read the oldest block's tag + payload address, consume the
+/// block (before dispatch — a self-stopping handler must never touch its
+/// freed ring), and dispatch over the instance's region. The dispatch call's
+/// arg 0 (an FE-clean decoy literal) is release-marked to the `base` local:
+/// the record IS the region.
 fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut Marks) {
     out.push_str("fn ck_step(cell: usize, id: u8) -> Int {\n  let ");
     let b_start = out.len();
     out.push_str("base");
     let binder = (b_start, out.len());
     out.push_str(
-        " = Supervisor::base_of(cell, id);\n  let tag = Ring::dequeue(ck_ring(base));\n  ",
+        " = Supervisor::base_of(cell, id);\n  \
+         let tag = Ring::peek(ck_ring(base), 0);\n  \
+         let mp0 = Ring::peek_addr(ck_ring(base), 0);\n  \
+         let mp = mp0 + 8::usize;\n  \
+         Ring::consume(ck_ring(base));\n  ",
     );
     let call_start = out.len();
     let _ = write!(
         out,
-        "ck_dispatch({}, tag)",
+        "ck_dispatch({}, tag, mp)",
         record_literal(name, "0::usize", bindings)
     );
     marks.releases.push(ReleaseSeat {
@@ -148,11 +268,6 @@ pub(super) fn emit_actor_impl(
     out: &mut String,
     marks: &mut Marks,
 ) {
-    let size_expr = if registered {
-        format!("sizeof::<{name}>() + {RING_BYTES}::usize")
-    } else {
-        format!("sizeof::<{name}>()")
-    };
     let _ = writeln!(out, "impl Actor<{name}> {{");
     let _ = writeln!(out, "  fn start() -> ActorRef<{name}> {{");
     let _ = writeln!(
@@ -163,9 +278,9 @@ pub(super) fn emit_actor_impl(
     let _ = writeln!(out, "    let ckid = ck_start(sup);");
     let _ = writeln!(out, "    Actor::ActorRef {{ id: ckid }}");
     let _ = writeln!(out, "  }}");
-    emit_stop_fn(name, &size_expr, out, marks);
+    emit_stop_fn(name, registered, out, marks);
     let _ = writeln!(out, "}}\n");
-    emit_ck_start(name, bindings, registered, &size_expr, out, marks);
+    emit_ck_start(name, bindings, registered, out, marks);
 }
 
 /// The free fn `ck_start(sup) -> ActorId` — the real lifecycle body (plan §5),
@@ -174,24 +289,31 @@ pub(super) fn emit_actor_impl(
 /// base, passed as an ORDINARY ARGUMENT (from the root's `Supervisor::start()`,
 /// never a global cell) and stored into the record's compiler-appended `sup`
 /// field so every later fn reaches it as `c.sup`. A REGISTERED actor acquires
-/// record + ring in ONE region, writes the ring's two header words, runs
-/// `spawn`, registers the instance base under `sup`, and yields the minted id.
-/// A RECEIVE-LESS actor is TRANSIENT (§3a `Main`): never registered, region
-/// freed at `spawn`'s end, yields id 0.
+/// record + ring in ONE region (the ring sized by `ck_ringbytes` — the payload
+/// block law), writes the ring's two header words, runs `spawn`, registers the
+/// instance base under `sup`, and yields the minted id. A RECEIVE-LESS actor
+/// is TRANSIENT (§3a `Main`): never registered, region freed at `spawn`'s end,
+/// yields id 0.
 fn emit_ck_start(
     name: &str,
     bindings: &[Binding],
     registered: bool,
-    size_expr: &str,
     out: &mut String,
     marks: &mut Marks,
 ) {
     let _ = writeln!(out, "fn ck_start(sup: usize) -> ActorId {{");
+    if registered {
+        let _ = writeln!(out, "  let ckrb = ck_ringbytes();");
+    }
     out.push_str("  let ");
     let rb_start = out.len();
     out.push_str("region");
     let region_binder = (rb_start, out.len());
-    let _ = writeln!(out, " = Floor::mmap({size_expr});");
+    if registered {
+        let _ = writeln!(out, " = Floor::mmap(sizeof::<{name}>() + ckrb::usize);");
+    } else {
+        let _ = writeln!(out, " = Floor::mmap(sizeof::<{name}>());");
+    }
     out.push_str("  let c = ");
     let lit_start = out.len();
     out.push_str(&record_literal(name, "sup", bindings));
@@ -204,7 +326,7 @@ fn emit_ck_start(
         let _ = writeln!(
             out,
             "  Floor::store::<Int>(Floor::address_at(ck_ring(region), 0::usize), 8);\n  \
-             Floor::store::<Int>(Floor::address_at(ck_ring(region), 8::usize), 8);"
+             Floor::store::<Int>(Floor::address_at(ck_ring(region), 8::usize), ck_blk());"
         );
     }
     let _ = writeln!(out, "  ActorSpawn::spawn(c);");
@@ -215,7 +337,7 @@ fn emit_ck_start(
     } else {
         out.push_str("  ");
         let call_start = out.len();
-        let _ = write!(out, "Floor::munmap(0::usize, {size_expr})");
+        let _ = write!(out, "Floor::munmap(0::usize, sizeof::<{name}>())");
         marks.releases.push(ReleaseSeat {
             call: (call_start, out.len()),
             receiver_binder: region_binder,
@@ -230,18 +352,30 @@ fn emit_ck_start(
 
 /// `Actor::stop` — the §3a hard kill: deregister by the header id (reaching the
 /// registry base as `c.sup`, no global cell), then free the one region (state +
-/// mailbox together; never a drain).
-fn emit_stop_fn(name: &str, size_expr: &str, out: &mut String, marks: &mut Marks) {
+/// mailbox together; never a drain). A registered actor's region carries the
+/// ring behind the record, so the freed size re-derives it via `ck_ringbytes`.
+fn emit_stop_fn(name: &str, registered: bool, out: &mut String, marks: &mut Marks) {
     out.push_str("  fn stop(");
     let recv_start = out.len();
     out.push('c');
     let receiver_binder = (recv_start, out.len());
     let _ = writeln!(out, ": {name}) -> Unit {{");
     out.push_str(
-        "    Supervisor::deregister(c.sup, c.id); // registry base reached through the receiver (§3a/§4)\n    ",
+        "    Supervisor::deregister(c.sup, c.id); // registry base reached through the receiver (§3a/§4)\n",
     );
+    if registered {
+        out.push_str("    let ckrb = ck_ringbytes();\n");
+    }
+    out.push_str("    ");
     let call_start = out.len();
-    let _ = write!(out, "Floor::munmap(0::usize, {size_expr})");
+    if registered {
+        let _ = write!(
+            out,
+            "Floor::munmap(0::usize, sizeof::<{name}>() + ckrb::usize)"
+        );
+    } else {
+        let _ = write!(out, "Floor::munmap(0::usize, sizeof::<{name}>())");
+    }
     marks.releases.push(ReleaseSeat {
         call: (call_start, out.len()),
         receiver_binder,

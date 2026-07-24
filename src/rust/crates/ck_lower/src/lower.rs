@@ -182,6 +182,9 @@ impl Lowering<'_> {
     fn lower_expr(&mut self, hid: HirExprId) -> Result<ExprId, LowerError> {
         let node = self.hir.expr(hid);
         let span = node.span;
+        if let Some(id) = self.width_seat_const(hid, span) {
+            return Ok(id);
+        }
         let kind = match &node.kind {
             hir::ExprKind::Lit(lit) => return self.lower_lit(hid, *lit, span),
             // Mixed-union forms desugar to frames (LC5, `payload_lower`).
@@ -198,16 +201,9 @@ impl Lowering<'_> {
                 rhs,
             } => return self.lower_short_circuit(hid, then_is_rhs, lhs, rhs),
             // A nested block in value position flattens into the current
-            // block (inside its own LC10 scope: `defer`s run at its exits,
-            // `trap`s merge at its end): its statements append here, its
-            // tail is its value. A valueless nested block has no value to
-            // return — a spanned `Unsupported` keeps the arena total
-            // (codegen rejects a read).
+            // block ([`Self::lower_block_value`] — its own LC10 scope).
             hir::ExprKind::Block { stmts, tail } => {
-                match self.lower_scope_block(stmts, *tail, span)? {
-                    Some(value) => return Ok(value),
-                    None => ExprKind::Unsupported,
-                }
+                return self.lower_block_value(hid, stmts, *tail, span);
             }
             hir::ExprKind::Record { fields, .. } => ExprKind::Record {
                 fields: self.lower_field_inits(fields)?,

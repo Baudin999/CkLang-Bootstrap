@@ -312,6 +312,7 @@ fn capture_one(
         provider,
         &tables.field_types,
         &tables.payload_types,
+        ck_types::SeatTypes::empty(),
         &f.src,
         scope,
         interner,

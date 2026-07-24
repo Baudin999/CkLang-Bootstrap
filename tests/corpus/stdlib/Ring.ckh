@@ -58,6 +58,14 @@ fn commit(ring: Region) -> Int
 /// `RingMisuse::WordOutOfBlock` on a word past the block width.</summary>
 fn peek(ring: Region, word: Int) -> Int
 
+/// <summary>The ADDRESS of one word of the OLDEST block (`word` = the 0-based,
+/// block-local word index) — the multi-word payload's base for an in-place
+/// reader (the dispatch delivery reads the message record straight off the
+/// block; the record IS the block). Raises exactly as `peek` does:
+/// `RingEmpty::NoBlock` on an empty ring, `RingMisuse::WordOutOfBlock` on a
+/// word past the block width.</summary>
+fn peek_addr(ring: Region, word: Int) -> usize
+
 /// <summary>Release the oldest block (read-cursor CYCLE + count shrink) without
 /// reading it — the `peek` twin. The block is now reusable and will be
 /// over-written by a future `stage`. Raises `RingEmpty::NoBlock` on an empty

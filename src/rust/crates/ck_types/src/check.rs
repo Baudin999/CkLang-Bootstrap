@@ -179,6 +179,7 @@ pub fn check_fn_body(
     const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    seat_types: &crate::SeatTypes,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -197,6 +198,7 @@ pub fn check_fn_body(
         const_eval,
         field_types,
         payload_types,
+        seat_types,
         scope,
         &signature.type_params,
         &signature.predicates,
@@ -243,6 +245,11 @@ pub(crate) struct Walker<'a> {
     /// variant pattern reads it via [`crate::match_check`] to type its
     /// payload binders (`Maybe::Some(s)` ⇒ `s: Int`).
     pub(crate) payload_types: &'a PayloadTypeTable,
+    /// The driver-settled **type seats** of the §2a-generated routing text
+    /// ([`crate::SeatTypes`]): span-keyed expressions the checker records at
+    /// their seated type — "the record IS its base word". Empty for every
+    /// ordinary body.
+    pub(crate) seat_types: &'a crate::SeatTypes,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     pub(crate) scope: &'a ck_hir::ModuleScope,
@@ -291,6 +298,7 @@ impl<'a> Walker<'a> {
         const_eval: &'a crate::ConstEvalBodies,
         field_types: &'a FieldTypeTable,
         payload_types: &'a PayloadTypeTable,
+        seat_types: &'a crate::SeatTypes,
         scope: &'a ck_hir::ModuleScope,
         caller_generics: &'a [GenericParam],
         caller_predicates: &'a [Predicate],
@@ -311,6 +319,7 @@ impl<'a> Walker<'a> {
             const_eval,
             field_types,
             payload_types,
+            seat_types,
             scope,
             caller_generics,
             caller_predicates,
@@ -354,6 +363,18 @@ impl Walker<'_> {
     /// every expression produces its type bottom-up from its own text, with
     /// no expected-type pulled inward from the surrounding context.
     pub(crate) fn synth(&mut self, id: ExprId) -> Ty {
+        // A driver-settled TYPE SEAT (`crate::SeatTypes` — the §2a-generated
+        // routing text's "the record IS its base word" identity) overrides the
+        // ordinary synthesis for exactly the marked span: the expression is
+        // recorded at its seated type, so the data-last coherence dispatch and
+        // the argument tie both read the seat. Empty table = every ordinary
+        // body, byte-identical.
+        if !self.seat_types.is_empty()
+            && let Some(ty) = self.seat_types.seated(self.body.expr(id).span).cloned()
+        {
+            self.results.types.insert(id, ty.clone());
+            return ty;
+        }
         let ty = self.synth_uncached(id);
         self.results.types.insert(id, ty.clone());
         ty

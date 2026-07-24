@@ -143,6 +143,14 @@ fn run_type_cascade(
     // included) so a size-generic impl head's result arithmetic folds through the
     // cross-page `Add` impl body and `Floor::iadd` leaf during checking.
     tables.const_eval = build_closure_const_eval(loaded, linked, effects, interner);
+    // Settle the §2a routing seats (the payload law's mark channel) BEFORE the
+    // body walk: the checker records each marked expression at its seated type,
+    // and the lowering sites read the width rows off `tables.seat_widths`.
+    let (type_seats, seat_widths, seat_diags) =
+        super::seat_resolve::resolve_desugar_seats(loaded, linked, &tables, interner);
+    tables.type_seats = type_seats;
+    tables.seat_widths = seat_widths;
+    diags.extend(seat_diags);
     check_app_fn_bodies(
         loaded, app_root, linked, effects, &tables, surface, interner, &mut diags,
     );
@@ -296,6 +304,10 @@ fn build_closure_tables(
         const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
+        // Filled by the caller (`run_type_cascade`) once the field/payload
+        // tables exist — the seat resolution reads the shared ABI rows.
+        type_seats: ck_types::SeatTypes::new(),
+        seat_widths: std::collections::HashMap::new(),
     }
 }
 
@@ -385,6 +397,7 @@ pub(crate) fn fn_body_types(
         &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
+        &tables.type_seats,
         src,
         scope,
         interner,
@@ -449,6 +462,7 @@ fn check_one_body(
         &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
+        &tables.type_seats,
         src,
         scope,
         interner,

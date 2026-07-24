@@ -201,6 +201,14 @@ fn lift_type_expr(
             if let Some(vid) = resolve_variant_type_path(scope, interner, head_sym, last) {
                 return Ty::nominal(vid, Vec::new());
             }
+            // The MODULE-QUALIFIED roster row first (`Mod::Type`, registered
+            // at N1 beside the bare name): a bare-leaf collision across units
+            // (`Model::Address` vs the floor's `Address`) must resolve to the
+            // module the path names, never first-declaration-wins on the leaf.
+            let qualified = interner.intern(&format!("{}::{}", segments[0], segments[1]));
+            if let Some(id) = interner.nominal_id(qualified) {
+                return Ty::nominal(id, Vec::new());
+            }
             if let Some(id) = interner.nominal_id(last) {
                 return Ty::nominal(id, Vec::new());
             }

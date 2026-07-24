@@ -291,14 +291,20 @@ impl Rewriter<'_, '_> {
         }
     }
 
-    /// The routing-slice send rewrite (§4): `h.send(Mod::Msg { … })` becomes
-    /// `Mod::ck_send_Msg(c.sup, h.id)` — the generated per-(actor, message)
-    /// enqueue primitive in the TARGET actor's module, handed the registry base
-    /// via `c.sup` (no global cell). Purely structural: the target module and
-    /// message come from the literal's own qualified head (the corpus convention
-    /// `Counter::Inc`). Anything else (a non-literal payload, an unqualified
-    /// head) is left for the honest `SendUnsupported` lowering. The dropped
-    /// literal is the v0 tag-only envelope: only empty message records route.
+    /// The routing-slice send rewrite (§4, payload slice): `h.send(<payload>)`
+    /// becomes `Mod::ck_send_Msg(c.sup, h.id, <payload>)` — the generated
+    /// per-(actor, message) enqueue primitive in the TARGET actor's module,
+    /// handed the registry base via `c.sup` (no global cell) and the message
+    /// VALUE verbatim (the payload law: copy-in at enqueue). Purely
+    /// structural: the target module and message come from the payload's own
+    /// qualified head — a record literal (`Counter::Inc {}` /
+    /// `Mutator::Update { … }`) or a variant-constructor call
+    /// (`Counter::CounterMessage::Inc(2)` — the owner's three-segment
+    /// cross-module spelling, leaf = the variant). The payload's own bytes
+    /// stay IN PLACE (only the callee text ahead of them is replaced), so the
+    /// ordinary walk still rewrites bindings inside it (`{ n: count }` →
+    /// `{ n: c.count }`). Anything else (an unqualified head, a non-ctor
+    /// payload) is left for the honest `SendUnsupported` lowering.
     fn try_rewrite_send(&mut self, node: &SyntaxNode) -> bool {
         let Some(callee) = child_nodes(node).next() else {
             return false;
@@ -321,22 +327,9 @@ impl Rewriter<'_, '_> {
         let [arg] = args.as_slice() else {
             return false;
         };
-        if arg.kind != SyntaxKind::RecordExpr {
-            return false;
-        }
-        let head = node_text(self.src, arg)
-            .split('{')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_owned();
-        let segs: Vec<&str> = head.split("::").map(str::trim).collect();
-        let [module, msg] = segs.as_slice() else {
+        let Some((module, msg)) = send_payload_head(self.src, arg) else {
             return false;
         };
-        if module.is_empty() || msg.is_empty() {
-            return false;
-        }
         // A bare actor-scope binding as the handle reads through the receiver.
         let mut recv_text = node_text(self.src, recv).trim().to_owned();
         if let Some(n) = bare_path_ident(self.src, recv)
@@ -345,11 +338,14 @@ impl Rewriter<'_, '_> {
         {
             recv_text = format!("c.{n}");
         }
+        // Replace only the `h.send(` head; the payload bytes and the closing
+        // paren stay, so the payload subtree rewrites through the normal walk.
         self.edits.push(Edit::plain(
             node.span.start.to_usize(),
-            node.span.end.to_usize(),
-            format!("{module}::ck_send_{msg}(c.sup, {recv_text}.id)"),
+            arg.span.start.to_usize(),
+            format!("{module}::ck_send_{msg}(c.sup, {recv_text}.id, "),
         ));
+        self.walk(arg);
         true
     }
 
@@ -469,4 +465,40 @@ impl Rewriter<'_, '_> {
             self.walk(child);
         }
     }
+}
+
+/// The send payload's `(module, message-leaf)` — from a qualified record
+/// literal's head (`Mod::Msg { … }` / `Mod::Union::Variant { … }`), a
+/// qualified variant-constructor call (`Mod::Union::Variant(args)` — the
+/// owner's three-segment cross-module spelling), or a qualified bare-variant
+/// VALUE (`Mod::Union::Variant` — the payload-free case, the `match_payload`
+/// value spelling). Module = the FIRST segment (where the receiving actor's
+/// generated `ck_send_*` lives), leaf = the LAST (matching the `msg_leaf`
+/// convention of the generated send fns). `None` for anything else —
+/// honestly unsupported, never guessed.
+fn send_payload_head(src: &str, arg: &SyntaxNode) -> Option<(String, String)> {
+    let head = match arg.kind {
+        SyntaxKind::RecordExpr => node_text(src, arg)
+            .split('{')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_owned(),
+        SyntaxKind::CallExpr => {
+            let callee = child_nodes(arg).next()?;
+            if callee.kind != SyntaxKind::PathExpr {
+                return None;
+            }
+            node_text(src, callee).trim().to_owned()
+        }
+        SyntaxKind::PathExpr => node_text(src, arg).trim().to_owned(),
+        _ => return None,
+    };
+    let segs: Vec<&str> = head.split("::").map(str::trim).collect();
+    if segs.len() < 2 || segs.iter().any(|s| s.is_empty()) {
+        return None;
+    }
+    let module = (*segs.first()?).to_owned();
+    let leaf = (*segs.last()?).to_owned();
+    Some((module, leaf))
 }

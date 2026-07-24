@@ -68,6 +68,16 @@ pub struct DesugaredModule {
     /// and the drain's dispatch call over the instance base — each marks a
     /// call whose first argument IS a marked local's base word.
     pub releases: Vec<ReleaseSeat>,
+    /// The generated TYPE seats (the checker-visible half of the channel,
+    /// `ck_types::SeatTypes`): a routing expression whose value IS a record's
+    /// base word, typed as the `TypeRef` written elsewhere on this page — the
+    /// enqueue hand-off (`m` seated `usize`) and the dispatch delivery (`mp`
+    /// seated at the receive row's message type).
+    pub type_seats: Vec<TypeSeat>,
+    /// The generated WIDTH seats (`ck_lower::SeatFacts::width`): a `0::usize`
+    /// placeholder the lowering rewrites to the ABI byte width of the type at
+    /// `type_ref` — the message-block sizing surface text cannot spell.
+    pub width_seats: Vec<WidthSeat>,
 }
 
 /// One seated record literal in a generated `Actor::start` body — byte ranges
@@ -93,6 +103,34 @@ pub struct ReleaseSeat {
     pub receiver_binder: (usize, usize),
 }
 
+/// One generated expression compiler-seated at the TYPE written at
+/// `type_ref` on the SAME page (never a name probe) — the checker-visible
+/// "the record IS its base word" identity: the enqueue's `m` (a message-typed
+/// parameter seated `usize`, its value the frame base the copy loop reads)
+/// and the dispatch's `mp` (the ring block's payload address seated at the
+/// receive row's message type, so coherence selects the row and codegen
+/// passes the word as the by-ref record base).
+#[derive(Debug, Clone, Copy)]
+pub struct TypeSeat {
+    /// The seated expression's byte range (`m` / `mp` at its use).
+    pub expr: (usize, usize),
+    /// The byte range of the `TypeRef` the expression is seated at (a generated
+    /// parameter annotation on this page: `m: Msg` / `src: usize`).
+    pub type_ref: (usize, usize),
+}
+
+/// One generated `0::usize` placeholder the LOWERING rewrites to the ABI byte
+/// width of the type at `type_ref` — the message-record block sizing
+/// (`sizeof` is the arena-footprint fold and refuses a String-bearing record,
+/// so the value width rides the mark channel instead).
+#[derive(Debug, Clone, Copy)]
+pub struct WidthSeat {
+    /// The placeholder's byte range (the `0::usize` literal).
+    pub expr: (usize, usize),
+    /// The byte range of the `TypeRef` whose ABI width the placeholder takes.
+    pub type_ref: (usize, usize),
+}
+
 /// Expand every `actor` declaration in `tree` (parsed from `src`) to its §2a
 /// record + trait-impl network. `None` when the page declares no actor — the
 /// caller then keeps the original parse untouched (byte-identical path).
@@ -108,6 +146,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
     let mut diagnostics = Vec::new();
     let mut actor_names = Vec::new();
     let mut marks = Marks::default();
+    let roster = variant_parents(src, tree);
     let mut cursor = 0usize;
     for actor in actors {
         let start = actor.span.start.to_usize();
@@ -116,7 +155,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         if let Some(name) = first_ident(src, actor) {
             actor_names.push(name.to_owned());
         }
-        expand_actor(src, actor, &mut out, &mut diagnostics, &mut marks);
+        expand_actor(src, actor, &roster, &mut out, &mut diagnostics, &mut marks);
         cursor = end;
     }
     out.push_str(&src[cursor..]);
@@ -126,6 +165,8 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         actor_names,
         seats: marks.seats,
         releases: marks.releases,
+        type_seats: marks.type_seats,
+        width_seats: marks.width_seats,
     })
 }
 
@@ -136,6 +177,8 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
 pub(crate) struct Marks {
     pub(crate) seats: Vec<RegionSeat>,
     pub(crate) releases: Vec<ReleaseSeat>,
+    pub(crate) type_seats: Vec<TypeSeat>,
+    pub(crate) width_seats: Vec<WidthSeat>,
 }
 
 // ---------------------------------------------------------------------------
@@ -363,6 +406,7 @@ fn receive_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<ReceiveParts<
 fn expand_actor(
     src: &str,
     actor: &SyntaxNode,
+    roster: &std::collections::HashMap<String, String>,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
     marks: &mut Marks,
@@ -373,10 +417,24 @@ fn expand_actor(
     };
     let bindings = collect_bindings(src, actor, diags);
     let (spawn, helpers) = collect_fn_members(src, actor, diags);
-    let receives: Vec<ReceiveParts<'_>> = child_nodes(actor)
+    let mut receives: Vec<ReceiveParts<'_>> = child_nodes(actor)
         .filter(|n| n.kind == SyntaxKind::ReceiveSlot)
         .filter_map(|n| receive_parts(src, n))
         .collect();
+    // A SINGLE-SEGMENT message type naming a page-local `data` variant is
+    // generated at its FULL `Parent::Variant` path — the docs/types.md
+    // type-position law ("refer to a variant by its full path anywhere a
+    // type is expected"); a bare variant name lifts to nothing. Purely
+    // structural, page-local (the roster is the page's own `data` decls).
+    for r in &mut receives {
+        if !r.msg_text.contains("::")
+            && let Some(parent) = roster.get(&r.msg_text)
+        {
+            r.msg_text = format!("{parent}::{}", r.msg_text);
+            let binder = r.binder_name.as_deref().unwrap_or("m");
+            r.binder_text = format!("{binder}: {}", r.msg_text);
+        }
+    }
 
     let cx = TouchCx::analyze(src, &name, &bindings, &helpers, spawn.as_ref(), &receives);
 
@@ -466,7 +524,7 @@ fn collect_fn_members<'a>(
 /// appends the `id` header AND the `sup` field — the Supervisor registry base
 /// (plan §4), stored at `ck_start` and reached thereafter as `c.sup` (no global
 /// cell). The mailbox ring lives directly BEHIND the record inside the actor's
-/// one region (`lifecycle::RING_BYTES` past `sizeof::<T>()` — one mmap, one
+/// one region (`lifecycle::ck_ringbytes` past `sizeof::<T>()` — one mmap, one
 /// free), so the record itself stays the bindings + header.
 fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
     let _ = writeln!(
@@ -606,6 +664,25 @@ fn collect_bindings(src: &str, actor: &SyntaxNode, diags: &mut Vec<Diagnostic>) 
             field_text: node_text(src, pattern).trim().to_owned(),
             init_text: node_text(src, value).trim().to_owned(),
         });
+    }
+    out
+}
+
+/// The page-local `data` roster: variant name → parent `data` name, read
+/// structurally off the page CST (raw nodes, the desugar's own access style).
+/// The single-segment message-type qualifier above consults it; a page with
+/// no `data` declarations yields an empty map.
+fn variant_parents(src: &str, tree: &SyntaxNode) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    for decl in child_nodes(tree).filter(|n| n.kind == SyntaxKind::DataDecl) {
+        let Some(parent) = first_ident(src, decl) else {
+            continue;
+        };
+        for variant in child_nodes(decl).filter(|n| n.kind == SyntaxKind::DataVariant) {
+            if let Some(v) = first_ident(src, variant) {
+                out.insert(v.to_owned(), parent.to_owned());
+            }
+        }
     }
     out
 }

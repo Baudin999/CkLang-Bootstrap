@@ -1,0 +1,29 @@
+mod Model
+
+data AddressType {
+  Home,
+  Work,
+  Billing
+}
+record Address {
+  Street: String<24>,
+  HouseNumber: String<8>,
+  PostalCodeL: String<6>,
+  Type: AddressType
+}
+record Person {
+  FirstName: String<24>,
+  LastName: String<24>,
+  Address: Address
+}
+
+/// <summary>Build the reference Person (Johannes deVries, Baker Street 221B,
+/// 1016AB, Home) — every String a DISTINCT byte length.</summary>
+fn createPerson() -> Person
+
+/// <summary>The whole-record update: a COPY of `p` with only its `Address`
+/// replaced (`with` — the caller's value is untouched).</summary>
+fn updatePersonAddress(p: Person, newAddress: Address) -> Person
+
+/// <summary>The `Type` tag as a scalar: Home 1, Work 2, Billing 3.</summary>
+fn typeTag(a: Address) -> Int

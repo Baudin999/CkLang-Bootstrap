@@ -35,9 +35,9 @@ fn hello_world_actor_expands_to_record_plus_impl_network() {
     );
 }
 
-#[test]
-fn counter_actor_rewrites_bindings_helpers_and_stop() {
-    let src = r#"mod Counter
+/// The shared counter page (two receives, a stateful helper, an ambient
+/// `stop`) driven by both the rewrite test and the payload-runtime test.
+const COUNTER_SRC: &str = r#"mod Counter
 
 record Inc {}
 record Report {}
@@ -63,7 +63,10 @@ actor Counter {
   test {}
 }
 "#;
-    let out = desugar(src);
+
+#[test]
+fn counter_actor_rewrites_bindings_helpers_and_stop() {
+    let out = desugar(COUNTER_SRC);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     println!("{}", out.src);
     let re = ck_parser::parse(
@@ -83,13 +86,6 @@ actor Counter {
     assert!(out.src.contains("Actor::stop(c)"));
     assert!(out.src.contains("impl Receive<Counter, Inc>"));
     assert!(out.src.contains("impl Receive<Counter, Report>"));
-    // The generated runtime (§4/§8): ring view, drain, tag dispatch, sends.
-    assert!(out.src.contains("fn ck_ring(base: usize) -> Region"));
-    assert!(out.src.contains("fn ck_drain(cell: usize, id: u8)"));
-    assert!(out.src.contains("0 -> ck_recv_0(c)"));
-    assert!(out.src.contains("1 -> ck_recv_1(c)"));
-    assert!(out.src.contains("Receive::receive(c, Inc {})"));
-    assert!(out.src.contains("fn ck_send_Inc(cell: usize, target: u8)"));
     // A registered actor: the real body is the free fn `ck_start(sup) ->
     // ActorId` (register uses the passed `sup`, no global cell); the niladic
     // trait `start` creates the registry and wraps the id in an `ActorRef`.
@@ -118,6 +114,41 @@ actor Counter {
 }
 
 #[test]
+fn counter_actor_generates_the_payload_routing_runtime() {
+    let out = desugar(COUNTER_SRC);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    // The generated runtime (§4/§8): ring view, drain, tag dispatch, sends.
+    assert!(out.src.contains("fn ck_ring(base: usize) -> Region"));
+    assert!(out.src.contains("fn ck_drain(cell: usize, id: u8)"));
+    assert!(out.src.contains("0 -> ck_recv_0(c, mp)"));
+    assert!(out.src.contains("1 -> ck_recv_1(c, mp)"));
+    // The payload law: delivery hands the block's payload address to the
+    // receive row (type-seated at `Inc`), the send fn takes the message VALUE
+    // and copies it into the ring block (`ck_put`, width-seated block sizing).
+    assert!(out.src.contains("Receive::receive(c, mp)"));
+    assert!(
+        out.src
+            .contains("fn ck_send_Inc(cell: usize, target: u8, m: Inc)")
+    );
+    assert!(
+        out.src
+            .contains("fn ck_put(src: usize, ring: Region, tag: Int, bytes: usize)")
+    );
+    assert!(out.src.contains("fn ck_blk() -> Int"));
+    assert!(out.src.contains("Ring::peek_addr(ck_ring(base), 0)"));
+    // One type seat per send (`m` → usize) + one per receive (`mp` → M); one
+    // width seat per send + one per message in `ck_blk`.
+    assert_eq!(out.type_seats.len(), 4);
+    assert_eq!(out.width_seats.len(), 4);
+    let mp_seat = out
+        .type_seats
+        .iter()
+        .find(|t| &out.src[t.expr.0..t.expr.1] == "mp")
+        .expect("delivery type seat");
+    assert_eq!(&out.src[mp_seat.type_ref.0..mp_seat.type_ref.1], "Inc");
+}
+
+#[test]
 fn send_sites_rewrite_to_the_registry_route_and_a_receiveless_root_pumps() {
     let src = r"mod Main
 
@@ -143,10 +174,14 @@ actor Main {
     );
     // §4 send rewrite: the handle send becomes the target module's generated
     // enqueue primitive, handed the registry base through the receiver (c.sup).
-    assert!(out.src.contains("Counter::ck_send_Inc(c.sup, counter.id)"));
+    // The payload rides the rewritten call verbatim (copy-in at enqueue).
     assert!(
         out.src
-            .contains("Counter::ck_send_Report(c.sup, counter.id)")
+            .contains("Counter::ck_send_Inc(c.sup, counter.id, Counter::Inc {})")
+    );
+    assert!(
+        out.src
+            .contains("Counter::ck_send_Report(c.sup, counter.id, Counter::Report {})")
     );
     assert!(!out.src.contains(".send("), "no direct send survives");
     // §4/§5 child-start rewrite: routes to the target's `ck_start` free fn

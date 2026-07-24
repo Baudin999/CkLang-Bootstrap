@@ -17,7 +17,7 @@ use ck_hir::{ExprId as HirExprId, LocalId};
 use ck_span::Span;
 use ck_types::Ty;
 
-use crate::floor_ir::{LetBinding, StmtKind};
+use crate::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, StmtKind};
 use crate::layout::RecordLayout;
 
 use super::Lowering;
@@ -85,5 +85,54 @@ impl Lowering<'_> {
             Ty::Nominal { id, .. } => self.record_layouts.get(id).map(Arc::clone),
             _ => None,
         }
+    }
+
+    /// The generic record-typed VALUE expression — a record-returning CALL
+    /// (`let mut p = createPerson()`), a record-typed field projection as a
+    /// `with` base (`p.Address with { … }`), or any other expression whose
+    /// CHECKED type carries a shared ABI row (`record_abi`): its lowered
+    /// value IS a frame base word (the by-ref record law / the return-area
+    /// repack), so bind it to a fresh local and register the row.
+    /// Shape-selected on the type's layout row, never a name; a row-less
+    /// type keeps the honest error.
+    pub(super) fn lower_record_value_expr(
+        &mut self,
+        hid: HirExprId,
+    ) -> Result<(LocalId, Arc<RecordLayout>), crate::lower::LowerError> {
+        let span = self.hir.expr(hid).span;
+        let layout = self
+            .types
+            .types
+            .get(&hid)
+            .and_then(|ty| self.record_layout_of_ty(ty));
+        let Some(layout) = layout else {
+            return Err(crate::lower::LowerError::RecordLayout(span));
+        };
+        let value = self.lower_expr(hid)?;
+        let base = self.fresh_local();
+        self.push_stmt(
+            StmtKind::Let {
+                binding: LetBinding::Simple(Some(base)),
+                value,
+            },
+            span,
+        );
+        self.local_words.insert(base, 1);
+        self.record_locals.insert(base, Arc::clone(&layout));
+        Ok((base, layout))
+    }
+
+    /// A driver-settled WIDTH SEAT (`lower::seats` — the §2a routing text's
+    /// block sizing): the marked `0::usize` placeholder lowers to the message
+    /// record's ABI byte width, the one number surface text cannot spell
+    /// (`sizeof` is the arena fold and refuses String-bearing records). `None`
+    /// for every unmarked expression — the ordinary-body identity path.
+    pub(super) fn width_seat_const(&mut self, hid: HirExprId, span: Span) -> Option<ExprId> {
+        let width = self.seats.width(span)?;
+        let id = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(width))), span);
+        self.record_type(id, hid);
+        Some(id)
     }
 }

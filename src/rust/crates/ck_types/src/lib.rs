@@ -67,6 +67,7 @@ mod field_defaults;
 mod fields;
 mod generic_call;
 mod impl_conformance;
+mod seat_types;
 pub use impl_conformance::check_impl_conformance;
 mod instantiate;
 mod let_pattern;
@@ -97,6 +98,7 @@ pub use method_call::ResolvedMethod;
 pub use panic_raise::is_raise_op;
 pub use payload::{PayloadTypeTable, build_payload_types};
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
+pub use seat_types::SeatTypes;
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 
 mod driver;

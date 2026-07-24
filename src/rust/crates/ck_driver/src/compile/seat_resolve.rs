@@ -1,0 +1,188 @@
+//! Driver settlement of the §2a desugar's **type + width seats**
+//! (`ck_load::desugar::{TypeSeat, WidthSeat}`) — the payload law's mark
+//! channel (`plan_actor_state.md` §4/§8, payload slice).
+//!
+//! Each mark points at a `TypeRef` WRITTEN on the same generated page (a
+//! parameter annotation — never a name probe); this pass finds that CST node
+//! and lifts it through the one ordinary type-resolution law
+//! (`ck_types::lift_required_type_ref`):
+//!
+//! - a **type seat** becomes a `ck_types::SeatTypes` row (expr span → `Ty`)
+//!   the checker records at synthesis — the enqueue's `m` seated `usize`, the
+//!   delivery's `mp` seated at the receive row's message type;
+//! - a **width seat** becomes a `ck_lower::SeatFacts` width row (expr span →
+//!   the message's ABI byte width off the shared layout table,
+//!   `record_abi::build_abi_layouts`) — the block sizing surface text cannot
+//!   spell (`sizeof` is the arena fold and refuses String-bearing records).
+//!
+//! A message type with no layout row is a real, spanned diagnostic — never a
+//! silent zero-width copy.
+
+use std::collections::HashMap;
+
+use ck_diag::Diagnostic;
+use ck_hir::Interner;
+use ck_load::LoadedProject;
+use ck_span::Span;
+use ck_syntax::{SyntaxNode, TypeRef, child_nodes};
+use ck_types::{SeatTypes, Ty};
+
+use ck_resolve::LinkedProject;
+
+use super::Tables;
+
+/// Resolve every desugared page's type + width seats against the linked
+/// closure. Returns the checker-visible seat table, the span → byte-width map
+/// the lowering's `SeatFacts` merge, and any honesty diagnostics.
+pub(crate) fn resolve_desugar_seats(
+    loaded: &LoadedProject,
+    linked: &LinkedProject,
+    tables: &Tables,
+    interner: &mut Interner,
+) -> (SeatTypes, HashMap<Span, u32>, Vec<Diagnostic>) {
+    let mut seat_types = SeatTypes::new();
+    let mut widths: HashMap<Span, u32> = HashMap::new();
+    let mut diags = Vec::new();
+    let mut layouts = None;
+    for f in loaded.module_files() {
+        if f.type_seats.is_empty() && f.width_seats.is_empty() {
+            continue;
+        }
+        let Some(scope) = f
+            .module_name()
+            .and_then(|m| linked.modules.module(interner.intern(m)))
+            .and_then(|id| linked.modules.scope(id))
+        else {
+            continue;
+        };
+        let span = |r: (usize, usize)| {
+            Span::new(
+                f.file,
+                ck_span::BytePos(u32::try_from(r.0).unwrap_or(u32::MAX)),
+                ck_span::BytePos(u32::try_from(r.1).unwrap_or(u32::MAX)),
+            )
+        };
+        for seat in &f.type_seats {
+            let Some(ty) = lift_at(&f.tree, &f.src, span(seat.type_ref), scope, interner) else {
+                continue;
+            };
+            seat_types.insert(span(seat.expr), ty);
+        }
+        for seat in &f.width_seats {
+            let Some(ty) = lift_at(&f.tree, &f.src, span(seat.type_ref), scope, interner) else {
+                continue;
+            };
+            // The shared value-type ABI table (records + mixed-union frames),
+            // built once on first need over the SAME rows codegen crosses by.
+            let rows = layouts
+                .get_or_insert_with(|| super::record_abi::build_abi_layouts(interner, tables));
+            // WORD-GRANULAR (the ring's copy law): `ck_put` stages whole
+            // words, so a sub-word tail (`ActorRef`'s one `u8`) rounds UP to
+            // the next word — the block reserves it, the copy over-reads the
+            // source frame's padding harmlessly, and the delivered record
+            // reads its fields at their own byte offsets.
+            let width = match &ty {
+                Ty::Nominal { id, .. } => rows.get(id).map(|l| l.size.div_ceil(8) * 8),
+                _ => None,
+            };
+            match width {
+                Some(w) => {
+                    widths.insert(span(seat.expr), w);
+                }
+                None => diags.push(Diagnostic::error(
+                    "E0307",
+                    "this message type has no calculable value layout — the payload law \
+                     (copy-in at enqueue) needs the record's shared ABI row"
+                        .to_owned(),
+                    span(seat.type_ref),
+                )),
+            }
+        }
+    }
+    (seat_types, widths, diags)
+}
+
+/// Find the `TypeRef` node at `target` in `tree` (end-anchored — the desugar's
+/// byte range is exact at the closing byte) and lift it in `scope`.
+fn lift_at(
+    tree: &SyntaxNode,
+    src: &str,
+    target: Span,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+) -> Option<Ty> {
+    let node = find_type_node(tree, target)?;
+    let tr = TypeRef::from_node(node)?;
+    Some(ck_types::lift_required_type_ref(
+        tr,
+        src,
+        scope,
+        interner,
+        &[],
+    ))
+}
+
+/// Depth-first search for a `TypeRef`-viable node whose span end-matches
+/// `target` (leading trivia may widen a node's start; the end is exact).
+fn find_type_node(node: &SyntaxNode, target: Span) -> Option<&SyntaxNode> {
+    if node.span.end == target.end && TypeRef::from_node(node).is_some() {
+        return Some(node);
+    }
+    for child in child_nodes(node) {
+        if child.span.start.to_usize() <= target.start.to_usize()
+            && child.span.end.to_usize() >= target.end.to_usize()
+            && let Some(found) = find_type_node(child, target)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Build the per-body [`ck_lower::SeatFacts`] for a fn lowered out of `file` —
+/// the §2a-generated `impl Actor<T>` region seats (`plan_actor_state.md`
+/// §5/§6; `ck_load::desugar`). Byte ranges become spans in `file`'s id; the
+/// binder locals resolve by span against THIS body's local table, so a fact
+/// belonging to another body simply misses (natural per-body scoping). Empty
+/// for every ordinary file/body.
+pub(crate) fn seat_facts_for(
+    file: &ck_load::LoadedFile,
+    resolved_body: &ck_resolve::ResolvedBody,
+    seat_widths: &std::collections::HashMap<Span, u32>,
+) -> ck_lower::SeatFacts {
+    let mut out = ck_lower::SeatFacts::new();
+    let span = |r: (usize, usize)| {
+        Span::new(
+            file.file,
+            ck_span::BytePos(u32::try_from(r.0).unwrap_or(u32::MAX)),
+            ck_span::BytePos(u32::try_from(r.1).unwrap_or(u32::MAX)),
+        )
+    };
+    let local_at = |s: Span| {
+        resolved_body
+            .locals
+            .iter()
+            .position(|l| l.span == s)
+            .map(|i| ck_hir::LocalId(u32::try_from(i).unwrap_or(u32::MAX)))
+    };
+    for seat in &file.seats {
+        if let Some(region) = local_at(span(seat.region_binder)) {
+            out.insert_seated(span(seat.literal), region);
+        }
+    }
+    for rel in &file.releases {
+        if let Some(recv) = local_at(span(rel.receiver_binder)) {
+            out.insert_release(span(rel.call), recv);
+        }
+    }
+    // The width seats are span-global (driver-resolved once per closure,
+    // `seat_resolve`); a fact belonging to another body simply misses, the
+    // same per-body scoping the binder facts above get for free.
+    for ws in &file.width_seats {
+        let s = span(ws.expr);
+        if let Some(&w) = seat_widths.get(&s) {
+            out.insert_width(s, w);
+        }
+    }
+    out
+}

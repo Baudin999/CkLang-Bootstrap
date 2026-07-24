@@ -411,4 +411,25 @@ impl Lowering<'_> {
         self.local_words.insert(tmp, words);
         tmp
     }
+
+    /// A nested block in value position (its own LC10 scope: `defer`s run at
+    /// its exits, `trap`s merge at its end): its statements append into the
+    /// current block, its tail is its value. A valueless nested block has no
+    /// value to return — a spanned `Unsupported` keeps the arena total
+    /// (codegen rejects a read).
+    pub(super) fn lower_block_value(
+        &mut self,
+        hid: HirExprId,
+        stmts: &[hir::Stmt],
+        tail: Option<HirExprId>,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        if let Some(value) = self.lower_scope_block(stmts, tail, span)? {
+            Ok(value)
+        } else {
+            let id = self.builder.alloc(ExprKind::Unsupported, span);
+            self.record_type(id, hid);
+            Ok(id)
+        }
+    }
 }

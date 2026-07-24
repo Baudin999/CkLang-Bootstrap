@@ -194,6 +194,18 @@ pub(crate) fn collect_file_decls(
             FileRole::Impl => (Visibility::Private, false, true),
         };
         let item = alloc_item(&head, sym, name_tok.span, src, interner);
+        // The MODULE-QUALIFIED roster row (`Mod::Type` → id), beside the bare
+        // one `alloc_item` registered: the cross-unit type lift's 2-segment
+        // fallback consults the qualified key FIRST, so a bare-name collision
+        // across units (an app `Model::Address` vs the floor's `Address`)
+        // resolves to the module the path actually names — never
+        // first-declaration-wins on the bare leaf.
+        if let ItemRef::Type(id) = item {
+            let module_name = interner.module_data(scope.module()).name;
+            let qualified = format!("{}::{}", interner.resolve(module_name), name_tok.text(src));
+            let qsym = interner.intern(&qualified);
+            interner.register_nominal_id(qsym, id);
+        }
         let entry = SymbolEntry {
             name: sym,
             name_span: name_tok.span,

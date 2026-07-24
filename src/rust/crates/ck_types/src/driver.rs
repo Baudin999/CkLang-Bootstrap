@@ -360,6 +360,7 @@ fn check_fn_by_id(
         const_eval,
         field_types,
         payload_types,
+        crate::SeatTypes::empty(),
         src,
         scope,
         interner,

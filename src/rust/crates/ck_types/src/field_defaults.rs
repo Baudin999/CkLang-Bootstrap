@@ -178,6 +178,7 @@ fn type_one_default(
         const_eval,
         field_types,
         payload_types,
+        crate::SeatTypes::empty(),
         scope,
         &[],
         &[],

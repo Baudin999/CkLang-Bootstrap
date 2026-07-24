@@ -132,6 +132,20 @@ fn peek(ring: Region, word: Int) -> Int {
   Floor::load::<Int>(Floor::address_at(ring, (40::usize + base::usize) + word::usize * 8::usize))
 }
 
+// The ADDRESS of one word of the OLDEST block — `peek`'s twin for an in-place
+// reader: the dispatch delivery hands the payload words to the receive as the
+// message record's base (the record IS the block), so the block is read where
+// it lies rather than copied out word-by-word. Same guards as `peek`.
+fn peek_addr(ring: Region, word: Int) -> usize {
+  guard_nonempty(ring);
+  guard_word(ring, word);
+  let block_size = Floor::load::<Int>(Floor::address_at(ring, 8::usize));
+  let read = Floor::load::<Int>(Floor::address_at(ring, 16::usize));
+  let base = read * block_size;
+  let off = (40 + base) + word * 8;
+  ring.offset + off::usize
+}
+
 // Release the oldest block (CYCLE the read cursor, shrink the count) without
 // reading it — the `peek` twin: peek each word, then consume, is the multi-word
 // dequeue. The released block is now reusable — a future `stage` OVER-WRITES

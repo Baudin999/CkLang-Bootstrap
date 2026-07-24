@@ -49,6 +49,7 @@ pub(crate) mod mono;
 pub(crate) mod raise;
 pub(crate) mod record_abi;
 mod recursion;
+pub(crate) mod seat_resolve;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
@@ -121,6 +122,17 @@ pub(crate) struct Tables {
     pub(crate) const_eval: ck_types::ConstEvalBodies,
     pub(crate) field_types: FieldTypeTable,
     pub(crate) payload_types: PayloadTypeTable,
+    /// The checker-visible TYPE seats of the §2a-generated routing text
+    /// (`ck_types::SeatTypes`, settled by `seat_resolve`): span-keyed
+    /// expressions the body checker records at their seated type — "the
+    /// record IS its base word". Empty on the single-file path and for every
+    /// actor-free closure.
+    pub(crate) type_seats: ck_types::SeatTypes,
+    /// The WIDTH seats resolved to ABI byte widths (span → width, settled by
+    /// `seat_resolve` off the shared layout rows): merged into each body's
+    /// `ck_lower::SeatFacts` so the routing text's block sizing lowers to the
+    /// message record's real value width.
+    pub(crate) seat_widths: std::collections::HashMap<Span, u32>,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -654,45 +666,11 @@ fn build_tables(
         const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
+        // The single-file path compiles no desugared multi-actor closure; the
+        // routing seats are a loader-path (project) concern.
+        type_seats: ck_types::SeatTypes::new(),
+        seat_widths: std::collections::HashMap::new(),
     }
-}
-
-/// Build the per-body [`ck_lower::SeatFacts`] for a fn lowered out of `file` —
-/// the §2a-generated `impl Actor<T>` region seats (`plan_actor_state.md`
-/// §5/§6; `ck_load::desugar`). Byte ranges become spans in `file`'s id; the
-/// binder locals resolve by span against THIS body's local table, so a fact
-/// belonging to another body simply misses (natural per-body scoping). Empty
-/// for every ordinary file/body.
-pub(crate) fn seat_facts_for(
-    file: &LoadedFile,
-    resolved_body: &ck_resolve::ResolvedBody,
-) -> ck_lower::SeatFacts {
-    let mut out = ck_lower::SeatFacts::new();
-    let span = |r: (usize, usize)| {
-        Span::new(
-            file.file,
-            ck_span::BytePos(u32::try_from(r.0).unwrap_or(u32::MAX)),
-            ck_span::BytePos(u32::try_from(r.1).unwrap_or(u32::MAX)),
-        )
-    };
-    let local_at = |s: Span| {
-        resolved_body
-            .locals
-            .iter()
-            .position(|l| l.span == s)
-            .map(|i| ck_hir::LocalId(u32::try_from(i).unwrap_or(u32::MAX)))
-    };
-    for seat in &file.seats {
-        if let Some(region) = local_at(span(seat.region_binder)) {
-            out.insert_seated(span(seat.literal), region);
-        }
-    }
-    for rel in &file.releases {
-        if let Some(recv) = local_at(span(rel.receiver_binder)) {
-            out.insert_release(span(rel.call), recv);
-        }
-    }
-    out
 }
 
 /// The first `actor` declaration in `tree`, in source order, if any — the
@@ -766,6 +744,7 @@ fn emit_main(
         &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
+        &tables.type_seats,
         src,
         scope,
         interner,

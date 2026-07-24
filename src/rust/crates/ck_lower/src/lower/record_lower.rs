@@ -49,7 +49,18 @@ impl Lowering<'_> {
             hir::ExprKind::Ref(hir::Resolution::Local(local)) => {
                 self.record_locals.contains_key(local)
             }
-            _ => false,
+            // The generic record-typed VALUE expression (the trailing
+            // `lower_record_like` arm): any expression whose CHECKED type
+            // carries a shared ABI row — a record-returning call, a
+            // record-typed field projection (`p.Address with { … }`) —
+            // materializes as a frame base and is record-like. Shape-selected
+            // on the type's layout row, never a name.
+            _ => self
+                .types
+                .types
+                .get(&hid)
+                .and_then(|ty| self.record_layout_of_ty(ty))
+                .is_some(),
         }
     }
 
@@ -69,8 +80,11 @@ impl Lowering<'_> {
                 let layout = Arc::clone(&self.record_locals[local]);
                 Ok((*local, layout))
             }
-            // Guarded by `hir_record_like`; defensive, never a guessed frame.
-            _ => Err(LowerError::RecordLayout(hir.expr(hid).span)),
+            // The generic record-typed VALUE expression — a record-returning
+            // call, a record-typed field projection as a `with` base — binds
+            // its base word to a fresh local under the shared ABI row
+            // ([`Self::lower_record_value_expr`], `record_seed`).
+            _ => self.lower_record_value_expr(hid),
         }
     }
 

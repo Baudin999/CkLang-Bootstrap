@@ -392,7 +392,11 @@ fn lower_callee_body(
         interner,
         (&mut stamps, &mut types),
     );
-    let seats = crate::compile::seat_facts_for(cx.file, &cx.resolved.bodies[body_idx]);
+    let seats = crate::compile::seat_resolve::seat_facts_for(
+        cx.file,
+        &cx.resolved.bodies[body_idx],
+        &cx.tables.seat_widths,
+    );
     ck_lower::lower_body_full(
         &hir,
         &types,

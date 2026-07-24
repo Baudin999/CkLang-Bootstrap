@@ -1,21 +1,17 @@
-# Traps — counter_inc (the payload-slice gate, DECLARED RED)
+# Traps — counter_inc (the payload gate, RATCHETED GREEN 2026-07-24)
 
 Declared gap between this app (full intended CkLang) and today's unfinished
 front-end. Reconciled strict-exhaustive both ways by the corpus harness
 (`ck_driver/tests/corpus.rs`); ratchet down as the compiler grows.
 
-This is the owner's hand-authored payload gate (2026-07-24): the message is
-a **sum type** — `data CounterMessage { Inc(Int), Report }` — and the
-routing machinery cannot yet route a payload-carrying variant: the generated
-send/dispatch text resolves only empty `M {}` messages, so the desugared
-page trips two `E0301`s at the generated lines. **These traps are the
-payload slice's KILL**: when payloads cross (copy-in at enqueue, delivery at
-dispatch, the value ADDED to the counter state — not `+ 1`), this file
-ratchets to empty and `counter_inc_run` asserts the summed total.
-
-### Counter.ck
-
-```trap
-E0301: 105, 23
-E0301: 110, 23
-```
+**No front-end traps.** The owner's hand-authored payload gate is KILLED as
+declared: the payload slice landed — a sum-type message
+(`data CounterMessage { Inc(Int), Report }`) crosses the mailbox ring AS ITS
+VALUE (block sizing off the union frame's ABI width, copy-in at enqueue,
+delivery at dispatch — `ck_load/src/desugar/lifecycle.rs` + the seat mark
+channel), the send sites spell the owner's module-qualified namespaced
+constructors (`Counter::CounterMessage::Inc(2)`; the bare variant sends as
+its value, `Counter::CounterMessage::Report`), and the receive reads the
+payload with the ordinary payload `match`. `counter_inc_run` asserts the
+SUMMED total (`counted to: 15` — five DISTINCT increments 1+2+3+4+5, so a
+dropped or zeroed payload cannot pass).

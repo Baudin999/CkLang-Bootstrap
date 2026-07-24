@@ -1,20 +1,18 @@
-// Counter — the receiving actor, in its own module. It accepts TWO message
-// types (the header's `record Inc {}` / `record Report {}` — message types are
-// defined OUTSIDE the actor so both sides agree on the type and its size), one
-// `receive` per type: the message type IS the dispatch, no `match`.
+// Counter — the receiving actor of the PAYLOAD gate: its message is a SUM
+// TYPE (`data CounterMessage { Inc(Int), Report }` — declared OUTSIDE the
+// actor so both sides agree on the type and its size), one `receive` per
+// VARIANT: the message type IS the dispatch, no routing `match` — the only
+// `match` is the ordinary payload read inside the handler.
 //
 // The state surface is `plan_actor_state.md` §2: the actor's persistent state
-// is its actor-scope `let mut` bindings — no `state { }` block, no privileged
-// name. Under the §2a desugar this whole block IS `record Counter` (the
-// binding as a defaulted field, plus the compiler-appended `id` header) plus
-// impls of `ActorSpawn<Counter>` / `Receive<Counter, Inc>` /
-// `Receive<Counter, Report>` and a per-actor `CounterOps` trait for the
-// helper — all dispatched by the ordinary coherence law.
+// is its actor-scope `let mut` bindings. Under the §2a desugar this block IS
+// `record Counter` plus impls of `ActorSpawn` / `Receive<Counter, M>` and a
+// per-actor `CounterOps` trait — all dispatched by ordinary coherence.
 //
-// RUNTIME GATE (declared red): `counter_run.rs`'s `counted to: 5` stays red
-// until the routing slice — the receiver still reaches a frame copy (the
-// §8-step-5 region-receiver generalization is the next slice) and `send` has
-// no registry route yet (plan §4).
+// RUNTIME GATE (GREEN, the payload slice 2026-07-24): each `Inc(n)` crosses
+// the mailbox ring AS ITS VALUE (the union frame — copy-in at enqueue,
+// delivery at dispatch) and its payload is ADDED to the state — never `+ 1`;
+// `counter_inc_run.rs` asserts the summed `counted to: 15`.
 
 mod Counter
 
@@ -40,8 +38,15 @@ actor Counter {
 
   // One receive per message type. Sending an `Inc` routes HERE; a `Report`
   // routes below — by-type dispatch through the `Receive<Counter, M>` rows.
+  // The PAYLOAD is the message's value (the payload slice): `Inc(Int)` is a
+  // variant record riding the union frame, and its slot is read by the
+  // ordinary payload `match` — the value is ADDED to the state, never `+ 1`.
   fn receive<Inc>(m: Inc) {
-    index with mut (index + 1::u8);
+    let n = match m {
+      CounterMessage::Inc(v) -> v
+      CounterMessage::Report -> 0
+    };
+    index with mut (index + n::u8);
   }
 
   fn receive<Report>(m: Report) -> Unit {
