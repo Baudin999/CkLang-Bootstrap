@@ -170,18 +170,27 @@ impl Lowering<'_> {
         Ok(id)
     }
 
-    /// Lower a call's arguments. The region law's marked RELEASE call
-    /// (`lower::seats`): in the §2a-generated `Actor::stop`, the first
-    /// argument of the munmap call is the receiver's base word — `c` IS the
-    /// region (§3/§6) — never the FE-placeholder literal the emitted text
-    /// carries. Every other call lowers its args verbatim.
+    /// Lower a call's arguments. Two marked-call rewrites from the sanctioned
+    /// desugar synthesis channel (`lower::seats`):
+    ///
+    /// - a RELEASE / receiver-base call (the region law): arg 0 is a marked
+    ///   local's base word — `c` IS the region (§3/§6) in `Actor::stop`'s
+    ///   munmap, and the drain's dispatch receiver is the instance's registry
+    ///   base — never the FE-placeholder expression the emitted text carries;
+    /// - a SUPERVISOR-CELL call (the routing slice, §4): arg 0 is the
+    ///   program-global registry cell's base
+    ///   ([`crate::supervisor_cell`], the generic `CellBase` law).
+    ///
+    /// Every other call lowers its args verbatim.
     fn lower_call_args(
         &mut self,
         hid: HirExprId,
         args: &[HirExprId],
         op_callee: bool,
     ) -> Result<Vec<ExprId>, LowerError> {
-        let release_recv = self.seats.release(self.hir.expr(hid).span);
+        let call_span = self.hir.expr(hid).span;
+        let release_recv = self.seats.release(call_span);
+        let cell_arg = self.seats.cell_arg(call_span);
         let mut lowered = Vec::with_capacity(args.len());
         for (i, &arg) in args.iter().enumerate() {
             if op_callee {
@@ -194,6 +203,19 @@ impl Lowering<'_> {
                 let base = self.local_ref(recv, span);
                 self.record_type(base, arg);
                 lowered.push(base);
+                continue;
+            }
+            if i == 0 && cell_arg {
+                let span = self.hir.expr(arg).span;
+                let cell = self.builder.alloc(
+                    ExprKind::CellBase {
+                        symbol: crate::supervisor_cell::SYMBOL,
+                        size: crate::supervisor_cell::SIZE,
+                    },
+                    span,
+                );
+                self.record_type(cell, arg);
+                lowered.push(cell);
                 continue;
             }
             lowered.push(self.lower_expr(arg)?);

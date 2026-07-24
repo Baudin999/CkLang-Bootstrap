@@ -1,48 +1,57 @@
 mod Supervisor
 
 """
-The single-actor run protocol — the public surface. Impl (the FS7a/FS7b
-`run` protocol + the pass-desugared special forms) in Supervisor.ck.
-Canonical: stdlib.md §8 (FS7a/FS7b rows).
+The registry + router core of the actor runtime — the public surface. Impl
+(pure CkLang word ops over the program-global registry cell) in
+Supervisor.ck. Canonical: plan_actor_state.md §3a/§4/§8 steps 2–3.
 
-Only the three cell/dispatch special forms are public: `Test.ck` (FS-test)
-composes its per-test supervised run out of them — a fresh `Arena::install`
-adopted into the current-arena cell, the compiled test body dispatched
-through its address handle, the cell evicted before the wholesale release —
-rather than duplicating the protocol. `run` / `teardown` / `raise_word` stay
-module-private (N5): the actor lifecycle (and its meta events) is
-`Supervisor.ck`'s own; the compiler calls `run` directly (the synthesized
-entry bypasses source resolution, like `Arena::alloc`'s retarget).
+The registry is the Supervisor's own state: a bounded, id-indexed table
+(id → instance region base) in the zero-initialized `ck_supervisor_cell`
+data object. Its base address is the one thing CkLang cannot spell, so every
+fn takes it as an ordinary `cell: usize` parameter, seated by the §2a
+load-time desugar at each generated lifecycle call site. The per-actor
+send/drain/dispatch fns are GENERATED into each actor's own module
+(monomorphic — `T` selects them statically); this module is type-blind.
+`table`/`drop_row`/`clear_row`/`bump_live` and the guards stay
+module-private (N5): the row arithmetic is an implementation detail.
 """
 
 /// <summary>Emit the two spawn events — the root supervisor (actor 0, no
-/// parent) and the first child actor (actor 1, parented to the root). The
-/// single-actor spawn protocol's opening half; `Bootstrap.ck` calls it, then
-/// the actor's `spawn` slot, then [`finish`].</summary>
+/// parent) and the first child actor (actor 1, parented to the root).
+/// `Bootstrap.ck` calls it, then `Actor::start::<Main::Main>()`, then
+/// [`finish`].</summary>
 fn begin() -> Unit
 
-/// <summary>Emit the child's `ActorDespawned` + `ArenaHighWater` (0 for the
-/// empty-spawn case) + `ArenaReclaimed`, in the libc floor's event order. The
-/// single-actor spawn protocol's closing half.</summary>
+/// <summary>Emit the child's `ActorDespawned` + `ArenaHighWater` (0) +
+/// `ArenaReclaimed`, in the libc floor's event order — the protocol's
+/// closing half.</summary>
 fn finish() -> Unit
 
-/// <summary>Spin up actor `T` generically — allocate a `Mailbox<T>` for it and
-/// return the mailbox: `Supervisor::spawnActor::<Counter::Counter>()`. The same
-/// two lines for any actor. `T`'s empty `spawn` init needs nothing run after;
-/// running a non-empty init generically awaits type-param slot dispatch.</summary>
-fn spawnActor<T>() -> Mailbox<T>
+/// <summary>The live-instance count — the §3a program-exit probe: the root
+/// actor's generated pump drains `while live(cell) > 0`, so the registry
+/// emptying is what ends the program.</summary>
+fn live(cell: usize) -> Int
 
-/// <summary>Call the compiled behavior through its opaque `Int` address
-/// handle (`= intrinsic`, pass-desugared to LC7's `CallIndirect` under the
-/// no-arg `Unit` signature, plus the LC10 post-call raise check).</summary>
-fn dispatch(behavior: Int) -> Unit
+/// <summary>The registry row for `id`, as an Int liveness probe — 0 when the
+/// instance is dead or was never registered.</summary>
+fn peek_base(cell: usize, id: u8) -> Int
 
-/// <summary>Install `region` as the current arena (`= intrinsic`,
-/// pass-desugared to a store into the one-word current-arena cell); every
-/// later allocation the running body makes lands in it.</summary>
-fn adopt(region: Region) -> Unit
+/// <summary>The registry row for `id`, as the instance's region base. Read
+/// only behind a liveness check — a dead row is 0, never a base.</summary>
+fn base_of(cell: usize, id: u8) -> usize
 
-/// <summary>Clear the current arena (`= intrinsic`, pass-desugared to a zero
-/// store into the cell) — nothing may allocate after, the region is about to
-/// be released wholesale.</summary>
-fn evict() -> Unit
+/// <summary>The registry row for `id`, RAISING `Registry::Gone` on a dead
+/// row — the send path's resolver (a send to a stopped instance has no
+/// mailbox; a silent drop would be unaccounted state).</summary>
+fn must_base(cell: usize, id: u8) -> usize
+
+/// <summary>Register one spawned instance: mint the next id (1..=64, never
+/// recycled), store `base` in its row, grow the live count, return the id
+/// for the instance header + `ActorRef`. RAISES `Registry::Full` past the
+/// bounded capacity.</summary>
+fn register(cell: usize, base: usize) -> u8
+
+/// <summary>Deregister by id — the §3a hard kill's registry half (the caller
+/// frees the region). Id 0 (a transient, never-registered actor) and an
+/// already-dead row are lawful no-ops.</summary>
+fn deregister(cell: usize, id: u8) -> Unit

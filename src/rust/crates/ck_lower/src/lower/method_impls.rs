@@ -72,23 +72,13 @@ impl Lowering<'_> {
                 args: lowered,
             });
         }
-        // `mailbox.send(msg)` on a typed `Mailbox<Actor>` (dummy_supervisor
-        // model): the driver settled the actor's `receive` handler off the
-        // receiver's tag. Lower to a direct synchronous dispatch — `receive(msg)`
-        // — the no-scheduler delivery (send *is* the dispatch). The message alone
-        // crosses: `receive` takes it, and the mailbox value is a compile-time
-        // tag, never a runtime argument, so the receiver is not lowered (the ring
-        // is sized by `install::<Actor>()`; its buffered drain is the scheduler
-        // slice). This precedes the `MA2c` honest error below, which still fires
-        // for a `.send` the driver did not settle (an actor-reference send).
-        if let Some(receive_fn) = self.method_impls.send_target(method_span) {
-            let msg = self.lower_all(args)?;
-            let callee = self.builder.alloc(
-                ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(receive_fn))),
-                method_span,
-            );
-            return Ok(ExprKind::Call { callee, args: msg });
-        }
+        // A `.send` the load-time desugar did not rewrite (the routing slice,
+        // `plan_actor_state.md` §4): the ONLY send transport is the rewritten
+        // registry route (`<Target>::ck_send_<Msg>` → Supervisor registry →
+        // the instance's mailbox ring → the drain's static dispatch). The old
+        // direct-call path — `mailbox.send(msg)` compiled to
+        // `Call(receive_fn, [msg])` — is DELETED (§8 step 3); anything left
+        // is an honest, spanned error.
         if self.span_text(method_span) == "send" {
             return Err(LowerError::SendUnsupported(method_span));
         }
@@ -136,12 +126,6 @@ pub struct MethodImpls {
     /// driver settled off the impl body ([`ck_types::ConstEvalBodies::inline_leaf`]);
     /// a via-trait impl contributes no entry and keeps its ordinary `Call`.
     inline_leaves: HashMap<Span, FnId>,
-    /// The typed-mailbox send channel (`mailbox.send(msg)`): a resolved send's
-    /// method-name span → the actor `receive` handler [`FnId`] the driver settled
-    /// off the receiver's `Mailbox<Actor>` tag. A hit lowers the send to a direct
-    /// synchronous dispatch `receive(msg)` — the message alone crosses (not
-    /// data-last; the mailbox value is a compile-time tag, not a runtime arg).
-    sends: HashMap<Span, FnId>,
 }
 
 impl MethodImpls {
@@ -180,19 +164,6 @@ impl MethodImpls {
     #[must_use]
     pub fn lookup(&self, span: Span) -> Option<FnId> {
         self.dispatch.get(&span).copied()
-    }
-
-    /// Record that the typed-mailbox send whose method-name token occupies
-    /// `span` dispatches to the actor `receive` handler `receive_fn`.
-    pub fn insert_send(&mut self, span: Span, receive_fn: FnId) {
-        self.sends.insert(span, receive_fn);
-    }
-
-    /// The actor `receive` handler a typed-mailbox send at `span` dispatches to,
-    /// if the driver settled one off the receiver's `Mailbox<Actor>` tag.
-    #[must_use]
-    pub fn send_target(&self, span: Span) -> Option<FnId> {
-        self.sends.get(&span).copied()
     }
 
     /// The floor leaf the call whose method-name token occupies `span` inlines

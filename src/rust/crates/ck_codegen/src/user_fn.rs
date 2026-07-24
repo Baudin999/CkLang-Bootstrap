@@ -140,6 +140,17 @@ fn abi_types(
                 vec![pointer]
             }
         }
+        // A generic nominal with a layout row — a record whose fields are all
+        // concrete (the phantom-parameter law, `ActorRef<T>`) — crosses as its
+        // flattened words like any record; any other generic nominal keeps the
+        // one-word handle shape.
+        Ty::Nominal { id, .. } => {
+            if let Some(layout) = record_layouts.get(id) {
+                super::value::repr_types(&ValueRepr::Record(Arc::clone(layout)), pointer)
+            } else {
+                vec![pointer]
+            }
+        }
         // A **mixed** (payload-carrying) union crosses by value as its
         // tagged-record frame's word sequence (FC-b — the shared `RecordLayouts`
         // row `data`-is-sugar makes a union frame a record); an **all-bare**
@@ -179,8 +190,7 @@ fn is_byref_record_param(
     record_layouts: &RecordLayouts,
     string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 ) -> bool {
-    if let Ty::Nominal { id, args } = ty
-        && args.is_empty()
+    if let Ty::Nominal { id, .. } = ty
         && Some(*id) != string_ids.0
         && Some(*id) != string_ids.1
     {
@@ -534,7 +544,15 @@ pub(super) fn emit_user_call_value(
         return Ok(base);
     }
     let results = fb.inst_results(call).to_vec();
-    if let [value] = results.as_slice() {
+    // A RECORD return always repacks into a caller frame — even a single flat
+    // word (a one-field record like `ActorRef { id: u8 }`): the call's value
+    // is the record's base pointer, never its raw field word, so a binder /
+    // projection reads it by the one frame law. Only a non-record single
+    // result (a scalar, a handle word) is the value itself.
+    let record_ret = ret_ty
+        .and_then(|ty| super::value::abi_layout_at(inputs.body, ty))
+        .is_some();
+    if !record_ret && let [value] = results.as_slice() {
         return Ok(*value);
     }
     // A record-returning callee that fit the register file yields its flattened

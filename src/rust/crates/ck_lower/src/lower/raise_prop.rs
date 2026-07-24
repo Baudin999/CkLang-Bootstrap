@@ -252,6 +252,16 @@ impl Lowering<'_> {
             .body_ty
             .as_ref()
             .is_some_and(|ty| self.builder.is_string_ty(ty));
+        // A RECORD-returning body (the §2a `Actor::start` → `ActorRef`, whose
+        // register call is may-raise): the dummy is a fresh frame of the
+        // record's own layout, so the flattened-words return path emits
+        // word-shaped slots that are never read — an `Int` 0 would break the
+        // return ABI (and over-write a narrower frame).
+        let record_dummy = self
+            .body_ty
+            .clone()
+            .filter(|_| !is_string)
+            .and_then(|ty| self.record_layout_of_ty(&ty).map(|l| (ty, l.size)));
         match &self.body_ty {
             Some(Ty::Unit) | None => Terminator::Return(None),
             // The two-word dummy handle (the `StrValue` classifies as `Str` by
@@ -265,6 +275,11 @@ impl Lowering<'_> {
                 Terminator::Return(Some(sv))
             }
             Some(_) => {
+                if let Some((ty, size)) = record_dummy {
+                    let frame = self.builder.alloc(ExprKind::FrameAlloc { size }, span);
+                    self.builder.record_type(frame, ty);
+                    return Terminator::Return(Some(frame));
+                }
                 let zero = self.int_const(0, span);
                 Terminator::Return(Some(zero))
             }

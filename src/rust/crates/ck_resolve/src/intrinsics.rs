@@ -19,18 +19,15 @@
 /// runtime allocation.
 #[must_use]
 pub(crate) fn is_condemned_compound(module: &str, op: &str) -> bool {
+    // The routing slice (plan_actor_state.md §4/§8) deleted the Supervisor
+    // special forms (`dispatch`/`adopt`/`evict`/`raise_word`) and the
+    // Scheduler kernel-cycle with the design that owned them — the registry /
+    // send / drain path is now plain CkLang over the floor. The ratchet
+    // tightened; only the test floor's cell forms remain.
     matches!(
         (module, op),
-        // Supervisor.ck — owning slice: actors. Pass-desugared special
-        // forms (`dispatch` → `CallIndirect`, `adopt`/`evict` → arena-cell
-        // stores, `raise_word` → a raise-cell load), not emissions.
-        ("Supervisor", "dispatch" | "adopt" | "evict" | "raise_word")
-            // Scheduler.ck — owning slice: actors. The kernel-cycle special
-            // form the lowering pass desugars to the one sanctioned unbounded
-            // back-edge (`ck_lower::lower::scheduler_lower`).
-            | ("Scheduler", "cycle")
-            // Test.ck — owning slice: actors (the test floor is not special).
-            // Pass-desugared stores/loads of the two-word test cell.
-            | ("Test", "arm" | "head" | "entries" | "disarm")
+        // Test.ck — owning slice: actors (the test floor is not special).
+        // Pass-desugared stores/loads of the two-word test cell.
+        ("Test", "arm" | "head" | "entries" | "disarm")
     )
 }

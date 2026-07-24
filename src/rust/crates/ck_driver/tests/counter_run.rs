@@ -1,15 +1,17 @@
-//! The **counter Supervisor/Bootstrap** gate: the worked example of spawning an
-//! actor GENERICALLY through the supervisor and talking to it by typed message.
+//! The **counter routing** gate (`plan_actor_state.md` §8 target): the worked
+//! example of starting an actor through the generated lifecycle and talking to
+//! it by typed message over the Supervisor registry.
 //!
-//! - No `fn main`: the entry is stdlib `Bootstrap.ck`, which spins up the root
-//!   actor `Main` (`Main::Main::spawn()`). `Main`'s `spawn` slot IS the
-//!   supervisor: it spins up the `Counter` actor generically —
-//!   `Supervisor::spawnActor::<Counter::Counter>()`, the SAME call for any actor,
-//!   returning a `Mailbox<Counter>` — then sends it two typed messages.
+//! - No `fn main`: the entry is stdlib `Bootstrap.ck`, which starts the root
+//!   actor `Main` (`Actor::start::<Main::Main>()`). `Main`'s `spawn` IS the
+//!   supervisor seat: it starts `Counter` through `Actor::start::<…>()` —
+//!   registered into the Supervisor registry, handed back as `ActorRef { id }`
+//!   — then sends it typed messages by id through the registry route.
 //! - `Counter` accepts TWO message types (`Inc`, `Report`), each with its own
-//!   `receive` slot. `mailbox.send(Counter::Inc {})` routes BY TYPE to
-//!   `receive<Inc>`, `send(Counter::Report {})` to `receive<Report>` — the
-//!   message type IS the dispatch, no `match`.
+//!   `receive` slot. `counter.send(Counter::Inc {})` enqueues a tag into the
+//!   instance's in-region mailbox ring; the root pump drains it and the static
+//!   tag → `Receive::receive` dispatch routes by type — no `match` in user
+//!   code, no `CallIndirect`, no vtable.
 //!
 //! Proof: **exit 0**, stdout `counted to: 5\n` — the generic spawn ran, the five
 //! `Inc`s routed to `receive<Inc>` and each accumulated into the SAME persistent
@@ -33,9 +35,10 @@ const EXPECTED_EXIT: i32 = 0;
 /// (no per-handler reset), and the final `Report` observes the accumulated `5`.
 const EXPECTED_STDOUT: &str = "counted to: 5\n";
 
-/// Bootstrap spins up `Main`, whose `spawn` spawns `Counter` via the generic
-/// `Supervisor::spawnActor::<T>()` and sends it two typed messages that route by
-/// type to two `receive` slots — freestanding, exit 0, two ordered lines.
+/// Bootstrap starts `Main`, whose `spawn` starts `Counter` through the
+/// generated `Actor::start`, sends five `Inc`s and a `Report` through the
+/// registry route, and pumps until `Report`'s self-stop empties the registry —
+/// freestanding, exit 0, `counted to: 5`.
 #[test]
 fn a_supervisor_spawns_an_actor_generically_and_routes_typed_messages() {
     let app_name = "counter";

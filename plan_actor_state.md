@@ -472,6 +472,21 @@ This registry is **itself the Supervisor's own actor-scope `let mut`** (§0–§
 the router is an ordinary `fn` over that binding, no special machinery, closing
 the loop with the state rule. `Target::send::<Msg>(payload)` routes through it.
 
+> **Owner ruling (2026-07-24) — there is no program scope; there are only
+> actors.** The routing slice's interim realization parked the registry in a
+> program-global cell (`ck_lower/src/supervisor_cell.rs`, riding the generic
+> `CellBase` law) on a "the Supervisor is one-per-program, so its scope is the
+> program" reading. That reading is **REJECTED**: `Supervisor.ck` **is an
+> actor**, started by `Bootstrap.ck`, and the registry is *Supervisor-scope*
+> state — an ordinary actor-scope `let mut` in the Supervisor's own region,
+> governed by §0 exactly like every other actor's state. "Program scope" /
+> "global" are not CkLang concepts. A module-level `let mut` (as a `Main.ck`
+> may carry) exists as a language feature but is **discouraged, never canon,
+> never a design justification**. The cell is tolerated only as this slice's
+> declared interim; the dedicated follow-up slice (queued ahead of the
+> shadowing migration) makes `Bootstrap.ck` start the Supervisor actor and
+> **deletes** `supervisor_cell.rs` and the `ck_supervisor_cell` symbol.
+
 **Send is enqueue; the tick is dispatch — they are decoupled.** Sender and
 receiver never rendezvous. `T::send::<MT>(m)` names two types and nothing else:
 `T` = which actor, `MT` = which message — the types *are* the address; no handle,

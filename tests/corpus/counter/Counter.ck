@@ -18,6 +18,16 @@
 
 mod Counter
 
+// The two message types the supervisor sends — defined OUTSIDE the actor
+// block so both sides agree on the type and its size (CLAUDE.md · the actor
+// model); the SENDER (mod Main) names them `Counter::Inc` / `Counter::Report`.
+// They live in the actor's own page (no `.ckh`): an actor module publishes
+// its whole surface, because the §2a desugar generates the module-level
+// routing fns (`ck_send_*` / `ck_drain`) the send sites and the root pump
+// call cross-module (routing slice, plan_actor_state.md §4/§8).
+record Inc {}
+record Report {}
+
 actor Counter {
 
   let mut index: u8 = 0::u8;

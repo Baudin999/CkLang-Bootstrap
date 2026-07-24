@@ -678,7 +678,7 @@ fn lower_main_floor(
     // an empty map is the byte-identical no-op path.
     let hir = lower_body_typed(body_node, resolved_body, &f.src, interner, typed_literals);
     // LC1: `main`'s real `TypeckResults`, re-checked against the project tables.
-    let types = typecheck::fn_body_types(
+    let mut types = typecheck::fn_body_types(
         fn_decl,
         &hir,
         resolved_body,
@@ -709,7 +709,7 @@ fn lower_main_floor(
         scope,
         tables,
         interner,
-        &mut stamps,
+        (&mut stamps, &mut types),
     );
     let variant_facts = build_variant_facts(
         &f.tree,

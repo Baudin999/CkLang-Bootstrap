@@ -322,7 +322,7 @@ fn lower_provider_fn<'a>(
         interner,
     );
     // A stamp lowers the template body with its type args substituted (plan.md §5).
-    let types = if stamp_args.is_some() {
+    let mut types = if stamp_args.is_some() {
         types.substituted(&subst)
     } else {
         types
@@ -342,7 +342,7 @@ fn lower_provider_fn<'a>(
         scope,
         tables,
         interner,
-        &mut stamps,
+        (&mut stamps, &mut types),
     );
     // Arm the resolved-method table for THIS cross-module body (debt #35, at the
     // one site the ruled int→float law needs): a qualified trait call in a stdlib
