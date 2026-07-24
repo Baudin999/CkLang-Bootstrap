@@ -27,21 +27,21 @@ use std::fmt::Write as _;
 use ck_lex::SyntaxKind;
 use ck_syntax::{SyntaxChild, SyntaxNode};
 
-use super::{
-    Binding, CellSeat, Marks, ReceiveParts, RegionSeat, ReleaseSeat, child_nodes, node_text,
-};
+use super::{Binding, Marks, ReceiveParts, RegionSeat, ReleaseSeat, child_nodes, node_text};
 
 /// One instance's mailbox ring, in bytes: the Ring.ck five-word header plus
 /// 8 one-word (tag) blocks — `concurrency × block_size` with the v0 tag-only
 /// envelope. A full ring + another send RAISES (`Ring::stage`'s guard).
 pub(super) const RING_BYTES: u32 = 40 + 8 * 8;
 
-/// The full-field record literal `Foo { id: 0::u8, x: <init>, … }` — shared
-/// by the seated `start` literal (where it default-initializes the region)
-/// and the drain's dispatch decoy (which is never evaluated: the release
-/// mark rewrites arg 0 to the instance base before lowering touches it).
-fn record_literal(name: &str, bindings: &[Binding]) -> String {
-    let mut s = format!("{name} {{ id: 0::u8");
+/// The full-field record literal `Foo { id: 0::u8, sup: <sup>, x: <init>, … }`
+/// — shared by the seated `ck_start` literal (`sup` = the passed registry base)
+/// and the drain's dispatch decoy (never evaluated — the release mark rewrites
+/// arg 0 to the instance base, so its `sup` placeholder is inert). `sup` is the
+/// compiler-appended field mirroring `id`: the registry base rides in every
+/// actor's own region, reached as `c.sup`.
+fn record_literal(name: &str, sup_text: &str, bindings: &[Binding]) -> String {
+    let mut s = format!("{name} {{ id: 0::u8, sup: {sup_text}");
     for b in bindings {
         let _ = write!(s, ", {}: {}", b.name, b.init_text);
     }
@@ -115,7 +115,11 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
         " = Supervisor::base_of(cell, id);\n  let tag = Ring::dequeue(ck_ring(base));\n  ",
     );
     let call_start = out.len();
-    let _ = write!(out, "ck_dispatch({}, tag)", record_literal(name, bindings));
+    let _ = write!(
+        out,
+        "ck_dispatch({}, tag)",
+        record_literal(name, "0::usize", bindings)
+    );
     marks.releases.push(ReleaseSeat {
         call: (call_start, out.len()),
         receiver_binder: binder,
@@ -125,18 +129,18 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
     );
 }
 
-/// The COMPILER-GENERATED `impl Actor<T>` (plan §5, §3a). An actor WITH
-/// receives is REGISTERED: `start` acquires record + ring in ONE region,
-/// seats the field init, writes the ring's two fixed header words (cursors
-/// and count ride the zero-filled mmap), runs the user `spawn`, registers,
-/// stamps the minted id into the header, and hands back `ActorRef { id }`.
-/// A RECEIVE-LESS actor is TRANSIENT (the §3a decision for a spawn-only
-/// `Main`): it has no receive set, so no send site can ever address it — it
-/// is never registered, and its region is released when `spawn` (plus the
-/// root pump the spawn body may carry) returns; its `ActorRef` carries the
-/// transient id 0, whose registry row is permanently dead. `stop` is the §3a
-/// hard kill for both: deregister by the header id (a no-op for id 0), free
-/// the one region — no drain.
+/// The COMPILER-GENERATED `impl Actor<T>` (plan §5, §3a; owner-approved R1,
+/// 2026-07-24). `start()` keeps its niladic trait signature (`Actor.ck`
+/// UNCHANGED) — the ROOT-ONLY entry (Bootstrap's `Actor::start::<Main::Main>()`,
+/// never rewritten; every child routes through the `ck_start` rewrite). It
+/// creates the Supervisor's OWN region (the registry table) via
+/// `Supervisor::start()` and wraps `ck_start`'s id in an `ActorRef` HERE — the
+/// proven trait-method context where a record-literal `ActorRef` type-checks
+/// against `ActorRef<T>` (a free fn trips E0722). THE R1 DEVIATION,
+/// owner-approved: `Supervisor::start()` lives here, not in Bootstrap's `fn
+/// main` — the niladic trait call cannot carry the base while staying stdlib
+/// fail-soft (a `Main::ck_start` callee would E0301 in the stdlib-only closure).
+/// `stop` is the §3a hard kill.
 pub(super) fn emit_actor_impl(
     name: &str,
     bindings: &[Binding],
@@ -151,14 +155,46 @@ pub(super) fn emit_actor_impl(
     };
     let _ = writeln!(out, "impl Actor<{name}> {{");
     let _ = writeln!(out, "  fn start() -> ActorRef<{name}> {{");
-    out.push_str("    let ");
+    let _ = writeln!(
+        out,
+        "    let sup = Supervisor::start(); // R1 (owner 2026-07-24): the root creates the Supervisor's registry region here"
+    );
+    // `ck_start` may raise, so `let`-bind it out of operand position (LC10).
+    let _ = writeln!(out, "    let ckid = ck_start(sup);");
+    let _ = writeln!(out, "    Actor::ActorRef {{ id: ckid }}");
+    let _ = writeln!(out, "  }}");
+    emit_stop_fn(name, &size_expr, out, marks);
+    let _ = writeln!(out, "}}\n");
+    emit_ck_start(name, bindings, registered, &size_expr, out, marks);
+}
+
+/// The free fn `ck_start(sup) -> ActorId` — the real lifecycle body (plan §5),
+/// called by the root `Actor::start` and the child-start rewrite, each wrapping
+/// the id in an `ActorRef` at its own site. `sup` is the Supervisor registry
+/// base, passed as an ORDINARY ARGUMENT (from the root's `Supervisor::start()`,
+/// never a global cell) and stored into the record's compiler-appended `sup`
+/// field so every later fn reaches it as `c.sup`. A REGISTERED actor acquires
+/// record + ring in ONE region, writes the ring's two header words, runs
+/// `spawn`, registers the instance base under `sup`, and yields the minted id.
+/// A RECEIVE-LESS actor is TRANSIENT (§3a `Main`): never registered, region
+/// freed at `spawn`'s end, yields id 0.
+fn emit_ck_start(
+    name: &str,
+    bindings: &[Binding],
+    registered: bool,
+    size_expr: &str,
+    out: &mut String,
+    marks: &mut Marks,
+) {
+    let _ = writeln!(out, "fn ck_start(sup: usize) -> ActorId {{");
+    out.push_str("  let ");
     let rb_start = out.len();
     out.push_str("region");
     let region_binder = (rb_start, out.len());
     let _ = writeln!(out, " = Floor::mmap({size_expr});");
-    out.push_str("    let c = ");
+    out.push_str("  let c = ");
     let lit_start = out.len();
-    out.push_str(&record_literal(name, bindings));
+    out.push_str(&record_literal(name, "sup", bindings));
     marks.seats.push(RegionSeat {
         literal: (lit_start, out.len()),
         region_binder,
@@ -167,23 +203,17 @@ pub(super) fn emit_actor_impl(
     if registered {
         let _ = writeln!(
             out,
-            "    Floor::store::<Int>(Floor::address_at(ck_ring(region), 0::usize), 8);\n    \
+            "  Floor::store::<Int>(Floor::address_at(ck_ring(region), 0::usize), 8);\n  \
              Floor::store::<Int>(Floor::address_at(ck_ring(region), 8::usize), 8);"
         );
     }
-    let _ = writeln!(out, "    ActorSpawn::spawn(c);");
+    let _ = writeln!(out, "  ActorSpawn::spawn(c);");
     if registered {
-        out.push_str("    let minted = ");
-        let call_start = out.len();
-        let _ = write!(out, "Supervisor::register(0::usize, region)");
-        marks.cells.push(CellSeat {
-            call: (call_start, out.len()),
-        });
-        out.push_str("; // arg 0 is compiler-seated to the registry cell (§4)\n");
-        let _ = writeln!(out, "    c.id with mut (minted);");
-        let _ = writeln!(out, "    Actor::ActorRef {{ id: minted }}");
+        let _ = writeln!(out, "  let minted = Supervisor::register(sup, region);");
+        let _ = writeln!(out, "  c.id with mut (minted);");
+        let _ = writeln!(out, "  minted");
     } else {
-        out.push_str("    ");
+        out.push_str("  ");
         let call_start = out.len();
         let _ = write!(out, "Floor::munmap(0::usize, {size_expr})");
         marks.releases.push(ReleaseSeat {
@@ -193,28 +223,23 @@ pub(super) fn emit_actor_impl(
         out.push_str(
             "; // transient §3a end — no receive set, so nothing can ever address this instance\n",
         );
-        let _ = writeln!(out, "    Actor::ActorRef {{ id: 0::u8 }}");
+        let _ = writeln!(out, "  0::u8");
     }
-    let _ = writeln!(out, "  }}");
-    emit_stop_fn(name, &size_expr, out, marks);
-    let _ = writeln!(out, "}}");
+    let _ = writeln!(out, "}}\n");
 }
 
-/// `Actor::stop` — the §3a hard kill: deregister by the header id, then free
-/// the one region (state + mailbox together; never a drain).
+/// `Actor::stop` — the §3a hard kill: deregister by the header id (reaching the
+/// registry base as `c.sup`, no global cell), then free the one region (state +
+/// mailbox together; never a drain).
 fn emit_stop_fn(name: &str, size_expr: &str, out: &mut String, marks: &mut Marks) {
     out.push_str("  fn stop(");
     let recv_start = out.len();
     out.push('c');
     let receiver_binder = (recv_start, out.len());
     let _ = writeln!(out, ": {name}) -> Unit {{");
-    out.push_str("    ");
-    let d_start = out.len();
-    let _ = write!(out, "Supervisor::deregister(0::usize, c.id)");
-    marks.cells.push(CellSeat {
-        call: (d_start, out.len()),
-    });
-    out.push_str("; // arg 0 is compiler-seated to the registry cell (§3a)\n    ");
+    out.push_str(
+        "    Supervisor::deregister(c.sup, c.id); // registry base reached through the receiver (§3a/§4)\n    ",
+    );
     let call_start = out.len();
     let _ = write!(out, "Floor::munmap(0::usize, {size_expr})");
     marks.releases.push(ReleaseSeat {
@@ -225,21 +250,15 @@ fn emit_stop_fn(name: &str, size_expr: &str, out: &mut String, marks: &mut Marks
     let _ = writeln!(out, "  }}");
 }
 
-/// The receive-less root's registry pump, appended to its user `spawn` body:
-/// drain every page-spawned typed ref while the registry holds live
-/// instances (§3a — program exit IS the registry emptying), then fall out.
-/// The text plus its cell-mark ranges, relative to the pump text's start.
-pub(super) struct Pump {
-    pub(super) text: String,
-    pub(super) cells: Vec<(usize, usize)>,
-}
-
-/// Build the pump for a receive-less actor's spawn body, or `None` when the
-/// body starts no actors (nothing to drain — `helloWorld` / `actor_state`
-/// end at the transient release alone). The spawn set is the page-local static scan
-/// for `let h = Actor::start::<Mod::Ty>()` binders; `Mod` names the module
-/// whose generated `ck_drain` dispatches that type.
-pub(super) fn build_pump(src: &str, body: Option<&SyntaxNode>) -> Option<Pump> {
+/// Build the receive-less root's registry pump, appended to its `spawn` body:
+/// drain every page-spawned typed ref while the registry holds live instances
+/// (§3a — program exit IS the registry emptying). `None` when the body starts no
+/// actors (`helloWorld` / `actor_state` end at the transient release alone). The
+/// spawn set is the page-local scan for `let h = Actor::start::<Mod::Ty>()`
+/// binders (read off the ORIGINAL body, before the child-start rewrite); `Mod`
+/// names the module whose `ck_drain` dispatches that type. The registry base is
+/// reached through the receiver as `c.sup` — no global cell (§4).
+pub(super) fn build_pump(src: &str, body: Option<&SyntaxNode>) -> Option<String> {
     let body = body?;
     let mut targets = Vec::new();
     collect_spawn_targets(src, body, &mut targets);
@@ -247,25 +266,16 @@ pub(super) fn build_pump(src: &str, body: Option<&SyntaxNode>) -> Option<Pump> {
         return None;
     }
     let mut text = String::new();
-    let mut cells = Vec::new();
     text.push_str(
         "\n  // ck-generated root pump (plan_actor_state.md §3a): drain the spawned\n  \
          // actors until the registry empties — the Supervisor reading its own state.\n  \
-         while<1024> ",
+         while<1024> Supervisor::live(c.sup) > 0 {\n",
     );
-    let s = text.len();
-    text.push_str("Supervisor::live(0::usize)");
-    cells.push((s, text.len()));
-    text.push_str(" > 0 {\n");
     for (binder, module) in &targets {
-        text.push_str("    ");
-        let s = text.len();
-        let _ = write!(text, "{module}::ck_drain(0::usize, {binder}.id)");
-        cells.push((s, text.len()));
-        text.push_str(";\n");
+        let _ = writeln!(text, "    {module}::ck_drain(c.sup, {binder}.id);");
     }
     text.push_str("  }\n");
-    Some(Pump { text, cells })
+    Some(text)
 }
 
 /// Collect `(binder, target module)` for every `let h = Actor::start::<Mod::Ty>()`

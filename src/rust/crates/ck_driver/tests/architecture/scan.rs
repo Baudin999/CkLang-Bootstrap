@@ -9,11 +9,20 @@
 /// `end_line` is the line of the closing `}`.
 pub fn find_function_bodies(src: &str) -> Vec<(String, usize, usize)> {
     let braces = extract_brace_events(src);
+    let interior = literal_interior_lines(src);
     let mut out = Vec::new();
     let lines: Vec<&str> = src.lines().collect();
 
     for (i, line) in lines.iter().enumerate() {
         let lineno = i + 1;
+        // A `fn`-looking prefix INSIDE a multi-line literal (a raw-string test
+        // fixture, most often) is spurious: the brace tracker skips the
+        // literal's braces, so such a match pairs with a distant real brace and
+        // wildly over-measures. A genuine signature never begins inside a
+        // literal, so skipping these can only drop false matches.
+        if interior.contains(&lineno) {
+            continue;
+        }
         let Some(name) = strip_fn_signature_prefix(line) else {
             continue;
         };
@@ -40,6 +49,38 @@ pub fn find_function_bodies(src: &str) -> Vec<(String, usize, usize)> {
             }
         }
         out.push((name, lineno, end_line));
+    }
+    out
+}
+
+/// Line numbers whose START sits inside a multi-line string, raw string, or
+/// block comment — where a `fn`-looking prefix is spurious (a raw-string test
+/// fixture, most often). Mirrors [`extract_brace_events`]'s literal skipping,
+/// marking each multi-line literal's interior lines. A real signature never
+/// begins inside a literal, so this only removes false matches, never a genuine
+/// fn. (The brace tracker was always literal-aware; the signature scan was not.)
+fn literal_interior_lines(src: &str) -> std::collections::HashSet<usize> {
+    let bytes = src.as_bytes();
+    let mut out = std::collections::HashSet::new();
+    let (mut i, mut line) = (0usize, 1usize);
+    while i < bytes.len() {
+        if bytes[i] == b'\n' {
+            line += 1;
+            i += 1;
+        } else if let Some(n) = try_skip_line_comment(bytes, i) {
+            i = n;
+        } else if let Some((n, inc)) = try_skip_block_comment(bytes, i)
+            .or_else(|| try_skip_raw_string(bytes, i))
+            .or_else(|| try_skip_string_literal(bytes, i))
+        {
+            out.extend((line + 1)..=(line + inc));
+            i = n;
+            line += inc;
+        } else if let Some(n) = try_skip_char_or_lifetime(bytes, i) {
+            i = n;
+        } else {
+            i += 1;
+        }
     }
     out
 }

@@ -692,13 +692,6 @@ pub(crate) fn seat_facts_for(
             out.insert_release(span(rel.call), recv);
         }
     }
-    // The routing slice's Supervisor-cell calls (`ck_lower::supervisor_cell`):
-    // span-only marks — arg 0 rewrites to the registry cell's `CellBase`, no
-    // local to resolve, so every mark in this file arms every body (a span
-    // belonging to another body simply never matches).
-    for cell in &file.cells {
-        out.insert_cell(span(cell.call));
-    }
     out
 }
 

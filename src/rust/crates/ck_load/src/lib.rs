@@ -26,7 +26,7 @@ mod manifest;
 pub use manifest::{Dependency, Manifest};
 
 mod desugar;
-pub use desugar::{CellSeat, DesugaredModule, RegionSeat, ReleaseSeat, desugar_actors};
+pub use desugar::{DesugaredModule, RegionSeat, ReleaseSeat, desugar_actors};
 
 mod loader;
 pub use loader::{

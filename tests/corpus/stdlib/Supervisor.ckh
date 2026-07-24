@@ -2,19 +2,27 @@ mod Supervisor
 
 """
 The registry + router core of the actor runtime — the public surface. Impl
-(pure CkLang word ops over the program-global registry cell) in
-Supervisor.ck. Canonical: plan_actor_state.md §3a/§4/§8 steps 2–3.
+(pure CkLang word ops over the Supervisor's own region) in Supervisor.ck.
+Canonical: plan_actor_state.md §3a/§4/§8 steps 2–3.
 
 The registry is the Supervisor's own state: a bounded, id-indexed table
-(id → instance region base) in the zero-initialized `ck_supervisor_cell`
-data object. Its base address is the one thing CkLang cannot spell, so every
-fn takes it as an ordinary `cell: usize` parameter, seated by the §2a
-load-time desugar at each generated lifecycle call site. The per-actor
-send/drain/dispatch fns are GENERATED into each actor's own module
-(monomorphic — `T` selects them statically); this module is type-blind.
-`table`/`drop_row`/`clear_row`/`bump_live` and the guards stay
-module-private (N5): the row arithmetic is an implementation detail.
+(id → instance region base) in the Supervisor's OWN region — no program-global
+cell (owner ruling 2026-07-24: there is no program scope; there are only
+actors). `start` acquires that region (the degenerate root case) and yields
+its base; every other fn takes the base as an ordinary `cell: usize`
+parameter — the value the generated `ck_start` threads on as `sup` and every
+actor reaches thereafter as `c.sup`. The per-actor send/drain/dispatch fns are
+GENERATED into each actor's own module (monomorphic — `T` selects them
+statically); this module is type-blind. `table`/`registry_bytes`/`drop_row`/
+`clear_row`/`bump_live` and the guards stay module-private (N5): the row
+arithmetic is an implementation detail.
 """
+
+/// <summary>Acquire the Supervisor's own region — the zero-initialized
+/// registry table — and yield its base (plan §4, owner R1 2026-07-24). The
+/// root actor's generated `start` calls this once and threads the base into
+/// `ck_start` as `sup`; there is no program-global cell.</summary>
+fn start() -> usize
 
 /// <summary>Emit the two spawn events — the root supervisor (actor 0, no
 /// parent) and the first child actor (actor 1, parented to the root).

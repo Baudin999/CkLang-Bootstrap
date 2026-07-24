@@ -15,7 +15,10 @@ fn hello_world_actor_expands_to_record_plus_impl_network() {
     let out = desugar(src);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     println!("{}", out.src);
-    assert!(out.src.contains("record Main {\n  id: ActorId,\n}"));
+    assert!(
+        out.src
+            .contains("record Main {\n  id: ActorId,\n  sup: usize,\n}")
+    );
     assert!(out.src.contains("impl ActorSpawn<Main>"));
     assert!(out.src.contains("fn spawn(c: Main) -> Unit effect Log"));
     assert!(out.src.contains("impl Actor<Main>"));
@@ -80,24 +83,28 @@ actor Counter {
     assert!(out.src.contains("Actor::stop(c)"));
     assert!(out.src.contains("impl Receive<Counter, Inc>"));
     assert!(out.src.contains("impl Receive<Counter, Report>"));
-    // The routing slice's generated runtime (plan_actor_state.md §4/§8): the
-    // per-actor ring view, drain, static tag dispatch, and per-message sends.
+    // The generated runtime (§4/§8): ring view, drain, tag dispatch, sends.
     assert!(out.src.contains("fn ck_ring(base: usize) -> Region"));
     assert!(out.src.contains("fn ck_drain(cell: usize, id: u8)"));
     assert!(out.src.contains("0 -> ck_recv_0(c)"));
     assert!(out.src.contains("1 -> ck_recv_1(c)"));
     assert!(out.src.contains("Receive::receive(c, Inc {})"));
     assert!(out.src.contains("fn ck_send_Inc(cell: usize, target: u8)"));
-    // A registered (receive-carrying) actor: register + id stamp + munmap of
-    // record + ring; the dispatch decoy is release-marked to the base local.
-    assert!(out.src.contains("Supervisor::register(0::usize, region)"));
+    // A registered actor: the real body is the free fn `ck_start(sup) ->
+    // ActorId` (register uses the passed `sup`, no global cell); the niladic
+    // trait `start` creates the registry and wraps the id in an `ActorRef`.
+    assert!(out.src.contains("fn ck_start(sup: usize) -> ActorId"));
+    assert!(out.src.contains("let sup = Supervisor::start();"));
+    assert!(out.src.contains("let ckid = ck_start(sup);"));
+    assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
+    assert!(out.src.contains("Supervisor::register(sup, region)"));
     assert!(out.src.contains("c.id with mut (minted);"));
-    assert!(out.src.contains("Supervisor::deregister(0::usize, c.id)"));
-    assert!(!out.cells.is_empty(), "registry-cell marks recorded");
-    // Every cell mark covers a call ending in `)`.
-    for c in &out.cells {
-        assert_eq!(&out.src[c.call.1 - 1..c.call.1], ")");
-    }
+    // stop reaches the registry base through the receiver — no cell.
+    assert!(out.src.contains("Supervisor::deregister(c.sup, c.id)"));
+    assert!(
+        !out.src.contains("0::usize, c.id)"),
+        "no cell-seated placeholder survives"
+    );
     // The step's dispatch call is release-marked to the `base` binder.
     let step_rel = out
         .releases
@@ -135,26 +142,36 @@ actor Main {
         out.src
     );
     // §4 send rewrite: the handle send becomes the target module's generated
-    // enqueue primitive, cell-seated at arg 0.
+    // enqueue primitive, handed the registry base through the receiver (c.sup).
+    assert!(out.src.contains("Counter::ck_send_Inc(c.sup, counter.id)"));
     assert!(
         out.src
-            .contains("Counter::ck_send_Inc(0::usize, counter.id)")
-    );
-    assert!(
-        out.src
-            .contains("Counter::ck_send_Report(0::usize, counter.id)")
+            .contains("Counter::ck_send_Report(c.sup, counter.id)")
     );
     assert!(!out.src.contains(".send("), "no direct send survives");
-    // §3a: a receive-less root pumps the registry until it empties, draining
-    // each page-spawned typed ref.
+    // §4/§5 child-start rewrite: routes to the target's `ck_start` free fn
+    // (handed c.sup), wrapped in an `ActorRef` at this trait-method site.
     assert!(
         out.src
-            .contains("while<1024> Supervisor::live(0::usize) > 0 {")
+            .contains("{ let ckid = Counter::ck_start(c.sup); Actor::ActorRef { id: ckid } }")
     );
-    assert!(out.src.contains("Counter::ck_drain(0::usize, counter.id);"));
-    // …and is TRANSIENT: never registered, region released at start's end.
+    assert!(
+        !out.src.contains("Actor::start::<"),
+        "no trait child-start survives in an actor body"
+    );
+    // §3a: a receive-less root pumps the registry until it empties (base c.sup).
+    assert!(
+        out.src
+            .contains("while<1024> Supervisor::live(c.sup) > 0 {")
+    );
+    assert!(out.src.contains("Counter::ck_drain(c.sup, counter.id);"));
+    // …and is TRANSIENT: never registered (ck_start yields the id-0 transient).
     assert!(!out.src.contains("Supervisor::register("));
-    assert!(out.src.contains("Actor::ActorRef { id: 0::u8 }"));
-    // The pump condition + each drain + each send carry a cell mark.
-    assert!(out.cells.len() >= 5, "cells: {:?}", out.cells);
+    assert!(out.src.contains("let ckid = ck_start(sup);"));
+    assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
+    // No cell-seated registry placeholder survives (the surviving `0::usize`
+    // arg-0 is the release-seated transient munmap, not a registry op).
+    assert!(!out.src.contains("Supervisor::live(0::usize)"));
+    assert!(!out.src.contains("ck_send_Inc(0::usize"));
+    assert!(!out.src.contains("ck_drain(0::usize"));
 }

@@ -89,8 +89,6 @@ pub struct LoadedFile {
     pub seats: Vec<crate::desugar::RegionSeat>,
     /// The generated arg-0-base release marks (`crate::desugar::ReleaseSeat`).
     pub releases: Vec<crate::desugar::ReleaseSeat>,
-    /// The generated Supervisor-cell call marks (`crate::desugar::CellSeat`).
-    pub cells: Vec<crate::desugar::CellSeat>,
 }
 
 impl LoadedFile {
@@ -256,7 +254,6 @@ impl Ctx<'_> {
         let mut actors = Vec::new();
         let mut seats = Vec::new();
         let mut releases = Vec::new();
-        let mut cells = Vec::new();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
         // page is regenerated as its record + trait-impl expansion and
         // re-parsed, so every later stage consumes only ordinary CkLang. The
@@ -267,7 +264,6 @@ impl Ctx<'_> {
             actors = d.actor_names;
             seats = d.seats;
             releases = d.releases;
-            cells = d.cells;
             self.diagnostics.extend(d.diagnostics);
             let (new_src, lexed) = self.lex_file(file, &path, d.src);
             src = new_src;
@@ -285,7 +281,6 @@ impl Ctx<'_> {
             actors,
             seats,
             releases,
-            cells,
         });
         file
     }
