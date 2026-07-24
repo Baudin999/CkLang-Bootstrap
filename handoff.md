@@ -1,115 +1,143 @@
 # Handoff — the actor re-architecture (`slice-actors-pure` → `wip_v2`)
 
-Owner-requested transition document (2026-07-23, end of the actors-pure
-session — the plan_actor_state.md execution run). Every claim below was
-machine-verified in the writing session: gates run by the orchestrator
-first-hand, KILL-lists grep-proven, the full suite exiting with exactly the
-two declared reds. `plan.md`/`plan_actor_state.md` are the law; this file is
-a witness, never a blueprint. It is the ONLY sanctioned memory file (owner
-decision; no MEMORY.md — ever). The previous revision of this file (the
-thirteenth session, slice-8/literals) is git history — superseded whole.
+Owner-requested transition document (2026-07-24, end of the routing +
+supervisor-as-actor session). Every claim below was machine-verified in the
+writing session: gates run by the orchestrator first-hand, KILL-lists
+grep-proven, the full suite exiting with exactly the one declared red.
+`plan.md`/`plan_actor_state.md` are the law; this file is a witness, never a
+blueprint. It is the ONLY sanctioned memory file (owner decision; no
+MEMORY.md — ever). The previous revision (the actors-pure state/region
+session) is git history — superseded whole.
 
 ## Where to work
 
 `.worktrees/actors-pure`, branch `slice-actors-pure` — the actors pipeline,
-ONE agent at a time (owner rule: never two agents on the same code).
-Sibling worktrees, all clean and merged: `ui-native` (UI plans + stones),
-`traits-fill` (Show/units, merged), `gpu-research` (plan_gpu.md, merged).
-Every slice commits on `slice-actors-pure`, then merges to `wip_v2` (main
-checkout). `master` waits until actors are done.
+ONE agent at a time (owner rule: never two agents on the same code). Every
+slice commits on `slice-actors-pure`, then merges to `wip_v2` (main
+checkout). `master` waits until actors are done. Agent pattern this session
+(owner-tiered): implementation on Opus by default (CkLang is easy to write —
+owner: "we do not need the brainpower of Fable for writing CkLang"), fresh
+verifier per slice, orchestrator lands. Design-gated briefs (design → STOP →
+owner call → implement) worked twice; keep them for design-touching slices.
 
-## THE HEADLINE — actors are records; state persists; counter is ONE slice away
+## THE HEADLINE — routing landed; the Supervisor is an actor; counter counts to 5
 
-- **The desugar landed** (`bacf716`): `actor Foo {}` is sugar, expanded
-  source-to-source at load (`ck_load/desugar.rs` — emitted CkLang text,
-  re-parsed): `record Foo` (actor-scope `let mut` bindings → fields + id) +
-  `impl ActorSpawn/Receive<T,M>/Ops` + generated `impl Actor<T>`. The
-  slot-fn law is DEAD (actors.rs 805, slot_state, receive_set/actor_send/…,
-  synthetic sender/stop, settle_mailbox_sends — grep-proven). −1,953 Rust.
-  `state { }` at actor scope is retired (effect-mock tier survives).
-- **The region law landed** (`6a02475`): record params cross BY REFERENCE
-  (`by_ref` on the RecordLayouts row; FC-b frames still flattened);
-  `c.f with mut` writes the region. Generated `start` mmaps + seats field
-  init; `stop` munmaps. Gate: `tests/corpus/actor_state` (14+28→42 across
-  two receiver calls over one region, container-proven).
-- **Suite: 1350 green / 2 red, both DECLARED:** `counter_run` (the routing
-  slice's target) and `raise_trap_run` (pre-existing LC10 codegen gap —
-  "unsupported Floor IR form" in defer/Panic::raise; owned by a later
-  runtime slice). `stdlib_type_clean` is fully GREEN (Bootstrap's E0301
-  cleared with the desugar).
+- **The routing slice landed** (`4f918d3`): per-(actor,message) monomorphic
+  enqueue primitives (`ck_send_M` — `Supervisor::send::<T,M>` realized),
+  `h.send` sugar, one FIFO `Ring` per instance inside the actor's one region,
+  bounded pump drain → static tag → `Receive::receive` over the instance
+  region, program exit = empty registry → os_exit. Receive-less actors are
+  transient (never registered; region released when spawn returns) — the
+  lawful end for a spawn-only Main. KILL: Supervisor
+  dispatch/adopt/evict/raise_word + sanction rows, `Scheduler.ck` whole
+  (+`cycle` row — ratchet 9→4), `Mailbox::install` + `newtype Mailbox<T>`,
+  the direct-call send path (an unrewritten `.send` raises spanned
+  SendUnsupported). LOC: Rust +622 (the sanctioned lifecycle emitter
+  `ck_load/src/desugar/lifecycle.rs` dominates), .ck −314.
+- **The supervisor-as-actor slice landed** (`9ca6851`, owner R1): the
+  program-global `ck_supervisor_cell` DIED — the registry base originates
+  from `Supervisor::start()` inside the generated root `Actor::start` impl
+  and travels as an ordinary value: a compiler-appended `sup: usize` field
+  (mirrors `id`), `c.sup` everywhere, children inherit via the
+  `ck_start(sup)` rewrite. `Actor.ck/.ckh` + `Bootstrap.ck` byte-identical —
+  the niladic trait never changed. KILL: `supervisor_cell.rs` whole + the
+  entire CellSeat/cells mark channel. Net Rust −4. Also: architecture
+  scanner hardened (literal-interior fn-signature false matches dropped).
+- **Suite: 87 test suites green / 1 red, DECLARED:** `raise_trap_run`
+  (pre-existing LC10 codegen gap — "unsupported Floor IR form" in
+  defer/Panic::raise; owned by a later runtime slice). `counter_run` is
+  GREEN: `ckc run tests/corpus/counter` prints `counted to: 5`, exits 0.
 
-## NEXT: the routing slice (dispatched once already — brief is proven-shape)
+## NEXT: the payload slice (owner-reordered — the fundamentals first)
 
-Fresh Fable agent, CODE ONLY (no verification — owner directive), then a
-fresh Opus verifier, then the orchestrator lands. The brief (self-contained,
-worked once before the session ended; the agent had made zero edits):
-plan_actor_state.md §3a/§4/§5/§8 steps 2/3/6/7 — the Supervisor registry as
-its own actor-scope `let mut` (bounded tables, no Map machinery),
-`Supervisor::send::<T,M>(id,m)` enqueue primitive + `Target::send::<M>`
-round-robin sugar + ref.send/ref.stop, mailbox = rings over the landed
-`Ring.ck` inside the actor's region, tick drain → static tag →
-`Receive::receive(region, msg)`, program exit = empty registry → os_exit.
-The four OLD Supervisor special forms (dispatch/adopt/evict/raise_word) and
-their `architecture/floor.rs:104-148` sanction rows DIE with it (owner
-ruled). Target: `ckc run tests/corpus/counter` prints `counted to: 5` then
-exits; helloWorld keeps working (mind §3a: a spawn-only Main must lawfully
-end — decide in the emitted text, document).
+Owner ruling (2026-07-24): payload crossing and the tick are FUNDAMENTAL and
+jump the queue. The owner is authoring a new counter corpus whose message
+carries an actual Int value to increment by (name TBD — check
+`tests/corpus/` for a new counter-like app before dispatching; if absent,
+ask). That corpus is the gate. The slice: per-receive rings,
+`concurrency(R) × block_size(R)` block sizing (message + max transient,
+CLAUDE.md receive memory model), copy-in at enqueue, payload delivery at
+dispatch (today only empty `M {}` routes; a payloaded M fails typecheck at
+the generated dispatch literal — the honest staging to remove). Constraint
+from the landed rewrite: a message is a module-qualified record literal
+declared in the target actor's module (`Counter::Inc { by: 2::u8 }`); if the
+owner wants a bare-value surface, that is a design point for the brief.
 
-## The queue after routing (owner-ordered, each a FRESH agent)
+## The queue after payloads (owner-ordered, each a FRESH agent)
 
-1. Routing verify + land (above).
-2. **Shadowing migration** — owner ruling: shadowing is NEVER legal; E0311
-   (implemented once, reverted, reserved) lands error-level global; ~46
-   sites migrate (test fixtures renamed away from stdlib names; the
-   Types/Arena `OutOfMemory` clash resolved by "name things what they are").
-3. **`explosion`** — new stress corpus: Main spawns an Explosion actor
-   fanning out many particle actors; proves mass spawn + cleanup (registry
-   empties, exits).
-4. Parked-corpus revival sweep (`tests/corpus_parked/`, 40 apps — revive
-   one at a time; most should work after counter). Then raise_trap's LC10
-   gap. Then tests/effect-mocks. Then merge `wip_v2` → `master`.
+1. **The tick slice** — `Floor.tick` gets its emission (the one sanctioned
+   non-1:1 grain); the bounded pump DIES (its KILL-list); drain becomes
+   tick-driven; send observably decoupled from dispatch (meta-stream
+   ordering proves it); a server-shaped actor stays live-and-idle.
+2. **`explosion`** — stress corpus: mass spawn + cleanup with real payloads
+   on a real tick (registry empties, exits).
+3. **Shadowing migration** — E0311 error-level global; ~46 sites migrate
+   (fixtures renamed away from stdlib names; OutOfMemory clash resolved by
+   "name things what they are").
+4. Parked-corpus revival sweep (`tests/corpus_parked/`, 40 apps, one at a
+   time). Then raise_trap's LC10 gap. Then tests/effect-mocks. Then merge
+   `wip_v2` → `master`.
 
 ## Owner rulings this session (recorded where they bind)
 
-- plan_actor_state.md leads; delete the wrong actor code outright; red
-  middles are commits (in-doc + this file).
-- Naming: floor `Handle`→`Address` (never shortened), actor→`ActorRef<T>`
-  — "name things what they are" (plan_actor_state.md §2a note).
-- Never shadow; no stdlib-name reuse in fixtures (queue item 2).
-- plan_actor_networking.md P1–P11 RATIFIED (in-doc ledger).
-- UI: browser = v0 reference seat; one patch format, N transports; UDP =
-  transport, Wayland = present — "split presentation/backend" (UR-P11
-  RATIFIED in plan_ui_reactivity.md).
-- Ring is first-class stdlib (Ring.ck); Wayward is a specialized Ring.
-- Show matrix complete + R8 gate; units = plan_units.md design-only for
-  now; every base AND world type gets Show.
-- Agent hygiene: one agent per code area; big agents code-only with fresh
-  verifiers; fresh agents per slice from here.
+- **There is no program scope; there are only actors** (plan_actor_state.md
+  §4 blockquote): Supervisor IS an actor started by Bootstrap; module-level
+  `let mut` is a discouraged feature, never canon, never a design
+  justification. The interim global cell was tolerated one slice and is now
+  dead.
+- **R1 approved**: `Supervisor::start()` lives inside the generated root
+  `Actor::start` impl (Bootstrap's niladic call unchanged; children via
+  `ck_start(sup)`); non-root `start` impls are generated-but-dead in emitted
+  text — documented, accepted.
+- **Trait-signature cascades REJECTED**: never change the shared `Actor`
+  trait surface to thread values; the reserved `ck_*` rewrite namespace is
+  the vehicle.
+- **Fundamentals reorder**: payloads + tick before explosion/shadowing.
+- **Model tiering**: orchestrator judgment stays on the top model;
+  implementation Opus by default; Sonnet for mechanical; code-only agents
+  with fresh verifiers stand.
+
+## Also done this session (main checkout, not this worktree)
+
+- `language.md` revised + expanded to the current law (7 new/rebuilt
+  sections: goal/README pitch, Ross lineage + no-vtables stance, effects,
+  DI-as-effect-graph, mailbox/Ring/Wayward, testing-in-language, ADR-style
+  design rationale). Untracked owner file — do not git add.
+- Research (reports in session transcript, decisions pending owner):
+  semicolon verdict KEEP (`;` is the Rust-style value/statement
+  discriminator; the grammar has only 4 collision tokens — Go-ASI viable if
+  ever wanted); compiler-perf path to 10x on check (30 ms flat stdlib
+  re-resolve → cached resolved-stdlib snapshot + `ckc serve` daemon +
+  docker-trim; JIT fast path flagged as container-lock tension, owner call).
 
 ## Open/parked (with owners)
 
-- §2a receiver-first PROSE vs the machine's trailing-receiver law (E0730) —
-  doc/machine tension flagged at the desugar landing; owner note pending.
-- R3 cap 552 ratchet-down opportunity (record_lower split left headroom).
-- plan_units.md implementation (parked on debt #71 optional-capture folds +
-  the `m` minutes/metres E0754 fork — owner call).
-- Money Show call-site dispatch on tag-parameterised types lowers
-  Unsupported (pre-existing; impls are real and type-clean).
-- GPU (plan_gpu.md) and UI ledgers: all PROPOSED, awaiting ratification.
+- `Supervisor::registry_bytes()` is a niladic fn, not a `const` (agent
+  uncertain whether module-level const resolves in value position — trivial
+  follow-up if it does).
+- Payloads fail typecheck (staged, dies with the payload slice); pump
+  stand-in (dies with the tick slice); `Target::send::<M>` round-robin +
+  `h.stop()` handle sugar not landed (multi-instance concerns — need a
+  type-identity mechanism deliberately not invented).
+- §2a receiver-first PROSE vs trailing-receiver law (E0730) — owner note
+  pending. R3 cap 552 ratchet-down opportunity. plan_units.md parked.
+  Money Show call-site dispatch on tag-parameterised types (pre-existing).
+  GPU/UI ledgers PROPOSED.
 - Owner's untracked files in the MAIN checkout (meta.stream, c.txt,
   language.md, why-cklang-is-easy.md, tensor_cklang_micro_lm/,
   program_span.rs, ttt_train_report.sh) — DO NOT TOUCH, DO NOT `git add -A`
-  in the main checkout (bitten once this session, amended).
+  in the main checkout.
 
 ## Pickup checklist
 
 ```
 cd ~/Projects/CkLang/.worktrees/actors-pure
-git log --oneline -8        # handoff → 6a02475 (region) → bacf716 (desugar) → …
+git log --oneline -5        # handoff → 9ca6851 (supervisor) → 4f918d3 (routing) → …
 git status --short          # expect: clean
 cd src/rust && cargo test -p ck_driver --test architecture   # 23/23
-cargo test -p ck_driver --test actor_state_run --test fs8_default_run  # both green
-# the two declared reds: counter_run, raise_trap_run — expected until routing
+cargo test -p ck_driver --test counter_run --test actor_state_run --test fs8_default_run  # green
+# the one declared red: raise_trap_run — pre-existing LC10, owned later
+ls ../../tests/corpus/ | grep -i count   # owner's new Int-payload corpus landed yet?
 ```
-Then read `plan_actor_state.md` (§4/§8 — the routing slice) and dispatch it
-per the NEXT section above.
+Then read `plan_actor_state.md` (the law; §4 owner blockquote) and dispatch
+the payload slice per the NEXT section above.
