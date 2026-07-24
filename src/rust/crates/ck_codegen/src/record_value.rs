@@ -115,8 +115,12 @@ pub(super) fn emit_record_value(
             Ok(offset_ptr(fb, base, slot.offset))
         }
         // A record-bound local / param holds its frame base pointer as its one
-        // bound word (repacked at [`super::user_fn::bind_params`] / a `let`).
-        ExprKind::Ref(Resolution::Local(_)) => emit_scalar_value(fb, module, inputs, locals, id),
+        // bound word (repacked at [`super::user_fn::bind_params`] / a `let`);
+        // a record-typed fresh frame (the raise propagation's dummy return —
+        // its words are never read) IS its base the same way.
+        ExprKind::Ref(Resolution::Local(_)) | ExprKind::FrameAlloc { .. } => {
+            emit_scalar_value(fb, module, inputs, locals, id)
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }

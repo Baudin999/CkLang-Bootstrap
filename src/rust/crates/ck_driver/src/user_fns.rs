@@ -382,6 +382,7 @@ fn lower_callee_body(
     // same-module discovered body starts a child actor exactly as a
     // cross-module one does (`compile::mono::settle_pinned_trait_calls`).
     let mut stamps = stamps;
+    let mut types = types;
     crate::compile::mono::settle_pinned_trait_calls(
         &hir,
         cx.tree,
@@ -389,7 +390,7 @@ fn lower_callee_body(
         cx.scope,
         cx.tables,
         interner,
-        &mut stamps,
+        (&mut stamps, &mut types),
     );
     let seats = crate::compile::seat_facts_for(cx.file, &cx.resolved.bodies[body_idx]);
     ck_lower::lower_body_full(

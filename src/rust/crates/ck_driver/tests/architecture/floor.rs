@@ -101,32 +101,10 @@ const SANCTIONED_OPCODES: &[&str] = &[
 /// a stale entry (no matching source) fails the hygiene check. Kept in
 /// lockstep with `ck_resolve::intrinsics::is_condemned_compound`.
 const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[
-    // Pass-desugared actor special forms (CallIndirect / cell stores / loads).
-    (
-        "Supervisor",
-        "dispatch",
-        "owning slice: actors — pass-desugared CallIndirect on the behavior handle",
-    ),
-    (
-        "Supervisor",
-        "adopt",
-        "owning slice: actors — pass-desugared store to the current-arena cell",
-    ),
-    (
-        "Supervisor",
-        "evict",
-        "owning slice: actors — pass-desugared zero-store to the current-arena cell",
-    ),
-    (
-        "Supervisor",
-        "raise_word",
-        "owning slice: actors — pass-desugared raise-cell word load",
-    ),
-    (
-        "Scheduler",
-        "cycle",
-        "owning slice: actors — the kernel-cycle special form, the one sanctioned unbounded back-edge",
-    ),
+    // The routing slice deleted the Supervisor special forms
+    // (dispatch/adopt/evict/raise_word) and the Scheduler kernel-cycle with
+    // the design that owned them (plan_actor_state.md §4/§8) — the ratchet
+    // tightened by five rows; only the test floor's cell forms remain.
     (
         "Test",
         "arm",

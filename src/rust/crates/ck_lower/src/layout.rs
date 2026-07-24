@@ -413,12 +413,11 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
         Ty::Nominal { id, .. } if exprs.leaf(*id).is_some() => exprs.leaf(*id).map(scalar_repr),
         // A record nominal (no scalar leaf) classifies by its shared ABI layout
         // row (FC-a) — the flattened word sequence a record value occupies inline
-        // / crosses a boundary as, keyed by `TypeId`. A generic record's args do
-        // not change its layout row, but a *bare* (args-empty) nominal is the only
-        // shape the record table is keyed for here.
-        Ty::Nominal { id, args } if args.is_empty() => {
-            exprs.record_layout(*id).map(ValueRepr::Record)
-        }
+        // / crosses a boundary as, keyed by `TypeId`. Type arguments are ignored:
+        // a row exists only for a record whose fields are all concrete (the
+        // phantom-parameter law — `ActorRef<T> = { id }`), so the head id alone
+        // selects the one shape; a genuinely generic record has no row.
+        Ty::Nominal { id, .. } => exprs.record_layout(*id).map(ValueRepr::Record),
         Ty::Union(_) => Some(ValueRepr::Variant),
         // A `Tuple` is an **unnamed record over its ordered components** (the
         // tuple discipline, `plan_values_02.md` §2a): the SAME positional frame

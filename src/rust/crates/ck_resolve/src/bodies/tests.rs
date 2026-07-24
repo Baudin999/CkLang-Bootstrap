@@ -211,10 +211,12 @@ fn const_initializer_is_a_resolved_body() {
 
 #[test]
 fn registered_intrinsic_body_resolves_clean() {
-    // `Scheduler::cycle` is an allow-listed condemned compound (the actors
-    // slice's kernel-cycle special form): the bare `= intrinsic` body resolves
-    // with no diagnostic (the body is skipped, as for a bodyless abstract fn).
-    let (out, _) = resolve("mod Scheduler\nfn cycle() -> Int = intrinsic\n");
+    // `Test::arm` is an allow-listed condemned compound (the test floor's
+    // cell store): the bare `= intrinsic` body resolves with no diagnostic
+    // (the body is skipped, as for a bodyless abstract fn). The old
+    // Supervisor/Scheduler rows died with the routing slice — the ratchet
+    // tightened (plan_actor_state.md §8).
+    let (out, _) = resolve("mod Test\nfn arm() -> Int = intrinsic\n");
     assert!(
         out.diagnostics.is_empty(),
         "registered intrinsic should resolve clean: {:?}",

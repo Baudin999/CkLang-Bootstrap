@@ -19,7 +19,7 @@ actor Main {
   // start Counter through its generated lifecycle, then send it five `Inc`s
   // and a `Report` — enqueue-and-return once routing lands (plan §4).
   fn spawn() -> Unit {
-    let counter = Actor::start::<Counter::Counter>();
+    let counter: ActorRef<Counter::Counter> = Actor::start::<Counter::Counter>();
     counter.send(Counter::Inc {});
     counter.send(Counter::Inc {});
     counter.send(Counter::Inc {});

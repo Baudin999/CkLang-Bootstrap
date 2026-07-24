@@ -260,8 +260,46 @@ fn build_module_scope(
         if is_provider_module(impl_.tree) {
             promote_provider_ops(&mut scope, impl_.tree, impl_.src, interner);
         }
+        // The §2a actor desugar's generated module surface (routing slice,
+        // plan_actor_state.md §4/§8): the per-actor routing fns it emits at
+        // module level (`ck_send_<Msg>` / `ck_drain` / …) are called
+        // CROSS-MODULE — a send site calls into the target actor's page, the
+        // root pump calls each spawned type's drain — and a `.ckh` cannot
+        // declare them (they exist only after the load-time expansion). The
+        // `ck_` prefix is the desugar's reserved generated-fn namespace, so
+        // promoting it publishes exactly the generated surface — the same
+        // promotion law a `provides` module rides, keyed on the compiler's
+        // own naming, never on a user or stdlib name.
+        promote_generated_runtime(&mut scope, impl_.tree, impl_.src, interner);
     }
     scope
+}
+
+/// Promote every top-level `fn ck_*` of an impl page to
+/// [`Visibility::Public`] — the §2a desugar's generated routing surface (see
+/// [`build_module_scope`]). A page with no generated fns is untouched.
+fn promote_generated_runtime(
+    scope: &mut ModuleScope,
+    tree: &SyntaxNode,
+    src: &str,
+    interner: &mut Interner,
+) {
+    for node in child_nodes(tree) {
+        let Some(DeclHead::Fn(f)) = DeclHead::from_node(node) else {
+            continue;
+        };
+        let Some(name_tok) = f.name() else {
+            continue;
+        };
+        let name = name_tok.text(src);
+        if !name.starts_with("ck_") {
+            continue;
+        }
+        let sym = interner.intern(name);
+        if let Some(entry) = scope.lookup_mut(sym) {
+            entry.vis = Visibility::Public;
+        }
+    }
 }
 
 /// Whether `tree`'s module header carries a `provides E` clause — i.e. the file

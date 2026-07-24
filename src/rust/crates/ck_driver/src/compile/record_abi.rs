@@ -49,7 +49,12 @@ pub(crate) fn build_record_layouts(
 ) -> RecordLayouts {
     let mut out = RecordLayouts::new();
     for id in interner.type_ids() {
-        if interner.is_record(id) && interner.generic_params(id).is_empty() {
+        // A generic record participates iff its FIELDS are all concrete — the
+        // phantom-parameter case (`ActorRef<T> = { id: ActorId }`): a type
+        // parameter that names no field changes no word, so the layout law is
+        // the fields' shapes, never the parameter list. A genuinely generic
+        // record (a `Var`-typed field) still resolves `None` and gets no row.
+        if interner.is_record(id) {
             let mut visiting = HashSet::new();
             if let Some(layout) = resolve_record(interner, field_types, id, &mut visiting) {
                 out.insert(id, layout);

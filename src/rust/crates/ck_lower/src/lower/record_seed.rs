@@ -76,12 +76,13 @@ impl Lowering<'_> {
 
     /// The shared ABI layout of a record type, or `None` for a non-record — a
     /// nominal whose `TypeId` has a [`crate::layout::RecordLayouts`] row.
-    /// Selection is by `TypeId`, never by name.
+    /// Selection is by `TypeId`, never by name; type ARGUMENTS are ignored —
+    /// a row exists only for a record whose fields are all concrete (the
+    /// phantom-parameter law, `record_abi::build_record_layouts`), so the
+    /// head id alone selects the one shape.
     pub(super) fn record_layout_of_ty(&self, ty: &Ty) -> Option<Arc<RecordLayout>> {
         match ty {
-            Ty::Nominal { id, args } if args.is_empty() => {
-                self.record_layouts.get(id).map(Arc::clone)
-            }
+            Ty::Nominal { id, .. } => self.record_layouts.get(id).map(Arc::clone),
             _ => None,
         }
     }

@@ -30,19 +30,17 @@
 //! generated impl rides the EXISTING coherence law (one row per
 //! `(Trait, TypeArity)`), zero new dispatch kinds.
 //!
-//! Staging (this slice, documented per plan §5/§8):
-//! - the record carries the `id: ActorId` header field and the `let mut`
-//!   bindings; the `mailbox` field arrives with the mailbox/region slice
-//!   (plan §3) — the record is completed there;
-//! - `Actor::start` acquires the region (`Alloc::os_acquire(sizeof::<Foo>())`)
-//!   but hands `spawn` a default-initialized **frame value** — making `c` BE
-//!   the region is the §8-step-5 param-binding generalization (the next
-//!   slice); the id is staged at `0` until `Supervisor::register` exists
-//!   (the registry slice, plan §5 step 4);
-//! - `Actor::stop` is a no-op body: deregister arrives with the registry
-//!   slice, and `Alloc::os_release(c)` becomes expressible once `c` IS the
-//!   region (§8 step 5) — releasing a frame copy would be a lie, so nothing
-//!   is released yet (plan §3a, staged honestly).
+//! The ROUTING slice (plan §3a/§4/§5/§8 steps 2–3/6/7, `desugar/lifecycle.rs`)
+//! completes the lifecycle: `Actor::start` acquires record + mailbox ring in
+//! ONE region, seats the field init over it, registers the instance into the
+//! Supervisor registry cell and stamps the minted id into the header;
+//! `Actor::stop` is the §3a hard kill (deregister by `c.id` + munmap the one
+//! region). Send sites rewrite to the generated per-(actor, message) enqueue
+//! primitives over the registry route, and a receive-less root's spawn body
+//! carries the §3a pump that drains the spawned refs until the registry
+//! empties — the lawful end of a spawn-only `Main`. See `lifecycle.rs` for
+//! the honest staging that remains (tag-only envelopes, the synchronous pump
+//! standing in for the unbuilt `Floor.tick` grain).
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
@@ -65,9 +63,15 @@ pub struct DesugaredModule {
     /// each marks the default-init record literal that lays over the acquired
     /// region base instead of a fresh frame.
     pub seats: Vec<RegionSeat>,
-    /// The generated `Actor::stop` release calls: each marks the munmap call
-    /// whose first argument is the receiver's base (`c` IS the region).
+    /// The generated arg-0 base rewrites: `Actor::stop`'s munmap over the
+    /// receiver's base, the transient start's munmap over its region word,
+    /// and the drain's dispatch call over the instance base — each marks a
+    /// call whose first argument IS a marked local's base word.
     pub releases: Vec<ReleaseSeat>,
+    /// The generated Supervisor-cell calls (the routing slice, §4): each
+    /// marks a call whose first argument is the program-global registry
+    /// cell's base (`ck_lower::supervisor_cell`).
+    pub cells: Vec<CellSeat>,
 }
 
 /// One seated record literal in a generated `Actor::start` body — byte ranges
@@ -80,13 +84,26 @@ pub struct RegionSeat {
     pub region_binder: (usize, usize),
 }
 
-/// One marked release call in a generated `Actor::stop` body.
+/// One marked arg-0-is-a-local's-base call in generated lifecycle text: the
+/// stop/transient munmap (the local is the receiver / the region word) and
+/// the drain's dispatch (the local is the instance base the registry
+/// resolved) — the one "the record IS the region" identity, span-keyed.
 #[derive(Debug, Clone, Copy)]
 pub struct ReleaseSeat {
-    /// The full munmap call text (`Floor::munmap(…)`).
+    /// The full call text (`Floor::munmap(…)` / `ck_dispatch(…)`).
     pub call: (usize, usize),
-    /// The receiver param's name token (`c` in `fn stop(c: Foo)`).
+    /// The bound local's name token (`c` in `fn stop(c: Foo)`, the `base`
+    /// binder in the drain step).
     pub receiver_binder: (usize, usize),
+}
+
+/// One marked Supervisor-cell call in generated lifecycle text: its first
+/// argument (an FE-clean `0::usize` placeholder) rewrites to the registry
+/// cell's base (`ck_lower::supervisor_cell` — the generic `CellBase` law).
+#[derive(Debug, Clone, Copy)]
+pub struct CellSeat {
+    /// The full call text (`Supervisor::register(…)`, `…::ck_send_…(…)`, …).
+    pub call: (usize, usize),
 }
 
 /// Expand every `actor` declaration in `tree` (parsed from `src`) to its §2a
@@ -103,8 +120,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
     let mut out = String::with_capacity(src.len() + 512);
     let mut diagnostics = Vec::new();
     let mut actor_names = Vec::new();
-    let mut seats = Vec::new();
-    let mut releases = Vec::new();
+    let mut marks = Marks::default();
     let mut cursor = 0usize;
     for actor in actors {
         let start = actor.span.start.to_usize();
@@ -113,13 +129,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         if let Some(name) = first_ident(src, actor) {
             actor_names.push(name.to_owned());
         }
-        expand_actor(
-            src,
-            actor,
-            &mut out,
-            &mut diagnostics,
-            (&mut seats, &mut releases),
-        );
+        expand_actor(src, actor, &mut out, &mut diagnostics, &mut marks);
         cursor = end;
     }
     out.push_str(&src[cursor..]);
@@ -127,9 +137,19 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         src: out,
         diagnostics,
         actor_names,
-        seats,
-        releases,
+        seats: marks.seats,
+        releases: marks.releases,
+        cells: marks.cells,
     })
+}
+
+/// The three span-keyed mark lists the generated lifecycle text carries into
+/// lowering (`ck_lower::lower::seats` — the sanctioned synthesis channel).
+#[derive(Default)]
+pub(crate) struct Marks {
+    pub(crate) seats: Vec<RegionSeat>,
+    pub(crate) releases: Vec<ReleaseSeat>,
+    pub(crate) cells: Vec<CellSeat>,
 }
 
 // ---------------------------------------------------------------------------
@@ -359,7 +379,7 @@ fn expand_actor(
     actor: &SyntaxNode,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
-    marks: (&mut Vec<RegionSeat>, &mut Vec<ReleaseSeat>),
+    marks: &mut Marks,
 ) {
     let Some(name) = first_ident(src, actor).map(str::to_owned) else {
         // A nameless actor was already parser-diagnosed; drop the block.
@@ -375,19 +395,45 @@ fn expand_actor(
     let cx = TouchCx::analyze(src, &name, &bindings, &helpers, spawn.as_ref(), &receives);
 
     emit_record(&name, &bindings, out);
-    emit_spawn_impl(src, &name, spawn.as_ref(), &cx, out, diags);
-    emit_helper_trait(src, &name, &helpers, &cx, out, diags);
+    // A receive-less actor is the driver seat: its spawn body carries the
+    // §3a registry pump when it starts children (lifecycle::build_pump).
+    let pump = if receives.is_empty() {
+        spawn
+            .as_ref()
+            .and_then(|s| lifecycle::build_pump(src, s.body))
+    } else {
+        None
+    };
+    emit_spawn_impl(src, &name, spawn.as_ref(), &cx, out, diags, (pump, marks));
+    emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
     for r in &receives {
         let body = cx.rewrite_body(src, r.body, "", r.binder_name.as_deref(), diags);
         let _ = write!(
             out,
-            "impl Receive<{name}, {msg}> {{\n  fn receive(c: {name}, {binder}) {tail} {body}\n}}\n\n",
+            "impl Receive<{name}, {msg}> {{\n  fn receive(c: {name}, {binder}) {tail} ",
             msg = r.msg_text,
             binder = r.binder_text,
             tail = r.tail_text,
         );
+        push_body(out, body, marks);
+        out.push_str("\n}\n\n");
     }
-    emit_actor_impl(&name, &bindings, out, marks);
+    if !receives.is_empty() {
+        lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
+    }
+    lifecycle::emit_actor_impl(&name, &bindings, !receives.is_empty(), out, marks);
+}
+
+/// Splice one rewritten body into `out`, promoting its relative cell-mark
+/// ranges (`TouchCx::rewrite_body`) to absolute offsets in the page.
+fn push_body(out: &mut String, body: (String, Vec<(usize, usize)>), marks: &mut Marks) {
+    let base = out.len();
+    out.push_str(&body.0);
+    for (s, e) in body.1 {
+        marks.cells.push(CellSeat {
+            call: (base + s, base + e),
+        });
+    }
 }
 
 /// Collect the actor's fn-shaped members: the one `fn spawn` (E0306 on a
@@ -443,8 +489,10 @@ fn collect_fn_members<'a>(
 }
 
 /// The record: bindings → fields, initializers → defaults; the compiler
-/// appends the `id` header field. The `mailbox` field arrives with the
-/// mailbox/region slice (plan §3) — the record is completed there.
+/// appends the `id` header field. The mailbox ring lives directly BEHIND the
+/// record inside the actor's one region (`lifecycle::RING_BYTES` past
+/// `sizeof::<T>()` — one mmap, one free), so the record itself stays the
+/// bindings + header.
 fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
     let _ = writeln!(
         out,
@@ -459,6 +507,8 @@ fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
 
 /// The user spawn → `impl ActorSpawn<Foo>` (an empty one is generated for a
 /// spawn-less actor so `Actor::start`'s `ActorSpawn::spawn(c)` resolves).
+/// A receive-less root's body additionally carries the §3a registry pump
+/// (`lifecycle::build_pump`), spliced in before the closing brace.
 fn emit_spawn_impl(
     src: &str,
     name: &str,
@@ -466,13 +516,26 @@ fn emit_spawn_impl(
     cx: &TouchCx,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
+    extras: (Option<lifecycle::Pump>, &mut Marks),
 ) {
+    let (pump, marks) = extras;
     let _ = writeln!(out, "impl ActorSpawn<{name}> {{");
     match spawn {
         Some(parts) => {
             let params = join_receiver(&format!("c: {name}"), parts.params_text);
-            let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
-            let _ = writeln!(out, "  fn spawn({params}) {} {}", parts.tail_text, body);
+            let (mut body, mut cells) =
+                cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
+            if let Some(p) = pump
+                && let Some(close) = body.rfind('}')
+            {
+                for (s, e) in p.cells {
+                    cells.push((close + s, close + e));
+                }
+                body.insert_str(close, &p.text);
+            }
+            let _ = write!(out, "  fn spawn({params}) {} ", parts.tail_text);
+            push_body(out, (body, cells), marks);
+            out.push('\n');
         }
         None => {
             let _ = writeln!(out, "  fn spawn(c: {name}) -> Unit {{}}");
@@ -496,6 +559,7 @@ fn emit_helper_trait(
     cx: &TouchCx,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
+    marks: &mut Marks,
 ) {
     if helpers.is_empty() {
         return;
@@ -517,72 +581,11 @@ fn emit_helper_trait(
             parts.params_text.trim().to_owned()
         };
         let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
-        let _ = writeln!(
-            out,
-            "  fn {}({params}) {} {}",
-            parts.name, parts.tail_text, body
-        );
+        let _ = write!(out, "  fn {}({params}) {} ", parts.name, parts.tail_text);
+        push_body(out, body, marks);
+        out.push('\n');
     }
     out.push_str("}\n\n");
-}
-
-/// The COMPILER-GENERATED `impl Actor<Foo>` — the lifecycle plumbing (plan §5,
-/// the region law §8 steps 4+5): `start` acquires the region off the record
-/// fold (`Floor::mmap(sizeof::<Foo>())` — the raw base word; `Region`-typing
-/// it arrives with the registry slice), default-initializes the record ONCE
-/// **over that region** (the SEATED literal — every field explicit, header
-/// first then the bindings' initializers), runs the user `spawn` with the
-/// region base as the receiver (records pass by reference), and hands back
-/// `ActorRef { id }` (id staged 0 until `Supervisor::register`, plan §5 step
-/// 4). `stop` is the §3a hard kill: release the receiver's region — the
-/// munmap's first argument is compiler-seated to `c`'s base (the record IS
-/// the region, §3/§6; the `0::usize` in the text is only the FE-clean
-/// placeholder the seat ALWAYS rewrites); deregister still stages (registry
-/// slice).
-fn emit_actor_impl(
-    name: &str,
-    bindings: &[Binding],
-    out: &mut String,
-    marks: (&mut Vec<RegionSeat>, &mut Vec<ReleaseSeat>),
-) {
-    let (seats, releases) = marks;
-    let _ = writeln!(out, "impl Actor<{name}> {{");
-    let _ = writeln!(out, "  fn start() -> ActorRef<{name}> {{");
-    out.push_str("    let ");
-    let rb_start = out.len();
-    out.push_str("region");
-    let region_binder = (rb_start, out.len());
-    let _ = writeln!(out, " = Floor::mmap(sizeof::<{name}>());");
-    out.push_str("    let c = ");
-    let lit_start = out.len();
-    let _ = write!(out, "{name} {{ id: 0::u8");
-    for b in bindings {
-        let _ = write!(out, ", {}: {}", b.name, b.init_text);
-    }
-    out.push_str(" }");
-    seats.push(RegionSeat {
-        literal: (lit_start, out.len()),
-        region_binder,
-    });
-    out.push_str("; // seated over `region` (compiler mark — the record IS the region, §6)\n");
-    let _ = writeln!(out, "    ActorSpawn::spawn(c);");
-    let _ = writeln!(out, "    Actor::ActorRef {{ id: 0::u8 }}");
-    let _ = writeln!(out, "  }}");
-    out.push_str("  fn stop(");
-    let recv_start = out.len();
-    out.push('c');
-    let receiver_binder = (recv_start, out.len());
-    let _ = writeln!(out, ": {name}) -> Unit {{");
-    out.push_str("    ");
-    let call_start = out.len();
-    let _ = write!(out, "Floor::munmap(0::usize, sizeof::<{name}>())");
-    releases.push(ReleaseSeat {
-        call: (call_start, out.len()),
-        receiver_binder,
-    });
-    out.push_str("; // arg 0 is compiler-seated to `c`'s base (§3a hard kill)\n");
-    let _ = writeln!(out, "  }}");
-    let _ = writeln!(out, "}}");
 }
 
 /// Collect the actor-scope `let mut` bindings (§2's surface). A non-`mut`
@@ -666,6 +669,9 @@ fn join_trailing_receiver(receiver: &str, params: &str) -> String {
 #[path = "desugar/rewrite.rs"]
 mod rewrite;
 use rewrite::TouchCx;
+
+#[path = "desugar/lifecycle.rs"]
+mod lifecycle;
 
 #[cfg(test)]
 #[path = "desugar/tests.rs"]

@@ -1,8 +1,7 @@
-// Test — impl: the test floor in CkLang (FS-test), what `ck_rt_run_test` does
-// in Rust today: one SUPERVISED, sequential run per `test fn` — fresh arena
-// (install + adopt), `TestStarted` with the REAL name, dispatch the compiled
-// test body, `TestPassed`/`TestFailed` off the per-test failed flag, evict +
-// wholesale release. Public surface + prose in Test.ckh. The emitted test
+// Test — impl: the test floor in CkLang (FS-test): one supervised,
+// sequential run per `test fn` — `TestStarted` with the REAL name, the
+// (staged, see below) body dispatch, `TestPassed`/`TestFailed` off the
+// per-test failed flag. Public surface + prose in Test.ckh. The emitted test
 // entry (`ck_entry`) calls `run_one` once per discovered `test fn`, in
 // declaration order, with sequential actor ids (1, 2, … — the libc recorder's
 // ids) and returns the summed failure count as the suite exit code.
@@ -10,9 +9,13 @@
 // A test emits NO actor-lifecycle or arena events — exactly the libc
 // `ck_rt_run_test`'s stream (`TestStarted` · per-assert `AssertEvaluated` ·
 // `TestPassed`|`TestFailed`), so the freestanding stream is shape-identical.
-// The arena protocol itself is COMPOSED from `Supervisor.ck`'s public special
-// forms (`adopt` / `dispatch` / `evict`) rather than duplicated; only the
-// event choreography differs, so `Supervisor::run` is not reused.
+// STAGED (routing slice): the old arena/dispatch protocol rode
+// `Supervisor.ck`'s special forms (`adopt`/`dispatch`/`evict`), which DIED
+// with the routing slice (plan_actor_state.md §8 — the ratchet tightened;
+// this dormant protocol was their last caller). `run_one` keeps the armed
+// regions and the event choreography; dispatching the compiled test body
+// through its address handle re-lands with the closure (`Function<Ret>`)
+// slice, honestly absent until then rather than faked.
 //
 // PER-TEST REGIONS + THE TEST CELL. A failed soft assert must reach the wire
 // as a `FailedAssert` entry of this test's `TestFailed` record, but
@@ -70,12 +73,9 @@ fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
   Floor::store::<Int>(Floor::address_at(head, 4056::usize), actor_id);
   arm(head, entry_region);
   Meta::test_started(actor_id, name);
-  let arena = Arena::install();
-  Supervisor::adopt(arena);
-  Supervisor::dispatch(behavior);
-  Supervisor::evict();
-  let capacity = Floor::load::<Int>(Floor::address_at(arena, 8::usize));
-  Alloc::os_release(arena);
+  // STAGED: the body dispatch (`behavior` — the compiled test body's address
+  // handle) awaits the closure slice; the old `Supervisor::dispatch` special
+  // form died with the routing slice. Until it re-lands the flag stays 0.
   let failed = Floor::load::<Int>(Floor::address_at(head, 4064::usize));
   verdict(head, actor_id, name, failed);
   disarm();

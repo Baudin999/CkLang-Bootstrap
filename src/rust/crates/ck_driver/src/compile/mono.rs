@@ -170,9 +170,13 @@ pub(crate) fn settle_pinned_trait_calls(
     scope: &ck_hir::ModuleScope,
     tables: &Tables,
     interner: &mut Interner,
-    stamps: &mut GenericStamps,
+    out: (&mut GenericStamps, &mut TypeckResults),
 ) {
-    for expr in hir.iter() {
+    // The two settled channels: the span-keyed callee retargets and the
+    // call-result types the settled signatures pin.
+    let (stamps, types) = out;
+    for (idx, expr) in hir.iter().enumerate() {
+        let call_id = ck_hir::ExprId(u32::try_from(idx).unwrap_or(u32::MAX));
         let ExprKind::Call { callee, .. } = &expr.kind else {
             continue;
         };
@@ -207,6 +211,17 @@ pub(crate) fn settle_pinned_trait_calls(
         let method_sym = interner.intern(method);
         if let Some(fn_id) = interner.impl_method(impl_id, method_sym) {
             stamps.insert(span, fn_id);
+            // Type the settled call by the impl method's declared return —
+            // the checker left the trait-headed callee fail-soft `Unknown`,
+            // but once coherence has selected the one impl the result type is
+            // the signature's (concrete — an impl method names no `Self`).
+            // `let counter: ActorRef<Counter> = Actor::start::<…>()` then
+            // seeds its binder AND the call repacks by the record ABI law.
+            if let Some(sig) = tables.signatures.fn_signature(fn_id)
+                && !contains_var(&sig.ret)
+            {
+                types.types.insert(call_id, sig.ret.clone());
+            }
         }
     }
 }

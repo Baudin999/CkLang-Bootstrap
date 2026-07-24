@@ -103,12 +103,7 @@ pub(crate) fn emit_arg(
         // A bare-variant reference (`Color::Green`) is its integer tag — one
         // `i64` word (P2.3), embedding into an effect op exactly like an `Int`.
         ExprKind::Ref(Resolution::Variant(type_id)) => {
-            let tag = inputs
-                .variants
-                .lookup(*type_id)
-                .ok_or(CodegenError::Unsupported(node.span))?;
-            out.push(fb.ins().iconst(cranelift_codegen::ir::types::I64, tag));
-            Ok(())
+            emit_variant_tag_arg(fb, inputs, *type_id, node.span, out)
         }
         // A desugared String value (LC4): its two already-computed component
         // words — the `(ptr, len)` shape, assembled mechanically.
@@ -145,8 +140,31 @@ pub(crate) fn emit_arg(
             out.push(super::indirect::emit_func_addr(fb, module, inputs, id)?);
             Ok(())
         }
+        // A program-global cell's base in argument position (the routing
+        // slice's registry cell) — one pointer word, the generic cell law.
+        ExprKind::CellBase { .. } => {
+            out.push(emit_scalar_value(fb, module, inputs, locals, id)?);
+            Ok(())
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
+}
+
+/// Push a bare-variant reference's integer tag word (P2.3) onto `out` —
+/// extracted from [`emit_arg`] for the R4 fn-LoC cap.
+fn emit_variant_tag_arg(
+    fb: &mut FunctionBuilder,
+    inputs: &UnitMainBody<'_>,
+    type_id: ck_hir::TypeId,
+    span: Span,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    let tag = inputs
+        .variants
+        .lookup(type_id)
+        .ok_or(CodegenError::Unsupported(span))?;
+    out.push(fb.ins().iconst(cranelift_codegen::ir::types::I64, tag));
+    Ok(())
 }
 
 /// Push a `Ref`-to-local argument's value words onto `out`. A bare sibling

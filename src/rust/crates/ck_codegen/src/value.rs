@@ -87,7 +87,10 @@ pub(super) fn abi_layout_of<'a>(
     layouts: &'a RecordLayouts,
 ) -> Option<&'a Arc<RecordLayout>> {
     match ty {
-        Ty::Nominal { id, args } if args.is_empty() => layouts.get(id),
+        // Type ARGUMENTS are ignored: a row exists only for a record whose
+        // fields are all concrete (the phantom-parameter law — `ActorRef<T>`),
+        // so the head id alone selects the one shape.
+        Ty::Nominal { id, .. } => layouts.get(id),
         Ty::Union(members) => members.iter().find_map(|m| abi_layout_of(m, layouts)),
         _ => None,
     }

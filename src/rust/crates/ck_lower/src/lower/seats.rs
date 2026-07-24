@@ -21,7 +21,7 @@
 //! generated `impl Actor<T>` — the sanctioned synthesis site; an empty table
 //! is every ordinary body, byte-identical to the pre-seat path.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ck_hir::LocalId;
 use ck_span::Span;
@@ -33,6 +33,10 @@ pub struct SeatFacts {
     seated: HashMap<Span, LocalId>,
     /// Release call: the call's span → the receiver's local (arg 0 rewrites).
     releases: HashMap<Span, LocalId>,
+    /// Supervisor-cell calls: each member span's arg 0 rewrites to the
+    /// registry cell's [`crate::floor_ir::ExprKind::CellBase`]
+    /// ([`crate::supervisor_cell`]) — the routing slice's registry law.
+    cells: HashSet<Span>,
 }
 
 impl SeatFacts {
@@ -52,6 +56,12 @@ impl SeatFacts {
         self.releases.insert(span, local);
     }
 
+    /// Record that the call at `span` takes the Supervisor registry cell's
+    /// base as its first argument ([`crate::supervisor_cell`]).
+    pub fn insert_cell(&mut self, span: Span) {
+        self.cells.insert(span);
+    }
+
     /// The region local the literal at `span` seats over, if marked. Matched
     /// END-anchored (file + end byte): a CST value-position node's span may
     /// carry LEADING trivia the desugar's byte range does not, while the end
@@ -68,7 +78,18 @@ impl SeatFacts {
         Self::end_anchored(&self.releases, span)
     }
 
-    fn end_anchored(map: &HashMap<Span, LocalId>, span: Span) -> Option<LocalId> {
+    /// Whether the call at `span` is marked to take the Supervisor registry
+    /// cell's base as arg 0. End-anchored like [`Self::seated`].
+    #[must_use]
+    pub fn cell_arg(&self, span: Span) -> bool {
+        self.cells.contains(&span)
+            || self
+                .cells
+                .iter()
+                .any(|k| k.file == span.file && k.end == span.end)
+    }
+
+    fn end_anchored<V: Copy>(map: &HashMap<Span, V>, span: Span) -> Option<V> {
         if let Some(&local) = map.get(&span) {
             return Some(local);
         }
@@ -80,6 +101,6 @@ impl SeatFacts {
     /// Whether the table holds no facts.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.seated.is_empty() && self.releases.is_empty()
+        self.seated.is_empty() && self.releases.is_empty() && self.cells.is_empty()
     }
 }

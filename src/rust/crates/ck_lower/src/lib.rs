@@ -27,6 +27,7 @@ pub mod arena_cell;
 pub mod floor_ir;
 pub mod layout;
 pub mod raise_cell;
+pub mod supervisor_cell;
 
 mod lower;
 pub use lower::{

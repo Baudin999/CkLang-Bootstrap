@@ -9,8 +9,7 @@ slots, recycled by head/tail advance — the mailbox never bump-allocates per
 message).
 
 Bounded-everything bootstrap, generic-free like Arena.ck: capacity and slot
-width are install-time header words, not yet the type-level `Mailbox<Msg, N>`
-surface; payloads are word-sized — single `Int` words (MA3a), or since
+width are install-time header words, not a type-level surface; payloads are word-sized — single `Int` words (MA3a), or since
 MA3c-2b the scheduler's two-word (tag, payload) envelope in ONE slot
 (`enqueue2`/`peek`/`consume`; byte payloads ride MA4's codec).
 `put`/`put2`/`take`/`advance` and the guards stay module-private (N5,
@@ -23,7 +22,9 @@ scheduler's job, never the ring's).
 /// <summary>Pre-allocate the ring once: a region of `capacity` slots of
 /// `slot_width` bytes behind five header words (capacity, width, head, tail,
 /// count). Returns the region base — the mailbox handle. The RAW ring
-/// primitive; `install::<T>()` wraps it with actor-typed sizing.</summary>
+/// primitive the non-actor stones drive directly; an ACTOR's mailbox is NOT
+/// installed here — it lives inside the actor's one region (routing slice,
+/// plan_actor_state.md §8 step 6).</summary>
 fn install_raw(capacity: Int, slot_width: Int) -> Region
 
 /// <summary>Append `value` at the tail (FIFO). Raises
@@ -58,13 +59,3 @@ fn peek(mb: Region, word: Int) -> Int
 /// reading it — the `peek` twin. Empty raises
 /// `MailboxEmpty::NothingQueued`.</summary>
 fn consume(mb: Region) -> Int
-
-/// <summary>The typed mailbox: a ring `Region` tagged with the actor `T` it
-/// delivers to (phantom-`T` newtype over `Region`). `mailbox.send(msg)` recovers
-/// the delivery target from this tag.</summary>
-newtype Mailbox<T> = Region
-
-/// <summary>Install a mailbox typed for actor `T` — `install::<Bar>()` returns
-/// `Mailbox<Bar>`, a mailbox FOR Bar. Wraps `install_raw`; ring sizing from
-/// `T`'s receive set follows.</summary>
-fn install<T>() -> Mailbox<T>

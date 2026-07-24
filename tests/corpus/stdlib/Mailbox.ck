@@ -38,24 +38,13 @@ mod Mailbox
 
 trait Error { hint: String }
 
-// `Mailbox<T>` — the ring region TAGGED with the actor `T` it delivers to: a
-// phantom-`T` newtype over the raw `Region` (the `Money = i64` scalar-newtype
-// precedent, a one-word/zero-instruction retype). The tag carries the delivery
-// target IN THE TYPE, so `mailbox.send(msg)` recovers the actor from the
-// mailbox's own type — the mailbox is a first-class value distinct from the
-// actor (owner: co-location is rejected; the mailbox is a separate typed object).
-newtype Mailbox<T> = Region
-
-// `install::<Bar>()` — the actor-typed installer (owner's target model): a
-// mailbox FOR actor `T`, turbofished on the actor. It wraps the raw ring
-// (`install_raw`) and tags it `Mailbox<T>`, so the caller never sizes the ring
-// by hand. Sizing the ring transparently from `T`'s receive set (each accepted
-// message type × its block size) is the next step; today it installs the
-// one-slot single-word shape the hand-driven wire used.
-fn install<T>() -> Mailbox<T> {
-  let mb = install_raw(1, 8);
-  Mailbox::<T>(mb)
-}
+// NOTE (routing slice, plan_actor_state.md §8 step 6): the old actor-typed
+// installer `install::<T>() -> Mailbox<T>` and the `Mailbox<T>` newtype are
+// DELETED — an actor's mailbox is no separately-installed region; it lives
+// INSIDE the actor's one region (a Ring behind the record's fields, sized
+// into the same `Floor::mmap` and freed by the same hard-kill munmap). What
+// remains here is the raw bounded FIFO ring the non-actor stones
+// (`mailbox_ring` / `mailbox_full` / the clock apps / `messaging`) exercise.
 
 data MailboxFull composes Error {
   NoFreeSlot

@@ -30,6 +30,7 @@
 //! `-nostdlib -static` against `ck_start.o`. See
 //! `docs/impl/lowering/01-cranelift-emit.md`.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::LazyLock;
@@ -440,7 +441,23 @@ fn emit_return(
         }
         ReturnMode::ValueWord => {
             let e = operand.ok_or(CodegenError::Unsupported(span))?;
-            let value = value::emit_scalar_value(fb, module, inputs, locals, e)?;
+            let mut value = value::emit_scalar_value(fb, module, inputs, locals, e)?;
+            // ABI-width consistency: a narrow-scalar-returning body (a `u8`
+            // registry id) whose tail materialized at a different int width
+            // (the raise propagation's `i64` dummy, a widened intermediate)
+            // reduces/extends to the DECLARED return type — the signature is
+            // the contract, the value follows it.
+            if let [ret] = fb.func.signature.returns.as_slice() {
+                let want = ret.value_type;
+                let have = fb.func.dfg.value_type(value);
+                if want != have && want.is_int() && have.is_int() {
+                    value = match have.bytes().cmp(&want.bytes()) {
+                        Ordering::Greater => fb.ins().ireduce(want, value),
+                        Ordering::Less => fb.ins().uextend(want, value),
+                        Ordering::Equal => value,
+                    };
+                }
+            }
             fb.ins().return_(&[value]);
         }
         ReturnMode::ValueWords => {
