@@ -641,4 +641,13 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // `replyTo: ActorRef<T>` field the message carried; the Requester's
     // receive slot asserts every field; exit 0, stdout `roundtrip: 42`.
     "records_04",
+    // `tensor_cklang_micro_lm_run::fn_main_trains_the_micro_lm_one_epoch_and_converges_to_the_cyclic_fixed_point`
+    // — the first language model trained by CkLang itself: a hard-attention
+    // block selects the latest token of a two-token context, a trainable 3x3
+    // integer margin head learns the three-cycle language `a->c, b->a, c->b`;
+    // one online epoch takes the loss 6 -> 0 and lands the exact next-token
+    // predictions `[c,a,b]`, and a second epoch from the converged point is a
+    // bit-identical fixed point (replay determinism, no foreign training
+    // runtime); exit 42, freestanding.
+    "tensor_cklang_micro_lm",
 ];
