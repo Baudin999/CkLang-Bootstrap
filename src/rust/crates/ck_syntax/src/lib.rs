@@ -128,8 +128,22 @@ impl Drop for SyntaxNode {
 /// empty; `Token` children own no nested nodes and drop in place here. Nodes are
 /// unboxed onto the worklist (the `Box` is freed as its node moves out), so the
 /// worklist is a flat `Vec<SyntaxNode>` rather than a redundant `Vec<Box<_>>`.
+///
+/// Drained by **`pop`**, deliberately — not `for child in std::mem::take(children)`.
+/// The `mem::take` + `Vec::into_iter()` form miscompiles under the pinned
+/// `rustc 1.96.0` (`rust-toolchain.toml`): the `IntoIter<SyntaxChild>` drop glue
+/// (`vec::into_iter::{impl}::drop` → `DropGuard`) reads a phantom, already-moved
+/// element and calls its drop through a near-null pointer (`0x4`/`0x8`), an
+/// intermittent, layout-fragile SIGSEGV during CST teardown (every observed core
+/// bottoms out in exactly those frames). This crate is `#![forbid(unsafe_code)]`
+/// and no unsafe runs on the teardown path, so the corruption is a codegen defect,
+/// not source UB — confirmed by a clean A/B: identical source crashes under 1.96.0
+/// but never under 1.94.0. `pop` never constructs a `Vec::into_iter()`, so it does
+/// not reach the miscompiled glue; the loop is otherwise identical (order is
+/// irrelevant for teardown) and stays O(1) in native stack. The durable remedy is
+/// a toolchain bump — this is the local hardening of the one hot path we caught.
 fn drain_node_children(children: &mut Vec<SyntaxChild>, work: &mut Vec<SyntaxNode>) {
-    for child in std::mem::take(children) {
+    while let Some(child) = children.pop() {
         if let SyntaxChild::Node(node) = child {
             work.push(*node);
         }
