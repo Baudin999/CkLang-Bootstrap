@@ -29,7 +29,7 @@ use ck_syntax::TypeRef;
 use crate::Ty;
 use crate::check::Walker;
 use crate::diag::{e0706, e0708};
-use crate::lift::{expand_data_type, lift_required_type_ref};
+use crate::lift::lift_required_type_ref;
 use crate::turbofish::turbofish_type_refs;
 use crate::value_turbofish::find_variant_turbofish;
 
@@ -53,7 +53,7 @@ pub(crate) fn synth_variant_ctor(cx: &mut Walker<'_>, vid: TypeId, callee: ExprI
         return Some(Ty::Unknown);
     };
     let params = cx.payload_types.instantiate(vid, &pinned)?;
-    let ret = expand_data_type(parent, &pinned, cx.interner)?;
+    let ret = Ty::nominal(vid, pinned.clone());
     Some(Ty::func(params, ret))
 }
 

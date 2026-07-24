@@ -24,7 +24,7 @@
 //! passed as a [`GenericParamMap`]; the empty map (an empty `[]`) recovers
 //! TY2's pre-generics behavior verbatim, so non-generic signatures pay nothing.
 
-use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind, Symbol};
+use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind, Symbol, TypeId};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
@@ -146,6 +146,29 @@ pub(crate) fn single_type_head_name<'a>(type_ref: TypeRef<'a>, src: &'a str) -> 
     }
 }
 
+/// A `Parent::Variant` type path where `Parent` is a `data` type resolves to
+/// the VARIANT's own nominal — "a variant is a record, and you can refer to a
+/// variant by its full path anywhere a type is expected" (docs/types.md).
+/// Selection is by the parent's own variant set (the `data_info` roster),
+/// never a name probe. Checked before the roster fallback so a variant never
+/// mis-resolves to a like-named top-level nominal.
+fn resolve_variant_type_path(
+    scope: &ModuleScope,
+    interner: &Interner,
+    head_sym: Symbol,
+    last: Symbol,
+) -> Option<TypeId> {
+    let parent = match scope.lookup(head_sym).map(|e| e.item) {
+        Some(ItemRef::Type(id)) => Some(id),
+        _ => interner.nominal_id(head_sym),
+    }?;
+    let info = interner.data_info(parent)?;
+    info.variants
+        .iter()
+        .find(|v| v.name == last)
+        .map(|v| v.type_id)
+}
+
 /// Lift one single-type `TypeExpr` (no `or`). The shape is `TypePath
 /// GenericArgs?`. A turbofish-free path's head identifier is the type name.
 fn lift_type_expr(
@@ -173,7 +196,11 @@ fn lift_type_expr(
         // not TY2's — `Unknown`, so the body types vacuously.
         let generic_args = first_node_of_kind(node, SyntaxKind::GenericArgs);
         if segments.len() == 2 && generic_args.is_none() {
+            let head_sym = interner.intern(segments[0]);
             let last = interner.intern(segments[1]);
+            if let Some(vid) = resolve_variant_type_path(scope, interner, head_sym, last) {
+                return Ty::nominal(vid, Vec::new());
+            }
             if let Some(id) = interner.nominal_id(last) {
                 return Ty::nominal(id, Vec::new());
             }
