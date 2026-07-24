@@ -30,17 +30,17 @@
 //! generated impl rides the EXISTING coherence law (one row per
 //! `(Trait, TypeArity)`), zero new dispatch kinds.
 //!
-//! The ROUTING slice (plan §3a/§4/§5/§8 steps 2–3/6/7, `desugar/lifecycle.rs`)
-//! completes the lifecycle: `Actor::start` acquires record + mailbox ring in
-//! ONE region, seats the field init over it, registers the instance into the
-//! Supervisor registry cell and stamps the minted id into the header;
-//! `Actor::stop` is the §3a hard kill (deregister by `c.id` + munmap the one
-//! region). Send sites rewrite to the generated per-(actor, message) enqueue
-//! primitives over the registry route, and a receive-less root's spawn body
-//! carries the §3a pump that drains the spawned refs until the registry
-//! empties — the lawful end of a spawn-only `Main`. See `lifecycle.rs` for
-//! the honest staging that remains (tag-only envelopes, the synchronous pump
-//! standing in for the unbuilt `Floor.tick` grain).
+//! The lifecycle (plan §3a/§4/§5/§8, `desugar/lifecycle.rs`): the generated
+//! `ck_start(sup)` acquires record + mailbox ring in ONE region, seats the
+//! field init, registers the instance under the passed `sup`, and stamps the
+//! minted id; `Actor::stop` is the §3a hard kill (deregister by `c.id` + munmap,
+//! reaching the base as `c.sup`). The registry base has NO global home (owner
+//! ruling 2026-07-24): it originates from `Supervisor::start()` in the root
+//! `impl Actor<T>::start` (R1) and travels as an ordinary value — `sup` through
+//! `ck_start`, `c.sup` everywhere the receiver reaches. Child starts rewrite to
+//! `Mod::ck_start(c.sup)`, sends to `Mod::ck_send_M(c.sup, …)`; a receive-less
+//! root's spawn body carries the §3a pump. See `lifecycle.rs` for the staging
+//! that remains (tag-only envelopes, the synchronous pump for the tick grain).
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
@@ -68,10 +68,6 @@ pub struct DesugaredModule {
     /// and the drain's dispatch call over the instance base — each marks a
     /// call whose first argument IS a marked local's base word.
     pub releases: Vec<ReleaseSeat>,
-    /// The generated Supervisor-cell calls (the routing slice, §4): each
-    /// marks a call whose first argument is the program-global registry
-    /// cell's base (`ck_lower::supervisor_cell`).
-    pub cells: Vec<CellSeat>,
 }
 
 /// One seated record literal in a generated `Actor::start` body — byte ranges
@@ -95,15 +91,6 @@ pub struct ReleaseSeat {
     /// The bound local's name token (`c` in `fn stop(c: Foo)`, the `base`
     /// binder in the drain step).
     pub receiver_binder: (usize, usize),
-}
-
-/// One marked Supervisor-cell call in generated lifecycle text: its first
-/// argument (an FE-clean `0::usize` placeholder) rewrites to the registry
-/// cell's base (`ck_lower::supervisor_cell` — the generic `CellBase` law).
-#[derive(Debug, Clone, Copy)]
-pub struct CellSeat {
-    /// The full call text (`Supervisor::register(…)`, `…::ck_send_…(…)`, …).
-    pub call: (usize, usize),
 }
 
 /// Expand every `actor` declaration in `tree` (parsed from `src`) to its §2a
@@ -139,17 +126,16 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         actor_names,
         seats: marks.seats,
         releases: marks.releases,
-        cells: marks.cells,
     })
 }
 
-/// The three span-keyed mark lists the generated lifecycle text carries into
-/// lowering (`ck_lower::lower::seats` — the sanctioned synthesis channel).
+/// The two span-keyed mark lists the generated lifecycle text carries into
+/// lowering (`ck_lower::lower::seats` — the sanctioned synthesis channel):
+/// the region seats (the record IS the region) and the arg-0 base rewrites.
 #[derive(Default)]
 pub(crate) struct Marks {
     pub(crate) seats: Vec<RegionSeat>,
     pub(crate) releases: Vec<ReleaseSeat>,
-    pub(crate) cells: Vec<CellSeat>,
 }
 
 // ---------------------------------------------------------------------------
@@ -404,8 +390,8 @@ fn expand_actor(
     } else {
         None
     };
-    emit_spawn_impl(src, &name, spawn.as_ref(), &cx, out, diags, (pump, marks));
-    emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
+    emit_spawn_impl(src, &name, spawn.as_ref(), &cx, out, diags, pump);
+    emit_helper_trait(src, &name, &helpers, &cx, out, diags);
     for r in &receives {
         let body = cx.rewrite_body(src, r.body, "", r.binder_name.as_deref(), diags);
         let _ = write!(
@@ -415,25 +401,13 @@ fn expand_actor(
             binder = r.binder_text,
             tail = r.tail_text,
         );
-        push_body(out, body, marks);
+        out.push_str(&body);
         out.push_str("\n}\n\n");
     }
     if !receives.is_empty() {
         lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
     }
     lifecycle::emit_actor_impl(&name, &bindings, !receives.is_empty(), out, marks);
-}
-
-/// Splice one rewritten body into `out`, promoting its relative cell-mark
-/// ranges (`TouchCx::rewrite_body`) to absolute offsets in the page.
-fn push_body(out: &mut String, body: (String, Vec<(usize, usize)>), marks: &mut Marks) {
-    let base = out.len();
-    out.push_str(&body.0);
-    for (s, e) in body.1 {
-        marks.cells.push(CellSeat {
-            call: (base + s, base + e),
-        });
-    }
 }
 
 /// Collect the actor's fn-shaped members: the one `fn spawn` (E0306 on a
@@ -489,15 +463,16 @@ fn collect_fn_members<'a>(
 }
 
 /// The record: bindings → fields, initializers → defaults; the compiler
-/// appends the `id` header field. The mailbox ring lives directly BEHIND the
-/// record inside the actor's one region (`lifecycle::RING_BYTES` past
-/// `sizeof::<T>()` — one mmap, one free), so the record itself stays the
-/// bindings + header.
+/// appends the `id` header AND the `sup` field — the Supervisor registry base
+/// (plan §4), stored at `ck_start` and reached thereafter as `c.sup` (no global
+/// cell). The mailbox ring lives directly BEHIND the record inside the actor's
+/// one region (`lifecycle::RING_BYTES` past `sizeof::<T>()` — one mmap, one
+/// free), so the record itself stays the bindings + header.
 fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
     let _ = writeln!(
         out,
         "// §2a desugar of `actor {name}` (generated at load — plan_actor_state.md §2a).\n\
-         record {name} {{\n  id: ActorId,"
+         record {name} {{\n  id: ActorId,\n  sup: usize,"
     );
     for b in bindings {
         let _ = writeln!(out, "  {} = {},", b.field_text, b.init_text);
@@ -516,25 +491,20 @@ fn emit_spawn_impl(
     cx: &TouchCx,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
-    extras: (Option<lifecycle::Pump>, &mut Marks),
+    pump: Option<String>,
 ) {
-    let (pump, marks) = extras;
     let _ = writeln!(out, "impl ActorSpawn<{name}> {{");
     match spawn {
         Some(parts) => {
             let params = join_receiver(&format!("c: {name}"), parts.params_text);
-            let (mut body, mut cells) =
-                cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
+            let mut body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
             if let Some(p) = pump
                 && let Some(close) = body.rfind('}')
             {
-                for (s, e) in p.cells {
-                    cells.push((close + s, close + e));
-                }
-                body.insert_str(close, &p.text);
+                body.insert_str(close, &p);
             }
             let _ = write!(out, "  fn spawn({params}) {} ", parts.tail_text);
-            push_body(out, (body, cells), marks);
+            out.push_str(&body);
             out.push('\n');
         }
         None => {
@@ -559,7 +529,6 @@ fn emit_helper_trait(
     cx: &TouchCx,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
-    marks: &mut Marks,
 ) {
     if helpers.is_empty() {
         return;
@@ -582,7 +551,7 @@ fn emit_helper_trait(
         };
         let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
         let _ = write!(out, "  fn {}({params}) {} ", parts.name, parts.tail_text);
-        push_body(out, body, marks);
+        out.push_str(&body);
         out.push('\n');
     }
     out.push_str("}\n\n");

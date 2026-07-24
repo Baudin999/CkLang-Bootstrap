@@ -8,15 +8,14 @@
 // tightened (`plan_execution.md` §2).
 //
 // THE REGISTRY IS THE SUPERVISOR'S OWN STATE (plan §4): conceptually its
-// actor-scope `let mut` — one live-instance table. The Supervisor is
-// one-per-program, so its scope IS the program, and the binding's allocation
-// is the program-global registry cell (`ck_supervisor_cell` — the same
-// generic zero-initialized CellBase law the raise and arena cells ride). The
-// cell's ADDRESS is the one thing CkLang cannot spell in surface text, so
-// every caller receives it as an ordinary `cell: usize` parameter, seated by
-// the §2a load-time desugar at each generated lifecycle call (the sanctioned
-// synthesis channel, `ck_lower::lower::seats`). Every fn below is plain
-// word-level CkLang over that parameter.
+// actor-scope `let mut` — one live-instance table, living in the Supervisor's
+// OWN region (owner ruling 2026-07-24: there is no program scope; there are
+// only actors — no global cell). `start` acquires that region (the degenerate
+// root case) and hands its base back; every caller then receives the base as
+// an ordinary `cell: usize` parameter — the value the generated `ck_start`
+// threads on as `sup` and every actor reaches thereafter as `c.sup` (its own
+// compiler-appended field). Every fn below is plain word-level CkLang over
+// that passed base — nothing ambient, nothing global.
 //
 // BOUNDED, ID-INDEXED, NO HASHING (plan §4): ids mint 1..=64 and never
 // recycle (the mint counter only grows); a row holds the instance's region
@@ -32,7 +31,7 @@
 // the entry epilogue exits the process. No quiescence detection, no mailbox
 // scan.
 //
-// Registry cell layout (zero-initialized, so no install step exists):
+// Registry table layout (zero-initialized by mmap, so no install step exists):
 //   word 0 (offset  0): next-id mint counter (ids 1..; 0 = transient)
 //   word 1 (offset  8): live count — the §3a exit probe
 //   word 2 (offset 16): row for id 0 — permanently 0 (a receive-less,
@@ -47,6 +46,28 @@ trait Error { hint: String }
 data Registry composes Error {
   Full,
   Gone
+}
+
+// The registry table's byte size, as ONE shared definition (plan §4): both
+// `start` (the mmap that acquires the table) and `table` (the Region view over
+// it) read it, so the layout lives in exactly one place — never two literals.
+// A niladic fn (not a bare `const`) so it resolves in value position exactly
+// like every other stdlib size expression. Two header words + the id-0 row +
+// one row per bounded id (8 bytes each): 8 * (3 + 64) = 536.
+fn registry_bytes() -> usize {
+  536::usize
+}
+
+// Supervisor::start — the ROOT degenerate case (plan §4, owner R1 2026-07-24).
+// The Supervisor's OWN "region" IS the registry table: acquire it (zero-filled
+// by mmap — the mint counter, live count, and every row start 0, so no install
+// step) and hand its base back. That base is the value the root
+// `impl Actor<T>::start` captures and threads into `ck_start` as `sup`; every
+// actor stores it in its own `sup` field and reaches it thereafter as `c.sup`.
+// The Supervisor registers NOTHING and holds no id: nothing sends to it by id —
+// callers invoke its fns with the base directly.
+fn start() -> usize {
+  Floor::mmap(registry_bytes())
 }
 
 // --- Meta events (the spawn protocol's observable halves) ------------------
@@ -70,10 +91,10 @@ fn finish() -> Unit {
 
 // --- The registry (id → instance base) --------------------------------------
 
-// The registry table as a Region over the cell base — every load/store below
+// The registry table as a Region over the passed base — every load/store below
 // goes through this one view, so the layout lives in exactly one place.
 fn table(cell: usize) -> Region {
-  Region { offset: cell, size: 536::usize }
+  Region { offset: cell, size: registry_bytes() }
 }
 
 // The live-instance count — the §3a program-exit probe the root pump reads

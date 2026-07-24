@@ -87,12 +87,13 @@ impl TouchCx {
 
     /// Rewrite one body block to its §2a receiver-first form and return its
     /// text: bare binding → `c.x`, `stop()` → `Actor::stop(c)`, helper call →
-    /// `FooOps::h(c, …)` / `FooOps::h(…)`, and — the routing slice (§4) —
-    /// `h.send(Mod::Msg { … })` → `Mod::ck_send_Msg(0::usize, h.id)` (the
-    /// registry route; the placeholder arg is cell-seated). `params_text` +
-    /// `extra_binder` seed the shadow scope (a param shadows a binding of the
-    /// same name, exactly as the lexical rule reads). Returns the text plus
-    /// the cell-marked call ranges, relative to the text's start.
+    /// `FooOps::h(c, …)` / `FooOps::h(…)`, and — the routing slice (§4/§5) —
+    /// `h.send(Mod::Msg { … })` → `Mod::ck_send_Msg(c.sup, h.id)` and a child
+    /// `Actor::start::<Mod::Ty>()` → `Mod::ck_start(c.sup)`. The Supervisor
+    /// registry base rides in through the receiver as `c.sup` (the compiler-
+    /// appended field), never a global cell. `params_text` + `extra_binder`
+    /// seed the shadow scope (a param shadows a binding of the same name,
+    /// exactly as the lexical rule reads).
     pub(super) fn rewrite_body(
         &self,
         src: &str,
@@ -100,9 +101,9 @@ impl TouchCx {
         params_text: &str,
         extra_binder: Option<&str>,
         diags: &mut Vec<Diagnostic>,
-    ) -> (String, Vec<(usize, usize)>) {
+    ) -> String {
         let Some(body) = body else {
-            return ("{}".to_owned(), Vec::new());
+            return "{}".to_owned();
         };
         let mut top = HashSet::new();
         for p in params_text.split(',') {
@@ -128,42 +129,32 @@ impl TouchCx {
         let base = body.span.start.to_usize();
         let end = body.span.end.to_usize();
         let mut text = String::with_capacity(end - base + 64);
-        let mut cells = Vec::new();
         let mut cursor = base;
         for e in edits {
             if e.start < cursor {
                 continue; // overlapping edit — first (outermost) wins
             }
             text.push_str(&src[cursor..e.start]);
-            if e.cell {
-                cells.push((text.len(), text.len() + e.text.len()));
-            }
             text.push_str(&e.text);
             cursor = e.end;
         }
         text.push_str(&src[cursor..end]);
-        (text, cells)
+        text
     }
 }
 
-/// One collected byte edit over the original body text: absolute offsets, the
-/// replacement, and whether the replacement is a Supervisor-cell call whose
-/// final range must be reported to the mark channel.
+/// One collected byte edit over the original body text: absolute offsets and
+/// the replacement. Every registry-reaching rewrite (send / child-start)
+/// carries `c.sup` in its replacement text — no out-of-band mark channel.
 struct Edit {
     start: usize,
     end: usize,
     text: String,
-    cell: bool,
 }
 
 impl Edit {
     fn plain(start: usize, end: usize, text: String) -> Self {
-        Self {
-            start,
-            end,
-            text,
-            cell: false,
-        }
+        Self { start, end, text }
     }
 }
 
@@ -193,6 +184,23 @@ impl TouchProbe<'_> {
             && self.helper_names.contains(name)
         {
             self.called.insert(name.to_owned());
+        }
+        // A send or child start reaches the registry base as `c.sup` (§4/§5), so
+        // a helper doing either must take `c` — the same reason `stop` forces it.
+        if node.kind == SyntaxKind::CallExpr
+            && let Some(callee) = child_nodes(node).next()
+        {
+            let is_send = callee.kind == SyntaxKind::MemberExpr
+                && child_token_span(callee, SyntaxKind::Ident).is_some_and(|s| {
+                    self.src.get(s.start.to_usize()..s.end.to_usize()) == Some("send")
+                });
+            let is_start = callee.kind == SyntaxKind::PathExpr
+                && node_text(self.src, callee)
+                    .trim_start()
+                    .starts_with("Actor::start");
+            if is_send || is_start {
+                self.touches = true;
+            }
         }
         for child in child_nodes(node) {
             self.walk(child);
@@ -260,7 +268,7 @@ impl Rewriter<'_, '_> {
                 self.scopes.pop();
             }
             SyntaxKind::CallExpr => {
-                if !self.try_rewrite_send(node) {
+                if !self.try_rewrite_send(node) && !self.try_rewrite_start(node) {
                     self.walk_call(node);
                 }
             }
@@ -284,16 +292,13 @@ impl Rewriter<'_, '_> {
     }
 
     /// The routing-slice send rewrite (§4): `h.send(Mod::Msg { … })` becomes
-    /// the registry-route call `Mod::ck_send_Msg(0::usize, h.id)` — the
-    /// generated per-(actor, message) enqueue primitive in the TARGET actor's
-    /// module, with the placeholder arg 0 cell-seated. Purely structural: the
-    /// target module and message come from the literal's own qualified head
-    /// (message types live in the receiving actor's module — the corpus
-    /// convention `Counter::Inc`). Anything else (a non-literal payload, an
-    /// unqualified head) is left for the honest `SendUnsupported` lowering.
-    /// The dropped literal is the v0 tag-only envelope: only empty message
-    /// records route; a payloaded message fails typecheck at the generated
-    /// dispatch literal, never silently.
+    /// `Mod::ck_send_Msg(c.sup, h.id)` — the generated per-(actor, message)
+    /// enqueue primitive in the TARGET actor's module, handed the registry base
+    /// via `c.sup` (no global cell). Purely structural: the target module and
+    /// message come from the literal's own qualified head (the corpus convention
+    /// `Counter::Inc`). Anything else (a non-literal payload, an unqualified
+    /// head) is left for the honest `SendUnsupported` lowering. The dropped
+    /// literal is the v0 tag-only envelope: only empty message records route.
     fn try_rewrite_send(&mut self, node: &SyntaxNode) -> bool {
         let Some(callee) = child_nodes(node).next() else {
             return false;
@@ -340,12 +345,51 @@ impl Rewriter<'_, '_> {
         {
             recv_text = format!("c.{n}");
         }
-        self.edits.push(Edit {
-            start: node.span.start.to_usize(),
-            end: node.span.end.to_usize(),
-            text: format!("{module}::ck_send_{msg}(0::usize, {recv_text}.id)"),
-            cell: true,
-        });
+        self.edits.push(Edit::plain(
+            node.span.start.to_usize(),
+            node.span.end.to_usize(),
+            format!("{module}::ck_send_{msg}(c.sup, {recv_text}.id)"),
+        ));
+        true
+    }
+
+    /// The routing-slice CHILD-start rewrite (§4/§5, R1): `Actor::start::<Mod::Ty>()`
+    /// inside an actor body becomes
+    /// `{ let ckid = Mod::ck_start(c.sup); Actor::ActorRef { id: ckid } }` — the
+    /// target's generated `ck_start` free fn (handed the registry base via
+    /// `c.sup`), its id wrapped in an `ActorRef` HERE (the proven trait-method
+    /// context; the `let` keeps the may-raise call out of operand position,
+    /// LC10). `Mod::ck_start` is an ordinary cross-module call — it lowers like
+    /// `ck_send`/`ck_drain`, no turbofish trait dispatch. The niladic
+    /// `Actor::start` is thereby invoked only for the (never-rewritten) root.
+    fn try_rewrite_start(&mut self, node: &SyntaxNode) -> bool {
+        let Some(callee) = child_nodes(node).next() else {
+            return false;
+        };
+        if callee.kind != SyntaxKind::PathExpr {
+            return false;
+        }
+        let text = node_text(self.src, callee);
+        let Some((head, pin)) = text.split_once("::<") else {
+            return false;
+        };
+        if head.trim() != "Actor::start" {
+            return false;
+        }
+        // The turbofish `<Mod::Ty>` — `Mod` (its head segment) is the target
+        // actor's module, where its generated `ck_start` free fn lives.
+        let inner = pin.split('>').next().unwrap_or("").trim();
+        let Some(module) = inner.split("::").next().map(str::trim) else {
+            return false;
+        };
+        if module.is_empty() {
+            return false;
+        }
+        self.edits.push(Edit::plain(
+            node.span.start.to_usize(),
+            node.span.end.to_usize(),
+            format!("{{ let ckid = {module}::ck_start(c.sup); Actor::ActorRef {{ id: ckid }} }}"),
+        ));
         true
     }
 
