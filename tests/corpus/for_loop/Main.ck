@@ -15,15 +15,21 @@
 
 mod Main
 
-fn main() -> Int {
+fn main() -> Int effect Log {
+
+  let mut n = 0;
+
   let cell = Alloc::os_acquire(64::usize);
   for i in 0..5 {
+    n with mut n + 1;
     let v = Floor::load::<Int>(Floor::address_at(cell, 0::u64));
     Floor::store::<Int>(Floor::address_at(cell, 0::u64), v + i);
   }
   for x in [10, 11, 11] {
+    n with mut n + x;
     let v = Floor::load::<Int>(Floor::address_at(cell, 0::u64));
     Floor::store::<Int>(Floor::address_at(cell, 0::u64), v + x);
   }
+  Log::info(Show::show(n) ++ "\n");
   Floor::load::<Int>(Floor::address_at(cell, 0::u64))
 }
