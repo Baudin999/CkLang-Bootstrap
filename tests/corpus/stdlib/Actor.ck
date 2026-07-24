@@ -24,9 +24,15 @@ mod Actor
 // `ActorId` — a plain POD registry key (plan_actor_state.md §4·1): a prelude-style
 // alias over an int, NOT a first-class actor object. The Supervisor's registry is
 // id-indexed; an `ActorRef` carries one; because it is a plain value it can even be a
-// message field (actor-to-actor addressing falls out for free). Widen the int when
-// instance counts demand it. (`type Int = i64`, Types.ck — the same alias law.)
-type ActorId = u8
+// message field (actor-to-actor addressing falls out for free). WORD-WIDE (owner
+// topology 2026-07-24): minted ids stay small (1..=64, the bounded registry), but
+// the ROOT of the tree — the Supervisor, registered into nothing because no table
+// exists above it — carries its own region address AS its id (the only value that
+// can address it; resolving it THROUGH the registry would be circular, the table
+// lives inside it). The id space above the root is the address space — the one
+// inherent degenerate fact, not a special case. (`type Int = i64`, Types.ck — the
+// same alias law.)
+type ActorId = usize
 
 // `ActorRef<T>` — the durable, typed identity/reference of one spawned instance
 // (plan_actor_state.md §2a/§4). NOT a mailbox, NOT a region pointer: a cached

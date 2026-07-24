@@ -349,15 +349,18 @@ impl Rewriter<'_, '_> {
         true
     }
 
-    /// The routing-slice CHILD-start rewrite (§4/§5, R1): `Actor::start::<Mod::Ty>()`
+    /// The routing-slice CHILD-start rewrite (§4/§5): `Actor::start::<Mod::Ty>()`
     /// inside an actor body becomes
     /// `{ let ckid = Mod::ck_start(c.sup); Actor::ActorRef { id: ckid } }` — the
-    /// target's generated `ck_start` free fn (handed the registry base via
-    /// `c.sup`), its id wrapped in an `ActorRef` HERE (the proven trait-method
-    /// context; the `let` keeps the may-raise call out of operand position,
-    /// LC10). `Mod::ck_start` is an ordinary cross-module call — it lowers like
+    /// ONE spawn law (`Supervisor.ck`'s `Spawn<T>`) with the receiver already
+    /// threaded: `c.sup` IS the Supervisor's address, so this is exactly
+    /// `Spawn::spawn::<Mod::Ty>` short-circuited past the ref unwrap. The id is
+    /// wrapped in an `ActorRef` HERE (the proven trait-method context; the
+    /// `let` keeps the may-raise call out of operand position, LC10).
+    /// `Mod::ck_start` is an ordinary cross-module call — it lowers like
     /// `ck_send`/`ck_drain`, no turbofish trait dispatch. The niladic
-    /// `Actor::start` is thereby invoked only for the (never-rewritten) root.
+    /// `Actor::start` is thereby invoked only for a ROOT start (nothing above —
+    /// Bootstrap starting the Supervisor), never inside an actor body.
     fn try_rewrite_start(&mut self, node: &SyntaxNode) -> bool {
         let Some(callee) = child_nodes(node).next() else {
             return false;

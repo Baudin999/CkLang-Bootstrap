@@ -14,9 +14,10 @@ trait roster regardless, but a record constructor does not.
 """
 
 /// <summary>The plain POD registry key (§4·1): a prelude-style alias over an
-/// int, NOT a first-class actor object. Widen when instance counts
-/// demand it.</summary>
-type ActorId = u8
+/// int, NOT a first-class actor object. Word-wide: minted ids stay 1..=64;
+/// the ROOT's ref carries its region address as its id (no table above it to
+/// intern one — Supervisor.ck).</summary>
+type ActorId = usize
 
 /// <summary>The durable, typed identity of one spawned instance (§2a/§4) —
 /// NOT a mailbox, NOT a region pointer: only the id is durable across a

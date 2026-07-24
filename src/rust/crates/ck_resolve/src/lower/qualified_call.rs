@@ -12,7 +12,7 @@
 
 use ck_hir::{ExprId, ExprKind};
 use ck_span::Span;
-use ck_syntax::{CallExpr, SyntaxNode};
+use ck_syntax::{CallExpr, SyntaxKind, SyntaxNode, child_nodes};
 
 impl super::Lowering<'_> {
     /// Lower the bare-angle qualified trait call `Trait<Args>::method(a, b)` to a
@@ -34,6 +34,21 @@ impl super::Lowering<'_> {
         let path = crate::trait_call::qualified_trait_call_callee(node)
             .or_else(|| crate::trait_call::bare_trait_call_callee(node, self.src, self.interner))?;
         let call = call?;
+        // A turbofish-PINNED trait call (`Spawn::spawn::<Main::Main>(sup)`,
+        // `Actor::start::<Main::Main>()`) dispatches by its PIN, not by an
+        // operand (synthesis-only inference — the turbofish is the universal
+        // pin; arguments never bind), so it must NOT ride the operand-keyed
+        // `MethodCall` path. Fall through to the plain-call lowering: the
+        // resolver skips the trait-headed callee and the driver settles the
+        // pin against the one coherence law (`settle_pinned_trait_calls`) —
+        // the niladic form already travelled this road via the zero-arg fall
+        // through below; this makes the arg-carrying form take the same one.
+        if CallExpr::from_node(node)
+            .and_then(|c| c.callee())
+            .is_some_and(|callee| child_nodes(callee).any(|n| n.kind == SyntaxKind::Turbofish))
+        {
+            return None;
+        }
         // The method is the LAST segment; the trait head precedes it
         // (`Trait<…>::method`) — the recogniser guarantees ≥ 2 segments.
         let method_tok = path.segments().last()?;

@@ -31,6 +31,10 @@
 //!       collapse, debt #43): the deleted 4-bucket `ScalarKind` width enum stays
 //!       gone — the width/repr channel carries the general `ValueRepr`, so no
 //!       bucket enum re-forms under any name.
+//!   R9: the killed inverted supervisor topology stays dead (`mod actors`,
+//!       owner 2026-07-24) — the Supervisor is an ordinary actor started by
+//!       Bootstrap; no bespoke `begin`/`finish`/free-`start` surface, no
+//!       generated child-births-its-parent call.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
@@ -40,6 +44,9 @@ use std::path::{Path, PathBuf};
 mod scan;
 use scan::find_function_bodies;
 
+/// R9 (actors, owner 2026-07-24) — the killed inverted supervisor topology
+/// stays dead; split to a sibling module to hold this file under its own R3 cap.
+mod actors;
 /// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
 /// sibling module to hold this file under its own R3 cap.
 mod floor;

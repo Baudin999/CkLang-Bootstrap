@@ -19,7 +19,8 @@
 //! | `fn spawn`              | `impl ActorSpawn<Foo>`                   |
 //! | `fn receive<M>`         | `impl Receive<Foo, M>` (one per `M`)     |
 //! | any other `fn` (helper) | `trait FooOps<T>` + `impl FooOps<Foo>`   |
-//! | *(compiler adds)*       | `impl Actor<Foo>` — `start`/`stop`       |
+//! | *(compiler adds)*       | `impl Actor<Foo>` — `start`/`stop` — and |
+//! |                         | `impl Spawn<Foo>` — the one spawn law    |
 //!
 //! Receiver passing is the trait `receiver-first` the compiler already has
 //! (§2a): a fn takes `c: Foo` iff it transitively touches an actor-scope
@@ -34,13 +35,18 @@
 //! `ck_start(sup)` acquires record + mailbox ring in ONE region, seats the
 //! field init, registers the instance under the passed `sup`, and stamps the
 //! minted id; `Actor::stop` is the §3a hard kill (deregister by `c.id` + munmap,
-//! reaching the base as `c.sup`). The registry base has NO global home (owner
-//! ruling 2026-07-24): it originates from `Supervisor::start()` in the root
-//! `impl Actor<T>::start` (R1) and travels as an ordinary value — `sup` through
+//! reaching the base as `c.sup`). The Supervisor IS an ordinary actor (owner
+//! topology 2026-07-24) and its address has NO global home: the niladic
+//! `Actor::start()` impl is the ROOT doorway (`sup = 0` — nothing above; the
+//! Supervisor's register/deregister carry that one degenerate fact as a VALUE),
+//! Bootstrap's `Spawn::spawn::<T>(sup)` is the ONE spawn law (the generated
+//! `impl Spawn<T>` forwards `h.id` — the root's ref carries its region address
+//! as its id), and the word travels as an ordinary value — `sup` through
 //! `ck_start`, `c.sup` everywhere the receiver reaches. Child starts rewrite to
-//! `Mod::ck_start(c.sup)`, sends to `Mod::ck_send_M(c.sup, …)`; a receive-less
-//! root's spawn body carries the §3a pump. See `lifecycle.rs` for the staging
-//! that remains (tag-only envelopes, the synchronous pump for the tick grain).
+//! `Mod::ck_start(c.sup)` (the same law, receiver threaded), sends to
+//! `Mod::ck_send_M(c.sup, …)`; a receive-less root's spawn body carries the §3a
+//! pump. See `lifecycle.rs` for the staging that remains (the synchronous pump
+//! for the tick grain).
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;

@@ -73,10 +73,21 @@ pub(crate) fn resolve_qualified(
         // A same-module type as the head is a data-variant access (`Color::Red`).
         // Resolve the variant name in the type's `DataInfo` table; non-data
         // types or unknown variant names fall through to a wrong-kind /
-        // unresolved diagnostic.
-        HeadKind::SameModuleType => Some(resolve_same_module_variant(
-            cx, head_sym, &segs, interner, diags,
-        )),
+        // unresolved diagnostic. ONE generic name-collision law first: a
+        // variant-less type (a `record` — no variant namespace to navigate)
+        // whose name ALSO names a visible module is module navigation, not a
+        // variant access — the §2a actor-page shape, where `mod Supervisor`
+        // declares `record Supervisor` and `Supervisor::deregister` inside its
+        // own page must keep reaching the module's fns.
+        HeadKind::SameModuleType => {
+            if let Some(module) = record_head_module_fallback(cx, head_sym, interner) {
+                narrow_in_module(cx, module, &segs, interner, diags)
+            } else {
+                Some(resolve_same_module_variant(
+                    cx, head_sym, &segs, interner, diags,
+                ))
+            }
+        }
         HeadKind::Module(module) => narrow_in_module(cx, module, &segs, interner, diags),
         HeadKind::Other => {
             if let Some(effect) = cx.effects.effect(head_sym) {
@@ -210,6 +221,24 @@ pub(crate) fn classify_head(
         Some(module) => HeadKind::Module(module),
         None => HeadKind::Other,
     }
+}
+
+/// The module a variant-less same-module type head falls back to, if any: the
+/// head's scope entry is a `Type` with NO `DataInfo` (a `record` — records
+/// have no variant namespace, so `Record::x` can never be a variant access)
+/// AND the same name is a visible module. The §2a actor-page shape (`record
+/// Supervisor` inside `mod Supervisor`) is the motivating collision; the law
+/// is generic — any record/module name pair resolves the path as module
+/// navigation.
+fn record_head_module_fallback(cx: &PathCx, head: Symbol, interner: &Interner) -> Option<ModuleId> {
+    let entry = cx.current_scope.lookup(head)?;
+    let ItemRef::Type(type_id) = entry.item else {
+        return None;
+    };
+    if interner.data_info(type_id).is_some() {
+        return None;
+    }
+    cx.modules.module(head)
 }
 
 /// Resolve a same-module data-variant access (`Color::Red`, `Maybe::None`):

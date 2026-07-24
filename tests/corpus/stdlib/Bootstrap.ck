@@ -1,30 +1,49 @@
 // Bootstrap — the DEFAULT actor-app entry (docs/bootstrap.md). There is ONE
 // entry shape: a bare `fn main`. The app's OWN `fn main` always wins — it is
-// the program's supervisor and spawns whatever actors it likes. This stdlib
-// `fn main` is only the FALLBACK, used when an actor app declares no `fn main`
-// of its own: it emits the spawn events, starts the entry actor, and emits the
-// despawn/arena observations.
+// the program's entry and starts whatever it likes. This stdlib `fn main` is
+// only the FALLBACK, used when an actor app declares no `fn main` of its own.
+//
+// THE TOPOLOGY (owner ruling 2026-07-24): Bootstrap starts the SUPERVISOR —
+// an ordinary actor, through the same generated lifecycle as every other —
+// and then TELLS IT to spawn the app's entry actor. Started niladically, the
+// Supervisor has nothing above it: it is the ROOT of the tree (registered
+// into nothing; its ref carries its region address as its id — Supervisor.ck).
+// The old inverted shape — the first child birthing its own parent through a
+// bespoke registry-acquisition free fn, bracketed by begin/finish protocol
+// calls — is deleted (arch rule R9 keeps it dead).
 //
 // The entry actor is `Main` by convention (the app's `actor Main`), the same
-// convention the driver's entry discovery uses. Under the §2a desugar
-// (`plan_actor_state.md`) `actor Main` IS `record Main` plus a generated
-// `impl Actor<Main>`, so the start call is the ordinary qualified trait call
-// `Actor::start::<Main::Main>()` — the turbofish is the universal pin: it
-// names the implementing type, the coherence row `(Actor, [Main])` selects the
-// one generated impl, and the call dispatches statically (no vtable, no new
-// dispatch kind). `start` acquires the actor's region off the record fold,
-// runs the field defaults + the user `spawn`, and hands back `ActorRef { id }`
-// (staged: id 0 until `Supervisor::register` lands — plan §5 step 4).
+// convention the driver's entry discovery uses. `Spawn::spawn::<Main::Main>
+// (sup)` is the ONE spawn law (Supervisor.ck): the turbofish is the universal
+// pin — it names the implementing type, the coherence row `(Spawn, [Main])`
+// selects the per-actor generated impl, and the call dispatches statically to
+// `Main::ck_start(<the Supervisor's address>)` — the same call the child-start
+// rewrite makes inside actor bodies, with Bootstrap passing the receiver
+// explicitly because it IS the site that holds the fresh ref. `Main` is
+// receive-less, so its `spawn` does the app's whole supervision (start
+// children, send, pump the registry until it empties — §3a: program exit IS
+// the registry emptying) and its instance is transient; when the spawn call
+// returns, the tree has drained and `main` falls through to the exit.
 //
-// In the stdlib-only closure there is no `mod Main`, so the pin cannot
-// resolve and the call stays honestly un-typed (fail-soft) — it settles at
-// app-compile time, when the app's `Main` record + generated impl are in the
-// closure. Multi-actor supervision and the crash path are later slices.
+// The Meta lines are the child's lifecycle events, re-homed from the deleted
+// `begin`/`finish` as ordinary CkLang in the spawner's own page (the root's
+// own `spawned_root` lives in the Supervisor's `spawn` — its own event, its
+// own page). Single-actor ids, stated honestly — the multi-actor meta slice
+// parameterizes them.
+//
+// In the stdlib-only closure there is no `mod Main`, so the `Main::Main` pin
+// cannot resolve and both pinned calls stay honestly un-typed (fail-soft) —
+// they settle at app-compile time, when the app's `Main` record + generated
+// impls are in the closure. Multi-actor supervision and the crash path are
+// later slices.
 
 mod Bootstrap
 
 fn main() -> Unit {
-  Supervisor::begin();
-  Actor::start::<Main::Main>();
-  Supervisor::finish();
+  let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
+  Meta::spawned(1, 0);
+  Spawn::spawn::<Main::Main>(sup);
+  Meta::despawned(1, 0);
+  Meta::arena_high_water(1, 0);
+  Meta::arena_reclaimed(1);
 }

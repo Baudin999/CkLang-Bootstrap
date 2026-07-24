@@ -24,7 +24,8 @@
 // IMPL NOTE: under the §2a desugar (`plan_actor_state.md`) this block IS
 // `record Main` (just the `id: ActorId` header — no bindings) plus a user
 // `impl ActorSpawn<Main>` and the compiler-generated `impl Actor<Main>`;
-// Bootstrap starts it with `Actor::start::<Main::Main>()` through the ordinary
+// Bootstrap has the Supervisor spawn it (`Spawn::spawn::<Main::Main>(sup)` —
+// the one spawn law, Supervisor.ck) through the ordinary
 // coherence row. `ckc run` proves the whole path (`fs8_default_run`): prints
 // `hello, world`, exits 0, freestanding.
 

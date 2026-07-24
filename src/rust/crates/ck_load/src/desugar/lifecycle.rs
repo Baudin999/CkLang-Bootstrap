@@ -49,14 +49,15 @@ use super::{
     node_text,
 };
 
-/// The full-field record literal `Foo { id: 0::u8, sup: <sup>, x: <init>, … }`
-/// — shared by the seated `ck_start` literal (`sup` = the passed registry base)
-/// and the drain's dispatch decoy (never evaluated — the release mark rewrites
-/// arg 0 to the instance base, so its `sup` placeholder is inert). `sup` is the
-/// compiler-appended field mirroring `id`: the registry base rides in every
-/// actor's own region, reached as `c.sup`.
+/// The full-field record literal `Foo { id: 0::usize, sup: <sup>, x: <init>, … }`
+/// — shared by the seated `ck_start` literal (`sup` = the passed Supervisor
+/// address) and the drain's dispatch decoy (never evaluated — the release mark
+/// rewrites arg 0 to the instance base, so its `sup` placeholder is inert).
+/// `sup` is the compiler-appended field mirroring `id`: the Supervisor's
+/// address rides in every actor's own region, reached as `c.sup` (0 = nothing
+/// above — the root).
 fn record_literal(name: &str, sup_text: &str, bindings: &[Binding]) -> String {
-    let mut s = format!("{name} {{ id: 0::u8, sup: {sup_text}");
+    let mut s = format!("{name} {{ id: 0::usize, sup: {sup_text}");
     for b in bindings {
         let _ = write!(s, ", {}: {}", b.name, b.init_text);
     }
@@ -118,8 +119,8 @@ pub(super) fn emit_runtime_fns(
         "fn ck_ringbytes() -> Int {{\n  40 + 8 * ck_blk()\n}}\n\n\
          fn ck_ring(base: usize) -> Region {{\n  let rb = ck_ringbytes();\n  \
          Region {{ offset: base + sizeof::<{name}>(), size: rb::usize }}\n}}\n\n\
-         fn ck_pending(cell: usize, id: u8) -> Int {{\n  match Supervisor::peek_base(cell, id) == 0 {{\n    true  -> 0\n    false -> Ring::len(ck_ring(Supervisor::base_of(cell, id)))\n  }}\n}}\n\n\
-         fn ck_drain(cell: usize, id: u8) -> Int {{\n  while<64> ck_pending(cell, id) > 0 {{\n    ck_step(cell, id);\n  }}\n  0\n}}\n\n"
+         fn ck_pending(cell: usize, id: ActorId) -> Int {{\n  match Supervisor::peek_base(cell, id) == 0 {{\n    true  -> 0\n    false -> Ring::len(ck_ring(Supervisor::base_of(cell, id)))\n  }}\n}}\n\n\
+         fn ck_drain(cell: usize, id: ActorId) -> Int {{\n  while<64> ck_pending(cell, id) > 0 {{\n    ck_step(cell, id);\n  }}\n  0\n}}\n\n"
     );
     emit_step_fn(name, bindings, out, marks);
     let _ = write!(
@@ -163,7 +164,7 @@ fn emit_send_fns(
     for (i, r) in receives.iter().enumerate() {
         let _ = write!(
             out,
-            "fn ck_send_{leaf}(cell: usize, target: u8, m: ",
+            "fn ck_send_{leaf}(cell: usize, target: ActorId, m: ",
             leaf = msg_leaf(&r.msg_text),
         );
         let ann_start = out.len();
@@ -223,7 +224,7 @@ fn emit_send_fns(
 /// arg 0 (an FE-clean decoy literal) is release-marked to the `base` local:
 /// the record IS the region.
 fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut Marks) {
-    out.push_str("fn ck_step(cell: usize, id: u8) -> Int {\n  let ");
+    out.push_str("fn ck_step(cell: usize, id: ActorId) -> Int {\n  let ");
     let b_start = out.len();
     out.push_str("base");
     let binder = (b_start, out.len());
@@ -249,18 +250,26 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
     );
 }
 
-/// The COMPILER-GENERATED `impl Actor<T>` (plan §5, §3a; owner-approved R1,
-/// 2026-07-24). `start()` keeps its niladic trait signature (`Actor.ck`
-/// UNCHANGED) — the ROOT-ONLY entry (Bootstrap's `Actor::start::<Main::Main>()`,
-/// never rewritten; every child routes through the `ck_start` rewrite). It
-/// creates the Supervisor's OWN region (the registry table) via
-/// `Supervisor::start()` and wraps `ck_start`'s id in an `ActorRef` HERE — the
-/// proven trait-method context where a record-literal `ActorRef` type-checks
-/// against `ActorRef<T>` (a free fn trips E0722). THE R1 DEVIATION,
-/// owner-approved: `Supervisor::start()` lives here, not in Bootstrap's `fn
-/// main` — the niladic trait call cannot carry the base while staying stdlib
-/// fail-soft (a `Main::ck_start` callee would E0301 in the stdlib-only closure).
-/// `stop` is the §3a hard kill.
+/// The COMPILER-GENERATED `impl Actor<T>` + `impl Spawn<T>` (plan §5, §3a;
+/// owner topology 2026-07-24) — ONE uniform shape per actor, no root-vs-child
+/// special case:
+///
+/// - `Actor::start()` keeps its niladic trait signature (`Actor.ck` UNCHANGED)
+///   and is the ROOT doorway: niladic means nothing is above the started
+///   instance, so it threads `sup = 0` — the one inherent degenerate topology
+///   fact, carried as a VALUE (the Supervisor's register/deregister treat
+///   cell 0 as "no table above"), never as a generated-text branch. Bootstrap
+///   invokes it exactly once per program (`Actor::start::<Supervisor::
+///   Supervisor>()`); every spawn below the root is `Spawn::spawn`.
+/// - `Spawn::spawn(h)` is the ONE spawn law (`Supervisor.ck`'s `trait
+///   Spawn<T>`): the Supervisor's ref carries its region address as its id
+///   (`ActorId` is word-wide), so the impl forwards `h.id` — the same word the
+///   child-start rewrite threads as `c.sup`.
+///
+/// Both wrap `ck_start`'s id in an `ActorRef` HERE — the proven trait-method
+/// context where a record-literal `ActorRef` type-checks against `ActorRef<T>`
+/// (a free fn trips E0722) — and `let`-bind the may-raise `ck_start` out of
+/// operand position (LC10). `stop` is the §3a hard kill.
 pub(super) fn emit_actor_impl(
     name: &str,
     bindings: &[Binding],
@@ -272,28 +281,39 @@ pub(super) fn emit_actor_impl(
     let _ = writeln!(out, "  fn start() -> ActorRef<{name}> {{");
     let _ = writeln!(
         out,
-        "    let sup = Supervisor::start(); // R1 (owner 2026-07-24): the root creates the Supervisor's registry region here"
+        "    let ckid = ck_start(0::usize); // niladic = the ROOT doorway: nothing above (sup = 0) — the one degenerate topology fact"
     );
-    // `ck_start` may raise, so `let`-bind it out of operand position (LC10).
-    let _ = writeln!(out, "    let ckid = ck_start(sup);");
     let _ = writeln!(out, "    Actor::ActorRef {{ id: ckid }}");
     let _ = writeln!(out, "  }}");
     emit_stop_fn(name, registered, out, marks);
     let _ = writeln!(out, "}}\n");
+    let _ = writeln!(
+        out,
+        "impl Spawn<{name}> {{\n  \
+         fn spawn(h: ActorRef<Supervisor::Supervisor>) -> ActorRef<{name}> {{\n    \
+         let ckid = ck_start(h.id); // the ONE spawn law: `h.id` IS the Supervisor's address (the root's ref carries it as its id)\n    \
+         Actor::ActorRef {{ id: ckid }}\n  \
+         }}\n}}\n"
+    );
     emit_ck_start(name, bindings, registered, out, marks);
 }
 
 /// The free fn `ck_start(sup) -> ActorId` — the real lifecycle body (plan §5),
-/// called by the root `Actor::start` and the child-start rewrite, each wrapping
-/// the id in an `ActorRef` at its own site. `sup` is the Supervisor registry
-/// base, passed as an ORDINARY ARGUMENT (from the root's `Supervisor::start()`,
-/// never a global cell) and stored into the record's compiler-appended `sup`
+/// called by the generated `Actor::start` (root, `sup = 0`), the generated
+/// `Spawn::spawn` (the one spawn law, `sup = h.id`) and the child-start
+/// rewrite (`sup = c.sup`), each wrapping the id in an `ActorRef` at its own
+/// site. `sup` is the Supervisor's address, passed as an ORDINARY ARGUMENT
+/// (never a global cell) and stored into the record's compiler-appended `sup`
 /// field so every later fn reaches it as `c.sup`. A REGISTERED actor acquires
 /// record + ring in ONE region (the ring sized by `ck_ringbytes` — the payload
 /// block law), writes the ring's two header words, runs `spawn`, registers the
-/// instance base under `sup`, and yields the minted id. A RECEIVE-LESS actor
-/// is TRANSIENT (§3a `Main`): never registered, region freed at `spawn`'s end,
-/// yields id 0.
+/// instance base under `sup` (cell 0 — the root — registers into nothing and
+/// yields the region address as the id; the Supervisor carries that fact, not
+/// this text), and yields the id. A RECEIVE-LESS actor settles by topology
+/// (`ck_settle`): below a supervisor it is TRANSIENT (§3a `Main` — never
+/// registered, region freed at `spawn`'s end, id 0); started as the ROOT
+/// (`sup = 0` — the Supervisor seat) it persists for the program's life and
+/// its id IS its region address.
 fn emit_ck_start(
     name: &str,
     bindings: &[Binding],
@@ -334,20 +354,46 @@ fn emit_ck_start(
         let _ = writeln!(out, "  let minted = Supervisor::register(sup, region);");
         let _ = writeln!(out, "  c.id with mut (minted);");
         let _ = writeln!(out, "  minted");
+        let _ = writeln!(out, "}}\n");
     } else {
-        out.push_str("  ");
-        let call_start = out.len();
-        let _ = write!(out, "Floor::munmap(0::usize, sizeof::<{name}>())");
-        marks.releases.push(ReleaseSeat {
-            call: (call_start, out.len()),
-            receiver_binder: region_binder,
-        });
-        out.push_str(
-            "; // transient §3a end — no receive set, so nothing can ever address this instance\n",
-        );
-        let _ = writeln!(out, "  0::u8");
+        let _ = writeln!(out, "  ck_settle(sup, region)");
+        let _ = writeln!(out, "}}\n");
+        emit_ck_settle(name, out, marks);
     }
-    let _ = writeln!(out, "}}\n");
+}
+
+/// The receive-less actor's end-of-start settlement — the topology fact as a
+/// VALUE, one uniform text for every receive-less actor: started as the ROOT
+/// (`sup == 0`, the Supervisor seat — nothing above to register into, nothing
+/// that outlives it to free it) the instance persists and its id IS its region
+/// address; below a supervisor it is transient (§3a — no receive set, so
+/// nothing can ever address it) and its region ends with its spawn. The
+/// munmap lives in its own fn so the raise-free `match` arms stay one word
+/// each (the bootstrap match shape); its arg 0 is release-seated to the
+/// `region` parameter (the proven param-binder seat — the stop fn's `c`).
+fn emit_ck_settle(name: &str, out: &mut String, marks: &mut Marks) {
+    out.push_str(
+        "fn ck_settle(sup: usize, region: usize) -> ActorId {\n  \
+         match sup == 0::usize {\n    \
+         true  -> region\n    \
+         false -> ck_release(region)\n  \
+         }\n}\n\n",
+    );
+    out.push_str("fn ck_release(");
+    let rb_start = out.len();
+    out.push_str("region");
+    let region_binder = (rb_start, out.len());
+    out.push_str(": usize) -> ActorId {\n  ");
+    let call_start = out.len();
+    let _ = write!(out, "Floor::munmap(0::usize, sizeof::<{name}>())");
+    marks.releases.push(ReleaseSeat {
+        call: (call_start, out.len()),
+        receiver_binder: region_binder,
+    });
+    out.push_str(
+        "; // transient §3a end — no receive set, so nothing can ever address this instance\n",
+    );
+    let _ = writeln!(out, "  0::usize\n}}\n");
 }
 
 /// `Actor::stop` — the §3a hard kill: deregister by the header id (reaching the
