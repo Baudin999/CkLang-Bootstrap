@@ -12,7 +12,8 @@ mod Main
 
 actor Main {
 
-  // The supervisor logic, run by Bootstrap's `Actor::start::<Main::Main>()`:
+  // The supervision logic, run by Bootstrap through the one spawn law
+  // (`Spawn::spawn::<Main::Main>(sup)` — Supervisor.ck):
   // start Counter through its generated lifecycle, then enqueue five DISTINCT
   // increments (their SUM, 15, is what `Report` must observe — a dropped or
   // zeroed payload cannot print it) and the `Report`.

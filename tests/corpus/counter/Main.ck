@@ -15,7 +15,8 @@ mod Main
 
 actor Main {
 
-  // The supervisor logic, run by Bootstrap's `Actor::start::<Main::Main>()`:
+  // The supervision logic, run by Bootstrap through the one spawn law
+  // (`Spawn::spawn::<Main::Main>(sup)` — Supervisor.ck):
   // start Counter through its generated lifecycle, then send it five `Inc`s
   // and a `Report` — enqueue-and-return once routing lands (plan §4).
   fn spawn() -> Unit {

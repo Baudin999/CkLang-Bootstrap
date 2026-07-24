@@ -12,8 +12,9 @@
 // request names the Requester's typed ref, and the Mutator sends the changed
 // Person to whatever that field addresses — never an injected sender.
 //
-// TOPOLOGY (the counter precedent; the Bootstrap-starts-Supervisor correction
-// is owner-PARKED): the root `Main` is the receive-less supervisor seat — it
+// TOPOLOGY (owner 2026-07-24, landed): Bootstrap starts the SUPERVISOR — an
+// ordinary actor whose record IS the registry — then asks it to spawn `Main`
+// (`Spawn::spawn::<Main::Main>`). `Main` is the receive-less driver seat — it
 // carries the registry pump, so the REQUEST is issued from its `spawn` (it
 // holds both refs), while the reply lands in the Requester's OWN receive
 // slot. The reply route rides the message, not the topology; the module

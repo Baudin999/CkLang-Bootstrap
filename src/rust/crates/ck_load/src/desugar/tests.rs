@@ -87,11 +87,25 @@ fn counter_actor_rewrites_bindings_helpers_and_stop() {
     assert!(out.src.contains("impl Receive<Counter, Inc>"));
     assert!(out.src.contains("impl Receive<Counter, Report>"));
     // A registered actor: the real body is the free fn `ck_start(sup) ->
-    // ActorId` (register uses the passed `sup`, no global cell); the niladic
-    // trait `start` creates the registry and wraps the id in an `ActorRef`.
+    // ActorId` (register uses the passed `sup`, no global cell). ONE uniform
+    // shape (owner topology 2026-07-24): the niladic trait `start` is the ROOT
+    // doorway (`sup = 0` — nothing above), the generated `impl Spawn<T>` is
+    // the one spawn law (`h.id` IS the Supervisor's address), and the killed
+    // inverted topology (the registry-acquisition call birthing the parent
+    // from the child) never reappears.
     assert!(out.src.contains("fn ck_start(sup: usize) -> ActorId"));
-    assert!(out.src.contains("let sup = Supervisor::start();"));
-    assert!(out.src.contains("let ckid = ck_start(sup);"));
+    assert!(out.src.contains("let ckid = ck_start(0::usize);"));
+    assert!(out.src.contains("impl Spawn<Counter>"));
+    assert!(
+        out.src
+            .contains("fn spawn(h: ActorRef<Supervisor::Supervisor>) -> ActorRef<Counter>")
+    );
+    assert!(out.src.contains("let ckid = ck_start(h.id);"));
+    // The killed child-births-its-parent call never reappears (arch rule R9
+    // scans the emitter source; this asserts the OUTPUT stays clean too —
+    // the banned string is assembled to stay outside R9's own scan).
+    let banned = format!("Supervisor::{}", "start");
+    assert!(!out.src.contains(&banned));
     assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
     assert!(out.src.contains("Supervisor::register(sup, region)"));
     assert!(out.src.contains("c.id with mut (minted);"));
@@ -119,7 +133,7 @@ fn counter_actor_generates_the_payload_routing_runtime() {
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     // The generated runtime (§4/§8): ring view, drain, tag dispatch, sends.
     assert!(out.src.contains("fn ck_ring(base: usize) -> Region"));
-    assert!(out.src.contains("fn ck_drain(cell: usize, id: u8)"));
+    assert!(out.src.contains("fn ck_drain(cell: usize, id: ActorId)"));
     assert!(out.src.contains("0 -> ck_recv_0(c, mp)"));
     assert!(out.src.contains("1 -> ck_recv_1(c, mp)"));
     // The payload law: delivery hands the block's payload address to the
@@ -128,7 +142,7 @@ fn counter_actor_generates_the_payload_routing_runtime() {
     assert!(out.src.contains("Receive::receive(c, mp)"));
     assert!(
         out.src
-            .contains("fn ck_send_Inc(cell: usize, target: u8, m: Inc)")
+            .contains("fn ck_send_Inc(cell: usize, target: ActorId, m: Inc)")
     );
     assert!(
         out.src
@@ -200,9 +214,19 @@ actor Main {
             .contains("while<1024> Supervisor::live(c.sup) > 0 {")
     );
     assert!(out.src.contains("Counter::ck_drain(c.sup, counter.id);"));
-    // …and is TRANSIENT: never registered (ck_start yields the id-0 transient).
+    // …and settles by topology (`ck_settle`): below a supervisor it is
+    // TRANSIENT (never registered — released, id 0); started as the ROOT
+    // (`sup == 0`) it persists and its id IS its region address. No register
+    // call exists in the receive-less shape — the root "registers into
+    // nothing" literally.
     assert!(!out.src.contains("Supervisor::register("));
-    assert!(out.src.contains("let ckid = ck_start(sup);"));
+    assert!(
+        out.src
+            .contains("fn ck_settle(sup: usize, region: usize) -> ActorId")
+    );
+    assert!(out.src.contains("true  -> region"));
+    assert!(out.src.contains("false -> ck_release(region)"));
+    assert!(out.src.contains("let ckid = ck_start(0::usize);"));
     assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
     // No cell-seated registry placeholder survives (the surviving `0::usize`
     // arg-0 is the release-seated transient munmap, not a registry op).
