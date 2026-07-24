@@ -194,7 +194,12 @@ fn date_text(days: Int) -> String {
    let m = match mp < 10 { true -> mp + 3 false -> mp - 9 };
    let y = match m <= 2 { true -> y0 + 1 false -> y0 };
    let dash: String = "-";
-   ((Prelude::show_padded(y, 4::usize) ++ dash) ++ (Prelude::show_padded(m, 2::usize) ++ dash)) ++ Prelude::show_padded(d, 2::usize)
+   // The 5-way concat is a `String<320>` under the `Concat` width fold; the
+   // ISO date it holds ("2024-01-15") is 10 bytes. Narrow back to the canonical
+   // `String<64>` return surface via the newtype-ctor round-trip (`Types.ck` TWO
+   // CONVENTIONS: re-present the rep `(position, len)` in the default `String`).
+   let wide = ((Prelude::show_padded(y, 4::usize) ++ dash) ++ (Prelude::show_padded(m, 2::usize) ++ dash)) ++ Prelude::show_padded(d, 2::usize);
+   String((| wide.value.position, wide.value.len |))
 }
 
 // Nanoseconds-since-midnight → `HH:MM:SS` (PROPOSED: sub-second truncated —
@@ -204,7 +209,10 @@ fn time_text(ns: Int) -> String {
    let mi = (ns / 60000000000) % 60;
    let s = (ns / 1000000000) % 60;
    let colon: String = ":";
-   ((Prelude::show_padded(h, 2::usize) ++ colon) ++ (Prelude::show_padded(mi, 2::usize) ++ colon)) ++ Prelude::show_padded(s, 2::usize)
+   // `String<320>` under the `Concat` width fold; the `HH:MM:SS` it holds is 8
+   // bytes. Narrow back to the `String<64>` surface (the newtype-ctor round-trip).
+   let wide = ((Prelude::show_padded(h, 2::usize) ++ colon) ++ (Prelude::show_padded(mi, 2::usize) ++ colon)) ++ Prelude::show_padded(s, 2::usize);
+   String((| wide.value.position, wide.value.len |))
 }
 
 // Minor units → `-W.CC` decimal text (PROPOSED: no grouping separators — the
@@ -222,7 +230,10 @@ fn money_text(minor: Int) -> String {
    let sign_len = match minor < 0 { true -> 1 false -> 0 };
    let sign = Bytes::as_str(sbuf, sign_len);
    let dot: String = ".";
-   ((sign ++ Prelude::show_i64(mag)) ++ dot) ++ Prelude::show_padded(cents, 2::usize)
+   // `String<256>` under the `Concat` width fold; the `-W.CC` decimal it holds is
+   // short. Narrow back to the `String<64>` surface (the newtype-ctor round-trip).
+   let wide = ((sign ++ Prelude::show_i64(mag)) ++ dot) ++ Prelude::show_padded(cents, 2::usize);
+   String((| wide.value.position, wide.value.len |))
 }
 
 // Signed nanoseconds → duration groups `[-][Nh][Nm][Ns][Nms]`, zero groups
@@ -246,16 +257,29 @@ fn span_text(ns0: Int) -> String {
    let su: String = "s";
    let msu: String = "ms";
    let zu: String = "0s";
-   let ht = Prelude::take_if(Prelude::show_i64(h) ++ hu, h != 0);
-   let mt = Prelude::take_if(Prelude::show_i64(m) ++ mu, m != 0);
-   let st = Prelude::take_if(Prelude::show_i64(s) ++ su, s != 0);
-   let mst = Prelude::take_if(Prelude::show_i64(ms) ++ msu, ms != 0);
-   let body = ((ht ++ mt) ++ st) ++ mst;
+   // Each group is a `Number ++ Unit` concat — a `String<128>` under the
+   // `Concat<String<sa>, String<sb>, String<sa + sb>>` width fold — narrowed
+   // back to the canonical `String<64>` (the newtype-ctor round-trip, `Types.ck`
+   // TWO CONVENTIONS: re-present the rep words `(position, len)` in the default
+   // `String` value) before it crosses `take_if`'s `String<64>` surface. The
+   // content ("5h", "13ms") is far under 64; the fold's summed width is a
+   // conservative type-level bound, never the runtime length.
+   let hw = Prelude::show_i64(h) ++ hu;
+   let ht = Prelude::take_if(String((| hw.value.position, hw.value.len |)), h != 0);
+   let mw = Prelude::show_i64(m) ++ mu;
+   let mt = Prelude::take_if(String((| mw.value.position, mw.value.len |)), m != 0);
+   let sw = Prelude::show_i64(s) ++ su;
+   let st = Prelude::take_if(String((| sw.value.position, sw.value.len |)), s != 0);
+   let msw = Prelude::show_i64(ms) ++ msu;
+   let mst = Prelude::take_if(String((| msw.value.position, msw.value.len |)), ms != 0);
+   let bodyw = ((ht ++ mt) ++ st) ++ mst;
+   let body = String((| bodyw.value.position, bodyw.value.len |));
    let full = body ++ Prelude::take_if(zu, Bytes::str_len(body) == 0);
    let sbuf = Alloc::os_acquire(1::usize);
    Floor::store::<u8>(Floor::address_at(sbuf, 0::usize), 45::u8);
    let sign_len = match ns0 < 0 { true -> 1 false -> 0 };
-   Bytes::as_str(sbuf, sign_len) ++ full
+   let fullw = Bytes::as_str(sbuf, sign_len) ++ full;
+   String((| fullw.value.position, fullw.value.len |))
 }
 
 // One uppercase hex digit of `v` at bit offset `shift` (PROPOSED: uppercase —
