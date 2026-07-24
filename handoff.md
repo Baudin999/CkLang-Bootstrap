@@ -109,6 +109,9 @@ owner wants a bare-value surface, that is a design point for the brief.
   ever wanted); compiler-perf path to 10x on check (30 ms flat stdlib
   re-resolve → cached resolved-stdlib snapshot + `ckc serve` daemon +
   docker-trim; JIT fast path flagged as container-lock tension, owner call).
+  **Perf WHY (owner): a local AI agent will be trained on CkLang via
+  compile-run-feedback loops — compiler latency IS the training loop's clock
+  speed.** Perf slices are not yet queued; the owner orders them when ready.
 
 ## Open/parked (with owners)
 
