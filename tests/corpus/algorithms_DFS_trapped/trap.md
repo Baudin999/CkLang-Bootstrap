@@ -117,8 +117,15 @@ today — `List` composes both traits in `Types.ck`, but no impl exists and
 nothing has run one. Building a list up value by value is what the sibling
 cannot do at all; comparing two lists is what forces it into a base-16 digest.
 
-**A `let mut` local cannot hold a record.** Not used by this app, but it is why
-the sibling's neighbour fold unpacks `Walk` into four scalars by hand:
+**A whole-record rebind from a non-brace value has no arm.** Not used by this
+app, but it is the one rough edge left in the sibling's neighbour fold. A
+`let mut` record local works — it binds a frame and mutates in place, by the one
+record + `let mut` law (`ck_lower::lower::mut_lower`, `mut_records`), which is
+the same law an actor's `state` block rides. Both mutation surfaces lower:
+`w.field with mut e` stores over that field's slot, and `w with mut { f: …, … }`
+stores each override. What is missing is the third: `w with mut next`, where
+`next` is a record-VALUED expression (a call or `match` result) rather than a
+brace literal:
 
 ```
 ckc: lowering failed: the `with mut` target does not lower yet: mutation covers
@@ -126,6 +133,11 @@ an actor `state` field (a word store into the actor's state region) and a
 `let mut` local (an SSA register rebind, no store) — `Buffer` builders and field
 paths land with their own slices
 ```
+
+The arm is a copy: lower the value to its frame (`lower_record_like` already
+returns base + layout), then load/store each slot into the target's frame.
+Rebinding the target local to the value's base instead would be one line — and
+would alias two live records onto one frame, so the copy is the point.
 
 ## 3 · Parser — the list-pattern arm ordering
 

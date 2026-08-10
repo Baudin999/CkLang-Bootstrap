@@ -187,14 +187,6 @@ fn cycle(w: Walk) -> Walk {
   }
 }
 
-// The four words of a walk, re-formed into one — the neighbour fold below
-// carries the search across its edges as `let mut` locals (a mutable local is a
-// REGISTER value, so what a loop head threads is words, not records) and re-
-// forms the `Walk` at each step.
-fn carry(discovered: Int, finished: Int, order: Int, back: Int) -> Walk {
-  Walk { discovered: discovered, finished: finished, order: order, back: back }
-}
-
 // Walk `v`, returning the state of the search afterwards. This is the whole
 // algorithm: what happens at a node is decided by its colour, and only a White
 // node is walked — which is what terminates the search on a cyclic graph, and
@@ -215,25 +207,26 @@ fn rec<13> visit(w0: Walk, v: Int) -> Walk {
     // Unseen: discover it, fold the search across its neighbours in ascending
     // order, then finish it.
     Colour::White -> {
-      let opened = discover(w0, v);
-      let mut discovered: Int = opened.discovered;
-      let mut finished: Int = opened.finished;
-      let mut order: Int = opened.order;
-      let mut back: Int = opened.back;
+      // `w` is a `let mut` RECORD local — a frame the record machinery builds,
+      // mutated in place over the loop (the one `let mut` record law: an actor's
+      // `state` block is the same thing). The fold carries the whole `Walk`, not
+      // its words.
+      let mut w = discover(w0, v);
       let mut u: Int = 0;
       while<12> u < 12 {
-        let carried = carry(discovered, finished, order, back);
         let next = match holds(neighbours(v), u) {
-          true  -> visit(carried, u)
-          false -> carried
+          true  -> visit(w, u)
+          false -> w
         };
-        discovered with mut next.discovered;
-        finished with mut next.finished;
-        order with mut next.order;
-        back with mut next.back;
+        w with mut {
+          discovered: next.discovered,
+          finished: next.finished,
+          order: next.order,
+          back: next.back
+        };
         u with mut u + 1;
       }
-      finish(carry(discovered, finished, order, back), v)
+      finish(w, v)
     }
   }
 }

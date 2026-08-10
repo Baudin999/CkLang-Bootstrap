@@ -18,8 +18,9 @@
 //     collection cannot yet be built up value by value.
 //   * The FOLD IS A PATTERN MATCH. `match pending { [e, ..rest] -> … _ -> … }`
 //     is how a bounded sequence is consumed; the sibling runs a `while<12>`
-//     over an index and unpacks its record into four scalars by hand, because
-//     a `let mut` local is a register and a record does not fit in one.
+//     over an index, and re-states its record's four fields at each step
+//     because `w with mut next` — a whole-record rebind from a non-brace value
+//     — has no arm yet.
 //   * The ASSERTIONS ARE THE ANSWERS. `a.preorder == [0, 1, 3, 6, 8, 4, 2, 5, 7]`
 //     is the property, stated. The sibling folds the same sequence into a
 //     base-16 digest and compares the number, because two lists cannot yet be
