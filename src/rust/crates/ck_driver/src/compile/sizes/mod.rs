@@ -12,7 +12,7 @@
 //! | `actor`     | `arena_size` over the §2a record — state / call stack / mailbox |
 //! | `data`      | `type_size` over the union — max(cases) + tag |
 //! | `type` / `newtype` | `type_size` over the declared type |
-//! | `fn` / `test fn`   | `frame_size` (this activation) + `deepest_chain_rec` (the chain) |
+//! | `fn` / `test fn`   | `frame_size` (this activation) + `deepest_chain_rec` (the chain), over the **parameter slots** — see [`fns`] |
 //!
 //! `--mem` sizes the entry actor alone ([`super::actor_arena_size`]); this
 //! query is the same [`ck_types::arena_size`] fold over the same §2a record,
@@ -27,6 +27,13 @@
 //! a reason; this query surfaces each one as its own child node and marks the
 //! parent's value `"… B + unbounded"`. Nothing here invents, rounds, or
 //! defaults a byte count.
+//!
+//! The same rule applies to what was *measured*, not just to what was bounded:
+//! a `fn`'s numbers cover its parameter slots and not its body, so every one of
+//! them says so in its value (`"0 B (parameters only; body not measured)"`).
+//! A bare `0 B` would be indistinguishable from "this fn uses nothing", which
+//! is a different — and usually false — claim. See [`fns`] for why the body is
+//! out of reach on this query's path.
 //!
 //! # Determinism
 //!

@@ -5,10 +5,7 @@
 //! Both come from laws that already exist — this module defines neither:
 //!
 //! - **frame** — `ck_types::frame_size` over the fn's lifted parameter slots:
-//!   what one fresh activation reserves. Body-local `let` slots would add to
-//!   it, but their types are not computed on this path, so the manifest
-//!   parameters are the honest lower bound (the same choice the recursion query
-//!   documents), never a fabricated number.
+//!   what one fresh activation reserves.
 //! - **stack** — `ck_types::deepest_chain_rec` rooted at the fn: the deepest
 //!   reachable call chain, `rec<N>` aware (a bounded cycle reserves
 //!   `frame × (N+1)`; an unbounded one is reported unbounded, not sized).
@@ -17,6 +14,29 @@
 //! direct callees are the `Item(Fn)` references its resolved body holds,
 //! restricted to this module (a cross-module cycle is impossible — the linker
 //! rejects a module cycle as E0601).
+//!
+//! # The measurement is parameters-only, and the OUTPUT says so
+//!
+//! Both numbers count the fn's **manifest parameter slots** and nothing else.
+//! A body-local `let` slot and a body arena allocation are real bytes and are
+//! **not** counted, because neither is reachable on this query's path:
+//!
+//! - a local's type is not manifest — `let x = 5;` is legal CkLang (TY2
+//!   synthesizes it), so the CST alone cannot yield it;
+//! - the only body-level product this query builds is `ck_resolve`'s
+//!   [`ResolvedModule`], which carries resolutions and no types at all. Types
+//!   come from `check_fn_body`'s `TypeckResults`, which `super::app_sizes`
+//!   never calls — deliberately: [`crate::query::clean_closure`] pins this
+//!   query's precondition at the **resolution** level, so a program that
+//!   resolves but does not type-check still gets an answer;
+//! - a body *arena* allocation is a Floor IR fact (`ck_lower`'s
+//!   `frame_alloc_footprint`), and this query never lowers.
+//!
+//! Widening the measurement therefore means moving the query onto the typed
+//! pipeline — a slice, not a fix. What a *fix* owes is that a reader can tell
+//! "uses nothing" from "we did not look", so every value this module emits
+//! carries [`MEASURED`] — the same way an unsizable component's value carries
+//! `+ unbounded` rather than passing its bounded part off as the whole.
 
 use std::collections::BTreeMap;
 
@@ -29,6 +49,20 @@ use ck_types::{CallGraph, InternerLayout, SignatureTable, Ty, deepest_chain_rec,
 use crate::query::{Node, kind};
 
 use super::{FilePlan, size_value, span_in, unbounded_children};
+
+/// The scope disclosure every `fn` value carries: what was measured, stated in
+/// the value itself so a reader who never opens this file can tell a real `0 B`
+/// from an unmeasured one. See the module docs for why the body is out of
+/// reach on this path.
+const MEASURED: &str = " (parameters only; body not measured)";
+
+/// A frame / stack [`ck_types::TypeSize`] as a node value: the ordinary
+/// bounded-plus-`+ unbounded` rendering, then the [`MEASURED`] scope. Both are
+/// part of the same honesty rule — the first refuses to invent the bytes it
+/// cannot bound, the second refuses to imply it looked everywhere.
+pub(super) fn measured_value(size: &ck_types::TypeSize) -> String {
+    format!("{}{MEASURED}", size_value(size))
+}
 
 /// One planned function node.
 pub(super) struct FnPlan {
@@ -182,15 +216,15 @@ pub(super) fn render_all(file: &FilePlan<'_>, layout: &InternerLayout<'_>) -> Ve
         .map(|(i, p)| {
             let stack = deepest_chain_rec(&graph, i);
             let mut node = Node::new(p.kind, p.label.clone())
-                .with_value(size_value(&stack))
+                .with_value(measured_value(&stack))
                 .with_span(span_in(file, p.span));
             node.push(
                 Node::new(kind::REGION, "frame (this activation)")
-                    .with_value(size_value(&frames[i])),
+                    .with_value(measured_value(&frames[i])),
             );
             node.push(
                 Node::new(kind::REGION, "stack (deepest call chain)")
-                    .with_value(size_value(&stack)),
+                    .with_value(measured_value(&stack)),
             );
             if let Some(n) = p.depth {
                 node.push(Node::new(

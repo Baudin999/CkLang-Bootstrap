@@ -7,6 +7,7 @@ use ck_types::{TypeSize, UnboundedComponent, UnboundedReason};
 
 use crate::query::{Node, kind};
 
+use super::fns::measured_value;
 use super::{bytes_value, size_value, unbounded_children};
 
 #[test]
@@ -34,6 +35,28 @@ fn an_unbounded_size_never_reports_a_bare_total() {
         }],
     });
     assert_eq!(value, "16 B + unbounded");
+}
+
+/// The two honesty markers are orthogonal and both survive: `+ unbounded` says
+/// what could not be *bounded*, the scope says what was not *looked at*.
+#[test]
+fn a_fn_value_states_its_measurement_scope_alongside_any_unbounded_part() {
+    assert_eq!(
+        measured_value(&TypeSize::default()),
+        "0 B (parameters only; body not measured)",
+        "a bare `0 B` would read as `uses nothing`"
+    );
+    assert_eq!(
+        measured_value(&TypeSize {
+            bounded_bytes: 33,
+            unbounded: vec![UnboundedComponent {
+                path: "call.1.0".to_owned(),
+                ty: "String".to_owned(),
+                reason: UnboundedReason::StringContent,
+            }],
+        }),
+        "33 B + unbounded (parameters only; body not measured)"
+    );
 }
 
 #[test]

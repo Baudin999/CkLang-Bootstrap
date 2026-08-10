@@ -11,7 +11,8 @@
 //! 2. **Determinism.** Identical input ⇒ byte-identical output, the commitment
 //!    the emit path already carries (`reproducible_emit.rs`).
 //! 3. **Honesty.** A bare `String` is reported AS unbounded, with a reason and
-//!    no fabricated byte count.
+//!    no fabricated byte count — and a `fn`'s numbers say what they measured,
+//!    so "uses nothing" is never confusable with "we did not look".
 //! 4. **The front-end precondition.** A project whose names do not resolve gets
 //!    the diagnostics and a non-zero exit, never a partial tree.
 
@@ -107,8 +108,11 @@ fn a_recursive_fn_is_sized_through_its_declared_rec_bound() {
     // is far larger than the single activation. Both numbers are reported.
     let frame = value_of(visit, "frame (this activation)");
     let stack = value_of(visit, "stack (deepest call chain)");
-    assert_eq!(frame, "40 B");
-    assert_eq!(stack, "616 B", "40 x (13+1) = 560, plus the deepest callee");
+    assert_eq!(frame, "40 B (parameters only; body not measured)");
+    assert_eq!(
+        stack, "616 B (parameters only; body not measured)",
+        "40 x (13+1) = 560, plus the deepest callee"
+    );
     assert!(
         visit
             .children
@@ -126,7 +130,7 @@ fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
         announce
             .value
             .as_deref()
-            .is_some_and(|v| v.ends_with("+ unbounded")),
+            .is_some_and(|v| v.starts_with("33 B + unbounded")),
         "the value refuses to pass its bounded part off as the whole: {:?}",
         announce.value
     );
@@ -139,6 +143,27 @@ fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
         reported.value.is_none(),
         "an unbounded component carries NO byte count"
     );
+}
+
+/// A `fn` number covers the parameter slots and nothing else, so a bare `0 B`
+/// would read as "this fn uses nothing" when the truth is "we did not look at
+/// the body". `arena_oom`'s `main` takes no parameters and allocates a fresh
+/// 64-byte `List<Int, 8>` on each of 2000 iterations — the worst case for the
+/// confusion, and the reason the scope is stated in the value itself.
+#[test]
+fn a_fn_number_states_what_it_measured_so_zero_is_never_read_as_uses_nothing() {
+    let tree = app_sizes(&corpus("arena_oom"), &stdlib_root()).expect("arena_oom is clean");
+    let main = find(&tree, "fn main").expect("`main` is reported");
+    for value in [
+        main.value.clone().expect("the fn node carries a value"),
+        value_of(main, "frame (this activation)"),
+        value_of(main, "stack (deepest call chain)"),
+    ] {
+        assert_eq!(
+            value, "0 B (parameters only; body not measured)",
+            "a body-allocating fn must not report a bare `0 B`"
+        );
+    }
 }
 
 #[test]
