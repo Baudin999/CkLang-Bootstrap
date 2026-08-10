@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a block param binds the value's whole word list
+// CELL: a `String` VALUE as the result of an `if`.
+//
+// Law:     the sugar carries every value shape the `match` it becomes carries.
+//          `match_string_arm_result.cktest` pins the two-word merge binding on
+//          the primitive; this is the same law reached through `if`, and the
+//          pair is what makes "sugar, not a second primitive" checkable rather
+//          than asserted — exactly as `record_match_arm_result` /
+//          `if_record_result` do for the record shape.
+// Position: the branch RESULT, on the sugar.
+//
+// Deliberately the SAME program as `match_string_arm_result`, written with
+// `if`, and it must produce the same 42. Transposing the two branches exits 2.
+
+mod Main
+
+fn pick(a: Int) -> String<8> {
+  if a == 1 { "yesyes"::String<8> } else { "no"::String<8> }
+}
+
+fn main() -> Int {
+  let hit = pick(1).value.len;
+  let miss = pick(0).value.len;
+  match hit == 6::usize {
+    true -> match miss == 2::usize {
+      true -> 42
+      false -> 1
+    }
+    false -> 2
+  }
+}
+
+# capability
+
+runs: 42

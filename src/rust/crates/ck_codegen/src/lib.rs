@@ -32,11 +32,9 @@
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
-use std::{cmp::Ordering, fmt};
+use std::fmt;
 
-use cranelift_codegen::ir::{
-    Block, BlockArg, InstBuilder, MemFlagsData, TrapCode, Type, Value, types,
-};
+use cranelift_codegen::ir::{TrapCode, Type, Value};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::FunctionBuilder;
@@ -46,7 +44,7 @@ use cranelift_object::ObjectModule;
 use ck_hir::{FnId, ItemRef, LocalId};
 use ck_span::Span;
 
-use ck_lower::floor_ir::{self, BlockData, ExprId, ExprKind, Resolution, StmtKind, Terminator};
+use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution};
 
 mod actor;
 mod arena;
@@ -55,6 +53,7 @@ mod assert;
 mod binding;
 mod call;
 mod cell;
+mod cfg;
 mod format;
 mod freestanding;
 mod indirect;
@@ -87,6 +86,12 @@ pub use user_fn::UserFn;
 use mock_state::MockStateCx;
 
 use arg::emit_arg;
+
+/// The Floor CFG → Cranelift walk, re-exported at the crate root because every
+/// entry wrapper (`freestanding`, `actor`, `user_fn`, `test_object`) calls it as
+/// `super::emit_cfg_body` — the walk moved to a sibling file for the R3 line
+/// cap, not to a different place in the crate's vocabulary.
+pub(crate) use cfg::{ReturnMode, emit_cfg_body};
 
 /// A per-body map from a resolved body-local ([`LocalId`]) to the Cranelift
 /// value list it currently holds. A `String` local is the `(ptr, len)` pair (two
@@ -275,252 +280,6 @@ pub(crate) struct UnitMainBody<'a> {
     /// through (returning void). `None` for a register / one-word / `Unit`
     /// return and for every non-user-fn wrapper.
     ret_area: Option<Value>,
-}
-
-/// How a Floor [`Terminator::Return`] materializes in the enclosing entry
-/// wrapper. The Floor IR carries the tail expression; the wrapper decides
-/// whether it is a **value** (a `-> Int` entry, a value-returning user fn) or
-/// an **effect-position** tail (a `-> Unit` body's trailing call) — exactly
-/// where that decision lived before LC2.
-#[derive(Clone, Copy)]
-pub(crate) enum ReturnMode {
-    /// The freestanding `-> Unit` `ck_entry`: tail for effect, `return 0:i64`.
-    UnitZeroWord,
-    /// A value return (`-> Int` freestanding entry, a value-returning user
-    /// fn): the tail is required and returns as the single result word.
-    ValueWord,
-    /// A **multi-word POD** value return (FC-a records, FC-b mixed unions): the
-    /// tail is a frame base pointer; the wrapper loads its fully flattened word
-    /// sequence off the base and returns that list, the by-value crossing the
-    /// caller repacks.
-    ValueWords,
-    /// A void return (an actor/test behavior fn, a `Unit` user fn): tail for
-    /// effect, `return` with no values.
-    UnitVoid,
-}
-
-/// The mechanical Floor CFG → Cranelift walk every entry wrapper shares. Called
-/// with the builder positioned in the wrapper's (already sealed) entry block,
-/// after its preamble (boot call / parameter binds / mock-region init): creates
-/// one Cranelift block per Floor block, jumps into the Floor entry, then emits
-/// each block in id order — params bound into `locals`, statements, then the
-/// terminator (`Jump` → `jump`, `Branch` → `brif`, `Trap` → `trap`, `Return` →
-/// the wrapper's [`ReturnMode`]). Block params are appended at the first jump
-/// into a block (the pass guarantees every predecessor precedes its target),
-/// typed by the argument values. Seals every block at the end (the full CFG is
-/// known).
-pub(crate) fn emit_cfg_body(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &mut LocalSlots,
-    mode: ReturnMode,
-) -> Result<(), CodegenError> {
-    let body = inputs.body;
-    let blocks: Vec<Block> = body.blocks().iter().map(|_| fb.create_block()).collect();
-    fb.ins().jump(blocks[0], &[]);
-    for (data, block) in body.blocks().iter().zip(&blocks) {
-        fb.switch_to_block(*block);
-        bind_block_params(fb, *block, data, locals)?;
-        for stmt in &data.stmts {
-            match &stmt.kind {
-                StmtKind::Let { binding, value } => {
-                    binding::emit_let(fb, module, inputs, locals, (binding, *value, stmt.span))?;
-                }
-                StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
-                StmtKind::Unsupported => return Err(CodegenError::Unsupported(stmt.span)),
-            }
-        }
-        emit_terminator(fb, module, inputs, locals, (data, &blocks), mode)?;
-    }
-    fb.seal_all_blocks();
-    Ok(())
-}
-
-/// Bind a Floor block's params (synthetic locals) to the Cranelift block's
-/// param values, so a `Ref` to a merge param reads like any local. The params
-/// were appended by the first jump into the block; a count mismatch means the
-/// pass emitted a param-carrying block with no preceding jump — a lowering
-/// invariant break, not a user error.
-fn bind_block_params(
-    fb: &FunctionBuilder,
-    block: Block,
-    data: &BlockData,
-    locals: &mut LocalSlots,
-) -> Result<(), CodegenError> {
-    if data.params.is_empty() {
-        return Ok(());
-    }
-    let values: Vec<Value> = fb.block_params(block).to_vec();
-    if values.len() != data.params.len() {
-        return Err(CodegenError::Backend(format!(
-            "floor block declares {} params but {} were materialized by its predecessors",
-            data.params.len(),
-            values.len()
-        )));
-    }
-    for (local, value) in data.params.iter().zip(values) {
-        locals.insert(*local, vec![value]);
-    }
-    Ok(())
-}
-
-/// Emit one Floor block's terminator — the mechanical 1:1 map onto Cranelift
-/// terminators. `parts` is `(the block's data, the Floor→Cranelift block map)`.
-fn emit_terminator(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &mut LocalSlots,
-    parts: (&BlockData, &[Block]),
-    mode: ReturnMode,
-) -> Result<(), CodegenError> {
-    let (data, blocks) = parts;
-    match &data.terminator {
-        Terminator::Jump { block, args } => {
-            let target = blocks[block.0 as usize];
-            let mut vals = Vec::with_capacity(args.len());
-            for &arg in args {
-                vals.push(value::emit_scalar_value(fb, module, inputs, locals, arg)?);
-            }
-            // First jump into a param-carrying block materializes its params,
-            // typed by the argument values (the pass's block order guarantees
-            // every jump precedes the switch to its target).
-            if fb.block_params(target).is_empty() {
-                for v in &vals {
-                    fb.append_block_param(target, fb.func.dfg.value_type(*v));
-                }
-            }
-            let block_args: Vec<BlockArg> = vals.into_iter().map(BlockArg::Value).collect();
-            fb.ins().jump(target, &block_args);
-        }
-        Terminator::Branch {
-            cond,
-            then_block,
-            else_block,
-        } => {
-            let c = value::emit_scalar_value(fb, module, inputs, locals, *cond)?;
-            fb.ins().brif(
-                c,
-                blocks[then_block.0 as usize],
-                &[],
-                blocks[else_block.0 as usize],
-                &[],
-            );
-        }
-        Terminator::Trap => {
-            fb.ins().trap(EXHAUSTIVE_FALLTHROUGH);
-        }
-        Terminator::Return(operand) => {
-            emit_return(fb, module, inputs, locals, (*operand, data.span), mode)?;
-        }
-    }
-    Ok(())
-}
-
-/// Emit one Floor `Return` in the enclosing wrapper's [`ReturnMode`] (see the
-/// enum for the shapes). `parts` is `(the tail expression, the block span)`.
-fn emit_return(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &mut LocalSlots,
-    parts: (Option<ExprId>, Span),
-    mode: ReturnMode,
-) -> Result<(), CodegenError> {
-    let (operand, span) = parts;
-    // LC10 boundary: an entry wrapper of a may-raise program checks the raise
-    // cell before its normal return — a pending raise propagated past every
-    // `trap` is a crash to report, never a silent exit 0.
-    raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
-    // The Unit-shaped modes run the tail (if any) for effect; the value mode
-    // requires it as the returned word.
-    match mode {
-        ReturnMode::UnitZeroWord => {
-            if let Some(e) = operand {
-                emit_effect(fb, module, inputs, locals, e)?;
-            }
-            let zero = fb.ins().iconst(types::I64, 0);
-            fb.ins().return_(&[zero]);
-        }
-        ReturnMode::ValueWord => {
-            let e = operand.ok_or(CodegenError::Unsupported(span))?;
-            let mut value = value::emit_scalar_value(fb, module, inputs, locals, e)?;
-            // ABI-width consistency: a narrow-scalar-returning body (a `u8`
-            // registry id) whose tail materialized at a different int width
-            // (the raise propagation's `i64` dummy, a widened intermediate)
-            // reduces/extends to the DECLARED return type — the signature is
-            // the contract, the value follows it.
-            if let [ret] = fb.func.signature.returns.as_slice() {
-                let want = ret.value_type;
-                let have = fb.func.dfg.value_type(value);
-                if want != have && want.is_int() && have.is_int() {
-                    value = match have.bytes().cmp(&want.bytes()) {
-                        Ordering::Greater => fb.ins().ireduce(want, value),
-                        Ordering::Less => fb.ins().uextend(want, value),
-                        Ordering::Equal => value,
-                    };
-                }
-            }
-            fb.ins().return_(&[value]);
-        }
-        ReturnMode::ValueWords => {
-            let e = operand.ok_or(CodegenError::Unsupported(span))?;
-            emit_value_words_return(fb, module, inputs, locals, (e, span))?;
-        }
-        ReturnMode::UnitVoid => {
-            if let Some(e) = operand {
-                emit_effect(fb, module, inputs, locals, e)?;
-            }
-            fb.ins().return_(&[]);
-        }
-    }
-    Ok(())
-}
-
-/// Emit a **multi-word by-value return** ([`ReturnMode::ValueWords`]) — a record's
-/// flattened words or a `String`'s `(ptr, len)` pair. The return value's words are
-/// materialized the ONE generic way every other consumption position uses
-/// ([`arg::store_value_at`]): a record literal stores its fields, a flat multi-word
-/// value (a `String`, produced by the newtype ctor's frame→flat bridge) stores its
-/// words — never a base-pointer-only assumption. Selection is on the value's shape,
-/// never a type name. A too-wide result materializes straight into the caller's
-/// return area; a register result into a fresh frame whose words are then loaded
-/// back into the return slots.
-fn emit_value_words_return(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &mut LocalSlots,
-    parts: (ExprId, Span),
-) -> Result<(), CodegenError> {
-    let (e, span) = parts;
-    let ty = inputs
-        .body
-        .type_of(e)
-        .ok_or(CodegenError::Unsupported(span))?;
-    let words = value::ret_flat_words(inputs.body, ty, inputs.pointer)
-        .ok_or(CodegenError::Unsupported(span))?;
-    if let Some(area) = inputs.ret_area {
-        arg::store_value_at(fb, module, inputs, locals, e, area, 0)?;
-        fb.ins().return_(&[]);
-        return Ok(());
-    }
-    // Register convention: the frame spans every flat word (its size is the widest
-    // word's end); materialize into it, then load the words into the return slots.
-    let size = words
-        .iter()
-        .map(|(off, wty)| u32::try_from(*off).unwrap_or(0) + wty.bytes())
-        .max()
-        .unwrap_or(0);
-    let scratch = value::emit_frame_addr(fb, inputs.pointer, size);
-    arg::store_value_at(fb, module, inputs, locals, e, scratch, 0)?;
-    let rets: Vec<Value> = words
-        .iter()
-        .map(|(off, wty)| fb.ins().load(*wty, MemFlagsData::trusted(), scratch, *off))
-        .collect();
-    fb.ins().return_(&rets);
-    Ok(())
 }
 
 /// Emit one Floor IR expression for its **effect** (its value, if any, is

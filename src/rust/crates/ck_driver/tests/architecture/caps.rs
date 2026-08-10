@@ -232,6 +232,15 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// crate's worst file is now `lower/record_lower.rs` at 543, and the cap
 /// follows it down. `ck_codegen` untouched — a merge with no value param is
 /// the same mechanical block walk, so the backend needed no change at all.
+/// Multi-word block params (2026-08-10): `ck_codegen` HELD at 594 and its
+/// `lib.rs` SPLIT. Teaching a block param to bind its value's whole word list
+/// (a `String`'s `(ptr, len)` pair, so a `String` can cross a branch merge)
+/// took `lib.rs` from 594 to 627, over the cap; rather than widen it, the whole
+/// Floor CFG → Cranelift walk (`ReturnMode`, `emit_cfg_body`,
+/// `bind_block_params`, `emit_terminator`, the two return emitters) moved to
+/// the new sibling `cfg.rs` — 345 + 315. The cap cannot ratchet DOWN even so:
+/// `mock_state.rs` is untouched and sits exactly at 594, which is what the
+/// number has tracked since FS-test. Tighten when `mock_state.rs` shrinks.
 pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 543)];
 
 /// Cap on per-function line count (signature line through closing `}`,
