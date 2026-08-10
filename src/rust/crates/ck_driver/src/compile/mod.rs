@@ -57,6 +57,7 @@ pub(crate) mod record_abi;
 mod recursion;
 pub(crate) mod seat_resolve;
 mod sizes;
+mod sizing;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};

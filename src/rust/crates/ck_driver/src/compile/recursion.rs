@@ -240,12 +240,7 @@ fn build_fn_entries(
         build_field_types(std::iter::once(page()), &analysis.linked.modules, interner);
     let payload_types =
         build_payload_types(std::iter::once(page()), &analysis.linked.modules, interner);
-    let list_id = scope
-        .lookup(interner.intern("List"))
-        .and_then(|e| match e.item {
-            ItemRef::Type(id) => Some(id),
-            _ => None,
-        });
+    let list_id = super::sizing::list_type_id(interner);
 
     // Assign each top-level fn a stable index (sorted by FnId for determinism).
     let decls = fn_decls_by_id(&f.tree, &f.src, scope, interner);

@@ -63,6 +63,25 @@ fn fib_bounded_type_checks_clean_and_sizes_to_eleven_frames() {
     );
 }
 
+/// A bounded `List<T, N>` parameter is worth `handle + N × stride`, and the
+/// `List` handle is a **project-global** nominal — `List` is declared in the
+/// stdlib's `Types` and this page imports nothing, so a per-module
+/// `scope.lookup("List")` misses it and the parameter sizes opaque, which
+/// reports the whole chain unbounded instead of `40 × 3`.
+#[test]
+fn a_bounded_list_parameter_sizes_concretely_not_opaque() {
+    let r = analyze_app_recursion(&fixture("list_param"), &stdlib(), None)
+        .expect("list_param front-end is clean");
+    let walk = r.stack_sizes.get("walk").expect("walk was sized");
+    assert!(
+        walk.is_bounded(),
+        "every parameter here has a static bound: {walk:?}"
+    );
+    // `fn rec<2> walk(xs: List<Int, 4>, n: Int)`: (8 + 4×8) + 8 = 48 per frame,
+    // × (2 + 1) frames.
+    assert_eq!(walk.bounded_bytes, 144, "3 frames of a 48-byte frame");
+}
+
 // ---- The error paths: an unbounded cycle is a compile error (E0901) ----------
 
 #[test]

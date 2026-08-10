@@ -105,13 +105,7 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
         .filter_map(|f| plan_file(f, &analysis, &mut interner))
         .collect();
     plans.sort_by(|a, b| a.path.cmp(&b.path));
-    // The built-in `List` handle, resolved the way the type lift resolves any
-    // cross-unit type reference: the project-global nominal roster
-    // (`ck_types::lift`'s `lift_scope_head` fallback). `List` is declared in the
-    // stdlib's `Types`, which an app module does not import, so a per-module
-    // `scope.lookup` misses it and every `List` field would read opaque.
-    let list_sym = interner.intern("List");
-    let list_id = interner.nominal_id(list_sym);
+    let list_id = super::sizing::list_type_id(&mut interner);
 
     // Phase B — one layout, one fold, one tree.
     let layout = InternerLayout::new(&interner, &field_types, &payload_types, list_id);

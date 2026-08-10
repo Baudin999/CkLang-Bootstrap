@@ -19,7 +19,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ck_driver::compile::{SIZES_GENERATOR, app_sizes};
+use ck_driver::compile::{SIZES_GENERATOR, actor_arena_size, app_sizes};
 use ck_driver::query::{Node, to_json};
 
 /// `<repo>/`, four parents up from this crate's `CARGO_MANIFEST_DIR`
@@ -38,6 +38,14 @@ fn stdlib_root() -> PathBuf {
 
 fn corpus(stone: &str) -> PathBuf {
     repo_root().join("tests").join("corpus").join(stone)
+}
+
+/// A purpose-built app under this crate's `tests/fixtures`.
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join(name)
 }
 
 /// The first node anywhere under `root` whose label is exactly `label`.
@@ -83,6 +91,33 @@ fn actor_state_region_matches_the_mem_query_exactly() {
             ("total: u8", "1 B")
         ],
         "the region IS the record: 8 + 8 + 1 = 17"
+    );
+}
+
+/// The `List` handle is a **project-global** nominal, not a module-scope name:
+/// `List` is declared in the stdlib's `Types` and an app module imports
+/// nothing, so a per-module `scope.lookup("List")` misses it and every `List`
+/// field sizes OPAQUE instead of `handle + N x stride`. Both size queries must
+/// resolve it the one way the type lift does, so the fixture's bounded
+/// `List<Int, 4>` state field is worth its 40 bytes on both.
+#[test]
+fn a_bounded_list_field_sizes_concretely_on_every_query_that_sizes_it() {
+    let dir = fixture("sizes_list_state");
+    let tree = app_sizes(&dir, &stdlib_root()).expect("the fixture is clean");
+    let actor = find(&tree, "actor Main").expect("the entry actor is reported");
+    assert_eq!(
+        value_of(actor, "xs: List<i64, 4>"),
+        "40 B",
+        "handle (8) + 4 x stride (8) — never opaque"
+    );
+    assert_eq!(actor.value.as_deref(), Some("56 B"), "8 + 8 + 40");
+
+    // ...and `--mem`, which folds the same law over the same record, agrees.
+    let arena = actor_arena_size(&dir, &stdlib_root()).expect("the fixture is clean");
+    assert!(arena.is_bounded(), "nothing here is unsizable: {arena:?}");
+    assert_eq!(
+        arena.state_bytes, 56,
+        "the two queries must not disagree about one record"
     );
 }
 
