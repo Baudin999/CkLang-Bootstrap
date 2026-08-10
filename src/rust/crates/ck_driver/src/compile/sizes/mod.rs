@@ -35,6 +35,11 @@
 //! is a different — and usually false — claim. See [`fns`] for why the body is
 //! out of reach on this query's path.
 //!
+//! And to a **position**: on a page that declared an `actor`, every span is the
+//! §2a expansion's, not the author's line, so the page says so
+//! ([`DESUGARED_POSITIONS`]) rather than let a reader trust a click-to-jump
+//! that lands somewhere else.
+//!
 //! # Determinism
 //!
 //! Identical input ⇒ byte-identical output. Files are sorted by display path,
@@ -174,6 +179,11 @@ struct FilePlan<'a> {
     /// a page that declared an `actor`, that is the §2a desugar's output, which
     /// is what every later stage (and every diagnostic) already reports against.
     src: &'a str,
+    /// Whether this page declared an `actor`, i.e. whether [`src`](Self::src)
+    /// is the §2a expansion rather than the bytes the author typed — which is
+    /// what makes every span on it the expansion's position. See
+    /// [`DESUGARED_POSITIONS`].
+    desugared: bool,
     decls: Vec<decls::DeclPlan>,
     fns: Vec<fns::FnPlan>,
 }
@@ -209,15 +219,34 @@ fn plan_file<'a>(
     Some(FilePlan {
         path: crate::load::display_path(&f.path),
         src: &f.src,
+        desugared: !f.expansions.blocks.is_empty(),
         decls: decls::plan(f, scope, interner),
         fns: fns::plan(f, scope, &resolved, &signatures, interner),
     })
 }
 
-/// One file's node: its declarations in source order, then its functions in
-/// source order.
+/// What an actor-declaring page's positions actually point at.
+///
+/// The §2a desugar is source-to-source and re-parses, so every span on such a
+/// page indexes the *regenerated* text: in `actor_state`, the author's `fn add`
+/// on line 26 reports as line 37. This is compiler-wide, not a defect of this
+/// query — the same page's E0301 renders at the expansion's line too — and the
+/// fix is a desugar source map, a slice of its own
+/// (`plan_actor_state.md` §2a · "Known limitation").
+///
+/// So the query states it. A click-to-jump that silently lands eleven lines off
+/// is worse than one that warns it will: the reader can hold the number and
+/// distrust the position, which is exactly the true state of affairs.
+const DESUGARED_POSITIONS: &str = "note: this page declares an `actor`, so the positions below are the \
+     desugar's, not the lines you wrote";
+
+/// One file's node: the desugar caveat when it applies, then its declarations
+/// in source order, then its functions.
 fn render_file(plan: &FilePlan<'_>, layout: &InternerLayout<'_>, interner: &Interner) -> Node {
     let mut node = Node::new(kind::FILE, plan.path.clone());
+    if plan.desugared {
+        node.push(Node::new(kind::NOTE, DESUGARED_POSITIONS));
+    }
     for decl in &plan.decls {
         node.push(decls::render(decl, plan, layout, interner));
     }

@@ -322,6 +322,46 @@ first-class actor object.
 (This `Counter` is illustrative. The §8 gate corpus is the minimal `Inc` + `Report`
 variant printing `counted to: 5`; the law is identical.)
 
+### Known limitation — an actor page's reported positions are the expansion's, not the author's (2026-08-10)
+
+The desugar is **source-to-source and re-parses**, so every span on an
+actor-declaring page indexes the *regenerated* text. Nothing downstream knows
+that, so **every position the compiler reports on such a page is the expansion's
+line, not the line the author wrote** — diagnostics included, not just
+`ckc sizes`. Measured on `tests/corpus/actor_state/Main.ck`:
+
+| the author wrote      | at line | reported at line |
+|-----------------------|---------|------------------|
+| `actor Main {`        | 16      | 17               |
+| `fn spawn()`          | 20      | 24               |
+| `fn add(n: u8)`       | 26      | 37               |
+| `fn report()`         | 30      | 40               |
+
+and a name error on the author's line 23 (`reportx();`) renders as
+
+```
+  --> …/Main.ck:27:5
+25 |     MainOps::add(14::u8, c);
+26 |     MainOps::add(28::u8, c);
+27 |     reportx();
+   |     ^^^^^^^ E0301
+```
+
+— the wrong line **and** context lines the author never typed.
+
+**Not fixable as a by-product of any query.** The pass does not copy bodies: it
+reconstructs each one token by token (`desugar/rewrite.rs` — `count` → `c.count`,
+`stop()` → `Actor::stop(c)`, `tally()` → `FooOps::tally(c)`). A correct fix is a
+**desugar source map** — an emitted-range → original-range pair at every write in
+`rewrite.rs` and `lifecycle.rs`, plus a translation layer wherever a span is
+rendered. That is a slice, and it belongs here (diagnostics + desugar), not to a
+consumer of the spans.
+
+Until it lands, a consumer must **say so rather than imply a line it cannot
+back**: `ckc sizes` prints one note per actor-declaring page
+(`compile/sizes/mod.rs` · `DESUGARED_POSITIONS`, gated on
+`ck_load::Expansions::blocks`).
+
 ## 3. Allocation & lifetime — the region *is* the actor record, sized by the record fold
 
 By the rule, every actor-scope `let mut` lives in **the actor's allocation** —

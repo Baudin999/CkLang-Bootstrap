@@ -209,7 +209,12 @@ fn a_fn_number_states_what_it_measured_so_zero_is_never_read_as_uses_nothing() {
 fn the_desugars_own_functions_are_grouped_apart_from_the_authors() {
     let tree = app_sizes(&corpus("actor_state"), &stdlib_root()).expect("actor_state is clean");
     let file = tree.children.first().expect("the one app file");
-    let top: Vec<&str> = file.children.iter().map(|c| c.label.as_str()).collect();
+    let top: Vec<&str> = file
+        .children
+        .iter()
+        .filter(|c| c.kind != Some("note"))
+        .map(|c| c.label.as_str())
+        .collect();
     assert_eq!(
         top,
         [
@@ -256,6 +261,46 @@ fn a_page_without_an_actor_has_no_generated_group() {
         .is_none(),
         "nothing here was generated"
     );
+}
+
+/// An actor page's spans are the §2a expansion's, not the author's lines — a
+/// compiler-wide consequence of the source-to-source desugar
+/// (`plan_actor_state.md` §2a · "Known limitation"), whose fix is a desugar
+/// source map. Until then the page must SAY that its positions are off, not
+/// quietly hand out a click-to-jump that lands somewhere else.
+#[test]
+fn an_actor_page_discloses_that_its_positions_are_the_desugars() {
+    let tree = app_sizes(&corpus("actor_state"), &stdlib_root()).expect("actor_state is clean");
+    let file = tree.children.first().expect("the one app file");
+    let note = file
+        .children
+        .first()
+        .expect("the page carries a note first");
+    assert_eq!(note.kind, Some("note"));
+    assert!(
+        note.label.contains("positions below are the desugar's"),
+        "the caveat leads the page: {}",
+        note.label
+    );
+
+    // The drift the caveat is about, measured: `actor Main {` is on the
+    // author's line 16 and `fn add(n: u8)` on line 26.
+    assert_eq!(find(&tree, "actor Main").and_then(span_line), Some(17));
+    assert_eq!(find(&tree, "fn MainOps::add").and_then(span_line), Some(37));
+
+    // A page the desugar never touched carries no caveat, because it needs none.
+    let dfs = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
+    let dfs_file = dfs.children.first().expect("the one app file");
+    assert_eq!(
+        dfs_file.children.first().map(|c| c.kind),
+        Some(Some("data")),
+        "no actor, no caveat — the first child is the first declaration"
+    );
+}
+
+/// The 1-based line of a node's span.
+fn span_line(node: &Node) -> Option<u32> {
+    node.span.as_ref().map(|s| s.line)
 }
 
 #[test]
