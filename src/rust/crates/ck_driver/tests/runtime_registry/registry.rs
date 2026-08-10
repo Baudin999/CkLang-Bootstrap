@@ -650,4 +650,15 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // bit-identical fixed point (replay determinism, no foreign training
     // runtime); exit 42, freestanding.
     "tensor_cklang_micro_lm",
+    // `algorithms_dfs_run::dfs_colours_both_components_in_preorder_and_finds_their_cycles_freestanding`
+    // — the first ALGORITHM stone: the textbook three-colour DFS (CLRS) as pure
+    // VALUE code — `data Colour { White, Grey, Black }`, a `record Walk`
+    // carrying the discovered/finished node SETS, the preorder digest and the
+    // back-edge count, `fn rec<13>` recursion across a graph that IS a function
+    // (`neighbours(v)`) — with no `Region`, no load/store and no syscall in the
+    // app at all. Two walks over two disjoint components (each with a cycle,
+    // one with a diamond) pin their preorders exactly (`0 1 3 6 8 4 2 5 7` and
+    // `9 10 11`), plus finished == discovered, one back edge each, and the two
+    // no-leak checks; exit 42, freestanding.
+    "algorithms_DFS",
 ];
