@@ -29,9 +29,12 @@
 //! The bounds are the walk's exact arithmetic: `rec<13>` because only a White
 //! node recurses deeper, so a chain of frames is a chain of distinct nodes (≤12)
 //! plus the terminal frame that finds a Grey or Black one, and `while<12>` for
-//! the neighbour fold. A lowering that recurses into a non-White node does not
-//! merely answer wrongly — it trips `StackOverflow` on the cycle and never
-//! reaches the checks.
+//! the neighbour fold. The `while<12>` is policed for real (`while<N>` raises
+//! `IterationBound::Exceeded`; `while_bound_exceeded` gates it); `rec<13>` only
+//! SIZES the reservation today — recursion past a declared `rec<N>` is not
+//! detected at runtime (verified: a `rec<3>` cycle recursing ten deep runs to
+//! completion), so this gate's teeth against a descend-into-non-White
+//! regression are the exit code, not the bound.
 //!
 //! Freestanding "Done when" properties mirror `let_mut_run.rs`: empty NEEDED,
 //! empty `nm -u`, no libc/`ck_rt` symbols, low KB. Docker + host binutils

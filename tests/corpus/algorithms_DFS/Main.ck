@@ -48,8 +48,15 @@
 // The `rec<13>` bound is the walk's exact arithmetic, not a guess: only a White
 // node recurses deeper, so a chain of frames is a chain of distinct nodes — at
 // most 12 — plus the one terminal frame that finds a Grey or Black node and
-// returns. Blow the invariant (recurse into a non-White node) and the app does
-// not merely answer wrongly: it trips `StackOverflow` on the cycle.
+// returns. Blowing that invariant (descending into a non-White node) recurses
+// forever on the cycle. Note what today's compiler does and does not do with the
+// bound: `rec<N>` sizes the reservation (`frame × (N+1)`, `compile/recursion.rs`)
+// but is NOT yet enforced at runtime — a probe declaring `rec<3>` and recursing
+// ten deep runs to completion. Its two siblings in the bounded-everything family
+// ARE enforced (`while<N>` → `IterationBound::Exceeded`, gated by
+// `while_bound_exceeded`; the arena → `OutOfMemory`, gated by `arena_oom`), so
+// this is an unlanded slice, not a design gap — but until it lands, this bound
+// documents the walk rather than policing it.
 //
 // The proof chain (the primes/mailbox_ring pattern — each property on its own
 // exit code, all eight holding -> exit 42):
