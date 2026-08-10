@@ -23,23 +23,31 @@
 //! base needs no seat: it travels as an ordinary value — `sup` / `c.sup` — no
 //! global cell.)
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use ck_hir::LocalId;
 use ck_span::Span;
 
 /// The driver-settled seat table for one body (empty for every ordinary body).
+///
+/// **R-det:** the three maps are `BTreeMap`s, not `HashMap`s, because
+/// [`Self::end_anchored`]'s fallback SCANS them. `Span`'s `Ord` is
+/// `(file, start, end)` — source order — so the scan resolves a multi-candidate
+/// end anchor to the source-earliest span, the same one on every run. Under a
+/// `HashMap` the winner followed `RandomState`'s per-process seed, and the value
+/// it picks is emitted: a seated region local, a rewritten receiver, or (in
+/// `widths`) a message-block sizing CONSTANT baked into the object.
 #[derive(Debug, Default, Clone)]
 pub struct SeatFacts {
     /// Seated record literal: the literal's span → the region binder's local.
-    seated: HashMap<Span, LocalId>,
+    seated: BTreeMap<Span, LocalId>,
     /// Release call: the call's span → the receiver's local (arg 0 rewrites).
-    releases: HashMap<Span, LocalId>,
+    releases: BTreeMap<Span, LocalId>,
     /// Width seat: a generated `0::usize` placeholder's span → the message
     /// record's ABI byte width (driver-resolved off the shared layout row) —
     /// the routing text's block sizing, the one number surface text cannot
     /// spell (`sizeof` is the arena fold and refuses String-bearing records).
-    widths: HashMap<Span, u32>,
+    widths: BTreeMap<Span, u32>,
 }
 
 impl SeatFacts {
@@ -87,7 +95,7 @@ impl SeatFacts {
         Self::end_anchored(&self.widths, span)
     }
 
-    fn end_anchored<V: Copy>(map: &HashMap<Span, V>, span: Span) -> Option<V> {
+    fn end_anchored<V: Copy>(map: &BTreeMap<Span, V>, span: Span) -> Option<V> {
         if let Some(&local) = map.get(&span) {
             return Some(local);
         }

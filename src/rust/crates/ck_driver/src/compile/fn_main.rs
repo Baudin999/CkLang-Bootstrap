@@ -349,7 +349,7 @@ pub(super) fn cross_module_callees(
         &ck_codegen::IntrinsicTargets,
         Option<super::arena::ArenaWiring>,
     ),
-) -> std::collections::HashSet<FnId> {
+) -> std::collections::BTreeSet<FnId> {
     let (intrinsics, wiring) = excl;
     let mut already: std::collections::HashSet<FnId> = main_user_fns
         .iter()
@@ -774,7 +774,7 @@ pub(super) fn lower_dispatched_providers<'a>(
     mem_types: &mut MemTypes,
     mono: &mut super::mono::MonoTable,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
-    let targets: std::collections::HashSet<FnId> = dispatch
+    let targets: std::collections::BTreeSet<FnId> = dispatch
         .provider_fns()
         .into_iter()
         .filter(|fn_id| !analysis.intrinsics.contains(*fn_id) && !already.contains(fn_id))

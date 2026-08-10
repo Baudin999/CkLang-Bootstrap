@@ -26,9 +26,20 @@ use super::{ClosureAnalysis, CompileError, SeamFacts, Tables, typecheck};
 /// the body, and queue its transitive `Item(Fn)` callees (a bounded fixpoint
 /// over `done`). Each module's `Memory` turbofish widths merge into
 /// `mem_types` (the FS4 map is span-keyed, so per-module entries compose).
+///
+/// **Reproducibility (R-det): every set here is a `BTreeSet`, never a
+/// `HashSet`.** The order this fixpoint pushes into `out` IS the order codegen
+/// declares and defines `ck_user_fn_<id>` symbols in, so it fixes every function
+/// address, every `.Ldata` rodata index and the final alignment pad — i.e. the
+/// emitted ELF's bytes. A `HashSet<FnId>` iterates in an order that depends on
+/// `RandomState`'s per-process seed, so the same compiler on the same input
+/// emitted a *different* (semantically equal) binary on every run. Ordering by
+/// `FnId` makes the sweep explicit and stable. This does not change WHICH fns
+/// are lowered — `targets`/`done` are sets either way — only the sequence in
+/// which equal work happens.
 #[allow(clippy::too_many_arguments)] // the FS3 fixpoint's inputs grew the (seam facts, mem-type sink) pair + the shared LC6 mono registry; the accumulators already ride a tuple.
 pub(super) fn lower_cross_module_fns<'a>(
-    mut targets: std::collections::HashSet<FnId>,
+    mut targets: std::collections::BTreeSet<FnId>,
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     tables: &Tables,
@@ -37,7 +48,7 @@ pub(super) fn lower_cross_module_fns<'a>(
     mem_types: &mut MemTypes,
     mono: &mut MonoTable,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
-    let mut done: std::collections::HashSet<FnId> = std::collections::HashSet::new();
+    let mut done: std::collections::BTreeSet<FnId> = std::collections::BTreeSet::new();
     let mut out: Vec<LoweredUserFn<'a>> = Vec::new();
 
     // B (FC-a cross-module): the SAME shared value-type ABI table `fn main` and
@@ -57,7 +68,7 @@ pub(super) fn lower_cross_module_fns<'a>(
     let mut cache: Vec<Option<ModuleFacts<'a>>> = loaded.module_files().map(|_| None).collect();
 
     while !targets.is_empty() {
-        let mut next: std::collections::HashSet<FnId> = std::collections::HashSet::new();
+        let mut next: std::collections::BTreeSet<FnId> = std::collections::BTreeSet::new();
         for (f, slot) in loaded.module_files().zip(cache.iter_mut()) {
             lower_module_targets(
                 f,
@@ -127,13 +138,13 @@ fn build_module_facts<'a>(
 #[allow(clippy::too_many_arguments)] // the FS3 per-module fixpoint step grew the (seam facts, mem-type sink) pair, the shared LC6 mono registry + the per-file memo slot; the accumulators already ride a tuple.
 fn lower_module_targets<'a>(
     f: &'a LoadedFile,
-    targets: &std::collections::HashSet<FnId>,
+    targets: &std::collections::BTreeSet<FnId>,
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
     acc: (
-        &mut std::collections::HashSet<FnId>,
-        &mut std::collections::HashSet<FnId>,
+        &mut std::collections::BTreeSet<FnId>,
+        &mut std::collections::BTreeSet<FnId>,
         &mut Vec<LoweredUserFn<'a>>,
     ),
     seam: SeamFacts,
@@ -257,13 +268,16 @@ fn lower_provider_here<'a>(
     )
 }
 
-/// The subset of `targets` this module's `decls` actually declares.
+/// The subset of `targets` this module's `decls` actually declares, **ascending
+/// by `FnId`** — `targets` is a `BTreeSet`, so this `Vec` (which is the order the
+/// module's bodies are lowered and therefore emitted in) is reproducible across
+/// processes. See [`lower_cross_module_fns`] on R-det.
 ///
 /// LC6: a stamp target is held by the module that declares its TEMPLATE
 /// (`orig`), never the minted id — resolve through `stamp_origin` before the
 /// membership test so a stamped copy is routed to its template's module.
 fn targets_here(
-    targets: &std::collections::HashSet<FnId>,
+    targets: &std::collections::BTreeSet<FnId>,
     decls: &std::collections::HashMap<FnId, ck_syntax::FnDecl<'_>>,
     mono: &MonoTable,
 ) -> Vec<FnId> {
@@ -289,8 +303,8 @@ fn record_lowered_target<'a>(
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
     acc: (
-        &mut std::collections::HashSet<FnId>,
-        &mut std::collections::HashSet<FnId>,
+        &mut std::collections::BTreeSet<FnId>,
+        &mut std::collections::BTreeSet<FnId>,
         &mut Vec<LoweredUserFn<'a>>,
     ),
     mem_types: &mut MemTypes,

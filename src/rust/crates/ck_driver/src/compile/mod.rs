@@ -17,7 +17,13 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use ck_codegen::{AssertOps, BackendOpt, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn};
+use ck_codegen::{AssertOps, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn};
+
+/// Re-exported so callers of this module's public compile entries can NAME the
+/// backend level those entries take ([`compile_main_object`],
+/// [`compile_project_object`]); without it the parameter type is unspellable
+/// outside the crate.
+pub use ck_codegen::BackendOpt;
 use ck_diag::{Diagnostic, render_file};
 use ck_hir::{Interner, ItemRef, ModuleId, Symbol, TypeId};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
