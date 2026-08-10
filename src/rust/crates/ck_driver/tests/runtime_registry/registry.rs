@@ -465,6 +465,16 @@ pub(crate) const RUNTIME_TESTED: &[&str] = &[
     // `for_loop_run::fn_main_runs_for_over_a_range_and_a_list_literal_and_returns_the_sum`
     // — MA1.2b: `0..5` sums 10, `[10, 11, 11]` adds 32; exit 42, freestanding.
     "for_loop",
+    // `if_branch_run::fn_main_runs_an_else_if_chain_a_guard_and_a_branch_inside_a_loop`
+    // — the surface-`if` gate. `if` is SUGAR: the resolver rewrites it to
+    // `match c { g when g -> t, _ -> e }` (`if_lower.rs`), adding no HIR node,
+    // no Floor IR form and no codegen arm, so this is the one place the
+    // rewrite is proven to survive every stage at once. A five-band `else if`
+    // chain, two `else`-less guards in statement position (no `;` — the
+    // `BlockExprStmt` rule), and an `if` inside a `for` body; exit 42, each
+    // broken property naming itself 1..11, and each construct falsified by
+    // deletion. Freestanding.
+    "if_branch",
     // `while_bound_exceeded_run::passing_the_declared_while_bound_raises_and_crashes_with_the_report`
     // — the MA1.2 ENFORCEMENT gate (`arena_oom` twin): `while<4>` never
     // falsifies → 4 iterations → the REAL IterationBound raise → 101, NO SPIN.
