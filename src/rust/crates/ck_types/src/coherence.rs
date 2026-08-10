@@ -135,12 +135,31 @@ impl ProjectCoherenceTable {
     }
 
     /// Every trait with a coherence row in which `type_id` fills **any** input
-    /// position, in unspecified order and each trait at most once. The method-call
-    /// resolver (`TY5`) intersects this candidate set with "declares a method
-    /// named `m`" to find the candidate trait(s) for `r.f(…)`, then narrows by the
-    /// receiver-assignability check — so a looser "participates in any input"
-    /// pre-filter is exact after that narrowing (and keeps `x.lt(y)` on a
+    /// position, in ascending [`TraitId`] order and each trait at most once. The
+    /// method-call resolver (`TY5`) intersects this candidate set with "declares a
+    /// method named `m`" to find the candidate trait(s) for `r.f(…)`, then narrows
+    /// by the receiver-assignability check — so a looser "participates in any
+    /// input" pre-filter is exact after that narrowing (and keeps `x.lt(y)` on a
     /// one-input `Ord<Money>` resolving).
+    ///
+    /// **The order is load-bearing** (owner mandate: "the binaries need to be byte
+    /// comparable"). [`Self::rows`] is a `HashMap`, so its key sweep runs in
+    /// `RandomState` order — a *different* order in every process. Two consumers
+    /// read the head of this list:
+    /// [`const_eval::resolve_method_impl`](crate::const_eval) takes the FIRST
+    /// trait declaring the method at the arity, and its impl's fold result
+    /// **becomes a `String<N>` byte width**; unsorted, two traits sharing a
+    /// method name + arity make the same source compile to different bytes — and
+    /// emit different diagnostics — run to run. Probed: with a rival `add`/arity-2
+    /// trait added to the stdlib and the stdlib checked AS the app, `ckc check` on
+    /// one unchanged directory emitted 0 `E0748`s in 11 of 20 processes and 5 in
+    /// the other 9; the sizes it reports, 262144 and 16777216, are unreachable by
+    /// addition, so the multiplying impl was the one selected. An *app* check
+    /// against that stdlib shows nothing — the folds run on stdlib pages, whose
+    /// diagnostics an app check does not surface. [`TraitId`] is a
+    /// dense allocation index minted sequentially by `Interner::alloc_trait` as
+    /// the loader walks pages in source order, so sorting on it is stable across
+    /// processes — never a hash.
     #[must_use]
     pub fn traits_for(&self, type_id: TypeId) -> Vec<TraitId> {
         let mut candidates: Vec<TraitId> = Vec::new();
@@ -149,6 +168,7 @@ impl ProjectCoherenceTable {
                 candidates.push(*trait_id);
             }
         }
+        candidates.sort_unstable();
         candidates
     }
 
@@ -531,20 +551,23 @@ fn lookup_type(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ck_hir::{TraitData, TypeData};
-    use ck_span::{BytePos, FileId, Span};
+#[path = "coherence_tests.rs"]
+mod tests;
 
-    fn span() -> Span {
-        Span::new(FileId(0), BytePos(0), BytePos(0))
-    }
+/// The one test that must stay INLINE. Architectural rule P2 forbids a scalar
+/// spelling (`"i8"`, …) in production code, and it classifies production as
+/// "everything in a `crates/*/src` file before its first `#[cfg(test)]`" — a
+/// `#[path]`-included sibling has no such marker, so its whole text reads as
+/// production. This acceptance row must name a leaf to look it up, so it lives
+/// behind an inline `#[cfg(test)]` where P2's splitter can see it. The rest of
+/// the suite moved to `coherence_tests.rs` to hold this file under its R3 cap.
+#[cfg(test)]
+mod scalar_leaf_tests {
+    use ck_hir::{Interner, ItemRef};
+    use ck_span::FileId;
 
-    /// A [`TypeArity`] input-position key from head `TypeId`s — the test-side
-    /// mirror of what `register_impl` builds from an impl head's input positions.
-    fn arity_of(ids: &[TypeId]) -> TypeArity {
-        TypeArity::from_ids(ids).expect("test arity ≤ MAX_INPUT_ARITY")
-    }
+    use super::build_coherence_table;
+    use crate::trait_methods::TraitMethodTable;
 
     /// The `slice_primitives` acceptance row: an `impl Add<i8, i8, i8>` on a
     /// declared scalar leaf registers an ORDINARY `(TraitId, TypeId)`
@@ -597,205 +620,4 @@ impl Add<i8, i8, i8> { }
             "the scalar-leaf impl registers an ordinary coherence row"
         );
     }
-
-    /// An interner carrying a `trait Equals`, a `trait Show`, and a
-    /// `record Cat`, plus a coherence table with `Show` implemented for `Cat`.
-    fn fixture() -> (Interner, ProjectCoherenceTable, TraitId, TraitId, TypeId) {
-        let mut interner = Interner::new();
-        let equals = interner.intern("Equals");
-        let equals_id = interner.alloc_trait(TraitData {
-            name: equals,
-            span: span(),
-        });
-        let show = interner.intern("Show");
-        let show_id = interner.alloc_trait(TraitData {
-            name: show,
-            span: span(),
-        });
-        let cat = interner.intern("Cat");
-        let cat_id = interner.alloc_type(TypeData {
-            name: cat,
-            span: span(),
-        });
-        let mut table = ProjectCoherenceTable::new();
-        let impl_id = interner.alloc_impl(ImplData {
-            trait_id: show_id,
-            ty: cat_id,
-            span: span(),
-        });
-        // `Show<T>` is one-input, so `impl Show<Cat>` keys on the single subject.
-        table.rows.insert((show_id, arity_of(&[cat_id])), impl_id);
-        (interner, table, equals_id, show_id, cat_id)
-    }
-
-    #[test]
-    fn non_primary_type_parameter_binds_from_the_impl_arguments() {
-        use crate::TypeVarId;
-        use crate::method_call::{MethodResolution, resolve_method_call};
-        use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
-
-        // `trait Convert<T, U> { fn into(t: T) -> U }`, `record Celsius`,
-        // `record Fahrenheit`, and `impl Convert<Celsius, Fahrenheit>`. The
-        // coherence row's type arguments are `[Celsius, Fahrenheit]`, keyed by
-        // the implementing type `Celsius`.
-        let mut interner = Interner::new();
-        let convert_name = interner.intern("Convert");
-        let convert = interner.alloc_trait(TraitData {
-            name: convert_name,
-            span: span(),
-        });
-        let celsius_name = interner.intern("Celsius");
-        let celsius = interner.alloc_type(TypeData {
-            name: celsius_name,
-            span: span(),
-        });
-        let fahrenheit_name = interner.intern("Fahrenheit");
-        let fahrenheit = interner.alloc_type(TypeData {
-            name: fahrenheit_name,
-            span: span(),
-        });
-        let into = interner.intern("into");
-
-        // `T = Var(1)` (primary, the receiver slot), `U = Var(2)` (the return).
-        let (var_t, var_u) = (TypeVarId(1), TypeVarId(2));
-        let mut methods = TraitMethodTable::new();
-        methods.insert_for_test(
-            convert,
-            TraitMethodSig {
-                name: into,
-                name_span: span(),
-                params: vec![Ty::Var(var_t)],
-                ret: Ty::Var(var_u),
-                primary_var: Some(var_t),
-                type_param_vars: vec![var_t, var_u],
-                recv_param_span: span(),
-            },
-        );
-
-        let mut table = ProjectCoherenceTable::new();
-        let impl_id = interner.alloc_impl(ImplData {
-            trait_id: convert,
-            ty: celsius,
-            span: span(),
-        });
-        // `Convert<From, To>` is one-input (`From`; `To` is output-only), so the
-        // row keys on the single subject `Celsius`.
-        let key = arity_of(&[celsius]);
-        table.rows.insert((convert, key), impl_id);
-        let fahr = Ty::nominal(fahrenheit, Vec::new());
-        table
-            .impl_type_args
-            .insert((convert, key), vec![Ty::nominal(celsius, Vec::new()), fahr]);
-
-        // `c.into()` on a `Celsius` receiver (arity 1): the return `U` must bind
-        // to the impl's second argument `Fahrenheit`, not the fail-soft `Unknown`.
-        let const_eval = crate::ConstEvalBodies::new();
-        let ev = crate::const_eval::ConstEvalCtx {
-            coherence: &table,
-            trait_methods: &methods,
-            interner: &interner,
-            bodies: &const_eval,
-        };
-        let (resolution, _) = resolve_method_call(
-            &Ty::nominal(celsius, Vec::new()),
-            into,
-            1,
-            &[],
-            &table,
-            &methods,
-            &[],
-            &ev,
-            span(),
-        );
-        let MethodResolution::Resolved { trait_id, ret, .. } = resolution else {
-            panic!("expected a resolved method, got a non-resolved outcome");
-        };
-        assert_eq!(trait_id, convert);
-        assert_eq!(
-            ret,
-            Ty::nominal(fahrenheit, Vec::new()),
-            "the non-primary return parameter `U` must bind to the impl's `Fahrenheit`"
-        );
-    }
-
-    #[test]
-    fn decide_nominal_is_yes_with_a_row_no_without() {
-        let (interner, table, equals_id, show_id, cat_id) = fixture();
-        let cat = Ty::nominal(cat_id, Vec::new());
-        // `Show` has a row for `Cat`; `Equals` does not — the strict-orphan rule
-        // makes the absence a decided `No`, not undecidable.
-        assert_eq!(table.decide(show_id, &cat, &interner), Satisfies::Yes);
-        assert_eq!(table.decide(equals_id, &cat, &interner), Satisfies::No);
-    }
-
-    #[test]
-    fn decide_primitive_probes_the_table_like_any_nominal() {
-        // traits T-2 (debt #4): the Rust name-keyed primitive-trait fallback is
-        // DELETED. A scalar leaf is an ordinary nominal in `decide` — its trait
-        // satisfaction is a coherence-row probe, nothing else.
-        let (mut interner, mut table, equals_id, show_id, _) = fixture();
-        crate::scalar::tests::register_test_leaves(&mut interner);
-        let int = crate::scalar::default_int_ty(&interner);
-        let Ty::Nominal { id: int_id, .. } = int else {
-            panic!("the default int leaf is a nominal");
-        };
-        // With NO row in this front-end-only fixture (Prelude's `impl Equals<i8>`
-        // is not linked), a leaf is a decided `No` for BOTH traits — never a
-        // language-defined `Yes`, never the old fail-soft `Unknown`. The
-        // strict-orphan rule makes the absence exact.
-        assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::No);
-        assert_eq!(table.decide(show_id, &int, &interner), Satisfies::No);
-        // Registering an ordinary `Equals` row over the leaf — exactly what
-        // `Prelude.ck`'s `impl Equals<i8>` does — makes the SAME probe say `Yes`.
-        // The leaf flows through the coherence table like any nominal; there is no
-        // special case and no Rust `&[&str]` membership test.
-        let impl_id = interner.alloc_impl(ImplData {
-            trait_id: equals_id,
-            ty: int_id,
-            span: span(),
-        });
-        table.rows.insert((equals_id, arity_of(&[int_id])), impl_id);
-        assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::Yes);
-    }
-
-    #[test]
-    fn decide_non_concrete_is_unknown() {
-        let (interner, table, equals_id, _, _) = fixture();
-        // A union / fail-soft receiver has no single type identity to probe.
-        assert_eq!(
-            table.decide(equals_id, &Ty::Unknown, &interner),
-            Satisfies::Unknown
-        );
-        assert_eq!(
-            table.decide(equals_id, &Ty::Unit, &interner),
-            Satisfies::Unknown
-        );
-    }
-
-    #[test]
-    fn traits_for_lists_every_trait_with_a_row_and_nothing_else() {
-        let (interner, table, _equals_id, show_id, cat_id) = fixture();
-        // `Show` is implemented for `Cat`; nothing else is.
-        assert_eq!(table.traits_for(cat_id), vec![show_id]);
-        // A type with no coherence row yields an empty candidate set.
-        let dog = {
-            let mut i = interner;
-            let dog = i.intern("Dog");
-            i.alloc_type(TypeData {
-                name: dog,
-                span: span(),
-            })
-        };
-        assert!(table.traits_for(dog).is_empty());
-    }
-
-    #[test]
-    fn is_derivable_names_only_equals_and_hash() {
-        assert!(is_derivable("Equals"));
-        assert!(is_derivable("Hash"));
-        assert!(!is_derivable("Show"));
-        assert!(!is_derivable("Ord"));
-    }
-    // The named-tuple seal (E0745) is exercised end-to-end in the integration
-    // test `tests/coherence_arity.rs` (it needs the public population path).
 }

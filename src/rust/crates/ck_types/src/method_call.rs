@@ -254,8 +254,9 @@ pub(crate) fn apply_resolution(
                 .iter()
                 .map(|t| interner.resolve(interner.trait_data(*t).name).to_owned())
                 .collect();
-            // `traits_for` reads HashMap keys in unspecified order; sort so the
-            // rendered candidate list (and its golden) is deterministic.
+            // `traits_for` already yields ascending `TraitId` (declaration order);
+            // this second sort is by rendered NAME, so the candidate list reads
+            // alphabetically rather than in declaration order.
             candidates.sort();
             unknown(Some(e0729(&name, &candidates, method_span)))
         }

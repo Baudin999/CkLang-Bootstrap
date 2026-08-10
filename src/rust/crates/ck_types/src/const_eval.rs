@@ -13,7 +13,7 @@
 //! literals, parameter references, and method calls resolving to impl bodies /
 //! floor leaves are built for now (the closed foldable set).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use ck_hir::{
@@ -43,20 +43,32 @@ pub(crate) const SIZE_MAX: u64 = u16::MAX as u64;
 /// body is reachable during checking. Built by the check harness and threaded
 /// into the walker; owned data (no borrow into the pages), so it threads as a
 /// single reference with no lifetime churn.
+///
+/// The three [`FnId`]-keyed captures below are [`BTreeMap`]s, not `HashMap`s,
+/// because [`ConstEvalBodies::prepare`] **sweeps their keys to mint slot ids**.
+/// A `HashMap` sweep runs in `RandomState` order — a different order in every
+/// process (probed: the same `ckc check` minted a differently-permuted 629-slot
+/// table on every run) — so slot ids would be assigned by hash order. Slots are
+/// pure identities today (nothing iterates [`ConstEvalBodies::entries`]; it is
+/// only ever indexed), so no emitted byte moved; a `BTreeMap` keeps it that way
+/// by construction rather than by that argument holding forever. [`FnId`] is a
+/// dense allocation index minted sequentially by `Interner::alloc_fn` as the
+/// loader walks pages in source order, so ascending-key order is stable across
+/// processes — the genuinely deterministic origin, never a hash.
 #[derive(Debug, Default)]
 pub struct ConstEvalBodies {
     /// Each reachable fn's lowered HIR body (the `add` impl's `Floor::iadd(a,
     /// b)`), interpreted on demand.
-    bodies: HashMap<FnId, Body>,
+    bodies: BTreeMap<FnId, Body>,
     /// Each floor-intrinsic fn's opcode (`Floor::iadd` → `"iadd"`), read from
     /// its `= intrinsic.<opcode>` body — the leaf the fold bottoms at.
-    opcodes: HashMap<FnId, String>,
+    opcodes: BTreeMap<FnId, String>,
     /// Each interpretable fn's originating file source, so the bounded
     /// evaluator ([`crate::bounded_eval`]) can read a `Lit` / literal-pattern's
     /// value from its span (the HIR records only the `Lit` *kind*; the value is
     /// the span's text). Keyed by [`FnId`]; a fn whose body spans no read
     /// literal simply never indexes it.
-    srcs: HashMap<FnId, Arc<str>>,
+    srcs: BTreeMap<FnId, Arc<str>>,
     /// Per-fn method-call resolution: within fn `F`, the `MethodCall` at
     /// [`ExprId`] `e` dispatches to impl-method [`FnId`] `t`. The type checker
     /// resolves each call (`resolved_method` → `impl_method`); the bounded
@@ -151,7 +163,10 @@ impl ConstEvalBodies {
         let srcs = std::mem::take(&mut self.srcs);
         let mut slots = SlotTable::default();
         // Every fn that owns an opcode or a body gets its slot up front, so the
-        // callee walk below can only ever *re-use* a slot for those.
+        // callee walk below can only ever *re-use* a slot for those. Both sweeps
+        // — and the `prepared` walk beneath them, which mints the callees' slots —
+        // run in ascending `FnId` (the `BTreeMap` law above), so the whole slot
+        // assignment is reproducible process to process.
         for &fn_id in self.opcodes.keys() {
             slots.slot_of(fn_id);
         }
@@ -486,6 +501,91 @@ fn fold_opcode(opcode: &str, args: &[u64]) -> Result<u64, ConstEvalErr> {
         "udiv" | "sdiv" if b != 0 => Ok(a / b),
         "urem" | "srem" if b != 0 => Ok(a % b),
         _ => Err(ConstEvalErr::Unresolvable),
+    }
+}
+
+#[cfg(test)]
+mod slot_minting_tests {
+    //! The **reproducible-emit gate** for [`ConstEvalBodies::prepare`]'s slot
+    //! minting (owner mandate, 2026-08-10: "the binaries need to be byte
+    //! comparable"). `prepare` sweeps its captures' keys to hand out slot ids; if
+    //! those captures are `HashMap`s the sweep runs in `RandomState` order and the
+    //! ids are minted by hash order (probed on the real compiler: the same
+    //! `ckc check` minted a differently-permuted 629-slot table on every run).
+    //!
+    //! Nothing iterates the resulting `entries` today — it is only ever indexed by
+    //! slot — so no emitted byte moved. This gate is the *lock*: it pins the
+    //! assignment to ascending [`FnId`] (a dense allocation index minted
+    //! sequentially by `Interner::alloc_fn` in source order — the deterministic
+    //! origin) so a future pass that DOES iterate cannot quietly inherit a leak.
+
+    use ck_hir::{BodyBuilder, ExprKind as HirExprKind, FnId, ItemRef, Resolution};
+    use ck_span::{BytePos, FileId, Span};
+
+    use super::ConstEvalBodies;
+
+    /// How many leaves (and, separately, how many bodies) the fixture captures.
+    const WIDTH: u32 = 12;
+    /// Fresh providers built in this one process. Each allocates fresh maps, and
+    /// `RandomState::new` bumps a thread-local key per construction — so these
+    /// stand in for many processes. ONE provider has one seed and would prove
+    /// nothing (the fake-gate trap `reproducible_emit.rs` documents).
+    const REBUILDS: usize = 64;
+
+    fn span() -> Span {
+        Span::new(FileId(0), BytePos(0), BytePos(1))
+    }
+
+    /// Leaf `FnId(100 + i)` for each `i`, and body `FnId(200 + i)` whose whole
+    /// body is `leaf_i()`. Every fn is mentioned exactly once per sweep, so the
+    /// slot assignment is fully determined by the two key sweeps' order.
+    fn provider() -> ConstEvalBodies {
+        let mut provider = ConstEvalBodies::new();
+        for i in 0..WIDTH {
+            let leaf = FnId(100 + i);
+            provider.insert_opcode(leaf, "iadd".to_owned());
+
+            let mut b = BodyBuilder::new();
+            let callee = b.alloc(
+                HirExprKind::Ref(Resolution::Item(ItemRef::Fn(leaf))),
+                span(),
+            );
+            let call = b.alloc(
+                HirExprKind::Call {
+                    callee,
+                    args: Vec::new(),
+                },
+                span(),
+            );
+            let body = b.finish(call);
+            provider.insert_body(FnId(200 + i), body);
+        }
+        provider
+    }
+
+    #[test]
+    fn slots_are_minted_in_ascending_fn_id_under_every_hasher_seed() {
+        // The opcode sweep runs first and claims `0..WIDTH` for the leaves in
+        // ascending `FnId`; the body sweep then claims `WIDTH..2*WIDTH`.
+        let expected: Vec<(FnId, u32)> = (0..WIDTH)
+            .map(|i| (FnId(100 + i), i))
+            .chain((0..WIDTH).map(|i| (FnId(200 + i), WIDTH + i)))
+            .collect();
+
+        for rebuild in 0..REBUILDS {
+            let mut provider = provider();
+            provider.prepare();
+            let got: Vec<(FnId, u32)> = expected
+                .iter()
+                .map(|&(fn_id, _)| (fn_id, provider.slot_of(fn_id).expect("every fn got a slot")))
+                .collect();
+            assert_eq!(
+                got, expected,
+                "rebuild {rebuild}: `prepare` minted slot ids in a hasher-dependent order — the \
+                 captures must be `BTreeMap`s so the sweep runs in ascending `FnId`, the one \
+                 origin that is stable process to process"
+            );
+        }
     }
 }
 

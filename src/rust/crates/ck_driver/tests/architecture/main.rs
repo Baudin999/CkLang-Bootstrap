@@ -629,10 +629,13 @@ const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
     // provider thread (OQ#25) tipped it over — splitting scatters the wiring.
     ("ck_types", "src/driver.rs", "check_decl"),
     // A coherence-resolver unit test whose fixture grew by the const-eval-context
-    // setup the resolver now takes (OQ#25); a test body reads best whole.
+    // setup the resolver now takes (OQ#25); a test body reads best whole. Moved
+    // from `src/coherence.rs` to the sibling `src/coherence_tests.rs` (R-det
+    // slice, 2026-08-10) when that file's test module was split out to hold
+    // `coherence.rs` under its R3 cap — a path correction, not a new exemption.
     (
         "ck_types",
-        "src/coherence.rs",
+        "src/coherence_tests.rs",
         "non_primary_type_parameter_binds_from_the_impl_arguments",
     ),
 ];
