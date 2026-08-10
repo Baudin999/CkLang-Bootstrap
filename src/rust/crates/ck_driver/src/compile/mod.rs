@@ -243,12 +243,13 @@ pub fn compile_project_object(
     // §5, slice 8d-i·b). The stdlib always declares its 8 claims, so the harness
     // is built every compile; an app with no claimed literal is a pure no-op
     // (empty fold map ⇒ byte-identical Floor IR).
-    let (harness, claims) = crate::matcher_eval::build_matcher_and_claims(stdlib_root);
+    let (harness, claims, stdlib_files) =
+        crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
-    } = crate::load::closure_load_matched(app_root, stdlib_root, &matcher);
+    } = crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files);
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }

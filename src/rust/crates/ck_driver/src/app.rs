@@ -45,10 +45,22 @@ pub fn closure_diagnostics(
     app_root: &Path,
     stdlib_root: &Path,
 ) -> Vec<(PathBuf, String, Vec<Diagnostic>)> {
-    crate::load::closure_diagnostics(app_root, stdlib_root)
-        .into_iter()
-        .map(|f| (f.path, f.src, f.diagnostics))
-        .collect()
+    closure_files(crate::load::closure_diagnostics(app_root, stdlib_root)).1
+}
+
+/// Split a [`crate::load::CheckedClosure`] into its app-file count and the
+/// per-file `(path, src, diagnostics)` triples this module's callers consume.
+fn closure_files(
+    closure: crate::load::CheckedClosure,
+) -> (usize, Vec<(PathBuf, String, Vec<Diagnostic>)>) {
+    (
+        closure.app_file_count,
+        closure
+            .diagnostics
+            .into_iter()
+            .map(|f| (f.path, f.src, f.diagnostics))
+            .collect(),
+    )
 }
 
 /// The `ckc check` closure diagnostics: resolution **plus** the type checker
@@ -62,9 +74,19 @@ pub fn closure_diagnostics(
 pub fn closure_check_diagnostics(
     app_root: &Path,
     stdlib_root: &Path,
-) -> Vec<(PathBuf, String, Vec<Diagnostic>)> {
-    crate::load::closure_check_diagnostics(app_root, stdlib_root)
-        .into_iter()
-        .map(|f| (f.path, f.src, f.diagnostics))
-        .collect()
+) -> (usize, Vec<(PathBuf, String, Vec<Diagnostic>)>) {
+    closure_files(crate::load::closure_check_diagnostics(
+        app_root,
+        stdlib_root,
+    ))
+}
+
+/// [`closure_diagnostics`], paired with the app-owned file count off the same
+/// load (the vacuous-green guard, debt #58).
+#[must_use]
+pub fn closure_diagnostics_counted(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> (usize, Vec<(PathBuf, String, Vec<Diagnostic>)>) {
+    closure_files(crate::load::closure_diagnostics(app_root, stdlib_root))
 }

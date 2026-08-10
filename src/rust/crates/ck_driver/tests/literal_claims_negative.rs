@@ -35,7 +35,8 @@ fn fixture(name: &str) -> PathBuf {
 /// Every diagnostic code the fixture project raises when checked against the
 /// live stdlib.
 fn codes(name: &str) -> Vec<String> {
-    let files = ck_driver::app::closure_check_diagnostics(&fixture(name), &stdlib_root());
+    let (_app_files, files) =
+        ck_driver::app::closure_check_diagnostics(&fixture(name), &stdlib_root());
     files
         .iter()
         .flat_map(|(_, _, diags)| diags.iter().map(|d| d.code.to_owned()))

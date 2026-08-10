@@ -24,7 +24,7 @@ fn freestanding_stdlib_closure_is_type_clean() {
     // The stdlib is its own closure: check it against itself, exactly as
     // `ckc check <stdlib> --stdlib <stdlib>` does. `closure_check_diagnostics`
     // omits clean files, so a non-empty result IS the set of offending units.
-    let files = ck_driver::app::closure_check_diagnostics(&stdlib, &stdlib);
+    let (_, files) = ck_driver::app::closure_check_diagnostics(&stdlib, &stdlib);
 
     if !files.is_empty() {
         let mut report = String::new();

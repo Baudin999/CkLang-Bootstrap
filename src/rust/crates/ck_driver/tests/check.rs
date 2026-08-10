@@ -46,7 +46,7 @@ fn ckc_check_reports_a_type_error_that_resolution_alone_misses() {
     );
 
     // The check path type-checks: the ill-typed `fn main` fires E0722.
-    let checked = ck_driver::app::closure_check_diagnostics(&dir, &stdlib);
+    let (_, checked) = ck_driver::app::closure_check_diagnostics(&dir, &stdlib);
     let checked_codes: Vec<&str> = checked
         .iter()
         .flat_map(|(_, _, diags)| diags.iter().map(|d| d.code))
@@ -90,7 +90,7 @@ fn ckc_check_size_generic_fold_computes_exact_result_and_trips_e0749() {
         dir.display()
     );
 
-    let checked = ck_driver::app::closure_check_diagnostics(&dir, &stdlib);
+    let (_, checked) = ck_driver::app::closure_check_diagnostics(&dir, &stdlib);
     let codes: Vec<&str> = checked
         .iter()
         .flat_map(|(_, _, diags)| diags.iter().map(|d| d.code))

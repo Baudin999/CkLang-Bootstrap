@@ -550,23 +550,26 @@ fn check_file(path: &Path, traps: bool) -> ExitCode {
 /// regression re-opening the `starts_with(app_root)` mismatch) — that is a hard
 /// error, never a silent "is clean" over nothing.
 fn check_project(dir: &Path, stdlib: &Path, traps: bool) -> ExitCode {
-    if load::closure_app_file_count(dir, stdlib) == 0 {
+    // Plain `ckc check` validates the app fully — resolution **and** the type
+    // checker (F5a), so it agrees with `ckc run` on well-typedness. `--traps`
+    // emits `trap.md` blocks for the corpus reconcile, whose contract is
+    // front-end (resolution) completeness; it stays resolution-only so the
+    // trap.md-generating command and the reconcile gate cannot diverge.
+    let (app_file_count, files) = if traps {
+        app::closure_diagnostics_counted(dir, stdlib)
+    } else {
+        app::closure_check_diagnostics(dir, stdlib)
+    };
+    // The vacuous-green guard (debt #58), read off the load just performed: a
+    // closure that attributed zero app-owned files saw nothing of the app, so
+    // an empty diagnostic list means "nothing was checked", not "clean".
+    if app_file_count == 0 {
         eprintln!(
             "ckc: check found no source files under `{}` — refusing to report a vacuous clean",
             dir.display()
         );
         return ExitCode::FAILURE;
     }
-    // Plain `ckc check` validates the app fully — resolution **and** the type
-    // checker (F5a), so it agrees with `ckc run` on well-typedness. `--traps`
-    // emits `trap.md` blocks for the corpus reconcile, whose contract is
-    // front-end (resolution) completeness; it stays resolution-only so the
-    // trap.md-generating command and the reconcile gate cannot diverge.
-    let files = if traps {
-        app::closure_diagnostics(dir, stdlib)
-    } else {
-        app::closure_check_diagnostics(dir, stdlib)
-    };
     let mut clean = true;
     let mut rendered = String::new();
     for (path, src, diagnostics) in &files {

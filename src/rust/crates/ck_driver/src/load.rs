@@ -203,27 +203,41 @@ pub(crate) struct ClosureLoad {
 /// The diagnostics-only projection of [`closure_load`] — the form the corpus
 /// `trap.md` harness reconciles. Resolution-only (the reconcile's established
 /// front-end-completeness contract). See [`closure_load`] for the full contract.
-pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<FileDiagnostics> {
+pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> CheckedClosure {
     // Matcher-aware, exactly as the compile path: an app carrying a claimed exotic
     // literal (`2026-07-20`) must reconcile the SAME `TypedLit` lexing the compile
     // sees, never a content-free re-scan into a spurious parse error (slice 8d-i·b).
-    let (harness, claims) = crate::matcher_eval::build_matcher_and_claims(stdlib_root);
+    let (harness, claims, stdlib_files) =
+        crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
-    closure_load_matched(app_root, stdlib_root, &matcher).diagnostics
+    let load = closure_load_impl(
+        app_root,
+        stdlib_root,
+        false,
+        Some(&matcher),
+        Some(stdlib_files),
+    );
+    CheckedClosure {
+        app_file_count: app_file_count(&load.loaded, app_root),
+        diagnostics: load.diagnostics,
+    }
 }
 
-/// How many **app-owned** module files the loader actually attributes to
-/// `app_root` — used to tell a genuinely clean closure (every loaded file
-/// diagnostic-free) apart from a vacuously empty one (zero files attributed at
-/// all, debt #58). [`closure_diagnostics`]/[`closure_check_diagnostics`] omit a
-/// clean file from their result, so an empty `Vec` from either is ambiguous on
-/// its own; this is the count a caller checks first. `app_root` **must** already
-/// be canonicalized — the same `starts_with(app_root)` attribution
-/// [`closure_load_impl`] uses.
-#[must_use]
-pub(crate) fn closure_app_file_count(app_root: &Path, stdlib_root: &Path) -> usize {
-    let fs = DiskFs::new();
-    let loaded = load_project(&fs, app_root, Some(stdlib_root));
+/// A closure front-end result plus the count of **app-owned** module files the
+/// loader attributed to `app_root` — read off the SAME load the diagnostics came
+/// from, so the vacuous-green guard (debt #58) costs no extra pass.
+pub(crate) struct CheckedClosure {
+    /// How many app-owned module files the closure attributed. Zero means the
+    /// closure saw nothing of the app: a vacuous green, never a clean one.
+    pub(crate) app_file_count: usize,
+    /// The app-owned diagnostics, grouped per file (a clean file is omitted).
+    pub(crate) diagnostics: Vec<FileDiagnostics>,
+}
+
+/// How many **app-owned** module files an already-loaded closure attributes to
+/// `app_root`. `app_root` **must** already be canonicalized — the same
+/// `starts_with(app_root)` attribution [`closure_load_impl`] uses.
+fn app_file_count(loaded: &LoadedProject, app_root: &Path) -> usize {
     loaded
         .module_files()
         .filter(|f| f.path.starts_with(app_root))
@@ -234,15 +248,23 @@ pub(crate) fn closure_app_file_count(app_root: &Path, stdlib_root: &Path) -> usi
 /// `ckc check <dir>` surfaces the SAME type diagnostics `ckc run` would. The
 /// only caller that folds the type stage in — the corpus `trap.md` reconcile
 /// keeps to [`closure_diagnostics`] (resolution-only).
-pub(crate) fn closure_check_diagnostics(
-    app_root: &Path,
-    stdlib_root: &Path,
-) -> Vec<FileDiagnostics> {
+pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> CheckedClosure {
     // Matcher-aware, like `closure_diagnostics` / the compile path — so `ckc check`
     // on an app with a claimed exotic literal sees its `TypedLit`, not a parse error.
-    let (harness, claims) = crate::matcher_eval::build_matcher_and_claims(stdlib_root);
+    let (harness, claims, stdlib_files) =
+        crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
-    closure_load_impl(app_root, stdlib_root, true, Some(&matcher)).diagnostics
+    let load = closure_load_impl(
+        app_root,
+        stdlib_root,
+        true,
+        Some(&matcher),
+        Some(stdlib_files),
+    );
+    CheckedClosure {
+        app_file_count: app_file_count(&load.loaded, app_root),
+        diagnostics: load.diagnostics,
+    }
 }
 
 /// Run the whole front-end over the project closure rooted at `app_root`, with
@@ -267,7 +289,35 @@ pub(crate) fn closure_check_diagnostics(
 /// reconcile both consume this form; the type stage is folded in only through
 /// [`closure_check_diagnostics`] (the `ckc check` command).
 pub(crate) fn closure_load(app_root: &Path, stdlib_root: &Path) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false, None)
+    closure_load_impl(app_root, stdlib_root, false, None, None)
+}
+
+/// Load the closure's files, **resuming** into `prior` when the caller already
+/// read, lexed and parsed the injected stdlib for an earlier pass (the matcher
+/// harness). Resuming appends only the app's own files, so the stdlib is read
+/// and parsed ONCE per process instead of once per pass.
+///
+/// The resume is taken only when the app root is not itself the stdlib root: a
+/// file `prior` already ingested keeps the lexing it was ingested with (the
+/// harness lexes content-free), so `ckc check <stdlib>` — where the stdlib IS
+/// the app whose exotic literals must lex to `TypedLit` — must take the fresh,
+/// matcher-aware load instead.
+fn closure_files(
+    fs: DiskFs,
+    app_root: &Path,
+    stdlib_root: &Path,
+    matcher: Option<&dyn LiteralMatcher>,
+    prior: Option<LoadedProject>,
+) -> LoadedProject {
+    match prior {
+        Some(prior) if app_root != stdlib_root => {
+            ck_load::load_project_resumed(&fs, prior, app_root, matcher)
+        }
+        _ => match matcher {
+            Some(m) => load_project_with_matcher(&fs, app_root, Some(stdlib_root), m),
+            None => load_project(&fs, app_root, Some(stdlib_root)),
+        },
+    }
 }
 
 /// [`closure_load`], but with the exotic-literal `matcher` applied to the
@@ -281,7 +331,20 @@ pub(crate) fn closure_load_matched(
     stdlib_root: &Path,
     matcher: &dyn LiteralMatcher,
 ) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false, Some(matcher))
+    closure_load_impl(app_root, stdlib_root, false, Some(matcher), None)
+}
+
+/// [`closure_load_matched`], resuming into the `prior` load the matcher harness
+/// already performed over the injected stdlib — so the run path reads, lexes and
+/// parses the stdlib once, not once per pass. See [`closure_files`] for the
+/// `app_root == stdlib_root` fallback.
+pub(crate) fn closure_load_resumed(
+    app_root: &Path,
+    stdlib_root: &Path,
+    matcher: &dyn LiteralMatcher,
+    prior: LoadedProject,
+) -> ClosureLoad {
+    closure_load_impl(app_root, stdlib_root, false, Some(matcher), Some(prior))
 }
 
 /// The shared body of [`closure_load`] (resolution-only) and
@@ -294,12 +357,10 @@ fn closure_load_impl(
     stdlib_root: &Path,
     typecheck: bool,
     matcher: Option<&dyn LiteralMatcher>,
+    prior: Option<LoadedProject>,
 ) -> ClosureLoad {
     let fs = DiskFs::new();
-    let loaded = match matcher {
-        Some(m) => load_project_with_matcher(&fs, app_root, Some(stdlib_root), m),
-        None => load_project(&fs, app_root, Some(stdlib_root)),
-    };
+    let loaded = closure_files(fs, app_root, stdlib_root, matcher, prior);
     let mut interner = Interner::new();
 
     // N2 + link over the *whole* closure: what lets an app-owned ref bind a stdlib symbol.
@@ -328,7 +389,7 @@ fn closure_load_impl(
     diags.extend(loaded.diagnostics.iter().cloned());
     diags.extend(effects.diagnostics.iter().cloned());
     diags.extend(linked.diagnostics.iter().cloned());
-    diags.extend(app_parse_diagnostics(&loaded, app_root, matcher));
+    diags.extend(app_parse_diagnostics(&loaded, app_root));
     diags.extend(resolve_app_bodies(
         &loaded,
         app_root,
@@ -370,29 +431,20 @@ fn closure_load_impl(
     }
 }
 
-/// Re-derive parse diagnostics for each **app-owned** module file under its own
-/// [`FileId`]. The loader keeps each file's parsed *tree* but discards its parse
-/// diagnostics (its contract is the structural L1/L2 checks only — `loader.rs`),
-/// so without this the lexer/parser diagnostics (E0036 statement-`match`, E0048,
-/// …) the single-file [`front_end`] surfaced would silently vanish from the
-/// closure reconcile. The re-lex uses the same `matcher` (when present) the loader
-/// applied, so a claimed exotic literal (`2026-07-20`) re-derives as its `TypedLit`
-/// token here too — never re-scanned content-free into a spurious parse error.
-fn app_parse_diagnostics(
-    loaded: &LoadedProject,
-    app_root: &Path,
-    matcher: Option<&dyn LiteralMatcher>,
-) -> Vec<Diagnostic> {
+/// The parse diagnostics of each **app-owned** module file, read off the load.
+/// The loader excludes them from its own `diagnostics` (its contract is the
+/// structural L1/L2 checks only — `loader.rs`), so without this the
+/// lexer/parser diagnostics (E0036 statement-`match`, E0048, …) the single-file
+/// [`front_end`] surfaced would silently vanish from the closure reconcile.
+/// They are retained per file at ingest ([`ck_load::LoadedFile::parse_diagnostics`]),
+/// so this reads the diagnostics of the very lexing the loader applied — a
+/// claimed exotic literal (`2026-07-20`) is its `TypedLit` here too, and no file
+/// is lexed or parsed a second time.
+fn app_parse_diagnostics(loaded: &LoadedProject, app_root: &Path) -> Vec<Diagnostic> {
     loaded
         .module_files()
         .filter(|f| f.path.starts_with(app_root))
-        .flat_map(|f| {
-            let lexed = match matcher {
-                Some(m) => ck_lex::lex_with_matcher(f.file, &f.src, m),
-                None => ck_lex::lex(f.file, &f.src),
-            };
-            ck_parser::parse(f.file, lexed).diagnostics
-        })
+        .flat_map(|f| f.parse_diagnostics.iter().cloned())
         .collect()
 }
 

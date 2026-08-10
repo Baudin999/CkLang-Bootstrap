@@ -93,6 +93,16 @@ pub struct LoadedFile {
     pub type_seats: Vec<crate::desugar::TypeSeat>,
     /// The generated block-sizing width seats (`crate::desugar::WidthSeat`).
     pub width_seats: Vec<crate::desugar::WidthSeat>,
+    /// This file's lex/parse diagnostics, retained from the ingest that
+    /// produced [`tree`](Self::tree).
+    ///
+    /// The loader does **not** fold these into its own
+    /// [`LoadedProject::diagnostics`] — its contract is the structural L1/L2
+    /// checks, and a `.ckh` header's bodyless `fn` signatures parse-error by
+    /// design. They are kept per file so a caller that *does* want the parser's
+    /// surface (the app-owned reconcile) reads them here instead of re-lexing
+    /// and re-parsing the same text a second time.
+    pub parse_diagnostics: Vec<Diagnostic>,
 }
 
 impl LoadedFile {
@@ -113,6 +123,11 @@ impl LoadedFile {
 pub struct LoadedProject {
     pub files: Vec<LoadedFile>,
     pub diagnostics: Vec<Diagnostic>,
+    /// The unit roots this closure already walked — carried so a caller that
+    /// loads the stdlib for one pass can *resume* into the app for the next
+    /// ([`load_project_resumed`]) instead of re-reading, re-lexing and
+    /// re-parsing every stdlib file a second time.
+    pub visited: BTreeSet<PathBuf>,
 }
 
 impl LoadedProject {
@@ -200,13 +215,14 @@ fn load_closure(
     LoadedProject {
         files: ctx.files,
         diagnostics: ctx.diagnostics,
+        visited: ctx.visited,
     }
 }
 
 /// Lexically collapse `.` and `..` in `path` without consulting the
 /// filesystem, so a dependency's `../lib` resolves to the same canonical key
 /// whether the [`FileSystem`] is the real disk or an exact-keyed [`MemFs`].
-fn normalize(path: &Path) -> PathBuf {
+pub(crate) fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for comp in path.components() {
         match comp {
@@ -224,19 +240,19 @@ fn normalize(path: &Path) -> PathBuf {
 
 /// Loader accumulator threaded through the recursive unit walk.
 #[derive(Default)]
-struct Ctx<'a> {
-    files: Vec<LoadedFile>,
-    diagnostics: Vec<Diagnostic>,
+pub(crate) struct Ctx<'a> {
+    pub(crate) files: Vec<LoadedFile>,
+    pub(crate) diagnostics: Vec<Diagnostic>,
     /// Roots already loaded — guards a dependency diamond/cycle from loading a
     /// unit (and re-reporting its modules) twice.
-    visited: BTreeSet<PathBuf>,
+    pub(crate) visited: BTreeSet<PathBuf>,
     /// The injected exotic-literal matcher (`plan_literals` §5), applied only to
     /// files under [`app_root`](Self::app_root). `None` on the content-free path.
-    matcher: Option<&'a dyn LiteralMatcher>,
+    pub(crate) matcher: Option<&'a dyn LiteralMatcher>,
     /// The normalized app root — a file whose path starts with it is app-owned
     /// and gets matcher-aware lexing; the injected stdlib (a different root) does
     /// not.
-    app_root: Option<PathBuf>,
+    pub(crate) app_root: Option<PathBuf>,
 }
 
 impl Ctx<'_> {
@@ -283,6 +299,7 @@ impl Ctx<'_> {
             file,
             path,
             src,
+            parse_diagnostics: parsed.diagnostics,
             tree: parsed.tree,
             kind,
             typed_literals,
@@ -312,7 +329,7 @@ impl Ctx<'_> {
 }
 
 /// Load one unit (project or dependency) and recurse into its dependencies.
-fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
+pub(crate) fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
     if !ctx.visited.insert(root.to_path_buf()) {
         return; // already loaded via another dependency path.
     }

@@ -90,7 +90,9 @@ pub fn build_matcher_harness(stdlib_root: &Path) -> MatcherHarness {
 /// The captures records are synthesized here too (the same `capture_shape` run
 /// the settle pass drives), so the returned table is complete.
 #[must_use]
-pub fn build_matcher_and_claims(stdlib_root: &Path) -> (MatcherHarness, LiteralClaimTable) {
+pub fn build_matcher_and_claims(
+    stdlib_root: &Path,
+) -> (MatcherHarness, LiteralClaimTable, LoadedProject) {
     let (mut harness, loaded, linked) = build_harness_core(stdlib_root);
     // Extract the claims from the SAME linked closure the harness captured, so the
     // fold `FnId`s match the provider. `stdlib_root` is the app root here (the
@@ -113,6 +115,7 @@ pub fn build_matcher_and_claims(stdlib_root: &Path) -> (MatcherHarness, LiteralC
     (
         harness,
         LiteralClaimTable::from_parts(claims, captures_by_fn),
+        loaded,
     )
 }
 
@@ -259,12 +262,17 @@ fn capture_bodies(
         };
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+        // ONE `Arc<str>` per page, cloned per fn (a refcount bump). Building it
+        // inside the per-fn loop copied the whole file text once per declared
+        // fn — O(fns x file bytes) memcpy for an identical value.
+        let src_arc: Arc<str> = Arc::from(f.src.as_str());
         for (fn_id, decl) in fn_decls(&f.tree, &f.src, scope, interner) {
             if opcodes.contains_key(&fn_id) {
                 continue; // a floor leaf folds by opcode, not by an interpreted body
             }
             capture_one(
                 f, scope, &resolved, decl, fn_id, tables, opcodes, provider, interner, &mut diags,
+                &src_arc,
             );
         }
     }
@@ -287,6 +295,7 @@ fn capture_one(
     provider: &mut ConstEvalBodies,
     interner: &mut Interner,
     diags: &mut Vec<ck_diag::Diagnostic>,
+    src_arc: &Arc<str>,
 ) {
     let (Some(body_node), Some(&idx)) = (decl.body(), resolved.bodies_by_fn.get(&fn_id)) else {
         return;
@@ -296,7 +305,7 @@ fn capture_one(
     };
     let body = lower_body(body_node, resolved_body, &f.src, interner);
     provider.insert_body(fn_id, body.clone());
-    provider.insert_src(fn_id, Arc::from(f.src.as_str()));
+    provider.insert_src(fn_id, Arc::clone(src_arc));
     let Some(signature) = tables.signatures.fn_signature(fn_id) else {
         return;
     };

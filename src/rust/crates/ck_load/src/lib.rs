@@ -29,6 +29,9 @@ mod desugar;
 pub use desugar::{DesugaredModule, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat, desugar_actors};
 
 mod loader;
+mod resume;
+pub use resume::load_project_resumed;
+
 pub use loader::{
     LoadedFile, LoadedKind, LoadedProject, find_root, load_project, load_project_with_matcher,
 };
