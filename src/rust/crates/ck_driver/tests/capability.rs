@@ -51,20 +51,43 @@ use ck_codegen::{BackendOpt, CodegenError};
 use ck_driver::compile::CompileError;
 use ck_driver::run::RunError;
 
-/// Every fixture must exercise exactly one cell, so the tree is small and each
-/// row is readable. This is a floor, not a ceiling: it only guards against the
-/// directory being silently emptied (a vacuous green).
-const MIN_CELLS: usize = 10;
+/// The exact number of cells in `tests/capability/`. Every fixture exercises
+/// one cell, so this is the matrix's size, asserted for **equality** — the same
+/// shape as the conformance harness's untrapped-diagnostic ratchet.
+///
+/// A floor would have been a ceiling. `>=` guards only against the directory
+/// being emptied; it lets the matrix sit at ten cells forever while the set of
+/// (law, position) pairs it is supposed to cover keeps growing, which is the
+/// "threshold that never ratchets" failure the project's allow-list policy
+/// exists to prevent. Equality makes every change to the tree a conscious edit:
+///
+/// - **adding cells** fails until this number is raised in the same commit —
+///   the intended direction, and the reason a slice that touches lowering
+///   should land its cells alongside the change that moved them;
+/// - **deleting cells** fails too. A cell is only legitimately removed when the
+///   law it pins stops existing; that is a deliberate act, not a side effect.
+const CELL_COUNT: usize = 10;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
     let root = repo_root();
     let fixtures = collect_fixtures(&root.join("tests").join("capability"));
+    // Two asserts rather than one equality, so each direction carries the
+    // instruction that actually applies to it.
+    let found = fixtures.len();
     assert!(
-        fixtures.len() >= MIN_CELLS,
-        "the capability matrix has {} cell(s), fewer than the {MIN_CELLS} floor — \
-         fixtures were deleted, not added",
-        fixtures.len()
+        found >= CELL_COUNT,
+        "the capability matrix has {found} cell(s), but `CELL_COUNT` says \
+         {CELL_COUNT} — cells were REMOVED. A cell is only removed when the law it \
+         pins stops existing; if that is what happened, lower `CELL_COUNT` to \
+         {found} in this commit and name the retired law in the message."
+    );
+    assert!(
+        found <= CELL_COUNT,
+        "the capability matrix has {found} cell(s), but `CELL_COUNT` says \
+         {CELL_COUNT} — raise `CELL_COUNT` to {found} in this commit. The matrix \
+         ratchets UP: a slice that moves a capability lands its cells alongside \
+         the change that moved it."
     );
 
     let stdlib = root.join("tests").join("corpus").join("stdlib");
