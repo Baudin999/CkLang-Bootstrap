@@ -481,7 +481,7 @@ fn spawn_target_of_let(src: &str, node: &SyntaxNode) -> Option<(String, String)>
     ) {
         return None;
     }
-    let mut binders = std::collections::HashSet::new();
+    let mut binders: Vec<String> = Vec::new();
     super::pattern_binders(src, pattern, &mut binders);
     let binder: String = binders.into_iter().next()?;
     let value = node

@@ -234,3 +234,55 @@ actor Main {
     assert!(!out.src.contains("ck_send_Inc(0::usize"));
     assert!(!out.src.contains("ck_drain(0::usize"));
 }
+
+/// **The binder-order gate** (owner mandate: "the binaries need to be byte
+/// comparable"). [`pattern_binders`] feeds three callers that need *the* binder
+/// of a pattern and take the FIRST one, splicing it into GENERATED CkLang SOURCE
+/// TEXT — the actor-scope `let mut` field name, a `receive` slot's parameter
+/// name, and the handle in a generated `ck_drain` pump call. Collected into a
+/// `HashSet`, the "first" one was chosen by `RandomState`, so the same file
+/// could compile to two different working programs — naming a different
+/// variable, not merely reordering output.
+///
+/// `Point(a, b): Point` is the reachable shape: a `TypeAssertPattern`, which is
+/// exactly what those three callers require, binding two names. (Field *puns* —
+/// `Point { x, y }` — do NOT reach it: the grammar makes them bare `Ident`
+/// tokens rather than `IdentPattern` nodes, which is why an obvious probe of
+/// that form shows nothing.)
+///
+/// The loop is what makes this a gate rather than a coin flip. `HashSet::new()`
+/// takes a fresh `RandomState` per construction, so 64 rebuilds in ONE process
+/// sample 64 seeds; a revert to a hash container fails here with overwhelming
+/// probability, where a single sample would pass half the time.
+#[test]
+fn a_patterns_binders_come_back_in_source_order_under_every_hasher_seed() {
+    fn first_multi(src: &str, node: &SyntaxNode) -> Option<Vec<String>> {
+        if node.kind == SyntaxKind::TypeAssertPattern {
+            let mut found = Vec::new();
+            pattern_binders(src, node, &mut found);
+            if found.len() > 1 {
+                return Some(found);
+            }
+        }
+        child_nodes(node).find_map(|c| first_multi(src, c))
+    }
+
+    let src = "mod M\n\nfn f() -> Unit {\n  let Point(a, b): Point = p\n}\n";
+    let parsed = ck_parser::parse(ck_span::FileId(0), ck_lex::lex(ck_span::FileId(0), src));
+
+    for rebuild in 0..64 {
+        let got = first_multi(src, &parsed.tree).expect(
+            "`Point(a, b): Point` must still parse as a TypeAssertPattern binding TWO names — \
+             if this is None the fixture no longer exercises the multi-binder case and the gate \
+             has gone vacuous",
+        );
+        assert_eq!(
+            got,
+            vec!["a".to_owned(), "b".to_owned()],
+            "rebuild {rebuild}: `pattern_binders` returned its binders out of source order. Its \
+             three callers take the FIRST binder and splice it into generated source text, so a \
+             hash-ordered container makes the same file compile to a different program run to \
+             run. The collector must stay an order-preserving `Vec`, never a `HashSet`."
+        );
+    }
+}

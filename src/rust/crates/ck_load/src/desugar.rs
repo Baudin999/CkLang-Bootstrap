@@ -52,7 +52,6 @@ use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxNode};
-use std::collections::HashSet;
 use std::fmt::Write as _;
 
 /// One desugared page: the regenerated source (every `actor` block replaced by
@@ -266,11 +265,30 @@ fn path_head_ident<'a>(src: &'a str, node: &SyntaxNode) -> Option<(Span, &'a str
 
 /// Every identifier a pattern subtree binds (its `IdentPattern` idents) — the
 /// shadow set a `match` arm / `let` / lambda / `for` introduces.
-fn pattern_binders(src: &str, node: &SyntaxNode, out: &mut HashSet<String>) {
+/// Every name `node`'s pattern binds, in **source order**, each once.
+///
+/// The order is load-bearing and the container must never become a `HashSet`
+/// again (owner mandate: "the binaries need to be byte comparable"). Three
+/// callers need *the* binder of a single-name pattern and take the FIRST one —
+/// the actor-scope `let mut` field name, a `receive` slot's parameter name, and
+/// the handle in a generated `ck_drain` pump call. All three splice that name
+/// into **generated CkLang source text**, so a hash-ordered pick does not merely
+/// reorder output: it names a different variable, and the same file compiles to
+/// two different working programs depending on the process's `RandomState` seed.
+///
+/// A pattern really can bind more than one name here: `Point(a, b): Point` is a
+/// `TypeAssertPattern` — exactly the shape those callers require — and yields
+/// `["a", "b"]` (probed). Field *puns* (`Point { x, y }`) do not, because the
+/// grammar makes them bare `Ident` tokens rather than `IdentPattern` nodes.
+///
+/// Membership-only callers (`rewrite.rs`'s shadowing scopes) collect this into a
+/// `HashSet` themselves, where order genuinely does not matter.
+fn pattern_binders(src: &str, node: &SyntaxNode, out: &mut Vec<String>) {
     if node.kind == SyntaxKind::IdentPattern
         && let Some(name) = first_ident(src, node)
+        && !out.iter().any(|seen| seen == name)
     {
-        out.insert(name.to_owned());
+        out.push(name.to_owned());
     }
     for child in child_nodes(node) {
         pattern_binders(src, child, out);
@@ -370,7 +388,7 @@ fn receive_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<ReceiveParts<
     let mut binder_name = None;
     let binder_text = match pattern {
         Some(p) if p.kind == SyntaxKind::TypeAssertPattern => {
-            let mut names = HashSet::new();
+            let mut names = Vec::new();
             pattern_binders(src, p, &mut names);
             binder_name = names.into_iter().next();
             node_text(src, p).to_owned()
@@ -660,7 +678,7 @@ fn collect_bindings(src: &str, actor: &SyntaxNode, diags: &mut Vec<Diagnostic>) 
             ));
             continue;
         }
-        let mut names = HashSet::new();
+        let mut names = Vec::new();
         pattern_binders(src, pattern, &mut names);
         let Some(name) = names.into_iter().next() else {
             continue;

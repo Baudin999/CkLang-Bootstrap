@@ -236,7 +236,7 @@ impl Rewriter<'_, '_> {
                         for grand in child_nodes(child) {
                             self.walk(grand);
                         }
-                        let mut binders = HashSet::new();
+                        let mut binders: Vec<String> = Vec::new();
                         if let Some(p) = child_nodes(child).next() {
                             pattern_binders(self.src, p, &mut binders);
                         }
@@ -255,13 +255,13 @@ impl Rewriter<'_, '_> {
             | SyntaxKind::LambdaExpr
             | SyntaxKind::ForStmt
             | SyntaxKind::TrapStmt => {
-                let mut binders = HashSet::new();
+                let mut binders: Vec<String> = Vec::new();
                 for child in child_nodes(node) {
                     if child.kind != SyntaxKind::Block {
                         pattern_binders(self.src, child, &mut binders);
                     }
                 }
-                self.scopes.push(binders);
+                self.scopes.push(binders.into_iter().collect());
                 for child in child_nodes(node) {
                     self.walk(child);
                 }
