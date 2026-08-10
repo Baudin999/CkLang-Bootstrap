@@ -307,9 +307,22 @@ fn print_diagnostics(path: &Path, root: &Path) {
     print!("{body}");
 }
 
+/// Topics under `tests/` this harness does **not** own.
+///
+/// `capability/` fixtures declare a BACK-HALF outcome in a `# capability` block
+/// (does it lower / does it assemble / what does it exit with) and are
+/// reconciled by `capability.rs` against the real compile → link → run path with
+/// the stdlib closure injected. This harness renders a fixture through the
+/// SINGLE-PAGE, stdlib-less front end: for a capability cell that snapshots the
+/// absence of the stdlib — noise that says nothing about the cell — and would
+/// drag that noise into the untrapped-diagnostic ratchet. Skipping the topic
+/// keeps the two harnesses' contracts disjoint; no existing fixture is affected.
+const FOREIGN_TOPICS: &[&str] = &["capability"];
+
 fn collect_fixtures(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     walk(root, &mut out);
+    out.retain(|p| !FOREIGN_TOPICS.contains(&topic_of(p, root).as_str()));
     out.sort();
     out
 }

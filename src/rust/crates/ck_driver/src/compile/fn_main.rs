@@ -27,7 +27,7 @@ use super::cross_module::lower_cross_module_fns;
 use super::maps::build_variant_facts;
 use super::{
     ClosureAnalysis, CompileError, SeamFacts, Tables, build_variant_tags, find_fn_main,
-    lowering_failed, resolve_dispatch, typecheck, user_fn_refs,
+    resolve_dispatch, typecheck, user_fn_refs,
 };
 
 /// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
@@ -138,7 +138,7 @@ fn emit_freestanding_entry(
         // `analyze_closure`); a backend setting, not a lowering fact.
         analysis.opt,
     )
-    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
+    .map_err(CompileError::Codegen)
 }
 
 /// What one `fn main` compile lowers BESIDE `main` + its same-module callees:
@@ -747,7 +747,7 @@ fn lower_main_floor(
         // `fn main` is never a generated `impl Actor<T>` body — no seats.
         &ck_lower::SeatFacts::default(),
     )
-    .map_err(|e| lowering_failed(&e))?;
+    .map_err(CompileError::Lowering)?;
     Ok((floor, pending))
 }
 

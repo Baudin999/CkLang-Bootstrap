@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: a record as a LIST ELEMENT.
+//
+// Law:     LC4 plans a list as a buffer of one-word scalar elements.
+// Position: the ELEMENT type is a record frame — wider than a word — so the
+//          pass has no layout to plan and no scalar to load at `ns[1]`.
+//
+// Contrast `list_scalar_runtime_index`: the same list construct, scalar
+// elements, runs. This is the element-width edge of the same law.
+
+mod Main
+
+record Node { id: Int }
+
+fn main() -> Int {
+  let ns: List<Node, 2> = [Node { id: 1 }, Node { id: 41 }];
+  ns[1].id
+}
+
+# capability
+
+lower: ListLayout

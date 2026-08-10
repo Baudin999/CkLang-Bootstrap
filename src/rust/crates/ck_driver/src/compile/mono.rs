@@ -309,7 +309,7 @@ pub(crate) type StampCx<'a> = Option<(FnId, &'a [Ty])>;
 /// leaves, not user fns) contribute nothing.
 ///
 /// # Errors
-/// [`CompileError::Codegen`] for a non-concrete instantiation (a `Var` that
+/// [`CompileError::Monomorphize`] for a non-concrete instantiation (a `Var` that
 /// survived substitution — a driver bug surfaced honestly, never a guessed
 /// stamp), a cross-instantiation self-recursion, or a template past the
 /// stamp cap.
@@ -336,7 +336,7 @@ pub(crate) fn stamps_for_body(
         }
         let span = hir.expr(*callee).span;
         if inst.args.iter().any(contains_var) {
-            return Err(CompileError::Codegen(format!(
+            return Err(CompileError::Monomorphize(format!(
                 "ckc: monomorphization failed: the generic call at {span:?} kept an \
                  unsubstituted type variable — instantiation must be manifest \
                  (turbofish-pinned; arguments never pin)"
@@ -346,7 +346,7 @@ pub(crate) fn stamps_for_body(
             && inst.fn_id == cur_fn
             && inst.args != cur_args
         {
-            return Err(CompileError::Codegen(format!(
+            return Err(CompileError::Monomorphize(format!(
                 "ckc: monomorphization failed: cross-instantiation self-recursion at \
                  {span:?} (a generic fn calling itself at different type arguments \
                  is outside LC6's frame)"
@@ -375,7 +375,7 @@ fn mint_stamp(
 ) -> Result<FnId, CompileError> {
     if table.count_for(orig) >= MAX_STAMPS_PER_TEMPLATE {
         let name = interner.resolve(interner.fn_data(orig).name).to_owned();
-        return Err(CompileError::Codegen(format!(
+        return Err(CompileError::Monomorphize(format!(
             "ckc: monomorphization failed: `{name}` exceeded {MAX_STAMPS_PER_TEMPLATE} \
              distinct instantiations (at {span:?}) — likely an indirect \
              cross-instantiation recursion, which is outside LC6's frame"

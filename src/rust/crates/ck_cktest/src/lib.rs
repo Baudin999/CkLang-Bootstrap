@@ -21,8 +21,12 @@ use ck_diag::{Diagnostic, Style, render_file};
 use ck_hir::Interner;
 use ck_load::MemFs;
 
+mod capability;
 mod diag_trap;
 mod pipeline;
+pub use capability::{
+    Capability, CapabilityReconciliation, Stage, parse_capability, reconcile_capability,
+};
 pub use diag_trap::{TrapLine, TrapReconciliation, parse_trap_lines, reconcile_diagnostic_traps};
 use diag_trap::{line_col, parse_trap_line};
 pub use pipeline::{build_const_eval_bodies, standard_glyph_methods};
@@ -115,6 +119,12 @@ pub struct CkTest {
     /// Verbatim contents of a `# tests` block, preserved for forward
     /// compatibility. The v0 harness does not evaluate them.
     pub tests_block: Option<String>,
+    /// The declared back-half outcome from a `# capability` block — `None` for
+    /// every fixture that does not carry one, which is every fixture outside
+    /// `tests/capability/`. Consumed ONLY by the capability harness
+    /// (`ck_driver/tests/capability.rs`); the four front-end harnesses ignore
+    /// it. See [`Capability`].
+    pub capability: Option<Capability>,
 }
 
 /// Error raised by `parse` when a `.cktest` file violates the format.
@@ -139,6 +149,7 @@ enum Directive {
     Expected(ExpectedKind),
     Tests,
     Trap,
+    Capability,
 }
 
 /// Recognise a `# ...` directive on a (left-trimmed) line. `Ok(None)` means the
@@ -172,128 +183,184 @@ fn classify_directive(trimmed: &str, lineno: usize) -> Result<Option<Directive>,
     if trimmed == "# trap" {
         return Ok(Some(Directive::Trap));
     }
+    if trimmed == "# capability" {
+        return Ok(Some(Directive::Capability));
+    }
     Ok(None)
+}
+
+/// Which section the scanner is currently inside — the cursor deciding where the
+/// next content line is appended.
+enum Section {
+    None,
+    Page(usize),
+    Expected(usize),
+    Tests,
+    Trap,
+    Capability,
+}
+
+/// The scanner's mutable state: one accumulator per section plus the [`Section`]
+/// cursor. Bundled so the two halves of the scan — *opening* a section on a
+/// directive and *appending* a content line to the open one — are each one small
+/// method, rather than a single loop body juggling every accumulator at once.
+struct Scan {
+    pages: Vec<Page>,
+    expected: Vec<ExpectedSection>,
+    tests_block: Option<String>,
+    tests_body: String,
+    /// The `# capability` block's raw body plus the line it opened on (the
+    /// `ParseError` location); `Some` also marks the block as already seen.
+    capability: Option<(usize, String)>,
+    /// Raw `# trap` lines paired with their source line number, parsed into
+    /// [`TrapLine`]s after the scan. `saw_trap` rejects a duplicate block.
+    trap_lines: Vec<(usize, String)>,
+    saw_trap: bool,
+    cursor: Section,
+}
+
+impl Scan {
+    fn new() -> Self {
+        Self {
+            pages: Vec::new(),
+            expected: Vec::new(),
+            tests_block: None,
+            tests_body: String::new(),
+            capability: None,
+            trap_lines: Vec::new(),
+            saw_trap: false,
+            cursor: Section::None,
+        }
+    }
+
+    /// Finalize an open `# tests` block — any following directive, and the end of
+    /// the file, closes it.
+    fn close_tests(&mut self) {
+        if matches!(self.cursor, Section::Tests) {
+            self.tests_block = Some(std::mem::take(&mut self.tests_body));
+        }
+    }
+
+    /// Open the section a directive names, rejecting a second `# tests` /
+    /// `# trap` / `# capability` block (each may appear at most once).
+    fn open(&mut self, directive: Directive, lineno: usize) -> Result<(), ParseError> {
+        let duplicate = |what: &str| ParseError {
+            line: lineno,
+            message: format!("duplicate `# {what}` block"),
+        };
+        match directive {
+            Directive::Page(path) => {
+                self.close_tests();
+                self.pages.push(Page {
+                    path,
+                    source: String::new(),
+                });
+                self.cursor = Section::Page(self.pages.len() - 1);
+            }
+            Directive::Expected(kind) => {
+                self.close_tests();
+                self.expected.push(ExpectedSection {
+                    kind,
+                    body: String::new(),
+                });
+                self.cursor = Section::Expected(self.expected.len() - 1);
+            }
+            Directive::Tests => {
+                if self.tests_block.is_some() || matches!(self.cursor, Section::Tests) {
+                    return Err(duplicate("tests"));
+                }
+                self.cursor = Section::Tests;
+            }
+            Directive::Trap => {
+                if self.saw_trap {
+                    return Err(duplicate("trap"));
+                }
+                self.close_tests();
+                self.saw_trap = true;
+                self.cursor = Section::Trap;
+            }
+            Directive::Capability => {
+                if self.capability.is_some() {
+                    return Err(duplicate("capability"));
+                }
+                self.close_tests();
+                self.capability = Some((lineno, String::new()));
+                self.cursor = Section::Capability;
+            }
+        }
+        Ok(())
+    }
+
+    /// Append one non-directive line to the open section. `line` is the raw text
+    /// (page and snapshot bodies keep their indentation); `trimmed` is the
+    /// left-trimmed form the line-oriented `# trap` / `# capability` blocks read.
+    fn content(&mut self, line: &str, trimmed: &str, lineno: usize) -> Result<(), ParseError> {
+        match self.cursor {
+            Section::None => {
+                if !trimmed.is_empty() {
+                    return Err(ParseError {
+                        line: lineno,
+                        message: "content before first directive".into(),
+                    });
+                }
+            }
+            Section::Page(i) => push_line(&mut self.pages[i].source, line),
+            Section::Expected(i) => push_line(&mut self.expected[i].body, line),
+            Section::Tests => push_line(&mut self.tests_body, line),
+            Section::Trap => {
+                if !trimmed.is_empty() {
+                    self.trap_lines.push((lineno, trimmed.to_string()));
+                }
+            }
+            Section::Capability => {
+                if let Some((_, body)) = self.capability.as_mut() {
+                    push_line(body, trimmed);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Append `line` plus its newline to a section-body accumulator.
+fn push_line(buf: &mut String, line: &str) {
+    buf.push_str(line);
+    buf.push('\n');
 }
 
 /// Parse a `.cktest` file's source text.
 ///
 /// # Errors
 /// Returns `ParseError` for malformed directives: missing path on `# page:`,
-/// unknown `# expected:` kind, duplicate `# tests` / `# trap` block, a
-/// malformed `# trap` line, or non-blank content before the first directive.
+/// unknown `# expected:` kind, a duplicate `# tests` / `# trap` / `# capability`
+/// block, a malformed `# trap` or `# capability` line, or non-blank content
+/// before the first directive.
 pub fn parse(src: &str) -> Result<CkTest, ParseError> {
-    enum Section {
-        None,
-        Page(usize),
-        Expected(usize),
-        Tests,
-        Trap,
-    }
-
-    let mut pages: Vec<Page> = Vec::new();
-    let mut expected: Vec<ExpectedSection> = Vec::new();
-    let mut tests_block: Option<String> = None;
-    let mut tests_body = String::new();
-    // Raw `# trap` lines paired with their source line number, parsed into
-    // `TrapLine`s after the scan. `saw_trap` rejects a duplicate block.
-    let mut trap_lines: Vec<(usize, String)> = Vec::new();
-    let mut saw_trap = false;
-    let mut cursor = Section::None;
-
+    let mut scan = Scan::new();
     for (idx, line) in src.lines().enumerate() {
         let lineno = idx + 1;
         let trimmed = line.trim_start();
-
-        // Any new directive while a `# tests` block is open finalizes it.
         match classify_directive(trimmed, lineno)? {
-            Some(Directive::Page(path)) => {
-                if matches!(cursor, Section::Tests) {
-                    tests_block = Some(std::mem::take(&mut tests_body));
-                }
-                pages.push(Page {
-                    path,
-                    source: String::new(),
-                });
-                cursor = Section::Page(pages.len() - 1);
-            }
-            Some(Directive::Expected(kind)) => {
-                if matches!(cursor, Section::Tests) {
-                    tests_block = Some(std::mem::take(&mut tests_body));
-                }
-                expected.push(ExpectedSection {
-                    kind,
-                    body: String::new(),
-                });
-                cursor = Section::Expected(expected.len() - 1);
-            }
-            Some(Directive::Tests) => {
-                if tests_block.is_some() || matches!(cursor, Section::Tests) {
-                    return Err(ParseError {
-                        line: lineno,
-                        message: "duplicate `# tests` block".into(),
-                    });
-                }
-                cursor = Section::Tests;
-            }
-            Some(Directive::Trap) => {
-                if saw_trap {
-                    return Err(ParseError {
-                        line: lineno,
-                        message: "duplicate `# trap` block".into(),
-                    });
-                }
-                if matches!(cursor, Section::Tests) {
-                    tests_block = Some(std::mem::take(&mut tests_body));
-                }
-                saw_trap = true;
-                cursor = Section::Trap;
-            }
-            None => match cursor {
-                Section::None => {
-                    if !trimmed.is_empty() {
-                        return Err(ParseError {
-                            line: lineno,
-                            message: "content before first directive".into(),
-                        });
-                    }
-                }
-                Section::Page(i) => {
-                    pages[i].source.push_str(line);
-                    pages[i].source.push('\n');
-                }
-                Section::Expected(i) => {
-                    expected[i].body.push_str(line);
-                    expected[i].body.push('\n');
-                }
-                Section::Tests => {
-                    tests_body.push_str(line);
-                    tests_body.push('\n');
-                }
-                Section::Trap => {
-                    if !trimmed.is_empty() {
-                        trap_lines.push((lineno, trimmed.to_string()));
-                    }
-                }
-            },
+            Some(directive) => scan.open(directive, lineno)?,
+            None => scan.content(line, trimmed, lineno)?,
         }
     }
-
-    if matches!(cursor, Section::Tests) {
-        tests_block = Some(tests_body);
-    }
-
-    finish_parse(pages, expected, tests_block, trap_lines)
+    scan.close_tests();
+    finish_parse(scan)
 }
 
-/// Canonicalize every section body, parse the raw `# trap` lines, and assemble
-/// the [`CkTest`]. Split out of [`parse`] to keep its scanning loop under the
-/// line-count cap.
-fn finish_parse(
-    mut pages: Vec<Page>,
-    mut expected: Vec<ExpectedSection>,
-    mut tests_block: Option<String>,
-    trap_lines: Vec<(usize, String)>,
-) -> Result<CkTest, ParseError> {
+/// Canonicalize every section body, parse the raw `# trap` / `# capability`
+/// lines, and assemble the [`CkTest`]. Split out of [`parse`] so the scan stays
+/// a scan: everything that *validates* a block's contents happens here.
+fn finish_parse(scan: Scan) -> Result<CkTest, ParseError> {
+    let Scan {
+        mut pages,
+        mut expected,
+        mut tests_block,
+        trap_lines,
+        capability,
+        ..
+    } = scan;
     for p in &mut pages {
         p.source = canonicalize_body(&p.source);
     }
@@ -309,11 +376,16 @@ fn finish_parse(
         traps.push(parse_trap_line(&raw, lineno)?);
     }
 
+    let capability = capability
+        .map(|(lineno, body)| parse_capability(&body, lineno))
+        .transpose()?;
+
     Ok(CkTest {
         pages,
         expected,
         traps,
         tests_block,
+        capability,
     })
 }
 
@@ -476,6 +548,15 @@ pub fn render_blessed(test: &CkTest, topic: &str) -> String {
         out.push('\n');
     }
 
+    // A `# capability` block is authored intent like `# trap` — bless
+    // round-trips it, never regenerates it, so `CK_BLESS=1` can never silently
+    // re-declare what a capability cell does.
+    if let Some(capability) = &test.capability {
+        out.push_str("# capability\n\n");
+        out.push_str(&capability.to_string());
+        out.push_str("\n\n");
+    }
+
     // A `# trap` block is authored intent, never blessed from compiler output —
     // bless round-trips it verbatim so re-blessing a trap fixture is a no-op.
     if !test.traps.is_empty() {
@@ -516,6 +597,7 @@ mod tests {
             expected: Vec::new(),
             traps: Vec::new(),
             tests_block: None,
+            capability: None,
         }
     }
 

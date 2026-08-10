@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: a scalar list literal indexed by a RUNTIME value.
+//
+// Law:     `xs[i]` — the postfix index-read over a `List<T, N>` (LC4: the
+//          list is a buffer-pointer word; the read is scaled offset
+//          arithmetic).
+// Position: the INDEX is a loop-carried `let mut`, not a literal — so the
+//          offset must be computed, never constant-folded.
+//
+// The four elements sum to 42, so exit 42 proves every slot was reached at
+// its own computed offset.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [10, 11, 12, 9];
+  let mut i: Int = 0;
+  let mut sum: Int = 0;
+  while<10> i < 4 {
+    sum with mut sum + xs[i];
+    i with mut i + 1;
+  }
+  sum
+}
+
+# capability
+
+runs: 42

@@ -72,6 +72,10 @@ test fn main_has_one_actor(ast: Ast) {
 
 `# tests` (literal) ends the virtual file system and begins test-function declarations. Everything after `# tests` is parsed as CkLang source in a synthetic test module whose imports include the test framework's types and effects.
 
+### Capability block
+
+`# capability` (literal) declares what the **back half** of the pipeline does with the fixture's pages: one line, one of `typecheck: E####[, E####]` / `lower: <LowerError variant>` / `codegen: <CodegenError variant>` / `runs: <exit code>`. It is the back-half sibling of `# trap` — authored intent, never blessed, reconciled strictly in both directions — and exists because lowering, codegen, and *running* have no renderable snapshot the way tokens, a CST, or diagnostics do; the only honest observation is the outcome. Only `tests/capability/` fixtures carry one, and only `ck_driver/tests/capability.rs` reads it. See [`tests/README.md`](../tests/README.md).
+
 ### Why a virtual file system, not real files on disk
 
 - **Hermeticity.** Each fixture is self-contained. No accidental cross-fixture state.

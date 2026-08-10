@@ -612,10 +612,6 @@ fn fn_loc_cap(crate_name: &str) -> usize {
 /// with a comment explaining why splitting would harm clarity. New entries
 /// must be justified in code review per the project allow-list policy.
 const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
-    // `# page:` / `# expected:` / `# tests` directive parser; the state-
-    // machine cursor invariant is clearer as one body than as per-directive
-    // handlers sharing mutable state via &mut params.
-    ("ck_cktest", "src/lib.rs", "parse"),
     // egui pane builder: long nested `ui.X().Y()` chains are idiomatic for
     // egui; splitting just to satisfy a line count would scatter UI state.
     ("ck_playground", "src/panes/module_header.rs", "render"),

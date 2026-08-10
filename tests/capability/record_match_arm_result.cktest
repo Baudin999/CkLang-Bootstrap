@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// CELL: a record VALUE as the result of a `match` arm.
+//
+// Law:     a `match` is typed to the union of its arm bodies (TY7); a record
+//          is a frame, so the arms' frames must merge into one value.
+// Position: the arm RESULT — a multi-word value crossing a branch merge.
+//
+// Both arms build a `P`; the taken arm's fields are read back after the
+// merge, so exit 42 = 40 + 2 proves the whole frame (not just a pointer to a
+// dead one) survived the join.
+
+mod Main
+
+record P { x: Int, y: Int }
+
+fn main() -> Int {
+  let p = match 1 == 1 {
+    true  -> P { x: 40, y: 2 }
+    false -> P { x: 0, y: 0 }
+  };
+  p.x + p.y
+}
+
+# capability
+
+runs: 42

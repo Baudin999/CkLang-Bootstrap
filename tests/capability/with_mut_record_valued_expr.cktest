@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: `with mut` whose right operand is a record-VALUED expression (a call
+// result), not a brace patch.
+//
+// Law:     `x with mut <expr>` — the whole-value replace form.
+// Position: the replacement is a CALL returning a record frame; the target is
+//          a record-typed `let mut` local.
+//
+// The pass refuses: the mutation operator rebinds an armed actor `state`
+// field (a store into the state region) or a one-word `let mut` local (an
+// SSA rebind). Replacing a whole record frame is neither. Contrast
+// `record_let_mut_brace` — the SAME target, the brace form, runs.
+
+mod Main
+
+record W { a: Int, b: Int }
+
+fn bump(w: W) -> W {
+  W { a: w.a + 1, b: w.b }
+}
+
+fn main() -> Int {
+  let mut w: W = W { a: 1, b: 2 };
+  w with mut bump(w);
+  w.a + w.b
+}
+
+# capability
+
+lower: WithMutTarget

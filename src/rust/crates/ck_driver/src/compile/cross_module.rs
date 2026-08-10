@@ -17,7 +17,7 @@ use crate::user_fns::LoweredUserFn;
 
 use super::fn_main::collect_mem_types;
 use super::mono::{MonoTable, stamps_for_body};
-use super::{ClosureAnalysis, CompileError, SeamFacts, Tables, lowering_failed, typecheck};
+use super::{ClosureAnalysis, CompileError, SeamFacts, Tables, typecheck};
 
 /// Lower an arbitrary cross-module target set as codegen user fns — the FS3
 /// provider fixpoint, generalized so FS5-Arena's `Arena::{alloc, install}`
@@ -367,7 +367,7 @@ fn lower_provider_fn<'a>(
         seam.loops,
         &seats,
     )
-    .map_err(|e| lowering_failed(&e))?;
+    .map_err(CompileError::Lowering)?;
     Ok(Some(LoweredUserFn {
         fn_id: emit_id,
         body,

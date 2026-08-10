@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// CELL: calling a function generic over a CONST (size) parameter.
+//
+// Law:     instantiation is MANIFEST-ONLY — the turbofish is the universal
+//          pin and ARGUMENTS NEVER PIN (TY3, narrowed 2026-07-02).
+// Position: the generic parameter is a `Size`, and the only thing that could
+//          determine it is the argument's own `List<Int, 3>` bound — which
+//          the manifest lock refuses to read.
+//
+// So this never reaches lowering: E0706 fires at the call site. The cell is
+// the front-end end of the matrix, and it is where the size-generic
+// collection API is blocked today.
+
+mod Main
+
+fn total<n: Size>(xs: List<Int, n>) -> Int {
+  xs[0]
+}
+
+fn main() -> Int {
+  let xs: List<Int, 3> = [42, 1, 2];
+  total(xs)
+}
+
+# capability
+
+typecheck: E0706

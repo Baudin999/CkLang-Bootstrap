@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// CELL: a LIST as a RECORD FIELD, indexed through the projection.
+//
+// Law:     a record field stores its value INLINE at the field's offset
+//          (records_02's nesting law); a list is LC4's buffer word.
+// Position: the FIELD holds a list, and the index-read chains off the
+//          projection (`g.xs[2]`).
+//
+// This one gets FURTHER than `record_as_list_element`: the pass plans it and
+// hands codegen a Floor IR shape the backend has no emission for. It is the
+// matrix's only codegen-stage cell today — the reason the outcome grammar
+// separates `lower:` from `codegen:` rather than collapsing both to "fails".
+
+mod Main
+
+record G { xs: List<Int, 4> }
+
+fn main() -> Int {
+  let g = G { xs: [1, 2, 42, 4] };
+  g.xs[2]
+}
+
+# capability
+
+codegen: Unsupported
