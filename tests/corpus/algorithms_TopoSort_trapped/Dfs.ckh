@@ -1,0 +1,77 @@
+mod Dfs
+
+"""
+Dfs is the depth-first walk of a directed graph, as a REUSABLE module rather
+than a copy pasted into each algorithm that needs it. One walk produces
+everything a depth-first search can tell you: the order nodes were discovered
+in, the order they were finished in, and the edges that pointed back at a node
+still on the current path.
+
+Use it when you want a traversal, an ordering, or a cycle answer over a graph
+whose nodes carry small integer ids. `Main` uses it for exactly one thing — the
+reverse of `postorder` is a topological order — but the same walk answers
+reachability, cycle detection and component discovery without re-traversing.
+
+Design notes the types cannot state:
+
+  * COLOUR IS DERIVED, NEVER STORED. `colour(w, v)` reads the two order lists:
+    absent from `preorder` is White, present in `preorder` but not `postorder`
+    is Grey (on the current path), present in both is Black. A stored colour
+    field would be a second source of truth that could disagree with the
+    orders; a derived one cannot.
+  * A BACK EDGE IS EXACTLY A CYCLE. `back` holds the EDGES that closed one, not
+    a count and not a flag, so a caller can report which dependency is
+    circular. An empty `back` is the proof that a topological order exists.
+  * THE WALK IS TOTAL. `walk` sweeps every node, so a graph with several
+    components — or with roots no other node points at — is covered in one
+    call. That is why `Main` never has to find the roots itself.
+  * The graph's bound is `12`. Callers with more nodes need a different bound
+    in the type, which is the point: the size is visible in the signature.
+"""
+
+/// <summary>A node of the graph: a small integer id and a display name.</summary>
+record Node composes Equals, Show {
+  id: Int,
+  name: String<8>
+}
+
+/// <summary>A directed edge, from `src` to `dst`, both node ids.</summary>
+record Edge composes Equals, Show {
+  src: Int,
+  dst: Int
+}
+
+/// <summary>A directed graph, held as its node table and its edge relation.</summary>
+record Graph {
+  nodes: List<Node, 12>,
+  edges: List<Edge, 12>
+}
+
+/// <summary>Where a node stands relative to the walk in progress: White is
+/// undiscovered, Grey is on the current path, Black is finished.</summary>
+data Colour { White, Grey, Black }
+
+/// <summary>One complete walk: the discovery order, the finish order, and the
+/// edges that closed a cycle.</summary>
+record Walk {
+  preorder: List<Int, 12>,
+  postorder: List<Int, 12>,
+  back: List<Edge, 12>
+}
+
+/// <summary>Walk every node of `g` depth-first, in node-table order.</summary>
+/// <param name="g">The graph to traverse.</param>
+/// <returns>The discovery order, the finish order, and the back edges.</returns>
+fn walk(g: Graph) -> Walk
+
+/// <summary>The colour of `v` in a walk, derived from its two orders.</summary>
+/// <param name="w">The walk so far.</param>
+/// <param name="v">The node id to classify.</param>
+/// <returns>White, Grey or Black.</returns>
+fn colour(w: Walk, v: Int) -> Colour
+
+/// <summary>The out-edges of `v` — the only place the edge relation is read.</summary>
+/// <param name="g">The graph.</param>
+/// <param name="v">The node id whose out-edges are wanted.</param>
+/// <returns>Every edge whose `src` is `v`, in edge-table order.</returns>
+fn out_edges(g: Graph, v: Int) -> List<Edge, 12>

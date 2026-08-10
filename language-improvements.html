@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idiomatic CkLang — five algorithms, and what they taught us</title>
+<style>
+:root {
+  --ink: #16130f;
+  --ink-2: #4a4238;
+  --ink-3: #776c5e;
+  --ground: #faf7f2;
+  --ground-2: #f2ece2;
+  --rule: #e0d7c8;
+  --accent: #a5410b;
+  --accent-2: #6b2a06;
+  --good: #2f6b3a;
+  --bad: #9c2b1e;
+  --warn: #8a6410;
+  --code-bg: #f4efe6;
+  --code-rule: #e3d9c8;
+  --kw: #8a3a86;
+  --ty: #1f5b7a;
+  --str: #2f6b3a;
+  --com: #8d8375;
+  --num: #a5410b;
+  --measure: 40rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #ece5da;
+    --ink-2: #b9ae9e;
+    --ink-3: #8b8072;
+    --ground: #14120f;
+    --ground-2: #1d1a15;
+    --rule: #322d25;
+    --accent: #e8873f;
+    --accent-2: #f0a468;
+    --good: #6fc283;
+    --bad: #e8756a;
+    --warn: #d9ab4a;
+    --code-bg: #1b1813;
+    --code-rule: #2e2921;
+    --kw: #d59ad2;
+    --ty: #7fc2e0;
+    --str: #8fd0a0;
+    --com: #7b7264;
+    --num: #e8a06a;
+  }
+}
+:root[data-theme="dark"] {
+  --ink: #ece5da;
+  --ink-2: #b9ae9e;
+  --ink-3: #8b8072;
+  --ground: #14120f;
+  --ground-2: #1d1a15;
+  --rule: #322d25;
+  --accent: #e8873f;
+  --accent-2: #f0a468;
+  --good: #6fc283;
+  --bad: #e8756a;
+  --warn: #d9ab4a;
+  --code-bg: #1b1813;
+  --code-rule: #2e2921;
+  --kw: #d59ad2;
+  --ty: #7fc2e0;
+  --str: #8fd0a0;
+  --com: #7b7264;
+  --num: #e8a06a;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 17px/1.62 "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  overflow-x: hidden;
+}
+.wrap { max-width: 62rem; margin: 0 auto; padding: 0 1.5rem 8rem; }
+.col { max-width: var(--measure); }
+
+/* ── masthead ─────────────────────────────────────── */
+header.top {
+  border-bottom: 2px solid var(--ink);
+  margin: 0 0 3.5rem;
+  padding: 4.5rem 0 1.6rem;
+}
+header.top .eyebrow {
+  font: 600 0.72rem/1 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 1.2rem;
+}
+header.top h1 {
+  font-size: clamp(2.1rem, 5.2vw, 3.4rem);
+  line-height: 1.06;
+  letter-spacing: -0.022em;
+  margin: 0 0 1rem;
+  font-weight: 600;
+  max-width: 22ch;
+}
+header.top .standfirst {
+  font-size: 1.16rem;
+  color: var(--ink-2);
+  max-width: 46rem;
+  margin: 0;
+}
+.byline {
+  margin-top: 1.6rem;
+  font: 400 0.8rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--ink-3);
+}
+
+/* ── structure ────────────────────────────────────── */
+h2 {
+  font-size: 1.05rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 5rem 0 0.4rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+h2 .num { color: var(--ink-3); margin-right: 0.7em; }
+h3 {
+  font-size: 1.42rem;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  font-weight: 600;
+  margin: 2.8rem 0 0.7rem;
+  max-width: 34ch;
+}
+h4 {
+  font-size: 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+  margin: 1.9rem 0 0.5rem;
+  color: var(--ink-2);
+}
+p { margin: 0 0 1.05rem; max-width: var(--measure); }
+ul, ol { max-width: var(--measure); padding-left: 1.3rem; margin: 0 0 1.2rem; }
+li { margin-bottom: 0.55rem; }
+strong { font-weight: 700; }
+em { font-style: italic; }
+a { color: var(--accent); }
+
+/* ── inline code + blocks ─────────────────────────── */
+code, kbd, samp, pre {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+p code, li code, td code, dd code, h3 code, h4 code {
+  font-size: 0.855em;
+  background: var(--code-bg);
+  border: 1px solid var(--code-rule);
+  border-radius: 3px;
+  padding: 0.07em 0.34em;
+  white-space: nowrap;
+}
+pre {
+  background: var(--code-bg);
+  border: 1px solid var(--code-rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 1rem 1.1rem;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  margin: 0 0 1.3rem;
+  max-width: 54rem;
+}
+pre.wide { max-width: 100%; }
+pre b { font-weight: 400; }
+.kw { color: var(--kw); }
+.ty { color: var(--ty); }
+.st { color: var(--str); }
+.cm { color: var(--com); font-style: italic; }
+.nm { color: var(--num); }
+.err { color: var(--bad); font-weight: 600; }
+.ok  { color: var(--good); font-weight: 600; }
+figure { margin: 0 0 1.6rem; max-width: 54rem; }
+figcaption {
+  font-size: 0.8rem;
+  color: var(--ink-3);
+  line-height: 1.5;
+  margin-top: -0.7rem;
+  padding-left: 0.2rem;
+}
+
+/* ── finding cards ────────────────────────────────── */
+.finding {
+  border-top: 1px solid var(--rule);
+  padding-top: 1.5rem;
+  margin-top: 2.6rem;
+}
+.fhead { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: baseline; margin-bottom: 0.35rem; }
+.fid {
+  font: 600 0.72rem/1 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: var(--ground);
+  background: var(--ink-2);
+  padding: 0.32em 0.55em;
+  border-radius: 3px;
+}
+.chip {
+  font: 600 0.66rem/1 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.34em 0.55em;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+}
+.chip.a { color: var(--good); }
+.chip.b { color: var(--ty); }
+.chip.c { color: var(--accent); }
+.chip.fine { color: var(--ink-3); }
+.finding h3 { margin-top: 0.2rem; }
+
+/* ── two-up before/after ──────────────────────────── */
+.twoup { display: grid; grid-template-columns: 1fr; gap: 0.2rem 1.2rem; max-width: 100%; }
+@media (min-width: 62rem) { .twoup { grid-template-columns: 1fr 1fr; } }
+.twoup .lbl {
+  font: 600 0.68rem/1 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 0.5rem;
+}
+.twoup pre { max-width: 100%; }
+.twoup .as-written { border-left-color: var(--bad); }
+.twoup .as-wanted { border-left-color: var(--good); }
+
+/* ── tables ───────────────────────────────────────── */
+.tablewrap { overflow-x: auto; margin: 0 0 1.6rem; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; font-size: 0.86rem; min-width: 100%; }
+th, td { text-align: left; padding: 0.55rem 0.85rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th {
+  font: 600 0.7rem/1.3 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--ink-2);
+  white-space: nowrap;
+}
+td code { white-space: nowrap; }
+tbody tr:hover { background: var(--ground-2); }
+
+/* ── callout ──────────────────────────────────────── */
+.note {
+  background: var(--ground-2);
+  border-left: 3px solid var(--ink-3);
+  padding: 1rem 1.2rem;
+  margin: 0 0 1.5rem;
+  max-width: 54rem;
+  font-size: 0.94rem;
+}
+.note p:last-child { margin-bottom: 0; }
+.note .tag {
+  font: 600 0.68rem/1 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  display: block;
+  margin-bottom: 0.5rem;
+}
+.spec { border-left-color: var(--accent); }
+.spec .tag { color: var(--accent); }
+
+/* ── apps strip ───────────────────────────────────── */
+.apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 0 0 2rem; }
+.app {
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 0.95rem 1rem 1.1rem;
+  background: var(--ground-2);
+}
+.app h4 { margin: 0 0 0.4rem; font-size: 0.85rem; color: var(--ink); }
+.app p { font-size: 0.85rem; margin: 0 0 0.6rem; color: var(--ink-2); }
+.app .stat { font: 600 0.7rem/1.4 ui-monospace, Menlo, monospace; color: var(--ink-3); }
+
+svg { max-width: 100%; height: auto; display: block; }
+hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
+.foot { font-size: 0.85rem; color: var(--ink-3); max-width: var(--measure); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <p class="eyebrow">CkLang · corpus report</p>
+  <h1>Five algorithms, written the way the language means them</h1>
+  <p class="standfirst">Merge sort, BFS, Dijkstra, topological sort and a binary search tree, each in full intended CkLang, each run through <code>ckc check</code>. What idiomatic CkLang turns out to be, where it is verbose for no reason, and where the compiler could say more.</p>
+  <p class="byline">
+    tests/corpus/algorithms_{MergeSort,BFS,Dijkstra,TopoSort,BST}_trapped &nbsp;·&nbsp; branch <b>idiomatic-algorithms</b><br>
+    44 diagnostics across 5 apps &nbsp;·&nbsp; 1 resolution error, 43 typecheck &nbsp;·&nbsp; corpus + runtime_registry green
+  </p>
+</header>
+
+<div class="apps">
+  <div class="app">
+    <h4>algorithms_MergeSort_trapped</h4>
+    <p>Generic over a trait bound. Two-head list patterns, named-tuple returns, a user <code>impl Ord</code>, stability.</p>
+    <p class="stat">11 errors · 0 traps</p>
+  </div>
+  <div class="app">
+    <h4>algorithms_BFS_trapped</h4>
+    <p>The FIFO question. Queue-form and level-synchronous BFS, returned errors, the DFS graph unchanged.</p>
+    <p class="stat">16 errors · 0 traps</p>
+  </div>
+  <div class="app">
+    <h4>algorithms_Dijkstra_trapped</h4>
+    <p>The deepest collection probe. <code>Map</code>, <code>Option</code>, a priority discipline written as a fold.</p>
+    <p class="stat">1 error (17 masked) · 1 trap</p>
+  </div>
+  <div class="app">
+    <h4>algorithms_TopoSort_trapped</h4>
+    <p>Two modules, header/impl split. Returned error with a typed payload, <code>[..init, y]</code>.</p>
+    <p class="stat">12 errors · 0 traps</p>
+  </div>
+  <div class="app">
+    <h4>algorithms_BST_trapped</h4>
+    <p>A self-recursive <code>data</code> sum. Positional payloads, guard-selected arms, and one hard question.</p>
+    <p class="stat">4 errors · 0 traps</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ 1 -->
+<h2><span class="num">01</span>What idiomatic CkLang is</h2>
+
+<h3>The thesis: the shape of the data decides the shape of the program, and the bound is part of the shape</h3>
+
+<p>Every one of these five algorithms came out as the same kind of thing — a small number of total functions, each dispatching on the <em>shape</em> of a value with <code>match</code>, none of them holding a cursor, an index, or a mutable accumulator. That is not a style I imposed. It is what the language leaves you when it takes away <code>=</code>-reassignment, unbounded loops and ambient state: what remains is pattern matching over data whose bound is written in its type.</p>
+
+<p>The clearest single example is the whole of topological sort:</p>
+
+<figure>
+<pre><span class="cm">// A topological order, or the edge that proves there is none.</span>
+<span class="kw">fn</span> topo(g: <span class="ty">Dfs::Graph</span>) -&gt; <span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">12</span>&gt; <span class="kw">or</span> <span class="ty">CycleErr</span> = {
+  <span class="kw">let</span> w = <span class="ty">Dfs</span>::walk(g);
+  <span class="kw">match</span> w.back {
+    [] -&gt; reverse(w.postorder),
+    [e, ..rest] -&gt; <span class="ty">CycleErr</span>::Cyclic(e, <span class="st">"…"</span>)
+  }
+}
+
+<span class="cm">// Reverse. `[..init, y]` binds everything-but-the-last and the last.</span>
+<span class="kw">fn rec</span>&lt;<span class="nm">13</span>&gt; reverse(xs: <span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">12</span>&gt;) -&gt; <span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">12</span>&gt; =
+  <span class="kw">match</span> xs {
+    [] -&gt; []::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">12</span>&gt;,
+    [..init, y] -&gt; [y] ++ reverse(init)
+  }</pre>
+<figcaption><code>tests/corpus/algorithms_TopoSort_trapped/Main.ck:97–104</code> and <code>:86–90</code>.</figcaption>
+</figure>
+
+<p>Why this reads well is worth being precise about, because "it's short" is not the reason.</p>
+
+<ul>
+  <li><strong>The success and failure cases are the same <code>match</code>.</strong> There is no <code>if cycle_detected</code>, no boolean flag, no second pass. The DFS produces a list of back edges; that list being empty <em>is</em> the precondition, and its head <em>is</em> the diagnostic. One value answers both questions, and the pattern match is what makes them one question.</li>
+  <li><strong>The error is a value in the return type.</strong> <code>-&gt; List&lt;Int, 12&gt; or CycleErr</code> — no <code>Result</code>, no <code>?</code>, no envelope. The caller <code>match</code>es a union whose arms are exhaustively checked. <a href="docs/errors.md">docs/errors.md</a>'s returned lane needs no machinery at all; it is just <code>or</code>.</li>
+  <li><strong><code>reverse</code> has no accumulator.</strong> In a language without <code>[..init, y]</code>, reverse is three lines and a helper with a second parameter that exists only for the recursion. Here the pattern grammar reaches both ends of the list, so the definition <em>is</em> the implementation.</li>
+  <li><strong>Nothing is ambient.</strong> <code>Dfs::walk(g)</code> takes the graph and hands back the walk. There is no visited-set in a module global, so <code>walk(dag())</code> and <code>walk(cyclic())</code> in the same function cannot interfere — a class of bug that simply cannot be written.</li>
+</ul>
+
+<h3>Where the discipline makes the <em>program</em> better, not merely safer</h3>
+
+<p>The interesting claim is not "bounded types prevent overflow". It is that in four specific places, the bound made the program simpler than it would have been in a language without one.</p>
+
+<h4>1 · <code>N</code> is a maximum, so merge sort needs no type-level arithmetic</h4>
+
+<p><code>List&lt;T, 16&gt;</code> means "length 0..=16" (<a href="docs/stdlib.md">docs/stdlib.md</a>: "carries <code>N</code> as a <strong>maximum</strong>"). So both halves of a <code>List&lt;T, 16&gt;</code> are themselves <code>List&lt;T, 16&gt;</code>, and <code>deal</code> — which splits the list — needs no <code>n / 2</code> in a type, no narrowing coercion, no second bound parameter:</p>
+
+<pre><span class="kw">fn rec</span>&lt;<span class="nm">9</span>&gt; deal&lt;<span class="ty">T</span>&gt;(xs: <span class="ty">List</span>&lt;<span class="ty">T</span>, <span class="nm">16</span>&gt;) -&gt; (| left: <span class="ty">List</span>&lt;<span class="ty">T</span>, <span class="nm">16</span>&gt;, right: <span class="ty">List</span>&lt;<span class="ty">T</span>, <span class="nm">16</span>&gt; |) =
+  <span class="kw">match</span> xs {
+    [] -&gt; (| left: []::<span class="ty">List</span>&lt;<span class="ty">T</span>, <span class="nm">16</span>&gt;, right: []::<span class="ty">List</span>&lt;<span class="ty">T</span>, <span class="nm">16</span>&gt; |),
+    [a] -&gt; (| left: [a]::<span class="ty">List</span>&lt;<span class="ty">T</span>, <span class="nm">16</span>&gt;, right: []::<span class="ty">List</span>&lt;<span class="ty">T</span>, <span class="nm">16</span>&gt; |),
+    [a, b, ..rest] -&gt; {
+      <span class="kw">let</span> halves = deal::&lt;<span class="ty">T</span>&gt;(rest);
+      (| left: [a] ++ halves.left, right: [b] ++ halves.right |)
+    }
+  }</pre>
+
+<p>A language whose collection types carried an <em>exact</em> length would force <code>deal</code> to be generic in <code>n</code> and to compute <code>n / 2</code> at the type level, for zero safety benefit. The choice of "maximum" over "exact" is what makes the natural program the legal one. This is the single best cooperation between the discipline and the code in the five apps.</p>
+
+<h4>2 · The FIFO's capacity is in the signature, so it is documented by construction</h4>
+
+<p>BFS's queue is a <code>List&lt;Int, 16&gt;</code>. Dequeue is <code>[v, ..rest]</code>; enqueue is <code>++</code>. Reading <code>record Wave { found: List&lt;Int, 16&gt;, queue: List&lt;Int, 16&gt; }</code> tells you the search can never track more than sixteen nodes — not by convention, not by a comment, but as a fact the arena calculator will also read. In C or Rust the same information lives in a <code>#define</code>, a comment, or nowhere.</p>
+
+<h4>3 · <code>rec&lt;N&gt;</code> makes you derive termination while you write</h4>
+
+<p>Writing <code>fn rec&lt;33&gt; merge</code> forced me to state <em>why</em>: "merge emits exactly one element per activation and there are at most 32 elements across the two lists, plus the base case". I had to construct that argument before the code compiled, not after a test failed. That is a design win at authoring time and it applies to an AI author more than a human one — the annotation is a slot the model must fill with a reason, and a wrong number is a wrong reason made visible.</p>
+
+<p>The caveat: <code>rec&lt;N&gt;</code> is <strong>not enforced at runtime today</strong> (a <code>rec&lt;3&gt;</code> cycle recursing ten deep runs to completion), while <code>while&lt;N&gt;</code> and the arena are. The discipline is currently honour-system in exactly the place it does the most authoring work.</p>
+
+<h4>4 · An O(n) scan is defensible <em>because</em> the bound is visible</h4>
+
+<p>Dijkstra's priority queue is a fold over the frontier, not a binary heap:</p>
+
+<pre><span class="kw">fn rec</span>&lt;<span class="nm">9</span>&gt; cheapest(s: <span class="ty">Search</span>, pending: <span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">8</span>&gt;, best: <span class="ty">Option</span>&lt;<span class="ty">Int</span>&gt;) -&gt; <span class="ty">Option</span>&lt;<span class="ty">Int</span>&gt; =
+  <span class="kw">match</span> pending {
+    [] -&gt; best,
+    [v, ..rest] <span class="kw">when</span> closer(s, v, best) -&gt; cheapest(s, rest, <span class="ty">Option</span>::Some(v)),
+    [v, ..rest] -&gt; cheapest(s, rest, best)
+  }</pre>
+
+<p>A heap is an array plus index arithmetic — <code>2i + 1</code>, <code>(i - 1) / 2</code> — which is precisely where CkLang stops reading like CkLang. And because <code>List&lt;Int, 8&gt;</code> puts the bound in the type, the compiler <em>knows</em> the scan is at most eight wide, so the heap's asymptotic advantage has no room to appear. The language made the right engineering answer also the pretty one, and made the trade legible in the signature. That does not happen by accident.</p>
+
+<h3>The vocabulary that turned out to be load-bearing</h3>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>Construct</th><th>Where it earned its place</th></tr></thead>
+<tbody>
+<tr><td><code>[e, ..rest]</code></td><td>Every fold in every app. It is the dequeue, the head-recursion and the list consumer, all one form.</td></tr>
+<tr><td><code>[..init, y]</code></td><td><code>reverse</code>, in two lines with no accumulator. Used exactly once — and irreplaceable there.</td></tr>
+<tr><td><code>when</code> guards</td><td>Merge's ordering decision, BST's three-way key comparison, <code>only_new</code>'s dedup. Guards keep the <em>pattern</em> about shape and the <em>guard</em> about value.</td></tr>
+<tr><td><code>A or B</code> returns</td><td><code>Int or PathErr</code>, <code>List&lt;Int, 12&gt; or CycleErr</code>. Errors are values in the signature; no wrapper type exists or is wanted.</td></tr>
+<tr><td><code>with { … }</code></td><td><code>w with { found: w.found ++ [v], queue: w.queue ++ [v] }</code> — copy-update, one operator, cost visible.</td></tr>
+<tr><td><code>(| a: T, b: U |)</code></td><td><code>deal</code>'s return. A sealed pair that nothing else ever names, so it is a named tuple and not a <code>record</code>.</td></tr>
+<tr><td><code>rec&lt;N&gt;</code></td><td>On 19 functions across the five apps. Every one forced a written termination argument.</td></tr>
+<tr><td>Derived state</td><td><code>colour(w, v)</code> from two order lists; <code>frontier(s)</code> from <code>dist</code> minus <code>settled</code>. A derived value cannot disagree with its source.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>What idiomatic CkLang is <em>not</em></h3>
+
+<p>Zero <code>Floor::</code> and zero <code>Alloc::</code> calls appear in these five apps. That was the constraint, and holding it was not difficult — but it is worth naming what the machine floor is <em>for</em>, because the temptation is real and there is a bright line. <code>stdlib/Ring.ck</code> is a bounded FIFO written entirely in <code>Floor::load</code> / <code>Floor::store</code> over one <code>Alloc::os_acquire</code>d region. It is the correct implementation of a mailbox and the wrong implementation of a BFS queue, and the difference is not taste: <code>Ring</code> is <em>the runtime's</em> memory idea, spelled at the level where a receive slot lives. An application reaching for it has left the language. The app-level bounded FIFO is a bounded list consumed head-first.</p>
+
+<!-- ═══════════════════════════════════════════════ 2 -->
+<h2><span class="num">02</span>Where we are verbose for no reason</h2>
+
+<p>Ten findings, ranked by how much they cost. Each is tagged with what kind of thing it is:</p>
+
+<p style="max-width:54rem">
+  <span class="chip a">A · compiler completing a law</span>
+  <span class="chip b">B · missing stdlib, writable in CkLang</span>
+  <span class="chip c">C · open design question for the owner</span>
+  <span class="chip fine">FINE · leave it alone</span>
+</p>
+
+<!-- V1 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V1</span><span class="chip a">A · compiler</span><span class="chip c">C · which of three routes</span></div>
+<h3>A recursive fold over a shrinking list has no spelling that typechecks</h3>
+
+<p>This is the headline. It blocks <strong>every recursive fold in four of the five apps</strong> and produces 9 of the 44 diagnostics on its own. The fifth app, merge sort, escapes only by accident — its lists are generic in <code>T</code>, so the bound comparison is deferred behind the unresolved trait bound (V6) and will surface the moment that lands.</p>
+
+<p><code>[v, ..rest]</code> on a <code>List&lt;T, 16&gt;</code> binds <code>rest : List&lt;T, 15&gt;</code>. That is correct — the bound is part of the type's identity (<a href="docs/types.md">docs/types.md</a> · "Collections carry a maximum size") and the tail's maximum genuinely is one smaller. So passing it back to the function's own parameter is a real type error:</p>
+
+<pre class="wide"><span class="err">error[E0702]</span>: argument has type `List&lt;i64, 15&gt;`, parameter declared with type `List&lt;i64, 16&gt;`
+  --&gt; algorithms_BFS_trapped/Main.ck:138
+138 |     [v, ..rest] -&gt; drain(g, offer(w <span class="kw">with</span> { queue: rest }, out_edges(g, v)))</pre>
+
+<p>The problem is that <strong>all three documented ways out are unavailable</strong>:</p>
+
+<figure>
+<svg viewBox="0 0 720 260" role="img" aria-label="Three routes out of the shrinking-tail problem, all blocked">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g fill="currentColor" color="var(--ink-2)" font-family="ui-monospace, Menlo, monospace" font-size="12">
+    <rect x="6" y="106" width="196" height="48" rx="4" fill="none" stroke="var(--accent)" stroke-width="2"/>
+    <text x="104" y="126" text-anchor="middle" fill="var(--ink)" font-size="12.5" font-weight="600">[v, ..rest] on List&lt;T,16&gt;</text>
+    <text x="104" y="143" text-anchor="middle" fill="var(--ink-3)" font-size="11">rest : List&lt;T, 15&gt;</text>
+
+    <path d="M206,120 L262,44" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar)"/>
+    <path d="M206,130 L262,130" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar)"/>
+    <path d="M206,140 L262,216" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar)"/>
+
+    <rect x="268" y="18" width="252" height="52" rx="4" fill="none" stroke="var(--rule)" stroke-width="1.4"/>
+    <text x="280" y="38" fill="var(--ink)" font-size="11.5">1 · keep the fixed bound</text>
+    <text x="280" y="56" fill="var(--ink-3)" font-size="11">fn f(xs: List&lt;T, 16&gt;)</text>
+
+    <rect x="268" y="104" width="252" height="52" rx="4" fill="none" stroke="var(--rule)" stroke-width="1.4"/>
+    <text x="280" y="124" fill="var(--ink)" font-size="11.5">2 · be generic in the bound</text>
+    <text x="280" y="142" fill="var(--ink-3)" font-size="11">fn f&lt;n: Size&gt;(xs: List&lt;T, n&gt;)</text>
+
+    <rect x="268" y="190" width="252" height="52" rx="4" fill="none" stroke="var(--rule)" stroke-width="1.4"/>
+    <text x="280" y="210" fill="var(--ink)" font-size="11.5">3 · widen the tail explicitly</text>
+    <text x="280" y="228" fill="var(--ink-3)" font-size="11">rest::List&lt;T, 16&gt;</text>
+
+    <path d="M524,44 L572,44" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar)"/>
+    <path d="M524,130 L572,130" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar)"/>
+    <path d="M524,216 L572,216" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar)"/>
+
+    <text x="580" y="41" fill="var(--bad)" font-size="12" font-weight="600">E0702</text>
+    <text x="580" y="57" fill="var(--ink-3)" font-size="10.5">bound mismatch</text>
+    <text x="580" y="127" fill="var(--bad)" font-size="12" font-weight="600">E0706 + E0708</text>
+    <text x="580" y="143" fill="var(--ink-3)" font-size="10.5">const param, no call site</text>
+    <text x="580" y="213" fill="var(--bad)" font-size="12" font-weight="600">E0013</text>
+    <text x="580" y="229" fill="var(--ink-3)" font-size="10.5">does not parse</text>
+  </g>
+</svg>
+<figcaption>Every documented route out of the shrinking-tail bound is closed. Closing any one of the three unblocks all five apps.</figcaption>
+</figure>
+
+<p><strong>Route 2</strong> is what <code>algorithms_DFS_trapped/trap.md</code> already measured: inference is synthesis-only so <code>n</code> is not recovered from the argument (E0706), and a <em>value</em> argument in a call-site turbofish counts as zero type arguments (E0708) because the const-parameter mechanism landed only for <code>impl</code>-head return types.</p>
+
+<p><strong>Route 3</strong> is the one nobody had checked, and it is the cheapest to fix. <a href="docs/types.md">docs/types.md</a> says widening and narrowing are explicit, and <a href="docs/syntax.md">docs/syntax.md</a> gives one rule for the coercion turbofish — "<code>x::T</code>, starting with a letter, naming the whole target type". It parses after a <em>list literal</em> and not after an <em>identifier</em>:</p>
+
+<pre class="wide"><span class="ok">ok  </span> [<span class="nm">1</span>, <span class="nm">2</span>, <span class="nm">3</span>]::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt;      <span class="cm">// used throughout all five apps, clean</span>
+<span class="err">fail</span> xs::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt;             <span class="cm">// error[E0013]: unexpected token at top level</span>
+                                  <span class="cm">//              — the parser stops at the comma</span></pre>
+
+<p><strong>Judgment:</strong> the (A) part is unambiguous — the coercion turbofish should parse on any receiver, and that is a parser fix in an existing law. The (C) part is which of routes 2 and 3 is the <em>intended</em> way to write a fold, because they lead to very different corpora: route 2 makes every list helper generic in a size, route 3 puts a coercion on every recursive call. Route 3 is the smaller change; route 2 is the one that reads better at scale.</p>
+</div>
+
+<!-- V2 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V2</span><span class="chip a">A · compiler</span></div>
+<h3><code>List</code> composes four traits and implements none of them</h3>
+
+<p><strong>29 of the 44 diagnostics</strong> are one message with different method names:</p>
+
+<pre class="wide"><span class="err">error[E0728]</span>: no method `concat`   on type `List&lt;i64, 16&gt;` — no trait implemented for it declares `concat`
+<span class="err">error[E0728]</span>: no method `equals`   on type `List&lt;i64, 16&gt;` — …
+<span class="err">error[E0728]</span>: no method `contains` on type `List&lt;i64, 16&gt;` — …
+<span class="err">error[E0728]</span>: no method `filter`   on type `List&lt;Edge, 16&gt;` — …
+<span class="err">error[E0728]</span>: no method `map`      on type `List&lt;Edge, 16&gt;` — …
+<span class="err">error[E0728]</span>: no method `len`      on type `List&lt;i64, 8&gt;`  — …</pre>
+
+<p><code>stdlib/Types.ck:70</code> declares <code>newtype List&lt;T, size: Size&gt; composes Collection&lt;T, size&gt;, Equals, Ord, Show, Concat</code>. Every one of those rows is empty for lists, while the <em>String</em> rows are live and written in pure CkLang over the floor — <code>impl Equals&lt;String&lt;n&gt;&gt;</code> at <code>Prelude.ck:198</code>, <code>impl Concat&lt;String&lt;sa&gt;, String&lt;sb&gt;, String&lt;sa + sb&gt;&gt;</code> at <code>Prelude.ck:449</code>. <code>Prelude.ck:448</code> says why: "(List <code>Concat</code> is still pending its size-arithmetic fork.)"</p>
+
+<p>The size arithmetic is <em>already solved once</em>. The String impl computes <code>String&lt;sa + sb&gt;</code> from its operands' const parameters. <code>impl Concat&lt;List&lt;T, a&gt;, List&lt;T, b&gt;, List&lt;T, a + b&gt;&gt;</code> is the same shape.</p>
+
+<p><code>filter</code> / <code>map</code> / <code>len</code> are the LC9 row of <a href="docs/lowering.md">docs/lowering.md</a> — "become <strong>CkLang stdlib</strong> fns using <code>for</code> + <code>CallIndirect</code> on the passed closure" — behind LC8's closure lowering. <strong>Judgment: (A) throughout.</strong> No new surface, no new intrinsic, no open question. Writing <code>List.ck</code> in CkLang would remove half of every trap file in this family.</p>
+</div>
+
+<!-- V3 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V3</span><span class="chip a">A · compiler</span></div>
+<h3>A returned error cannot carry its <code>hint</code> — the field the whole error model rests on</h3>
+
+<p><a href="docs/types.md">docs/types.md</a> · "Errors are data" specifies <code>hint</code> as "the trailing argument at the construction site" and shows <code>ParseErr::Empty("input was empty")</code> (docs/types.md:316). <code>stdlib/Types.ck:92</code> repeats it verbatim. Measured on a reduced probe, neither shape exists:</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>written</th><th>result</th></tr></thead>
+<tbody>
+<tr><td><code>PathErr::NoPath("hint")</code></td><td><span class="err">E0704</span> expected a function, found <code>PathErr::NoPath</code></td></tr>
+<tr><td><code>PathErr::NoPath</code></td><td><span class="ok">clean</span></td></tr>
+<tr><td><code>ParseErr::Bad(3, "hint")</code></td><td><span class="err">E0701</span> expected 1 argument, found 2</td></tr>
+<tr><td><code>ParseErr::Bad(3)</code></td><td><span class="ok">clean</span></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>So a returned error today can carry its typed payload but <strong>not its explanation</strong>. Note the asymmetry: the <em>raise</em> lane has a working spelling — <code>Panic::raise(payload, hint)</code>, used throughout <code>stdlib/Ring.ck</code> — so it is specifically the lane the docs call the good one ("drive raises to zero") that has no way to say why.</p>
+
+<p>This ranks third rather than tenth because of what <code>hint</code> is for. <a href="docs/types.md">docs/types.md</a>: "The author supplies <em>meaning</em> (<code>hint</code>); the system supplies <em>navigation</em> (<code>site</code>, <code>stacktrace</code>, <code>cause</code>)." Every returned error in a CkLang program is currently meaning-free. For an AI-first language whose selling point is that the meta stream is legible, that is the wrong field to be missing. <strong>Judgment: (A)</strong> — the law is specified, in two places, and the compiler has not landed it.</p>
+</div>
+
+<!-- V4 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V4</span><span class="chip a">A · compiler</span><span class="chip b">B · stdlib</span></div>
+<h3><code>Map</code> and <code>Set</code> have no inhabitants — you cannot construct one, by any spelling</h3>
+
+<p>The only front-end trap in the five apps:</p>
+
+<pre class="wide"><span class="err">error[E0301]</span>: cannot find `new` in data type `Map`
+   --&gt; algorithms_Dijkstra_trapped/Main.ck:179:60
+179 |   settle(g, <span class="ty">Search</span> { settled: []::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">8</span>&gt;, dist: <span class="ty">Map</span>::new().set(src, <span class="nm">0</span>) })</pre>
+
+<p><code>Map::new()</code> is the docs' own spelling — <a href="docs/effects.md">docs/effects.md:21</a>, <a href="docs/meta-substrate.md">docs/meta-substrate.md:43</a>, <a href="docs/stdlib/type_collections.md">docs/stdlib/type_collections.md:19</a>. It does not resolve, and neither does <code>Set::new()</code>. There is no map or set <em>literal</em> either: <a href="docs/syntax.md">docs/syntax.md</a> · "Collection literals" defines <code>[e1, e2, …]</code> and nothing else. <code>List</code> escapes only because <code>[]::List&lt;T, N&gt;</code> exists.</p>
+
+<p><code>Set</code> is worse than empty — it is untouched. <code>stdlib/Types.ck:72</code> declares it and that is the entire surface; <code>.add</code>, <code>.contains</code> and <code>.len</code> are all E0728. That is why BFS uses a <code>List</code> where a textbook would use a set: <strong>the answer list doubles as the membership structure</strong>, which turned out to be a nicer program, but it was not a free choice.</p>
+
+<p><strong>Judgment: (A) for the constructor</strong> — <code>Map</code> is a declared type with no expressible value, which is a hole in the type system's own story, not a stdlib preference. <strong>(B) for the operations</strong> — <code>get</code> / <code>set</code> / <code>keys</code> / <code>add</code> / <code>contains</code> are CkLang over the existing floor, and <a href="docs/stdlib/type_collections.md">docs/stdlib/type_collections.md</a> already sketches them.</p>
+</div>
+
+<!-- V5 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V5</span><span class="chip b">B · stdlib</span></div>
+<h3><code>Option</code> has no combinators, so every pair of lookups is a pyramid</h3>
+
+<p>The sharpest pure-verbosity finding. This is what "is <code>v</code> closer than <code>b</code>?" costs in Dijkstra today:</p>
+
+<div class="twoup">
+<div>
+<p class="lbl">As written · Main.ck:111–121</p>
+<pre class="as-written"><span class="kw">fn</span> closer(s: <span class="ty">Search</span>, v: <span class="ty">Int</span>, best: <span class="ty">Option</span>&lt;<span class="ty">Int</span>&gt;) -&gt; <span class="ty">Bool</span> =
+  <span class="kw">match</span> best {
+    <span class="ty">Option</span>::None -&gt; <span class="kw">true</span>,
+    <span class="ty">Option</span>::Some(b) -&gt; <span class="kw">match</span> s.dist.get(v) {
+      <span class="ty">Option</span>::None -&gt; <span class="kw">false</span>,
+      <span class="ty">Option</span>::Some(cv) -&gt; <span class="kw">match</span> s.dist.get(b) {
+        <span class="ty">Option</span>::None -&gt; <span class="kw">true</span>,
+        <span class="ty">Option</span>::Some(cb) -&gt; cv &lt; cb
+      }
+    }
+  }</pre>
+</div>
+<div>
+<p class="lbl">As it should read</p>
+<pre class="as-wanted"><span class="kw">fn</span> closer(s: <span class="ty">Search</span>, v: <span class="ty">Int</span>, best: <span class="ty">Option</span>&lt;<span class="ty">Int</span>&gt;) -&gt; <span class="ty">Bool</span> =
+  <span class="kw">match</span> best {
+    <span class="ty">Option</span>::None -&gt; <span class="kw">true</span>,
+    <span class="ty">Option</span>::Some(b) -&gt;
+      <span class="ty">Option</span>::or_else(s.dist.get(v), <span class="nm">0</span>)
+        &lt; <span class="ty">Option</span>::or_else(s.dist.get(b), <span class="nm">0</span>)
+  }</pre>
+</div>
+</div>
+
+<p>Eleven lines and three levels of nesting to express one comparison. <code>Option&lt;T&gt;</code> is declared at <code>stdlib/Types.ck:80</code> with no module beside it. A short <code>Option.ck</code> — <code>or_else</code>, <code>is_some</code>, <code>is_none</code>, <code>map</code>, <code>zip</code> — is pure <code>match</code> over an existing <code>data</code>, touches nothing, and collapses this function and three siblings in the same file (<code>improves</code>, <code>settled_cost</code>, the <code>cheapest</code> fold) to one line each.</p>
+
+<p>The counter-argument deserves a hearing, and the answer is instructive: CkLang deliberately refuses combinator-heavy surfaces elsewhere — no <code>?</code>, no <code>Result</code> — on the grounds that explicit <code>match</code> is more legible to an AI reader. <strong>That argument holds for error propagation, where the point is that every failure path is visible. It does not hold here.</strong> Nothing is hidden by <code>or_else</code>; the pyramid actively obscures that the function is a single comparison. <strong>Judgment: (B).</strong> Write <code>Option.ck</code>.</p>
+</div>
+
+<!-- V6 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V6</span><span class="chip a">A · compiler</span></div>
+<h3>The exit-code pyramid is a harness artifact, not the language's voice</h3>
+
+<p>Every corpus app states its properties as a nested <code>match</code> returning distinct exit codes. That is not idiomatic CkLang; it is what a runtime gate can observe. The language's own form is <code>test fn</code> + <code>Assert::equal</code>:</p>
+
+<div class="twoup">
+<div>
+<p class="lbl">The language's voice</p>
+<pre class="as-wanted"><span class="kw">test fn</span> visits_in_breadth_order() {
+  <span class="ty">Assert</span>::equal(bfs(graph(), <span class="nm">0</span>),
+    [<span class="nm">0</span>,<span class="nm">1</span>,<span class="nm">2</span>,<span class="nm">3</span>,<span class="nm">4</span>,<span class="nm">5</span>,<span class="nm">6</span>,<span class="nm">7</span>,<span class="nm">8</span>]::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt;,
+    <span class="st">"BFS lists node 2 second — DFS lists it seventh"</span>);
+}</pre>
+</div>
+<div>
+<p class="lbl">The harness's voice</p>
+<pre class="as-written"><span class="kw">match</span> bfs(g, <span class="nm">0</span>) == [<span class="nm">0</span>,<span class="nm">1</span>,<span class="nm">2</span>,<span class="nm">3</span>,<span class="nm">4</span>,<span class="nm">5</span>,<span class="nm">6</span>,<span class="nm">7</span>,<span class="nm">8</span>]::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt; {
+  <span class="kw">true</span> -&gt; <span class="kw">match</span> distance(g, <span class="nm">0</span>, <span class="nm">8</span>) {
+    d: <span class="ty">Int</span> -&gt; <span class="kw">match</span> d == <span class="nm">4</span> {
+      <span class="kw">true</span> -&gt; <span class="cm">/* … three more levels … */</span>
+      <span class="kw">false</span> -&gt; <span class="nm">2</span>
+    },
+    <span class="ty">PathErr</span>::NoPath -&gt; <span class="nm">2</span>
+  },
+  <span class="kw">false</span> -&gt; <span class="nm">1</span>
+}</pre>
+</div>
+</div>
+
+<p>All five apps carry both, so the difference is measurable. Two facts explain why the pyramid is still needed and both are (A):</p>
+
+<ul>
+  <li><strong><code>test fn</code> bodies are not dispatched.</strong> <code>stdlib/Test.ck:76–78</code>, verbatim: "STAGED: the body dispatch (<code>behavior</code> — the compiled test body's address handle) awaits the closure slice … Until it re-lands the flag stays 0." A test suite today cannot fail.</li>
+  <li><strong><code>test fn</code> bodies are not typechecked either.</strong> Measured: the five <code>test fn</code>s in MergeSort call <code>sort::&lt;Int&gt;</code> and <code>sort::&lt;Score&gt;</code> exactly as <code>main</code> does. <code>main</code>'s three calls each earn an <code>E0712</code>; the tests' calls earn none. Whatever the type checker walks, it does not reach test bodies — so <strong>test code is currently unverified surface</strong>, which is a quality-gate hole independent of the dispatch work.</li>
+</ul>
+
+<p><strong>Recommendation:</strong> keep the pyramid in the corpus while it is the only observable, and treat "typecheck <code>test fn</code> bodies" as a separate, much cheaper fix than the closure slice. Once dispatch lands, the pyramid should be deleted from every app in one pass — it is 20 lines of nesting per app that says nothing the five <code>test fn</code>s do not say better.</p>
+</div>
+
+<!-- V7 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V7</span><span class="chip c">C · design</span></div>
+<h3>The match-arm separator is optional, and the two spellings are not equivalent</h3>
+
+<p>Arms may be separated by a comma (<code>stdlib/Types.ck:310</code>) or by nothing but whitespace (<code>stdlib/Prelude.ck:524</code>). Without the comma, an arm body followed by a <code>[</code>-leading arm is consumed as an <strong>index expression on that body</strong>. Measured on this app before commas were added:</p>
+
+<pre class="wide"><span class="err">error[E0062]</span>: expected `}` to close match body     ×3
+<span class="err">error[E0019]</span>: expected type                        ×2
+<span class="err">error[E0063]</span>: expected `-&gt;` in match arm           ×2
+   --&gt; algorithms_MergeSort_trapped/Main.ck:86:9      <span class="cm">// the `[a]` arm,</span>
+                                                     <span class="cm">// in the pre-comma source</span></pre>
+
+<p>A <strong>block</strong> body's closing <code>}</code> is indexable too, so this bites even when the previous arm ends in a brace. <code>algorithms_DFS_trapped/trap.md</code> § 3 concludes from the same symptom that "a newline-sensitive postfix rule, or an arm terminator, is the decision to make", and rewrites <code>[] -&gt; w</code> as <code>_ -&gt; w</code> to dodge it.</p>
+
+<p><strong>The arm terminator already exists.</strong> That narrows the decision considerably: either make the comma mandatory between arms — one grammar change, and the source that reads best is already the legal one — or make the postfix loop refuse to cross an arm boundary. <strong>What should be off the table is leaving both spellings legal, one of which silently reparses the next arm as an index.</strong> A silent misparse into six cascading errors 40 lines downstream is the worst possible failure mode for an AI author, because the reported location is nowhere near the cause.</p>
+</div>
+
+<!-- V8 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V8</span><span class="chip a">A · compiler</span></div>
+<h3>A record literal cannot stand in a <code>match</code> scrutinee</h3>
+
+<pre class="wide"><span class="kw">match</span> e == <span class="ty">Dfs::Edge</span> { src: <span class="nm">2</span>, dst: <span class="nm">0</span> } {
+
+<span class="err">error[E0303]</span>: expected a value, but `Edge` is a type
+<span class="err">error[E0062]</span>: expected `}` to close match body
+<span class="err">error[E0063]</span>: expected `-&gt;` in match arm     ×2
+<span class="err">error[E0019]</span>: expected type                  ×2
+<span class="err">error[E0013]</span>: unexpected token at top level</pre>
+
+<p>Six cascading errors from one ambiguity: the <code>{</code> after <code>Dfs::Edge</code> is read as the match body's opening brace. <a href="docs/syntax.md">docs/syntax.md</a> notes that <code>match</code> uses "the same Pratt-termination property" for its scrutinee that <code>for</code> uses for its iterable; the consequence for record literals is written down nowhere.</p>
+
+<p>The workaround — bind it to a name one line earlier — is arguably better code, and that is what the app does. Low severity as a language issue, <strong>high severity as a diagnostic</strong> (see D4).</p>
+</div>
+
+<!-- V9 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V9</span><span class="chip a">A · compiler</span></div>
+<h3><code>Option::Some(v)</code> needs a turbofish inference already has the information for</h3>
+
+<pre class="wide"><span class="err">error[E0706]</span>: cannot determine type argument `T` for `Option::Some`
+  --&gt; algorithms_Dijkstra_trapped/Main.ck:129
+129 |     [v, ..rest] <span class="kw">when</span> closer(s, v, best) -&gt; cheapest(s, rest, <span class="ty">Option</span>::Some(v)),</pre>
+
+<p><code>v</code> is bound by a pattern on a <code>List&lt;Int, 8&gt;</code>, so it is manifestly <code>Int</code> and the variant's <code>T</code> is manifestly <code>Int</code>. Synthesis-only inference is supposed to make exactly this work — a construct produces its own complete type bottom-up. The payload's type is not flowing into the variant's type argument. The documented pin <code>Option::Some::&lt;Int&gt;(v)</code> is correct but redundant. Low severity, <strong>very high frequency</strong>: every <code>Some</code> construction in every program pays it.</p>
+</div>
+
+<!-- V10 -->
+<div class="finding">
+<div class="fhead"><span class="fid">V10</span><span class="chip fine">FINE — but undocumented</span></div>
+<h3>Same-precedence operators do not chain, and no doc says so</h3>
+
+<pre class="wide"><span class="err">error[E0146]</span>: same-precedence operators do not chain without parentheses
+              (no associativity is universal); write `(a op b) op c`</pre>
+
+<p><code>a + b + c</code> is a parse error; <code>(a + b) + c</code> is required. The rule lives at <code>ck_parser/src/expr.rs:221–231</code> and is lived-in — <code>Types.ck</code> and <code>Prelude.ck</code> are written in the parenthesised style throughout. <code>grep -rn 'E0146\|associativity' docs/</code> returns <strong>nothing</strong>; <a href="docs/syntax.md">docs/syntax.md</a>'s "Value-position precedence" section documents the type-algebra tier and the <code>&amp;&amp;</code>/<code>||</code> tier and is silent on arithmetic chains.</p>
+
+<p><strong>Judgment: leave the rule alone.</strong> It is defensible, the message is one of the best in the compiler (it prints the fix verbatim), and it caught me exactly once. Document it in <a href="docs/syntax.md">docs/syntax.md</a> and move on. It is worth flagging as a class, though: <em>a rule enforced by the compiler and absent from the docs is invisible architecture</em>, and in a language whose docs are the specification, that is a bug in the docs.</p>
+</div>
+
+<!-- ═══════════════════════════════════════════════ 3 -->
+<h2><span class="num">03</span>Where the compiler could tell developers more</h2>
+
+<p>The project's stated goal is AI-first error output, so the right test for every message is: <strong>could an agent self-correct from this alone, without opening another file?</strong> Here is the scorecard from actually doing it.</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>Code</th><th>Message</th><th>Self-correctable?</th></tr></thead>
+<tbody>
+<tr><td><code>E0146</code></td><td>same-precedence operators do not chain … write <code>(a op b) op c</code></td><td><span class="ok">yes</span> — prints the rewrite</td></tr>
+<tr><td><code>E0702</code></td><td>argument has type <code>List&lt;i64, 15&gt;</code>, parameter declared <code>List&lt;i64, 16&gt;</code></td><td><span class="ok">yes</span> — both types named exactly</td></tr>
+<tr><td><code>E0728</code> (concrete)</td><td>no method <code>filter</code> on <code>List&lt;Edge, 16&gt;</code> — no trait implemented for it declares <code>filter</code></td><td><span class="ok">mostly</span> — you learn the trait, not the impl, is missing</td></tr>
+<tr><td><code>E0728</code> (generic)</td><td>no method <code>lt</code> on type <code>?50</code></td><td><span class="err">no</span> — <code>?50</code> is not in the source</td></tr>
+<tr><td><code>E0712</code></td><td>trait <code>Ord</code> is not yet available</td><td><span class="err">no</span> — no path forward, no type named</td></tr>
+<tr><td><code>E0704</code></td><td>expected a function, found <code>PathErr::NoPath</code></td><td><span class="err">no</span> — sent me looking for the wrong thing</td></tr>
+<tr><td><code>E0303</code> (in scrutinee)</td><td>expected a value, but <code>Edge</code> is a type</td><td><span class="err">no</span> — actively misleading</td></tr>
+<tr><td><code>E0013</code> (coercion)</td><td>unexpected token at top level</td><td><span class="err">no</span> — wrong place, wrong level</td></tr>
+<tr><td><code>E0301</code> (masking)</td><td>cannot find <code>new</code> in data type <code>Map</code></td><td><span class="err">no</span> — hides 17 more</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>D1 · <code>E0728</code> prints an inference variable where the source has a name</h3>
+
+<div class="twoup">
+<div>
+<p class="lbl">Emitted</p>
+<pre class="as-written"><span class="err">error[E0728]</span>: no method `lt` on type `?50`
+  — no trait implemented for it declares `lt`
+  --&gt; Main.ck:100:27
+100 | [y, ..yrest] <span class="kw">when</span> y &lt; x -&gt; …
+    |                    ^
+<span class="cm">note: bound declared here</span>
+107 | <span class="kw">fn rec</span>&lt;6&gt; sort&lt;T&gt; … <span class="kw">where</span> T <span class="kw">is</span> <span class="ty">Ord</span>&lt;_&gt;
+    |                              ^^^^^^</pre>
+</div>
+<div>
+<p class="lbl">Wanted</p>
+<pre class="as-wanted"><span class="err">error[E0728]</span>: `&lt;` needs `Ord&lt;T&gt;`, but the bound
+  on `T` is not yet resolvable inside a generic body
+  --&gt; Main.ck:100:27
+100 | [y, ..yrest] <span class="kw">when</span> y &lt; x -&gt; …
+    |                    ^ `y` and `x` are both `T`
+<span class="cm">note: `T` is declared `where T is Ord&lt;_&gt;` here</span>
+107 | <span class="kw">fn rec</span>&lt;6&gt; sort&lt;T&gt; … <span class="kw">where</span> T <span class="kw">is</span> <span class="ty">Ord</span>&lt;_&gt;
+<span class="cm">note: monomorphising a `where` bound at the call site
+      is not yet built; a concrete `Int` / `Score` body works</span></pre>
+</div>
+</div>
+
+<p>The diagnosis is right and the <code>note:</code> already points at the correct line — the machinery to say the useful thing is wired. Only the <em>rendering of the type</em> is wrong: <code>?50</code> is the checker's internal inference-variable number, and no such token appears anywhere in the program. An agent reading <code>?50</code> has nothing to grep for. This is the cheapest high-value diagnostics fix in the set: print the type parameter's declared name.</p>
+
+<h3>D2 · <code>E0712</code> says a thing is missing without saying what would work</h3>
+
+<div class="twoup">
+<div>
+<p class="lbl">Emitted</p>
+<pre class="as-written"><span class="err">error[E0712]</span>: trait `Ord` is not yet available
+  --&gt; Main.ck:187:15
+187 |   <span class="kw">let</span> sorted = sort::&lt;<span class="ty">Int</span>&gt;(numbers());
+    |               ^^^^^^^^^^^^^^^^^^^^^^^</pre>
+</div>
+<div>
+<p class="lbl">Wanted</p>
+<pre class="as-wanted"><span class="err">error[E0712]</span>: cannot call `sort` — its `where T is Ord&lt;_&gt;`
+  bound is not yet resolved at call sites
+  --&gt; Main.ck:187:15
+187 |   <span class="kw">let</span> sorted = sort::&lt;<span class="ty">Int</span>&gt;(numbers());
+    |               ^^^^^^^^^^^^^^^^^^^^^^^ `T` = `Int`
+<span class="cm">note: `impl Ord&lt;i64&gt;` exists (stdlib/Prelude.ck:236) —
+      the impl is present; selecting it through a `where`
+      bound is the unbuilt step</span></pre>
+</div>
+</div>
+
+<p>"Not yet available" is honest about being a not-built-yet, which is good — CkLang messages generally are, and that is a real strength. But it names no path forward. It does not say whether the bound is unsatisfied, unregistered, or unimplemented; it does not name <code>Int</code> or <code>Score</code>; and it does not say that the impl it needs is sitting in the Prelude. An agent's next move after this message is a guess.</p>
+
+<h3>D3 · <code>E0704</code> reports the resolver's conclusion, not the author's mistake</h3>
+
+<div class="twoup">
+<div>
+<p class="lbl">Emitted</p>
+<pre class="as-written"><span class="err">error[E0704]</span>: expected a function, found
+  `PathErr::NoPath`
+  --&gt; Main.ck:193
+193 | [] -&gt; <span class="ty">PathErr</span>::NoPath(<span class="st">"no directed path …"</span>),</pre>
+</div>
+<div>
+<p class="lbl">Wanted</p>
+<pre class="as-wanted"><span class="err">error[E0704]</span>: `PathErr::NoPath` is a bare variant and
+  takes no arguments
+  --&gt; Main.ck:193
+193 | [] -&gt; <span class="ty">PathErr</span>::NoPath(<span class="st">"no directed path …"</span>),
+    |                      ^^^^^^^^^^^^^^^^^^^^^^
+<span class="cm">note: this looks like the `hint` trailing argument
+      (docs/types.md · "Errors are data"). Variant-with-hint
+      construction is not built yet; write `PathErr::NoPath`
+      and carry the explanation at the call site.</span></pre>
+</div>
+</div>
+
+<p>This is the message that cost me the most time. "Expected a function" is what the resolver concluded after failing to interpret <code>NoPath(…)</code> as a call; it is not a description of what the author did. I went looking for a missing constructor and a wrong module path — the two things that were in fact fine. The information needed to say the right thing is all present: the resolver knows <code>NoPath</code> is a bare variant, knows it composes <code>Error</code>, and knows the single argument is a <code>String</code>.</p>
+
+<h3>D4 · <code>E0303</code> in a match scrutinee is the one actively misleading message</h3>
+
+<p><code>expected a value, but Edge is a type</code>, emitted for <code>match e == Dfs::Edge { src: 2, dst: 0 } {</code>. <code>Dfs::Edge</code> <em>is</em> being used as a value constructor and that is legal everywhere else in the same file — <code>dag()</code> builds eight of them. The message asserts something false about the program. The message that would have saved the trip:</p>
+
+<pre class="wide"><span class="err">error</span>: a record literal in a `match` scrutinee is ambiguous with the match body
+  --&gt; Main.ck:185
+185 | <span class="kw">match</span> e == <span class="ty">Dfs::Edge</span> { src: <span class="nm">2</span>, dst: <span class="nm">0</span> } {
+    |                       ^ this `{` is read as the match body
+<span class="cm">help: bind it first — `let closing = Dfs::Edge { src: 2, dst: 0 };`</span></pre>
+
+<h3>D5 · A resolution error silently hides the whole typecheck set</h3>
+
+<p>The strongest evidence in this report, because it is quantified. <code>ckc check</code> on Dijkstra prints <strong>exactly one error</strong>. With the one unresolvable name stubbed out in a scratch copy, the same app prints <strong>seventeen</strong>:</p>
+
+<pre class="wide">7 × <span class="err">E0728</span>  no method `get`    on type `Map&lt;i64, i64, 8&gt;`
+2 × <span class="err">E0728</span>  no method `set`    on type `Map&lt;i64, i64, 8&gt;`
+1 × <span class="err">E0728</span>  no method `keys`   on type `Map&lt;i64, i64, 8&gt;`
+1 × <span class="err">E0728</span>  no method `filter` on type `List&lt;Arc, 16&gt;`
+2 × <span class="err">E0728</span>  no method `equals` on type `List&lt;i64, 8&gt;`
+3 × <span class="err">E0702</span>  argument has type `List&lt;_, N-1&gt;`, parameter declared `List&lt;_, N&gt;`
+1 × <span class="err">E0706</span>  cannot determine type argument `T` for `Option::Some`</pre>
+
+<p>The <em>stopping</em> is defensible: a name that does not resolve has no type, so downstream results would be noise. What is not defensible is that the output gives <strong>no signal that seventeen further problems are queued behind it</strong>. For a human that is a mild annoyance; for an agent it is the difference between one round-trip and eighteen, and it changes the plan — an agent that believes it has one problem left does not go looking for a stdlib slice.</p>
+
+<p>One line would fix it:</p>
+
+<pre class="wide"><span class="cm">note: type checking was skipped — 1 name did not resolve. Fix it and re-run
+      to see the rest of the diagnostics.</span></pre>
+
+<h3>What the compiler already gets right, and should not lose</h3>
+
+<ul>
+  <li><strong>Multiple carets under one source line.</strong> Two <code>++</code> failures on the same line are shown on the same rendered line, both marked. That is better than most compilers and it made the LC9 story obvious at a glance.</li>
+  <li><strong><code>note: bound declared here</code> / <code>note: callee declared here</code>.</strong> The cross-reference to the declaration is present on E0728, E0701 and E0702, and it is exactly what turns a local error into a fixable one.</li>
+  <li><strong>Messages that admit they are not-built-yet.</strong> "trait <code>Ord</code> is not yet available" is the wrong shape but the right honesty. An agent that knows a feature is unbuilt stops trying to fix its own code — which is far better than a message that implies user error.</li>
+  <li><strong><code>ckc check --traps</code>.</strong> Emitting <code>trap.md</code> blocks ready to paste is exactly the right ergonomic for a corpus that ratchets. It is also how I learned which diagnostics the harness reconciles versus which are prose-only, which no doc states.</li>
+</ul>
+
+<!-- ═══════════════════════════════════════════════ 4 -->
+<h2><span class="num">04</span>Lean-in opportunities</h2>
+
+<div class="note spec">
+  <span class="tag">Speculation — clearly separated from the evidenced findings above</span>
+  <p>Everything in this section is a proposal about what CkLang <em>could</em> do, not a claim about what it does. None of it is required by the five apps and none of it should be read as a request. It exists because the owner asked what a language with calculable sizes and declared bounds can do that others structurally cannot, and having written five algorithms under those constraints, there are four answers I would bet on.</p>
+</div>
+
+<h3>L1 · Print the worst case as a <em>number</em>, not a big-O</h3>
+
+<p>Every bound in these apps is a literal. Dijkstra's <code>settle</code> is <code>rec&lt;9&gt;</code> over a <code>List&lt;Int, 8&gt;</code> frontier, each activation calling <code>cheapest</code> which is <code>rec&lt;9&gt;</code> over the same list. Those are not asymptotic facts — they are arithmetic. A compiler that already walks bounds to size arenas can walk the same bounds to emit:</p>
+
+<pre class="wide">dijkstra/settle    ≤ <span class="nm">8</span> activations × (<span class="nm">8</span> frontier scans + <span class="nm">16</span> arc relaxations) = ≤ <span class="nm">192</span> steps
+dijkstra/closer    ≤ <span class="nm">2</span> map probes, each ≤ <span class="nm">8</span> comparisons              = ≤ <span class="nm">16</span> steps
+                   worst-case total for `dijkstra(g, src)`      = ≤ <span class="nm">3 264</span> steps</pre>
+
+<p>C cannot do this because array bounds are not in the type. Rust cannot because <code>Vec</code> has no capacity in its type. Haskell cannot because laziness makes the step count non-local. CkLang can, and it would turn "is this fast enough?" from a benchmarking question into a compile-time one — which is the same move the arena calculator already made for memory. <strong>The natural place to put it is beside <code>--mem</code>: a <code>--steps</code> report, ratchetable in CI exactly like a lint threshold.</strong></p>
+
+<h3>L2 · Exhaustive testing, because the input space is finite</h3>
+
+<p><code>List&lt;Int, 3&gt;</code> over a declared key domain is a <em>finite set</em>. So is <code>Tree</code> at a declared depth, and so is any record built from bounded fields. Property-based testing in other languages samples an infinite space and hopes; in CkLang, for small bounds, the space can be <em>enumerated</em>.</p>
+
+<p>Concretely: <code>test fn sorts_the_numbers()</code> asserts one input. A bounded-exhaustive runner could assert <em>every</em> <code>List&lt;Int, 4&gt;</code> over <code>0..4</code> — 625 inputs, exhaustively, in milliseconds — and report "sort is correct on the whole of <code>List&lt;Int, 4&gt;</code> over a 5-value domain" rather than "sort passed one example". That is not fuzzing, it is a proof over a stated finite domain, and the bound that makes it possible is already written in the signature. No other mainstream language has that number available.</p>
+
+<h3>L3 · The bound ratchet — measure the high-water and tighten the type</h3>
+
+<p>This one follows directly from the project's own quality philosophy. Every declared bound is a promise; the meta stream can measure how close a run actually came. A <code>List&lt;Int, 16&gt;</code> whose observed maximum length in production was 4 is over-declared, and over-declared bounds are wasted arena.</p>
+
+<p>The tool writes itself: emit per-bound high-water into the meta stream, and ship a <code>ckc ratchet</code> that reports "<code>Wave.queue</code> declared 16, observed max 6 across 10 000 runs — tighten to 8?". That is exactly the ratcheting discipline the project applies to lint thresholds, applied to memory, and it only works because the bound is a first-class, greppable number rather than a hidden capacity.</p>
+
+<h3>L4 · Termination as a compile-time fact, not an annotation</h3>
+
+<p>Today <code>rec&lt;N&gt;</code> is a reservation that is <em>not</em> enforced at runtime. If it were both enforced <em>and</em> checked against the data's declared bound, a large class of programs would get "this recursion terminates" as a compile-time fact rather than a promise. <code>merge</code>'s <code>rec&lt;33&gt;</code> over two <code>List&lt;T, 16&gt;</code> is mechanically checkable: the function consumes at least one element of one list per activation, and 16 + 16 + 1 = 33. The compiler has both numbers.</p>
+
+<p>The general form is a structural-recursion check — "each recursive call passes a strictly smaller value of a bounded type" — and CkLang is unusually well placed for it because the bound is in the type and the recursion depth is in the signature. Getting it right would make <code>rec&lt;N&gt;</code> the same kind of object as <code>List&lt;T, N&gt;</code>: a declared number the compiler <em>verifies</em> rather than trusts.</p>
+
+<h3>L5 · The one I would reject</h3>
+
+<p>It is tempting to say: since <code>N</code> is known at compile time, the compiler could <em>pick the algorithm</em> — insertion sort for <code>List&lt;T, 8&gt;</code>, merge sort for <code>List&lt;T, 4096&gt;</code> — the way it already picks a Floor leaf per operand type. <strong>That is the banned covert-cost rewrite</strong> (<a href="docs/stdlib/type_buffer.md">docs/stdlib/type_buffer.md</a>), and it should stay banned. The whole point of the <code>with</code> / <code>with mut</code> split is that copy-versus-mutate is the author's visible choice and never the optimizer's invisible one; silently swapping a sort would violate the same principle at a larger scale. The honest version is a stdlib <code>sort</code> whose <em>documentation</em> states its step count as a function of <code>N</code> — which L1 would let it do exactly.</p>
+
+<!-- ═══════════════════════════════════════════════ 5 -->
+<h2><span class="num">05</span>The trap ledger</h2>
+
+<p>Every gap declared across the five new apps, deduplicated, as one work list. "Apps" counts how many of the five hit it. Sorted by value.</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th>#</th><th>Gap</th><th>Code(s)</th><th>Apps</th><th>Kind</th><th>Where it is already specified</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td>1</td>
+  <td>Recursive fold over a shrinking list: fixed bound fails, generic bound fails, explicit widening does not parse</td>
+  <td><code>E0702</code> <code>E0706</code> <code>E0708</code> <code>E0013</code></td>
+  <td>4/5</td>
+  <td><span class="chip a">A</span> <span class="chip c">C</span></td>
+  <td>docs/types.md · "Collections carry a maximum size"; docs/syntax.md · turbofish</td>
+</tr>
+<tr>
+  <td>2</td>
+  <td><code>List</code> composes <code>Concat</code> / <code>Equals</code> / <code>Collection</code> with no impls; <code>map</code> / <code>filter</code> / <code>len</code> / <code>contains</code> / <code>fold</code> absent</td>
+  <td><code>E0728</code></td>
+  <td>5/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>Types.ck:70; Prelude.ck:448 ("pending its size-arithmetic fork"); lowering.md LC9</td>
+</tr>
+<tr>
+  <td>3</td>
+  <td>A returned error variant cannot carry its <code>hint</code>, bare or with a payload</td>
+  <td><code>E0704</code> <code>E0701</code></td>
+  <td>2/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>docs/types.md:316 · "Errors are data"; Types.ck:92</td>
+</tr>
+<tr>
+  <td>4</td>
+  <td><code>Map</code> and <code>Set</code> have no constructor and no literal — no expressible value</td>
+  <td><code>E0301</code></td>
+  <td>1/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>docs/effects.md:21; docs/meta-substrate.md:43; type_collections.md:19</td>
+</tr>
+<tr>
+  <td>5</td>
+  <td><code>Map</code> operations (<code>get</code> / <code>set</code> / <code>keys</code>) and <code>Set</code> operations (<code>add</code> / <code>contains</code>) unwritten</td>
+  <td><code>E0728</code></td>
+  <td>1/5</td>
+  <td><span class="chip b">B</span></td>
+  <td>type_collections.md · "Expected surface (sketched)"</td>
+</tr>
+<tr>
+  <td>6</td>
+  <td>A <code>where T is Ord&lt;_&gt;</code> bound does not dispatch, inside the body or at the call site</td>
+  <td><code>E0728</code> <code>E0712</code></td>
+  <td>1/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>docs/traits.md · "Type constraints", "Field contribution is monomorphized"</td>
+</tr>
+<tr>
+  <td>7</td>
+  <td>A resolution error suppresses the entire typecheck set with no note (1 shown, 17 hidden)</td>
+  <td>—</td>
+  <td>1/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>docs/principles.md:15 · "AI-first authorship"</td>
+</tr>
+<tr>
+  <td>8</td>
+  <td><code>test fn</code> bodies are neither dispatched nor typechecked</td>
+  <td>—</td>
+  <td>5/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>Test.ck:76–78 ("STAGED … awaits the closure slice")</td>
+</tr>
+<tr>
+  <td>9</td>
+  <td><code>Option&lt;T&gt;</code> has no module and no combinators; two lookups cost an 11-line pyramid</td>
+  <td>—</td>
+  <td>1/5</td>
+  <td><span class="chip b">B</span></td>
+  <td>Types.ck:80; docs/types.md · "Generics"</td>
+</tr>
+<tr>
+  <td>10</td>
+  <td>A match arm body followed by a <code>[</code>-leading arm parses as an index; the comma separator is optional</td>
+  <td><code>E0062</code> <code>E0019</code> <code>E0063</code></td>
+  <td>—<sup>*</sup></td>
+  <td><span class="chip c">C</span></td>
+  <td>Types.ck:310 (comma form); Prelude.ck:524 (bare form)</td>
+</tr>
+<tr>
+  <td>11</td>
+  <td>A record literal in a <code>match</code> scrutinee is read as the match body</td>
+  <td><code>E0303</code> +5</td>
+  <td>—<sup>*</sup></td>
+  <td><span class="chip a">A</span></td>
+  <td>docs/syntax.md · Pratt-termination for scrutinees</td>
+</tr>
+<tr>
+  <td>12</td>
+  <td><code>Option::Some(v)</code> cannot infer <code>T</code> from a manifestly-typed payload</td>
+  <td><code>E0706</code></td>
+  <td>1/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>docs/impl/type-system/inference.md · synthesis-only</td>
+</tr>
+<tr>
+  <td>13</td>
+  <td>A recursive <code>data</code> has no declared depth bound and no calculable size</td>
+  <td>—</td>
+  <td>1/5</td>
+  <td><span class="chip c">C</span></td>
+  <td>docs/types.md:111 (the example); ck_types/arena_size/mod.rs:116 (<code>Recursive</code>)</td>
+</tr>
+<tr>
+  <td>14</td>
+  <td><code>E0146</code> (no operator chaining) is enforced and undocumented</td>
+  <td><code>E0146</code></td>
+  <td>—<sup>*</sup></td>
+  <td><span class="chip fine">DOC</span></td>
+  <td>ck_parser/src/expr.rs:221–231; absent from docs/</td>
+</tr>
+<tr>
+  <td>15</td>
+  <td><code>rec&lt;N&gt;</code> is declared but not enforced at runtime, unlike <code>while&lt;N&gt;</code> and the arena</td>
+  <td>—</td>
+  <td>5/5</td>
+  <td><span class="chip a">A</span></td>
+  <td>docs/syntax.md · Loops ("the bounded-everything family's uniform rule")</td>
+</tr>
+<tr>
+  <td>16</td>
+  <td><code>RingBuffer&lt;T, size&gt;</code> is referenced as stdlib but lives only in a docs module</td>
+  <td>—</td>
+  <td>—</td>
+  <td><span class="chip fine">FINE</span></td>
+  <td>tests/corpus/types/Bounded.ck:73; not in stdlib/Types.ck</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<p class="foot"><sup>*</sup> Written around in the source rather than left in, so it produces no diagnostic in the committed apps. Recorded because it cost real time and would cost it again.</p>
+
+<h3>Three things that are fine — leave them alone</h3>
+
+<ul>
+  <li><strong>There is no <code>Queue&lt;T, N&gt;</code> type and there should not be.</strong> A bounded list consumed head-first is the queue; its capacity is its type's bound; <code>drain</code> is five lines. Adding a queue type would be a second spelling for one idea. The only thing missing is the <code>Concat</code> impl the queue shares with everything else.</li>
+  <li><strong>The priority queue as a fold, not a heap.</strong> On bounded collections the scan is both prettier and faster, and the bound in the signature is what makes that trade legible. If a <code>List&lt;Int, 4096&gt;</code> ever needs the heap, the answer is a <code>Heap&lt;T, N&gt;</code> stdlib type in CkLang — not index arithmetic inlined into the algorithm.</li>
+  <li><strong><code>E0146</code>'s no-chaining rule.</strong> Defensible, and its message is the best in the compiler. Document it; do not relax it.</li>
+</ul>
+
+<h3>One pre-existing flake, not caused by this work</h3>
+
+<p><code>cargo test -p ck_driver --test corpus</code> SIGSEGVs roughly <strong>1 run in 5</strong>. Measured at <code>HEAD</code> with the five new apps removed from <code>tests/corpus/</code>: 1 crash in 6 runs. With them present: 1 crash in 4 runs. Same rate, and the crash is in the harness process rather than in any app's reconciliation. It is consistent with the miscompile <code>e28d8e4</code> ("drain CST teardown via pop — remove the rustc 1.96 miscompiled <code>IntoIter</code> drop path") only partially fixed. Worth a separate look — a gate that crashes 20% of the time is not a gate.</p>
+
+<hr class="end">
+<p class="foot">
+  Five apps, five <code>trap.md</code> files, 44 measured diagnostics, one declared trap line. All source under <code>tests/corpus/algorithms_*_trapped/</code>; every claim in this report carries a <code>file:line</code>, a verbatim compiler message, or a doc quote.<br>
+  Gates at time of writing: <code>corpus_apps_match_their_trap_md</code> ok · <code>runtime_coverage_is_exhaustive</code> ok.
+</p>
+
+</div>
+</body>
+</html>
