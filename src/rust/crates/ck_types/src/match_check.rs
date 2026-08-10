@@ -44,7 +44,7 @@ use ck_syntax::{PathExpr, SyntaxKind, SyntaxNode, TypeRef, child_nodes};
 
 use crate::Ty;
 use crate::check::Walker;
-use crate::diag::{e0719, e0721};
+use crate::diag::{e0719, e0721, e0754};
 use crate::lift::lift_required_type_ref;
 use crate::value_turbofish::find_node_with_span;
 
@@ -77,7 +77,7 @@ pub(crate) fn synth_match(
         // total regardless of coverage outcome.
         let cover = process_pattern(cx, &arm.pattern, &scrutinee_ty, &tags);
         if let Some(guard) = arm.guard {
-            cx.synth(guard);
+            require_bool_guard(cx, guard);
         }
         body_tys.push(cx.synth(arm.body));
 
@@ -94,6 +94,19 @@ pub(crate) fn synth_match(
 
     report_missing(cx, &scrutinee_ty, &tags, &covered, covers_all, span);
     Ty::union(body_tys)
+}
+
+/// Synthesize a `when` guard and require it to be `Bool` (**E0754**) — the
+/// branch-condition law `while` already carries as E0732. Fail-soft on
+/// `Unknown`, which [`crate::assignable`] absorbs, so an unresolved guard never
+/// cascades a second diagnostic.
+fn require_bool_guard(cx: &mut Walker<'_>, guard: ck_hir::ExprId) {
+    let guard_ty = cx.synth(guard);
+    let bool_ty = crate::scalar::bool_ty(cx.interner);
+    if !crate::assignable(&guard_ty, &bool_ty) {
+        let span = cx.body.expr(guard).span;
+        cx.diagnostics.push(e0754(&guard_ty, span, cx.interner));
+    }
 }
 
 /// Whether this match is list-shaped: at least one arm is a `[ … ]` list

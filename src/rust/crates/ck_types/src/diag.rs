@@ -746,6 +746,30 @@ pub fn e0735(primary: Span) -> Diagnostic {
     )
 }
 
+/// **E0754** — a branch condition that is not `Bool`. A `match` arm's `when`
+/// guard is a runtime filter on a value-position boolean, exactly as a `while`
+/// condition is (E0732), and until this code existed a guard of any other type
+/// was accepted silently.
+///
+/// It carries surface `if` too, which desugars to a guarded two-arm `match`
+/// (`ck_resolve`'s `lower/if_lower.rs`) — so the guard IS the `if` condition,
+/// and the span below lands on it. The message says "branch condition" rather
+/// than naming `when`, because the reader may never have written a `when`.
+///
+/// Fail-soft on `Unknown` (the caller's `assignable` absorbs it). Single span
+/// on the guard / condition expression.
+#[must_use]
+pub fn e0754(guard_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0754",
+        format!(
+            "branch condition has type `{ty}`, expected `Bool`",
+            ty = render_ty(guard_ty, interner),
+        ),
+        primary,
+    )
+}
+
 mod constraints;
 pub use constraints::{e0710_concrete, e0710_discharge, e0712, e0750};
 
