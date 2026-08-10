@@ -23,7 +23,7 @@
     clippy::cast_sign_loss
 )]
 
-use ck_hir::Symbol;
+use ck_hir::{FnId, Symbol};
 use ck_lex::{LiteralMatch, LiteralMatcher};
 use ck_types::{BoundedEvaluator, Ty, Value};
 
@@ -36,6 +36,9 @@ use crate::matcher_eval::MatcherHarness;
 pub struct ClaimMatcher<'a> {
     claims: &'a [LiteralClaim],
     harness: &'a MatcherHarness,
+    /// The CkLang matcher's [`FnId`], resolved ONCE here rather than at each of
+    /// the thousands of candidate lexemes a file offers it.
+    matcher_fn: Option<FnId>,
 }
 
 impl<'a> ClaimMatcher<'a> {
@@ -46,34 +49,53 @@ impl<'a> ClaimMatcher<'a> {
         Self {
             claims: table.claims(),
             harness,
+            matcher_fn: harness.fn_id("LiteralDSL", "match_literal"),
         }
     }
 
     /// Run `LiteralDSL::match_literal(pattern, text)` through the bounded
-    /// evaluator; `true` iff the WHOLE `text` matches the pattern (a capture
-    /// count `>= 0`). This is the CkLang matcher deciding, not Rust.
-    fn is_full_match(&self, pattern: &str, text: &str) -> bool {
-        let Some(fn_id) = self.harness.fn_id("LiteralDSL", "match_literal") else {
-            return false;
-        };
+    /// evaluator ONCE, returning each capture's `(offset, len)` span read back
+    /// out of the caps region (the 2-word-per-capture ABI the matcher writes).
+    /// `Some` iff the WHOLE `text` matches the pattern (a capture count `>= 0`)
+    /// — this is the CkLang matcher deciding, not Rust.
+    ///
+    /// The spans are the same ones the match already computed into the region,
+    /// so deciding *whether* it matched and reading *what* it captured are one
+    /// evaluation, never two or three.
+    fn match_spans(&self, pattern: &str, text: &str) -> Option<Vec<(usize, usize)>> {
+        let fn_id = self.matcher_fn?;
         let mut ev = BoundedEvaluator::new(&self.harness.provider);
         let (off, size) = self.harness.region_fields();
         ev.set_region_fields(off, size);
-        let (Ok(pat), Ok(sub), Ok(caps)) = (
-            ev.load_region(pattern.as_bytes()),
-            ev.load_region(text.as_bytes()),
-            ev.empty_region(256),
-        ) else {
-            return false;
-        };
+        let pat = ev.load_region(pattern.as_bytes()).ok()?;
+        let sub = ev.load_region(text.as_bytes()).ok()?;
+        let caps = ev.empty_region(256).ok()?;
         let args = vec![
             pat,
             Value::Int(pattern.len() as i64),
             sub,
             Value::Int(text.len() as i64),
-            caps,
+            caps.clone(),
         ];
-        matches!(ev.evaluate(fn_id, args), Ok(Value::Int(n)) if n >= 0)
+        let Ok(Value::Int(count)) = ev.evaluate(fn_id, args) else {
+            return None;
+        };
+        if count < 0 {
+            return None;
+        }
+        (0..count as u64)
+            .map(|k| {
+                let o = ev.region_word(&caps, k * 16).ok()?;
+                let l = ev.region_word(&caps, k * 16 + 8).ok()?;
+                Some((o as usize, l as usize))
+            })
+            .collect()
+    }
+
+    /// Whether the WHOLE `text` matches `pattern` — the lexer's arbiter, which
+    /// needs only the verdict [`Self::match_spans`] already carries.
+    fn is_full_match(&self, pattern: &str, text: &str) -> bool {
+        self.match_spans(pattern, text).is_some()
     }
 
     /// Try one claim at `start`. Returns the matched byte length (from `start`,
@@ -135,8 +157,7 @@ impl<'a> ClaimMatcher<'a> {
     /// caller lowers the literal fail-soft.
     #[must_use]
     pub fn fold(&self, lexeme: &str, claim: &LiteralClaim) -> Option<i64> {
-        let body = self.body_of(lexeme, claim)?;
-        let spans = self.capture_spans(&claim.pattern, body)?;
+        let (body, spans) = self.body_and_spans(lexeme, claim)?;
         let tags = shape_tags(self.harness, &claim.pattern)?;
         // The synthesized captures record carries the field symbols already
         // interned in the harness interner — the SAME symbols the `from_literal`
@@ -171,12 +192,18 @@ impl<'a> ClaimMatcher<'a> {
         }
     }
 
-    /// The literal BODY the pattern matches, for the first marker that fits
-    /// `lexeme`: a `Prefix` is stripped, an `Embedded` marker keeps the whole
-    /// lexeme (the marker lives inside the pattern), a `Suffix` is stripped. The
-    /// pattern (via `is_full_match`) confirms the fit — the same arbiter the lexer
-    /// used, so the fold segments exactly what the lexer accepted.
-    fn body_of<'b>(&self, lexeme: &'b str, claim: &LiteralClaim) -> Option<&'b str> {
+    /// The literal BODY the pattern matches — for the first marker that fits
+    /// `lexeme` — together with the capture spans that match segmented: a
+    /// `Prefix` is stripped, an `Embedded` marker keeps the whole lexeme (the
+    /// marker lives inside the pattern), a `Suffix` is stripped. The pattern is
+    /// the arbiter, the same one the lexer used, so the fold segments exactly
+    /// what the lexer accepted — and it runs ONCE, deciding the marker and
+    /// yielding the segmentation in the same evaluation.
+    fn body_and_spans<'b>(
+        &self,
+        lexeme: &'b str,
+        claim: &LiteralClaim,
+    ) -> Option<(&'b str, Vec<(usize, usize)>)> {
         for marker in &claim.markers {
             let body = match marker.position.as_str() {
                 "Prefix" => lexeme.strip_prefix(marker.text.as_str()),
@@ -185,51 +212,12 @@ impl<'a> ClaimMatcher<'a> {
                 _ => None,
             };
             if let Some(body) = body
-                && self.is_full_match(&claim.pattern, body)
+                && let Some(spans) = self.match_spans(&claim.pattern, body)
             {
-                return Some(body);
+                return Some((body, spans));
             }
         }
         None
-    }
-
-    /// Run `LiteralDSL::match_literal(pattern, body)` and read each capture's
-    /// `(offset, len)` span back out of the caps region (the 2-word-per-capture
-    /// ABI the matcher writes, mirroring the `matcher_eval_run` idiom). `None` on
-    /// a non-match (`count < 0`) or an evaluator failure.
-    fn capture_spans(&self, pattern: &str, body: &str) -> Option<Vec<(usize, usize)>> {
-        let fn_id = self.harness.fn_id("LiteralDSL", "match_literal")?;
-        let mut ev = BoundedEvaluator::new(&self.harness.provider);
-        let (off, size) = self.harness.region_fields();
-        ev.set_region_fields(off, size);
-        let pat = ev.load_region(pattern.as_bytes()).ok()?;
-        let sub = ev.load_region(body.as_bytes()).ok()?;
-        let caps = ev.empty_region(256).ok()?;
-        let count = ev
-            .evaluate(
-                fn_id,
-                vec![
-                    pat,
-                    Value::Int(pattern.len() as i64),
-                    sub,
-                    Value::Int(body.len() as i64),
-                    caps.clone(),
-                ],
-            )
-            .ok()?;
-        let Value::Int(count) = count else {
-            return None;
-        };
-        if count < 0 {
-            return None;
-        }
-        (0..count as u64)
-            .map(|k| {
-                let o = ev.region_word(&caps, k * 16).ok()?;
-                let l = ev.region_word(&caps, k * 16 + 8).ok()?;
-                Some((o as usize, l as usize))
-            })
-            .collect()
     }
 }
 

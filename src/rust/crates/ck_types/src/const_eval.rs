@@ -22,9 +22,11 @@ use ck_hir::{
 use ck_span::Span;
 
 use crate::Ty;
+use crate::bounded_eval_model::leaf_op;
 use crate::coherence::ProjectCoherenceTable;
 use crate::coherence_key::SlotKey;
 use crate::const_value::{ConstExpr, ConstValue};
+use crate::prepared_body::{BodyFacts, Entry, PreparedBody, SlotTable, prepare_body};
 use crate::trait_methods::TraitMethodTable;
 
 /// The maximum body-interpreter recursion depth — the bounded-everything cap
@@ -72,6 +74,16 @@ pub struct ConstEvalBodies {
     /// CST (`read_variant_pattern_head`) — it is not in the HIR pattern — so
     /// the evaluator can test a `Some`/`None` scrutinee against an arm.
     variant_heads: HashMap<FnId, HashMap<Span, TypeId>>,
+    /// The **prepared** form, built by [`Self::prepare`] once every body and
+    /// every settled fact is in: one [`Entry`] per callee slot, holding that
+    /// fn's leaf opcode and/or its prepared body. Empty until then — a provider
+    /// that is only ever folded through ([`Self::inline_leaf`], the
+    /// size-arithmetic engine) never pays for it.
+    entries: Vec<Entry>,
+    /// Each fn's slot into [`Self::entries`] — consulted once, to enter a
+    /// top-level call; every callee inside a prepared body already carries its
+    /// slot, so interpretation performs no lookup at all.
+    slots: SlotTable,
 }
 
 impl ConstEvalBodies {
@@ -124,42 +136,83 @@ impl ConstEvalBodies {
             .insert(span, variant);
     }
 
+    /// Build the prepared form: EVERY captured body is walked once, resolving
+    /// its callees to slots, decoding its literals from source, carrying its
+    /// settled variant heads, and measuring its call frame — the whole of the
+    /// law *"a resolved body is prepared exactly once, when the provider that
+    /// owns it is built."* Call it after the last `insert_*`; the bounded
+    /// evaluator reads only what this produced.
+    ///
+    /// The raw bodies MOVE into their prepared form (nothing is duplicated),
+    /// and every other query — [`Self::inline_leaf`], the size-arithmetic fold —
+    /// reads straight through it.
+    pub fn prepare(&mut self) {
+        let bodies = std::mem::take(&mut self.bodies);
+        let srcs = std::mem::take(&mut self.srcs);
+        let mut slots = SlotTable::default();
+        // Every fn that owns an opcode or a body gets its slot up front, so the
+        // callee walk below can only ever *re-use* a slot for those.
+        for &fn_id in self.opcodes.keys() {
+            slots.slot_of(fn_id);
+        }
+        for &fn_id in bodies.keys() {
+            slots.slot_of(fn_id);
+        }
+        let mut prepared: Vec<(u32, PreparedBody)> = Vec::with_capacity(bodies.len());
+        for (fn_id, body) in bodies {
+            let slot = slots.slot_of(fn_id);
+            let facts = BodyFacts {
+                targets: self.method_targets.get(&fn_id),
+                widths: self.call_widths.get(&fn_id),
+                heads: self.variant_heads.get(&fn_id),
+            };
+            let src = srcs.get(&fn_id).map_or("", AsRef::as_ref);
+            prepared.push((slot, prepare_body(body, src, facts, &mut slots)));
+        }
+        let mut entries: Vec<Entry> = (0..slots.len()).map(|_| Entry::default()).collect();
+        for (fn_id, opcode) in &self.opcodes {
+            if let Some(slot) = slots.get(*fn_id) {
+                entries[slot as usize].op = Some(leaf_op(opcode));
+            }
+        }
+        for (slot, body) in prepared {
+            entries[slot as usize].body = Some(body);
+        }
+        self.entries = entries;
+        self.slots = slots;
+    }
+
+    /// Whether [`Self::prepare`] has run over everything captured — the
+    /// contract [`crate::BoundedEvaluator`] asserts on. Preparation MOVES the
+    /// raw bodies into their prepared form, so an un-prepared capture is
+    /// exactly a non-empty raw-body map.
+    pub(crate) fn is_prepared(&self) -> bool {
+        self.bodies.is_empty()
+    }
+
+    /// The slot a top-level [`crate::BoundedEvaluator::evaluate`] enters `fn_id`
+    /// through — the one and only lookup a whole evaluation performs.
+    pub(crate) fn slot_of(&self, fn_id: FnId) -> Option<u32> {
+        self.slots.get(fn_id)
+    }
+
+    /// The prepared entry behind a callee slot.
+    pub(crate) fn entry(&self, slot: u32) -> Option<&Entry> {
+        self.entries.get(slot as usize)
+    }
+
+    /// `fn_id`'s lowered body — from the raw capture before [`Self::prepare`],
+    /// and from its prepared form after.
     fn body(&self, fn_id: FnId) -> Option<&Body> {
-        self.bodies.get(&fn_id)
+        if let Some(body) = self.bodies.get(&fn_id) {
+            return Some(body);
+        }
+        let slot = self.slots.get(fn_id)?;
+        Some(self.entries.get(slot as usize)?.body.as_ref()?.body())
     }
 
     fn opcode(&self, fn_id: FnId) -> Option<&str> {
         self.opcodes.get(&fn_id).map(String::as_str)
-    }
-
-    /// The interpretable body of `fn_id`, for the bounded evaluator.
-    pub(crate) fn eval_body(&self, fn_id: FnId) -> Option<&Body> {
-        self.bodies.get(&fn_id)
-    }
-
-    /// The floor opcode of `fn_id`, for the bounded evaluator.
-    pub(crate) fn eval_opcode(&self, fn_id: FnId) -> Option<&str> {
-        self.opcodes.get(&fn_id).map(String::as_str)
-    }
-
-    /// The originating source of `fn_id`, for reading literal spans.
-    pub(crate) fn eval_src(&self, fn_id: FnId) -> Option<&str> {
-        self.srcs.get(&fn_id).map(AsRef::as_ref)
-    }
-
-    /// The impl-method the `MethodCall` at `call` inside `fn_id` resolved to.
-    pub(crate) fn eval_method_target(&self, fn_id: FnId, call: ExprId) -> Option<FnId> {
-        self.method_targets.get(&fn_id)?.get(&call).copied()
-    }
-
-    /// The byte-width the memory `Call` at `call` inside `fn_id` moves.
-    pub(crate) fn eval_call_width(&self, fn_id: FnId, call: ExprId) -> Option<u32> {
-        self.call_widths.get(&fn_id)?.get(&call).copied()
-    }
-
-    /// The variant the arm pattern at `span` inside `fn_id` names.
-    pub(crate) fn eval_variant_head(&self, fn_id: FnId, span: Span) -> Option<TypeId> {
-        self.variant_heads.get(&fn_id)?.get(&span).copied()
     }
 
     /// The floor-leaf [`FnId`] a resolved impl method **inlines to**, or `None`

@@ -77,6 +77,7 @@ fn scalar_call_over_literals_folds_by_opcode() {
     p.insert_body(CALLER, b.finish(call));
     p.insert_src(CALLER, src.finish());
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     assert_eq!(ev.evaluate(CALLER, vec![]), Ok(Value::Int(7)));
 }
@@ -121,6 +122,7 @@ fn method_call_resolves_data_last() {
     p.insert_src(CALLER, src.finish());
     p.insert_method_target(CALLER, mc, ADD_IMPL);
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     assert_eq!(ev.evaluate(CALLER, vec![]), Ok(Value::Int(14)));
 }
@@ -153,6 +155,7 @@ fn while_past_its_bound_is_a_bounded_error() {
     p.insert_body(CALLER, b.finish(wh));
     p.insert_src(CALLER, src.finish());
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     assert_eq!(
         ev.evaluate(CALLER, vec![]),
@@ -186,6 +189,7 @@ fn step_budget_backstops_a_runaway_composition() {
     p.insert_body(CALLER, b.finish(wh));
     p.insert_src(CALLER, src.finish());
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     ev.set_step_budget(5);
     assert_eq!(ev.evaluate(CALLER, vec![]), Err(EvalError::StepBudget));
@@ -261,6 +265,7 @@ fn memory_store_load_roundtrips_a_word() {
     p.insert_call_width(CALLER, store_call, 8);
     p.insert_call_width(CALLER, load_call, 8);
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     let region = ev.empty_region(64).expect("region");
     assert_eq!(ev.evaluate(CALLER, vec![region]), Ok(Value::Int(48059)));
@@ -336,6 +341,7 @@ fn match_over_option_binds_the_payload() {
     p.insert_variant_head(CALLER, some_pat_span, some_ty);
     p.insert_variant_head(CALLER, none_pat_span, none_ty);
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     assert_eq!(ev.evaluate(CALLER, vec![]), Ok(Value::Int(3)));
 }
@@ -380,6 +386,7 @@ fn record_construction_and_field_access() {
     p.insert_body(CALLER, b.finish(access));
     p.insert_src(CALLER, src.finish());
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     assert_eq!(ev.evaluate(CALLER, vec![]), Ok(Value::Int(7)));
 }
@@ -395,6 +402,7 @@ fn unimplemented_form_is_a_soft_error() {
     p.insert_body(CALLER, b.finish(root));
     p.insert_src(CALLER, Arc::from(""));
 
+    p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     assert!(matches!(
         ev.evaluate(CALLER, vec![]),

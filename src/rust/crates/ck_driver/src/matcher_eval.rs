@@ -49,7 +49,10 @@ pub struct MatcherHarness {
     pub provider: ConstEvalBodies,
     /// The interner the closure was compiled against (owns the symbols).
     pub interner: Interner,
-    fn_ids: HashMap<(String, String), FnId>,
+    /// `module → name → FnId`, nested so a lookup borrows both keys — a flat
+    /// `(String, String)` key would force an owned pair (two allocations) at
+    /// every call site.
+    fn_ids: HashMap<String, HashMap<String, FnId>>,
     region_fields: (Symbol, Symbol),
 }
 
@@ -57,9 +60,7 @@ impl MatcherHarness {
     /// The [`FnId`] of `module::name`, if the closure declares it.
     #[must_use]
     pub fn fn_id(&self, module: &str, name: &str) -> Option<FnId> {
-        self.fn_ids
-            .get(&(module.to_owned(), name.to_owned()))
-            .copied()
+        self.fn_ids.get(module)?.get(name).copied()
     }
 
     /// The interned `(offset, size)` `Region`-field symbols — pass to
@@ -145,7 +146,7 @@ fn build_harness_core(stdlib_root: &Path) -> (MatcherHarness, LoadedProject, Lin
     );
 
     let mut provider = ConstEvalBodies::new();
-    let mut fn_ids: HashMap<(String, String), FnId> = HashMap::new();
+    let mut fn_ids: HashMap<String, HashMap<String, FnId>> = HashMap::new();
     {
         let files: Vec<&_> = loaded.module_files().collect();
         let tables = build_tables(&files, &linked, &mut interner);
@@ -162,6 +163,11 @@ fn build_harness_core(stdlib_root: &Path) -> (MatcherHarness, LoadedProject, Lin
             &mut interner,
         );
     }
+
+    // The provider is now complete — every body, opcode, source, method target,
+    // width and variant head is in. Prepare it ONCE: from here on the bounded
+    // evaluator reads the prepared form and derives nothing per call.
+    provider.prepare();
 
     let region_fields = (interner.intern("offset"), interner.intern("size"));
     let harness = MatcherHarness {
@@ -221,7 +227,7 @@ fn capture_opcodes(
     files: &[&LoadedFile],
     linked: &LinkedProject,
     provider: &mut ConstEvalBodies,
-    fn_ids: &mut HashMap<(String, String), FnId>,
+    fn_ids: &mut HashMap<String, HashMap<String, FnId>>,
     interner: &mut Interner,
 ) -> HashMap<FnId, String> {
     let mut opcodes = HashMap::new();
@@ -232,7 +238,10 @@ fn capture_opcodes(
         let mod_name = f.module_name().unwrap_or_default().to_owned();
         for (fn_id, decl) in fn_decls(&f.tree, &f.src, scope, interner) {
             if let Some(name) = decl.name() {
-                fn_ids.insert((mod_name.clone(), name.text(&f.src).to_owned()), fn_id);
+                fn_ids
+                    .entry(mod_name.clone())
+                    .or_default()
+                    .insert(name.text(&f.src).to_owned(), fn_id);
             }
             if let Some(op) = decl.intrinsic_opcode_span() {
                 let text = f.src[op.start.to_usize()..op.end.to_usize()].to_owned();

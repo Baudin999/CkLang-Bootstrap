@@ -2,7 +2,7 @@
 //! CkLang HIR bodies (`plan_literals` §5, the OQ#25 const-eval engine grown up).
 //!
 //! Where [`crate::const_eval`] folds a *size-arithmetic* value expression over an
-//! impl-head binding, this module interprets an entire resolved [`Body`] over
+//! impl-head binding, this module interprets an entire resolved body over
 //! concrete argument [`Value`]s — the mechanism that runs the `LiteralDSL.ck`
 //! pattern matcher **at compile time**. The evaluator is exactly as strong as the
 //! language's boundedness: every loop is a `while<N>` whose declared bound it
@@ -11,15 +11,22 @@
 //! bounded program can run away, and nothing unbounded ever enters the compiler.
 //! It is **not** a general CTFE.
 //!
+//! **Prepared, never derived (owner, 2026-08-10).** A resolved body is prepared
+//! exactly once, when the provider that owns it is built
+//! ([`ConstEvalBodies::prepare`]); evaluation reads the prepared form
+//! ([`crate::prepared_body`]) and derives nothing. Every callee is already a
+//! slot, every literal already a [`Value`], every frame already measured — so a
+//! call allocates one frame vector and nothing else: no body clone, no opcode
+//! string, no map lookup, no re-parse.
+//!
 //! **Content-free (the r8 discipline).** The interpreter keys ONLY on opcode
-//! strings (the sanctioned per-opcode fold, the same map codegen emits) and on
-//! HIR shape. It never matches an operator glyph, a trait name, a stdlib type
-//! name, a field name, or any pattern/literal content: a `MethodCall`'s target,
-//! a memory `Call`'s byte-width, and a variant arm's head all come from
-//! [`ConstEvalBodies`] side-tables the type checker settled (keyed by [`ExprId`]
-//! / [`Span`]), and every literal *value* is read from its own source span at
-//! evaluation time. The architecture test pins this file content-free alongside
-//! `const_eval.rs`.
+//! tags (resolved from the opcode strings by the sanctioned per-opcode map, the
+//! same one codegen emits) and on HIR shape. It never matches an operator glyph,
+//! a trait name, a stdlib type name, a field name, or any pattern/literal
+//! content: a `MethodCall`'s target, a memory `Call`'s byte-width, and a variant
+//! arm's head all come from [`ConstEvalBodies`] side-tables the type checker
+//! settled, and every literal *value* is decoded from its own source span. The
+//! architecture test pins this file content-free alongside `const_eval.rs`.
 //!
 //! **Memory emulation.** The one genuinely new piece is a synthetic flat address
 //! space: `mmap` bump-allocates a fresh base address (capped), `address_at` is
@@ -39,20 +46,16 @@
     clippy::cast_possible_truncation
 )]
 
-use std::collections::HashMap;
-
 use ck_hir::{
-    Arm, Body, ExprId, ExprKind, FnId, Lit, LocalId, Pattern, PatternKind, Resolution, StmtKind,
-    Symbol,
+    Arm, ExprId, ExprKind, FnId, LocalId, Pattern, PatternKind, Resolution, StmtKind, Symbol,
 };
-use ck_span::Span;
 
 use crate::ConstEvalBodies;
-pub use crate::bounded_eval_model::{EvalError, Value};
 use crate::bounded_eval_model::{
-    Memory, bind_pattern, classify_literal_text, construction_head, eval_ref, fn_of,
-    fold_scalar_opcode, parse_lit, region_offset, region_value, span_text,
+    Env, LeafOp, Memory, bind_pattern, eval_ref, fold_scalar_op, region_offset, region_value,
 };
+pub use crate::bounded_eval_model::{EvalError, Value};
+use crate::prepared_body::{Callee, Entry, Node, PreparedBody};
 
 /// The maximum user-fn call depth (`byte_at` → `address_at` → `iadd` is depth 3);
 /// over it is a bounded-everything error, never a stack overflow. Chosen well
@@ -68,6 +71,8 @@ const DEFAULT_STEP_BUDGET: u64 = 8_000_000;
 /// The default emulated-memory cap in bytes — the total a run may `mmap`. A
 /// literal match acquires a tiny scratch frame plus the caller's pattern / text /
 /// captures regions; 1 MiB is far beyond that and bounds a runaway allocation.
+/// It is also what bounds the dense address space: `Memory` grows only to the
+/// highest address written, and never past this.
 const DEFAULT_MEMORY_CAP: u64 = 1 << 20;
 
 /// A bounded evaluator over one [`ConstEvalBodies`] provider. Holds the
@@ -87,8 +92,21 @@ pub struct BoundedEvaluator<'a> {
 
 impl<'a> BoundedEvaluator<'a> {
     /// A fresh evaluator over `provider`, with the default budgets.
+    ///
+    /// `provider` must have been [`ConstEvalBodies::prepare`]d — the evaluator
+    /// reads only the prepared form.
+    ///
+    /// # Panics
+    /// In debug builds, if `provider` still holds un-prepared bodies — the
+    /// evaluator would otherwise report them as [`EvalError::Unresolved`], which
+    /// reads as a missing resolution rather than a missing `prepare()` call.
     #[must_use]
     pub fn new(provider: &'a ConstEvalBodies) -> Self {
+        debug_assert!(
+            provider.is_prepared(),
+            "BoundedEvaluator: the provider must be `ConstEvalBodies::prepare`d \
+             (once, after the last insert) before anything is evaluated"
+        );
         Self {
             provider,
             mem: Memory::new(DEFAULT_MEMORY_CAP),
@@ -159,83 +177,80 @@ impl<'a> BoundedEvaluator<'a> {
 
     /// Evaluate resolved fn `fn_id` over `args`, bound positionally to its
     /// parameters. The top-level entry the tests and the lexer integration
-    /// drive.
+    /// drive — and the ONE provider lookup a whole evaluation performs.
     ///
     /// # Errors
     /// Any [`EvalError`] — an unimplemented form, an exhausted bound/budget, a
     /// malformed operand, or a missing provider resolution.
     pub fn evaluate(&mut self, fn_id: FnId, args: Vec<Value>) -> Result<Value, EvalError> {
-        self.interpret_fn(fn_id, args, 0)
+        let slot = self.provider.slot_of(fn_id).ok_or(EvalError::Unresolved)?;
+        self.enter(slot, args, 0)
     }
 
-    /// Interpret a user fn (or a directly-called scalar leaf) over `args`.
-    fn interpret_fn(
-        &mut self,
-        fn_id: FnId,
-        args: Vec<Value>,
-        depth: u32,
-    ) -> Result<Value, EvalError> {
+    /// Enter a prepared callee slot over `args` — a leaf folds by its opcode
+    /// tag, a user fn binds its parameters into a fresh frame and interprets.
+    fn enter(&mut self, slot: u32, args: Vec<Value>, depth: u32) -> Result<Value, EvalError> {
         if depth > MAX_CALL_DEPTH {
             return Err(EvalError::DepthBudget);
         }
-        // A leaf reached directly (a method target that IS a scalar leaf) folds
-        // by opcode; memory ops are never reached here (they fold at the call
-        // site, where the turbofish width lives).
-        if let Some(opcode) = self.provider.eval_opcode(fn_id) {
-            let opcode = opcode.to_owned();
-            return fold_scalar_opcode(&opcode, &args);
+        // The provider outlives the evaluator (`'a`), so a prepared body is
+        // BORROWED straight out of it — never cloned per call. Binding the `&'a`
+        // first detaches that borrow from `&mut self`.
+        let provider: &'a ConstEvalBodies = self.provider;
+        let entry: &'a Entry = provider.entry(slot).ok_or(EvalError::Unresolved)?;
+        // A leaf reached as a callee folds by opcode; memory ops are never
+        // reached here (they fold at the call site, where the width lives).
+        if let Some(op) = entry.op {
+            return fold_scalar_op(op, &args);
         }
-        let body = self
-            .provider
-            .eval_body(fn_id)
-            .ok_or(EvalError::Unresolved)?
-            .clone();
-        let mut env: HashMap<LocalId, Value> = HashMap::new();
+        let prep: &'a PreparedBody = entry.body.as_ref().ok_or(EvalError::Unresolved)?;
+        let mut env = Env::with_slots(prep.slots());
         for (i, v) in args.into_iter().enumerate() {
             env.insert(LocalId(i as u32), v);
         }
-        self.interpret_expr(fn_id, &body, body.root(), &mut env, depth)
+        self.interpret_expr(prep, prep.body().root(), &mut env, depth)
     }
 
-    /// Interpret one expression of `body` (belonging to fn `fn_id`) over the
-    /// mutable local `env`. Returns the expression's value.
+    /// Interpret one expression of a prepared body over the mutable local `env`.
+    /// Returns the expression's value.
     #[allow(clippy::too_many_lines)]
     fn interpret_expr(
         &mut self,
-        fn_id: FnId,
-        body: &Body,
+        prep: &'a PreparedBody,
         id: ExprId,
-        env: &mut HashMap<LocalId, Value>,
+        env: &mut Env,
         depth: u32,
     ) -> Result<Value, EvalError> {
         self.steps += 1;
         if self.steps > self.step_budget {
             return Err(EvalError::StepBudget);
         }
+        let body = prep.body();
         match &body.expr(id).kind {
-            ExprKind::Lit(kind) => self.eval_lit(fn_id, *kind, body.expr(id).span),
+            ExprKind::Lit(_) => match prep.node(id) {
+                Node::Lit(value) => value.clone(),
+                _ => Err(EvalError::Unresolved),
+            },
             ExprKind::Ref(res) => eval_ref(*res, env),
             ExprKind::Coerce { value } => {
                 // A coercion is a numeric / same-repr identity in the value
                 // domain — width is a memory concern, folded at load/store.
-                self.interpret_expr(fn_id, body, *value, env, depth)
+                self.interpret_expr(prep, *value, env, depth)
             }
-            ExprKind::Call { callee, args } => {
-                self.eval_call(fn_id, body, id, *callee, args, env, depth)
-            }
+            ExprKind::Call { args, .. } => self.eval_call(prep, id, args, env, depth),
             ExprKind::MethodCall { receiver, args, .. } => {
-                self.eval_method_call(fn_id, body, id, *receiver, args, env, depth)
+                self.eval_method_call(prep, id, *receiver, args, env, depth)
             }
             ExprKind::ShortCircuit {
                 then_is_rhs,
                 lhs,
                 rhs,
-            } => self.eval_short_circuit(fn_id, body, *then_is_rhs, *lhs, *rhs, env, depth),
+            } => self.eval_short_circuit(prep, *then_is_rhs, *lhs, *rhs, env, depth),
             ExprKind::FieldAccess {
                 receiver,
                 field_name,
             } => {
-                let recv = self.interpret_expr(fn_id, body, *receiver, env, depth)?;
+                let recv = self.interpret_expr(prep, *receiver, env, depth)?;
                 match recv {
                     Value::Record(fields) => fields
                         .into_iter()
@@ -248,18 +263,13 @@ impl<'a> BoundedEvaluator<'a> {
             ExprKind::Record { fields, .. } => {
                 let mut out = Vec::with_capacity(fields.len());
                 for f in fields {
-                    out.push((
-                        f.name,
-                        self.interpret_expr(fn_id, body, f.value, env, depth)?,
-                    ));
+                    out.push((f.name, self.interpret_expr(prep, f.value, env, depth)?));
                 }
                 Ok(Value::Record(out))
             }
-            ExprKind::Block { stmts, tail } => {
-                self.eval_block(fn_id, body, stmts, *tail, env, depth)
-            }
+            ExprKind::Block { stmts, tail } => self.eval_block(prep, stmts, *tail, env, depth),
             ExprKind::WithMut { target, value } => {
-                let v = self.interpret_expr(fn_id, body, *value, env, depth)?;
+                let v = self.interpret_expr(prep, *value, env, depth)?;
                 match &body.expr(*target).kind {
                     ExprKind::Ref(Resolution::Local(local)) => {
                         env.insert(*local, v);
@@ -272,40 +282,38 @@ impl<'a> BoundedEvaluator<'a> {
                 bound,
                 condition,
                 body: loop_body,
-            } => self.eval_while(fn_id, body, *bound, *condition, *loop_body, env, depth),
+            } => self.eval_while(prep, *bound, *condition, *loop_body, env, depth),
             ExprKind::Match { scrutinee, arms } => {
-                let scrut = self.interpret_expr(fn_id, body, *scrutinee, env, depth)?;
-                self.eval_match(fn_id, body, &scrut, arms, env, depth)
+                let scrut = self.interpret_expr(prep, *scrutinee, env, depth)?;
+                self.eval_match(prep, &scrut, arms, env, depth)
             }
             _ => Err(EvalError::NotEvaluable("expr")),
         }
     }
 
     /// Evaluate a data-last `MethodCall` (`a + b` → `add(a, b)`, receiver last)
-    /// through its recorded impl target.
+    /// through its prepared impl target.
     // Reason: same irreducible interpretation context as `eval_call`.
     #[allow(clippy::too_many_arguments)]
     fn eval_method_call(
         &mut self,
-        fn_id: FnId,
-        body: &Body,
+        prep: &'a PreparedBody,
         call_id: ExprId,
         receiver: ExprId,
         args: &[ExprId],
-        env: &mut HashMap<LocalId, Value>,
+        env: &mut Env,
         depth: u32,
     ) -> Result<Value, EvalError> {
-        let target = self
-            .provider
-            .eval_method_target(fn_id, call_id)
-            .ok_or(EvalError::Unresolved)?;
+        let Node::Callee(Callee::Fn { slot, .. }) = *prep.node(call_id) else {
+            return Err(EvalError::Unresolved);
+        };
         let mut call_args = Vec::with_capacity(args.len() + 1);
         for a in args {
-            call_args.push(self.interpret_expr(fn_id, body, *a, env, depth)?);
+            call_args.push(self.interpret_expr(prep, *a, env, depth)?);
         }
-        let recv = self.interpret_expr(fn_id, body, receiver, env, depth)?;
+        let recv = self.interpret_expr(prep, receiver, env, depth)?;
         call_args.push(recv);
-        self.interpret_fn(target, call_args, depth + 1)
+        self.enter(slot, call_args, depth + 1)
     }
 
     /// Evaluate a `&&` / `||` short-circuit: `&&` (`then_is_rhs`) is
@@ -314,25 +322,18 @@ impl<'a> BoundedEvaluator<'a> {
     #[allow(clippy::too_many_arguments)]
     fn eval_short_circuit(
         &mut self,
-        fn_id: FnId,
-        body: &Body,
+        prep: &'a PreparedBody,
         then_is_rhs: bool,
         lhs: ExprId,
         rhs: ExprId,
-        env: &mut HashMap<LocalId, Value>,
+        env: &mut Env,
         depth: u32,
     ) -> Result<Value, EvalError> {
-        let l = self
-            .interpret_expr(fn_id, body, lhs, env, depth)?
-            .truthy()?;
+        let l = self.interpret_expr(prep, lhs, env, depth)?.truthy()?;
         let result = if then_is_rhs {
-            l && self
-                .interpret_expr(fn_id, body, rhs, env, depth)?
-                .truthy()?
+            l && self.interpret_expr(prep, rhs, env, depth)?.truthy()?
         } else {
-            l || self
-                .interpret_expr(fn_id, body, rhs, env, depth)?
-                .truthy()?
+            l || self.interpret_expr(prep, rhs, env, depth)?.truthy()?
         };
         Ok(Value::bool(result))
     }
@@ -341,21 +342,20 @@ impl<'a> BoundedEvaluator<'a> {
     /// then the trailing expression (or `Unit`).
     fn eval_block(
         &mut self,
-        fn_id: FnId,
-        body: &Body,
+        prep: &'a PreparedBody,
         stmts: &[ck_hir::Stmt],
         tail: Option<ExprId>,
-        env: &mut HashMap<LocalId, Value>,
+        env: &mut Env,
         depth: u32,
     ) -> Result<Value, EvalError> {
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::Let { pattern, value, .. } => {
-                    let v = self.interpret_expr(fn_id, body, *value, env, depth)?;
+                    let v = self.interpret_expr(prep, *value, env, depth)?;
                     bind_pattern(pattern, &v, env);
                 }
                 StmtKind::Expr(e) => {
-                    self.interpret_expr(fn_id, body, *e, env, depth)?;
+                    self.interpret_expr(prep, *e, env, depth)?;
                 }
                 StmtKind::Return(_) | StmtKind::Trap { .. } | StmtKind::Defer(_) => {
                     return Err(EvalError::NotEvaluable("statement"));
@@ -363,7 +363,7 @@ impl<'a> BoundedEvaluator<'a> {
             }
         }
         match tail {
-            Some(t) => self.interpret_expr(fn_id, body, t, env, depth),
+            Some(t) => self.interpret_expr(prep, t, env, depth),
             None => Ok(Value::Unit),
         }
     }
@@ -375,46 +375,42 @@ impl<'a> BoundedEvaluator<'a> {
     #[allow(clippy::too_many_arguments)]
     fn eval_while(
         &mut self,
-        fn_id: FnId,
-        body: &Body,
+        prep: &'a PreparedBody,
         bound: Option<u64>,
         condition: ExprId,
         loop_body: ExprId,
-        env: &mut HashMap<LocalId, Value>,
+        env: &mut Env,
         depth: u32,
     ) -> Result<Value, EvalError> {
         let bound = bound.ok_or(EvalError::NotEvaluable("while-no-bound"))?;
         let mut iters: u64 = 0;
         loop {
-            let cond = self
-                .interpret_expr(fn_id, body, condition, env, depth)?
-                .truthy()?;
+            let cond = self.interpret_expr(prep, condition, env, depth)?.truthy()?;
             if !cond {
                 break;
             }
             if iters >= bound {
                 return Err(EvalError::BoundExceeded(bound));
             }
-            self.interpret_expr(fn_id, body, loop_body, env, depth)?;
+            self.interpret_expr(prep, loop_body, env, depth)?;
             iters += 1;
         }
         Ok(Value::Unit)
     }
 
     /// Evaluate a `Call` — a variant construction, a floor-leaf fold (scalar or
-    /// memory), or a user-fn descent.
-    // Reason: the interpreter threads the enclosing fn, its body, the call and
-    // callee ids, the arg ids, the local env, and the depth through one entry —
-    // the irreducible interpretation context, mirroring `interpret_expr`.
+    /// memory), or a user-fn descent. Which of the three it is was decided when
+    /// the body was prepared; this only reads the decision.
+    // Reason: the interpreter threads the prepared body, the call id, the arg
+    // ids, the local env, and the depth through one entry — the irreducible
+    // interpretation context, mirroring `interpret_expr`.
     #[allow(clippy::too_many_arguments)]
     fn eval_call(
         &mut self,
-        fn_id: FnId,
-        body: &Body,
+        prep: &'a PreparedBody,
         call_id: ExprId,
-        callee: ExprId,
         args: &[ExprId],
-        env: &mut HashMap<LocalId, Value>,
+        env: &mut Env,
         depth: u32,
     ) -> Result<Value, EvalError> {
         // A variant constructor callee builds a payload-carrying variant value —
@@ -424,68 +420,66 @@ impl<'a> BoundedEvaluator<'a> {
         // SHAPE, never a type name (the r8 discipline): a value-type constructor
         // is a one-word wrap the fold unwraps to the representation bits
         // (`plan_literals` §5, slice 8d-i·b).
-        if let ExprKind::Ref(res) = &body.expr(callee).kind
-            && let Some(ty) = construction_head(*res)
-        {
-            let mut payload = Vec::with_capacity(args.len());
-            for a in args {
-                payload.push(self.interpret_expr(fn_id, body, *a, env, depth)?);
+        let callee = match prep.node(call_id) {
+            Node::Callee(callee) => *callee,
+            _ => return Err(EvalError::Unresolved),
+        };
+        let (slot, width) = match callee {
+            Callee::Construct(ty) => {
+                let mut payload = Vec::with_capacity(args.len());
+                for a in args {
+                    payload.push(self.interpret_expr(prep, *a, env, depth)?);
+                }
+                return Ok(Value::Variant { ty, payload });
             }
-            return Ok(Value::Variant { ty, payload });
-        }
-        let callee_fn = fn_of(body, callee)?;
+            Callee::Fn { slot, width } => (slot, width),
+            Callee::Unresolved => return Err(EvalError::Unresolved),
+        };
         let mut arg_vals = Vec::with_capacity(args.len());
         for a in args {
-            arg_vals.push(self.interpret_expr(fn_id, body, *a, env, depth)?);
+            arg_vals.push(self.interpret_expr(prep, *a, env, depth)?);
         }
-        if let Some(opcode) = self.provider.eval_opcode(callee_fn) {
-            let opcode = opcode.to_owned();
-            return self.fold_call_opcode(fn_id, call_id, &opcode, &arg_vals);
+        let provider: &'a ConstEvalBodies = self.provider;
+        if let Some(op) = provider.entry(slot).and_then(|e| e.op) {
+            return self.fold_call_op(op, width, &arg_vals);
         }
-        self.interpret_fn(callee_fn, arg_vals, depth + 1)
+        self.enter(slot, arg_vals, depth + 1)
     }
 
     /// Fold a floor-leaf `Call`: the memory family (`mmap`/`munmap`/`load`/
-    /// `store`) needs the call-site turbofish width; every other leaf is a pure
-    /// scalar fold. Keyed on the opcode string ONLY.
-    fn fold_call_opcode(
+    /// `store`) needs the call-site turbofish width the prepare walk carried;
+    /// every other leaf is a pure scalar fold. Keyed on the opcode tag ONLY.
+    fn fold_call_op(
         &mut self,
-        fn_id: FnId,
-        call_id: ExprId,
-        opcode: &str,
+        op: LeafOp,
+        width: Option<u32>,
         args: &[Value],
     ) -> Result<Value, EvalError> {
-        match opcode {
-            "mmap" => {
+        match op {
+            LeafOp::Mmap => {
                 let [size] = args else {
                     return Err(EvalError::BadOperand);
                 };
                 let base = self.mem.mmap(size.as_int()? as u64)?;
                 Ok(Value::Int(base as i64))
             }
-            "munmap" => Ok(Value::Unit),
-            "load" => {
+            LeafOp::Munmap => Ok(Value::Unit),
+            LeafOp::Load => {
                 let [at] = args else {
                     return Err(EvalError::BadOperand);
                 };
-                let width = self
-                    .provider
-                    .eval_call_width(fn_id, call_id)
-                    .ok_or(EvalError::Unresolved)?;
+                let width = width.ok_or(EvalError::Unresolved)?;
                 Ok(Value::Int(self.mem.load(at.as_int()? as u64, width)))
             }
-            "store" => {
+            LeafOp::Store => {
                 let [at, val] = args else {
                     return Err(EvalError::BadOperand);
                 };
-                let width = self
-                    .provider
-                    .eval_call_width(fn_id, call_id)
-                    .ok_or(EvalError::Unresolved)?;
+                let width = width.ok_or(EvalError::Unresolved)?;
                 self.mem.store(at.as_int()? as u64, width, val.as_int()?)?;
                 Ok(Value::Unit)
             }
-            other => fold_scalar_opcode(other, args),
+            other => fold_scalar_op(other, args),
         }
     }
 
@@ -494,85 +488,63 @@ impl<'a> BoundedEvaluator<'a> {
     /// fall-through is a soft error, never a panic.
     fn eval_match(
         &mut self,
-        fn_id: FnId,
-        body: &Body,
+        prep: &'a PreparedBody,
         scrut: &Value,
         arms: &[Arm],
-        env: &mut HashMap<LocalId, Value>,
+        env: &mut Env,
         depth: u32,
     ) -> Result<Value, EvalError> {
         for arm in arms {
-            if self.pattern_matches(fn_id, &arm.pattern, scrut, env)? {
+            if pattern_matches(prep, &arm.pattern, scrut, env)? {
                 if let Some(guard) = arm.guard
-                    && !self
-                        .interpret_expr(fn_id, body, guard, env, depth)?
-                        .truthy()?
+                    && !self.interpret_expr(prep, guard, env, depth)?.truthy()?
                 {
                     continue;
                 }
-                return self.interpret_expr(fn_id, body, arm.body, env, depth);
+                return self.interpret_expr(prep, arm.body, env, depth);
             }
         }
         Err(EvalError::NotEvaluable("match-fallthrough"))
     }
+}
 
-    /// Whether `pat` matches `scrut`, binding any binders into `env` on a match.
-    fn pattern_matches(
-        &self,
-        fn_id: FnId,
-        pat: &Pattern,
-        scrut: &Value,
-        env: &mut HashMap<LocalId, Value>,
-    ) -> Result<bool, EvalError> {
-        match &pat.kind {
-            PatternKind::Wildcard => Ok(true),
-            PatternKind::Binder(local) => {
-                env.insert(*local, scrut.clone());
-                Ok(true)
-            }
-            PatternKind::Literal => {
-                let lit = self.read_lit_value(fn_id, pat.span)?;
-                Ok(lit == *scrut)
-            }
-            PatternKind::Variant { subpatterns } => {
-                let head = self
-                    .provider
-                    .eval_variant_head(fn_id, pat.span)
-                    .ok_or(EvalError::Unresolved)?;
-                let Value::Variant { ty, payload } = scrut else {
-                    return Ok(false);
-                };
-                if *ty != head {
-                    return Ok(false);
-                }
-                for (sub, v) in subpatterns.iter().zip(payload) {
-                    if let PatternKind::Binder(local) = sub.kind {
-                        env.insert(local, v.clone());
-                    }
-                }
-                Ok(true)
-            }
-            _ => Err(EvalError::NotEvaluable("pattern")),
+/// Whether `pat` matches `scrut`, binding any binders into `env` on a match. A
+/// literal arm's value and a variant arm's head were both settled when the body
+/// was prepared — this reads them, and parses nothing.
+fn pattern_matches(
+    prep: &PreparedBody,
+    pat: &Pattern,
+    scrut: &Value,
+    env: &mut Env,
+) -> Result<bool, EvalError> {
+    match &pat.kind {
+        PatternKind::Wildcard => Ok(true),
+        PatternKind::Binder(local) => {
+            env.insert(*local, scrut.clone());
+            Ok(true)
         }
-    }
-
-    /// Bind a `let` pattern (a simple binder or `_`) to `v`.
-    /// Evaluate a literal expression by reading its value from its source span
-    /// (the HIR records only the kind).
-    fn eval_lit(&self, fn_id: FnId, kind: Lit, span: Span) -> Result<Value, EvalError> {
-        let src = self.provider.eval_src(fn_id).ok_or(EvalError::Unresolved)?;
-        parse_lit(kind, span_text(src, span))
-    }
-
-    /// Read a literal-pattern's value from its source span (a `match` arm's
-    /// literal — a `Bool` / `Int` / `Char`). The kind is recovered from the text
-    /// shape.
-    fn read_lit_value(&self, fn_id: FnId, span: Span) -> Result<Value, EvalError> {
-        let src = self.provider.eval_src(fn_id).ok_or(EvalError::Unresolved)?;
-        let text = span_text(src, span);
-        // A literal pattern's kind is manifest in its text: quotes → Char,
-        // true/false → Bool, else Int/Float.
-        let kind = classify_literal_text(text);
-        parse_lit(kind, text)
+        PatternKind::Literal => {
+            let lit = prep
+                .pattern_lit(pat.span)
+                .ok_or(EvalError::Unresolved)?
+                .clone()?;
+            Ok(lit == *scrut)
+        }
+        PatternKind::Variant { subpatterns } => {
+            let head = prep.variant_head(pat.span).ok_or(EvalError::Unresolved)?;
+            let Value::Variant { ty, payload } = scrut else {
+                return Ok(false);
+            };
+            if *ty != head {
+                return Ok(false);
+            }
+            for (sub, v) in subpatterns.iter().zip(payload) {
+                if let PatternKind::Binder(local) = sub.kind {
+                    env.insert(local, v.clone());
+                }
+            }
+            Ok(true)
+        }
+        _ => Err(EvalError::NotEvaluable("pattern")),
     }
 }

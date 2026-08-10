@@ -335,13 +335,21 @@ const R8_BANNED_CONST_EVAL_LITERALS: &[&str] = &[
 
 /// The const-eval engine's content-free source files — the size-arithmetic fold
 /// (`const_eval.rs`) AND the bounded HIR evaluator (`bounded_eval.rs`, the
-/// `LiteralDSL.ck` matcher's compile-time interpreter, `plan_literals` slice 8b).
-/// Both are pinned content-free by R8: neither may embed an operator glyph, a
+/// `LiteralDSL.ck` matcher's compile-time interpreter, `plan_literals` slice 8b),
+/// with its value model (`bounded_eval_model.rs`) and its prepare pass
+/// (`prepared_body.rs`, the once-per-provider walk that settles every callee /
+/// literal / head the interpreter reads — owner 2026-08-10).
+/// All are pinned content-free by R8: none may embed an operator glyph, a
 /// trait name, a stdlib type name, a char-class table, a marker char, or any
 /// pattern/literal content. The interpreter keys ONLY on opcode strings + HIR
-/// shape; every literal value is read from a source span, every method target /
-/// turbofish width / variant head from a settled side-table.
-const R8_ENGINE_FILES: &[&str] = &["const_eval.rs", "bounded_eval.rs", "bounded_eval_model.rs"];
+/// shape; every literal value is decoded from a source span, every method target
+/// / turbofish width / variant head from a settled side-table.
+const R8_ENGINE_FILES: &[&str] = &[
+    "const_eval.rs",
+    "bounded_eval.rs",
+    "bounded_eval_model.rs",
+    "prepared_body.rs",
+];
 
 /// R8 (const-parameterised impl generics OQ#25, extended for slice 8b): the
 /// const-eval engine files stay content-free — they never match on an operator

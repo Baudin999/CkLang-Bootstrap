@@ -14,8 +14,6 @@
     clippy::cast_possible_truncation
 )]
 
-use std::collections::HashMap;
-
 use ck_hir::{
     Body, ExprId, ExprKind, FnId, ItemRef, Lit, LocalId, Pattern, PatternKind, Resolution, Symbol,
     TypeId,
@@ -113,7 +111,13 @@ pub enum EvalError {
 /// read as `0`, the `mmap` zero-fill). Everything is offsets, never host
 /// pointers.
 pub(crate) struct Memory {
-    bytes: HashMap<u64, u8>,
+    /// The written prefix of the address space, dense and byte-addressed.
+    /// Unwritten bytes past `bytes.len()` read as `0` (the `mmap` zero-fill),
+    /// so this is a flat `Vec`, never a per-byte hash entry. It only ever grows
+    /// to the highest address `store`/`alloc_bytes` reached, and `cap` bounds
+    /// that — regions bump-allocate upward from 8, so a sparse high address
+    /// cannot arise.
+    bytes: Vec<u8>,
     next: u64,
     cap: u64,
 }
@@ -122,7 +126,7 @@ impl Memory {
     pub(crate) fn new(cap: u64) -> Self {
         // Start past 0 so a null-ish base is distinguishable; align the bump.
         Self {
-            bytes: HashMap::new(),
+            bytes: Vec::new(),
             next: 8,
             cap,
         }
@@ -141,6 +145,25 @@ impl Memory {
         Ok(base)
     }
 
+    /// One byte of the address space — `0` past the written prefix.
+    fn byte(&self, addr: u64) -> u8 {
+        usize::try_from(addr)
+            .ok()
+            .and_then(|i| self.bytes.get(i))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Grow the written prefix so `addr` is addressable (zero-filled), yielding
+    /// its index.
+    fn reach(&mut self, addr: u64) -> Result<usize, EvalError> {
+        let i = usize::try_from(addr).map_err(|_| EvalError::MemoryBudget)?;
+        if i >= self.bytes.len() {
+            self.bytes.resize(i + 1, 0);
+        }
+        Ok(i)
+    }
+
     /// Read `width` bytes little-endian at `addr`, zero-extended into an `i64`.
     /// A full 8-byte word round-trips exactly (a stored `-1` reads back `-1`); a
     /// sub-word read zero-extends (correct for the in-range bytes the matcher
@@ -148,8 +171,7 @@ impl Memory {
     pub(crate) fn load(&self, addr: u64, width: u32) -> i64 {
         let mut v: u64 = 0;
         for k in 0..u64::from(width) {
-            let b = *self.bytes.get(&(addr + k)).unwrap_or(&0);
-            v |= u64::from(b) << (8 * k);
+            v |= u64::from(self.byte(addr + k)) << (8 * k);
         }
         v as i64
     }
@@ -162,7 +184,8 @@ impl Memory {
             if a >= self.cap {
                 return Err(EvalError::MemoryBudget);
             }
-            self.bytes.insert(a, ((uv >> (8 * k)) & 0xFF) as u8);
+            let i = self.reach(a)?;
+            self.bytes[i] = ((uv >> (8 * k)) & 0xFF) as u8;
         }
         Ok(())
     }
@@ -171,17 +194,45 @@ impl Memory {
     /// entry (the lexeme text, the pattern text).
     pub(crate) fn alloc_bytes(&mut self, data: &[u8]) -> Result<u64, EvalError> {
         let base = self.mmap(data.len() as u64)?;
-        for (k, b) in data.iter().enumerate() {
-            self.bytes.insert(base + k as u64, *b);
+        if !data.is_empty() {
+            let i = self.reach(base + data.len() as u64 - 1)?;
+            self.bytes[i + 1 - data.len()..=i].copy_from_slice(data);
         }
         Ok(base)
     }
 
     /// Read `len` bytes back out of the address space (the captures table).
     pub(crate) fn read_bytes(&self, addr: u64, len: usize) -> Vec<u8> {
-        (0..len)
-            .map(|k| *self.bytes.get(&(addr + k as u64)).unwrap_or(&0))
-            .collect()
+        (0..len).map(|k| self.byte(addr + k as u64)).collect()
+    }
+}
+
+/// A call frame's locals, indexed by [`LocalId`] — a **dense slot vector**, not
+/// a hash map. A body's `LocalId`s are consecutive from 0, so the id IS the
+/// index; this removes the per-call map allocation and the per-access hashing.
+pub(crate) struct Env(Vec<Option<Value>>);
+
+impl Env {
+    /// A frame sized for `slots` locals (the body's prepared high-water mark),
+    /// so a whole call binds without a single reallocation.
+    pub(crate) fn with_slots(slots: usize) -> Self {
+        let mut v = Vec::new();
+        v.resize_with(slots, || None);
+        Self(v)
+    }
+
+    /// The value bound to `id`, if any.
+    pub(crate) fn get(&self, id: LocalId) -> Option<&Value> {
+        self.0.get(id.0 as usize)?.as_ref()
+    }
+
+    /// Bind `id` to `v`, growing the frame to reach the slot.
+    pub(crate) fn insert(&mut self, id: LocalId, v: Value) {
+        let i = id.0 as usize;
+        if i >= self.0.len() {
+            self.0.resize_with(i + 1, || None);
+        }
+        self.0[i] = Some(v);
     }
 }
 
@@ -213,9 +264,9 @@ pub(crate) fn region_value(offset: u64, size: i64, fields: (Symbol, Symbol)) -> 
 
 /// Resolve a value reference — a local (env), or a nullary variant
 /// (`Maybe::None`).
-pub(crate) fn eval_ref(res: Resolution, env: &HashMap<LocalId, Value>) -> Result<Value, EvalError> {
+pub(crate) fn eval_ref(res: Resolution, env: &Env) -> Result<Value, EvalError> {
     match res {
-        Resolution::Local(local) => env.get(&local).cloned().ok_or(EvalError::Unresolved),
+        Resolution::Local(local) => env.get(local).cloned().ok_or(EvalError::Unresolved),
         Resolution::Variant(ty) => Ok(Value::Variant {
             ty,
             payload: Vec::new(),
@@ -228,7 +279,7 @@ pub(crate) fn eval_ref(res: Resolution, env: &HashMap<LocalId, Value>) -> Result
 /// annotated binder (`let mut j: Int = …`, whose pattern lowers to a
 /// [`PatternKind::TypeAssert`] carrying the inner binder) both bind the local;
 /// a wildcard binds nothing.
-pub(crate) fn bind_pattern(pat: &Pattern, v: &Value, env: &mut HashMap<LocalId, Value>) {
+pub(crate) fn bind_pattern(pat: &Pattern, v: &Value, env: &mut Env) {
     match pat.kind {
         PatternKind::Binder(local)
         | PatternKind::TypeAssert {
@@ -359,22 +410,112 @@ fn strip_delims(t: &str) -> &str {
     t
 }
 
-/// The one sanctioned per-opcode scalar fold — the same 1:1 opcode map codegen
-/// emits, over the evaluator's wide two's-complement `i64` domain. Integer
-/// arithmetic wraps (a general evaluator, not size arithmetic — a `0 - 1` folds
-/// to `-1`, never saturates); comparisons return a truth word; conversions are
-/// value-domain identities (width is a `load`/`store` concern). An unknown
-/// opcode is [`EvalError::Unresolved`] (fail-soft, no fabricated value).
-pub(crate) fn fold_scalar_opcode(opcode: &str, args: &[Value]) -> Result<Value, EvalError> {
-    // Unary opcodes.
+/// One floor leaf, resolved from its `= intrinsic.<opcode>` string ONCE — when
+/// the provider that owns the body is prepared — into a `Copy` tag. The mapping
+/// is [`leaf_op`]; it keys on the opcode string and NOTHING else (the r8
+/// discipline), so this is still the one sanctioned per-opcode map codegen
+/// emits, merely read at prepare time instead of at every call.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LeafOp {
+    /// The memory family — these need the call site's turbofish byte-width, so
+    /// they fold only at a `Call` (never as a method target).
+    Mmap,
+    Munmap,
+    Load,
+    Store,
+    /// The unary scalar leaves.
+    INeg,
+    BNot,
+    IReduce,
+    SExtend,
+    UExtend,
+    /// The binary scalar leaves.
+    IAdd,
+    ISub,
+    IMul,
+    SDiv,
+    UDiv,
+    SRem,
+    URem,
+    BAnd,
+    BOr,
+    BXor,
+    IShl,
+    SShr,
+    UShr,
+    IcmpEq,
+    IcmpNe,
+    IcmpSlt,
+    IcmpSle,
+    IcmpSgt,
+    IcmpSge,
+    IcmpUlt,
+    IcmpUle,
+    IcmpUgt,
+    IcmpUge,
+    /// An opcode outside the closed folded set — folds to
+    /// [`EvalError::Unresolved`], exactly as an unmatched opcode string did.
+    Unknown,
+}
+
+/// Resolve a floor leaf's opcode string to its [`LeafOp`] tag. The whole
+/// content-free contract of the evaluator lives in this one map: an opcode in,
+/// a tag out, no name / glyph / type ever consulted.
+pub(crate) fn leaf_op(opcode: &str) -> LeafOp {
+    match opcode {
+        "mmap" => LeafOp::Mmap,
+        "munmap" => LeafOp::Munmap,
+        "load" => LeafOp::Load,
+        "store" => LeafOp::Store,
+        "ineg" => LeafOp::INeg,
+        "bnot" => LeafOp::BNot,
+        "ireduce" => LeafOp::IReduce,
+        "sextend" => LeafOp::SExtend,
+        "uextend" => LeafOp::UExtend,
+        "iadd" => LeafOp::IAdd,
+        "isub" => LeafOp::ISub,
+        "imul" => LeafOp::IMul,
+        "sdiv" => LeafOp::SDiv,
+        "udiv" => LeafOp::UDiv,
+        "srem" => LeafOp::SRem,
+        "urem" => LeafOp::URem,
+        "band" => LeafOp::BAnd,
+        "bor" => LeafOp::BOr,
+        "bxor" => LeafOp::BXor,
+        "ishl" => LeafOp::IShl,
+        "sshr" => LeafOp::SShr,
+        "ushr" => LeafOp::UShr,
+        "icmp_eq" => LeafOp::IcmpEq,
+        "icmp_ne" => LeafOp::IcmpNe,
+        "icmp_slt" => LeafOp::IcmpSlt,
+        "icmp_sle" => LeafOp::IcmpSle,
+        "icmp_sgt" => LeafOp::IcmpSgt,
+        "icmp_sge" => LeafOp::IcmpSge,
+        "icmp_ult" => LeafOp::IcmpUlt,
+        "icmp_ule" => LeafOp::IcmpUle,
+        "icmp_ugt" => LeafOp::IcmpUgt,
+        "icmp_uge" => LeafOp::IcmpUge,
+        _ => LeafOp::Unknown,
+    }
+}
+
+/// The one sanctioned per-opcode scalar fold, over the evaluator's wide
+/// two's-complement `i64` domain. Integer arithmetic wraps (a general
+/// evaluator, not size arithmetic — a `0 - 1` folds to `-1`, never saturates);
+/// comparisons return a truth word; conversions are value-domain identities
+/// (width is a `load`/`store` concern). A leaf outside the scalar set — the
+/// memory family, or an [`LeafOp::Unknown`] opcode — is
+/// [`EvalError::Unresolved`] (fail-soft, no fabricated value).
+pub(crate) fn fold_scalar_op(op: LeafOp, args: &[Value]) -> Result<Value, EvalError> {
+    // Unary leaves.
     if let [a] = args {
         let a = a.as_int()?;
-        match opcode {
-            "ineg" => return Ok(Value::Int(a.wrapping_neg())),
-            "bnot" => return Ok(Value::Int(!a)),
+        match op {
+            LeafOp::INeg => return Ok(Value::Int(a.wrapping_neg())),
+            LeafOp::BNot => return Ok(Value::Int(!a)),
             // Width-narrowing / widening collapse to the wide value in this
             // domain — sound for the in-range operands a bounded program moves.
-            "ireduce" | "sextend" | "uextend" => return Ok(Value::Int(a)),
+            LeafOp::IReduce | LeafOp::SExtend | LeafOp::UExtend => return Ok(Value::Int(a)),
             _ => {}
         }
     }
@@ -382,30 +523,30 @@ pub(crate) fn fold_scalar_opcode(opcode: &str, args: &[Value]) -> Result<Value, 
         return Err(EvalError::BadOperand);
     };
     let (a, b) = (a.as_int()?, b.as_int()?);
-    let out = match opcode {
-        "iadd" => a.wrapping_add(b),
-        "isub" => a.wrapping_sub(b),
-        "imul" => a.wrapping_mul(b),
-        "sdiv" if b != 0 => a.wrapping_div(b),
-        "udiv" if b != 0 => ((a as u64) / (b as u64)) as i64,
-        "srem" if b != 0 => a.wrapping_rem(b),
-        "urem" if b != 0 => ((a as u64) % (b as u64)) as i64,
-        "band" => a & b,
-        "bor" => a | b,
-        "bxor" => a ^ b,
-        "ishl" => a.wrapping_shl(b as u32),
-        "sshr" => a.wrapping_shr(b as u32),
-        "ushr" => ((a as u64).wrapping_shr(b as u32)) as i64,
-        "icmp_eq" => i64::from(a == b),
-        "icmp_ne" => i64::from(a != b),
-        "icmp_slt" => i64::from(a < b),
-        "icmp_sle" => i64::from(a <= b),
-        "icmp_sgt" => i64::from(a > b),
-        "icmp_sge" => i64::from(a >= b),
-        "icmp_ult" => i64::from((a as u64) < (b as u64)),
-        "icmp_ule" => i64::from((a as u64) <= (b as u64)),
-        "icmp_ugt" => i64::from((a as u64) > (b as u64)),
-        "icmp_uge" => i64::from((a as u64) >= (b as u64)),
+    let out = match op {
+        LeafOp::IAdd => a.wrapping_add(b),
+        LeafOp::ISub => a.wrapping_sub(b),
+        LeafOp::IMul => a.wrapping_mul(b),
+        LeafOp::SDiv if b != 0 => a.wrapping_div(b),
+        LeafOp::UDiv if b != 0 => ((a as u64) / (b as u64)) as i64,
+        LeafOp::SRem if b != 0 => a.wrapping_rem(b),
+        LeafOp::URem if b != 0 => ((a as u64) % (b as u64)) as i64,
+        LeafOp::BAnd => a & b,
+        LeafOp::BOr => a | b,
+        LeafOp::BXor => a ^ b,
+        LeafOp::IShl => a.wrapping_shl(b as u32),
+        LeafOp::SShr => a.wrapping_shr(b as u32),
+        LeafOp::UShr => ((a as u64).wrapping_shr(b as u32)) as i64,
+        LeafOp::IcmpEq => i64::from(a == b),
+        LeafOp::IcmpNe => i64::from(a != b),
+        LeafOp::IcmpSlt => i64::from(a < b),
+        LeafOp::IcmpSle => i64::from(a <= b),
+        LeafOp::IcmpSgt => i64::from(a > b),
+        LeafOp::IcmpSge => i64::from(a >= b),
+        LeafOp::IcmpUlt => i64::from((a as u64) < (b as u64)),
+        LeafOp::IcmpUle => i64::from((a as u64) <= (b as u64)),
+        LeafOp::IcmpUgt => i64::from((a as u64) > (b as u64)),
+        LeafOp::IcmpUge => i64::from((a as u64) >= (b as u64)),
         _ => return Err(EvalError::Unresolved),
     };
     Ok(Value::Int(out))

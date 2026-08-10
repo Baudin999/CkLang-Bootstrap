@@ -33,6 +33,7 @@ mod bounded_eval_model;
 pub use bounded_eval::BoundedEvaluator;
 pub use bounded_eval_model::{EvalError, Value};
 mod const_eval;
+mod prepared_body;
 pub use const_eval::ConstEvalBodies;
 mod existential_kind;
 pub use existential_kind::ExistentialKind;
