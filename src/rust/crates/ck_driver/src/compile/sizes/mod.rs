@@ -1,10 +1,11 @@
 //! `ckc sizes` — the **whole-app size query**, query #1 of the compiler's
 //! host-tooling read surface ([`crate::query`]).
 //!
-//! Front-end only: it loads the app closure, refuses to answer unless the front
-//! end is clean ([`crate::query::clean_closure`]), and folds the **existing**
-//! sizing laws over every declaration. It adds **zero** new sizing laws — the
-//! composition core (`ck_types::arena_size`) already owns them:
+//! Front end only — no lowering, no codegen, no container: it loads the app
+//! closure, refuses to answer unless the closure **type-checks**
+//! ([`crate::query::clean_closure`] then `super::typecheck`), and folds the
+//! **existing** sizing laws over every declaration. It adds **zero** new sizing
+//! laws — the composition core (`ck_types::arena_size`) already owns them:
 //!
 //! | declaration | the law folded over it |
 //! |-------------|------------------------|
@@ -12,7 +13,7 @@
 //! | `actor`     | `arena_size` over the §2a record — state / call stack / mailbox |
 //! | `data`      | `type_size` over the union — max(cases) + tag |
 //! | `type` / `newtype` | `type_size` over the declared type |
-//! | `fn` / `test fn`   | `frame_size` (this activation) + `deepest_chain_rec` (the chain), over the **parameter slots** — see [`fns`] |
+//! | `fn` / `test fn`   | `frame_size` over the body's **frame slots** (this activation) + `deepest_chain_rec` (the chain) — see [`fns`] |
 //!
 //! `--mem` sizes the entry actor alone ([`super::actor_arena_size`]); this
 //! query is the same [`ck_types::arena_size`] fold over the same §2a record,
@@ -29,11 +30,11 @@
 //! defaults a byte count.
 //!
 //! The same rule applies to what was *measured*, not just to what was bounded:
-//! a `fn`'s numbers cover its parameter slots and not its body, so every one of
-//! them says so in its value (`"0 B (parameters only; body not measured)"`).
-//! A bare `0 B` would be indistinguishable from "this fn uses nothing", which
-//! is a different — and usually false — claim. See [`fns`] for why the body is
-//! out of reach on this query's path.
+//! a `fn`'s numbers cover every slot its body binds but not the arena it
+//! allocates, so every one of them says so in its value
+//! (`"80 B (frame slots; body allocations not counted)"`). A bare number would
+//! be indistinguishable from a complete one, which is a different — and here
+//! false — claim. See [`fns`] for exactly which term is missing and why.
 //!
 //! And to a **position**: on a page that declared an `actor`, every span is the
 //! §2a expansion's, not the author's line, so the page says so
@@ -53,12 +54,12 @@ use ck_load::{LoadedFile, LoadedKind, LoadedProject};
 use ck_resolve::resolve_module_bodies;
 use ck_types::{
     InternerLayout, ParsedModule, TypeSize, UnboundedComponent, build_field_types,
-    build_payload_types, lift_signatures,
+    build_payload_types,
 };
 
 use crate::query::{Node, Span, kind};
 
-use super::{ClosureAnalysis, CompileError, analyze_closure};
+use super::{ClosureAnalysis, CompileError, Tables, analyze_closure};
 
 mod decls;
 mod fns;
@@ -103,11 +104,24 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
         &mut interner,
     );
 
+    // The project-global type-check cascade. A `fn`'s frame is the slots its
+    // body binds, and those types exist only here — so this query now answers
+    // about a program that TYPE-CHECKS, not merely one that resolves.
+    let tables = super::typecheck::typecheck_app_closure(
+        &loaded,
+        app_root,
+        None,
+        &analysis.linked,
+        &analysis.effects,
+        super::typecheck::Surface::Run,
+        &mut interner,
+    )?;
+
     // Phase A — everything that needs to intern (name lookups, body resolution,
-    // signature lifting) happens first and reduces each declaration to owned
+    // body checking) happens first and reduces each declaration to owned
     // `Ty`s / `TypeId`s, because the layout below takes the interner immutably.
     let mut plans: Vec<FilePlan<'_>> = app_module_files(&loaded, app_root)
-        .filter_map(|f| plan_file(f, &analysis, &mut interner))
+        .filter_map(|f| plan_file(f, &analysis, &tables, &mut interner))
         .collect();
     plans.sort_by(|a, b| a.path.cmp(&b.path));
     let list_id = super::sizing::list_type_id(&mut interner);
@@ -193,6 +207,7 @@ struct FilePlan<'a> {
 fn plan_file<'a>(
     f: &'a LoadedFile,
     analysis: &ClosureAnalysis,
+    tables: &Tables,
     interner: &mut Interner,
 ) -> Option<FilePlan<'a>> {
     let module_id = f
@@ -207,21 +222,12 @@ fn plan_file<'a>(
         &analysis.effects,
         interner,
     );
-    let signatures = lift_signatures(
-        std::iter::once(ParsedModule {
-            tree: &f.tree,
-            src: &f.src,
-            module: module_id,
-        }),
-        &analysis.linked.modules,
-        interner,
-    );
     Some(FilePlan {
         path: crate::load::display_path(&f.path),
         src: &f.src,
         desugared: !f.expansions.blocks.is_empty(),
         decls: decls::plan(f, scope, interner),
-        fns: fns::plan(f, scope, &resolved, &signatures, interner),
+        fns: fns::plan(f, scope, &resolved, tables, interner),
     })
 }
 

@@ -173,12 +173,13 @@ impl Node {
 ///
 /// "Clean" here is the **resolution-level** closure gate — lex, parse, load,
 /// link, effects, name resolution — the same one `--mem`
-/// ([`crate::compile::actor_arena_size`]) and the recursion query apply, not
-/// the wider `ckc check` projection that also folds in the type-check cascade.
-/// That is the right line for a query that reads **declared** types: every name
-/// it resolves is real, and a body-level type error changes none of the numbers
-/// it reports. A program that resolves but does not type-check is a `ckc check`
-/// failure, and stays one.
+/// ([`crate::compile::actor_arena_size`]) and the recursion query apply. It is
+/// the floor every query needs, not the ceiling any one query may want: a
+/// query whose numbers depend on body-level types owes the **type-check**
+/// cascade on top, and adds it itself. [`crate::compile::app_sizes`] does,
+/// because a `fn`'s frame is the set of slots its body binds — so for that
+/// query a program that resolves but does not type-check now gets the
+/// diagnostics, exactly as `ckc check` does, rather than a frame of zero.
 ///
 /// # Errors
 /// [`CompileError::FrontEnd`] carrying the rendered diagnostics.

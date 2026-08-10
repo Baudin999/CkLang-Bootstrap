@@ -143,10 +143,13 @@ fn a_recursive_fn_is_sized_through_its_declared_rec_bound() {
     // is far larger than the single activation. Both numbers are reported.
     let frame = value_of(visit, "frame (this activation)");
     let stack = value_of(visit, "stack (deepest call chain)");
-    assert_eq!(frame, "40 B (parameters only; body not measured)");
     assert_eq!(
-        stack, "616 B (parameters only; body not measured)",
-        "40 x (13+1) = 560, plus the deepest callee"
+        frame, "112 B (frame slots; body allocations not counted)",
+        "two `Walk` params/locals and two `Int`s, plus the `Walk` the body binds"
+    );
+    assert_eq!(
+        stack, "1624 B (frame slots; body allocations not counted)",
+        "112 x (13+1) = 1568, plus the deepest callee"
     );
     assert!(
         visit
@@ -154,6 +157,15 @@ fn a_recursive_fn_is_sized_through_its_declared_rec_bound() {
             .iter()
             .any(|c| c.label.starts_with("rec<13>")),
         "the declared bound is stated, not left implicit"
+    );
+
+    // A parameter IS a local, so widening the frame to the body's slots must
+    // never LOSE one: `fn cycle(w: Walk)` binds nothing else and still reports
+    // its single 32-byte parameter.
+    let cycle = find(&tree, "fn cycle").expect("`cycle` is reported");
+    assert_eq!(
+        value_of(cycle, "frame (this activation)"),
+        "32 B (frame slots; body allocations not counted)"
     );
 }
 
@@ -180,13 +192,16 @@ fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
     );
 }
 
-/// A `fn` number covers the parameter slots and nothing else, so a bare `0 B`
-/// would read as "this fn uses nothing" when the truth is "we did not look at
-/// the body". `arena_oom`'s `main` takes no parameters and allocates a fresh
-/// 64-byte `List<Int, 8>` on each of 2000 iterations — the worst case for the
-/// confusion, and the reason the scope is stated in the value itself.
+/// A frame is every slot the body binds, parameters included — not the
+/// signature alone. `arena_oom`'s `main` takes NO parameters and binds two
+/// locals (the `for` binder and a `List<Int, 8>`), so a parameters-only frame
+/// reported `0 B`, indistinguishable from a fn that uses nothing.
+///
+/// The value still states its scope, because one term of the owner's law is
+/// genuinely absent: the body's arena allocations (here 2000 iterations x a
+/// fresh 64-byte list) are not in this number.
 #[test]
-fn a_fn_number_states_what_it_measured_so_zero_is_never_read_as_uses_nothing() {
+fn a_frame_counts_every_slot_the_body_binds_not_just_the_signature() {
     let tree = app_sizes(&corpus("arena_oom"), &stdlib_root()).expect("arena_oom is clean");
     let main = find(&tree, "fn main").expect("`main` is reported");
     for value in [
@@ -195,8 +210,8 @@ fn a_fn_number_states_what_it_measured_so_zero_is_never_read_as_uses_nothing() {
         value_of(main, "stack (deepest call chain)"),
     ] {
         assert_eq!(
-            value, "0 B (parameters only; body not measured)",
-            "a body-allocating fn must not report a bare `0 B`"
+            value, "80 B (frame slots; body allocations not counted)",
+            "`i: Int` (8) + `block: List<Int, 8>` (8 + 4x8x2 = 72) — never a bare 0"
         );
     }
 }

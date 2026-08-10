@@ -15,36 +15,58 @@
 //! restricted to this module (a cross-module cycle is impossible — the linker
 //! rejects a module cycle as E0601).
 //!
-//! # The measurement is parameters-only, and the OUTPUT says so
+//! # What a frame counts, and the ONE term it still does not
 //!
-//! Both numbers count the fn's **manifest parameter slots** and nothing else.
-//! A body-local `let` slot and a body arena allocation are real bytes and are
-//! **not** counted, because neither is reachable on this query's path:
+//! The owner's law is
 //!
-//! - a local's type is not manifest — `let x = 5;` is legal CkLang (TY2
-//!   synthesizes it), so the CST alone cannot yield it;
-//! - the only body-level product this query builds is `ck_resolve`'s
-//!   [`ResolvedModule`], which carries resolutions and no types at all. Types
-//!   come from `check_fn_body`'s `TypeckResults`, which `super::app_sizes`
-//!   never calls — deliberately: [`crate::query::clean_closure`] pins this
-//!   query's precondition at the **resolution** level, so a program that
-//!   resolves but does not type-check still gets an answer;
-//! - a body *arena* allocation is a Floor IR fact (`ck_lower`'s
-//!   `frame_alloc_footprint`), and this query never lowers.
+//! ```text
+//! block_size(chain) = deepest call chain, each frame =
+//!     parameters + body locals + body allocations,
+//!   allocation sites priced x the loop bound,
+//!   a recursive SCC priced x (max N + 1)
+//! ```
 //!
-//! Widening the measurement therefore means moving the query onto the typed
-//! pipeline — a slice, not a fix. What a *fix* owes is that a reader can tell
-//! "uses nothing" from "we did not look", so every value this module emits
-//! carries [`MEASURED`] — the same way an unsizable component's value carries
-//! `+ unbounded` rather than passing its bounded part off as the whole.
+//! Three of those four terms are folded here today, by laws that already exist:
+//!
+//! - **parameters + body locals** — `ck_types::frame_size` over
+//!   [`crate::compile::typecheck::fn_body_types`]'s `TypeckResults::locals`.
+//!   A parameter IS a local: the checker seeds the binder set from the
+//!   signature, so one input covers both terms and there is no second list to
+//!   add (nor to double-count). Measured across the corpus — 741 fns in 114
+//!   apps — `locals.len() >= signature.params.len()` held everywhere.
+//! - **the recursive multiplier** — `ck_types::deepest_chain_rec` already
+//!   prices a declared `rec<N>` SCC at `frame x (N+1)`.
+//!
+//! The missing term is **body allocations**. It is not missing for want of a
+//! law: `ck_lower::arena::frame_alloc_footprint_with` is that law, and
+//! `floor_ir::Body::alloc_factor` is the loop multiplier — probed on
+//! `arena_oom`, the list literal's Floor IR node comes back with `factor=2000`,
+//! exactly the declared `for i in 0..2000` bound. Two things block reading it
+//! from here, both upstream of this module:
+//!
+//! 1. **the body must lower to Floor IR**, which needs the real per-module
+//!    lowering facts (`VariantFacts`, `RecordLayouts`, the §2a seats, the LC6
+//!    stamps) this query does not build. With defaults, `algorithms_DFS::visit`
+//!    fails `MissingVariantTag` and `algorithms_DFS::size` fails
+//!    `LoopUnsupported` — and the second is a real MA1.1 limit, not plumbing;
+//! 2. **the allocation node must carry its type.** On `arena_oom` the checker
+//!    records the list literal's expression as `Ty::Unknown` even though it
+//!    binds the local as `List<i64, 8>`, so the site prices as
+//!    `UnboundedReason::UntypedAllocation` — zero bytes, honestly refused.
+//!
+//! Until both are closed the arena term is **stated as absent** rather than
+//! silently omitted: every value this module emits carries [`MEASURED`], the
+//! same way an unsizable component's value carries `+ unbounded`.
 
 use std::collections::BTreeMap;
 
 use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::LoadedFile;
-use ck_resolve::ResolvedModule;
+use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, NameToken, child_nodes};
-use ck_types::{CallGraph, InternerLayout, SignatureTable, Ty, deepest_chain_rec, frame_size};
+use ck_types::{CallGraph, InternerLayout, Ty, deepest_chain_rec, frame_size};
+
+use super::super::Tables;
 
 use crate::query::{Node, kind};
 
@@ -54,7 +76,7 @@ use super::{FilePlan, size_value, span_in, unbounded_children};
 /// the value itself so a reader who never opens this file can tell a real `0 B`
 /// from an unmeasured one. See the module docs for why the body is out of
 /// reach on this path.
-const MEASURED: &str = " (parameters only; body not measured)";
+const MEASURED: &str = " (frame slots; body allocations not counted)";
 
 /// A frame / stack [`ck_types::TypeSize`] as a node value: the ordinary
 /// bounded-plus-`+ unbounded` rendering, then the [`MEASURED`] scope. Both are
@@ -69,8 +91,9 @@ pub(super) struct FnPlan {
     kind: &'static str,
     label: String,
     span: ck_span::Span,
-    /// The fn's lifted parameter slots — its frame.
-    params: Vec<Ty>,
+    /// The fn's frame slots: every local the checker bound in its body,
+    /// parameters included.
+    locals: Vec<Ty>,
     /// The declared `rec<N>` depth bound, if any.
     depth: Option<u64>,
     /// Direct same-module callees, as indices into this file's plan list.
@@ -85,26 +108,66 @@ pub(super) fn plan(
     f: &LoadedFile,
     scope: &ModuleScope,
     resolved: &ResolvedModule,
-    signatures: &SignatureTable,
+    tables: &Tables,
     interner: &mut Interner,
 ) -> Vec<FnPlan> {
     let rows = collect_rows(f, scope, interner);
     let index_of: BTreeMap<FnId, usize> =
         rows.iter().enumerate().map(|(i, r)| (r.fn_id, i)).collect();
-    rows.iter()
-        .map(|r| FnPlan {
+    let mut out = Vec::with_capacity(rows.len());
+    for r in &rows {
+        out.push(FnPlan {
             kind: r.kind,
             label: r.label.clone(),
             span: r.span,
-            params: signatures
-                .fn_signature(r.fn_id)
-                .map(|sig| sig.params.clone())
-                .unwrap_or_default(),
+            locals: body_locals(f, scope, resolved, tables, r, interner),
             depth: r.decl.recursion_depth(&f.src),
             callees: super::super::recursion::same_module_callees(r.fn_id, resolved, &index_of),
             generated: f.expansions.is_generated_fn(r.span.start.to_usize()),
-        })
-        .collect()
+        });
+    }
+    out
+}
+
+/// One fn's **frame slots**: every local the type checker bound in its body,
+/// parameters included (a parameter IS a local — `check_fn_body` seeds the
+/// binder set with the signature, which the `algorithms_DFS` probe confirms:
+/// `fn colour(w: Walk, n: Int)` reports exactly `[Walk, i64]`, and a niladic
+/// `fn fresh()` reports none). Ordered by [`ck_hir::LocalId`], because
+/// `TypeckResults::locals` is a hash map and this report is byte-reproducible.
+///
+/// Empty when the fn has no resolved body or no lifted signature — both already
+/// diagnosed upstream, and both cases where inventing a slot list would be a
+/// guess.
+fn body_locals(
+    f: &LoadedFile,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    tables: &Tables,
+    row: &Row<'_>,
+    interner: &mut Interner,
+) -> Vec<Ty> {
+    let Some(&idx) = resolved.bodies_by_fn.get(&row.fn_id) else {
+        return Vec::new();
+    };
+    let Some(body_node) = row.decl.body() else {
+        return Vec::new();
+    };
+    let resolved_body = &resolved.bodies[idx];
+    let hir = lower_body(body_node, resolved_body, &f.src, interner);
+    let types = super::super::typecheck::fn_body_types(
+        row.decl,
+        &hir,
+        resolved_body,
+        row.fn_id,
+        tables,
+        &f.src,
+        scope,
+        interner,
+    );
+    let mut slots: Vec<(ck_hir::LocalId, Ty)> = types.locals.into_iter().collect();
+    slots.sort_by_key(|(id, _)| id.0);
+    slots.into_iter().map(|(_, ty)| ty).collect()
 }
 
 /// One declared function, before its signature and callees are attached.
@@ -224,7 +287,7 @@ pub(super) fn render_all(file: &FilePlan<'_>, layout: &InternerLayout<'_>) -> Ve
     let frames: Vec<_> = file
         .fns
         .iter()
-        .map(|p| frame_size(&p.params, layout))
+        .map(|p| frame_size(&p.locals, layout))
         .collect();
     let mut graph = CallGraph::new();
     for (p, frame) in file.fns.iter().zip(&frames) {
