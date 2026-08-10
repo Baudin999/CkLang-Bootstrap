@@ -480,10 +480,10 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `ck_lex/src/syntax_kind.rs` — three irreducible flat-enum additions (the
 /// `PatternLit` token + `TraitConst` / `ImplConst` node kinds) in a file that
 /// is deliberately one enum. The rest landed under cap. Tighten when it drops.
-// sizeof slice (2026-07-22): 850 → 865 for `ck_resolve/bodies.rs` (the ambient
-// `sizeof` resolution fallback + its helper). TEMPORARY — ratchet back down in
-// the actors-pure cleanup pass.
-const MAX_FILE_LOC: usize = 865;
+// sizeof slice (2026-07-22): 850 → 865 for `ck_resolve/bodies.rs`; RETIRED, it is
+// 779 today. Body-allocation sizes (2026-08-10): 865 → 862 = THIS file, the worst
+// case once `desugar.rs` (901 → 715) and driver `lib.rs` (875 → 796) were SPLIT.
+const MAX_FILE_LOC: usize = 862;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the

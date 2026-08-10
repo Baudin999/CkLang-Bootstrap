@@ -16,7 +16,7 @@
 //!   closure and folds the existing `ck_types::arena_size` laws over each
 //!   declaration ([`compile::app_sizes`]), and never builds, links, or runs
 //!   anything. `--json` emits the machine-readable tree ([`query`]) instead of
-//!   the indented text report.
+//!   the indented text report. The command shell is `sizes_cmd.rs`.
 //! - `ckc run <path>` — run `path` inside the `ckc` container, propagating the
 //!   exit code (slice F3). A single `.ck` *file* compiles its `main`
 //!   (front-end → F1 → F2); a *directory* is a project closure (app + injected
@@ -58,6 +58,7 @@ pub mod progress;
 pub mod query;
 pub mod run;
 pub mod serve;
+mod sizes_cmd;
 mod user_fns;
 
 use std::path::{Path, PathBuf};
@@ -175,7 +176,7 @@ fn dispatch(args: &[String]) -> ExitCode {
 
     match rest.first().map(String::as_str) {
         Some("check") => check_cmd(&rest[1..]),
-        Some("sizes") => sizes_cmd(&rest[1..]),
+        Some("sizes") => sizes_cmd::sizes_cmd(&rest[1..]),
         Some("run") => run_cmd(&rest[1..], &container, &work_key),
         Some("test") => test_cmd(&rest[1..], &container, &work_key),
         Some("serve") => serve_cmd(&rest[1..]),
@@ -279,86 +280,6 @@ fn serve_cmd(args: &[String]) -> ExitCode {
         }
     };
     serve::serve(parsed.socket, stdlib)
-}
-
-/// The positional path, an optional `--stdlib <path>`, and the `--json` flag,
-/// parsed from `sizes`' arguments (order-independent).
-struct SizesArgs {
-    path: PathBuf,
-    stdlib: Option<PathBuf>,
-    json: bool,
-}
-
-/// Parse `sizes`' arguments: one positional path plus the optional `--stdlib
-/// <path>` and `--json` flags. A second positional, an unknown flag, or a
-/// missing path is an error.
-fn parse_sizes_args(args: &[String]) -> Result<SizesArgs, String> {
-    let mut path: Option<PathBuf> = None;
-    let mut stdlib: Option<PathBuf> = None;
-    let mut json = false;
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--json" => json = true,
-            "--stdlib" => {
-                let value = iter.next().ok_or("`--stdlib` needs a path")?;
-                stdlib = Some(PathBuf::from(value));
-            }
-            flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
-            positional if path.is_none() => path = Some(PathBuf::from(positional)),
-            extra => return Err(format!("unexpected argument `{extra}`")),
-        }
-    }
-    Ok(SizesArgs {
-        path: path.ok_or("`sizes` needs a path")?,
-        stdlib,
-        json,
-    })
-}
-
-/// `ckc sizes <dir> [--json]` — report the compile-time-computed memory size of
-/// every declaration in the app.
-///
-/// **Front-end only**: like `ckc check`, it loads the closure and analyses it;
-/// it never builds an object, links, or starts a container. A project directory
-/// is required (the closure needs the stdlib injected). A front-end diagnostic
-/// is a hard failure that prints the diagnostics and exits non-zero — the query
-/// never emits a partial or invented tree.
-fn sizes_cmd(args: &[String]) -> ExitCode {
-    let parsed = match parse_sizes_args(args) {
-        Ok(parsed) => parsed,
-        Err(message) => {
-            eprintln!("ckc: {message}\n\n{USAGE}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let paths = resolve_arg_path(&parsed.path)
-        .and_then(|path| Ok((path, resolve_arg_path(&resolve_stdlib(parsed.stdlib)?)?)));
-    let (path, stdlib) = match paths {
-        Ok(pair) => pair,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::FAILURE;
-        }
-    };
-    if !path.is_dir() {
-        eprintln!("ckc: `sizes` needs a project directory\n\n{USAGE}");
-        return ExitCode::FAILURE;
-    }
-    match compile::app_sizes(&path, &stdlib) {
-        Ok(tree) => {
-            if parsed.json {
-                print!("{}", query::to_json(compile::SIZES_GENERATOR, &tree));
-            } else {
-                print!("{}", query::to_text(&tree));
-            }
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
-        }
-    }
 }
 
 /// Resolve a CLI-supplied path argument to its canonical, absolute form against
