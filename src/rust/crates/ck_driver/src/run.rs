@@ -148,6 +148,57 @@ pub fn run_project(
     )
 }
 
+/// [`run_project`], but with the **compile** done by a resident `ckc serve` at
+/// `socket` instead of in this process (`ckc run <dir> --serve`).
+///
+/// Only the compile moves. Linking, the container, the work dir and the meta
+/// stream stay here, because none of them has in-process state for residency to
+/// hold: the linker is a fresh subprocess per call, and the container is where
+/// the *user* is, not where the compiler is. So this function is [`run_project`]
+/// with one line replaced, and the progress narration, the timing span and the
+/// outcome are the same values from the same code.
+///
+/// A compile that *failed* comes back as diagnostics on the answer's stderr with
+/// a non-zero code — not as a transport error — so it is re-raised as the
+/// [`RunError::Compile`] the local path would have raised, carrying the server's
+/// rendered text verbatim.
+///
+/// # Errors
+/// [`RunError::PathResolve`] if `dir`/`stdlib_root` cannot be canonicalized;
+/// [`RunError::Compile`] for a refused or failed transaction (including "no
+/// server is listening"); otherwise [`RunError`] if link or container fails.
+pub fn run_project_served(
+    dir: &Path,
+    stdlib_root: &Path,
+    container_name: &str,
+    work_key: &str,
+    opt: ck_codegen::BackendOpt,
+    interactive: bool,
+    socket: &Path,
+) -> Result<RunOutcome, RunError> {
+    let dir = canonicalize(dir)?;
+    let stdlib_root = canonicalize(stdlib_root)?;
+    progress::compiling();
+    let compile_start = Instant::now();
+    let answer = crate::serve::request_object(socket, &dir, &stdlib_root, opt)
+        .map_err(|message| RunError::Compile(compile::CompileError::FrontEnd(message)))?;
+    if answer.code != 0 || answer.artifact.is_empty() {
+        // The server already rendered this exactly as the local path renders it;
+        // re-rendering would only risk a second spelling of the same failure.
+        return Err(RunError::Compile(compile::CompileError::FrontEnd(
+            answer.stderr.trim_end().to_owned(),
+        )));
+    }
+    link_and_run(
+        &answer.artifact,
+        binary_name_for(&dir),
+        container_name,
+        work_key,
+        compile_start,
+        interactive,
+    )
+}
+
 /// What one `ckc test` run produced: the meta events the floor emitted (the
 /// `TestStarted` / `AssertEvaluated` / `TestPassed`|`TestFailed` observations the
 /// harness reconciles) and the binary's exit code (the failed-test count).

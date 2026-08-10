@@ -31,6 +31,7 @@
 //! `docs/impl/runtime/README.md`.
 
 pub mod app;
+pub mod check;
 pub mod compile;
 mod config;
 pub mod container;
@@ -46,6 +47,7 @@ pub mod matcher_eval;
 pub mod meta;
 pub mod progress;
 pub mod run;
+pub mod serve;
 mod user_fns;
 
 use std::path::{Path, PathBuf};
@@ -59,14 +61,21 @@ ckc v0 — bootstrap compiler
 
 usage:
   ckc check <path> [--traps] run the front-end over `path` and report diagnostics
-                             — a `.ck` file, or a project directory (app + stdlib
+             [--serve]       — a `.ck` file, or a project directory (app + stdlib
                              closure). `--traps` emits `trap.md` blocks instead.
+                             `--serve` routes the check through a running
+                             `ckc serve` instead of compiling in this process.
   ckc run <path> [--mem]     run `path` in the `ckc` container — a `.ck` file, or a
              [--opt <level>] project directory (app + stdlib closure). `--mem`
              [--interactive] prints the entry actor's calculated arena size vs the
-                             measured high-water (project directory only).
+             [--serve]       measured high-water (project directory only).
                              `--interactive`/`-i` attaches your stdin so the app
-                             can read the terminal.
+                             can read the terminal. `--serve` compiles through a
+                             running `ckc serve`; this process still links and runs.
+  ckc serve [--socket <p>]   run the resident compiler: one long-lived process
+            [--stdlib <p>]   holding the stdlib artifact in memory, one compilation
+                             transaction per request over a Unix socket. Exits when
+                             the `ckc` binary is rebuilt.
   ckc test <dir> [--mem]     compile + run the app's `test fn`s in the container and
              [--opt <level>] report pass/fail (reconciled from the meta stream);
                              `--mem` adds the calculated-vs-measured arena report
@@ -97,7 +106,15 @@ options:
   --interactive, -i          with `run`, attach the driver's stdin to the container
                              process so the app can read the terminal (fd 0);
                              default off — every non-interactive run keeps the
-                             historical null-stdin path unchanged";
+                             historical null-stdin path unchanged
+  --serve                    with `check`/`run`, run the compilation transaction on
+                             a resident `ckc serve` instead of in this process;
+                             default off — without it the in-process path is
+                             byte-for-byte what it always was
+  --socket <path>            the `ckc serve` socket to bind (`serve`) or connect to
+                             (`--serve`); defaults to a path derived from this
+                             `ckc` binary's own build identity, so a rebuilt
+                             compiler cannot reach a stale server";
 
 /// Entry point for the `ckc` binary: parse argv and dispatch.
 #[must_use]
@@ -142,6 +159,7 @@ fn dispatch(args: &[String]) -> ExitCode {
         Some("check") => check_cmd(&rest[1..]),
         Some("run") => run_cmd(&rest[1..], &container, &work_key),
         Some("test") => test_cmd(&rest[1..], &container, &work_key),
+        Some("serve") => serve_cmd(&rest[1..]),
         Some("stop") => stop_cmd(&rest[1..], &container),
         Some("disassemble") => disassemble::disassemble_cmd(&rest[1..], USAGE),
         Some(other) => {
@@ -187,23 +205,61 @@ fn check_cmd(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if path.is_dir() {
-        match resolve_stdlib(parsed.stdlib) {
-            Ok(stdlib) => match resolve_arg_path(&stdlib) {
-                Ok(stdlib) => check_project(&path, &stdlib, parsed.traps),
-                Err(message) => {
-                    eprintln!("{message}");
-                    ExitCode::FAILURE
-                }
-            },
-            Err(message) => {
-                eprintln!("{message}");
-                ExitCode::FAILURE
-            }
-        }
-    } else {
-        check_file(&path, parsed.traps)
+    if !path.is_dir() {
+        return check_file(&path, parsed.traps);
     }
+    let stdlib = match resolve_stdlib(parsed.stdlib).and_then(|s| resolve_arg_path(&s)) {
+        Ok(stdlib) => stdlib,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if parsed.serve {
+        return served_check(&path, &stdlib, parsed.traps, parsed.socket);
+    }
+    check_project(&path, &stdlib, parsed.traps)
+}
+
+/// `ckc check <dir> --serve` — run the check as a transaction on a resident
+/// compiler and adopt its answer verbatim. No fallback: if no server is
+/// listening, that is the error, not a reason to quietly compile locally (see
+/// `serve::client`).
+fn served_check(dir: &Path, stdlib: &Path, traps: bool, socket: Option<PathBuf>) -> ExitCode {
+    let answer = serve::socket_path(socket)
+        .and_then(|socket| serve::request_check(&socket, dir, stdlib, traps));
+    match answer {
+        Ok(answer) => serve::adopt(&answer),
+        Err(message) => {
+            eprintln!("ckc: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `ckc serve` — run the resident compiler (`serve`). The stdlib root it
+/// pre-warms against resolves exactly as a `check`/`run` would resolve it, so a
+/// server and the clients that will use it agree on which stdlib is "the" stdlib
+/// without anyone having to say so twice.
+fn serve_cmd(args: &[String]) -> ExitCode {
+    let parsed = match serve::parse_serve_args(args) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            eprintln!("ckc: {message}\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let stdlib = match resolve_stdlib(parsed.stdlib) {
+        Ok(stdlib) => Some(stdlib),
+        // A server with no locatable stdlib is still a useful server: it warms
+        // lazily off whatever root its first transactions name.
+        Err(message) => {
+            eprintln!("{message}");
+            eprintln!("ckc serve: starting without a pre-warmed stdlib");
+            None
+        }
+    };
+    serve::serve(parsed.socket, stdlib)
 }
 
 /// Resolve a CLI-supplied path argument to its canonical, absolute form against
@@ -222,28 +278,43 @@ fn resolve_arg_path(path: &Path) -> Result<PathBuf, String> {
         .map_err(|source| format!("ckc: could not resolve `{}`: {source}", path.display()))
 }
 
-/// The positional path, an optional `--stdlib <path>`, and the `--traps` flag,
-/// parsed from `check`'s arguments (order-independent).
+/// The positional path, an optional `--stdlib <path>`, the `--traps` flag, and
+/// the `--serve`/`--socket` resident-compiler routing, parsed from `check`'s
+/// arguments (order-independent).
 struct CheckArgs {
     path: PathBuf,
     stdlib: Option<PathBuf>,
     traps: bool,
+    /// `--serve`: run this check as a transaction on a resident `ckc serve`
+    /// instead of in this process. **Default off** — without it the check takes
+    /// the identical in-process path it always has.
+    serve: bool,
+    /// `--socket <path>`: which server to talk to; else this build's derived path.
+    socket: Option<PathBuf>,
 }
 
 /// Parse `check`'s arguments: one positional path, an optional `--stdlib <path>`
-/// (used only for a directory), and the `--traps` flag. A second positional, an
-/// unknown flag, or a missing path is an error.
+/// (used only for a directory), the `--traps` flag, and the `--serve` /
+/// `--socket <path>` pair. A second positional, an unknown flag, or a missing
+/// path is an error.
 fn parse_check_args(args: &[String]) -> Result<CheckArgs, String> {
     let mut path: Option<PathBuf> = None;
     let mut stdlib: Option<PathBuf> = None;
+    let mut socket: Option<PathBuf> = None;
     let mut traps = false;
+    let mut serve = false;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--traps" => traps = true,
+            "--serve" => serve = true,
             "--stdlib" => {
                 let value = iter.next().ok_or("`--stdlib` needs a path")?;
                 stdlib = Some(PathBuf::from(value));
+            }
+            "--socket" => {
+                let value = iter.next().ok_or("`--socket` needs a path")?;
+                socket = Some(PathBuf::from(value));
             }
             flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
             positional if path.is_none() => path = Some(PathBuf::from(positional)),
@@ -254,6 +325,8 @@ fn parse_check_args(args: &[String]) -> Result<CheckArgs, String> {
         path: path.ok_or("`check` needs a path")?,
         stdlib,
         traps,
+        serve,
+        socket,
     })
 }
 
@@ -277,14 +350,33 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        match run::run_project(
-            &parsed.path,
-            &stdlib,
-            container,
-            work_key,
-            parsed.opt,
-            parsed.interactive,
-        ) {
+        let outcome = if parsed.serve {
+            match serve::socket_path(parsed.socket) {
+                Ok(socket) => run::run_project_served(
+                    &parsed.path,
+                    &stdlib,
+                    container,
+                    work_key,
+                    parsed.opt,
+                    parsed.interactive,
+                    &socket,
+                ),
+                Err(message) => {
+                    eprintln!("ckc: {message}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        } else {
+            run::run_project(
+                &parsed.path,
+                &stdlib,
+                container,
+                work_key,
+                parsed.opt,
+                parsed.interactive,
+            )
+        };
+        match outcome {
             Ok(outcome) => {
                 if parsed.mem {
                     let measured = run::measured_high_water(&outcome.work_dir);
@@ -338,6 +430,13 @@ struct RunArgs {
     /// — every existing caller (the whole suite, the corpus stones, `cklang_ai.sh`)
     /// never passes it and so hits the identical historical null-stdin path.
     interactive: bool,
+    /// `--serve`: get the object bytes from a resident `ckc serve` rather than
+    /// compiling here. **Default off**, for the same reason `interactive` is: an
+    /// unflagged `run` must take the identical path it always has. Linking and
+    /// the container run stay in this process either way.
+    serve: bool,
+    /// `--socket <path>`: which server to compile on; else this build's derived path.
+    socket: Option<PathBuf>,
 }
 
 /// Parse `run`/`test` arguments: one positional path, an optional `--stdlib
@@ -349,17 +448,24 @@ struct RunArgs {
 fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
     let mut path: Option<PathBuf> = None;
     let mut stdlib: Option<PathBuf> = None;
+    let mut socket: Option<PathBuf> = None;
     let mut mem = false;
     let mut interactive = false;
+    let mut serve = false;
     let mut opt = ck_codegen::BackendOpt::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--mem" => mem = true,
             "--interactive" | "-i" => interactive = true,
+            "--serve" => serve = true,
             "--stdlib" => {
                 let value = iter.next().ok_or("`--stdlib` needs a path")?;
                 stdlib = Some(PathBuf::from(value));
+            }
+            "--socket" => {
+                let value = iter.next().ok_or("`--socket` needs a path")?;
+                socket = Some(PathBuf::from(value));
             }
             "--opt" => {
                 let value = iter
@@ -379,6 +485,8 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
         mem,
         opt,
         interactive,
+        serve,
+        socket,
     })
 }
 
@@ -517,8 +625,13 @@ fn check_file(path: &Path, traps: bool) -> ExitCode {
         }
         Ok((src, diagnostics)) => {
             if traps {
-                let name = file_label(path);
-                print_trap_block(&name, &ck_cktest::diagnostics_to_traps(&diagnostics, &src));
+                print!(
+                    "{}",
+                    check::trap_block(
+                        &check::file_label(path),
+                        &ck_cktest::diagnostics_to_traps(&diagnostics, &src)
+                    )
+                );
             } else if diagnostics.is_empty() {
                 println!("ckc: {} is clean", path.display());
             } else {
@@ -550,56 +663,17 @@ fn check_file(path: &Path, traps: bool) -> ExitCode {
 /// regression re-opening the `starts_with(app_root)` mismatch) — that is a hard
 /// error, never a silent "is clean" over nothing.
 fn check_project(dir: &Path, stdlib: &Path, traps: bool) -> ExitCode {
-    // Plain `ckc check` validates the app fully — resolution **and** the type
-    // checker (F5a), so it agrees with `ckc run` on well-typedness. `--traps`
-    // emits `trap.md` blocks for the corpus reconcile, whose contract is
-    // front-end (resolution) completeness; it stays resolution-only so the
-    // trap.md-generating command and the reconcile gate cannot diverge.
-    let (app_file_count, files) = if traps {
-        app::closure_diagnostics_counted(dir, stdlib)
-    } else {
-        app::closure_check_diagnostics(dir, stdlib)
-    };
-    // The vacuous-green guard (debt #58), read off the load just performed: a
-    // closure that attributed zero app-owned files saw nothing of the app, so
-    // an empty diagnostic list means "nothing was checked", not "clean".
-    if app_file_count == 0 {
-        eprintln!(
-            "ckc: check found no source files under `{}` — refusing to report a vacuous clean",
-            dir.display()
-        );
-        return ExitCode::FAILURE;
-    }
-    let mut clean = true;
-    let mut rendered = String::new();
-    for (path, src, diagnostics) in &files {
-        if diagnostics.is_empty() {
-            continue;
-        }
-        clean = false;
-        if traps {
-            print_trap_block(
-                &file_label(path),
-                &ck_cktest::diagnostics_to_traps(diagnostics, src),
-            );
-        } else {
-            // One blank line between rendered files, matching the blank line
-            // between windows within one file.
-            if !rendered.is_empty() {
-                rendered.push('\n');
-            }
-            let path_str = load::display_path(path);
-            rendered.push_str(&ck_diag::render_file(
-                diagnostics,
-                &path_str,
-                src,
-                load::stderr_style(),
-            ));
-        }
-    }
-    eprint!("{rendered}");
-    if clean {
-        println!("ckc: {} is clean", dir.display());
+    // The rendering itself lives in `crate::check`, as a function of its inputs,
+    // so the resident `ckc serve` transaction answers with the SAME bytes rather
+    // than a second implementation of them. This process supplies the two inputs
+    // a served transaction takes from the client instead: its own stderr style
+    // and its own cwd.
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    let bold = matches!(load::stderr_style(), ck_diag::Style::Bold);
+    let text = check::project_text(dir, stdlib, traps, bold, &cwd);
+    print!("{}", text.stdout);
+    eprint!("{}", text.stderr);
+    if text.clean {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -619,29 +693,11 @@ pub fn project_traps(dir: &Path, stdlib: &Path) -> Vec<(String, Vec<ck_cktest::T
         .filter(|(_, _, diags)| !diags.is_empty())
         .map(|(path, src, diags)| {
             (
-                file_label(&path),
+                check::file_label(&path),
                 ck_cktest::diagnostics_to_traps(&diags, &src),
             )
         })
         .collect()
-}
-
-/// Print one `trap.md` block: a `### <File>` heading and a ```` ```trap ```` fence
-/// holding the lowered `E####: line, col` lines (empty fence = clean).
-fn print_trap_block(file_name: &str, traps: &[ck_cktest::TrapLine]) {
-    println!("### {file_name}\n");
-    println!("```trap");
-    for trap in traps {
-        println!("{trap}");
-    }
-    println!("```\n");
-}
-
-/// A path's file name for a `### <File>` heading, falling back to the full path.
-fn file_label(path: &Path) -> String {
-    path.file_name()
-        .and_then(|s| s.to_str())
-        .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
 }
 
 #[cfg(test)]

@@ -125,10 +125,24 @@ pub(crate) fn front_end(path: &Path) -> Result<FrontEnd, String> {
 /// Applied at every render call site; the structured [`Diagnostic`] keeps the
 /// `FileId`, so no machine consumer reads this string.
 pub(crate) fn display_path(path: &Path) -> String {
-    std::env::current_dir()
-        .ok()
-        .and_then(|cwd| path.strip_prefix(&cwd).ok().map(Path::to_path_buf))
-        .unwrap_or_else(|| path.to_path_buf())
+    match std::env::current_dir() {
+        Ok(cwd) => display_path_from(path, &cwd),
+        // No readable cwd: nothing to be relative *to*, so the resolved path is
+        // the honest answer — the same one the strip below falls back to.
+        Err(_) => path.display().to_string(),
+    }
+}
+
+/// [`display_path`] against an **explicitly supplied** current directory rather
+/// than this process's.
+///
+/// The rule is a property of the *caller* — "relative to where the user is" — and
+/// a resident compiler answers for a caller in another process, whose cwd is not
+/// the server's (`crate::check`). Every ambient call keeps going through
+/// [`display_path`]; only the served transaction supplies the client's.
+pub(crate) fn display_path_from(path: &Path, cwd: &Path) -> String {
+    path.strip_prefix(cwd)
+        .map_or_else(|_| path.to_path_buf(), Path::to_path_buf)
         .display()
         .to_string()
 }
