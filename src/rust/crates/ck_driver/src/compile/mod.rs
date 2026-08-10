@@ -65,9 +65,22 @@ pub enum CompileError {
     FrontEnd(String),
     /// The file resolved cleanly but declares no `main` function to run.
     NoMain(String),
+    /// A driver-level monomorphization / stamping failure (LC6): a generic call
+    /// with no manifest instantiation, an unsubstituted type variable, a
+    /// cross-instantiation self-recursion, or a stamp explosion. A *driver*
+    /// decision, not a backend one — split out of [`Self::Codegen`] so that
+    /// variant can carry the real `ck_codegen::CodegenError`. Carries a
+    /// ready-to-print message.
+    Monomorphize(String),
+    /// F1 lowering (HIR → Floor IR) refused a construct. Carries the pass error
+    /// **itself**, not its rendered text, so a caller can match on the reason
+    /// (`ck_lower::LowerError::kind`) rather than on prose — the capability
+    /// matrix (`tests/capability/`) pins cells to the variant.
+    Lowering(ck_lower::LowerError),
     /// `main`'s body is outside the F2 Cranelift subset (or another codegen
-    /// failure). Carries the backend's message.
-    Codegen(String),
+    /// failure). Carries the backend error itself, for the same reason
+    /// [`Self::Lowering`] does.
+    Codegen(ck_codegen::CodegenError),
     /// The program declares an `actor` (or is a `ckc test` run): the Rust
     /// actor and test runtime back-end was ripped out and is being re-expressed
     /// in CkLang, so such a program does not compile to a runnable binary yet.
@@ -77,7 +90,9 @@ pub enum CompileError {
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::FrontEnd(m) | Self::NoMain(m) | Self::Codegen(m) => write!(f, "{m}"),
+            Self::FrontEnd(m) | Self::NoMain(m) | Self::Monomorphize(m) => write!(f, "{m}"),
+            Self::Lowering(e) => write!(f, "ckc: lowering failed: {e}"),
+            Self::Codegen(e) => write!(f, "ckc: codegen failed: {e}"),
             Self::ActorRuntimeRemoved => write!(
                 f,
                 "ckc: actor/test runtime is being re-expressed in CkLang and does not run yet"
@@ -87,13 +102,6 @@ impl std::fmt::Display for CompileError {
 }
 
 impl std::error::Error for CompileError {}
-
-/// Wrap a pass-level lowering failure ([`ck_lower::LowerError`], LC2 — e.g. a
-/// payload-`match` the pass cannot desugar until LC5) as a compile error, the
-/// same user-visible surface a codegen failure takes.
-pub(crate) fn lowering_failed(e: &ck_lower::LowerError) -> CompileError {
-    CompileError::Codegen(format!("ckc: lowering failed: {e}"))
-}
 
 /// The driver-settled **pass fact tables the entry paths arm together** —
 /// FS5-Arena's alloc retarget and the MA1.2 loop-bound table. Armed off the
@@ -140,7 +148,8 @@ pub(crate) struct Tables {
 /// # Errors
 /// [`CompileError::FrontEnd`] for an unreadable file or any front-end /
 /// type-check diagnostic; [`CompileError::NoMain`] if no `main` is declared;
-/// [`CompileError::Codegen`] if `main`'s body is outside the F2 subset.
+/// [`CompileError::Lowering`] / [`CompileError::Codegen`] if `main`'s body is
+/// outside the F1/F2 subset.
 pub fn compile_main_object(path: &Path, opt: BackendOpt) -> Result<Vec<u8>, CompileError> {
     let path_str = path.display().to_string();
     let src = std::fs::read_to_string(path)
@@ -229,7 +238,8 @@ pub fn compile_main_object(path: &Path, opt: BackendOpt) -> Result<Vec<u8>, Comp
 /// # Errors
 /// [`CompileError::FrontEnd`] if any app-owned module raises a front-end
 /// diagnostic; [`CompileError::NoMain`] if no app module declares an `actor` or a
-/// `fn main`; [`CompileError::Codegen`] if the entry fails to assemble.
+/// `fn main`; [`CompileError::Lowering`] / [`CompileError::Codegen`] if the entry
+/// fails to lower or assemble.
 pub fn compile_project_object(
     app_root: &Path,
     stdlib_root: &Path,
@@ -785,7 +795,7 @@ fn lower_entry_body(
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
     )
-    .map_err(|e| lowering_failed(&e))
+    .map_err(CompileError::Lowering)
 }
 
 /// Emit a single-file `fn main`'s freestanding object: no closure, so every
@@ -810,7 +820,7 @@ fn emit_single_file_entry(
         None,
         opt,
     )
-    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
+    .map_err(CompileError::Codegen)
 }
 
 /// Render one file's diagnostics against `path` and its source text `src`

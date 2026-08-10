@@ -302,6 +302,7 @@ mod tests {
                 col: 1,
             }],
             tests_block: None,
+            capability: None,
         };
         let blessed_once = render_blessed(&test, "lex");
         assert!(blessed_once.contains("# trap\n\nE0001: 1, 1\n"));

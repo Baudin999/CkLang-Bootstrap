@@ -167,6 +167,48 @@ pub enum LowerError {
     StateDefault(Span),
 }
 
+impl LowerError {
+    /// This error's **variant name**, verbatim — the stable identity a matrix
+    /// fixture declares (`lower: WithMutTarget`) so a cell is pinned to the
+    /// *reason* the pass refused, never to a substring of the rendered
+    /// message. Reworded prose must not move a capability cell; a new variant
+    /// must extend this match, which is why it lives beside the enum.
+    /// Consumed by `ck_driver/tests/capability.rs`.
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::UnsupportedMatch(_) => "UnsupportedMatch",
+            Self::MissingVariantTag(_) => "MissingVariantTag",
+            Self::PayloadLayout(_) => "PayloadLayout",
+            Self::PayloadValue(_) => "PayloadValue",
+            Self::IntLiteral(_) => "IntLiteral",
+            Self::FloatLiteral(_) => "FloatLiteral",
+            Self::StrLiteral(_) => "StrLiteral",
+            Self::CharLiteral(_) => "CharLiteral",
+            Self::BoolLiteral(_) => "BoolLiteral",
+            Self::RecordLayout(_) => "RecordLayout",
+            Self::UnknownField(_) => "UnknownField",
+            Self::Destructure(_) => "Destructure",
+            Self::ListLayout(_) => "ListLayout",
+            Self::RaiseShape(_) => "RaiseShape",
+            Self::RaiseCallPosition(_) => "RaiseCallPosition",
+            Self::TrapBinder(_) => "TrapBinder",
+            Self::LoopUnsupported(_) => "LoopUnsupported",
+            Self::ForIterable(_) => "ForIterable",
+            Self::SendUnsupported(_) => "SendUnsupported",
+            Self::ReceiveMessage(_) => "ReceiveMessage",
+            Self::ReceivePattern(_) => "ReceivePattern",
+            Self::ReceiveSender(_) => "ReceiveSender",
+            Self::ReceiveState(_) => "ReceiveState",
+            Self::ReceiveReturn(_) => "ReceiveReturn",
+            Self::WithMutTarget(_) => "WithMutTarget",
+            Self::MutLocalShape(_) => "MutLocalShape",
+            Self::StateWidth(_) => "StateWidth",
+            Self::StateDefault(_) => "StateDefault",
+        }
+    }
+}
+
 impl std::fmt::Display for LowerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

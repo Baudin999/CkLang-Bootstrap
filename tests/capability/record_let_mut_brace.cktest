@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: a record-typed `let mut` local, mutated by the BRACE form of the
+// mutation operator, inside a `while<N>` loop head.
+//
+// Law:     `with mut { field: … }` — the in-place field patch (syntax.md
+//          "Mutation: `with` and `with mut`").
+// Position: a `let mut` RECORD local, carried across a loop head.
+//
+// `a` climbs by 1 and `b` by 13 over three trips, so exit 42 = 3 + 39 pins
+// BOTH patched fields: dropping either store lands on a different code.
+
+mod Main
+
+record W { a: Int, b: Int }
+
+fn main() -> Int {
+  let mut i: Int = 0;
+  let mut w: W = W { a: 0, b: 0 };
+  while<10> i < 3 {
+    w with mut { a: w.a + 1, b: w.b + 13 };
+    i with mut i + 1;
+  }
+  w.a + w.b
+}
+
+# capability
+
+runs: 42

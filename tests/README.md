@@ -16,10 +16,69 @@ This README covers the slice-1 surface — what works today.
 | `lex/` | Lexer behavior — token kinds, spans, error recovery. |
 | `parse/` | Parser behavior — CST/AST shape. *(empty until parser lands.)* |
 | `resolve/` | Name resolution and the effect-uniqueness pass. *(empty for now.)* |
+| `capability/` | The **capability matrix** — one cell per (law, position) of the back half (lowering / codegen / running). Not a front-end topic; see below. |
 
 A fixture is a single `.cktest` file. Sub-directories group by topic; they
 are not a syntax convention. The conformance harness recursively walks
-this directory looking for `*.cktest`.
+this directory looking for `*.cktest` — **except** `capability/`, whose
+fixtures belong to a different harness (`ck_driver/tests/capability.rs`).
+
+## The capability matrix (`capability/`)
+
+The four front-end topics observe the compiler through what the single-page
+front end renders. The back half has no such surface: a program either
+reaches the container or it does not. `capability/` fixtures declare that
+**outcome** in a `# capability` block, and are reconciled by
+`ck_driver/tests/capability.rs` against the real
+compile → lower → codegen → link → run path with the stdlib closure
+injected.
+
+```
+# page: /Main.ck
+
+mod Main
+
+record W { a: Int, b: Int }
+
+fn main() -> Int {
+  let mut w: W = W { a: 1, b: 40 };
+  w.a with mut w.a + 1;
+  w.a + w.b
+}
+
+# capability
+
+runs: 42
+```
+
+The block holds exactly one line, in one of four forms — the four places
+the pipeline can stop:
+
+| line | meaning |
+|---|---|
+| `typecheck: E0706, E0708` | the front end rejects it with exactly these codes (a multiset; order-independent) |
+| `lower: WithMutTarget` | F1 rejects it with this `ck_lower::LowerError` variant |
+| `codegen: Unsupported` | F2 rejects it with this `ck_codegen::CodegenError` variant |
+| `runs: 42` | it compiles, links, and exits with this code |
+
+Rules:
+
+- **Variants, never prose.** A failure form names the error *variant*, so
+  rewording a diagnostic cannot move a cell.
+- **Authored, never blessed.** `CK_BLESS=1` round-trips a `# capability`
+  block verbatim, exactly as it does a `# trap` block — bless can never
+  silently re-declare what a cell does.
+- **Strict in both directions.** A cell that starts *working* fails as
+  loudly as one that breaks; the declaration is updated in the same commit
+  as the change that moved it (ratchets only ratchet). The failure message
+  names the direction and prints the exact replacement line.
+- **Two tiers, chosen by the compiler.** A cell that stops before an object
+  is assembled never touches Docker; only a cell that assembles goes on to
+  run in the shared `ck-test` container, because only then is there an exit
+  code to observe.
+- A `capability/` fixture carries no `# expected:` snapshot and no `# trap`
+  block: rendering it through the stdlib-less single-page front end would
+  snapshot the absence of the stdlib, which says nothing about the cell.
 
 ## Fixture format (slice 1)
 

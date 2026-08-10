@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// CELL: a NAMED TUPLE returned from a function, then projected.
+//
+// Law:     `(| a: Int, b: Int |)` in type position is the named tuple type —
+//          record-like but SEALED (CLAUDE.md "the tuple discipline");
+//          `(| a: 40, b: 2 |)` in expression position is its literal.
+// Position: the fn RETURN — a multi-word sealed value crossing a call
+//          boundary, then read back by name on the caller's side.
+//
+// Exit 42 = 40 + 2 pins both components: a dropped or swapped word lands
+// elsewhere.
+
+mod Main
+
+fn pair() -> (| a: Int, b: Int |) {
+  (| a: 40, b: 2 |)
+}
+
+fn main() -> Int {
+  let t = pair();
+  t.a + t.b
+}
+
+# capability
+
+runs: 42

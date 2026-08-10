@@ -99,7 +99,7 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
 /// function-LoC cap.
 ///
 /// # Errors
-/// [`CompileError::Codegen`] on the LC6 stamping failures propagated from
+/// [`CompileError::Monomorphize`] on the LC6 stamping failures propagated from
 /// [`collect_user_fns`] (a generic template reached without an instantiation,
 /// an un-enumerable stamp).
 #[allow(clippy::too_many_arguments)] // the thin DiscoveryCx-building wrapper: the six context inputs it bundles into the cx, the entry floor, the interner, and the LC6 (registry, pending-stamps) pair.
@@ -144,7 +144,7 @@ enum Work {
 /// substituted first.
 ///
 /// # Errors
-/// [`CompileError::Codegen`] if a generic template is reached without an
+/// [`CompileError::Monomorphize`] if a generic template is reached without an
 /// instantiation, or if a stamp cannot be enumerated ([`stamps_for_body`]'s
 /// honesty errors). A callee's return type is no longer gated here — its
 /// crossing shape (a record's flattened words included) is codegen's ABI
@@ -247,7 +247,7 @@ pub(crate) fn collect_user_fns<'src>(
 /// pins a stdlib generic; skipping routes it to the path that CAN lower it.
 ///
 /// # Errors
-/// [`CompileError::Codegen`] for a generic template reached WITHOUT an
+/// [`CompileError::Monomorphize`] for a generic template reached WITHOUT an
 /// instantiation (a closed template never lowers as itself, plan.md §5 — the
 /// entry paths that thread no stamps yet). A return type is not gated (FC-a —
 /// its crossing shape is codegen's ABI concern).
@@ -291,7 +291,7 @@ fn resolve_work<'t>(
         None if signature.type_params.is_empty() => Vec::new(),
         None => {
             let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
-            return Err(CompileError::Codegen(format!(
+            return Err(CompileError::Monomorphize(format!(
                 "ckc: the generic fn `{name}` was called without a monomorphized \
                  instantiation on this path (LC6 stamps the `fn main` run path and \
                  the `test fn` path; generic calls in actor / mock entry bodies do \
@@ -413,7 +413,7 @@ fn lower_callee_body(
         cx.seam.loops,
         &seats,
     )
-    .map_err(|e| crate::compile::lowering_failed(&e))
+    .map_err(CompileError::Lowering)
 }
 
 /// The non-intrinsic `fn` callees a body references: every `Ref` to an
