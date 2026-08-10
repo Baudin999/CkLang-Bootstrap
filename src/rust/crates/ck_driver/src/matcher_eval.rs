@@ -186,14 +186,25 @@ fn build_artifact(stdlib_root: &Path) -> (MatcherHarness, LiteralClaimTable, Loa
 // **Admission: a key is stored on its SECOND sighting, never its first.** The
 // harness and the claims are shared by refcount, but the closure is *consumed*
 // by its caller — every compile resumes the walk into its own app root — so a
-// resident copy costs one deep clone of the parsed stdlib CSTs (~2.0 ms release;
-// the sources themselves are 8 µs, the trees are all of it). A process that
+// resident copy costs one clone of the parsed stdlib closure. A process that
 // compiles ONE project would pay that to fill a memo nothing will ever read.
 // So the first sighting records only the key; the second — the point at which
 // reuse is a demonstrated fact rather than a guess — stores the artifact. The
 // result: `ckc check` / `ckc run` over a single app pay only the fingerprint
 // (~0.17 ms), and a many-project process pays one extra build and then reads
 // the memo forever.
+//
+// **That copy is no longer expensive, so this rule is now a candidate for
+// deletion — deliberately NOT taken here.** The deferral bought avoiding a
+// ~2.0 ms deep clone of the parsed stdlib CSTs; with `LoadedFile::tree` an
+// `Arc<SyntaxNode>` the same clone measures **8.4 µs** (52-file stdlib closure,
+// release — a 220x drop), i.e. 0.04% of a ~19 ms compile, which is below what
+// an end-to-end `ckc check` sweep can resolve. Storing on first sight would
+// therefore cost a single-compile process nothing measurable and would let a
+// two-compile process skip a whole front-end rebuild. Changing it is a
+// behaviour change to the memo's observable (`stdlib_artifact_builds`, gated by
+// `stdlib_memo.rs`), so it belongs to its own slice, not to the one that made
+// it affordable.
 //
 // **Bound: two entries.** Keyed on content, a long-lived process that edits the
 // stdlib repeatedly would otherwise accumulate one artifact per revision. Two
@@ -238,8 +249,14 @@ fn memo_slots() -> MutexGuard<'static, Vec<MemoEntry>> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A second handle on one artifact: two refcount bumps and one deep copy of the
+/// A second handle on one artifact: two refcount bumps and one copy of the
 /// parsed closure, which the caller consumes by resuming its own app into it.
+///
+/// The closure copy is **shallow in the part that used to dominate it**: since
+/// `ck_load::LoadedFile::tree` became an `Arc<SyntaxNode>`, duplicating a file
+/// is a refcount bump rather than a recursive deep copy of every CST node. What
+/// remains is each file's `src` text and its span side-tables. Measured over the
+/// 52-file stdlib closure (release): **1.85 ms before, 8.4 µs after.**
 fn share(artifact: &StdlibArtifact) -> StdlibArtifact {
     let (harness, claims, files) = artifact;
     (Arc::clone(harness), Arc::clone(claims), files.clone())

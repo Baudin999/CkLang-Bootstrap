@@ -40,6 +40,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use ck_diag::Diagnostic;
 use ck_lex::{LiteralMatcher, TypedLiteral, lex, lex_with_matcher};
@@ -69,7 +70,14 @@ pub struct LoadedFile {
     pub file: FileId,
     pub path: PathBuf,
     pub src: String,
-    pub tree: SyntaxNode,
+    /// The parsed CST, **shared** rather than owned: a tree is written once at
+    /// ingest and never mutated afterwards, so every later stage borrows it
+    /// (`&f.tree` deref-coerces to `&SyntaxNode` at every call site). The
+    /// [`Arc`] is what makes [`LoadedProject::clone`] a refcount bump instead
+    /// of a recursive deep copy of every node in the closure — the clone is on
+    /// the hot path of the stdlib-artifact memo, where the deep copy measured
+    /// ~2 ms per handout.
+    pub tree: Arc<SyntaxNode>,
     pub kind: LoadedKind,
     /// The exotic literals the injected [`LiteralMatcher`] claimed in this file
     /// (`plan_literals` §5), span-keyed to their claim. Empty unless this file
@@ -300,7 +308,7 @@ impl Ctx<'_> {
             path,
             src,
             parse_diagnostics: parsed.diagnostics,
-            tree: parsed.tree,
+            tree: Arc::new(parsed.tree),
             kind,
             typed_literals,
             actors,

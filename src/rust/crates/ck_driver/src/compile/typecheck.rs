@@ -207,7 +207,7 @@ fn build_closure_const_eval(
         };
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
-        resolved_pages.push((&f.tree, f.src.as_str(), scope, resolved));
+        resolved_pages.push((&*f.tree, f.src.as_str(), scope, resolved));
     }
     ck_cktest::build_const_eval_bodies(
         resolved_pages
@@ -230,7 +230,7 @@ fn closure_type_pages<'a>(
         .module_files()
         .filter_map(|f| {
             let module = linked.modules.module(interner.intern(f.module_name()?))?;
-            Some((&f.tree, f.src.as_str(), module))
+            Some((&*f.tree, f.src.as_str(), module))
         })
         .collect()
 }
