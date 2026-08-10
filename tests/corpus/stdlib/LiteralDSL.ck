@@ -147,11 +147,12 @@ const deg: Pattern = `digit+ '.' digit+`;       // Float
 //  eval`); stage 2 compiles it natively (the self-host seam). NO pattern content
 //  lives in Rust — the grammar is HERE, interpreted from the pattern bytes.
 //
-//  Conditionals may be written either way: surface `if` LOWERS (it desugars to
-//  the two-arm `match` below — `ck_resolve`'s `lower/if_lower.rs`), and the
-//  bounded evaluator interprets it, so the `match cond { true -> … false -> … }`
-//  spelling used here is a style, no longer a workaround (debt #64 is closed);
-//  arms use `->`; no unary negative literals (`0 - 1`);
+//  Conditionals are written as surface `if` (debt #64 is closed). It desugars
+//  to a two-arm `match` in `ck_resolve`'s `lower/if_lower.rs`, and the bounded
+//  evaluator interprets the desugared shape, so the two spellings are the same
+//  program — `in_class` and `ident_code` below are `else if` chains because a
+//  classification READS as one, not because anything forced the change.
+//  Match arms use `->`; no unary negative literals (`0 - 1`);
 //  same-precedence operator chains are parenthesized (E0146). BOUNDS (bounded-
 //  everything): the pattern/text walks are `while<256>` (a `Pattern` is
 //  `String<256>` and a literal lexeme is a single short token, far under 256
@@ -177,14 +178,15 @@ fn is_sign(b: Int)  -> Bool = b == 43 || b == 45
 fn is_ws(b: Int)    -> Bool = b == 32 || b == 9
 
 // Does byte `b` belong to class `code`? 0=digit 1=hex 2=alpha 3=alnum 4=sign
-// 5=ws — the closed set, dispatched over nested `Bool` matches (no Int-literal
-// match, keeping exhaustiveness trivial).
+// 5=ws — the closed set, dispatched over an `else if` chain (no Int-literal
+// match, keeping exhaustiveness trivial: the trailing `else` is total).
 fn in_class(code: Int, b: Int) -> Bool =
-  match code == 0 { true -> is_digit(b)  false ->
-  match code == 1 { true -> is_hex(b)    false ->
-  match code == 2 { true -> is_alpha(b)  false ->
-  match code == 3 { true -> is_alnum(b)  false ->
-  match code == 4 { true -> is_sign(b)   false -> is_ws(b) }}}}}
+  if code == 0 { is_digit(b) }
+  else if code == 1 { is_hex(b) }
+  else if code == 2 { is_alpha(b) }
+  else if code == 3 { is_alnum(b) }
+  else if code == 4 { is_sign(b) }
+  else { is_ws(b) }
 
 // Skip unquoted separator spaces in `r` from `i` (Seq juxtaposition), returning
 // the first non-space index (fenced by `len`).
@@ -223,13 +225,23 @@ fn ident_end(pat: Region, ps: Int, pe: Int) -> Int {
 // 'h'=104 'a'=97 'p'=112 's'=115 'w'=119 'N'=78 'E'=69.
 fn ident_code(pat: Region, ps: Int) -> Int {
   let c0 = cb(pat, ps);
-  match c0 == 100 { true -> match cb(pat, ps + 1) == 105 { true -> 0  false -> 6 }  false ->
-  match c0 == 104 { true -> 1  false ->
-  match c0 == 97  { true -> match cb(pat, ps + 2) == 112 { true -> 2  false -> 3 }  false ->
-  match c0 == 115 { true -> 4  false ->
-  match c0 == 119 { true -> 5  false ->
-  match c0 == 78  { true -> 7  false ->
-  match c0 == 69  { true -> 8  false -> 0 - 1 }}}}}}}
+  if c0 == 100 {
+    if cb(pat, ps + 1) == 105 { 0 } else { 6 }
+  } else if c0 == 104 {
+    1
+  } else if c0 == 97 {
+    if cb(pat, ps + 2) == 112 { 2 } else { 3 }
+  } else if c0 == 115 {
+    4
+  } else if c0 == 119 {
+    5
+  } else if c0 == 78 {
+    7
+  } else if c0 == 69 {
+    8
+  } else {
+    0 - 1
+  }
 }
 
 // Parse a small decimal (a `{k}` repeat count, ≤3 digits) at `i`. Digit-
