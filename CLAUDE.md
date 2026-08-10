@@ -124,6 +124,94 @@ persistent state** (`state { }`; [docs/actors.md](docs/actors.md);
 B16). One `grep state` dissolved it. Unchecked, CkLang would have grown a
 `static` it neither needs nor wants.
 
+# Probe before you assert — reading is not enough (session finding, 2026-08-10)
+
+The companion to the rule above, and the harder half of it. That rule says: go
+read the docs before declaring a gap. True, necessary — and **not sufficient.**
+A day of writing CkLang produced four confident assertions that the language was
+missing something it already has. Every one survived a documentation re-read.
+Every one died in under two minutes to a six-line program:
+
+| I asserted | The truth | Cost of checking |
+|---|---|---|
+| a `let mut` local can't hold a record | it can — frame-backed, field store *and* brace override; `mut_lower.rs` says "the ONE record + `let mut` law" | one `grep` |
+| bounded-collection folds need dependent types — "on the critical path" | `N` is a *maximum* (`docs/stdlib.md`), `[..rest]` already **aliases**; it is one TY7 typing choice | one doc read |
+| `rec<N>` trips `StackOverflow` on runaway recursion | it sizes the reservation; **nothing checks it at runtime** | one 8-line probe |
+| `"a"` synthesizing `String<2>` is a NUL leaking into a type-level bound | literals bucket to powers of two; the pin is the uniform widening law | one 6-line probe |
+
+A sub-agent, explicitly warned about this, made the same mistake once — and its
+claim had survived reading `docs/types.md:316`, which really does show
+`ParseErr::Empty("input was empty")`. **Re-reading the spec tells me what the
+language intends. Only running the compiler tells me what it refuses.**
+
+**The rule, non-negotiable:** before writing "X does not work" / "X is missing" /
+"this is a design gap" into *any* artifact — source comment, `trap.md`, report,
+message to the owner — I write the smallest program that exercises X and run it.
+If I did not run it, I do not claim it.
+
+```
+mkdir -p /tmp/probe && cd /tmp/probe
+printf 'mod Project\n\nconst name: String = "probe"\nconst deps: List<String> = []\n' > project.ck
+  # ... Main.ck with `mod Main` and the one construct under test ...
+<repo>/src/rust/target/debug/ckc check . --stdlib <repo>/tests/corpus/stdlib
+<repo>/src/rust/target/debug/ckc --container ck-test --work probe run . --stdlib <repo>/tests/corpus/stdlib
+```
+
+**The tells (any one → stop, write the probe):** I am about to describe a
+capability in the past tense from memory · my sentence contains "doesn't lower"
+or "isn't supported" and I have not seen the error text this session · I am
+generalizing from a probe whose shape differed (E0708 fires only when a
+turbofish is *written*; I claimed it for a call that had none) · I am writing a
+`trap.md` entry for a diagnostic I have not reproduced standalone. That last one
+matters most: **a trap that is really my own invalid source is worse than no
+trap** — it declares a language defect that does not exist and the corpus
+forbids authored-invalid source outright.
+
+# The capability matrix — `tests/capability/` is the lookup (2026-08-10)
+
+So that the probe above does not have to be re-run by every agent forever, what
+it establishes is **recorded and machine-checked**. `tests/capability/` is the
+unit level for the back half of the pipeline — the four front-end stages already
+had one (`tests/lex|parser|resolve|types`, 300+ `.cktest`); lower → codegen →
+run had only whole-program instruments, so which value-shape lowers in which
+position was discoverable only by writing a program and hitting a wall.
+
+One `.cktest` per **(law, position)** cell, each declaring what the compiler does
+with it today, in a `# capability` block:
+
+```
+typecheck: E0706        # exact multiset of codes
+lower: WithMutTarget    # a ck_lower::LowerError VARIANT, never message text
+codegen: Unsupported    # a ck_codegen::CodegenError variant
+runs: 42                # compiles, links, exits with this code
+```
+
+**How I use it: check the matrix before asserting a capability.** It is a
+lookup, not a belief. If the cell exists, the answer is there and it is checked.
+If it does not exist, I probe — and then the probe becomes a cell.
+
+**Its contract (`ck_driver/tests/capability.rs`, one data-driven gate):**
+
+1. **Reconciled strict-exhaustive.** A cell that moves FORWARD (the compiler
+   grew), REGRESSES, or lands on a *different variant at the same stage* all
+   fail, each with the exact declaration line to write. Landing a fix therefore
+   *forces* the record to be updated in the same commit — that is the whole
+   mechanism, and it is why the matrix cannot drift from the compiler.
+2. **`CELL_COUNT` is asserted from both sides.** Adding cells fails until the
+   number is raised; deleting fails until it is lowered deliberately. A `>=`
+   floor would be a ceiling wearing a floor's name.
+3. **Grow it as a by-product, never as a project.** A slice that moves a
+   capability lands its cells alongside the change that moved it. Building the
+   matrix out as an end in itself is infrastructure competing with the work it
+   exists to serve.
+4. **Match on the variant, never on rendered prose** — rewording a diagnostic
+   must not break the matrix.
+
+**Do NOT copy capability facts into this file or into any doc.** The matrix is
+the single machine-checked store; a prose copy is a second store that goes stale
+the moment a slice lands, which is the drift the no-file-based-memory rule above
+exists to kill. Point at `tests/capability/`; never restate it.
+
 # The actor model — a runtime boundary, nothing more (owner, 2026-07-21)
 
 **An `actor { }` is a runtime boundary — a unit of deployment. That is ALL it
