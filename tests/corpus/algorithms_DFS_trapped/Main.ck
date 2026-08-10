@@ -116,13 +116,16 @@ fn rec<13> visit(g: Graph, w: Walk, v: Int) -> Walk =
 
 // Fold the search across a node's pending edges, one at a time.
 //
-// The empty case is spelled `_` rather than `[]` because an arm body followed
-// by a `[`-leading arm parses as an INDEX on that body (`w [] -> …`); see
-// `trap.md` · "The list-pattern arm ordering".
+// The arms are COMMA-separated, and that is load-bearing: without the comma an
+// arm body followed by a `[`-leading arm is consumed as an INDEX on that body
+// (`w [e, ..rest]`), and the match unravels. With it, the empty case can lead —
+// the order `docs/syntax.md` · "List patterns" itself writes. See `trap.md` §3;
+// the separator is accepted but documented nowhere, so this reads as the
+// intended spelling only by accident.
 fn explore<n: Size>(g: Graph, w: Walk, pending: List<Edge, n>) -> Walk =
   match pending {
+    [] -> w,
     [e, ..rest] -> explore::<n - 1>(g, cross(g, w, e), rest)
-    _ -> w
   }
 
 // One edge, decided by the colour of what it points at.

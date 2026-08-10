@@ -158,10 +158,38 @@ The same happens with the arms swapped — `…, rest)` followed by `[]` indexes
 call's result. Any arm body ending in an indexable primary, followed by a
 list-pattern arm, is ambiguous.
 
-The app writes `_ -> w` for the empty case to sidestep it. A newline-sensitive
-postfix rule, or an arm terminator, is the decision to make — the pattern parser
-itself already handles `[e, ..rest]` (`RestPattern ::= .. Ident?`,
-`ck_parser/src/pattern.rs`); only the expression/arm boundary is ambiguous.
+**Correction (verified by probe).** An earlier revision of this file said the
+app had to contort — spelling the empty case `_ -> w` after the cons arm — to
+sidestep this. It does not. **A comma separator already fixes it**, and the app
+now uses it:
+
+```
+match pending {
+  [] -> w,
+  [e, ..rest] -> explore::<n - 1>(g, cross(g, w, e), rest)
+}
+```
+
+That parses clean, in the arm order `docs/syntax.md` · "List patterns" itself
+writes. The comma is what my own last paragraph asked for — "an arm terminator"
+— and the grammar already accepts it.
+
+So the finding shrinks, and sharpens. The separator is **accepted but specified
+nowhere**: `docs/syntax.md` has no `match` production, and the stdlib uses both
+spellings (`Types.ck:310` comma-separated, `Prelude.ck:524` bare). Today a
+program parses or unravels depending on whether its author happened to type a
+comma — and when it unravels, the nine cascading errors name the *index
+expression*, never the missing separator. The decision is whether the separator
+becomes mandatory grammar (and E0079's message learns to suggest it), not
+whether one exists.
+
+The pattern parser itself was never the problem — it handles `[e, ..rest]`
+(`RestPattern ::= .. Ident?`, `ck_parser/src/pattern.rs`); only the
+expression/arm boundary is ambiguous. The sibling family found the same
+token-read-in-the-wrong-role class elsewhere: `x::Wrap<Int>` on an identifier
+receiver raises **E0146** ("same-precedence operators do not chain"), which can
+only fire if `<` and `>` were parsed as comparisons
+(`algorithms_MergeSort_trapped/trap.md`).
 
 ## 4 · Acceptance — what "done" looks like
 
