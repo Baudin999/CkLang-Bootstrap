@@ -1,0 +1,58 @@
+# page: /Main.ck
+
+// STATUS: WORKS — merges compose in both orders
+// CELL: a `match` inside an `if` BRANCH — the mirror of
+// `if_as_match_arm_body`, primitive inside sugar.
+//
+// Law:     a branch body is an ordinary block, so the primitive `match` is
+//          legal there and its merge nests inside the branch's merge. This is
+//          the same composition as the other order; asserting both is what
+//          rules out a nesting that only works one way round.
+// Position: `if` branch body (the primitive inside the sugar).
+//
+// Deliberately the SAME four (branch, tag) results as
+// `if_as_match_arm_body`, reached by writing the nesting the other way, and
+// it must produce the same 42.
+//
+// All four are checked SEPARATELY for the same reason as there: a sum over
+// them survives transposing either merge's two outcomes, so only per-cell
+// equality pins the condition. 1/2/3/4 name which cell went wrong.
+// Transposing the `else` branch's two match arms exits 2 (run 2026-08-10).
+
+mod Main
+
+data Level { Low, High }
+
+fn score(l: Level, n: Int) -> Int {
+  if n > 10 {
+    match l {
+      Level::Low -> 8
+      Level::High -> 40
+    }
+  } else {
+    match l {
+      Level::Low -> 1
+      Level::High -> 2
+    }
+  }
+}
+
+fn main() -> Int {
+  match score(Level::Low, 50) == 8 {
+    true -> match score(Level::Low, 0) == 1 {
+      true -> match score(Level::High, 50) == 40 {
+        true -> match score(Level::High, 0) == 2 {
+          true -> 42
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

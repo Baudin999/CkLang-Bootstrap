@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: WORKS — merges compose in both orders
+// CELL: an `if` as a `match` ARM BODY — a merge nested inside a merge, sugar
+// inside the primitive.
+//
+// Law:     an arm body is an ordinary expression, so a branch is legal there
+//          and its merge has to nest inside the arm's own merge. The arm's
+//          jump to the outer merge carries the INNER merge's param, which
+//          only works because the desugar leaves an ordinary `match` behind —
+//          nothing about the arm-body position is `if`-aware.
+// Position: match-arm body (the sugar inside the primitive).
+//
+// `if_nested_in_branch` is the other nesting order (sugar inside sugar);
+// `match_nested_in_if_branch` is the mirror of this one. Together they say
+// the two merge forms compose in every order.
+//
+// All FOUR (arm, edge) cells are checked SEPARATELY, and that is deliberate:
+// a sum over them is invariant under transposing an `if`'s two branches
+// (8 + 1 is 1 + 8), so a summing cell would pass on a desugar that ignored
+// the condition. Each failure reports its own code — 1/2/3/4 name which cell
+// went wrong. Transposing the `Low` arm's two branches exits 1 (run
+// 2026-08-10) — the mutation is why this is trusted.
+
+mod Main
+
+data Level { Low, High }
+
+fn score(l: Level, n: Int) -> Int {
+  match l {
+    Level::Low -> if n > 10 { 8 } else { 1 }
+    Level::High -> if n > 10 { 40 } else { 2 }
+  }
+}
+
+fn main() -> Int {
+  match score(Level::Low, 50) == 8 {
+    true -> match score(Level::Low, 0) == 1 {
+      true -> match score(Level::High, 50) == 40 {
+        true -> match score(Level::High, 0) == 2 {
+          true -> 42
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42
