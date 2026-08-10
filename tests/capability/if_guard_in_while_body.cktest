@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: a guard `if` inside a `while<N>` body, writing a `let mut`.
+//
+// Law:     the valueless merge NESTS. A loop body already threads every
+//          in-scope `let mut` through its own back-edge; a guard inside it adds
+//          a second merge, and the mut carry has to survive both — the guard's
+//          taken and not-taken edges, then the loop's.
+// Position: statement position, one merge inside another.
+//
+// `count_up(5)` visits i = 0..4 and the guard fires for i > 1, so it counts 3.
+// A carry lost at the guard's merge would read 0 or 1 back; one lost at the
+// loop's back-edge would never pass 1. Only threading both gives 3.
+
+mod Main
+
+fn count_up(limit: Int) -> Int {
+  let mut i: Int = 0;
+  let mut hits: Int = 0;
+  while<16> i < limit {
+    if i > 1 { hits with mut hits + 1; };
+    i with mut i + 1;
+  }
+  hits
+}
+
+fn main() -> Int {
+  count_up(5)
+}
+
+# capability
+
+runs: 3

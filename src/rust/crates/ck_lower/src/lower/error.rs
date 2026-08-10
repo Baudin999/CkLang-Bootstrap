@@ -16,10 +16,16 @@ pub enum LowerError {
     /// whole match's source span.
     UnsupportedMatch(Span),
     /// A `match` whose arms disagree on whether they produce a value — some
-    /// yield one, some are valueless statement blocks. The front end's
-    /// arm-type union (TY7) proves the arms agree, so reaching this means the
-    /// body was not checked; refusing beats merging a branch that has no value
-    /// to merge. Carries the whole match's source span.
+    /// yield one, some are valueless statement blocks.
+    ///
+    /// **Not reachable from surface syntax, and that is the point.** The front
+    /// end's arm-type union (TY7) proves the arms agree first: `if a > 0 { 5 }`
+    /// — a valued then-branch against the synthesized `Unit` else — is E0723
+    /// ("unhandled variant `Unit` in `i64 or Unit`"), verified by probe. So
+    /// this is a defensive assertion against a PASS bug or an unchecked body,
+    /// not a user-facing diagnostic; do not go looking for a `.ck` repro.
+    /// Refusing still beats merging a branch that has no value to merge.
+    /// Carries the whole match's source span.
     MixedArmValues(Span),
     /// A variant match-arm head with no entry in the driver-threaded
     /// [`super::VariantFacts`] table (an emit path that does not support

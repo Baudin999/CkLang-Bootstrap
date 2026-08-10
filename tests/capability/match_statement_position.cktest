@@ -11,22 +11,26 @@
 //
 // This is the cell that proves the capability is generic: `if` was the reason
 // it was built, but nothing about it is `if`-specific. Written out as a
-// `match`, it must run identically.
+// `match`, it must run identically — so this is deliberately the SAME program
+// as `if_without_else_unit`, desugared by hand, and must produce the same 42.
 
 mod Main
 
-fn maybe(a: Int) -> Unit {
+fn bump(a: Int) -> Int {
+  let mut out: Int = 1;
   match a > 1 {
-    true -> { let ignored: Int = a; }
+    true -> { out with mut out + 40; }
     false -> { }
   };
+  out
 }
 
 fn main() -> Int {
-  maybe(2);
-  5
+  let fired: Int = bump(2);
+  let quiet: Int = bump(0);
+  fired + quiet
 }
 
 # capability
 
-runs: 5
+runs: 42

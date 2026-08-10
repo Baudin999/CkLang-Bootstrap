@@ -147,8 +147,11 @@ const deg: Pattern = `digit+ '.' digit+`;       // Float
 //  eval`); stage 2 compiles it natively (the self-host seam). NO pattern content
 //  lives in Rust — the grammar is HERE, interpreted from the pattern bytes.
 //
-//  Conditionals are `match cond { true -> … false -> … }` (surface `if` lowers to
-//  Unsupported, debt #64); arms use `->`; no unary negative literals (`0 - 1`);
+//  Conditionals may be written either way: surface `if` LOWERS (it desugars to
+//  the two-arm `match` below — `ck_resolve`'s `lower/if_lower.rs`), and the
+//  bounded evaluator interprets it, so the `match cond { true -> … false -> … }`
+//  spelling used here is a style, no longer a workaround (debt #64 is closed);
+//  arms use `->`; no unary negative literals (`0 - 1`);
 //  same-precedence operator chains are parenthesized (E0146). BOUNDS (bounded-
 //  everything): the pattern/text walks are `while<256>` (a `Pattern` is
 //  `String<256>` and a literal lexeme is a single short token, far under 256

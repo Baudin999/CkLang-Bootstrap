@@ -9,21 +9,29 @@
 //          needs a branch, not a value.
 // Position: statement position, both branch bodies valueless.
 //
+// The guard must be OBSERVABLE, not merely compilable: `bump(2)` takes it and
+// `bump(0)` does not, so 41 + 1 = 42 pins both edges. A cell whose body had no
+// effect on the exit code would pass even if the branch were compiled away
+// entirely — it would prove the program links, not that it branches.
+//
 // A trailing `;` is required after the closing brace, as it is for a
 // statement-position `match` — `if` is an expression primary, not a
 // statement-shaped form like `while` / `for`.
 
 mod Main
 
-fn maybe(a: Int) -> Unit {
-  if a > 1 { let ignored: Int = a; };
+fn bump(a: Int) -> Int {
+  let mut out: Int = 1;
+  if a > 1 { out with mut out + 40; };
+  out
 }
 
 fn main() -> Int {
-  maybe(2);
-  5
+  let fired: Int = bump(2);
+  let quiet: Int = bump(0);
+  fired + quiet
 }
 
 # capability
 
-runs: 5
+runs: 42
