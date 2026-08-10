@@ -164,6 +164,24 @@ impl Parser {
         }
     }
 
+    /// Kind of the most recently *consumed* non-trivia token, or `Eof` before
+    /// the first one. [`Self::current`] looking backwards: it answers "what
+    /// did the production just finish on?".
+    ///
+    /// One caller — the block loop's brace-terminated statement test
+    /// (`fn_decl.rs`). Which token a production ENDED on is the only honest
+    /// way to tell `if c { … }` (a `BlockExprStmt`, terminated by its `}`)
+    /// from `if c { 1 } else { 2 } + n` (an ordinary `Expr` that merely
+    /// *starts* with `if` and needs its `;`). The head token cannot
+    /// distinguish them.
+    fn prev_non_trivia(&self) -> SyntaxKind {
+        self.tokens[..self.cursor]
+            .iter()
+            .rev()
+            .find(|tok| !is_trivia(tok.kind))
+            .map_or(SyntaxKind::Eof, |tok| tok.kind)
+    }
+
     fn at(&self, kind: SyntaxKind) -> bool {
         self.current() == kind
     }

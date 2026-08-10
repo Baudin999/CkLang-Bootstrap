@@ -216,22 +216,39 @@ The rationale: in an AI-first language, one mechanism per concern beats two mech
 A function body, a lambda block body, and any other `{ ... }` block is a sequence of zero or more **statements** followed by an optional **trailing expression**. The trailing expression is the block's implicit return value; if it is absent the block returns `Unit`.
 
 ```
-Block       ::= { Stmt* Expr? }
-Stmt        ::= LetStmt | ExprStmt
-              | CatchStmt | DeferStmt | ReturnStmt
-              | ForStmt | WhileStmt
-LetStmt     ::= let Pattern = Expr ;
-ExprStmt    ::= Expr ;
-CatchStmt   ::= catch ( Pattern ) Block
-DeferStmt   ::= defer Expr ;
-ReturnStmt  ::= return Expr? ;
-ForStmt     ::= for Pattern in Expr Block
-WhileStmt   ::= while < IntLit > Expr Block
+Block         ::= { Stmt* Expr? }
+Stmt          ::= LetStmt | ExprStmt | BlockExprStmt
+                | CatchStmt | DeferStmt | ReturnStmt
+                | ForStmt | WhileStmt
+LetStmt       ::= let Pattern = Expr ;
+ExprStmt      ::= Expr ;
+BlockExprStmt ::= IfExpr | MatchExpr
+CatchStmt     ::= catch ( Pattern ) Block
+DeferStmt     ::= defer Expr ;
+ReturnStmt    ::= return Expr? ;
+ForStmt       ::= for Pattern in Expr Block
+WhileStmt     ::= while < IntLit > Expr Block
 ```
 
 There is no `assert` statement. `assert` is not a keyword: the ambient `Assert` effect's operations (`Assert::guard(p)`, `Assert::check(p, hint)`, …) are ordinary path-expression calls and parse as an `ExprStmt` (see [assert.md](assert.md)). The narrowing recognizer for `Assert::guard` is a later-stage concern, not a grammar one.
 
-Seven shapes, one terminator: every statement except `CatchStmt`, `ForStmt`, and `WhileStmt` ends with `;`. The exceptions are block-bodied — the closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
+Eight shapes, one terminator: every statement except `BlockExprStmt`, `CatchStmt`, `ForStmt`, and `WhileStmt` ends with `;`. The exceptions are block-bodied — the closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
+
+**`BlockExprStmt` — the two brace-terminated primaries in statement position** (owner ruling, 2026-08-10). `if` and `match` are *expressions*: they compose with every operator, and in a block's trailing slot they are the block's value. But an `if` written for its effect rather than its value is a statement, and it closes at its own `}` like every other block-bodied form:
+
+```
+if parts.empty {
+  Log::warn(ParseErr::Empty.show());
+}
+Log::info("parsed");
+```
+
+The `;` remains **legal**, not required — `if c { … };` and `match x { … };` still parse. Two rules bound this, and both turn on the token the expression *ended* on, never the one it started on:
+
+- It must genuinely end at a brace. `if c { 1 } else { 2 } + n` starts with `if` but ends on `n`; it is an ordinary `Expr` and still needs its `;`. Same for `match x { … }.field`.
+- The trailing slot still wins. An `if` immediately before the block's `}` is the block's value, not a statement — which is what makes `fn f() -> Int { if c { 1 } else { 2 } }` return an `Int`.
+
+A value-yielding `if`/`match` in statement position discards its value with no diagnostic, exactly as `for` and `while<N>` do.
 
 **Why `let` and `;` when bare bindings would look prettier.** Dropping the keyword and the terminator (`x = expr` on a line of its own) is visually lighter, and several modern languages do it. CkLang doesn't, on purpose: this is an AI-first language, and `let` and `;` are *greppable*. `grep '^\s*let '` finds every binding; `grep ';'` finds every statement boundary. A bare-assignment surface forces tooling and AI agents to do a parse to recognize structure that an explicit marker hands them for free. Verbosity is the point — same reason `::` and `.` are split, same reason every effect must be listed in the signature. The prettier surface is the wrong tradeoff for the class of reader the language is designed around.
 
@@ -253,6 +270,50 @@ Rules:
 - **Newlines are not statement terminators.** Whitespace, including newlines, is trivia. The grammar reads identically with or without them; the formatter picks the canonical layout.
 
 `catch`, `defer`, and `return` are additional statement forms whose semantics live in [errors.md](errors.md). The parser grammar above is the surface; the design pages describe what each one means at runtime. `assert` is **not** in this list — `Assert::*` is an ordinary call-expression (an `ExprStmt`); its model lives in [assert.md](assert.md).
+
+### Conditionals: `if`
+
+```
+IfExpr     ::= if Expr Block ElseBranch?
+ElseBranch ::= else (IfExpr | Block)
+```
+
+The condition is an `Expr` of type `Bool` — a non-`Bool` condition is **E0754**, the same law a `when` guard is held to. Both branches are `Block`s: there is no brace-less single-expression form, and no ternary operator.
+
+**`if` is an expression, and it is sugar for `match`.** CkLang has exactly one branch primitive; `if` adds no node to the HIR, no Floor IR form, and no code generator arm. The resolver rewrites it:
+
+```
+if cond { then } else { else }   ==>   match cond { g when g -> then, _ -> else }
+```
+
+`g` is a synthetic binder: the condition is evaluated **once** into it and the guard reads it back. Everything `match` can do in a position, `if` can do there too — and everything it cannot, `if` cannot either. Being an expression, it composes:
+
+```
+let size = if n > 100 { Size::Large } else { Size::Small };   // let initializer
+render(if dark { Theme::Night } else { Theme::Day });          // call argument
+fn classify(n: Int) -> Int { if n < 0 { 0 } else { 1 } }       // block's value
+```
+
+**`else if` chains are not a separate form.** `else` is followed by either a `Block` or another `IfExpr`, so a chain is just nesting, to any depth:
+
+```
+if score > 89 {
+  Grade::A
+} else if score > 79 {
+  Grade::B
+} else {
+  Grade::C
+}
+```
+
+**The `else`-less form is a guard, not a value.** `if cond { … }` with no `else` yields `Unit` — the synthesized else-branch is the empty block. Because both branches must agree in type, a bare `if` whose then-branch yields a value is a type error at the arm union; there is no implicit discard. In statement position it needs no `;` (`BlockExprStmt`, above), which is the shape most `if`s take:
+
+```
+if attempts > limit {
+  Log::warn("giving up");
+  return;
+}
+```
 
 ### Loops
 

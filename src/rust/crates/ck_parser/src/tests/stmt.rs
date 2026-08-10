@@ -259,6 +259,74 @@ fn let_recovers_into_next_statement() {
     assert_eq!(block_let_stmts(block).len(), 2);
 }
 
+// -- BlockExprStmt: `}` terminates a statement-position `if` / `match` --
+//
+// Owner ruling, 2026-08-10 (`docs/syntax.md` §Statements): the two
+// brace-terminated expression primaries self-terminate on their closing
+// `}` in statement position, exactly as `catch` / `for` / `while` do. The
+// `;` spelling stays legal — this is an addition, not a replacement.
+
+#[test]
+fn two_if_statements_need_no_semicolon_between_them() {
+    // A trailing `0` keeps BOTH `if`s in statement position — the last one
+    // before a `}` would otherwise take the trailing-expression slot, which
+    // is the separate contract asserted below.
+    let out = parse_str("mod M\nfn f() -> Int { if a { g(); } if b { h(); } 0 }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    assert_eq!(
+        block_expr_stmts(block).len(),
+        2,
+        "both `if`s are statements — neither is the block's trailing slot",
+    );
+}
+
+#[test]
+fn two_match_statements_need_no_semicolon_between_them() {
+    // The rule is general: it was written for `if`, but `match` is the
+    // primitive `if` desugars to and carries the identical shape.
+    let out = parse_str("mod M\nfn f() -> Int { match a { _ -> { } } match b { _ -> { } } 0 }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    assert_eq!(block_expr_stmts(first_block(&out)).len(), 2);
+}
+
+#[test]
+fn a_semicolon_after_the_brace_stays_legal() {
+    // The corpus has ~44 `};` statement terminators written before the
+    // ruling; the addition must not invalidate any of them.
+    let out = parse_str("mod M\nfn f() { if a { g(); }; if b { h(); }; }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    assert_eq!(block_expr_stmts(first_block(&out)).len(), 2);
+}
+
+#[test]
+fn a_trailing_if_is_still_the_blocks_value_not_a_statement() {
+    // `}` follows the `if`, so the trailing-expression slot wins — the `if`
+    // stays bare under `Block`, never wrapped in an `ExprStmt`.
+    let out = parse_str("mod M\nfn f() -> Int { if a { 1 } else { 2 } }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    assert_eq!(block_expr_stmts(block).len(), 0);
+    assert!(
+        block
+            .children
+            .iter()
+            .any(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::IfExpr)),
+        "the trailing `if` is a direct child of the block",
+    );
+}
+
+#[test]
+fn an_if_that_continues_into_an_operator_still_needs_its_semicolon() {
+    // The narrowing case the rule must NOT swallow: this expression merely
+    // STARTS with `if` — it ends on `n`, so it is an ordinary `Expr` and the
+    // missing `;` is still E0036. Only the token the production finished on
+    // can tell the two apart.
+    let out = parse_str("mod M\nfn f() -> Int { if a { 1 } else { 2 } + n\n  n\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0036"), "codes={codes:?}");
+}
+
 // -- Byte-completeness across statement shapes ------------------------
 
 #[test]
@@ -269,6 +337,11 @@ fn statement_tree_is_byte_complete() {
         "mod M\nfn f() -> Int { let x = 1; let y = 2; x + y }\n",
         "mod M\nfn f() -> Int { foo(); 1 }\n",
         "mod M\nfn f() { log(); }\n",
+        // A `BlockExprStmt` wraps the expression WITHOUT consuming a `;`
+        // that is not there — the lossless-CST contract has to survive an
+        // `ExprStmt` whose last token is the expression's own `}`.
+        "mod M\nfn f() { if a { g(); } if b { h(); } }\n",
+        "mod M\nfn f() { match a { _ -> { } } h(); }\n",
         // Error recoveries must also round-trip — the lossless-CST
         // contract holds even when the parser inserted zero-width
         // Error nodes.

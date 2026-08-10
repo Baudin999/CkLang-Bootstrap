@@ -443,6 +443,41 @@ impl Parser {
         true
     }
 
+    /// Did the expression the block loop just parsed end as a
+    /// **`BlockExprStmt`** — an `if` / `match` in statement position, whose
+    /// closing `}` is its own terminator (`docs/syntax.md` §Statements)?
+    ///
+    /// `head` is the token the expression started on. Three conditions, and
+    /// each rules out a shape the other two admit:
+    ///
+    /// - **`head` is `if` / `match`** — the two brace-terminated primaries.
+    ///   `for` / `while` never reach here (they are statement productions
+    ///   dispatched by [`Self::try_parse_stmt_keyword`]), and a bare block or
+    ///   a record literal is not a statement form.
+    /// - **the parse ENDED on `}`** — `if c { 1 } else { 2 } + n` starts with
+    ///   `if` but ends on `n`; it is an ordinary `Expr` and still needs its
+    ///   `;`. Likewise `match x { … }.field`. Only the token the production
+    ///   finished on can tell these from the statement shape.
+    /// - **the next token starts another statement** — not `;` (the
+    ///   [`SyntaxKind::ExprStmt`] arm below takes it, so the `;` spelling
+    ///   stays legal), not `}` (the block's trailing-expression slot: an `if`
+    ///   in the tail position IS the block's value), and not `Eof` (an
+    ///   unclosed block — the caller's E0036 is the right report).
+    ///
+    /// Owner ruling, 2026-08-10: `;` after the `}` is OPTIONAL, not
+    /// forbidden. `catch` / `for` / `while` already self-terminate on their
+    /// brace; this extends the same law to the two brace-terminated
+    /// expression primaries, without invalidating the `};` already written
+    /// across the corpus.
+    fn at_block_expr_stmt_end(&self, head: SyntaxKind) -> bool {
+        matches!(head, SyntaxKind::If | SyntaxKind::Match)
+            && self.prev_non_trivia() == SyntaxKind::RBrace
+            && !matches!(
+                self.current(),
+                SyntaxKind::Semicolon | SyntaxKind::RBrace | SyntaxKind::Eof
+            )
+    }
+
     fn parse_block_body(&mut self) {
         loop {
             self.eat_trivia();
@@ -459,15 +494,23 @@ impl Parser {
             }
             // Speculative expression parse. The post-expression token
             // decides whether this was an `ExprStmt` (`;` follows) or
-            // the block's trailing-expression slot (`}` follows). The
+            // the block's trailing-expression slot (`}` follows) — or, for
+            // the two brace-terminated primaries, a `BlockExprStmt` that
+            // needs neither ([`Self::at_block_expr_stmt_end`]). The
             // checkpoint lets us wrap the prior expression in an
-            // `ExprStmt` node only on the statement branch — a trailing
+            // `ExprStmt` node only on the statement branches — a trailing
             // expression stays bare under `Block`, preserving the
             // slice-11 CST shape for the common `{ expr }` case.
             let before = self.cursor;
+            let head = self.current();
             let cp = self.builder.checkpoint();
             self.parse_expr(0);
             let made_progress = self.cursor > before;
+            if made_progress && self.at_block_expr_stmt_end(head) {
+                self.builder.start_node_at(cp, SyntaxKind::ExprStmt);
+                self.builder.finish_node();
+                continue;
+            }
             self.eat_trivia();
             if self.at(SyntaxKind::Semicolon) {
                 self.builder.start_node_at(cp, SyntaxKind::ExprStmt);
