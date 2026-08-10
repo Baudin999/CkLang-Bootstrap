@@ -15,6 +15,12 @@ pub enum LowerError {
     /// a nested (non-binder, non-wildcard) payload subpattern. Carries the
     /// whole match's source span.
     UnsupportedMatch(Span),
+    /// A `match` whose arms disagree on whether they produce a value — some
+    /// yield one, some are valueless statement blocks. The front end's
+    /// arm-type union (TY7) proves the arms agree, so reaching this means the
+    /// body was not checked; refusing beats merging a branch that has no value
+    /// to merge. Carries the whole match's source span.
+    MixedArmValues(Span),
     /// A variant match-arm head with no entry in the driver-threaded
     /// [`super::VariantFacts`] table (an emit path that does not support
     /// variant arms yet — the actor / test / mock bodies thread an empty
@@ -178,6 +184,7 @@ impl LowerError {
     pub const fn kind(&self) -> &'static str {
         match self {
             Self::UnsupportedMatch(_) => "UnsupportedMatch",
+            Self::MixedArmValues(_) => "MixedArmValues",
             Self::MissingVariantTag(_) => "MissingVariantTag",
             Self::PayloadLayout(_) => "PayloadLayout",
             Self::PayloadValue(_) => "PayloadValue",
@@ -215,6 +222,11 @@ impl std::fmt::Display for LowerError {
             Self::UnsupportedMatch(span) => write!(
                 f,
                 "unsupported `match` at {span:?}: list / type-assert / nested payload patterns do not lower yet"
+            ),
+            Self::MixedArmValues(span) => write!(
+                f,
+                "the `match` at {span:?} has arms that disagree on producing a value: \
+                 some yield one, some are valueless statement blocks"
             ),
             Self::MissingVariantTag(span) => write!(
                 f,

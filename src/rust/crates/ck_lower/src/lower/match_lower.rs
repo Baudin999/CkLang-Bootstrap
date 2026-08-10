@@ -1,9 +1,9 @@
 //! The scalar `match` → **decision tree** desugaring (LC2) — the pass-side
 //! replacement for the deleted `ck_codegen/src/match_expr.rs`.
 //!
-//! CkLang has no `if`: branching is `match` only, value position. The
-//! desugaring lays exactly the CFG the old codegen module built by hand, but
-//! as Floor IR the backend now walks mechanically:
+//! `match` is CkLang's one branch primitive — in value, tail, and statement
+//! position. The desugaring lays exactly the CFG the old codegen module built
+//! by hand, but as Floor IR the backend now walks mechanically:
 //!
 //! - The scrutinee is evaluated **once** into a synthetic local (a
 //!   [`StmtKind::Let`]); every pattern test and binder bind reads it back.
@@ -22,6 +22,16 @@
 //!   is the match's value; each in-scope `let mut` local threads through a
 //!   further merge param (the register law, `mut_lower`) — the value's shape
 //!   generalized to a vector, seeded by every arm's carried backing.
+//! - **A statement match carries no value at all** (the guard form). An arm
+//!   body that is a block with no tail expression produces nothing — `Unit` is
+//!   absence in the Floor IR, not a zero-width value (a `Unit` fn is
+//!   `Terminator::Return(None)`, and [`crate::layout::ValueRepr`] has no `Unit`
+//!   variant). When EVERY arm is valueless the merge takes **no value param**
+//!   and the match itself yields `None`; the CFG is otherwise identical. A
+//!   branch used for effect needs a branch, not a value, and asking it for one
+//!   is what used to make the shape unlowerable. The front end's arm-type union
+//!   guarantees arms do not mix value with valueless, and a mix is a
+//!   [`LowerError::MixedArmValues`] rather than a silently dropped branch.
 //! - A chain with no unguarded catch-all ends its impossible fallthrough with
 //!   [`Terminator::Trap`] (exhaustiveness is the front-end's guarantee — TY7 /
 //!   E0719; the trap only keeps the CFG well-formed).
@@ -39,68 +49,36 @@ use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_span::Span;
 use ck_types::Ty;
 
-use crate::floor_ir::{
-    ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, Stmt, StmtKind, Terminator,
-};
-use crate::layout::ValueRepr;
+use crate::floor_ir::{ExprId, ExprKind, LetBinding, Stmt, StmtKind, Terminator};
 
-use super::{LowerError, Lowering, read_int};
+use super::match_test::ArmTest;
+use super::{LowerError, Lowering};
 
-/// How one in-frame arm selects the scrutinee — the reduction of the HIR
-/// pattern to what the decision tree tests.
-enum ArmTest {
-    /// Compare the scrutinee against an immediate (a literal's folded value or
-    /// an all-bare union variant's tag).
-    Const(ConstVal),
-    /// A mixed-union variant arm (LC5): the scrutinee is a tagged-record frame
-    /// pointer — `Load` its tag word and compare against `tag`; a match binds
-    /// each payload subpattern via its [`PayloadBind`].
-    Payload {
-        /// The variant's P2.3 tag, compared against the frame's tag word.
-        tag: i64,
-        /// The payload binder loads, in positional order (wildcard
-        /// subpatterns bind nothing and contribute no entry).
-        binds: Vec<PayloadBind>,
-    },
-    /// Match unconditionally, binding nothing.
-    Wildcard,
-    /// Match unconditionally, binding the scrutinee's word into this local
-    /// (in scope for the arm's guard and body).
-    Binder(LocalId),
-}
-
-/// One arm's exit for the merge: its exit block, value, and the carried `let
-/// mut` backings live there (parallel to the match's threaded set — the register
-/// law, `mut_lower`). `carry` is filled by the caller after the arm lowers.
+/// One arm's exit for the merge: its exit block, the value it produced (`None`
+/// for a statement arm — see [`Lowering::lower_match`]), and the carried `let
+/// mut` backings live there (parallel to the match's threaded set — the
+/// register law, `mut_lower`). `carry` is filled by the caller after the arm
+/// lowers.
 struct ArmExit {
     block: crate::floor_ir::BlockId,
-    value: ExprId,
+    value: Option<ExprId>,
     carry: Vec<LocalId>,
 }
 
-/// One payload subpattern binder of a mixed-union arm: the binder's local, the
-/// slot it loads (offset + repr, from the driver's per-union layout), and the
-/// subpattern's span (the projection for the synthesized `Load`).
-struct PayloadBind {
-    local: LocalId,
-    offset: u32,
-    repr: ValueRepr,
-    span: Span,
-}
-
 impl Lowering<'_> {
-    /// Desugar a value-position `match` into the decision tree described in the
-    /// module docs, returning a reference to the merge block's value param.
-    /// Splits `self.current`; on return the current block is the merge. Every
-    /// in-scope `let mut` local threads through the merge (the register law,
-    /// `mut_lower`): each arm lowers from the pre-match state and carries its
-    /// exit value out; the merge unifies them.
+    /// Desugar a `match` into the decision tree described in the module docs.
+    /// Returns a reference to the merge block's value param, or `None` when
+    /// every arm is a statement (a valueless block) — the guard form, whose
+    /// merge takes no value param. Splits `self.current`; on return the current
+    /// block is the merge. Every in-scope `let mut` local threads through the
+    /// merge (the register law, `mut_lower`): each arm lowers from the
+    /// pre-match state and carries its exit value out; the merge unifies them.
     pub(super) fn lower_match(
         &mut self,
         hid: HirExprId,
         scrutinee: HirExprId,
         arms: &[hir::Arm],
-    ) -> Result<ExprId, LowerError> {
+    ) -> Result<Option<ExprId>, LowerError> {
         let match_span = self.hir.expr(hid).span;
         // Reduce every pattern FIRST (the whole match is in or out of frame).
         let tests: Vec<ArmTest> = arms
@@ -133,7 +111,27 @@ impl Lowering<'_> {
             let end = self.current;
             self.builder.terminate(end, Terminator::Trap);
         }
-        Ok(self.build_merge(hid, match_span, &threaded, arm_exits))
+        self.build_merge(hid, match_span, &threaded, arm_exits)
+    }
+
+    /// A `match` in **value position**: the merge-param reference, or the
+    /// honest `Unsupported` when the match is the statement form and has no
+    /// value to give. The positions that tolerate absence — a statement, a
+    /// block's tail, another arm's body — call [`Self::lower_optional_value`]
+    /// instead and keep the `None`.
+    pub(super) fn lower_match_value(
+        &mut self,
+        hid: HirExprId,
+        scrutinee: HirExprId,
+        arms: &[hir::Arm],
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        if let Some(value) = self.lower_match(hid, scrutinee, arms)? {
+            return Ok(value);
+        }
+        let id = self.builder.alloc(ExprKind::Unsupported, span);
+        self.record_type(id, hid);
+        Ok(id)
     }
 
     /// Evaluate the scrutinee once into a synthetic local; every pattern test
@@ -162,20 +160,31 @@ impl Lowering<'_> {
         Ok((scrut_local, scrut_ty))
     }
 
-    /// Build the merge block: its params are the match's value followed by one
-    /// per threaded `let mut` local; each arm jumps in with its exit value and
-    /// carried backings. On return the current block is the merge and every
-    /// threaded local points at its merge param.
+    /// Build the merge block: its params are the match's value (omitted for the
+    /// statement form — see [`Self::lower_match`]) followed by one per threaded
+    /// `let mut` local; each arm jumps in with its exit value and carried
+    /// backings. On return the current block is the merge and every threaded
+    /// local points at its merge param.
     fn build_merge(
         &mut self,
         hid: HirExprId,
         match_span: Span,
         threaded: &[LocalId],
         arm_exits: Vec<ArmExit>,
-    ) -> ExprId {
+    ) -> Result<Option<ExprId>, LowerError> {
+        // Value or statement is a property of the WHOLE match: the front end's
+        // arm-type union proves the arms agree, so a mix here is a pass bug or
+        // an unchecked body — an honest error, never a dropped branch.
+        let valued = arm_exits.iter().any(|e| e.value.is_some());
+        if valued && arm_exits.iter().any(|e| e.value.is_none()) {
+            return Err(LowerError::MixedArmValues(match_span));
+        }
         let merge = self.builder.create_block(match_span);
-        let result_local = self.fresh_local();
-        self.builder.add_param(merge, result_local);
+        let result_local = valued.then(|| {
+            let local = self.fresh_local();
+            self.builder.add_param(merge, local);
+            local
+        });
         let mut merge_params = Vec::with_capacity(threaded.len());
         for _ in threaded {
             let p = self.fresh_local();
@@ -184,7 +193,7 @@ impl Lowering<'_> {
             merge_params.push(p);
         }
         for exit in arm_exits {
-            let mut args = vec![exit.value];
+            let mut args: Vec<ExprId> = exit.value.into_iter().collect();
             for &b in &exit.carry {
                 args.push(self.local_ref(b, match_span));
             }
@@ -193,12 +202,13 @@ impl Lowering<'_> {
         }
         self.mut_locals.restore(threaded, &merge_params);
         self.current = merge;
-        let result = self.builder.alloc(
-            ExprKind::Ref(hir::Resolution::Local(result_local)),
-            match_span,
-        );
-        self.record_type(result, hid);
-        result
+        Ok(result_local.map(|local| {
+            let result = self
+                .builder
+                .alloc(ExprKind::Ref(hir::Resolution::Local(local)), match_span);
+            self.record_type(result, hid);
+            result
+        }))
     }
 
     /// Lay one arm of the chain from the current (test) block. Returns `true`
@@ -251,7 +261,7 @@ impl Lowering<'_> {
         if arm.guard.is_none() {
             self.bind_arm_binder(test, scrut_local, scrut_ty, pattern_span);
         }
-        let value = self.lower_expr(arm.body)?;
+        let value = self.lower_optional_value(arm.body)?;
         arm_exits.push(ArmExit {
             block: self.current,
             value,
@@ -321,232 +331,12 @@ impl Lowering<'_> {
         );
         self.current = arm_block;
         self.bind_arm_binder(test, scrut_local, scrut_ty, arm.pattern.span);
-        let value = self.lower_expr(arm.body)?;
+        let value = self.lower_optional_value(arm.body)?;
         arm_exits.push(ArmExit {
             block: self.current,
             value,
             carry: Vec::new(),
         });
         Ok(())
-    }
-
-    /// Push the arm's binds into the current block, if the arm binds: a binder
-    /// arm binds the scrutinee's word; a mixed-union payload arm (LC5) binds each
-    /// payload subpattern with a `Load` off the scrutinee frame at its slot. In
-    /// scope for the arm's guard and body (the bind block dominates both).
-    fn bind_arm_binder(
-        &mut self,
-        test: &ArmTest,
-        scrut_local: LocalId,
-        scrut_ty: Option<&Ty>,
-        span: Span,
-    ) {
-        match test {
-            ArmTest::Binder(local) => {
-                let scrut_ref = self.scrut_ref(scrut_local, scrut_ty, span);
-                let block = self.current;
-                self.builder.push_stmt(
-                    block,
-                    Stmt {
-                        kind: StmtKind::Let {
-                            binding: LetBinding::Simple(Some(*local)),
-                            value: scrut_ref,
-                        },
-                        span,
-                    },
-                );
-            }
-            ArmTest::Payload { binds, .. } => {
-                for bind in binds {
-                    self.bind_payload_load(bind, scrut_local, scrut_ty);
-                }
-            }
-            ArmTest::Const(_) | ArmTest::Wildcard => {}
-        }
-    }
-
-    /// Bind one payload subpattern: `let <binder> = Load(scrut, slot)`, typed
-    /// with the binder's TY7-checked type and spanned at the subpattern.
-    fn bind_payload_load(
-        &mut self,
-        bind: &PayloadBind,
-        scrut_local: LocalId,
-        scrut_ty: Option<&Ty>,
-    ) {
-        let addr = self.scrut_ref(scrut_local, scrut_ty, bind.span);
-        let load = self.builder.alloc(
-            ExprKind::Load {
-                addr,
-                offset: bind.offset,
-                repr: bind.repr.clone(),
-            },
-            bind.span,
-        );
-        if let Some(ty) = self.types.locals.get(&bind.local) {
-            self.builder.record_type(load, ty.clone());
-        }
-        let block = self.current;
-        self.builder.push_stmt(
-            block,
-            Stmt {
-                kind: StmtKind::Let {
-                    binding: LetBinding::Simple(Some(bind.local)),
-                    value: load,
-                },
-                span: bind.span,
-            },
-        );
-        self.local_words
-            .insert(bind.local, bind.repr.word_count() as usize);
-    }
-
-    /// The pattern test's compare, spanned at the pattern (the projection): a
-    /// literal / all-bare-variant arm compares the scrutinee word against its
-    /// folded constant; a mixed-union arm (LC5) `Load`s the tag word off the
-    /// scrutinee frame first — both a primitive [`ExprKind::ScalarOp`] equality.
-    fn pattern_compare(
-        &mut self,
-        test: &ArmTest,
-        scrut_local: LocalId,
-        scrut_ty: Option<&Ty>,
-        span: Span,
-    ) -> ExprId {
-        let scrut_ref = self.scrut_ref(scrut_local, scrut_ty, span);
-        let (scrutinee, konst) = match test {
-            ArmTest::Const(value) => {
-                let konst = self.builder.alloc(ExprKind::Const(value.clone()), span);
-                if let ConstVal::Bool(_) = value {
-                    let bool_ty = self.builder.bool_ty();
-                    self.builder.record_type(konst, bool_ty);
-                }
-                (scrut_ref, konst)
-            }
-            ArmTest::Payload { tag, .. } => {
-                let tag_load = self.builder.alloc(
-                    ExprKind::Load {
-                        addr: scrut_ref,
-                        offset: 0,
-                        repr: ValueRepr::Int,
-                    },
-                    span,
-                );
-                let int_ty = self.builder.int_ty();
-                self.builder.record_type(tag_load, int_ty);
-                let konst = self
-                    .builder
-                    .alloc(ExprKind::Const(ConstVal::int_word(*tag)), span);
-                (tag_load, konst)
-            }
-            ArmTest::Wildcard | ArmTest::Binder(_) => {
-                unreachable!("pattern_compare called on a residual (wildcard / binder) arm")
-            }
-        };
-        let cmp = self.builder.alloc(
-            ExprKind::ScalarOp {
-                op: ScalarBinOp::Eq,
-                ty: ck_hir::LeafRepr::word_int(),
-                a: scrutinee,
-                b: konst,
-            },
-            span,
-        );
-        let bool_ty = self.builder.bool_ty();
-        self.builder.record_type(cmp, bool_ty);
-        cmp
-    }
-
-    /// A synthesized read of the scrutinee's synthetic local, spanned `span`
-    /// and carrying the scrutinee's checked type (derived-type discipline).
-    fn scrut_ref(&mut self, scrut_local: LocalId, scrut_ty: Option<&Ty>, span: Span) -> ExprId {
-        let id = self
-            .builder
-            .alloc(ExprKind::Ref(hir::Resolution::Local(scrut_local)), span);
-        if let Some(ty) = scrut_ty {
-            self.builder.record_type(id, ty.clone());
-        }
-        id
-    }
-
-    /// Reduce one arm's **pattern** to its [`ArmTest`], or the honest error
-    /// when the pattern is outside the frame — a list / type-assert / `Rest` /
-    /// recovered pattern, or a nested payload subpattern (the whole match errs
-    /// at `match_span`, mirroring the pre-LC2 whole-match `Unsupported`).
-    fn arm_test(&self, arm: &hir::Arm, match_span: Span) -> Result<ArmTest, LowerError> {
-        let span = arm.pattern.span;
-        match &arm.pattern.kind {
-            hir::PatternKind::Wildcard => Ok(ArmTest::Wildcard),
-            hir::PatternKind::Binder(local) => Ok(ArmTest::Binder(*local)),
-            hir::PatternKind::Literal => Ok(ArmTest::Const(read_pattern_const(self.src, span)?)),
-            hir::PatternKind::Variant { subpatterns } => {
-                self.variant_arm_test(subpatterns, span, match_span)
-            }
-            _ => Err(LowerError::UnsupportedMatch(match_span)),
-        }
-    }
-
-    /// Reduce a variant arm through the driver's facts: over an all-bare union
-    /// the arm compares the immediate P2.3 tag word (R2d); over a mixed union it
-    /// becomes an [`ArmTest::Payload`] — tag `Load` + compare, each
-    /// binder/wildcard subpattern zipped against the variant's payload slots
-    /// (LC5). An unresolved head / inexpressible layout / nested subpattern errs.
-    fn variant_arm_test(
-        &self,
-        subpatterns: &[hir::Pattern],
-        span: Span,
-        match_span: Span,
-    ) -> Result<ArmTest, LowerError> {
-        let vid = self
-            .variant_facts
-            .arm_variant(span)
-            .ok_or(LowerError::MissingVariantTag(span))?;
-        let tag = self
-            .variant_facts
-            .tag(vid)
-            .ok_or(LowerError::MissingVariantTag(span))?;
-        if !self.variant_facts.is_mixed(vid) {
-            // An all-bare union's scrutinee IS its tag word (P2.3) — the
-            // immediate compare, bit-for-bit the R2d path. A subpattern over
-            // it cannot type-check; rejecting is defensive.
-            if !subpatterns.is_empty() {
-                return Err(LowerError::UnsupportedMatch(match_span));
-            }
-            return Ok(ArmTest::Const(ConstVal::int_word(tag)));
-        }
-        let layout = self
-            .variant_facts
-            .layout(vid)
-            .ok_or(LowerError::PayloadLayout(span))?;
-        if subpatterns.len() != layout.slots.len() {
-            return Err(LowerError::PayloadLayout(span));
-        }
-        let mut binds = Vec::new();
-        for (sub, slot) in subpatterns.iter().zip(&layout.slots) {
-            match sub.kind {
-                hir::PatternKind::Binder(local) => binds.push(PayloadBind {
-                    local,
-                    offset: slot.offset,
-                    repr: slot.repr.clone(),
-                    span: sub.span,
-                }),
-                hir::PatternKind::Wildcard => {}
-                _ => return Err(LowerError::UnsupportedMatch(match_span)),
-            }
-        }
-        Ok(ArmTest::Payload { tag, binds })
-    }
-}
-
-/// Fold a literal pattern's constant from its source text: `true` / `false`
-/// are the `i8` `Bool` immediates (matching the `i8` a comparison scrutinee
-/// carries); every other literal pattern is a base-10 `Int`.
-fn read_pattern_const(src: &str, span: Span) -> Result<ConstVal, LowerError> {
-    let text = src
-        .get(span.start.0 as usize..span.end.0 as usize)
-        .map(str::trim)
-        .ok_or(LowerError::IntLiteral(span))?;
-    match text {
-        "true" => Ok(ConstVal::Bool(true)),
-        "false" => Ok(ConstVal::Bool(false)),
-        _ => read_int(src, span).map(ConstVal::int_word),
     }
 }

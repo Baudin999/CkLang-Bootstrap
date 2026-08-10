@@ -193,7 +193,10 @@ impl Lowering<'_> {
             return Ok(Some(r));
         }
         if !self.is_may_raise_call(t) {
-            return Ok(Some(self.lower_expr(t)?));
+            // A tail may legitimately produce nothing (a valueless block, a
+            // statement match) — `lower_scope_block` already reports that as
+            // `None`, so a `Unit`-tailed body needs no value to return.
+            return self.lower_optional_value(t);
         }
         let span = self.hir.expr(t).span;
         self.checked_call_ok = Some(t);
@@ -217,8 +220,12 @@ impl Lowering<'_> {
         if checked {
             self.checked_call_ok = Some(e);
         }
-        let id = self.lower_expr(e)?;
-        self.push_stmt(StmtKind::Expr(id), span);
+        // A statement match (the guard form) emits its whole CFG and yields no
+        // value — there is nothing to push, and pushing a fake one would be the
+        // dead word the `Unit`-is-absence law exists to avoid.
+        if let Some(id) = self.lower_optional_value(e)? {
+            self.push_stmt(StmtKind::Expr(id), span);
+        }
         if checked {
             self.emit_post_call_check(span)?;
         }
@@ -410,6 +417,37 @@ impl Lowering<'_> {
         );
         self.local_words.insert(tmp, words);
         tmp
+    }
+
+    /// Lower `hid` in a position that **tolerates the absence of a value** — a
+    /// statement, a block's tail, a match arm's body. `None` means the
+    /// expression produced nothing, which is what `Unit` is in the Floor IR
+    /// (a `Unit` fn is `Terminator::Return(None)`; there is no `Unit`
+    /// [`ValueRepr`](crate::layout::ValueRepr) to materialize).
+    ///
+    /// Exactly two forms can be valueless, and both are structural rather than
+    /// per-type: a **block with no tail expression**, and a **match whose arms
+    /// are all valueless** — a branch taken for effect. Everything else yields a
+    /// value; routing it here costs one `Some`.
+    ///
+    /// Value position calls [`Self::lower_block_value`] instead, which converts
+    /// the `None` into an honest `Unsupported`.
+    pub(super) fn lower_optional_value(
+        &mut self,
+        hid: HirExprId,
+    ) -> Result<Option<ExprId>, LowerError> {
+        let span = self.hir.expr(hid).span;
+        match &self.hir.expr(hid).kind {
+            hir::ExprKind::Block { stmts, tail } => {
+                let (stmts, tail) = (stmts.clone(), *tail);
+                self.lower_scope_block(&stmts, tail, span)
+            }
+            hir::ExprKind::Match { scrutinee, arms } => {
+                let (scrutinee, arms) = (*scrutinee, arms.clone());
+                self.lower_match(hid, scrutinee, &arms)
+            }
+            _ => Ok(Some(self.lower_expr(hid)?)),
+        }
     }
 
     /// A nested block in value position (its own LC10 scope: `defer`s run at

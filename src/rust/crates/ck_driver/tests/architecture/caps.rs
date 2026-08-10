@@ -1,0 +1,313 @@
+//! The **R3 / R4 size caps** and their ratchet history — the per-file and
+//! per-function line-count ceilings, their per-crate overrides, and the R4
+//! allow-list.
+//!
+//! Split from `main.rs` (which holds the rules that READ these numbers) so the
+//! ratchet log can keep growing without pushing the test file itself over the
+//! global cap it enforces — it did, which is how this split was prompted. The
+//! log is the point: every entry records which file was the crate's worst and
+//! why the number moved, so a cap can never drift up unnoticed.
+
+/// Cap on per-file line count for any production or test `.rs` file
+/// under `crates/*/src` or `crates/*/tests`. Tighten when refactoring
+/// lowers the worst-case file size.
+///
+/// Slice 6 (2026-05-21): tightened from 1000 → 850 after extracting
+/// `ck_lex::SyntaxKind`/`Token` into `syntax_kind.rs` and `ck_parser`
+/// tests into a sibling `tests.rs`. New worst case is
+/// `ck_lex/src/lib.rs` at 819 lines.
+/// Slice 17 (2026-05-22): tightened from 850 → 840 after compressing
+/// the slice index in `ck_parser/src/lib.rs` (the per-slice prose
+/// duplicated the per-module docstrings). New worst case is
+/// `ck_parser/src/lib.rs` at 840 lines.
+/// Slice 22 (2026-05-22): tightened from 840 → 831 after replacing the
+/// per-slice bullet list in `ck_parser/src/lib.rs` with a single
+/// pointer to `docs/impl/slices.md` (the canonical place). New worst
+/// case is `ck_parser/src/lib.rs` at 831 lines.
+/// Slice 25 (2026-05-24): tightened from 831 → 828 after replacing the
+/// duplicated diagnostic-code table in `ck_parser/src/lib.rs` with a
+/// pointer to the canonical table in `docs/impl/03-parser.md` (same
+/// one-canonical-place move as slice 22's slice index). New worst case
+/// is `ck_lex/src/lib.rs` at 828 lines.
+/// Slice 29 (2026-05-24): tightened from 828 → 783 after extracting the
+/// `keyword_lookup` table from `ck_lex/src/lib.rs` into its own
+/// `keywords.rs` module (needed to add the `receive` / `despawn` / `http`
+/// actor keywords and the `<-` token without breaching the cap). New
+/// worst case is `ck_lex/src/tests.rs` at 783 lines.
+/// Bounded-collections slice (2026-05-28): widened from 783 → 784 for one
+/// new `SizeBound` variant + its one-line doc in `ck_lex/src/syntax_kind.rs`
+/// (the bounded-collections `( IntLit )` suffix on a `TypeExpr` per
+/// [docs/types.md · Collections carry a maximum size](../../../../docs/types.md#collections-carry-a-maximum-size)).
+/// Adding a new token/node kind is the natural growth direction for this
+/// file; the variant cannot live elsewhere. New worst case is
+/// `ck_lex/src/syntax_kind.rs` at 784 lines.
+/// Type-declaration slice (2026-05-29): widened from 784 → 800 for the six
+/// new `SyntaxKind` variants the five-keyword carve-up needs — two keyword
+/// tokens (`Type`, `Newtype`) and four node kinds (`TypeAliasDecl`,
+/// `NewtypeDecl`, `WhereClause`, `WithExpr`) — plus their (deliberately
+/// terse) docs in `ck_lex/src/syntax_kind.rs`. New token/node kinds are the
+/// file's natural growth direction and cannot live elsewhere; the docs were
+/// trimmed to land the file at exactly the cap. New worst case is
+/// `ck_lex/src/syntax_kind.rs` at 800 lines.
+/// `SizeBound` retirement (2026-05-29): tightened from 800 → 798 after
+/// removing the `SizeBound` variant + its doc from `ck_lex/src/syntax_kind.rs`.
+/// The bounded-collection `( IntLit )` suffix (`List<Int>(12)`) was retired
+/// in favour of the canonical type-level argument form (`List<Int, 12>` — the
+/// `size` named lowercase parameter filled like any generic argument), so the
+/// dedicated node, its `parse_size_bound` reader, and E0113/E0114 are gone.
+/// New worst case is still `ck_lex/src/syntax_kind.rs` at 798 lines.
+/// Widened from 798 → 805 (2026-06-04) as two front-end slices landed together,
+/// each adding genuinely new functionality that cannot live elsewhere:
+///   - TY7 front-end (ai/ai-8178): the `TypeTestExpr` node kind (value-position
+///     `is` / `is not`). A new node kind is the catalogue's natural growth
+///     direction; the operator lowering that grew with it was *split* into
+///     `ck_resolve/src/lower/operators.rs` rather than inflating `lower/mod.rs`,
+///     so only the unavoidable enum growth touches the cap.
+///   - Module-prose lexing (ai/ai-dabc): the `"""…"""` token added the
+///     `ProseBlock` variant to `syntax_kind.rs` and the `scan_prose_block` /
+///     `at_triple_quote` scanner pair to `ck_lex/src/lib.rs` (the lexer core,
+///     where every literal scanner lives).
+///
+/// `syntax_kind.rs` took both growths and `lib.rs` took the scanner, so they
+/// tied at 805 lines.
+///
+/// Constructor-head resolution (2026-06-04): widened from 805 → 813 for
+/// `ck_resolve/src/bodies.rs`, which gained `resolve_record` — the N4 dispatch
+/// arm that resolves a record literal's head type path as a *constructor*
+/// (`Error::OutOfMemory {}`) rather than a value (the qualified-path closure
+/// reconcile exposed this gap). Body-resolution dispatch is the file's natural
+/// home (the path-narrow half lives in `paths.rs::resolve_constructor_path`).
+/// Field-`= default` sliver (2026-06-04): tightened 813 → 807. The TY6
+/// field-default slice added the span-keyed default side-channel to
+/// `ck_resolve/src/bodies.rs`; rather than grow that file past the cap, its
+/// body-resolution tests moved to a sibling `bodies/tests.rs`, dropping it to
+/// 631 lines. The new worst case is `ck_syntax/src/ast.rs` at 807 lines.
+/// `ast.rs` split (2026-06-05): the actor-declaration projections (`ActorDecl`
+/// and its slots) and the bundled test/mock-block projections (`TestBlock`,
+/// `StateField`, …) moved to sibling `ast/actors.rs` (218) and `ast/mock.rs`
+/// (186) child modules, dropping `ast.rs` to 450 lines. The cap stays 807
+/// because two files remain tied at it: `ck_syntax/src/bodies.rs` (an
+/// expression-AST projection collection that splits the same way) and
+/// `ck_lex/src/syntax_kind.rs` (a single `enum SyntaxKind` — the true ceiling,
+/// not splittable across files without restructuring the kind set). Tighten
+/// only once *both* drop below the new worst case.
+/// Intrinsic-body slice (2026-06-30): widened 807 → 809. The `= intrinsic`
+/// floor-fn body form adds two variants (`Intrinsic` keyword, `IntrinsicBody`
+/// node) to the non-splittable `ck_lex/src/syntax_kind.rs` kind registry — which
+/// *must* grow with every new production — taking it to 809; and one essential
+/// `IntrinsicBody` exclusion line to `ck_syntax/src/bodies.rs`'s `signature_shape`
+/// (so a header's bodyless `fn` still matches its `= intrinsic` impl under N5),
+/// taking that cap-tied file to 809 too. The two new `FnDecl` accessors moved to
+/// a sibling `fn_intrinsic.rs` to hold the growth to the one unavoidable line.
+/// Tighten once either file drops below 809.
+/// `MA3a` (2026-07-03): tightened 809 → 807. The closure-global may-raise
+/// threading tipped `ck_driver/src/compile/fn_main.rs` over the cap, so the
+/// FS3 cross-module fixpoint split to a sibling `compile/cross_module.rs`
+/// (~269) — `fn_main.rs` dropped to ~566, and the prior 809-tied files
+/// (`syntax_kind.rs`, `bodies.rs`) have since shrunk to 806/785, leaving
+/// `ck_lex/src/lib.rs` the worst case at 807. Tighten when it drops.
+/// `<Actor>::spawn()` front end (2026-07-07): widened 807 → 811. Three
+/// cap-tied files each took unavoidable growth from the new spawn expression —
+/// `ck_lex/src/syntax_kind.rs` gained the one `SpawnExpr` node kind (→811, the
+/// new worst case) and `ck_types/src/lib.rs` gained the `actor_spawn` +
+/// `spawn_sig` module declarations and the `SpawnSigTable` export (→810); the
+/// parse / resolve / typecheck logic itself landed in new under-cap files
+/// (`ck_types/src/{actor_spawn,spawn_sig}.rs`, `ck_parser`'s `parse_spawn_tail`
+/// / `parse_path_or_spawn`). Tighten when either cap-tied file drops.
+/// Floor.ck scalar-leaf grammar (slice 1/2, 2026-07-11): widened 811 → 815.
+/// The cap-tied `ck_lex/src/syntax_kind.rs` gained the two `LeafAttrs` /
+/// `LeafAttr` CST node kinds for the scalar-leaf machine-attribute block
+/// (`newtype i8 { size: 8, signed: true, float: false }`) — the same
+/// unavoidable central-enum growth the `SpawnExpr` widening above took, the
+/// variants cannot live elsewhere. The parse / accessor logic itself landed in
+/// existing under-cap files (`ck_parser`'s `parse_leaf_attrs`, `ck_syntax`'s
+/// `type_decls.rs` / `fn_intrinsic.rs`). Tighten when the file drops.
+/// `let mut` locals (2026-07-18): widened 815 → 822 for the `mut`-marker
+/// thread through two cap-tied front-end files — `ck_syntax/src/bodies.rs`
+/// (`LetStmt::is_mut`) and `ck_resolve/src/lower/mod.rs` (the `let mut` → HIR
+/// `Let { mutable }` lowering). The substance (E0746 + the store-law slot
+/// lowering, `ck_lower::state_lower`) landed in under-cap files. Tighten when
+/// either drops.
+/// Const-parameterised impl generics (OQ#25, 2026-07-19): widened 822 → 840 for
+/// three irreducible cap-tied additions — the `SyntaxKind::GenericValueExpr` node
+/// (`ck_lex/src/syntax_kind.rs`, a flat enum), the `Walker::const_eval` field +
+/// threading (`ck_types/src/check.rs`), and this harness file itself (the new
+/// content-free-engine rule R8 in `mod values` plus its two R4 allow-list
+/// entries). The slice's bulk landed in new under-cap files (`const_eval.rs`,
+/// `lift/impl_head.rs`). Tighten when the worst file drops.
+/// Newtype convention (`v.value` / `N(r)`, 2026-07-19): 840 → 845, driven by this
+/// arch file (this justification) and the `string_value` `RUNTIME_TESTED` row
+/// (`runtime_registry.rs` — an allow-list that GROWS one justified row per corpus
+/// stone). The type-stage ctor fork and the lowering both landed under cap
+/// (dispatch extracted to `newtype_ctor.rs::synth_call_ctor`; lowering in the new
+/// `newtype_lower.rs`). Tighten when the worst file drops.
+/// Literal engine front-end (slice 8-pre, 2026-07-19): 845 → 850, driven by
+/// `ck_lex/src/syntax_kind.rs` — three irreducible flat-enum additions (the
+/// `PatternLit` token + `TraitConst` / `ImplConst` node kinds) in a file that
+/// is deliberately one enum. The rest landed under cap. Tighten when it drops.
+// sizeof slice (2026-07-22): 850 → 865 for `ck_resolve/bodies.rs`; RETIRED, it is
+// 779 today. Body-allocation sizes (2026-08-10): 865 → 862 = THIS file, the worst
+// case once `desugar.rs` (901 → 715) and driver `lib.rs` (875 → 796) were SPLIT.
+pub(crate) const MAX_FILE_LOC: usize = 862;
+
+/// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
+/// here uses the global cap. Entries must be at or below the global cap (the
+/// tests enforce this so an override can never *loosen*).
+///
+/// LC0 crate split (2026-07-02): `ck_lower` (the HIR → Floor IR pass) and
+/// `ck_codegen` (the Cranelift backend, moved out of `ck_lower`) each ratchet
+/// at their worst-case file at the split — `ck_lower/src/floor_ir.rs` at 424,
+/// `ck_codegen/src/mock_state.rs` at 694. Tighten a row when refactoring
+/// shrinks that crate's worst file.
+/// LC2 Floor-core scalar spine (2026-07-02): the pass GREW the desugaring it
+/// took from codegen — `ck_lower` widened 424 → 609 (worst: `lower.rs`, the
+/// literal-folding / operator-selection / block-flattening walk; the match
+/// decision tree already split to `lower/match_lower.rs`). `ck_codegen`
+/// ratcheted DOWN 694 → 677 (worst: `lib.rs`, the mechanical CFG walker;
+/// `match_expr.rs` deleted, `mock_state.rs` split its layout tier to
+/// `mock_layout.rs`).
+/// LC3 memory primitives (2026-07-02): both tightened — `ck_codegen` 677 → 652
+/// (`record.rs` DELETED; residual value/memory emit split to `value.rs`;
+/// worst stays `lib.rs`) and `ck_lower` 609 → 549 (the record desugaring went
+/// to `lower/record_lower.rs`, the frame law to `layout.rs`, `LowerError` to
+/// `lower/error.rs`, the builder to `floor_ir/builder.rs`; worst: `lower.rs`).
+/// LC4 lists + String `+` (2026-07-02): `ck_codegen` ratcheted DOWN 652 → 585
+/// (`concat.rs` DELETED, `list.rs` shrank to the mock residue, the entry
+/// emitters split from `lib.rs` to `entry.rs`; worst: `mock_state.rs`).
+/// `ck_lower` held at 549 (the list/concat desugarings went to
+/// `lower/list_lower.rs` / `lower/str_lower.rs`, the synthetic-local walk to
+/// `lower/synthetic.rs`; worst: `floor_ir.rs`, exactly at the cap).
+/// LC5 payload variants (2026-07-02): both held — the desugaring landed in new
+/// under-cap files (`lower/facts.rs`, `lower/payload_lower.rs`, the payload
+/// goldens in `tests/lowering_payload.rs`) and `ck_codegen` did not change at
+/// all (a tagged record is a composition of the existing LC3 primitives).
+/// LC6 monomorphization (2026-07-02): both held (the stamping landed in the
+/// driver, the callee retarget in under-cap pass files).
+/// LC7 indirect-call ABI (2026-07-02): `ck_lower` ratcheted DOWN 549 → 539 —
+/// adding the `FuncAddr`/`CallIndirect`/`IndirectSig` tier pushed
+/// `floor_ir.rs` over, so its statement tier split to `floor_ir/stmt.rs`
+/// (mirroring `floor_ir/builder.rs`) and the crate's worst file is now
+/// `lower.rs`. `ck_codegen` held (the mechanical emit landed in the new
+/// under-cap `indirect.rs`; worst stays `mock_state.rs`).
+/// LC10 raise + defer + trap (2026-07-02, rebased over LC6/LC7): `ck_lower`
+/// 539 → 540 (worst: `floor_ir.rs`, which grew exactly the one new
+/// `RaiseSlot` node — one line — on the LC7 post-split file; the desugaring
+/// landed in new under-cap files `lower/raise_{facts,lower,prop}.rs` +
+/// `lower/literals.rs`, and `lower.rs` SHRANK to ~446 by splitting its entry
+/// fns to `lower/entry.rs`). `ck_codegen` widened 585 → 586 (worst:
+/// `mock_state.rs`, +1 for `UnitMainBody`'s crash-sink field; the boundary
+/// emit landed in the new under-cap `raise.rs`). Tighten either row when its
+/// worst file shrinks.
+/// FS5-Arena (2026-07-02): `ck_lower` 540 → 545 (worst: `floor_ir.rs`, which
+/// grew exactly the one new `ArenaSlot` node + the honest re-scoping of
+/// `Alloc`'s interim docs on the LC10 cap-tied file; the desugaring landed in
+/// new under-cap files `lower/alloc_lower.rs` + `lower/arena_facts.rs` +
+/// `arena_cell.rs`). `ck_codegen` held (the cell/install emit landed in the
+/// new under-cap `arena.rs`).
+/// FS-test (2026-07-02): `ck_lower` 545 → 550 (worst: `floor_ir.rs`, which
+/// grew exactly the one new `TestSlot` node + its doc on the cap-tied file;
+/// the desugaring landed in new under-cap files `lower/test_facts.rs` +
+/// `lower/test_lower.rs` + `test_cell.rs`). `ck_codegen` 586 → 594 (worst:
+/// `mock_state.rs`, which grew the FS-test `alloc_target` threading — the
+/// `literal_only`/`init_region` retarget parameter — on the LC10 cap-tied
+/// file; the cell emit and the byte loops landed in under-cap `testcell.rs`
+/// / `leaf.rs`). Tighten either row when its worst file shrinks.
+/// `<Actor>::spawn()` front end (2026-07-07): `ck_lower` 550 → 552 (worst:
+/// `lower.rs`, which grew exactly the one `hir::ExprKind::Spawn` → honest
+/// `SpawnUnsupported` match arm + its doc; the error variant itself landed in
+/// the under-cap `lower/error.rs`). Tighten when `lower.rs` shrinks.
+/// A3 = D3 cell-node collapse (2026-07-08, mechanism-only): the three
+/// structurally-identical Floor-IR cell nodes (`RaiseSlot`/`ArenaSlot`/
+/// `TestSlot`) collapsed into one generic `CellBase { symbol, size }` + one
+/// codegen `cell::cell_addr` fn + one `value.rs` arm. `ck_lower` held (worst
+/// stays `lower.rs` 552; `floor_ir.rs` 550 → 551, the one net line of the
+/// `CellBase` doc replacing three variant docs). `ck_codegen` held (worst
+/// stays `mock_state.rs` 594; the collapse SHRANK the crate — `testcell.rs`
+/// deleted, the raise/arena cell fns folded into the new under-cap
+/// `cell.rs` — but the worst file is untouched, so the cap cannot ratchet yet).
+/// Statement `match` (2026-08-10): `ck_lower` 552 → 543. The
+/// valueless-merge law needed room in `match_lower.rs`, which sat exactly AT
+/// the cap, so its pattern-reduction tier split to the new `match_test.rs`
+/// (`ArmTest` + the binds and compares; nothing in it creates a block). The
+/// crate's worst file is now `lower/record_lower.rs` at 543, and the cap
+/// follows it down. `ck_codegen` untouched — a merge with no value param is
+/// the same mechanical block walk, so the backend needed no change at all.
+pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 543)];
+
+/// Cap on per-function line count (signature line through closing `}`,
+/// inclusive). Tighten when refactors lower the worst-case function.
+// sizeof slice (2026-07-22): 80 → 100 for `collect_mem_types` (the `sizeof` fold
+// branch folded into the FS4 width walk). TEMPORARY — extract the fold into its
+// own fn in the actors-pure cleanup pass and ratchet back down.
+pub(crate) const MAX_FN_LOC: usize = 100;
+
+/// Per-crate fn-LoC ratchets; same override-only-tightens rule as
+/// [`CRATE_FILE_LOC_CAPS`]. LC0 crate split (2026-07-02): each side ratchets at
+/// its worst-case function at the split — `ck_lower::lower::lower_expr` at 76,
+/// `ck_codegen::emit_fn_main_object` at 75.
+/// LC2 (2026-07-02): both tightened to the new measured worsts — 73/73
+/// (`ck_lower::lower::lower_expr`, `ck_codegen::record::emit_scalar_value`).
+/// LC3 (2026-07-02): tightened again to 72/71 (`ck_codegen`'s worst is now
+/// `test_object::emit_tests_object`; `ck_lower`'s is `match_lower::lower_match`
+/// — `lower_expr` shrank as its record arms moved to `record_lower`).
+/// LC4 (2026-07-02): both held at the measured worst — `ck_codegen` 72
+/// (`emit_tests_object`, unchanged) and `ck_lower` 71 (`lower_expr` and
+/// `lower_match` both sit exactly at it; the new list/concat desugarings all
+/// landed below the cap).
+/// LC5 (2026-07-02): both held — `lower_expr`'s new variant arms were
+/// extracted to `payload_lower::{lower_ref_expr,lower_call_expr}` so it stays
+/// exactly at 71; `ck_codegen` untouched.
+/// LC6/LC7 (2026-07-02): both held — the LC6 stamping lives in the driver
+/// (`resolve_fn_main` / `collect_user_fns` split under the global cap there),
+/// and the LC7 emit arms (`indirect.rs`) all land well below the caps.
+pub(crate) const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 72), ("ck_lower", 71)];
+
+/// The file-LoC cap for `crate_name`: its [`CRATE_FILE_LOC_CAPS`] row, else the
+/// global [`MAX_FILE_LOC`].
+pub(crate) fn file_loc_cap(crate_name: &str) -> usize {
+    CRATE_FILE_LOC_CAPS
+        .iter()
+        .find(|(c, _)| *c == crate_name)
+        .map_or(MAX_FILE_LOC, |&(_, cap)| cap)
+}
+
+/// The fn-LoC cap for `crate_name`: its [`CRATE_FN_LOC_CAPS`] row, else the
+/// global [`MAX_FN_LOC`].
+pub(crate) fn fn_loc_cap(crate_name: &str) -> usize {
+    CRATE_FN_LOC_CAPS
+        .iter()
+        .find(|(c, _)| *c == crate_name)
+        .map_or(MAX_FN_LOC, |&(_, cap)| cap)
+}
+
+/// Functions exempt from R4. Each entry is `(crate, relative_path, fn_name)`
+/// with a comment explaining why splitting would harm clarity. New entries
+/// must be justified in code review per the project allow-list policy.
+pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
+    // egui pane builder: long nested `ui.X().Y()` chains are idiomatic for
+    // egui; splitting just to satisfy a line count would scatter UI state.
+    ("ck_playground", "src/panes/module_header.rs", "render"),
+    // `LowerError`'s Display impl: one `write!` arm per error variant — the
+    // match GROWS with the enum by design (MA1.1's `LoopUnsupported` tipped
+    // it over), and splitting the match would scatter the variant messages
+    // away from the enum they explain.
+    ("ck_lower", "src/lower/error.rs", "fmt"),
+    // The synthesis dispatcher: one delegating arm per HIR `ExprKind` — the
+    // match GROWS with the HIR by design (MA3c-2a's `WithMut` tipped it
+    // over) and every arm already delegates to a routed helper; splitting
+    // the dispatch would hide which kinds are typed.
+    ("ck_types", "src/check.rs", "synth_uncached"),
+    // Per-decl body-check dispatch (one arm per decl kind); the const-eval
+    // provider thread (OQ#25) tipped it over — splitting scatters the wiring.
+    ("ck_types", "src/driver.rs", "check_decl"),
+    // A coherence-resolver unit test whose fixture grew by the const-eval-context
+    // setup the resolver now takes (OQ#25); a test body reads best whole. Moved
+    // from `src/coherence.rs` to the sibling `src/coherence_tests.rs` (R-det
+    // slice, 2026-08-10) when that file's test module was split out to hold
+    // `coherence.rs` under its R3 cap — a path correction, not a new exemption.
+    (
+        "ck_types",
+        "src/coherence_tests.rs",
+        "non_primary_type_parameter_binds_from_the_impl_arguments",
+    ),
+];

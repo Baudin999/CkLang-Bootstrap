@@ -501,8 +501,8 @@ runs:
   an out-of-frame shape (`_` wildcard, a not-yet-lowered pattern) stays a real
   `CodegenError::Unsupported` — never silently dropped.
 - **Value-position `match` on a scalar (slice R2b — the branch primitive; mechanism
-  re-homed by LC2):** CkLang has no `if`; branching is `match`, and only in value /
-  tail position. A `match` over a scalar scrutinee (a `Bool` from a comparison, or
+  re-homed by LC2):** CkLang has no `if`; branching is `match`, in value / tail
+  **and statement** position. A `match` over a scalar scrutinee (a `Bool` from a comparison, or
   an `Int`) with **Literal** (`0`/`1`/`true`/`false`), **Wildcard** (`_`), and
   **Binder** (`x`, binds the scrutinee's word) arms runs. Since **LC2** the
   desugaring lives **in the pass**: `ck_lower` lays the decision tree as Floor IR
@@ -515,6 +515,19 @@ runs:
   comparisons (`<`/`>`/`<=`/`>=`/`!=`/`==`) fold to the primitive `ScalarOp` in the
   pass; untyped ones (the mock sliver) keep the transitional `BinaryOp` +
   `apply_int_binop` path.
+- **The statement form — a branch that carries no value (2026-08-10):** an arm
+  body that is a block with no tail expression produces **nothing**, because
+  `Unit` is *absence* in the Floor IR and not a zero-width value (a `Unit` fn is
+  `Terminator::Return(None)`; `ValueRepr` has no `Unit`). When every arm is
+  valueless the merge block takes **no value param** and the match itself yields
+  no value — the CFG is otherwise identical, and codegen needed no change at all.
+  In-scope `let mut` locals still thread through the merge
+  (the register law), so the not-taken edge carries the old value out. Arms
+  cannot mix value with valueless (TY7's arm-type union proves it; the pass
+  refuses with `LowerError::MixedArmValues` rather than merging a branch that
+  has no value). In statement position a `match` needs a trailing `;` after its
+  closing brace — it is an expression primary, unlike the statement-shaped
+  `while` / `for`.
 - **Bare-variant match arms + `when` guards (slice R2d — R2 branch layer complete):**
   the value-position `match` now also covers **bare-variant head arms** and **`when`
   guards**. A bare variant value IS its P2.3 integer tag (one word), so a

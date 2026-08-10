@@ -233,10 +233,10 @@ impl Lowering<'_> {
                 method_span,
                 args,
             } => self.lower_method_call(*receiver, *method, *method_span, args)?,
-            // The scalar `match` → decision tree (LC2): the desugaring owns
-            // its own blocks and returns the merge-param reference directly.
+            // The scalar `match` → decision tree (LC2): the desugaring owns its
+            // own blocks and returns the merge-param reference directly.
             hir::ExprKind::Match { scrutinee, arms } => {
-                return self.lower_match(hid, *scrutinee, arms);
+                return self.lower_match_value(hid, *scrutinee, arms, span);
             }
             // MA1.2 loops (`loop_lower`), the `for` honest error (MA1.2b),
             // or the spanned out-of-frame placeholder — all in the fallback.
@@ -507,6 +507,7 @@ mod literals;
 mod loop_facts;
 mod loop_lower;
 mod match_lower;
+mod match_test;
 mod method_impls;
 mod mut_lower;
 mod newtype_lower;

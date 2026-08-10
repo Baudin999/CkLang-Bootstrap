@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: a `match` in STATEMENT position — every arm body valueless.
+//
+// Law:     the same valueless-merge law the guard `if` rides, stated on the
+//          primitive itself rather than on its sugar. `Unit` is absence in the
+//          Floor IR (a `Unit` fn is `Terminator::Return(None)`; there is no
+//          `Unit` `ValueRepr`), so a match whose arms all produce nothing
+//          merges with no value param instead of demanding a value no arm has.
+// Position: statement position, `Bool` scrutinee, one empty arm.
+//
+// This is the cell that proves the capability is generic: `if` was the reason
+// it was built, but nothing about it is `if`-specific. Written out as a
+// `match`, it must run identically.
+
+mod Main
+
+fn maybe(a: Int) -> Unit {
+  match a > 1 {
+    true -> { let ignored: Int = a; }
+    false -> { }
+  };
+}
+
+fn main() -> Int {
+  maybe(2);
+  5
+}
+
+# capability
+
+runs: 5
