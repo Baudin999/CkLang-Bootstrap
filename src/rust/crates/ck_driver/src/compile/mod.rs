@@ -255,10 +255,9 @@ pub fn compile_project_object(
     }
     // FS5.2 — enforce the recursion-safety rule: every call cycle must declare a
     // `rec<N>` depth bound (E0901), and a `rec<N>` on a non-recursive fn is
-    // rejected (E0902). Runs on the front-end-clean closure, before any emit.
-    if let Some(rendered) =
-        recursion::analyze_app_recursion(app_root, stdlib_root, Some(&matcher))?.rendered
-    {
+    // rejected (E0902). Runs on the front-end-clean closure just loaded above —
+    // never a second load of the same closure through the path-taking entry.
+    if let Some(rendered) = recursion::analyze_loaded_recursion(&loaded, app_root).rendered {
         return Err(CompileError::FrontEnd(rendered));
     }
     // One entry shape (docs/bootstrap.md §1): a plain app runs its own

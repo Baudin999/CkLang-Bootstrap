@@ -47,9 +47,18 @@ pub(super) fn lower_cross_module_fns<'a>(
     // boundary + projects by the same layout the caller uses, never an empty one.
     let record_layouts = crate::compile::record_abi::build_abi_layouts(interner, tables);
 
+    // One cache slot per closure module file, parallel to `module_files()`. The
+    // fixpoint sweeps every file on every round, but a module's facts — its
+    // `FnId → FnDecl` map, its resolved bodies, its raise facts — are the same on
+    // round 15 as on round 1 (their inputs are the immutable CST, the linked
+    // module table and the closure-global effect / may-raise sets; only the
+    // interner mutates, and interning is idempotent). Without the cache a 56-file
+    // closure re-derives all of it 15 times over — ~80% of the fixpoint's cost.
+    let mut cache: Vec<Option<ModuleFacts<'a>>> = loaded.module_files().map(|_| None).collect();
+
     while !targets.is_empty() {
         let mut next: std::collections::HashSet<FnId> = std::collections::HashSet::new();
-        for f in loaded.module_files() {
+        for (f, slot) in loaded.module_files().zip(cache.iter_mut()) {
             lower_module_targets(
                 f,
                 &targets,
@@ -61,6 +70,7 @@ pub(super) fn lower_cross_module_fns<'a>(
                 mem_types,
                 &record_layouts,
                 mono,
+                slot,
             )?;
         }
         // Only carry forward callees not yet lowered; targets never found in any
@@ -70,15 +80,51 @@ pub(super) fn lower_cross_module_fns<'a>(
     Ok(out)
 }
 
+/// One closure module's fixpoint-invariant facts, memoized across rounds.
+///
+/// `decls` is derived as soon as the file is first swept (it is what decides
+/// whether the module holds any target at all). `resolved` is filled **lazily**,
+/// the first round the module actually holds one — a closure module that never
+/// contributes a body must never pay a resolution.
+struct ModuleFacts<'a> {
+    /// The linked module this file declares.
+    module_id: ck_hir::ModuleId,
+    /// Its top-level fns and impl methods by `FnId` (the target membership test).
+    decls: std::collections::HashMap<FnId, ck_syntax::FnDecl<'a>>,
+    /// Its resolved bodies paired with its LC10 raise facts, once needed.
+    resolved: Option<(ck_resolve::ResolvedModule, ck_lower::RaiseFacts)>,
+}
+
+/// Derive one closure file's [`ModuleFacts`] — `None` when the file names no
+/// linked module (a manifest-only or unlinked page), which makes it permanently
+/// uninteresting to the fixpoint.
+fn build_module_facts<'a>(
+    f: &'a LoadedFile,
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+) -> Option<ModuleFacts<'a>> {
+    let module_id = f
+        .module_name()
+        .and_then(|m| analysis.linked.modules.module(interner.intern(m)))?;
+    let scope = analysis.linked.modules.scope(module_id)?;
+    let decls = crate::user_fns::fn_decls_by_id(&f.tree, &f.src, scope, interner);
+    Some(ModuleFacts {
+        module_id,
+        decls,
+        resolved: None,
+    })
+}
+
 /// Lower the subset of `targets` declared in one closure module `f`: resolve the
-/// module's bodies once, then lower each target fn's body **typed** (LC1 — its
-/// `TypeckResults` re-checked against the project-global `tables`; a stdlib
-/// provider body's diagnostics reconcile against the stdlib's own `trap.md`, so
-/// the re-check surfaces nothing new), recording it into `out`, marking it
-/// `done`, and queuing its `Item(Fn)` callees in `next`. A module holding none
-/// of the targets is a cheap early return. `acc` is `(done, next, out)` — the
-/// fixpoint's shared accumulators.
-#[allow(clippy::too_many_arguments)] // the FS3 per-module fixpoint step grew the (seam facts, mem-type sink) pair + the shared LC6 mono registry; the accumulators already ride a tuple.
+/// module's bodies once (memoized in `slot` for every later round), then lower
+/// each target fn's body **typed** (LC1 — its `TypeckResults` re-checked against
+/// the project-global `tables`; a stdlib provider body's diagnostics reconcile
+/// against the stdlib's own `trap.md`, so the re-check surfaces nothing new),
+/// recording it into `out`, marking it `done`, and queuing its `Item(Fn)`
+/// callees in `next`. A module holding none of the targets is a cheap early
+/// return. `acc` is `(done, next, out)` — the fixpoint's shared accumulators;
+/// `slot` is this file's [`ModuleFacts`] cache slot.
+#[allow(clippy::too_many_arguments)] // the FS3 per-module fixpoint step grew the (seam facts, mem-type sink) pair, the shared LC6 mono registry + the per-file memo slot; the accumulators already ride a tuple.
 fn lower_module_targets<'a>(
     f: &'a LoadedFile,
     targets: &std::collections::HashSet<FnId>,
@@ -94,28 +140,45 @@ fn lower_module_targets<'a>(
     mem_types: &mut MemTypes,
     record_layouts: &ck_lower::layout::RecordLayouts,
     mono: &mut MonoTable,
+    slot: &mut Option<ModuleFacts<'a>>,
 ) -> Result<(), CompileError> {
     let (done, next, out) = acc;
-    let Some((scope, decls, here)) = module_targets_here(f, targets, analysis, interner, mono)
-    else {
+    if slot.is_none() {
+        *slot = build_module_facts(f, analysis, interner);
+    }
+    let Some(facts) = slot.as_mut() else {
         return Ok(());
     };
-    let resolved = resolve_module_bodies(
-        &f.tree,
-        &f.src,
-        scope,
-        &analysis.linked.modules,
-        &analysis.effects,
-        interner,
-    );
-    // LC10: this module's raise facts, closed over the closure-global
-    // may-raise set (a floor unit may call another module's raising fn).
-    let raise_facts = super::raise::build_raise_facts(
-        interner,
-        &tables.field_types,
-        &resolved,
-        &analysis.may_raise,
-    );
+    let Some(scope) = analysis.linked.modules.scope(facts.module_id) else {
+        return Ok(());
+    };
+    let here = targets_here(targets, &facts.decls, mono);
+    if here.is_empty() {
+        return Ok(());
+    }
+    if facts.resolved.is_none() {
+        let resolved = resolve_module_bodies(
+            &f.tree,
+            &f.src,
+            scope,
+            &analysis.linked.modules,
+            &analysis.effects,
+            interner,
+        );
+        // LC10: this module's raise facts, closed over the closure-global
+        // may-raise set (a floor unit may call another module's raising fn).
+        let raise_facts = super::raise::build_raise_facts(
+            interner,
+            &tables.field_types,
+            &resolved,
+            &analysis.may_raise,
+        );
+        facts.resolved = Some((resolved, raise_facts));
+    }
+    let Some((resolved, raise_facts)) = facts.resolved.as_ref() else {
+        return Ok(());
+    };
+    let decls = &facts.decls;
     for t in here {
         // `done` is marked only after a successful lowering (below) so a bodiless
         // `.ckh` header decl skips unmarked and its `.ck` impl body still lowers.
@@ -124,14 +187,14 @@ fn lower_module_targets<'a>(
         }
         let ctx: LowerHere<'_, '_> = (
             f,
-            &resolved,
+            resolved,
             tables,
             scope,
-            (&raise_facts, seam),
+            (raise_facts, seam),
             record_layouts,
             (&mut *mono, &analysis.intrinsics),
         );
-        let Some(lowered) = lower_provider_here(ctx, &decls, t, interner)? else {
+        let Some(lowered) = lower_provider_here(ctx, decls, t, interner)? else {
             continue;
         };
         done.insert(t);
@@ -194,38 +257,21 @@ fn lower_provider_here<'a>(
     )
 }
 
-/// Locate the subset of `targets` declared in one closure module `f`: the
-/// module's merged scope, its `FnId → FnDecl` map, and the target ids found
-/// here. `None` when the file names no linked module or holds none of the
-/// targets — [`lower_module_targets`]' cheap early return.
-fn module_targets_here<'a, 'b>(
-    f: &'a LoadedFile,
+/// The subset of `targets` this module's `decls` actually declares.
+///
+/// LC6: a stamp target is held by the module that declares its TEMPLATE
+/// (`orig`), never the minted id — resolve through `stamp_origin` before the
+/// membership test so a stamped copy is routed to its template's module.
+fn targets_here(
     targets: &std::collections::HashSet<FnId>,
-    analysis: &'b ClosureAnalysis,
-    interner: &mut Interner,
+    decls: &std::collections::HashMap<FnId, ck_syntax::FnDecl<'_>>,
     mono: &MonoTable,
-) -> Option<(
-    &'b ModuleScope,
-    std::collections::HashMap<FnId, ck_syntax::FnDecl<'a>>,
-    Vec<FnId>,
-)> {
-    let module_id = f
-        .module_name()
-        .and_then(|m| analysis.linked.modules.module(interner.intern(m)))?;
-    let scope = analysis.linked.modules.scope(module_id)?;
-    let decls = crate::user_fns::fn_decls_by_id(&f.tree, &f.src, scope, interner);
-    // LC6: a stamp target is held by the module that declares its TEMPLATE
-    // (`orig`), never the minted id — resolve through `stamp_origin` before the
-    // membership test so a stamped copy is routed to its template's module.
-    let here: Vec<FnId> = targets
+) -> Vec<FnId> {
+    targets
         .iter()
         .copied()
         .filter(|t| decls.contains_key(&mono.stamp_origin(*t).map_or(*t, |(o, _)| o)))
-        .collect();
-    if here.is_empty() {
-        return None;
-    }
-    Some((scope, decls, here))
+        .collect()
 }
 
 /// Record one lowered cross-module fn into the fixpoint's accumulators: merge

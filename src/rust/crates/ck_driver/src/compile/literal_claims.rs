@@ -147,10 +147,13 @@ pub fn settle_stdlib_claims(root: &Path) -> (LiteralClaimTable, Vec<Diagnostic>)
         &mut interner,
     );
     let mut diags = Vec::new();
+    // The self-contained entry has no caller-supplied harness, so it compiles the
+    // matcher itself — the one place that build is not a duplicate.
+    let harness = build_matcher_harness(root);
     let table = settle_literal_claims(
         &loaded,
         root,
-        Some(root),
+        Some(&harness),
         &linked,
         &mut interner,
         &mut diags,
@@ -160,15 +163,22 @@ pub fn settle_stdlib_claims(root: &Path) -> (LiteralClaimTable, Vec<Diagnostic>)
 
 /// Settle every `impl Literal<T>` claim in the app-owned closure: extract the
 /// facts, run `capture_shape` to synthesize each claim's captures record, and
-/// enforce marker uniqueness / presence (diagnostics into `diags`). `stdlib_root`
-/// is where the CkLang matcher (`LiteralDSL.ck`) lives; `None` (or a root with no
-/// `capture_shape`) skips synthesis — the claim table still settles and the
-/// uniqueness checks still fire, but the captures map is empty (the caller's
-/// stdlib-internal E0751s are app-filtered out on the run path).
+/// enforce marker uniqueness / presence (diagnostics into `diags`). `harness` is
+/// the compiled CkLang matcher (`LiteralDSL.ck`) the synthesis evaluates through;
+/// `None` (or a harness with no `capture_shape`) skips synthesis — the claim
+/// table still settles and the uniqueness checks still fire, but the captures map
+/// is empty (the caller's stdlib-internal E0751s are app-filtered out on the run
+/// path).
+///
+/// The harness is **taken, never built here.** Every caller that supplies one
+/// already compiled the stdlib closure to get it ([`crate::load`]'s check path
+/// builds it for the exotic-literal lexer); building a second one costs a
+/// complete extra load + link + cascade + typecheck of the whole stdlib
+/// (~11 ms), for a table the caller is already holding.
 pub(crate) fn settle_literal_claims(
     loaded: &LoadedProject,
     app_root: &Path,
-    stdlib_root: Option<&Path>,
+    harness: Option<&MatcherHarness>,
     linked: &LinkedProject,
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
@@ -178,9 +188,9 @@ pub(crate) fn settle_literal_claims(
         return LiteralClaimTable::empty();
     }
     let mut captures_by_fn = HashMap::new();
-    if let Some(harness) = stdlib_root.map(build_matcher_harness) {
+    if let Some(harness) = harness {
         for claim in &mut claims {
-            let Some(tags) = shape_tags(&harness, &claim.pattern) else {
+            let Some(tags) = shape_tags(harness, &claim.pattern) else {
                 continue;
             };
             let names = capture_names(&claim.pattern);

@@ -73,11 +73,11 @@ pub fn analyze_app_recursion(
     stdlib_root: &Path,
     matcher: Option<&dyn ck_lex::LiteralMatcher>,
 ) -> Result<AppRecursion, CompileError> {
-    // Re-load through the SAME exotic-literal matcher the compile uses (when one
-    // is supplied), so an app carrying a claimed literal (`2026-07-20`) re-lexes
-    // to its `TypedLit` token here too — never content-free into a spurious parse
-    // error (slice 8d-i·b). The actor / mem-query paths pass `None` (their apps
-    // carry no claimed literal).
+    // Load through the SAME exotic-literal matcher the compile uses (when one is
+    // supplied), so an app carrying a claimed literal (`2026-07-20`) lexes to its
+    // `TypedLit` token here too — never content-free into a spurious parse error
+    // (slice 8d-i·b). The actor / mem-query paths pass `None` (their apps carry
+    // no claimed literal).
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
@@ -88,11 +88,32 @@ pub fn analyze_app_recursion(
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }
+    Ok(analyze_loaded_recursion(&loaded, app_root))
+}
 
+/// [`analyze_app_recursion`] over a closure the caller **already loaded** — the
+/// form [`super::compile_project_object`] uses. The path-taking entry above
+/// exists only to load a closure for a caller that has none; a caller holding a
+/// front-end-clean [`ck_load::LoadedProject`] must use this one, or it pays a
+/// second full read+lex+parse of the whole stdlib for ~0.3 ms of real analysis.
+///
+/// The closure is assumed front-end-clean (the caller gated it), so there is no
+/// diagnostics arm and no [`CompileError`].
+///
+/// **The fresh [`Interner`] is deliberate, not an oversight.** Sharing the emit
+/// path's interner would interleave this pass's interning with the emit's, and
+/// `FnId` ordering is load-bearing downstream: `OpDispatch::provider_fns`
+/// (`ck_codegen::resolution`) hands the cross-module fixpoint its seed targets
+/// **sorted by `FnId`**, which fixes the order bodies are emitted in. A private
+/// interner keeps this query a pure observer of the closure.
+pub(super) fn analyze_loaded_recursion(
+    loaded: &ck_load::LoadedProject,
+    app_root: &Path,
+) -> AppRecursion {
     let mut interner = Interner::new();
     // The recursion-safety analysis emits no object, so the backend level is
     // inert here — the validated default keeps it out of the signature.
-    let analysis = analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
+    let analysis = analyze_closure(loaded, &mut interner, ck_codegen::BackendOpt::default());
 
     let mut out = AppRecursion::default();
     let mut rendered = String::new();
@@ -127,7 +148,7 @@ pub fn analyze_app_recursion(
         out.stack_sizes.extend(file.stack_sizes);
     }
     out.rendered = (!rendered.is_empty()).then_some(rendered);
-    Ok(out)
+    out
 }
 
 /// One module file's recursion facts.

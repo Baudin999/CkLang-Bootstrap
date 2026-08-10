@@ -22,6 +22,8 @@ use ck_resolve::{
 use ck_span::FileId;
 use ck_syntax::SyntaxNode;
 
+use crate::matcher_eval::MatcherHarness;
+
 /// A `.ck` file's resolved module, ready for `spawn` lookups.
 ///
 /// The interner is the one used to allocate every handle in the table, so
@@ -215,7 +217,7 @@ pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Checke
         stdlib_root,
         false,
         Some(&matcher),
-        Some(stdlib_files),
+        (Some(stdlib_files), None),
     );
     CheckedClosure {
         app_file_count: app_file_count(&load.loaded, app_root),
@@ -254,12 +256,15 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
     let (harness, claims, stdlib_files) =
         crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
+    // The type stage folded in below settles the app's `impl Literal<T>` claims
+    // through the SAME compiled matcher this load already built — never a second
+    // full stdlib harness build (a complete extra load + link + cascade).
     let load = closure_load_impl(
         app_root,
         stdlib_root,
         true,
         Some(&matcher),
-        Some(stdlib_files),
+        (Some(stdlib_files), Some(&harness)),
     );
     CheckedClosure {
         app_file_count: app_file_count(&load.loaded, app_root),
@@ -289,7 +294,7 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
 /// reconcile both consume this form; the type stage is folded in only through
 /// [`closure_check_diagnostics`] (the `ckc check` command).
 pub(crate) fn closure_load(app_root: &Path, stdlib_root: &Path) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false, None, None)
+    closure_load_impl(app_root, stdlib_root, false, None, (None, None))
 }
 
 /// Load the closure's files, **resuming** into `prior` when the caller already
@@ -331,7 +336,7 @@ pub(crate) fn closure_load_matched(
     stdlib_root: &Path,
     matcher: &dyn LiteralMatcher,
 ) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false, Some(matcher), None)
+    closure_load_impl(app_root, stdlib_root, false, Some(matcher), (None, None))
 }
 
 /// [`closure_load_matched`], resuming into the `prior` load the matcher harness
@@ -344,7 +349,13 @@ pub(crate) fn closure_load_resumed(
     matcher: &dyn LiteralMatcher,
     prior: LoadedProject,
 ) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false, Some(matcher), Some(prior))
+    closure_load_impl(
+        app_root,
+        stdlib_root,
+        false,
+        Some(matcher),
+        (Some(prior), None),
+    )
 }
 
 /// The shared body of [`closure_load`] (resolution-only) and
@@ -352,13 +363,20 @@ pub(crate) fn closure_load_resumed(
 /// the F5a fold; see the call site for the resolution-clean gate rationale.
 /// `matcher` (when present) makes the app-owned files lex their exotic literals
 /// to `TypedLit` tokens; the stdlib stays content-free either way.
+///
+/// `stdlib` bundles the two things a caller that already compiled the stdlib
+/// closure can hand back: the `prior` [`LoadedProject`] to resume the file read
+/// into, and the compiled matcher `harness` the folded-in type stage settles the
+/// app's `impl Literal<T>` claims through. Both are pure reuse — passing `None`
+/// only makes the pass rebuild what the caller already has.
 fn closure_load_impl(
     app_root: &Path,
     stdlib_root: &Path,
     typecheck: bool,
     matcher: Option<&dyn LiteralMatcher>,
-    prior: Option<LoadedProject>,
+    stdlib: (Option<LoadedProject>, Option<&MatcherHarness>),
 ) -> ClosureLoad {
+    let (prior, harness) = stdlib;
     let fs = DiskFs::new();
     let loaded = closure_files(fs, app_root, stdlib_root, matcher, prior);
     let mut interner = Interner::new();
@@ -417,7 +435,7 @@ fn closure_load_impl(
             diags.extend(crate::compile::typecheck::app_type_diagnostics(
                 &loaded,
                 app_root,
-                Some(stdlib_root),
+                harness,
                 &linked,
                 &effects.table,
                 &mut interner,

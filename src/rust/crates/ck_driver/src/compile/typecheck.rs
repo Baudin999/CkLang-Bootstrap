@@ -57,6 +57,8 @@ use ck_types::{
     check_value_param_args, lift_signatures,
 };
 
+use crate::matcher_eval::MatcherHarness;
+
 use super::{CompileError, Tables};
 
 /// Which fn bodies the pass checks. The run path (`actor` / `fn main`) checks
@@ -81,20 +83,14 @@ pub(super) enum Surface {
 pub(super) fn typecheck_app_closure(
     loaded: &LoadedProject,
     app_root: &Path,
-    stdlib_root: Option<&Path>,
+    harness: Option<&MatcherHarness>,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     surface: Surface,
     interner: &mut Interner,
 ) -> Result<Tables, CompileError> {
     let (tables, diags) = run_type_cascade(
-        loaded,
-        app_root,
-        stdlib_root,
-        linked,
-        effects,
-        surface,
-        interner,
+        loaded, app_root, harness, linked, effects, surface, interner,
     );
     if diags.is_empty() {
         return Ok(tables);
@@ -112,7 +108,7 @@ pub(super) fn typecheck_app_closure(
 fn run_type_cascade(
     loaded: &LoadedProject,
     app_root: &Path,
-    stdlib_root: Option<&Path>,
+    harness: Option<&MatcherHarness>,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     surface: Surface,
@@ -124,12 +120,7 @@ fn run_type_cascade(
     // check substitutes for `Literal`'s `Captures` placeholder). Runs before the
     // table cascade so `check_impl_conformance` sees the synthesis.
     let claim_table = super::literal_claims::settle_literal_claims(
-        loaded,
-        app_root,
-        stdlib_root,
-        linked,
-        interner,
-        &mut diags,
+        loaded, app_root, harness, linked, interner, &mut diags,
     );
     let pages = closure_type_pages(loaded, linked, interner);
     let mut tables = build_closure_tables(
@@ -176,7 +167,7 @@ fn run_type_cascade(
 pub(crate) fn app_type_diagnostics(
     loaded: &LoadedProject,
     app_root: &Path,
-    stdlib_root: Option<&Path>,
+    harness: Option<&MatcherHarness>,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     interner: &mut Interner,
@@ -184,7 +175,7 @@ pub(crate) fn app_type_diagnostics(
     run_type_cascade(
         loaded,
         app_root,
-        stdlib_root,
+        harness,
         linked,
         effects,
         Surface::Run,
