@@ -219,7 +219,7 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
 
 /// A short human label for why a component is unbounded (presentation only; the
 /// classification itself is owned by `ck_types::arena_size`).
-const fn reason_label(reason: UnboundedReason) -> &'static str {
+pub(crate) const fn reason_label(reason: UnboundedReason) -> &'static str {
     match reason {
         UnboundedReason::StringContent => "bare String content",
         UnboundedReason::ListWithoutBound => "List<T> without a static bound",

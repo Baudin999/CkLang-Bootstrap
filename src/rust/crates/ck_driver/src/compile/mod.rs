@@ -56,12 +56,14 @@ pub(crate) mod raise;
 pub(crate) mod record_abi;
 mod recursion;
 pub(crate) mod seat_resolve;
+mod sizes;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
 
 pub use mem::actor_arena_size;
 pub use recursion::{AppRecursion, analyze_app_recursion};
+pub use sizes::{GENERATOR as SIZES_GENERATOR, app_sizes};
 
 /// A failure to compile a `.ck` file to object bytes.
 #[derive(Debug)]
@@ -576,7 +578,7 @@ fn file_role(f: &LoadedFile) -> FileRole {
 /// Render every app-owned closure diagnostic against its own source path, or
 /// `None` if the closure is clean. Each file's spans index its own text, so the
 /// path is the render key per file (not one shared file name).
-fn render_closure_diagnostics(files: &[crate::load::FileDiagnostics]) -> Option<String> {
+pub(crate) fn render_closure_diagnostics(files: &[crate::load::FileDiagnostics]) -> Option<String> {
     let mut out = String::new();
     for file in files {
         if file.diagnostics.is_empty() {

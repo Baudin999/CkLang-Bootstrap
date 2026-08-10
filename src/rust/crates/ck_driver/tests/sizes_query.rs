@@ -1,0 +1,218 @@
+//! The `ckc sizes` query, end to end over real corpus stones — front-end only
+//! (no container, no run), so this is a fast gate.
+//!
+//! What it pins:
+//!
+//! 1. **The actor number agrees with `--mem`.** `actor_state`'s region is
+//!    `17 bytes bounded [state 17, call_stack 0, mailbox 0]`; the query reports
+//!    the same regions, because it folds the same `ck_types::arena_size` law
+//!    over the same §2a record. If the two ever diverge, one of them invented a
+//!    number.
+//! 2. **Determinism.** Identical input ⇒ byte-identical output, the commitment
+//!    the emit path already carries (`reproducible_emit.rs`).
+//! 3. **Honesty.** A bare `String` is reported AS unbounded, with a reason and
+//!    no fabricated byte count.
+//! 4. **The front-end precondition.** A project whose names do not resolve gets
+//!    the diagnostics and a non-zero exit, never a partial tree.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use ck_driver::compile::{SIZES_GENERATOR, app_sizes};
+use ck_driver::query::{Node, to_json};
+
+/// `<repo>/`, four parents up from this crate's `CARGO_MANIFEST_DIR`
+/// (`<repo>/src/rust/crates/ck_driver`). Mirrors the sibling test files.
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(4)
+        .expect("repo root reachable from CARGO_MANIFEST_DIR")
+        .to_path_buf()
+}
+
+fn stdlib_root() -> PathBuf {
+    repo_root().join("tests").join("corpus").join("stdlib")
+}
+
+fn corpus(stone: &str) -> PathBuf {
+    repo_root().join("tests").join("corpus").join(stone)
+}
+
+/// The first node anywhere under `root` whose label is exactly `label`.
+fn find<'a>(root: &'a Node, label: &str) -> Option<&'a Node> {
+    if root.label == label {
+        return Some(root);
+    }
+    root.children.iter().find_map(|c| find(c, label))
+}
+
+/// The value of the first node labelled `label`, for a terse assertion.
+fn value_of(root: &Node, label: &str) -> String {
+    find(root, label)
+        .unwrap_or_else(|| panic!("no node labelled `{label}` in the report"))
+        .value
+        .clone()
+        .unwrap_or_else(|| panic!("node `{label}` carries no value"))
+}
+
+#[test]
+fn actor_state_region_matches_the_mem_query_exactly() {
+    let tree = app_sizes(&corpus("actor_state"), &stdlib_root()).expect("actor_state is clean");
+    let actor = find(&tree, "actor Main").expect("the entry actor is reported");
+    // `--mem`: `arena (calculated): 17 bytes bounded [state 17, call_stack 0, mailbox 0]`.
+    assert_eq!(actor.value.as_deref(), Some("17 B"));
+    assert_eq!(value_of(actor, "state"), "17 B");
+    assert_eq!(value_of(actor, "call stack"), "0 B");
+    assert_eq!(value_of(actor, "mailbox"), "0 B");
+
+    // The state region breaks down into the record's fields — the actor's own
+    // `let mut total: u8` plus the two header fields the §2a desugar prepends.
+    let state = find(actor, "state").expect("state region");
+    let fields: Vec<(&str, &str)> = state
+        .children
+        .iter()
+        .map(|c| (c.label.as_str(), c.value.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("id: u64", "8 B"),
+            ("sup: u64", "8 B"),
+            ("total: u8", "1 B")
+        ],
+        "the region IS the record: 8 + 8 + 1 = 17"
+    );
+}
+
+#[test]
+fn every_declaration_kind_carries_a_span_for_click_to_jump() {
+    let tree = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
+    for label in ["data Colour", "record Walk", "fn visit", "fn main"] {
+        let node = find(&tree, label).unwrap_or_else(|| panic!("`{label}` is reported"));
+        let span = node
+            .span
+            .as_ref()
+            .unwrap_or_else(|| panic!("`{label}` carries a span"));
+        assert!(span.line >= 1 && span.col >= 1, "1-based: {span:?}");
+        assert!(span.file.ends_with("Main.ck"), "names its file: {span:?}");
+    }
+}
+
+#[test]
+fn a_recursive_fn_is_sized_through_its_declared_rec_bound() {
+    let tree = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
+    let visit = find(&tree, "fn visit").expect("`visit` is reported");
+    // `fn rec<13> visit` — a bounded cycle reserves frame x (N+1), so the chain
+    // is far larger than the single activation. Both numbers are reported.
+    let frame = value_of(visit, "frame (this activation)");
+    let stack = value_of(visit, "stack (deepest call chain)");
+    assert_eq!(frame, "40 B");
+    assert_eq!(stack, "616 B", "40 x (13+1) = 560, plus the deepest callee");
+    assert!(
+        visit
+            .children
+            .iter()
+            .any(|c| c.label.starts_with("rec<13>")),
+        "the declared bound is stated, not left implicit"
+    );
+}
+
+#[test]
+fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
+    let tree = app_sizes(&corpus("counter"), &stdlib_root()).expect("counter is clean");
+    let announce = find(&tree, "fn CounterOps::announce").expect("`announce` is reported");
+    assert!(
+        announce
+            .value
+            .as_deref()
+            .is_some_and(|v| v.ends_with("+ unbounded")),
+        "the value refuses to pass its bounded part off as the whole: {:?}",
+        announce.value
+    );
+    let reported = announce
+        .children
+        .iter()
+        .find(|c| c.label.contains("bare String content"))
+        .expect("the unbounded component is named with its reason");
+    assert!(
+        reported.value.is_none(),
+        "an unbounded component carries NO byte count"
+    );
+}
+
+#[test]
+fn identical_input_produces_byte_identical_output() {
+    for stone in ["actor_state", "counter", "algorithms_DFS"] {
+        let first = to_json(
+            SIZES_GENERATOR,
+            &app_sizes(&corpus(stone), &stdlib_root()).expect("clean"),
+        );
+        let second = to_json(
+            SIZES_GENERATOR,
+            &app_sizes(&corpus(stone), &stdlib_root()).expect("clean"),
+        );
+        assert_eq!(first, second, "`{stone}` must be byte-reproducible");
+    }
+}
+
+#[test]
+fn a_front_end_error_fails_with_the_diagnostics_and_no_tree() {
+    // `sizes_unresolved`'s `main` calls a name declared nowhere — E0301.
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("sizes_unresolved");
+    let error = app_sizes(&dir, &stdlib_root()).expect_err("the fixture does not resolve");
+    let rendered = error.to_string();
+    assert!(
+        rendered.contains("E0301"),
+        "the diagnostics are rendered, not swallowed: {rendered}"
+    );
+
+    // ...and the CLI turns that into a non-zero exit with nothing on stdout —
+    // never a partial tree.
+    let out = Command::new(ck_binary())
+        .arg("sizes")
+        .arg(&dir)
+        .arg("--stdlib")
+        .arg(stdlib_root())
+        .arg("--json")
+        .output()
+        .expect("spawn the `ckc` binary");
+    assert!(!out.status.success(), "a broken app exits non-zero");
+    assert!(out.stdout.is_empty(), "no tree is emitted at all");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("E0301"),
+        "the diagnostics go to stderr"
+    );
+}
+
+#[test]
+fn the_cli_emits_the_envelope_and_exits_zero_on_a_clean_app() {
+    let out = Command::new(ck_binary())
+        .arg("sizes")
+        .arg(corpus("actor_state"))
+        .arg("--stdlib")
+        .arg(stdlib_root())
+        .arg("--json")
+        .output()
+        .expect("spawn the `ckc` binary");
+    assert!(out.status.success(), "a clean app exits 0");
+    let stdout = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(
+        stdout.starts_with("{\n  \"schema\": 1,\n  \"generator\": \"ckc sizes\",\n  \"root\": {")
+    );
+    assert!(stdout.ends_with("\n}\n"));
+}
+
+/// The `ckc` binary this test run built, beside the test executable.
+fn ck_binary() -> PathBuf {
+    let mut dir = std::env::current_exe().expect("test executable path");
+    dir.pop();
+    if dir.ends_with("deps") {
+        dir.pop();
+    }
+    let exe: &Path = Path::new("ckc");
+    dir.join(exe)
+}

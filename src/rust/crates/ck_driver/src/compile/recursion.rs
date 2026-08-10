@@ -276,7 +276,7 @@ fn build_fn_entries(
 
 /// The distinct same-module `fn` callees of `fn_id` (indices into the entry
 /// list), read from the fn's resolved body's `Item(Fn)` references.
-fn same_module_callees(
+pub(super) fn same_module_callees(
     fn_id: FnId,
     resolved: &ck_resolve::ResolvedModule,
     index_of: &BTreeMap<FnId, usize>,

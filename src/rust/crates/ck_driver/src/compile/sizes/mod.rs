@@ -1,0 +1,271 @@
+//! `ckc sizes` — the **whole-app size query**, query #1 of the compiler's
+//! host-tooling read surface ([`crate::query`]).
+//!
+//! Front-end only: it loads the app closure, refuses to answer unless the front
+//! end is clean ([`crate::query::clean_closure`]), and folds the **existing**
+//! sizing laws over every declaration. It adds **zero** new sizing laws — the
+//! composition core (`ck_types::arena_size`) already owns them:
+//!
+//! | declaration | the law folded over it |
+//! |-------------|------------------------|
+//! | `record`    | `type_size` — Σ of the fields |
+//! | `actor`     | `arena_size` over the §2a record — state / call stack / mailbox |
+//! | `data`      | `type_size` over the union — max(cases) + tag |
+//! | `type` / `newtype` | `type_size` over the declared type |
+//! | `fn` / `test fn`   | `frame_size` (this activation) + `deepest_chain_rec` (the chain) |
+//!
+//! `--mem` sizes the entry actor alone ([`super::actor_arena_size`]); this
+//! query is the same [`ck_types::arena_size`] fold over the same §2a record,
+//! widened to every declaration, so the two report the same regions for the
+//! same actor (`tests/sizes_query.rs` pins that against `actor_state`'s known
+//! `17 bytes bounded [state 17, call_stack 0, mailbox 0]`).
+//!
+//! # Honesty is preserved end to end
+//!
+//! A type with no static bound is **never** given a number. `ck_types` reports
+//! it as an [`ck_types::UnboundedComponent`] carrying a path, a type label, and
+//! a reason; this query surfaces each one as its own child node and marks the
+//! parent's value `"… B + unbounded"`. Nothing here invents, rounds, or
+//! defaults a byte count.
+//!
+//! # Determinism
+//!
+//! Identical input ⇒ byte-identical output. Files are sorted by display path,
+//! declarations keep source order, and the one hash map in reach
+//! (`fn_decls_by_id`'s shape) is never iterated — every lookup is keyed.
+
+use std::path::Path;
+
+use ck_hir::Interner;
+use ck_load::{LoadedFile, LoadedKind, LoadedProject};
+use ck_resolve::resolve_module_bodies;
+use ck_types::{
+    InternerLayout, ParsedModule, TypeSize, UnboundedComponent, build_field_types,
+    build_payload_types, lift_signatures,
+};
+
+use crate::query::{Node, Span, kind};
+
+use super::{ClosureAnalysis, CompileError, analyze_closure};
+
+mod decls;
+mod fns;
+
+#[cfg(test)]
+mod tests;
+
+/// The `generator` field of every `ckc sizes` JSON envelope.
+pub const GENERATOR: &str = "ckc sizes";
+
+/// Size every declaration in the app rooted at `app_root` (with `stdlib_root`
+/// injected so cross-module refs bind) and return the report tree.
+///
+/// The tree nests `project → file → declaration → breakdown`. It is
+/// presentation-free: [`crate::query::to_text`] and [`crate::query::to_json`]
+/// render it, and a caller that wants neither can walk it.
+///
+/// # Errors
+/// [`CompileError::FrontEnd`] if the closure raised any front-end diagnostic —
+/// a query answers about a program the compiler understands, or it answers with
+/// the diagnostics. It never emits a partial tree.
+pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileError> {
+    let loaded = crate::query::clean_closure(app_root, stdlib_root)?;
+
+    let mut interner = Interner::new();
+    // The size query emits no object, so the backend level is inert — the
+    // validated default keeps it out of the query's signature (as `--mem` does).
+    let analysis = analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
+
+    // The type-layout facts the size walk reads, built over the WHOLE closure:
+    // an app record's field may name a stdlib record, so a per-file table would
+    // read that field `Unknown` and report it unbounded for the wrong reason.
+    let pages: Vec<ParsedModule<'_>> = closure_pages(&loaded, &analysis, &mut interner);
+    let field_types = build_field_types(
+        pages.iter().copied(),
+        &analysis.linked.modules,
+        &mut interner,
+    );
+    let payload_types = build_payload_types(
+        pages.iter().copied(),
+        &analysis.linked.modules,
+        &mut interner,
+    );
+
+    // Phase A — everything that needs to intern (name lookups, body resolution,
+    // signature lifting) happens first and reduces each declaration to owned
+    // `Ty`s / `TypeId`s, because the layout below takes the interner immutably.
+    let mut plans: Vec<FilePlan<'_>> = app_module_files(&loaded, app_root)
+        .filter_map(|f| plan_file(f, &analysis, &mut interner))
+        .collect();
+    plans.sort_by(|a, b| a.path.cmp(&b.path));
+    // The built-in `List` handle, resolved the way the type lift resolves any
+    // cross-unit type reference: the project-global nominal roster
+    // (`ck_types::lift`'s `lift_scope_head` fallback). `List` is declared in the
+    // stdlib's `Types`, which an app module does not import, so a per-module
+    // `scope.lookup` misses it and every `List` field would read opaque.
+    let list_sym = interner.intern("List");
+    let list_id = interner.nominal_id(list_sym);
+
+    // Phase B — one layout, one fold, one tree.
+    let layout = InternerLayout::new(&interner, &field_types, &payload_types, list_id);
+    let mut root = Node::new(kind::PROJECT, project_label(app_root));
+    for plan in &plans {
+        root.push(render_file(plan, &layout, &interner));
+    }
+    Ok(root)
+}
+
+/// The root node's label. `display_path` renders a path beneath the cwd
+/// *relative* to it, which makes the cwd itself the empty string — a blank
+/// heading for the common `ckc sizes .`. Fall back to the resolved path then.
+fn project_label(app_root: &Path) -> String {
+    let relative = crate::load::display_path(app_root);
+    if relative.is_empty() {
+        app_root.display().to_string()
+    } else {
+        relative
+    }
+}
+
+/// Every closure module file as a [`ParsedModule`] page — the layout tables'
+/// input. A file whose module name does not link is skipped (it contributed no
+/// scope either).
+fn closure_pages<'a>(
+    loaded: &'a LoadedProject,
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+) -> Vec<ParsedModule<'a>> {
+    loaded
+        .module_files()
+        .filter_map(|f| {
+            let module = analysis
+                .linked
+                .modules
+                .module(interner.intern(f.module_name()?))?;
+            Some(ParsedModule {
+                tree: &f.tree,
+                src: &f.src,
+                module,
+            })
+        })
+        .collect()
+}
+
+/// The app's own implementation modules — the files this query reports on. The
+/// injected stdlib is closure context, not the subject; a `.ckh` header
+/// publishes signatures but declares no bodies, so it is skipped for the same
+/// reason the recursion query skips it.
+fn app_module_files<'a>(
+    loaded: &'a LoadedProject,
+    app_root: &'a Path,
+) -> impl Iterator<Item = &'a LoadedFile> {
+    loaded.module_files().filter(move |f| {
+        f.path.starts_with(app_root) && matches!(f.kind, LoadedKind::Module { is_header: false })
+    })
+}
+
+/// One app file reduced to interner-free plans, ready for the phase-B fold.
+struct FilePlan<'a> {
+    /// The file as the diagnostics render it — also the sort key, so the report
+    /// is ordered independently of the loader's walk.
+    path: String,
+    /// The page source the plans' spans index into. **The loaded source**: for
+    /// a page that declared an `actor`, that is the §2a desugar's output, which
+    /// is what every later stage (and every diagnostic) already reports against.
+    src: &'a str,
+    decls: Vec<decls::DeclPlan>,
+    fns: Vec<fns::FnPlan>,
+}
+
+/// Reduce one app file to its declaration and function plans. `None` when the
+/// file's module did not link (it has no scope to resolve names against).
+fn plan_file<'a>(
+    f: &'a LoadedFile,
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+) -> Option<FilePlan<'a>> {
+    let module_id = f
+        .module_name()
+        .and_then(|m| analysis.linked.modules.module(interner.intern(m)))?;
+    let scope = analysis.linked.modules.scope(module_id)?;
+    let resolved = resolve_module_bodies(
+        &f.tree,
+        &f.src,
+        scope,
+        &analysis.linked.modules,
+        &analysis.effects,
+        interner,
+    );
+    let signatures = lift_signatures(
+        std::iter::once(ParsedModule {
+            tree: &f.tree,
+            src: &f.src,
+            module: module_id,
+        }),
+        &analysis.linked.modules,
+        interner,
+    );
+    Some(FilePlan {
+        path: crate::load::display_path(&f.path),
+        src: &f.src,
+        decls: decls::plan(f, scope, interner),
+        fns: fns::plan(f, scope, &resolved, &signatures, interner),
+    })
+}
+
+/// One file's node: its declarations in source order, then its functions in
+/// source order.
+fn render_file(plan: &FilePlan<'_>, layout: &InternerLayout<'_>, interner: &Interner) -> Node {
+    let mut node = Node::new(kind::FILE, plan.path.clone());
+    for decl in &plan.decls {
+        node.push(decls::render(decl, plan, layout, interner));
+    }
+    for fn_node in fns::render_all(plan, layout) {
+        node.push(fn_node);
+    }
+    node
+}
+
+// -- shared value formatting --------------------------------------------------
+
+/// A [`TypeSize`] as a node value: the bounded byte total, plus an explicit
+/// `+ unbounded` marker when the compiler refused to bound part of it. **Never**
+/// a guessed total — the unbounded components are listed as their own nodes.
+fn size_value(size: &TypeSize) -> String {
+    if size.is_bounded() {
+        format!("{} B", size.bounded_bytes)
+    } else {
+        format!("{} B + unbounded", size.bounded_bytes)
+    }
+}
+
+/// A plain byte count as a node value.
+fn bytes_value(bytes: u64) -> String {
+    format!("{bytes} B")
+}
+
+/// One node per unbounded component, naming the path that reaches it, its type
+/// label, and why it has no static size. Appended to whichever declaration the
+/// component was reported under, where the path is rooted.
+fn unbounded_children(components: &[UnboundedComponent], into: &mut Node) {
+    for c in components {
+        let path = if c.path.is_empty() {
+            "<root>"
+        } else {
+            c.path.as_str()
+        };
+        into.push(Node::new(
+            kind::UNBOUNDED,
+            format!(
+                "{path}: {} — {}",
+                c.ty,
+                crate::progress::reason_label(c.reason)
+            ),
+        ));
+    }
+}
+
+/// The query-surface position of `span` within `plan`'s page.
+fn span_in(plan: &FilePlan<'_>, span: ck_span::Span) -> Span {
+    Span::at(&plan.path, plan.src, span)
+}
