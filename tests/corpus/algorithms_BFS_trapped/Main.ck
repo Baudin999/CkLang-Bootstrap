@@ -148,6 +148,15 @@ fn bfs(g: Graph, src: Int) -> List<Int, 16> =
 // caller asked a reasonable question and the answer is "there isn't one" — so
 // it is a returned error, in an `or`-union. There is no `Result` to wrap it in
 // (docs/types.md · "Errors are data").
+//
+// The variant is BARE, which is what docs/types.md · "Error variant shape"
+// prescribes: "Error variants are bare by default — just the tag plus the
+// `Error` header — when all they have to add is prose." There is nothing
+// structured to carry here; the reason a path is missing is the same sentence
+// every time. That sentence belongs in the `hint` the `Error` trait contributes
+// — which does not exist yet (`trap.md` · "`composes Error` contributes no
+// fields"), so for now it lives in this comment: *no directed path joins the
+// two nodes*.
 data PathErr composes Error {
   NoPath
 }
@@ -190,7 +199,7 @@ fn rec<17> to(g: Graph, l: Level, dst: Int) -> Int or PathErr =
   match l.nodes.contains(dst) {
     true -> l.d,
     false -> match l.nodes {
-      [] -> PathErr::NoPath("no directed path joins the two nodes"),
+      [] -> PathErr::NoPath,
       _ -> to(g, advance(g, l), dst)
     }
   }

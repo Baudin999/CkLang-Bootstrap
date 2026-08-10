@@ -144,6 +144,31 @@ is the ascending key order, so a list that comes back sorted is simultaneously
 `insert` that put larger keys left would produce a list that is not sorted, and
 property 1 catches it without a separate invariant check ever being written.
 
+## R · Re-verification against standalone probes
+
+Every claim in this file has been re-checked with a **minimal standalone
+program** — the smallest source that exercises just that construct — rather than
+inferred from this app's own diagnostics. That discipline exists because one
+earlier claim in this family (`algorithms_BFS_trapped`, "an error variant cannot
+carry its hint") turned out to be an authoring bug in the app, not a gap in the
+language: the app declared a payload-free variant and called it with an
+argument. It survived a documentation re-read and died to a six-line probe.
+
+Confirmed standalone for this app:
+
+| claim | minimal probe | result |
+|---|---|---|
+| the shrinking tail | `fn rec<9> count(xs: List<Int,8>) -> Int = match xs { [] -> 0, [_, ..rest] -> 1 + count(rest) }` | `E0702 List<i64,7>` vs `List<i64,8>` |
+| `++` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> List<Int,8> = a ++ b` | `E0728 concat` |
+| `==` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> Bool = a == b` | `E0728 equals` |
+| the recursive `data` itself is fine | `data Tree { Leaf, Node(Tree, Int, Tree) }` + `insert` / `member` / `inorder` / `height` | CLEAN — five `rec<9>` fns, guard-selected arms, nested construction |
+
+The § 2 sizing claim is **not** a `ckc check` diagnostic and is not probeable
+that way — it is a property of the arena calculator, cited to its source
+(`ck_types/src/arena_size/mod.rs:116-119` and `:558-561`) and to
+docs/stdlib.md:445. It is stated as a question for the owner, not as a measured
+compiler refusal.
+
 Ratchet: delete a section above as its slice lands, and when the file is empty,
 delete `trap.md`, write `ck_driver/tests/algorithms_bst_trapped_run.rs`, and add
 the app to `RUNTIME_TESTED`.

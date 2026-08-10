@@ -196,6 +196,31 @@ own exit code (1..5), so a partial answer names itself:
 | 4 | `sort::<Score>(scores())[0].player` | `"dee"` |
 | 5 | `sort::<Score>(scores())[2].player` | `"ada"` (stability) |
 
+## R · Re-verification against standalone probes
+
+Every claim in this file has been re-checked with a **minimal standalone
+program** — the smallest source that exercises just that construct — rather than
+inferred from this app's own diagnostics. That discipline exists because one
+earlier claim in this family (`algorithms_BFS_trapped`, "an error variant cannot
+carry its hint") turned out to be an authoring bug in the app, not a gap in the
+language: the app declared a payload-free variant and called it with an
+argument. It survived a documentation re-read and died to a six-line probe.
+
+Confirmed standalone for this app:
+
+| claim | minimal probe | result |
+|---|---|---|
+| `++` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> List<Int,8> = a ++ b` | `E0728 concat` |
+| `==` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> Bool = a == b` | `E0728 equals` |
+| a `where` bound does not dispatch | `fn bigger<T>(a: T, b: T) -> T where T is Ord<_> = match a < b { … }` + one call | `E0728 no method lt on type ?49` + `E0712` |
+| arms need the comma | `match xs { [] -> 0` ⏎ `[a, ..rest] -> a }` | 9 errors, incl. `E0301 cannot find a in this scope` |
+| the comma fixes it | the same with `[] -> 0,` | CLEAN |
+| `E0146` is real and undocumented | `let w = x::Wrap<Int>;` | `E0146` (and `grep -rn E0146 docs/` is empty) |
+
+The `?49` in the `Ord` probe is the same shape as this app's `?50` — the number
+is an inference-variable id, so it differs between programs, which is itself
+evidence that it should not be in a user-facing message.
+
 Ratchet: delete a section above as its slice lands, and when the file is empty,
 delete `trap.md`, write `ck_driver/tests/algorithms_mergesort_trapped_run.rs`,
 and add the app to `RUNTIME_TESTED`.

@@ -74,8 +74,14 @@
 mod Main
 
 // A cycle is a fair answer to a fair question, so it is RETURNED. The payload
-// is the edge that closed the cycle — structured data the caller reports on —
-// while the explanation lives in the `hint`.
+// is the edge that closed the cycle — structured data the caller computes with
+// ("which dependency is circular?"), which is exactly what docs/types.md ·
+// "Error variant shape" says belongs in a payload rather than in prose.
+//
+// The prose half — *this edge points back at a node still on the walk's current
+// path, so the graph has a cycle* — belongs in the `hint` that `composes Error`
+// contributes. That field does not exist yet (`trap.md` · "`composes Error`
+// contributes no fields"), so the variant carries its `Edge` and nothing else.
 data CycleErr composes Error {
   Cyclic(Dfs::Edge)
 }
@@ -98,8 +104,7 @@ fn topo(g: Dfs::Graph) -> List<Int, 12> or CycleErr = {
   let w = Dfs::walk(g);
   match w.back {
     [] -> reverse(w.postorder),
-    [e, ..rest] -> CycleErr::Cyclic(e,
-      "this edge points back at a node still on the walk's current path, so the graph has a cycle and no topological order exists")
+    [e, ..rest] -> CycleErr::Cyclic(e)
   }
 }
 

@@ -297,7 +297,7 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
   <p class="standfirst">Merge sort, BFS, Dijkstra, topological sort and a binary search tree, each in full intended CkLang, each run through <code>ckc check</code>. What idiomatic CkLang turns out to be, where it is verbose for no reason, and where the compiler could say more.</p>
   <p class="byline">
     tests/corpus/algorithms_{MergeSort,BFS,Dijkstra,TopoSort,BST}_trapped &nbsp;·&nbsp; branch <b>idiomatic-algorithms</b><br>
-    44 diagnostics across 5 apps &nbsp;·&nbsp; 1 resolution error, 43 typecheck &nbsp;·&nbsp; corpus + runtime_registry green
+    42 diagnostics across 5 apps &nbsp;·&nbsp; 1 resolution error, 41 typecheck &nbsp;·&nbsp; corpus + runtime_registry green
   </p>
 </header>
 
@@ -310,7 +310,7 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
   <div class="app">
     <h4>algorithms_BFS_trapped</h4>
     <p>The FIFO question. Queue-form and level-synchronous BFS, returned errors, the DFS graph unchanged.</p>
-    <p class="stat">16 errors · 0 traps</p>
+    <p class="stat">15 errors · 0 traps</p>
   </div>
   <div class="app">
     <h4>algorithms_Dijkstra_trapped</h4>
@@ -320,13 +320,20 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
   <div class="app">
     <h4>algorithms_TopoSort_trapped</h4>
     <p>Two modules, header/impl split. Returned error with a typed payload, <code>[..init, y]</code>.</p>
-    <p class="stat">12 errors · 0 traps</p>
+    <p class="stat">11 errors · 0 traps</p>
   </div>
   <div class="app">
     <h4>algorithms_BST_trapped</h4>
     <p>A self-recursive <code>data</code> sum. Positional payloads, guard-selected arms, and one hard question.</p>
     <p class="stat">4 errors · 0 traps</p>
   </div>
+</div>
+
+<div class="note">
+  <span class="tag">How every claim here was verified — and one that failed</span>
+  <p>Each finding below was re-checked against a <strong>minimal standalone probe</strong>: the smallest program that exercises just that construct, run through <code>ckc check</code> on its own. That is not the process I started with, and the difference matters.</p>
+  <p>An earlier draft of this report headlined "a returned error cannot carry its <code>hint</code>", citing <code>E0704</code> and <code>E0701</code> from two of the apps. <strong>It was wrong.</strong> Payload-carrying error variants work fine; the diagnostics came from my own declarations — a payload-free variant called with an argument, and a one-payload variant called with two. The compiler was refusing invalid source, correctly. The claim had survived a documentation re-read (<code>docs/types.md:316</code> really does show <code>ParseErr::Empty("input was empty")</code>, and <code>Types.ck:92</code> really does call <code>hint</code> "the non-empty trailing arg at construction") and it died in thirty seconds to a six-line probe.</p>
+  <p>The correction is <a href="#v3">V3</a>, and the residue is roughly a tenth the size of the claim. Everything else in this report has since been re-probed; the surviving findings are listed with the probe that establishes them. <strong>Re-reading the spec tells you what the language intends. Only running the compiler tells you what it refuses.</strong></p>
 </div>
 
 <!-- ═══════════════════════════════════════════════ 1 -->
@@ -394,7 +401,7 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 
 <p>Writing <code>fn rec&lt;33&gt; merge</code> forced me to state <em>why</em>: "merge emits exactly one element per activation and there are at most 32 elements across the two lists, plus the base case". I had to construct that argument before the code compiled, not after a test failed. That is a design win at authoring time and it applies to an AI author more than a human one — the annotation is a slot the model must fill with a reason, and a wrong number is a wrong reason made visible.</p>
 
-<p>The caveat: <code>rec&lt;N&gt;</code> is <strong>not enforced at runtime today</strong> (a <code>rec&lt;3&gt;</code> cycle recursing ten deep runs to completion), while <code>while&lt;N&gt;</code> and the arena are. The discipline is currently honour-system in exactly the place it does the most authoring work.</p>
+<p>The caveat, in the compiler's own words (<a href="docs/current-state.md">docs/current-state.md</a>:756–763): <code>rec&lt;N&gt;</code> is <em>"compile-time landed, execution not"</em> — the cycle check runs and the arena sizes to <code>frame × (N+1)</code>, but <em>"<strong>Not</strong> yet: … the runtime overflow trap <code>Panic::raise(StackOverflow)</code> (FS9)"</em>. So <code>while&lt;N&gt;</code> and the arena are enforced and <code>rec&lt;N&gt;</code> is not, which leaves the discipline honour-system in exactly the place it does the most authoring work.</p>
 
 <h4>4 · An O(n) scan is defensible <em>because</em> the bound is visible</h4>
 
@@ -448,7 +455,7 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 <div class="fhead"><span class="fid">V1</span><span class="chip a">A · compiler</span><span class="chip c">C · which of three routes</span></div>
 <h3>A recursive fold over a shrinking list has no spelling that typechecks</h3>
 
-<p>This is the headline. It blocks <strong>every recursive fold in four of the five apps</strong> and produces 9 of the 44 diagnostics on its own. The fifth app, merge sort, escapes only by accident — its lists are generic in <code>T</code>, so the bound comparison is deferred behind the unresolved trait bound (V6) and will surface the moment that lands.</p>
+<p>This is the headline. It blocks <strong>every recursive fold in four of the five apps</strong> and produces 9 of the 42 diagnostics on its own. The fifth app, merge sort, escapes only by accident — its lists are generic in <code>T</code>, so the bound comparison is deferred behind the unresolved trait bound (V6) and will surface the moment that lands.</p>
 
 <p><code>[v, ..rest]</code> on a <code>List&lt;T, 16&gt;</code> binds <code>rest : List&lt;T, 15&gt;</code>. That is correct — the bound is part of the type's identity (<a href="docs/types.md">docs/types.md</a> · "Collections carry a maximum size") and the tail's maximum genuinely is one smaller. So passing it back to the function's own parameter is a real type error:</p>
 
@@ -494,8 +501,9 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
     <text x="580" y="57" fill="var(--ink-3)" font-size="10.5">bound mismatch</text>
     <text x="580" y="127" fill="var(--bad)" font-size="12" font-weight="600">E0706 + E0708</text>
     <text x="580" y="143" fill="var(--ink-3)" font-size="10.5">const param, no call site</text>
-    <text x="580" y="213" fill="var(--bad)" font-size="12" font-weight="600">E0013</text>
-    <text x="580" y="229" fill="var(--ink-3)" font-size="10.5">does not parse</text>
+    <text x="580" y="213" fill="var(--bad)" font-size="12" font-weight="600">parse, then E0702</text>
+    <text x="580" y="229" fill="var(--ink-3)" font-size="10.5">generic target unparsed;</text>
+    <text x="580" y="242" fill="var(--ink-3)" font-size="10.5">parenthesised, does not widen</text>
   </g>
 </svg>
 <figcaption>Every documented route out of the shrinking-tail bound is closed. Closing any one of the three unblocks all five apps.</figcaption>
@@ -503,13 +511,35 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 
 <p><strong>Route 2</strong> is what <code>algorithms_DFS_trapped/trap.md</code> already measured: inference is synthesis-only so <code>n</code> is not recovered from the argument (E0706), and a <em>value</em> argument in a call-site turbofish counts as zero type arguments (E0708) because the const-parameter mechanism landed only for <code>impl</code>-head return types.</p>
 
-<p><strong>Route 3</strong> is the one nobody had checked, and it is the cheapest to fix. <a href="docs/types.md">docs/types.md</a> says widening and narrowing are explicit, and <a href="docs/syntax.md">docs/syntax.md</a> gives one rule for the coercion turbofish — "<code>x::T</code>, starting with a letter, naming the whole target type". It parses after a <em>list literal</em> and not after an <em>identifier</em>:</p>
+<p><strong>Route 3</strong> is the one nobody had checked, and it fails twice over. An earlier draft of this report said "the parser stops at the comma inside the generic arguments". <strong>The comma is innocent.</strong> The split is generic versus non-generic <em>target type</em>:</p>
 
-<pre class="wide"><span class="ok">ok  </span> [<span class="nm">1</span>, <span class="nm">2</span>, <span class="nm">3</span>]::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt;      <span class="cm">// used throughout all five apps, clean</span>
-<span class="err">fail</span> xs::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt;             <span class="cm">// error[E0013]: unexpected token at top level</span>
-                                  <span class="cm">//              — the parser stops at the comma</span></pre>
+<div class="tablewrap">
+<table>
+<thead><tr><th>probe</th><th>result</th></tr></thead>
+<tbody>
+<tr><td><code>n::u8</code> — identifier, non-generic target</td><td><span class="ok">clean</span></td></tr>
+<tr><td><code>x::Meters</code> — identifier, non-generic <code>newtype</code></td><td><span class="ok">clean</span></td></tr>
+<tr><td><code>[1, 2, 3]::List&lt;Int, 16&gt;</code> — literal receiver, generic target</td><td><span class="ok">clean</span></td></tr>
+<tr><td><code>x::Wrap&lt;Int&gt;</code> — identifier, generic target, <strong>one</strong> type arg, no comma</td><td><span class="err">E0146</span> + E0055 + E0048×2</td></tr>
+<tr><td><code>take(xs::List&lt;Int, 16&gt;)</code> — in a call argument</td><td><span class="err">E0048</span></td></tr>
+<tr><td><code>fn widen(…) = xs::List&lt;Int, 16&gt;</code> — fn expression body</td><td><span class="err">E0013</span></td></tr>
+<tr><td><code>let w = xs::List&lt;Int, 16&gt;;</code> — in a <code>let</code></td><td><span class="err">E0055</span> + E0048</td></tr>
+</tbody>
+</table>
+</div>
 
-<p><strong>Judgment:</strong> the (A) part is unambiguous — the coercion turbofish should parse on any receiver, and that is a parser fix in an existing law. The (C) part is which of routes 2 and 3 is the <em>intended</em> way to write a fold, because they lead to very different corpora: route 2 makes every list helper generic in a size, route 3 puts a coercion on every recursive call. Route 3 is the smaller change; route 2 is the one that reads better at scale.</p>
+<p>The <code>E0146</code> on the single-argument case is the proof, and it is a lovely piece of evidence: <em>"same-precedence operators do not chain"</em> can only fire if <code>&lt;</code> and <code>&gt;</code> were consumed as <strong>comparisons</strong>. So <code>x::Wrap&lt;Int&gt;</code> is being read as <code>((x::Wrap) &lt; Int) &gt; …</code>. A letter-led coercion on a value receiver parses a bare type name and stops; it never enters the generic-argument grammar. <a href="docs/syntax.md">docs/syntax.md</a> states one rule — "<code>x::T</code> … naming the whole target type" — with no carve-out for <code>T</code> being generic.</p>
+
+<p>That also answers a question the codes raise: <strong>E0048 and E0013 are both correct</strong>, and so are E0055 and E0146. They are context-dependent cascades of one parse failure, which is why two readers of the same bug report different codes. Only the single-type-argument case exposes the cause.</p>
+
+<p><strong>And the second failure survives a parser fix.</strong> Both spellings that <em>do</em> get past the parser still fail — the coercion parses and then does not widen:</p>
+
+<pre class="wide">take((xs)::<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt;)     <span class="err">error[E0702]</span>: argument has type `List&lt;i64, 8&gt;`,
+take(xs::&lt;<span class="ty">List</span>&lt;<span class="ty">Int</span>, <span class="nm">16</span>&gt;&gt;)                 parameter declared with type `List&lt;i64, 16&gt;`</pre>
+
+<p>The parenthesised receiver parses cleanly and the resulting expression is <em>still</em> <code>List&lt;Int, 8&gt;</code>. So route 3 needs a parser fix <strong>and</strong> a widening implementation. It is not the one-line escape it looks like — which changes the recommendation below.</p>
+
+<p><strong>Judgment:</strong> the (A) part is unambiguous — the coercion turbofish should accept a generic target on any receiver, and that is a parser fix in an existing law. The (C) part is which of routes 2 and 3 is the <em>intended</em> way to write a fold. Having probed both, I would now argue for <strong>route 2</strong>: route 3 needs two fixes rather than one, and it puts a coercion on every recursive call site, which is noise at exactly the place the language otherwise reads best. Route 2 makes every list helper generic in a size once, in its signature, where the bound already lives.</p>
 </div>
 
 <!-- V2 -->
@@ -517,7 +547,7 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 <div class="fhead"><span class="fid">V2</span><span class="chip a">A · compiler</span></div>
 <h3><code>List</code> composes four traits and implements none of them</h3>
 
-<p><strong>29 of the 44 diagnostics</strong> are one message with different method names:</p>
+<p><strong>29 of the 42 diagnostics</strong> are one message with different method names:</p>
 
 <pre class="wide"><span class="err">error[E0728]</span>: no method `concat`   on type `List&lt;i64, 16&gt;` — no trait implemented for it declares `concat`
 <span class="err">error[E0728]</span>: no method `equals`   on type `List&lt;i64, 16&gt;` — …
@@ -534,27 +564,28 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 </div>
 
 <!-- V3 -->
-<div class="finding">
-<div class="fhead"><span class="fid">V3</span><span class="chip a">A · compiler</span></div>
-<h3>A returned error cannot carry its <code>hint</code> — the field the whole error model rests on</h3>
+<div class="finding" id="v3">
+<div class="fhead"><span class="fid">V3</span><span class="chip a">A · compiler</span><span class="chip fine">CORRECTED — was a wrong headline</span></div>
+<h3><code>composes Error</code> contributes no fields, so a returned error has nowhere to put its explanation</h3>
 
-<p><a href="docs/types.md">docs/types.md</a> · "Errors are data" specifies <code>hint</code> as "the trailing argument at the construction site" and shows <code>ParseErr::Empty("input was empty")</code> (docs/types.md:316). <code>stdlib/Types.ck:92</code> repeats it verbatim. Measured on a reduced probe, neither shape exists:</p>
-
-<div class="tablewrap">
-<table>
-<thead><tr><th>written</th><th>result</th></tr></thead>
-<tbody>
-<tr><td><code>PathErr::NoPath("hint")</code></td><td><span class="err">E0704</span> expected a function, found <code>PathErr::NoPath</code></td></tr>
-<tr><td><code>PathErr::NoPath</code></td><td><span class="ok">clean</span></td></tr>
-<tr><td><code>ParseErr::Bad(3, "hint")</code></td><td><span class="err">E0701</span> expected 1 argument, found 2</td></tr>
-<tr><td><code>ParseErr::Bad(3)</code></td><td><span class="ok">clean</span></td></tr>
-</tbody>
-</table>
+<div class="note">
+  <span class="tag">What this finding said before, and why it was wrong</span>
+  <p>An earlier draft headlined: <em>"a returned error cannot carry its <code>hint</code> — every returned error in CkLang today is meaning-free."</em> The evidence was <code>E0704</code> from BFS and <code>E0701</code> from TopoSort. Both diagnostics were <strong>the compiler correctly refusing my own invalid source</strong>: I had declared <code>data PathErr composes Error { NoPath }</code> — a payload-free variant — and then called it with an argument, and declared <code>Cyclic(Edge)</code> with one payload and called it with two.</p>
+  <p>Everything I believed was broken works. Verified standalone, all clean: one-payload variants, two-payload variants, record payloads, <code>composes Error</code> alongside a payload, and matching an <code>Int or PathErr</code> union with an <code>n: Int</code> arm beside a variant arm. The apps are fixed and the source is now valid.</p>
 </div>
 
-<p>So a returned error today can carry its typed payload but <strong>not its explanation</strong>. Note the asymmetry: the <em>raise</em> lane has a working spelling — <code>Panic::raise(payload, hint)</code>, used throughout <code>stdlib/Ring.ck</code> — so it is specifically the lane the docs call the good one ("drive raises to zero") that has no way to say why.</p>
+<p>The residue is real but roughly a tenth the size. One thing genuinely does not work — the <code>Error</code> trait's <em>contributed fields</em>:</p>
 
-<p>This ranks third rather than tenth because of what <code>hint</code> is for. <a href="docs/types.md">docs/types.md</a>: "The author supplies <em>meaning</em> (<code>hint</code>); the system supplies <em>navigation</em> (<code>site</code>, <code>stacktrace</code>, <code>cause</code>)." Every returned error in a CkLang program is currently meaning-free. For an AI-first language whose selling point is that the meta stream is legible, that is the wrong field to be missing. <strong>Judgment: (A)</strong> — the law is specified, in two places, and the compiler has not landed it.</p>
+<pre class="wide"><span class="kw">data</span> <span class="ty">PathErr</span> <span class="kw">composes</span> <span class="ty">Error</span> { NoPath }
+<span class="kw">fn</span> why(e: <span class="ty">PathErr</span>) -&gt; <span class="ty">String</span> = e.hint
+
+<span class="err">error[E0718]</span>: no field `hint` on type `PathErr::NoPath`</pre>
+
+<p><a href="docs/traits.md">docs/traits.md</a> · "Trait fields" specifies that a trait's declared fields are "contributed … mixin-style" and read "as plain value members on the implementing value (<code>v.id</code>, <code>e.hint</code>)", and <code>stdlib/Types.ck:91–96</code> declares <code>Error</code> with exactly four of them — <code>hint</code>, <code>site</code>, <code>stacktrace</code>, <code>cause</code>. None exist on a value today. <strong><code>composes Error</code> currently parses, does not fail, and adds nothing.</strong></p>
+
+<p>This is a <em>trait-fields</em> gap, not an error-model gap, and it costs each app one comment where a <code>hint</code> would have gone. The consequence worth naming is narrower than the original claim: a returned error carries its tag and its typed payload perfectly well, but the author's explanation has no slot — so the "meaning" half of <a href="docs/types.md">docs/types.md</a>'s <em>"the author supplies meaning (<code>hint</code>); the system supplies navigation (<code>site</code>, <code>stacktrace</code>, <code>cause</code>)"</em> has nowhere to live yet. <strong>Judgment: (A)</strong> — specified in two places, not landed.</p>
+
+<p>One consolation for having got this wrong: it produced the best diagnostics finding in the report. See <a href="#d3">D3</a> — the message that misled me is <em>still</em> a bad message, precisely because it never suggested that the mistake might be mine.</p>
 </div>
 
 <!-- V4 -->
@@ -670,7 +701,9 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 
 <p>A <strong>block</strong> body's closing <code>}</code> is indexable too, so this bites even when the previous arm ends in a brace. <code>algorithms_DFS_trapped/trap.md</code> § 3 concludes from the same symptom that "a newline-sensitive postfix rule, or an arm terminator, is the decision to make", and rewrites <code>[] -&gt; w</code> as <code>_ -&gt; w</code> to dodge it.</p>
 
-<p><strong>The arm terminator already exists.</strong> That narrows the decision considerably: either make the comma mandatory between arms — one grammar change, and the source that reads best is already the legal one — or make the postfix loop refuse to cross an arm boundary. <strong>What should be off the table is leaving both spellings legal, one of which silently reparses the next arm as an index.</strong> A silent misparse into six cascading errors 40 lines downstream is the worst possible failure mode for an AI author, because the reported location is nowhere near the cause.</p>
+<p><strong>The arm terminator already exists — but it is an accident, not a recommendation.</strong> That matters, and it was worth checking: <code>grep -n "arm" docs/syntax.md</code> returns exactly one hit, the <code>when</code>-guard section, and syntax.md's statement grammar has no <code>match</code> production at all. So the comma is <em>accepted by the parser and documented nowhere</em>. The stdlib uses both forms — <code>Types.ck:310</code> comma-separated, <code>Prelude.ck:524</code> bare — which is how a codebase ends up with one file that reparses and one that does not, with nothing to point at.</p>
+
+<p>That narrows the decision considerably: either make the comma mandatory between arms — one grammar change, and the source that reads best is already the legal one — or make the postfix loop refuse to cross an arm boundary. <strong>What should be off the table is leaving both spellings legal, one of which silently reparses the next arm as an index.</strong> A silent misparse into six cascading errors 40 lines downstream is the worst possible failure mode for an AI author, because the reported location is nowhere near the cause.</p>
 </div>
 
 <!-- V8 -->
@@ -730,9 +763,10 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 <tr><td><code>E0728</code> (concrete)</td><td>no method <code>filter</code> on <code>List&lt;Edge, 16&gt;</code> — no trait implemented for it declares <code>filter</code></td><td><span class="ok">mostly</span> — you learn the trait, not the impl, is missing</td></tr>
 <tr><td><code>E0728</code> (generic)</td><td>no method <code>lt</code> on type <code>?50</code></td><td><span class="err">no</span> — <code>?50</code> is not in the source</td></tr>
 <tr><td><code>E0712</code></td><td>trait <code>Ord</code> is not yet available</td><td><span class="err">no</span> — no path forward, no type named</td></tr>
-<tr><td><code>E0704</code></td><td>expected a function, found <code>PathErr::NoPath</code></td><td><span class="err">no</span> — sent me looking for the wrong thing</td></tr>
+<tr><td><code>E0704</code></td><td>expected a function, found <code>PathErr::NoPath</code></td><td><span class="err">no</span> — correct refusal, but it never says the mistake is the author's</td></tr>
+<tr><td><code>E0718</code></td><td>no field <code>hint</code> on type <code>PathErr::NoPath</code></td><td><span class="ok">yes</span> — names the field and the exact type</td></tr>
 <tr><td><code>E0303</code> (in scrutinee)</td><td>expected a value, but <code>Edge</code> is a type</td><td><span class="err">no</span> — actively misleading</td></tr>
-<tr><td><code>E0013</code> (coercion)</td><td>unexpected token at top level</td><td><span class="err">no</span> — wrong place, wrong level</td></tr>
+<tr><td><code>E0013</code>/<code>E0048</code>/<code>E0055</code> (coercion)</td><td>unexpected token at top level / expected expression / expected <code>;</code></td><td><span class="err">no</span> — three codes for one cause, none of them it</td></tr>
 <tr><td><code>E0301</code> (masking)</td><td>cannot find <code>new</code> in data type <code>Map</code></td><td><span class="err">no</span> — hides 17 more</td></tr>
 </tbody>
 </table>
@@ -793,7 +827,9 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 
 <p>"Not yet available" is honest about being a not-built-yet, which is good — CkLang messages generally are, and that is a real strength. But it names no path forward. It does not say whether the bound is unsatisfied, unregistered, or unimplemented; it does not name <code>Int</code> or <code>Score</code>; and it does not say that the impl it needs is sitting in the Prelude. An agent's next move after this message is a guess.</p>
 
-<h3>D3 · <code>E0704</code> reports the resolver's conclusion, not the author's mistake</h3>
+<h3 id="d3">D3 · <code>E0704</code> was right about the code and silent about the author</h3>
+
+<p>This is the message that cost me the most time, and it is a better finding now that I know the compiler was correct. <code>E0704</code> fired on <code>PathErr::NoPath("no directed path joins the two nodes")</code> where <code>NoPath</code> is a payload-free variant. The refusal is right. <strong>The message is still wrong, because nothing in it suggests the mistake might be mine.</strong></p>
 
 <div class="twoup">
 <div>
@@ -805,23 +841,27 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 </div>
 <div>
 <p class="lbl">Wanted</p>
-<pre class="as-wanted"><span class="err">error[E0704]</span>: `PathErr::NoPath` is a bare variant and
-  takes no arguments
+<pre class="as-wanted"><span class="err">error[E0704]</span>: `PathErr::NoPath` is declared with no
+  payload, so it takes no arguments
   --&gt; Main.ck:193
 193 | [] -&gt; <span class="ty">PathErr</span>::NoPath(<span class="st">"no directed path …"</span>),
     |                      ^^^^^^^^^^^^^^^^^^^^^^
-<span class="cm">note: this looks like the `hint` trailing argument
-      (docs/types.md · "Errors are data"). Variant-with-hint
-      construction is not built yet; write `PathErr::NoPath`
-      and carry the explanation at the call site.</span></pre>
+<span class="cm">note: declared here
+150 | data PathErr composes Error { NoPath }
+help: to carry a value, give the variant a payload —
+      `NoPath(String)` — or drop the argument.</span></pre>
 </div>
 </div>
 
-<p>This is the message that cost me the most time. "Expected a function" is what the resolver concluded after failing to interpret <code>NoPath(…)</code> as a call; it is not a description of what the author did. I went looking for a missing constructor and a wrong module path — the two things that were in fact fine. The information needed to say the right thing is all present: the resolver knows <code>NoPath</code> is a bare variant, knows it composes <code>Error</code>, and knows the single argument is a <code>String</code>.</p>
+<p>"Expected a function" is what the resolver concluded after failing to interpret <code>NoPath(…)</code> as a call. It is not a description of what the author did. Reading it, I went looking for a missing constructor, then for an unimplemented language feature — and <a href="docs/types.md">docs/types.md</a>'s "the hint is the trailing argument at the construction site" made that second theory <em>plausible</em>, so I shipped it as a headline finding. A message that had named the variant's own declaration, three lines up, would have ended the investigation immediately.</p>
 
-<h3>D4 · <code>E0303</code> in a match scrutinee is the one actively misleading message</h3>
+<p>The general rule this is an instance of, and the reason it belongs at the top of this section: <strong>when the compiler refuses valid-looking code, an AI author's default hypothesis is that the language is incomplete</strong> — because in a bootstrap compiler it very often is. A diagnostic that does not actively rule that out is a diagnostic that invites a wrong bug report. Every "not yet available" message in this compiler is doing that job well; <code>E0704</code> is doing the opposite.</p>
 
-<p><code>expected a value, but Edge is a type</code>, emitted for <code>match e == Dfs::Edge { src: 2, dst: 0 } {</code>. <code>Dfs::Edge</code> <em>is</em> being used as a value constructor and that is legal everywhere else in the same file — <code>dag()</code> builds eight of them. The message asserts something false about the program. The message that would have saved the trip:</p>
+<h3 id="d4">D4 · <code>E0303</code> in a match scrutinee is the one actively false message</h3>
+
+<p><code>expected a value, but Edge is a type</code>, emitted for <code>match e == Dfs::Edge { src: 2, dst: 0 } {</code>. <code>Dfs::Edge</code> <em>is</em> being used as a value constructor and that is legal everywhere else in the same file — <code>dag()</code> builds eight of them. The message asserts something false about the program.</p>
+
+<p>Probed standalone, it is precisely a <em>qualified-path</em> effect: a two-module fixture reproduces <code>E0303</code> plus five cascading parse errors, while the same record literal written unqualified in a single module gives the parse cascade with no <code>E0303</code> at all. So the resolver reaches a path segment mid-cascade and reports on it. The message that would have saved the trip:</p>
 
 <pre class="wide"><span class="err">error</span>: a record literal in a `match` scrutinee is ambiguous with the match body
   --&gt; Main.ck:185
@@ -852,7 +892,7 @@ hr.end { border: 0; border-top: 2px solid var(--ink); margin: 5rem 0 1.5rem; }
 
 <ul>
   <li><strong>Multiple carets under one source line.</strong> Two <code>++</code> failures on the same line are shown on the same rendered line, both marked. That is better than most compilers and it made the LC9 story obvious at a glance.</li>
-  <li><strong><code>note: bound declared here</code> / <code>note: callee declared here</code>.</strong> The cross-reference to the declaration is present on E0728, E0701 and E0702, and it is exactly what turns a local error into a fixable one.</li>
+  <li><strong><code>note: bound declared here</code> / <code>note: callee declared here</code>.</strong> The cross-reference to the declaration is present on E0728, E0702 and E0706, and it is exactly what turns a local error into a fixable one. <code>E0704</code> is the outlier that has no such note — and it is the one that misled me.</li>
   <li><strong>Messages that admit they are not-built-yet.</strong> "trait <code>Ord</code> is not yet available" is the wrong shape but the right honesty. An agent that knows a feature is unbuilt stops trying to fix its own code — which is far better than a message that implies user error.</li>
   <li><strong><code>ckc check --traps</code>.</strong> Emitting <code>trap.md</code> blocks ready to paste is exactly the right ergonomic for a corpus that ratchets. It is also how I learned which diagnostics the harness reconciles versus which are prose-only, which no doc states.</li>
 </ul>
@@ -900,7 +940,7 @@ dijkstra/closer    ≤ <span class="nm">2</span> map probes, each ≤ <span clas
 <!-- ═══════════════════════════════════════════════ 5 -->
 <h2><span class="num">05</span>The trap ledger</h2>
 
-<p>Every gap declared across the five new apps, deduplicated, as one work list. "Apps" counts how many of the five hit it. Sorted by value.</p>
+<p>Every gap declared across the five new apps, deduplicated, as one work list, after the standalone-probe pass described at the top. "Apps" counts how many of the five hit it. Sorted by value. One row that appeared in an earlier draft — "a returned error variant cannot carry its <code>hint</code>" — has been <strong>withdrawn</strong>: it was my own invalid source, and what remains of it is row 3.</p>
 
 <div class="tablewrap">
 <table>
@@ -911,7 +951,7 @@ dijkstra/closer    ≤ <span class="nm">2</span> map probes, each ≤ <span clas
 <tr>
   <td>1</td>
   <td>Recursive fold over a shrinking list: fixed bound fails, generic bound fails, explicit widening does not parse</td>
-  <td><code>E0702</code> <code>E0706</code> <code>E0708</code> <code>E0013</code></td>
+  <td><code>E0702</code> <code>E0706</code> <code>E0708</code> <code>E0146</code></td>
   <td>4/5</td>
   <td><span class="chip a">A</span> <span class="chip c">C</span></td>
   <td>docs/types.md · "Collections carry a maximum size"; docs/syntax.md · turbofish</td>
@@ -926,11 +966,11 @@ dijkstra/closer    ≤ <span class="nm">2</span> map probes, each ≤ <span clas
 </tr>
 <tr>
   <td>3</td>
-  <td>A returned error variant cannot carry its <code>hint</code>, bare or with a payload</td>
-  <td><code>E0704</code> <code>E0701</code></td>
+  <td><code>composes Error</code> contributes none of its four fields — <code>e.hint</code> does not exist</td>
+  <td><code>E0718</code></td>
   <td>2/5</td>
   <td><span class="chip a">A</span></td>
-  <td>docs/types.md:316 · "Errors are data"; Types.ck:92</td>
+  <td>docs/traits.md · "Trait fields"; Types.ck:91–96</td>
 </tr>
 <tr>
   <td>4</td>
@@ -1026,7 +1066,7 @@ dijkstra/closer    ≤ <span class="nm">2</span> map probes, each ≤ <span clas
   <td>—</td>
   <td>5/5</td>
   <td><span class="chip a">A</span></td>
-  <td>docs/syntax.md · Loops ("the bounded-everything family's uniform rule")</td>
+  <td>docs/current-state.md:756–763 — "compile-time landed, execution not … <strong>Not</strong> yet: the runtime overflow trap <code>Panic::raise(StackOverflow)</code> (FS9)"</td>
 </tr>
 <tr>
   <td>16</td>
@@ -1042,12 +1082,13 @@ dijkstra/closer    ≤ <span class="nm">2</span> map probes, each ≤ <span clas
 
 <p class="foot"><sup>*</sup> Written around in the source rather than left in, so it produces no diagnostic in the committed apps. Recorded because it cost real time and would cost it again.</p>
 
-<h3>Three things that are fine — leave them alone</h3>
+<h3>Four things that are fine — leave them alone</h3>
 
 <ul>
   <li><strong>There is no <code>Queue&lt;T, N&gt;</code> type and there should not be.</strong> A bounded list consumed head-first is the queue; its capacity is its type's bound; <code>drain</code> is five lines. Adding a queue type would be a second spelling for one idea. The only thing missing is the <code>Concat</code> impl the queue shares with everything else.</li>
   <li><strong>The priority queue as a fold, not a heap.</strong> On bounded collections the scan is both prettier and faster, and the bound in the signature is what makes that trade legible. If a <code>List&lt;Int, 4096&gt;</code> ever needs the heap, the answer is a <code>Heap&lt;T, N&gt;</code> stdlib type in CkLang — not index arithmetic inlined into the algorithm.</li>
   <li><strong><code>E0146</code>'s no-chaining rule.</strong> Defensible, and its message is the best in the compiler. Document it; do not relax it.</li>
+  <li><strong>A string literal needs a pin to reach a wider declared bound.</strong> Probed, and it is the explicit-widening law working exactly as specified, uniformly: a literal synthesises a power-of-two bucket — <code>"hi"</code> is <code>String&lt;2&gt;</code>, <code>"ada"</code> is <code>String&lt;4&gt;</code>, <code>"hello"</code> is <code>String&lt;8&gt;</code>, a 20-character sentence is <code>String&lt;32&gt;</code> — and every wider slot (record field, variant payload, <code>fn</code> parameter) needs <code>::String&lt;N&gt;</code>. Same rule as <code>[1, 2, 3]::List&lt;Int, 16&gt;</code>, same reason (generics are invariant, widening is explicit), same one-token fix. It reads as friction until you notice it is the <em>only</em> place the bound could be chosen, and the language's stated position is that this verbosity is the point.</li>
 </ul>
 
 <h3>One pre-existing flake, not caused by this work</h3>
@@ -1056,7 +1097,7 @@ dijkstra/closer    ≤ <span class="nm">2</span> map probes, each ≤ <span clas
 
 <hr class="end">
 <p class="foot">
-  Five apps, five <code>trap.md</code> files, 44 measured diagnostics, one declared trap line. All source under <code>tests/corpus/algorithms_*_trapped/</code>; every claim in this report carries a <code>file:line</code>, a verbatim compiler message, or a doc quote.<br>
+  Five apps, five <code>trap.md</code> files, 42 measured diagnostics, one declared trap line. All source under <code>tests/corpus/algorithms_*_trapped/</code>; every claim in this report carries a <code>file:line</code>, a verbatim compiler message, or a doc quote.<br>
   Gates at time of writing: <code>corpus_apps_match_their_trap_md</code> ok · <code>runtime_coverage_is_exhaustive</code> ok.
 </p>
 

@@ -216,6 +216,31 @@ Property 3 is the discriminating one: 4 settles before 3 although 4 is further
 from the source in hops. A BFS-shaped bug that ordered by structure rather than
 by cost passes 1, 2, 4 and 5 and fails only 3.
 
+## R · Re-verification against standalone probes
+
+Every claim in this file has been re-checked with a **minimal standalone
+program** — the smallest source that exercises just that construct — rather than
+inferred from this app's own diagnostics. That discipline exists because one
+earlier claim in this family (`algorithms_BFS_trapped`, "an error variant cannot
+carry its hint") turned out to be an authoring bug in the app, not a gap in the
+language: the app declared a payload-free variant and called it with an
+argument. It survived a documentation re-read and died to a six-line probe.
+
+Confirmed standalone for this app:
+
+| claim | minimal probe | result |
+|---|---|---|
+| `Map` / `Set` have no constructor | `fn a() -> Map<Int,Int,8> = Map::new()` | `E0301 cannot find new in data type Map` (and `Set`) |
+| `Map` / `Set` have no operations | `.get` `.set` `.keys` on `Map<Int,Int,8>`; `.add` `.contains` on `Set<Int,8>` | `E0728` ×5, one per method |
+| `Option::Some(v)` cannot infer `T` | `fn f(v: Int) -> Option<Int> = Option::Some(v)` | `E0706 cannot determine type argument T` |
+| the pin fixes it | `Option::Some::<Int>(v)` | CLEAN |
+| one resolution error masks the rest | this app with `Map::new()` stubbed out | 1 error becomes 17 |
+
+Not re-probed, because it is not a diagnostic: the `Option` combinator finding
+(§ 4) is a verbosity observation about code that typechecks in shape, and the
+`Map` iteration-order and lookup-return-shape questions (§ 3) are quotations
+from docs/stdlib/type_collections.md's own "pending design" list.
+
 Ratchet: delete a section above as its slice lands (starting with the `### Main.ck`
 block the moment `Map` becomes constructible), and when the file is empty,
 delete `trap.md`, write `ck_driver/tests/algorithms_dijkstra_trapped_run.rs`,

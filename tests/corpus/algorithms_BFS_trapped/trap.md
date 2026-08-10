@@ -7,7 +7,7 @@ compiler. Reconciled strict-exhaustive both ways by the corpus harness
 **No front-end traps.** `ckc check --traps` reports the app clean, so this file
 carries no `### Main.ck` block. Everything below is typecheck and beyond.
 
-## 1 · Typecheck — `ckc check` (16 errors)
+## 1 · Typecheck — `ckc check` (15 errors)
 
 ### The shrinking tail (E0702) — 5 errors, and the headline finding
 
@@ -34,8 +34,10 @@ The language's answer is to be generic in the bound —
 fn offer<n: Size>(w: Wave, pending: List<Edge, n>) -> Wave = …
 ```
 
-— and that is exactly what `algorithms_DFS_trapped/trap.md` § 1 measured as
-**E0706 + E0708**: inference is synthesis-only so `n` is not recovered from the
+— and that fails too. Re-measured here as a standalone probe rather than taken
+from `algorithms_DFS_trapped/trap.md` § 1, which reports the same pair:
+**E0706 ×2 + E0708 ×2** (`cannot determine type argument n for count`;
+`turbofish provides 0 type arguments, count declares 1`): inference is synthesis-only so `n` is not recovered from the
 argument, and a *value* argument in a call-site turbofish counts as zero type
 arguments, because the const-parameter mechanism landed only for `impl`-head
 return types (docs/types.md: the use-site resolution step is "deliberately not
@@ -43,20 +45,43 @@ built"). So both spellings fail, in different ways.
 
 The third spelling — widening the tail back explicitly, which docs/types.md says
 is how narrowing and widening are done ("widening or narrowing is explicit") —
-**does not parse**. Measured on a reduced probe:
+**fails twice over**, and the second failure is the interesting one.
+
+*First, on a bare identifier it does not parse* — but not for the reason an
+earlier draft of this file gave ("the parser stops at the comma"). The comma is
+innocent. Measured, each a standalone probe:
+
+| probe | result |
+|---|---|
+| `n::u8` (identifier, non-generic target) | CLEAN |
+| `x::Meters` (identifier, non-generic `newtype`) | CLEAN |
+| `[1, 2, 3]::List<Int, 16>` (literal receiver, generic target) | CLEAN |
+| `x::Wrap<Int>` (identifier, generic target, **one** type arg, no comma) | **E0146** + E0055 + E0048 ×2 |
+| `take(xs::List<Int, 16>)` (identifier, in a call argument) | E0048 |
+| `fn widen(…) = xs::List<Int, 16>` (identifier, fn expression body) | E0013 |
+| `let w = xs::List<Int, 16>;` (identifier, in a `let`) | E0055 + E0048 |
+
+The split is **generic versus non-generic target type**, not commas: a
+letter-led coercion on a value receiver parses a bare type name and stops. The
+`E0146` on the single-argument case is the proof — "same-precedence operators do
+not chain" can only fire if `<` and `>` were consumed as **comparisons**. So
+`x::Wrap<Int>` is being read as `((x::Wrap) < Int) > …`. The cascade code the
+author actually sees (E0048 / E0013 / E0055) is whatever the surrounding
+construct hits next, which is why two readers of the same bug report different
+codes.
+
+*Second — and this is the part that survives a parser fix — the coercion does
+not widen a list bound even when it parses.* Both spellings that get past the
+parser still fail:
 
 ```
-fn widen(xs: List<Int, 8>) -> List<Int, 16> = xs::List<Int, 16>
-error[E0013]: unexpected token at top level (expected a declaration keyword)
-   |                                                           ^ E0013   (the `,`)
+take((xs)::List<Int, 16>)     error[E0702]: argument has type `List<i64, 8>`,
+take(xs::<List<Int, 16>>)                   parameter declared with type `List<i64, 16>`
 ```
 
-The coercion turbofish `x::List<T, N>` parses after a **list literal**
-(`[1, 2, 3]::List<Int, 16>` is used throughout these apps and is clean) but not
-after an **identifier**: the parser stops at the comma inside the generic
-arguments. docs/syntax.md · "the universal turbofish" describes one rule —
-"`x::T` — starting with a letter, naming the whole target type — is coercion" —
-with no carve-out for the receiver being a name rather than a literal.
+The parenthesised receiver parses cleanly and the resulting expression is still
+`List<Int, 8>`. So route 3 needs a parser fix **and** a widening implementation;
+it is not the one-line escape it looks like.
 
 That is the ranking: E0702 is not itself the bug. The bug is that **all three
 documented ways out of it are unavailable**, so a recursive list fold — the
@@ -97,39 +122,64 @@ only one in the level search. There is no colour field, no visited bitmask and
 no second `Set` — the answer list doubles as the membership structure. Restoring
 `.contains` restores both searches.
 
-### An error variant cannot carry its hint (E0704) — 1 error
+### `composes Error` contributes no fields — 0 errors, and a corrected claim
+
+**An earlier draft of this file declared a gap here that does not exist.** It
+read "an error variant cannot carry its hint (E0704)" and cited
+`PathErr::NoPath("no directed path joins the two nodes")`. That was an
+**authoring bug, not a language gap**: `NoPath` was declared with no payload and
+called with one argument, and `E0704: expected a function` is the correct
+refusal. Payload-carrying variants work fine. Measured, each a standalone probe:
 
 ```
-error[E0704]: expected a function, found `PathErr::NoPath`
-  --> Main.ck:193
-193 |       [] -> PathErr::NoPath("no directed path joins the two nodes"),
+data PathErr { NoPath(String) }
+fn f() -> Int or PathErr = PathErr::NoPath("no route"::String<64>)     CLEAN
+data ParseErr { Bad(Int, String) }
+fn f() -> Int or ParseErr = ParseErr::Bad(3, "third token"::String<64>) CLEAN
+data CycleErr { Cyclic(Edge, String) }                                  CLEAN
+data PathErr composes Error { NoPath }   +   PathErr::NoPath            CLEAN
+match f() { n: Int -> n, PathErr::NoPath(m) -> 1 }                      CLEAN
 ```
 
-docs/types.md · "Errors are data" specifies `hint` as *"the trailing argument at
-the construction site"* and shows the exact form this app writes
-(`ParseErr::Empty("input was empty")`, docs/types.md:317). `stdlib/Types.ck:92`
-repeats it: `hint: String  // required — the non-empty trailing arg at construction`.
+So `or`-union returns, one-payload variants, two-payload variants, record
+payloads, `composes Error` alongside a payload, and matching a union against
+`n: Int` are **all supported today**. The app now declares `NoPath` bare and
+constructs it bare, which is what docs/types.md · "Error variant shape"
+prescribes anyway ("bare by default … when all they have to add is prose"), and
+it is clean.
 
-The compiler implements neither shape. Measured on a reduced probe:
+**The residue, at its true size.** One thing genuinely does not work: the
+`Error` trait's contributed fields. Measured:
 
-| written | result |
-|---|---|
-| `PathErr::NoPath("hint")` | `E0704: expected a function, found PathErr::NoPath` |
-| `PathErr::NoPath` | clean |
-| `ParseErr::Bad(3, "hint")` | `E0701: expected 1 argument, found 2` |
-| `ParseErr::Bad(3)` | clean |
+```
+data PathErr composes Error { NoPath }
+fn why(e: PathErr) -> String = e.hint
 
-So a returned error today can carry its payload but **not its hint** — and the
-`hint` is the field the whole AI-first error story rests on (docs/types.md: "the
-author supplies *meaning* (`hint`); the system supplies *navigation*"). Note
-that the *raise* lane has a working spelling — `Panic::raise(payload, hint)`,
-used throughout `stdlib/Ring.ck` — so it is specifically the returned lane that
-has no way to say why.
+error[E0718]: no field `hint` on type `PathErr::NoPath`
+```
 
-E0704's message is also the least helpful in the set: "expected a function" is
-what the resolver concluded, not what the author did wrong. It should say that
-`NoPath` is a bare variant, that the extra argument looks like a `hint`, and
-that variant-with-hint construction is not yet built.
+docs/traits.md · "Trait fields" specifies that a trait body's field declarations
+are "contributed … mixin-style" and read "as plain value members on the
+implementing value (`v.id`, `e.hint`)", and `stdlib/Types.ck:91-96` declares
+`Error` with exactly four such fields (`hint`, `site`, `stacktrace`, `cause`).
+None of them exist on a value today, so `composes Error` is currently inert:
+it parses, it does not fail, and it adds nothing.
+
+That is a real (a)-class gap — the law is specified and the compiler has not
+landed it — but it is a **trait-fields** gap, not an error-model gap, and it
+costs this app exactly one comment where a `hint` would have gone. The
+consequence worth naming is narrower than it first looks: a returned error today
+carries its tag and its typed payload but has no slot for the author's
+explanation, so the *meaning* half of docs/types.md's "the author supplies
+meaning, the system supplies navigation" has nowhere to live yet.
+
+**The lesson, recorded because it is the point of a trap file.** The false claim
+survived a doc re-read — docs/types.md:316 really does show
+`ParseErr::Empty("input was empty")` and Types.ck:92 really does say "the
+non-empty trailing arg at construction" — and died in thirty seconds to a
+six-line probe. Re-reading the spec confirms what the language *intends*;
+only running the compiler establishes what it *refuses*. Every remaining section
+of this file has now been re-checked against a standalone minimal probe.
 
 ## 2 · The FIFO question — answered, and it needs no compiler work
 
@@ -204,6 +254,21 @@ The graph is `algorithms_DFS_trapped`'s, unchanged, so property 1 is directly
 comparable to that app's `preorder` of `[0, 1, 3, 6, 8, 4, 2, 5, 7]` — same
 graph, same start, different queue discipline, and the two lists differ from the
 second element on.
+
+## R · Re-verification against standalone probes
+
+Every claim in this file has been re-checked with a minimal standalone program.
+The probe tables live in § 1 (the three routes out of the shrinking tail) and in
+the corrected § 1 error-variant section; the remaining rows:
+
+| claim | minimal probe | result |
+|---|---|---|
+| `.filter` / `.map` on `List` | `xs.filter((x: Int) => x > 1)`, `xs.map(…)` | `E0728` ×2 |
+| `.contains` / `.len` / `.fold` on `List` | one fn each over `List<Int, 8>` | `E0728` ×3 |
+| `++` / `==` on `List` | `a ++ b`, `a == b` over `List<Int, 8>` | `E0728 concat`, `E0728 equals` |
+| `Set` has no constructor | `fn b() -> Set<Int, 8> = Set::new()` | `E0301 cannot find new in data type Set` |
+| `Set` has no operations | `.add`, `.contains`, `.len` on `Set<Int, 8>` | `E0728` ×3 |
+| bare error variant, bare use | `data PathErr composes Error { NoPath }` + `PathErr::NoPath` | CLEAN — what this app now writes |
 
 Ratchet: delete a section above as its slice lands, and when the file is empty,
 delete `trap.md`, write `ck_driver/tests/algorithms_bfs_trapped_run.rs`, and add

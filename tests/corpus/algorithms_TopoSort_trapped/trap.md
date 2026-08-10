@@ -32,7 +32,7 @@ That is stale: `tests/corpus/record_cross_module` is clean, and so is this app.
 **The header/impl split is usable now, and an algorithm that wants to be a
 reusable module should be written as one.**
 
-## 2 · Typecheck — `ckc check` (12 errors)
+## 2 · Typecheck — `ckc check` (11 errors)
 
 ### The shrinking tail again (E0702) — 3 errors
 
@@ -59,7 +59,7 @@ prettiest function in these five apps — is one of the casualties.
 2 × no method `contains` on `List<i64, 12>`      Dfs.ck:22,24 colour
 1 × no method `concat`   on `List<i64, 12>`      Main.ck:89   reverse
 3 × no method `equals`   on `List<i64, 12>`      Main.ck      the properties
-1 × no method `equals`   on `List<Edge, 12>`     Main.ck:184  the back-edge check
+1 × no method `equals`   on `List<Edge, 12>`     Main.ck      the back-edge check
 ```
 
 Same three rows as everywhere else: `Concat` and `Equals` are composed by `List`
@@ -71,26 +71,34 @@ LC9 row of docs/lowering.md.
 for the colour to disagree with the orders — the whole correctness argument of
 the walk rests on those two calls, and they are the two that do not compile.
 
-### An error variant cannot carry its hint (E0701) — 1 error
+### `composes Error` contributes no fields — 0 errors, and a corrected claim
+
+**An earlier draft of this file declared a gap here that does not exist.** It
+read "an error variant cannot carry its hint (E0701)" and cited
+`CycleErr::Cyclic(e, "…")`. That was an **authoring bug, not a language gap**:
+`Cyclic` declares one payload field and was called with two arguments, and
+`E0701: expected 1 argument, found 2` is the correct refusal. Verified
+standalone, this is clean:
 
 ```
-error[E0701]: expected 1 argument, found 2
-  --> Main.ck:101
-101 |     [e, ..rest] -> CycleErr::Cyclic(e,
-102 |       "this edge points back at a node still on the walk's current path, …")
+record Edge composes Equals, Show { src: Int, dst: Int }
+data CycleErr composes Error { Cyclic(Edge) }
+fn topo() -> Int or CycleErr = CycleErr::Cyclic(Edge { src: 2, dst: 0 })
+fn main() -> Int =
+  match topo() { n: Int -> n, CycleErr::Cyclic(e) -> e.src }
 ```
 
-The payload-variant twin of the E0704 `algorithms_BFS_trapped/trap.md` § 1
-records for a bare variant. `CycleErr::Cyclic(Dfs::Edge)` declares one field;
-supplying the `hint` as the trailing argument — which docs/types.md · "Errors
-are data" and `stdlib/Types.ck:92` both specify — is counted as a second
-positional payload.
+— `composes Error` beside a record payload, construction, and destructuring the
+payload out of the union in a `match` arm, all supported. The app now
+constructs `CycleErr::Cyclic(e)` and is clean.
 
-Note how much the error is costing here specifically. types.md · "Error variant
-shape" says structured data goes in the payload and prose goes in the `hint`,
-and this variant is the textbook case: the `Edge` is what the caller reports on,
-the sentence explaining what a back edge means is prose. Today you can have one
-or the other.
+**The residue, at its true size:** the `Error` trait contributes no fields.
+`e.hint` on a `composes Error` value is `E0718: no field hint`
+(measured; priced in full in `algorithms_BFS_trapped/trap.md` § 1). So the
+`Edge` payload — the part docs/types.md · "Error variant shape" says should be
+a payload — works, and the prose half that should ride in `hint` has nowhere to
+go. For this variant that is the better half surviving: "which dependency is
+circular?" is the question a caller actually computes with.
 
 ## 3 · A record literal cannot stand in a `match` scrutinee
 
@@ -145,6 +153,25 @@ reversed the *discovery* order instead of the *finish* order would return
 `[6, 5, 2, 4, 3, 1, 0]`, which puts 5 before 2 and violates `2 → 5`. Only
 postorder is sound, and the app asserts both lists so the difference is visible
 in the failure, not just in the verdict.
+
+## R · Re-verification against standalone probes
+
+Every claim in this file has been re-checked with a **minimal standalone
+program** rather than inferred from this app's own diagnostics — the discipline
+this app's own corrected § 1 exists to enforce. Confirmed standalone:
+
+| claim | result |
+|---|---|
+| shrinking cons tail | `E0702 List<i64,7>` vs `List<i64,8>` |
+| shrinking init/last tail (`[..init, y]`) | `E0702 List<i64,7>` vs `List<i64,8>` |
+| generic-in-the-bound route | `E0706` ×2 + `E0708` ×2 |
+| explicit widening, bare identifier + generic target | parse failure, code varies by context |
+| explicit widening, parenthesised or `::<…>` | parses, still `E0702` — does not widen |
+| `.filter` / `.map` / `.contains` / `.len` / `.fold` on `List` | `E0728` ×5 |
+| `++` and `==` on `List` | `E0728 concat`, `E0728 equals` |
+| `Set` has no constructor and no operations | `E0301 new`, `E0728` ×2 |
+| payload variants, two-payload variants, `composes Error` + payload, union `match` | **CLEAN** — the corrected § 1 |
+| `composes Error` contributes `hint` | `E0718 no field hint` |
 
 Ratchet: delete a section above as its slice lands, and when the file is empty,
 delete `trap.md`, write `ck_driver/tests/algorithms_toposort_trapped_run.rs`,
