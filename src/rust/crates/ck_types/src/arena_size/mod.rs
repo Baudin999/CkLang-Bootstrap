@@ -125,6 +125,12 @@ pub enum UnboundedReason {
     /// type. This is the *conservative* direction — an unprovable allocation is
     /// surfaced as unbounded rather than silently assumed to fit.
     UntypedAllocation,
+    /// A function body the lowering pass **refused**, so its arena allocation
+    /// sites were never enumerated at all. Distinct from
+    /// [`Self::UntypedAllocation`], which is a site that WAS found and could
+    /// not be priced: here nothing was found, and reporting `0` would claim the
+    /// body allocates nothing. The same conservative direction, one level up.
+    UnlowerableBody,
 }
 
 /// One component of a type that has no calculable size, with the path that

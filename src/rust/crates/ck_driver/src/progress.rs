@@ -233,6 +233,9 @@ pub(crate) const fn reason_label(reason: UnboundedReason) -> &'static str {
             // (a mock op / seed / state initializer) — the run path is typed.
             "UntypedAllocation (body lowered without a computed type)"
         }
+        UnboundedReason::UnlowerableBody => {
+            "the body did not lower, so its allocations are unknown"
+        }
     }
 }
 

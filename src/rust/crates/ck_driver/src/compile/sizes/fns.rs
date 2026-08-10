@@ -4,8 +4,8 @@
 //!
 //! Both come from laws that already exist — this module defines neither:
 //!
-//! - **frame** — `ck_types::frame_size` over the fn's lifted parameter slots:
-//!   what one fresh activation reserves.
+//! - **frame** — what one fresh activation reserves: `ck_types::frame_size`
+//!   over every slot the body binds, plus what the body allocates.
 //! - **stack** — `ck_types::deepest_chain_rec` rooted at the fn: the deepest
 //!   reachable call chain, `rec<N>` aware (a bounded cycle reserves
 //!   `frame × (N+1)`; an unbounded one is reported unbounded, not sized).
@@ -15,9 +15,7 @@
 //! restricted to this module (a cross-module cycle is impossible — the linker
 //! rejects a module cycle as E0601).
 //!
-//! # What a frame counts, and the ONE term it still does not
-//!
-//! The owner's law is
+//! # What a frame counts — the owner's law, folded from parts that existed
 //!
 //! ```text
 //! block_size(chain) = deepest call chain, each frame =
@@ -26,37 +24,40 @@
 //!   a recursive SCC priced x (max N + 1)
 //! ```
 //!
-//! Three of those four terms are folded here today, by laws that already exist:
+//! Every term is a fold this module *calls*; it defines none of them:
 //!
 //! - **parameters + body locals** — `ck_types::frame_size` over
 //!   [`crate::compile::typecheck::fn_body_types`]'s `TypeckResults::locals`.
-//!   A parameter IS a local: the checker seeds the binder set from the
-//!   signature, so one input covers both terms and there is no second list to
-//!   add (nor to double-count). Measured across the corpus — 741 fns in 114
-//!   apps — `locals.len() >= signature.params.len()` held everywhere.
-//! - **the recursive multiplier** — `ck_types::deepest_chain_rec` already
-//!   prices a declared `rec<N>` SCC at `frame x (N+1)`.
+//!   A parameter IS a local (the checker seeds the binder set from the
+//!   signature), so ONE input covers both terms — nothing to add twice.
+//!   Swept when this input was widened — 741 fns across the 114 apps that then
+//!   reached the query — `locals >= params` held everywhere, 0 violations, so
+//!   widening it can only add slots, never lose one. (The app count is lower
+//!   today: the same commit moved the precondition up to the type cascade.)
+//! - **body allocations, loop-scaled** — `ck_lower::arena`'s FS5.1
+//!   body-allocation analysis over the fn's Floor IR ([`super::allocs`]).
+//!   `Body::alloc_factor` is the MA1.2 multiplier and nested loops multiply,
+//!   so `for i in 0..2000 { … }` prices its site at x2000 with no arithmetic
+//!   here.
+//! - **the recursive multiplier** — `ck_types::deepest_chain_rec` prices a
+//!   declared `rec<N>` SCC at `frame x (N+1)` and takes the deepest chain.
 //!
-//! The missing term is **body allocations**. It is not missing for want of a
-//! law: `ck_lower::arena::frame_alloc_footprint_with` is that law, and
-//! `floor_ir::Body::alloc_factor` is the loop multiplier — probed on
-//! `arena_oom`, the list literal's Floor IR node comes back with `factor=2000`,
-//! exactly the declared `for i in 0..2000` bound. Two things block reading it
-//! from here, both upstream of this module:
+//! # Nothing is assumed where something is unknown
 //!
-//! 1. **the body must lower to Floor IR**, which needs the real per-module
-//!    lowering facts (`VariantFacts`, `RecordLayouts`, the §2a seats, the LC6
-//!    stamps) this query does not build. With defaults, `algorithms_DFS::visit`
-//!    fails `MissingVariantTag` and `algorithms_DFS::size` fails
-//!    `LoopUnsupported` — and the second is a real MA1.1 limit, not plumbing;
-//! 2. **the allocation node must carry its type.** On `arena_oom` the checker
-//!    records the list literal's expression as `Ty::Unknown` even though it
-//!    binds the local as `List<i64, 8>`, so the site prices as
-//!    `UnboundedReason::UntypedAllocation` — zero bytes, honestly refused.
+//! Two things can leave a term unmeasurable, and both are *reported*, never
+//! defaulted to zero — a `0` would claim "allocates nothing", which is a
+//! different statement from "we could not price this":
 //!
-//! Until both are closed the arena term is **stated as absent** rather than
-//! silently omitted: every value this module emits carries [`MEASURED`], the
-//! same way an unsizable component's value carries `+ unbounded`.
+//! - a body the pass refuses (`UnboundedReason::UnlowerableBody`, naming the
+//!   `LowerError` variant);
+//! - a site whose value type the checker left `Unknown`
+//!   (`UnboundedReason::UntypedAllocation`).
+//!
+//! Swept over the 106 corpus apps this query answers for, that is 4 fns out of
+//! 834 — two refused bodies (`let_destructure`, `let_destructure_wide`) and two
+//! untyped sites (`arena_oom`, `for_loop`); every other frame is a complete
+//! number. The value carries [`MEASURED`] so a reader knows which terms it is
+//! composed of without opening this file.
 
 use std::collections::BTreeMap;
 
@@ -67,16 +68,17 @@ use ck_syntax::{DeclHead, FnDecl, NameToken, child_nodes};
 use ck_types::{CallGraph, InternerLayout, Ty, deepest_chain_rec, frame_size};
 
 use super::super::Tables;
+use super::allocs;
 
 use crate::query::{Node, kind};
 
 use super::{FilePlan, size_value, span_in, unbounded_children};
 
-/// The scope disclosure every `fn` value carries: what was measured, stated in
-/// the value itself so a reader who never opens this file can tell a real `0 B`
-/// from an unmeasured one. See the module docs for why the body is out of
-/// reach on this path.
-const MEASURED: &str = " (frame slots; body allocations not counted)";
+/// The scope disclosure every `fn` value carries: which terms the number is
+/// composed of, stated in the value itself so a reader who never opens this file
+/// knows what a `0 B` means. It names both halves of the frame — a bare total
+/// would leave the reader guessing which of the owner's terms it covered.
+const MEASURED: &str = " (frame slots + body allocations)";
 
 /// A frame / stack [`ck_types::TypeSize`] as a node value: the ordinary
 /// bounded-plus-`+ unbounded` rendering, then the [`MEASURED`] scope. Both are
@@ -101,6 +103,9 @@ pub(super) struct FnPlan {
     /// Whether the §2a desugar declared this fn rather than the author
     /// (`ck_load::Expansions::is_generated_fn`).
     generated: bool,
+    /// The fn's Floor IR, kept from phase A so phase B can price what it
+    /// allocates ([`super::allocs`]). `None` for a declaration with no body.
+    floor: Option<allocs::LoweredBody>,
 }
 
 /// Plan every `fn`, `test fn` and impl method of `f`, in source order.
@@ -108,7 +113,7 @@ pub(super) fn plan(
     f: &LoadedFile,
     scope: &ModuleScope,
     resolved: &ResolvedModule,
-    tables: &Tables,
+    ctx: (&allocs::LowerInputs, &allocs::FileFacts, &Tables),
     interner: &mut Interner,
 ) -> Vec<FnPlan> {
     let rows = collect_rows(f, scope, interner);
@@ -116,14 +121,16 @@ pub(super) fn plan(
         rows.iter().enumerate().map(|(i, r)| (r.fn_id, i)).collect();
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
+        let (locals, floor) = frame_of(f, scope, resolved, ctx, r, interner);
         out.push(FnPlan {
             kind: r.kind,
             label: r.label.clone(),
             span: r.span,
-            locals: body_locals(f, scope, resolved, tables, r, interner),
+            locals,
             depth: r.decl.recursion_depth(&f.src),
             callees: super::super::recursion::same_module_callees(r.fn_id, resolved, &index_of),
             generated: f.expansions.is_generated_fn(r.span.start.to_usize()),
+            floor,
         });
     }
     out
@@ -139,19 +146,19 @@ pub(super) fn plan(
 /// Empty when the fn has no resolved body or no lifted signature — both already
 /// diagnosed upstream, and both cases where inventing a slot list would be a
 /// guess.
-fn body_locals(
+fn frame_of(
     f: &LoadedFile,
     scope: &ModuleScope,
     resolved: &ResolvedModule,
-    tables: &Tables,
+    ctx: (&allocs::LowerInputs, &allocs::FileFacts, &Tables),
     row: &Row<'_>,
     interner: &mut Interner,
-) -> Vec<Ty> {
+) -> (Vec<Ty>, Option<allocs::LoweredBody>) {
     let Some(&idx) = resolved.bodies_by_fn.get(&row.fn_id) else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
     let Some(body_node) = row.decl.body() else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
     let resolved_body = &resolved.bodies[idx];
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
@@ -160,14 +167,22 @@ fn body_locals(
         &hir,
         resolved_body,
         row.fn_id,
-        tables,
+        ctx.2,
         &f.src,
         scope,
         interner,
     );
+    let floor = allocs::lower(
+        f,
+        scope,
+        row.decl,
+        (&hir, &types, resolved_body),
+        ctx,
+        interner,
+    );
     let mut slots: Vec<(ck_hir::LocalId, Ty)> = types.locals.into_iter().collect();
     slots.sort_by_key(|(id, _)| id.0);
-    slots.into_iter().map(|(_, ty)| ty).collect()
+    (slots.into_iter().map(|(_, ty)| ty).collect(), floor)
 }
 
 /// One declared function, before its signature and callees are attached.
@@ -283,11 +298,22 @@ pub(super) const GENERATED_LABEL: &str =
 /// The call graph spans BOTH groups — an authored fn's chain runs through the
 /// generated lifecycle and back, and cutting the graph at the group boundary
 /// would silently shorten it.
-pub(super) fn render_all(file: &FilePlan<'_>, layout: &InternerLayout<'_>) -> Vec<Node> {
+pub(super) fn render_all(
+    file: &FilePlan<'_>,
+    inputs: &allocs::LowerInputs,
+    layout: &InternerLayout<'_>,
+) -> Vec<Node> {
+    // A frame is its slots PLUS what its body puts in the arena — the owner's
+    // law, and two existing folds: `frame_size` over the checked locals and
+    // `ck_lower`'s body-allocation walk (loop-scaled) over the Floor IR.
     let frames: Vec<_> = file
         .fns
         .iter()
-        .map(|p| frame_size(&p.locals, layout))
+        .map(|p| {
+            let mut frame = frame_size(&p.locals, layout);
+            frame.combine(allocs::footprint(p.floor.as_ref(), inputs, layout));
+            frame
+        })
         .collect();
     let mut graph = CallGraph::new();
     for (p, frame) in file.fns.iter().zip(&frames) {

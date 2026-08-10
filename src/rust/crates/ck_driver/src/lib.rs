@@ -12,11 +12,12 @@
 //!   ```` ```trap ```` fence) through the same `diagnostics_to_traps` converter
 //!   the reconcile gate reads.
 //! - `ckc sizes <dir> [--json]` — report the compile-time-computed memory size
-//!   of every declaration in the app. Front-end only, like `check`: it loads the
-//!   closure and folds the existing `ck_types::arena_size` laws over each
-//!   declaration ([`compile::app_sizes`]), and never builds, links, or runs
-//!   anything. `--json` emits the machine-readable tree ([`query`]) instead of
-//!   the indented text report. The command shell is `sizes_cmd.rs`.
+//!   of every declaration in the app. It loads the closure, type-checks it,
+//!   lowers each body to Floor IR to see what it allocates, and folds the
+//!   existing `ck_types::arena_size` / `ck_lower::arena` laws over each
+//!   declaration ([`compile::app_sizes`]); it never emits an object, links, or
+//!   runs anything. `--json` emits the machine-readable tree ([`query`]) instead
+//!   of the indented text report. The command shell is `sizes_cmd.rs`.
 //! - `ckc run <path>` — run `path` inside the `ckc` container, propagating the
 //!   exit code (slice F3). A single `.ck` *file* compiles its `main`
 //!   (front-end → F1 → F2); a *directory* is a project closure (app + injected

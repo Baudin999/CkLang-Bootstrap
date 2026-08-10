@@ -144,12 +144,12 @@ fn a_recursive_fn_is_sized_through_its_declared_rec_bound() {
     let frame = value_of(visit, "frame (this activation)");
     let stack = value_of(visit, "stack (deepest call chain)");
     assert_eq!(
-        frame, "112 B (frame slots; body allocations not counted)",
-        "two `Walk` params/locals and two `Int`s, plus the `Walk` the body binds"
+        frame, "144 B (frame slots + body allocations)",
+        "112 B of slots (3 `Walk`s + 2 `Int`s) + a 32 B `Walk` construction"
     );
     assert_eq!(
-        stack, "1624 B (frame slots; body allocations not counted)",
-        "112 x (13+1) = 1568, plus the deepest callee"
+        stack, "2104 B (frame slots + body allocations)",
+        "144 x (13+1) = 2016, plus the deepest callee"
     );
     assert!(
         visit
@@ -165,7 +165,8 @@ fn a_recursive_fn_is_sized_through_its_declared_rec_bound() {
     let cycle = find(&tree, "fn cycle").expect("`cycle` is reported");
     assert_eq!(
         value_of(cycle, "frame (this activation)"),
-        "32 B (frame slots; body allocations not counted)"
+        "64 B (frame slots + body allocations)",
+        "its one 32 B `Walk` parameter, plus the 32 B `Walk` its body builds"
     );
 }
 
@@ -192,16 +193,17 @@ fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
     );
 }
 
-/// A frame is every slot the body binds, parameters included — not the
-/// signature alone. `arena_oom`'s `main` takes NO parameters and binds two
-/// locals (the `for` binder and a `List<Int, 8>`), so a parameters-only frame
+/// A frame is every slot the body binds — parameters included — plus what the
+/// body allocates. `arena_oom`'s `main` takes NO parameters and binds two
+/// locals (the `for` binder and a `List<Int, 8>`), so a signature-only frame
 /// reported `0 B`, indistinguishable from a fn that uses nothing.
 ///
-/// The value still states its scope, because one term of the owner's law is
-/// genuinely absent: the body's arena allocations (here 2000 iterations x a
-/// fresh 64-byte list) are not in this number.
+/// Its allocation term is honestly UNBOUNDED rather than zero: the checker
+/// records that list literal's expression as `Ty::Unknown` (while binding the
+/// local as `List<Int, 8>`), so the site has no size to price. Reported, never
+/// guessed — the same rule a bare `String` gets.
 #[test]
-fn a_frame_counts_every_slot_the_body_binds_not_just_the_signature() {
+fn a_frame_counts_every_slot_the_body_binds_and_what_the_body_allocates() {
     let tree = app_sizes(&corpus("arena_oom"), &stdlib_root()).expect("arena_oom is clean");
     let main = find(&tree, "fn main").expect("`main` is reported");
     for value in [
@@ -210,10 +212,29 @@ fn a_frame_counts_every_slot_the_body_binds_not_just_the_signature() {
         value_of(main, "stack (deepest call chain)"),
     ] {
         assert_eq!(
-            value, "80 B (frame slots; body allocations not counted)",
-            "`i: Int` (8) + `block: List<Int, 8>` (8 + 4x8x2 = 72) — never a bare 0"
+            value, "80 B + unbounded (frame slots + body allocations)",
+            "`i: Int` (8) + `block: List<Int, 8>` (72) — never a bare 0"
         );
     }
+    assert!(
+        main.children
+            .iter()
+            .any(|c| c.label.contains("UntypedAllocation")),
+        "the allocation it could not price is named, not silently dropped"
+    );
+}
+
+/// The body-allocation term is the whole point of the third law: `fn fresh()`
+/// takes nothing, binds nothing, and builds one 32-byte `Walk` — a frame that
+/// is ENTIRELY allocation. It used to report `0 B`.
+#[test]
+fn a_body_that_only_allocates_still_has_a_frame() {
+    let tree = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
+    let fresh = find(&tree, "fn fresh").expect("`fresh` is reported");
+    assert_eq!(
+        value_of(fresh, "frame (this activation)"),
+        "32 B (frame slots + body allocations)"
+    );
 }
 
 /// A file page is the AUTHOR's page. `actor_state` declares one actor with

@@ -1,11 +1,12 @@
 //! `ckc sizes` — the **whole-app size query**, query #1 of the compiler's
 //! host-tooling read surface ([`crate::query`]).
 //!
-//! Front end only — no lowering, no codegen, no container: it loads the app
-//! closure, refuses to answer unless the closure **type-checks**
-//! ([`crate::query::clean_closure`] then `super::typecheck`), and folds the
-//! **existing** sizing laws over every declaration. It adds **zero** new sizing
-//! laws — the composition core (`ck_types::arena_size`) already owns them:
+//! No codegen and no container: it loads the app closure, refuses to answer
+//! unless the closure **type-checks** ([`crate::query::clean_closure`] then
+//! `super::typecheck`), lowers each body to Floor IR to see what it allocates,
+//! and folds the **existing** sizing laws over every declaration. It adds
+//! **zero** new sizing laws — `ck_types::arena_size` and `ck_lower::arena`
+//! already own them:
 //!
 //! | declaration | the law folded over it |
 //! |-------------|------------------------|
@@ -13,7 +14,7 @@
 //! | `actor`     | `arena_size` over the §2a record — state / call stack / mailbox |
 //! | `data`      | `type_size` over the union — max(cases) + tag |
 //! | `type` / `newtype` | `type_size` over the declared type |
-//! | `fn` / `test fn`   | `frame_size` over the body's **frame slots** (this activation) + `deepest_chain_rec` (the chain) — see [`fns`] |
+//! | `fn` / `test fn`   | `frame_size` over the body's slots **+** `ck_lower::arena`'s loop-scaled allocation walk (this activation), then `deepest_chain_rec` (the chain) — see [`fns`] |
 //!
 //! `--mem` sizes the entry actor alone ([`super::actor_arena_size`]); this
 //! query is the same [`ck_types::arena_size`] fold over the same §2a record,
@@ -29,12 +30,12 @@
 //! parent's value `"… B + unbounded"`. Nothing here invents, rounds, or
 //! defaults a byte count.
 //!
-//! The same rule applies to what was *measured*, not just to what was bounded:
-//! a `fn`'s numbers cover every slot its body binds but not the arena it
-//! allocates, so every one of them says so in its value
-//! (`"80 B (frame slots; body allocations not counted)"`). A bare number would
-//! be indistinguishable from a complete one, which is a different — and here
-//! false — claim. See [`fns`] for exactly which term is missing and why.
+//! The same rule applies to what was *measured*, not just to what was bounded.
+//! A `fn`'s value names its own composition
+//! (`"80 B (frame slots + body allocations)"`), and where a term could not be
+//! priced — a body the pass refused, an allocation site the checker left
+//! untyped — it is reported as an unbounded component rather than defaulted to
+//! zero. See [`fns`].
 //!
 //! And to a **position**: on a page that declared an `actor`, every span is the
 //! §2a expansion's, not the author's line, so the page says so
@@ -61,6 +62,7 @@ use crate::query::{Node, Span, kind};
 
 use super::{ClosureAnalysis, CompileError, Tables, analyze_closure};
 
+mod allocs;
 mod decls;
 mod fns;
 
@@ -118,10 +120,12 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
     )?;
 
     // Phase A — everything that needs to intern (name lookups, body resolution,
-    // body checking) happens first and reduces each declaration to owned
-    // `Ty`s / `TypeId`s, because the layout below takes the interner immutably.
+    // body checking, lowering) happens first and reduces each declaration to
+    // owned `Ty`s / Floor IR, because the layout below takes the interner
+    // immutably.
+    let inputs = allocs::LowerInputs::new(&analysis, &tables, &mut interner);
     let mut plans: Vec<FilePlan<'_>> = app_module_files(&loaded, app_root)
-        .filter_map(|f| plan_file(f, &analysis, &tables, &mut interner))
+        .filter_map(|f| plan_file(f, &analysis, (&inputs, &tables), &mut interner))
         .collect();
     plans.sort_by(|a, b| a.path.cmp(&b.path));
     let list_id = super::sizing::list_type_id(&mut interner);
@@ -130,7 +134,7 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
     let layout = InternerLayout::new(&interner, &field_types, &payload_types, list_id);
     let mut root = Node::new(kind::PROJECT, project_label(app_root));
     for plan in &plans {
-        root.push(render_file(plan, &layout, &interner));
+        root.push(render_file(plan, &inputs, &layout, &interner));
     }
     Ok(root)
 }
@@ -207,9 +211,10 @@ struct FilePlan<'a> {
 fn plan_file<'a>(
     f: &'a LoadedFile,
     analysis: &ClosureAnalysis,
-    tables: &Tables,
+    ctx: (&allocs::LowerInputs, &Tables),
     interner: &mut Interner,
 ) -> Option<FilePlan<'a>> {
+    let (inputs, tables) = ctx;
     let module_id = f
         .module_name()
         .and_then(|m| analysis.linked.modules.module(interner.intern(m)))?;
@@ -222,12 +227,13 @@ fn plan_file<'a>(
         &analysis.effects,
         interner,
     );
+    let facts = allocs::FileFacts::new(&resolved, analysis, tables, interner);
     Some(FilePlan {
         path: crate::load::display_path(&f.path),
         src: &f.src,
         desugared: !f.expansions.blocks.is_empty(),
         decls: decls::plan(f, scope, interner),
-        fns: fns::plan(f, scope, &resolved, tables, interner),
+        fns: fns::plan(f, scope, &resolved, (inputs, &facts, tables), interner),
     })
 }
 
@@ -248,7 +254,12 @@ const DESUGARED_POSITIONS: &str = "note: this page declares an `actor`, so the p
 
 /// One file's node: the desugar caveat when it applies, then its declarations
 /// in source order, then its functions.
-fn render_file(plan: &FilePlan<'_>, layout: &InternerLayout<'_>, interner: &Interner) -> Node {
+fn render_file(
+    plan: &FilePlan<'_>,
+    inputs: &allocs::LowerInputs,
+    layout: &InternerLayout<'_>,
+    interner: &Interner,
+) -> Node {
     let mut node = Node::new(kind::FILE, plan.path.clone());
     if plan.desugared {
         node.push(Node::new(kind::NOTE, DESUGARED_POSITIONS));
@@ -256,7 +267,7 @@ fn render_file(plan: &FilePlan<'_>, layout: &InternerLayout<'_>, interner: &Inte
     for decl in &plan.decls {
         node.push(decls::render(decl, plan, layout, interner));
     }
-    for fn_node in fns::render_all(plan, layout) {
+    for fn_node in fns::render_all(plan, inputs, layout) {
         node.push(fn_node);
     }
     node

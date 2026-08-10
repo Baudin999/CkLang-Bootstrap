@@ -43,7 +43,7 @@ fn an_unbounded_size_never_reports_a_bare_total() {
 fn a_fn_value_states_its_measurement_scope_alongside_any_unbounded_part() {
     assert_eq!(
         measured_value(&TypeSize::default()),
-        "0 B (frame slots; body allocations not counted)",
+        "0 B (frame slots + body allocations)",
         "the value never implies it counted a term it did not"
     );
     assert_eq!(
@@ -55,7 +55,7 @@ fn a_fn_value_states_its_measurement_scope_alongside_any_unbounded_part() {
                 reason: UnboundedReason::StringContent,
             }],
         }),
-        "33 B + unbounded (frame slots; body allocations not counted)"
+        "33 B + unbounded (frame slots + body allocations)"
     );
 }
 
