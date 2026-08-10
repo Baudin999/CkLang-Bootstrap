@@ -551,9 +551,23 @@ runs:
   (the register law), so the not-taken edge carries the old value out. Arms
   cannot mix value with valueless (TY7's arm-type union proves it; the pass
   refuses with `LowerError::MixedArmValues` rather than merging a branch that
-  has no value). In statement position both forms need a trailing `;` after the
-  closing brace — `match` and `if` are expression primaries, unlike the
-  statement-shaped `while` / `for`.
+  has no value). In statement position a brace-terminated `match` / `if`
+  **self-terminates on its `}`** and needs no `;` — the `BlockExprStmt`
+  production (owner ruling 2026-08-10, `docs/syntax.md` §Statements); a written
+  `;` stays legal.
+- **A merge param binds the value's WORDS (2026-08-10):** a block param is a
+  binding, so it takes exactly the word list a `let` takes — the *register*
+  list, not the flattened call ABI: one word for a scalar or a record's frame
+  base, the `(ptr, len)` PAIR for a `String`. One law, `ck_codegen`'s
+  `binding::value_words`, now shared by both slot-binding positions; `Jump`
+  materializes each argument through it and records the per-argument split, and
+  `bind_block_params` reads that split back. Before this, the jump asked every
+  arm value for a single word, so a `String` arm — two words — was
+  `codegen: Unsupported` on its own literal while a `String` `let` bound fine on
+  the line above. The split is the argument's, never re-derived, for the same
+  reason the param *types* are the argument's. `ck_codegen/src/lib.rs` split its
+  whole Floor CFG → Cranelift walk to a sibling `cfg.rs` to stay under its R3
+  cap. Pinned by `match_string_arm_result` / `if_string_result`.
 - **Bare-variant match arms + `when` guards (slice R2d — R2 branch layer complete):**
   the value-position `match` now also covers **bare-variant head arms** and **`when`
   guards**. A bare variant value IS its P2.3 integer tag (one word), so a
