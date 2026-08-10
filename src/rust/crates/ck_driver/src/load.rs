@@ -264,7 +264,7 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
         stdlib_root,
         true,
         Some(&matcher),
-        (Some(stdlib_files), Some(&harness)),
+        (Some(stdlib_files), Some(&*harness)),
     );
     CheckedClosure {
         app_file_count: app_file_count(&load.loaded, app_root),

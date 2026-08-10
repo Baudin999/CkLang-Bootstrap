@@ -28,6 +28,9 @@ pub use manifest::{Dependency, Manifest};
 mod desugar;
 pub use desugar::{DesugaredModule, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat, desugar_actors};
 
+mod fingerprint;
+pub use fingerprint::unit_fingerprint;
+
 mod loader;
 mod resume;
 pub use resume::load_project_resumed;
