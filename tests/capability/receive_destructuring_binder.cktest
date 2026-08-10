@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: a DESTRUCTURING pattern where the §2a actor desugar consumes exactly
+// one written name — position 2 of 3, the `receive` slot's message binder.
+//
+// Law:     a §2a desugar site splices ONE binder name into generated CkLang
+//          source, so the pattern in that position must BE that binder
+//          (`x` / `x: T`) — E0312, `ck_load::desugar::sole_binder`.
+// Position: the `receive` slot's binder, which becomes the generated
+//          `fn receive(c: T, <binder>)` PARAMETER.
+//
+// The two-binder form is the cell's point: the desugar used to splice the whole
+// pattern TEXT into the parameter list, so this page reported ~20 parse errors
+// (E0032/E0019/E0031/E0035/E0046/E0013) whose carets pointed into GENERATED
+// source the author never wrote. The single code below is the whole fix: the
+// slot still generates, with the fresh-`m` fallback, so nothing cascades.
+
+mod Main
+
+record Inc { n: u8 }
+
+actor Main {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Inc>(Inc(a, b): Inc) -> Unit {}
+}
+
+# capability
+
+typecheck: E0312

@@ -45,8 +45,8 @@ use ck_lex::SyntaxKind;
 use ck_syntax::{SyntaxChild, SyntaxNode};
 
 use super::{
-    Binding, Marks, ReceiveParts, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat, child_nodes,
-    node_text,
+    Binding, Diagnostic, Marks, ReceiveParts, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat,
+    child_nodes, node_text,
 };
 
 /// The full-field record literal `Foo { id: 0::usize, sup: <sup>, x: <init>, … }`
@@ -438,10 +438,14 @@ fn emit_stop_fn(name: &str, registered: bool, out: &mut String, marks: &mut Mark
 /// binders (read off the ORIGINAL body, before the child-start rewrite); `Mod`
 /// names the module whose `ck_drain` dispatches that type. The registry base is
 /// reached through the receiver as `c.sup` — no global cell (§4).
-pub(super) fn build_pump(src: &str, body: Option<&SyntaxNode>) -> Option<String> {
+pub(super) fn build_pump(
+    src: &str,
+    body: Option<&SyntaxNode>,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<String> {
     let body = body?;
     let mut targets = Vec::new();
-    collect_spawn_targets(src, body, &mut targets);
+    collect_spawn_targets(src, body, &mut targets, diags);
     if targets.is_empty() {
         return None;
     }
@@ -460,30 +464,34 @@ pub(super) fn build_pump(src: &str, body: Option<&SyntaxNode>) -> Option<String>
 
 /// Collect `(binder, target module)` for every `let h = Actor::start::<Mod::Ty>()`
 /// in the body — a purely structural, page-local scan (never a type probe).
-fn collect_spawn_targets(src: &str, node: &SyntaxNode, out: &mut Vec<(String, String)>) {
+fn collect_spawn_targets(
+    src: &str,
+    node: &SyntaxNode,
+    out: &mut Vec<(String, String)>,
+    diags: &mut Vec<Diagnostic>,
+) {
     if node.kind == SyntaxKind::LetStmt
-        && let Some(target) = spawn_target_of_let(src, node)
+        && let Some(target) = spawn_target_of_let(src, node, diags)
     {
         out.push(target);
     }
     for child in child_nodes(node) {
-        collect_spawn_targets(src, child, out);
+        collect_spawn_targets(src, child, out, diags);
     }
 }
 
 /// The `(binder, module)` of one `let h = Actor::start::<Mod::Ty>()` statement,
 /// or `None` for any other `let`.
-fn spawn_target_of_let(src: &str, node: &SyntaxNode) -> Option<(String, String)> {
+///
+/// The `Actor::start` shape is established FIRST and the binder read only after:
+/// every other `let` in the body reaches here too, and a `let` that starts no
+/// actor has no business being told what its pattern may bind.
+fn spawn_target_of_let(
+    src: &str,
+    node: &SyntaxNode,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<(String, String)> {
     let pattern = child_nodes(node).next()?;
-    if !matches!(
-        pattern.kind,
-        SyntaxKind::IdentPattern | SyntaxKind::TypeAssertPattern
-    ) {
-        return None;
-    }
-    let mut binders: Vec<String> = Vec::new();
-    super::pattern_binders(src, pattern, &mut binders);
-    let binder: String = binders.into_iter().next()?;
     let value = node
         .children
         .iter()
@@ -504,5 +512,18 @@ fn spawn_target_of_let(src: &str, node: &SyntaxNode) -> Option<(String, String)>
     if module.is_empty() {
         return None;
     }
+    // This IS a child-start `let`; its binder names the handle the generated
+    // `ck_drain` pump call reads (`<binder>.id`), so it must be a plain binder
+    // (E0312 — `sole_binder`). Dropping the target on the error is what keeps the
+    // generated pump honest: it never invents a handle name.
+    let Some(binder) = super::sole_binder(src, pattern) else {
+        diags.push(super::destructuring_binder_error(
+            "the binder of a `let … = Actor::start::<…>()`",
+            "`let <name>: ActorRef<Mod::Ty> = Actor::start::<Mod::Ty>();` — the generated \
+             root pump drains the child through `<name>.id`",
+            pattern,
+        ));
+        return None;
+    };
     Some((binder, module.to_owned()))
 }

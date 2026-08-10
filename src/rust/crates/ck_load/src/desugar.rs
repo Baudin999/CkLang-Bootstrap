@@ -267,22 +267,29 @@ fn path_head_ident<'a>(src: &'a str, node: &SyntaxNode) -> Option<(Span, &'a str
 /// shadow set a `match` arm / `let` / lambda / `for` introduces.
 /// Every name `node`'s pattern binds, in **source order**, each once.
 ///
-/// The order is load-bearing and the container must never become a `HashSet`
-/// again (owner mandate: "the binaries need to be byte comparable"). Three
-/// callers need *the* binder of a single-name pattern and take the FIRST one —
-/// the actor-scope `let mut` field name, a `receive` slot's parameter name, and
-/// the handle in a generated `ck_drain` pump call. All three splice that name
-/// into **generated CkLang source text**, so a hash-ordered pick does not merely
-/// reorder output: it names a different variable, and the same file compiles to
-/// two different working programs depending on the process's `RandomState` seed.
+/// The container must never become a `HashSet` again (owner mandate: "the
+/// binaries need to be byte comparable"), and the order is still what this
+/// function promises — but note what changed underneath that promise.
 ///
-/// A pattern really can bind more than one name here: `Point(a, b): Point` is a
-/// `TypeAssertPattern` — exactly the shape those callers require — and yields
-/// `["a", "b"]` (probed). Field *puns* (`Point { x, y }`) do not, because the
-/// grammar makes them bare `Ident` tokens rather than `IdentPattern` nodes.
+/// It USED to have three order-critical callers that took the FIRST element and
+/// spliced it into generated CkLang source text: the actor-scope `let mut` field
+/// name, a `receive` slot's parameter name, and the handle in a generated
+/// `ck_drain` pump call. A hash-ordered pick there did not merely reorder output
+/// — it named a different variable, so one file compiled to two different working
+/// programs depending on the process's `RandomState` seed.
 ///
-/// Membership-only callers (`rewrite.rs`'s shadowing scopes) collect this into a
-/// `HashSet` themselves, where order genuinely does not matter.
+/// **All three are gone.** Taking the first of several was deterministic but
+/// still wrong: the pattern binds names the site cannot carry, which is an
+/// authoring mistake, so those sites now ask [`sole_binder`] for the pattern's
+/// own binder and raise **E0312** when there isn't exactly one. Byte
+/// comparability is therefore enforced by construction — nothing anywhere picks
+/// one name out of several — rather than by this function's ordering.
+///
+/// What remains here is `rewrite.rs`'s shadowing scopes, which collect into a
+/// `HashSet` themselves and genuinely do not care about order. The `Vec` and its
+/// gate (`a_patterns_binders_come_back_in_source_order_under_every_hasher_seed`)
+/// stay anyway: they cost nothing, and they keep the next caller that DOES need a
+/// deterministic sequence from re-acquiring the hazard silently.
 fn pattern_binders(src: &str, node: &SyntaxNode, out: &mut Vec<String>) {
     if node.kind == SyntaxKind::IdentPattern
         && let Some(name) = first_ident(src, node)
@@ -293,6 +300,55 @@ fn pattern_binders(src: &str, node: &SyntaxNode, out: &mut Vec<String>) {
     for child in child_nodes(node) {
         pattern_binders(src, child, out);
     }
+}
+
+/// The ONE name a §2a desugar site consumes from a binding pattern — `Some` only
+/// for a **plain binder**, `x` or `x: T`.
+///
+/// Three sites splice that name into generated CkLang source (the actor-scope
+/// `let mut` field, a `receive` slot's parameter, the handle in a `ck_drain` pump
+/// call), and each can carry exactly one. A destructuring pattern is therefore an
+/// authoring mistake at those positions, in any of its three directions — and the
+/// CST shape distinguishes them structurally, without counting:
+///
+/// | written | pattern CST | today, un-diagnosed |
+/// |---|---|---|
+/// | `x: T` | `TypeAssertPattern[IdentPattern, TypeExpr]` | the legal form |
+/// | `P(a, b): T` | `TypeAssertPattern[ConsPattern, …]`, binds 2 | the whole pattern text is spliced verbatim → a 20-error parse cascade on GENERATED source (probed) |
+/// | `P(a): T` | `TypeAssertPattern[ConsPattern, …]`, binds 1 | same splice — a count-based check would MISS this one |
+/// | `P { x, y }: T` | `TypeAssertPattern[…]`, binds 0 (puns are bare `Ident` tokens, not `IdentPattern` nodes) | the construct is **silently dropped** (probed) |
+///
+/// So the rule is "the pattern IS the binder", not "the pattern binds one name":
+/// the one-binder-but-nested row shows a count is not enough. Callers turn `None`
+/// into **E0312**; [`pattern_binders`] stays the order-preserving collector the
+/// membership-only callers (`rewrite.rs`'s shadow scopes) share.
+fn sole_binder(src: &str, pattern: &SyntaxNode) -> Option<String> {
+    let binder = match pattern.kind {
+        SyntaxKind::IdentPattern => pattern,
+        SyntaxKind::TypeAssertPattern => child_nodes(pattern).next()?,
+        _ => return None,
+    };
+    if binder.kind != SyntaxKind::IdentPattern {
+        return None;
+    }
+    first_ident(src, binder).map(str::to_owned)
+}
+
+/// The one E0312 diagnostic, built per site: `what` names the slot the binder
+/// feeds and `remedy` shows the shape to write. One code across the three sites —
+/// the law ("this position consumes exactly one written name") and the fix ("write
+/// one plain name") are identical; only the noun changes.
+fn destructuring_binder_error(what: &str, remedy: &str, pattern: &SyntaxNode) -> Diagnostic {
+    Diagnostic::error(
+        "E0312",
+        format!(
+            "{what} must be a single plain binder (`x` or `x: T`), never a destructuring \
+             pattern — the §2a actor desugar splices that ONE name into generated source, so \
+             there is no name to splice when the pattern binds none, and no way to choose when \
+             it binds several. Write {remedy}"
+        ),
+        pattern.span,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +421,11 @@ struct ReceiveParts<'a> {
     body: Option<&'a SyntaxNode>,
 }
 
-fn receive_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<ReceiveParts<'a>> {
+fn receive_parts<'a>(
+    src: &'a str,
+    node: &'a SyntaxNode,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<ReceiveParts<'a>> {
     let generics = child_node_of(node, SyntaxKind::GenericArgs)?;
     let msg_text = {
         let t = node_text(src, generics);
@@ -387,16 +447,33 @@ fn receive_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<ReceiveParts<
     // `_` (or a parser-recovered slot) binds a fresh `m`.
     let mut binder_name = None;
     let binder_text = match pattern {
-        Some(p) if p.kind == SyntaxKind::TypeAssertPattern => {
-            let mut names = Vec::new();
-            pattern_binders(src, p, &mut names);
-            binder_name = names.into_iter().next();
-            node_text(src, p).to_owned()
-        }
-        Some(p) if p.kind == SyntaxKind::IdentPattern => {
-            let name = first_ident(src, p).unwrap_or("m").to_owned();
-            binder_name = Some(name.clone());
-            format!("{name}: {msg_text}")
+        Some(p)
+            if matches!(
+                p.kind,
+                SyntaxKind::TypeAssertPattern | SyntaxKind::IdentPattern
+            ) =>
+        {
+            // The binder becomes the generated `fn receive` PARAMETER, so it must
+            // be a plain binder (E0312 — `sole_binder`). On the error the slot is
+            // still generated with the fresh-`m` fallback, so ONE honest
+            // diagnostic replaces the parse cascade the spliced pattern caused.
+            if let Some(name) = sole_binder(src, p) {
+                let text = if p.kind == SyntaxKind::TypeAssertPattern {
+                    node_text(src, p).to_owned()
+                } else {
+                    format!("{name}: {msg_text}")
+                };
+                binder_name = Some(name);
+                text
+            } else {
+                diags.push(destructuring_binder_error(
+                    "a `receive` slot's message binder",
+                    "`fn receive<M>(<name>: M)` — the binder becomes the generated receive \
+                     fn's parameter",
+                    p,
+                ));
+                format!("m: {msg_text}")
+            }
         }
         _ => format!("m: {msg_text}"),
     };
@@ -443,7 +520,7 @@ fn expand_actor(
     let (spawn, helpers) = collect_fn_members(src, actor, diags);
     let mut receives: Vec<ReceiveParts<'_>> = child_nodes(actor)
         .filter(|n| n.kind == SyntaxKind::ReceiveSlot)
-        .filter_map(|n| receive_parts(src, n))
+        .filter_map(|n| receive_parts(src, n, diags))
         .collect();
     // A SINGLE-SEGMENT message type naming a page-local `data` variant is
     // generated at its FULL `Parent::Variant` path — the docs/types.md
@@ -468,7 +545,7 @@ fn expand_actor(
     let pump = if receives.is_empty() {
         spawn
             .as_ref()
-            .and_then(|s| lifecycle::build_pump(src, s.body))
+            .and_then(|s| lifecycle::build_pump(src, s.body, diags))
     } else {
         None
     };
@@ -678,9 +755,16 @@ fn collect_bindings(src: &str, actor: &SyntaxNode, diags: &mut Vec<Diagnostic>) 
             ));
             continue;
         }
-        let mut names = Vec::new();
-        pattern_binders(src, pattern, &mut names);
-        let Some(name) = names.into_iter().next() else {
+        // The pattern becomes a FIELD of the desugared state record, so it must
+        // be a plain binder: a destructuring pattern would splice its whole text
+        // into the record (E0312 — `sole_binder`).
+        let Some(name) = sole_binder(src, pattern) else {
+            diags.push(destructuring_binder_error(
+                "an actor-scope `let mut` binding",
+                "`let mut <name>: T = <init>;` — the binder becomes a field of the actor's \
+                 state record",
+                pattern,
+            ));
             continue;
         };
         out.push(Binding {

@@ -1,0 +1,54 @@
+# page: /Counter.ck
+
+mod Counter
+
+record Inc {}
+
+actor Counter {
+
+  let mut index: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Inc>(m: Inc) -> Unit {
+    index with mut (index + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a DESTRUCTURING pattern where the §2a actor desugar consumes exactly
+// one written name — position 3 of 3, the child-start `let`.
+//
+// Law:     a §2a desugar site splices ONE binder name into generated CkLang
+//          source, so the pattern in that position must BE that binder
+//          (`x` / `x: T`) — E0312, `ck_load::desugar::sole_binder`.
+// Position: the binder of a `let … = Actor::start::<Mod::Ty>()`, which the
+//          receive-less root's generated pump drains through `<binder>.id`.
+//
+// The pun form binds nothing the desugar can see, and before E0312
+// `spawn_target_of_let` returned `None` on that: the ENTIRE
+// `while<1024> Supervisor::live(c.sup) > 0 { … }` pump block disappeared, so
+// the spawned Counter was never drained — and the page checked CLEAN. The
+// two-binder sibling was worse than silent: it picked the first arm and
+// generated `Counter::ck_drain(c.sup, x.id)`, draining through a destructured
+// component instead of the handle.
+//
+// The binder check runs only AFTER the `Actor::start::<…>` shape is
+// established, so an ordinary destructuring `let` elsewhere in the body is
+// untouched (`a_non_spawn_let_may_destructure_freely`).
+
+mod Main
+
+record Pair { x: u8, y: u8 }
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let Pair { x, y }: ActorRef<Counter::Counter> = Actor::start::<Counter::Counter>();
+  }
+}
+
+# capability
+
+typecheck: E0312

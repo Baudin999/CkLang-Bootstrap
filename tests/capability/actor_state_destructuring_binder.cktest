@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: a DESTRUCTURING pattern where the §2a actor desugar consumes exactly
+// one written name — position 1 of 3, the actor-scope `let mut`.
+//
+// Law:     a §2a desugar site splices ONE binder name into generated CkLang
+//          source, so the pattern in that position must BE that binder
+//          (`x` / `x: T`) — E0312, `ck_load::desugar::sole_binder`.
+// Position: the actor-scope `let mut`, whose binder becomes a FIELD of the
+//          desugared state record.
+//
+// The pun form is the cell's point: field puns are bare `Ident` TOKENS inside a
+// `FieldPattern`, not `IdentPattern` nodes, so this pattern binds NOTHING that
+// the desugar can see. Before E0312 `collect_bindings` simply `continue`d on
+// that — the actor's whole state field vanished and the page checked CLEAN.
+// A `runs:` line here would mean the silent drop is back.
+
+mod Main
+
+record Point { x: u8, y: u8 }
+
+actor Main {
+
+  let mut Point { x, y }: Point = Point { x: 1::u8, y: 2::u8 };
+
+  fn spawn() -> Unit {}
+}
+
+# capability
+
+typecheck: E0312

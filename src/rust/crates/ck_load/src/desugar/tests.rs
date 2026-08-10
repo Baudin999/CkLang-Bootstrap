@@ -236,16 +236,23 @@ actor Main {
 }
 
 /// **The binder-order gate** (owner mandate: "the binaries need to be byte
-/// comparable"). [`pattern_binders`] feeds three callers that need *the* binder
-/// of a pattern and take the FIRST one, splicing it into GENERATED CkLang SOURCE
-/// TEXT — the actor-scope `let mut` field name, a `receive` slot's parameter
-/// name, and the handle in a generated `ck_drain` pump call. Collected into a
-/// `HashSet`, the "first" one was chosen by `RandomState`, so the same file
-/// could compile to two different working programs — naming a different
-/// variable, not merely reordering output.
+/// comparable"). [`pattern_binders`] once fed three callers that took the FIRST
+/// binder and spliced it into GENERATED CkLang SOURCE TEXT — the actor-scope
+/// `let mut` field name, a `receive` slot's parameter name, and the handle in a
+/// generated `ck_drain` pump call. Collected into a `HashSet`, that "first" one
+/// was chosen by `RandomState`, so the same file could compile to two different
+/// working programs — naming a different variable, not merely reordering output.
 ///
-/// `Point(a, b): Point` is the reachable shape: a `TypeAssertPattern`, which is
-/// exactly what those three callers require, binding two names. (Field *puns* —
+/// **Those three callers are gone**: taking the first of several was
+/// deterministic but still wrong, so they now ask `sole_binder` for the pattern's
+/// own binder and raise E0312 when there is not exactly one (see the E0312 tests
+/// below). Byte comparability no longer *rests* on this ordering — nothing picks
+/// one name out of several anywhere.
+///
+/// The gate stays regardless. It is cheap, and it keeps the container from
+/// silently re-acquiring the hazard before the next caller that needs a
+/// deterministic sequence arrives. `Point(a, b): Point` remains the reachable
+/// multi-binder shape: a `TypeAssertPattern` binding two names. (Field *puns* —
 /// `Point { x, y }` — do NOT reach it: the grammar makes them bare `Ident`
 /// tokens rather than `IdentPattern` nodes, which is why an obvious probe of
 /// that form shows nothing.)
@@ -285,4 +292,131 @@ fn a_patterns_binders_come_back_in_source_order_under_every_hasher_seed() {
              run. The collector must stay an order-preserving `Vec`, never a `HashSet`."
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// E0312 — a destructuring pattern where the desugar consumes ONE name
+// ---------------------------------------------------------------------------
+
+/// The E0312 codes a source page raises, in order.
+fn codes(src: &str) -> Vec<&'static str> {
+    desugar(src).diagnostics.iter().map(|d| d.code).collect()
+}
+
+/// The three directions a binding pattern can fail the "exactly one written
+/// name" law, as CkLang source fragments — each spliced into a site fixture by
+/// the tests below. The one-binder-but-nested row is why the check is structural
+/// (`sole_binder`) rather than a count: `pattern_binders` returns `["a"]` for it,
+/// so a `len() != 1` test would wave it through into the same broken splice.
+const BAD_PATTERNS: [(&str, &str); 3] = [
+    ("two binders", "Point(a, b)"),
+    ("one binder, but the pattern is not it", "Point(a)"),
+    ("no binders (field puns are bare idents)", "Point { x, y }"),
+];
+
+/// **Site 1** — the actor-scope `let mut`, whose binder becomes a FIELD of the
+/// desugared state record.
+///
+/// Before E0312 the whole pattern text was spliced into the generated `record`,
+/// so `Point(a, b): Point` surfaced as 21 parse errors (E0018/E0019/E0017) whose
+/// carets pointed into generated source the author never wrote — and the
+/// zero-binder pun `Point { x, y }: Point` was worse: `collect_bindings` simply
+/// `continue`d, so the actor's ENTIRE state field vanished and the page checked
+/// **clean**. Both probed on the pre-change binary.
+#[test]
+fn an_actor_scope_let_mut_needs_a_plain_binder_e0312() {
+    for (why, pattern) in BAD_PATTERNS {
+        let src = format!(
+            "mod M\n\nactor M {{\n  let mut {pattern}: Point = p;\n  fn spawn() -> Unit {{}}\n}}\n"
+        );
+        assert_eq!(
+            codes(&src),
+            ["E0312"],
+            "`let mut {pattern}: Point` ({why}) must raise exactly one E0312"
+        );
+    }
+    // The legal form stays silent, and still becomes the record's field.
+    let ok = "mod M\n\nactor M {\n  let mut p: Point = q;\n  fn spawn() -> Unit {}\n}\n";
+    assert!(codes(ok).is_empty(), "the plain binder must not diagnose");
+    assert!(desugar(ok).src.contains("p: Point = q,"));
+}
+
+/// **Site 2** — the `receive` slot's message binder, which becomes the generated
+/// `fn receive` PARAMETER. The spliced pattern used to yield ~20 parse errors on
+/// generated source; the slot now survives with the fresh-`m` fallback so ONE
+/// diagnostic is all the author sees.
+#[test]
+fn a_receive_slot_binder_needs_a_plain_binder_e0312() {
+    for (why, pattern) in BAD_PATTERNS {
+        let src = format!(
+            "mod M\n\nrecord Inc {{}}\n\nactor M {{\n  fn spawn() -> Unit {{}}\n  fn receive<Inc>({pattern}: Inc) -> Unit {{}}\n}}\n"
+        );
+        assert_eq!(
+            codes(&src),
+            ["E0312"],
+            "`fn receive<Inc>({pattern}: Inc)` ({why}) must raise exactly one E0312"
+        );
+        assert!(
+            desugar(&src).src.contains("fn receive(c: M, m: Inc)"),
+            "the errored slot must fall back to a fresh `m` parameter, so the spliced \
+             pattern cannot re-open the parse cascade E0312 exists to replace"
+        );
+    }
+    // Both legal binder forms stay silent: written type, and bare (typed by `<M>`).
+    for ok in [
+        "mod M\n\nrecord Inc {}\n\nactor M {\n  fn spawn() -> Unit {}\n  fn receive<Inc>(m: Inc) -> Unit {}\n}\n",
+        "mod M\n\nrecord Inc {}\n\nactor M {\n  fn spawn() -> Unit {}\n  fn receive<Inc>(m) -> Unit {}\n}\n",
+    ] {
+        assert!(
+            codes(ok).is_empty(),
+            "a plain receive binder must not diagnose"
+        );
+        assert!(desugar(ok).src.contains("fn receive(c: M, m: Inc)"));
+    }
+}
+
+/// **Site 3** — the binder of a `let … = Actor::start::<Mod::Ty>()`, which the
+/// generated root pump reads as `<binder>.id`.
+///
+/// This is the site where the silent pick produced a silently WRONG program:
+/// `let Point(a, b): ActorRef<…> = Actor::start::<…>()` generated
+/// `Counter::ck_drain(c.sup, a.id)` — draining through a destructured component
+/// instead of the handle. The zero-binder pun was worse again: the whole
+/// `while<1024> …` pump block disappeared, so the spawned child was never
+/// drained and the page checked clean. Both probed on the pre-change binary.
+#[test]
+fn a_spawn_lets_binder_needs_a_plain_binder_e0312() {
+    for (why, pattern) in BAD_PATTERNS {
+        let src = format!(
+            "mod M\n\nactor M {{\n  fn spawn() -> Unit {{\n    let {pattern}: ActorRef<C::C> = Actor::start::<C::C>();\n  }}\n}}\n"
+        );
+        assert_eq!(
+            codes(&src),
+            ["E0312"],
+            "`let {pattern} = Actor::start::<C::C>()` ({why}) must raise exactly one E0312"
+        );
+        assert!(
+            !desugar(&src).src.contains("ck_drain"),
+            "with no handle name to splice, the pump must not be generated at all — \
+             never guessed from one arm of the pattern"
+        );
+    }
+    // The legal form stays silent and pumps through the handle.
+    let ok = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    let h: ActorRef<C::C> = Actor::start::<C::C>();\n  }\n}\n";
+    assert!(codes(ok).is_empty());
+    assert!(desugar(ok).src.contains("C::ck_drain(c.sup, h.id);"));
+}
+
+/// The ordering half of site 3: `spawn_target_of_let` sees EVERY `let` in the
+/// body, so the binder check must run only after the `Actor::start::<…>` shape is
+/// established. A destructuring `let` that starts no actor is none of the pump's
+/// business — diagnosing it would make E0312 fire on ordinary CkLang.
+#[test]
+fn a_non_spawn_let_may_destructure_freely() {
+    let src = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    let Point(a, b): Point = q;\n    let h: ActorRef<C::C> = Actor::start::<C::C>();\n  }\n}\n";
+    assert!(
+        codes(src).is_empty(),
+        "E0312 must not reach a `let` that is not a child-start"
+    );
+    assert!(desugar(src).src.contains("C::ck_drain(c.sup, h.id);"));
 }
