@@ -420,3 +420,51 @@ fn a_non_spawn_let_may_destructure_freely() {
     );
     assert!(desugar(src).src.contains("C::ck_drain(c.sup, h.id);"));
 }
+
+/// The expansion carries in the author's fns and adds its own; the two lists
+/// are what lets a later stage tell them apart on a page where the `actor`
+/// keyword no longer exists. `Counter` writes four (`spawn`, two `receive`s,
+/// `announce`) and the expansion adds the lifecycle + the `ck_*` runtime.
+#[test]
+fn the_authored_fns_of_an_expansion_are_recorded_apart_from_the_generated_ones() {
+    let out = desugar(COUNTER_SRC);
+    let (lo, hi) = *out
+        .expansions
+        .blocks
+        .first()
+        .expect("the one actor block expanded");
+    assert_eq!(out.expansions.blocks.len(), 1);
+
+    let named: Vec<&str> = out
+        .expansions
+        .authored_fns
+        .iter()
+        .map(|&(a, b)| &out.src[a..b])
+        .collect();
+    assert_eq!(
+        named,
+        ["spawn", "announce", "receive", "receive"],
+        "exactly the fns the author wrote, in the order the expansion emits them"
+    );
+    assert!(
+        out.expansions
+            .authored_fns
+            .iter()
+            .all(|&(a, b)| a >= lo && b <= hi),
+        "each lands inside the expansion it came from"
+    );
+
+    // ...and the generated ones are NOT in the list, though the text declares
+    // them right beside the authored ones.
+    for generated in ["fn ck_start", "fn ck_drain", "fn start(", "fn stop("] {
+        let at = out
+            .src
+            .find(generated)
+            .unwrap_or_else(|| panic!("the expansion declares `{generated}`"))
+            + "fn ".len();
+        assert!(
+            !out.expansions.authored_fns.iter().any(|&(a, _)| a == at),
+            "`{generated}` is the compiler's, not the author's"
+        );
+    }
+}

@@ -123,6 +123,9 @@ pub mod kind {
     pub const UNBOUNDED: &str = "unbounded";
     /// A prose remark carrying no value.
     pub const NOTE: &str = "note";
+    /// The heading declarations the compiler synthesized are grouped under —
+    /// real code with real bytes, but not what the author wrote on this page.
+    pub const GENERATED: &str = "generated";
 }
 
 impl Node {

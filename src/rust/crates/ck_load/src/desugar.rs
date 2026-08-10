@@ -83,6 +83,42 @@ pub struct DesugaredModule {
     /// placeholder the lowering rewrites to the ABI byte width of the type at
     /// `type_ref` — the message-block sizing surface text cannot spell.
     pub width_seats: Vec<WidthSeat>,
+    /// Which of [`src`](Self::src) the expansion wrote, and which of *that* the
+    /// author had written — see [`Expansions`].
+    pub expansions: Expansions,
+}
+
+/// Where an expanded page came from: the byte ranges each `actor { }` block
+/// expanded into, and — inside them — the name tokens of the fns the AUTHOR
+/// wrote (the actor's `spawn`, its `receive`s, its helpers).
+///
+/// The desugared page can no longer answer "did the author write this?" on its
+/// own: the `actor` keyword is gone, and the expansion's own `Actor::start` /
+/// `Spawn::spawn` / `ck_*` fns are ordinary declarations sitting beside the
+/// author's, at the author's file path. This is the structural answer, recorded
+/// by the one pass that knows — never re-derived downstream by matching on a
+/// name, which would be a guess dressed as a fact.
+#[derive(Debug, Clone, Default)]
+pub struct Expansions {
+    /// Each `actor { }` block's expansion, as a byte range into the desugared
+    /// source. Everything outside these ranges is the author's own text,
+    /// copied verbatim.
+    pub blocks: Vec<(usize, usize)>,
+    /// The name-token byte range of every fn inside a `blocks` range that the
+    /// author wrote. Every other fn an expansion declares is the compiler's.
+    pub authored_fns: Vec<(usize, usize)>,
+}
+
+impl Expansions {
+    /// Whether the `fn` whose name token starts at byte `at` was **generated**
+    /// rather than written by the author: it lands inside an expansion and is
+    /// not one of the fns that expansion carried in. A page the desugar left
+    /// alone has no expansion, so every fn on it is the author's.
+    #[must_use]
+    pub fn is_generated_fn(&self, at: usize) -> bool {
+        self.blocks.iter().any(|&(lo, hi)| at >= lo && at < hi)
+            && !self.authored_fns.iter().any(|&(lo, _)| lo == at)
+    }
 }
 
 /// One seated record literal in a generated `Actor::start` body — byte ranges
@@ -160,7 +196,9 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         if let Some(name) = first_ident(src, actor) {
             actor_names.push(name.to_owned());
         }
+        let expansion_start = out.len();
         expand_actor(src, actor, &roster, &mut out, &mut diagnostics, &mut marks);
+        marks.expansions.blocks.push((expansion_start, out.len()));
         cursor = end;
     }
     out.push_str(&src[cursor..]);
@@ -172,6 +210,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         releases: marks.releases,
         type_seats: marks.type_seats,
         width_seats: marks.width_seats,
+        expansions: marks.expansions,
     })
 }
 
@@ -184,6 +223,22 @@ pub(crate) struct Marks {
     pub(crate) releases: Vec<ReleaseSeat>,
     pub(crate) type_seats: Vec<TypeSeat>,
     pub(crate) width_seats: Vec<WidthSeat>,
+    pub(crate) expansions: Expansions,
+}
+
+impl Marks {
+    /// Write the name token of a fn the AUTHOR wrote, and record where it
+    /// landed. Called at the three sites that carry a user-written fn into the
+    /// expansion (`spawn`, each `receive`, each helper); every other `fn` the
+    /// expansion emits is the compiler's own and stays unmarked.
+    ///
+    /// The name is written *here* rather than marked afterwards so the range
+    /// cannot drift from the text — the mark and the bytes are one statement.
+    pub(crate) fn authored_fn(&mut self, out: &mut String, name: &str) {
+        let start = out.len();
+        out.push_str(name);
+        self.expansions.authored_fns.push((start, out.len()));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -540,23 +595,20 @@ fn expand_actor(
     let cx = TouchCx::analyze(src, &name, &bindings, &helpers, spawn.as_ref(), &receives);
 
     emit_record(&name, &bindings, out);
-    // A receive-less actor is the driver seat: its spawn body carries the
-    // §3a registry pump when it starts children (lifecycle::build_pump).
-    let pump = if receives.is_empty() {
-        spawn
-            .as_ref()
-            .and_then(|s| lifecycle::build_pump(src, s.body, diags))
-    } else {
-        None
-    };
-    emit_spawn_impl(src, &name, spawn.as_ref(), &cx, out, diags, pump);
-    emit_helper_trait(src, &name, &helpers, &cx, out, diags);
+    let body = spawn_body(src, spawn.as_ref(), &cx, diags, receives.is_empty());
+    emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);
+    emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
     for r in &receives {
         let body = cx.rewrite_body(src, r.body, "", r.binder_name.as_deref(), diags);
         let _ = write!(
             out,
-            "impl Receive<{name}, {msg}> {{\n  fn receive(c: {name}, {binder}) {tail} ",
-            msg = r.msg_text,
+            "impl Receive<{name}, {msg}> {{\n  fn ",
+            msg = r.msg_text
+        );
+        marks.authored_fn(out, "receive");
+        let _ = write!(
+            out,
+            "(c: {name}, {binder}) {tail} ",
             binder = r.binder_text,
             tail = r.tail_text,
         );
@@ -639,30 +691,44 @@ fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
     out.push_str("}\n\n");
 }
 
-/// The user spawn → `impl ActorSpawn<Foo>` (an empty one is generated for a
-/// spawn-less actor so `Actor::start`'s `ActorSpawn::spawn(c)` resolves).
-/// A receive-less root's body additionally carries the §3a registry pump
-/// (`lifecycle::build_pump`), spliced in before the closing brace.
-fn emit_spawn_impl(
+/// The user spawn's rewritten body, or `None` when the actor declares no
+/// `spawn`. A **receive-less** actor is the driver seat, so its body
+/// additionally carries the §3a registry pump (`lifecycle::build_pump`),
+/// spliced in before the closing brace.
+fn spawn_body(
     src: &str,
-    name: &str,
     spawn: Option<&FnParts<'_>>,
     cx: &TouchCx,
-    out: &mut String,
     diags: &mut Vec<Diagnostic>,
-    pump: Option<String>,
+    receiveless: bool,
+) -> Option<String> {
+    let parts = spawn?;
+    let mut body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
+    if let Some(p) = receiveless
+        .then(|| lifecycle::build_pump(src, parts.body, diags))
+        .flatten()
+        && let Some(close) = body.rfind('}')
+    {
+        body.insert_str(close, &p);
+    }
+    Some(body)
+}
+
+/// The user spawn → `impl ActorSpawn<Foo>` (an empty one is generated for a
+/// spawn-less actor so `Actor::start`'s `ActorSpawn::spawn(c)` resolves).
+fn emit_spawn_impl(
+    name: &str,
+    spawn: Option<(&FnParts<'_>, String)>,
+    out: &mut String,
+    marks: &mut Marks,
 ) {
     let _ = writeln!(out, "impl ActorSpawn<{name}> {{");
     match spawn {
-        Some(parts) => {
+        Some((parts, body)) => {
             let params = join_receiver(&format!("c: {name}"), parts.params_text);
-            let mut body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
-            if let Some(p) = pump
-                && let Some(close) = body.rfind('}')
-            {
-                body.insert_str(close, &p);
-            }
-            let _ = write!(out, "  fn spawn({params}) {} ", parts.tail_text);
+            out.push_str("  fn ");
+            marks.authored_fn(out, "spawn");
+            let _ = write!(out, "({params}) {} ", parts.tail_text);
             out.push_str(&body);
             out.push('\n');
         }
@@ -688,6 +754,7 @@ fn emit_helper_trait(
     cx: &TouchCx,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
+    marks: &mut Marks,
 ) {
     if helpers.is_empty() {
         return;
@@ -709,7 +776,9 @@ fn emit_helper_trait(
             parts.params_text.trim().to_owned()
         };
         let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
-        let _ = write!(out, "  fn {}({params}) {} ", parts.name, parts.tail_text);
+        out.push_str("  fn ");
+        marks.authored_fn(out, &parts.name);
+        let _ = write!(out, "({params}) {} ", parts.tail_text);
         out.push_str(&body);
         out.push('\n');
     }

@@ -101,6 +101,10 @@ pub struct LoadedFile {
     pub type_seats: Vec<crate::desugar::TypeSeat>,
     /// The generated block-sizing width seats (`crate::desugar::WidthSeat`).
     pub width_seats: Vec<crate::desugar::WidthSeat>,
+    /// Which of [`src`](Self::src) the §2a expansion wrote, and which of that
+    /// the author had written (`crate::desugar::Expansions`). Empty for a page
+    /// the desugar left alone.
+    pub expansions: crate::desugar::Expansions,
     /// This file's lex/parse diagnostics, retained from the ingest that
     /// produced [`tree`](Self::tree).
     ///
@@ -284,6 +288,7 @@ impl Ctx<'_> {
         let mut releases = Vec::new();
         let mut type_seats = Vec::new();
         let mut width_seats = Vec::new();
+        let mut expansions = crate::desugar::Expansions::default();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
         // page is regenerated as its record + trait-impl expansion and
         // re-parsed, so every later stage consumes only ordinary CkLang. The
@@ -296,6 +301,7 @@ impl Ctx<'_> {
             releases = d.releases;
             type_seats = d.type_seats;
             width_seats = d.width_seats;
+            expansions = d.expansions;
             self.diagnostics.extend(d.diagnostics);
             let (new_src, lexed) = self.lex_file(file, &path, d.src);
             src = new_src;
@@ -316,6 +322,7 @@ impl Ctx<'_> {
             releases,
             type_seats,
             width_seats,
+            expansions,
         });
         file
     }
