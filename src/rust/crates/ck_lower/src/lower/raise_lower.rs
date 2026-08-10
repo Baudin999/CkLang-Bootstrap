@@ -427,8 +427,9 @@ impl Lowering<'_> {
     ///
     /// Exactly two forms can be valueless, and both are structural rather than
     /// per-type: a **block with no tail expression**, and a **match whose arms
-    /// are all valueless** — a branch taken for effect. Everything else yields a
-    /// value; routing it here costs one `Some`.
+    /// are all valueless** (which is how an `else`-less `if` — a guard — gets a
+    /// branch without a value). Everything else yields a value; routing it here
+    /// costs one `Some`.
     ///
     /// Value position calls [`Self::lower_block_value`] instead, which converts
     /// the `None` into an honest `Unsupported`.

@@ -156,11 +156,13 @@ fn lowers_empty_list_literal() {
 
 #[test]
 fn unlowered_form_becomes_a_spanned_placeholder() {
-    // `if` is outside this slice's frame: it lowers to Unsupported, but is
-    // still a real spanned node — nothing is silently dropped.
-    let body = lower_first_fn("mod M\nfn f() -> Int { if true { 1 } else { 0 } }\n");
+    // A lambda is outside this slice's frame: it lowers to Unsupported, but is
+    // still a real spanned node — nothing is silently dropped. (`if` was this
+    // test's example until the desugar in `lower/if_lower.rs` landed; the
+    // property under test is the placeholder, not the form illustrating it.)
+    let body = lower_first_fn("mod M\nfn f() -> Int { (x) => x }\n");
     let (_, tail) = root_block(&body);
-    let tail = tail.expect("trailing if-expr");
+    let tail = tail.expect("trailing lambda");
     assert_eq!(body.expr(tail).kind, ExprKind::Unsupported);
     assert!(body.expr(tail).span.start < body.expr(tail).span.end);
 }

@@ -225,7 +225,7 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// stays `mock_state.rs` 594; the collapse SHRANK the crate — `testcell.rs`
 /// deleted, the raise/arena cell fns folded into the new under-cap
 /// `cell.rs` — but the worst file is untouched, so the cap cannot ratchet yet).
-/// Statement `match` (2026-08-10): `ck_lower` 552 → 543. The
+/// Statement `match` / guard `if` (2026-08-10): `ck_lower` 552 → 543. The
 /// valueless-merge law needed room in `match_lower.rs`, which sat exactly AT
 /// the cap, so its pattern-reduction tier split to the new `match_test.rs`
 /// (`ArmTest` + the binds and compares; nothing in it creates a block). The

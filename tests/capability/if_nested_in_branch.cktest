@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// CELL: an `if` nested inside another `if`'s branch, each branch binding a
+// `let`.
+//
+// Law:     the desugar mints a synthetic binder per `if`
+//          (`ck_resolve`'s `lower::Lowering::fresh_local`), counting from past
+//          the end of the resolver's source-binder list. Nesting therefore has
+//          to keep every synthetic binder distinct from every source binder AND
+//          from every other synthetic one.
+// Position: branch bodies that open their own scopes, two levels deep.
+//
+// `classify(200)` → big = 400 → 9; `classify(4)` → small = 5 → 6. 9 + 6 = 15.
+// A collision between a synthetic binder and `big` / `small` would read the
+// wrong slot and change this sum.
+
+mod Main
+
+fn classify(a: Int) -> Int {
+  if a > 100 {
+    let big: Int = a * 2;
+    if big > 300 { 9 } else { 8 }
+  } else {
+    let small: Int = a + 1;
+    if small > 5 { 7 } else { 6 }
+  }
+}
+
+fn main() -> Int {
+  let outer: Int = classify(200);
+  let inner: Int = classify(4);
+  outer + inner
+}
+
+# capability
+
+runs: 15

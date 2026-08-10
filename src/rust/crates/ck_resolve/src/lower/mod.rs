@@ -31,6 +31,8 @@ use ck_syntax::{
 
 use crate::bodies::ResolvedBody;
 
+/// Surface-`if` lowering — the desugar to a two-arm `match`.
+mod if_lower;
 /// Loop lowering (MA1.1: `while<N>` / `for` / range).
 mod loops_lower;
 /// `match` / pattern lowering — split for the R3 per-file cap; `impl Lowering`
@@ -51,6 +53,11 @@ mod with_lower;
 /// computed for it. `interner` is the project handle interner — a member access
 /// (`r.f`) interns its field name into a [`ck_hir::Symbol`] carried on the
 /// `FieldAccess` node.
+///
+/// # Panics
+/// Panics if the body's local id space is exhausted (more than `u32::MAX`
+/// binders) — the same arena-index invariant [`BodyBuilder::alloc`] asserts for
+/// expression ids.
 #[must_use]
 pub fn lower_body(
     root: &SyntaxNode,
@@ -70,6 +77,9 @@ pub fn lower_body(
 /// map (an unregistered claim) lowers fail-soft to [`ExprKind::Unsupported`]. The
 /// content-free [`lower_body`] passes an empty map, so no ordinary body ever
 /// produces a `Typed` literal.
+///
+/// # Panics
+/// Panics if the body's local id space is exhausted — see [`lower_body`].
 #[must_use]
 pub fn lower_body_typed<S: std::hash::BuildHasher>(
     root: &SyntaxNode,
@@ -80,7 +90,7 @@ pub fn lower_body_typed<S: std::hash::BuildHasher>(
 ) -> Body {
     // Copy into a default-hasher map the non-generic `Lowering` borrows — a body
     // carries only a handful of exotic literals, so this is trivial and keeps the
-    // 6 `impl Lowering` blocks free of a hasher type parameter.
+    // 7 `impl Lowering` blocks free of a hasher type parameter.
     let owned: HashMap<Span, (TypeId, i64)> =
         typed_literals.iter().map(|(k, v)| (*k, *v)).collect();
     let mut cx = Lowering {
@@ -89,6 +99,8 @@ pub fn lower_body_typed<S: std::hash::BuildHasher>(
         src,
         interner,
         typed_literals: &owned,
+        next_synthetic_local: u32::try_from(resolved.locals.len())
+            .expect("ck_resolve: LocalId fits in u32"),
     };
     let root_id = cx.lower_expr(root);
     cx.builder.finish(root_id)
@@ -108,6 +120,9 @@ struct Lowering<'a> {
     /// self-type an exotic literal and carry its representation word
     /// (`plan_literals` §5, slice 8d-i·b).
     typed_literals: &'a HashMap<Span, (TypeId, i64)>,
+    /// The next [`LocalId`] index a desugar may claim — see
+    /// [`Self::fresh_local`].
+    next_synthetic_local: u32,
 }
 
 impl Lowering<'_> {
@@ -137,6 +152,9 @@ impl Lowering<'_> {
             SyntaxKind::TypeTestExpr => self.lower_type_test(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             SyntaxKind::MatchExpr => self.lower_match(node, span),
+            // `if` is sugar for a two-arm `match` — the desugar, and why it is
+            // a guard rather than `true` / `false` arms, is in `if_lower`.
+            SyntaxKind::IfExpr => self.lower_if(node, span),
             SyntaxKind::WhileStmt => self.lower_while(node, span),
             SyntaxKind::ForStmt => self.lower_for(node, span),
             SyntaxKind::RangeExpr => self.lower_range(node, span),
@@ -446,6 +464,25 @@ impl Lowering<'_> {
     /// by its name span (the same key [`Self::let_binder`] matches against), so
     /// a pattern binder resolves to its local in one scan. `None` for a name
     /// the resolver never bound (a parser-recovered or unresolved pattern).
+    /// A fresh [`LocalId`] for a **desugar's own binder** — one no source
+    /// binder can collide with, because the resolver (N3) allocated its locals
+    /// densely from 0 and this counter starts past the end of that list.
+    ///
+    /// Nothing needs to be appended to [`ResolvedBody::locals`]: that list is
+    /// the *source* binders, keyed by name span for the readers that look a
+    /// binder up by where it was written ([`Self::binder_for_span`],
+    /// `ck_types`' param binding). A synthetic local has no name span and is
+    /// never looked up that way — it is reached only through the `LocalId` the
+    /// desugar hands out. Downstream sizing already accounts for it: the type
+    /// stage takes its slot count from the HIR's binder high-water mark
+    /// (`ck_types::prepared_body`), and `ck_lower::lower::synthetic` allocates
+    /// its own temps above every binder the HIR body carries.
+    fn fresh_local(&mut self) -> LocalId {
+        let local = LocalId(self.next_synthetic_local);
+        self.next_synthetic_local += 1;
+        local
+    }
+
     fn binder_for_span(&self, name_span: Span) -> Option<LocalId> {
         let index = self
             .resolved

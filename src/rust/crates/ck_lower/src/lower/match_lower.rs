@@ -2,8 +2,10 @@
 //! replacement for the deleted `ck_codegen/src/match_expr.rs`.
 //!
 //! `match` is CkLang's one branch primitive — in value, tail, and statement
-//! position. The desugaring lays exactly the CFG the old codegen module built
-//! by hand, but as Floor IR the backend now walks mechanically:
+//! position — and surface `if` is sugar over it (`ck_resolve`'s
+//! `lower/if_lower.rs`), so everything below carries both. The desugaring lays
+//! exactly the CFG the old codegen module built by hand, but as Floor IR the
+//! backend now walks mechanically:
 //!
 //! - The scrutinee is evaluated **once** into a synthetic local (a
 //!   [`StmtKind::Let`]); every pattern test and binder bind reads it back.
@@ -27,11 +29,12 @@
 //!   absence in the Floor IR, not a zero-width value (a `Unit` fn is
 //!   `Terminator::Return(None)`, and [`crate::layout::ValueRepr`] has no `Unit`
 //!   variant). When EVERY arm is valueless the merge takes **no value param**
-//!   and the match itself yields `None`; the CFG is otherwise identical. A
-//!   branch used for effect needs a branch, not a value, and asking it for one
-//!   is what used to make the shape unlowerable. The front end's arm-type union
-//!   guarantees arms do not mix value with valueless, and a mix is a
-//!   [`LowerError::MixedArmValues`] rather than a silently dropped branch.
+//!   and the match itself yields `None`; the CFG is otherwise identical. This
+//!   is what makes an `else`-less `if` — a guard — lower: it needs a branch,
+//!   not a value, and asking it for one is what used to make the shape
+//!   unlowerable. The front end's arm-type union guarantees arms do not mix
+//!   value with valueless, and a mix is a [`LowerError::MixedArmValues`] rather
+//!   than a silently dropped branch.
 //! - A chain with no unguarded catch-all ends its impossible fallthrough with
 //!   [`Terminator::Trap`] (exhaustiveness is the front-end's guarantee — TY7 /
 //!   E0719; the trap only keeps the CFG well-formed).

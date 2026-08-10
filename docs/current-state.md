@@ -501,8 +501,13 @@ runs:
   an out-of-frame shape (`_` wildcard, a not-yet-lowered pattern) stays a real
   `CodegenError::Unsupported` — never silently dropped.
 - **Value-position `match` on a scalar (slice R2b — the branch primitive; mechanism
-  re-homed by LC2):** CkLang has no `if`; branching is `match`, in value / tail
-  **and statement** position. A `match` over a scalar scrutinee (a `Bool` from a comparison, or
+  re-homed by LC2):** `match` is CkLang's ONE branch primitive, in value / tail
+  **and statement** position. Surface `if` is sugar over it, not a second
+  primitive: the resolver rewrites `if cond { … } else { … }` to
+  `match cond { g when g -> …, _ -> … }` (`ck_resolve`'s `lower/if_lower.rs`,
+  which explains why it binds-and-guards rather than testing `true` / `false`),
+  so it adds no `SyntaxKind`, no `ck_hir::ExprKind`, no Floor IR form and no
+  codegen arm. A `match` over a scalar scrutinee (a `Bool` from a comparison, or
   an `Int`) with **Literal** (`0`/`1`/`true`/`false`), **Wildcard** (`_`), and
   **Binder** (`x`, binds the scrutinee's word) arms runs. Since **LC2** the
   desugaring lives **in the pass**: `ck_lower` lays the decision tree as Floor IR
@@ -521,13 +526,14 @@ runs:
   `Terminator::Return(None)`; `ValueRepr` has no `Unit`). When every arm is
   valueless the merge block takes **no value param** and the match itself yields
   no value — the CFG is otherwise identical, and codegen needed no change at all.
-  In-scope `let mut` locals still thread through the merge
+  This is what makes an **`else`-less `if` — a guard —** lower: it needs a
+  branch, not a value. In-scope `let mut` locals still thread through the merge
   (the register law), so the not-taken edge carries the old value out. Arms
   cannot mix value with valueless (TY7's arm-type union proves it; the pass
   refuses with `LowerError::MixedArmValues` rather than merging a branch that
-  has no value). In statement position a `match` needs a trailing `;` after its
-  closing brace — it is an expression primary, unlike the statement-shaped
-  `while` / `for`.
+  has no value). In statement position both forms need a trailing `;` after the
+  closing brace — `match` and `if` are expression primaries, unlike the
+  statement-shaped `while` / `for`.
 - **Bare-variant match arms + `when` guards (slice R2d — R2 branch layer complete):**
   the value-position `match` now also covers **bare-variant head arms** and **`when`
   guards**. A bare variant value IS its P2.3 integer tag (one word), so a

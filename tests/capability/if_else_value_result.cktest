@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// CELL: surface `if` / `else` as the RESULT of a function.
+//
+// Law:     `if` is sugar, not vocabulary — the resolver desugars it to
+//          `match cond { g when g -> then, _ -> else }` (`ck_resolve`'s
+//          `lower/if_lower.rs`). No `SyntaxKind`, `ck_hir::ExprKind`,
+//          `floor_ir` form or codegen arm is added for it.
+// Position: value position, both branches taken across two calls.
+//
+// `pick(1)` takes the then-branch (40) and `pick(0)` the else-branch (2), so
+// exit 42 proves both edges of the desugared branch reach the merge with the
+// right value — a single-branch test would pass on a desugar that ignored the
+// condition entirely.
+
+mod Main
+
+fn pick(a: Int) -> Int {
+  if a == 1 { 40 } else { 2 }
+}
+
+fn main() -> Int {
+  let hit: Int = pick(1);
+  let miss: Int = pick(0);
+  hit + miss
+}
+
+# capability
+
+runs: 42
