@@ -101,6 +101,65 @@ fn actor_state_region_matches_the_mem_query_exactly() {
     );
 }
 
+/// T6 — the mailbox region is the §2a desugar's REAL ring shape
+/// (`ck_blk`/`ck_ringbytes`, `ck_load::desugar::lifecycle`), not the honest-
+/// but-wrong `0` FS5.0 shipped with. `counter`'s `Counter` accepts two
+/// ZERO-FIELD messages (`Inc {}`, `Report {}`), so `ck_blk = 8 + max(0, 0) =
+/// 8` and the ring is `40 + 8 * 8 = 104` — the exact number `--mem`'s
+/// `arena_arena_size` and this query must agree on (parity, like
+/// `actor_state_region_matches_the_mem_query_exactly` above).
+#[test]
+fn counter_reports_its_real_mailbox_ring_bytes() {
+    let tree = app_sizes(&corpus("counter"), &stdlib_root()).expect("counter is clean");
+    let actor = find(&tree, "actor Counter").expect("the receiving actor is reported");
+    assert_eq!(value_of(actor, "mailbox"), "104 B");
+    assert_eq!(
+        actor.value.as_deref(),
+        Some("121 B"),
+        "17 B state + 104 B mailbox"
+    );
+
+    let arena = actor_arena_size(&corpus("counter"), &stdlib_root()).expect("counter is clean");
+    assert_eq!(
+        arena.mailbox.bytes(),
+        104,
+        "`ckc sizes` and `--mem` must not disagree about one actor's ring"
+    );
+    assert_eq!(arena.mailbox.max_messages, 8);
+    assert_eq!(arena.mailbox.message_size, 8);
+}
+
+/// The same law over `records_04`'s two receiving actors, whose messages
+/// differ in width: `Requester`'s `Reply { p: Person }` carries ONLY the
+/// 88-byte `Person` (`ck_blk = 8 + 88 = 96`, ring `40 + 8 * 96 = 808`);
+/// `Mutator`'s `Update { p: Person, newAddress: Address, replyTo:
+/// ActorRef<Requester> }` carries the Person PLUS a whole extra `Address`
+/// (56 B) PLUS the reply handle (8 B) — its message is 152 B, not 88, so its
+/// ring is wider: `ck_blk = 8 + 152 = 160`, ring `40 + 8 * 160 = 1320`. Both
+/// numbers are the SAME formula; they differ only because the two receive
+/// slots' message types genuinely differ in width — reported honestly, never
+/// approximated from "the biggest embedded record".
+#[test]
+fn records_04_mailboxes_are_sized_off_each_receives_real_message_width() {
+    let tree = app_sizes(&corpus("records_04"), &stdlib_root()).expect("records_04 is clean");
+
+    let requester = find(&tree, "actor Requester").expect("Requester is reported");
+    assert_eq!(value_of(requester, "mailbox"), "808 B");
+    assert_eq!(
+        requester.value.as_deref(),
+        Some("824 B"),
+        "16 B state + 808 B mailbox"
+    );
+
+    let mutator = find(&tree, "actor Mutator").expect("Mutator is reported");
+    assert_eq!(value_of(mutator, "mailbox"), "1320 B");
+    assert_eq!(
+        mutator.value.as_deref(),
+        Some("1336 B"),
+        "16 B state + 1320 B mailbox — `Update` is wider than the `Person` it carries"
+    );
+}
+
 /// The `List` handle is a **project-global** nominal, not a module-scope name:
 /// `List` is declared in the stdlib's `Types` and an app module imports
 /// nothing, so a per-module `scope.lookup("List")` misses it and every `List`

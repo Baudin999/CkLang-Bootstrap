@@ -4,17 +4,23 @@
 //!
 //! The `actor` arm is the one that looks special and is not: under the §2a
 //! desugar an actor **is** a record (`plan_actor_state.md` §3), so its region is
-//! the ordinary record fold, run through [`ck_types::arena_size`] so the
-//! state / call-stack / mailbox regions are named exactly as `--mem` names them.
-//! The keyword is gone from the desugared page, so the actor set is read off
-//! the loader's `actors` list — the same keyword-driven probe `--mem` uses.
+//! the ordinary record fold, run through [`ck_types::arena_size_with_mailbox`]
+//! so the state / call-stack / mailbox regions are named exactly as `--mem`
+//! names them. The keyword is gone from the desugared page, so the actor set
+//! is read off the loader's `actors` list — the same keyword-driven probe
+//! `--mem` uses. The mailbox itself (T6) is
+//! [`super::super::seat_resolve::actor_mailbox`] — the driver's already-
+//! resolved width-seat facts, never re-derived here.
+
+use std::collections::HashMap;
 
 use ck_hir::{Interner, ItemRef, ModuleScope, TypeId};
 use ck_load::LoadedFile;
+use ck_span::Span;
 use ck_syntax::{DeclHead, NameToken, child_nodes};
 use ck_types::{
-    GenericParam, InternerLayout, Ty, TypeLayout, TypeVarId, arena_size, lift_required_type_ref,
-    type_size,
+    GenericParam, InternerLayout, Mailbox, Ty, TypeLayout, TypeVarId, UnboundedComponent,
+    arena_size_with_mailbox, lift_required_type_ref, type_size,
 };
 
 use crate::query::{Node, kind};
@@ -27,9 +33,15 @@ pub(super) enum DeclShape {
     /// A `record`: the Σ-of-fields fold, with the field breakdown read off the
     /// layout in phase B.
     Record(TypeId),
-    /// An `actor`: the same record, run through [`arena_size`] so the regions
-    /// are named.
-    Actor(TypeId),
+    /// An `actor`: the same record, run through
+    /// [`arena_size_with_mailbox`] so the regions are named. The mailbox is
+    /// resolved once, at plan time (`actor_mailbox`), alongside any
+    /// unbounded component it surfaced.
+    Actor {
+        id: TypeId,
+        mailbox: Mailbox,
+        mailbox_unbounded: Vec<UnboundedComponent>,
+    },
     /// A `data`: the max(cases) + tag fold over the variant union.
     Data { ty: Ty, cases: Vec<(String, Ty)> },
     /// A `type` alias or a `newtype`: one declared type to fold, plus the
@@ -46,14 +58,22 @@ pub(super) struct DeclPlan {
 }
 
 /// Plan every sizable top-level declaration of `f`, in source order.
-pub(super) fn plan(f: &LoadedFile, scope: &ModuleScope, interner: &mut Interner) -> Vec<DeclPlan> {
+/// `seat_widths` is the driver's resolved width-seat table
+/// (`seat_resolve::resolve_desugar_seats`) — the mailbox fold reads it for
+/// any declaration the loader's `actors` list names.
+pub(super) fn plan(
+    f: &LoadedFile,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    seat_widths: &HashMap<Span, u32>,
+) -> Vec<DeclPlan> {
     let mut out = Vec::new();
     for node in child_nodes(&f.tree) {
         let Some(decl) = DeclHead::from_node(node) else {
             continue;
         };
         let planned = match decl {
-            DeclHead::Record(d) => plan_record(f, scope, interner, d.name()),
+            DeclHead::Record(d) => plan_record(f, scope, interner, d.name(), seat_widths),
             DeclHead::Data(d) => plan_data(f, scope, interner, d.name()),
             DeclHead::Newtype(d) => {
                 let generics = binders(&d.generic_params(), f, interner);
@@ -72,11 +92,14 @@ pub(super) fn plan(f: &LoadedFile, scope: &ModuleScope, interner: &mut Interner)
 
 /// A `record` — or an `actor`, when the loader's keyword-driven `actors` list
 /// names this record as one (the §2a desugar replaced the keyword at load).
+/// An actor's mailbox is resolved HERE, once, off `f`'s width seats
+/// (`seat_resolve::actor_mailbox`) — never re-derived at render time.
 fn plan_record(
     f: &LoadedFile,
     scope: &ModuleScope,
     interner: &mut Interner,
     name: Option<NameToken>,
+    seat_widths: &HashMap<Span, u32>,
 ) -> Option<DeclPlan> {
     let (text, id, span) = resolve_type(f, scope, interner, name)?;
     let is_actor = f.actors.iter().any(|a| a == &text);
@@ -89,7 +112,13 @@ fn plan_record(
         },
         span,
         shape: if is_actor {
-            DeclShape::Actor(id)
+            let (mailbox, mailbox_unbounded) =
+                crate::compile::seat_resolve::actor_mailbox(f, seat_widths);
+            DeclShape::Actor {
+                id,
+                mailbox,
+                mailbox_unbounded,
+            }
         } else {
             DeclShape::Record(id)
         },
@@ -228,7 +257,18 @@ pub(super) fn render(
     let mut node = Node::new(plan.kind, plan.label.clone()).with_span(span_in(file, plan.span));
     match &plan.shape {
         DeclShape::Record(id) => render_record(&mut node, *id, layout, interner),
-        DeclShape::Actor(id) => render_actor(&mut node, *id, layout, interner),
+        DeclShape::Actor {
+            id,
+            mailbox,
+            mailbox_unbounded,
+        } => render_actor(
+            &mut node,
+            *id,
+            *mailbox,
+            mailbox_unbounded,
+            layout,
+            interner,
+        ),
         DeclShape::Data { ty, cases } => render_data(&mut node, ty, cases, layout, interner),
         DeclShape::Alias { ty, rep } => render_alias(&mut node, ty, rep.as_ref(), layout, interner),
     }
@@ -245,11 +285,23 @@ fn render_record(node: &mut Node, id: TypeId, layout: &InternerLayout<'_>, inter
 }
 
 /// An actor: the region **is** the record (§2a), so the same fold runs through
-/// [`arena_size`], which names the three regions. The state region's children
-/// are the record's fields — the actor's `let mut` bindings plus the two header
-/// fields (`id`, `sup`) the desugar prepends, which occupy the region too.
-fn render_actor(node: &mut Node, id: TypeId, layout: &InternerLayout<'_>, interner: &Interner) {
-    let arena = arena_size(&[Ty::nominal(id, Vec::new())], &[], layout);
+/// [`arena_size_with_mailbox`], which names the three regions. The state
+/// region's children are the record's fields — the actor's `let mut` bindings
+/// plus the two header fields (`id`, `sup`) the desugar prepends, which occupy
+/// the region too. `mailbox` was resolved at plan time
+/// (`seat_resolve::actor_mailbox`); `mailbox_unbounded` carries any component
+/// it could not size (honestly folded into the actor's unbounded list, never
+/// dropped).
+fn render_actor(
+    node: &mut Node,
+    id: TypeId,
+    mailbox: Mailbox,
+    mailbox_unbounded: &[UnboundedComponent],
+    layout: &InternerLayout<'_>,
+    interner: &Interner,
+) {
+    let mut arena = arena_size_with_mailbox(&[Ty::nominal(id, Vec::new())], &[], mailbox, layout);
+    arena.unbounded.extend(mailbox_unbounded.iter().cloned());
     node.value = Some(if arena.is_bounded() {
         bytes_value(arena.bounded_bytes())
     } else {

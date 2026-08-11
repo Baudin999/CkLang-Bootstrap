@@ -129,6 +129,13 @@ pub(crate) struct SeamFacts {
 /// so they outlive the per-fn borrow of the interner. `pub(crate)` (LC1): the
 /// lowering sites outside this module (`crate::user_fns`) re-run the body checker
 /// against these tables to obtain the per-body `TypeckResults` they lower with.
+///
+/// `Default` so a caller that only needs a subset of the fields (`--mem`'s
+/// [`mem::actor_arena_size`], which builds `field_types`/`payload_types` but
+/// skips the full type-check cascade) can build a minimal instance to feed
+/// [`seat_resolve::resolve_desugar_seats`] rather than re-deriving the ABI
+/// layout table by a second route.
+#[derive(Default)]
 pub(crate) struct Tables {
     pub(crate) signatures: SignatureTable,
     pub(crate) coherence: ProjectCoherenceTable,
