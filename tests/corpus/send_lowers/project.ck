@@ -1,4 +1,4 @@
 mod Project
 
-const name: String = "send_pending"
+const name: String = "send_lowers"
 const deps: List<String> = []
