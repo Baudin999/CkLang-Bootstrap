@@ -21,7 +21,11 @@
 //!    caller's.** The `check` legs are the sharp end: diagnostics render paths
 //!    relative to a cwd and colour to a terminal, and the server has neither of
 //!    the caller's. A regression that dropped `cwd` or `bold` from the request
-//!    would leave objects byte-identical and every existing gate green.
+//!    would leave objects byte-identical and every existing gate green. Both
+//!    fields are driven *explicitly*, at both values for `bold` — a leg that only
+//!    ever sends `plain` cannot tell a carried field from a dropped one, and one
+//!    that sampled the harness's own terminal would answer differently depending
+//!    on whether the suite was run from a tty.
 //! 2. **A path mangled in transit.** The wire carries roots as OS bytes; a lossy
 //!    conversion, or a field read one position off, lands on a different project
 //!    or on none.
@@ -48,7 +52,7 @@
 //! `reproducible_emit` is also red, fix that first — the fresh-vs-served legs here
 //! inherit its failure.
 //!
-//! Cost: 1 server child, 4 fresh children, 15 served transactions, no container.
+//! Cost: 1 server child, 4 fresh children, 18 served transactions, no container.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -124,10 +128,16 @@ struct Fresh {
     /// and asking it for an object would only assert that a trapped app stays
     /// trapped — which its own `trap.md` already gates.
     objects: Option<(Vec<u8>, Vec<u8>)>,
-    /// `ckc check <entry>` as text: `(stdout, stderr, clean)`.
+    /// `ckc check <entry>` as text: `(stdout, stderr, clean)`, rendered **plain**
+    /// — the style a piped caller asks for.
     check: (String, String, bool),
-    /// `ckc check <entry> --traps` as text.
+    /// `ckc check <entry> --traps` as text, plain.
     traps: (String, String, bool),
+    /// The same check rendered **bold** — the style a caller on a terminal asks
+    /// for. `None` for the entries [`styled`] excludes: ANSI marks land only on
+    /// rendered diagnostics, so on a clean app the two styles agree and the leg
+    /// would compare empty stderr against empty stderr.
+    bold: Option<(String, String, bool)>,
 }
 
 impl Fresh {
@@ -237,15 +247,24 @@ struct Served {
     speed: Vec<(usize, &'static str, Vec<u8>)>,
     /// The one `--opt none` object, for `ENTRIES[0]`.
     none: Vec<u8>,
-    /// `(entry, (stdout, stderr, clean))` for each checked entry.
+    /// `(entry, (stdout, stderr, clean))` for each checked entry, asked **plain**.
     checks: Vec<(&'static str, (String, String, bool))>,
     /// The same, with `--traps`.
     traps: Vec<(&'static str, (String, String, bool))>,
+    /// The same again, asked **bold**, for the [`styled`] entries.
+    bold: Vec<(&'static str, (String, String, bool))>,
 }
 
 /// Every entry the gate **checks** — the compiling ones plus the trapped one.
 fn checked() -> impl Iterator<Item = &'static str> {
     ENTRIES.iter().copied().chain(std::iter::once(TRAPPED))
+}
+
+/// Every entry the gate additionally checks at `bold`. Only the trapped one:
+/// style reaches the bytes solely through a *rendered diagnostic*, so asking a
+/// clean app twice buys two identical answers and one more front-end build.
+fn styled() -> impl Iterator<Item = &'static str> {
+    std::iter::once(TRAPPED)
 }
 
 /// Run every transaction, in order, against the ONE server at `socket`.
@@ -264,10 +283,13 @@ fn run_transactions(socket: &Path) -> Served {
             .collect(),
         none: served_object(socket, ENTRIES[0], BackendOpt::None),
         checks: checked()
-            .map(|entry| (entry, served_check(socket, entry, false)))
+            .map(|entry| (entry, served_check(socket, entry, false, false)))
             .collect(),
         traps: checked()
-            .map(|entry| (entry, served_check(socket, entry, true)))
+            .map(|entry| (entry, served_check(socket, entry, true, false)))
+            .collect(),
+        bold: styled()
+            .map(|entry| (entry, served_check(socket, entry, false, true)))
             .collect(),
     }
 }
@@ -298,6 +320,9 @@ fn assert_equivalent(baselines: &[Fresh], answers: &Served) {
             &baseline(baselines, entry).traps,
         );
     }
+    for (entry, text) in &answers.bold {
+        assert_text_matches(entry, "check (bold)", text, bold_baseline(baselines, entry));
+    }
 }
 
 /// The fresh baseline for `entry`, or a panic naming it.
@@ -306,6 +331,14 @@ fn baseline<'a>(baselines: &'a [Fresh], entry: &str) -> &'a Fresh {
         .iter()
         .find(|f| f.entry == entry)
         .unwrap_or_else(|| panic!("a fresh baseline exists for `{entry}`"))
+}
+
+/// The fresh **bold** baseline for `entry`, or a panic naming it.
+fn bold_baseline<'a>(baselines: &'a [Fresh], entry: &str) -> &'a (String, String, bool) {
+    baseline(baselines, entry)
+        .bold
+        .as_ref()
+        .unwrap_or_else(|| panic!("`{entry}` is a styled baseline"))
 }
 
 /// **Before comparing anything, establish that comparing proves something.**
@@ -386,6 +419,28 @@ fn assert_probative(baselines: &[Fresh], answers: &Served) {
          What it rendered:\n{}",
         trapped.check.1
     );
+    // …and the `bold` leg only proves something if the two styles render
+    // DIFFERENTLY. If they ever agree, a request that dropped `bold` — or a
+    // server that answered every caller at its own style — would satisfy both
+    // legs, and the pair would be two spellings of one assertion.
+    for entry in styled() {
+        let (plain, bold) = (
+            &baseline(baselines, entry).check.1,
+            &bold_baseline(baselines, entry).1,
+        );
+        assert_ne!(
+            plain, bold,
+            "`{entry}` rendered IDENTICAL stderr at `plain` and at `bold`, so the \
+             `bold` leg cannot tell a carried style from a dropped one. Style \
+             reaches the bytes only through a rendered diagnostic; if this entry \
+             stopped raising one, pick a `styled()` entry that does."
+        );
+        assert!(
+            bold.contains('\u{1b}') && !plain.contains('\u{1b}'),
+            "`{entry}`'s two styles differ, but not by ANSI marks — the leg is \
+             then measuring something other than the style that crossed the wire"
+        );
+    }
 }
 
 /// Compare one served artifact against its fresh baseline, naming the suspects in
@@ -432,9 +487,13 @@ fn assert_text_matches(
     assert_eq!(
         got.1, want.1,
         "`ckc {what} {entry}` answered with different STDERR through the server \
-         than a fresh process produces. Diagnostics render file paths relative to \
-         the caller's cwd — the server's own cwd is not the caller's, so a dropped \
-         `cwd` field shows up as absolute paths here."
+         than a fresh process produces. Two caller properties reach these bytes, \
+         and each fails here in its own shape: a dropped `cwd` renders ABSOLUTE \
+         paths (the one path rule prints a file relative to the caller's \
+         directory, and the server's is not the caller's), while a dropped `bold` \
+         renders the WRONG ANSI marks — `\\u{{1b}}[1m` where the caller asked for \
+         plain, or plain where it asked for bold. Look at which of the two the \
+         diff below actually is before reading `serve/wire.rs`."
     );
     assert_eq!(
         got.2, want.2,
@@ -456,10 +515,12 @@ fn served_object(socket: &Path, entry: &str, opt: BackendOpt) -> Vec<u8> {
     answer.artifact
 }
 
-/// Run one served `check` transaction as `(stdout, stderr, clean)`.
-fn served_check(socket: &Path, entry: &str, traps: bool) -> (String, String, bool) {
+/// Run one served `check` transaction as `(stdout, stderr, clean)`, asked at the
+/// given style. `bold` is passed rather than left to the client's own terminal so
+/// this gate answers the same whether the suite runs on a tty or a pipe.
+fn served_check(socket: &Path, entry: &str, traps: bool, bold: bool) -> (String, String, bool) {
     let app = corpus_app(entry);
-    let answer = ck_driver::serve::request_check(socket, &app, &stdlib_root(), traps)
+    let answer = ck_driver::serve::request_check(socket, &app, &stdlib_root(), traps, bold)
         .unwrap_or_else(|e| panic!("the check transaction for `{entry}` did not complete: {e}"));
     (answer.stdout, answer.stderr, answer.code == 0)
 }
@@ -503,6 +564,7 @@ fn fresh_baseline(scratch: &Path, entry: &str, stdlib: &Path) -> Fresh {
         }),
         check: text("check"),
         traps: text("traps"),
+        bold: styled().any(|e| e == entry).then(|| text("bold")),
     }
 }
 
@@ -537,12 +599,19 @@ fn run_child(role: &str) {
                 }
             }
             // The SAME renderer the served transaction runs (`ck_driver::check`),
-            // driven with this process's own cwd and a non-terminal style — which
-            // is what the client sends, so the two are comparable by construction
-            // rather than by coincidence.
+            // driven with this process's own cwd and an EXPLICIT style — which is
+            // exactly what the client sends, so the two are comparable by
+            // construction rather than by coincidence. Neither side samples a
+            // terminal: this child's streams are piped by `.output()` and the
+            // parent's may or may not be a tty, and a baseline whose bytes depend
+            // on how the developer launched the suite is not a baseline.
             let cwd = std::env::current_dir().expect("a cwd");
-            for (name, traps) in [("check", false), ("traps", true)] {
-                let text = ck_driver::check::project_text(&app, &stdlib, traps, false, &cwd);
+            let mut legs = vec![("check", false, false), ("traps", true, false)];
+            if styled().any(|e| e == entry) {
+                legs.push(("bold", false, true));
+            }
+            for (name, traps, bold) in legs {
+                let text = ck_driver::check::project_text(&app, &stdlib, traps, bold, &cwd);
                 std::fs::write(out.join(format!("{name}.out")), &text.stdout)
                     .expect("write stdout");
                 std::fs::write(out.join(format!("{name}.err")), &text.stderr)

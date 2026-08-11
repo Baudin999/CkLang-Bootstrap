@@ -31,6 +31,14 @@ pub struct Answer {
 /// Ask a resident compiler at `socket` to **check** the project at `app` against
 /// `stdlib`, exactly as `ckc check <app> --stdlib <stdlib>` would.
 ///
+/// `bold` is the **caller's** stderr style, passed in rather than sampled here,
+/// for the same reason [`crate::check::project_text`] takes it: it is a property
+/// of the process the answer is destined for. Sampling it inside this function
+/// also made it unpinnable from a test — `serve_equivalence` compares a served
+/// answer against one rendered at a style it chooses, and a client that read the
+/// *test harness's* terminal instead disagreed with that baseline whenever the
+/// suite ran on a tty. The CLI edge (`crate::served_check`) supplies its own.
+///
 /// # Errors
 /// A message naming the socket and what went wrong: no server, a foreign or
 /// truncated response, or an identity this process could not read.
@@ -39,8 +47,9 @@ pub fn request_check(
     app: &Path,
     stdlib: &Path,
     traps: bool,
+    bold: bool,
 ) -> Result<Answer, String> {
-    send(socket, app, stdlib, Kind::Check, traps, "speed")
+    send(socket, app, stdlib, Kind::Check, traps, "speed", bold)
 }
 
 /// Ask a resident compiler at `socket` for the **object bytes** of the project at
@@ -65,7 +74,11 @@ pub fn request_object(
         ck_codegen::BackendOpt::None => "none",
         ck_codegen::BackendOpt::Speed => "speed",
     };
-    send(socket, app, stdlib, Kind::Object, false, word)
+    // `bold` is dead weight on this kind: the server's `object` transaction
+    // answers with raw bytes, or with a `RunError::Compile` rendered by its own
+    // `Display`, which has no style to pick. Sent as `false` rather than as this
+    // process's ambient style so the request is a function of its arguments.
+    send(socket, app, stdlib, Kind::Object, false, word, false)
 }
 
 /// Canonicalize the two roots, connect, round-trip one transaction.
@@ -83,6 +96,7 @@ fn send(
     kind: Kind,
     traps: bool,
     opt: &str,
+    bold: bool,
 ) -> Result<Answer, String> {
     let identity = BuildIdentity::current()?;
     let request = Request {
@@ -92,7 +106,7 @@ fn send(
         stdlib: resolve(stdlib)?,
         traps,
         opt: opt.to_owned(),
-        bold: matches!(crate::load::stderr_style(), ck_diag::Style::Bold),
+        bold,
         cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
     };
     let mut stream = std::os::unix::net::UnixStream::connect(socket).map_err(|e| {
@@ -130,7 +144,7 @@ mod tests {
     fn an_absent_server_is_a_named_error() {
         let socket = std::env::temp_dir().join(format!("ck-absent-{}.sock", std::process::id()));
         drop(std::fs::remove_file(&socket));
-        let err = request_check(&socket, Path::new("."), Path::new("."), false)
+        let err = request_check(&socket, Path::new("."), Path::new("."), false, false)
             .expect_err("no server is listening");
         assert!(
             err.contains(&socket.display().to_string()),

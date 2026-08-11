@@ -259,8 +259,12 @@ fn check_cmd(args: &[String]) -> ExitCode {
 /// listening, that is the error, not a reason to quietly compile locally (see
 /// `serve::client`).
 fn served_check(dir: &Path, stdlib: &Path, traps: bool, socket: Option<PathBuf>) -> ExitCode {
+    // This process's own stderr style, sampled at the same edge `check_project`
+    // samples it and for the same reason: it is a property of the terminal the
+    // answer lands in, and the server has no way to observe it.
+    let bold = matches!(load::stderr_style(), ck_diag::Style::Bold);
     let answer = serve::socket_path(socket)
-        .and_then(|socket| serve::request_check(&socket, dir, stdlib, traps));
+        .and_then(|socket| serve::request_check(&socket, dir, stdlib, traps, bold));
     match answer {
         Ok(answer) => serve::adopt(&answer),
         Err(message) => {
