@@ -17,3 +17,6 @@ runs/
 
 # Local HF / model caches.
 .cache/
+
+# Unattended training-run logs (see ITERATION_LOG.md for the distilled record).
+*.log
