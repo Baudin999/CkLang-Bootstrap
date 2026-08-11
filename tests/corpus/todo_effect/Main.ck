@@ -5,7 +5,11 @@
 
 mod Main
 
-fn render(t: Todo::Task) -> String {
+// The checkbox prefix is four characters wide, so a rendered line is four wider
+// than the title it wraps: `String<64> ++ String<4>` synthesizes `String<68>`,
+// and manifest typing means the signature says so rather than a bare `String`
+// (which is `String<64>` — too narrow by exactly the prefix).
+fn render(t: Todo::Task) -> String<68> {
   match t.done {
     true  -> "[x] " ++ t.title
     false -> "[ ] " ++ t.title
@@ -17,16 +21,16 @@ fn render(t: Todo::Task) -> String {
 // on this signature.
 fn snapshot() -> List<String, 12> or Todo::TaskErr effect TaskStore {
   match TaskStore::add("buy milk") {
-    t: Todo::Task    -> ()
-    e: Todo::TaskErr -> return e
+    t: Todo::Task    -> { }
+    e: Todo::TaskErr -> { return e; }
   };
   match TaskStore::add("write the docs") {
-    t: Todo::Task    -> ()
-    e: Todo::TaskErr -> return e
+    t: Todo::Task    -> { }
+    e: Todo::TaskErr -> { return e; }
   };
   match TaskStore::complete(1) {
-    ()               -> ()
-    e: Todo::TaskErr -> return e
+    u: Unit          -> { }
+    e: Todo::TaskErr -> { return e; }
   };
   TaskStore::all().map((t: Todo::Task) => render(t))
 }
@@ -34,7 +38,7 @@ fn snapshot() -> List<String, 12> or Todo::TaskErr effect TaskStore {
 actor Main {
   fn spawn() -> Unit effect TaskStore, Log {
     match snapshot() {
-      lines: List<String, 12> -> for line in lines { Log::info(line); }
+      lines: List<String, 12> -> { for line in lines { Log::info(line); } }
       e: Todo::TaskErr        -> Log::error("task store failed: " ++ e.hint)
     }
   }
@@ -61,7 +65,7 @@ test fn snapshot_marks_the_completed_task(store: TaskStore) {
 
 test fn complete_unknown_id_returns_not_found(store: TaskStore) {
   match TaskStore::complete(404) {
-    ()                          -> Assert::check(false, "expected NotFound for an unknown id")
+    u: Unit                     -> Assert::check(false, "expected NotFound for an unknown id")
     Todo::TaskErr::NotFound(id) -> Assert::equal(id, 404, "the unknown id is reported back as 404")
     Todo::TaskErr::Full         -> Assert::check(false, "expected NotFound, not Full")
   }
@@ -72,7 +76,7 @@ test fn thirteenth_add_returns_full(store: TaskStore) {
   for t in titles { TaskStore::add(t); }
   match TaskStore::add("one too many") {
     t: Todo::Task              -> Assert::check(false, "the 13th add should be Full")
-    Todo::TaskErr::Full        -> ()
+    Todo::TaskErr::Full        -> { }
     Todo::TaskErr::NotFound(_) -> Assert::check(false, "expected Full, not NotFound")
   }
 }

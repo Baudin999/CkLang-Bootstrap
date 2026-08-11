@@ -10,10 +10,14 @@
 mod TodoMem
 
 actor TodoMem provides TaskStore {
-  state {
-    items:   List<Todo::Task, 12> = [],
-    next_id: i64                  = 1,
-  }
+  // An actor's persistent state IS its actor-scope `let mut` bindings — there is
+  // no separate `state { }` construct on an actor (plan_actor_state.md §1/§2:
+  // "a `let mut` binding lives in the allocation of its lexical scope"). Each
+  // lives in the actor's region and is mutated with the one mutation operator,
+  // `with mut`. The empty list carries its pin because a bare `[]` has no
+  // element to synthesize from (plan_values_02.md §2a · E0713).
+  let mut items:   List<Todo::Task, 12> = []::<Todo::Task, 12>;
+  let mut next_id: i64                  = 1;
 
   fn spawn() -> Unit {}
 
@@ -21,8 +25,8 @@ actor TodoMem provides TaskStore {
     match items.len() < 12 {
       true  -> {
         let task = Todo::Task { id: next_id, title: title, done: false };
-        items   = items ++ [task];
-        next_id = next_id + 1;
+        items.append(task);
+        next_id with mut (next_id + 1);
         task
       }
       false -> Todo::TaskErr::Full("the todo list holds at most 12 tasks")
@@ -32,10 +36,10 @@ actor TodoMem provides TaskStore {
   fn complete(id: i64) -> Unit or Todo::TaskErr {
     match items.filter((t: Todo::Task) => t.id == id).len() > 0 {
       true  -> {
-        items = items.map((t: Todo::Task) => match t.id == id {
+        items with mut (items.map((t: Todo::Task) => match t.id == id {
           true  -> t with { done: true }
           false -> t
-        });
+        }));
       }
       false -> Todo::TaskErr::NotFound(id, "no task with id " ++ Show::show(id))
     }

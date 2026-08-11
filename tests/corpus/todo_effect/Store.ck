@@ -25,8 +25,8 @@ effect TaskStore {
       match items.len() < 12 {
         true  -> {
           let task = Todo::Task { id: next_id, title: title, done: false };
-          items   = items ++ [task];
-          next_id = next_id + 1;
+          items.append(task);
+          next_id with mut (next_id + 1);
           task
         }
         false -> Todo::TaskErr::Full("the todo list holds at most 12 tasks")
@@ -36,10 +36,10 @@ effect TaskStore {
     fn complete(id: i64) -> Unit or Todo::TaskErr {
       match items.filter((t: Todo::Task) => t.id == id).len() > 0 {
         true  -> {
-          items = items.map((t: Todo::Task) => match t.id == id {
+          items with mut (items.map((t: Todo::Task) => match t.id == id {
             true  -> t with { done: true }
             false -> t
-          });
+          }));
         }
         false -> Todo::TaskErr::NotFound(id, "no task with id " ++ Show::show(id))
       }
