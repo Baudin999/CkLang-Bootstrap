@@ -349,13 +349,24 @@ fn emit_ck_start(
              Floor::store::<Int>(Floor::address_at(ck_ring(region), 8::usize), ck_blk());"
         );
     }
-    let _ = writeln!(out, "  ActorSpawn::spawn(c);");
     if registered {
+        // REGISTER BEFORE `spawn`, and hand the id back as a LOCAL. A `spawn`
+        // body may lawfully `stop()` the instance it is initializing (§7 — a
+        // helper stopping the actor is as legal as a `receive` doing it), and
+        // `stop` is a hard kill: deregister + munmap. With the registration
+        // AFTER, `ck_start` came back to a freed region and wrote `c.id` into
+        // it — the h2 use-after-free — and the `stop` it just ran had
+        // deregistered id 0 (never minted yet), leaking the row it was about
+        // to create. Minting first fixes both: the `stop` sees its real id,
+        // and the only word `ck_start` touches afterwards is `minted`, which
+        // lives in the caller's frame, not the callee's region.
         let _ = writeln!(out, "  let minted = Supervisor::register(sup, region);");
         let _ = writeln!(out, "  c.id with mut (minted);");
+        let _ = writeln!(out, "  ActorSpawn::spawn(c);");
         let _ = writeln!(out, "  minted");
         let _ = writeln!(out, "}}\n");
     } else {
+        let _ = writeln!(out, "  ActorSpawn::spawn(c);");
         let _ = writeln!(out, "  ck_settle(sup, region)");
         let _ = writeln!(out, "}}\n");
         emit_ck_settle(name, out, marks);
