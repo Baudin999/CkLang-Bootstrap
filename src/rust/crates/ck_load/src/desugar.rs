@@ -445,13 +445,8 @@ fn expand_actor(
         out.push_str("\n}\n\n");
     }
     lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
-    lifecycle::emit_actor_impl(
-        &name,
-        &bindings,
-        receives.iter().map(|r| r.concurrency).sum(),
-        out,
-        marks,
-    );
+    let concurrencies: Vec<u64> = receives.iter().map(|r| r.concurrency).collect();
+    lifecycle::emit_actor_impl(&name, &bindings, &concurrencies, out, marks);
 }
 
 /// Collect the actor's fn-shaped members: the one `fn spawn` (E0306 on a

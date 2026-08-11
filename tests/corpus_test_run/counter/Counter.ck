@@ -38,7 +38,12 @@ actor Counter {
 
   // One receive per message type. Sending an `Inc` routes HERE; a `Report`
   // routes below — by-type dispatch through the `Receive<Counter, M>` rows.
-  fn receive<Inc>(m: Inc) {
+
+  // `concurrency 5` (D2): `Main`'s spawn body sends FIVE `Inc`s before any
+  // drain runs, so five must be resident at once. Each `receive` owns its own
+  // mailbox now, and the depth is the author's to declare — the default 4
+  // would raise `MailboxFull::NoFreeSlot` on the fifth send, correctly.
+  fn receive<Inc>(m: Inc) -> Unit concurrency 5 {
     index with mut (index + 1::u8);
   }
 

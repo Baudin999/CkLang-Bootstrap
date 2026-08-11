@@ -56,13 +56,12 @@
 //! - [`CallStack::recursion_depth`] defaults to `1` (no recursion is declared in
 //!   the current front-end); FS5.1 fills a declared depth bound. The stack region
 //!   is `frame_bytes × recursion_depth`.
-//! - [`Mailbox::max_messages`] / [`Mailbox::message_size`] default to `0`
-//!   ([`arena_size`]'s honest zero for a receive-less actor). The driver
-//!   query fills them today from the §2a desugar's own ring shape
-//!   ([`Mailbox::from_ring_widths`], [`arena_size_with_mailbox`]); a future
-//!   declared `Mailbox<Msg, N>` surface refines the same two named factors.
-//!   The mailbox region is the ring header plus `max_messages ×
-//!   message_size` ([`Mailbox::bytes`]).
+//! - [`Mailbox::terms`] defaults to EMPTY ([`arena_size`]'s honest zero for a
+//!   receive-less actor: the size law is `Σ over receive fns`, and zero terms
+//!   is zero bytes). The driver query fills one term per `receive` fn from the
+//!   §2a desugar's own rows ([`Mailbox::from_terms`],
+//!   [`arena_size_with_mailbox`]) — the declared `concurrency N` and that
+//!   receive's own message width, never a constant kept here.
 //!
 //! FS5.1 also owns free-variable / closure-capture sizing and the *deepest*-chain
 //! call-graph traversal (FS5.0 sums the chain the caller supplies).
@@ -221,73 +220,95 @@ impl CallStack {
     }
 }
 
-/// The mailbox region: Ring.ck's 5-word (40-byte) header, plus `max_messages ×
-/// message_size` for the blocks themselves.
+/// The mailbox region: **one mailbox per `receive` fn** (owner decision D1),
+/// each `Slots.ck`'s two-word (16-byte) header plus `concurrency × message_size`
+/// for its own slots. The region is the Σ over the actor's receive set — the
+/// size law of `CLAUDE.md` · the actor model, made literal:
 ///
-/// Filled from the §2a desugar's own `ck_blk()` / `ck_ringbytes()` numbers
-/// (`ck_load::desugar::lifecycle`, `plan_actor_state.md` §4/§8) via
-/// [`Self::from_ring_widths`] — the driver reads the same width-seat facts
-/// that feed the generated ring, rather than re-deriving message widths by a
-/// second route. `max_messages`/`message_size` stay named factors (not a
-/// black-box byte count) so a per-mailbox report (T9, one mailbox per
-/// receive fn) can re-derive without reshaping [`ArenaSize`]. Both are `0`
-/// for a receive-less actor — today's desugar emits no ring at all for one
-/// (`plan_actor_state.md` §2a: `emit_runtime_fns` only runs when an actor
-/// declares at least one `receive`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// ```text
+/// actor_size = 16 (id + sup) + sizeof(state)
+///            + Σ over receive fns of ( 16 + N × (stamp + sizeof M) )
+/// ```
+///
+/// Filled from the §2a desugar's own rows (`ck_load::MailboxSpec`, one per
+/// receive slot) via [`Self::from_terms`]: the block count is the
+/// `concurrency N` the author wrote and the generated `ck_mbb_i()` was written
+/// with, and the width is the driver-resolved width seat that feeds the
+/// generated `ck_blk_i()`. Neither number is re-derived here, and neither has a
+/// second copy anywhere — that is the point.
+///
+/// Empty (the honest zero) for a receive-less actor: the size law reserves
+/// `Σ over receive fns`, and zero terms is zero bytes — today's desugar emits
+/// no mailbox text at all for one (`plan_actor_state.md` §2a).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Mailbox {
-    /// The ring's block count — Σ over the actor's `receive` slots of the
-    /// declared `concurrency N` (D2; the desugar's default 4 per slot when
-    /// none is written). `0` when no ring exists.
-    pub max_messages: u64,
-    /// One block's byte width (`ck_blk()`: the 8-byte dispatch tag plus the
-    /// widest resolved receive message). `0` when no ring exists.
+    /// One term per `receive` fn, in the order the actor declared them —
+    /// which is also the order they are laid out behind the state record.
+    pub terms: Vec<MailboxTerm>,
+}
+
+/// One `receive` fn's mailbox: the Σ's term, kept as NAMED FACTORS rather than
+/// a black-box byte count so a per-mailbox report can state what it is made of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailboxTerm {
+    /// The message type this mailbox is typed to, as the expansion writes it
+    /// (`CounterMessage::Inc`) — the label the per-mailbox report names.
+    pub message: String,
+    /// The slot count: this receive's declared `concurrency N` (4 when the
+    /// slot wrote no clause).
+    pub concurrency: u64,
+    /// One slot's byte width: the 8-byte arrival stamp plus THIS message's ABI
+    /// width — never padded to the actor's widest message.
     pub message_size: u64,
 }
 
-impl Mailbox {
-    /// Ring.ck's fixed region header — five words (`capacity`, `block_size`,
-    /// `read_cursor`, `write_cursor`, `count`), documented at `Ring.ck`'s
-    /// top (`fn install`'s `40::usize + blocks::usize`). Present whenever the
-    /// ring itself is installed (`max_messages > 0`); absent for the honest
-    /// zero mailbox of a receive-less actor.
-    const RING_HEADER_BYTES: u64 = 40;
-
-    /// The 8-byte dispatch tag every block reserves ahead of its message
-    /// payload (`ck_blk()`'s `8 + ck_max(w0, w1, …)`).
-    const TAG_BYTES: u64 = WORD;
-
-    /// The ring [`Mailbox`] for one actor's receive set: `capacity` blocks
-    /// (T8 — the Σ of every receive slot's declared `concurrency N`, read off
-    /// `ck_load::MailboxSpec`, which is the SAME number the generated
-    /// `ck_ringbytes()` was written with) of the ABI byte widths the driver
-    /// already resolved for each receive's message type
-    /// (`ck_driver::compile::seat_resolve::resolve_desugar_seats` — the SAME
-    /// widths the generated `ck_blk()` computes, read off the width-seat
-    /// mark channel rather than re-derived). Empty `widths` is the honest
-    /// zero — a receive-less actor's page emits no `ck_blk`/`ck_ringbytes`
-    /// at all, so there is no ring to size.
+impl MailboxTerm {
+    /// This mailbox's bytes: its own header plus `concurrency × message_size`.
     #[must_use]
-    pub fn from_ring(capacity: u64, widths: &[u64]) -> Self {
-        let Some(&max_width) = widths.iter().max() else {
-            return Self::default();
-        };
+    pub const fn bytes(&self) -> u64 {
+        Mailbox::HEADER_BYTES.saturating_add(self.concurrency.saturating_mul(self.message_size))
+    }
+}
+
+impl Mailbox {
+    /// `Slots.ck`'s fixed per-mailbox header — two words (`capacity`,
+    /// `slot_size`), documented at `Slots.ck`'s top (`fn install`). The FIFO
+    /// ring's five-word header is gone with the cursors: a slot array needs no
+    /// read cursor, no write cursor and no live count.
+    const HEADER_BYTES: u64 = 16;
+
+    /// The 8-byte arrival stamp every slot carries ahead of its message
+    /// payload (`ck_blk_i()`'s `8 + w`). It REPLACES the dispatch tag the
+    /// shared ring needed — a mailbox holds one message type, so there is
+    /// nothing to tag.
+    const STAMP_BYTES: u64 = WORD;
+
+    /// The [`Mailbox`] for one actor's receive set, from the desugar's own
+    /// `(message, concurrency)` rows paired with the driver-resolved ABI byte
+    /// width of each message type
+    /// (`ck_driver::compile::seat_resolve::resolve_desugar_seats` — the SAME
+    /// widths the generated `ck_blk_i()` computes, read off the width-seat mark
+    /// channel rather than re-derived). Empty rows are the honest zero.
+    #[must_use]
+    pub fn from_terms(rows: impl IntoIterator<Item = (String, u64, u64)>) -> Self {
         Self {
-            max_messages: capacity,
-            message_size: Self::TAG_BYTES.saturating_add(max_width),
+            terms: rows
+                .into_iter()
+                .map(|(message, concurrency, width)| MailboxTerm {
+                    message,
+                    concurrency,
+                    message_size: Self::STAMP_BYTES.saturating_add(width),
+                })
+                .collect(),
         }
     }
 
-    /// The mailbox region's byte total: the fixed ring header (when a ring
-    /// exists) plus `max_messages × message_size` for the blocks.
+    /// The mailbox region's byte total: Σ over the receive set.
     #[must_use]
-    pub const fn bytes(&self) -> u64 {
-        if self.max_messages == 0 {
-            0
-        } else {
-            Self::RING_HEADER_BYTES
-                .saturating_add(self.max_messages.saturating_mul(self.message_size))
-        }
+    pub fn bytes(&self) -> u64 {
+        self.terms
+            .iter()
+            .fold(0u64, |acc, t| acc.saturating_add(t.bytes()))
     }
 }
 
@@ -455,10 +476,7 @@ pub fn arena_size(
             frame_bytes,
             recursion_depth: 1,
         },
-        mailbox: Mailbox {
-            max_messages: 0,
-            message_size: 0,
-        },
+        mailbox: Mailbox::default(),
         unbounded,
     }
 }

@@ -1,0 +1,80 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Sink.ck
+
+// CELL: total arrival order across SPLIT mailboxes (owner decisions D1 + D5).
+//
+// Law:     each `receive` fn owns its own mailbox (D1), so the single queue
+//          that used to give cross-type order by accident is gone. What
+//          replaces it is the ARRIVAL STAMP: every enqueue stamps its slot,
+//          and the drain dispatches the globally lowest stamp across all of
+//          the actor's mailboxes. Total arrival order therefore survives the
+//          split, and starvation is impossible — every message older than a
+//          given stamp must drain before it.
+// Position: two message types INTERLEAVED at the send site, so the answer
+//          differs between "arrival order" and any per-mailbox order.
+//
+// The interleaving is the whole cell. `Add(1)`, `Add(2)`, `Show`, `Add(4)`
+// lands the `Show` between the second and third `Add`, in the OTHER mailbox.
+// Under arrival order it prints 3. Under "drain mailbox 0 first" it would
+// print 7; under "drain mailbox 1 first" it would print 0. Only the stamp
+// gives 3.
+//
+// (`Show`'s handler stops the actor, so `Add(4)` never runs — which is also
+// what makes the three answers distinguishable.)
+
+mod Sink
+
+data Msg {
+  Add(Int),
+  Show
+}
+
+actor Sink {
+
+  let mut total: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Add>(m: Add) -> Unit {
+    let n = match m {
+      Msg::Add(v) -> v
+      Msg::Show   -> 0
+    };
+    total with mut (total + n::u8);
+  }
+
+  fn receive<Show>(m: Show) -> Unit {
+    report(("total " ++ Show::show(total::u64)) ++ "\n");
+  }
+
+  fn report(line: String) -> Unit effect Log {
+    Log::info(line);
+
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Msg::Add(1));
+    sink.send(Sink::Msg::Add(2));
+    sink.send(Sink::Msg::Show);
+    sink.send(Sink::Msg::Add(4));
+  }
+}
+
+# capability
+
+runs: 0

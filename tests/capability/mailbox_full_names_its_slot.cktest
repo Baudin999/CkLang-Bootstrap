@@ -1,0 +1,49 @@
+# page: /Sink.ck
+
+// CELL: overrunning ONE receive's declared depth.
+//
+// Law:     a full mailbox does not block and does not allocate — it raises and
+//          crashes the system (the locked no-backpressure decision). After the
+//          split into one mailbox per `receive` (D1), "full" is per-SLOT: the
+//          bound is that receive's own `concurrency N`, not a shared ring the
+//          whole actor competes for. The hint names the receive slot and the
+//          number it declared, so the fix is in the message rather than in a
+//          debugger.
+// Position: the send site, one past a declared depth.
+//
+// `receive<Ping>` declares `concurrency 2` and the spawn body sends three
+// before any drain runs. The third raises `MailboxFull::NoFreeSlot` and the
+// program exits 101 — the same exit every uncaught raise takes.
+
+mod Sink
+
+record Ping {}
+
+actor Sink {
+
+  let mut hits: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit concurrency 2 {
+    hits with mut (hits + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+  }
+}
+
+# capability
+
+runs: 101

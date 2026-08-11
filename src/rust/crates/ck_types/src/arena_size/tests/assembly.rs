@@ -10,76 +10,45 @@ use crate::arena_size::{
     capture_size, deepest_chain, deepest_chain_rec,
 };
 
-// ---- T6: the mailbox factor, wired from the §2a desugar's real ring shape --
+// ---- T6/T8/T9: the mailbox factor — ONE TERM PER `receive` fn, wired from
+// the §2a desugar's own rows (the declared `concurrency N` beside that
+// receive's own message width) -------------------------------------------
 
 #[test]
-fn mailbox_zero_capacity_is_zero() {
-    // A ring with no blocks never exists (the desugar's honest zero for a
-    // receive-less actor) — no header either.
-    let mb = Mailbox {
-        max_messages: 0,
-        message_size: 64,
-    };
-    assert_eq!(mb.bytes(), 0);
-}
-#[test]
-fn mailbox_capacity_present_adds_ring_header() {
-    // A ring with a real capacity always carries Ring.ck's fixed 40-byte,
-    // 5-word header, even at a degenerate (synthetic) zero block width.
-    let mb = Mailbox {
-        max_messages: 32,
-        message_size: 0,
-    };
-    assert_eq!(mb.bytes(), 40);
-}
-#[test]
-fn mailbox_capacity_times_size_plus_header() {
-    // 16 blocks of 24 bytes each, plus the 40-byte ring header = 424.
-    let mb = Mailbox {
-        max_messages: 16,
-        message_size: 24,
-    };
-    assert_eq!(mb.bytes(), 424);
-}
-
-// ---- T6/T8: `Mailbox::from_ring` — the desugar's `ck_blk`/`ck_ringbytes`
-// numbers, from the driver's resolved per-receive message widths and the
-// declared `concurrency N` the emitted text was sized from ------------------
-
-#[test]
-fn from_ring_no_receives_is_the_honest_zero() {
-    // A receive-less actor's page emits no `ck_blk`/`ck_ringbytes` at all
-    // today (`plan_actor_state.md` §2a) — no widths, no ring.
-    let mb = Mailbox::from_ring(0, &[]);
+fn mailbox_with_no_receives_is_the_honest_zero() {
+    // The size law is `Σ over receive fns`, and zero terms is zero bytes —
+    // a receive-less actor's page emits no mailbox text at all.
+    let mb = Mailbox::from_terms([]);
     assert_eq!(mb, Mailbox::default());
     assert_eq!(mb.bytes(), 0);
 }
 #[test]
-fn from_ring_counter_shape() {
-    // `counter`'s Counter actor: two zero-field messages (`Inc {}`,
-    // `Report {}`), neither slot writing a `concurrency` clause — 4 + 4
-    // blocks of `ck_blk = 8 + max(0, 0) = 8`, ring `40 + 8 * 8 = 104`.
-    let mb = Mailbox::from_ring(8, &[0, 0]);
-    assert_eq!(mb.max_messages, 8);
-    assert_eq!(mb.message_size, 8);
-    assert_eq!(mb.bytes(), 104);
+fn one_mailbox_carries_its_own_two_word_header() {
+    // Even at a degenerate (synthetic) zero message width, a mailbox that
+    // exists carries Slots.ck's fixed 16-byte header — and its slots are the
+    // 8-byte arrival stamp.
+    let mb = Mailbox::from_terms([("Ping".to_owned(), 4, 0)]);
+    assert_eq!(mb.bytes(), 16 + 4 * 8);
 }
 #[test]
-fn from_ring_takes_the_max_across_receives() {
-    // Two receive slots of different message widths: the block is sized for
-    // the WIDER one — the ring is one shared shape across the receive set.
-    let mb = Mailbox::from_ring(8, &[16, 88]);
-    assert_eq!(mb.message_size, 8 + 88);
-    assert_eq!(mb.bytes(), 40 + 8 * (8 + 88));
+fn each_receive_pays_only_its_own_message_width() {
+    // The T9 split, stated as arithmetic: a narrow message does NOT round up
+    // to the actor's widest. Under one shared ring both terms would have been
+    // sized at 8 + 88.
+    let mb = Mailbox::from_terms([("Small".to_owned(), 4, 16), ("Big".to_owned(), 4, 88)]);
+    assert_eq!(mb.terms[0].message_size, 8 + 16);
+    assert_eq!(mb.terms[1].message_size, 8 + 88);
+    assert_eq!(mb.bytes(), (16 + 4 * 24) + (16 + 4 * 96));
 }
 #[test]
-fn from_ring_capacity_is_the_declared_concurrency_never_a_constant() {
-    // T8: the block count is the Σ of the receive slots' declared
-    // `concurrency N` — one source of truth with the generated
-    // `ck_ringbytes()`, which is written with the same number.
-    let mb = Mailbox::from_ring(12 + 4, &[0, 0]);
-    assert_eq!(mb.max_messages, 16);
-    assert_eq!(mb.bytes(), 40 + 16 * 8);
+fn the_slot_count_is_the_declared_concurrency_never_a_constant() {
+    // T8/D2: each term's depth is what its slot wrote — one source of truth
+    // with the generated `ck_mbb_i()`, written from the same number.
+    let mb = Mailbox::from_terms([("Inc".to_owned(), 12, 0), ("Report".to_owned(), 4, 0)]);
+    assert_eq!(mb.terms[0].concurrency, 12);
+    assert_eq!(mb.terms[0].bytes(), 16 + 12 * 8);
+    assert_eq!(mb.terms[1].bytes(), 16 + 4 * 8);
+    assert_eq!(mb.bytes(), 112 + 48);
 }
 
 // ---- FS5.1: capture factor (synthetic — no lambdas in the front-end) -------
@@ -248,14 +217,7 @@ fn deepest_chain_out_of_range_entry_is_zero() {
 
 #[test]
 fn assemble_arena_composes_three_regions() {
-    let a = assemble_arena(
-        &frame(16),
-        &frame(40),
-        Mailbox {
-            max_messages: 0,
-            message_size: 0,
-        },
-    );
+    let a = assemble_arena(&frame(16), &frame(40), Mailbox::default());
     assert_eq!(a.state_bytes, 16);
     assert_eq!(a.call_stack.frame_bytes, 40);
     assert_eq!(a.call_stack.recursion_depth, 1);
@@ -264,27 +226,21 @@ fn assemble_arena_composes_three_regions() {
 }
 #[test]
 fn assemble_arena_includes_a_synthetic_mailbox() {
-    // SYNTHETIC mailbox (no real `send`): 40-byte header + 4 × 8 = 72 folded
-    // into the total.
+    // SYNTHETIC mailbox (no real `send`): one term, Slots.ck's 16-byte header
+    // + 4 slots of 8 = 48, folded into the total.
     let a = assemble_arena(
         &frame(16),
         &frame(40),
-        Mailbox {
-            max_messages: 4,
-            message_size: 8,
-        },
+        Mailbox::from_terms([("Ping".to_owned(), 4, 0)]),
     );
-    assert_eq!(a.bounded_bytes(), 16 + 40 + 72);
+    assert_eq!(a.bounded_bytes(), 16 + 40 + 48);
 }
 #[test]
 fn assemble_arena_prefixes_unbounded_by_region() {
     let a = assemble_arena(
         &unbounded_frame(16),
         &unbounded_frame(40),
-        Mailbox {
-            max_messages: 0,
-            message_size: 0,
-        },
+        Mailbox::default(),
     );
     assert!(!a.is_bounded());
     assert_eq!(a.unbounded.len(), 2);
@@ -293,14 +249,7 @@ fn assemble_arena_prefixes_unbounded_by_region() {
 }
 #[test]
 fn assemble_arena_all_bounded_is_bounded() {
-    let a = assemble_arena(
-        &frame(0),
-        &frame(0),
-        Mailbox {
-            max_messages: 0,
-            message_size: 0,
-        },
-    );
+    let a = assemble_arena(&frame(0), &frame(0), Mailbox::default());
     assert!(a.is_bounded());
     assert_eq!(a.bounded_bytes(), 0);
 }

@@ -187,7 +187,7 @@ pub(crate) fn seat_facts_for(
     out
 }
 
-/// The per-actor ring [`ck_types::Mailbox`] for `file`'s actor (T6 —
+/// The per-actor [`ck_types::Mailbox`] for `file`'s actor (T6/T9 —
 /// `ckc sizes` / `--mem`'s mailbox region), from this file's already-resolved
 /// width seats — the SAME `resolve_desugar_seats` widths that feed the
 /// generated `ck_blk()` (`ck_load::desugar::lifecycle`), read off the driver's
@@ -214,18 +214,16 @@ pub(crate) fn actor_mailbox(
     if file.mailboxes.is_empty() {
         return (ck_types::Mailbox::default(), Vec::new());
     }
-    let mut widths = Vec::with_capacity(file.mailboxes.len());
+    let mut terms = Vec::with_capacity(file.mailboxes.len());
     let mut unresolved = Vec::new();
-    let mut capacity = 0u64;
     for mb in &file.mailboxes {
-        capacity = capacity.saturating_add(mb.concurrency);
         let s = Span::new(
             file.file,
             ck_span::BytePos(u32::try_from(mb.width_seat.0).unwrap_or(u32::MAX)),
             ck_span::BytePos(u32::try_from(mb.width_seat.1).unwrap_or(u32::MAX)),
         );
         match seat_widths.get(&s) {
-            Some(&w) => widths.push(u64::from(w)),
+            Some(&w) => terms.push((mb.message.clone(), mb.concurrency, u64::from(w))),
             None => unresolved.push(ck_types::UnboundedComponent {
                 path: format!("mailbox.{}", mb.message),
                 ty: "Mailbox".to_owned(),
@@ -233,5 +231,5 @@ pub(crate) fn actor_mailbox(
             }),
         }
     }
-    (ck_types::Mailbox::from_ring(capacity, &widths), unresolved)
+    (ck_types::Mailbox::from_terms(terms), unresolved)
 }
