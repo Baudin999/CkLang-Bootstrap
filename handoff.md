@@ -31,70 +31,89 @@ unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
 | 0 — stop the bleeding | T1, T2, T3 | **done** (T3 was already fixed) |
 | 1 — an honest surface | T4, T5, T6, T7 | **done** |
 | 2 — the mailbox (D1/D2/D3/D5) | T8, T9, T10, T11 | **done** |
-| 3 — the drive (D4/D7) | T12, T13, T14 | **BLOCKED — owner decision needed** |
-| 4 — latency + gates | T15, T16 | blocked behind T13 |
+| 3 — the drive (D4/D7) | T12, T13, T14 | **in progress** on `actors-tick2` |
+| 4 — latency + gates | T15, T16 | waits on T13 |
 
-## PRIORITY 1 — the drive is blocked on a decision only the owner can take
+## PRIORITY 1 — the drive: IN PROGRESS on `actors-tick2`
 
-**This is the one open question. Everything else in phase 3/4 is downstream.**
+**There is no blocker.** An earlier attempt (branch `actors-tick`, now merged as
+a docs-only commit) stopped, claiming D4 was impossible without `Function<Ret>`
+and escalated it as an owner decision. **The owner rejected that conclusion and
+it is disproven.** The reasoning below is what the drive is being built on;
+`docs/decisions/decisions-scheduler-model.md` still carries the stop's text under
+the supersede bullet and **must be corrected when the drive lands**.
 
-D4 says "one `Floor::tick` per actor, registered in `spawn`, deregistered in a
-`defer`". **It cannot be built on the tick grain as the floor documents it.**
-Probed on branch `actors-tick`, findings recorded in
-`docs/decisions/decisions-scheduler-model.md` under the supersede bullet, and
-independently verified against the sources before acceptance:
+### Why the stop was wrong
 
-- root `Types.ck:68` — "`Function<Ret>` — NOT declared: CkLang has no syntax yet
-  for a compile-time-only type with no runtime representation (a tick handler
-  would be `Function<Unit>`) … `Floor::tick`'s `handler` param is the one hole."
-- `plan_intrinsics.md:117` — "`handler` is inlined at the registration site, not
-  a stored function pointer, so the no-fn-pointer lock holds."
+It assumed `intrinsic.tick` can only lower to an **inlined loop at the
+registration site**, so a second registration nests inside the first and never
+returns. That contradicts the floor's own text. `Floor.ck:154-156`:
 
-A handler with no runtime representation **cannot be one of N registrations
-selected at run time**, so the grain admits exactly one inlined loop at one site
-per program: a second registration nests inside the first and never returns, and
-the first actor to register stalls every actor started after it. Giving the
-handler an exit condition only makes the nesting LIFO — a parent still cannot
-service its mailbox while a child's tick is live, and a parent↔child round trip
-deadlocks.
+> **NOT a loop the program runs. It REGISTERS `handler` to fire every
+> `interval`, indefinitely. Returns a `TickHandle` for `defer` teardown.**
 
-The handler-as-data fork (the report's "cheaper via `Clock::register`") gets
-**registration** right — interval + which actor is data, exactly what
-`Clock::register(clock, interval, mailbox, msg)` already spells — but a Clock
-entry fires by `Mailbox::enqueue`, i.e. *data delivery*, while servicing an actor
-means **calling** `Mod::ck_drain(cell, id)`, a per-module monomorphic function.
-With one shared inlined handler and no function values, the only route from a
-table entry to that call is a program-wide `match kind -> Mod::ck_drain(...)`.
+`plan_intrinsics.md:110` says the same. `setInterval` **returns immediately** —
+so `ck_start` registers and returns, `spawn` completes, and the next actor
+registers its own. Nothing nests.
 
-**Nothing can generate that today.** `desugar_actors` runs *per file during
-module discovery* (`ck_load/src/loader.rs:302`); no stage sees the set of actor
-types a program declares, and none can number them. `Supervisor.ck`'s registry
-row stores only a base word per id — no kind tag — so a drive cannot even tell
-what type a live row is. **That missing whole-program view is exactly what
-`build_pump` fakes** with its page-local text scan of one `spawn` body.
+The second half collapsed with it. The stop said routing a timer entry to an
+actor needs a program-wide `match kind -> Mod::ck_drain(cell, id)` that nothing
+can generate, because `desugar_actors` runs per file during module discovery.
+**The desugar does not need to generate it — codegen does, and codegen sees the
+whole program.** It links one object; every `intrinsic.tick` call site is visible
+there.
 
-### The three options, as put to the owner (unanswered)
+The citations in that stop are real (`Types.ck:68`, `plan_intrinsics.md` §2a) and
+they do constrain the handler to have no runtime representation. **They do not
+force a loop at the call site.** Verifying a report's citations is not verifying
+its conclusion — see the lessons section.
 
-- **(A) Build the whole-program seam.** New synthesis phase in `ck_load` that
-  sees every actor type, numbers the kinds, emits one dispatch module; the
-  registry row gains a kind tag; one tick site drives all actors. Keeps the
-  no-fn-pointer lock. Cost: new compiler machinery, and one central drive is
-  close to the shape D7 killed.
-- **(B) Land `Function<Ret>` for real.** Reverses the no-fn-pointer lock; D4
-  becomes literal. The back end is **already there** — `FuncAddr`/`CallIndirect`
-  run end to end (`ck_codegen/src/indirect.rs`,
-  `ck_driver/tests/call_indirect_run.rs`, and the `test` harness uses `FuncAddr`
-  today), so the gap is purely front-end. Contradicts `Types.ck:68` and
-  `plan_intrinsics.md` §2a, both owner-written.
-- **(C) Ship phases 0–2 to `wip_v2` now**, treat the drive as its own effort.
-  What is built is green and self-contained; A-vs-B is a language decision.
+### The lowering being built
 
-Either A or B is **a phase, not a task**: tick leaf + ISA pin + arch allow-list,
-the whole-program seam, the Clock-entry rewrite, reentrancy, quantum, then the
-deletions and gate revivals.
+- **Registration** appends `(interval, site_index, captured values)` to a
+  program-wide timer table. Data, not code. Returns a `TickHandle`; control
+  continues.
+- **The one recurrence** lives in the program's entry shell, emitted by the
+  compiler. This is the sanctioned non-1:1 grain — exactly one loop, owned by
+  `tick`.
+- **Each registration site's handler body is inlined into its own arm**, selected
+  by the table entry's index. Code in the arms, data in the table — "the closure
+  destructured into data", the shape `Clock::register(clock, interval, mailbox,
+  msg)` already ships.
 
-**Until that lands, `build_pump` stays.** Deleting it first leaves the tree with
-no drive at all.
+**Each site already knows its module statically.** The registration inside
+`Mod`'s generated `ck_start` has `Mod::ck_drain` in scope as an ordinary
+monomorphic call and `cell`/`id` as ordinary values, so that site's arm is just
+`Mod::ck_drain(cell, id)`. **The compiler numbers registration SITES — which it
+can see — not actor KINDS, which the per-file desugar cannot.** No
+`Function<Ret>`, no stored function pointers, no kind tag in the `Supervisor`
+registry, no new synthesis phase in `ck_load`.
+
+**The precedent already runs in this tree:** `ck_codegen/src/test_object.rs`
+builds exactly this shape — a driver-synthesized entry body carrying one
+`Test::run_one(actor_id, name, FuncAddr(behavior))` per discovered `test fn`,
+artifacts shared across the one object. A whole-program table of per-site entries
+emitted at codegen is established machinery here, not a new idea.
+
+### Still to do in this phase
+
+T12 register the leaf (`Floor.ck:160`, currently commented out) — the ISA grows
+by this and nothing else. T13 per-actor registration in the generated `ck_start`
+with `defer` teardown, the reentrancy guard, then **delete `build_pump` and
+`collect_spawn_targets`**. T14 quantum K = the `concurrency N` already written on
+the slot (no new surface; the tick bound becomes `Σ over receive fns of
+N × worst handler`, from the same numbers the size law folds).
+
+**Ordering hazard:** `67760b30` made `ck_start` mint and register *before* the
+user's `spawn` body, so an actor is addressable before it is initialised. **The
+tick must not fire before `spawn` completes.**
+
+When it lands: **`E0313` is deleted** (it refused exactly the pump-shaped
+use-after-free and loses its trigger) and `root_pump_self_stop.cktest` moves from
+`typecheck: E0313` to `runs: 0`; `despawn` gets its real implementation from the
+tick's `defer` if it falls out, moving `E0314`'s cell forward.
+
+**Until it lands, `build_pump` stays** — deleting it first leaves no drive at all.
 
 ## What landed, by phase
 
@@ -267,8 +286,15 @@ fails 1.96.0 with the full diagnostic).
    the occupancy, so T9+T11-then-T10 would have required a `Ring::newest`
    accessor whose only purpose was to be deleted one commit later, the
    "delete and re-register elsewhere" move the floor-drift lock exists to kill.
-3. **And wrong often enough to verify.** Every load-bearing citation in the
-   Phase-3 stop was checked against the source before it was accepted.
+3. **And wrong often enough to verify — including their conclusions, not just
+   their citations.** The Phase-3 stop cited `Types.ck:68` and
+   `plan_intrinsics.md` §2a accurately, and I checked both against the source
+   before accepting it. **The citations were real and the conclusion did not
+   follow from them** — and `Floor.ck` said the opposite two lines above the line
+   that was quoted. Verifying that a report's sources say what it claims is not
+   verifying that they support what it concludes. The owner caught this; I did
+   not. When an agent reports a design-level impossibility, re-derive the
+   inference, not just the quotes.
 4. **The report's IST is a snapshot, not a standing truth.** It was pinned at
    `165fcc1d`; `actors` forked 8 commits later.
 
