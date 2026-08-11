@@ -17,7 +17,7 @@ An actor is a typed bag of named slots. The runtime introspects which slots an a
 |---|---|---|
 | `state { ... }` | Per-actor state, same shape as in [effects](effects.md) | optional |
 | `spawn(...) -> Unit` | One-time initializer | required |
-| `receive<T>(msg) -> Unit effect …? { ... }` | Typed mailbox handler — one block per accepted message type; carries the same optional return-type + effect-clause tail as every fn-shaped slot (MA2b) | optional |
+| `receive<T>(msg) -> Unit effect …? concurrency N? { ... }` | Typed mailbox handler — one block per accepted message type; carries the same optional return-type + effect-clause tail as every fn-shaped slot (MA2b), plus the `concurrency N` mailbox-depth tail clause (D2 — see below) | optional |
 | `get` / `post` / `put` / `patch` / `delete` / … `(req, …) -> Response` | Per-verb HTTP endpoint handlers; the actor carries one `const path` (see [http-routing.md](http-routing.md)) | optional |
 | `despawn() -> Unit` | Cleanup before destruction | optional |
 | `test { ... }` | Bundled test implementation | required |
@@ -177,6 +177,22 @@ actor Counter {
 ```
 
 The runtime routes incoming messages by type. Senders call `target.send(msg)`; the runtime delivers it to the matching `receive`. If an actor tries to send a message of a type the target does not handle, that is a compile error.
+
+### `concurrency N` — the mailbox depth (owner decision D2, 2026-08-11)
+
+Each `receive` owns its own mailbox, and how deep that mailbox is is **written, not guessed**:
+
+```
+fn receive<Inc>(m: Inc) -> Unit effect Log concurrency 12 { ... }
+```
+
+`concurrency N` is a **tail clause**, after the return type and the effect row — deliberately *not* a generic argument. The `<…>` already carries the dispatch key, and putting a value beside a type there would make one list out of two unrelated things. It is slot **metadata**: the desugar reads it to size the mailbox and it never reaches the generated `Receive<T, M>` method, so the trait's arity and its coherence row are untouched.
+
+Omitted means **4**. The clause takes a bare integer between 1 and 1024 (E0315 otherwise): 0 would reserve a mailbox nothing could ever be delivered into, and 1024 is the bounded scan that searches the slots.
+
+What `N` buys today is **queue depth** — how many messages of that type may be resident at once. `CLAUDE.md` defines a block as "the message plus the max transient of the chain", which would make `N` a count of full call-chain reservations; the two numbers coincide while every handler runs to completion on the drain's own stack, and they diverge the moment a handler can suspend (`await`). The clause is specified as **queue depth** until then, and this paragraph is where that choice is recorded: when `await` lands, the slice that adds it decides whether `N` starts also reserving the chain's transients, and it will find the question stated rather than have to re-derive it.
+
+A full mailbox does not block and does not allocate: the send raises and crashes the system, naming the receive slot and the `concurrency` it declared.
 
 Inside any `receive`:
 

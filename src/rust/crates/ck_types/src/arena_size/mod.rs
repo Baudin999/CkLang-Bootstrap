@@ -236,9 +236,9 @@ impl CallStack {
 /// declares at least one `receive`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mailbox {
-    /// The ring's fixed block count (`ck_ringbytes`'s literal `8`, today's
-    /// one-ring-per-instance capacity — `plan_actor_state.md` §4). `0` when
-    /// no ring exists.
+    /// The ring's block count — Σ over the actor's `receive` slots of the
+    /// declared `concurrency N` (D2; the desugar's default 4 per slot when
+    /// none is written). `0` when no ring exists.
     pub max_messages: u64,
     /// One block's byte width (`ck_blk()`: the 8-byte dispatch tag plus the
     /// widest resolved receive message). `0` when no ring exists.
@@ -253,30 +253,27 @@ impl Mailbox {
     /// zero mailbox of a receive-less actor.
     const RING_HEADER_BYTES: u64 = 40;
 
-    /// The ring's fixed block count, `ck_ringbytes`'s literal `40 + 8 *
-    /// ck_blk()` (`ck_load::desugar::lifecycle`). One ring per actor
-    /// instance today; T9 replaces this with one mailbox per receive fn, at
-    /// which point this constant moves with it.
-    const RING_CAPACITY: u64 = 8;
-
     /// The 8-byte dispatch tag every block reserves ahead of its message
     /// payload (`ck_blk()`'s `8 + ck_max(w0, w1, …)`).
     const TAG_BYTES: u64 = WORD;
 
-    /// The ring [`Mailbox`] for one actor's receive set, from the ABI byte
-    /// widths the driver already resolved for each receive's message type
+    /// The ring [`Mailbox`] for one actor's receive set: `capacity` blocks
+    /// (T8 — the Σ of every receive slot's declared `concurrency N`, read off
+    /// `ck_load::MailboxSpec`, which is the SAME number the generated
+    /// `ck_ringbytes()` was written with) of the ABI byte widths the driver
+    /// already resolved for each receive's message type
     /// (`ck_driver::compile::seat_resolve::resolve_desugar_seats` — the SAME
     /// widths the generated `ck_blk()` computes, read off the width-seat
     /// mark channel rather than re-derived). Empty `widths` is the honest
     /// zero — a receive-less actor's page emits no `ck_blk`/`ck_ringbytes`
-    /// at all today, so there is no ring to size.
+    /// at all, so there is no ring to size.
     #[must_use]
-    pub fn from_ring_widths(widths: &[u64]) -> Self {
+    pub fn from_ring(capacity: u64, widths: &[u64]) -> Self {
         let Some(&max_width) = widths.iter().max() else {
             return Self::default();
         };
         Self {
-            max_messages: Self::RING_CAPACITY,
+            max_messages: capacity,
             message_size: Self::TAG_BYTES.saturating_add(max_width),
         }
     }

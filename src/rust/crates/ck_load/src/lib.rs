@@ -27,7 +27,8 @@ pub use manifest::{Dependency, Manifest};
 
 mod desugar;
 pub use desugar::{
-    DesugaredModule, Expansions, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat, desugar_actors,
+    DesugaredModule, Expansions, MailboxSpec, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat,
+    desugar_actors,
 };
 
 mod fingerprint;

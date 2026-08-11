@@ -86,6 +86,12 @@ pub struct DesugaredModule {
     /// placeholder the lowering rewrites to the ABI byte width of the type at
     /// `type_ref` — the message-block sizing surface text cannot spell.
     pub width_seats: Vec<WidthSeat>,
+    /// One entry per `receive` slot of every actor this page expanded, in
+    /// generation order — the mailbox the expansion reserved for it. The
+    /// driver's arena sizing reads the SAME `concurrency` the emitted text was
+    /// sized from (`ck_types::Mailbox`), so the block count has exactly one
+    /// source: the clause the author wrote.
+    pub mailboxes: Vec<MailboxSpec>,
     /// Which of [`src`](Self::src) the expansion wrote, and which of *that* the
     /// author had written — see [`Expansions`].
     pub expansions: Expansions,
@@ -180,6 +186,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         releases: marks.releases,
         type_seats: marks.type_seats,
         width_seats: marks.width_seats,
+        mailboxes: marks.mailboxes,
         expansions: marks.expansions,
     })
 }
@@ -193,6 +200,7 @@ pub(crate) struct Marks {
     pub(crate) releases: Vec<ReleaseSeat>,
     pub(crate) type_seats: Vec<TypeSeat>,
     pub(crate) width_seats: Vec<WidthSeat>,
+    pub(crate) mailboxes: Vec<MailboxSpec>,
     pub(crate) expansions: Expansions,
 }
 
@@ -272,6 +280,9 @@ fn fn_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<FnParts<'a>> {
 struct ReceiveParts<'a> {
     /// The message type text (`Inc`) — the `<…>` argument, verbatim.
     msg_text: String,
+    /// The declared `concurrency N` — how many slots this receive's mailbox
+    /// reserves ([`DEFAULT_CONCURRENCY`] when the slot wrote no clause).
+    concurrency: u64,
     /// The message binder as a typed parameter (`m: Inc`).
     binder_text: String,
     /// The binder's bound name (`m`), for the body's shadow scope.
@@ -299,9 +310,14 @@ fn receive_parts<'a>(
     let pattern = child_nodes(node).find(|n| {
         !matches!(
             n.kind,
-            SyntaxKind::GenericArgs | SyntaxKind::Block | SyntaxKind::ReturnType
+            SyntaxKind::GenericArgs
+                | SyntaxKind::Block
+                | SyntaxKind::ReturnType
+                | SyntaxKind::EffectClause
+                | SyntaxKind::ConcurrencyClause
         )
     });
+    let concurrency = read_concurrency(src, node, diags);
     // The binder becomes an ordinary typed parameter. A `m: Inc` type-assert
     // binder carries its text; a bare `m` takes the `<M>` argument as its type;
     // `_` (or a parser-recovered slot) binds a fresh `m`.
@@ -339,8 +355,15 @@ fn receive_parts<'a>(
     };
     let tail_text = {
         let rparen = child_token_span(node, SyntaxKind::RParen);
-        let raw = match (rparen, body) {
-            (Some(r), Some(b)) => src[r.end.to_usize()..b.span.start.to_usize()].trim(),
+        // The tail the generated `fn receive` carries VERBATIM stops at the
+        // `concurrency` clause: that clause is slot METADATA read here, not part
+        // of the method's signature — copying it onto an ordinary `fn` would
+        // spell a keyword the fn grammar has no production for.
+        let tail_end = child_node_of(node, SyntaxKind::ConcurrencyClause)
+            .map(|c| c.span.start.to_usize())
+            .or_else(|| body.map(|b| b.span.start.to_usize()));
+        let raw = match (rparen, tail_end) {
+            (Some(r), Some(end)) => src[r.end.to_usize()..end].trim(),
             _ => "",
         };
         if raw.contains("->") {
@@ -353,6 +376,7 @@ fn receive_parts<'a>(
     };
     Some(ReceiveParts {
         msg_text,
+        concurrency,
         binder_text,
         binder_name,
         tail_text,
@@ -421,7 +445,13 @@ fn expand_actor(
         out.push_str("\n}\n\n");
     }
     lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
-    lifecycle::emit_actor_impl(&name, &bindings, !receives.is_empty(), out, marks);
+    lifecycle::emit_actor_impl(
+        &name,
+        &bindings,
+        receives.iter().map(|r| r.concurrency).sum(),
+        out,
+        marks,
+    );
 }
 
 /// Collect the actor's fn-shaped members: the one `fn spawn` (E0306 on a
@@ -767,6 +797,11 @@ pub use expansions::Expansions;
 
 #[path = "desugar/lifecycle.rs"]
 mod lifecycle;
+
+#[path = "desugar/mailbox.rs"]
+mod mailbox;
+pub use mailbox::MailboxSpec;
+use mailbox::read_concurrency;
 
 #[cfg(test)]
 #[path = "desugar/tests.rs"]

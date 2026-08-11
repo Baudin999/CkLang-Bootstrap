@@ -101,6 +101,53 @@ fn multiple_receive_blocks_parse() {
 }
 
 #[test]
+fn receive_concurrency_clause_composes_with_the_effect_row() {
+    // D2: the mailbox depth is a TAIL CLAUSE after the effect row, not a
+    // generic argument — `<…>` carries the dispatch key and nothing else.
+    let out = parse_str(
+        "mod M\nactor A {\n  fn receive<Inc>(m: Inc) -> Unit effect Log concurrency 12 { go() }\n}\n",
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let recv = find_first(&out.tree, SyntaxKind::ReceiveSlot).expect("ReceiveSlot");
+    assert!(find_first(recv, SyntaxKind::EffectClause).is_some());
+    let clause =
+        find_first(recv, SyntaxKind::ConcurrencyClause).expect("the tail clause is its own node");
+    assert!(
+        clause
+            .children
+            .iter()
+            .any(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit)),
+        "the clause carries the written slot count"
+    );
+    // The clause is metadata, so the slot still has its body.
+    assert!(find_first(recv, SyntaxKind::Block).is_some());
+}
+
+#[test]
+fn receive_without_a_concurrency_clause_carries_no_node() {
+    let out = parse_str("mod M\nactor A {\n  receive<Inc>(m) { go() }\n}\n");
+    let recv = find_first(&out.tree, SyntaxKind::ReceiveSlot).expect("ReceiveSlot");
+    assert!(
+        find_first(recv, SyntaxKind::ConcurrencyClause).is_none(),
+        "omitted means the desugar's default, not an empty clause"
+    );
+}
+
+#[test]
+fn concurrency_without_an_integer_count_is_e0113() {
+    let out = parse_str("mod M\nactor A {\n  receive<Inc>(m) concurrency n { go() }\n}\n");
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "E0113"),
+        "the slot count is a written number, never an expression: {:?}",
+        out.diagnostics
+    );
+}
+
+#[test]
 fn actor_test_block_mirrors_actor_slots() {
     // The slice-27 test block, extended by slice 29 to accept actor slots.
     let out = parse_str(

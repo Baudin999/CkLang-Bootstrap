@@ -42,34 +42,44 @@ fn mailbox_capacity_times_size_plus_header() {
     assert_eq!(mb.bytes(), 424);
 }
 
-// ---- T6: `Mailbox::from_ring_widths` — the desugar's `ck_blk`/`ck_ringbytes`
-// numbers, from the driver's resolved per-receive message widths -----------
+// ---- T6/T8: `Mailbox::from_ring` — the desugar's `ck_blk`/`ck_ringbytes`
+// numbers, from the driver's resolved per-receive message widths and the
+// declared `concurrency N` the emitted text was sized from ------------------
 
 #[test]
-fn from_ring_widths_no_receives_is_the_honest_zero() {
+fn from_ring_no_receives_is_the_honest_zero() {
     // A receive-less actor's page emits no `ck_blk`/`ck_ringbytes` at all
     // today (`plan_actor_state.md` §2a) — no widths, no ring.
-    let mb = Mailbox::from_ring_widths(&[]);
+    let mb = Mailbox::from_ring(0, &[]);
     assert_eq!(mb, Mailbox::default());
     assert_eq!(mb.bytes(), 0);
 }
 #[test]
-fn from_ring_widths_counter_shape() {
+fn from_ring_counter_shape() {
     // `counter`'s Counter actor: two zero-field messages (`Inc {}`,
-    // `Report {}`) — `ck_blk = 8 + max(0, 0) = 8`,
-    // `ck_ringbytes = 40 + 8 * 8 = 104`.
-    let mb = Mailbox::from_ring_widths(&[0, 0]);
+    // `Report {}`), neither slot writing a `concurrency` clause — 4 + 4
+    // blocks of `ck_blk = 8 + max(0, 0) = 8`, ring `40 + 8 * 8 = 104`.
+    let mb = Mailbox::from_ring(8, &[0, 0]);
     assert_eq!(mb.max_messages, 8);
     assert_eq!(mb.message_size, 8);
     assert_eq!(mb.bytes(), 104);
 }
 #[test]
-fn from_ring_widths_takes_the_max_across_receives() {
+fn from_ring_takes_the_max_across_receives() {
     // Two receive slots of different message widths: the block is sized for
     // the WIDER one — the ring is one shared shape across the receive set.
-    let mb = Mailbox::from_ring_widths(&[16, 88]);
+    let mb = Mailbox::from_ring(8, &[16, 88]);
     assert_eq!(mb.message_size, 8 + 88);
     assert_eq!(mb.bytes(), 40 + 8 * (8 + 88));
+}
+#[test]
+fn from_ring_capacity_is_the_declared_concurrency_never_a_constant() {
+    // T8: the block count is the Σ of the receive slots' declared
+    // `concurrency N` — one source of truth with the generated
+    // `ck_ringbytes()`, which is written with the same number.
+    let mb = Mailbox::from_ring(12 + 4, &[0, 0]);
+    assert_eq!(mb.max_messages, 16);
+    assert_eq!(mb.bytes(), 40 + 16 * 8);
 }
 
 // ---- FS5.1: capture factor (synthetic — no lambdas in the front-end) -------

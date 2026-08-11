@@ -108,6 +108,7 @@ pub(super) fn emit_runtime_fns(
          // in-region mailbox ring — hand-writable CkLang, one set per actor.\n",
     );
     let msg_anns = emit_send_fns(receives, out, marks);
+    let blocks: u64 = receives.iter().map(|r| r.concurrency).sum();
     // Block sizing: 8 (the tag word) + the max message ABI width, each
     //    width a driver-settled seat off the shared layout row (`sizeof` is
     //    the arena fold and refuses String-bearing records — the width seat
@@ -118,11 +119,20 @@ pub(super) fn emit_runtime_fns(
         let _ = write!(out, "  let w{i} = ");
         let ph_start = out.len();
         out.push_str("0::usize");
+        let width_seat = (ph_start, out.len());
         marks.width_seats.push(WidthSeat {
-            expr: (ph_start, out.len()),
+            expr: width_seat,
             type_ref: *ann,
         });
         out.push_str("; // width-seated: this message's ABI byte width\n");
+        // The block count and the message width, paired at the ONE place that
+        // knows both: the sizing path reads this row rather than re-deriving
+        // either number (`ck_types::Mailbox`).
+        marks.mailboxes.push(super::MailboxSpec {
+            message: receives[i].msg_text.clone(),
+            concurrency: receives[i].concurrency,
+            width_seat,
+        });
     }
     out.push_str("  8 + ");
     for i in 0..receives.len() {
@@ -135,7 +145,7 @@ pub(super) fn emit_runtime_fns(
     out.push_str("\n}\n\n");
     let _ = write!(
         out,
-        "fn ck_ringbytes() -> Int {{\n  40 + 8 * ck_blk()\n}}\n\n\
+        "fn ck_ringbytes() -> Int {{\n  40 + {blocks} * ck_blk()\n}}\n\n\
          fn ck_ring(base: usize) -> Region {{\n  let rb = ck_ringbytes();\n  \
          Region {{ offset: base + sizeof::<{name}>(), size: rb::usize }}\n}}\n\n\
          fn ck_pending(cell: usize, id: ActorId) -> Int {{\n  match Supervisor::peek_base(cell, id) == 0 {{\n    true  -> 0\n    false -> Ring::len(ck_ring(Supervisor::base_of(cell, id)))\n  }}\n}}\n\n\
@@ -292,10 +302,11 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
 pub(super) fn emit_actor_impl(
     name: &str,
     bindings: &[Binding],
-    registered: bool,
+    blocks: u64,
     out: &mut String,
     marks: &mut Marks,
 ) {
+    let registered = blocks > 0;
     let _ = writeln!(out, "impl Actor<{name}> {{");
     let _ = writeln!(out, "  fn start() -> ActorRef<{name}> {{");
     let _ = writeln!(
@@ -314,7 +325,7 @@ pub(super) fn emit_actor_impl(
          Actor::ActorRef {{ id: ckid }}\n  \
          }}\n}}\n"
     );
-    emit_ck_start(name, bindings, registered, out, marks);
+    emit_ck_start(name, bindings, blocks, out, marks);
 }
 
 /// The free fn `ck_start(sup) -> ActorId` — the real lifecycle body (plan §5),
@@ -336,10 +347,11 @@ pub(super) fn emit_actor_impl(
 fn emit_ck_start(
     name: &str,
     bindings: &[Binding],
-    registered: bool,
+    blocks: u64,
     out: &mut String,
     marks: &mut Marks,
 ) {
+    let registered = blocks > 0;
     let _ = writeln!(out, "fn ck_start(sup: usize) -> ActorId {{");
     if registered {
         let _ = writeln!(out, "  let ckrb = ck_ringbytes();");
@@ -364,7 +376,7 @@ fn emit_ck_start(
     if registered {
         let _ = writeln!(
             out,
-            "  Floor::store::<Int>(Floor::address_at(ck_ring(region), 0::usize), 8);\n  \
+            "  Floor::store::<Int>(Floor::address_at(ck_ring(region), 0::usize), {blocks});\n  \
              Floor::store::<Int>(Floor::address_at(ck_ring(region), 8::usize), ck_blk());"
         );
     }
