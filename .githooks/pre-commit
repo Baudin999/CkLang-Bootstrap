@@ -20,6 +20,13 @@ if [ ! -d "$RUST_ROOT" ]; then
     exit 0
 fi
 
+# The pin in `rust-toolchain.toml` is silently overridable by a `RUSTUP_TOOLCHAIN`
+# in the environment, and a gate that passes on the wrong compiler proves nothing.
+# Shared with `scripts/test.sh` so the two layers enforce one contract.
+# shellcheck source=../scripts/lib/toolchain-guard.sh
+source "$REPO_ROOT/scripts/lib/toolchain-guard.sh"
+assert_pinned_toolchain "$RUST_ROOT"
+
 cd "$RUST_ROOT"
 
 echo "pre-commit: cargo fmt --check"
