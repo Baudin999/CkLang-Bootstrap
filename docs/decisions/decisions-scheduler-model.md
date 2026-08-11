@@ -30,6 +30,31 @@ to claim:
   directly, with no central scheduler actor and no writer queue. **The cycle
   leaf stays dead** (decision **D7**, same report) — its replacement is the OS
   timer, not a restored floor intrinsic and not a CkLang loop.
+- **D4 is blocked on a seam that does not exist** (finding, 2026-08-11, probed
+  on branch `actors-tick`; the decision itself is untouched). "One `Floor::tick`
+  per actor" cannot be built on the tick grain as the floor documents it.
+  `Floor.tick`'s `handler` would be `Function<Unit>`, and `Types.ck` records
+  that type as **compile-time-only, with no runtime representation**;
+  `plan_intrinsics.md` §2a states the handler is "inlined at the registration
+  site, **not** a stored function pointer, so the no-fn-pointer lock holds". A
+  handler with no runtime representation cannot be one of N registrations
+  selected at run time, so the grain admits exactly **one inlined loop at one
+  site per program**: a second registration nests inside the first and never
+  returns to it, and the first actor to register would stall every actor started
+  after it. The per-actor half of D4 is therefore **data** (interval + which
+  actor — "the closure destructured into data", as `Clock::register` already
+  spells it), and the one inlined handler has to be a program-wide
+  `match kind -> Mod::ck_drain(cell, id)`. Nothing can generate that today:
+  `desugar_actors` runs **per file during module discovery** (`ck_load`'s
+  `loader.rs`), so no stage ever sees the set of actor types a program declares,
+  and no stage can number them. That missing whole-program view is also exactly
+  what `build_pump` fakes with its page-local text scan of one `spawn` body —
+  and is why an actor started inside a `receive` is registered, addressable and
+  never dispatched (probed at `f604d978`: a root → child → grandchild app prints
+  the child's line, never the grandchild's, then trips
+  `IterationBound::Exceeded` on the pump). Until the whole-program seam, the
+  tick leaf and the Clock-entry rewrite land **together**, the pump stays:
+  deleting it first leaves the tree with no drive at all.
 - The original header's "work is on branch `wip`" line is deleted rather than
   updated. A decision doc that names a working branch dates itself the moment
   that branch merges; `git log` answers where the work happened, and this file
