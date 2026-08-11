@@ -246,18 +246,18 @@ pub fn parse_run_block(body: &str, first_line: usize) -> Result<RunExpect, Parse
         let payload = payload.trim();
         match key.trim() {
             "exit" => {
-                once(&exit, "exit", lineno)?;
+                once(exit.as_ref(), "exit", lineno)?;
                 exit = Some(parse_exit(payload, lineno)?);
             }
             "stdout" => {
-                once(&stdout, "stdout", lineno)?;
+                once(stdout.as_ref(), "stdout", lineno)?;
                 stdout = Some(unquote(payload, "stdout", lineno)?);
             }
             // Repeatable by design — see the field docs.
             "stdout_contains" => stdout_contains.push(unquote(payload, "stdout_contains", lineno)?),
             "stderr_contains" => stderr_contains.push(unquote(payload, "stderr_contains", lineno)?),
             "binary_max" => {
-                once(&binary_max, "binary_max", lineno)?;
+                once(binary_max.as_ref(), "binary_max", lineno)?;
                 binary_max = Some(payload.parse::<u64>().map_err(|_| {
                     bad(
                         lineno,
@@ -308,7 +308,7 @@ fn parse_exit(payload: &str, lineno: usize) -> Result<ExitExpect, ParseError> {
 }
 
 /// Reject a repeated key rather than letting the last one silently win.
-fn once<T>(slot: &Option<T>, key: &str, lineno: usize) -> Result<(), ParseError> {
+fn once<T>(slot: Option<&T>, key: &str, lineno: usize) -> Result<(), ParseError> {
     if slot.is_some() {
         return Err(bad(lineno, format!("`{key}:` given more than once")));
     }

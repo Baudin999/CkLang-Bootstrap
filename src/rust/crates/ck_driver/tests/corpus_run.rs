@@ -59,7 +59,7 @@ use ck_cktest::{ExitExpect, RunExpect, parse_run_md};
 const FORBIDDEN_SYMBOLS: [&str; 4] = ["ck_rt", "printf", "malloc", "__libc"];
 
 /// How long to wait for the resident compiler to bind its socket.
-const BIND_TIMEOUT: Duration = Duration::from_secs(60);
+const BIND_TIMEOUT: Duration = Duration::from_mins(1);
 
 #[test]
 fn every_corpus_test_run_app_runs_as_declared() {
@@ -132,12 +132,12 @@ fn check_app(app: &str, socket: &Path) -> Result<(), String> {
         ));
     }
 
-    if let Some(want) = &declared.stdout {
-        if &stdout != want {
-            problems.push(format!(
-                "  stdout mismatch\n    declared: {want:?}\n    observed: {stdout:?}"
-            ));
-        }
+    if let Some(want) = &declared.stdout
+        && &stdout != want
+    {
+        problems.push(format!(
+            "  stdout mismatch\n    declared: {want:?}\n    observed: {stdout:?}"
+        ));
     }
 
     for needle in &declared.stdout_contains {
@@ -214,7 +214,7 @@ fn freestanding_problems(binary: &Path, declared: &RunExpect) -> Vec<String> {
     }
 
     let ceiling = declared.binary_ceiling();
-    let size = std::fs::metadata(binary).map(|m| m.len()).unwrap_or(0);
+    let size = std::fs::metadata(binary).map_or(0, |m| m.len());
     if size > ceiling {
         problems.push(format!(
             "  size: {size} bytes exceeds the {ceiling}-byte ceiling\n    \
