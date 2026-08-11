@@ -50,7 +50,7 @@ New bounded corpus apps under `tests/corpus/`, one per factor, each with an at-m
 
 - **state** — an actor with a bounded state field (`List<Int, 8>` / a bounded record). At-max fills the state to `N`; measured peak includes and stays under the state region and approaches it. Over-max attempts an `N+1`th insert → designed OOM-by-design panic.
 - **call stack + recursion** — an actor calling a `fn rec<N>`. At-max drives recursion to depth `N`; the runtime `recursion_depth` observation equals `N` and stack peak ≤ `N × frame` and approaches it (this also closes the [`rec<N>` runtime-verification gap](../runtime/R3-calls-recursion.md) — its diagnostics are pinned statically, its *sizing* is proven here). Over-max drives depth `N+1` → `Panic::raise(StackOverflow)`.
-- **mailbox** — an actor receiving into a bounded `Mailbox<Msg, N>` (the [counter corpus](../../../tests/corpus/counter/) is the natural base; it already `send`s). At-max sends `N` messages; mailbox region ≤ `N × message_size` and approaches it. Over-max applies backpressure / the designed full-mailbox failure.
+- **mailbox** — an actor receiving into a bounded `Mailbox<Msg, N>` (the [counter corpus](../../../tests/corpus_test_run/counter/) is the natural base; it already `send`s). At-max sends `N` messages; mailbox region ≤ `N × message_size` and approaches it. Over-max applies backpressure / the designed full-mailbox failure.
 
 The shared gate promotes `--mem` from **print-only** to a **reconcile gate** for these bounded apps.
 

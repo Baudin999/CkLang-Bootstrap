@@ -20,7 +20,7 @@ The slice that wires effect mocks into the runner — and the slice at which the
 
 ## Gating fixture
 
-The [greeter corpus](../../../tests/corpus_parked/greeter/Main.ck) test runs and passes:
+The [greeter corpus](../../../tests/corpus_test_run/greeter/Main.ck) test runs and passes:
 
 ```
 test fn greet_uses_the_name(l: Log) {

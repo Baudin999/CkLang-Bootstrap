@@ -21,7 +21,7 @@ mailbox — deterministic count, a 2-actor lifecycle on the meta stream.
 2. **MA4 — multi-actor** ([plan.md](plan.md) row 14d): `Supervisor.ck` spawns a
    *child* (id allocation, child arena), and a cross-actor `send`
    serialize→transmit→deserialize through the codec in CkLang over `Bytes.ck`.
-3. **`counter` front-end gaps** (`tests/corpus/counter/trap.md`): `match msg { … }`
+3. **`counter` front-end gaps** (`tests/corpus_test_run/counter/trap.md`): `match msg { … }`
    inside `receive<CounterMsg>` isn't parsed (E0062/E0063/E0048);
    `CounterMsg::Inc` variant-path-as-expression (E0052/E0055); `stop()` unbound.
    Close each and ratchet `trap.md` down.

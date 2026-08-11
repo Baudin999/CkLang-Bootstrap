@@ -154,7 +154,7 @@ independent knobs.
 ## Standard providers
 
 `Log` ships **three** production sinks — which is why
-[the greeter](../../tests/corpus_parked/greeter/Main.ck) and
+[the greeter](../../tests/corpus_test_run/greeter/Main.ck) and
 [the todo config](../../tests/corpus_parked/todo/config.dev.ck) describe `Log` as
 "having several sinks" and select one with `Log <- StdoutLog`. With more than
 one implementation, resolution requires the environment's config to pick one
@@ -249,4 +249,4 @@ weaker telemetry path.
 - [../effects.md](../effects.md) — effect mechanics, the `test` block, resolution.
 - [effect_meta.md](effect_meta.md) — the structured-events sibling channel.
 - [effect_panic.md](effect_panic.md) — failure transport; why `fatal` is not it.
-- [../../tests/corpus_parked/greeter/Main.ck](../../tests/corpus_parked/greeter/Main.ck) — the minimal `Log` consumer + test.
+- [../../tests/corpus_test_run/greeter/Main.ck](../../tests/corpus_test_run/greeter/Main.ck) — the minimal `Log` consumer + test.

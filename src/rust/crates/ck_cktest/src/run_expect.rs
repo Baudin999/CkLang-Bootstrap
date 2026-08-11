@@ -11,7 +11,7 @@
 //! `tests/corpus_test_run/<app>/run.md` is that number, authored (never
 //! blessed) exactly like [`crate::TrapLine`] and [`crate::Capability`]:
 //!
-//! ```text
+//! ````text
 //! # Run — fib_runs
 //!
 //! Prose about what the app proves. Ignored by the parser.
@@ -19,7 +19,7 @@
 //! ```run
 //! exit: 55
 //! ```
-//! ```
+//! ````
 //!
 //! One `exit:` line is mandatory — an app in `corpus_test_run/` that declares
 //! nothing is an app nobody decided the contract for. The rest are optional and
