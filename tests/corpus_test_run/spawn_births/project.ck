@@ -1,4 +1,4 @@
 mod Project
 
-const name: String = "spawn_pending"
+const name: String = "spawn_births"
 const deps: List<String> = []

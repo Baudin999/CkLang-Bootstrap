@@ -107,8 +107,8 @@ When `actor … provides` lands, this app runs.
 ### SocketNet.ck
 
 ```trap
-E0013: 64, 2
-E0013: 64, 2
+E0013: 72, 2
+E0013: 72, 2
 ```
 
 ### World.ck
@@ -119,9 +119,9 @@ E0013: 64, 2
 ### Main.ck
 
 ```trap
-E0078: 95, 61
-E0078: 95, 61
-E0301: 93, 11
+E0078: 103, 61
+E0078: 103, 61
+E0301: 101, 11
 ```
 
 ## Not a compiler gap — what was stale and is now fixed

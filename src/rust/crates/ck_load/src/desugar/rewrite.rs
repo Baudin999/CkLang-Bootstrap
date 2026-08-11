@@ -489,23 +489,27 @@ impl Rewriter<'_, '_> {
                 self.edits
                     .push(Edit::plain(insert_at, insert_at, receiver(!has_args)));
                 handled_callee = true;
-            } else if let Some(&takes_c) = self.cx.helpers.get(name) {
-                // `tally()` → `FooOps::tally(c)` — the actor-local helper
-                // dispatches through the per-actor trait (§2a). The receiver
-                // rides LAST (the trailing-`T` law, E0730 — see the trait
-                // generation above), so it appends before the `RParen`.
+            } else if self.cx.takes_c(name) {
+                // `tally()` → `FooOps::tally(c)` — a helper that REACHES the
+                // actor dispatches through the per-actor trait (§2a). The
+                // receiver rides LAST (the trailing-`T` law, E0730 — see the
+                // trait generation above), so it appends before the `RParen`.
+                //
+                // A helper that reaches nothing is emitted as a plain
+                // module-level fn instead (`emit_helper_trait`), so its call
+                // site is already what it should be: the bare name, untouched.
+                // Qualifying it was the bug — the trait row it named carried no
+                // `T`, so coherence could never select it.
                 self.edits
                     .push(Edit::plain(cs, ce, format!("{}Ops::{name}", self.cx.actor)));
-                if takes_c {
-                    let append_at = arg_list
-                        .and_then(|a| child_token_span(a, SyntaxKind::RParen))
-                        .map_or(insert_at, |s| s.start.to_usize());
-                    self.edits.push(Edit::plain(
-                        append_at,
-                        append_at,
-                        if has_args { ", c" } else { "c" }.to_owned(),
-                    ));
-                }
+                let append_at = arg_list
+                    .and_then(|a| child_token_span(a, SyntaxKind::RParen))
+                    .map_or(insert_at, |s| s.start.to_usize());
+                self.edits.push(Edit::plain(
+                    append_at,
+                    append_at,
+                    if has_args { ", c" } else { "c" }.to_owned(),
+                ));
                 handled_callee = true;
             }
         }

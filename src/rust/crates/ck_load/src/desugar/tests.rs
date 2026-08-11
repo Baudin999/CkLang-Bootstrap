@@ -396,7 +396,7 @@ fn a_spawn_lets_binder_needs_a_plain_binder_e0312() {
             "`let {pattern} = Actor::start::<C::C>()` ({why}) must raise exactly one E0312"
         );
         assert!(
-            !desugar(&src).src.contains("ck_drain"),
+            !desugar(&src).src.contains("::ck_drain("),
             "with no handle name to splice, the pump must not be generated at all — \
              never guessed from one arm of the pattern"
         );
@@ -448,7 +448,7 @@ fn a_root_pump_and_a_self_stop_do_not_compose_e0313() {
             "a receive-less actor that starts a child and {why} must raise exactly one E0313"
         );
         assert!(
-            !desugar(&src).src.contains("ck_drain"),
+            !desugar(&src).src.contains("::ck_drain("),
             "the pump must not be emitted once it has been refused — the whole point \
              is that the appended text would read a freed receiver"
         );
@@ -463,7 +463,7 @@ fn e0313_leaves_each_half_of_the_pair_alone() {
     // No child start → no pump appended → nothing reads the freed receiver.
     let no_child = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    done();\n  }\n  fn done() -> Unit { stop(); }\n}\n";
     assert!(codes(no_child).is_empty());
-    assert!(!desugar(no_child).src.contains("ck_drain"));
+    assert!(!desugar(no_child).src.contains("::ck_drain("));
 
     // No self-stop → the receiver outlives the pump → the pump is emitted.
     let no_stop = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    let h: ActorRef<C::C> = Actor::start::<C::C>();\n  }\n}\n";
@@ -481,6 +481,109 @@ fn e0313_leaves_each_half_of_the_pair_alone() {
         codes(receiver).is_empty(),
         "E0313 is the PUMP's law — an actor that carries no pump may stop itself freely"
     );
+}
+
+/// A **receive-less** actor still declares `ck_drain` — the empty one. The pump
+/// is built page-locally from `let h = Actor::start::<Mod::Ty>()` and `Mod` is a
+/// different page, so the caller cannot know whether the target has receives;
+/// the target's own expansion is the only place that fact lives, and it answers
+/// with the honest nothing (no mailbox, so nothing to drain). Without it,
+/// starting a receive-less child was `E0301 cannot find ck_drain in module Mod`.
+#[test]
+fn a_receive_less_actor_declares_the_empty_drain() {
+    let recvless = desugar("mod W\n\nactor W {\n  fn spawn() -> Unit {}\n}\n").src;
+    assert!(
+        recvless.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  0\n}"),
+        "a receive-less actor's drain is the empty one:\n{recvless}"
+    );
+    // ...and NONE of the mailbox that would have no terms in it: no ring view,
+    // no block sizing, no dispatch table, no send fn.
+    for absent in ["ck_ring", "ck_blk", "ck_dispatch", "ck_send_", "ck_step"] {
+        assert!(
+            !recvless.contains(absent),
+            "`{absent}` is mailbox text — a receive-less actor has no mailbox at all"
+        );
+    }
+
+    // An actor WITH receives keeps the real drain, unchanged.
+    let receiver = desugar(COUNTER_SRC).src;
+    assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  while<64>"));
+}
+
+/// A helper that touches NOTHING of the actor is not a method on it — it is a
+/// plain fn, and is emitted as one. The trait row it used to land in carried no
+/// `T` anywhere (`fn shout(line: String) -> Unit` inside `trait MainOps<T>`), so
+/// coherence had nothing to select on: the call never settled, lowering emitted
+/// `Unsupported`, and codegen refused it — `unsupported Floor IR form` out of a
+/// page that `ckc check` called clean.
+///
+/// The receiver rule is not weakened to fix it: `bump` still takes `c`, still
+/// through the per-actor trait. The helper set is SPLIT by the same analysis
+/// that was already computing the answer.
+#[test]
+fn a_helper_that_reaches_nothing_is_a_plain_fn_not_a_trait_method() {
+    let src = "mod M\n\nactor M {\n  let mut n: u8 = 0::u8;\n  \
+               fn spawn() -> Unit effect Log {\n    shout(\"hi\");\n    bump();\n  }\n  \
+               fn shout(line: String) -> Unit effect Log { Log::info(line); }\n  \
+               fn bump() -> Unit { n with mut (n + 1::u8); }\n}\n";
+    let out = desugar(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+
+    // The receiver-less helper: a free fn, effect row carried, called bare.
+    assert!(
+        out.src
+            .contains("\nfn shout(line: String) -> Unit effect Log"),
+        "the receiver-less helper is emitted at module scope:\n{}",
+        out.src
+    );
+    assert!(out.src.contains("shout(\"hi\");"));
+    assert!(
+        !out.src.contains("MOps::shout"),
+        "qualifying it was the bug — the row it named had no `T` to select on"
+    );
+
+    // The receiver-taking one is untouched: trait row, impl row, receiver last.
+    assert!(out.src.contains("trait MOps<T> {"));
+    assert!(out.src.contains("fn bump(c: T)"));
+    assert!(out.src.contains("fn bump(c: M) -> Unit"));
+    assert!(out.src.contains("MOps::bump(c)"));
+
+    // An actor whose helpers ALL reach nothing declares no trait at all — an
+    // empty `trait MOps<T> { }` would be a row with no method in it.
+    let all_free = desugar(
+        "mod M\n\nactor M {\n  fn spawn() -> Unit { let x: u8 = seven(); }\n  \
+         fn seven() -> u8 { 7::u8 }\n}\n",
+    )
+    .src;
+    assert!(all_free.contains("fn seven() -> u8"));
+    assert!(!all_free.contains("trait MOps"), "{all_free}");
+}
+
+/// `fn despawn` has no §2a target — nothing generated calls it — so it is
+/// refused (E0314) instead of expanded into a helper nobody reaches. Probed
+/// before the refusal: a `despawn` printing its cleanup ran nothing and the
+/// program exited 0 with only `spawn`'s line on stdout.
+#[test]
+fn a_despawn_slot_has_no_desugar_target_e0314() {
+    let src = "mod M\n\nactor M {\n  fn spawn() -> Unit {}\n  fn despawn() -> Unit {}\n}\n";
+    assert_eq!(codes(src), ["E0314"]);
+    assert!(
+        !desugar(src).src.contains("despawn"),
+        "a refused slot must not also be emitted — that is the silent helper the code exists \
+         to stop"
+    );
+}
+
+/// E0314 is keyed on the SLOT name alone. An ordinary helper is untouched, and
+/// so is a `despawn`-shaped name that is not the slot.
+#[test]
+fn e0314_is_the_slot_name_only() {
+    for ok in [
+        "mod M\n\nactor M {\n  fn spawn() -> Unit { teardown(); }\n  fn teardown() -> Unit {}\n}\n",
+        "mod M\n\nactor M {\n  fn spawn() -> Unit {}\n  fn despawn_later() -> Unit {}\n}\n",
+    ] {
+        assert!(codes(ok).is_empty(), "E0314 must not reach `{ok}`");
+    }
 }
 
 /// The expansion carries in the author's fns and adds its own; the two lists

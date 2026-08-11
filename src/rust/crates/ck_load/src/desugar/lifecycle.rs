@@ -71,11 +71,20 @@ fn msg_leaf(msg: &str) -> &str {
     msg.rsplit("::").next().unwrap_or(msg).trim()
 }
 
-/// Emit the per-actor runtime fns (only for an actor WITH receives): the send
-/// fns (payload copy-in), the block-sizing fold, the ring view, the
-/// liveness-checked drain, and the static tag → `Receive::receive` dispatch
-/// (payload delivery). All monomorphic — `T` selected these statically at
-/// generation time (plan §4: "no dynamic Map machinery").
+/// Emit the per-actor runtime fns: the send fns (payload copy-in), the
+/// block-sizing fold, the ring view, the liveness-checked drain, and the static
+/// tag → `Receive::receive` dispatch (payload delivery). All monomorphic — `T`
+/// selected these statically at generation time (plan §4: "no dynamic Map
+/// machinery").
+///
+/// A **receive-less** actor gets exactly one of them: the empty `ck_drain`.
+/// Everything else here is the mailbox, and its size law is `Σ over receive fns`
+/// — zero terms, so there is no ring to view, no block to size and nothing to
+/// dispatch. The drain still has to exist, because the CALLER cannot know that:
+/// the §3a pump is built page-locally from `let h = Actor::start::<Mod::Ty>()`
+/// and `Mod` is a different page, so "does this target have receives?" is a fact
+/// only the target's own expansion holds. It is answered here, where it lives,
+/// rather than probed from over there.
 pub(super) fn emit_runtime_fns(
     name: &str,
     bindings: &[Binding],
@@ -83,6 +92,16 @@ pub(super) fn emit_runtime_fns(
     out: &mut String,
     marks: &mut Marks,
 ) {
+    if receives.is_empty() {
+        out.push_str(
+            "// ck-generated actor runtime: this actor declares no `receive`, so it has no\n\
+             // mailbox at all (the size law reserves `Σ over receive fns` — zero terms).\n\
+             // Draining it is therefore nothing, and says so. The §3a pump calls this\n\
+             // from another page, which cannot see the receive set (plan_actor_state.md §4).\n\
+             fn ck_drain(cell: usize, id: ActorId) -> Int {\n  0\n}\n\n",
+        );
+        return;
+    }
     out.push_str(
         "// ck-generated actor runtime (payload slice, plan_actor_state.md §4/§8):\n\
          // monomorphic send/drain/dispatch over the Supervisor registry and the\n\
