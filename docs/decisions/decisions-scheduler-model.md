@@ -30,10 +30,10 @@ to claim:
   directly, with no central scheduler actor and no writer queue. **The cycle
   leaf stays dead** (decision **D7**, same report) — its replacement is the OS
   timer, not a restored floor intrinsic and not a CkLang loop.
-- `master` was frozen at root `5a2806c` when this file was written and still
-  is; the active branch has moved on since — this correction lands on the
-  actor re-architecture plan's `actors` branch, not `wip` (see
-  `reports/actors/report.html` for where the work lives now).
+- The original header's "work is on branch `wip`" line is deleted rather than
+  updated. A decision doc that names a working branch dates itself the moment
+  that branch merges; `git log` answers where the work happened, and this file
+  answers what was decided.
 
 ## The model (owner's words, lightly structured)
 
