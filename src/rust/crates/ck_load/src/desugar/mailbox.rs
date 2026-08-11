@@ -2,11 +2,11 @@
 //! `concurrency N` tail clause (owner decision D2, 2026-08-11) and the row the
 //! sizing path reads back.
 //!
-//! There is exactly ONE source for a mailbox's block count: the clause the
-//! author wrote. It is read here, written into the generated `ck_ringbytes()` /
-//! slot-array text by `lifecycle.rs`, and carried to `ck_types::Mailbox`
-//! through [`MailboxSpec`] — never re-derived, never mirrored as a constant on
-//! the driver side.
+//! There is exactly ONE source for a mailbox's slot count: the clause the
+//! author wrote. It is read here, written into the generated `ck_mbb_i()` text
+//! by `lifecycle.rs`, and carried to `ck_types::Mailbox` through
+//! [`MailboxSpec`] — never re-derived, never mirrored as a constant on the
+//! driver side.
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;

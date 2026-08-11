@@ -36,7 +36,7 @@
 //! module-level fn and called by its bare name.
 //!
 //! The lifecycle (plan §3a/§4/§5/§8, `desugar/lifecycle.rs`): the generated
-//! `ck_start(sup)` acquires record + mailbox ring in ONE region, seats the
+//! `ck_start(sup)` acquires record + every mailbox in ONE region, seats the
 //! field init, registers the instance under the passed `sup`, and stamps the
 //! minted id; `Actor::stop` is the §3a hard kill (deregister by `c.id` + munmap,
 //! reaching the base as `c.sup`). The Supervisor IS an ordinary actor (owner
@@ -84,12 +84,12 @@ pub struct DesugaredModule {
     pub type_seats: Vec<TypeSeat>,
     /// The generated WIDTH seats (`ck_lower::SeatFacts::width`): a `0::usize`
     /// placeholder the lowering rewrites to the ABI byte width of the type at
-    /// `type_ref` — the message-block sizing surface text cannot spell.
+    /// `type_ref` — the slot sizing surface text cannot spell.
     pub width_seats: Vec<WidthSeat>,
     /// One entry per `receive` slot of every actor this page expanded, in
     /// generation order — the mailbox the expansion reserved for it. The
     /// driver's arena sizing reads the SAME `concurrency` the emitted text was
-    /// sized from (`ck_types::Mailbox`), so the block count has exactly one
+    /// sized from (`ck_types::Mailbox`), so the slot count has exactly one
     /// source: the clause the author wrote.
     pub mailboxes: Vec<MailboxSpec>,
     /// Which of [`src`](Self::src) the expansion wrote, and which of *that* the
@@ -519,9 +519,9 @@ fn collect_fn_members<'a>(
 /// The record: bindings → fields, initializers → defaults; the compiler
 /// appends the `id` header AND the `sup` field — the Supervisor registry base
 /// (plan §4), stored at `ck_start` and reached thereafter as `c.sup` (no global
-/// cell). The mailbox ring lives directly BEHIND the record inside the actor's
-/// one region (`lifecycle::ck_ringbytes` past `sizeof::<T>()` — one mmap, one
-/// free), so the record itself stays the bindings + header.
+/// cell). The mailboxes — one per `receive` fn — lie directly BEHIND the record
+/// inside the actor's one region (`lifecycle::ck_mbbytes` past `sizeof::<T>()`
+/// — one mmap, one free), so the record itself stays the bindings + header.
 fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
     let _ = writeln!(
         out,

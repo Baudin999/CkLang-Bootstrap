@@ -8,11 +8,12 @@
 //! bare `String`, an un-`N`'d `List`) is reported **as unbounded**, never
 //! guessed.
 //!
-//! The mailbox region (T6) is the ONE exception to "just the record fold": the
-//! ring lives BEHIND the record, not in it, so it is folded in separately —
-//! [`super::seat_resolve::actor_mailbox`] reads the SAME width-seat facts the
-//! desugar's own `ck_blk()`/`ck_ringbytes()` compute
-//! (`ck_load::desugar::lifecycle`), never a second width derivation.
+//! The mailbox region (T6/T9) is the ONE exception to "just the record fold":
+//! the mailboxes live BEHIND the record, not in it, so they are folded in
+//! separately — [`super::seat_resolve::actor_mailbox`] reads the SAME
+//! width-seat facts the desugar's own `ck_blk_i()`/`ck_mbb_i()` compute and the
+//! SAME declared `concurrency N` they were written with
+//! (`ck_load::desugar::lifecycle`), never a second derivation of either.
 
 use std::path::Path;
 

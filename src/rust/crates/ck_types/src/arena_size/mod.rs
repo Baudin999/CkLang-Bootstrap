@@ -424,10 +424,10 @@ pub fn frame_size(locals: &[Ty], layout: &impl TypeLayout) -> TypeSize {
 
 /// [`arena_size`] with the mailbox region set to a caller-supplied
 /// [`Mailbox`] instead of the honest [`Mailbox::default`] zero — the seam the
-/// `ckc sizes` / `--mem` driver queries use once they have resolved the
-/// entry actor's real ring shape ([`Mailbox::from_ring_widths`]), so the
-/// state/call-stack fold is computed exactly once and only the mailbox
-/// factor differs.
+/// `ckc sizes` / `--mem` driver queries use once they have resolved the entry
+/// actor's real per-receive mailbox shape ([`Mailbox::from_terms`]), so the
+/// state/call-stack fold is computed exactly once and only the mailbox factor
+/// differs.
 #[must_use]
 pub fn arena_size_with_mailbox(
     state_fields: &[Ty],
