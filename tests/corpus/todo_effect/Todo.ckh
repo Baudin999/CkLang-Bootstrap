@@ -1,0 +1,32 @@
+// Todo — the header of the domain module: the two types the app, the capability
+// and every provider agree on. `Store.ck`, `TodoMem.ck` and `Main.ck` all name
+// `Todo::Task` / `Todo::TaskErr`, so both must be public, and a regular module's
+// public surface is exactly what its header declares (docs/modules.md · "Two
+// files per regular module"). Without this header the two declarations are
+// private to `Todo` and every cross-module mention is E0302.
+
+mod Todo
+
+"""
+What a task is, and how a store of tasks can fail.
+
+The domain and only the domain: no capability, no store, no policy. `Task` is a
+plain record that `composes Equals` so callers and tests can compare whole tasks
+by value (docs/records.md). `TaskErr` is the RETURNED error surface every
+`TaskStore` operation carries in its `or` type — `NotFound` names the id it
+could not find, `Full` is the bounded list refusing a thirteenth task
+(docs/errors.md · "Returned errors").
+"""
+
+/// <summary>One task: its store-assigned id, its title, and whether it is done.</summary>
+record Task composes Equals {
+  id:    i64,
+  title: String,
+  done:  Bool,
+}
+
+/// <summary>The ways a task store can fail, both returned rather than raised.</summary>
+data TaskErr composes Error {
+  NotFound(i64),
+  Full,
+}

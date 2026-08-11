@@ -86,7 +86,7 @@ test fn division_by_zero_is_a_returned_error() {
     right: Calc::Expr::Lit { value: 0 },
   };
   match Calc::evaluate(e) {
-    Calc::CalcErr::DivByZero -> ()
+    Calc::CalcErr::DivByZero -> { }
     n: i64                   -> Assert::check(false, "1 / 0 must not produce a number")
     Calc::CalcErr::Overflow  -> Assert::check(false, "expected DivByZero, not Overflow")
   }
@@ -104,7 +104,7 @@ test fn overflow_is_trapped_and_returned() {
     right: Calc::Expr::Lit { value: 2 },
   };
   match Calc::evaluate(e) {
-    Calc::CalcErr::Overflow  -> ()
+    Calc::CalcErr::Overflow  -> { }
     n: i64                   -> Assert::check(false, "i64::MAX * 2 must overflow, not produce a number")
     Calc::CalcErr::DivByZero -> Assert::check(false, "expected Overflow, not DivByZero")
   }

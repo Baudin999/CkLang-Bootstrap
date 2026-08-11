@@ -15,9 +15,11 @@
 mod SocketNet
 
 actor SocketNet provides NetCap {
-  state {
-    clients: List<Socket::ClientId, 100> = [],
-  }
+  // An actor's persistent state IS its actor-scope `let mut` bindings — there is
+  // no separate `state { }` construct on an actor (plan_actor_state.md §1/§2).
+  // The empty list carries its pin: a bare `[]` has no element to synthesize
+  // from (plan_values_02.md §2a · E0713).
+  let mut clients: List<Socket::ClientId, 100> = []::<Socket::ClientId, 100>;
 
   // `spawn` calls `Socket::listen` directly, so it names `Socket` (effect-rows.md
   // · a row is exactly the DIRECT effects). The same holds for the two operations.
@@ -33,7 +35,7 @@ actor SocketNet provides NetCap {
 
   fn intents() -> List<Snake::Intent, 100> effect Socket {
     let batch = Socket::poll();
-    clients = clients + batch.map((p: Socket::Packet) => p.from);
+    clients with mut (clients ++ batch.map((p: Socket::Packet) => p.from));
     batch.map((p: Socket::Packet) => Wire::decode(p.bytes))
   }
 
