@@ -1,4 +1,4 @@
 mod Project
 
-const name: String = "actor_state"
+const name: String = "send_lowers"
 const deps: List<String> = []
