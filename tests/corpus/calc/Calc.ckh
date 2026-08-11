@@ -21,9 +21,9 @@
 // "Model every failure that can happen as a returned error, and trap every
 // raise at its boundary, converting it into a returned error" (docs/errors.md ·
 // "Great design: drive raises to zero"). The internal recursion that does the
-// real work mirrors route/Parser.ck's recursive descent — structural, and (like
-// that parser) carrying no depth annotation, since the recursion-bound spelling
-// is still open (docs/open-questions.md).
+// real work mirrors route/Parser.ck's recursive descent — structural, and
+// bounded: `eval` and `combine` are a call cycle, so one of them carries the
+// depth annotation the recursion-bound family requires (`fn rec<8> eval`).
 //
 // Every construct is traceable to the design docs (cited inline); this file
 // invents nothing. It is reference material, not a parser fixture.

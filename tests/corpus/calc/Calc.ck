@@ -7,7 +7,9 @@
 //     return — exhaustive `match`, explicit propagation, no raise
 //     (docs/errors.md · "Returned errors: exhaustive match, explicit
 //     propagation"). There is no `?`-style operator in CkLang, so propagating a
-//     sub-expression's error is the explicit `err: CalcErr -> return err` arm.
+//     sub-expression's error is the explicit `err: CalcErr -> { return err; }`
+//     arm — a block-bodied arm, because `return` is a statement and an arm body
+//     is an expression (docs/syntax.md).
 //   - `evaluate` TRAPS the runtime's `IntegerOverflow` raise with a `trap` and
 //     converts it into the returned `CalcErr::Overflow` — "the boundary pattern
 //     that turns a raise into the accounted-for return lane" (docs/errors.md ·
@@ -24,14 +26,15 @@ mod Calc
 // short-circuiting. `combine` factors that out: it returns the pair `(i64,
 // i64)` on success, or propagates whichever sub-expression failed. The two
 // nested `match`es are the explicit propagation docs/errors.md mandates — each
-// `err: CalcErr -> return err` arm re-returns the inner error, which is exactly
-// what puts `or CalcErr` on this signature (docs/errors.md). The tuple is built
-// and matched with the `(l, r)` shape of docs/syntax.md · "Patterns".
-fn combine(left: Expr, right: Expr) -> (| i64, i64 |) or CalcErr {
+// `err: CalcErr -> { return err; }` arm re-returns the inner error, which is exactly
+// what puts `or CalcErr` on this signature (docs/errors.md). The pair is the
+// NAMED tuple `(| l: i64, r: i64 |)` — components addressed by name, sealed —
+// built from the positional literal `(| l, r |)` (plan_values_02.md §2a).
+fn combine(left: Expr, right: Expr) -> (| l: i64, r: i64 |) or CalcErr {
   match eval(left) {
-    err: CalcErr -> return err
+    err: CalcErr -> { return err; }
     l: i64 -> match eval(right) {
-      err: CalcErr -> return err
+      err: CalcErr -> { return err; }
       r: i64 -> (| l, r |)
     }
   }
@@ -39,9 +42,10 @@ fn combine(left: Expr, right: Expr) -> (| i64, i64 |) or CalcErr {
 
 // --- The recursive evaluator ----------------------------------------------
 //
-// Structural recursion over `Expr`, bottoming out at `Lit` (the same shape as
-// route/Parser.ck's descent, and likewise carrying no depth annotation while the
-// recursion-bound spelling is open — docs/open-questions.md). `+`, `*`, and `/`
+// Structural recursion over `Expr`, bottoming out at `Lit`. `eval` and
+// `combine` form a call cycle, so one of the two carries the recursion bound —
+// `fn rec<8> eval`, the AST depth this app's expressions never exceed
+// (recursion_bounds; the spelling that closed docs/open-questions.md). `+`, `*`, and `/`
 // are `i64` arithmetic: on overflow the runtime *raises* `IntegerOverflow`
 // rather than wrapping (docs/stdlib/type_primitives.md · "Integer overflow
 // traps"), and `eval` deliberately does not catch it — that is `evaluate`'s job
@@ -51,25 +55,25 @@ fn combine(left: Expr, right: Expr) -> (| i64, i64 |) or CalcErr {
 // raised, docs/errors.md). The non-empty `hint` is the error constructor's
 // trailing argument (docs/effects.md · "The test block": the hint is the
 // constructor's last argument).
-fn eval(expr: Expr) -> i64 or CalcErr {
+fn rec<8> eval(expr: Expr) -> i64 or CalcErr {
   match expr {
     Expr::Lit { value } -> value
 
     Expr::Add { left, right } -> match combine(left, right) {
-      err: CalcErr -> return err
-      (l, r) -> l + r
+      err: CalcErr             -> { return err; }
+      p: (| l: i64, r: i64 |)  -> p.l + p.r
     }
 
     Expr::Mul { left, right } -> match combine(left, right) {
-      err: CalcErr -> return err
-      (l, r) -> l * r
+      err: CalcErr             -> { return err; }
+      p: (| l: i64, r: i64 |)  -> p.l * p.r
     }
 
     Expr::Div { left, right } -> match combine(left, right) {
-      err: CalcErr -> return err
-      (l, r) -> match r == 0 {
+      err: CalcErr             -> { return err; }
+      p: (| l: i64, r: i64 |)  -> match p.r == 0 {
         true  -> CalcErr::DivByZero("cannot divide by zero")
-        false -> l / r
+        false -> p.l / p.r
       }
     }
   }
@@ -89,7 +93,7 @@ fn eval(expr: Expr) -> i64 or CalcErr {
 // shape "drive raises to zero" aims for (docs/errors.md).
 fn evaluate(expr: Expr) -> i64 or CalcErr {
   trap(ov: IntegerOverflow) {
-    return CalcErr::Overflow("arithmetic overflowed the i64 range during evaluation")
+    return CalcErr::Overflow("arithmetic overflowed the i64 range during evaluation");
   }
   eval(expr)
 }
