@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: a `concurrency N` outside the declarable range.
+//
+// Law:     `concurrency` is a REAL bound, so the two ends of it are refused
+//          rather than silently normalized. `0` reserves a mailbox no message
+//          can ever be delivered into — a send into it could only ever raise —
+//          and a depth past 1024 is deeper than the bounded scan in `Slots.ck`
+//          (`while<1024>`) that has to search the slot array, so the cap and
+//          the scan bound are ONE number.
+// Position: the clause's value, at the low end.
+//
+// The refusal is raised by the DESUGAR, not the parser, deliberately: an
+// `actor` page is expanded and RE-parsed, and only the second parse's
+// diagnostics survive (the loader's `ingest`). A parser-only refusal here
+// would be swallowed and the author would see the expansion's cascade
+// instead. E0113 still exists for the parser's own gate.
+
+mod Main
+
+record Ping {}
+
+actor Main {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit concurrency 0 {}
+}
+
+# capability
+
+typecheck: E0315

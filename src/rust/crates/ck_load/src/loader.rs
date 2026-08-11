@@ -101,6 +101,10 @@ pub struct LoadedFile {
     pub type_seats: Vec<crate::desugar::TypeSeat>,
     /// The generated block-sizing width seats (`crate::desugar::WidthSeat`).
     pub width_seats: Vec<crate::desugar::WidthSeat>,
+    /// One row per `receive` slot — the mailbox the §2a expansion reserved
+    /// (`crate::desugar::MailboxSpec`); sizing folds these, so the emitted text
+    /// and the reported number read one `concurrency N`.
+    pub mailboxes: Vec<crate::desugar::MailboxSpec>,
     /// Which of [`src`](Self::src) the §2a expansion wrote, and which of that
     /// the author had written (`crate::desugar::Expansions`). Empty for a page
     /// the desugar left alone.
@@ -112,8 +116,7 @@ pub struct LoadedFile {
     /// [`LoadedProject::diagnostics`] — its contract is the structural L1/L2
     /// checks, and a `.ckh` header's bodyless `fn` signatures parse-error by
     /// design. They are kept per file so a caller that *does* want the parser's
-    /// surface (the app-owned reconcile) reads them here instead of re-lexing
-    /// and re-parsing the same text a second time.
+    /// surface (the app-owned reconcile) reads them here instead of re-parsing.
     pub parse_diagnostics: Vec<Diagnostic>,
 }
 
@@ -288,19 +291,21 @@ impl Ctx<'_> {
         let mut releases = Vec::new();
         let mut type_seats = Vec::new();
         let mut width_seats = Vec::new();
+        let mut mailboxes = Vec::new();
         let mut expansions = crate::desugar::Expansions::default();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
-        // page is regenerated as its record + trait-impl expansion and
-        // re-parsed, so every later stage consumes only ordinary CkLang. The
-        // GENERATED text's parse diagnostics are surfaced (a parse error there
-        // is a desugar defect, never a user-source condition the parser gate
-        // already owns); an actor-free page keeps its original parse untouched.
+        // page is regenerated as its record + trait-impl expansion and re-parsed,
+        // so every later stage consumes only ordinary CkLang. The GENERATED text's
+        // parse diagnostics are surfaced (a parse error there is a desugar defect,
+        // never a user-source condition the parser gate owns); an actor-free page
+        // keeps its original parse untouched.
         if let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree) {
             actors = d.actor_names;
             seats = d.seats;
             releases = d.releases;
             type_seats = d.type_seats;
             width_seats = d.width_seats;
+            mailboxes = d.mailboxes;
             expansions = d.expansions;
             self.diagnostics.extend(d.diagnostics);
             let (new_src, lexed) = self.lex_file(file, &path, d.src);
@@ -322,6 +327,7 @@ impl Ctx<'_> {
             releases,
             type_seats,
             width_seats,
+            mailboxes,
             expansions,
         });
         file

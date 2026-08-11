@@ -697,8 +697,7 @@ fn arena_size_recursion_depth_defaults_to_one() {
 #[test]
 fn arena_size_mailbox_defaults_to_zero() {
     let a = arena_size(&[int()], &[], &FakeLayout::new());
-    assert_eq!(a.mailbox.max_messages, 0);
-    assert_eq!(a.mailbox.message_size, 0);
+    assert!(a.mailbox.terms.is_empty());
     assert_eq!(a.mailbox.bytes(), 0);
 }
 #[test]
@@ -710,13 +709,11 @@ fn call_stack_bytes_multiplies_by_depth() {
     assert_eq!(cs.bytes(), 72);
 }
 #[test]
-fn mailbox_bytes_multiplies_capacity_by_message_size_plus_header() {
-    let mb = Mailbox {
-        max_messages: 8,
-        message_size: 16,
-    };
-    // The fixed 40-byte ring header, plus 8 × 16 = 128 for the blocks.
-    assert_eq!(mb.bytes(), 40 + 128);
+fn mailbox_bytes_sums_each_receives_header_plus_its_own_slots() {
+    // Two receive fns of different depth and width: each pays Slots.ck's
+    // 16-byte header plus its OWN `concurrency × (stamp + message)`.
+    let mb = Mailbox::from_terms([("A".to_owned(), 8, 8), ("B".to_owned(), 2, 0)]);
+    assert_eq!(mb.bytes(), (16 + 8 * 16) + (16 + 2 * 8));
 }
 #[test]
 fn arena_bounded_bytes_sums_all_three_regions() {
@@ -726,14 +723,11 @@ fn arena_bounded_bytes_sums_all_three_regions() {
             frame_bytes: 20,
             recursion_depth: 2,
         },
-        mailbox: Mailbox {
-            max_messages: 3,
-            message_size: 4,
-        },
+        mailbox: Mailbox::from_terms([("M".to_owned(), 3, 0)]),
         unbounded: Vec::new(),
     };
-    // state 10 + call_stack (20 × 2 = 40) + mailbox (ring header 40 + 3 × 4 = 52).
-    assert_eq!(a.bounded_bytes(), 10 + 40 + 52);
+    // state 10 + call_stack (20 × 2 = 40) + mailbox (header 16 + 3 × 8 = 40).
+    assert_eq!(a.bounded_bytes(), 10 + 40 + 40);
     assert!(a.is_bounded());
 }
 #[test]

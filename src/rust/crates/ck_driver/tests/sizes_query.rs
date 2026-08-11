@@ -102,14 +102,17 @@ fn actor_state_region_matches_the_mem_query_exactly() {
 }
 
 /// T6 — the mailbox region is the §2a desugar's REAL ring shape
-/// (`ck_blk`/`ck_ringbytes`, `ck_load::desugar::lifecycle`), not the honest-
-/// but-wrong `0` FS5.0 shipped with. `counter`'s `Counter` accepts two
-/// ZERO-FIELD messages (`Inc {}`, `Report {}`), so `ck_blk = 8 + max(0, 0) =
-/// 8` and the ring is `40 + 8 * 8 = 104` — the exact number `--mem`'s
-/// `arena_arena_size` and this query must agree on (parity, like
+/// (`ck_blk_i`/`ck_mbb_i`, `ck_load::desugar::lifecycle`), not the honest-
+/// but-wrong `0` FS5.0 shipped with — and after T9 it is ONE MAILBOX PER
+/// RECEIVE, each reported as its own term. `counter`'s `Counter` accepts two
+/// ZERO-FIELD messages (`Inc {}`, `Report {}`), so every slot is
+/// `8 (stamp) + 0 = 8` bytes wide; `receive<Inc>` declares `concurrency 5`
+/// (its sender's burst) and `receive<Report>` takes the default 4, so the
+/// region is `(16 + 5*8) + (16 + 4*8) = 56 + 48 = 104` — the exact number
+/// `--mem`'s `actor_arena_size` and this query must agree on (parity, like
 /// `actor_state_region_matches_the_mem_query_exactly` above).
 #[test]
-fn counter_reports_its_real_mailbox_ring_bytes() {
+fn counter_reports_its_real_mailbox_bytes_per_receive() {
     let tree = app_sizes(&corpus("counter"), &stdlib_root()).expect("counter is clean");
     let actor = find(&tree, "actor Counter").expect("the receiving actor is reported");
     assert_eq!(value_of(actor, "mailbox"), "104 B");
@@ -119,44 +122,69 @@ fn counter_reports_its_real_mailbox_ring_bytes() {
         "17 B state + 104 B mailbox"
     );
 
+    // The breakdown is per `receive`, and the two terms differ ONLY by the
+    // depth their slots declared — that is the whole point of D1 + D2.
+    let mb = find(actor, "mailbox").expect("the mailbox region");
+    let terms: Vec<(&str, &str)> = mb
+        .children
+        .iter()
+        .map(|c| (c.label.as_str(), c.value.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        terms,
+        [
+            ("receive<Inc> x 5 slots of 8 B", "56 B"),
+            ("receive<Report> x 4 slots of 8 B", "48 B"),
+        ]
+    );
+
     let arena = actor_arena_size(&corpus("counter"), &stdlib_root()).expect("counter is clean");
     assert_eq!(
         arena.mailbox.bytes(),
         104,
-        "`ckc sizes` and `--mem` must not disagree about one actor's ring"
+        "`ckc sizes` and `--mem` must not disagree about one actor's mailboxes"
     );
-    assert_eq!(arena.mailbox.max_messages, 8);
-    assert_eq!(arena.mailbox.message_size, 8);
+    let shape: Vec<(&str, u64, u64)> = arena
+        .mailbox
+        .terms
+        .iter()
+        .map(|t| (t.message.as_str(), t.concurrency, t.message_size))
+        .collect();
+    assert_eq!(shape, [("Inc", 5, 8), ("Report", 4, 8)]);
 }
 
 /// The same law over `records_04`'s two receiving actors, whose messages
 /// differ in width: `Requester`'s `Reply { p: Person }` carries ONLY the
-/// 88-byte `Person` (`ck_blk = 8 + 88 = 96`, ring `40 + 8 * 96 = 808`);
+/// 88-byte `Person` (slot `8 + 88 = 96`, mailbox `16 + 4 * 96 = 400`);
 /// `Mutator`'s `Update { p: Person, newAddress: Address, replyTo:
 /// ActorRef<Requester> }` carries the Person PLUS a whole extra `Address`
 /// (56 B) PLUS the reply handle (8 B) — its message is 152 B, not 88, so its
-/// ring is wider: `ck_blk = 8 + 152 = 160`, ring `40 + 8 * 160 = 1320`. Both
+/// slots are wider: `8 + 152 = 160`, mailbox `16 + 4 * 160 = 656`. Both
 /// numbers are the SAME formula; they differ only because the two receive
 /// slots' message types genuinely differ in width — reported honestly, never
 /// approximated from "the biggest embedded record".
+///
+/// The slot COUNT is 4 on both because each actor declares ONE `receive` and
+/// neither writes a `concurrency` clause (T8/D2: the count is the declared
+/// depth, defaulting to 4 — never a constant the driver keeps its own copy of).
 #[test]
 fn records_04_mailboxes_are_sized_off_each_receives_real_message_width() {
     let tree = app_sizes(&corpus("records_04"), &stdlib_root()).expect("records_04 is clean");
 
     let requester = find(&tree, "actor Requester").expect("Requester is reported");
-    assert_eq!(value_of(requester, "mailbox"), "808 B");
+    assert_eq!(value_of(requester, "mailbox"), "400 B");
     assert_eq!(
         requester.value.as_deref(),
-        Some("824 B"),
-        "16 B state + 808 B mailbox"
+        Some("416 B"),
+        "16 B state + 400 B mailbox"
     );
 
     let mutator = find(&tree, "actor Mutator").expect("Mutator is reported");
-    assert_eq!(value_of(mutator, "mailbox"), "1320 B");
+    assert_eq!(value_of(mutator, "mailbox"), "656 B");
     assert_eq!(
         mutator.value.as_deref(),
-        Some("1336 B"),
-        "16 B state + 1320 B mailbox — `Update` is wider than the `Person` it carries"
+        Some("672 B"),
+        "16 B state + 656 B mailbox — `Update` is wider than the `Person` it carries"
     );
 }
 

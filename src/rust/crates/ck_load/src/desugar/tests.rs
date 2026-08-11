@@ -131,14 +131,24 @@ fn counter_actor_rewrites_bindings_helpers_and_stop() {
 fn counter_actor_generates_the_payload_routing_runtime() {
     let out = desugar(COUNTER_SRC);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    // The generated runtime (§4/§8): ring view, drain, tag dispatch, sends.
-    assert!(out.src.contains("fn ck_ring(base: usize) -> Region"));
+    // The generated runtime (§4/§8, T9/T11): ONE MAILBOX PER RECEIVE, each
+    // with its own view and its own slot width, the drain, the tag dispatch
+    // and the sends.
+    assert!(out.src.contains("fn ck_mb_0(base: usize) -> Region"));
+    assert!(out.src.contains("fn ck_mb_1(base: usize) -> Region"));
     assert!(out.src.contains("fn ck_drain(cell: usize, id: ActorId)"));
     assert!(out.src.contains("0 -> ck_recv_0(c, mp)"));
     assert!(out.src.contains("1 -> ck_recv_1(c, mp)"));
-    // The payload law: delivery hands the block's payload address to the
+    // Mailbox 1 sits behind mailbox 0 in the SAME region — one mmap, one
+    // munmap, the split costing no extra syscall.
+    assert!(out.src.contains("let ahead = ck_mbb_0();"));
+    assert!(
+        out.src
+            .contains("fn ck_mbbytes() -> Int {\n  ck_mbb_0() + ck_mbb_1()\n}")
+    );
+    // The payload law: delivery hands the slot's payload address to the
     // receive row (type-seated at `Inc`), the send fn takes the message VALUE
-    // and copies it into the ring block (`ck_put`, width-seated block sizing).
+    // and copies it into a claimed slot (`ck_put`, width-seated slot sizing).
     assert!(out.src.contains("Receive::receive(c, mp)"));
     assert!(
         out.src
@@ -146,12 +156,23 @@ fn counter_actor_generates_the_payload_routing_runtime() {
     );
     assert!(
         out.src
-            .contains("fn ck_put(src: usize, ring: Region, tag: Int, bytes: usize)")
+            .contains("fn ck_put(src: usize, mb: Region, slot: Int, stamp: Int, bytes: usize)")
     );
-    assert!(out.src.contains("fn ck_blk() -> Int"));
-    assert!(out.src.contains("Ring::peek_addr(ck_ring(base), 0)"));
+    assert!(out.src.contains("fn ck_blk_0() -> Int"));
+    assert!(out.src.contains("fn ck_blk_1() -> Int"));
+    // Selection is by ARRIVAL STAMP across the mailboxes, not by ring order.
+    assert!(out.src.contains("let stamp = ck_low(base);"));
+    assert!(out.src.contains("let tag = ck_tag(base, stamp);"));
+    // Each mailbox reports its own depth to the sizing path, from the same
+    // number the emitted text was written with.
+    let shape: Vec<(&str, u64)> = out
+        .mailboxes
+        .iter()
+        .map(|m| (m.message.as_str(), m.concurrency))
+        .collect();
+    assert_eq!(shape, [("Inc", 4), ("Report", 4)]);
     // One type seat per send (`m` → usize) + one per receive (`mp` → M); one
-    // width seat per send + one per message in `ck_blk`.
+    // width seat per send + one per mailbox in `ck_blk_i`.
     assert_eq!(out.type_seats.len(), 4);
     assert_eq!(out.width_seats.len(), 4);
     let mp_seat = out
@@ -496,9 +517,9 @@ fn a_receive_less_actor_declares_the_empty_drain() {
         recvless.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  0\n}"),
         "a receive-less actor's drain is the empty one:\n{recvless}"
     );
-    // ...and NONE of the mailbox that would have no terms in it: no ring view,
-    // no block sizing, no dispatch table, no send fn.
-    for absent in ["ck_ring", "ck_blk", "ck_dispatch", "ck_send_", "ck_step"] {
+    // ...and NONE of the mailbox that would have no terms in it: no mailbox
+    // view, no slot sizing, no dispatch table, no send fn.
+    for absent in ["ck_mb_", "ck_blk_", "ck_dispatch", "ck_send_", "ck_step"] {
         assert!(
             !recvless.contains(absent),
             "`{absent}` is mailbox text — a receive-less actor has no mailbox at all"
@@ -507,7 +528,7 @@ fn a_receive_less_actor_declares_the_empty_drain() {
 
     // An actor WITH receives keeps the real drain, unchanged.
     let receiver = desugar(COUNTER_SRC).src;
-    assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  while<64>"));
+    assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  while<1024>"));
 }
 
 /// A helper that touches NOTHING of the actor is not a method on it — it is a

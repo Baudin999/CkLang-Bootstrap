@@ -440,10 +440,7 @@ mod tests {
                 frame_bytes: 0,
                 recursion_depth: 1,
             },
-            mailbox: Mailbox {
-                max_messages: 0,
-                message_size: 0,
-            },
+            mailbox: Mailbox::default(),
             unbounded,
         }
     }

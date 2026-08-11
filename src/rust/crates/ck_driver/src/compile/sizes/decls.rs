@@ -261,14 +261,7 @@ pub(super) fn render(
             id,
             mailbox,
             mailbox_unbounded,
-        } => render_actor(
-            &mut node,
-            *id,
-            *mailbox,
-            mailbox_unbounded,
-            layout,
-            interner,
-        ),
+        } => render_actor(&mut node, *id, mailbox, mailbox_unbounded, layout, interner),
         DeclShape::Data { ty, cases } => render_data(&mut node, ty, cases, layout, interner),
         DeclShape::Alias { ty, rep } => render_alias(&mut node, ty, rep.as_ref(), layout, interner),
     }
@@ -288,19 +281,21 @@ fn render_record(node: &mut Node, id: TypeId, layout: &InternerLayout<'_>, inter
 /// [`arena_size_with_mailbox`], which names the three regions. The state
 /// region's children are the record's fields — the actor's `let mut` bindings
 /// plus the two header fields (`id`, `sup`) the desugar prepends, which occupy
-/// the region too. `mailbox` was resolved at plan time
+/// the region too. The mailbox region's children are its per-`receive` terms.
+/// `mailbox` was resolved at plan time
 /// (`seat_resolve::actor_mailbox`); `mailbox_unbounded` carries any component
 /// it could not size (honestly folded into the actor's unbounded list, never
 /// dropped).
 fn render_actor(
     node: &mut Node,
     id: TypeId,
-    mailbox: Mailbox,
+    mailbox: &Mailbox,
     mailbox_unbounded: &[UnboundedComponent],
     layout: &InternerLayout<'_>,
     interner: &Interner,
 ) {
-    let mut arena = arena_size_with_mailbox(&[Ty::nominal(id, Vec::new())], &[], mailbox, layout);
+    let mut arena =
+        arena_size_with_mailbox(&[Ty::nominal(id, Vec::new())], &[], mailbox.clone(), layout);
     arena.unbounded.extend(mailbox_unbounded.iter().cloned());
     node.value = Some(if arena.is_bounded() {
         bytes_value(arena.bounded_bytes())
@@ -314,7 +309,25 @@ fn render_actor(
     node.push(
         Node::new(kind::REGION, "call stack").with_value(bytes_value(arena.call_stack.bytes())),
     );
-    node.push(Node::new(kind::REGION, "mailbox").with_value(bytes_value(arena.mailbox.bytes())));
+    // The mailbox region breaks down per `receive` fn (T9/D1): one term per
+    // mailbox, each naming its message, its declared `concurrency N` and the
+    // slot width THAT message pays — never the actor's widest.
+    let mut mb = Node::new(kind::REGION, "mailbox").with_value(bytes_value(arena.mailbox.bytes()));
+    for term in &arena.mailbox.terms {
+        mb.push(
+            Node::new(
+                kind::REGION,
+                format!(
+                    "receive<{msg}> x {n} slots of {w} B",
+                    msg = term.message,
+                    n = term.concurrency,
+                    w = term.message_size
+                ),
+            )
+            .with_value(bytes_value(term.bytes())),
+        );
+    }
+    node.push(mb);
     unbounded_children(&arena.unbounded, node);
 }
 

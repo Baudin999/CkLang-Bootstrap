@@ -1,7 +1,7 @@
 //! The routing slice's **generated lifecycle text** (`plan_actor_state.md`
 //! §3a/§4/§5/§8 steps 2–3/6/7), split from `desugar.rs` for the file-LoC cap:
 //! the per-actor `impl Actor<T>` (start/stop over the registry + the
-//! in-region mailbox ring), the monomorphic send/drain/dispatch runtime fns,
+//! in-region mailboxes), the monomorphic send/drain/dispatch runtime fns,
 //! and the receive-less root's registry pump. All emitted text is ordinary,
 //! hand-writable CkLang; the only compiler cooperation is the span-keyed mark
 //! channel (`ck_lower::lower::seats` + `ck_types::SeatTypes`) for the
@@ -12,28 +12,52 @@
 //!
 //! **The payload law** (2026-07-24 — the `counter_inc` gate's kill): a message
 //! CROSSES AS ITS VALUE. One generic law over the message record's layout:
-//! - **block sizing** — one ring per instance, 8 blocks of
-//!   `8 (tag) + max over the receive set of width(M)` bytes (`ck_blk`, each
-//!   width a driver-settled width seat off the shared ABI row);
-//! - **copy-in at enqueue** — `ck_send_M(cell, target, m)` hands `m`'s base
-//!   word (type-seated `usize`) to `ck_put`, which stages the tag and the
-//!   message words into the next free block and commits (`Ring.ck`);
-//! - **delivery at dispatch** — `ck_step` reads the oldest block's tag and
-//!   payload address, consumes the block, and dispatches; `ck_recv_i` passes
-//!   the payload address to `Receive::receive` type-seated at the row's `M`,
-//!   so codegen hands it over as the by-ref record base — the record IS the
-//!   block.
+//! - **slot sizing** — ONE MAILBOX PER `receive` fn (owner decision D1,
+//!   2026-08-11), each holding `concurrency N` slots (D2 — the tail clause the
+//!   author wrote, 4 by default) of `8 (arrival stamp) + width(M)` bytes
+//!   (`ck_blk_i`, each width a driver-settled width seat off the shared ABI
+//!   row). A narrow message never pays the widest one's width, and the stamp
+//!   word REPLACES the dispatch tag at no net cost — a mailbox holds one
+//!   message type, so there is nothing to tag;
+//! - **copy-in at enqueue** — `ck_send_M(cell, target, m)` claims a free slot
+//!   in THAT message's mailbox, hands `m`'s base word (type-seated `usize`) to
+//!   `ck_put`, which stages the message words and then marks the slot with its
+//!   arrival stamp — the mark IS the commit (`Slots.ck`);
+//! - **delivery at dispatch** — `ck_step` takes the GLOBALLY oldest stamp
+//!   across the actor's mailboxes, reads that slot's payload address, frees the
+//!   slot, and dispatches; `ck_recv_i` passes the payload address to
+//!   `Receive::receive` type-seated at the row's `M`, so codegen hands it over
+//!   as the by-ref record base — the record IS the slot.
+//!
+//! The layout the size law describes, literally:
+//!
+//! ```text
+//! base + 0                 the state record            sizeof::<T>()
+//! base + sizeof::<T>()     mailbox 0  (receive 0)      16 + N0 * (8 + w0)
+//!  … + that                mailbox 1  (receive 1)      16 + N1 * (8 + w1)
+//! ```
+//!
+//! Consecutive, inside the actor's ONE region: the split costs no extra `mmap`
+//! and no extra `munmap`.
 //!
 //! Staging, stated honestly:
-//! - one FIFO ring per instance (§3a's cross-type FIFO — "the five `Inc`s
-//!   complete before `Report`" needs the one queue), laid INSIDE the actor's
-//!   single region directly behind the record;
+//! - the ARRIVAL STAMP is derived, never stored: `ck_clock` is `1 + the highest
+//!   stamp resident anywhere in this actor`. Monotonic over every set of
+//!   co-resident messages — the only set in which an order can be observed —
+//!   and it restarts at 1 exactly when the actor is fully drained. No counter
+//!   word, so the size law above hides nothing;
 //! - the copy loop is bounded `while<64>` — a message wider than 64 words
 //!   (512 B) trips the loop bound honestly at runtime;
-//! - a block is CONSUMED before its handler runs (the pre-payload dequeue
-//!   order, kept so a self-stopping handler never touches its freed ring):
-//!   the payload words stay intact until the write cursor cycles back over
-//!   the block — over-write, never free (`CLAUDE.md` · the actor model);
+//! - a slot is FREED before its handler runs (the pre-payload release order,
+//!   kept so a self-stopping handler never writes into its freed region): the
+//!   payload words stay intact until an enqueue over-writes them — over-write,
+//!   never free (`CLAUDE.md` · the actor model). Under this one-at-a-time drain
+//!   "consumed" and "free" are therefore the same instant, which is why
+//!   `Slots.ck`'s third state (`running`) has nothing to observe yet;
+//! - selecting a mailbox by a RUNTIME tag never puts a may-raise call in a
+//!   `match` arm (LC10 sanctions only a statement, a `let` initializer or a
+//!   block tail): the arms carry WORDS — the selected mailbox's base address
+//!   and byte size — and `ck_sel` rebuilds the `Region` from them;
 //! - the drain runs on the receive-less root's synchronous pump: `Floor.tick`
 //!   has no emission yet. The dispatch itself is the §4 law — static tag →
 //!   `Receive::receive(c, m)` through ordinary coherence, no `CallIndirect`,
@@ -108,39 +132,8 @@ pub(super) fn emit_runtime_fns(
          // in-region mailbox ring — hand-writable CkLang, one set per actor.\n",
     );
     let msg_anns = emit_send_fns(receives, out, marks);
-    // Block sizing: 8 (the tag word) + the max message ABI width, each
-    //    width a driver-settled seat off the shared layout row (`sizeof` is
-    //    the arena fold and refuses String-bearing records — the width seat
-    //    is the value-width law's carrier instead).
-    out.push_str("fn ck_max(a: Int, b: Int) -> Int {\n  match a < b {\n    true -> b\n    false -> a\n  }\n}\n\n");
-    out.push_str("fn ck_blk() -> Int {\n");
-    for (i, ann) in msg_anns.iter().enumerate() {
-        let _ = write!(out, "  let w{i} = ");
-        let ph_start = out.len();
-        out.push_str("0::usize");
-        marks.width_seats.push(WidthSeat {
-            expr: (ph_start, out.len()),
-            type_ref: *ann,
-        });
-        out.push_str("; // width-seated: this message's ABI byte width\n");
-    }
-    out.push_str("  8 + ");
-    for i in 0..receives.len() {
-        let _ = write!(out, "ck_max(w{i}::Int, ");
-    }
-    out.push('0');
-    for _ in 0..receives.len() {
-        out.push(')');
-    }
-    out.push_str("\n}\n\n");
-    let _ = write!(
-        out,
-        "fn ck_ringbytes() -> Int {{\n  40 + 8 * ck_blk()\n}}\n\n\
-         fn ck_ring(base: usize) -> Region {{\n  let rb = ck_ringbytes();\n  \
-         Region {{ offset: base + sizeof::<{name}>(), size: rb::usize }}\n}}\n\n\
-         fn ck_pending(cell: usize, id: ActorId) -> Int {{\n  match Supervisor::peek_base(cell, id) == 0 {{\n    true  -> 0\n    false -> Ring::len(ck_ring(Supervisor::base_of(cell, id)))\n  }}\n}}\n\n\
-         fn ck_drain(cell: usize, id: ActorId) -> Int {{\n  while<64> ck_pending(cell, id) > 0 {{\n    ck_step(cell, id);\n  }}\n  0\n}}\n\n"
-    );
+    emit_mailbox_layout(name, receives, &msg_anns, out, marks);
+    emit_drain_fns(receives.len(), out);
     emit_step_fn(name, bindings, out, marks);
     let _ = write!(
         out,
@@ -150,9 +143,9 @@ pub(super) fn emit_runtime_fns(
         let _ = writeln!(out, "    {i} -> ck_recv_{i}(c, mp)");
     }
     out.push_str("    _ -> 0\n  }\n}\n\n");
-    // 4. Delivery: `mp` (the block's payload address) is type-seated at the
-    //    receive row's message type — the record IS the block, handed to the
-    //    by-ref record ABI as its base word.
+    // Delivery: `mp` (the slot's payload address) is type-seated at the
+    // receive row's message type — the record IS the slot, handed to the
+    // by-ref record ABI as its base word.
     for (i, _) in receives.iter().enumerate() {
         let _ = write!(
             out,
@@ -164,16 +157,208 @@ pub(super) fn emit_runtime_fns(
             expr: (mp_start, out.len()),
             type_ref: msg_anns[i],
         });
-        out.push_str("); // `mp` is type-seated at this row's message type — the record IS the block\n  0\n}\n\n");
+        out.push_str("); // `mp` is type-seated at this row's message type — the record IS the slot\n  0\n}\n\n");
     }
+}
+
+/// The MAILBOX LAYOUT (T9/D1): one mailbox per receive fn, each typed to
+/// exactly that receive's message and sized `stamp + sizeof(M)` — a narrow
+/// message never pays the widest one's width. They lie consecutively behind the
+/// state record inside the actor's ONE region, so the split costs no extra
+/// `mmap` and no extra `munmap`:
+///
+/// ```text
+/// base + 0                : the state record  (sizeof::<T>())
+/// base + sizeof::<T>()    : mailbox 0         (ck_mbb_0 = 16 + N0 * ck_blk_0)
+///  … + ck_mbb_0()         : mailbox 1         (ck_mbb_1 = 16 + N1 * ck_blk_1)
+/// ```
+///
+/// Each `N` is the slot's declared `concurrency` written verbatim into the
+/// text; each width is a driver-settled width seat off the shared ABI row
+/// (`sizeof` is the arena fold and refuses String-bearing records — the width
+/// seat is the value-width law's carrier instead). The pair is ALSO recorded as
+/// a [`super::MailboxSpec`], which is how the size report reaches the same two
+/// numbers without re-deriving either.
+fn emit_mailbox_layout(
+    name: &str,
+    receives: &[ReceiveParts<'_>],
+    msg_anns: &[(usize, usize)],
+    out: &mut String,
+    marks: &mut Marks,
+) {
+    for (i, ann) in msg_anns.iter().enumerate() {
+        let _ = write!(out, "fn ck_blk_{i}() -> Int {{\n  let w = ");
+        let ph_start = out.len();
+        out.push_str("0::usize");
+        let width_seat = (ph_start, out.len());
+        marks.width_seats.push(WidthSeat {
+            expr: width_seat,
+            type_ref: *ann,
+        });
+        out.push_str("; // width-seated: this message's ABI byte width\n  8 + w::Int\n}\n\n");
+        marks.mailboxes.push(super::MailboxSpec {
+            message: receives[i].msg_text.clone(),
+            concurrency: receives[i].concurrency,
+            width_seat,
+        });
+        let _ = write!(
+            out,
+            "fn ck_mbb_{i}() -> Int {{\n  16 + {n} * ck_blk_{i}()\n}}\n\n\
+             fn ck_mb_{i}(base: usize) -> Region {{\n  ",
+            n = receives[i].concurrency,
+        );
+        if i == 0 {
+            let _ = write!(
+                out,
+                "Region {{ offset: base + sizeof::<{name}>(), size: ck_mbb_0()::usize }}\n}}\n\n"
+            );
+        } else {
+            let ahead = (0..i)
+                .map(|j| format!("ck_mbb_{j}()"))
+                .collect::<Vec<_>>()
+                .join(" + ");
+            let _ = write!(
+                out,
+                "let ahead = {ahead};\n  \
+                 Region {{ offset: (base + sizeof::<{name}>()) + ahead::usize, size: ck_mbb_{i}()::usize }}\n}}\n\n"
+            );
+        }
+    }
+    // The actor's whole mailbox area — what `ck_start` adds to the record's
+    // footprint and what `Actor::stop` frees. Σ over receive fns, the size law
+    // made literal.
+    out.push_str("fn ck_mbbytes() -> Int {\n  ");
+    let terms = (0..receives.len())
+        .map(|i| format!("ck_mbb_{i}()"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    let _ = write!(out, "{terms}\n}}\n\n");
+}
+
+/// The DRAIN (T11/D5): selection across the split mailboxes is by ARRIVAL
+/// STAMP, so total arrival order survives the split and starvation is
+/// impossible — every message older than a given stamp drains before it.
+///
+/// The stamp is DERIVED, never stored: `ck_clock` is `1 + the highest stamp
+/// resident anywhere in this actor`. That is monotonic over every set of
+/// co-resident messages — the only set in which an order can be observed — and
+/// restarts at 1 exactly when the actor is fully drained, when there is nothing
+/// left to order against. It costs no counter word, so the size law
+/// (`16 + sizeof(state) + Σ (hdr + N × (stamp + sizeof M))`) hides nothing.
+///
+/// `ck_older` folds "the lower LIVE stamp" (0 means none), `ck_tag` turns the
+/// winning stamp back into the mailbox that holds it — stamps are unique per
+/// actor, so exactly one does — and `ck_slot` / `ck_mp` / `ck_clear` are the
+/// static per-mailbox chains the winning tag selects. All monomorphic: the
+/// receive set is known at generation time, so there is no dynamic map, no
+/// vtable and no indirect call.
+fn emit_drain_fns(n: usize, out: &mut String) {
+    let mailbox_fold = |op: &str, inner: &str| {
+        let mut s = String::new();
+        for i in 0..n {
+            let _ = write!(s, "{op}({inner}(ck_mb_{i}(base)), ");
+        }
+        s.push('0');
+        for _ in 0..n {
+            s.push(')');
+        }
+        s
+    };
+    out.push_str(
+        "fn ck_max(a: Int, b: Int) -> Int {\n  match a < b {\n    true  -> b\n    false -> a\n  }\n}\n\n\
+         fn ck_older(a: Int, b: Int) -> Int {\n  match a == 0 {\n    true  -> b\n    false -> match b == 0 {\n      true  -> a\n      false -> match a < b {\n        true  -> a\n        false -> b\n      }\n    }\n  }\n}\n\n",
+    );
+    let _ = write!(
+        out,
+        "fn ck_clock(base: usize) -> Int {{\n  {high} + 1\n}}\n\n\
+         fn ck_filled(base: usize) -> Int {{\n  {filled}\n}}\n\n\
+         fn ck_low(base: usize) -> Int {{\n  {low}\n}}\n\n",
+        high = mailbox_fold("ck_max", "Slots::high"),
+        filled = (0..n)
+            .map(|i| format!("Slots::filled(ck_mb_{i}(base))"))
+            .collect::<Vec<_>>()
+            .join(" + "),
+        low = mailbox_fold("ck_older", "Slots::low"),
+    );
+    // Which mailbox holds the winning stamp — a static chain, innermost first.
+    out.push_str("fn ck_tag(base: usize, s: Int) -> Int {\n");
+    for i in 0..n {
+        let _ = write!(
+            out,
+            "  match Slots::low(ck_mb_{i}(base)) == s {{\n    true  -> {i}\n    false -> "
+        );
+    }
+    out.push_str("0 - 1\n");
+    for _ in 0..n {
+        out.push_str("  }\n");
+    }
+    out.push_str("}\n\n");
+    // Selecting a mailbox by a RUNTIME tag, without putting a may-raise call in
+    // a `match` arm. LC10 sanctions a may-raise call in exactly three places —
+    // a statement, a `let` initializer, a block tail — and a `match` arm is
+    // none of them (there is nowhere to put the post-call check). So the arms
+    // carry only WORDS: the selected mailbox's base address and its byte size,
+    // one `match` each, which is also the raise-free one-word arm shape the
+    // bootstrap `match` already lowers. `ck_sel` rebuilds the `Region` from the
+    // two words, and every guarded `Slots` call then sits in a block tail.
+    out.push_str("fn ck_mbo(base: usize, tag: Int) -> usize {\n  match tag {\n");
+    for i in 0..n {
+        let _ = writeln!(out, "    {i} -> ck_mb_{i}(base).offset");
+    }
+    out.push_str("    _ -> 0::usize\n  }\n}\n\n");
+    out.push_str("fn ck_mbz(base: usize, tag: Int) -> Int {\n  match tag {\n");
+    for i in 0..n {
+        let _ = writeln!(out, "    {i} -> ck_mbb_{i}()");
+    }
+    out.push_str("    _ -> 0\n  }\n}\n\n");
+    out.push_str(
+        "fn ck_sel(base: usize, tag: Int) -> Region {\n  \
+         let o = ck_mbo(base, tag);\n  \
+         let z = ck_mbz(base, tag);\n  \
+         Region { offset: o, size: z::usize }\n}\n\n\
+         fn ck_slot(base: usize, tag: Int, s: Int) -> Int {\n  \
+         Slots::find(ck_sel(base, tag), s)\n}\n\n\
+         fn ck_mp(base: usize, tag: Int, slot: Int) -> usize {\n  \
+         Slots::addr(ck_sel(base, tag), slot)\n}\n\n\
+         fn ck_clear(base: usize, tag: Int, slot: Int) -> Int {\n  \
+         Slots::clear(ck_sel(base, tag), slot)\n}\n\n\
+         fn ck_run(base: usize, tag: Int, slot: Int) -> Int {\n  \
+         Slots::run(ck_sel(base, tag), slot)\n}\n\n",
+    );
+    // The completion release (T10): the slot goes free only if the actor is
+    // still alive. A handler may lawfully `stop()` the actor it belongs to,
+    // and `stop` munmaps the whole region — so the liveness probe
+    // (`peek_base`, which never raises and never dereferences) is what stands
+    // between "mark this slot free" and a write into freed memory. The `if`
+    // body is STATEMENT position, which is where LC10 sanctions a may-raise
+    // call; a `match` arm would not be.
+    out.push_str(
+        "fn ck_done(cell: usize, id: ActorId, tag: Int, slot: Int) -> Int {\n  \
+         let live = Supervisor::peek_base(cell, id);\n  \
+         if live > 0 {\n    \
+         ck_clear(live::usize, tag, slot);\n  \
+         }\n  \
+         0\n}\n\n",
+    );
+    let _ = write!(
+        out,
+        "fn ck_pending(cell: usize, id: ActorId) -> Int {{\n  match Supervisor::peek_base(cell, id) == 0 {{\n    true  -> 0\n    false -> ck_filled(Supervisor::base_of(cell, id))\n  }}\n}}\n\n\
+         fn ck_drain(cell: usize, id: ActorId) -> Int {{\n  while<1024> ck_pending(cell, id) > 0 {{\n    ck_step(cell, id);\n  }}\n  0\n}}\n\n"
+    );
 }
 
 /// Emit one `ck_send_<Msg>` per receive (the copy-in hand-off: `m` type-seated
 /// `usize`, the byte-count placeholder width-seated to the message's ABI
-/// width) plus the shared `ck_put` copy loop — stage the tag word, then the
-/// message words off the source base, then commit; bounded `while<64>`
-/// (≤ 512-byte messages). Returns each message-type annotation's byte range —
-/// the `TypeRef` every later seat for that message points at.
+/// width) plus the shared `ck_put` copy loop — claim a free slot in THAT
+/// message's own mailbox, stage the message words off the source base, then
+/// mark the slot with its arrival stamp (the mark IS the commit); bounded
+/// `while<64>` (≤ 512-byte messages). Returns each message-type annotation's
+/// byte range — the `TypeRef` every later seat for that message points at.
+///
+/// The full-mailbox hint is written HERE, per slot, because this is the only
+/// place that knows both which `receive` the mailbox serves and what
+/// `concurrency` it declared (T8's contract); `Slots.ck` owns the raise but
+/// takes the sentence.
 fn emit_send_fns(
     receives: &[ReceiveParts<'_>],
     out: &mut String,
@@ -189,11 +374,23 @@ fn emit_send_fns(
         let ann_start = out.len();
         out.push_str(r.msg_text.trim());
         msg_anns.push((ann_start, out.len()));
-        out.push_str(") -> Unit {\n  let base = Supervisor::must_base(cell, target);\n  ck_put(");
+        let _ = write!(
+            out,
+            ") -> Unit {{\n  let base = Supervisor::must_base(cell, target);\n  \
+             let mb = ck_mb_{i}(base);\n  \
+             let slot = Slots::claim(mb, \"the `{leaf}` mailbox of this actor is full: \
+             `receive<{leaf}>` declares `concurrency {n}`, and all {n} of its slots hold live \
+             work. A mailbox never blocks and never allocates, so a send into a full one \
+             crashes the system — declare a deeper `concurrency` on that receive slot, or \
+             send fewer of this message before the actor drains\"::String<1024>);\n  \
+             let stamp = ck_clock(base);\n  ck_put(",
+            leaf = msg_leaf(&r.msg_text),
+            n = r.concurrency,
+        );
         let m_start = out.len();
         out.push('m');
         let m_arg = (m_start, out.len());
-        let _ = write!(out, ", ck_ring(base), {i}, ");
+        out.push_str(", mb, slot, stamp, ");
         let ph_start = out.len();
         out.push_str("0::usize");
         let width_ph = (ph_start, out.len());
@@ -216,19 +413,18 @@ fn emit_send_fns(
     out.push_str("usize");
     let src_ann = (src_ann_start, out.len());
     out.push_str(
-        ", ring: Region, tag: Int, bytes: usize) -> Int {\n  \
-         Ring::stage(ring, 0, tag);\n  \
+        ", mb: Region, slot: Int, stamp: Int, bytes: usize) -> Int {\n  \
          let srcr = Region { offset: src, size: bytes };\n  \
          let total = bytes::Int;\n  \
-         let mut w: Int = 1;\n  \
+         let mut w: Int = 0;\n  \
          let mut off: Int = 0;\n  \
          while<64> off < total {\n    \
          let a = Floor::address_at(srcr, off::usize);\n    \
-         Ring::stage(ring, w, Floor::load::<Int>(a));\n    \
+         Slots::stage(mb, slot, w, Floor::load::<Int>(a));\n    \
          w with mut w + 1;\n    \
          off with mut off + 8;\n  \
          }\n  \
-         Ring::commit(ring);\n  \
+         Slots::mark(mb, slot, stamp);\n  \
          0\n}\n\n",
     );
     for seat in &mut marks.type_seats[first_type_seat..] {
@@ -237,11 +433,32 @@ fn emit_send_fns(
     msg_anns
 }
 
-/// `ck_step` — read the oldest block's tag + payload address, consume the
-/// block (before dispatch — a self-stopping handler must never touch its
-/// freed ring), and dispatch over the instance's region. The dispatch call's
-/// arg 0 (an FE-clean decoy literal) is release-marked to the `base` local:
-/// the record IS the region.
+/// `ck_step` — take the GLOBALLY OLDEST message across the actor's mailboxes
+/// (the lowest arrival stamp, T11/D5), read its payload address in place, free
+/// its slot, and dispatch over the instance's region.
+///
+/// The slot is marked RUNNING for the duration of the handler and freed after
+/// it returns (T10/D3). Running is not a bookkeeping flourish: it is what keeps
+/// an enqueue arriving mid-handler from allocating the very slot that handler
+/// is reading its message out of, since the record IS the slot and the payload
+/// is read in place. `free` skips running slots; `low` skips them too, so
+/// nothing dispatches the same message twice.
+///
+/// The release afterwards is guarded, because a handler may lawfully `stop()`
+/// the actor it belongs to and `stop` is the §3a hard kill (deregister +
+/// munmap of the whole region, mailboxes included). `ck_done` therefore probes
+/// the registry — `peek_base`, which neither raises nor dereferences — before
+/// touching the slot: a stopped actor leaves its slot running in memory that no
+/// longer exists, which is exactly nothing.
+///
+/// Honest scope: with a synchronous run-to-completion drain nothing else can
+/// observe the running window — no second dispatch is in flight and (today)
+/// nothing enqueues from inside a handler, so `running` and `free` differ only
+/// for the duration of one call. The state is the right shape for when dispatch
+/// CAN overlap, and it is not carrying machinery for that day.
+///
+/// The dispatch call's arg 0 (an FE-clean decoy literal) is release-marked to
+/// the `base` local: the record IS the region.
 fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut Marks) {
     out.push_str("fn ck_step(cell: usize, id: ActorId) -> Int {\n  let ");
     let b_start = out.len();
@@ -249,10 +466,11 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
     let binder = (b_start, out.len());
     out.push_str(
         " = Supervisor::base_of(cell, id);\n  \
-         let tag = Ring::peek(ck_ring(base), 0);\n  \
-         let mp0 = Ring::peek_addr(ck_ring(base), 0);\n  \
-         let mp = mp0 + 8::usize;\n  \
-         Ring::consume(ck_ring(base));\n  ",
+         let stamp = ck_low(base);\n  \
+         let tag = ck_tag(base, stamp);\n  \
+         let slot = ck_slot(base, tag, stamp);\n  \
+         let mp = ck_mp(base, tag, slot);\n  \
+         ck_run(base, tag, slot);\n  ",
     );
     let call_start = out.len();
     let _ = write!(
@@ -265,7 +483,8 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
         receiver_binder: binder,
     });
     out.push_str(
-        "; // arg 0 is compiler-seated to `base` — the record IS the region (§6)\n  0\n}\n\n",
+        "; // arg 0 is compiler-seated to `base` — the record IS the region (§6)\n  \
+         ck_done(cell, id, tag, slot)\n}\n\n",
     );
 }
 
@@ -292,10 +511,11 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
 pub(super) fn emit_actor_impl(
     name: &str,
     bindings: &[Binding],
-    registered: bool,
+    concurrencies: &[u64],
     out: &mut String,
     marks: &mut Marks,
 ) {
+    let registered = !concurrencies.is_empty();
     let _ = writeln!(out, "impl Actor<{name}> {{");
     let _ = writeln!(out, "  fn start() -> ActorRef<{name}> {{");
     let _ = writeln!(
@@ -314,7 +534,7 @@ pub(super) fn emit_actor_impl(
          Actor::ActorRef {{ id: ckid }}\n  \
          }}\n}}\n"
     );
-    emit_ck_start(name, bindings, registered, out, marks);
+    emit_ck_start(name, bindings, concurrencies, out, marks);
 }
 
 /// The free fn `ck_start(sup) -> ActorId` — the real lifecycle body (plan §5),
@@ -324,8 +544,8 @@ pub(super) fn emit_actor_impl(
 /// site. `sup` is the Supervisor's address, passed as an ORDINARY ARGUMENT
 /// (never a global cell) and stored into the record's compiler-appended `sup`
 /// field so every later fn reaches it as `c.sup`. A REGISTERED actor acquires
-/// record + ring in ONE region (the ring sized by `ck_ringbytes` — the payload
-/// block law), writes the ring's two header words, runs `spawn`, registers the
+/// record + every mailbox in ONE region (sized by `ck_mbbytes` — the Σ over the
+/// receive set), installs each mailbox's two header words, runs `spawn`, registers the
 /// instance base under `sup` (cell 0 — the root — registers into nothing and
 /// yields the region address as the id; the Supervisor carries that fact, not
 /// this text), and yields the id. A RECEIVE-LESS actor settles by topology
@@ -336,13 +556,14 @@ pub(super) fn emit_actor_impl(
 fn emit_ck_start(
     name: &str,
     bindings: &[Binding],
-    registered: bool,
+    concurrencies: &[u64],
     out: &mut String,
     marks: &mut Marks,
 ) {
+    let registered = !concurrencies.is_empty();
     let _ = writeln!(out, "fn ck_start(sup: usize) -> ActorId {{");
     if registered {
-        let _ = writeln!(out, "  let ckrb = ck_ringbytes();");
+        let _ = writeln!(out, "  let ckrb = ck_mbbytes();");
     }
     out.push_str("  let ");
     let rb_start = out.len();
@@ -361,11 +582,15 @@ fn emit_ck_start(
         region_binder,
     });
     out.push_str("; // seated over `region` (compiler mark — the record IS the region, §6)\n");
-    if registered {
+    // One `Slots::install` per receive fn: each mailbox's two header words —
+    // its declared `concurrency` and its own message's slot width. The slot
+    // words themselves start FREE for nothing, because a fresh mapping is
+    // zeroed. Written before `ActorSpawn::spawn`, so a `spawn` body that sends
+    // finds installed mailboxes.
+    for (i, n) in concurrencies.iter().enumerate() {
         let _ = writeln!(
             out,
-            "  Floor::store::<Int>(Floor::address_at(ck_ring(region), 0::usize), 8);\n  \
-             Floor::store::<Int>(Floor::address_at(ck_ring(region), 8::usize), ck_blk());"
+            "  Slots::install(ck_mb_{i}(region), {n}, ck_blk_{i}());"
         );
     }
     if registered {
@@ -429,7 +654,8 @@ fn emit_ck_settle(name: &str, out: &mut String, marks: &mut Marks) {
 /// `Actor::stop` — the §3a hard kill: deregister by the header id (reaching the
 /// registry base as `c.sup`, no global cell), then free the one region (state +
 /// mailbox together; never a drain). A registered actor's region carries the
-/// ring behind the record, so the freed size re-derives it via `ck_ringbytes`.
+/// mailboxes behind the record, so the freed size re-derives them via
+/// `ck_mbbytes` — the same Σ `ck_start` reserved.
 fn emit_stop_fn(name: &str, registered: bool, out: &mut String, marks: &mut Marks) {
     out.push_str("  fn stop(");
     let recv_start = out.len();
@@ -440,7 +666,7 @@ fn emit_stop_fn(name: &str, registered: bool, out: &mut String, marks: &mut Mark
         "    Supervisor::deregister(c.sup, c.id); // registry base reached through the receiver (§3a/§4)\n",
     );
     if registered {
-        out.push_str("    let ckrb = ck_ringbytes();\n");
+        out.push_str("    let ckrb = ck_mbbytes();\n");
     }
     out.push_str("    ");
     let call_start = out.len();
