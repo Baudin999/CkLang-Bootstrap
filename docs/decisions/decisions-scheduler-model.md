@@ -1,16 +1,39 @@
 # Decisions — the scheduler / execution model (owner, 2026-07-02)
 
-**Status:** LOCKED + IMPLEMENTED (owner-dictated during the FS-cascade session,
-ahead of the multi-actor phase — `plan.md` §3 row 14). This is the execution
-model `Scheduler.ck` / `Mailbox.ck` implement. Every point is settled — the
-last one (multi-period catch-up) closed 2026-07-05, at the bottom. **As of
-2026-07-05 (MA3c-2b) the model RUNS**: the kernel cycle (`Scheduler::cycle`,
-the one sanctioned floor form — ISA grown to 23), `Scheduler.ck` as pure-CkLang
-policy, the tick lifecycle, and the per-dispatch arena reset are live and gated
-(`tests/corpus/scheduler_tick`); the two places the implementation differs from
-a spelling recorded here are the MECHANISM notes at the bottom (§"Landed at
-MA3c-2b"). Remaining unbuilt piece: `send` lowering (MA3c-3) + the multi-actor
-writer queue (MA4). Work is on branch `wip`; `master` frozen at root `5a2806c`.
+**Status:** LOCKED, **NOT IMPLEMENTED**. Every decision below is still settled
+and unchanged — the current actor re-architecture plan implements most of
+them directly. What is stale is the *implementation* status this header used
+to claim:
+
+- **Implemented** at `5654a8dc` (2026-07-05, MA3c-2b): the kernel cycle
+  (`Scheduler::cycle`, then billed as "the one sanctioned floor form — ISA
+  grown to 23"), `Scheduler.ck` as pure-CkLang policy, the tick lifecycle, and
+  the per-dispatch arena reset ran end to end, gated by
+  `tests/corpus/scheduler_tick`.
+- **Removed** at `4f918d37` (2026-07-24), deliberately, as part of the
+  message-routing slice: `Scheduler.ck`/`.ckh` deleted whole (including the
+  "cycle" row), and `Mailbox.ck` lost its actor-facing half
+  (`Mailbox::install::<T>()` and the `Mailbox<T>` newtype are gone; only
+  `Mailbox::install_raw` remains). **No implementation of this model exists
+  today.** The gate that proved it now lives, parked and non-building, at
+  `tests/corpus_parked/scheduler_tick` (see that directory's `README.md` for
+  why it stays parked).
+- The 2026-07-10 floor ruling made the removal permanent — "there is no
+  scheduler cycle / loop-head" (`CLAUDE.md`, "the floor is tiny"). The cycle
+  leaf this file called the one sanctioned non-1:1 floor grain and "ISA grown
+  to 23" does not exist in the floor ISA and is not coming back.
+- "Remaining unbuilt piece: `send` lowering" (below) has since landed
+  (`4f918d37`; `corpus/send_lowers`).
+- **Superseded by:** the per-actor tick design — decision **D4** in
+  `reports/actors/report.html`: one `Floor::tick` per actor, registered in
+  `spawn` and deregistered in a `defer`; the actor services its own mailboxes
+  directly, with no central scheduler actor and no writer queue. **The cycle
+  leaf stays dead** (decision **D7**, same report) — its replacement is the OS
+  timer, not a restored floor intrinsic and not a CkLang loop.
+- `master` was frozen at root `5a2806c` when this file was written and still
+  is; the active branch has moved on since — this correction lands on the
+  actor re-architecture plan's `actors` branch, not `wip` (see
+  `reports/actors/report.html` for where the work lives now).
 
 ## The model (owner's words, lightly structured)
 

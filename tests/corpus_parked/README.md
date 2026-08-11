@@ -44,6 +44,10 @@ mailbox surface are.
 
 ### `scheduler_tick` — the tick delivered through a kernel
 
+Proved the model in `docs/decisions/decisions-scheduler-model.md` end to end,
+then that implementation was deleted (`4f918d37`) — the doc's status header
+now records both dates and what superseded it.
+
 Its premise is a kernel that the compiler wires up: declare `mailbox: Region` +
 `clock: Region` state fields and the compiler installs the ring and the timer
 table, stores both handles into state BEFORE `spawn` runs, and enters
