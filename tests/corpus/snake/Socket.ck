@@ -30,21 +30,24 @@ effect Socket {
 
     fn listen(port: i64) -> Unit {}
 
+    // There is no bare `=` reassignment in CkLang, by design (docs/actors.md).
+    // A mock's `state { }` is `uniq`, so its list fields grow and empty through
+    // the in-place list ops, the same way corpus/mock_mutate's do.
     fn poll() -> List<Packet, 100> {
       let batch = inbox;
-      inbox = [];
+      inbox.clear();
       batch
     }
 
     fn send(to: ClientId, bytes: Bytes<1024>) -> Unit {
-      sent = sent + [Packet { from: to, bytes: bytes }]
+      sent.append(Packet { from: to, bytes: bytes })
     }
 
     fn close(to: ClientId) -> Unit {}
 
     // Seed helper: stage a datagram as if a client sent it (seed_keyword).
     seed fn deliver(packet: Packet) -> Unit {
-      inbox = inbox + [packet]
+      inbox.append(packet)
     }
   }
 }

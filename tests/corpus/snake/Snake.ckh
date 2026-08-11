@@ -1,13 +1,33 @@
-// Snake — the board vocabulary: what a cell, a snake, and a whole game frame
-// are, plus the two wire-shaped messages that cross the network edge. Pure
-// data, no behaviour — the shared seam World.ck, Rules.ck, NetCap.ck, and
-// SocketNet.ck all speak. The domain-only split mirrors todo/Todo.ck: the types
-// live here, the policy and the actors live elsewhere.
+// Snake — the header (public API) of the board vocabulary: what a cell, a snake,
+// and a whole game frame are, plus the two wire-shaped messages that cross the
+// network edge. Pure data, no behaviour — the shared seam World.ck, Rules.ck,
+// NetCap.ck, and SocketNet.ck all speak.
+//
+// Every one of these types is named from another module, and a regular module's
+// public surface is exactly what its header declares (docs/modules.md · "Two
+// files per regular module") — so the declarations live here and `Snake.ck`, the
+// impl half, carries no bodies (there are none: this module is pure data).
 //
 // Every construct is traceable to the design docs (cited inline); this file
 // invents nothing. It is reference material, not a parser fixture.
 
 mod Snake
+
+"""
+The board vocabulary of an MMO snake server: the grid, the snakes on it, and the
+two messages that cross the network edge.
+
+A `Board` is one tick of game state — bounds, up to 100 `Player`s, and the food
+cells. A `Player` is a bounded head-first `body` of `Pos` cells plus a heading.
+Across the wire a client sends an `Intent` (join, turn, leave) and the server
+pushes back a `Frame` (a tick number and the board after it); a refused request
+is a `GameErr`.
+
+Pure: the module declares no effects and holds no behaviour — the policy is
+`Rules.ck`, the actors are `World.ck` / `SocketNet.ck`. Every type
+`composes Equals` so callers and tests can compare whole boards by value
+(docs/records.md), which is what makes the determinism test a single comparison.
+"""
 
 /// A single grid cell. `composes Equals` so collision tests can compare cells
 /// by value (docs/traits.md · derivable `Equals`).

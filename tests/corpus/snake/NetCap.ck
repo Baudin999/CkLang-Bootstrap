@@ -22,20 +22,24 @@ effect NetCap {
       pending: List<Snake::Intent, 100> = [],
     }
 
+    // There is no bare `=` reassignment in CkLang, by design (docs/actors.md:
+    // "with mut mutates a uniq binding in place … everything else is imm").
+    // A mock's `state { }` is `uniq`, so its list fields grow and empty through
+    // the in-place list ops, the same way corpus/mock_mutate's do.
     fn broadcast(frame: Snake::Frame) -> Unit {
-      frames = frames + [frame]
+      frames.append(frame)
     }
 
     fn intents() -> List<Snake::Intent, 100> {
       let batch = pending;
-      pending = [];
+      pending.clear();
       batch
     }
 
     // Seed helper: stage a client's intent for the next `intents` drain
     // (seed_keyword — setup only, not an operation of the effect).
     seed fn client_sends(intent: Snake::Intent) -> Unit {
-      pending = pending + [intent]
+      pending.append(intent)
     }
   }
 }
