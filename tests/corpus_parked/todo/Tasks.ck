@@ -3,6 +3,10 @@
 // `Unit or Todo::TaskErr` to its sender; `Report` replies the raw task list and
 // stops. The `12` bound is enforced here: the 13th `Add` returns `TaskErr::Full`
 // — a returned value, not a raise.
+//
+// The message type is defined OUTSIDE the actor block so both sides agree on
+// the type and its size (CLAUDE.md · the actor model); the SENDER (mod Main)
+// names it `Tasks::Cmd`.
 
 mod Tasks
 
@@ -13,19 +17,24 @@ data Cmd {
 }
 
 actor Tasks {
-  state {
-    items:   List<Todo::Task, 12> = [],
-    next_id: i64                  = 1,
-  }
+  // An actor's persistent state IS its actor-scope `let mut` bindings — there is
+  // no separate `state { }` construct on an actor (plan_actor_state.md §1/§2:
+  // "a `let mut` binding lives in the allocation of its lexical scope"). Each
+  // lives in the actor's region and is mutated with the one mutation operator,
+  // `with mut` — there is no bare-`=` reassignment in CkLang (docs/actors.md).
+  // The empty list carries its pin: a bare `[]` has no element to synthesize
+  // from (plan_values_02.md §2a · E0713).
+  let mut items:   List<Todo::Task, 12> = []::<Todo::Task, 12>;
+  let mut next_id: i64                  = 1;
 
   fn spawn() -> Unit {}
 
-  fn receive<Cmd>(msg) {
+  fn receive<Cmd>(msg: Cmd) -> Unit {
     match msg {
       Cmd::Add(title) -> match items.len() < 12 {
         true  -> {
-          items   = items ++ [Todo::Task { id: next_id, title: title, done: false }];
-          next_id = next_id + 1;
+          items.append(Todo::Task { id: next_id, title: title, done: false });
+          next_id with mut (next_id + 1);
           sender.send(())
         }
         false -> sender.send(Todo::TaskErr::Full("the todo list holds at most 12 tasks"))
@@ -33,10 +42,10 @@ actor Tasks {
 
       Cmd::Complete(id) -> match items.filter((t: Todo::Task) => t.id == id).len() > 0 {
         true  -> {
-          items = items.map((t: Todo::Task) => match t.id == id {
+          items with mut (items.map((t: Todo::Task) => match t.id == id {
             true  -> t with { done: true }
             false -> t
-          });
+          }));
           sender.send(())
         }
         false -> sender.send(Todo::TaskErr::NotFound(id, "no task with id " ++ Show::show(id)))
@@ -50,19 +59,17 @@ actor Tasks {
   }
 
   test {
-    state {
-      items:   List<Todo::Task, 12> = [],
-      next_id: i64                  = 1,
-    }
+    let mut items:   List<Todo::Task, 12> = []::<Todo::Task, 12>;
+    let mut next_id: i64                  = 1;
 
-    fn spawn() {}
+    fn spawn() -> Unit {}
 
-    fn receive<Cmd>(msg) {
+    fn receive<Cmd>(msg: Cmd) -> Unit {
       match msg {
         Cmd::Add(title) -> match items.len() < 12 {
           true  -> {
-            items   = items ++ [Todo::Task { id: next_id, title: title, done: false }];
-            next_id = next_id + 1;
+            items.append(Todo::Task { id: next_id, title: title, done: false });
+            next_id with mut (next_id + 1);
             sender.send(())
           }
           false -> sender.send(Todo::TaskErr::Full("the todo list holds at most 12 tasks"))
@@ -70,10 +77,10 @@ actor Tasks {
 
         Cmd::Complete(id) -> match items.filter((t: Todo::Task) => t.id == id).len() > 0 {
           true  -> {
-            items = items.map((t: Todo::Task) => match t.id == id {
+            items with mut (items.map((t: Todo::Task) => match t.id == id {
               true  -> t with { done: true }
               false -> t
-            });
+            }));
             sender.send(())
           }
           false -> sender.send(Todo::TaskErr::NotFound(id, "no task with id " ++ Show::show(id)))
@@ -110,7 +117,7 @@ test fn the_bound_is_twelve(ts: Tasks) {
 }
 
 test fn exchange_is_observable(meta: MetaStream) {
-  let ts = Tasks::spawn();
+  let ts = Actor::start::<Tasks>();
   ts.send(Cmd::Add("buy milk"));
   ts.send(Cmd::Report);
 
