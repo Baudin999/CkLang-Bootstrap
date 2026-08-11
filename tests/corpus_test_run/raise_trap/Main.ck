@@ -10,6 +10,12 @@
 // the block's value at the end of the trap's lexical scope (no resumption):
 // the exit code. Exit 7 would mean the defer was skipped; exit 0 would mean
 // the raise never left `risky` or the trap never fired.
+//
+// The read is the handler's trailing expression. `return` is NOT the spelling
+// here: it parses (`docs/syntax.md` §Statements) but the v0 pass lowers every
+// `StmtKind::Return` to `Unsupported` — and a literal `return 42` would exit
+// 42 whether or not the defer ever ran, which is the one thing this app exists
+// to discriminate.
 
 mod Main
 
@@ -29,8 +35,13 @@ fn risky(r: Region) -> Int {
 
 fn run(r: Region) -> Int effect Log {
   trap(e: BoomErr) {
-    Floor::load::<Int>(Floor::address_at(r, 0::u64));
     Log::info("trapped error");
+    // The cell read is the handler's TAIL, not a discarded statement — the
+    // handler's value is what the merge at the end of the trap's lexical
+    // scope carries, and here that value IS the assertion (42 iff the defer
+    // ran on the raise path). A `;` here would discard the proof and leave
+    // the handler valueless in a block whose tail is an `Int`.
+    Floor::load::<Int>(Floor::address_at(r, 0::u64))
   }
   let x = risky(r);
   x

@@ -233,12 +233,19 @@ impl Lowering<'_> {
     /// is a may-raise call is sanctioned without a post-check: a raise
     /// escaping a defer mid-teardown overwrites the cell ("last raise wins")
     /// and the already-running propagation carries it outward.
+    ///
+    /// The body is lowered in **statement position** — `defer { … }` is run
+    /// for its effects and its value, if any, is discarded — so a tail-less
+    /// block body (`defer { store(…); }`, the common shape) is the valueless
+    /// form [`Self::lower_optional_value`] already reports as `None`, not an
+    /// honest [`ExprKind::Unsupported`](crate::floor_ir::ExprKind::Unsupported).
     pub(super) fn emit_defer_expr(&mut self, e: HirExprId, span: Span) -> Result<(), LowerError> {
         if self.is_may_raise_call(e) {
             self.checked_call_ok = Some(e);
         }
-        let id = self.lower_expr(e)?;
-        self.push_stmt(StmtKind::Expr(id), span);
+        if let Some(id) = self.lower_optional_value(e)? {
+            self.push_stmt(StmtKind::Expr(id), span);
+        }
         Ok(())
     }
 
