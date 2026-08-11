@@ -30,25 +30,202 @@ Measured baselines on this machine (mine, best-of-3 per entry, 118 corpus entrie
 `cargo test --workspace --no-fail-fast` = **1417 passed / 1 failed**;
 `cargo test -p ck_driver --test corpus` = 1.41 s; capability matrix = 13 cells.
 
-## The front-end is retired as a target
+## PRIORITY 1 — `ckc serve` is crashing, and its own gate hides it (owner, 2026-08-10)
 
-Served `check` and served `compile+link` differ by ~8.4 ms — the **same** gap the
-cold path shows. That is codegen plus the `ld` subprocess, and residency cannot
-touch either. Do not spend another slice on front-end micro-optimization; it is
-spent.
+**Owner mandate: fix the server.** The served numbers above are the reason the
+project cares, and they are real. What is *not* established is that the resident
+compiler survives producing them.
 
-**Next levers, in my recommended order:**
+**The gate is green while the server dies.** `serve_equivalence` re-execs itself
+as children. `fresh_baseline` asserts its child's status
+(`assert!(done.status.success(), …)`, ~line 483) — correct. But `impl Drop for
+Server` does `drop(self.0.kill()); drop(self.0.wait());` — **the server child's
+exit status is discarded**. The one process the test exists to validate can die
+and the test still reports PASS.
 
-1. **Codegen** — the largest single block in a full compile, and nobody has looked
-   at it.
-2. **Incremental app compilation** — every transaction still re-does the app's
+Measured, 2026-08-10:
+
+| binary | runs | core dumps | test result |
+|---|---|---|---|
+| `agent-a6434d5ec27dc9c7a` worktree build | 20 | **29** | PASS every run |
+| main-checkout build (`wip_v2`) | 30 | 0 | PASS |
+
+By elimination the dying process is the **server** child: `fresh` children have
+their status asserted, and a segfault is not `success()`, so a crashing `fresh`
+would have failed the test. All runs passed.
+
+**The crash signature is the known rustc 1.96.0 miscompile, second instance.**
+Stack bottoms out in `<IntoIter<T,A> as Drop>::drop → DropGuard → drop` over
+`RawVec<ck_types::bounded_eval_model::Value>`, with a garbage frame at `0x2`.
+That is the family already diagnosed and locally hardened in
+`ck_syntax/src/lib.rs::drain_node_children` — read that doc comment first; it
+records a clean A/B (crashes under 1.96.0, never under 1.94.0), the near-null
+`0x4`/`0x8` pointer pattern, and its own conclusion: **"the durable remedy is a
+toolchain bump."** The whole workspace is `unsafe_code = "forbid"`, so a
+corrupted heap cannot originate in our source.
+
+Why the resident path and not the one-shot: a one-shot process exits without
+unwinding much, while the server accumulates `Value` state across transactions
+and tears down large `Vec<Value>`s. It reaches drop glue the cold path never
+runs.
+
+**Toolchain A/B — attempted, INCONCLUSIVE, do not cite it as evidence.** nightly
+`1.99.0` builds the workspace clean and gave 0 dumps in 20 runs — but a rebuilt
+`1.96.0` control also gave 0, because the rebuild produced a different binary
+than the one that crashes. Both arms failed to reproduce, so 0-vs-0 proves
+nothing. The only known reproducer is the pre-existing binary
+`.claude/worktrees/agent-a6434d5ec27dc9c7a/src/rust/target/debug/deps/serve_equivalence-ede2b3cd305f0a1b`
+(that worktree also holds an uncommitted determinism slice — do not delete it
+without reading it).
+
+**Order of work:**
+
+1. **Fix the gate first.** Assert the server child's exit status, and fail on a
+   signal death. A gate that cannot see the failure it exists to catch is worse
+   than no gate — this is the "vacuous gate" trap of this file, realized.
+2. **Then reproduce**, with the fixed gate, against the binary above.
+3. **Then decide the toolchain bump** (1.96.1 / 1.99) on evidence, and if it
+   lands, revisit whether `drain_node_children`'s `pop` workaround can be
+   reverted to the clearer `into_iter` form.
+4. Only then continue the concurrency work below.
+
+**Do NOT reproduce with synthetic load.** An agent did exactly that on
+2026-08-10 — 48 spin loops on 32 cores — and took the machine to load 40 / 88 °C
+twice. See the "machine is finite" section of `CLAUDE.md`; it is a hard rule now.
+
+## The front-end is retired as a target — lever #1 REFUTED (2026-08-10)
+
+The original claim: served `check` and served `compile+link` differ by ~8.4 ms —
+the same gap the cold path shows — so that gap is "codegen plus `ld`", residency
+cannot touch it, and **codegen** is the largest untouched block. Reasonable, and
+the ~8.4 ms is real. But it was never decomposed, and when it was, the lever
+inside it turned out to be nearly empty.
+
+Measured release, `ckc disassemble`, no container, best-of-N:
+
+| entry | total | front end | our mid-end | **our codegen** | **inside Cranelift** | link |
+|---|---|---|---|---|---|---|
+| freestanding_main | 19.1 ms | 17.6 | 0.10 | 0.08 | 0.12 | 1.63 |
+| algorithms_DFS | 22.3 ms | 19.2 | 0.48 | 0.22 | 1.16 | 1.53 |
+| counter (79 fns) | 27.5 ms | 18.7 | 2.77 | 0.62 | 3.96 | 1.93 |
+| tensor_ttt_fed | 39.6 ms | 28.6 | 2.62 | 0.71 | 6.26 | 1.93 |
+
+**Our own back-end code is ~2 % of a cold compile. 88–92 % of the back end is
+inside Cranelift** — regalloc, the egraph mid-end, and the IR verifier (whose
+disabling is already refused under "Owner decisions"). The ~8.4 ms block is
+mid-end + our codegen + Cranelift + `ld`, and only 0.6 ms of it is ours.
+
+One real defect was found and fixed: `emit_user_fns` built a fresh Cranelift
+`Context` + `FunctionBuilderContext` **per function**. One per run instead —
+`be.2a` −17…−24 % (counter 0.420 → 0.332 ms). End-to-end that is **0.09 ms**,
+invisible in a ±1.5 ms band over 15 interleaved runs. Commit `2b4bd25`
+(`ck_codegen` only, unmerged, byte-identical over 115/115 corpus entries).
+Also measured and rejected: dead-function elimination (only 3 of counter's 79
+symbols unreferenced, ~4 % of Cranelift's time — not a lever).
+
+**The one structural lever left in the back end** is parallel
+`Context::compile`, ceiling ~9 % of a compile. Not taken: it undoes the commit
+above, reaches for `define_function_bytes` against the byte-identical lock,
+Cranelift's thread-safety is unexamined, and it multiplies host load N-fold.
+**Owner call, not an agent's.**
+
+**Corrected lever order:**
+
+1. **`ckc serve` correctness** — PRIORITY 1 above. Speed claims rest on it.
+2. **Stdlib treeshaking** — the largest *known* removable block anywhere in the
+   compiler, 5.1 ms. Cold path only; see the section below for why that still
+   matters and where it does not.
+3. **Incremental app compilation** — every transaction still re-does the app's
    full front-end. Reusing per-module results keyed on content is the only thing
    that turns ~5.7 ms into sub-millisecond. A real architecture change, not a slice.
-3. **Remove the client process** — ~1.3 ms of the remaining ~5.7 ms is bare
+4. **Remove the client process** — ~1.3 ms of the remaining ~5.7 ms is bare
    process startup, paid per invocation no matter how fast the server is. An
    editor talking to the socket never pays it; `serve` is most of an LSP backend.
-4. **`serve` concurrency** — see "nearly" below. Lowest payoff: a single developer
+5. **`serve` concurrency** — see "nearly" below. Lowest payoff: a single developer
    running one check at a time gains nothing.
+
+## PRIORITY 2 — stdlib treeshaking: stop checking 565 bodies nobody reads
+
+**The target.** `fe.1.matcher_and_claims` costs **10.9–12.8 ms and barely moves
+with the app** — a tiny program pays 17.6 ms of front end, a 79-fn program pays
+18.7 ms. It is a fixed toll. Inside it:
+
+> **`capture_bodies` — 5.1 ms** (`ck_driver/src/matcher_eval.rs:454`, called from
+> `:352` inside `build_artifact`). It runs `check_fn_body` over **all 565 stdlib
+> fn bodies** to feed the bounded evaluator. The evaluator only ever consumes
+> `match_literal`, `capture_shape`, and the claim folds. Most bodies are checked
+> and discarded.
+
+**The idea.** Check only what is reachable. Everything else is dead weight paid
+on every cold process.
+
+### Read this before scoping it — where the win is NOT
+
+`build_matcher_and_claims` (`matcher_eval.rs:114`) is **memoized per process**,
+keyed on a stdlib content fingerprint, with `stdlib_artifact_builds()` as its
+observable. So `capture_bodies` runs **once per process, not once per compile.**
+Consequences, and they cut against the obvious motivation:
+
+- **`cargo test -p ck_driver --test corpus` does not pay it 118 times.** That
+  test runs **in-process** (`use ck_driver::app::closure_diagnostics`), so all
+  118 entries share one memoized artifact. At 1.41 s / 118 ≈ 12 ms per entry,
+  the stdlib toll is ~5 ms **total**, not ~600 ms. Treeshaking will not
+  meaningfully speed up the corpus suite. *Verify this yourself before
+  committing to a scope — it is the single assumption most likely to sink the
+  slice.*
+- **Served transactions do not pay it either** — same memo, one warm-up.
+
+**Where it does pay:** every **cold, one-shot** `ckc check` / `ckc run` from a
+terminal — a fresh process each time, 19.90 ms mean, of which ~5.1 ms is this.
+A ~25 % cut on the interactive CLI path, and on anything that shells out to
+`ckc` per file. Secondarily: server warm-up latency and resident footprint.
+
+If the goal is specifically "make the 118-entry corpus run faster", treeshaking
+is the wrong slice — go at the per-entry app front end (lever 3) instead.
+
+### The hard part: it is a fixpoint, not a pre-pass
+
+You cannot compute the reachable set up front. **Method-call edges only exist
+after `check_fn_body` has run** — resolving `x.foo()` to a concrete impl method
+is a typecheck product. So the reachable set must be discovered while it is
+being built:
+
+1. Seed from what the app actually demands (the claim folds, the matcher
+   entry points, the app's own resolved calls).
+2. Check that set.
+3. Harvest the new call edges those checks revealed.
+4. Repeat until a round adds nothing.
+
+### The failure mode, and therefore the gate
+
+Miss an edge and you skip a body that was needed. That does **not** crash — it
+surfaces to the user as a spurious `Unresolved`, i.e. a **wrong diagnostic on
+valid source**. Silent, plausible, and blamed on the user's code. This is the
+class of bug that must be gated before it is written.
+
+Required proof, at the file's existing standard:
+
+- A differential over **every corpus entry** — `check`, `check --traps`, and
+  `ckc run` (program output + exit code) — byte-identical against a binary from
+  the previous commit.
+- **Plus a probativity assertion**, or the differential is vacuous: assert the
+  reachable set is *strictly smaller* than 565 for at least one real entry. A
+  treeshaker that shakes nothing passes every equivalence test ever written.
+- The stdlib checked **as the app** in at least one leg — per "Probe the RIGHT
+  fixture" above, an app check never surfaces stdlib diagnostics, so an
+  app-only sweep would find nothing and prove nothing.
+- `stdlib_artifact_builds()` unchanged, so the memo's contract still holds.
+
+### Notes
+
+- Do not confuse this with **back-end** dead-code elimination — measured,
+  ~4 % of Cranelift's time, refuted above.
+- The **perf-budget gate** (work counters, "Ready to pick up" below) is the
+  right instrument here: the reachable-set size is a deterministic counter, far
+  better than wall-clock for gating this.
+- `Value::Record(Vec<(Symbol, Value)>)` heap-allocating per `eval_ref` (under
+  "Needs an owner ruling") is in the same subsystem, and is also the type whose
+  teardown is crashing the server. Three problems, one module.
 
 ## Method that worked — keep it
 
