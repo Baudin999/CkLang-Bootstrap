@@ -27,8 +27,8 @@ pub use manifest::{Dependency, Manifest};
 
 mod desugar;
 pub use desugar::{
-    DesugaredModule, Expansions, MailboxSpec, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat,
-    desugar_actors,
+    DesugaredModule, Expansions, MailboxSpec, RegionSeat, ReleaseSeat, SendSite, TypeSeat,
+    WidthSeat, desugar_actors,
 };
 
 mod fingerprint;
@@ -41,6 +41,36 @@ pub use resume::load_project_resumed;
 pub use loader::{
     LoadedFile, LoadedKind, LoadedProject, find_root, load_project, load_project_with_matcher,
 };
+
+/// Whether `code` is one of THIS crate's own diagnostics — raised by the §2a
+/// actor desugar itself (`ck_load::desugar`) or by the cross-file check that
+/// runs once the whole closure has loaded (`ck_load::loader::check_unhandled_sends`).
+///
+/// Every one of these is anchored to a span in the AUTHOR's WRITTEN source —
+/// never the desugar's GENERATED text, because the desugar is source-to-
+/// source and re-parsed (`plan_actor_state.md` §2a): once a page declares an
+/// actor, [`LoadedFile::src`] and its `tree` are the GENERATED text, but a
+/// diagnostic about a destructuring binder the desugar cannot splice, a
+/// `spawn`+`stop()` pair it refuses, a duplicate `receive<T>`, an
+/// unqualified send payload, or a message no declared `receive` accepts, is
+/// a fact about what the AUTHOR wrote — rendering it against the generated
+/// text would show the wrong line, or no line the reader ever wrote at all
+/// (T7). A caller with BOTH texts (`ck_driver`'s `written_src` /
+/// [`LoadedFile::written_src`]) renders a diagnostic in this set against the
+/// WRITTEN one and everything else — parser, resolver, type-checker — against
+/// the ordinary one.
+///
+/// A closed, hand-maintained set rather than a numeric range: the desugar's
+/// codes are not contiguous (E0311 is reserved elsewhere) and nothing else in
+/// the compiler should casually start minting `E03xx` codes assuming they'd
+/// pick this up for free.
+#[must_use]
+pub fn is_desugar_native(code: &str) -> bool {
+    matches!(
+        code,
+        "E0306" | "E0307" | "E0312" | "E0313" | "E0314" | "E0315" | "E0316" | "E0736" | "E0737"
+    )
+}
 
 /// One entry returned by [`FileSystem::read_dir`]: a child path and whether it
 /// is itself a directory (so the loader can pick `<root>/src` vs. recurse into

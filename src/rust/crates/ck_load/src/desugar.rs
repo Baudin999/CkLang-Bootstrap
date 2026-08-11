@@ -54,6 +54,7 @@
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
+use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxNode};
 use std::fmt::Write as _;
 
@@ -95,6 +96,10 @@ pub struct DesugaredModule {
     /// Which of [`src`](Self::src) the expansion wrote, and which of *that* the
     /// author had written — see [`Expansions`].
     pub expansions: Expansions,
+    /// Every `<target>.send(<payload>)` the rewrite recognized on this page —
+    /// **E0736**'s raw material, settled once the whole closure has loaded
+    /// (see [`SendSite`]).
+    pub send_sites: Vec<SendSite>,
 }
 
 /// One seated record literal in a generated `Actor::start` body — byte ranges
@@ -188,6 +193,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
         width_seats: marks.width_seats,
         mailboxes: marks.mailboxes,
         expansions: marks.expansions,
+        send_sites: marks.send_sites,
     })
 }
 
@@ -202,6 +208,7 @@ pub(crate) struct Marks {
     pub(crate) width_seats: Vec<WidthSeat>,
     pub(crate) mailboxes: Vec<MailboxSpec>,
     pub(crate) expansions: Expansions,
+    pub(crate) send_sites: Vec<SendSite>,
 }
 
 impl Marks {
@@ -280,6 +287,9 @@ fn fn_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<FnParts<'a>> {
 struct ReceiveParts<'a> {
     /// The message type text (`Inc`) — the `<…>` argument, verbatim.
     msg_text: String,
+    /// The `<…>` argument's own span — E0737's anchor (a duplicate `receive`
+    /// for the same message type points here, never at the whole slot).
+    msg_span: Span,
     /// The declared `concurrency N` — how many slots this receive's mailbox
     /// reserves ([`DEFAULT_CONCURRENCY`] when the slot wrote no clause).
     concurrency: u64,
@@ -298,6 +308,7 @@ fn receive_parts<'a>(
     diags: &mut Vec<Diagnostic>,
 ) -> Option<ReceiveParts<'a>> {
     let generics = child_node_of(node, SyntaxKind::GenericArgs)?;
+    let msg_span = generics.span;
     let msg_text = {
         let t = node_text(src, generics);
         t.strip_prefix('<')
@@ -376,6 +387,7 @@ fn receive_parts<'a>(
     };
     Some(ReceiveParts {
         msg_text,
+        msg_span,
         concurrency,
         binder_text,
         binder_name,
@@ -420,15 +432,23 @@ fn expand_actor(
             r.binder_text = format!("{binder}: {}", r.msg_text);
         }
     }
+    check_duplicate_receives(&name, &mut receives, diags);
 
     let cx = TouchCx::analyze(src, &name, &bindings, &helpers, spawn.as_ref(), &receives);
 
     emit_record(&name, &bindings, out);
-    let body = spawn_body(src, spawn.as_ref(), &cx, diags, receives.is_empty());
+    let body = spawn_body(src, spawn.as_ref(), &cx, diags, receives.is_empty(), marks);
     emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);
     emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
     for r in &receives {
-        let body = cx.rewrite_body(src, r.body, "", r.binder_name.as_deref(), diags);
+        let body = cx.rewrite_body(
+            src,
+            r.body,
+            "",
+            r.binder_name.as_deref(),
+            diags,
+            &mut marks.send_sites,
+        );
         let _ = write!(
             out,
             "impl Receive<{name}, {msg}> {{\n  fn ",
@@ -552,9 +572,17 @@ fn spawn_body(
     cx: &TouchCx,
     diags: &mut Vec<Diagnostic>,
     receiveless: bool,
+    marks: &mut Marks,
 ) -> Option<String> {
     let parts = spawn?;
-    let mut body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
+    let mut body = cx.rewrite_body(
+        src,
+        parts.body,
+        parts.params_text,
+        None,
+        diags,
+        &mut marks.send_sites,
+    );
     if let Some(p) = receiveless
         .then(|| lifecycle::build_pump(src, parts.body, diags))
         .flatten()
@@ -636,7 +664,14 @@ fn emit_helper_trait(
         .iter()
         .partition(|(parts, _)| cx.takes_c(&parts.name));
     for (parts, _) in &frees {
-        let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
+        let body = cx.rewrite_body(
+            src,
+            parts.body,
+            parts.params_text,
+            None,
+            diags,
+            &mut marks.send_sites,
+        );
         out.push_str("fn ");
         marks.authored_fn(out, &parts.name);
         let _ = write!(
@@ -659,7 +694,14 @@ fn emit_helper_trait(
     let _ = writeln!(out, "}}\n\nimpl {name}Ops<{name}> {{");
     for (parts, _) in &methods {
         let params = join_trailing_receiver(&format!("c: {name}"), parts.params_text);
-        let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
+        let body = cx.rewrite_body(
+            src,
+            parts.body,
+            parts.params_text,
+            None,
+            diags,
+            &mut marks.send_sites,
+        );
         out.push_str("  fn ");
         marks.authored_fn(out, &parts.name);
         let _ = write!(out, "({params}) {} ", parts.tail_text);
@@ -797,6 +839,11 @@ mod lifecycle;
 mod mailbox;
 pub use mailbox::MailboxSpec;
 use mailbox::read_concurrency;
+
+#[path = "desugar/checks.rs"]
+mod checks;
+pub use checks::SendSite;
+use checks::check_duplicate_receives;
 
 #[cfg(test)]
 #[path = "desugar/tests.rs"]

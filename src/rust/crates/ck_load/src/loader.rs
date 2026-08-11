@@ -38,7 +38,7 @@
 //! public surface, every declaration private, exactly the linker's lone-impl
 //! behavior.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -46,7 +46,7 @@ use ck_diag::Diagnostic;
 use ck_lex::{LiteralMatcher, TypedLiteral, lex, lex_with_matcher};
 use ck_parser::parse;
 use ck_span::{FileId, Span};
-use ck_syntax::{DeclHead, ModuleHeader, SyntaxNode, child_nodes};
+use ck_syntax::{ModuleHeader, SyntaxNode, child_nodes};
 
 use crate::FileSystem;
 use crate::manifest::{self, Manifest};
@@ -105,6 +105,10 @@ pub struct LoadedFile {
     /// (`crate::desugar::MailboxSpec`); sizing folds these, so the emitted text
     /// and the reported number read one `concurrency N`.
     pub mailboxes: Vec<crate::desugar::MailboxSpec>,
+    /// Every `<target>.send(<payload>)` this page's expansion recognized
+    /// (`crate::desugar::SendSite`) — **E0736**'s raw material, checked once
+    /// the whole closure has loaded (`check_unhandled_sends`).
+    pub send_sites: Vec<crate::desugar::SendSite>,
     /// Which of [`src`](Self::src) the §2a expansion wrote, and which of that
     /// the author had written (`crate::desugar::Expansions`). Empty for a page
     /// the desugar left alone.
@@ -118,6 +122,22 @@ pub struct LoadedFile {
     /// design. They are kept per file so a caller that *does* want the parser's
     /// surface (the app-owned reconcile) reads them here instead of re-parsing.
     pub parse_diagnostics: Vec<Diagnostic>,
+    /// The text the AUTHOR actually wrote — before the §2a actor desugar
+    /// regenerated the page. Identical to [`src`](Self::src) (a cheap clone,
+    /// never re-read from disk) for a page the desugar left alone.
+    ///
+    /// [`src`](Self::src) is the text [`tree`](Self::tree) was parsed from —
+    /// the desugar's GENERATED text once a page declares an actor — because
+    /// every later stage (resolve, type check, lowering) has to walk that
+    /// tree and needs its own text for span rendering. But a diagnostic the
+    /// desugar raises about the AUTHOR's OWN source (a destructuring binder
+    /// it cannot splice, a `spawn`+`stop()` combination it refuses, a
+    /// duplicate `receive<T>`) is anchored to a span in the WRITTEN text, not
+    /// the generated text that replaced it — rendering it against `src`
+    /// would show the wrong line, in a file the reader never wrote past the
+    /// end of (`CLAUDE.md` · probe-before-assert; T7). This field is what
+    /// such a diagnostic renders against.
+    pub written_src: String,
 }
 
 impl LoadedFile {
@@ -227,6 +247,25 @@ fn load_closure(
         load_unit(fs, &normalize(stdlib_root), &mut ctx);
     }
     load_unit(fs, &normalize(root), &mut ctx);
+    finish(ctx)
+}
+
+/// Build the final [`LoadedProject`] from an exhausted [`Ctx`], running the
+/// checks that need EVERY file of the closure loaded first — today just
+/// [`check_unhandled_sends`] (**E0736**). Shared by [`load_closure`] and
+/// [`crate::resume::load_project_resumed`] so a resumed (app-after-stdlib)
+/// load gets the same cross-file check a single-pass load does.
+pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
+    // A resumed load's `ctx.files` may include files an EARLIER `finish` (the
+    // matcher harness's own stdlib-only build) already ran this check over —
+    // filtering out anything already present keeps a re-scanned file from
+    // reporting its E0736 twice rather than trying to make the two calls
+    // partition the file set.
+    for d in check_unhandled_sends(&ctx.files) {
+        if !ctx.diagnostics.contains(&d) {
+            ctx.diagnostics.push(d);
+        }
+    }
     LoadedProject {
         files: ctx.files,
         diagnostics: ctx.diagnostics,
@@ -283,41 +322,61 @@ impl Ctx<'_> {
     /// for the linker and a future driver to consume.
     fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
         let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
-        let (mut src, lexed) = self.lex_file(file, &path, src);
+        let (written_src, lexed) = self.lex_file(file, &path, src);
         let mut typed_literals = lexed.typed_literals.clone();
         let mut parsed = parse(file, lexed);
+        let mut src = written_src.clone();
         let mut actors = Vec::new();
         let mut seats = Vec::new();
         let mut releases = Vec::new();
         let mut type_seats = Vec::new();
         let mut width_seats = Vec::new();
         let mut mailboxes = Vec::new();
+        let mut send_sites = Vec::new();
         let mut expansions = crate::desugar::Expansions::default();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
         // page is regenerated as its record + trait-impl expansion and re-parsed,
-        // so every later stage consumes only ordinary CkLang. The GENERATED text's
-        // parse diagnostics are surfaced (a parse error there is a desugar defect,
-        // never a user-source condition the parser gate owns); an actor-free page
-        // keeps its original parse untouched.
-        if let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree) {
+        // so every later stage consumes only ordinary CkLang.
+        //
+        // Only attempted when the WRITTEN text itself parsed clean. The desugar
+        // walks `parsed.tree` structurally (`ActorDecl` children, `receive`
+        // slots, …); a tree already carrying a parse error is unreliable
+        // ground to expand from, and — this is the fix — a parse error INSIDE
+        // an actor block used to be swallowed entirely: `parsed` was
+        // unconditionally reassigned to the SECOND parse below, discarding the
+        // first parse's diagnostics along with it, so `fn receive<Inc(m: Inc)`
+        // (a `<…>` that never closed) reported nothing from the parser — only
+        // whatever the desugar's best-effort walk over the broken tree
+        // cascaded into downstream. A page whose written text does not parse
+        // is now treated exactly like a non-actor page with a parse error:
+        // its diagnostics survive on `parse_diagnostics`, unexpanded.
+        if parsed.diagnostics.is_empty()
+            && let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree)
+        {
             actors = d.actor_names;
             seats = d.seats;
             releases = d.releases;
             type_seats = d.type_seats;
             width_seats = d.width_seats;
             mailboxes = d.mailboxes;
+            send_sites = d.send_sites;
             expansions = d.expansions;
             self.diagnostics.extend(d.diagnostics);
             let (new_src, lexed) = self.lex_file(file, &path, d.src);
             src = new_src;
             typed_literals.clone_from(&lexed.typed_literals);
             parsed = parse(file, lexed);
-            self.diagnostics.extend(parsed.diagnostics.clone());
+            // The SECOND parse's diagnostics are NOT also folded into
+            // `self.diagnostics` here: they already reach the app-facing
+            // surface through `parse_diagnostics` below, exactly like a
+            // non-actor page's — doing both used to report a genuine desugar
+            // defect (malformed generated text) twice over.
         }
         self.files.push(LoadedFile {
             file,
             path,
             src,
+            written_src,
             parse_diagnostics: parsed.diagnostics,
             tree: Arc::new(parsed.tree),
             kind,
@@ -328,6 +387,7 @@ impl Ctx<'_> {
             type_seats,
             width_seats,
             mailboxes,
+            send_sites,
             expansions,
         });
         file
@@ -379,170 +439,6 @@ fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) -> Manifes
     manifest::extract(&stored.tree, &stored.src)
 }
 
-/// Discover and pair one unit's module files (L2). The module directory is
-/// `<root>/src` when present, else `<root>`.
-fn discover_modules(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
-    let module_dir = module_dir(fs, root);
-    let mut paths = module_source_paths(fs, &module_dir);
-    paths.sort(); // deterministic FileId assignment regardless of FS order.
-
-    let mut unit: Vec<UnitFile> = Vec::new();
-    for path in paths {
-        let Ok(src) = fs.read(&path) else {
-            continue; // listed but unreadable — a racing FS; skip, don't crash.
-        };
-        let is_header = has_extension(&path, "ckh");
-        let file = ctx.ingest(path.clone(), src, LoadedKind::Module { is_header });
-        let stored = &ctx.files[file.0 as usize];
-        unit.push(UnitFile::from_tree(
-            &path,
-            is_header,
-            &stored.tree,
-            &stored.src,
-        ));
-    }
-    validate_unit(&unit, &mut ctx.diagnostics);
-}
-
-/// `<root>/src` if it is a directory, else `<root>` — "prefer `src/`, fall back
-/// to the root" (`docs/modules.md`).
-fn module_dir(fs: &dyn FileSystem, root: &Path) -> PathBuf {
-    let src = root.join("src");
-    let has_src = fs
-        .read_dir(root)
-        .into_iter()
-        .flatten()
-        .any(|e| e.is_dir && e.path.file_name() == src.file_name());
-    if has_src { src } else { root.to_path_buf() }
-}
-
-/// The `.ck` / `.ckh` files directly in `dir`, excluding the manifest and
-/// `config*.ck` (configuration, not a module). Non-recursive: nested
-/// directories are separate units, not part of this one's flat namespace.
-fn module_source_paths(fs: &dyn FileSystem, dir: &Path) -> Vec<PathBuf> {
-    fs.read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter(|e| !e.is_dir)
-        .map(|e| e.path)
-        .filter(|p| is_module_source(p))
-        .collect()
-}
-
-/// Whether `path` is a discoverable module file: a `.ck`/`.ckh` that is neither
-/// the `project.ck` manifest nor a `config*.ck` configuration file.
-fn is_module_source(path: &Path) -> bool {
-    if !(has_extension(path, "ck") || has_extension(path, "ckh")) {
-        return false;
-    }
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return false;
-    };
-    name != "project.ck" && !name.starts_with("config.")
-}
-
-fn has_extension(path: &Path, ext: &str) -> bool {
-    path.extension().is_some_and(|e| e == ext)
-}
-
-/// One discovered module file, reduced to what pairing/validation needs.
-struct UnitFile {
-    stem: String,
-    is_header: bool,
-    mod_name: Option<(String, Span)>,
-    header_has_fn: bool,
-}
-
-impl UnitFile {
-    fn from_tree(path: &Path, is_header: bool, tree: &SyntaxNode, src: &str) -> Self {
-        Self {
-            stem: path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or_default()
-                .to_owned(),
-            is_header,
-            mod_name: module_header_name(tree, src),
-            header_has_fn: is_header && declares_fn(tree),
-        }
-    }
-}
-
-/// The `mod Name` token text + span, or `None` if the header is missing (the
-/// parser already diagnosed that).
-fn module_header_name(tree: &SyntaxNode, src: &str) -> Option<(String, Span)> {
-    let header = child_nodes(tree).find_map(ModuleHeader::from_node)?;
-    let name = header.name()?;
-    Some((name.text(src).to_owned(), name.span))
-}
-
-/// Whether `tree` declares any top-level `fn` — a header that does needs an
-/// impl file (E0404); one of pure type definitions does not.
-fn declares_fn(tree: &SyntaxNode) -> bool {
-    child_nodes(tree).any(|n| matches!(DeclHead::from_node(n), Some(DeclHead::Fn(_))))
-}
-
-/// Emit E0603 (filename ≠ `mod Name`) per file and E0404 (a function-declaring
-/// header with no impl) per stem, for one unit's discovered files.
-fn validate_unit(unit: &[UnitFile], diagnostics: &mut Vec<Diagnostic>) {
-    for f in unit {
-        if let Some((name, span)) = &f.mod_name
-            && name != &f.stem
-        {
-            diagnostics.push(filename_mismatch(&f.stem, name, *span));
-        }
-    }
-    // Group by stem to find a function-declaring header whose `.ck` is absent.
-    let mut stems: BTreeMap<&str, StemInfo> = BTreeMap::new();
-    for f in unit {
-        let info = stems.entry(f.stem.as_str()).or_default();
-        if f.is_header {
-            if f.header_has_fn {
-                info.header_needing_impl = f.mod_name.as_ref().map(|(_, s)| *s);
-            }
-        } else {
-            info.has_impl = true;
-        }
-    }
-    for (stem, info) in stems {
-        if !info.has_impl
-            && let Some(span) = info.header_needing_impl
-        {
-            diagnostics.push(header_without_impl(stem, span));
-        }
-    }
-}
-
-/// Per-stem pairing state. `header_needing_impl` is `Some(span)` only for a
-/// header that declares functions (and so needs a `.ck`); a header of pure type
-/// definitions, or no header at all, leaves it `None`.
-#[derive(Default)]
-struct StemInfo {
-    has_impl: bool,
-    header_needing_impl: Option<Span>,
-}
-
-// -- Diagnostics -------------------------------------------------------------
-
-/// **E0603** — a file's name does not match its `mod Name` header line.
-fn filename_mismatch(stem: &str, mod_name: &str, span: Span) -> Diagnostic {
-    Diagnostic::error(
-        "E0603",
-        format!("file is named `{stem}` but declares `mod {mod_name}`"),
-        span,
-    )
-}
-
-/// **E0404** — a header (`.ckh`) declares functions but has no `.ck` impl file
-/// to body them. (A header of pure type definitions needs no impl.)
-fn header_without_impl(stem: &str, span: Span) -> Diagnostic {
-    Diagnostic::error(
-        "E0404",
-        format!("header `{stem}` declares functions but has no `.ck` implementation file"),
-        span,
-    )
-}
-
 /// **E0604** — a declared dependency's source is not present (no `project.ck`
 /// at its local path).
 fn dependency_absent(path: &str, span: Span) -> Diagnostic {
@@ -552,6 +448,14 @@ fn dependency_absent(path: &str, span: Span) -> Diagnostic {
         span,
     )
 }
+
+#[path = "loader/discovery.rs"]
+mod discovery;
+use discovery::{discover_modules, module_header_name};
+
+#[path = "loader/send_check.rs"]
+mod send_check;
+use send_check::check_unhandled_sends;
 
 #[cfg(test)]
 mod tests {

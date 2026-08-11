@@ -1,0 +1,70 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Sink.ck
+
+// CELL: an actor sends ITSELF a message of a type declared in its OWN
+// module — `self.send(Sink::Report { })` inside a `receive` body.
+//
+// Law:     `self` (docs/actors.md: "the current actor") IS the receiver `c`
+//          — the SAME receiver-first rewrite an ordinary actor-scope binding
+//          gets (`ck_load::desugar::rewrite::TouchCx::receiver_ref`); the
+//          payload's own qualified head (`Sink::Report`) names the target
+//          module, which the messages-live-beside-their-actor convention
+//          makes the SAME module as the sender here.
+// Position: a `receive` body, sending to `self`, naming a message declared in
+//          the sender's own module.
+//
+// T7 (2026-08-11): this was `E0303` ("expected a value, but `Report` is a
+// type") — a resolver bug, not a design restriction. `Mod::Item` classified
+// `Mod`'s head as `SameModuleType` (the actor's own desugared record shares
+// the actor's name) but only `resolve_qualified`'s value-position arm applied
+// the record/module fallback the §2a shape needs
+// (`ck_resolve::paths::record_head_module_fallback`); `resolve_constructor_path`
+// fell straight to the value-position check instead of trying the SAME
+// fallback first. No self-sends was an accidental restriction, not a designed
+// one — fixed by reusing the existing fallback in the constructor path too.
+
+mod Sink
+
+record Ping {}
+record Report {}
+
+actor Sink {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    self.send(Sink::Report {});
+  }
+
+  fn receive<Report>(m: Report) -> Unit {
+    announce();
+  }
+
+  fn announce() -> Unit effect Log {
+    Log::info("self-send delivered\n");
+
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Ping {});
+  }
+}
+
+# capability
+
+runs: 0

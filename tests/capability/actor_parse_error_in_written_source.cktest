@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: a genuine PARSE error inside a written `actor { }` block — a
+// `receive<…>` whose generic argument list never closes.
+//
+// Law:     the §2a desugar only expands a page whose WRITTEN text parsed
+//          clean (`ck_load::loader::Ctx::ingest`); a page that does not is
+//          left exactly as a non-actor page with a parse error is — its
+//          diagnostics survive on `parse_diagnostics`, unexpanded.
+// Position: a `receive` slot's unterminated `<…>`, INSIDE the actor block.
+//
+// T7 (2026-08-11): before this fix, `ingest` desugared and re-parsed
+// REGARDLESS of whether the written text parsed — `parsed` was
+// unconditionally reassigned to the SECOND (desugared) parse, discarding the
+// FIRST parse's diagnostics along with it. This exact shape reported
+// NOTHING from the parser: the malformed `<Inc(m: Inc)` vanished, and only
+// the desugar's best-effort walk over the broken tree cascaded into ~16
+// downstream parse errors, all pointing into GENERATED text past the end of
+// the author's file (verified: `impl Receive<Main, <Inc> {` at a line the
+// 9-line source never reached). The loader now reports the parser's own
+// complaint, once, at the position the author actually wrote.
+
+mod Main
+
+record Inc { n: u8 }
+
+actor Main {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Inc(m: Inc) -> Unit {}
+}
+
+# capability
+
+typecheck: E0020

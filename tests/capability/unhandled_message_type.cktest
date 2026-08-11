@@ -1,0 +1,55 @@
+# page: /Sink.ck
+
+// CELL: a `send` whose message type names no `receive<T>` slot the target
+// actor declared.
+//
+// Law:     the runtime routes incoming messages by TYPE (docs/actors.md ·
+//          "Multi-typed receive"), so a message the target never declared a
+//          `receive` for could never be delivered — **E0736**
+//          (`docs/errors/E0736.md`), checked once the whole project closure
+//          has loaded against the project-wide "actor module → declared
+//          message leaves" map (`ck_load::loader::check_unhandled_sends`),
+//          because a single page's own desugar pass has no view of a
+//          DIFFERENT page's `receive<T>` slots.
+// Position: the send site, naming a message declared in the TARGET's own
+//          module but not among its `receive<T>` slots.
+//
+// T7 (2026-08-11): this was JUST `E0301: cannot find \`ck_send_Unhandled\` in
+// module \`Sink\`` — a generated symbol (the desugar's own free-fn naming
+// convention) leaking into the user's face, at whatever line the SECOND
+// (desugared) parse put it. E0736 now names both the actor and the message,
+// at the send site the author wrote — declared here alongside it, not instead
+// of it: E0736 is a NEW cross-file check the loader runs once every file has
+// loaded, and it cannot also un-write the `Sink::ck_send_Unhandled(…)` call
+// the (still-clean-parsing) desugared text already committed to before that
+// check ran, so resolve still finds no such free fn and E0301 still fires
+// too. Honest residue, not a regression: the caller now has the RIGHT
+// diagnostic to act on, even though a redundant one rides along.
+
+mod Sink
+
+record Ping {}
+record Unhandled {}
+
+actor Sink {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {}
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let s: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    s.send(Sink::Unhandled {});
+  }
+}
+
+# capability
+
+typecheck: E0736, E0301

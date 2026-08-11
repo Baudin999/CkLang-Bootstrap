@@ -80,13 +80,3 @@ pub fn closure_check_diagnostics(
         stdlib_root,
     ))
 }
-
-/// [`closure_diagnostics`], paired with the app-owned file count off the same
-/// load (the vacuous-green guard, debt #58).
-#[must_use]
-pub fn closure_diagnostics_counted(
-    app_root: &Path,
-    stdlib_root: &Path,
-) -> (usize, Vec<(PathBuf, String, Vec<Diagnostic>)>) {
-    closure_files(crate::load::closure_diagnostics(app_root, stdlib_root))
-}
