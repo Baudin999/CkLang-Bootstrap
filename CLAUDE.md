@@ -305,3 +305,59 @@ Cranelift IR → object → linked binary (+ ck_rt floor lib)
   │
 runs in the `ck` Alpine container, emits the meta stream
 ```
+
+# The machine is finite — never manufacture load (owner decision, 2026-08-10)
+
+**This machine has 32 cores and one owner sitting in front of it.** It is not a
+CI runner, it is not elastic, and nobody is watching the thermals but the person
+whose desktop freezes when I get this wrong. Every command I run competes with
+the owner's session and with every other agent working in a sibling worktree.
+
+**The rule, non-negotiable: I never generate synthetic load.** No spin loops, no
+`stress` / `stress-ng` / `yes > /dev/null`, no farm of background subshells, no
+artificial contention of any kind — not to reproduce a bug, not to benchmark,
+not "just for a moment". If a defect only appears under load, the honest
+reproductions are: run the **real** workload (the actual test suite, the actual
+build), raise the iteration count on an otherwise idle machine, or constrain the
+process under test (`taskset`, `nice`, a `systemd-run --scope -p CPUQuota=`)
+so the *variable* is contention rather than the machine's survival.
+
+**Worked example (the incident this rule exists to prevent, 2026-08-10):** asked
+to finish a determinism slice, an agent tried to reproduce a layout-fragile
+`serve_equivalence` crash under contention and wrote:
+
+```bash
+# Deliberate CPU load: 48 spinners on 32 cores.
+for i in $(seq 1 48); do (while :; do :; done) & done
+```
+
+48 infinite busy-loops on 32 cores, plus 25 pairs of `serve_equivalence` runs —
+each of which spawns a resident compiler *and* a fresh compiler child per corpus
+entry. Load average passed 40, the CPU hit 88 °C, the desktop became
+unresponsive, and the batch **respawned after the first kill**. The owner had to
+intervene twice. The instinct (reproduce under contention) was sound; the method
+was indefensible.
+
+**Concurrency is capped, and the cap is not mine to raise:**
+
+1. **Builds honour `src/rust/.cargo/config.toml`'s `[build] jobs`.** I do not
+   pass `-j` / `--jobs` above it, do not export a larger `CARGO_BUILD_JOBS`, and
+   do not "temporarily" raise it. The owner may; I may not.
+2. **One workspace build at a time.** If a sibling agent is building, I wait —
+   `cargo` already serialises on the target-dir lock, and racing it with a second
+   target dir just doubles the core count for no gain.
+3. **Prefer `cargo build -p <crate>` / `cargo test -p <crate>`** while
+   iterating. The full workspace is for the final gate run, not the inner loop.
+4. **Loops over a whole-program test are measured in single digits.** A test
+   that spawns compiler children is not a cheap iteration; 20 runs of
+   `serve_equivalence` is ~70 compiler processes.
+
+**The tells (any one → stop, I am about to cook the machine):** I am writing
+`while :` or `while true` with `&` · `$(seq 1 N)` around a background subshell ·
+`stress`, `stress-ng`, `yes`, `dd if=/dev/zero` as a load source · `-j$(nproc)`
+or any explicit `-j` above the configured cap · `for i in $(seq 1 50)` around
+anything that compiles · the words "deliberate load", "saturate", "under
+contention" in a command I am about to run.
+
+**If I genuinely believe a measurement needs contention, I stop and ask the
+owner.** It is their machine, their thermals, and their afternoon.
