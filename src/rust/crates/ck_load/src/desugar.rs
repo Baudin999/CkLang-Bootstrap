@@ -496,6 +496,14 @@ fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
 /// `spawn`. A **receive-less** actor is the driver seat, so its body
 /// additionally carries the §3a registry pump (`lifecycle::build_pump`),
 /// spliced in before the closing brace.
+///
+/// The pump and `stop()` do not compose (E0313). The pump is appended AFTER
+/// the user's body and reads the receiver — `Supervisor::live(c.sup)` — while
+/// `stop` is the §3a hard kill that `munmap`s the region `c` IS. A
+/// receive-less actor has exactly one entry, `spawn`, so any `stop` it reaches
+/// runs strictly before the appended pump: the pair is a use-after-free by
+/// construction, not by interleaving. Refuse it here rather than emit it (the
+/// pump itself is scheduled for deletion — the per-actor `Floor::tick` law).
 fn spawn_body(
     src: &str,
     spawn: Option<&FnParts<'_>>,
@@ -508,9 +516,21 @@ fn spawn_body(
     if let Some(p) = receiveless
         .then(|| lifecycle::build_pump(src, parts.body, diags))
         .flatten()
-        && let Some(close) = body.rfind('}')
     {
-        body.insert_str(close, &p);
+        if let Some(at) = cx.reaches_stop(src, parts.body) {
+            diags.push(Diagnostic::error(
+                "E0313",
+                "a receive-less actor that starts child actors may not also `stop()` itself — \
+                 the compiler appends the registry drain pump after this `spawn` body, and it \
+                 reads the receiver (`c.sup`) that `stop` has already freed. Let this `spawn` \
+                 return without stopping (the pump ends when the registry empties), or move the \
+                 child-starting into an actor that does not stop itself"
+                    .to_owned(),
+                at,
+            ));
+        } else if let Some(close) = body.rfind('}') {
+            body.insert_str(close, &p);
+        }
     }
     Some(body)
 }

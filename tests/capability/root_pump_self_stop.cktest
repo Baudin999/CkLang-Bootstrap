@@ -1,0 +1,66 @@
+# page: /Counter.ck
+
+mod Counter
+
+record Inc {}
+
+actor Counter {
+
+  let mut index: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Inc>(m: Inc) -> Unit {
+    index with mut (index + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+// CELL: the §3a root pump meets the §3a hard kill — position 1 of 2 of the
+// lifecycle memory-safety law.
+//
+// Law:     generated code the compiler appends AFTER a user body may not be
+//          left reading a receiver that body has freed. A receive-less actor
+//          that starts children carries the generated registry pump
+//          (`while<1024> Supervisor::live(c.sup) > 0 { … }`) spliced in at the
+//          END of its `spawn`; `stop()` is the hard kill — deregister, then
+//          `munmap` the one region the receiver `c` IS. A receive-less actor
+//          has exactly ONE entry, so any `stop` it reaches runs strictly
+//          before the appended pump: the pair is a use-after-free by
+//          construction, not by interleaving. E0313 refuses it.
+//
+// Observed before the refusal landed: exit **139 (SIGSEGV)** on the pump's
+// first `c.sup` read. The isolating triple is one line wide — drop the
+// `done()` call and this app exits 0; drop the child start (so no pump is
+// emitted) and it exits 0 too.
+//
+// The `stop` here is reached THROUGH a helper, which is the shape that made
+// the crash hard to see: nothing in the `spawn` body names `stop`. The
+// refusal keys on `TouchCx`'s transitive helper closure, so the indirection
+// does not hide it.
+//
+// FORWARD MOVE EXPECTED: the pump is scheduled for deletion in favour of the
+// per-actor `Floor::tick` lifecycle law. Nothing appends to the user's
+// `spawn` body after that, so this combination stops being unsafe and this
+// cell moves forward to `runs: 0`. That the matrix will force the move in the
+// same commit is the mechanism working.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let counter: ActorRef<Counter::Counter> = Actor::start::<Counter::Counter>();
+    counter.send(Counter::Inc {});
+    done();
+  }
+
+  fn done() -> Unit {
+    stop();
+  }
+}
+
+# capability
+
+typecheck: E0313

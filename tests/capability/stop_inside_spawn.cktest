@@ -1,0 +1,53 @@
+# page: /Counter.ck
+
+// CELL: an actor that `stop()`s inside its OWN `spawn` — position 2 of 2 of
+// the lifecycle memory-safety law.
+//
+// Law:     `ck_start` must not touch the instance's region after the user
+//          `spawn` it invoked has run, because that `spawn` may lawfully have
+//          stopped the instance (§7 — a helper stopping the actor is exactly
+//          as legal as a `receive` body doing it, and `stop` `munmap`s the
+//          region). So the id is minted and stored BEFORE `ActorSpawn::spawn`,
+//          and the word `ck_start` hands back afterwards is a local.
+//
+// Observed before the reorder landed: exit **139 (SIGSEGV)**. `ck_start` ran
+// `ActorSpawn::spawn(c)` — which `munmap`ed the region — and then wrote
+// `c.id with mut (minted)` into it. The same ordering also made the `stop`
+// deregister id 0 (never minted yet) and then register a row nothing would
+// ever clear, so the fix closes a registry leak as well as the crash.
+//
+// The starter here keeps the handle and never sends through it, which is what
+// makes this cell about the START path alone: a send to the stopped id is a
+// different law and raises `Registry::Gone` on its own terms.
+
+mod Counter
+
+record Inc {}
+
+actor Counter {
+
+  let mut index: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    stop();
+  }
+
+  fn receive<Inc>(m: Inc) -> Unit {
+    index with mut (index + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let counter: ActorRef<Counter::Counter> = Actor::start::<Counter::Counter>();
+  }
+}
+
+# capability
+
+runs: 0

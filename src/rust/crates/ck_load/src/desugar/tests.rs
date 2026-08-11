@@ -421,6 +421,68 @@ fn a_non_spawn_let_may_destructure_freely() {
     assert!(desugar(src).src.contains("C::ck_drain(c.sup, h.id);"));
 }
 
+/// The pump and the hard kill do not compose (E0313). The pump is spliced in at
+/// the END of the receive-less actor's `spawn`, and it opens by reading the
+/// receiver — `Supervisor::live(c.sup)`. `stop()` `munmap`s the region `c` IS.
+/// A receive-less actor has exactly one entry, so a `stop` it reaches always
+/// runs first: emitting the pump anyway is a use-after-free by construction,
+/// which is what made the probe exit 139 (SIGSEGV) on the first `c.sup` read.
+///
+/// The refusal must see through a HELPER — the shape the crash actually took,
+/// where nothing in the `spawn` body itself names `stop`.
+#[test]
+fn a_root_pump_and_a_self_stop_do_not_compose_e0313() {
+    for (why, body) in [
+        ("stopped directly in `spawn`", "stop();"),
+        ("stopped through a helper", "done();"),
+        ("stopped two helpers deep", "outer();"),
+    ] {
+        let src = format!(
+            "mod M\n\nactor M {{\n  fn spawn() -> Unit {{\n    \
+             let h: ActorRef<C::C> = Actor::start::<C::C>();\n    {body}\n  }}\n  \
+             fn outer() -> Unit {{ done(); }}\n  fn done() -> Unit {{ stop(); }}\n}}\n"
+        );
+        assert_eq!(
+            codes(&src),
+            ["E0313"],
+            "a receive-less actor that starts a child and {why} must raise exactly one E0313"
+        );
+        assert!(
+            !desugar(&src).src.contains("ck_drain"),
+            "the pump must not be emitted once it has been refused — the whole point \
+             is that the appended text would read a freed receiver"
+        );
+    }
+}
+
+/// E0313's two escapes, each of which removes one half of the unsafe pair, and
+/// the one shape it must never reach. The triple is what isolates the law: one
+/// line is the whole difference between a segfault and a clean exit.
+#[test]
+fn e0313_leaves_each_half_of_the_pair_alone() {
+    // No child start → no pump appended → nothing reads the freed receiver.
+    let no_child = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    done();\n  }\n  fn done() -> Unit { stop(); }\n}\n";
+    assert!(codes(no_child).is_empty());
+    assert!(!desugar(no_child).src.contains("ck_drain"));
+
+    // No self-stop → the receiver outlives the pump → the pump is emitted.
+    let no_stop = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    let h: ActorRef<C::C> = Actor::start::<C::C>();\n  }\n}\n";
+    assert!(codes(no_stop).is_empty());
+    assert!(desugar(no_stop).src.contains("C::ck_drain(c.sup, h.id);"));
+
+    // An actor WITH receives gets no pump at all, so `stop` anywhere in it —
+    // including a helper both `spawn` and a `receive` call — stays legal. This
+    // is the `counter` corpus shape; E0313 reaching it would be a regression.
+    let receiver = "mod M\n\nrecord Inc {}\n\nactor M {\n  let mut n: u8 = 0::u8;\n  \
+                    fn spawn() -> Unit { done(); }\n  \
+                    fn receive<Inc>(m: Inc) -> Unit { done(); }\n  \
+                    fn done() -> Unit { stop(); }\n}\n";
+    assert!(
+        codes(receiver).is_empty(),
+        "E0313 is the PUMP's law — an actor that carries no pump may stop itself freely"
+    );
+}
+
 /// The expansion carries in the author's fns and adds its own; the two lists
 /// are what lets a later stage tell them apart on a page where the `actor`
 /// keyword no longer exists. `Counter` writes four (`spawn`, two `receive`s,
