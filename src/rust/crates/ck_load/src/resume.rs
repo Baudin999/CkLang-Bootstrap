@@ -11,7 +11,7 @@ use std::path::Path;
 use ck_lex::LiteralMatcher;
 
 use crate::FileSystem;
-use crate::loader::{Ctx, LoadedProject, load_unit, normalize};
+use crate::loader::{Ctx, LoadedProject, finish, load_unit, normalize};
 
 /// Resume a closure walk into `root`, reusing every file `prior` already read,
 /// lexed and parsed. `prior` must have been produced by a load of the injected
@@ -43,9 +43,5 @@ pub fn load_project_resumed(
         app_root: Some(normalize(root)),
     };
     load_unit(fs, &normalize(root), &mut ctx);
-    LoadedProject {
-        files: ctx.files,
-        diagnostics: ctx.diagnostics,
-        visited: ctx.visited,
-    }
+    finish(ctx)
 }

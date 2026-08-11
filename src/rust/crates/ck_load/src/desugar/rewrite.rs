@@ -77,6 +77,21 @@ impl TouchCx {
         self.helpers.get(helper).copied().unwrap_or(false)
     }
 
+    /// The receiver-relative text a bare name reads as, or `None` for a name
+    /// that is neither: `self` (docs/actors.md — "the current actor") IS the
+    /// receiver `c`; an actor-scope binding reads through it (`count` →
+    /// `c.count`). One law, two names — a self-send is not a special case,
+    /// it is the SAME receiver-first rewrite an ordinary binding gets.
+    pub(super) fn receiver_ref(&self, name: &str) -> Option<String> {
+        if name == "self" {
+            Some("c".to_owned())
+        } else if self.bindings.contains(name) {
+            Some(format!("c.{name}"))
+        } else {
+            None
+        }
+    }
+
     /// Where this body reaches `stop()` — the `stop` reference itself, or the
     /// call to the helper that reaches one — or `None` if it never does. The
     /// generated root pump is appended AFTER the user's `spawn` body and reads
@@ -119,6 +134,7 @@ impl TouchCx {
         params_text: &str,
         extra_binder: Option<&str>,
         diags: &mut Vec<Diagnostic>,
+        send_sites: &mut Vec<super::SendSite>,
     ) -> String {
         let Some(body) = body else {
             return "{}".to_owned();
@@ -140,6 +156,7 @@ impl TouchCx {
             scopes: vec![top],
             edits: Vec::new(),
             diags,
+            send_sites,
         };
         rw.walk(body);
         let mut edits = rw.edits;
@@ -217,10 +234,10 @@ struct TouchProbe<'a> {
 impl TouchProbe<'_> {
     fn walk(&mut self, node: &SyntaxNode) {
         // A binding read may hide behind a path-shaped postfix coercion
-        // (`index::u64`), so the binding/`stop` probe keys on the HEAD segment;
-        // a helper CALL is always a bare single-segment callee.
+        // (`index::u64`), so the binding/`stop`/`self` probe keys on the HEAD
+        // segment; a helper CALL is always a bare single-segment callee.
         if let Some((span, head)) = path_head_ident(self.src, node)
-            && (self.bindings.contains(head) || head == "stop")
+            && (self.bindings.contains(head) || head == "stop" || head == "self")
         {
             self.touches = true;
             if head == "stop" && self.stops.is_none() {
@@ -264,6 +281,9 @@ struct Rewriter<'a, 'd> {
     /// Collected byte edits, absolute offsets over the original source.
     edits: Vec<Edit>,
     diags: &'d mut Vec<Diagnostic>,
+    /// Every recognized send this body's rewrite routed — **E0736**'s raw
+    /// material, settled once the whole closure has loaded (`super::SendSite`).
+    send_sites: &'d mut Vec<super::SendSite>,
 }
 
 impl Rewriter<'_, '_> {
@@ -351,8 +371,9 @@ impl Rewriter<'_, '_> {
     /// cross-module spelling, leaf = the variant). The payload's own bytes
     /// stay IN PLACE (only the callee text ahead of them is replaced), so the
     /// ordinary walk still rewrites bindings inside it (`{ n: count }` →
-    /// `{ n: c.count }`). Anything else (an unqualified head, a non-ctor
-    /// payload) is left for the honest `SendUnsupported` lowering.
+    /// `{ n: c.count }`). Anything else (an unqualified head, a local
+    /// variable, any non-constructor payload) is **E0316** — see
+    /// [`send_payload_head`].
     fn try_rewrite_send(&mut self, node: &SyntaxNode) -> bool {
         let Some(callee) = child_nodes(node).next() else {
             return false;
@@ -376,15 +397,41 @@ impl Rewriter<'_, '_> {
             return false;
         };
         let Some((module, msg)) = send_payload_head(self.src, arg) else {
+            // A payload that is not a module-qualified constructor — a local
+            // variable (`let m = Mod::Msg { }; h.send(m)`), a bare
+            // unqualified literal, anything else. §4's rewrite has no target
+            // module/message to route through without a qualified head, and
+            // leaving it unrewritten used to fall all the way to LOWERING,
+            // which reported a stale pre-routing message ("there is no
+            // transport to enqueue onto yet") that has not been true since
+            // routing landed — an honest front-end error, at the payload the
+            // author wrote, replaces it.
+            self.diags.push(Diagnostic::error(
+                "E0316",
+                "a message send's payload must be a module-qualified constructor expression \
+                 (`Mod::Msg { … }` or `Mod::Union::Variant(…)`), written inline at the send \
+                 site — never a local variable or any other value. The desugar routes a send by \
+                 reading the payload's own qualified head; there is nothing to route through \
+                 once that head is gone"
+                    .to_owned(),
+                arg.span,
+            ));
             return false;
         };
-        // A bare actor-scope binding as the handle reads through the receiver.
+        self.send_sites.push(super::SendSite {
+            module: module.clone(),
+            message: msg.clone(),
+            payload: (arg.span.start.to_usize(), arg.span.end.to_usize()),
+        });
+        // A bare actor-scope binding as the handle reads through the receiver;
+        // `self` (docs/actors.md: "the current actor") IS the receiver, so a
+        // self-send (`self.send(Mod::Msg { … })`) reads it bare.
         let mut recv_text = node_text(self.src, recv).trim().to_owned();
         if let Some(n) = bare_path_ident(self.src, recv)
             && !self.shadowed(n)
-            && self.cx.bindings.contains(n)
+            && let Some(rewritten) = self.cx.receiver_ref(n)
         {
-            recv_text = format!("c.{n}");
+            recv_text = rewritten;
         }
         // Replace only the `h.send(` head; the payload bytes and the closing
         // paren stay, so the payload subtree rewrites through the normal walk.
@@ -441,17 +488,19 @@ impl Rewriter<'_, '_> {
     }
 
     /// A bare reference in value position: a binding reads through the
-    /// receiver (`count` → `c.count`); `sender` has no §2a replacement yet —
-    /// refuse honestly rather than invent one (`plan_actor_state.md` §2a).
+    /// receiver (`count` → `c.count`), and `self` (docs/actors.md: "the
+    /// current actor") reads as the receiver itself; `sender` has no §2a
+    /// replacement yet — refuse honestly rather than invent one
+    /// (`plan_actor_state.md` §2a).
     fn rewrite_bare_ref(&mut self, name: &str, span: Span) {
         if self.shadowed(name) {
             return;
         }
-        if self.cx.bindings.contains(name) {
+        if let Some(rewritten) = self.cx.receiver_ref(name) {
             self.edits.push(Edit::plain(
                 span.start.to_usize(),
                 span.end.to_usize(),
-                format!("c.{name}"),
+                rewritten,
             ));
         } else if name == "sender" {
             self.diags.push(Diagnostic::error(

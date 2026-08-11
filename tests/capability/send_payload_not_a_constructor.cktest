@@ -1,0 +1,48 @@
+# page: /Sink.ck
+
+// CELL: `h.send(<payload>)` whose payload is a local variable, not a
+// module-qualified constructor expression written inline.
+//
+// Law:     the §2a send rewrite routes by reading the payload's own
+//          qualified head (`Mod::Msg { … }` / `Mod::Union::Variant(…)`) —
+//          there is no target module/message to route through once that
+//          head is gone, so a payload that is not a constructor expression
+//          is **E0316**, raised where the rewrite gives up rather than left
+//          for the stale "no transport" lowering error
+//          (`ck_load::desugar::rewrite::try_rewrite_send`).
+// Position: the `send` call's argument, a bare local binding.
+
+mod Sink
+
+record Ping {}
+
+actor Sink {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {}
+}
+
+# page: /Main.ck
+
+// T7 (2026-08-11): this used to check clean, then fail at LOWERING with
+// `LowerError::SendUnsupported`'s pre-routing text — "there is no transport
+// to enqueue onto yet" — which stopped being true once routing landed
+// (`ck_load::desugar::rewrite::try_rewrite_send`), rendered with a raw
+// `Debug`-formatted `Span` rather than a line in the author's file. E0316 is
+// a front-end error, at the payload the author wrote, naming the real rule.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let s: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    let m: Sink::Ping = Sink::Ping {};
+    s.send(m);
+  }
+}
+
+# capability
+
+typecheck: E0316

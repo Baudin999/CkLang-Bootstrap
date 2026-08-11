@@ -21,7 +21,16 @@ providers" hands to the actor form: *"`actor X provides Effect` — providers th
 need their own state, mailbox, or supervision."* The parser knows the clause only
 as a **module** header (`mod Name provides Effect`, docs/modules.md · "Provider
 modules"), so on an `actor` head it stops at the keyword and the rest of the file
-is unparsed — hence the two `E0013`s and no diagnostics from the body below them.
+is unparsed — hence one `E0103` ("expected `{` after actor header") and the
+`E0013` cascade token right behind it, and no diagnostics from the body below
+them.
+
+(T7, 2026-08-11: was `2 × E0013` at `67, 2` — the desugar used to run over this
+page's tree regardless of whether it parsed, and only the SECOND (desugared,
+much-longer) parse's diagnostics survived, doubled by a since-fixed loader bug
+that folded them in twice. The desugar now skips a page whose WRITTEN text does
+not parse clean, so the parser's own complaint reports once each, at the real
+line the author wrote.)
 
 That body is not unknown, though: with the clause temporarily dropped, the whole
 of `TodoMem.ck` checks clean, so the `provides` clause is the only thing between
@@ -46,8 +55,8 @@ this app and a run. When the parser learns the actor form, this block empties an
 ### TodoMem.ck
 
 ```trap
-E0013: 67, 2
-E0013: 67, 2
+E0103: 12, 15
+E0013: 12, 15
 ```
 
 ### Main.ck

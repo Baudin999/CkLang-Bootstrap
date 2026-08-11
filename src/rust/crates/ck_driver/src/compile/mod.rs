@@ -595,10 +595,12 @@ pub(crate) fn render_closure_diagnostics(files: &[crate::load::FileDiagnostics])
         if !out.is_empty() {
             out.push('\n');
         }
-        out.push_str(&render_all(
+        out.push_str(&crate::load::render_file_split(
             &file.diagnostics,
             &crate::load::display_path(&file.path),
             &file.src,
+            &file.written_src,
+            crate::load::stderr_style(),
         ));
     }
     (!out.is_empty()).then_some(out)

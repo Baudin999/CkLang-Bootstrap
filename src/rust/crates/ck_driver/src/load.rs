@@ -190,6 +190,47 @@ pub(crate) fn render_loaded_diags(loaded: &LoadedProject, diags: &[Diagnostic]) 
     out
 }
 
+/// Render one file's diagnostics, split by whether each is one of the §2a
+/// actor desugar's OWN codes ([`ck_load::is_desugar_native`] — anchored to a
+/// span in `written_src`, the text the AUTHOR wrote) or anything else
+/// (parser / resolver / type-checker — anchored to `src`, the text
+/// [`ck_load::LoadedFile::tree`] was parsed from, which is the desugar's
+/// GENERATED text once a page declares an actor).
+///
+/// A [`Diagnostic`] carries no "which text" tag of its own — [`ck_diag::render_file`]
+/// takes exactly one `src` for a whole slice — so a file whose diagnostics mix
+/// the two kinds is rendered in up to two passes rather than picking a single
+/// (necessarily wrong for one kind) text. Order: written-coordinate first
+/// (T7 — the author's own refusal is the more actionable one), then the rest.
+pub(crate) fn render_file_split(
+    diagnostics: &[Diagnostic],
+    path_str: &str,
+    src: &str,
+    written_src: &str,
+    style: ck_diag::Style,
+) -> String {
+    let (written, rest): (Vec<Diagnostic>, Vec<Diagnostic>) = diagnostics
+        .iter()
+        .cloned()
+        .partition(|d| ck_load::is_desugar_native(d.code));
+    let mut out = String::new();
+    if !written.is_empty() {
+        out.push_str(&ck_diag::render_file(
+            &written,
+            path_str,
+            written_src,
+            style,
+        ));
+    }
+    if !rest.is_empty() {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&ck_diag::render_file(&rest, path_str, src, style));
+    }
+    out
+}
+
 /// One source file's structured diagnostics, paired with the text its spans
 /// index into. The closure sibling of the `(src, Vec<Diagnostic>)` pair
 /// [`front_end`] yields for a single file — but here each file of a whole
@@ -200,6 +241,12 @@ pub(crate) struct FileDiagnostics {
     pub(crate) path: PathBuf,
     /// That file's full source text (for lowering spans to `(line, col)`).
     pub(crate) src: String,
+    /// The text the AUTHOR wrote — [`ck_load::LoadedFile::written_src`].
+    /// Identical to [`src`](Self::src) for a page the §2a desugar left
+    /// alone. A diagnostic whose code is [`ck_load::is_desugar_native`]
+    /// renders against THIS text, never `src` — see
+    /// `crate::check::render_split`.
+    pub(crate) written_src: String,
     /// Every front-end diagnostic whose span falls in this file.
     pub(crate) diagnostics: Vec<Diagnostic>,
 }
@@ -534,15 +581,13 @@ fn group_app_diagnostics(
     by_file
         .into_iter()
         .map(|(path, diagnostics)| {
-            let src = loaded
-                .files
-                .iter()
-                .find(|f| f.path == path)
-                .map(|f| f.src.clone())
-                .unwrap_or_default();
+            let file = loaded.files.iter().find(|f| f.path == path);
+            let src = file.map(|f| f.src.clone()).unwrap_or_default();
+            let written_src = file.map(|f| f.written_src.clone()).unwrap_or_default();
             FileDiagnostics {
                 path,
                 src,
+                written_src,
                 diagnostics,
             }
         })

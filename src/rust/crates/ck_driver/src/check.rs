@@ -33,7 +33,6 @@ use std::path::Path;
 
 use ck_diag::Style;
 
-use crate::app;
 use crate::load;
 
 /// What one `ckc check <dir>` produced: the exact bytes for each stream, and
@@ -70,12 +69,12 @@ pub struct CheckText {
 #[must_use]
 pub fn project_text(dir: &Path, stdlib: &Path, traps: bool, bold: bool, cwd: &Path) -> CheckText {
     let style = if bold { Style::Bold } else { Style::Plain };
-    let (app_file_count, files) = if traps {
-        app::closure_diagnostics_counted(dir, stdlib)
+    let closure = if traps {
+        load::closure_diagnostics(dir, stdlib)
     } else {
-        app::closure_check_diagnostics(dir, stdlib)
+        load::closure_check_diagnostics(dir, stdlib)
     };
-    if app_file_count == 0 {
+    if closure.app_file_count == 0 {
         return CheckText {
             stdout: String::new(),
             stderr: format!(
@@ -88,24 +87,41 @@ pub fn project_text(dir: &Path, stdlib: &Path, traps: bool, bold: bool, cwd: &Pa
     let mut clean = true;
     let mut stdout = String::new();
     let mut stderr = String::new();
-    for (path, src, diagnostics) in &files {
-        if diagnostics.is_empty() {
+    for file in &closure.diagnostics {
+        if file.diagnostics.is_empty() {
             continue;
         }
         clean = false;
         if traps {
-            stdout.push_str(&trap_block(
-                &file_label(path),
-                &ck_cktest::diagnostics_to_traps(diagnostics, src),
-            ));
+            // Two passes, ONE trap block: a diagnostic anchored to the
+            // author's WRITTEN text (`ck_load::is_desugar_native` — a
+            // destructuring binder the desugar cannot splice, an unhandled
+            // send, …) computes its `line, col` off `written_src`; anything
+            // else (parser / resolver / type-checker) off the ordinary
+            // `src` — the desugar's GENERATED text once this page declares
+            // an actor. Concatenating keeps the ONE-heading trap.md shape.
+            let (written, rest): (Vec<_>, Vec<_>) = file
+                .diagnostics
+                .iter()
+                .cloned()
+                .partition(|d| ck_load::is_desugar_native(d.code));
+            let mut traps = ck_cktest::diagnostics_to_traps(&written, &file.written_src);
+            traps.extend(ck_cktest::diagnostics_to_traps(&rest, &file.src));
+            stdout.push_str(&trap_block(&file_label(&file.path), &traps));
         } else {
             // One blank line between rendered files, matching the blank line
             // between windows within one file.
             if !stderr.is_empty() {
                 stderr.push('\n');
             }
-            let path_str = load::display_path_from(path, cwd);
-            stderr.push_str(&ck_diag::render_file(diagnostics, &path_str, src, style));
+            let path_str = load::display_path_from(&file.path, cwd);
+            stderr.push_str(&load::render_file_split(
+                &file.diagnostics,
+                &path_str,
+                &file.src,
+                &file.written_src,
+                style,
+            ));
         }
     }
     if clean {
