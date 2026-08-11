@@ -72,9 +72,11 @@ impl Scratch {
             "ck-stdlib-memo-{tag}-{}-{nanos}",
             std::process::id()
         ));
-        let corpus = repo_root().join("tests").join("corpus");
-        copy_tree(&corpus.join("stdlib"), &root.join("stdlib"));
-        copy_tree(&corpus.join("helloWorld"), &root.join("app"));
+        let repo = repo_root();
+        // The stdlib is a library and stays in the read tree; `helloWorld` is
+        // resolved by name because it lives in the run tree.
+        copy_tree(&repo.join("tests").join("corpus").join("stdlib"), &root.join("stdlib"));
+        copy_tree(&ck_cktest::corpus_app_dir(&repo, "helloWorld"), &root.join("app"));
         Self { root }
     }
 

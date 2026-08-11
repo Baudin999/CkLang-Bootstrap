@@ -669,11 +669,11 @@ fn unique_scratch_dir() -> PathBuf {
 }
 
 /// The corpus app directory `<repo>/tests/corpus/<name>`, canonicalized.
+/// Resolve the app by NAME across both corpus roots (`ck_cktest::corpus_app_dir`),
+/// so moving an app between `tests/corpus/` and `tests/corpus_test_run/` does not
+/// break this gate.
 fn corpus_app(name: &str) -> PathBuf {
-    repo_root()
-        .join("tests")
-        .join("corpus")
-        .join(name)
+    ck_cktest::corpus_app_dir(&repo_root(), name)
         .canonicalize()
         .unwrap_or_else(|e| panic!("canonicalize the corpus app `{name}`: {e}"))
 }

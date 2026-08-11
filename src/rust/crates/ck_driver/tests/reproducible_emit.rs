@@ -194,8 +194,11 @@ fn unique_scratch_dir() -> PathBuf {
 }
 
 /// The corpus app directory `<repo>/tests/corpus/<name>`.
+/// Resolve the app by NAME across both corpus roots (`ck_cktest::corpus_app_dir`),
+/// so moving an app between `tests/corpus/` and `tests/corpus_test_run/` does not
+/// break this gate.
 fn corpus_app(name: &str) -> PathBuf {
-    repo_root().join("tests").join("corpus").join(name)
+    ck_cktest::corpus_app_dir(&repo_root(), name)
 }
 
 /// The repo root, four parents above this crate's manifest dir

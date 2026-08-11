@@ -1,16 +1,53 @@
-//! `RUNTIME_EXEMPT` — the runtime-gate exemption allow-list — plus the
-//! disk-app helpers and the `runtime_coverage_is_exhaustive` gate `#[test]`
-//! that reconciles it and [`crate::registry::RUNTIME_TESTED`] against the
-//! corpus on disk. Split out of the former single-file `runtime_registry.rs`
-//! (R3); see the crate doc (`main.rs`) for the two-tier contract.
+//! [`RUNTIME_EXEMPT`] — the one surviving allow-list — and the
+//! `runtime_coverage_is_exhaustive` gate that reconciles it against the two
+//! corpus trees on disk. See the crate doc (`main.rs`) for the contract.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use crate::registry::RUNTIME_TESTED;
+/// Apps that live in the READ tree (`tests/corpus/`) despite being clean and
+/// runnable — a deliberate choice not to execute them, one justified row each
+/// (CLAUDE.md rule 4). A new exemption is a conscious addition, never a prefix
+/// wildcard.
+const RUNTIME_EXEMPT: &[(&str, &str)] = &[
+    // Owner ruling 2026-07-19: the tensor research stones are runtime-gate
+    // exceptions — they are experiments being read, not contracts being held.
+    ("tensor_attention", "owner 2026-07-19: tensor research stone"),
+    ("tensor_backprop", "owner 2026-07-19: tensor research stone"),
+    ("tensor_bisect", "owner 2026-07-19: tensor research stone"),
+    ("tensor_compose", "owner 2026-07-19: tensor research stone"),
+    ("tensor_fed", "owner 2026-07-19: tensor research stone"),
+    ("tensor_fedv2", "owner 2026-07-19: tensor research stone"),
+    ("tensor_isolate", "owner 2026-07-19: tensor research stone"),
+    ("tensor_matvec", "owner 2026-07-19: tensor research stone"),
+    ("tensor_race", "owner 2026-07-19: tensor research stone"),
+    ("tensor_train", "owner 2026-07-19: tensor research stone"),
+    ("tensor_ttt", "owner 2026-07-19: tensor research stone"),
+    ("tensor_ttt_fed", "owner 2026-07-19: tensor research stone"),
+    ("tensor_ttt_unlearn", "owner 2026-07-19: tensor research stone"),
+    ("tensor_unlearn", "owner 2026-07-19: tensor research stone"),
+    ("tensor_xor", "owner 2026-07-19: tensor research stone"),
+    // Owner ruling 2026-08-11: the drag-race benchmarks each sieve for a FIXED
+    // 5-second window and report a pass count. Their output is a score, not an
+    // assertion — gating on it would be gating on this machine's wall clock —
+    // and eight of them would add ~40s to every suite run for no contract.
+    // `primes_actor` (the same sieve, proof-chain form) IS run.
+    ("primes_actor_garage", "owner 2026-08-11: 5s benchmark, score not contract"),
+    ("primes_actor_garage_bitwise", "owner 2026-08-11: 5s benchmark, score not contract"),
+    ("primes_actor_garage_bitwise_v2", "owner 2026-08-11: 5s benchmark, score not contract"),
+    ("primes_actor_garage_bitwise_v3", "owner 2026-08-11: 5s benchmark, score not contract"),
+    ("primes_actor_garage_bitwise_v4", "owner 2026-08-11: 5s benchmark, score not contract"),
+    ("primes_actor_garage_wheel_v1", "owner 2026-08-11: 5s benchmark, score not contract"),
+    ("primes_actor_garage_wheel_v2", "owner 2026-08-11: 5s benchmark, score not contract"),
+    ("primes_actor_garage_wheel_v3", "owner 2026-08-11: 5s benchmark, score not contract"),
+    // Interactive: the game READS stdin, so its contract cannot be expressed as
+    // a declarative `run.md` (the sweep gives it no input and it prints "Bye."
+    // at EOF). It keeps its bespoke `ml_tictactoe_run.rs`, which drives the
+    // moves — so this row means "not in the sweep", NOT "not covered".
+    ("ml_tictactoe", "interactive stdin; covered by ml_tictactoe_run.rs"),
+];
 
-/// The repo root, four parents above this crate's manifest dir
-/// (`<repo>/src/rust/crates/ck_driver`).
+/// The repo root, four parents above this crate's manifest dir.
 fn repo_root() -> PathBuf {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut ancestors = manifest.ancestors();
@@ -23,21 +60,11 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// The corpus app directory `<repo>/tests/corpus/<name>`.
-fn corpus_dir(app: &str) -> PathBuf {
-    repo_root().join("tests").join("corpus").join(app)
-}
-
-/// The app's `Main.ck` entry file.
-fn corpus_main(app: &str) -> PathBuf {
-    corpus_dir(app).join("Main.ck")
-}
-
-/// Every corpus app on disk, sorted — the data-driven ground truth.
-fn corpus_apps() -> Vec<String> {
-    let root = repo_root().join("tests").join("corpus");
+/// Directory names under `tests/<tree>/`, sorted — the disk-derived ground truth.
+fn apps_in(tree: &str) -> Vec<String> {
+    let root = repo_root().join("tests").join(tree);
     let mut apps: Vec<String> = std::fs::read_dir(&root)
-        .unwrap_or_else(|e| panic!("read tests/corpus: {e}"))
+        .unwrap_or_else(|e| panic!("read tests/{tree}: {e}"))
         .filter_map(Result::ok)
         .filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -46,166 +73,46 @@ fn corpus_apps() -> Vec<String> {
     apps
 }
 
-/// The runtime-gate **exemption** allow-list: (app name, one-line
-/// justification). An app listed here is excused from the "clean + runnable
-/// ⇒ must appear in [`RUNTIME_TESTED`]" requirement in
-/// `runtime_coverage_is_exhaustive` — owner ruling (2026-07-19): the tensor
-/// research stones are runtime-gate exceptions and do not need a `#[test]`.
-///
-/// This is a CLAUDE.md-rule-4 allow-list: every row's justification is the
-/// reason THIS app is exempt, never a shared blanket excuse, and adding a row
-/// is a conscious per-app decision — never a prefix/glob wildcard over
-/// `tensor_*`. `runtime_coverage_is_exhaustive` stale-checks this list the
-/// same way it stale-checks `RUNTIME_TESTED`: every entry must exist on disk,
-/// and an app cannot be in both lists (an exempt app with a runtime test is a
-/// stale exemption — remove the row).
-pub(crate) const RUNTIME_EXEMPT: &[(&str, &str)] = &[
-    (
-        "tensor_attention",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_backprop",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_bisect",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_compose",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_fed",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_fedv2",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_isolate",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_matvec",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_race",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_train",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_ttt",
-        "owner ruling 2026-07-19 (extended 2026-07-20 to the ml-challenges stones): tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_ttt_fed",
-        "owner ruling 2026-07-19 (extended 2026-07-20 to the ml-challenges stones): tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_ttt_unlearn",
-        "owner ruling 2026-07-19 (extended 2026-07-20 to the ml-challenges stones): tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_unlearn",
-        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-    (
-        "tensor_xor",
-        "owner ruling 2026-07-19 (extended 2026-07-20 to the ml-challenges stones): tensor research stones are runtime-gate exceptions — no #[test] required",
-    ),
-];
-
-/// Disk-derived runtime-coverage gate. The corpus app set comes from
-/// [`corpus_apps`] (the directory listing), never a hand-kept list, so a new app
-/// is under the gate the moment it lands. The contract, for every app on disk:
-///
-/// - **runnable** = it has a `Main.ck` entry; **clean** = it ships no `trap.md`.
-/// - A clean, runnable app MUST appear in [`RUNTIME_TESTED`] — emptying a
-///   `trap.md` cannot silently leave a runnable app un-run (the silent cap this
-///   replaces: the retired hand-typed 3-app list over 11 apps on disk) —
-///   UNLESS it is listed in [`RUNTIME_EXEMPT`] (owner ruling, 2026-07-19: the
-///   tensor research stones are runtime-gate exceptions, no `#[test]` required).
-/// - Every [`RUNTIME_TESTED`] entry must exist on disk, be clean (a runtime test
-///   asserts against a finished front-end, so the app may not still declare a
-///   `trap.md`), and have a readable `Main.ck`.
-/// - Every [`RUNTIME_EXEMPT`] entry must exist on disk, and an app may not be
-///   in both [`RUNTIME_EXEMPT`] and [`RUNTIME_TESTED`] at once (an exempt app
-///   with a runtime test is a stale exemption row).
-///
-/// Apps without a `Main.ck` are library units (e.g. `stdlib`, `types`); they are
-/// diagnostics-only by construction and carry no runtime obligation here.
 #[test]
 fn runtime_coverage_is_exhaustive() {
-    let apps = corpus_apps();
-    let tested: BTreeSet<&str> = RUNTIME_TESTED.iter().copied().collect();
+    let read_tree = apps_in("corpus");
+    let run_tree: BTreeSet<String> = apps_in("corpus_test_run").into_iter().collect();
     let exempt: BTreeSet<&str> = RUNTIME_EXEMPT.iter().map(|(app, _)| *app).collect();
+
     let mut failures = Vec::new();
 
-    // No stale entries: every RUNTIME_TESTED app exists on disk.
-    for app in &tested {
-        if !apps.iter().any(|a| a == app) {
-            failures.push(format!(
-                "`RUNTIME_TESTED` lists `{app}`, which is not a corpus app on disk",
-            ));
-        }
-    }
-
-    // No stale entries: every RUNTIME_EXEMPT app exists on disk.
+    // (1) No stale exemptions.
     for app in &exempt {
-        if !apps.iter().any(|a| a == app) {
+        if !read_tree.iter().any(|a| a == app) {
             failures.push(format!(
-                "`RUNTIME_EXEMPT` lists `{app}`, which is not a corpus app on disk",
+                "`RUNTIME_EXEMPT` lists `{app}`, which is not a directory in tests/corpus/",
             ));
         }
     }
 
-    // An app cannot be both tested and exempt: a runtime test makes the
-    // exemption row stale.
-    for app in tested.intersection(&exempt) {
-        failures.push(format!(
-            "corpus app `{app}` is in both `RUNTIME_TESTED` and `RUNTIME_EXEMPT`; it has a \
-             runtime test — remove the exemption row",
-        ));
+    // (2) Exempt AND run is contradictory.
+    for app in &exempt {
+        if run_tree.contains(*app) {
+            failures.push(format!(
+                "`{app}` is in `RUNTIME_EXEMPT` but also lives in tests/corpus_test_run/, \
+                 where it IS run — drop the exemption row",
+            ));
+        }
     }
 
-    for app in &apps {
-        let runnable = corpus_main(app).is_file();
-        let clean = !corpus_dir(app).join("trap.md").is_file();
-        let is_tested = tested.contains(app.as_str());
-        let is_exempt = exempt.contains(app.as_str());
-
-        // A clean, runnable app with no runtime test is the silent cap we forbid
-        // — unless it is a declared RUNTIME_EXEMPT exception.
-        if clean && runnable && !is_tested && !is_exempt {
+    // (3) The hole the split introduces: a clean, runnable app parked in the
+    // read tree where nothing executes it.
+    for app in &read_tree {
+        let dir = repo_root().join("tests").join("corpus").join(app);
+        let runnable = dir.join("Main.ck").is_file();
+        let clean = !dir.join("trap.md").is_file();
+        if clean && runnable && !exempt.contains(app.as_str()) {
             failures.push(format!(
                 "corpus app `{app}` compiles clean (no trap.md) and is runnable (has Main.ck) \
-                 but has no runtime `#[test]`; write one and add `{app}` to `RUNTIME_TESTED` \
-                 (do not leave a clean app diagnostics-only)",
+                 but sits in tests/corpus/, where nothing runs it.\n  \
+                 Move it to tests/corpus_test_run/ and give it a `run.md`, or add a justified \
+                 `RUNTIME_EXEMPT` row saying why it must not be run.",
             ));
-        }
-
-        if is_tested {
-            if !clean {
-                failures.push(format!(
-                    "corpus app `{app}` is in `RUNTIME_TESTED` but still ships a `trap.md`; a \
-                     runtime test must assert against a clean front-end — remove it from \
-                     `RUNTIME_TESTED` until the trap.md empties",
-                ));
-            }
-            let main = corpus_main(app);
-            if let Err(e) = std::fs::read_to_string(&main) {
-                failures.push(format!(
-                    "runtime-tested corpus app `{app}` has no readable entry at {}: {e}",
-                    main.display(),
-                ));
-            }
         }
     }
 

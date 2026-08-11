@@ -45,9 +45,33 @@ fn repo_root() -> PathBuf {
 // file (including non-modules) and never failed.
 // ===========================================================================
 
-/// `tests/corpus/<app>/`.
+/// The two corpus roots, in resolution order.
+///
+/// - `tests/corpus/` — apps that exist to be **read**: syntax references, and
+///   the `*_trapped` apps that by construction never produce a binary.
+/// - `tests/corpus_test_run/` — apps that must **work**, additionally compiled
+///   and executed by `corpus_run.rs` against their `run.md`.
+///
+/// The split is about whether an app RUNS. Diagnostics are gated identically in
+/// both trees: this sweep reconciles every app in both, so moving an app between
+/// them can never weaken its compile-time contract. `stdlib` lives in the read
+/// tree, and listing that root first keeps `corpus_dir("stdlib")` resolving there.
+fn corpus_roots() -> [PathBuf; 2] {
+    let tests = repo_root().join("tests");
+    [tests.join("corpus"), tests.join("corpus_test_run")]
+}
+
+/// `<root>/<app>/` for whichever root holds `app`. App names are unique across
+/// the two roots — [`corpus_apps`] asserts it — so this is unambiguous. An
+/// unknown name resolves against the read tree purely so the resulting error
+/// message names a real path.
 fn corpus_dir(app: &str) -> PathBuf {
-    repo_root().join("tests").join("corpus").join(app)
+    let roots = corpus_roots();
+    roots
+        .iter()
+        .map(|root| root.join(app))
+        .find(|candidate| candidate.is_dir())
+        .unwrap_or_else(|| roots[0].join(app))
 }
 
 /// The role a corpus file plays, decided by **name alone** (`corpus_diagnostics`
@@ -254,24 +278,43 @@ fn reconcile_app(app: &str) -> Vec<String> {
     failures
 }
 
-/// Every app folder under `tests/corpus/`, sorted. The reconcile sweep and the
-/// inspect print both iterate this directly — there is **no coverage manifest
-/// and no "parked" state**. Every app is reconciled; a newly-added folder is
-/// under the gate the moment it lands (it must compile clean or declare its gaps
-/// in a `trap.md`). Directory iteration is the strongest form of "no silent
-/// caps" (`corpus_diagnostics` §5/§6): nothing can be omitted, because nothing is
-/// enumerated by hand. A multi-file app's cross-module `E0301` (today's
-/// single-file loader can't see a sibling module) is *not* an excuse to park it
-/// — it is a real compiler gap, declared in the app's `trap.md`, that ratchets
-/// away when closure resolution lands.
+/// Every app folder under **both** [`corpus_roots`], sorted. The reconcile sweep
+/// and the inspect print both iterate this directly — there is **no coverage
+/// manifest and no "parked" state**. Every app is reconciled; a newly-added
+/// folder is under the gate the moment it lands (it must compile clean or
+/// declare its gaps in a `trap.md`). Directory iteration is the strongest form
+/// of "no silent caps" (`corpus_diagnostics` §5/§6): nothing can be omitted,
+/// because nothing is enumerated by hand. A multi-file app's cross-module
+/// `E0301` (today's single-file loader can't see a sibling module) is *not* an
+/// excuse to park it — it is a real compiler gap, declared in the app's
+/// `trap.md`, that ratchets away when closure resolution lands.
+///
+/// Panics if a name appears in both roots: [`corpus_dir`] resolves apps by name,
+/// so a duplicate would silently gate one folder twice and the other never.
 fn corpus_apps() -> Vec<String> {
-    let root = repo_root().join("tests").join("corpus");
-    let mut apps: Vec<String> = std::fs::read_dir(&root)
-        .unwrap_or_else(|e| panic!("read tests/corpus: {e}"))
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
+    let mut apps: Vec<String> = Vec::new();
+    let mut seen: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for root in corpus_roots() {
+        if !root.is_dir() {
+            continue;
+        }
+        for entry in std::fs::read_dir(&root)
+            .unwrap_or_else(|e| panic!("read {}: {e}", root.display()))
+            .filter_map(Result::ok)
+            .filter(|e| e.path().is_dir())
+        {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if let Some(first) = seen.insert(name.clone(), entry.path()) {
+                panic!(
+                    "corpus app `{name}` exists in BOTH roots ({} and {}); \
+                     app names resolve by name alone, so it must live in exactly one",
+                    first.display(),
+                    entry.path().display(),
+                );
+            }
+            apps.push(name);
+        }
+    }
     apps.sort();
     apps
 }

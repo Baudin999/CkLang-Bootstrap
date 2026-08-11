@@ -36,8 +36,11 @@ fn stdlib_root() -> PathBuf {
     repo_root().join("tests").join("corpus").join("stdlib")
 }
 
+/// Resolve the app by NAME across both corpus roots (`ck_cktest::corpus_app_dir`),
+/// so moving an app between `tests/corpus/` and `tests/corpus_test_run/` does not
+/// break this gate.
 fn corpus(stone: &str) -> PathBuf {
-    repo_root().join("tests").join("corpus").join(stone)
+    ck_cktest::corpus_app_dir(&repo_root(), stone)
 }
 
 /// A purpose-built app under this crate's `tests/fixtures`.

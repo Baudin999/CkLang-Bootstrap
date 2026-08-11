@@ -193,7 +193,7 @@ fn unique_name(prefix: &str) -> String {
 
 /// The corpus app directory `<repo>/tests/corpus/<name>`.
 fn corpus_app(name: &str) -> PathBuf {
-    repo_root().join("tests").join("corpus").join(name)
+    repo_root().join("tests").join("corpus_test_run").join(name)
 }
 
 /// The repo root, four parents above this crate's manifest dir

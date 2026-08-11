@@ -24,12 +24,17 @@ use ck_load::MemFs;
 mod capability;
 mod diag_trap;
 mod pipeline;
+mod run_expect;
 pub use capability::{
     Capability, CapabilityReconciliation, Stage, parse_capability, reconcile_capability,
 };
 pub use diag_trap::{TrapLine, TrapReconciliation, parse_trap_lines, reconcile_diagnostic_traps};
 use diag_trap::{line_col, parse_trap_line};
 pub use pipeline::{build_const_eval_bodies, standard_glyph_methods};
+pub use run_expect::{
+    CORPUS_ROOTS, DEFAULT_BINARY_MAX, ExitExpect, RunExpect, corpus_app_dir, parse_run_block,
+    parse_run_md,
+};
 use pipeline::{lex_parse_pages, resolve_pages};
 
 /// A virtual-FS page: one entry in the documented `# page:` table.

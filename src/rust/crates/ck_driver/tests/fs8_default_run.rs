@@ -6,7 +6,7 @@
 //!
 //! The declared target carries the slice's definition of done:
 //!
-//! - **helloWorld** — `ckc run tests/corpus/helloWorld` (default stdlib)
+//! - **helloWorld** — `ckc run tests/corpus_test_run/helloWorld` (default stdlib)
 //!   produces a freestanding static ELF (empty `NEEDED`, `nm -u` empty, no
 //!   libc/`ck_rt` symbols, low KB), prints exactly `hello, world`, exits 0,
 //!   and emits the full 5-event actor + arena meta stream **field-for-field
@@ -39,7 +39,7 @@ use ck_driver::run::work_dir_for;
 /// The libc / `ck_rt` symbols a freestanding binary must not reference.
 const FORBIDDEN_SYMBOLS: &[&str] = &["ck_rt_", "printf", "malloc", "memcpy", "memcmp", "__libc"];
 
-/// `ckc run tests/corpus/helloWorld` on the DEFAULT stdlib path: freestanding
+/// `ckc run tests/corpus_test_run/helloWorld` on the DEFAULT stdlib path: freestanding
 /// ELF, `hello, world`, exit 0, the full 5-event stream golden-shape-diffed.
 #[test]
 fn hello_world_runs_freestanding_on_the_default_stdlib_path() {
@@ -240,7 +240,7 @@ fn unique_name(prefix: &str) -> String {
 }
 
 fn corpus_app(name: &str) -> PathBuf {
-    repo_root().join("tests").join("corpus").join(name)
+    repo_root().join("tests").join("corpus_test_run").join(name)
 }
 
 fn repo_root() -> PathBuf {

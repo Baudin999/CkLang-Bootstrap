@@ -96,6 +96,18 @@ usage:
             [--stdlib <p>]   holding the stdlib artifact in memory, one compilation
                              transaction per request over a Unix socket. Exits when
                              the `ckc` binary is rebuilt.
+                             NO SOCKET PLUMBING IS NEEDED: both `serve` and
+                             `--serve` default to the SAME path,
+                             /tmp/ck-serve/<build-id>.sock, derived from this
+                             binary's build identity — so
+                               ckc serve --stdlib <p> &
+                               ckc run <app> --serve
+                             just connects, and a rebuilt compiler gets a new id
+                             rather than reaching a stale server. Pass --socket
+                             only to run two servers on one build.
+                             Batch shape (compiling many apps against one stdlib):
+                             start ONE server, then pass `--serve` per app — the
+                             stdlib is parsed once, not once per app.
   ckc test <dir> [--mem]     compile + run the app's `test fn`s in the container and
              [--opt <level>] report pass/fail (reconciled from the meta stream);
                              `--mem` adds the calculated-vs-measured arena report

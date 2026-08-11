@@ -60,7 +60,7 @@ fn closure_actor_lifecycle() {
     drop(guard);
 }
 
-/// `ck run tests/corpus/helloWorld --stdlib tests/corpus/stdlib` compiles
+/// `ck run tests/corpus_test_run/helloWorld --stdlib tests/corpus/stdlib` compiles
 /// through the closure: `Log` resolves via the injected stdlib (the front-end
 /// is clean), and `Main` runs its lifecycle. No stdout is asserted — the spawn
 /// body (`Log::info("hello, world")`) is not executed this slice; the
@@ -71,7 +71,7 @@ fn closure_actor_lifecycle() {
 fn hello_world_runs_main_lifecycle_through_the_closure() {
     let name = unique_name("ck-hello");
     let guard = Teardown::new(&name);
-    let app = repo_root().join("tests").join("corpus").join("helloWorld");
+    let app = repo_root().join("tests").join("corpus_test_run").join("helloWorld");
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
 
     let exit = run_ck_dir_with_stdlib(&name, &app, &stdlib);
@@ -85,8 +85,8 @@ fn hello_world_runs_main_lifecycle_through_the_closure() {
     drop(guard);
 }
 
-/// Regression: a **relative** app path must work — `ck run tests/corpus/helloWorld`
-/// (or, from `src/rust`, `../../tests/corpus/helloWorld`) is the normal user
+/// Regression: a **relative** app path must work — `ck run tests/corpus_test_run/helloWorld`
+/// (or, from `src/rust`, `../../tests/corpus_test_run/helloWorld`) is the normal user
 /// invocation, not an absolute std-temp path. The loader stores each module
 /// under a lexically-normalized root while the closure cascade filters app-owned
 /// files by `starts_with(app_root)`; without canonicalizing the run boundary the
@@ -101,7 +101,7 @@ fn closure_run_accepts_a_relative_app_path() {
     let exit = run_ck_dir_in(
         &name,
         &cwd,
-        Path::new("../../tests/corpus/helloWorld"),
+        Path::new("../../tests/corpus_test_run/helloWorld"),
         Path::new("../../tests/corpus/stdlib"),
     );
     assert_eq!(
