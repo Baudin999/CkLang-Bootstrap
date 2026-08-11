@@ -56,9 +56,13 @@
 //! - [`CallStack::recursion_depth`] defaults to `1` (no recursion is declared in
 //!   the current front-end); FS5.1 fills a declared depth bound. The stack region
 //!   is `frame_bytes × recursion_depth`.
-//! - [`Mailbox::max_messages`] / [`Mailbox::message_size`] default to `0` (the
-//!   current front-end has no `send`); FS5.1 fills them from `Mailbox<Msg, N>`.
-//!   The mailbox region is `max_messages × message_size`.
+//! - [`Mailbox::max_messages`] / [`Mailbox::message_size`] default to `0`
+//!   ([`arena_size`]'s honest zero for a receive-less actor). The driver
+//!   query fills them today from the §2a desugar's own ring shape
+//!   ([`Mailbox::from_ring_widths`], [`arena_size_with_mailbox`]); a future
+//!   declared `Mailbox<Msg, N>` surface refines the same two named factors.
+//!   The mailbox region is the ring header plus `max_messages ×
+//!   message_size` ([`Mailbox::bytes`]).
 //!
 //! FS5.1 also owns free-variable / closure-capture sizing and the *deepest*-chain
 //! call-graph traversal (FS5.0 sums the chain the caller supplies).
@@ -217,24 +221,76 @@ impl CallStack {
     }
 }
 
-/// The mailbox region: `max_messages × message_size`.
+/// The mailbox region: Ring.ck's 5-word (40-byte) header, plus `max_messages ×
+/// message_size` for the blocks themselves.
 ///
-/// FS5.0 leaves both at `0` (the current front-end has no `send` and no
-/// `Mailbox<Msg, N>`); FS5.1 fills them. Exposed as named factors so that fill
-/// does not reshape [`ArenaSize`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Filled from the §2a desugar's own `ck_blk()` / `ck_ringbytes()` numbers
+/// (`ck_load::desugar::lifecycle`, `plan_actor_state.md` §4/§8) via
+/// [`Self::from_ring_widths`] — the driver reads the same width-seat facts
+/// that feed the generated ring, rather than re-deriving message widths by a
+/// second route. `max_messages`/`message_size` stay named factors (not a
+/// black-box byte count) so a per-mailbox report (T9, one mailbox per
+/// receive fn) can re-derive without reshaping [`ArenaSize`]. Both are `0`
+/// for a receive-less actor — today's desugar emits no ring at all for one
+/// (`plan_actor_state.md` §2a: `emit_runtime_fns` only runs when an actor
+/// declares at least one `receive`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mailbox {
-    /// The declared mailbox capacity (`N` in `Mailbox<Msg, N>`). `0` today.
+    /// The ring's fixed block count (`ck_ringbytes`'s literal `8`, today's
+    /// one-ring-per-instance capacity — `plan_actor_state.md` §4). `0` when
+    /// no ring exists.
     pub max_messages: u64,
-    /// The size of one message value. `0` today.
+    /// One block's byte width (`ck_blk()`: the 8-byte dispatch tag plus the
+    /// widest resolved receive message). `0` when no ring exists.
     pub message_size: u64,
 }
 
 impl Mailbox {
-    /// The mailbox region's byte total: `max_messages × message_size`.
+    /// Ring.ck's fixed region header — five words (`capacity`, `block_size`,
+    /// `read_cursor`, `write_cursor`, `count`), documented at `Ring.ck`'s
+    /// top (`fn install`'s `40::usize + blocks::usize`). Present whenever the
+    /// ring itself is installed (`max_messages > 0`); absent for the honest
+    /// zero mailbox of a receive-less actor.
+    const RING_HEADER_BYTES: u64 = 40;
+
+    /// The ring's fixed block count, `ck_ringbytes`'s literal `40 + 8 *
+    /// ck_blk()` (`ck_load::desugar::lifecycle`). One ring per actor
+    /// instance today; T9 replaces this with one mailbox per receive fn, at
+    /// which point this constant moves with it.
+    const RING_CAPACITY: u64 = 8;
+
+    /// The 8-byte dispatch tag every block reserves ahead of its message
+    /// payload (`ck_blk()`'s `8 + ck_max(w0, w1, …)`).
+    const TAG_BYTES: u64 = WORD;
+
+    /// The ring [`Mailbox`] for one actor's receive set, from the ABI byte
+    /// widths the driver already resolved for each receive's message type
+    /// (`ck_driver::compile::seat_resolve::resolve_desugar_seats` — the SAME
+    /// widths the generated `ck_blk()` computes, read off the width-seat
+    /// mark channel rather than re-derived). Empty `widths` is the honest
+    /// zero — a receive-less actor's page emits no `ck_blk`/`ck_ringbytes`
+    /// at all today, so there is no ring to size.
+    #[must_use]
+    pub fn from_ring_widths(widths: &[u64]) -> Self {
+        let Some(&max_width) = widths.iter().max() else {
+            return Self::default();
+        };
+        Self {
+            max_messages: Self::RING_CAPACITY,
+            message_size: Self::TAG_BYTES.saturating_add(max_width),
+        }
+    }
+
+    /// The mailbox region's byte total: the fixed ring header (when a ring
+    /// exists) plus `max_messages × message_size` for the blocks.
     #[must_use]
     pub const fn bytes(&self) -> u64 {
-        self.max_messages.saturating_mul(self.message_size)
+        if self.max_messages == 0 {
+            0
+        } else {
+            Self::RING_HEADER_BYTES
+                .saturating_add(self.max_messages.saturating_mul(self.message_size))
+        }
     }
 }
 
@@ -348,11 +404,30 @@ pub fn frame_size(locals: &[Ty], layout: &impl TypeLayout) -> TypeSize {
     out
 }
 
+/// [`arena_size`] with the mailbox region set to a caller-supplied
+/// [`Mailbox`] instead of the honest [`Mailbox::default`] zero — the seam the
+/// `ckc sizes` / `--mem` driver queries use once they have resolved the
+/// entry actor's real ring shape ([`Mailbox::from_ring_widths`]), so the
+/// state/call-stack fold is computed exactly once and only the mailbox
+/// factor differs.
+#[must_use]
+pub fn arena_size_with_mailbox(
+    state_fields: &[Ty],
+    call_chain: &[Vec<Ty>],
+    mailbox: Mailbox,
+    layout: &impl TypeLayout,
+) -> ArenaSize {
+    let mut arena = arena_size(state_fields, call_chain, layout);
+    arena.mailbox = mailbox;
+    arena
+}
+
 /// Assemble a per-actor [`ArenaSize`] from the actor's `state_fields` and a
 /// reachable, non-recursive `call_chain` (each entry the locals of one frame,
 /// deepest-first — FS5.0 sums the supplied chain; FS5.1 owns finding the deepest
-/// chain in the call graph). `recursion_depth` is `1` and the mailbox is `0`
-/// today; both are named factors FS5.1 fills.
+/// chain in the call graph). `recursion_depth` is `1` and the mailbox is the
+/// honest [`Mailbox::default`] zero; both are named factors a caller fills —
+/// [`arena_size_with_mailbox`] is the mailbox-filling sibling.
 #[must_use]
 pub fn arena_size(
     state_fields: &[Ty],

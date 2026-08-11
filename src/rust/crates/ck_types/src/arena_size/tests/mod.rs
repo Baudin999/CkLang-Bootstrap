@@ -710,12 +710,13 @@ fn call_stack_bytes_multiplies_by_depth() {
     assert_eq!(cs.bytes(), 72);
 }
 #[test]
-fn mailbox_bytes_multiplies_capacity_by_message_size() {
+fn mailbox_bytes_multiplies_capacity_by_message_size_plus_header() {
     let mb = Mailbox {
         max_messages: 8,
         message_size: 16,
     };
-    assert_eq!(mb.bytes(), 128);
+    // The fixed 40-byte ring header, plus 8 × 16 = 128 for the blocks.
+    assert_eq!(mb.bytes(), 40 + 128);
 }
 #[test]
 fn arena_bounded_bytes_sums_all_three_regions() {
@@ -731,7 +732,8 @@ fn arena_bounded_bytes_sums_all_three_regions() {
         },
         unbounded: Vec::new(),
     };
-    assert_eq!(a.bounded_bytes(), 10 + 40 + 12);
+    // state 10 + call_stack (20 × 2 = 40) + mailbox (ring header 40 + 3 × 4 = 52).
+    assert_eq!(a.bounded_bytes(), 10 + 40 + 52);
     assert!(a.is_bounded());
 }
 #[test]

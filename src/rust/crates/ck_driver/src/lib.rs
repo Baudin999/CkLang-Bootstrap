@@ -87,8 +87,9 @@ usage:
                              the indented text report.
   ckc run <path> [--mem]     run `path` in the `ckc` container — a `.ck` file, or a
              [--opt <level>] project directory (app + stdlib closure). `--mem`
-             [--interactive] prints the entry actor's calculated arena size vs the
-             [--serve]       measured high-water (project directory only).
+             [--interactive] prints AND GATES the entry actor's calculated arena
+             [--serve]       size vs the measured high-water (project directory
+                             only; see `--mem` below).
                              `--interactive`/`-i` attaches your stdin so the app
                              can read the terminal. `--serve` compiles through a
                              running `ckc serve`; this process still links and runs.
@@ -133,8 +134,10 @@ options:
                              (`### <File>` + a ```trap fence), ready to paste
   --mem                      with `run`/`test`, print the entry actor's calculated
                              per-actor arena size beside the measured high-water
-                             (honest: unbounded is printed as unbounded; print
-                             only, not gated on calculated >= measured)
+                             AND GATE on it: a fully-bounded actor whose
+                             calculated size understates the measured one fails
+                             the run (honest: an unbounded actor prints its
+                             unbounded components instead and is not gated)
   --interactive, -i          with `run`, attach the driver's stdin to the container
                              process so the app can read the terminal (fd 0);
                              default off — every non-interactive run keeps the
@@ -415,11 +418,13 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
         };
         match outcome {
             Ok(outcome) => {
+                let mut exit_code = outcome.exit_code;
                 if parsed.mem {
                     let measured = run::measured_high_water(&outcome.work_dir);
-                    print_mem_report(&parsed.path, &stdlib, measured);
+                    let gate_held = print_mem_report(&parsed.path, &stdlib, measured);
+                    exit_code = progress::mem_gate_exit_code(exit_code, gate_held);
                 }
-                process_exit_code(outcome.exit_code)
+                process_exit_code(exit_code)
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -529,26 +534,35 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
 
 /// Print the `--mem` arena report: the entry actor's **calculated** per-actor
 /// arena size (the FS5.0/5.1 static query) beside the run's **measured**
-/// `ArenaHighWater`. A **print only** — never gated on the `calculated ≥ measured`
-/// reconcile invariant (`docs/stdlib.md` §9.4/§9.5); an unbounded calculated size is
-/// printed AS unbounded. A sizing failure is reported as a note, not a hard error:
-/// the program already ran, so `--mem` never turns a successful run into a failure.
+/// `ArenaHighWater`, and **gate** on it (`progress::reconcile`) — a
+/// fully-bounded actor whose calculated size understates the measured one is a
+/// hard failure (`CLAUDE.md` — a check that only warns is not a check); an
+/// unbounded calculated size is printed AS unbounded and is not gated
+/// (`docs/stdlib.md` §9.4/§9.5). Returns `true` when the caller should keep the
+/// run's own exit code (the gate held, did not apply, or the size could not be
+/// computed at all — a sizing failure is reported as a note, not a hard error:
+/// the program already ran, so a failure to SIZE it never turns a successful
+/// run into a failure; only a proven under-count does), `false` when the gate
+/// failed and the caller must fail the run.
 ///
 /// Both roots are canonicalized first, mirroring `run::run_project`: the loader
 /// stores canonical file paths and the sizing query filters app-owned files by
 /// `starts_with(app_root)`, so a relative argv path would honestly-but-uselessly
 /// find no actor to size.
-fn print_mem_report(app_root: &Path, stdlib_root: &Path, measured: Option<u64>) {
+fn print_mem_report(app_root: &Path, stdlib_root: &Path, measured: Option<u64>) -> bool {
     let (Ok(app_root), Ok(stdlib_root)) = (
         std::fs::canonicalize(app_root),
         std::fs::canonicalize(stdlib_root),
     ) else {
         eprintln!("ckc: --mem: could not resolve the app or stdlib path to size");
-        return;
+        return true;
     };
     match compile::actor_arena_size(&app_root, &stdlib_root) {
         Ok(size) => progress::arena_report(&size, measured),
-        Err(error) => eprintln!("ckc: --mem: could not size the entry actor: {error}"),
+        Err(error) => {
+            eprintln!("ckc: --mem: could not size the entry actor: {error}");
+            true
+        }
     }
 }
 
@@ -609,11 +623,12 @@ fn test_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
         Ok(outcome) => {
             let report = harness::reconcile(&outcome.events);
             print!("{}", report.render());
+            let mut mem_gate_held = true;
             if parsed.mem {
                 let measured = run::measured_high_water_in(&outcome.events);
-                print_mem_report(&parsed.path, &stdlib, measured);
+                mem_gate_held = print_mem_report(&parsed.path, &stdlib, measured);
             }
-            if report.all_passed() {
+            if report.all_passed() && mem_gate_held {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::FAILURE

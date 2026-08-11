@@ -232,7 +232,7 @@ fn plan_file<'a>(
         path: crate::load::display_path(&f.path),
         src: &f.src,
         desugared: !f.expansions.blocks.is_empty(),
-        decls: decls::plan(f, scope, interner),
+        decls: decls::plan(f, scope, interner, &tables.seat_widths),
         fns: fns::plan(f, scope, &resolved, (inputs, &facts, tables), interner),
     })
 }

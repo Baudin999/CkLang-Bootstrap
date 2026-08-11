@@ -10,11 +10,12 @@ use crate::arena_size::{
     capture_size, deepest_chain, deepest_chain_rec,
 };
 
-// ---- FS5.1: mailbox factor (synthetic — no `send` in the front-end) --------
+// ---- T6: the mailbox factor, wired from the §2a desugar's real ring shape --
 
 #[test]
 fn mailbox_zero_capacity_is_zero() {
-    // SYNTHETIC: not wired from a real program (no `Mailbox<Msg, N>` yet).
+    // A ring with no blocks never exists (the desugar's honest zero for a
+    // receive-less actor) — no header either.
     let mb = Mailbox {
         max_messages: 0,
         message_size: 64,
@@ -22,22 +23,53 @@ fn mailbox_zero_capacity_is_zero() {
     assert_eq!(mb.bytes(), 0);
 }
 #[test]
-fn mailbox_zero_message_size_is_zero() {
-    // SYNTHETIC.
+fn mailbox_capacity_present_adds_ring_header() {
+    // A ring with a real capacity always carries Ring.ck's fixed 40-byte,
+    // 5-word header, even at a degenerate (synthetic) zero block width.
     let mb = Mailbox {
         max_messages: 32,
         message_size: 0,
     };
-    assert_eq!(mb.bytes(), 0);
+    assert_eq!(mb.bytes(), 40);
 }
 #[test]
-fn mailbox_capacity_times_size() {
-    // SYNTHETIC: 16 messages of 24 bytes each = 384.
+fn mailbox_capacity_times_size_plus_header() {
+    // 16 blocks of 24 bytes each, plus the 40-byte ring header = 424.
     let mb = Mailbox {
         max_messages: 16,
         message_size: 24,
     };
-    assert_eq!(mb.bytes(), 384);
+    assert_eq!(mb.bytes(), 424);
+}
+
+// ---- T6: `Mailbox::from_ring_widths` — the desugar's `ck_blk`/`ck_ringbytes`
+// numbers, from the driver's resolved per-receive message widths -----------
+
+#[test]
+fn from_ring_widths_no_receives_is_the_honest_zero() {
+    // A receive-less actor's page emits no `ck_blk`/`ck_ringbytes` at all
+    // today (`plan_actor_state.md` §2a) — no widths, no ring.
+    let mb = Mailbox::from_ring_widths(&[]);
+    assert_eq!(mb, Mailbox::default());
+    assert_eq!(mb.bytes(), 0);
+}
+#[test]
+fn from_ring_widths_counter_shape() {
+    // `counter`'s Counter actor: two zero-field messages (`Inc {}`,
+    // `Report {}`) — `ck_blk = 8 + max(0, 0) = 8`,
+    // `ck_ringbytes = 40 + 8 * 8 = 104`.
+    let mb = Mailbox::from_ring_widths(&[0, 0]);
+    assert_eq!(mb.max_messages, 8);
+    assert_eq!(mb.message_size, 8);
+    assert_eq!(mb.bytes(), 104);
+}
+#[test]
+fn from_ring_widths_takes_the_max_across_receives() {
+    // Two receive slots of different message widths: the block is sized for
+    // the WIDER one — the ring is one shared shape across the receive set.
+    let mb = Mailbox::from_ring_widths(&[16, 88]);
+    assert_eq!(mb.message_size, 8 + 88);
+    assert_eq!(mb.bytes(), 40 + 8 * (8 + 88));
 }
 
 // ---- FS5.1: capture factor (synthetic — no lambdas in the front-end) -------
@@ -222,7 +254,8 @@ fn assemble_arena_composes_three_regions() {
 }
 #[test]
 fn assemble_arena_includes_a_synthetic_mailbox() {
-    // SYNTHETIC mailbox (no real `send`): 4 × 8 = 32 folded into the total.
+    // SYNTHETIC mailbox (no real `send`): 40-byte header + 4 × 8 = 72 folded
+    // into the total.
     let a = assemble_arena(
         &frame(16),
         &frame(40),
@@ -231,7 +264,7 @@ fn assemble_arena_includes_a_synthetic_mailbox() {
             message_size: 8,
         },
     );
-    assert_eq!(a.bounded_bytes(), 16 + 40 + 32);
+    assert_eq!(a.bounded_bytes(), 16 + 40 + 72);
 }
 #[test]
 fn assemble_arena_prefixes_unbounded_by_region() {
