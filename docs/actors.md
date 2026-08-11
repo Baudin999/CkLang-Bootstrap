@@ -21,11 +21,16 @@ An actor is a typed bag of named slots. The runtime introspects which slots an a
 | `get` / `post` / `put` / `patch` / `delete` / … `(req, …) -> Response` | Per-verb HTTP endpoint handlers; the actor carries one `const path` (see [http-routing.md](http-routing.md)) | optional |
 | `despawn() -> Unit` | Cleanup before destruction | optional |
 | `test { ... }` | Bundled test implementation | required |
-| `const name = expr` | Compile-time constants at the actor root | optional |
+| `const name = expr` | Compile-time constants at the actor root | optional (**does not parse today** — the §2a desugar has no target for an actor-scope `const`; every form, `lifetime`/`supervise`/`path`/plain, is **E0307**, T7 2026-08-11) |
 
 Users may declare their own functions inside an actor; they become internal helpers callable only from within the actor.
 
 ## Actor lifetime
+
+> **Unwritable today** (T7, 2026-08-11): `const lifetime` does not parse — an
+> actor-scope `const` has no §2a desugar target and is refused outright
+> (**E0307**, `ck_load::desugar::collect_fn_members`), verified standalone.
+> This chapter describes the intended surface; nothing below runs.
 
 `const lifetime` declares how many instances of an actor exist and how long each lives. It is one of the constants at the actor root, alongside [supervise](#supervision) and (for HTTP actors) `path`.
 
@@ -250,6 +255,12 @@ actor Counter {
 
 ## `test`
 
+> **Not enforced today** (T7, 2026-08-11): the §2a desugar accepts an actor
+> with NO `test { }` block at all, and an EMPTY `test {}` is accepted and
+> inert (parses, drops with the sugar, asserts nothing) — verified standalone
+> against `ck_load::desugar`. "Required, no exceptions" below is the intended
+> rule; today presence is neither checked nor run.
+
 Every actor must include a `test { ... }` block — **no exceptions, `Main` included**. When non-empty, the block provides an in-memory implementation mirroring the actor's surface — same slots, same signatures — with deterministic in-memory bodies and `seed fn` helpers for setup (seeding `state` only; inspection reads the state fields directly):
 
 ```
@@ -292,6 +303,10 @@ actor Main {
 
 ## HTTP actors and auto-routing
 
+> **Unwritable today** (T7, 2026-08-11): `const path` does not parse either —
+> the same actor-scope `const` refusal (**E0307**) as `const lifetime` below.
+> This section describes the intended surface; nothing below runs.
+
 HTTP is the first protocol with language-level support. WebSocket and gRPC will follow the same auto-routing + schema-emission pattern; the design here is the template, not a permanent privilege.
 
 The full route grammar, the standalone route parser, placeholder destructuring, static analysis, OpenAPI emission, and the runtime dispatch path live in [http-routing.md](http-routing.md). This section gives only the actor-shaped summary.
@@ -321,6 +336,12 @@ At compile time the compiler aggregates every HTTP actor's `const path` and verb
 `const path` segments may use placeholders and wildcards (`*` = one segment, `**` = greedy remainder); the full grammar and modifiers are in [http-routing.md](http-routing.md#the-route-grammar).
 
 ## Supervision
+
+> **Unwritable today** (T7, 2026-08-11): `const supervise` does not parse
+> either — the same actor-scope `const` refusal (**E0307**) as `const
+> lifetime` above. This section describes the intended surface; nothing below
+> runs, and out-of-scope for T7's fix (a real answer needs `trap`, which does
+> not reach codegen yet — `plan_actor.md`).
 
 The runtime maintains a supervisor tree. Every spawned actor has its spawner as parent; the runtime watches for panics in `spawn`, `receive`, an HTTP slot, or `despawn` and applies the actor's declared supervision policy.
 
