@@ -27,16 +27,29 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 import argparse
 import json
-import shutil
-import subprocess
-import tempfile
 from pathlib import Path
 
-import torch
-from unsloth import FastModel
+# NOTE: `torch` / `unsloth` are imported inside `main()`, not here. The compiler
+# oracle and its `--self-test` are pure stdlib, so they must stay runnable on a
+# machine with no CUDA stack — that is what lets the self-test run in a hook or
+# in CI next to the Rust gates rather than only on the training box.
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+from oracle import (  # noqa: E402  (same directory, stdlib-only)
+    CORPUS_STDLIB,
+    REPO_ROOT,
+    check_generated,
+    compiler_path,
+    self_test as oracle_self_test,
+)
+
 TRAINING_DIR = REPO_ROOT / "scripts" / "training"
+
+#: Kinds whose answer can be handed to the compiler. `diagnostics` is excluded
+#: — its answer is error text, not CkLang.
+COMPILABLE_KINDS = ("code-gen", "impl-from-header", "infill", "repair")
+
+#: Must match `build_infill.FILL_MARKER`.
+FILL_MARKER = "<<<FILL>>>"
 
 
 def parse_args() -> argparse.Namespace:
@@ -44,8 +57,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--adapter", type=Path,
                    default=TRAINING_DIR / "adapters" / "cklang-e4b",
                    help="Adapter directory saved by train.py.")
-    p.add_argument("--eval-corpus", type=Path,
-                   default=TRAINING_DIR / "corpus.eval.jsonl")
+    p.add_argument("--eval-corpus", type=Path, nargs="+",
+                   default=[TRAINING_DIR / "corpus.eval.jsonl",
+                            TRAINING_DIR / "infill.eval.jsonl"],
+                   help="One or more held-out JSONL files. Missing files are "
+                        "skipped, so infill is optional.")
     p.add_argument("--out", type=Path,
                    default=TRAINING_DIR / "eval_results" / "predictions.jsonl")
     p.add_argument("--max-new-tokens", type=int, default=512)
@@ -55,11 +71,17 @@ def parse_args() -> argparse.Namespace:
                    help="Optional cap on eval examples (for quick checks).")
     p.add_argument("--compiler", type=Path,
                    default=None,
-                   help="ckc binary. Defaults to the workspace debug binary, then PATH.")
-    p.add_argument("--stdlib", type=Path, default=None,
-                   help="CkLang stdlib root passed to ckc check.")
+                   help="ckc binary. Defaults to the workspace release binary, "
+                        "then debug, then PATH.")
+    p.add_argument("--stdlib", type=Path, default=CORPUS_STDLIB,
+                   help="CkLang stdlib root passed to ckc check. Defaults to the "
+                        "repo's tests/corpus/stdlib — the oracle is meaningless "
+                        "without it, so it is NOT optional by default.")
     p.add_argument("--no-compile", action="store_true",
                    help="Skip compiler validation (only useful for model smoke tests).")
+    p.add_argument("--self-test", action="store_true",
+                   help="Run only the compiler-oracle preflight and exit. Needs no "
+                        "GPU or model — use it as a cheap gate in hooks/CI.")
     return p.parse_args()
 
 
@@ -70,24 +92,18 @@ def split_last_assistant(messages: list[dict]) -> tuple[list[dict], str]:
     return messages[:-1], messages[-1]["content"]
 
 
-def load_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-
-
-def compiler_path(requested: Path | None) -> str:
-    if requested is not None:
-        if not requested.is_file():
-            raise SystemExit(f"compiler not found: {requested}")
-        return str(requested)
-    workspace = REPO_ROOT / "src" / "rust" / "target" / "debug" / "ckc"
-    if workspace.is_file():
-        return str(workspace)
-    found = shutil.which("ckc")
-    if found:
-        return found
-    raise SystemExit(
-        "ckc not found; build it with `cargo build -p ckc` or pass --compiler"
-    )
+def load_jsonl(paths: list[Path]) -> list[dict]:
+    """Concatenate one or more JSONL corpora; absent files are skipped."""
+    present = [p for p in paths if p.exists()]
+    if not present:
+        raise SystemExit(
+            "no eval corpus found: tried " + ", ".join(str(p) for p in paths)
+            + " — run build-corpus.sh (and build-infill.sh) first."
+        )
+    rows: list[dict] = []
+    for path in present:
+        rows += [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+    return rows
 
 
 def generated_source(text: str) -> str:
@@ -104,29 +120,6 @@ def generated_source(text: str) -> str:
     return "\n".join(lines[start + 1:end] if end is not None else lines[start + 1:]).strip()
 
 
-def check_source(source: str, compiler: str, stdlib: Path | None) -> dict:
-    """Compile one generated file and return machine-readable oracle output."""
-    with tempfile.TemporaryDirectory(prefix="cklang-eval-") as tmp:
-        path = Path(tmp) / "Main.ck"
-        path.write_text(source + "\n", encoding="utf-8")
-        command = [compiler, "check", str(path)]
-        if stdlib is not None:
-            command += ["--stdlib", str(stdlib)]
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-    diagnostics = (result.stdout + result.stderr).strip()
-    return {
-        "compiled": result.returncode == 0,
-        "compiler_exit_code": result.returncode,
-        "compiler_output": diagnostics,
-    }
-
-
 def print_sample(idx: int, record: dict) -> None:
     import sys
     print(f"\n=== sample {idx + 1} ({record['kind']}, {record['source_fixture']}) ===",
@@ -139,14 +132,27 @@ def print_sample(idx: int, record: dict) -> None:
 
 def main() -> int:
     args = parse_args()
+    ckc = None if args.no_compile else compiler_path(args.compiler)
+
+    if args.self_test:
+        if ckc is None:
+            raise SystemExit("--self-test and --no-compile contradict each other")
+        print(f"Compiler oracle    : {ckc}")
+        oracle_self_test(ckc, args.stdlib, load_jsonl(args.eval_corpus))
+        print("Compiler oracle    : OK (accepts the reference, rejects corruption)")
+        return 0
+
     if not args.adapter.exists():
         raise SystemExit(f"adapter not found: {args.adapter} — run train.sh first.")
-    if not args.eval_corpus.exists():
-        raise SystemExit(f"eval corpus not found: {args.eval_corpus} — run build-corpus.sh first.")
 
-    ckc = None if args.no_compile else compiler_path(args.compiler)
     if ckc:
         print(f"Compiler oracle    : {ckc}")
+        oracle_self_test(ckc, args.stdlib, load_jsonl(args.eval_corpus))
+        print("Compiler oracle    : OK (accepts the reference, rejects corruption)")
+
+    # Deferred so the oracle and its self-test stay importable without CUDA.
+    import torch
+    from unsloth import FastModel
 
     model, tokenizer = FastModel.from_pretrained(
         model_name=str(args.adapter),
@@ -191,21 +197,30 @@ def main() -> int:
             "expected": expected,
             "generated": generated,
         }
-        if ckc and ex["kind"] in ("code-gen", "impl-from-header"):
-            source = generated_source(generated)
+        if ckc and ex["kind"] in COMPILABLE_KINDS:
+            # An `infill` answer is a fragment, so it is scored by splicing it
+            # back into the hole it came from; every other kind answers with a
+            # whole file and is scored as-is.
+            if ex["kind"] == "infill":
+                source = ex["holed_source"].replace(FILL_MARKER, generated.strip())
+            else:
+                source = generated_source(generated)
             record["normalized_source"] = source
-            oracle = check_source(source, ckc, args.stdlib)
+            oracle = check_generated(source, ex["source_fixture"], ckc, args.stdlib)
             record.update(oracle)
-            codegen_compile_total += 1
-            if oracle["compiled"]:
-                codegen_compiled += 1
+            # Only examples whose reference app checks clean can be passed; the
+            # rest would charge the model for the compiler's own known gaps.
+            if oracle["baseline_compiled"]:
+                codegen_compile_total += 1
+                if oracle["compiled"]:
+                    codegen_compiled += 1
         results.append(record)
 
         if ex["kind"] == "diagnostics":
             diag_total += 1
             if generated.strip() == expected.strip():
                 diag_exact += 1
-        elif ex["kind"] in ("code-gen", "impl-from-header"):
+        elif ex["kind"] in COMPILABLE_KINDS:
             codegen_total += 1
             if generated.strip():
                 codegen_nonempty += 1
@@ -227,7 +242,12 @@ def main() -> int:
               f"({100 * codegen_nonempty / codegen_total:.1f}%)")
     if codegen_compile_total:
         print(f"Code-gen compiles  : {codegen_compiled}/{codegen_compile_total} "
-              f"({100 * codegen_compiled / codegen_compile_total:.1f}%)")
+              f"({100 * codegen_compiled / codegen_compile_total:.1f}%) "
+              f"— of examples whose reference app checks clean")
+        skipped = codegen_total - codegen_compile_total
+        if skipped > 0:
+            print(f"  (excluded        : {skipped} whose reference app is itself "
+                  f"trapped — unpassable by construction)")
     print(f"Predictions saved  -> {args.out}")
     return 0
 

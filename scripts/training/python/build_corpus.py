@@ -60,6 +60,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from oracle import CORPUS_STDLIB, app_checks_clean, compiler_path
+
 SYSTEM_PROMPT = (
     "You are an expert in CkLang, a statically-typed, AI-first programming "
     "language. CkLang is manifest-typed (every type is visible in the syntax), "
@@ -137,6 +139,19 @@ def corpus_apps(corpus_dir: Path) -> list[tuple[str, list[Path]]]:
     return apps
 
 
+#: Longest whole-file example, in characters (~3.6 chars/token for CkLang, so
+#: roughly a 1000-token budget once the prompt boilerplate is counted).
+#:
+#: Whole-file code-gen over a 500-line module is a bad example twice over. It
+#: blows past any `max_seq_length` — the corpus holds files of 17k+ tokens, and
+#: truncation cuts from the RIGHT, discarding the answer — and the task itself
+#: is not learnable or useful: nobody writes a 500-line module from a one-line
+#: prompt. Those files are far better taught by `build_infill.py`, which shows a
+#: window and asks for the part that is missing. So code-gen keeps the files
+#: where the whole-file task is honest, and leaves the rest to infill.
+MAX_WHOLE_FILE_CHARS = 3600
+
+
 def examples_for_app(app_key: str, files: list[Path]) -> list[dict]:
     out: list[dict] = []
     app = app_key.split("/")[0]
@@ -145,6 +160,8 @@ def examples_for_app(app_key: str, files: list[Path]) -> list[dict]:
     for path in files:
         source = path.read_text(encoding="utf-8")
         if not source.strip():
+            continue
+        if len(source) > MAX_WHOLE_FILE_CHARS:
             continue
         siblings = [n for n in names if n != path.name]
         sib = (
@@ -178,6 +195,9 @@ def examples_for_app(app_key: str, files: list[Path]) -> list[dict]:
         header_src = header.read_text(encoding="utf-8")
         impl_src = impl.read_text(encoding="utf-8")
         if not header_src.strip() or not impl_src.strip():
+            continue
+        # Both halves ride in one example, so the pair shares the budget.
+        if len(header_src) + len(impl_src) > MAX_WHOLE_FILE_CHARS:
             continue
         out.append(make_example(
             [
@@ -310,14 +330,45 @@ def main() -> int:
     p.add_argument("--out-eval", type=Path, default=OUT_DIR / "corpus.eval.jsonl")
     p.add_argument("--print-samples", type=int, default=0,
                    help="Pretty-print the first N produced examples for inspection.")
+    p.add_argument("--compiler", type=Path, default=None,
+                   help="ckc binary for --verify. Defaults to release, then debug, then PATH.")
+    p.add_argument("--stdlib", type=Path, default=CORPUS_STDLIB,
+                   help="CkLang stdlib root used by --verify.")
+    p.add_argument("--no-verify", action="store_true",
+                   help="Emit code-gen examples without asking the compiler whether "
+                        "the app they come from actually checks clean. Off by "
+                        "default: see the note on the verify gate below.")
     args = p.parse_args()
 
     # (example, unit_key) pairs. unit_key decides the train/eval side.
     pending: list[tuple[dict, str]] = []
 
     # 1. Corpus apps -> code-gen + impl-from-header. Whole app -> one side.
+    #
+    # The verify gate: never teach the model to write code the compiler
+    # rejects. Some corpus apps are aspirational — the `*_trapped` ones and
+    # `types` carry a `trap.md` declaring a known front-end gap, so they use
+    # constructs `ckc` does not accept yet. They are legitimate as *compiler*
+    # test cases and useless as *writing* examples: a code-gen pair from one
+    # teaches a construct that cannot compile. One `ckc check` per app dir
+    # (~20 ms release, ~2.5 s for the whole corpus) settles it.
+    #
+    # `.cktest` diagnostics examples below are deliberately NOT gated: those
+    # fixtures are invalid on purpose and are paired with the diagnostics the
+    # compiler must emit, which is the opposite lesson and a valid one.
+    ckc = None if args.no_verify else compiler_path(args.compiler)
+    skipped_apps: list[str] = []
+    skipped_examples = 0
+
     for app_key, files in corpus_apps(args.corpus):
-        for ex in examples_for_app(app_key, files):
+        app_examples = examples_for_app(app_key, files)
+        if ckc is not None:
+            app_dir = (args.corpus / app_key).resolve()
+            if not app_checks_clean(ckc, app_dir, args.stdlib):
+                skipped_apps.append(app_key)
+                skipped_examples += len(app_examples)
+                continue
+        for ex in app_examples:
             pending.append((ex, f"corpus:{app_key}"))
 
     # 2. .cktest fixtures -> diagnostics. The corpus dir is NOT a fixture tree,
@@ -362,6 +413,17 @@ def main() -> int:
                     print("", file=sys.stderr)
 
     print(f"Corpus apps      : {len(corpus_apps(args.corpus))}")
+    if ckc is not None:
+        print(f"Verify gate      : {ckc}")
+        if skipped_apps:
+            print(f"  excluded       : {len(skipped_apps)} apps / {skipped_examples} "
+                  f"examples that do not check clean")
+            for app in skipped_apps:
+                print(f"                   - {app}")
+        else:
+            print("  excluded       : none — every corpus app checks clean")
+    else:
+        print("Verify gate      : DISABLED (--no-verify)")
     print(f"Examples total   : {train_count + eval_count}")
     print(f"Train examples   : {train_count}  ->  {args.out_train}")
     print(f"Eval examples    : {eval_count}  ->  {args.out_eval}")

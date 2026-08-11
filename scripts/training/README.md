@@ -79,6 +79,7 @@ unsloth, peft, trl, bitsandbytes). Nothing to install by hand beyond
 
 ## Layout
 
+- `python/oracle.py` — the compiler oracle; the one place that runs `ckc`.
 - `python/build_corpus.py` — corpus apps + `.cktest` fixtures → SFT JSONL pairs.
 - `python/build_pretrain.py` — docs + corpus source → raw-text CPT JSONL.
 - `python/train.py` — CPT then SFT QLoRA fine-tune via Unsloth.
@@ -94,18 +95,48 @@ matching the `gemma4:e4b` GGUF already in your local Ollama.
 
 ## Compiler-backed evaluation
 
-Evaluation uses the workspace compiler at
-`src/rust/target/debug/ckc` (or `ckc` on `PATH`) as an oracle for
-`code-gen` and `impl-from-header` outputs. It preserves the raw model output,
-extracts fenced code for checking, and writes `compiled`, exit code, and exact
-compiler output to `eval_results/predictions.jsonl`.
+`python/oracle.py` is the single place that asks `ckc` whether something is
+valid CkLang. The builder, the infill generator and the eval all go through it.
 
-Build the compiler before evaluation when needed:
+It checks a **project directory**, never a lone file — that distinction is the
+whole ballgame:
 
 ```sh
-cargo build -p ckc --manifest-path ../../src/rust/Cargo.toml
-./eval.sh --stdlib ../../tests/corpus/stdlib
+ckc check tests/corpus/freestanding_mem/Main.ck --stdlib …   # exit 1: "cannot find module or effect `Floor`"
+ckc check tests/corpus/freestanding_mem        --stdlib …   # exit 0: clean
 ```
 
-Use `--no-compile` only for a model smoke test. A non-empty generation is not
-considered a successful code generation result unless the compiler accepts it.
+`ckc check <file.ck>` resolves that module in isolation, so every cross-module
+reference is an undeclared name and `--stdlib` is accepted and then ignored.
+The oracle used to do exactly that, which meant every generation that touched
+the stdlib scored `compiled: false` and the reported compile rate measured
+roughly "did the model avoid using the language". A generation is now scored by
+copying the real app it belongs to, overwriting the one file the prompt asked
+for, and checking the directory.
+
+Two consequences worth knowing:
+
+- **Scores are baseline-relative.** 7 of 118 corpus apps (the `*_trapped` ones
+  and `types`) carry a `trap.md` declaring a known front-end gap and do not
+  check clean. Exit 0 is unreachable there no matter what the model writes, so
+  those are excluded from the headline rate rather than charged to the model.
+- **The verifier is verified on every run.** A broken oracle fails quietly — it
+  reports 0%, which looks exactly like a bad model. So before trusting a number,
+  `eval.py` asserts that the oracle accepts a reference answer and rejects a
+  corrupted one. Run it alone, no GPU required:
+
+  ```sh
+  python3 python/eval.py --self-test
+  ```
+
+Build the compiler before evaluation when needed (release is preferred
+automatically — ~20 ms per check against ~91 ms in debug):
+
+```sh
+cargo build --release -p ckc --manifest-path ../../src/rust/Cargo.toml
+./eval.sh
+```
+
+`--stdlib` now defaults to `tests/corpus/stdlib`; the oracle is meaningless
+without it, so it is no longer opt-in. Use `--no-compile` only for a model
+smoke test.
