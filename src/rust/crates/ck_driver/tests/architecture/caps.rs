@@ -148,15 +148,7 @@
 // sizeof slice (2026-07-22): 850 → 865 for `ck_resolve/bodies.rs`; RETIRED, it is
 // 779 today. Body-allocation sizes (2026-08-10): 865 → 862 = THIS file, the worst
 // case once `desugar.rs` (901 → 715) and driver `lib.rs` (875 → 796) were SPLIT.
-// Toolchain gate (2026-08-11): 862 → 887 for `ck_driver/src/lib.rs` — added the
-// unit-test tier of the three-layer rustc-version gate (`toolchain_is_pinned`).
-// The test is essential quality-gate code that must run at `cargo test` time
-// to catch RUSTUP_TOOLCHAIN environment overrides (1.96.0 miscompiles
-// Vec::into_iter drop glue, causing intermittent SIGSEGVs). The test cannot
-// split to another file — it needs compile-time env vars from `build.rs` — and
-// belongs in `lib.rs` alongside the other driver tests. New worst case is
-// `ck_driver/src/lib.rs` at 887 lines.
-pub(crate) const MAX_FILE_LOC: usize = 887;
+pub(crate) const MAX_FILE_LOC: usize = 862;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the
