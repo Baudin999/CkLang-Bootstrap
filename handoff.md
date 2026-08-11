@@ -1,387 +1,317 @@
-# Orchestrator handoff — CkLang compiler performance run
+# Orchestrator handoff — CkLang actor system, IST → SOLL
 
-Performance + determinism campaign on the CkLang bootstrap compiler (Rust v0,
-`/home/baudin/Projects/CkLang`, branch `wip_v2`, **never `master`** — nothing has
-been merged to master and nothing should be without being asked). Read `CLAUDE.md`
-(project + global) first.
+Implementing `reports/actors/report.html` (the actors IST/SOLL review) on the
+Rust v0 bootstrap. Repo `/home/baudin/Projects/CkLang`, work on branch
+**`actors`** (forked from `wip_v2` @ `61f8195c`), **never `master`**. Read
+`CLAUDE.md` (project + global) first, then the report.
+
+The report is the spec. Its decision log **D1–D7** and task list **T1–T16** are
+owner decisions, not suggestions. Where this file and the report disagree, this
+file is later: four of the report's IST claims were already stale when the work
+started, and each correction is recorded below with its evidence.
 
 ## State at handoff
 
-Six slices landed this session on top of `b412206`. Nothing merged, nothing pushed.
+`actors` = `e353a28b`, **20 commits ahead of `wip_v2`**, nothing merged to
+`wip_v2`, nothing pushed, no worktrees left open.
+
+```
+unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
+  cargo fmt --check                             clean
+  cargo clippy --workspace --all-targets -- -D warnings    0 warnings
+  cargo test --workspace                        1392 passed · 0 failed · 1 ignored
+```
+
+`tests/capability/` = **35 cells** (`CELL_COUNT` 35, asserted from both sides).
+`tests/corpus_test_run/` = 118 apps. `tests/corpus_parked/` = 4
+(`dummy_supervisor`, `route`, `scheduler_tick`, `todo`).
+
+| phase | tasks | state |
+|---|---|---|
+| 0 — stop the bleeding | T1, T2, T3 | **done** (T3 was already fixed) |
+| 1 — an honest surface | T4, T5, T6, T7 | **done** |
+| 2 — the mailbox (D1/D2/D3/D5) | T8, T9, T10, T11 | **done** |
+| 3 — the drive (D4/D7) | T12, T13, T14 | **BLOCKED — owner decision needed** |
+| 4 — latency + gates | T15, T16 | blocked behind T13 |
+
+## PRIORITY 1 — the drive is blocked on a decision only the owner can take
+
+**This is the one open question. Everything else in phase 3/4 is downstream.**
+
+D4 says "one `Floor::tick` per actor, registered in `spawn`, deregistered in a
+`defer`". **It cannot be built on the tick grain as the floor documents it.**
+Probed on branch `actors-tick`, findings recorded in
+`docs/decisions/decisions-scheduler-model.md` under the supersede bullet, and
+independently verified against the sources before acceptance:
+
+- root `Types.ck:68` — "`Function<Ret>` — NOT declared: CkLang has no syntax yet
+  for a compile-time-only type with no runtime representation (a tick handler
+  would be `Function<Unit>`) … `Floor::tick`'s `handler` param is the one hole."
+- `plan_intrinsics.md:117` — "`handler` is inlined at the registration site, not
+  a stored function pointer, so the no-fn-pointer lock holds."
+
+A handler with no runtime representation **cannot be one of N registrations
+selected at run time**, so the grain admits exactly one inlined loop at one site
+per program: a second registration nests inside the first and never returns, and
+the first actor to register stalls every actor started after it. Giving the
+handler an exit condition only makes the nesting LIFO — a parent still cannot
+service its mailbox while a child's tick is live, and a parent↔child round trip
+deadlocks.
+
+The handler-as-data fork (the report's "cheaper via `Clock::register`") gets
+**registration** right — interval + which actor is data, exactly what
+`Clock::register(clock, interval, mailbox, msg)` already spells — but a Clock
+entry fires by `Mailbox::enqueue`, i.e. *data delivery*, while servicing an actor
+means **calling** `Mod::ck_drain(cell, id)`, a per-module monomorphic function.
+With one shared inlined handler and no function values, the only route from a
+table entry to that call is a program-wide `match kind -> Mod::ck_drain(...)`.
+
+**Nothing can generate that today.** `desugar_actors` runs *per file during
+module discovery* (`ck_load/src/loader.rs:302`); no stage sees the set of actor
+types a program declares, and none can number them. `Supervisor.ck`'s registry
+row stores only a base word per id — no kind tag — so a drive cannot even tell
+what type a live row is. **That missing whole-program view is exactly what
+`build_pump` fakes** with its page-local text scan of one `spawn` body.
+
+### The three options, as put to the owner (unanswered)
+
+- **(A) Build the whole-program seam.** New synthesis phase in `ck_load` that
+  sees every actor type, numbers the kinds, emits one dispatch module; the
+  registry row gains a kind tag; one tick site drives all actors. Keeps the
+  no-fn-pointer lock. Cost: new compiler machinery, and one central drive is
+  close to the shape D7 killed.
+- **(B) Land `Function<Ret>` for real.** Reverses the no-fn-pointer lock; D4
+  becomes literal. The back end is **already there** — `FuncAddr`/`CallIndirect`
+  run end to end (`ck_codegen/src/indirect.rs`,
+  `ck_driver/tests/call_indirect_run.rs`, and the `test` harness uses `FuncAddr`
+  today), so the gap is purely front-end. Contradicts `Types.ck:68` and
+  `plan_intrinsics.md` §2a, both owner-written.
+- **(C) Ship phases 0–2 to `wip_v2` now**, treat the drive as its own effort.
+  What is built is green and self-contained; A-vs-B is a language decision.
+
+Either A or B is **a phase, not a task**: tick leaf + ISA pin + arch allow-list,
+the whole-program seam, the Clock-entry rewrite, reentrancy, quantum, then the
+deletions and gate revivals.
+
+**Until that lands, `build_pump` stays.** Deleting it first leaves the tree with
+no drive at all.
+
+## What landed, by phase
+
+### Phase 0
 
 | commit | what |
 |---|---|
-| `2d64b34` | **resident-equivalence gate** — a resident process must emit a fresh process's bytes. Built BEFORE the server, on purpose |
-| `6a91533` | `Arc<SyntaxNode>`: `LoadedProject::clone` 1.85 ms → 8.4 µs (220×); corpus test −36% |
-| `b646f84` | `traits_for` ordered, not swept out of a `HashMap` — a **demonstrated wrong-code bug**; + 2 prophylactic sites |
-| `ee65bfc` | `pattern_binders` returns binders in source order |
-| `dce3a82` | **E0312**: a §2a binder position takes one plain name — caught a *silent construct-drop* |
-| `6f86963` | **`ckc serve`** — resident compiler, one transaction per request |
+| `28bcf07b` + `3c4cbd92` | **T2** — scheduler decision doc status: locked, implemented at `5654a8dc`, **removed** at `4f918d37`, no implementation today, superseded by D4. Model section byte-unchanged |
+| `67760b30` | **T1** — both SIGSEGVs |
 
-Measured baselines on this machine (mine, best-of-3 per entry, 118 corpus entries):
+**T1, h2 (`stop()` inside `spawn`) — fixed, permanently.** `ck_start` ran
+`ActorSpawn::spawn(c)` and only *then* registered and wrote `c.id` — into a
+region the user's `spawn` had already `munmap`ed. Minting now precedes the user
+body. The old order was independently wrong: the `stop` it invited deregistered
+id `0` (never minted) and leaked the row `ck_start` was about to create.
 
-|  | cold | served |
-|---|---|---|
-| `ckc check` mean | 19.90 ms | **7.17 ms** |
-| median (excl. `stdlib`) | 18.69 ms | **5.68 ms** |
-| p90 (excl. `stdlib`) | 22.92 ms | **10.96 ms** |
-| under 10 ms | 0/117 | **102/117** |
+**T1, h3 (receive-less root that starts children and self-stops) — refused,
+`E0313`.** The unsafe code is compiler-generated: a receive-less actor has one
+entry, so any `stop` it reaches runs strictly before the appended pump —
+use-after-free *by construction*. Reachability is transitive over the helper call
+graph, reusing the existing `TouchCx` fixpoint (factored to `close_over_calls`).
 
-`cargo test --workspace --no-fail-fast` = **1417 passed / 1 failed**;
-`cargo test -p ck_driver --test corpus` = 1.41 s; capability matrix = 13 cells.
+> **E0313 is temporary and must die with the pump.** When T13 lands,
+> `tests/capability/root_pump_self_stop.cktest` moves from `typecheck: E0313` to
+> `runs: 0`. The matrix gate will refuse to pass until that line is rewritten —
+> that is the mechanism working, not an obstacle.
 
-## PRIORITY 1 — `ckc serve` is crashing, and its own gate hides it (owner, 2026-08-10)
+**T3 needed nothing.** `raise_trap` was already green, fixed by `03c803ae`
+(`emit_defer_expr` lowered the defer body in *value* position, so a tail-less
+`defer { … }` routed to `lower_block_value`, which honestly allocated
+`Unsupported`). The report's "1 failing gate" headline is stale.
 
-**Owner mandate: fix the server.** The served numbers above are the reason the
-project cares, and they are real. What is *not* established is that the resident
-compiler survives producing them.
+### Phase 1
 
-**The gate is green while the server dies.** `serve_equivalence` re-execs itself
-as children. `fresh_baseline` asserts its child's status
-(`assert!(done.status.success(), …)`, ~line 483) — correct. But `impl Drop for
-Server` does `drop(self.0.kill()); drop(self.0.wait());` — **the server child's
-exit status is discarded**. The one process the test exists to validate can die
-and the test still reports PASS.
+| commit | what |
+|---|---|
+| `28686428` | **T6** — `ckc sizes` counts the mailbox; calculated ≥ measured is a **gate** |
+| `a3457923` | **T5** — a receive-less actor has no mailbox, and its drain says so |
+| `a6efc728` | **T4** — `despawn` refused (`E0314`) rather than expanded into a helper nobody calls |
+| `63dd78a9` | a helper that reaches nothing is a `fn`, not an unselectable trait row |
+| `f2db41f5` + `73f9d7c2` | the pinned-compiler gate gets its missing unit tier |
+| `0115ba4f`…`d4383c4c` | **T7** — diagnostics cite written source; self-sends resolve; the loader stops swallowing parse errors |
 
-Measured, 2026-08-10:
+**T5** emits `ck_drain` unconditionally rather than teaching the pump to skip
+receive-less targets: `build_pump` is *page-local*, so "does that target declare
+receives?" is a fact only the target's own expansion holds — asking it from the
+pump would be a cross-page name probe. A receive-less actor's drain is
+`fn ck_drain(cell, id) -> Int { 0 }` with no ring text at all. `spawn_pending`
+un-parked as `tests/corpus_test_run/spawn_births` (renamed on the
+`send_pending` → `send_lowers` precedent).
 
-| binary | runs | core dumps | test result |
-|---|---|---|---|
-| `agent-a6434d5ec27dc9c7a` worktree build | 20 | **29** | PASS every run |
-| main-checkout build (`wip_v2`) | 30 | 0 | PASS |
+**The report's "effectful helper / one Floor IR gap" row was wrong.** It is not a
+Floor IR gap, has nothing to do with effects, and is not shared with
+`raise_trap`. `emit_helper_trait` joined the receiver only when `takes_c(name)`,
+so a helper touching no actor-scope binding landed in the per-actor trait with
+**no `T` in its signature** — unselectable by coherence. Fixed by hoisting such
+helpers to free `fn`s, *not* by forcing `c: T` on every helper: `takes_c` is the
+purity-tier test T15 must read, and overriding it is what T15 says to stop doing.
 
-By elimination the dying process is the **server** child: `fresh` children have
-their status asserted, and a segfault is not `success()`, so a crashing `fresh`
-would have failed the test. All runs passed.
+**T7 is more than cosmetics.** `LoadedFile` only ever stored *desugared* text for
+rendering, so even `E0312` — recorded in the matrix as fixed — was still
+caretting into generated source; it had been de-cascaded, never fixed. Now
+`LoadedFile.written_src` + `ck_load::is_desugar_native` (a closed set of the
+desugar's own codes) picks written source for those. Self-sends resolve
+(`record_head_module_fallback` reached value position but not
+`resolve_constructor_path`; and `self` was **not in the desugar's rewrite table
+at all**). `E0736`/`E0737` replace generated-symbol leakage. And `loader::ingest`
+unconditionally reassigned `parsed` to the second parse — **parse errors inside
+an actor block were discarded entirely**; the desugar now only runs when the
+written text parses clean.
 
-**The crash signature is the known rustc 1.96.0 miscompile, second instance.**
-Stack bottoms out in `<IntoIter<T,A> as Drop>::drop → DropGuard → drop` over
-`RawVec<ck_types::bounded_eval_model::Value>`, with a garbage frame at `0x2`.
-That is the family already diagnosed and locally hardened in
-`ck_syntax/src/lib.rs::drain_node_children` — read that doc comment first; it
-records a clean A/B (crashes under 1.96.0, never under 1.94.0), the near-null
-`0x4`/`0x8` pointer pattern, and its own conclusion: **"the durable remedy is a
-toolchain bump."** The whole workspace is `unsafe_code = "forbid"`, so a
-corrupted heap cannot originate in our source.
+### Phase 2 — the mailbox (this is the heart of the SOLL)
 
-Why the resident path and not the one-shot: a one-shot process exits without
-unwinding much, while the server accumulates `Value` state across transactions
-and tears down large `Vec<Value>`s. It reaches drop glue the cold path never
-runs.
+| commit | what |
+|---|---|
+| `1e03ad58` | **T8** — `concurrency N` tail clause, default 4, capped 1024 |
+| `d5ed6610` | **T9+T11** — one mailbox per receive fn, ordered by arrival stamp |
+| `6750a0c0` | **T10** — a slot is free / filled / **running**, and running is guarded |
 
-**Toolchain A/B — attempted, INCONCLUSIVE, do not cite it as evidence.** nightly
-`1.99.0` builds the workspace clean and gave 0 dumps in 20 runs — but a rebuilt
-`1.96.0` control also gave 0, because the rebuild produced a different binary
-than the one that crashes. Both arms failed to reproduce, so 0-vs-0 proves
-nothing. The only known reproducer is the pre-existing binary
-`.claude/worktrees/agent-a6434d5ec27dc9c7a/src/rust/target/debug/deps/serve_equivalence-ede2b3cd305f0a1b`
-(that worktree also holds an uncommitted determinism slice — do not delete it
-without reading it).
+- **One mailbox per receive fn**, each typed to one message, sized
+  `stamp + sizeof(M)` — no padding to the fattest type. Consecutive behind the
+  record in the same region: one `mmap`, one `munmap`. `records_04` shows the
+  split working: `Requester` 400 B, `Mutator` 656 B, where the shared ring sized
+  both at the fatter.
+- **`tests/corpus/stdlib/Slots.ck`** — a new pure-CkLang unit, deliberately *not*
+  a second mode on `Ring.ck`. Ring is a cursor structure whose every verb is
+  defined by read/write cursors; a slot array redefines all of them. The argument
+  is written at the top of `Slots.ck`.
+- **The slot word IS the arrival stamp and its sign IS the state**: `0` free,
+  `s>0` filled at stamp `s`, `s<0` running. Three states, no extra memory, and it
+  replaces the dispatch tag the shared ring needed.
+- **The stamp is derived, not stored** — `1 + highest resident stamp across this
+  actor's mailboxes`, so the size law stays literally
+  `16 + sizeof(state) + Σ(header + N × (stamp + sizeof M))` with nothing hidden.
+  Cost: an O(Σ N) scan per enqueue, bounded `while<1024>` — which is also why
+  `concurrency` caps at 1024 (the cap and the scan bound are one number).
+- **`counter` / `counter_inc` now declare `concurrency 5`.** Their spawn bodies
+  send five before any drain; the default is 4. The bound was always there,
+  invisible at 8 — it is now the author's, and overrunning it names the slot and
+  its declared number.
+- **T10 scoped honestly:** `running` spans the handler call and is guarded
+  (`ck_done` probes the registry via `peek_base` before touching the slot,
+  because a handler may lawfully `stop()` its own actor). But with a synchronous
+  run-to-completion drain, running and free still differ only for the duration of
+  one call. It becomes load-bearing at T15 and at whatever slice introduces
+  `await`.
+- **`concurrency N` = queue depth**, recorded in `docs/actors.md` and
+  `Slots.ckh`. `CLAUDE.md` defines a block as "the message plus the max transient
+  of the chain"; the two numbers coincide today (a handler runs on the drain's
+  own stack) and diverge the moment `await` lands. The next slice inherits the
+  question **stated**.
 
-**Order of work:**
+## Corrections to the report — do not re-derive these
 
-1. **Fix the gate first.** Assert the server child's exit status, and fail on a
-   signal death. A gate that cannot see the failure it exists to catch is worse
-   than no gate — this is the "vacuous gate" trap of this file, realized.
-2. **Then reproduce**, with the fixed gate, against the binary above.
-3. **Then decide the toolchain bump** (1.96.1 / 1.99) on evidence, and if it
-   lands, revisit whether `drain_node_children`'s `pop` workaround can be
-   reverted to the clearer `into_iter` form.
-4. Only then continue the concurrency work below.
+1. **T3 was already fixed** (`03c803ae`). The "1 failing gate / 2 SIGSEGVs"
+   headline overstates by one.
+2. **The 808 B worked example names the wrong actor.** It belongs to
+   `records_04`'s **`Requester`** (`Reply { p: Person }`, 88 B). `Mutator`'s
+   `Update` carries a `Person` *plus* an `Address` *plus* a reply handle = 152 B,
+   so its honest ring was 1320 B. The report counted only the embedded `Person`.
+3. **The "effectful helper" row is misdiagnosed** — see Phase 1 above.
+4. **The `Clock::register` fork does not skip T12** — see PRIORITY 1.
+5. **`E0312` was never actually fixed**, only de-cascaded (found by T7).
 
-**Do NOT reproduce with synthetic load.** An agent did exactly that on
-2026-08-10 — 48 spin loops on 32 cores — and took the machine to load 40 / 88 °C
-twice. See the "machine is finite" section of `CLAUDE.md`; it is a hard rule now.
+## The four "mysterious" SIGSEGVs — solved, and the gate that was missing
 
-## The front-end is retired as a target — lever #1 REFUTED (2026-08-10)
+Four different test binaries (`sizes_query`, `reproducible_emit`,
+`serve_equivalence`, `capability`) each died once with signal 11 during
+full-workspace runs and passed on re-run. **All four are the known rustc 1.96.0
+`Vec::into_iter` drop-glue miscompile** that `src/rust/rust-toolchain.toml` pins
+1.97.1 against.
 
-The original claim: served `check` and served `compile+link` differ by ~8.4 ms —
-the same gap the cold path shows — so that gap is "codegen plus `ld`", residency
-cannot touch it, and **codegen** is the largest untouched block. Reasonable, and
-the ~8.4 ms is real. But it was never decomposed, and when it was, the lever
-inside it turned out to be nearly empty.
+**This shell exports `RUSTUP_TOOLCHAIN=1.96.0`, which silently overrides the
+pin.** The guard (`scripts/lib/toolchain-guard.sh`) is sourced by `scripts/test.sh`
+and `.githooks/pre-commit` — layers 2 and 3 — but **nothing guarded a bare
+`cargo test -p <crate>`**, which is every agent's inner-loop command.
 
-Measured release, `ckc disassemble`, no container, best-of-N:
+Closed: `ck_driver/build.rs` captures the compiling rustc + the pinned channel;
+`ck_driver/tests/toolchain_pin.rs` compares them with the shell guard's exact
+version-component-boundary semantics. Verified both directions (passes 1.97.1,
+fails 1.96.0 with the full diagnostic).
 
-| entry | total | front end | our mid-end | **our codegen** | **inside Cranelift** | link |
-|---|---|---|---|---|---|---|
-| freestanding_main | 19.1 ms | 17.6 | 0.10 | 0.08 | 0.12 | 1.63 |
-| algorithms_DFS | 22.3 ms | 19.2 | 0.48 | 0.22 | 1.16 | 1.53 |
-| counter (79 fns) | 27.5 ms | 18.7 | 2.77 | 0.62 | 3.96 | 1.93 |
-| tensor_ttt_fed | 39.6 ms | 28.6 | 2.62 | 0.71 | 6.26 | 1.93 |
-
-**Our own back-end code is ~2 % of a cold compile. 88–92 % of the back end is
-inside Cranelift** — regalloc, the egraph mid-end, and the IR verifier (whose
-disabling is already refused under "Owner decisions"). The ~8.4 ms block is
-mid-end + our codegen + Cranelift + `ld`, and only 0.6 ms of it is ours.
-
-One real defect was found and fixed: `emit_user_fns` built a fresh Cranelift
-`Context` + `FunctionBuilderContext` **per function**. One per run instead —
-`be.2a` −17…−24 % (counter 0.420 → 0.332 ms). End-to-end that is **0.09 ms**,
-invisible in a ±1.5 ms band over 15 interleaved runs. Commit `2b4bd25`
-(`ck_codegen` only, unmerged, byte-identical over 115/115 corpus entries).
-Also measured and rejected: dead-function elimination (only 3 of counter's 79
-symbols unreferenced, ~4 % of Cranelift's time — not a lever).
-
-**The one structural lever left in the back end** is parallel
-`Context::compile`, ceiling ~9 % of a compile. Not taken: it undoes the commit
-above, reaches for `define_function_bytes` against the byte-identical lock,
-Cranelift's thread-safety is unexamined, and it multiplies host load N-fold.
-**Owner call, not an agent's.**
-
-**Corrected lever order:**
-
-1. **`ckc serve` correctness** — PRIORITY 1 above. Speed claims rest on it.
-2. **Stdlib treeshaking** — the largest *known* removable block anywhere in the
-   compiler, 5.1 ms. Cold path only; see the section below for why that still
-   matters and where it does not.
-3. **Incremental app compilation** — every transaction still re-does the app's
-   full front-end. Reusing per-module results keyed on content is the only thing
-   that turns ~5.7 ms into sub-millisecond. A real architecture change, not a slice.
-4. **Remove the client process** — ~1.3 ms of the remaining ~5.7 ms is bare
-   process startup, paid per invocation no matter how fast the server is. An
-   editor talking to the socket never pays it; `serve` is most of an LSP backend.
-5. **`serve` concurrency** — see "nearly" below. Lowest payoff: a single developer
-   running one check at a time gains nothing.
-
-## PRIORITY 2 — stdlib treeshaking: stop checking 565 bodies nobody reads
-
-**The target.** `fe.1.matcher_and_claims` costs **10.9–12.8 ms and barely moves
-with the app** — a tiny program pays 17.6 ms of front end, a 79-fn program pays
-18.7 ms. It is a fixed toll. Inside it:
-
-> **`capture_bodies` — 5.1 ms** (`ck_driver/src/matcher_eval.rs:454`, called from
-> `:352` inside `build_artifact`). It runs `check_fn_body` over **all 565 stdlib
-> fn bodies** to feed the bounded evaluator. The evaluator only ever consumes
-> `match_literal`, `capture_shape`, and the claim folds. Most bodies are checked
-> and discarded.
-
-**The idea.** Check only what is reachable. Everything else is dead weight paid
-on every cold process.
-
-### Read this before scoping it — where the win is NOT
-
-`build_matcher_and_claims` (`matcher_eval.rs:114`) is **memoized per process**,
-keyed on a stdlib content fingerprint, with `stdlib_artifact_builds()` as its
-observable. So `capture_bodies` runs **once per process, not once per compile.**
-Consequences, and they cut against the obvious motivation:
-
-- **`cargo test -p ck_driver --test corpus` does not pay it 118 times.** That
-  test runs **in-process** (`use ck_driver::app::closure_diagnostics`), so all
-  118 entries share one memoized artifact. At 1.41 s / 118 ≈ 12 ms per entry,
-  the stdlib toll is ~5 ms **total**, not ~600 ms. Treeshaking will not
-  meaningfully speed up the corpus suite. *Verify this yourself before
-  committing to a scope — it is the single assumption most likely to sink the
-  slice.*
-- **Served transactions do not pay it either** — same memo, one warm-up.
-
-**Where it does pay:** every **cold, one-shot** `ckc check` / `ckc run` from a
-terminal — a fresh process each time, 19.90 ms mean, of which ~5.1 ms is this.
-A ~25 % cut on the interactive CLI path, and on anything that shells out to
-`ckc` per file. Secondarily: server warm-up latency and resident footprint.
-
-If the goal is specifically "make the 118-entry corpus run faster", treeshaking
-is the wrong slice — go at the per-entry app front end (lever 3) instead.
-
-### The hard part: it is a fixpoint, not a pre-pass
-
-You cannot compute the reachable set up front. **Method-call edges only exist
-after `check_fn_body` has run** — resolving `x.foo()` to a concrete impl method
-is a typecheck product. So the reachable set must be discovered while it is
-being built:
-
-1. Seed from what the app actually demands (the claim folds, the matcher
-   entry points, the app's own resolved calls).
-2. Check that set.
-3. Harvest the new call edges those checks revealed.
-4. Repeat until a round adds nothing.
-
-### The failure mode, and therefore the gate
-
-Miss an edge and you skip a body that was needed. That does **not** crash — it
-surfaces to the user as a spurious `Unresolved`, i.e. a **wrong diagnostic on
-valid source**. Silent, plausible, and blamed on the user's code. This is the
-class of bug that must be gated before it is written.
-
-Required proof, at the file's existing standard:
-
-- A differential over **every corpus entry** — `check`, `check --traps`, and
-  `ckc run` (program output + exit code) — byte-identical against a binary from
-  the previous commit.
-- **Plus a probativity assertion**, or the differential is vacuous: assert the
-  reachable set is *strictly smaller* than 565 for at least one real entry. A
-  treeshaker that shakes nothing passes every equivalence test ever written.
-- The stdlib checked **as the app** in at least one leg — per "Probe the RIGHT
-  fixture" above, an app check never surfaces stdlib diagnostics, so an
-  app-only sweep would find nothing and prove nothing.
-- `stdlib_artifact_builds()` unchanged, so the memo's contract still holds.
-
-### Notes
-
-- Do not confuse this with **back-end** dead-code elimination — measured,
-  ~4 % of Cranelift's time, refuted above.
-- The **perf-budget gate** (work counters, "Ready to pick up" below) is the
-  right instrument here: the reachable-set size is a deterministic counter, far
-  better than wall-clock for gating this.
-- `Value::Record(Vec<(Symbol, Value)>)` heap-allocating per `eval_ref` (under
-  "Needs an owner ruling") is in the same subsystem, and is also the type whose
-  teardown is crashing the server. Three problems, one module.
+> **Always `unset RUSTUP_TOOLCHAIN` before any cargo command.** A green run on
+> the wrong compiler proves nothing.
 
 ## Method that worked — keep it
 
-- **Fresh sub-agent per slice, each in its own git worktree** (`isolation: "worktree"`).
-- Parallel agents need **explicitly disjoint file ownership** in the brief, and an
-  instruction to STOP and report rather than edit another's files. Zero conflicts
-  across four parallel agents.
-- **Agents do NOT commit.** They leave work uncommitted; the orchestrator reviews,
-  re-verifies first-hand, and lands it. One slice per commit.
-- **Verify everything yourself.** Agents produced excellent work and still shipped
-  two fake gates, several invalid harnesses, and one over-claiming source comment.
-  Their numbers are leads, not evidence.
-- **Worktrees are provisioned ~359 commits stale** (at `551c4f5`, 2026-07-02).
-  Every agent had to `git reset --hard` onto the intended base. Tell them to check
-  `git log --oneline -1` FIRST and confirm the reset in their report.
+- **One worktree per task, off `actors`**, merged back with `--no-ff`, branch and
+  worktree deleted on merge. `git worktree add .worktrees/actors-<task> -b
+  actors-<task> actors`.
+- **Two concurrent building agents, maximum.** `src/rust/.cargo/config.toml` pins
+  `jobs = 12`; two builds is 24 of 32 cores with the owner's session on the rest.
+  The cap is not ours to raise.
+- **Every brief said: reproduce the IST before implementing.** That is what
+  caught corrections 1–4 above. Two tasks correctly returned near-zero diffs.
+- **Every brief carried a hard stop-condition** for design-level blockers. Phase 3
+  used it, which is why the tree is green rather than half-driven.
+- **Review every diff before merging.** Two attempts weakened a gate to fit new
+  work rather than fitting the work to the gate (below).
 
 ## Hard-won lessons — read before touching anything
 
-1. **NEVER `git checkout <file>` on an agent's uncommitted work.** It restores
-   from the index, i.e. discards to HEAD — it does not undo only *your* edit. I
-   destroyed three source files this way and had to have the agent redo them.
-   **Copy the files to a backup dir first, restore by copying back.** Better:
-   do break-testing in a separate worktree, never on live files. Note also that
-   `git checkout` does nothing for *untracked* files — a backup is the only route.
-2. **Probe the RIGHT fixture.** Twice this session a correct claim looked false
-   because the probe had the wrong shape:
-   - `traits_for`: the flip only appears when the **stdlib is checked AS the app**.
-     An app check never surfaces stdlib diagnostics, so a 118-entry × 4-run sweep
-     found nothing and proved nothing.
-   - `pattern_binders`: field **puns** (`Point { x, y }`) bind no `IdentPattern`;
-     only `Point(a, b): Point` yields two binders. The pun probe compiled 12
-     identical binaries and proved nothing.
-   A negative result from the wrong fixture is not evidence of absence.
-3. **A gate must be verified in BOTH directions**, and the loop matters. The
-   binder-order gate failed at **rebuild 4**, not rebuild 0 — a single sample
-   would have passed ~half the time and read green on broken code. Gates that
-   sample hash order rebuild **64× in one process** (`RandomState::new` bumps a
-   thread-local per construction, so one process yields many seeds).
-4. **Watch for vacuous gates.** The `serve` gate initially compared absolute paths
-   on both sides, so a server ignoring the client's `cwd` matched byte-for-byte.
-   Assert the baseline is *probative* (here: that it really came out relative).
-5. **`pkill -f 'ckc serve'` matches your own shell command text** and kills your
-   shell. Use `pkill -x ckc`.
+1. **A gate weakened to admit new code is the failure mode that hides in a good
+   diff.** Caught twice: `MAX_FILE_LOC` raised 862 → 887 so a new test would fit
+   `lib.rs` (reverted — the test moved to its own target; build-script
+   `cargo::rustc-env` reaches every target of a package, so the stated reason was
+   also false). Watch for a lone constant changing in an otherwise clean diff.
+2. **Sub-agents are right often enough to argue with.** The Phase-2 agent
+   rejected my instructed commit split with a correct argument — the stamp *is*
+   the occupancy, so T9+T11-then-T10 would have required a `Ring::newest`
+   accessor whose only purpose was to be deleted one commit later, the
+   "delete and re-register elsewhere" move the floor-drift lock exists to kill.
+3. **And wrong often enough to verify.** Every load-bearing citation in the
+   Phase-3 stop was checked against the source before it was accepted.
+4. **The report's IST is a snapshot, not a standing truth.** It was pinned at
+   `165fcc1d`; `actors` forked 8 commits later.
 
-## Measurement traps — check every time
+## Open follow-ups (none blocking)
 
-1. **`--stdlib` goes AFTER the subcommand**: `ckc check <path> --stdlib <path>`.
-   First position = usage error, which compares *equal*, so a differential returns
-   "100% identical" while proving nothing.
-2. **A copied `ckc` needs `ck_start.o` beside it**, or every link fails with "the
-   freestanding crt was not found".
-3. **Never `| head -N` test output** — it truncates the failure block and turns a
-   red suite green.
-4. **Cold compile under 5 ms is impossible** — the command failed. Assert against it.
-5. **`ckc run` signals through EXIT CODE, not stdout.** Base spread over 118
-   entries: `42 ×86` (the corpus success convention), `0 ×13`, `1 ×10`, `101 ×4`,
-   `174/4/43/55/7 ×1` each. "Little stdout" is NORMAL — asserting on output volume
-   produced a false FATAL. Assert on the exit-code spread.
-6. **Normalize `run` output**: wall-clock timings, the container start/reuse line,
-   and `/tmp/ck-work/<key>`. The `app execution (exec-timed)` line varies
-   *structurally* ("< 1ms (below exec-timing noise)" vs "~5.95ms — …"), so drop the
-   whole line. Do **NOT** normalize `binary size:` — it is real signal.
-7. Harnesses live in a **uniquely-named scratch subdir**; agents have overwritten
-   each other's scripts in the shared one.
+- **A redundant `E0301` rides alongside `E0736`** — the generated
+  `ck_send_Unhandled(...)` call is committed before the cross-file check runs.
+  Documented in the cell and in code, not silently dropped.
+- **The generated trait *declaration* drops a helper's `effect` clause while the
+  impl keeps it.** Probed, real, benign today (`counter` ships the mismatch and
+  runs). Not a one-word fix: a helper with no written return type has empty tail
+  text where the declaration needs `-> Unit`.
+- **`Actor::start::<…>()` in statement position** (no `let`) is still
+  `unsupported Floor IR form`. Re-probed at `f604d978`. Nothing pins it.
+- **`ckc sizes`' call-stack region is still hardcoded 0** (pre-existing, FS5.1
+  seam). Now that `--mem` is a real gate, a program whose true stack exceeds the
+  calculated 0 could fail it. Intended consequence; worth the owner's awareness.
+- **`Mailbox::from_terms` treats a file's width seats together** — correct for
+  today's one-actor-per-file corpus, unbuilt for a multi-actor page.
+- **T16 (revive the parked gates)** — `scheduler_tick` must be *rewritten*
+  against the per-actor tick, not revived as written; `dummy_supervisor`'s thesis
+  was superseded by §2a/§5 and may be right to retire. Both wait on T13.
 
-## Owner decisions — locked, do not relitigate
+## Owner decisions honoured this run — do not relitigate
 
-- **No external dependencies, in any crate, ever.** Strategic: the compiler is to
-  be dogfooded into CkLang eventually, with Rust as scaffolding to delete. This
-  killed a measured, viable serde/bincode disk cache.
-- **No pre-commit hook, no CI.** Gates live at the `cargo test` layer only.
-- **Memoizing answers is the wrong shape**; compile the thing once instead.
-- **Do not** disable Cranelift's IR verifier (−1.39 ms, rejected), change `--opt`
-  from `speed` (−1.2 ms, costs 7–8% emitted-program runtime), or add new CLI
-  surface without asking.
-- lld and gold are **refuted** — 7–14 ms *slower* than `cc` on a 7 KB link.
-- **The binaries must be byte comparable** — "it's really important". This is why
-  three determinism slices landed; hold the line.
-
-## Known reds — do not chase
-
-- `raise_trap_run :: a_raise_runs_the_defer_and_is_trapped_by_type` — pre-existing
-  LC10 codegen gap. Verify once at your base, then ignore.
-- **Flaky under full-suite docker load**: `log_interface_run`, occasionally
-  `actor_lifecycle` and `corpus`. Signature: `ckc` killed by a **signal** (no exit
-  code). Re-run isolated and say so; do not "fix" them.
-- `cargo test --release --workspace` **can never be green**: `ck_span/src/lib.rs:164`
-  is `#[should_panic]` over a `debug_assert!` release compiles out. Use debug.
-  (Separately: in release, `Span::join` on mismatched files silently yields a
-  nonsense span. Worth fixing on its own merits; unraised.)
-
-## Open follow-ups
-
-**Needs an owner ruling:**
-- **`Value::Record(Vec<(Symbol, Value)>)`** heap-allocates a 2-element `Vec` per
-  `eval_ref`, per `FieldAccess`, and per byte in `address_at`/`byte_at`. It is why
-  per-call landed at 21.4 µs instead of a projected 8–13. A value-model change,
-  outside any approved law.
-- **Architecture rule P2 does not understand `#[path]` sibling test modules.** It
-  classifies production as "everything before the first inline `#[cfg(test)]`", so
-  a `#[path]` sibling reads as production wholesale. One test had to stay inline in
-  `coherence.rs` to avoid widening a machine-readable contract as a side effect.
-
-**Ready to pick up:**
-- **The perf-budget gate** — designed in detail, not built. Deterministic *work
-  counters* (not wall-clock), `perf_budget.toml`, **exact-equality** assertions (the
-  counters are exactly reproducible), and `provider.src_bytes` included — without it
-  the counter set would have missed a 46× memcpy amplification that changed no call
-  counts. Needs a retirement section for counters whose mechanism changes.
-- **Desugar diagnostics render against generated source.** E0312's caret lands on
-  `// §2a desugar of actor Main …`, not the author's line. Pre-existing and
-  family-wide — I reproduced it on E0307, which predates all of this. Needs a
-  decision: keep the original page for rendering, or add a span-remap channel.
-- **The stdlib memo's store-on-second-sighting rule** is now a deletion candidate.
-  It existed to avoid a ~2.0 ms deep clone that is now 8.4 µs. Changing it alters
-  the memo's observable (`stdlib_artifact_builds`, gated by `stdlib_memo.rs`), so
-  it needs its own slice. Measured: the effect is below what a `ckc check` sweep
-  can resolve (a first-sight variant measured *faster*, which is causally
-  impossible — between-binary variance is ~±0.7 ms).
-
-**Latent nondeterminism still present, unprobed:**
-- `ck_resolve/src/link.rs:93` — a public order-unspecified `iter()`; all five
-  callers are test-only today, a leak the moment a non-test caller appears.
-- `ck_driver/src/compile/mono.rs:68` — order-dependent if two `ExprId`s ever share
-  a `method_span`.
-
-## `ckc serve` — what "nearly ready for concurrency" means
-
-Single-threaded, one transaction at a time. **Established and verified:** every
-entry path opens with `Interner::new()` (fresh interner per transaction), and the
-stdlib artifact is shared by `Arc` + a per-transaction `LoadedProject` clone.
-**Not established:**
-
-1. **Every gate runs transactions sequentially** — the 15-transaction equivalence
-   gate and the 118/118 corpus sweep say nothing about two in flight at once.
-2. `MEMO: OnceLock<Mutex<Vec<MemoEntry>>>` is genuinely shared. No data race, but
-   its sight/store/hand-back rule interleaves differently under concurrency, and
-   `STDLIB_BUILDS` is an observable `stdlib_memo.rs` asserts on.
-3. **Cranelift's thread-safety is unexamined.**
-4. A `static`/interior-mutability grep is a start, not a proof.
-
-**The move: make the equivalence gate run transactions CONCURRENTLY first, watch
-it pass, then spawn threads** — the gate before the thing it gates, as with
-`2d64b34`. Also undone: no idle timeout, no `serve --stop`, no auto-start from
-`--serve`, no `ckc test --serve`, no single-file transactions.
+- The floor did **not** grow. No new intrinsic, no codegen arm keyed on a stdlib
+  name, no driver-synthesized body. `Slots.ck` is CkLang.
+- The cycle leaf stays dead (D7).
+- `despawn`'s real implementation rides T13; `E0314` is the interim refusal.
+- Supervision stays out of scope — it needs `trap`, which now lowers, so the
+  ground is prepared but nothing was built on it.
 
 ## Gates to run before landing anything
 
-From `src/rust/`: `cargo fmt --all -- --check`; `cargo clippy --workspace
---all-targets -- -D warnings` (0/0, **debug**); `cargo build --release`;
-`cargo test --workspace --no-fail-fast`; `cargo test -p ck_driver --test architecture`
-(26/26). **No LoC cap raised** — split the module instead (repo precedent:
-`#[cfg(test)] #[path = "x_tests.rs"] mod tests;`, but see the P2 wrinkle above).
-Report exact counts.
+```
+unset RUSTUP_TOOLCHAIN
+./scripts/test.sh          # fmt + clippy -D warnings + cargo test --workspace
+```
+Baseline to beat: **1392 passed · 0 failed · 1 ignored, 0 clippy warnings.**
+`CELL_COUNT` = 35, asserted from both sides — adding *or* deleting a cell fails
+until the number moves in the same commit. **No LoC cap raised** — split the
+module instead. Report exact counts.
 
-**Proof standard for any slice:** a differential over every corpus entry —
-`check`, `check --traps`, and `ckc run` (program output + exit code) — against a
-binary built from the previous commit, **with validity assertions** proving the
-harness produced real output. Anything less is not evidence.
+**Proof standard:** the report's own — a claim about what the compiler does is
+worth nothing without the probe that produced it. Do not write "X does not work"
+into any artifact without having run the smallest program that shows it.
