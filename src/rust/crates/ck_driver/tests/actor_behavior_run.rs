@@ -22,7 +22,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,6 +30,10 @@ use ck_wire::{DespawnReason, MetaEvent};
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
+
+mod common;
+
+use common::ck_binary;
 
 /// An entry actor whose `spawn` body prints `text` through the **concrete**
 /// `StdoutLog` provider — a direct provider call (`Resolution::Item(Fn)`), no
@@ -261,32 +264,4 @@ fn repo_root() -> PathBuf {
         .next()
         .expect("repo root reachable from CARGO_MANIFEST_DIR")
         .to_path_buf()
-}
-
-/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library,
-/// returning the binary's path.
-fn ck_binary() -> PathBuf {
-    static BUILD: Once = Once::new();
-    BUILD.call_once(|| {
-        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .expect("workspace root from ck_driver manifest dir")
-            .to_path_buf();
-        let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc"])
-            .current_dir(&workspace)
-            .status()
-            .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary");
-    });
-    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
-}
-
-/// Search the test executable's ancestor directories for a sibling file `name`.
-fn find_near_exe(name: &str) -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    exe.ancestors()
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
 }

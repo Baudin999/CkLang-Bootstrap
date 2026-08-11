@@ -50,10 +50,13 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Once;
 use std::time::{Duration, Instant};
 
 use ck_cktest::{ExitExpect, RunExpect, parse_run_md};
+
+mod common;
+
+use common::ck_binary;
 
 /// Symbols whose presence proves the binary is not freestanding.
 const FORBIDDEN_SYMBOLS: [&str; 4] = ["ck_rt", "printf", "malloc", "__libc"];
@@ -401,31 +404,4 @@ fn repo_root() -> PathBuf {
         .next()
         .expect("repo root reachable from CARGO_MANIFEST_DIR")
         .to_path_buf()
-}
-
-/// Build (once) and locate the `ckc` binary.
-fn ck_binary() -> PathBuf {
-    static BUILD: Once = Once::new();
-    BUILD.call_once(|| {
-        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .expect("workspace root from ck_driver manifest dir")
-            .to_path_buf();
-        let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc"])
-            .current_dir(&workspace)
-            .status()
-            .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary");
-    });
-    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
-}
-
-/// Search the test executable's ancestor directories for a sibling file `name`.
-fn find_near_exe(name: &str) -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    exe.ancestors()
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
 }

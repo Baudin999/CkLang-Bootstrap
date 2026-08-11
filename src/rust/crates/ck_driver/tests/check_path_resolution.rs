@@ -13,7 +13,10 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::Once;
+
+mod common;
+
+use common::ck_binary;
 
 /// The `check_tyerr` fixture (`tests/fixtures/check_tyerr`): name-resolution
 /// clean, but its `-> Int fn main` returns a `String` literal — a real E0722
@@ -175,34 +178,4 @@ fn an_existing_but_empty_directory_is_a_hard_error() {
         stderr.contains("no source files"),
         "the empty-closure guard names the failure: {stderr:?}"
     );
-}
-
-/// Build (once) and locate the `ckc` binary, mirroring the sibling `_run.rs`
-/// gates' `ck_binary()` helper (no docker needed here — `check` never touches
-/// the container).
-fn ck_binary() -> PathBuf {
-    static BUILD: Once = Once::new();
-    BUILD.call_once(|| {
-        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .expect("workspace root from ck_driver manifest dir")
-            .to_path_buf();
-        let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc"])
-            .current_dir(&workspace)
-            .status()
-            .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary");
-    });
-    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
-}
-
-/// Search the test executable's ancestor directories for a sibling file
-/// `name`.
-fn find_near_exe(name: &str) -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    exe.ancestors()
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
 }

@@ -16,11 +16,15 @@
 //! 4. **The front-end precondition.** A project whose names do not resolve gets
 //!    the diagnostics and a non-zero exit, never a partial tree.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use ck_driver::compile::{SIZES_GENERATOR, actor_arena_size, app_sizes};
 use ck_driver::query::{Node, to_json};
+
+mod common;
+
+use common::ck_binary;
 
 /// `<repo>/`, four parents up from this crate's `CARGO_MANIFEST_DIR`
 /// (`<repo>/src/rust/crates/ck_driver`). Mirrors the sibling test files.
@@ -405,15 +409,4 @@ fn the_cli_emits_the_envelope_and_exits_zero_on_a_clean_app() {
         stdout.starts_with("{\n  \"schema\": 1,\n  \"generator\": \"ckc sizes\",\n  \"root\": {")
     );
     assert!(stdout.ends_with("\n}\n"));
-}
-
-/// The `ckc` binary this test run built, beside the test executable.
-fn ck_binary() -> PathBuf {
-    let mut dir = std::env::current_exe().expect("test executable path");
-    dir.pop();
-    if dir.ends_with("deps") {
-        dir.pop();
-    }
-    let exe: &Path = Path::new("ckc");
-    dir.join(exe)
 }

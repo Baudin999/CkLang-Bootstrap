@@ -18,11 +18,14 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use ck_driver::container::is_running;
 use ck_driver::run::work_dir_for;
+
+mod common;
+
+use common::ck_binary;
 
 /// `fn main() -> Int { 0 }` runs in its own container; host sees exit 0, the
 /// container is up, the binary is in `/work`, and a second run reuses it.
@@ -158,35 +161,4 @@ fn write_source(source: &str) -> PathBuf {
     let path = dir.join("main.ck");
     std::fs::write(&path, source).expect("write source file");
     path
-}
-
-/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library,
-/// returning the binary's path. The staticlib is not a dependency of this test
-/// binary, so the scheduler may not have emitted it; an explicit build of `ckc`
-/// (which produces `ck`) and `ck_rt` guarantees both sit in the target dir.
-fn ck_binary() -> PathBuf {
-    static BUILD: Once = Once::new();
-    BUILD.call_once(|| {
-        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .expect("workspace root from ck_driver manifest dir")
-            .to_path_buf();
-        let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc"])
-            .current_dir(&workspace)
-            .status()
-            .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary");
-    });
-    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
-}
-
-/// Search the test executable's ancestor directories for a sibling file `name`
-/// (the `target/<profile>/` dir holds both the test binary's parent and `ckc`).
-fn find_near_exe(name: &str) -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    exe.ancestors()
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
 }
