@@ -510,6 +510,33 @@ fn a_receive_less_actor_declares_the_empty_drain() {
     assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  while<64>"));
 }
 
+/// `fn despawn` has no §2a target — nothing generated calls it — so it is
+/// refused (E0314) instead of expanded into a helper nobody reaches. Probed
+/// before the refusal: a `despawn` printing its cleanup ran nothing and the
+/// program exited 0 with only `spawn`'s line on stdout.
+#[test]
+fn a_despawn_slot_has_no_desugar_target_e0314() {
+    let src = "mod M\n\nactor M {\n  fn spawn() -> Unit {}\n  fn despawn() -> Unit {}\n}\n";
+    assert_eq!(codes(src), ["E0314"]);
+    assert!(
+        !desugar(src).src.contains("despawn"),
+        "a refused slot must not also be emitted — that is the silent helper the code exists \
+         to stop"
+    );
+}
+
+/// E0314 is keyed on the SLOT name alone. An ordinary helper is untouched, and
+/// so is a `despawn`-shaped name that is not the slot.
+#[test]
+fn e0314_is_the_slot_name_only() {
+    for ok in [
+        "mod M\n\nactor M {\n  fn spawn() -> Unit { teardown(); }\n  fn teardown() -> Unit {}\n}\n",
+        "mod M\n\nactor M {\n  fn spawn() -> Unit {}\n  fn despawn_later() -> Unit {}\n}\n",
+    ] {
+        assert!(codes(ok).is_empty(), "E0314 must not reach `{ok}`");
+    }
+}
+
 /// The expansion carries in the author's fns and adds its own; the two lists
 /// are what lets a later stage tell them apart on a page where the `actor`
 /// keyword no longer exists. `Counter` writes four (`spawn`, two `receive`s,

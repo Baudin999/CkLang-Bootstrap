@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: the `despawn` lifecycle slot.
+//
+// Law:     the §2a desugar has a target for every member of an `actor` block,
+//          or it refuses the member. `spawn` becomes `impl ActorSpawn<T>`,
+//          `receive<M>` becomes `impl Receive<T, M>`, any other `fn` becomes a
+//          per-actor `Ops` method or a plain fn. `despawn` becomes NOTHING —
+//          nothing generated calls it — so it is refused (E0314) rather than
+//          expanded into a helper nobody reaches.
+// Position: an actor member the desugar cannot place.
+//
+// Observed before the refusal landed: exit **0, silently**. The slot parsed,
+// desugared into an ordinary helper, and was never called, so a program whose
+// cleanup lived here did no cleanup and said nothing about it. That is the one
+// outcome a slot must never have: `spawn` printing and `despawn` not, with no
+// diagnostic between them.
+//
+// FORWARD MOVE EXPECTED: `despawn` gets a home when the per-actor `Floor::tick`
+// lifecycle law lands — it runs from the tick's `defer`, which is where the
+// tick lifecycle law already puts a deregister. E0314 loses its trigger then
+// and this cell moves forward to `runs: 0`. That the matrix forces the move in
+// the same commit is the mechanism working, not a problem.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {}
+
+  fn despawn() -> Unit {}
+}
+
+# capability
+
+typecheck: E0314

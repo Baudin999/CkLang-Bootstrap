@@ -447,6 +447,21 @@ fn collect_fn_members<'a>(
                         continue;
                     }
                     spawn = Some(parts);
+                } else if parts.name == "despawn" {
+                    // The `despawn` lifecycle slot has NO §2a desugar target:
+                    // nothing generated calls it. Left alone it became an
+                    // ordinary helper — declared, expanded, never reached — so a
+                    // program that put its cleanup there did no cleanup and said
+                    // nothing. Refuse it rather than keep that promise unkept.
+                    diags.push(Diagnostic::error(
+                        "E0314",
+                        "the `despawn` lifecycle slot is not implemented — nothing calls it, so \
+                         this body would never run. Put the work at the end of the life it \
+                         belongs to (beside the `stop()` that ends this actor) until `despawn` \
+                         has a home to run from"
+                            .to_owned(),
+                        node.span,
+                    ));
                 } else {
                     helpers.push((parts, node));
                 }
