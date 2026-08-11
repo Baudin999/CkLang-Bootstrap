@@ -9,7 +9,32 @@ activation offloading, and releases the CPT optimizer before SFT. Sequence
 length is still important; gradient accumulation changes the effective batch,
 not peak VRAM.
 
-Two sources, teaching opposite things, are kept strictly apart:
+## What the model is trained on
+
+Four kinds of example, from three generators. The first two kinds come from
+whole files; the last two come from *deleting lines* out of files that compile,
+which is both the larger source and the closer match to how the model is
+actually used.
+
+| kind | prompt | answer | count |
+|---|---|---|---|
+| `code-gen` | write file X of app Y | the whole file | 235 |
+| `impl-from-header` | here is `X.ckh` | the matching `X.ck` | 8 |
+| `diagnostics` | here is some CkLang | the diagnostics `ckc` emits | 302 |
+| `infill` | a windowed file with a `<<<FILL>>>` hole | the missing lines | 1406 |
+| `repair` | a broken section **+ the real compiler errors** | the corrected section | 998 |
+
+`infill` and `repair` are two readings of one mutation: delete a few lines from
+an app that checks clean, ask `ckc` what happened, and emit both the "finish
+this" pair and — when the hole actually broke the build — the "fix this" pair
+carrying the diagnostics the compiler really produced. Nothing about the error
+text is synthesized. 71% of holes break the build; the rest are still valid
+infill training, tagged `breaks_build: false`.
+
+Prompts are a **window** around the hole, not the whole file — see the
+sequence-length section below for why that matters more than it sounds.
+
+## Two sources, kept apart
 
 - `tests/corpus/**` — real, complete, **valid** apps in the full intended
   language. The source for *writing* CkLang (`code-gen` whole-file examples
@@ -51,6 +76,7 @@ individually if you want to inspect a single stage:
 
 ```sh
 ./build-corpus.sh    # corpus apps + .cktest fixtures → corpus.jsonl + corpus.eval.jsonl
+./build-infill.sh    # line-deletion mutations → infill.jsonl + infill.eval.jsonl
 ./build-pretrain.sh  # docs + corpus source → pretrain.jsonl (raw CPT text)
 ./train.sh           # CPT (raw text) then SFT (instruction pairs) → adapters/cklang-e4b/
 ./eval.sh            # run model against held-out fixtures
@@ -81,6 +107,7 @@ unsloth, peft, trl, bitsandbytes). Nothing to install by hand beyond
 
 - `python/oracle.py` — the compiler oracle; the one place that runs `ckc`.
 - `python/build_corpus.py` — corpus apps + `.cktest` fixtures → SFT JSONL pairs.
+- `python/build_infill.py` — line-deletion mutations → infill + repair pairs.
 - `python/build_pretrain.py` — docs + corpus source → raw-text CPT JSONL.
 - `python/train.py` — CPT then SFT QLoRA fine-tune via Unsloth.
 - `python/eval.py` — adapter eval against held-out fixtures, including `ckc check`

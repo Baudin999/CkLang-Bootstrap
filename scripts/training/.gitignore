@@ -6,6 +6,8 @@ __pycache__/
 corpus.jsonl
 corpus.eval.jsonl
 pretrain.jsonl
+infill.jsonl
+infill.eval.jsonl
 
 # Training outputs — large, machine-specific, not source of truth.
 adapters/

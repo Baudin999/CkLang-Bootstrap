@@ -6,13 +6,15 @@ Two phases on one LoRA adapter, in order:
   1. CPT  — continued pre-training on raw CkLang text (pretrain.jsonl: the
             design docs + corpus source). Teaches the *language* by next-token
             exposure. Skipped if pretrain.jsonl is absent. Lower LR, 1 epoch.
-  2. SFT  — supervised fine-tune on the instruction pairs (corpus.jsonl).
-            Teaches the model to *behave* as a CkLang assistant.
+  2. SFT  — supervised fine-tune on the instruction pairs. Teaches the model
+            to *behave* as a CkLang assistant.
 
-Reads:
+Reads (SFT corpora are concatenated; a missing optional one is skipped):
   pretrain.jsonl     — raw-text CPT chunks ({"text": ...}). Optional.
-  corpus.jsonl       — SFT examples (OAI chat format).
+  corpus.jsonl       — whole-file SFT examples (OAI chat format).
+  infill.jsonl       — infill + repair pairs from build_infill.py. Optional.
   corpus.eval.jsonl  — held-out SFT eval set.
+  infill.eval.jsonl  — held-out infill/repair eval set. Optional.
 
 Produces:
   adapters/cklang-e4b/   — PEFT adapter (loadable on top of base for inference).
@@ -50,7 +52,7 @@ from pathlib import Path
 # Wrong order produced a 5D-vs-4D attention-mask expand() crash on step 0.
 from unsloth import FastModel, is_bfloat16_supported
 
-from datasets import disable_caching, load_dataset
+from datasets import concatenate_datasets, disable_caching, load_dataset
 from trl import SFTConfig, SFTTrainer
 
 # Avoid dill pickling our labeling closures for fingerprint caching.
@@ -58,6 +60,7 @@ from trl import SFTConfig, SFTTrainer
 disable_caching()
 
 DEFAULT_MODEL = "unsloth/gemma-4-E4B-it"
+
 DEFAULT_MAX_SEQ_LENGTH = 1024
 DEFAULT_RANK = 8
 SEED = 42
@@ -72,10 +75,14 @@ def parse_args() -> argparse.Namespace:
                    default=os.environ.get("CK_MODEL", DEFAULT_MODEL),
                    help=f"Base model (HF repo or local path). "
                         f"Overridable via CK_MODEL env var. Default: {DEFAULT_MODEL}")
-    p.add_argument("--corpus", type=Path,
-                   default=TRAINING_DIR / "corpus.jsonl")
-    p.add_argument("--eval-corpus", type=Path,
-                   default=TRAINING_DIR / "corpus.eval.jsonl")
+    p.add_argument("--corpus", type=Path, nargs="+",
+                   default=[TRAINING_DIR / "corpus.jsonl",
+                            TRAINING_DIR / "infill.jsonl"],
+                   help="One or more SFT JSONL files, concatenated. Files that "
+                        "do not exist are skipped, so infill is optional.")
+    p.add_argument("--eval-corpus", type=Path, nargs="+",
+                   default=[TRAINING_DIR / "corpus.eval.jsonl",
+                            TRAINING_DIR / "infill.eval.jsonl"])
     p.add_argument("--pretrain", type=Path,
                    default=TRAINING_DIR / "pretrain.jsonl",
                    help="Raw-text CPT corpus. CPT phase is skipped if absent.")
@@ -103,10 +110,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
 
-    if not args.corpus.exists():
-        raise SystemExit(f"corpus not found: {args.corpus} — run build-corpus.sh first.")
-    if not args.eval_corpus.exists():
-        raise SystemExit(f"eval corpus not found: {args.eval_corpus} — run build-corpus.sh first.")
+    # Existence is checked in `load_split` below, which knows that a *set* of
+    # corpora is expected and that a missing optional member (infill.jsonl) is
+    # not an error — only an empty set is.
 
     model, tokenizer = FastModel.from_pretrained(
         model_name=args.model,
@@ -193,11 +199,6 @@ def main() -> int:
               "(run build-pretrain.sh to enable it).")
 
     # --- Phase 2: SFT (instruction tuning) ---------------------------------
-    ds = load_dataset(
-        "json",
-        data_files={"train": str(args.corpus), "eval": str(args.eval_corpus)},
-    )
-
     def to_text(example: dict) -> dict:
         return {
             "text": tokenizer.apply_chat_template(
@@ -207,7 +208,36 @@ def main() -> int:
             )
         }
 
-    ds = ds.map(to_text, remove_columns=ds["train"].column_names)
+    def load_split(paths: list[Path], label: str):
+        """Load and concatenate several SFT JSONL files into one `text` split.
+
+        Each file is rendered to `text` and stripped of its own columns BEFORE
+        concatenation, deliberately. The sources carry different schemas —
+        `infill.jsonl` adds `breaks_build`, `corpus.jsonl` has no such field —
+        and handing Arrow a mixed set of files makes it reconcile those schemas
+        across shards. Mapping first reduces every source to the single column
+        the trainer reads, so there is nothing left to reconcile.
+        """
+        present = [p for p in paths if p.exists()]
+        if not present:
+            raise SystemExit(
+                f"no {label} corpus found: tried "
+                + ", ".join(str(p) for p in paths)
+                + " — run build-corpus.sh (and build-infill.sh) first."
+            )
+        parts = []
+        for path in present:
+            part = load_dataset("json", data_files=str(path))["train"]
+            part = part.map(to_text, remove_columns=part.column_names)
+            print(f"  {label:<5} {len(part):>6} examples  <- {path.name}")
+            parts.append(part)
+        return concatenate_datasets(parts) if len(parts) > 1 else parts[0]
+
+    print("SFT data:")
+    ds = {
+        "train": load_split(args.corpus, "train"),
+        "eval": load_split(args.eval_corpus, "eval"),
+    }
 
     run_dir = TRAINING_DIR / "runs" / "cklang-e4b"
 

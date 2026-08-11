@@ -23,22 +23,31 @@ step() {
     echo "============================================================"
 }
 
-step "1/6  Build SFT corpus from corpus apps + .cktest fixtures"
+step "1/8  Verify the compiler oracle before spending an hour on training"
+# Plain `python3`, not `./eval.sh`: the oracle and its self-test are stdlib-only
+# by design, and going through `uv run --extra train` would drag in ~5GB of CUDA
+# wheels to answer a question that needs none of them.
+python3 python/eval.py --self-test
+
+step "2/8  Build SFT corpus from corpus apps + .cktest fixtures"
 ./build-corpus.sh
 
-step "2/6  Build CPT corpus from docs + corpus source"
+step "3/8  Build infill + repair pairs (compiler-verified mutations)"
+./build-infill.sh
+
+step "4/8  Build CPT corpus from docs + corpus source"
 ./build-pretrain.sh
 
-step "3/6  CPT + SFT fine-tune of Gemma 4 E4B"
+step "5/8  CPT + SFT fine-tune of Gemma 4 E4B"
 ./train.sh
 
-step "4/6  Evaluate adapter against held-out fixtures"
+step "6/8  Evaluate adapter against held-out fixtures"
 ./eval.sh
 
-step "5/6  Merge + convert to GGUF + register with Ollama"
+step "7/8  Merge + convert to GGUF + register with Ollama"
 ./export-gguf.sh
 
-step "6/6  Smoke-test the registered model in Ollama"
+step "8/8  Smoke-test the registered model in Ollama"
 if command -v ollama >/dev/null 2>&1; then
     ollama run "$OLLAMA_NAME" \
         "Write a CkLang hello-world program. Output only the code."
