@@ -25,7 +25,7 @@
 //   s<0  RUNNING  — its handler is executing; the payload is being read in
 //                   place (the record IS the slot), so it is not allocatable
 //
-// (`running` lands with T10; T9/T11 write only FREE and FILLED.) The stamp
+// The stamp
 // REPLACES the dispatch tag the shared ring needed: a mailbox holds exactly one
 // message type, so there is nothing to tag — same word, more information.
 //
@@ -127,6 +127,16 @@ fn mark(mb: Region, slot: Int, s: Int) -> Int {
 // Release slot `slot` — FREE, over-written by a future enqueue, never freed.
 fn clear(mb: Region, slot: Int) -> Int {
   mark(mb, slot, 0)
+}
+
+// Mark slot `slot` RUNNING: negate its arrival stamp, keeping the stamp's
+// magnitude (so the actor's clock still sees it) while taking it out of the
+// selectable set (`low` skips it) and out of the allocatable set (`free` skips
+// it). That second half is the point: an enqueue that arrives while a handler
+// is reading its message in place must not over-write the slot it is reading.
+fn run(mb: Region, slot: Int) -> Int {
+  let s = stamp(mb, slot);
+  mark(mb, slot, 0 - s)
 }
 
 // The ADDRESS of slot `slot`'s payload — the message record's base, read in

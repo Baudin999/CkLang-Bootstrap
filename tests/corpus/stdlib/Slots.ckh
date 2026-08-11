@@ -80,6 +80,14 @@ fn mark(mb: Region, slot: Int, s: Int) -> Int
 /// freed. Raises `SlotMisuse::SlotOutOfRange`. Returns a dummy `0`.</summary>
 fn clear(mb: Region, slot: Int) -> Int
 
+/// <summary>Mark slot `slot` RUNNING: negate its arrival stamp, keeping the
+/// magnitude (the actor's clock still counts it) while taking the slot out of
+/// the selectable set (`low` skips it) AND out of the allocatable set (`free`
+/// skips it) — so an enqueue arriving mid-handler cannot over-write the slot
+/// that handler is reading. Raises `SlotMisuse::SlotOutOfRange`. Returns a
+/// dummy `0`.</summary>
+fn run(mb: Region, slot: Int) -> Int
+
 /// <summary>The ADDRESS of slot `slot`'s payload — the message record's base,
 /// which the dispatch delivery reads in place (the record IS the slot), never
 /// copies out. Raises `SlotMisuse::SlotOutOfRange`.</summary>

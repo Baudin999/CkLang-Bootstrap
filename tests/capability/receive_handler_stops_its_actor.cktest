@@ -1,0 +1,67 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Sink.ck
+
+// CELL: a `receive` handler that stops the actor it belongs to.
+//
+// Law:     a slot is marked RUNNING while its handler executes and freed when
+//          it returns (T10/D3) — the window that keeps an enqueue from
+//          allocating the slot a handler is still reading its message out of.
+//          But a handler may lawfully `stop()`, and `stop` is the §3a hard
+//          kill: deregister + `munmap` of the whole region, mailboxes
+//          included. So the release is GUARDED by a registry probe
+//          (`Supervisor::peek_base`, which neither raises nor dereferences).
+//          A stopped actor leaves its slot running in memory that no longer
+//          exists, and marking it free is exactly the write that must not
+//          happen.
+// Position: the handler's own body, at the end of the actor's life.
+//
+// This is the one place today where the running state is observable at all:
+// with a synchronous run-to-completion drain nothing else can be in flight, so
+// `running` and `free` otherwise differ only for the duration of one call. The
+// state is the right shape for when dispatch can overlap; this cell pins the
+// half of it that already has consequences.
+
+mod Sink
+
+record Ping {}
+
+actor Sink {
+
+  let mut hits: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + 1::u8);
+
+    report();
+  }
+
+  fn report() -> Unit effect Log {
+    Log::info("handler stopped its actor\n");
+
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Ping {});
+  }
+}
+
+# capability
+
+runs: 0

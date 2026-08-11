@@ -321,7 +321,24 @@ fn emit_drain_fns(n: usize, out: &mut String) {
          fn ck_mp(base: usize, tag: Int, slot: Int) -> usize {\n  \
          Slots::addr(ck_sel(base, tag), slot)\n}\n\n\
          fn ck_clear(base: usize, tag: Int, slot: Int) -> Int {\n  \
-         Slots::clear(ck_sel(base, tag), slot)\n}\n\n",
+         Slots::clear(ck_sel(base, tag), slot)\n}\n\n\
+         fn ck_run(base: usize, tag: Int, slot: Int) -> Int {\n  \
+         Slots::run(ck_sel(base, tag), slot)\n}\n\n",
+    );
+    // The completion release (T10): the slot goes free only if the actor is
+    // still alive. A handler may lawfully `stop()` the actor it belongs to,
+    // and `stop` munmaps the whole region — so the liveness probe
+    // (`peek_base`, which never raises and never dereferences) is what stands
+    // between "mark this slot free" and a write into freed memory. The `if`
+    // body is STATEMENT position, which is where LC10 sanctions a may-raise
+    // call; a `match` arm would not be.
+    out.push_str(
+        "fn ck_done(cell: usize, id: ActorId, tag: Int, slot: Int) -> Int {\n  \
+         let live = Supervisor::peek_base(cell, id);\n  \
+         if live > 0 {\n    \
+         ck_clear(live::usize, tag, slot);\n  \
+         }\n  \
+         0\n}\n\n",
     );
     let _ = write!(
         out,
@@ -420,15 +437,25 @@ fn emit_send_fns(
 /// (the lowest arrival stamp, T11/D5), read its payload address in place, free
 /// its slot, and dispatch over the instance's region.
 ///
-/// The slot is freed BEFORE the handler runs, and that is deliberate: a
-/// handler may lawfully `stop()` the actor it belongs to, and `stop` is the §3a
-/// hard kill (deregister + munmap of the whole region, mailboxes included), so
-/// anything written to the slot afterwards would be a use-after-free. The
-/// payload words stay intact until an enqueue over-writes them — over-write,
-/// never free (`CLAUDE.md` · the actor model) — so the handler reads its
-/// message out of a slot that is already reusable. That makes "consumed" and
-/// "free" the SAME INSTANT under this one-at-a-time drain, which is why the
-/// third slot state (`running`) has nothing to observe yet; it lands with T10.
+/// The slot is marked RUNNING for the duration of the handler and freed after
+/// it returns (T10/D3). Running is not a bookkeeping flourish: it is what keeps
+/// an enqueue arriving mid-handler from allocating the very slot that handler
+/// is reading its message out of, since the record IS the slot and the payload
+/// is read in place. `free` skips running slots; `low` skips them too, so
+/// nothing dispatches the same message twice.
+///
+/// The release afterwards is guarded, because a handler may lawfully `stop()`
+/// the actor it belongs to and `stop` is the §3a hard kill (deregister +
+/// munmap of the whole region, mailboxes included). `ck_done` therefore probes
+/// the registry — `peek_base`, which neither raises nor dereferences — before
+/// touching the slot: a stopped actor leaves its slot running in memory that no
+/// longer exists, which is exactly nothing.
+///
+/// Honest scope: with a synchronous run-to-completion drain nothing else can
+/// observe the running window — no second dispatch is in flight and (today)
+/// nothing enqueues from inside a handler, so `running` and `free` differ only
+/// for the duration of one call. The state is the right shape for when dispatch
+/// CAN overlap, and it is not carrying machinery for that day.
 ///
 /// The dispatch call's arg 0 (an FE-clean decoy literal) is release-marked to
 /// the `base` local: the record IS the region.
@@ -443,7 +470,7 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
          let tag = ck_tag(base, stamp);\n  \
          let slot = ck_slot(base, tag, stamp);\n  \
          let mp = ck_mp(base, tag, slot);\n  \
-         ck_clear(base, tag, slot);\n  ",
+         ck_run(base, tag, slot);\n  ",
     );
     let call_start = out.len();
     let _ = write!(
@@ -456,7 +483,8 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
         receiver_binder: binder,
     });
     out.push_str(
-        "; // arg 0 is compiler-seated to `base` — the record IS the region (§6)\n  0\n}\n\n",
+        "; // arg 0 is compiler-seated to `base` — the record IS the region (§6)\n  \
+         ck_done(cell, id, tag, slot)\n}\n\n",
     );
 }
 
