@@ -204,16 +204,18 @@ fn resolve_type(type_cs: List<Char>) -> Route::TypeRef or RouteErr {
 //
 // Split a `List<Char>` on a separator, keeping empty pieces (so a leading,
 // trailing, or doubled separator yields an empty segment the classifier rejects).
-// Uses `let mut` accumulators and a `for` over the list, the same imperative
-// shape as todo/TodoSqlite.ck's decode loop. `c == sep` is value-level Char
-// equality (docs/assert.md · value-level operators).
+// Uses `let mut` accumulators and a `for` over the list. There is no bare `=`
+// reassignment in CkLang, by design (docs/actors.md), so the accumulators grow
+// and empty in place through the list ops — `.append` / `.clear`, as
+// corpus/mock_mutate's mock does. `c == sep` is value-level Char equality
+// (docs/assert.md · value-level operators).
 fn split_on(cs: List<Char>, sep: Char) -> List<List<Char>> {
   let mut out: List<List<Char>> = [];
   let mut cur: List<Char>       = [];
   for c in cs {
     match c == sep {
-      true  -> { out = out ++ [cur]; cur = []; }
-      false -> { cur = cur ++ [c]; }
+      true  -> { out.append(cur); cur.clear(); }
+      false -> { cur.append(c); }
     }
   }
   out ++ [cur]

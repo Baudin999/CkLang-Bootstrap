@@ -149,7 +149,7 @@ test fn rejects_an_unknown_placeholder_type() {
 test fn rejects_a_greedy_modifier_before_the_final_segment() {
   match Parser::parse("/files/{path: String+}/extra") {
     r: Route::Route                  -> Assert::check(false, "greedy-before-last should be rejected")
-    Parser::RouteErr::GreedyNotLast  -> ()
+    Parser::RouteErr::GreedyNotLast  -> { }
     Parser::RouteErr::Malformed      -> Assert::check(false, "expected GreedyNotLast, not Malformed")
     Parser::RouteErr::UnknownType(_) -> Assert::check(false, "expected GreedyNotLast, not UnknownType")
   }
@@ -159,7 +159,7 @@ test fn rejects_a_greedy_modifier_before_the_final_segment() {
 test fn rejects_an_empty_placeholder_name() {
   match Parser::parse("/users/{}") {
     r: Route::Route                  -> Assert::check(false, "'{}' has no name and should be rejected")
-    Parser::RouteErr::Malformed      -> ()
+    Parser::RouteErr::Malformed      -> { }
     Parser::RouteErr::GreedyNotLast  -> Assert::check(false, "expected Malformed, not GreedyNotLast")
     Parser::RouteErr::UnknownType(_) -> Assert::check(false, "expected Malformed, not UnknownType")
   }
@@ -169,7 +169,7 @@ test fn rejects_an_empty_placeholder_name() {
 test fn rejects_a_pattern_without_a_leading_slash() {
   match Parser::parse("api/users") {
     r: Route::Route                  -> Assert::check(false, "a route must begin with '/'")
-    Parser::RouteErr::Malformed      -> ()
+    Parser::RouteErr::Malformed      -> { }
     Parser::RouteErr::GreedyNotLast  -> Assert::check(false, "expected Malformed, not GreedyNotLast")
     Parser::RouteErr::UnknownType(_) -> Assert::check(false, "expected Malformed, not UnknownType")
   }

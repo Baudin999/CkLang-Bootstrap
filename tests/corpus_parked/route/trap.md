@@ -1,153 +1,67 @@
-# Traps — route
+# Traps — route (STILL PARKED)
 
-Declared gap between this app (full intended CkLang) and today's unfinished
-front-end. One `### <File>` heading per module file; each `​```trap` block uses
-the `.cktest` `# trap` grammar (`E####: line, col`, 1-based, column in Unicode
-scalars). Reconciled strict-exhaustive both ways by the corpus harness
-(`ck_driver/tests/corpus.rs`) — a trap that stops firing (`unfired`) or a
-diagnostic with no trap (`untrapped`) fails the build. Ratchet down as the
-compiler grows; an empty block means "checked, currently clean".
+This app is **not** in `tests/corpus/`, so nothing here is machine-reconciled —
+the corpus gate sweeps `tests/corpus/` only. This file records what a 2026-08-11
+revival pass established, so the next attempt starts from facts rather than from
+the 2026-07 parking note.
 
-`route/` is the first app built from regular modules — two `.ckh`/`.ck` pairs
-(`Route`, `Parser`) plus an app. With `"""` module prose now lexed, both headers
-(`Route.ckh`, `Parser.ckh`) read clean and their blocks are gone; two roots
-remain, both in the impl/app files:
+## It is NOT redundant with `corpus/route_parse` — keep it
 
-- **Recursive-descent body parsing is incomplete.** `Parser.ck`'s `match` over
-  `List<Char>`, list literals and index expressions cascade into
-  `E0048`/`E0062`/`E0063`/`E0036`/`E0075`/`E0079`/`E0054`/`E0055`.
-- **Names dangling on failed parses.** Closure resolution has landed, so the
-  app's cross-module names now resolve — `Main.ck` is clean but for the three
-  `E0048`. The `E0301`s that survive in `Parser.ck`/`Route.ck` are names left
-  unresolved *because* their enclosing construct failed to parse; they ratchet
-  away with the body-parsing work, not with the loader.
+The two are the compile-time and run-time halves of HTTP dispatch and share no
+code. `route_parse` exercises the stdlib's `RouteParser::match_route`: a
+single-pass, span-based byte walk that matches an *incoming path* against a
+*pattern* and fills a caller-owned captures region. `route/` is the other end —
+it turns a pattern **string** into the typed `Route` AST of
+docs/http-routing.md (`record Route`, `data Segment { Literal, Placeholder }`,
+`Modifier`, `TypeRef`), which is the structure the compiler, the OpenAPI emitter,
+the editor's endpoint inspector and AI tooling all consume. Deleting it would
+delete the AST contract, not a duplicate.
 
-Since the `let mut` binding form landed, `Parser.ck`'s `let mut out` / `let mut
-cur` at lines 211-212 now parse clean; what remains inside `split_on` is the
-**bare `=` reassignment** (`out = out + [cur]; cur = [];` at lines 215-216) —
-still an `E0036` block-close parse error, because CkLang has NO bare `=`: the
-sanctioned form is `out with mut out + [cur]`. Those two `E0036`s are the
-residual traps; the `let mut` pattern-slot cascade is gone.
+## Why it stays parked — list patterns do not reach match-arm position
 
-All of it ratchets away as body parsing (and the `with mut` list-append) lands.
+`Parser.ck` is a recursive descent over `List<Char>`, and **every one of its
+eleven functions dispatches on a list pattern in a match arm**:
 
-### Main.ck
-
-```trap
-E0048: 152, 42
-E0048: 162, 42
-E0048: 172, 42
+```
+match pattern.chars() {
+  ['/']          -> Route::Route { segments: [] }
+  ['/', ..rest]  -> …
+  cs: List<Char> -> RouteErr::Malformed(…)
+}
 ```
 
-### Parser.ck
+That is docs/syntax.md · "List patterns" verbatim — the doc's own example is a
+`match` with `[]` / `[x]` / `[x, ..rest]` / `[..init, y]` arms. Today the form is
+landed **only in `let` destructuring** (`tests/parser/pattern/list_with_rest.cktest`,
+`tests/types/let_destructure_*`, `corpus/let_destructure`). Probed in arm
+position: `[]` alone parses; `[x]`, `[x, ..rest]`, `[1]`, `[..init, 9]` all fail
+— the `[` is taken for an index expression (`E0079`) and the arm list unwinds
+into the usual `E0062`/`E0063`/`E0048` recovery. Ninety-plus of this app's
+ninety-eight diagnostics are that one cascade, and there is no landed rewrite
+that keeps the app: an index-and-length walk would be a different program.
 
-```trap
-E0079: 39, 9
-E0062: 39, 11
-E0063: 39, 17
-E0048: 39, 17
-E0062: 39, 17
-E0062: 39, 20
-E0062: 39, 23
-E0063: 39, 55
-E0036: 40, 26
-E0062: 58, 19
-E0062: 58, 22
-E0063: 58, 42
-E0036: 59, 25
-E0079: 62, 9
-E0062: 62, 11
-E0063: 62, 17
-E0048: 62, 17
-E0062: 62, 17
-E0062: 62, 19
-E0062: 62, 22
-E0063: 62, 42
-E0036: 63, 25
-E0062: 98, 20
-E0063: 99, 5
-E0062: 99, 20
-E0063: 100, 5
-E0048: 100, 11
-E0048: 100, 13
-E0062: 100, 20
-E0063: 101, 5
-E0062: 101, 7
-E0063: 101, 13
-E0048: 101, 13
-E0146: 101, 18
-E0062: 101, 18
-E0062: 101, 20
-E0063: 102, 3
-E0048: 102, 3
-E0048: 154, 6
-E0079: 154, 12
-E0063: 154, 17
-E0048: 154, 17
-E0062: 154, 17
-E0062: 154, 19
-E0063: 155, 5
-E0048: 155, 6
-E0062: 155, 19
-E0063: 156, 5
-E0062: 156, 7
-E0063: 156, 13
-E0048: 156, 13
-E0146: 156, 18
-E0062: 156, 18
-E0062: 156, 20
-E0063: 157, 3
-E0048: 157, 3
-E0079: 166, 13
-E0063: 166, 22
-E0048: 166, 22
-E0062: 166, 22
-E0062: 166, 24
-E0062: 166, 27
-E0063: 166, 55
-E0036: 167, 30
-E0036: 215, 22
-E0036: 216, 22
-E0079: 226, 9
-E0062: 226, 11
-E0062: 226, 13
-E0062: 226, 17
-E0063: 227, 5
-E0048: 227, 11
-E0048: 227, 13
-E0062: 227, 17
-E0063: 228, 5
-E0048: 228, 6
-E0075: 228, 6
-E0063: 228, 7
-E0048: 228, 7
-E0062: 228, 9
-E0063: 228, 15
-E0048: 228, 15
-E0062: 228, 15
-E0062: 228, 17
-E0063: 229, 3
-E0048: 229, 3
-E0301: 58, 6
-E0301: 114, 28
-E0301: 180, 17
-E0301: 193, 17
-E0301: 259, 17
-```
+Two smaller items sit behind it:
 
-### Route.ck
+- **`String.chars()` / `String::from_chars(…)`** — the two string primitives the
+  lexing leans on, flagged PROVISIONAL at every use site in the file's own
+  header (the practice `tests/corpus/README.md` sanctions for a pending stdlib
+  op). `E0301: cannot find from_chars in data type String`. Unbuilt, not
+  invented.
+- **One `E0146`** (same-precedence chaining without parentheses) inside
+  `classify`, on a line the list-pattern cascade has already mangled — recheck it
+  once the cascade clears rather than trusting the position.
 
-```trap
-E0062: 38, 17
-E0063: 39, 5
-E0048: 39, 9
-E0062: 39, 17
-E0062: 39, 20
-E0063: 39, 37
-E0048: 39, 37
-E0062: 39, 43
-E0062: 39, 45
-E0063: 40, 3
-E0048: 40, 3
-E0301: 38, 6
-```
+Revive when list patterns reach match-arm position.
+
+## Not a compiler gap — what was stale and is now fixed in place
+
+So the next pass does not re-do it:
+
+- **`out = out ++ [cur]; cur = [];`** in `split_on` — there is no bare `=`
+  reassignment in CkLang, by design (docs/actors.md; `corpus/let_mut_local`).
+  The `let mut` accumulators grow and empty in place: `out.append(cur)`,
+  `cur.clear()`, `cur.append(c)` — the same in-place list ops
+  `corpus/mock_mutate` uses.
+- **`-> ()`** in `Main.ck`'s three error-lane tests — the `Unit` literal does not
+  parse (documented, docs/types.md:188); the empty block `-> { }` is the landed
+  Unit-valued arm body.
