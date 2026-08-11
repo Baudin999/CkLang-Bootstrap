@@ -2,6 +2,11 @@
 // KERNEL (decisions-scheduler-model.md · "The scheduler is an actor"). No
 // `fn main` drives anything — the recurrence is MESSAGES ARRIVING:
 //
+// PARKED (2026-07-24, `4f918d37`): the kernel and Scheduler.ck this stone
+// exercised were deleted; decisions-scheduler-model.md's status header
+// records why and what supersedes it. Left here as history, not a target
+// to revive as written — see tests/corpus_parked/README.md.
+//
 //   1. the actor declares the kernel wiring convention — `mailbox: Region` +
 //      `clock: Region` state fields — so the compiler installs the two-word-
 //      slot ring and the timer table, stores both handles into state BEFORE
