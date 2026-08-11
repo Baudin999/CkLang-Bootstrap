@@ -71,7 +71,10 @@ fn closure_actor_lifecycle() {
 fn hello_world_runs_main_lifecycle_through_the_closure() {
     let name = unique_name("ck-hello");
     let guard = Teardown::new(&name);
-    let app = repo_root().join("tests").join("corpus_test_run").join("helloWorld");
+    let app = repo_root()
+        .join("tests")
+        .join("corpus_test_run")
+        .join("helloWorld");
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
 
     let exit = run_ck_dir_with_stdlib(&name, &app, &stdlib);

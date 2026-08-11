@@ -12,7 +12,10 @@ use std::path::PathBuf;
 const RUNTIME_EXEMPT: &[(&str, &str)] = &[
     // Owner ruling 2026-07-19: the tensor research stones are runtime-gate
     // exceptions — they are experiments being read, not contracts being held.
-    ("tensor_attention", "owner 2026-07-19: tensor research stone"),
+    (
+        "tensor_attention",
+        "owner 2026-07-19: tensor research stone",
+    ),
     ("tensor_backprop", "owner 2026-07-19: tensor research stone"),
     ("tensor_bisect", "owner 2026-07-19: tensor research stone"),
     ("tensor_compose", "owner 2026-07-19: tensor research stone"),
@@ -24,7 +27,10 @@ const RUNTIME_EXEMPT: &[(&str, &str)] = &[
     ("tensor_train", "owner 2026-07-19: tensor research stone"),
     ("tensor_ttt", "owner 2026-07-19: tensor research stone"),
     ("tensor_ttt_fed", "owner 2026-07-19: tensor research stone"),
-    ("tensor_ttt_unlearn", "owner 2026-07-19: tensor research stone"),
+    (
+        "tensor_ttt_unlearn",
+        "owner 2026-07-19: tensor research stone",
+    ),
     ("tensor_unlearn", "owner 2026-07-19: tensor research stone"),
     ("tensor_xor", "owner 2026-07-19: tensor research stone"),
     // Owner ruling 2026-08-11: the drag-race benchmarks each sieve for a FIXED
@@ -32,19 +38,46 @@ const RUNTIME_EXEMPT: &[(&str, &str)] = &[
     // assertion — gating on it would be gating on this machine's wall clock —
     // and eight of them would add ~40s to every suite run for no contract.
     // `primes_actor` (the same sieve, proof-chain form) IS run.
-    ("primes_actor_garage", "owner 2026-08-11: 5s benchmark, score not contract"),
-    ("primes_actor_garage_bitwise", "owner 2026-08-11: 5s benchmark, score not contract"),
-    ("primes_actor_garage_bitwise_v2", "owner 2026-08-11: 5s benchmark, score not contract"),
-    ("primes_actor_garage_bitwise_v3", "owner 2026-08-11: 5s benchmark, score not contract"),
-    ("primes_actor_garage_bitwise_v4", "owner 2026-08-11: 5s benchmark, score not contract"),
-    ("primes_actor_garage_wheel_v1", "owner 2026-08-11: 5s benchmark, score not contract"),
-    ("primes_actor_garage_wheel_v2", "owner 2026-08-11: 5s benchmark, score not contract"),
-    ("primes_actor_garage_wheel_v3", "owner 2026-08-11: 5s benchmark, score not contract"),
+    (
+        "primes_actor_garage",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
+    (
+        "primes_actor_garage_bitwise",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
+    (
+        "primes_actor_garage_bitwise_v2",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
+    (
+        "primes_actor_garage_bitwise_v3",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
+    (
+        "primes_actor_garage_bitwise_v4",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
+    (
+        "primes_actor_garage_wheel_v1",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
+    (
+        "primes_actor_garage_wheel_v2",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
+    (
+        "primes_actor_garage_wheel_v3",
+        "owner 2026-08-11: 5s benchmark, score not contract",
+    ),
     // Interactive: the game READS stdin, so its contract cannot be expressed as
     // a declarative `run.md` (the sweep gives it no input and it prints "Bye."
     // at EOF). It keeps its bespoke `ml_tictactoe_run.rs`, which drives the
     // moves — so this row means "not in the sweep", NOT "not covered".
-    ("ml_tictactoe", "interactive stdin; covered by ml_tictactoe_run.rs"),
+    (
+        "ml_tictactoe",
+        "interactive stdin; covered by ml_tictactoe_run.rs",
+    ),
 ];
 
 /// The repo root, four parents above this crate's manifest dir.
