@@ -510,6 +510,55 @@ fn a_receive_less_actor_declares_the_empty_drain() {
     assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  while<64>"));
 }
 
+/// A helper that touches NOTHING of the actor is not a method on it — it is a
+/// plain fn, and is emitted as one. The trait row it used to land in carried no
+/// `T` anywhere (`fn shout(line: String) -> Unit` inside `trait MainOps<T>`), so
+/// coherence had nothing to select on: the call never settled, lowering emitted
+/// `Unsupported`, and codegen refused it — `unsupported Floor IR form` out of a
+/// page that `ckc check` called clean.
+///
+/// The receiver rule is not weakened to fix it: `bump` still takes `c`, still
+/// through the per-actor trait. The helper set is SPLIT by the same analysis
+/// that was already computing the answer.
+#[test]
+fn a_helper_that_reaches_nothing_is_a_plain_fn_not_a_trait_method() {
+    let src = "mod M\n\nactor M {\n  let mut n: u8 = 0::u8;\n  \
+               fn spawn() -> Unit effect Log {\n    shout(\"hi\");\n    bump();\n  }\n  \
+               fn shout(line: String) -> Unit effect Log { Log::info(line); }\n  \
+               fn bump() -> Unit { n with mut (n + 1::u8); }\n}\n";
+    let out = desugar(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+
+    // The receiver-less helper: a free fn, effect row carried, called bare.
+    assert!(
+        out.src
+            .contains("\nfn shout(line: String) -> Unit effect Log"),
+        "the receiver-less helper is emitted at module scope:\n{}",
+        out.src
+    );
+    assert!(out.src.contains("shout(\"hi\");"));
+    assert!(
+        !out.src.contains("MOps::shout"),
+        "qualifying it was the bug — the row it named had no `T` to select on"
+    );
+
+    // The receiver-taking one is untouched: trait row, impl row, receiver last.
+    assert!(out.src.contains("trait MOps<T> {"));
+    assert!(out.src.contains("fn bump(c: T)"));
+    assert!(out.src.contains("fn bump(c: M) -> Unit"));
+    assert!(out.src.contains("MOps::bump(c)"));
+
+    // An actor whose helpers ALL reach nothing declares no trait at all — an
+    // empty `trait MOps<T> { }` would be a row with no method in it.
+    let all_free = desugar(
+        "mod M\n\nactor M {\n  fn spawn() -> Unit { let x: u8 = seven(); }\n  \
+         fn seven() -> u8 { 7::u8 }\n}\n",
+    )
+    .src;
+    assert!(all_free.contains("fn seven() -> u8"));
+    assert!(!all_free.contains("trait MOps"), "{all_free}");
+}
+
 /// `fn despawn` has no §2a target — nothing generated calls it — so it is
 /// refused (E0314) instead of expanded into a helper nobody reaches. Probed
 /// before the refusal: a `despawn` printing its cleanup ran nothing and the

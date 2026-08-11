@@ -18,7 +18,8 @@
 //! | `let mut x: T = e;`     | field `x: T = e` of `record Foo`         |
 //! | `fn spawn`              | `impl ActorSpawn<Foo>`                   |
 //! | `fn receive<M>`         | `impl Receive<Foo, M>` (one per `M`)     |
-//! | any other `fn` (helper) | `trait FooOps<T>` + `impl FooOps<Foo>`   |
+//! | helper reaching the actor | `trait FooOps<T>` + `impl FooOps<Foo>` |
+//! | helper reaching nothing | a plain module-level `fn`                  |
 //! | *(compiler adds)*       | `impl Actor<Foo>` — `start`/`stop` — and |
 //! |                         | `impl Spawn<Foo>` — the one spawn law    |
 //!
@@ -29,7 +30,10 @@
 //! becomes `Actor::stop(c)`, and an actor-local helper call `tally()` becomes
 //! `FooOps::tally(c)` — foreign calls are untouched. Dispatch of every
 //! generated impl rides the EXISTING coherence law (one row per
-//! `(Trait, TypeArity)`), zero new dispatch kinds.
+//! `(Trait, TypeArity)`), zero new dispatch kinds. A helper the analysis says
+//! takes NO receiver is not a trait method at all: with no `T` in its signature
+//! there is nothing for coherence to select on, so it is emitted as a plain
+//! module-level fn and called by its bare name.
 //!
 //! The lifecycle (plan §3a/§4/§5/§8, `desugar/lifecycle.rs`): the generated
 //! `ck_start(sup)` acquires record + mailbox ring in ONE region, seats the
@@ -581,6 +585,19 @@ fn emit_spawn_impl(
 /// the final parameter. (§2a's prose spells the receiver first; the landed
 /// trait law is data-last, and the desugar follows the law the compiler
 /// enforces.)
+///
+/// **A helper that takes no receiver is not a method — it is a fn.** The
+/// receiver analysis (`takes_c`) says exactly which is which: a helper reaches
+/// the actor or it does not. One that does not has no `T` anywhere in its
+/// signature, so the trait row it used to land in was *unselectable* — coherence
+/// had nothing to key on, the call never settled, and lowering emitted
+/// `Unsupported` for it, which codegen then refused (`unsupported Floor IR
+/// form`, from clean-checking source). Giving it a receiver it never reads would
+/// have hidden that by making every helper touch the actor, which is the wrong
+/// direction: the same analysis is the purity tier test. So it is emitted as
+/// what it is — a plain module-level `fn`, called by its bare name, exactly as
+/// the author wrote it (`CLAUDE.md` · the actor model: "inside the actor,
+/// functions are just functions").
 fn emit_helper_trait(
     src: &str,
     name: &str,
@@ -590,25 +607,33 @@ fn emit_helper_trait(
     diags: &mut Vec<Diagnostic>,
     marks: &mut Marks,
 ) {
-    if helpers.is_empty() {
+    let (methods, frees): (Vec<_>, Vec<_>) = helpers
+        .iter()
+        .partition(|(parts, _)| cx.takes_c(&parts.name));
+    for (parts, _) in &frees {
+        let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
+        out.push_str("fn ");
+        marks.authored_fn(out, &parts.name);
+        let _ = write!(
+            out,
+            "({params}) {tail} ",
+            params = parts.params_text.trim(),
+            tail = parts.tail_text
+        );
+        out.push_str(&body);
+        out.push_str("\n\n");
+    }
+    if methods.is_empty() {
         return;
     }
     let _ = writeln!(out, "trait {name}Ops<T> {{");
-    for (parts, _) in helpers {
-        let params = if cx.takes_c(&parts.name) {
-            join_trailing_receiver("c: T", parts.params_text)
-        } else {
-            parts.params_text.trim().to_owned()
-        };
+    for (parts, _) in &methods {
+        let params = join_trailing_receiver("c: T", parts.params_text);
         let _ = writeln!(out, "  fn {}({params}) {}", parts.name, parts.ret_text);
     }
     let _ = writeln!(out, "}}\n\nimpl {name}Ops<{name}> {{");
-    for (parts, _) in helpers {
-        let params = if cx.takes_c(&parts.name) {
-            join_trailing_receiver(&format!("c: {name}"), parts.params_text)
-        } else {
-            parts.params_text.trim().to_owned()
-        };
+    for (parts, _) in &methods {
+        let params = join_trailing_receiver(&format!("c: {name}"), parts.params_text);
         let body = cx.rewrite_body(src, parts.body, parts.params_text, None, diags);
         out.push_str("  fn ");
         marks.authored_fn(out, &parts.name);
