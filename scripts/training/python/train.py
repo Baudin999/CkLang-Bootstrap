@@ -61,7 +61,16 @@ disable_caching()
 
 DEFAULT_MODEL = "unsloth/gemma-4-E4B-it"
 
-DEFAULT_MAX_SEQ_LENGTH = 1024
+#: Set from the measured corpus, not by habit. `build_infill.py` prints the
+#: length distribution it produced; at 2048 the truncation rate over the whole
+#: SFT set is ~2%, against ~33% at 1024.
+#:
+#: Too small does not error — it silently truncates from the RIGHT, which is
+#: where the assistant's answer is, so the example degrades to "prompt, no
+#: answer" and the loss curve looks fine while the data is destroyed. Too large
+#: costs logits memory linearly (vocab 262,144 → ~1 GB per 1024 tokens in bf16),
+#: which is the other half of the OOM story. 2048 is the measured balance.
+DEFAULT_MAX_SEQ_LENGTH = 2048
 DEFAULT_RANK = 8
 SEED = 42
 
@@ -162,7 +171,8 @@ def main() -> int:
             gradient_checkpointing=True,
             gradient_checkpointing_kwargs={"use_reentrant": False},
             use_cache=False,
-            activation_offloading=True,
+            # See the note in `sft_config` — incompatible with the fused CE loss.
+            activation_offloading=False,
             torch_empty_cache_steps=1,
             logging_steps=1,
             save_strategy="no",
@@ -258,13 +268,38 @@ def main() -> int:
         gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False},
         use_cache=False,
-        activation_offloading=True,
+        # DISABLED, and it must stay disabled while Unsloth's fused CE loss is
+        # in play. TRL implements activation offloading as `OffloadActivations`,
+        # a `torch.autograd.graph.saved_tensors_hooks` subclass
+        # (trl/models/activation_offloading.py:37). Unsloth's fused
+        # cross-entropy computes its chunks through `torch.func.grad_and_value`,
+        # and functorch transforms refuse to run while saved-tensor hooks are
+        # installed:
+        #
+        #   RuntimeError: torch.func.{grad, vjp, jacrev, hessian} don't yet
+        #   support saved tensor hooks.
+        #
+        # That killed the run at optimizer step 0 of the CPT phase. Of the two,
+        # the fused CE loss is the one worth keeping: it accumulates the loss in
+        # chunks instead of materializing the full [seq, vocab] logits, and with
+        # Gemma's 262,144-token vocabulary that tensor is ~1 GB per 1024 tokens.
+        # Activation offloading saves less, and costs the thing saving more.
+        activation_offloading=False,
         torch_empty_cache_steps=1,
         logging_steps=1,
         save_strategy="epoch",
         eval_strategy="epoch",
         per_device_eval_batch_size=1,
         eval_accumulation_steps=1,
+        # THE eval-time OOM fix. Without this the Trainer keeps every eval
+        # batch's logits so `compute_metrics` can see them — and we pass no
+        # `compute_metrics`, so they are gathered, concatenated and thrown away.
+        # Gemma's vocabulary is 262,144 tokens, which makes one 2048-token
+        # sequence's logits 1.07 GB in bf16 and 2.15 GB upcast to fp32 for the
+        # loss. That allocation lands at the FIRST EPOCH BOUNDARY, which is why
+        # the OOM always arrived "deep into training" rather than at step 0.
+        # Loss is the only eval number this run uses, so keep only the loss.
+        prediction_loss_only=True,
         report_to="none",
         seed=SEED,
         packing=False,

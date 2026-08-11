@@ -115,6 +115,39 @@ unsloth, peft, trl, bitsandbytes). Nothing to install by hand beyond
 - `export-gguf.sh` — adapter + base → GGUF → Ollama.
 - `pyproject.toml` — uv-managed deps, lockfile in `uv.lock`.
 
+## Sequence length and the eval-time OOM
+
+Two failures with one root, both fixed; both worth understanding before
+changing `max_seq_length` or the model.
+
+**Truncation was destroying 62% of the data.** `max_seq_length` was 1024 while
+examples embedded whole corpus files — up to 17,689 tokens. Truncation cuts from
+the *right*, which is where the assistant's answer lives, so those examples
+degraded to "prompt, no answer". Nothing errors; the loss curve looks fine.
+The fix is windowing (`build_infill.py --context-lines`, default 16, with a
+tighter window again for `repair`) plus a whole-file size cap in
+`build_corpus.py`. Measured against the real Gemma tokenizer:
+
+| | over 1024 | over 2048 | max |
+|---|---|---|---|
+| before | 62% | 5.4% | 17,689 |
+| after | 15% | **0%** | **1,985** |
+
+`build_infill.py` prints the length distribution and a suggested
+`--max-seq-length` on every run, so the value is a measurement rather than a
+habit. It is now **2048**.
+
+**The OOM "deep into training" was the eval.** Gemma's vocabulary is 262,144
+tokens, so one 2048-token sequence's logits are 1.07 GB in bf16 and 2.15 GB
+upcast to fp32 for the loss. `eval_strategy="epoch"` with no `compute_metrics`
+still made the Trainer gather and concatenate every eval batch's logits — then
+discard them. That allocation lands at the *first epoch boundary*, which is why
+it never failed at step 0. `prediction_loss_only=True` fixes it; loss is the
+only eval number this run consumes.
+
+If you switch base models, re-measure: a smaller vocabulary is a large VRAM
+saving at the same sequence length, and it scales with `max_seq_length`.
+
 ## Base model
 
 `google/gemma-4-E4B-it` — 8B params, 128K context, Apache 2.0,
