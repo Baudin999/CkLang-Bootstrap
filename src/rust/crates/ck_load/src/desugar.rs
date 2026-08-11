@@ -416,9 +416,7 @@ fn expand_actor(
         out.push_str(&body);
         out.push_str("\n}\n\n");
     }
-    if !receives.is_empty() {
-        lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
-    }
+    lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
     lifecycle::emit_actor_impl(&name, &bindings, !receives.is_empty(), out, marks);
 }
 

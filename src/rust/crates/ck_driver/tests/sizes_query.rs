@@ -245,7 +245,7 @@ fn a_body_that_only_allocates_still_has_a_frame() {
 }
 
 /// A file page is the AUTHOR's page. `actor_state` declares one actor with
-/// three fns; the §2a expansion adds six more, which are real code with real
+/// three fns; the §2a expansion adds seven more, which are real code with real
 /// bytes — so they are grouped and reported, never dropped and never listed as
 /// if the author had written them.
 #[test]
@@ -280,6 +280,10 @@ fn the_desugars_own_functions_are_grouped_apart_from_the_authors() {
     assert_eq!(
         inside,
         [
+            // A receive-less actor has no mailbox, so its drain is the empty
+            // one — but it is still emitted, because the §3a pump that calls it
+            // is built on another page and cannot see this actor's receive set.
+            "fn ck_drain",
             "fn Actor::start",
             "fn Actor::stop",
             "fn Spawn::spawn",

@@ -396,7 +396,7 @@ fn a_spawn_lets_binder_needs_a_plain_binder_e0312() {
             "`let {pattern} = Actor::start::<C::C>()` ({why}) must raise exactly one E0312"
         );
         assert!(
-            !desugar(&src).src.contains("ck_drain"),
+            !desugar(&src).src.contains("::ck_drain("),
             "with no handle name to splice, the pump must not be generated at all — \
              never guessed from one arm of the pattern"
         );
@@ -448,7 +448,7 @@ fn a_root_pump_and_a_self_stop_do_not_compose_e0313() {
             "a receive-less actor that starts a child and {why} must raise exactly one E0313"
         );
         assert!(
-            !desugar(&src).src.contains("ck_drain"),
+            !desugar(&src).src.contains("::ck_drain("),
             "the pump must not be emitted once it has been refused — the whole point \
              is that the appended text would read a freed receiver"
         );
@@ -463,7 +463,7 @@ fn e0313_leaves_each_half_of_the_pair_alone() {
     // No child start → no pump appended → nothing reads the freed receiver.
     let no_child = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    done();\n  }\n  fn done() -> Unit { stop(); }\n}\n";
     assert!(codes(no_child).is_empty());
-    assert!(!desugar(no_child).src.contains("ck_drain"));
+    assert!(!desugar(no_child).src.contains("::ck_drain("));
 
     // No self-stop → the receiver outlives the pump → the pump is emitted.
     let no_stop = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    let h: ActorRef<C::C> = Actor::start::<C::C>();\n  }\n}\n";
@@ -481,6 +481,33 @@ fn e0313_leaves_each_half_of_the_pair_alone() {
         codes(receiver).is_empty(),
         "E0313 is the PUMP's law — an actor that carries no pump may stop itself freely"
     );
+}
+
+/// A **receive-less** actor still declares `ck_drain` — the empty one. The pump
+/// is built page-locally from `let h = Actor::start::<Mod::Ty>()` and `Mod` is a
+/// different page, so the caller cannot know whether the target has receives;
+/// the target's own expansion is the only place that fact lives, and it answers
+/// with the honest nothing (no mailbox, so nothing to drain). Without it,
+/// starting a receive-less child was `E0301 cannot find ck_drain in module Mod`.
+#[test]
+fn a_receive_less_actor_declares_the_empty_drain() {
+    let recvless = desugar("mod W\n\nactor W {\n  fn spawn() -> Unit {}\n}\n").src;
+    assert!(
+        recvless.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  0\n}"),
+        "a receive-less actor's drain is the empty one:\n{recvless}"
+    );
+    // ...and NONE of the mailbox that would have no terms in it: no ring view,
+    // no block sizing, no dispatch table, no send fn.
+    for absent in ["ck_ring", "ck_blk", "ck_dispatch", "ck_send_", "ck_step"] {
+        assert!(
+            !recvless.contains(absent),
+            "`{absent}` is mailbox text — a receive-less actor has no mailbox at all"
+        );
+    }
+
+    // An actor WITH receives keeps the real drain, unchanged.
+    let receiver = desugar(COUNTER_SRC).src;
+    assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  while<64>"));
 }
 
 /// The expansion carries in the author's fns and adds its own; the two lists

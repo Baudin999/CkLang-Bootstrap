@@ -9,13 +9,16 @@ does so for a named, reproduced reason, recorded below so the next agent does
 not re-derive it. A stale API call is never such a reason — that is a bug in
 the app, and it gets fixed.
 
-## Why three of the actor apps are still here (2026-08-11)
+## Why two of the actor apps are still here (2026-08-11)
 
 `dummy_supervisor` and `scheduler_tick` are **exploration stones for a runtime
-that was replaced**, not apps with stale call sites; `spawn_pending` is blocked
-on a runtime hole (below). None of the three is an edit away — each needs a
-compiler or stdlib change. (`calc`, `route`, `snake`, `todo` and `todo_effect`
-were not part of this pass.)
+that was replaced**, not apps with stale call sites. Neither is an edit away —
+each needs a compiler or stdlib change. (`calc`, `route`, `snake`, `todo` and
+`todo_effect` were not part of this pass.)
+
+`spawn_pending` **left**: hole 1 below closed, and it is now
+`corpus_test_run/spawn_births` — renamed on the `send_pending` → `send_lowers`
+precedent, because the name pinned a compile-time failure that no longer exists.
 
 ### `dummy_supervisor` — a plain `fn main` supervising actors by hand
 
@@ -68,30 +71,27 @@ Rewriting it to install its own clock and drive its own loop inside `spawn`
 would make it `clock_tick` hosted in an actor — a different app, and one the
 corpus already has. It stays parked until the scheduler lands.
 
-### `spawn_pending` — the birth alone, with nothing sent
+## The two runtime holes found while reviving the others — both CLOSED (2026-08-11)
 
-Its sibling `send_pending` graduated (it is `corpus/send_lowers` now: a real
-`Actor::start` + a real `send`). This one cannot, because the app it graduates
-into is a birth with NO message — and a childless-of-messages actor is exactly
-what today's runtime cannot start. Its own stale points (two actors in one
-file; the `<Actor>::spawn()` spelling, which is now `Actor::start::<M::A>()`)
-are ordinary edits; the blocker is hole 1 below. When that closes, `Widget`
-gets its own module page and this becomes the birth-only stone it promised.
+Kept as the record of what the parking was hiding; each now has a gate, so
+neither can come back silently.
 
-## Two runtime holes found while reviving the others (2026-08-11)
-
-Both reproduced standalone; neither has a corpus app pinning it yet.
-
-1. **A receive-less actor cannot be started.** `build_pump` emits
+1. **A receive-less actor cannot be started.** `build_pump` emitted
    `M::ck_drain(c.sup, h.id)` for every `let h = Actor::start::<M::A>()`, but
-   `emit_runtime_fns` generates `ck_drain` only for an actor WITH receives, so
-   starting a slot-less actor is `E0301 cannot find ck_drain in module M`.
-   Dropping the `let` to dodge the pump moves the failure to codegen:
-   `Actor::start::<…>()` in statement position is an "unsupported Floor IR
-   form". Either the pump skips targets with no receives, or `ck_drain` is
-   emitted unconditionally.
+   `emit_runtime_fns` generated `ck_drain` only for an actor WITH receives, so
+   starting a slot-less actor was `E0301 cannot find ck_drain in module M`.
+   **Closed** by emitting the drain unconditionally: a receive-less actor has no
+   mailbox, so its drain is the empty one, and it says so. The pump's caller
+   could not have made that decision — it is built page-locally and the target
+   is another page. Gated by `corpus_test_run/spawn_births`, which is
+   `spawn_pending` revived.
+   Still open, separately: dropping the `let` to dodge the pump moves the
+   failure to codegen — `Actor::start::<…>()` in *statement* position is an
+   "unsupported Floor IR form". Reproduced again at this commit; nothing pins it
+   yet.
 2. **A child that `stop()`s inside its own `spawn` SIGSEGVs.** Stopping from a
-   `receive` handler is fine (that is what `send_lowers` and `counter_inc` do);
-   stopping during the birth releases the region while the starter still holds
-   it. Reproduced under both an `actor Main` root (via the pump) and a plain
-   `fn main`.
+   `receive` handler was fine (that is what `send_lowers` and `counter_inc` do);
+   stopping during the birth released the region while the starter still held
+   it. **Closed** at `67760b30` by minting and registering the id BEFORE the
+   user `spawn` runs, so the only word `ck_start` touches afterwards lives in
+   the caller's frame. Gated by `tests/capability/stop_inside_spawn.cktest`.

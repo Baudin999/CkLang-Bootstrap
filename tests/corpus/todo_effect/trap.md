@@ -46,8 +46,8 @@ this app and a run. When the parser learns the actor form, this block empties an
 ### TodoMem.ck
 
 ```trap
-E0013: 59, 2
-E0013: 59, 2
+E0013: 67, 2
+E0013: 67, 2
 ```
 
 ### Main.ck
