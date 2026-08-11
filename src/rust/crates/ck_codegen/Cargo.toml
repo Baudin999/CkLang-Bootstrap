@@ -16,7 +16,7 @@ ck_lower = { path = "../ck_lower" }
 # the 0.133.x line — bumped from 0.132.0 to escape an unsafe in-bounds CST-pointer
 # corruption traced to the 0.132 codegen (u32 entity-ref writes overwriting the low
 # 32 bits of live 64-bit pointers). 0.133 raised its MSRV to 1.94, satisfied by the
-# workspace toolchain (`rust-toolchain.toml`: 1.96). The Bytecode Alliance ships
+# workspace toolchain (`rust-toolchain.toml`: 1.97.1). The Bytecode Alliance ships
 # these together at one version. External (registry) crates: they are *not* part of
 # the workspace dependency graph, so they do not appear in the architecture test's
 # `EXPECTED_GRAPH` (which tracks only `path = ` deps).
