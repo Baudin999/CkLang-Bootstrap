@@ -150,17 +150,23 @@ was reproduced standalone; each is now a cell.
    reading the payload's own qualified head. A landed `sender` alone would not
    be enough. Cell: `sender_reply_in_receive`.
 
-2. **Send-routing does not reach a union message.** `ref.send(Cmd::Add(…))`
+2. **A union message type is refused by the receive SLOT.** `ref.send(Cmd::Add(…))`
    reads the *variant* as the message type and rewrites to `ck_send_Add`, which
    was never generated — the receive set declares `Cmd`. `E0736` ×2 + `E0301`
-   ×2. This is the union arm of a landed feature (`counter_inc` sends the
-   one-record-per-message form and routes fine), not new surface. Cell:
-   `send_union_variant_payload`.
+   ×2. That is only the first wall: probed 2026-08-12, delete the sends and
+   `receive<Cmd>` still fails with `E0307` ×2 (a union has no calculable value
+   layout to copy into a mailbox block) + `E0728` (no `Receive` row for
+   coherence to select on a union). One `receive` per VARIANT is the working
+   spelling (`counter_inc`). Cells: `send_union_variant_payload`,
+   `receive_union_message_type`.
 
-3. **A generic message type breaks the generated send fn's NAME.**
-   `fn receive<List<Todo::Task, 12>>(…)` emits `fn ck_send_Task, 12>(…)` and the
-   page below never parses again. A defect in the name generator, not a gap in
-   the language. Cell: `receive_generic_message_type`.
+3. **A generic message type stops at CODEGEN.** `fn receive<List<Todo::Task, 12>>(…)`
+   used to emit `fn ck_send_Task, 12>(…)`, and the page below never parsed
+   again. Fixed 2026-08-12 (`msg_ident`, `ck_load/src/desugar/msg_name.rs`): the
+   generated symbol is now an identifier and the page parses and type-checks.
+   The app still does not build — a generic named directly as the slot key hits
+   Cranelift verifier errors, though a generic INSIDE a message record runs
+   fine. Cell: `receive_generic_message_type` (`codegen: Backend`).
 
 4. **The `Unit` literal `()` does not parse** — including in argument position,
    which is where the store's ack lives (`sender.send(())`). `E0048`.

@@ -28,10 +28,10 @@ types do not route. See "the messaging surface" below; that is the next subject.
 unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo fmt --check                             clean
   cargo clippy --workspace --all-targets -- -D warnings    0 warnings
-  cargo test --workspace                        1425 passed · 0 failed · 1 ignored
+  cargo test --workspace                        1429 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **143 cells** (`CELL_COUNT` 143, asserted both directions).
+`tests/capability/` = **145 cells** (`CELL_COUNT` 145, asserted both directions).
 `tests/corpus_test_run/` = 124 apps. `tests/corpus_parked/` = 2 (`route`,
 `todo`), each with a reproduced reason in that directory's `README.md`.
 
@@ -191,28 +191,42 @@ it writes; else **reading**.
 
 ### The messaging surface — the next subject
 
-**The runtime substrate is done. How actors address each other is not.** All four
-below are one subject: **the send rewrite runs per page, before the loader has
-the whole-program receive set.** A rewrite-pass question, not a language hole.
-Each is machine-checked, so read the cell rather than this list.
+**The runtime substrate is done. How actors address each other is not.** These
+were filed as ONE subject — "the send rewrite runs per page, before the loader
+has the whole-program receive set". **Probed 2026-08-12: only item 1 is that.**
+Each is machine-checked; read the cell, not this list.
 
-1. **Two actors cannot message each other symmetrically.** Round-trip works
-   (`records_04`); a cycle does not. The routing module is the first segment of
-   the written payload head (`desugar/rewrite.rs` `send_payload_head`), and
-   `ck_send_<Msg>` exists only in a page declaring an actor that receives it. A
-   neutral page → E0301; the peer's page → E0601. Cells:
-   `actor_mutual_send_cycle`, `actor_shared_protocol_page`.
+1. **Routing is keyed to the SPELLING while the send fn lives with the
+   RECEIVER.** `h.send(Mod::Msg { … })` → `Mod::ck_send_Msg`, module = the
+   payload head's first segment (`desugar/rewrite.rs` `send_payload_head`), and
+   that fn exists only in a page declaring an actor that receives it. Hoist the
+   message types to a neutral page and routing cannot resolve — E0301 x2. The
+   loader DOES hold the whole-program receive set (`loader::finish` →
+   `check_unhandled_sends`), but only after `Ctx::ingest` has already desugared
+   and re-parsed every page, so honouring it means resolving the send target
+   after discovery. Owner decision. Cell: `actor_shared_protocol_page`.
 2. **There is no reply channel.** `sender` has no desugar target — E0307, in the
    compiler's own words. `todo` is parked on this. Cell:
    `sender_reply_in_receive`.
-3. **Send-routing does not reach a union message.** `ref.send(Cmd::Add(…))` reads
-   the VARIANT as the message type and rewrites to `ck_send_Add`, never
-   generated — the receive set declares `Cmd`. Cell:
-   `send_union_variant_payload`.
-4. **A generic message type breaks the generated send fn's name.**
-   `fn receive<List<Task, 12>>(…)` emits `fn ck_send_Task, 12>(…)` and the page
-   never parses again. A defect in the name generator. Cell:
-   `receive_generic_message_type`.
+3. **A mutual send cycle is NOT fixed by (1).** The module edge is carried by
+   the payload LITERAL, not by the generated call: with every `send` deleted,
+   `Ponger::Pong { … }` on Pinger's page still raises E0601, while the peer
+   `ActorRef<Peer::Peer>` fields alone check clean. Post-discovery routing would
+   leave this exactly as it is; the escape is the neutral page in (1). Cells:
+   `actor_mutual_send_cycle`, `actor_peer_message_literal_makes_the_cycle`.
+4. **A union message type is refused by the SLOT, not by routing.** Delete the
+   sends from `send_union_variant_payload` and `receive<Cmd>` still fails —
+   E0307 x2 (no calculable value layout to copy into a block) + E0728 (no
+   `Receive` row to select on a union). One `receive` per VARIANT is the working
+   spelling (`counter_inc`). Cells: `send_union_variant_payload`,
+   `receive_union_message_type`.
+5. **A generic message type — FIXED.** `msg_ident`
+   (`ck_load/src/desugar/msg_name.rs`) spells the generated symbol as an
+   identifier, so `receive<List<Item, 4>>` emits `ck_send_List_Item_4` and the
+   page parses and type-checks. It stops at codegen now (Cranelift verifier
+   errors) — a generic INSIDE a message record runs fine; only naming one as the
+   slot key does not. Cell: `receive_generic_message_type`
+   (`typecheck: E0022` → `codegen: Backend`).
 
 ### The dispatch half of D6 — downstream of `await`
 
@@ -233,14 +247,6 @@ becomes consequential when `await` lands.
 
 ### Owed, not blocking
 
-- **Two actors cannot message each other symmetrically.** Round-trip works
-  (`records_04`). The cause is **send-routing, not typed refs**: the routing
-  module is the first segment of the written payload head
-  (`desugar/rewrite.rs` `send_payload_head`), and `ck_send_<Msg>` exists only in
-  a page declaring an actor that receives it. A neutral page → E0301; the peer's
-  page → E0601. A rewrite-pass question, not a language hole — the loader holds
-  the whole-program receive set, the desugar just runs before it. Owner decision.
-  Both shapes pinned: `actor_mutual_send_cycle`, `actor_shared_protocol_page`.
 - **Codegen refuses the explicit `return` statement** (`codegen: Unsupported`),
   and `ckc check` calls such a program clean. Cell: `explicit_return_statement`.
   It is why `tests/corpus/calc`, written on the `docs/errors.md` boundary
@@ -311,8 +317,8 @@ unset RUSTUP_TOOLCHAIN
 ./scripts/test.sh          # fmt + clippy -D warnings + cargo test --workspace
 ```
 
-Baseline to beat: **1425 passed · 0 failed · 1 ignored, 0 clippy warnings**,
-`CELL_COUNT` 143. **No LoC cap raised** — split the module. Report exact counts.
+Baseline to beat: **1429 passed · 0 failed · 1 ignored, 0 clippy warnings**,
+`CELL_COUNT` 145. **No LoC cap raised** — split the module. Report exact counts.
 
 Capture the script's exit code directly; do not pipe it through `tail`, and do
 not end the chain with a command whose own exit code masks it.

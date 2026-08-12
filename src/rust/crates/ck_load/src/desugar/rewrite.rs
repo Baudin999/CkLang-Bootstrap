@@ -494,10 +494,16 @@ impl Rewriter<'_, '_> {
         }
         // Replace only the `h.send(` head; the payload bytes and the closing
         // paren stay, so the payload subtree rewrites through the normal walk.
+        // The symbol is spelled through the SAME derivation the receiving
+        // page's `fn ck_send_<…>` was generated with (`super::msg_name`), so
+        // the two ends of a send can never drift apart on the name.
         self.edits.push(Edit::plain(
             node.span.start.to_usize(),
             arg.span.start.to_usize(),
-            format!("{module}::ck_send_{msg}(c.sup, {recv_text}.id, "),
+            format!(
+                "{module}::ck_send_{ident}(c.sup, {recv_text}.id, ",
+                ident = super::msg_name::msg_ident(&msg),
+            ),
         ));
         self.walk(arg);
         true

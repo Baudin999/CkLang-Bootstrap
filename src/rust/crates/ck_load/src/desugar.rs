@@ -794,6 +794,9 @@ pub use tier::ReceiveTier;
 mod expansions;
 pub use expansions::Expansions;
 
+#[path = "desugar/msg_name.rs"]
+pub(crate) mod msg_name;
+
 #[path = "desugar/lifecycle.rs"]
 mod lifecycle;
 

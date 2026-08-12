@@ -41,6 +41,14 @@ actor Store {
 //   E0301 x2 — and the rewritten call names `ck_send_Add` / `ck_send_Report`,
 //              which do not exist in `Store`.
 //
+// **Routing is only the first wall.** Delete the two sends below and the
+// receive slot itself is refused: `receive_union_message_type.cktest` records
+// what stands behind these four codes — E0307 x2 (a union has no calculable
+// value layout to copy into a mailbox block) plus E0728 (no `Receive` row for
+// coherence to select on a union). Probed 2026-08-12. So this is not a naming
+// problem a whole-program receive set could reconcile away; the union would
+// still not be a message type afterwards.
+//
 // This is the UNION ARM of a landed feature, not new surface. `docs/actors.md`
 // writes the union form (`CounterMsg::Get -> sender.send(count)`), and
 // `corpus_test_run/counter_inc` sends `Counter::CounterMessage::Inc(2)` — which
