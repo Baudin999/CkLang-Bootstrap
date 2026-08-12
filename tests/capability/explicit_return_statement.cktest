@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// CELL: the explicit `return` STATEMENT — an early exit from a fn body.
+//
+// Law:     a CkLang fn's result is its tail expression. `return` is the
+//          separate early-exit form, and it is the one every `trap` arm is
+//          written with (`docs/errors.md`'s boundary pattern: "trap every raise
+//          at its boundary, converting it into a returned error" — see
+//          `tests/corpus/calc/Calc.ck`'s `evaluate`).
+// Position: the smallest possible one — a `-> Int` fn whose whole body is
+//          `return 7;`. No trap, no actor, no loop, nothing else in the frame.
+//
+// It stops at CODEGEN, not at the front end: `ckc check` reports the app clean,
+// and the Floor IR node for the statement reaches `ck_codegen` as
+// `StmtKind::Unsupported`. That ordering is the whole point of the cell — a
+// reader who only runs `check` is told the program is fine.
+//
+// This cell exists because it was found the expensive way, twice removed from
+// what was being looked for. A slice teaching the tick boundary to report an
+// escaped handler raise wanted a negative twin — "a raise a `trap` RESOLVES
+// must NOT be reported" — to prove the boundary reads the raise cell's pending
+// tag rather than crashing on any handler that can raise. That twin cannot be
+// written today, and the reason is not the trap and not the actor: it is this
+// statement. Probed down to it in three steps, each one narrower than the last:
+//
+//   trap + `while<2>` overrun in a handler   -> codegen: Unsupported
+//   trap + `return 0;` in a plain `fn main`  -> codegen: Unsupported (same)
+//   `return 7;`, no trap at all              -> codegen: Unsupported (this)
+//
+// So `receive_handler_raise_is_reported` and
+// `receive_handler_raise_from_helper_is_reported` have no recovering twin, and
+// this cell is where the next agent finds out why in one lookup instead of
+// three probes. When `return` lands, that twin is the cell to write.
+//
+// (A `trap` arm whose body is a `with mut` instead of a `return` stops EARLIER
+// still, at `lower: WithMutTarget` — a different variant of a different stage,
+// which is why the minimal position here is the bare `return` and not the trap.)
+
+mod Main
+
+fn main() -> Int {
+  seven()
+}
+
+fn seven() -> Int {
+  return 7;
+}
+
+# capability
+
+codegen: Unsupported

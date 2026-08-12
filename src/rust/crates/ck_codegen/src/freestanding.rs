@@ -272,6 +272,11 @@ fn build_body(
 /// `defer`-based tick lifecycle law clears a registration on the crash exit
 /// too, so for well-formed source this check is belt and braces — but a source
 /// that skipped the `defer` would otherwise fire ticks after its own death.
+///
+/// This is the check BEFORE the drive; the drive carries a second one INSIDE
+/// it, after every dispatch ([`super::tick_drive::emit_settle`]), because a
+/// handler raise is raised after `fn main` has already returned cleanly. Same
+/// emit, same cell, two boundaries.
 fn define_tick_entry(
     module: &mut ObjectModule,
     sig: cranelift_codegen::ir::Signature,
@@ -299,7 +304,13 @@ fn define_tick_entry(
             fb.ins().return_(&[code]);
             fb.switch_to_block(live);
         }
-        let last = super::tick_drive::emit_drive(&mut fb, module, inputs.pointer, handlers, code)?;
+        let last = super::tick_drive::emit_drive(
+            &mut fb,
+            module,
+            inputs.pointer,
+            (handlers, inputs.crash),
+            code,
+        )?;
         fb.ins().return_(&[last]);
         fb.seal_all_blocks();
         fb.finalize();

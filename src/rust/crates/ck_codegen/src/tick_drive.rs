@@ -27,6 +27,20 @@
 //! every handler return supersedes it as it fires — the tail-value law extended
 //! over the recurrence, not a rule of its own. A program with no tick never
 //! reaches this module and returns `fn main`'s value exactly as before.
+//!
+//! **The fire is a BOUNDARY, and a boundary reports a pending raise.** A
+//! handler runs on the actor's own tick (D4), so the whole
+//! `ck_beat → ck_serve → ck_turn → ck_drain → receive` chain hangs off the
+//! dispatch below and nowhere else. LC10's error-return transform leaves an
+//! untrapped raise in the cell and unwinds; if nothing reads the cell here, the
+//! raise is simply lost — `ck_turn`'s re-arm never runs, the actor's row stays
+//! disarmed, and a program whose last live row that was exits **0** with the
+//! failure unreported. That is not the sanctioned crash (`CLAUDE.md`: "another
+//! call arrives → crash the system" — bounded, deterministic, LOUD); it is the
+//! failure disappearing. So [`emit_settle`] runs the SAME
+//! [`super::raise::emit_crash_check`] the entry wrapper's `Return` runs, on the
+//! same cell, with the same sink — one law, read at a second boundary, not a
+//! second reporting mechanism.
 
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, MemFlagsData, Type, Value, types};
@@ -34,6 +48,7 @@ use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 
+use super::raise::CrashSink;
 use super::tick::{
     F_ACTIVE, F_CELL_OFFSET, F_CELL_SIZE, F_ID, F_INTERVAL, F_NEXT_DUE, F_SITE, TABLE_BYTES,
     TABLE_SYMBOL, emit_now_ns, emit_sleep_ns, require_word_pointer, row_addr,
@@ -57,6 +72,9 @@ struct Blocks {
     row: Block,
     /// `(i_next, row_addr, code, now)` — a due row: re-anchor, then dispatch.
     fire_row: Block,
+    /// `(i_next, code, now)` — a handler has just returned: report a pending
+    /// raise, or carry on round the fire walk.
+    settle: Block,
     /// `(code)` — the program's last value.
     done: Block,
 }
@@ -74,6 +92,10 @@ struct Cx {
 /// Emit the recurrence in the current block and leave the builder in `done`,
 /// returning the program's final exit-code value.
 ///
+/// `program` is the registration sites' handlers plus the program's crash sink
+/// — the latter is what [`emit_settle`] reports an escaped raise through, and
+/// it is [`CrashSink::None`] for a program that cannot raise at all.
+///
 /// # Errors
 /// [`CodegenError::Backend`] on a non-64-bit target; the syscall emits'
 /// failures propagate.
@@ -81,10 +103,11 @@ pub(crate) fn emit_drive(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     pointer: Type,
-    handlers: &[FuncId],
+    program: (&[FuncId], CrashSink),
     code: Value,
 ) -> Result<Value, CodegenError> {
     require_word_pointer(pointer)?;
+    let (handlers, sink) = program;
     let cx = Cx {
         base: cell::cell_addr(fb, module, pointer, TABLE_SYMBOL, TABLE_BYTES)?,
         frame: super::value::emit_frame_addr(fb, pointer, 16),
@@ -102,6 +125,7 @@ pub(crate) fn emit_drive(
     emit_fire(fb, cx, blocks);
     emit_row(fb, cx, blocks);
     emit_fire_row(fb, module, cx, (blocks, handlers));
+    emit_settle(fb, module, cx, (blocks, sink))?;
 
     fb.switch_to_block(blocks.done);
     Ok(fb.block_params(blocks.done)[0])
@@ -125,6 +149,7 @@ fn create_blocks(fb: &mut FunctionBuilder) -> Blocks {
         fire: block(3),
         row: block(3),
         fire_row: block(4),
+        settle: block(3),
         done: block(1),
     }
 }
@@ -302,9 +327,40 @@ fn emit_fire_row(
     );
 }
 
+/// The tick boundary's crash check — the second and last place LC10's raise
+/// cell is read.
+///
+/// Every dispatch lands here, and here only, because the fall-through arm (a
+/// site tag no handler owns) never ran user code and so cannot have raised.
+/// [`super::raise::emit_crash_check`] is the ENTRY boundary's own emit, reused
+/// verbatim: pending tag → write `<error>: <hint>` to stderr and return
+/// [`super::raise::CRASH_EXIT`]; clear → fall through and carry on round the
+/// fire walk. Reusing it is the point — an escaped handler raise must be
+/// indistinguishable from one escaping `fn main`, and two emits that had to be
+/// kept in step would drift the first time the report's wording moved.
+///
+/// A [`CrashSink::None`] program emits nothing at all, so a binary that cannot
+/// raise keeps a byte-identical recurrence.
+fn emit_settle(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    cx: Cx,
+    plan: (Blocks, CrashSink),
+) -> Result<(), CodegenError> {
+    let (blocks, sink) = plan;
+    fb.switch_to_block(blocks.settle);
+    let p = fb.block_params(blocks.settle).to_vec();
+    super::raise::emit_crash_check(fb, module, cx.pointer, sink)?;
+    jump(fb, blocks.fire, &p);
+    Ok(())
+}
+
 /// The static site-tag compare chain: one arm per registration site, each a
-/// DIRECT call to that site's handler. The fall-through (a tag no site owns —
-/// unreachable, but never assumed) simply steps to the next row.
+/// DIRECT call to that site's handler. The returning arm goes through
+/// [`emit_settle`], never straight back to the fire walk: a handler that raised
+/// must be reported before the recurrence takes another step. The fall-through
+/// (a tag no site owns — unreachable, but never assumed) ran nothing, so it
+/// steps to the next row directly.
 fn emit_arms(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -322,7 +378,7 @@ fn emit_arms(
         let callee = module.declare_func_in_func(*handler, fb.func);
         let call = fb.ins().call(callee, &[cx.frame, id]);
         let result = fb.inst_results(call)[0];
-        jump(fb, blocks.fire, &[next, result, now]);
+        jump(fb, blocks.settle, &[next, result, now]);
         fb.switch_to_block(otherwise);
     }
     jump(fb, blocks.fire, &[next, code, now]);
