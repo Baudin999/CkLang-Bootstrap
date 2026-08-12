@@ -61,6 +61,13 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"effect" => SyntaxKind::Effect,
         b"else" => SyntaxKind::Else,
         b"fn" => SyntaxKind::Fn,
+        // `Fn` is the head of the function TYPE `Fn(T, U) -> R` (type position
+        // only). Reserved for the reason stated at the top of this file — the
+        // parser holds no source text, so a contextual head is not available to
+        // it — and it collides with nothing: no `.ck` source names a type `Fn`.
+        // The type it lifts to (`ck_types::Ty::Fn`) already existed in full;
+        // only its SPELLING was missing.
+        b"Fn" => SyntaxKind::FnTypeKw,
         b"for" => SyntaxKind::For,
         b"if" => SyntaxKind::If,
         b"impl" => SyntaxKind::Impl,

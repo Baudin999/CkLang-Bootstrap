@@ -65,9 +65,27 @@ type Size  = u16                    // the type-level bound on every collection
 //  NOT redeclare them — it USES them (e.g. `String`'s `(position, len)` rep below).
 // ═══════════════════════════════════════════════════════════════════════════
 
-// `Function<Ret>` — NOT declared: CkLang has no syntax yet for a compile-time-only type
-// with no runtime representation (a tick handler would be `Function<Unit>`). Pending that
-// declaration-form decision. Not faked; `Floor::tick`'s `handler` param is the one hole.
+// `Function<Ret>` — NOT declared, and NOT needed (owner decision, 2026-08-12).
+// The declaration-form decision this slot was waiting on is made: the function
+// type is spelled STRUCTURALLY,
+// `Fn(T, U) -> R`, never as a generic over its return alone (a handler's
+// PARAMETERS are half its contract — `Floor::tick`'s handler takes the captures
+// the registration passed it).
+//
+// It is not a new type, only a new spelling. `ck_types::Ty::Fn` has always
+// existed — it is what a bare function name synthesizes to in value position —
+// and `arena_size/mod.rs:518` has always classified it
+// `unsizable(path, "Fn", UnboundedReason::Opaque)`: no runtime representation,
+// so no frame slot. It may be NAMED at a boundary and never stored; a record
+// field of function type is refused at lowering, and a call THROUGH a
+// function-typed value is refused at codegen (there is no closure conversion,
+// and the no-fn-pointer lock says there will not be one). Both are pinned in
+// `tests/capability/fn_type_as_record_field.cktest` and
+// `fn_type_param_names_a_handler.cktest`.
+//
+// `Floor::tick`'s `handler: Fn(Region, Int) -> Int` is the one thing that needed
+// it, and it needs exactly the safe half: the handler is INLINED at its
+// registration site — a static site tag → direct call — never a stored pointer.
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The bound spine — every collection carries its maximum size at the type level

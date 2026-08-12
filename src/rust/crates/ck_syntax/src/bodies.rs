@@ -727,13 +727,17 @@ pub struct TypeRef<'a>(&'a SyntaxNode);
 
 impl<'a> TypeRef<'a> {
     /// View `node` as a type-position reference. Returns `Some` for a
-    /// single-type [`SyntaxKind::TypeExpr`], a [`SyntaxKind::UnionType`], or a
-    /// structural [`SyntaxKind::TupleType`] (`(| T, U |)`).
+    /// single-type [`SyntaxKind::TypeExpr`], a [`SyntaxKind::UnionType`], a
+    /// structural [`SyntaxKind::TupleType`] (`(| T, U |)`), or a
+    /// [`SyntaxKind::FnType`] (`Fn(T, U) -> R`).
     #[must_use]
     pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
         matches!(
             node.kind,
-            SyntaxKind::TypeExpr | SyntaxKind::UnionType | SyntaxKind::TupleType
+            SyntaxKind::TypeExpr
+                | SyntaxKind::UnionType
+                | SyntaxKind::TupleType
+                | SyntaxKind::FnType
         )
         .then_some(Self(node))
     }

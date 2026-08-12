@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// The function type is CHECKED, not decorative: a handler whose shape does not
+// match the declared `Fn(..) -> R` is refused at the call site. This is the
+// whole reason `Floor::tick`'s handler is typed rather than left untyped — an
+// untyped parameter reads as `Unit` and rejects every function equally, saying
+// nothing about which one was wanted.
+
+mod Main
+
+fn apply(g: Fn(Int, Int) -> Int, x: Int) -> Int = 0
+
+fn twice(x: Int) -> Int = x
+
+fn main() -> Int = apply(twice, 21)
+
+# trap
+
+E0702: 13, 26
+
+# expected: diagnostics
+
+error[E0702]: argument has type `Fn(i64) -> i64`, parameter declared with type `Fn(i64, i64) -> i64`
+  note: parameter declared here
+  --> /Main.ck:13:26
+   |
+ 7 | mod Main
+ 8 |
+ 9 | fn apply(g: Fn(Int, Int) -> Int, x: Int) -> Int = 0
+   |    ^^^^^ note
+10 |
+11 | fn twice(x: Int) -> Int = x
+12 |
+13 | fn main() -> Int = apply(twice, 21)
+   |                          ^^^^^ E0702

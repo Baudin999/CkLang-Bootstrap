@@ -1,0 +1,72 @@
+# page: /src/FnTypeParam.ck
+
+mod FnTypeParam
+
+fn tick(handler: Fn(Region, Int) -> Int, interval: i64) -> Int = 0
+
+# expected: cst
+
+/src/FnTypeParam.ck:
+SourceFile [0..84]
+  ModuleHeader [0..15]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..15]   Ident         "FnTypeParam"
+  [15..16]   Newline       "\n"
+  [16..17]   Newline       "\n"
+  FnDecl [17..83]
+    [17..19]   Fn            "fn"
+    [19..20]   Whitespace    " "
+    [20..24]   Ident         "tick"
+    ParamList [24..72]
+      [24..25]   LParen        "("
+      Param [25..57]
+        [25..32]   Ident         "handler"
+        [32..33]   Colon         ":"
+        [33..34]   Whitespace    " "
+        FnType [34..56]
+          [34..36]   FnTypeKw      "Fn"
+          [36..37]   LParen        "("
+          TypeExpr [37..43]
+            TypePath [37..43]
+              [37..43]   Ident         "Region"
+          [43..44]   Comma         ","
+          [44..45]   Whitespace    " "
+          TypeExpr [45..48]
+            TypePath [45..48]
+              [45..48]   Ident         "Int"
+          [48..49]   RParen        ")"
+          [49..50]   Whitespace    " "
+          [50..52]   Arrow         "->"
+          [52..53]   Whitespace    " "
+          TypeExpr [53..56]
+            TypePath [53..56]
+              [53..56]   Ident         "Int"
+        [56..57]   Comma         ","
+      [57..58]   Whitespace    " "
+      Param [58..71]
+        [58..66]   Ident         "interval"
+        [66..67]   Colon         ":"
+        [67..68]   Whitespace    " "
+        TypeExpr [68..71]
+          TypePath [68..71]
+            [68..71]   Ident         "i64"
+      [71..72]   RParen        ")"
+    ReturnType [72..79]
+      [72..73]   Whitespace    " "
+      [73..75]   Arrow         "->"
+      [75..76]   Whitespace    " "
+      TypeExpr [76..79]
+        TypePath [76..79]
+          [76..79]   Ident         "Int"
+    ExprBody [79..83]
+      [79..80]   Whitespace    " "
+      [80..81]   Eq            "="
+      Literal [81..83]
+        [81..82]   Whitespace    " "
+        [82..83]   IntLit        "0"
+  [83..84]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)
