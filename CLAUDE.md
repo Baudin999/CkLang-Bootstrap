@@ -157,6 +157,20 @@ printf 'mod Project\n\nconst name: String = "probe"\nconst deps: List<String> = 
 <repo>/src/rust/target/debug/ckc --container ck-test --work probe run . --stdlib <repo>/tests/corpus/stdlib
 ```
 
+**And confirm the probe's edit took effect (2026-08-12).** The recipe above
+copies the stdlib and edits the copy — so the probe is only worth what the edit
+is worth. A probe that appended a `Fn(..) -> T` declaration to a copied
+`Floor.ck` was told "is clean" and reported a finding to the owner; the
+declaration had not parsed at all, and `ckc check` was silently discarding every
+diagnostic that landed in a stdlib file. A false green there does not hide one
+fault — it invalidates the probe as a method. That defect is **closed and
+gated**: a stdlib that does not itself compile now refuses every entry point
+(`check`, `run`, `sizes`, `--mem`, the queries) with a `STDLIB FAULT` banner
+naming the file and span, held by `ck_driver/tests/stdlib_faults.rs`. The
+standing habit survives it: after editing a copied stdlib, read the file back
+and confirm the change is there before drawing any conclusion from what the
+compiler says.
+
 **The tells (any one → stop, write the probe):** I am about to describe a
 capability in the past tense from memory · my sentence contains "doesn't lower"
 or "isn't supported" and I have not seen the error text this session · I am

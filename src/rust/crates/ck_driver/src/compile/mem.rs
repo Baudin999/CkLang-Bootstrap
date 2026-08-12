@@ -36,13 +36,11 @@ use super::{CompileError, Tables, analyze_closure, render_closure_diagnostics};
 /// [`CompileError::FrontEnd`] if the closure raises a front-end diagnostic;
 /// [`CompileError::NoMain`] if the app declares no `actor` to size.
 pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize, CompileError> {
-    let crate::load::ClosureLoad {
-        loaded,
-        diagnostics,
-    } = crate::load::closure_load(app_root, stdlib_root);
-    if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
+    let load = crate::load::closure_load(app_root, stdlib_root);
+    if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
+    let loaded = load.loaded;
 
     let mut interner = Interner::new();
     // Arena sizing emits no object, so the backend level is inert — the

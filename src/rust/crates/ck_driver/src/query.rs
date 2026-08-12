@@ -187,13 +187,10 @@ pub(crate) fn clean_closure(
     app_root: &Path,
     stdlib_root: &Path,
 ) -> Result<ck_load::LoadedProject, CompileError> {
-    let crate::load::ClosureLoad {
-        loaded,
-        diagnostics,
-    } = crate::load::closure_load(app_root, stdlib_root);
-    match crate::compile::render_closure_diagnostics(&diagnostics) {
+    let load = crate::load::closure_load(app_root, stdlib_root);
+    match crate::compile::render_closure_diagnostics(&load) {
         Some(rendered) => Err(CompileError::FrontEnd(rendered)),
-        None => Ok(loaded),
+        None => Ok(load.loaded),
     }
 }
 

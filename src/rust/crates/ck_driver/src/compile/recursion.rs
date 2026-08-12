@@ -78,17 +78,14 @@ pub fn analyze_app_recursion(
     // `TypedLit` token here too — never content-free into a spurious parse error
     // (slice 8d-i·b). The actor / mem-query paths pass `None` (their apps carry
     // no claimed literal).
-    let crate::load::ClosureLoad {
-        loaded,
-        diagnostics,
-    } = match matcher {
+    let load = match matcher {
         Some(m) => crate::load::closure_load_matched(app_root, stdlib_root, m),
         None => crate::load::closure_load(app_root, stdlib_root),
     };
-    if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
+    if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    Ok(analyze_loaded_recursion(&loaded, app_root))
+    Ok(analyze_loaded_recursion(&load.loaded, app_root))
 }
 
 /// [`analyze_app_recursion`] over a closure the caller **already loaded** — the

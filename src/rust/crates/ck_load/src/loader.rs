@@ -118,9 +118,22 @@ pub struct LoadedFile {
     ///
     /// The loader does **not** fold these into its own
     /// [`LoadedProject::diagnostics`] — its contract is the structural L1/L2
-    /// checks, and a `.ckh` header's bodyless `fn` signatures parse-error by
-    /// design. They are kept per file so a caller that *does* want the parser's
-    /// surface (the app-owned reconcile) reads them here instead of re-parsing.
+    /// checks. They are kept per file so a caller that wants the parser's
+    /// surface reads them here instead of re-parsing.
+    ///
+    /// **Per file, not per unit — and EVERY file's, not just the app's.** The
+    /// driver reads these for the app root *and* for the injected stdlib root
+    /// (`ck_driver::load::parse_diagnostics_under`); collecting only the app's
+    /// is exactly how `ckc check` came to report a project "clean" while the
+    /// stdlib it had compiled against was syntactically destroyed. A caller that
+    /// narrows this back to one root reopens that defect —
+    /// `ck_driver/tests/stdlib_faults.rs` is the gate.
+    ///
+    /// (This once carried a second justification: that a `.ckh` header's
+    /// bodyless `fn` signatures "parse-error by design", so surfacing header
+    /// diagnostics would false-fire. That is no longer true — the corpus
+    /// stdlib's 26 headers, `Floor.ckh`'s 60 bodyless signatures among them,
+    /// parse clean today, which `ck_driver/tests/stdlib_type_clean.rs` holds.)
     pub parse_diagnostics: Vec<Diagnostic>,
     /// The text the AUTHOR actually wrote — before the §2a actor desugar
     /// regenerated the page. Identical to [`src`](Self::src) (a cheap clone,
@@ -316,10 +329,11 @@ impl Ctx<'_> {
     /// Parse diagnostics are **not** folded in here: the loader's contract is
     /// the *structural* L1/L2 checks (E0603 / E0404 / E0604). Lex/parse errors
     /// are the parser's surface, gated by its own tests and the `.cktest`
-    /// harness — and a `.ckh` header's bodyless `fn` signatures are *expected*
-    /// there (the parser has no header mode yet), so surfacing them would
-    /// false-fire on every valid header. The parsed `tree` is handed on intact
-    /// for the linker and a future driver to consume.
+    /// harness. They are retained per file on
+    /// [`LoadedFile::parse_diagnostics`] — see that field for why the driver
+    /// must read them for the injected stdlib as well as for the app. The
+    /// parsed `tree` is handed on intact for the linker and the driver to
+    /// consume.
     fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
         let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
         let (written_src, lexed) = self.lex_file(file, &path, src);
