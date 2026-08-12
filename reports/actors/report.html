@@ -284,6 +284,71 @@ footer{border-top:1px solid var(--rule);margin-top:56px;padding:28px 0 92px;font
   never rebuilt on the grain that survived. The SOLL below is that rebuild, and it needs no new floor
   leaf, which is why it is a better answer than restoring <code>Scheduler.ck</code>.</p>
 
+  <h3 id="status">Where this stands — 2026-08-12</h3>
+  <p><b>All sixteen tasks are landed on branch <code>actors</code>.</b> Gate:
+  <code>1425 passed · 0 failed · 0 clippy warnings</code>, capability matrix <b>143 cells</b>
+  (<code>CELL_COUNT</code> asserted from both directions). The three failures named above are closed
+  and each is held by a gate; the pump and its text scan are deleted and banned by arch rule
+  <b>R10</b>.</p>
+
+  <div class="call ok">
+    <p class="t">What the runtime does now</p>
+    <p><b>The drive.</b> Every actor with a receive set registers ONE <code>Floor::tick</code> in its
+    own generated <code>ck_start</code> and drains its own mailboxes. No central loop, no root
+    privilege, no scan — a grandchild is identical to a child. Program exit is the last active row
+    going away.</p>
+    <p><b>The drain services what is RESIDENT when the tick begins</b> (T14, as ruled). A message sent
+    <em>during</em> a drain lands in a slot and is serviced on the next tick. The loop reads the
+    resident count once and steps exactly that, so <code>Σ concurrency N</code> is the ring's
+    <em>capacity</em> and the bound <b>provably cannot be reached</b> — the drain can never raise.
+    A tick is therefore calculable: <code>resident × worst handler</code>.</p>
+    <p><b>Mailboxes.</b> One per receive fn, depth = <code>concurrency N</code> — the ring size, how
+    many concurrent calls that receiver allows, and nothing else. The ONE mailbox crash condition is
+    the declared one: all blocks in use and another call arrives (<code>Slots::claim</code>).</p>
+    <p><b>Raises are loud.</b> An untrapped raise escaping a handler reports on stderr and exits 101 —
+    byte-for-byte the shape a raise escaping <code>fn main</code> produces. It previously exited
+    <b>0 with empty stderr</b>, silently, with the actor never driven again.</p>
+    <p><b>Every <code>receive</code> is classified</b> (T15, classification half) and
+    <code>ckc sizes</code> reports the tier: <code>mutating</code> / <code>reading</code> /
+    <code>pure</code>.</p>
+    <p><b>The parked directory is cleared</b> (T16) to two apps, each with a reproduced reason.</p>
+  </div>
+
+  <div class="call warn">
+    <p class="t">What is left — the messaging surface, not the runtime</p>
+    <p>The substrate is done. <b>What is not finished is how actors address each other.</b> Each of
+    these is machine-checked by a capability cell, so none is a guess:</p>
+    <p><b>1 · Two actors cannot message each other symmetrically.</b> Round-trip works
+    (<code>records_04</code>); a cycle does not. The cause is <b>send-routing, not typed refs</b>: the
+    routing module is the first segment of the written payload head, and
+    <code>ck_send_&lt;Msg&gt;</code> exists only in a page declaring an actor that receives it. A
+    neutral page → <code>E0301</code>; the peer's page → <code>E0601</code>. The loader holds the
+    whole-program receive set; the desugar just runs before it. Cells:
+    <code>actor_mutual_send_cycle</code>, <code>actor_shared_protocol_page</code>.</p>
+    <p><b>2 · There is no reply channel.</b> <code>sender</code> has no desugar target —
+    <code>E0307</code>, in the compiler's own words. Request/reply is unavailable, which is why
+    <code>todo</code> is still parked. Cell: <code>sender_reply_in_receive</code>.</p>
+    <p><b>3 · Send-routing does not reach a union message.</b>
+    <code>ref.send(Cmd::Add(…))</code> reads the <em>variant</em> as the message type and rewrites to
+    <code>ck_send_Add</code>, which was never generated — the receive set declares <code>Cmd</code>.
+    <code>E0736</code> ×2 + <code>E0301</code> ×2. Cell:
+    <code>send_union_variant_payload</code>.</p>
+    <p><b>4 · A generic message type breaks the generated send fn's name.</b>
+    <code>fn receive&lt;List&lt;Task, 12&gt;&gt;(…)</code> emits <code>fn ck_send_Task, 12&gt;(…)</code>
+    and the page never parses again — a defect in the name generator, not a gap in the language.
+    Cell: <code>receive_generic_message_type</code>.</p>
+    <p><b>5 · The dispatch half of D6</b> — see the revised T15 below. Downstream of
+    <code>await</code>, not of threads.</p>
+    <p><b>6 · Effect rows are enforced in neither direction.</b> A body calling <code>Log::info</code>
+    with no declared row compiles and runs; an over-declared row is equally unchecked. The row is the
+    <em>author's claim</em>, not the compiler's finding — which is what reading it in the purity tier
+    is worth. Cell: <code>effect_row_is_not_checked_yet</code>.</p>
+  </div>
+
+  <p>Items 1–4 are one subject: <b>the send rewrite runs per page, before the loader has the
+  whole-program receive set.</b> That is the next slice, and it is a rewrite-pass question rather
+  than a language hole.</p>
+
   <div class="notes" data-note="summary">
     <div class="nh"><span class="nt">Notes · Summary</span><span class="st"></span></div>
     <textarea placeholder="Your notes…"></textarea>
@@ -1127,6 +1192,33 @@ h3c_nochild   no child;          done() { Log::info(…); stop(); }        → e
         <code>tick ≤ mailboxes × K × worst handler</code>.</p>
         <p><span class="lb">Open</span> is K declared, derived from the interval, or fixed? Whatever it
         is, it is a bound and the language's rules say bounds are visible.</p>
+        <div class="call ok">
+          <p class="t">LANDED — and the question resolved differently than asked</p>
+          <p><b>A drain services the messages RESIDENT when the tick begins. A message sent during a
+          drain waits for the next tick.</b> There is no quantum K and no per-mailbox counter.</p>
+          <p>The first attempt took "the number is already on the slot" literally and used
+          <code>Σ concurrency N</code> as a limit that raises. It was <b>built, gated green, and
+          rejected</b>. Two things killed it. <code>while&lt;K&gt;</code> is an ENFORCED bound —
+          step K+1 raises <code>IterationBound::Exceeded</code>; it does not stop and defer. And
+          <code>concurrency N</code> is the <b>ring size</b>, nothing else: a handler that self-sends
+          holds one message at a time yet needs a step per hop, so a 9-hop chain under the default
+          <code>concurrency 4</code> died where the old <code>while&lt;1024&gt;</code> ran it fine.
+          Using one declared number for two quantities invented a second failure mode the model does
+          not have — the ONE mailbox crash is ring-full at <code>Slots::claim</code>.</p>
+          <p>Servicing the resident set needs no new quantity. <code>Σ concurrency N</code> becomes the
+          loop's static bound <em>as the ring's capacity</em>, which the ring cannot exceed, so the
+          bound <b>provably cannot be reached</b> and the drain can never raise. The magic
+          <code>while&lt;1024&gt;</code> is deleted with nothing in its place: it never guarded mailbox
+          size, it guarded self-send recursion with a number derived from nothing.</p>
+          <p>Liveness is why the loop is not purely counted — a handler may lawfully
+          <code>stop()</code> its own actor and <code>stop</code> munmaps the region, so the generated
+          <code>ck_more</code> asks <code>Supervisor::peek_base</code> before it asks the count.</p>
+          <p>A CkLang program cannot otherwise observe this rule — order, count and exit code are
+          identical either way — so the discriminating cell
+          <code>actor_drain_defers_a_self_send_to_the_next_tick</code> reads <code>Time::now()</code>
+          at the first and last arrival, and was validated by falsification against the old build,
+          where it exits 101.</p>
+        </div>
         <p class="meta"><span>depends: T13</span><span>blocks: T15</span><span>decision: D5</span></p>
       </div>
     </div>
@@ -1160,6 +1252,45 @@ h3c_nochild   no child;          done() { Log::info(…); stop(); }        → e
         <p><span class="lb">Decided</span> pure runs on the next tick, unordered — <em>not</em>
         synchronously at the send site, which would put the callee's frame on the sender's stack and
         make a cycle of pure sends unbounded recursion.</p>
+        <div class="call ok">
+          <p class="t">LANDED — the classification half</p>
+          <p>Every <code>receive</code> is classified and <code>ckc sizes</code> reports the tier on
+          the mailbox line: <code>receive&lt;Peek&gt; x 4 slots of 8 B · reading</code>. The override is
+          deleted — <code>TouchCx::analyze</code> no longer takes <code>_spawn</code> /
+          <code>_receives</code> and ignores them.</p>
+          <p>One CST walk per body yields three facts, each closed to its fixpoint over the helper call
+          graph by the <em>existing</em> <code>close_over_calls</code>: <code>takes_c</code>,
+          <code>mutates</code> (a <code>WithMutExpr</code> rooted at a binding or <code>self</code>, or
+          <code>stop()</code>), <code>effectful</code>. Tier, in this order: <b>pure</b> if no touch AND
+          not effectful; else <b>mutating</b> if it writes; else <b>reading</b>.</p>
+          <p><b><code>stop()</code> is mutating</b> — it deregisters the instance and munmaps the
+          region the state <em>is</em>. A send or child start only reads <code>c.sup</code>, so those
+          are reading.</p>
+          <p><b>The effect row is closed over the call graph, not read off the handler's own row.</b>
+          <code>docs/effect-rows.md</code> locks it: a row names only DIRECT effects, so a handler
+          reaching <code>Log</code> through a helper legally writes none. Reading the own row alone
+          would have called such a handler pure. Confirmed by probe.</p>
+          <p><b>The tier is METADATA, not a shape change.</b> A helper whose <code>takes_c</code> is
+          false becomes a plain module <code>fn</code>; a <code>receive</code> cannot, because
+          <code>ck_dispatch</code> calls it with the record — <code>c: T</code> IS the dispatch ABI.
+          Cell: <code>pure_receive_handler_still_takes_the_receiver</code>.</p>
+        </div>
+        <div class="call warn">
+          <p class="t">STILL OPEN — the dispatch half, and one judgement</p>
+          <p><b>Nothing dispatches on the tiers yet, and the reading tier needs <code>await</code>, not
+          threads.</b> An earlier reading of this held that the tier had "no substrate" because the
+          floor has no <code>clone</code>/<code>futex</code>/threads. That was the C-runtime playbook.
+          The model already declares concurrent calls: <code>concurrency(R)</code> IS how many calls a
+          receiver allows, and <code>concurrency(R) × block_size(R)</code> is already reserved for
+          them — <b>the blocks exist, the suspension point does not</b>. Threads would import the
+          nondeterminism "no blocking, no waiting" refuses. This report already named the dependency:
+          the receiver analysis is load-bearing "at whatever slice introduces <code>await</code>".</p>
+          <p><b>One judgement awaiting ratification.</b> A handler that touches no state but reaches an
+          effect satisfies none of the three definitions above — not pure (its output is observable),
+          not a writer, reads nothing. It is currently classified <b>reading</b>, as the residue of the
+          ordered test. Inert today, since the tier is report-only; it becomes consequential when
+          <code>await</code> lands.</p>
+        </div>
         <p class="meta"><span>depends: T14</span><span>decision: D6</span></p>
       </div>
     </div>
@@ -1178,6 +1309,31 @@ h3c_nochild   no child;          done() { Log::info(…); stop(); }        → e
         right to retire rather than revive it.</p>
         <p><span class="lb">Done when</span> the parked directory holds only apps with a written,
         reproduced reason that is not "the runtime cannot do this yet".</p>
+        <div class="call ok">
+          <p class="t">LANDED — four apps down to two</p>
+          <p><b><code>scheduler_tick</code> rewritten</b>, not revived, as
+          <code>corpus_test_run/receive_recurs</code>. Its kernel premise is dead, but its thesis is
+          exactly what the per-actor tick delivers: <code>Main</code> sends ONE message and the handler
+          creates every subsequent arrival with <code>self.send</code>. The app's whole text names no
+          clock, tick, handle, interval or loop, and has no <code>fn main</code>. exit 0, stdout
+          <code>arrivals: 4</code>.</p>
+          <p><b><code>dummy_supervisor</code> retired.</b> All four surfaces it needs are retired by
+          design, each reproduced and pinned as a cell; where its coverage went is recorded in the
+          parked <code>README.md</code> rather than lost with the deletion.</p>
+          <p><b><code>route</code> and <code>todo</code> stay</b>, each with a reason reproduced this
+          session. <code>route</code> needs <code>String::from_chars</code>, and behind it list
+          patterns must LOWER. <code>todo</code> needs <code>sender</code> — item 2 of the messaging
+          list above.</p>
+          <p><b>The finding worth more than the slice:</b> <code>route</code>'s <code>trap.md</code>
+          declared a language defect that <em>does not exist</em> — "list patterns do not reach
+          match-arm position". They do; list-pattern arms need the <b>comma arm separator</b>, without
+          which the parser reads <code>[x, ..rest]</code> as an index expression on the previous arm's
+          value. That was the app's entire 98-diagnostic cascade. The trap was honest when written; the
+          cell that spells the comma out landed the NEXT DAY and nothing reconciled the two. Fixed in
+          place: <b>98 diagnostics → 4</b>. Both parked <code>trap.md</code> files are deleted —
+          <code>corpus_parked/</code> is swept by no gate, so they were a third store reconciled by
+          nothing, and both had drifted. Reasons live in the README, facts live as cells.</p>
+        </div>
         <p class="meta"><span>depends: T5, T13</span></p>
       </div>
     </div>

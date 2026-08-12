@@ -14,8 +14,13 @@ Work in that worktree, merge back `--no-ff`, delete the branch and the worktree.
 Read `CLAUDE.md` (project + global) first; this file assumes it.
 
 The spec is `reports/actors/report.html` — decision log **D1–D7**, task list
-**T1–T16**, all owner decisions. **All sixteen are done.** What remains of D6 is
-the dispatch half, which is downstream of `await`.
+**T1–T16**, all owner decisions. **All sixteen are done.**
+
+**That does not mean actors are finished.** The plan's scope was *who decides when
+an actor runs*, and that is settled: the drive, the mailboxes, sizing, teardown
+and crash reporting all hold. **How actors address each other does not** — there
+is no reply channel, a send cycle does not compile, and union and generic message
+types do not route. See "the messaging surface" below; that is the next subject.
 
 ## State
 
@@ -30,12 +35,16 @@ unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
 `tests/corpus_test_run/` = 124 apps. `tests/corpus_parked/` = 2 (`route`,
 `todo`), each with a reproduced reason in that directory's `README.md`.
 
-**Before any cargo command:** `unset RUSTUP_TOOLCHAIN`, and check that
-`cd src/rust && rustc --version` prints `1.97.1` with **no `(Arch Linux …)`
-suffix**. If it does, `export PATH="$HOME/.cargo/bin:$PATH"`. A version string
-alone does not identify a compiler — Arch's `1.97.1` and rustup's are different
-builds, and the wrong one produced SIGSEGVs that were blamed elsewhere for weeks.
-The guard now enforces the mechanism, not the string.
+**The toolchain is guarded; stop hand-checking it.** `scripts/lib/toolchain-guard.sh`
+asks the compiler where its own sysroot is — a rustup-selected `rustc` reports a
+path containing `/toolchains/`, a distro one reports `/usr`. That is a positive
+proof rustup selected the compiler, and it is the same check
+`ck_driver/tests/toolchain_pin.rs` applies to `$RUSTC`, so all three layers
+enforce one contract. It replaced an inode comparison of `rustc` against `rustup`
+that a stale `mise` shim walked straight through — both shims resolved to
+`/usr/bin/mise`, the identity test passed, and both fell through to Arch's
+`rustc`. **Ask the compiler about itself; never ask two launchers whether they
+are related.** Still `unset RUSTUP_TOOLCHAIN` before cargo.
 
 ## The actor model, as it stands
 
@@ -179,6 +188,31 @@ it writes; else **reading**.
   (`pure_receive_handler_still_takes_the_receiver`).
 
 ## What remains
+
+### The messaging surface — the next subject
+
+**The runtime substrate is done. How actors address each other is not.** All four
+below are one subject: **the send rewrite runs per page, before the loader has
+the whole-program receive set.** A rewrite-pass question, not a language hole.
+Each is machine-checked, so read the cell rather than this list.
+
+1. **Two actors cannot message each other symmetrically.** Round-trip works
+   (`records_04`); a cycle does not. The routing module is the first segment of
+   the written payload head (`desugar/rewrite.rs` `send_payload_head`), and
+   `ck_send_<Msg>` exists only in a page declaring an actor that receives it. A
+   neutral page → E0301; the peer's page → E0601. Cells:
+   `actor_mutual_send_cycle`, `actor_shared_protocol_page`.
+2. **There is no reply channel.** `sender` has no desugar target — E0307, in the
+   compiler's own words. `todo` is parked on this. Cell:
+   `sender_reply_in_receive`.
+3. **Send-routing does not reach a union message.** `ref.send(Cmd::Add(…))` reads
+   the VARIANT as the message type and rewrites to `ck_send_Add`, never
+   generated — the receive set declares `Cmd`. Cell:
+   `send_union_variant_payload`.
+4. **A generic message type breaks the generated send fn's name.**
+   `fn receive<List<Task, 12>>(…)` emits `fn ck_send_Task, 12>(…)` and the page
+   never parses again. A defect in the name generator. Cell:
+   `receive_generic_message_type`.
 
 ### The dispatch half of D6 — downstream of `await`
 
