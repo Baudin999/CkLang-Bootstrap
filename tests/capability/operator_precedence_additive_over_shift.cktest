@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `a << b + c` groups as `a << (b + c)` — the additive rung (9) binds
+//       tighter than the shift rung (7).
+//
+// Law:     the ladder in `tests/corpus/stdlib/Operators.ck`: `<< >>` carry
+//          `precedence: 7`, `+ -` carry `precedence: 9`. `plan_operators.md` §2
+//          — higher binds tighter, and precedence orders DIFFERENT operators.
+// Position: the right operand of the LOOSER operator is the whole tighter
+//          application. This is the mirror of
+//          `operator_precedence_multiplicative_over_additive`, where the tighter
+//          operator sat on the right; here the looser one is leftmost, so a
+//          left-to-right engine and a correct one disagree in the other
+//          direction.
+//
+// Discriminating by construction: `21 << (0 + 1)` is 42, while `(21 << 0) + 1`
+// is 22. The pair of cells therefore pins that grouping follows the declared
+// integers rather than source order in either arrangement.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = 21;
+  let b: Int = 0;
+  let c: Int = 1;
+  a << b + c
+}
+
+# capability
+
+runs: 42

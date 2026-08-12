@@ -1,0 +1,67 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (there is no associativity)
+// CELL: chaining two operators at the SAME precedence without parentheses, in
+//       all four families that could plausibly have been special-cased.
+//
+// Law:     "There is no associativity (owner decision, 2026-07-11). Chaining
+//          two operators at the SAME precedence does not parse — the grouping
+//          must be written with parentheses … This holds for EVERY operator
+//          (`+`, `&&`, `==`, `<`, …), not just relational ones"
+//          (`plan_operators.md` §2; restated in `Operators.ck`'s header). Every
+//          declaration carries `precedence` and nothing else — writing
+//          `associativity:` is a declaration error (§1).
+// Position: one page, four chains, one per rung the language could have been
+//          tempted to bless:
+//            `a + b + c`    additive   — the row §7 calls out as proof the rule
+//                                        is universal and not merely relational
+//            `a < b < c`    relational — the mathematician's chain
+//            `a == b == c`  equality   — §2's worked example
+//            `a && b && c`  logical    — the trait-LESS, `if`-bodied pair (§4),
+//                                        whose desugaring differs from all the
+//                                        others and so could have escaped
+//
+// Four chains on ONE page deliberately, following `effect_row_is_not_checked_yet`:
+// the claim under test is UNIVERSALITY, so the cell must move the day any single
+// family stops being rejected, not only the day all four do.
+//
+// Each chain contributes two codes: E0146 names the rule, and E0036 is the
+// parser's recovery finding no `}` for the enclosing block. The E0036 is
+// cascade, not a second finding — it is declared because the matrix is
+// strict-exhaustive over the codes the check pass actually raises.
+
+mod Main
+
+fn additive() -> Int {
+  let a: Int = 20;
+  let b: Int = 20;
+  let c: Int = 2;
+  a + b + c
+}
+
+fn relational() -> Bool {
+  let a: Int = 1;
+  let b: Int = 2;
+  let c: Int = 3;
+  a < b < c
+}
+
+fn equality() -> Bool {
+  let a: Int = 1;
+  let b: Int = 2;
+  let c: Int = 3;
+  a == b == c
+}
+
+fn logical() -> Bool {
+  let a: Bool = true;
+  let b: Bool = true;
+  let c: Bool = true;
+  a && b && c
+}
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0146, E0036, E0146, E0036, E0146, E0036, E0146, E0036

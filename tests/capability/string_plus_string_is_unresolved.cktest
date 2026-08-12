@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (`+` is purely numeric; `++` concatenates)
+// CELL: `"a" + "b"` — the operand pair `[String, String]` under `Add`.
+//
+// Law:     `plan_operators.md` §3a — "`\"a\" + \"b\"` is not a parse error and
+//          not an operator-specific error — it is an ordinary UNRESOLVED
+//          `Add<String, String, ?>` (no such impl), the same failure any trait
+//          call gives when no impl matches. `String` reaches `++` (`Concat`),
+//          never `+`." §7's first negative row. `Operators.ck`: "`+` is PURELY
+//          NUMERIC — it never means concat (that is `++` below); the two can
+//          never be confused."
+// Position: infix with two string literals, the shape an author arriving from
+//          Java/Python/JS writes first.
+//
+// The observed code is E0728 — "no method `add` on type `String<2>`" — the
+// generic no-such-trait-method failure, NOT a bespoke "you meant ++" operator
+// diagnostic. That is exactly what §3a demands: rejection happens at
+// RESOLUTION, not at the operator, and the operator's domain is whatever set of
+// impls exists. `list_concat_elements` and friends pin the `++` side.
+
+mod Main
+
+fn cat() -> String = "a" + "b"
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0728

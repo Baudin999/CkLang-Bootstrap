@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (a bare literal is `Int`; the
+//         context cannot narrow it)
+// CELL: `a * 2` where `a : i32` — a narrow-width operand against an unsuffixed
+//       integer literal.
+//
+// Law:     "`Int` and `Float` are the defaults. A bare integer literal always
+//          synthesizes to `Int` … There is NO width-narrowing-as-inference: the
+//          surrounding context cannot reach into the literal to pin a different
+//          width" (`docs/impl/type-system/type-representation.md`, on the
+//          locked synthesis-only inference). The operand pair is therefore
+//          `[i32, Int]`, and `plan_operators.md` §3a rules: a pair with no
+//          written impl is an ordinary unresolved `Mul<i32, Int, ?>`.
+// Position: infix inside a `fn` body, left operand a typed parameter, right
+//          operand a literal — by far the most common way an author meets this,
+//          and the reason every other narrow-width cell in this group
+//          (`div_selects_…`, `shr_selects_…`, `ord_selects_…`) has to write
+//          `2::i32` instead of `2`.
+//
+// This cell is the WHY behind those turbofishes. Without it the next agent
+// reads `2::i32` in three fixtures and assumes it is style; the record says it
+// is required, and that requiring it is the manifest-typing law rather than a
+// gap in operator resolution.
+//
+// The rendered message names the type as `i64` — the LITERAL's width, not the
+// parameter's — which is worth knowing when reading the diagnostic, but the
+// cell matches the code, never the prose.
+
+mod Main
+
+fn plain(a: i32) -> i32 = a * 2
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0728

@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `<` on `i32` versus `<` on `u32` — `Floor.slt` against `Floor.ult`.
+//
+// Law:     `plan_operators.md` §7: `i32 < i32` → `impl Ord<i32>` → `Floor.slt`
+//          (signed compare) and `u32 < u32` → `impl Ord<u32>` → `Floor.ult`
+//          (unsigned compare). `Ord<T>` is HOMOGENEOUS — "you do not order
+//          across types" (§1, `Operators.ck`'s relational block) — so the
+//          operand pair is one type and the result is nailed to `Bool`.
+// Position: infix in a `fn` whose parameters carry the widths; the result
+//          crosses back as a `Bool` local.
+//
+//   (-1 : i32) < (1 : i32)                  → true    (`ult` would give false)
+//   (4294967295 : u32) < (1 : u32)          → false   (`slt` would give true)
+// The two rows are the SAME machine word compared against the same 1, so the
+// answers are exact opposites and each leaf is pinned by the other's failure.
+// The cell conjoins `p` with `!q`, so both must be right.
+//
+// This completes the sign-blind / sign-aware trio with the `Div` and `Shr`
+// cells: `+`, `-`, `*`, `&`, `|`, `^`, `<<` are sign-BLIND (one leaf for both
+// signednesses), while `/`, `%`, `>>`, and the comparisons split. Only the
+// impls know which is which; the operator declarations are identical in shape.
+
+mod Main
+
+fn slt(a: i32, b: i32) -> Bool = a < b
+fn ult(a: u32, b: u32) -> Bool = a < b
+
+fn main() -> Int {
+  let p: Bool = slt(-1::i32, 1::i32);
+  let q: Bool = ult(4294967295::u32, 1::u32);
+  match p && !q {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

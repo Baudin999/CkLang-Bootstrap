@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (pow has no operator symbol)
+// CELL: `a ** b`, the spelling an author imports from Python/F#.
+//
+// Law:     `Operators.ck` declares `^` as bitwise xor and says so explicitly —
+//          "`^` is bitwise xor (never pow — pow has no operator symbol,
+//          plan_values_02 §4b)". `Pow<A, B, R>` is a trait in `Prelude.ck` with
+//          no `operator` declaration bound to it, so exponentiation is reached
+//          by NAME and by nothing else.
+// Position: infix between two locals, the position `**` would occupy.
+//
+// The observed failure is a consequence of the lexer's maximal munch, not of a
+// rule about `**`: there is no `StarStar` token, so `a ** b` lexes as
+// `a * * b`. The parser then wants an expression after the first `*` and finds
+// the second (E0048), and — because both stars are the SAME declared operator
+// at precedence 10 — the no-associativity rule fires as well (E0146), with
+// E0036 the block-recovery cascade.
+//
+// Recorded because the diagnostic an author actually sees for `**` is that
+// three-code cascade and NOT a "no such operator" message. If a later slice
+// gives `**` a real diagnostic — or, worse, a meaning — this cell moves.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = 40;
+  let b: Int = 2;
+  a ** b
+}
+
+# capability
+
+typecheck: E0048, E0146, E0036

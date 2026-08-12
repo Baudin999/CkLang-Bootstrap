@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the parenthesised form of a same-precedence chain — the spelling the
+//       language requires in place of associativity.
+//
+// Law:     "`a + b + c` is a parse error, `(a + b) + c` is not"
+//          (`plan_operators.md` §2; `Operators.ck` header). Grouping not forced
+//          by precedence is forced by the PROGRAMMER.
+// Position: the parenthesised left operand of an infix application — the exact
+//          shape `no_associativity_is_universal` rejects, with the parentheses
+//          restored.
+//
+// This is the CONTROL for that cell, and it is not redundant with it: a
+// compiler that had simply stopped parsing `+` at all would satisfy the
+// rejection cell alone. Together they say the diagnostic fires on the CHAIN and
+// not on the operator. The value is computed (20 + 20 + 2), so the arithmetic
+// is observed rather than a constant returned.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = 20;
+  let b: Int = 20;
+  let c: Int = 2;
+  (a + b) + c
+}
+
+# capability
+
+runs: 42

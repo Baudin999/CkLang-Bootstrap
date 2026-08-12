@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (mixed sign is not in the promotion
+//         lattice; write the coercion)
+// CELL: `u32 + i32` — a cross-type operand pair with NO written impl.
+//
+// Law:     `plan_operators.md` §7's negative table: `u32 + i32` must fail with
+//          an unresolved-impl error "because mixed-sign is not in the promotion
+//          lattice; explicit `a::i32 + b` required (§3a)". §3a: "A pair with NO
+//          written impl is an ordinary unresolved `Add<A, B, ?>` — not a silent
+//          widen and not a bespoke 'strict-in' error. Which cross-pairs are
+//          blessed (the numeric promotion lattice — same-sign integer widenings
+//          + int→float; mixed-sign stays explicit) is the owner's ratifiable
+//          set, authored per-pair."
+// Position: infix, both operands `fn` parameters so each width is manifest and
+//          neither is a literal that could default.
+//
+// The refusing half of the pair whose accepting half is
+// `heterogeneous_add_coerces_and_delegates` (`i8 + f32`, which IS written in
+// `Prelude.ck` and runs). Together they say the operator has no opinion at all:
+// it resolves whatever pair was authored and refuses whatever was not. A silent
+// widen here would be a determinism hole — a value reshaped without the source
+// saying so — which is why the negative direction is a gate and not a habit.
+
+mod Main
+
+fn mixed(a: u32, b: i32) -> u32 = a + b
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0728

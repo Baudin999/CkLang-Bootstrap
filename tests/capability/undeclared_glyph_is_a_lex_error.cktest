@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (an operator that is not declared
+//         does not exist)
+// CELL: a glyph in infix position that no `operator` declaration claims.
+//
+// Law:     `plan_operators.md` §0 — "There is no built-in `+`. There is a symbol
+//          `+` that some prelude declaration binds to `Add::add` … Remove the
+//          declaration and `+` is a lex error, the same way removing `Color`'s
+//          literal claim makes `#12ab34` a lex error. The language declares its
+//          own syntax." §7's last negative row makes that a property gate.
+// Position: infix, between two well-typed locals, so nothing else about the
+//          expression can be blamed.
+//
+// `@` is claimed by NO declaration in `Operators.ck` and is the direct test of
+// §0 in the only direction a fixture can take it: the delete-the-declaration
+// experiment cannot be run from a fixture (the parse table is compiled in), but
+// the *absence* of a declaration is observable from an unclaimed glyph, and it
+// is the same fact.
+//
+// It fails at the LEXER (E0001, "unrecognized character"), not at resolution —
+// so an unclaimed symbol is not a missing-impl error and not an unknown-name
+// error; it is not a token. E0036 is the parser's recovery cascade.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = 40;
+  let b: Int = 2;
+  a @ b
+}
+
+# capability
+
+typecheck: E0001, E0036

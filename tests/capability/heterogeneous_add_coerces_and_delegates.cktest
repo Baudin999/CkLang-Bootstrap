@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `i8 + f32` — the one blessed cross-type operand pair.
+//
+// Law:     `plan_operators.md` §3a — "The operand types `A` and `B` are
+//          independent, so a cross-type pair CAN resolve — but only if an impl
+//          for that exact pair was WRITTEN, and that impl coerces its narrow
+//          operand with an explicit turbofish and delegates". §7's positive
+//          table lists `i8 + f32` → `Floor.fadd` (after `i8→f32`) as proof of
+//          "heterogeneous — the pair key, explicit coerce-and-delegate".
+//          `Prelude.ck` writes it out:
+//            impl Add<i8, f32, f32> { … Add<f32,f32,f32>::add(Convert<i8,f32>::into(a), b) }
+// Position: infix with operands of DIFFERENT types — the shape every other
+//          operator cell in this group avoids.
+//
+// The two halves of §3a are one fact: strict-in is preserved by WHERE the
+// coercion is written, not by forbidding heterogeneous operands. This cell is
+// the accepting half; `mixed_sign_add_is_unresolved` is the refusing half, and
+// the pair is only meaningful together — either alone would be satisfied by a
+// compiler that had the rule backwards for one of them.
+//
+// `40::i8 + 2.0::f32` = 42.0, checked through `Equals<f32>` so the widening is
+// observed and not merely typechecked.
+
+mod Main
+
+fn het(a: i8, b: f32) -> f32 = a + b
+
+fn main() -> Int {
+  let r: f32 = het(40::i8, 2.0::f32);
+  match r == 42.0::f32 {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

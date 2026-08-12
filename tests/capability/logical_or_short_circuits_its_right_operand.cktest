@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `true || <diverging>` — the right operand of `||` is not evaluated.
+//
+// Law:     `plan_operators.md` §4, the `||` half: the declared body is
+//          `if a { true } else { b }`, so the RHS sits in the untaken branch
+//          when the LHS is true and is never reached.
+// Position: the right operand is a CALL, for the same reason as the `&&` cell —
+//          evaluation must be made observable.
+//
+// A SEPARATE cell from `logical_and_short_circuits_its_right_operand` on
+// purpose: the two operators short-circuit on OPPOSITE branches of their `if`
+// (`&&` skips the then-branch's continuation, `||` skips the else-branch), so
+// a lowering bug that dropped one branch would leave one of the two working.
+// One combined cell would hide that.
+
+mod Main
+
+fn boom(z: Int) -> Bool = (1 / z) == 0
+
+fn main() -> Int {
+  let z: Int = 0;
+  match true || boom(z) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

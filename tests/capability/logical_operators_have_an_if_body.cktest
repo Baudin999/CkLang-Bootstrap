@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the full truth table of `&&` and `||` — the two declared operators that
+//       carry NO `trait:` witness.
+//
+// Law:     `plan_operators.md` §4 — "`&&` and `||` are ordinary declared
+//          operators (`Operators.ck`), like `+` or `==`. The one detail that
+//          sets them apart: they take NO `trait:` witness — they are
+//          `Bool`-specific, not generic — so their body is written directly as
+//          an `if` rather than a `trait.method` call". §5: "After this slice no
+//          `BinOp` remains — even `AndAnd`/`OrOr` die."
+// Position: both operands `Bool` locals; every row of both tables.
+//
+// The bodies in `Operators.ck` are `if a { b } else { false }` and
+// `if a { true } else { b }`, so what is under test is that a declared
+// operator's body can be an `if` at all, and that its two branches produce the
+// right value in each of the four cases:
+//   t && t → true    t && f → false    f || t → true    f || f → false
+// The conjunction reaches 42 only if all four hold. Short-circuiting — the
+// consequence of the `if` rather than a mechanism of its own — is pinned
+// separately by `logical_and_short_circuits_its_right_operand` and
+// `logical_or_short_circuits_its_right_operand`, because that is an evaluation
+// fact and this is a value fact.
+
+mod Main
+
+fn main() -> Int {
+  let t: Bool = true;
+  let f: Bool = false;
+  match ((t && t) && !(t && f)) && ((f || t) && !(f || f)) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

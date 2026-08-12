@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a mixed-precedence chain `a + b * c` groups by the DECLARED precedence.
+//
+// Law:     `plan_operators.md` §2 — "`precedence` is an integer; higher binds
+//          tighter (`*` at 10 binds before `+` at 9) … so `a + b * c` is
+//          `a + (b * c)` with no ambiguity". The ladder lives in
+//          `tests/corpus/stdlib/Operators.ck`, not in Rust: §0 "the compiler
+//          holds NO table of what `+` means or how tightly it binds", §6
+//          arch-test 1 makes a precedence literal in the parser a build failure.
+// Position: the top-level expression of `main`, two DIFFERENT operators, both
+//          operands of each a local.
+//
+// The numbers are chosen so the answer DISCRIMINATES: `2 + 4 * 10` is 42 only
+// under `a + (b * c)`. A parser that climbed left-to-right — the failure mode a
+// generic precedence-climbing engine fed a wrong table would show — would
+// compute `(2 + 4) * 10` and exit 60. This is why the cell returns a computed
+// value and not a constant: `ckc check` alone proves nothing here, since both
+// groupings typecheck.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = 2;
+  let b: Int = 4;
+  let c: Int = 10;
+  a + b * c
+}
+
+# capability
+
+runs: 42

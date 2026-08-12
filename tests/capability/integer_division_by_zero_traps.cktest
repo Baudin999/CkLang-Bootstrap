@@ -1,0 +1,49 @@
+# page: /Main.ck
+
+// STATUS: OPEN — behaviour recorded; whether `/` by zero should reach the
+//         hardware or raise through `Panic` is an owner call
+// CELL: `a / b` with a zero divisor, reached because `&&` DID evaluate its
+//       right operand.
+//
+// Law:     `plan_operators.md` §3 — `Div<i64,i64,i64>` bottoms out in
+//          `Floor.sdiv` → `intrinsic.sdiv`, one instruction emitted verbatim
+//          (`CLAUDE.md`, "the floor is the closed set of pure 1:1 machine
+//          emissions"). Nothing in the operator law, `Operators.ck` or
+//          `Prelude.ck` inserts a zero check, and nothing states what a zero
+//          divisor does.
+// Position: the divisor is a LOCAL bound to 0, so the value is not visible to
+//          any constant folding.
+//
+// Observed: the process dies on a machine trap — exit 132, i.e. 128 + SIGILL,
+// the codegen's trap instruction. That is NOT the raise path: every other
+// bounded-failure cell in the matrix (`ring_full_raises`,
+// `mailbox_ring_full_raises`, `slots_slot_past_the_capacity_raises`) exits 101
+// through `Panic::raise`, with a meta-stream record. Division by zero produces
+// no such record.
+//
+// OPEN rather than BROKEN because the docs read this session do not rule: the
+// determinism law demands the compiler answer "can it ever fail?" from the
+// source, which argues a zero divisor should be a compile-time obligation
+// rather than a runtime trap — but no plan assigns it a diagnostic, and no
+// decision says the trap is wrong. Recorded so the question is visible.
+//
+// It also EARNS its place as the control for
+// `logical_and_short_circuits_its_right_operand` and its `||` twin: those two
+// cells claim `boom(z)` was never called, and this cell is the proof that
+// calling it is fatal. Same program, `true` in place of `false`.
+
+mod Main
+
+fn boom(z: Int) -> Bool = (1 / z) == 0
+
+fn main() -> Int {
+  let z: Int = 0;
+  match true && boom(z) {
+    true -> 7,
+    false -> 42
+  }
+}
+
+# capability
+
+runs: 132

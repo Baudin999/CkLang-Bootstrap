@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — §0 says the language declares its own syntax; the SYMBOL
+//         half of that is still the Rust lexer's closed glyph table, so no
+//         declaration can introduce a glyph
+// CELL: an `operator` declaration whose symbol is not already a lexer token.
+//
+// Law:     `plan_operators.md` §0 — "The compiler knows only how to parse a
+//          declared operator table (precedence climbing) and how to desugar an
+//          operator application to its trait method … The language declares its
+//          own syntax." §1's form is
+//          `operator <fixity> <symbol> { … } (params) -> Ret = body`, with the
+//          symbol as free a field as the precedence. The analogy §0 draws is to
+//          `plan_literals.md`, where the lexer is "a generic engine fed by the
+//          declared literal set".
+// Position: the `<symbol>` slot of an otherwise well-formed declaration, given
+//          a glyph sequence (`<+>`) that no declaration and no token uses.
+//
+// Observed: the declaration does not survive lexing. `<+>` is scanned as
+// `<`, `+`, `>` — three declared operator tokens — so the operator parser sees
+// `operator infix <` and then wants the field block where the `+` is (E0140),
+// cascading through E0141/E0142/E0143 and two top-level resyncs (E0013), with
+// the trailing E0037/E0038 coming from the abandoned `trait:` line being
+// re-read as a `trait` declaration.
+//
+// BROKEN rather than OPEN: the symbol table is the one part of the operator
+// declaration that is still hard-coded in Rust
+// (`ck_lex`'s byte-pair dispatch), and §0 names it as content that belongs in
+// CkLang. It is an UNBUILT FEATURE, not a regression — nothing was deleted; the
+// generic-engine-fed-by-declarations design simply stops at the parser and does
+// not reach the lexer. The practical consequence is that the declared operator
+// roster can never grow beyond the glyphs `ck_lex` already tokenises, which is
+// also why `doubled_star_is_not_a_pow_operator` fails the way it does.
+//
+// The eight codes are recovery cascade from ONE cause. They are declared in
+// full because the matrix is strict-exhaustive; if the parser learns to
+// resynchronise better the cell moves, which is correct — the failure text is
+// what an author actually sees.
+
+mod Main
+
+operator infix <+> {
+   precedence: 10,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0140, E0141, E0142, E0143, E0013, E0037, E0038, E0013

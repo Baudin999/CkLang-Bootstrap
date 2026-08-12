@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (`%` is integer-only)
+// CELL: `f64 % f64` — an operand pair the `Rem` impl list deliberately omits.
+//
+// Law:     `plan_operators.md` §7's negative table: `3.0 % 2.0` must fail with
+//          an unresolved-impl error "because `%` is integer-only (no float
+//          remainder leaf)". `Prelude.ck`'s `Rem` block stops at `u64`: there
+//          is `srem`/`urem` and no `frem`, so the floor has no instruction to
+//          emit — and the floor is a CLOSED set of 1:1 emissions
+//          (`CLAUDE.md`), not something an operator may grow.
+// Position: infix on two `f64` parameters — the same shape that resolves for
+//          `+`, `-`, `*` and `/`, so the refusal is specific to the TRAIT's
+//          impl list and not to floats in operator position.
+//
+// This is the cleanest demonstration of §3a's "the valid operand set is
+// emergent, never enumerated": `%`'s declaration in `Operators.ck` is
+// character-for-character the same shape as `/`'s, and the ONLY reason one
+// accepts `f64` and the other does not is which impls someone wrote. Delete
+// `impl Div<f64,f64,f64>` and `/` would fail here identically; add a float
+// `Rem` impl and this cell moves — with no edit to any operator declaration.
+
+mod Main
+
+fn frem(a: f64, b: f64) -> f64 = a % b
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0728

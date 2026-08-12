@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `/` on `i32` versus `/` on `u32` — one operator, one trait, two
+//       different `Floor` leaves.
+//
+// Law:     `plan_operators.md` §7's positive table names this row explicitly:
+//          `i32 / i32` → `impl Div<i32,i32,i32>` → `Floor.sdiv`, and
+//          `u32 / u32` → `impl Div<u32,u32,u32>` → `Floor.udiv`, proving "the
+//          split — different leaf, same trait". `Prelude.ck` carries the two
+//          impls side by side with the comments `signed → sdiv` /
+//          `unsigned → udiv`. The operator declaration knows none of this: it
+//          says only `trait: Div<A, B, R>` and delegates (§3a).
+// Position: infix inside a `fn` whose PARAMETERS carry the widths — a bare
+//          literal operand would be `Int`, not `i32`/`u32` (see
+//          `narrow_operand_with_a_bare_int_literal_is_unresolved`).
+//
+// The leaf is proved by the value, per §7's "assert the exact `Floor` leaf …
+// so a mis-selection (`udiv` where `sdiv` was due) is caught, not just 'it
+// compiled'". The two operands are the SAME 32-bit pattern read two ways:
+//   -84       as i32, / 2 → -42          (`udiv` would give 2147483606)
+//   4294967212 as u32, / 2 → 2147483606  (`sdiv` would give 4294967254)
+// Either mis-selection changes the answer, so the conjunction is a real test.
+
+mod Main
+
+fn s(a: i32, b: i32) -> i32 = a / b
+fn u(a: u32, b: u32) -> u32 = a / b
+
+fn main() -> Int {
+  let x: i32 = s(-84::i32, 2::i32);
+  let y: u32 = u(4294967212::u32, 2::u32);
+  match (x == -42::i32) && (y == 2147483606::u32) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

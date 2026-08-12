@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (`?` was refused by name)
+// CELL: the postfix `?` sigil.
+//
+// Law:     "There is NO `?`/`Try` operator — error handling is an explicit
+//          `match` on the `or`-union, not a postfix sigil (owner decision,
+//          2026-07-11: `?` 'muddies the code and makes it look like Rust; we do
+//          not need it in an explicit language')" (`plan_operators.md` §1).
+// Position: postfix on a call-free expression, the shape a Rust-trained author
+//          reaches for first when a fallible call is in hand.
+//
+// This cell is here because the decision is a REFUSAL, and a refusal leaves no
+// artefact anywhere else in the tree: nothing in `Operators.ck` mentions `?`,
+// so nothing would notice if a later slice quietly added it. The absence is
+// only checkable from the outside, by observing that the glyph does not lex.
+//
+// It is the same failure mode as `undeclared_glyph_is_a_lex_error` — E0001,
+// not a parse or resolution error — which is the point: `?` is not a
+// deliberately-rejected operator, it is simply not a symbol of the language.
+// The trailing E0013 is the parser resynchronising at top level.
+
+mod Main
+
+fn parse_it(a: Int) -> Int = a?
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0001, E0013

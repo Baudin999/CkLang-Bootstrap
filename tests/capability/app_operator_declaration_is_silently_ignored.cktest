@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: OPEN — an app-level `operator` declaration parses, raises nothing,
+//         and changes nothing; whether it should EXTEND the table or be
+//         REJECTED is an owner call, but the silence is the part that is
+//         certainly wrong
+// CELL: an `operator` declaration written in an APP module, re-declaring `+`
+//       with a precedence that would change the grouping.
+//
+// Law:     `plan_operators.md` §5 — the parser "becomes a generic
+//          precedence-climbing engine driven by an `Operators.ck`-derived
+//          operator table … Rust holds the mechanism (precedence climbing);
+//          CkLang holds the content". §1 — "Everything is manifest in one
+//          place: no compiler-side operator table, no hidden precedence."
+//          `tests/corpus/stdlib/Operators.ck`'s header records the mechanism as
+//          it stands: the file is "embedded by `ck_parser` via `include_str!`
+//          so the parser's DEFAULT operator table has ONE content source
+//          (operators B1, owner decision)".
+// Position: top level of the app's `Main.ck`, syntactically well-formed, with a
+//          `precedence: 20` that would beat `*`'s 10 — chosen so the effect (or
+//          its absence) is a NUMBER and not a matter of inspection.
+//
+// Observed: the declaration parses clean — no diagnostic of any kind — and
+// `a * b + c` still evaluates as `(a * b) + c`, exit 10. Under the written
+// precedence it would be `a * (b + c)`, exit 14. So the app's declaration is
+// read by the parser well enough to be accepted and then discarded.
+//
+// The two coherent answers are "an app may extend the table" and "an app may
+// not, and saying so is an error"; what exists is neither. A declaration that
+// is accepted and ignored is the drift shape the project's allow-list policy
+// exists to kill — the source says one thing, the binary does another, and
+// nothing fails. See also `app_cannot_declare_a_new_operator_glyph`, which
+// pins the other half: even if the table were extensible, the SYMBOL could not
+// be new, because the glyph set lives in the Rust lexer.
+
+mod Main
+
+operator infix + {
+   precedence: 20,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+fn main() -> Int {
+  let a: Int = 2;
+  let b: Int = 3;
+  let c: Int = 4;
+  a * b + c
+}
+
+# capability
+
+runs: 10

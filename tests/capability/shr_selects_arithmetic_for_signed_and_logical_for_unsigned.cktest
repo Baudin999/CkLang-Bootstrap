@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `>>` on `i32` versus `>>` on `u32` — arithmetic shift against logical
+//       shift, selected by the operand pair alone.
+//
+// Law:     `plan_operators.md` §7: `i32 >> n` → `Shr<i32,i32,i32>` →
+//          `Floor.sshr`, `u32 >> n` → `Shr<u32,u32,u32>` → `Floor.ushr`,
+//          proving "arithmetic vs logical shift". `Prelude.ck` marks the two
+//          rows `signed → arithmetic` / `unsigned → logical`. The `>>`
+//          declaration (`Operators.ck`, precedence 7) names only
+//          `trait: Shr<A, B, R>`.
+// Position: infix with the shifted value carrying a set sign bit — the only
+//          input that distinguishes the two leaves at all.
+//
+//   -168        as i32, >> 2 → -42          (`ushr` would give 1073741782)
+//   4294967128  as u32, >> 2 → 1073741782   (`sshr` would give 4294967254)
+// Same bit pattern, opposite reading, and each wrong leaf produces the other
+// row's answer — so the pair cannot both pass by accident.
+//
+// Kept apart from `div_selects_sdiv_for_signed_and_udiv_for_unsigned` because
+// the two splits live in different traits and will not necessarily break
+// together; the shift split additionally has a THIRD leaf (`ishl`, sign-blind)
+// pinned by `bitwise_operators_dispatch_to_their_traits`.
+
+mod Main
+
+fn sshift(a: i32, n: i32) -> i32 = a >> n
+fn ushift(a: u32, n: u32) -> u32 = a >> n
+
+fn main() -> Int {
+  let x: i32 = sshift(-168::i32, 2::i32);
+  let y: u32 = ushift(4294967128::u32, 2::u32);
+  match (x == -42::i32) && (y == 1073741782::u32) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

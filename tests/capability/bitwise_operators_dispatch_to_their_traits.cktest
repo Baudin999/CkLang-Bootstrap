@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the infix bit-algebra roster — `&` (`BitAnd`), `|` (`BitOr`),
+//       `^` (`BitXor`), `<<` (`Shl`) — each reaching its `Floor` leaf.
+//
+// Law:     `Operators.ck` declares all four with a `trait:` witness; `Prelude.ck`
+//          writes `impl BitAnd<i64,i64,i64> { … Floor::band … }` and siblings.
+//          `plan_operators.md` §3 — one desugar law, "no `match` on `Int`, no
+//          direct-instruction shortcut in the compiler"; §7's positive table
+//          asks for the exact leaf, "prove the leaf, not just 'compiles'".
+// Position: infix, both operands locals of the default integer type.
+//
+// The leaves are proved by the ARITHMETIC rather than by inspecting the IR: the
+// four operands are chosen so that only the intended machine op yields 42, and
+// the four results are conjoined.
+//   43 & 46 = 42   (0b101011 & 0b101110 = 0b101010; `bor` would give 47)
+//   40 | 2  = 42   (`band` would give 0)
+//   40 ^ 2  = 42   (and this is the `^`-is-xor row of §7 — see
+//                   `doubled_star_is_not_a_pow_operator` for the other half of
+//                   that decision)
+//   21 << 1 = 42   (`ushr`/`sshr` would give 10)
+// `>>` is not here: its signed/unsigned split needs a negative operand and gets
+// its own cell, `shr_selects_arithmetic_for_signed_and_logical_for_unsigned`.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = 43;
+  let b: Int = 46;
+  let c: Int = 40;
+  let d: Int = 2;
+  let e: Int = 21;
+  let f: Int = 1;
+  let w: Int = a & b;
+  let x: Int = c | d;
+  let y: Int = c ^ d;
+  let z: Int = e << f;
+  match ((w == 42) && (x == 42)) && ((y == 42) && (z == 42)) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

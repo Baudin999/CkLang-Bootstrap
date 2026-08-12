@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `a | b & c` groups as `a | (b & c)` — the bitwise rungs are three
+//       distinct precedences, not one family.
+//
+// Law:     `Operators.ck` "Bitwise — `&` (4), `^` (3), `|` (2)". Three separate
+//          integers on the same ladder, so the bit operators order among
+//          THEMSELVES, exactly as `*` orders against `+`
+//          (`plan_operators.md` §2).
+// Position: two operators from the same syntactic family — the case where a
+//          hand-written parser is most likely to collapse the rungs into one
+//          level and then need associativity to break the tie. CkLang has no
+//          associativity (§2), so the rungs must genuinely differ or the
+//          expression could not parse at all.
+//
+// Discriminating: `40 | (6 & 3)` is `40 | 2` = 42, while `(40 | 6) & 3` is
+// `46 & 3` = 2. Note what a wrong answer would look like here: not a
+// diagnostic, just a different number — which is why this cell has to RUN.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = 40;
+  let b: Int = 6;
+  let c: Int = 3;
+  a | b & c
+}
+
+# capability
+
+runs: 42

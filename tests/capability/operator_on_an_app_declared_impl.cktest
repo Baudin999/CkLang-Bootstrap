@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `+` on a type the APP declares, through an `impl Add` the app writes.
+//
+// Law:     `plan_operators.md` §3a is the whole payoff of the trait
+//          indirection: "The `trait:` field IS the operator's bound …
+//          `trait: Add<A, B, R>` reads 'for any operand pair `[A, B]` for which
+//          an `impl Add<A, B, R>` exists' … Add `impl Add<i128, i128, i128>`
+//          and `+` works on `i128` with NO edit to the operator." §3: "The
+//          Primitive case and the POD case travel the IDENTICAL path; the only
+//          difference is how deep the impl body is."
+// Position: a `newtype` over `Int` declared in the app's own `Main.ck`, with
+//          the impl in the same file, and the bare `+` used with no turbofish
+//          and no method call.
+//
+// This is the cell that distinguishes "the operator set is declared" from "the
+// operator set is declared but the OPERAND set is still the compiler's". Every
+// other positive operator cell in the matrix leans on a stdlib impl
+// (`timespan_add_operator`, `color_ord_and_equals_operators`); nothing else
+// proves that a type the compiler has never heard of reaches `+`. If a future
+// slice reintroduced a built-in numeric fast path, that cell set would keep
+// passing and this one would not.
+//
+// It also contrasts with `money_add_operator_does_not_lower`: `Meters` is a
+// non-parameterised newtype and works, `Money<USD>` is parameterised and does
+// not — locating that failure in the type ARGUMENT, not in operator dispatch.
+
+mod Main
+
+newtype Meters = Int composes Add
+
+impl Add<Meters, Meters, Meters> {
+  fn add(a: Meters, b: Meters) -> Meters = Meters(a.value + b.value)
+}
+
+fn main() -> Int {
+  let a: Meters = Meters(40);
+  let b: Meters = Meters(2);
+  let c: Meters = a + b;
+  c.value
+}
+
+# capability
+
+runs: 42

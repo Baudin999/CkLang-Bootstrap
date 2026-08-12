@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `false && <diverging>` — the right operand of `&&` is not evaluated.
+//
+// Law:     `plan_operators.md` §4 — "Short-circuit needs no special mechanism:
+//          an `if` evaluates only its taken branch, so the RHS runs only when
+//          reached. They lower like any `if` (a `Branch` + merge block) — there
+//          is NO `hir::BinOp::And`/`Or` and NO arch-test exception."
+// Position: the right operand is a CALL, so its evaluation is observable — the
+//          only way to see the difference, since a pure `&&` gives the same
+//          value either way.
+//
+// `boom` divides by a zero-valued local, which aborts the process (exit 132 —
+// pinned by `integer_division_by_zero_traps`, the control that makes this cell
+// mean something). Reaching exit 42 therefore proves the call never happened.
+// Without that control this fixture would pass just as happily against a
+// compiler that evaluated both sides of a total expression.
+
+mod Main
+
+fn boom(z: Int) -> Bool = (1 / z) == 0
+
+fn main() -> Int {
+  let z: Int = 0;
+  match false && boom(z) {
+    true -> 7,
+    false -> 42
+  }
+}
+
+# capability
+
+runs: 42

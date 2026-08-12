@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the three declared `prefix` operators — `-` (`Neg<T>`), `~`
+//       (`BitNot<T>`), `!` (`Not<T>`) — and the rung they sit on.
+//
+// Law:     `Operators.ck` "Prefix unary — precedence 11 (binds tighter than any
+//          infix)"; each binds a unary trait, `plan_operators.md` §1 "unary ops
+//          bind `<T>`". `!` is "likewise an ordinary declared `prefix`
+//          operator" (§4) — there is no `hir::UnOp` any more than there is a
+//          `hir::BinOp`.
+// Position: all three applied to a local (`-a`, `~b`, `!false`), plus `-c - d`,
+//          which is the rung test: prefix at 11 against infix `-` at 9.
+//
+// Each result is verified against 42 and the four checks are conjoined, so no
+// single operator can be wrong and still pass:
+//   `-a`     with a = -42  → 42          (Neg)
+//   `~b`     with b = -43  → 42          (BitNot, two's complement)
+//   `!false`               → true        (Not)
+//   `-c - d` with c = -44, d = 2 → 42    (prefix binds tighter: `(-c) - d`;
+//                                         `-(c - d)` would be 46)
+// The last line is the discriminating one and the reason the cell runs: the
+// other three typecheck identically under a wrong precedence.
+
+mod Main
+
+fn main() -> Int {
+  let a: Int = -42;
+  let n: Int = -a;
+  let b: Int = -43;
+  let m: Int = ~b;
+  let t: Bool = !false;
+  let c: Int = -44;
+  let d: Int = 2;
+  let k: Int = -c - d;
+  match ((n == 42) && (m == 42)) && (t && (k == 42)) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42
