@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a type ARGUMENT is not checked against the tag's closed variant set
+// CELL: `Money<ZZZ>` — a currency tag that is not a `Currency` variant.
+//
+// Law:     `Types.ck`:318 states the reason the tag is closed, in the owner's own
+//          words: "`Currency` is a `data` sum, `Money<currency: Currency>` admits
+//          ONLY its variants: `Money<ZZZ>` is a compile error (no such variant).
+//          An OPEN tag — `Money<currency: String<3>>` — would instead type-check
+//          `Money<"ZZZ">`, a nonsense currency the compiler could not reject."
+//          The closed tag exists PRECISELY to make this a compile error.
+// Position: the type-argument slot of a tag-parameterised world type.
+//
+// It is ACCEPTED — so the property the closed tag was chosen for does not hold,
+// and the design note in `Types.ck` describes an intent the compiler does not
+// enforce. That makes this cell load-bearing for the docs as well as the code.
+//
+// Same root cause as `let_annotation_names_an_undeclared_type` (type positions
+// are not name-resolved), narrowed to the argument slot where the consequence is
+// a specific, documented safety claim rather than a general one. Both should go
+// green on the same fix; if only one does, the fix was incomplete.
+
+mod Main
+
+fn main() -> Int {
+  let z: Money<ZZZ> = Money::<ZZZ>(1);
+  42
+}
+
+# capability
+
+runs: 42

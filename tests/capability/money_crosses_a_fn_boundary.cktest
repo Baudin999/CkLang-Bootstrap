@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `Money<USD>` value as a `fn` PARAMETER and as a `fn` RETURN.
 //
 // Law:     a tag-parameterised `newtype` over `i64` is a POD value type: it

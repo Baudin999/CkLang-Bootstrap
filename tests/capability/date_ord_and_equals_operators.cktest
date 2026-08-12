@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `<`, `!=` and `==` on `Date`, with a claimed LITERAL as one operand.
 //
 // Law:     `impl Ord<Date>` / `impl Equals<Date>` (Types.ck) order and compare

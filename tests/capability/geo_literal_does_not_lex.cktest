@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the Geo degree/sign claim does not arbitrate its lexeme
 // CELL: the `Geo` literal, `40.7128°N 74.0060°W`.
 //
 // Law:     `impl Literal<Geo>` (Types.ck) claims `Marker::Embedded("°")` over

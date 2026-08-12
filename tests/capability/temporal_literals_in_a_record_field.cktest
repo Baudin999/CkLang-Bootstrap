@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Date` and `Time` literals as RECORD FIELD initializers, with the
 //       field read back.
 //

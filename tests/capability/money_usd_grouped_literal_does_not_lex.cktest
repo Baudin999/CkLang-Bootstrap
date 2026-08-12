@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — is_body_byte (literal_lex.rs:274) admits no ','; this is the exact example in Types.ck:373
 // CELL: the `Money<USD>` literal WITH its grouping separator — `$1,000.50`,
 //       the exact spelling `Types.ck` writes beside the claim.
 //

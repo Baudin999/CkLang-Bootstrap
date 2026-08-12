@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the CONTROL for the named tuple's seal — the same shape as a `record`.
+//
+// Law:     "a shape that needs traits is a `record`" (`plan_values_02.md` §2a).
+//          The seal is a property of the named-tuple KIND, not of two-Int
+//          shapes in general.
+// Position: the `impl` HEAD and its dispatch site — byte-for-byte the shape of
+//          `named_tuple_is_sealed_from_traits`, with the type argument changed
+//          from `(| a: Int, b: Int |)` to a `record P { a: Int, b: Int }`.
+//
+// Without this control the seal cell is ambiguous: E0745 there could equally
+// mean "user traits do not dispatch at all". Here they do — exit 42 = 40 + 2
+// comes out of the impl method's own body — so the seal cell is measuring the
+// seal and nothing else.
+
+mod Main
+
+record P { a: Int, b: Int }
+
+trait Sizer<T> {
+  fn size(t: T) -> Int
+}
+
+impl Sizer<P> {
+  fn size(t: P) -> Int = t.a + t.b
+}
+
+fn main() -> Int = Sizer<P>::size(P { a: 40, b: 2 })
+
+# capability
+
+runs: 42

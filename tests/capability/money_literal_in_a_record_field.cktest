@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `Money<USD>` literal as a RECORD FIELD initializer, and as a LIST
 //       element.
 //

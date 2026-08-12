@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Date - Date`, whose result type is NEITHER operand's type.
 //
 // Law:     `impl Sub<Date, Date, DateSpan>` (Types.ck) — the general

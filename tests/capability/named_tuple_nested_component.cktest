@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a NAMED TUPLE whose own component is a NAMED TUPLE.
+//
+// Law:     a named tuple's components are ordinary types, so the form nests by
+//          the same one law it is built from — no depth limit, no special
+//          arm. The chained read `t.inner.a` is the label lookup applied twice
+//          ("`t.position` resolves by name", `plan_values_02.md` §2a).
+// Position: the COMPONENT — a multi-word value inside a multi-word value,
+//          followed by a scalar component so a mis-sized inner shifts `c`.
+//
+// Exit 42 = (30 + 2) + 10 pins the inner pair AND the sibling scalar's offset:
+// a nested tuple flattened to one word would read `c` as 2.
+
+mod Main
+
+fn main() -> Int {
+  let t: (| inner: (| a: Int, b: Int |), c: Int |) = (| inner: (| a: 30, b: 2 |), c: 10 |);
+  (t.inner.a + t.inner.b) + t.c
+}
+
+# capability
+
+runs: 42

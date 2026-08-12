@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Date` literals as LIST ELEMENTS, indexed back out.
 //
 // Law:     `List<T, size>` carries its element type and bound at the type

@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — LC4's index-read has no element load for the positional
+//         spelling; the named spelling of the same list runs
+// CELL: the POSITIONAL `Tuple<…>` spelling as a LIST ELEMENT, index-read.
+//
+// Law:     "a tuple type is an ordinary element type, so a list of like-shaped
+//          tuples is uniform and legal — its bound follows §2"
+//          (`plan_values_02.md` §2a). The law is written for TUPLE, not for one
+//          of its two spellings.
+// Position: the ELEMENT of an annotated `List<Tuple<Int, Int>, 2>`, read
+//          through `xs[0]` and passed to a named-tuple parameter.
+//
+// FINDING (probed 2026-08-12, not asserted): `LowerError::ListLayout` — LC4's
+// index-read has no scalar element to load. The NAMED spelling of the same
+// list runs (`named_tuple_list_element`: same arity, same component types,
+// non-zero index, exit 42), so this is not "multi-word list elements do not
+// lower" — it is the positional spelling specifically.
+//
+// Building the list is fine; only the READ stops it. A list of positional
+// tuples that is never indexed compiles and runs.
+
+mod Main
+
+fn sum(t: (| x: Int, y: Int |)) -> Int {
+  t.x + t.y
+}
+
+fn main() -> Int {
+  let xs: List<Tuple<Int, Int>, 2> = [(| 40, 2 |), (| 1, 1 |)];
+  sum(xs[0])
+}
+
+# capability
+
+lower: ListLayout

@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the TURBOFISH pin on a tuple literal — `(| 40, 2 |)::Tuple<Int, Int>`.
+//
+// Law:     the turbofish is the universal pin (CLAUDE.md "language, in one
+//          breath"); `::Type` is the coercion surface `plan_values_02.md` §1b
+//          gives every value (`""::String<N>`, `[]::List<Int, 4>`, `n::u8`).
+//          A tuple literal self-types on its own, so the pin here is a
+//          confirmation of the type it already has, not a repair.
+// Position: the PINNED EXPRESSION on an unannotated `let`, whose value then
+//          crosses into a named-tuple parameter so the words are observable.
+//
+// The pin uses the UNNAMED spelling, which is the only one that parses today:
+// probed 2026-08-12, the named spelling in the same position —
+// `(| 40, 2 |)::(| a: Int, b: Int |)` — stops in the parser (E0055 "expected
+// `;` to terminate statement" at the `::`). There is deliberately no cell for
+// that: `plan_values_02.md` §1b documents the coercion surface for named types
+// and says nothing about the named-tuple spelling after `::`, so the matrix
+// would be enshrining a surface the owner has not settled.
+//
+// Exit 42 = 40 + 2 proves the pin is transparent: it neither drops nor reorders
+// a word.
+
+mod Main
+
+fn sum(t: (| x: Int, y: Int |)) -> Int {
+  t.x + t.y
+}
+
+fn main() -> Int {
+  let t = (| 40, 2 |)::Tuple<Int, Int>;
+  sum(t)
+}
+
+# capability
+
+runs: 42

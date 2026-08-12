@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — impl selection on a type argument
 // CELL: `==` on two `Money<USD>` locals.
 //
 // Law:     `impl Equals<Money<USD>>` (Types.ck) compares the minor-unit reps;

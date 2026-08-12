@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — literal fold has no decode for an optional capture shape tag (debt #71)
 // CELL: `500ms` — the duration literal whose marker is a PREFIX of another of
 //       its own claim's markers.
 //

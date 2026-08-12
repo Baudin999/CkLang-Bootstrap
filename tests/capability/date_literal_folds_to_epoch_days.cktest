@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the `Date` literal `1970-02-12`, folded and read back.
 //
 // Law:     `newtype Date = i64` is DAYS SINCE 1970-01-01 (the owner-locked

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — impl selection on a type argument
 // CELL: `+` on two same-currency `Money<USD>` locals.
 //
 // Law:     `impl Add<Money<USD>, Money<USD>, Money<USD>>` (Types.ck) is

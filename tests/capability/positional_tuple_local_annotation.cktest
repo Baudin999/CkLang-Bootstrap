@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a `Tuple<…>`-spelled `let` annotation on a local carrying a
+//         real value emits IR the Cranelift verifier rejects
+// CELL: a LOCAL annotated with the POSITIONAL `Tuple<…>` spelling, then used.
+//
+// Law:     both type-position spellings are legal annotations
+//          (`plan_values_02.md` §2a), and a fn return flows into either of them
+//          (the structural assignability rule). Naming a local at the
+//          positional spelling and passing it on is ordinary CkLang.
+// Position: the `let` ANNOTATION — the third slot the positional spelling can
+//          appear in, after the parameter and the record field.
+//
+// FINDING (probed 2026-08-12, not asserted): this does not reach a binary —
+// `CodegenError::Backend`, Cranelift verifier errors. The contrast that
+// isolates it is exact:
+//
+//   - drop the annotation and pin with a turbofish instead
+//     (`positional_tuple_turbofish_pin`) → runs;
+//   - keep the annotation but read the value through a NAMED local
+//     (`named_tuple_let_binding`) → runs;
+//   - put the same spelling on a record field (`positional_tuple_record_field`)
+//     → runs.
+//
+// So it is the positional ANNOTATION on a local carrying a real value, the same
+// family as `positional_tuple_fn_parameter`. A verifier error is a compiler
+// bug, not a missing feature.
+
+mod Main
+
+fn pair() -> (| a: Int, b: Int |) {
+  (| a: 40, b: 2 |)
+}
+
+fn sum(t: (| x: Int, y: Int |)) -> Int {
+  t.x + t.y
+}
+
+fn main() -> Int {
+  let t: Tuple<Int, Int> = pair();
+  sum(t)
+}
+
+# capability
+
+codegen: Backend

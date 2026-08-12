@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `+` on two `TimeSpan` locals.
 //
 // Law:     `impl Add<TimeSpan, TimeSpan, TimeSpan>` (Types.ck) — the

@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the POSITIONAL `Tuple<…>` spelling as a RECORD FIELD.
+//
+// Law:     a record field stores its value INLINE at the field's offset; a
+//          tuple type "is an ordinary element type" (`plan_values_02.md` §2a),
+//          so the positional spelling nests by the same law as the named one.
+// Position: the FIELD — read out as `r.t` and handed to a named-tuple
+//          parameter, which is the only way a positional tuple's words can be
+//          observed (`positional_tuple_has_no_field_surface`). A scalar field
+//          `n` follows the tuple field, so a mis-sized field shifts it.
+//
+// Exit 42 = (30 + 2) + 10. This cell is the counterweight to the two red ones
+// next to it: the positional spelling is NOT broken everywhere — it is fine in
+// a record field, and fails specifically in a parameter slot
+// (`positional_tuple_fn_parameter`), in a `let` annotation
+// (`positional_tuple_local_annotation`), and as a list element
+// (`positional_tuple_list_element_index_read`).
+
+mod Main
+
+record R { t: Tuple<Int, Int>, n: Int }
+
+fn sum(t: (| x: Int, y: Int |)) -> Int {
+  t.x + t.y
+}
+
+fn main() -> Int {
+  let r = R { t: (| 30, 2 |), n: 10 };
+  sum(r.t) + r.n
+}
+
+# capability
+
+runs: 42

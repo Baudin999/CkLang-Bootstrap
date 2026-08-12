@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a NAMED TUPLE value as the result of a `match` arm.
+//
+// Law:     a `match` is typed to the union of its arm bodies (TY7); a named
+//          tuple is a multi-word POD, so the arms' words must merge into one
+//          value at the join.
+// Position: the ARM RESULT — a two-word sealed value crossing a branch merge
+//          and then a fn return, read back by label on the caller's side.
+//
+// `record_match_arm_result` pins the same merge for a `record` frame. This is
+// the tuple-discipline half: exit 42 = 40 + 2 proves the taken arm's own words
+// (not the other arm's zeros, and not a half-merged pair) survived the join.
+
+mod Main
+
+fn pick(n: Int) -> (| a: Int, b: Int |) {
+  match n == 0 {
+    true  -> (| a: 40, b: 2 |)
+    false -> (| a: 0, b: 0 |)
+  }
+}
+
+fn main() -> Int {
+  let t = pick(0);
+  t.a + t.b
+}
+
+# capability
+
+runs: 42

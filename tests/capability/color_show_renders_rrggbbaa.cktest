@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Show::show` over a `Color`, compared against the exact text.
 //
 // Law:     `impl Show<Color>` (Types.ck) is settled to `#RRGGBBAA` — the '#'

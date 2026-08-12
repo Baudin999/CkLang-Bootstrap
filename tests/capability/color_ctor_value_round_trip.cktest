@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: building a `Color` through its newtype constructor and reading the
 //       packed `u32` back out of `.value`.
 //

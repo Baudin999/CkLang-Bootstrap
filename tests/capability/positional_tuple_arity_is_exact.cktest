@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (no width subtyping)
+// CELL: a tuple's ARITY is exact — no width subtyping into a narrower slot.
+//
+// Law:     "a tuple's arity is FIXED and its components are matched
+//          positionally… there is no lattice, no variance, and no WIDTH
+//          subtyping" (`ck_types::assignable`), the structural half of
+//          `plan_values_02.md` §2a.
+// Position: the ARGUMENT — a three-component literal at a two-component
+//          named-tuple parameter. The argument slot is the position where tuple
+//          assignability is actually enforced, which is why every green
+//          positional cell in this group observes its value through one.
+//
+// Together with `positional_tuple_bridges_a_named_slot_by_position` this fixes
+// the bridge's exact width: labels are free, arity is not. A checker that
+// bridged the two spellings by dropping the label channel wholesale — and with
+// it the arity check — would turn this cell green.
+
+mod Main
+
+fn sum(t: (| x: Int, y: Int |)) -> Int {
+  t.x + t.y
+}
+
+fn main() -> Int {
+  sum((| 1, 2, 3 |))
+}
+
+# capability
+
+typecheck: E0702

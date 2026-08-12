@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the TUPLE LITERAL self-typing positionally at arity three.
+//
+// Law:     "in EXPRESSION position `(| e1, …, en |)` is always the tuple
+//          literal", and it "self-types POSITIONALLY: each component self-types
+//          on its own" (`plan_values_02.md` §2a) — the third of the three forms
+//          of the tuple discipline.
+// Position: an UNANNOTATED `let`, whose value is then handed to a
+//          three-component named-tuple parameter. That parameter is the
+//          observation instrument: a positional tuple has no read surface of
+//          its own (`positional_tuple_has_no_field_surface`), and the argument
+//          slot IS type-checked (`positional_tuple_arity_is_exact`), so the
+//          call both pins the type and exposes the words.
+//
+// Arity three, not two, so a shape law that happened to handle pairs is not
+// enough. Exit 42 = (20 + 12) + 10 pins all three words in order.
+
+mod Main
+
+fn sum(t: (| x: Int, y: Int, z: Int |)) -> Int {
+  (t.x + t.y) + t.z
+}
+
+fn main() -> Int {
+  let t = (| 20, 12, 10 |);
+  sum(t)
+}
+
+# capability
+
+runs: 42

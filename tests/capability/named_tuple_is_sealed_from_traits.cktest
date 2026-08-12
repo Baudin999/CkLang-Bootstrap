@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (the named tuple is sealed)
+// CELL: the SEAL — a named tuple as a trait's type argument.
+//
+// Law:     the named tuple is record-LIKE but "it is **sealed** — a named tuple
+//          can never be used in a trait (not a trait subject, not an impl
+//          target); a shape that needs traits is a `record`"
+//          (`plan_values_02.md` §2a; CLAUDE.md "the tuple discipline"). The
+//          seal is a type-KIND check, not a name probe.
+// Position: the `impl` HEAD — `impl Sizer<(| a: Int, b: Int |)>`, the one place
+//          the seal has to fire, plus the dispatch site that depends on it.
+//
+// This is the load-bearing cell of the tuple group: the seal is the ONLY thing
+// separating a named tuple from a record, so a compiler that stopped enforcing
+// it would collapse the two forms into one and nothing else in the matrix
+// would notice. `record_is_the_shape_a_trait_takes` is its control: the same
+// two `Int` components spelled as a `record` implement the same trait and run.
+//
+// Two codes, both consequences of the one seal: E0745 rejects the `impl` head,
+// and the call site then finds no `size` on the tuple type (E0728).
+
+mod Main
+
+trait Sizer<T> {
+  fn size(t: T) -> Int
+}
+
+impl Sizer<(| a: Int, b: Int |)> {
+  fn size(t: (| a: Int, b: Int |)) -> Int = t.a + t.b
+}
+
+fn main() -> Int = Sizer<(| a: Int, b: Int |)>::size((| a: 40, b: 2 |))
+
+# capability
+
+typecheck: E0745, E0728

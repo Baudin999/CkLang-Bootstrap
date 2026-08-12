@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Show::show` over a `DateSpan`, compared against the exact text.
 //
 // Law:     `impl Show<DateSpan>` (Types.ck) renders `<days>d` — `5d`, `-2d`,

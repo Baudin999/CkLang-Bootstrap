@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — a newtype constructor call cannot be an operand of a trait-dispatched operator
 // CELL: a newtype CONSTRUCTOR CALL standing directly as an operand of a
 //       trait-dispatched binary operator.
 //

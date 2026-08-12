@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `assignable` is never called on a `let`; the annotation is decorative
+// CELL: a `let` annotation whose type is unrelated to its initializer's.
+//
+// Law:     the coercion law has exactly two surfaces — `let x: T = e` and the
+//          coercion turbofish `e::T` (`plan_values_02.md` §1b). The `let` slot is
+//          one of the two places the language promises to check a value against a
+//          declared type. `Bool` and an integer literal share no coercion.
+// Position: the `let` annotation slot, with a scalar initializer — the smallest
+//          possible shape, so nothing about records, bounds or layout is involved.
+//
+// It is ACCEPTED and runs.
+//
+// The mechanism is NOT missing, which is what makes this cheap to fix: the same
+// mismatch in ARGUMENT position is caught correctly —
+//
+//     fn takes(b: Bool) -> Int = 1
+//     fn main() -> Int { takes(5) }        // E0702
+//
+// So `assignable` exists, works, and is wired at the fn boundary. Nothing calls
+// it on a `let`. That is a missing call, not a missing check.
+//
+// Distinct from `let_annotation_names_an_undeclared_type` (there the annotation
+// never resolves at all) and from the values-determinism worktree's
+// `let_annotation_is_not_tied_to_its_value` (there both sides are real and the
+// declared BOUND is the thing not enforced). Three holes, one slot; this is the
+// middle one.
+
+mod Main
+
+fn main() -> Int {
+  let b: Bool = 5;
+  42
+}
+
+# capability
+
+runs: 42

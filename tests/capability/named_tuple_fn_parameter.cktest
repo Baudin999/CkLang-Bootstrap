@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the NAMED TUPLE type as a fn PARAMETER.
+//
+// Law:     a bounded POD crosses a call as a fixed, ordered sequence of scalar
+//          words (`plan_values_02.md` §4) — the named tuple is one, so it is an
+//          ordinary parameter type, not a special shape.
+// Position: the PARAMETER — the inbound half of the call boundary, the mirror
+//          of `named_tuple_return`'s outbound half.
+//
+// The literal is built at the call site and both components are read by label
+// inside the callee, so exit 42 = 40 + 2 proves both words arrived, in order.
+
+mod Main
+
+fn sum(t: (| a: Int, b: Int |)) -> Int {
+  t.a + t.b
+}
+
+fn main() -> Int {
+  sum((| a: 40, b: 2 |))
+}
+
+# capability
+
+runs: 42

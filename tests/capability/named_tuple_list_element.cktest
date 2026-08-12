@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the NAMED TUPLE type as a LIST ELEMENT, index-read at a non-zero index.
+//
+// Law:     "a tuple type is an ordinary element type, so a list of like-shaped
+//          tuples is uniform and legal" (`plan_values_02.md` §2a).
+// Position: the ELEMENT of an annotated `List<T, N>`, read through `xs[1]` and
+//          then projected by label.
+//
+// The index is 1, not 0, and the two elements carry different values, so the
+// cell fails loudly if the read lands on element 0 or straddles the two: exit
+// 42 = 40 + 2 is reachable only from the SECOND element's own two words.
+//
+// This one gets further than the positional spelling of the same shape —
+// `positional_tuple_list_element_index_read` records that
+// `List<Tuple<Int, Int>, 2>` stops at `LowerError::ListLayout`. Same list, same
+// arity, same component types; only the type-position spelling differs. That
+// asymmetry is the reason both cells exist.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<(| a: Int, b: Int |), 2> = [(| a: 7, b: 9 |), (| a: 40, b: 2 |)];
+  let h = xs[1];
+  h.a + h.b
+}
+
+# capability
+
+runs: 42

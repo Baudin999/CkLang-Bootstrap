@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Show::show` over a `DateTime`, compared against the exact text.
 //
 // Law:     `impl Show<DateTime>` (Types.ck) composes the other two engines —

@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a `Tuple<…>`-spelled parameter emits IR the Cranelift
+//         verifier rejects; the named spelling of the same shape runs
+// CELL: the POSITIONAL `Tuple<…>` spelling as a fn PARAMETER.
+//
+// Law:     `Tuple<T1, …, Tn>` is one of the two type-position spellings a value
+//          may be declared at (`plan_values_02.md` §2a), and a bounded POD
+//          crosses a call as its fixed sequence of scalar words (§4). Nothing
+//          in the law makes the parameter slot special, and the NAMED spelling
+//          of the same shape is fine there (`named_tuple_fn_parameter`).
+// Position: the PARAMETER — the same position, the other spelling.
+//
+// FINDING (probed 2026-08-12, not asserted): this does not reach a binary.
+// Cranelift rejects the emitted function with verifier errors, surfaced as
+// `CodegenError::Backend`. Note what the body does with `t`: NOTHING. The
+// parameter alone is enough, so this is not a projection or a use-site problem
+// — it is the signature. A verifier error means the compiler emitted IR that is
+// internally inconsistent, so this is a compiler bug, not a missing feature;
+// the honest declaration is what it does today.
+//
+// The argument here is a named-tuple value, which the bridge accepts
+// (`positional_tuple_bridges_a_named_slot_by_position`), so the cell stops in
+// codegen rather than at the call's type check.
+
+mod Main
+
+fn sum(t: Tuple<Int, Int>) -> Int = 42
+
+fn main() -> Int {
+  let t = (| a: 40, b: 2 |);
+  sum(t)
+}
+
+# capability
+
+codegen: Backend

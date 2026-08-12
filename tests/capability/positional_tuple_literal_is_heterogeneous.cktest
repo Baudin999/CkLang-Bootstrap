@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a TUPLE LITERAL whose components have DIFFERENT types.
+//
+// Law:     "tuples are positional and HETEROGENEOUS; lists are uniform"
+//          (`plan_values_02.md` §2a). `(| 1, "hello", true |)` is
+//          `Tuple<Int, String<8>, Bool>`; the same three values in a list
+//          literal are a type error. Heterogeneity is the whole reason the form
+//          exists next to `List`.
+// Position: the LITERAL, `(| 42, true |)` — an `Int` word beside a `Bool` word
+//          — handed to a named-tuple parameter and split there, the `Bool`
+//          steering a `match` and the `Int` supplying the exit code.
+//
+// Exit 42 requires BOTH: the `Bool` component must arrive true (or the arm
+// yields 0) and the `Int` component must arrive whole. A tuple that had
+// collapsed to a uniform element type could not carry them both.
+
+mod Main
+
+fn pick(t: (| n: Int, flag: Bool |)) -> Int {
+  match t.flag {
+    true  -> t.n
+    false -> 0
+  }
+}
+
+fn main() -> Int {
+  let t = (| 42, true |);
+  pick(t)
+}
+
+# capability
+
+runs: 42

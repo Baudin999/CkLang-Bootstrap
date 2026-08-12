@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — is_body_byte admits no ','; ',' is EUR's decimal separator, so the entire € claim is unreachable
 // CELL: the `Money<EUR>` literal, `€1.000,50`.
 //
 // Law:     `impl Literal<Money<EUR>>` (Types.ck) is a SEPARATE claim from the

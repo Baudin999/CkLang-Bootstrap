@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Date + DateSpan`, the MIXED instant-plus-span impl.
 //
 // Law:     `impl Add<Date, DateSpan, Date>` (Types.ck) — "the mixed instant ±

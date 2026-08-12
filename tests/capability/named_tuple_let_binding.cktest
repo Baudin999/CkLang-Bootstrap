@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the NAMED TUPLE type on a `let`, read back by component name.
+//
+// Law:     `(| a: Int, b: Int |)` in TYPE position is the named tuple — the
+//          second of the three forms of the tuple discipline (CLAUDE.md;
+//          `plan_values_02.md` §2a). Its components are addressed BY NAME, and
+//          the labels are its own — "internally, the named tuple is its own
+//          type carrying its `(label, type)` pairs (owner, 2026-07-17)".
+// Position: the `let` BINDING — the annotation slot, with the matching
+//          `(| a: 40, b: 2 |)` literal in expression position.
+//
+// `named_tuple_return` pins the same type crossing a fn return. This is the
+// simpler cell it rests on: a two-word sealed value living in a frame slot,
+// with both components read back by label. Exit 42 = 40 + 2, so a dropped or
+// swapped word lands elsewhere.
+
+mod Main
+
+fn main() -> Int {
+  let t: (| a: Int, b: Int |) = (| a: 40, b: 2 |);
+  t.a + t.b
+}
+
+# capability
+
+runs: 42

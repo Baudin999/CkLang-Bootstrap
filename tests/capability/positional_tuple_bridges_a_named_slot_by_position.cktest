@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: labels do NOT gate assignability — the two spellings bridge positionally.
+//
+// Law:     `plan_values_02.md` §2a keeps the two type-position spellings
+//          distinct as TYPES ("`(| position: u8, size: usize |)` is **not**
+//          `Tuple<u8, usize>`"), and separately says a tuple literal "types
+//          against either spelling of the slot". Assignability is therefore the
+//          one structural rule: same arity, component-for-component, POSITIONAL
+//          — "labels never gate assignability; identity is where labels are
+//          load-bearing" (`ck_types::assignable`).
+// Position: a fn RETURN labelled `(| a, b |)` flowing into a fn PARAMETER
+//          labelled `(| x, y |)` — same arity, same component types, DIFFERENT
+//          labels, no annotation in between.
+//
+// This is the cell that stops the over-correction. "Distinct types" does not
+// mean "cannot flow": the call is accepted and exit 42 = 40 + 2 comes out of
+// the callee reading `t.x`/`t.y` off a value the caller labelled `a`/`b`.
+// Distinctness shows up in IDENTITY and in the read surface
+// (`positional_tuple_has_no_field_surface`), not in assignment.
+
+mod Main
+
+fn sum(t: (| x: Int, y: Int |)) -> Int {
+  t.x + t.y
+}
+
+fn pair() -> (| a: Int, b: Int |) {
+  (| a: 40, b: 2 |)
+}
+
+fn main() -> Int {
+  sum(pair())
+}
+
+# capability
+
+runs: 42

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — projection on a tag-parameterised world type
 // CELL: reading `.value` off a `Money<USD>` — the newtype-unwrap projection.
 //
 // Law:     `newtype Money<currency: Currency> = i64` (Types.ck), so `.value`

@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — type positions are not name-resolved at all
+// CELL: an undeclared type name in a record field, a `fn` parameter, and a
+//       `fn` return type — the three signature positions.
+//
+// Law:     the same manifest-typing law as `let_annotation_names_an_undeclared_type`.
+//          A signature is the contract between caller and callee; a contract
+//          naming a type that does not exist cannot be checked by anyone.
+// Position: record field · fn parameter · fn return. Three positions in one cell
+//          deliberately — they share one root cause (resolution does not run over
+//          type position), so splitting them would produce three cells that all
+//          go green on the same commit.
+//
+// All three are ACCEPTED. `Nope` is declared nowhere.
+//
+// Worth pinning separately from the `let` cell because the fix might plausibly
+// be scoped to statement annotations and miss signatures — this cell is what
+// would catch that.
+
+mod Main
+
+record R { f: Nope }
+
+fn takes(x: Nope) -> Int = 1
+
+fn gives() -> Nope = 1
+
+fn main() -> Int { 42 }
+
+# capability
+
+runs: 42

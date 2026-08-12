@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — multi-group duration is not arbitrated by the claim; the numeric scanner takes it first
 // CELL: the MULTI-GROUP duration literal `2m13s` — the spelling `Types.ck`
 //       names as the point of the format ("`133s` never; `2m13s` yes").
 //

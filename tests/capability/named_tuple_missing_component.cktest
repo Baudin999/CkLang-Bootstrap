@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (labels are load-bearing)
+// CELL: reading a component a NAMED TUPLE does not declare.
+//
+// Law:     the labels are load-bearing, not cosmetic: "`t.position` resolves by
+//          name, a nonexistent component is a REAL DIAGNOSTIC (never a silent
+//          `Unknown`)" (`plan_values_02.md` §2a, owner 2026-07-17).
+// Position: the PROJECTION on a `let`-bound named tuple — the read surface the
+//          form's whole record-likeness rests on.
+//
+// This is the cell that says the named tuple carries its `(label, type)` pairs
+// all the way to the type checker rather than degrading to a positional pair
+// with cosmetic names. Were the labels dropped anywhere upstream, `t.c` would
+// fail-soft to `Unknown` and this cell would go green as `runs:` — which is
+// precisely the regression it exists to catch.
+//
+// The rendered type in the diagnostic names the named-tuple spelling, so the
+// checker knows what it is looking at; the matrix matches only the CODE.
+
+mod Main
+
+fn main() -> Int {
+  let t: (| a: Int, b: Int |) = (| a: 40, b: 2 |);
+  t.c
+}
+
+# capability
+
+typecheck: E0718

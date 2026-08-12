@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the `Time` literal `00:00:42`, folded and read back.
 //
 // Law:     `newtype Time = i64` is NANOSECONDS SINCE MIDNIGHT (owner-locked,

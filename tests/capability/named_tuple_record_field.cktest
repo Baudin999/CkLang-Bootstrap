@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the NAMED TUPLE type as a RECORD FIELD, projected through.
+//
+// Law:     a record field stores its value INLINE at the field's offset
+//          (records_02's nesting law); a named tuple is a bounded POD, so it
+//          nests by that one law with no per-shape arm.
+// Position: the FIELD — a multi-word value inside a frame, read as `r.t.a`,
+//          with a scalar field `n` following it so a mis-sized tuple field
+//          would shift `n` and change the exit code.
+//
+// Exit 42 = (30 + 2) + 10 pins the tuple's two words AND the scalar that comes
+// after them: a two-word field laid out as one word would read `n` as 2.
+
+mod Main
+
+record R { t: (| a: Int, b: Int |), n: Int }
+
+fn main() -> Int {
+  let r = R { t: (| a: 30, b: 2 |), n: 10 };
+  (r.t.a + r.t.b) + r.n
+}
+
+# capability
+
+runs: 42

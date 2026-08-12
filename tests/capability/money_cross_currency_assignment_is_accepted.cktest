@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a type ARGUMENT does not discriminate assignability
+// CELL: a `Money<EUR>` value bound to a `Money<USD>` slot.
+//
+// Law:     `Money<currency: Currency>` carries the currency IN THE TYPE so that
+//          the two can never be confused — that is the entire reason the tag is a
+//          type parameter rather than a field. `String<5>` ≠ `String<8>` by the
+//          same law (`plan_parameters.md`: a lowercase parameter is "part of
+//          identity"), so `Money<USD>` ≠ `Money<EUR>` and this binding must fail.
+// Position: the `let` annotation slot, initialized from a fn whose declared
+//          return type carries the OTHER tag — so the mismatch is between two
+//          fully-declared, fully-resolvable types. Nothing here is inferred.
+//
+// It is ACCEPTED. Silently mixing currencies is the canonical example the type
+// is built to prevent, and it is exactly what happens.
+//
+// Note this is NOT reachable through arithmetic today — `money_add_operator_does_
+// not_lower` shows `+` on two Money values stops at codegen — so the observable
+// damage is currently confined to binding and passing. It widens the moment impl
+// selection on a type argument lands, which is why this cell should be closed
+// FIRST, not after.
+
+mod Main
+
+fn eur() -> Money<EUR> = Money::<EUR>(150)
+
+fn main() -> Int {
+  let c: Money<USD> = eur();
+  42
+}
+
+# capability
+
+runs: 42

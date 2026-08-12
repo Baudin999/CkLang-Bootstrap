@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Show::show` over a `TimeSpan`, compared against the exact text.
 //
 // Law:     `impl Show<TimeSpan>` = `span_text` (Types.ck): signed duration

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — decode_capture has no arm for sub-pattern captures; Show<DateTime> renders this exact format
 // CELL: the `DateTime` literal `2026-07-10T13:59:00Z`.
 //
 // Law:     `impl Literal<DateTime>` (Types.ck) claims `Marker::Embedded("T")`

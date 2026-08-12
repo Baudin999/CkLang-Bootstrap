@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the SECOND marker of the same claim — `Money<USD>` written with its
 //       suffix, `1.50USD`.
 //

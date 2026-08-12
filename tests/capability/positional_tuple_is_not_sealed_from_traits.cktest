@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: OPEN — rejected, but only at the dispatch site; whether the seal's
+//         kind check should also cover `Tuple<…>` is an owner question
+// CELL: the POSITIONAL tuple as a trait's type argument — the seal's other side.
+//
+// Law:     `plan_values_02.md` §2a seals the NAMED tuple by name: "a named
+//          tuple can never be used in a trait". The unnamed `Tuple<…>` is the
+//          other type-position spelling, and the law never gives it a trait
+//          surface either ("a shape that needs traits is a `record`").
+// Position: the `impl` HEAD — the same head as
+//          `named_tuple_is_sealed_from_traits`, with the type argument spelled
+//          `Tuple<Int, Int>` instead of `(| a: Int, b: Int |)`.
+//
+// The two spellings are NOT interchangeable here, and this cell is the record
+// of exactly how they differ today: the named spelling trips the kind check at
+// the head (E0745 + E0728); the positional spelling is accepted at the head and
+// fails only later, at the dispatch site, with no method found (E0728 alone).
+// Whether the positional tuple should also trip the head check is an owner
+// question — this cell states the observed behaviour, not the intent.
+
+mod Main
+
+trait Sizer<T> {
+  fn size(t: T) -> Int
+}
+
+impl Sizer<Tuple<Int, Int>> {
+  fn size(t: Tuple<Int, Int>) -> Int = 42
+}
+
+fn main() -> Int = Sizer<Tuple<Int, Int>>::size((| 40, 2 |))
+
+# capability
+
+typecheck: E0728

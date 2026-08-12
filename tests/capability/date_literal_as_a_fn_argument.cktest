@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `Date` literal as a `fn` ARGUMENT, with the world types also in the
 //       parameter and return positions.
 //

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — impl selection on a type argument
 // CELL: `Show::show` over a `Money<USD>`.
 //
 // Law:     `impl Show<Money<USD>>` (Types.ck) renders `-W.CC USD` off the

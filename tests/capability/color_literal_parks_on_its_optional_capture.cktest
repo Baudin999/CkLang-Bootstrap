@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — literal fold has no decode for an optional capture shape tag (debt #71)
 // CELL: the `Color` literal `#RRGGBB` in a `let` binding.
 //
 // Law:     `newtype Color = u32 composes Literal` + `impl Literal<Color>`

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `DateTime - DateTime`, the third difference impl.
 //
 // Law:     `impl Sub<DateTime, DateTime, TimeSpan>` (Types.ck) — two DISTINCT

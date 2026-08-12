@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Date` literals as the VALUES of both arms of a `match`.
 //
 // Law:     a `match` used as an expression yields one value whose type is the

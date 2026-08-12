@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a NAMED TUPLE mixing a `String` component with a scalar one.
+//
+// Law:     a tuple is HETEROGENEOUS (`plan_values_02.md` §2a) and `String` is
+//          "not a bespoke thing — it is a value type" (CLAUDE.md), a bounded
+//          POD `(position, len)`. So a `String` component is an ordinary
+//          component: two shapes of differing WIDTH sitting in one tuple, laid
+//          out by the one shape law.
+// Position: the COMPONENT — the widest mixed case the form admits without a
+//          record, and the one that would break first if components were
+//          assumed one word each.
+//
+// The scalar component is read back through the string one, so exit 42 is
+// reachable only if `n` sits at the offset the `String<8>` component leaves it.
+
+mod Main
+
+fn main() -> Int {
+  let t: (| s: String<8>, n: Int |) = (| s: "hi", n: 42 |);
+  t.n
+}
+
+# capability
+
+runs: 42

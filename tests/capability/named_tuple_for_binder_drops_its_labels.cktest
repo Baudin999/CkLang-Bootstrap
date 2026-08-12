@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the `for` binder types the element at the UNNAMED tuple,
+//         dropping labels the law says must survive to lowering
+// CELL: the `for` BINDER over a list of named tuples.
+//
+// Law:     the labels must survive: "internally, the named tuple is its own
+//          type carrying its `(label, type)` pairs (owner, 2026-07-17) — labels
+//          are not cosmetic and must survive TO LOWERING, so `t.position`
+//          resolves by name" (`plan_values_02.md` §2a). A binder that names an
+//          element of a list of named tuples is bound at the element type,
+//          labels included.
+// Position: the `for` BINDER — the one binding form in the language that
+//          derives its type from a container rather than from an annotation or
+//          a literal, which is exactly where a label channel can be dropped
+//          without anyone noticing.
+//
+// FINDING (probed 2026-08-12, not asserted): the binder comes out at the
+// UNNAMED tuple type — the diagnostic renders `p` as `(| i64, i64 |)`, the
+// positional spelling — so the label read is E0718. The labels written in the
+// element literal do not reach the binder.
+//
+// The same element type read through a list INDEX keeps its labels and runs
+// (`named_tuple_list_element`), so this is the `for` binder specifically, not
+// list elements in general. Independently, a `for` over a list VALUE of
+// multi-word elements would not lower yet either — but that is a second wall
+// behind this one; the cell stops in the front end.
+
+mod Main
+
+fn main() -> Int {
+  let mut total: Int = 0;
+  for p in [(| a: 40, b: 2 |)] {
+    total with mut total + p.a;
+  }
+  total
+}
+
+# capability
+
+typecheck: E0718

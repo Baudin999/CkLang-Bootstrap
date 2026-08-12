@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Show::show` over a `Time`, compared against the exact text.
 //
 // Law:     `impl Show<Time>` = `time_text` (Types.ck): `HH:MM:SS`, with the

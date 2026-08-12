@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — literal fold has no decode for an optional capture shape tag (debt #71)
 // CELL: the single-group duration literal `24s`.
 //
 // Law:     `impl Literal<TimeSpan>` (Types.ck) claims the suffix markers

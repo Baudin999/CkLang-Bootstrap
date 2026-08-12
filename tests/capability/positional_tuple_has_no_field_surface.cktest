@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (the positional tuple has no labels)
+// CELL: a name access on the POSITIONAL tuple.
+//
+// Law:     `Tuple<T1, …, Tn>` is the unnamed, POSITIONAL product; "the
+//          positional `Tuple<…>` stays purely positional" and carries no label
+//          channel (`plan_values_02.md` §2a). Labels for it are a MAY ("if
+//          labels are ever needed where none were written, they MAY be
+//          generated — `value1, value2, …`"), not a today.
+// Position: the PROJECTION on a self-typed `(| 40, 2 |)` — the read surface
+//          that exists for the named spelling and does not exist here.
+//
+// This is the distinction agents get wrong: the two spellings look alike, and
+// the same read that runs on `(| a: Int, b: Int |)`
+// (`named_tuple_let_binding`) is a diagnostic on `Tuple<Int, Int>`. A
+// positional tuple can be BUILT, PASSED and STORED — it just cannot be read
+// back component-wise, so every green positional cell in this matrix observes
+// its value by handing it to a named-tuple slot instead.
+//
+// The generated-label spelling `t.value1` is the same E0718; `t.a` is used
+// here because it is the read an agent actually writes.
+
+mod Main
+
+fn main() -> Int {
+  let t = (| 40, 2 |);
+  t.a
+}
+
+# capability
+
+typecheck: E0718

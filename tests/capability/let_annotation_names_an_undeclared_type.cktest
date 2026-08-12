@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — type positions are not name-resolved at all
+// CELL: a `let` annotation naming a type that does not exist anywhere.
+//
+// Law:     CkLang is MANIFEST-typed — "every type is visible in the syntax"
+//          (CLAUDE.md, "Language, in one breath"). A name in type position that
+//          resolves to nothing is the most basic thing a manifest-typed language
+//          must reject, and the compiler already has the diagnostic: the very
+//          same undeclared name in EXPRESSION position gives E0301 "cannot find
+//          `x` in this scope".
+// Position: the `let` annotation slot.
+//
+// It is ACCEPTED. `Nope` is declared in no page, no stdlib unit, and no prelude,
+// and the program checks clean and runs. Name resolution runs for expressions
+// and simply does not run for types.
+//
+// This is the WIDEST of the three annotation holes and the one to fix first,
+// because the other two assume the annotation is at least a real type:
+//   - `let_annotation_is_not_compared_to_its_initializer` — the annotation IS
+//     resolved but never compared against the value (`let b: Bool = 5`);
+//   - the values-determinism worktree's `let_annotation_is_not_tied_to_its_value`
+//     — the declared BOUND is not enforced against the value's real extent.
+// Sibling positions fail the same way and are pinned by
+// `fn_signature_names_an_undeclared_type`.
+//
+// Not authored-invalid source in the corpus sense: this is the matrix, whose job
+// is to declare what the compiler DOES, including wrongly accepting. The cell is
+// self-retiring — the day resolution covers type position, this fails loudly and
+// prints the replacement line (`effect_row_is_not_checked_yet` is the precedent).
+
+mod Main
+
+fn main() -> Int {
+  let x: Nope = 1;
+  42
+}
+
+# capability
+
+runs: 42

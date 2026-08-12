@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the `Money<USD>` literal in its PREFIX-marker spelling, `$1.50`.
 //
 // Law:     `impl Literal<Money<USD>>` (Types.ck) claims two markers —
