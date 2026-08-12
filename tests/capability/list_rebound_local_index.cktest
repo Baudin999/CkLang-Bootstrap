@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: indexing a list through a SECOND binding of the same list.
+//
+// Law:     a list value is a buffer word (LC4), so `let ys = xs` copies the
+//          word and both names view the SAME buffer — a rebind is an alias,
+//          not a copy of the elements.
+// Position: the RECEIVER of `[]` is a plain local, not the literal's own
+//          binding.
+//
+// The alias model is what the type checker believes; the backend does not
+// implement it yet. `list_scalar_runtime_index` shows the same index law
+// running when the receiver is the `let` that took the literal directly —
+// LC4 desugars the literal and the read is scaled offset arithmetic off that
+// binding. One indirection later the pass hands codegen a list word it has no
+// emission for.
+//
+// So the wall is not "lists cannot be indexed" — it is "only the literal's own
+// binding carries the view today". `list_param_index` and
+// `list_rest_binder_index` are the same wall reached through a parameter and
+// through a `[..rest]` binder.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [1, 2, 42, 4];
+  let ys = xs;
+  ys[2]
+}
+
+# capability
+
+codegen: Unsupported

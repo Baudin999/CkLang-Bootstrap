@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: a list crossing a `fn` boundary, indexed inside the callee.
+//
+// Law:     a list is one buffer word (LC4), so it is a one-word argument —
+//          narrower than the two-word records the bootstrap ABI already
+//          crosses (`record_fn_cross`'s `Point`).
+// Position: the RECEIVER of `[]` is a PARAMETER.
+//
+// This is the cell that decides whether an algorithm can be written as
+// functions at all. `dot(a, b, len)` — the most ordinary signature in the
+// numeric corpus — stops here, which is why every `tensor_*` app carves a
+// `Region` and passes that instead: a `Region` is a record the ABI crosses,
+// and `Alloc::read`/`write` reach into it from any module.
+//
+// The type checker accepts the call; the refusal is codegen's, at `xs[0]`.
+
+mod Main
+
+fn head2(xs: List<Int, 4>) -> Int = xs[0] + xs[1]
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [40, 2, 0, 0];
+  head2(xs)
+}
+
+# capability
+
+codegen: Unsupported

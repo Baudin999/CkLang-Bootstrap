@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// CELL: a `[v, ..rest]` match arm, spelled so the TYPES agree.
+//
+// Law:     the cons pattern is the list's destructure; the narrowed tail
+//          (`match_list::list_rest_type`) is written into the callee's
+//          signature so no bound mismatch arises.
+// Position: the ARM is the one shape `list_rest_binder_narrows_the_bound`
+//          cannot reach — this cell steps around that E0702 by declaring the
+//          callee at `List<Int, 3>`, and so exposes the NEXT wall.
+//
+// That next wall is lowering: `LowerError::UnsupportedMatch` — "list /
+// type-assert / nested payload patterns do not lower yet". This is the cell
+// that keeps the tail-narrowing question honest. Relaxing `list_rest_type`
+// moves `list_rest_binder_narrows_the_bound` off E0702 and lands it HERE; the
+// recursion-over-a-list idiom needs both the typing choice and the pattern
+// lowering, and this cell is the record of the second half.
+//
+// Note the ARM SEPARATOR: list-pattern arms need the comma. Without it the
+// parser reads `[v, ..rest]` as an index expression on the previous arm's
+// value (E0301 + E0079 + a parse cascade) — the same spelling every trapped
+// algorithm app uses.
+
+mod Main
+
+fn head_of_3(xs: List<Int, 3>) -> Int =
+  match xs {
+    [] -> 0,
+    [v, ..rest] -> v
+  }
+
+fn main() -> Int =
+  match [20, 22, 0, 0]::List<Int, 4> {
+    [] -> 0,
+    [v, ..rest] -> v + head_of_3(rest)
+  }
+
+# capability
+
+lower: UnsupportedMatch

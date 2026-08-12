@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: an index BEYOND the elements written, but inside the type's bound.
+//
+// Law:     the bound sizes the RESERVATION (LC4: a list is a buffer-pointer
+//          word over `N` slots); the length is dynamic. `xs[5]` over a
+//          `List<Int, 8>` holding two elements is therefore inside the
+//          allocation and outside the data.
+// Position: the INDEX is between the written length and the bound.
+//
+// What this cell pins is a NEGATIVE: **no length check fires.** Nothing
+// traps, nothing raises, the program runs to completion. That is the honest
+// record of today's compiler, not an endorsement — the read lands on the
+// reservation's zero slot, which is why the sum is 42. If a dynamic-length
+// check ever lands, this cell moves, and moving it is the point.
+//
+// Contrast `list_bound_is_a_maximum`, which reads the two elements that were
+// actually written: same list, same law, opposite side of the length.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [40, 2];
+  xs[5] + 42
+}
+
+# capability
+
+runs: 42
