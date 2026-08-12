@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// CELL: staging a payload word outside the message's width.
+//
+// Law:     the payload is `slot_size - 8` bytes wide — the stamp word is NOT
+//          addressable through `stage` — and the bound is CHECKED. A slot
+//          sized for a one-word message has no word 1; writing there would
+//          land on the next slot's stamp and silently forge an arrival.
+//          `Slots.ck` raises `SlotMisuse::WordOutOfSlot`.
+// Position: word 1 of a 16-byte slot (stamp + one payload word).
+//
+// This is the inner edge of the size law `header + Σ (concurrency × (stamp +
+// sizeof M))`: a message that overran its own slot would make every number in
+// that sum a lie, so it crashes instead.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(48::usize);
+  Slots::install(mb, 2, 16);
+  Slots::stage(mb, 0, 1, 42);
+  42
+}
+
+# capability
+
+runs: 101

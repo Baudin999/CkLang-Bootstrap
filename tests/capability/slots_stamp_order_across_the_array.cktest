@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// CELL: arrival order read out of a slot array whose INDEX order differs.
+//
+// Law:     the slot index says nothing about arrival order — the stamp does.
+//          `low` is the oldest FILLED slot's stamp, `find` maps a stamp back
+//          to the one slot holding it (stamps are unique per actor), and
+//          `high` is the largest magnitude resident, which is what the next
+//          stamp is derived from (`1 + high`, never a stored counter). That
+//          derivation is why the clock costs no word and restarts at 1
+//          exactly when the actor is fully drained.
+// Position: stamps 3, 1, 2 written into slots 0, 1, 2 — every fold's answer
+//          differs from the index order.
+//
+// If any fold were secretly index-ordered, `low` would be 3 and `find` would
+// be 0. Reading 1 and 1 is what proves the stamp is the order.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(64::usize);
+  Slots::install(mb, 3, 16);
+  Slots::mark(mb, 0, 3);
+  Slots::mark(mb, 1, 1);
+  Slots::mark(mb, 2, 2);
+  let lowest = Slots::low(mb);
+  let at = Slots::find(mb, lowest);
+  let highest = Slots::high(mb);
+  let n = Slots::filled(mb);
+  match lowest == 1 {
+    true -> match at == 1 {
+      true -> match highest == 3 {
+        true -> match n == 3 {
+          true -> 42
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

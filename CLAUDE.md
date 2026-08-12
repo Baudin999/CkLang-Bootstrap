@@ -200,10 +200,16 @@ If it does not exist, I probe — and then the probe becomes a cell.
 2. **`CELL_COUNT` is asserted from both sides.** Adding cells fails until the
    number is raised; deleting fails until it is lowered deliberately. A `>=`
    floor would be a ceiling wearing a floor's name.
-3. **Grow it as a by-product, never as a project.** A slice that moves a
-   capability lands its cells alongside the change that moved it. Building the
-   matrix out as an end in itself is infrastructure competing with the work it
-   exists to serve.
+3. **Always add cells — coverage is the goal, not a by-product** (owner
+   decision, 2026-08-12: *"Always add capabilities. Those are our documentation
+   for future agents."*). The matrix IS the documentation the next agent reads
+   instead of guessing, so widening it is work in its own right, never
+   infrastructure competing with the slice it rides on. Two obligations, not
+   one: a slice that MOVES a capability still lands its cells in the same
+   commit — that is the mechanism that stops the record drifting from the
+   compiler — and a slice that merely leans on a law with no cell leaves one
+   behind. A probe I ran and did not record is a probe the next agent has to
+   run again.
 4. **Match on the variant, never on rendered prose** — rewording a diagnostic
    must not break the matrix.
 

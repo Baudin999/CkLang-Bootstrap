@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: enqueuing into a ring whose every block is live.
+//
+// Law:     a full ring does NOT block and does NOT allocate — it raises
+//          `RingFull::NoFreeBlock` and crashes the system (the locked
+//          no-backpressure decision, decisions-scheduler-model.md). A parked
+//          value would be unaccounted state outside every declared bound,
+//          which is the one thing a bounded language cannot have.
+// Position: the enqueue is one past a capacity-1 ring's bound.
+//
+// This is the other half of `ring_capacity_is_a_maximum`: the reservation is
+// a maximum, and reaching it is a CRASH, not a wait. Nothing traps, so the
+// pending raise walks to the freestanding entry boundary, which reports
+// `RingFull::NoFreeBlock: <hint>` on stderr and exits 101 — the exit every
+// uncaught raise takes.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(1, 8);
+  Ring::enqueue(ring, 7);
+  Ring::enqueue(ring, 11);
+  42
+}
+
+# capability
+
+runs: 101

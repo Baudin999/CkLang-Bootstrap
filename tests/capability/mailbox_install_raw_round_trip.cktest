@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// CELL: `Mailbox::install_raw` — the ring's two install parameters, and a
+// FIFO round trip over them.
+//
+// Law:     capacity and slot width are INSTALL-TIME parameters held in the
+//          region header, not type-level surface (Mailbox.ck's honest
+//          bootstrap-shape note). `install_raw` acquires
+//          `40 + capacity*width` bytes ONCE; head, tail and count start 0 and
+//          are stored explicitly. Nothing allocates per message after that —
+//          every enqueue reuses a pre-allocated slot.
+// Position: a capacity-2 ring filled exactly to its bound and drained.
+//
+// `full == 2` is the deliberate half: the ring sits AT its bound without
+// raising. Reaching capacity is not the error — exceeding it is, which is
+// `mailbox_ring_full_raises`.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Mailbox::install_raw(2, 8);
+  Mailbox::enqueue(mb, 40);
+  Mailbox::enqueue(mb, 2);
+  let full = Mailbox::len(mb);
+  let a = Mailbox::dequeue(mb);
+  let b = Mailbox::dequeue(mb);
+  let n = Mailbox::len(mb);
+  match full == 2 {
+    true -> match n == 0 {
+      true -> match a == 40 {
+        true -> match b == 2 {
+          true -> a + b
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42
