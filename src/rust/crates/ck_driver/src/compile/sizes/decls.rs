@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use ck_hir::{Interner, ItemRef, ModuleScope, TypeId};
-use ck_load::LoadedFile;
+use ck_load::{LoadedFile, ReceiveTier};
 use ck_span::Span;
 use ck_syntax::{DeclHead, NameToken, child_nodes};
 use ck_types::{
@@ -36,11 +36,13 @@ pub(super) enum DeclShape {
     /// An `actor`: the same record, run through
     /// [`arena_size_with_mailbox`] so the regions are named. The mailbox is
     /// resolved once, at plan time (`actor_mailbox`), alongside any
-    /// unbounded component it surfaced.
+    /// unbounded component it surfaced and the per-`receive` purity tier
+    /// (D6/T15) that rides the same rows.
     Actor {
         id: TypeId,
         mailbox: Mailbox,
         mailbox_unbounded: Vec<UnboundedComponent>,
+        tiers: Vec<ReceiveTier>,
     },
     /// A `data`: the max(cases) + tag fold over the variant union.
     Data { ty: Ty, cases: Vec<(String, Ty)> },
@@ -112,12 +114,12 @@ fn plan_record(
         },
         span,
         shape: if is_actor {
-            let (mailbox, mailbox_unbounded) =
-                crate::compile::seat_resolve::actor_mailbox(f, seat_widths);
+            let mb = crate::compile::seat_resolve::actor_mailbox(f, seat_widths);
             DeclShape::Actor {
                 id,
-                mailbox,
-                mailbox_unbounded,
+                mailbox: mb.mailbox,
+                mailbox_unbounded: mb.unbounded,
+                tiers: mb.tiers,
             }
         } else {
             DeclShape::Record(id)
@@ -261,7 +263,16 @@ pub(super) fn render(
             id,
             mailbox,
             mailbox_unbounded,
-        } => render_actor(&mut node, *id, mailbox, mailbox_unbounded, layout, interner),
+            tiers,
+        } => render_actor(
+            &mut node,
+            *id,
+            mailbox,
+            mailbox_unbounded,
+            tiers,
+            layout,
+            interner,
+        ),
         DeclShape::Data { ty, cases } => render_data(&mut node, ty, cases, layout, interner),
         DeclShape::Alias { ty, rep } => render_alias(&mut node, ty, rep.as_ref(), layout, interner),
     }
@@ -285,12 +296,13 @@ fn render_record(node: &mut Node, id: TypeId, layout: &InternerLayout<'_>, inter
 /// `mailbox` was resolved at plan time
 /// (`seat_resolve::actor_mailbox`); `mailbox_unbounded` carries any component
 /// it could not size (honestly folded into the actor's unbounded list, never
-/// dropped).
+/// dropped) and `tiers` the per-`receive` purity tier, parallel to the terms.
 fn render_actor(
     node: &mut Node,
     id: TypeId,
     mailbox: &Mailbox,
     mailbox_unbounded: &[UnboundedComponent],
+    tiers: &[ReceiveTier],
     layout: &InternerLayout<'_>,
     interner: &Interner,
 ) {
@@ -310,15 +322,21 @@ fn render_actor(
         Node::new(kind::REGION, "call stack").with_value(bytes_value(arena.call_stack.bytes())),
     );
     // The mailbox region breaks down per `receive` fn (T9/D1): one term per
-    // mailbox, each naming its message, its declared `concurrency N` and the
-    // slot width THAT message pays — never the actor's widest.
+    // mailbox, each naming its message, its declared `concurrency N`, the slot
+    // width THAT message pays — never the actor's widest — and the handler's
+    // derived purity tier (T15/D6, `ck_load::desugar::tier`). The tier is not a
+    // byte factor; it is here because this line IS the per-`receive` report, and
+    // an AI author verifying what the compiler concluded reads it here.
     let mut mb = Node::new(kind::REGION, "mailbox").with_value(bytes_value(arena.mailbox.bytes()));
-    for term in &arena.mailbox.terms {
+    for (i, term) in arena.mailbox.terms.iter().enumerate() {
+        let tier = tiers
+            .get(i)
+            .map_or_else(String::new, |t| format!(" · {}", t.as_str()));
         mb.push(
             Node::new(
                 kind::REGION,
                 format!(
-                    "receive<{msg}> x {n} slots of {w} B",
+                    "receive<{msg}> x {n} slots of {w} B{tier}",
                     msg = term.message,
                     n = term.concurrency,
                     w = term.message_size

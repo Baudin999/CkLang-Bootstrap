@@ -263,6 +263,9 @@ struct FnParts<'a> {
     /// Everything between the param list and the body (`-> Ret effect E`),
     /// carried verbatim onto the impl method.
     tail_text: String,
+    /// Whether the fn wrote an `effect` clause — its own DIRECT row
+    /// (docs/effect-rows.md). One half of the D6 purity tier (`desugar::tier`).
+    declares_effect: bool,
     /// The body block node.
     body: Option<&'a SyntaxNode>,
 }
@@ -291,6 +294,7 @@ fn fn_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<FnParts<'a>> {
         params_text,
         ret_text,
         tail_text,
+        declares_effect: child_node_of(node, SyntaxKind::EffectClause).is_some(),
         body,
     })
 }
@@ -311,6 +315,15 @@ struct ReceiveParts<'a> {
     binder_name: Option<String>,
     /// `-> Ret effect E` (a `-> Unit` is prepended when the slot wrote none).
     tail_text: String,
+    /// Whether the slot wrote an `effect` clause — its own DIRECT row
+    /// (docs/effect-rows.md), one half of the D6 purity tier.
+    declares_effect: bool,
+    /// The handler's derived purity tier (D6, [`tier::receive_tier`]). Settled
+    /// in [`expand_actor`] once the receiver analysis has run — `Mutating`
+    /// until then, which is the conservative floor and today's uniform
+    /// dispatch, so an unclassified slot can never READ as more permissive
+    /// than it is.
+    tier: ReceiveTier,
     body: Option<&'a SyntaxNode>,
 }
 
@@ -404,6 +417,8 @@ fn receive_parts<'a>(
         binder_text,
         binder_name,
         tail_text,
+        declares_effect: child_node_of(node, SyntaxKind::EffectClause).is_some(),
+        tier: ReceiveTier::Mutating,
         body,
     })
 }
@@ -451,7 +466,13 @@ fn expand_actor(
     }
     check_duplicate_receives(&name, &mut receives, diags);
 
-    let cx = TouchCx::analyze(src, &name, &bindings, &helpers, spawn.as_ref(), &receives);
+    let cx = TouchCx::analyze(src, &name, &bindings, &helpers);
+    // T15/D6: the SAME analysis, no longer overridden for the receive set. It
+    // settles metadata only — a `receive` is emitted with the receiver whatever
+    // its tier, because `c: T` IS the dispatch ABI (`tier.rs`).
+    for r in &mut receives {
+        r.tier = tier::receive_tier(&cx, src, r);
+    }
 
     emit_record(&name, &bindings, out);
     let body = slot_body(src, spawn.as_ref(), &cx, diags, marks);
@@ -764,6 +785,10 @@ use cst::{
 #[path = "desugar/rewrite.rs"]
 mod rewrite;
 use rewrite::TouchCx;
+
+#[path = "desugar/tier.rs"]
+mod tier;
+pub use tier::ReceiveTier;
 
 #[path = "desugar/expansions.rs"]
 mod expansions;

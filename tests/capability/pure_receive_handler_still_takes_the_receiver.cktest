@@ -1,0 +1,71 @@
+# page: /Sink.ck
+
+// CELL: a `receive` handler that touches NOTHING of the actor — no actor-scope
+// binding, no `stop`, no send, no child start, and no `effect` row anywhere in
+// its reach — is still dispatched with the record.
+//
+// Law:     §2a's receiver rule ("a fn takes `c: T` iff it transitively touches
+//          an actor-scope binding or an ambient binder") splits the HELPER set:
+//          one that reaches nothing is emitted as a plain module-level `fn`,
+//          because a trait method with no `T` in its signature is unselectable
+//          (`actor_helper_no_receiver`). A `receive` cannot take that fork.
+//          `ck_dispatch` calls it with the instance record, so `c: T` IS the
+//          dispatch ABI, and the same analysis run over a handler settles
+//          METADATA — the D6 purity tier — never a shape.
+// Position: the handler's own body, at the far end of the receiver rule. This
+//          is the `pure` tier: `ckc sizes` reports the slot as
+//          `receive<Go> x 4 slots of 8 B · pure`.
+//
+// The raise is the OBSERVATION, not the subject. A handler that touches no
+// state and reaches no effect has, by construction, nothing observable to
+// report — so the proof that it was dispatched at all is that it crashes the
+// program from inside `helper`, exiting 101 through the tick boundary. It is
+// distinct from the two `receive_handler_raise_*` cells for exactly the reason
+// this cell exists: those handlers reach an `effect Log` row, so they are not
+// pure and their receiver was never in question.
+//
+// `hits` exists and is never read: it makes the actor's state non-empty, so
+// "the handler got the record" is a claim about a record with something in it.
+
+mod Sink
+
+trait Error { hint: String }
+
+record Go {}
+
+data Broken composes Error {
+  Reached,
+}
+
+actor Sink {
+
+  let mut hits: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  // Touches nothing of the actor: the tier is `pure` and the receiver is still
+  // there, because the receiver is the ABI.
+  fn receive<Go>(m: Go) -> Unit {
+    let n = helper(2);
+  }
+
+  fn helper(v: Int) -> Int {
+    Panic::raise(Broken::Reached, "the pure handler was dispatched — it reached this helper with no actor-scope access of any kind")
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Go {});
+  }
+}
+
+# capability
+
+runs: 101

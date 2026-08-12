@@ -4,8 +4,8 @@
 //! Split from `desugar.rs` for the R3 file-LoC cap.
 
 use super::{
-    Binding, FnParts, ReceiveParts, bare_path_ident, child_node_of, child_nodes, child_token_span,
-    node_text, path_head_ident, pattern_binders,
+    Binding, FnParts, bare_path_ident, child_node_of, child_nodes, child_token_span, node_text,
+    path_head_ident, pattern_binders,
 };
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
@@ -18,14 +18,37 @@ use std::collections::{HashMap, HashSet};
 // ---------------------------------------------------------------------------
 
 /// The per-actor rewrite context: which names are bindings, which are helpers,
-/// and which helpers take the receiver (`c: T`) — a fn takes `c` iff it
-/// transitively touches a binding or an ambient binder (`stop`); `spawn` and
-/// every `receive` always do (§2a).
+/// and the three per-helper facts the expansion reads — each closed over the
+/// helper call graph.
+///
+/// `takes_c` is the §2a receiver rule (a fn takes `c: T` iff it transitively
+/// touches a binding or an ambient binder (`stop`); `spawn` and every `receive`
+/// always do). `mutates` and `effectful` are the D6 purity-tier inputs
+/// ([`super::tier`]); they ride here rather than in a second pass because they
+/// are read off the SAME body walk — one probe, three facts.
 pub(super) struct TouchCx {
     actor: String,
     bindings: HashSet<String>,
+    helper_names: HashSet<String>,
     /// helper name → takes `c`.
     helpers: HashMap<String, bool>,
+    /// helper name → transitively WRITES actor state (`with mut` / `stop`).
+    mutates: HashMap<String, bool>,
+    /// helper name → transitively reaches a written `effect` row.
+    effects: HashMap<String, bool>,
+}
+
+/// One body's direct facts, as [`TouchProbe`] reads them off the written CST —
+/// the raw material for both the receiver rule and the tier rule.
+pub(super) struct BodyFacts {
+    /// Reads or writes an actor-scope binding / `self` / `stop`, or reaches the
+    /// registry (a send, a child start).
+    pub(super) touches: bool,
+    /// WRITES actor state: a `with mut` whose target reaches a binding or
+    /// `self`, or a `stop()` — the terminal write.
+    pub(super) mutates: bool,
+    /// The sibling helpers this body calls by bare name.
+    pub(super) called: HashSet<String>,
 }
 
 impl TouchCx {
@@ -34,38 +57,57 @@ impl TouchCx {
         actor: &str,
         bindings: &[Binding],
         helpers: &[(FnParts<'_>, &SyntaxNode)],
-        _spawn: Option<&FnParts<'_>>,
-        _receives: &[ReceiveParts<'_>],
     ) -> Self {
         let binding_names: HashSet<String> = bindings.iter().map(|b| b.name.clone()).collect();
         let helper_names: HashSet<String> = helpers.iter().map(|(p, _)| p.name.clone()).collect();
-        // Per-helper direct facts: touches a binding / `stop`, and which
-        // sibling helpers it calls — then the transitive fixpoint.
+        // Per-helper direct facts: touches a binding / `stop`, writes one, owns
+        // an `effect` row, and which sibling helpers it calls — then the
+        // transitive fixpoint of each.
         let mut direct: HashMap<String, bool> = HashMap::new();
+        let mut mutates: HashMap<String, bool> = HashMap::new();
+        let mut effects: HashMap<String, bool> = HashMap::new();
         let mut calls: HashMap<String, HashSet<String>> = HashMap::new();
         for (parts, node) in helpers {
-            let mut probe = TouchProbe {
+            let facts = probe_facts(
                 src,
-                bindings: &binding_names,
-                helper_names: &helper_names,
-                touches: false,
-                called: HashSet::new(),
-            };
-            if let Some(body) = child_node_of(node, SyntaxKind::Block) {
-                probe.walk(body);
-            }
-            direct.insert(parts.name.clone(), probe.touches);
-            calls.insert(parts.name.clone(), probe.called);
+                &binding_names,
+                &helper_names,
+                child_node_of(node, SyntaxKind::Block),
+            );
+            direct.insert(parts.name.clone(), facts.touches);
+            mutates.insert(parts.name.clone(), facts.mutates);
+            effects.insert(parts.name.clone(), parts.declares_effect);
+            calls.insert(parts.name.clone(), facts.called);
         }
         Self {
             actor: actor.to_owned(),
             bindings: binding_names,
+            helper_names,
             helpers: close_over_calls(direct, &calls),
+            mutates: close_over_calls(mutates, &calls),
+            effects: close_over_calls(effects, &calls),
         }
     }
 
     pub(super) fn takes_c(&self, helper: &str) -> bool {
         self.helpers.get(helper).copied().unwrap_or(false)
+    }
+
+    /// Does `helper` transitively WRITE actor state? (D6's mutating test.)
+    pub(super) fn mutates(&self, helper: &str) -> bool {
+        self.mutates.get(helper).copied().unwrap_or(false)
+    }
+
+    /// Does `helper` transitively reach a written `effect` row? (D6's
+    /// order-freedom test — see [`super::tier`] for why it must be transitive.)
+    pub(super) fn effectful(&self, helper: &str) -> bool {
+        self.effects.get(helper).copied().unwrap_or(false)
+    }
+
+    /// Run the same direct-fact probe over an arbitrary body (a `receive`
+    /// handler), against this actor's bindings and helper set.
+    pub(super) fn probe_body(&self, src: &str, body: Option<&SyntaxNode>) -> BodyFacts {
+        probe_facts(src, &self.bindings, &self.helper_names, body)
     }
 
     /// The receiver-relative text a bare name reads as, or `None` for a name
@@ -179,15 +221,58 @@ impl Edit {
     }
 }
 
-/// The direct-touch probe over one helper body: does it read a binding or an
-/// ambient binder, and which sibling helpers does it call? (Shadowing is not
-/// modelled here — a shadowed hit only over-approximates `takes_c`, which is
-/// harmless: an unused receiver param is legal.)
+/// The head identifier a `with mut` TARGET is rooted at: the target itself when
+/// it is a bare path (`count with mut …`), else the leftmost path of its base
+/// chain (`self.count with mut …` — a `MemberExpr` over a `PathExpr`). `None`
+/// for a target rooted at anything else, which is then not an actor-state write
+/// this analysis can name.
+fn target_head_ident<'a>(src: &'a str, target: &SyntaxNode) -> Option<&'a str> {
+    let mut node = target;
+    loop {
+        if let Some((_, head)) = path_head_ident(src, node) {
+            return Some(head);
+        }
+        node = child_nodes(node).next()?;
+    }
+}
+
+/// Run [`TouchProbe`] over one body (or none) and reduce it to its facts.
+fn probe_facts(
+    src: &str,
+    bindings: &HashSet<String>,
+    helper_names: &HashSet<String>,
+    body: Option<&SyntaxNode>,
+) -> BodyFacts {
+    let mut probe = TouchProbe {
+        src,
+        bindings,
+        helper_names,
+        touches: false,
+        mutates: false,
+        called: HashSet::new(),
+    };
+    if let Some(body) = body {
+        probe.walk(body);
+    }
+    BodyFacts {
+        touches: probe.touches,
+        mutates: probe.mutates,
+        called: probe.called,
+    }
+}
+
+/// The direct-touch probe over one body: does it read a binding or an ambient
+/// binder, does it WRITE one, and which sibling helpers does it call?
+/// (Shadowing is not modelled here — a shadowed hit only over-approximates
+/// `takes_c`, which is harmless (an unused receiver param is legal), and
+/// over-approximates the tier toward `Mutating`, which is today's uniform
+/// dispatch and therefore never a weakening.)
 struct TouchProbe<'a> {
     src: &'a str,
     bindings: &'a HashSet<String>,
     helper_names: &'a HashSet<String>,
     touches: bool,
+    mutates: bool,
     called: HashSet<String>,
 }
 
@@ -200,6 +285,24 @@ impl TouchProbe<'_> {
             && (self.bindings.contains(head) || head == "stop" || head == "self")
         {
             self.touches = true;
+            // `stop()` is the TERMINAL write: `Actor::stop(c)` deregisters the
+            // instance and munmaps the region the state IS, so a handler that
+            // reaches it is a mutator, not a reader (D6, `super::tier`).
+            if head == "stop" {
+                self.mutates = true;
+            }
+        }
+        // `with mut` is the language's SINGLE mutation operator, so an actor
+        // state WRITE is exactly a `WithMutExpr` whose target reaches a binding
+        // (or `self` — the receiver itself). The value operand is walked by the
+        // ordinary recursion below and never counts as a write.
+        if node.kind == SyntaxKind::WithMutExpr
+            && let Some(target) = child_nodes(node).next()
+            && let Some(head) = target_head_ident(self.src, target)
+            && (self.bindings.contains(head) || head == "self")
+        {
+            self.touches = true;
+            self.mutates = true;
         }
         if let Some(name) = bare_path_ident(self.src, node)
             && self.helper_names.contains(name)

@@ -29,6 +29,12 @@ pub struct MailboxSpec {
     /// width IS this mailbox's message width. The sizing path looks the width
     /// up by this span rather than re-deriving it (`seat_resolve`).
     pub width_seat: (usize, usize),
+    /// This receive handler's derived purity tier (owner decision D6 —
+    /// `super::tier`). Not a size fact: it rides the per-`receive` row because
+    /// the row is where per-`receive` facts already reach the report, and
+    /// `ckc sizes` prints it on this mailbox's line. Nothing declares it and no
+    /// generated signature depends on it.
+    pub tier: super::ReceiveTier,
 }
 
 /// The mailbox depth a `receive` slot gets when it writes no `concurrency`

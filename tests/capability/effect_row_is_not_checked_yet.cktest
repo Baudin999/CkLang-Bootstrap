@@ -1,0 +1,59 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Main.ck
+
+// CELL: a written `effect` row is not enforced in EITHER direction today.
+//
+// Law:     `docs/effect-rows.md` locks the row's meaning — it names exactly the
+//          effects a body incurs DIRECTLY, and transitive effects are inferred
+//          by the effect graph, never restated. Both halves of that invariant
+//          have a diagnostic reserved (`E0413` for under-declaring, an
+//          unassigned `E05xx` for over-declaring) and NEITHER exists: the
+//          effect-graph stage is not scaffolded ("no checker code exists yet").
+// Position: both directions on one page, so the cell moves the day either
+//          check lands rather than the day both do.
+//
+//   `shout`   calls `Log::info` and declares NOTHING  — under-declared.
+//   `quiet`   declares `effect Log` and performs no Log operation at all
+//             — over-declared, the same shape `tests/corpus/greeter` carries as
+//             a deliberately-planted fixture.
+//
+// WHY THIS CELL EXISTS. The T15 purity tier (owner decision D6) reads the
+// written row to decide whether a handler is order-free, and this is the fact
+// that says what that reading is worth: the row is the AUTHOR's claim, not the
+// compiler's finding. It is also why the tier closes the row over the actor's
+// helper call graph instead of reading a handler's own row — under this rule a
+// handler that reaches `Log` through a helper legally writes no row at all.
+//
+// When the effect graph lands, both halves of this cell become diagnostics and
+// this file is the thing that forces the record to be updated in the same
+// commit.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit effect Log {
+    shout("under-declared\n");
+    quiet();
+  }
+
+  // UNDER-declared: a direct `Log::info` with no row.
+  fn shout(line: String) -> Unit {
+    Log::info(line);
+  }
+
+  // OVER-declared: a row naming an effect this body uses no operation of.
+  fn quiet() -> Unit effect Log {
+    let x = 1;
+  }
+}
+
+# capability
+
+runs: 0

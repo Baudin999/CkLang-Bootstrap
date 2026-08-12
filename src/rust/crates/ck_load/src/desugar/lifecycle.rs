@@ -224,6 +224,7 @@ fn emit_mailbox_layout(
             message: receives[i].msg_text.clone(),
             concurrency: receives[i].concurrency,
             width_seat,
+            tier: receives[i].tier,
         });
         let _ = write!(
             out,
