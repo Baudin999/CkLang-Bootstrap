@@ -446,6 +446,77 @@ fn span_line(node: &Node) -> Option<u32> {
     node.span.as_ref().map(|s| s.line)
 }
 
+/// The timer table is a **program-level** term, reported once beside the files
+/// and never folded into an actor: there is ONE table for the whole program (an
+/// actor holds one *row*), and it is not in any actor's arena, which is what
+/// `--mem` gates against a measured high-water. So `counter`'s two actors keep
+/// the exact regions the parity tests above pin, and the table appears as its
+/// own line — what the actors cost and what the drive costs, separately.
+///
+/// The number is `ck_codegen::timer_table`'s, not a copy: 16 B header + 64 rows
+/// x 56 B. `timer_table_size.rs` reconciles it against the emitted cell's own
+/// `st_size`.
+#[test]
+fn the_timer_table_is_one_program_level_line_outside_every_actor() {
+    let tree = app_sizes(&corpus("counter"), &stdlib_root()).expect("counter is clean");
+    let table = tree
+        .children
+        .last()
+        .expect("the program-level term follows the files");
+    assert_eq!(table.label, "timer table (program-wide)");
+    assert_eq!(table.value.as_deref(), Some("3600 B"));
+    let terms: Vec<(&str, &str)> = table
+        .children
+        .iter()
+        .filter(|c| c.value.is_some())
+        .map(|c| (c.label.as_str(), c.value.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        terms,
+        [
+            ("64 rows x 56 B", "3584 B"),
+            ("header (count + pad)", "16 B"),
+        ]
+    );
+
+    // It is NOT any actor's: the two actors' regions are untouched by it, and
+    // it is not nested under a file either.
+    let actor = find(&tree, "actor Counter").expect("the receiving actor is reported");
+    assert_eq!(
+        actor.value.as_deref(),
+        Some("129 B"),
+        "25 state + 104 mailbox"
+    );
+    assert!(
+        find(actor, "timer table (program-wide)").is_none(),
+        "one table for the program, never one per actor"
+    );
+    assert_eq!(
+        tree.children
+            .iter()
+            .filter(|c| c.label == "timer table (program-wide)")
+            .count(),
+        1,
+        "one line, however many actors register"
+    );
+}
+
+/// The other half: a `fn main`-only app registers nothing, so the emitter never
+/// declares the cell (`timer_table_size.rs` proves that on the object) and the
+/// size law must agree — no line, no bytes.
+#[test]
+fn a_tick_free_program_does_not_pay_for_the_timer_table() {
+    let tree = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
+    assert!(
+        find(&tree, "timer table (program-wide)").is_none(),
+        "no actor, no tick, no table"
+    );
+    assert!(
+        tree.children.iter().all(|c| c.kind == Some("file")),
+        "the root carries nothing but its files"
+    );
+}
+
 #[test]
 fn identical_input_produces_byte_identical_output() {
     for stone in ["actor_state", "counter", "algorithms_DFS"] {

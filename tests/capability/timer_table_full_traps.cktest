@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// CELL: the 65th registration TRAPS — the table is bounded, and it is bounded
+// the way everything in CkLang is: it crashes rather than grows or forgets.
+//
+// Law:     there is no allocator behind the timer table. It is one static
+//          program cell of `capacity` rows, so a registration past the capacity
+//          has nowhere to go. It must not overwrite a live row (that would
+//          silently retarget somebody else's recurrence) and it must not grow
+//          (there is nothing to grow into), so it traps.
+// Position: the sibling of `timer_table_capacity_is_sixty_four`, ONE iteration
+//           further. Everything else about the two programs is identical, so
+//           the pair pins the boundary and not merely "some large number fails".
+//
+// `runs: 132` is 128 + SIGILL: a Cranelift `trapnz` is an illegal instruction,
+// which is what the container reports the process died of. That is the honest
+// outcome form for a machine trap — it is not a CkLang `raise`, and nothing
+// catches it.
+
+mod Main
+
+fn beat(cell: Region, id: Int) -> Int {
+  0
+}
+
+fn main() -> Int {
+  let cell = Alloc::os_acquire(64::usize);
+  let mut i: Int = 0;
+  while<100> i < 65 {
+    let h = Floor::tick(beat, cell, i, 1000000);
+    Tick::stop(h);
+    i with mut i + 1;
+  }
+  0
+}
+
+# capability
+
+runs: 132

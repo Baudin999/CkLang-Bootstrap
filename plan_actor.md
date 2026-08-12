@@ -104,9 +104,33 @@ Ring-fencing means **predicting** it. The bound is:
 actor_region = header
              + Σ sizeof(state field)                 // bounded: String<N>, List<T,N>, PODs
              + mailbox.capacity × slot_width          // install-time constants
-             + timer_table.capacity × stride          // constant
              + Σ over receivers R of concurrency(R) × transient(R)   // the frames that can coexist
+
+program_size = Σ over actors of actor_region
+             + timer_table.capacity × stride + header  // ONE cell, the whole program's
 ```
+
+**The timer table is a PROGRAM term, not an actor term** (corrected 2026-08-12;
+it was written above as `timer_table.capacity × stride` inside `actor_region`).
+What is built is **one table for the whole program** — a single zero-initialized
+program cell in the entry shell — and an actor holds **one row** in it, not a
+table of its own. Folding a whole table into `actor_region` would multiply one
+static cell by the actor count, and would inflate the very number `--mem` gates
+against that actor's measured arena high-water: the table is not in the actor's
+arena at all. So the term is reported once, beside the actors and distinguishable
+from them (`ckc sizes`' `timer table (program-wide)` line), and the per-actor
+fold in `ck_types::arena_size` — `state + call stack + mailbox` — is untouched.
+
+The geometry is `ck_codegen`'s and is published as `ck_codegen::tick` so
+the size query prices the cell the emitter actually writes rather than keeping a
+second copy of the arithmetic: **64 rows × 56 B + a 16 B header = 3600 B**. It is
+**conditional, never a flat tax** — a program-global cell is defined on first
+touch and only a registration touches this one, so a program with no tick site
+declares no symbol and the size law reports no line. Both halves are gated
+(`ck_driver/tests/timer_table_size.rs` against the emitted object's own symbol
+size, `ck_driver/tests/sizes_query.rs` against the report tree), and the capacity
+is pinned from the runtime side by the `timer_table_capacity_is_sixty_four` /
+`timer_table_full_traps` capability cell pair.
 
 Every term is bounded **because the value types and loops are bounded** —
 `bounded-everything` paying out at the region level. The region is reserved once

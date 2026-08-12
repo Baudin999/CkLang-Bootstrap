@@ -59,6 +59,22 @@ impl IntrinsicTargets {
         self.by_fn.contains_key(&fn_id)
     }
 
+    /// Whether `fn_id` is the recurring-tick grain — the one registration that
+    /// appends a row to the program-wide timer table ([`super::tick`]).
+    ///
+    /// **Opcode-keyed, exactly like the emit path** (`call.rs` compares the
+    /// same `tick::OP_TICK`): the callee's registered identity
+    /// decides, never the fn's spelling at the call site. Public so the driver's
+    /// size query answers "does this program register a tick?" with the same
+    /// test codegen answers "is this call a registration?" with — one constant,
+    /// two readers, no name match.
+    #[must_use]
+    pub fn is_tick(&self, fn_id: FnId) -> bool {
+        self.by_fn
+            .get(&fn_id)
+            .is_some_and(|(_, op)| op == super::tick::OP_TICK)
+    }
+
     /// The `(module, op)` qualified name of an intrinsic fn, if `fn_id` is one.
     #[must_use]
     pub(super) fn lookup(&self, fn_id: FnId) -> Option<(&str, &str)> {
