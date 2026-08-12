@@ -1,0 +1,101 @@
+# page: /Spread.ck
+
+// CELL: a message a handler enqueues DURING a drain waits for the next tick.
+//
+// Law:     one drain services the messages RESIDENT when the tick began. The
+//          resident count is read once and the pass steps exactly that many
+//          times, so a tick costs `resident × worst handler` — a calculable
+//          number — instead of chasing a chain of unknown length inside one
+//          tick. `ck_load/src/desugar/lifecycle.rs::emit_drain_fns`.
+// Position: a `receive` handler enqueueing into its own actor, observed
+//          against the wall clock.
+//
+// This is the one cell that can SEE the tick boundary, because a CkLang program
+// has no other way to observe it: nothing about the arrival order, the count or
+// the exit code differs between chasing and deferring. So the app reads
+// `Time::now()` at the first arrival and again at the fourth and raises unless
+// at least ONE tick period (the 1 ms default) elapsed between them. Four
+// arrivals are three tick boundaries apart, ~3 ms; the drain that chased the
+// chain inside one tick measured ~10 µs and exits 101 with `Broken::SameTick`
+// (probed 2026-08-12 against that build). The assertion is a LOWER bound, and
+// the recurrence re-anchors a row to `now + interval` when it fires it, so load
+// can only make the number bigger — there is no direction in which this flakes.
+
+mod Spread
+
+trait Error { hint: String }
+
+record Hop {}
+
+data Broken composes Error {
+  WrongCount,
+  SameTick,
+}
+
+actor Spread {
+  let mut seen: Int = 0;
+  let mut t0: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Hop>(m: Hop) -> Unit {
+    seen with mut (seen + 1);
+    stamp(seen);
+    step(seen);
+  }
+
+  // The first arrival opens the window. A helper per arm, because both arms of
+  // a statement `match` end in a call and the mutation is a statement.
+  fn stamp(n: Int) -> Unit {
+    match n == 1 {
+      true  -> { begin(); }
+      false -> { idle(); }
+    }
+  }
+
+  fn begin() -> Unit {
+    let now = Time::now();
+    t0 with mut (now);
+  }
+
+  fn idle() -> Unit {}
+
+  fn step(n: Int) -> Unit {
+    match n < 4 {
+      true  -> { self.send(Spread::Hop {}); }
+      false -> { settle(n); }
+    }
+  }
+
+  fn settle(n: Int) -> Unit {
+    let now = Time::now();
+    let elapsed = now - t0;
+    let v = verify(n, elapsed);
+    stop();
+  }
+}
+
+fn verify(n: Int, elapsed: Int) -> Int {
+  match n == 4 {
+    true  -> match elapsed > 1000000 {
+      true  -> 0
+      false -> Panic::raise(Broken::SameTick, "the four arrivals landed inside one tick — a message enqueued during a drain was serviced by that same drain instead of waiting for the next one")
+    }
+    false -> Panic::raise(Broken::WrongCount, "the chain did not reach four arrivals — a hop was lost between the self-send, the mailbox and the dispatch")
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let s: ActorRef<Spread::Spread> = Actor::start::<Spread::Spread>();
+    s.send(Spread::Hop {});
+  }
+}
+
+# capability
+
+runs: 0

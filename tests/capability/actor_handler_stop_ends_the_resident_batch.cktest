@@ -1,0 +1,79 @@
+# page: /Killer.ck
+
+// CELL: a handler that `stop()`s its own actor ends the pass, mid-batch.
+//
+// Law:     `stop` is the hard kill — deregister plus `munmap` of the WHOLE
+//          region, mailboxes included. A handler may lawfully call it, so the
+//          drain's condition asks the registry before it asks its own count:
+//          `ck_more` reads `ck_pending`, which answers 0 for a dead instance
+//          (`Supervisor::peek_base` — it never raises and never dereferences)
+//          before it looks at the resident count. Without that probe a counted
+//          loop would keep stepping into freed memory.
+// Position: `receive` body, `stop()` with resident messages still behind it.
+//
+// Three messages are resident when the tick begins; the SECOND handler stops
+// the actor. The third is never dispatched — its slot dies with the region —
+// and `guard` is the poison that would raise if it ever were. Exit 0 is the
+// whole claim: the pass ended at the stop rather than walking the count out.
+//
+// The sibling `receive_handler_stops_its_actor` pins the single-message case,
+// where there is nothing behind the stop to walk into.
+
+mod Killer
+
+trait Error { hint: String }
+
+record Ping {}
+
+data Broken composes Error {
+  Overrun,
+}
+
+actor Killer {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    seen with mut (seen + 1);
+    decide(seen);
+  }
+
+  fn decide(n: Int) -> Unit {
+    match n < 2 {
+      true  -> { idle(); }
+      false -> { finish(n); }
+    }
+  }
+
+  fn idle() -> Unit {}
+
+  fn finish(n: Int) -> Unit {
+    let v = guard(n);
+    stop();
+  }
+}
+
+fn guard(n: Int) -> Int {
+  match n == 2 {
+    true  -> 0
+    false -> Panic::raise(Broken::Overrun, "a message was dispatched after the handler stopped the actor — the drain walked its count out over a freed region")
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Killer::Killer> = Actor::start::<Killer::Killer>();
+    k.send(Killer::Ping {});
+    k.send(Killer::Ping {});
+    k.send(Killer::Ping {});
+  }
+}
+
+# capability
+
+runs: 0

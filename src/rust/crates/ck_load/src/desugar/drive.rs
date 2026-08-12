@@ -79,9 +79,12 @@ use std::fmt::Write as _;
 /// assert wall clock as the parked-not-spun proxy, and below ~500 µs those
 /// assertions start measuring timer slack rather than the tick, and go flaky.
 ///
-/// The speed a lower value would buy is illusory anyway: a drain empties the
-/// WHOLE mailbox, so a burst of messages costs ONE period rather than one per
-/// message. A typical actor test is 1–2 periods (~2 ms) and a
+/// The speed a lower value would buy is illusory anyway: a drain services every
+/// message RESIDENT when it began, so a burst costs ONE period rather than one
+/// per message. (A chain does cost a period per hop — a message a handler
+/// enqueues waits for the next tick — which is what makes a tick's duration
+/// `resident × worst handler` and therefore calculable; `lifecycle.rs`'s
+/// `emit_drain_pass`.) A typical actor test is 1–2 periods (~2 ms) and a
 /// root → child → grandchild chain is one period per hop (~3 ms); even if all
 /// ~118 corpus apps were tick-driven at three periods each that is ~350 ms for
 /// the entire suite. 1 ms is where timing error drops under 6% while the

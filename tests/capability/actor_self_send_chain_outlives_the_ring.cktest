@@ -1,0 +1,74 @@
+# page: /Chain.ck
+
+// CELL: a self-send chain DEEPER than the declared ring runs to completion.
+//
+// Law:     `concurrency N` is the RING SIZE — how many blocks are reserved, so
+//          how many messages can be resident at once. It is not a limit on how
+//          much work an actor may do over its life. A handler that puts one
+//          message in its own mailbox is only ever ONE message resident, so a
+//          chain of any length fits a ring of two: the drain services the
+//          messages resident when the tick began, and the hop the handler just
+//          created is serviced by the next tick.
+// Position: a `receive` handler enqueueing into its own actor, repeatedly.
+//
+// `receive<Hop>` declares `concurrency 2` and the chain is SIX hops — three
+// times the ring. It exits 0. Nothing here is bounded by the ring except how
+// many messages may be in flight at one instant, which is one.
+//
+// Crash-or-clean, so exit 0 IS the proof: `verify` raises unless exactly six
+// arrivals were counted when the gate fired.
+
+mod Chain
+
+trait Error { hint: String }
+
+record Hop {}
+
+data Broken composes Error {
+  WrongCount,
+}
+
+actor Chain {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Hop>(m: Hop) -> Unit concurrency 2 {
+    seen with mut (seen + 1);
+    step(seen);
+  }
+
+  fn step(n: Int) -> Unit {
+    match n < 6 {
+      true  -> { self.send(Chain::Hop {}); }
+      false -> { settle(n); }
+    }
+  }
+
+  fn settle(n: Int) -> Unit {
+    let v = verify(n);
+    stop();
+  }
+}
+
+fn verify(n: Int) -> Int {
+  match n == 6 {
+    true  -> 0
+    false -> Panic::raise(Broken::WrongCount, "the chain did not reach six arrivals — a hop was lost between the self-send, the mailbox and the dispatch")
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Chain::Chain> = Actor::start::<Chain::Chain>();
+    k.send(Chain::Hop {});
+  }
+}
+
+# capability
+
+runs: 0

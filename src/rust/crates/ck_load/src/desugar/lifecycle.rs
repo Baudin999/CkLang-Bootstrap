@@ -24,10 +24,10 @@
 //!   `ck_put`, which stages the message words and then marks the slot with its
 //!   arrival stamp — the mark IS the commit (`Slots.ck`);
 //! - **delivery at dispatch** — `ck_step` takes the GLOBALLY oldest stamp
-//!   across the actor's mailboxes, reads that slot's payload address, frees the
-//!   slot, and dispatches; `ck_recv_i` passes the payload address to
-//!   `Receive::receive` type-seated at the row's `M`, so codegen hands it over
-//!   as the by-ref record base — the record IS the slot.
+//!   across the actor's mailboxes, reads that slot's payload address, marks the
+//!   slot RUNNING, dispatches, and frees it afterwards; `ck_recv_i` passes the
+//!   payload address to `Receive::receive` type-seated at the row's `M`, so
+//!   codegen hands it over as the by-ref record base — the record IS the slot.
 //!
 //! The layout the size law describes, literally:
 //!
@@ -48,12 +48,16 @@
 //!   word, so the size law above hides nothing;
 //! - the copy loop is bounded `while<64>` — a message wider than 64 words
 //!   (512 B) trips the loop bound honestly at runtime;
-//! - a slot is FREED before its handler runs (the pre-payload release order,
-//!   kept so a self-stopping handler never writes into its freed region): the
-//!   payload words stay intact until an enqueue over-writes them — over-write,
-//!   never free (`CLAUDE.md` · the actor model). Under this one-at-a-time drain
-//!   "consumed" and "free" are therefore the same instant, which is why
-//!   `Slots.ck`'s third state (`running`) has nothing to observe yet;
+//! - a slot is RUNNING for the whole of its handler and freed after it returns,
+//!   guarded (`ck_done` probes the registry first, so a self-stopping handler
+//!   never writes into its freed region). The payload words then stay intact
+//!   until an enqueue over-writes them — over-write, never free (`CLAUDE.md` ·
+//!   the actor model). `Slots.ck`'s third state is load-bearing, not
+//!   bookkeeping: a running slot is neither selectable nor ALLOCATABLE, so a
+//!   handler that enqueues into its own actor cannot be handed the very block it
+//!   is reading its message out of — and when the ring is otherwise full it gets
+//!   the one sanctioned mailbox crash instead
+//!   (`tests/capability/actor_self_send_into_a_full_ring_raises`);
 //! - selecting a mailbox by a RUNTIME tag never puts a may-raise call in a
 //!   `match` arm (LC10 sanctions only a statement, a `let` initializer or a
 //!   block tail): the arms carry WORDS — the selected mailbox's base address
@@ -153,7 +157,7 @@ pub(super) fn emit_runtime_fns(
     );
     let msg_anns = emit_send_fns(receives, out, marks);
     emit_mailbox_layout(name, receives, &msg_anns, out, marks);
-    emit_drain_fns(receives.len(), out);
+    emit_drain_fns(receives, out);
     emit_step_fn(name, bindings, out, marks);
     let _ = write!(
         out,
@@ -266,7 +270,16 @@ fn emit_mailbox_layout(
 /// static per-mailbox chains the winning tag selects. All monomorphic: the
 /// receive set is known at generation time, so there is no dynamic map, no
 /// vtable and no indirect call.
-fn emit_drain_fns(n: usize, out: &mut String) {
+///
+/// How much ONE pass takes is [`emit_drain_pass`]'s subject, and the Σ it needs
+/// — `Σ over the receive fns of concurrency N`, the actor's whole resident
+/// population — is folded here, where the receive set is in hand.
+fn emit_drain_fns(receives: &[ReceiveParts<'_>], out: &mut String) {
+    let n = receives.len();
+    // Σ over the receive fns of `concurrency N` — the actor's whole resident
+    // population. Every term is `1..=1024` (`mailbox::read_concurrency`), so
+    // the sum cannot overflow a `u64` for any receive set a page can hold.
+    let ring: u64 = receives.iter().map(|r| r.concurrency).sum();
     let mailbox_fold = |op: &str, inner: &str| {
         let mut s = String::new();
         for i in 0..n {
@@ -351,10 +364,83 @@ fn emit_drain_fns(n: usize, out: &mut String) {
          }\n  \
          0\n}\n\n",
     );
+    emit_drain_pass(ring, out);
+}
+
+/// The DRAIN PASS itself — the three fns that decide how much ONE tick does.
+///
+/// # What one pass services: the messages RESIDENT when the tick begins
+///
+/// `ck_drain` reads the resident count ONCE, into `n`, and steps exactly that
+/// many times. A message a handler enqueues *during* the pass lands in a slot
+/// and is serviced by the NEXT tick. That is what makes a tick's duration a
+/// calculable number rather than a function of runtime data: `resident × worst
+/// handler`, with `resident ≤ Σ over the receive fns of concurrency N` — a Σ
+/// the program already declared and `ckc sizes` already reports.
+///
+/// **The loop's static bound IS that Σ**, folded in Rust and written as an
+/// integer literal. It replaces a magic `1024` derived from nothing. It is not
+/// a limit, not a budget and not a quantum: a mailbox has exactly `N` slots so
+/// it can hold at most `N` messages, `ck_filled` never counts more than Σ, and
+/// the counted loop therefore **provably cannot reach the bound**. A `while<K>`
+/// bound is ENFORCED — iteration K+1 begun while the condition still holds calls
+/// `Bounds::exceeded` → `IterationBound::Exceeded`
+/// (`ck_lower::lower::loop_lower`) — and this one is unreachable, so the drain
+/// invents NO failure mode. The one sanctioned mailbox crash stays exactly where
+/// the model puts it: all blocks in use and another call arrives, raised by
+/// `Slots::claim` with the sentence `emit_send_fns` writes.
+///
+/// A self-send chain deeper than the ring therefore runs to COMPLETION, one hop
+/// per tick, instead of being chased inside one tick (unbounded) or truncated by
+/// a raise. `corpus_test_run/receive_recurs` is exactly that shape: four
+/// arrivals, now four ticks.
+///
+/// # Ordering: the resident `n` really are the `n` that get taken
+///
+/// `ck_step` dispatches the globally lowest FILLED stamp (`ck_low` →
+/// `Slots::low`, whose fold skips every slot whose word is `< 1`, i.e. free AND
+/// running). A message enqueued mid-pass is stamped `ck_clock` = `1 +` the
+/// highest stamp resident anywhere in the actor, and `Slots::high` takes
+/// MAGNITUDES, so the running slot and every still-filled original are all
+/// counted: the new stamp is strictly greater than all of them. The originals
+/// are strictly preferred at every one of the `n` steps.
+///
+/// # Liveness: a handler may lawfully `stop()` its own actor
+///
+/// `stop` is the §3a hard kill — deregister + `munmap` of the whole region — so
+/// a purely counted loop would keep stepping into freed memory. `ck_more` is the
+/// condition and it asks BOTH questions: `ck_pending` first (which reads
+/// `Supervisor::peek_base` and answers 0 for a dead instance, never
+/// dereferencing), then whether the count is used up. The may-raise probe sits
+/// in a `let` initializer and the `match` arms carry only words — LC10's shape,
+/// the same one `ck_sel` uses.
+fn emit_drain_pass(ring: u64, out: &mut String) {
     let _ = write!(
         out,
         "fn ck_pending(cell: usize, id: ActorId) -> Int {{\n  match Supervisor::peek_base(cell, id) == 0 {{\n    true  -> 0\n    false -> ck_filled(Supervisor::base_of(cell, id))\n  }}\n}}\n\n\
-         fn ck_drain(cell: usize, id: ActorId) -> Int {{\n  while<1024> ck_pending(cell, id) > 0 {{\n    ck_step(cell, id);\n  }}\n  0\n}}\n\n"
+         // The drain's condition, asking BOTH questions in one word: is this instance\n\
+         // still live and still holding a message (`ck_pending` — 0 for a stopped actor,\n\
+         // which is what stands between a counted loop and a step into freed memory),\n\
+         // and is the pass's own count still unspent. The probe is a `let` initializer\n\
+         // and the arms carry only words — LC10's shape.\n\
+         fn ck_more(cell: usize, id: ActorId, i: Int, n: Int) -> Int {{\n  \
+         let p = ck_pending(cell, id);\n  \
+         match i < n {{\n    true  -> p\n    false -> 0\n  }}\n}}\n\n\
+         // ONE drain services the messages RESIDENT when it began: `n` is read once,\n\
+         // and a message a handler enqueues during the pass lands in a slot and is\n\
+         // serviced by the NEXT tick. `{ring}` is `Σ over the receive fns of concurrency\n\
+         // N` — the ring's own capacity, so `n` can never exceed it and the bound is\n\
+         // unreachable. It is the reserve, not a budget: a mailbox holds at most the\n\
+         // slots it declared, and the one crash stays where the model puts it, at\n\
+         // `Slots::claim`.\n\
+         fn ck_drain(cell: usize, id: ActorId) -> Int {{\n  \
+         let n = ck_pending(cell, id);\n  \
+         let mut i: Int = 0;\n  \
+         while<{ring}> ck_more(cell, id, i, n) > 0 {{\n    \
+         ck_step(cell, id);\n    \
+         i with mut i + 1;\n  \
+         }}\n  \
+         0\n}}\n\n"
     );
 }
 
@@ -462,11 +548,13 @@ fn emit_send_fns(
 /// touching the slot: a stopped actor leaves its slot running in memory that no
 /// longer exists, which is exactly nothing.
 ///
-/// Honest scope: with a synchronous run-to-completion drain nothing else can
-/// observe the running window — no second dispatch is in flight and (today)
-/// nothing enqueues from inside a handler, so `running` and `free` differ only
-/// for the duration of one call. The state is the right shape for when dispatch
-/// CAN overlap, and it is not carrying machinery for that day.
+/// Honest scope: dispatch is synchronous run-to-completion on one thread, so no
+/// second dispatch is ever in flight. What DOES observe the running window is a
+/// handler that enqueues into its own actor — `Slots::free` skips the running
+/// slot, so the self-send is handed a different block, or none at all when the
+/// ring is otherwise full (`tests/capability/actor_self_send_into_a_full_ring_raises`).
+/// The state is also the right shape for when dispatch CAN overlap, and it is
+/// not carrying machinery for that day.
 ///
 /// The dispatch call's arg 0 (an FE-clean decoy literal) is release-marked to
 /// the `base` local: the record IS the region.
