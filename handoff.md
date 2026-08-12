@@ -28,7 +28,7 @@ unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo test --workspace                        1404 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **76 cells** (`CELL_COUNT` 76, asserted both directions).
+`tests/capability/` = **80 cells** (`CELL_COUNT` 80, asserted both directions).
 `tests/corpus_test_run/` = 123 apps. `tests/corpus_parked/` = 4
 (`dummy_supervisor`, `route`, `scheduler_tick`, `todo`).
 
@@ -91,6 +91,12 @@ disarmed, which *is* the teardown.
 **`ck_arm` is the last statement of `ck_start`** — the tick cannot fire before
 the user's `spawn` body completes.
 
+**The rows live in ONE program-wide table**, 64 rows × 56 B + a 16 B header =
+**3600 B**, published as `ck_codegen::tick` and reported by `ckc sizes` as
+a program-level line (`timer table (program-wide)`) — never inside an actor's
+region, because an actor holds a *row*. A program with no tick site declares no
+cell and pays nothing. `plan_actor.md` §1a carries the corrected formula.
+
 **The interval** is `const tickInterval: Int` in `project.ck` — nanoseconds,
 optional, **default 1 ms**, floor 100_000 ns (**E0605**). Read from the *entry*
 project only and threaded into the desugar from `loader::load_unit`. It feeds
@@ -131,10 +137,6 @@ yet".
 
 ### Owed, not blocking
 
-- **The size law owes `timer_table.capacity × stride`** (`plan_actor.md:104`).
-  The table is one program-global cell in the entry shell, not part of any
-  actor's region — so it is a *program*-level term the law does not yet model.
-  "Every size is calculable" is the whole point, so this is real debt.
 - **Two actors cannot message each other symmetrically.** Round-trip works
   (`records_04` carries `replyTo: ActorRef<T>` and keeps the graph a DAG), but a
   true A↔B cycle is E0601, and a shared message module does not escape it
@@ -236,7 +238,7 @@ unset RUSTUP_TOOLCHAIN
 ```
 
 Baseline to beat: **1404 passed · 0 failed · 1 ignored, 0 clippy warnings**,
-`CELL_COUNT` 76. **No LoC cap raised** — split the module. Report exact counts.
+`CELL_COUNT` 80. **No LoC cap raised** — split the module. Report exact counts.
 
 `ck_driver::actor_behavior_run::interface_spawn_body_dispatches_and_prints`
 flakes under full-suite parallelism (Docker) and passes in isolation. If it and

@@ -65,6 +65,7 @@ use super::{ClosureAnalysis, CompileError, Tables, analyze_closure};
 mod allocs;
 mod decls;
 mod fns;
+mod program;
 
 #[cfg(test)]
 mod tests;
@@ -136,6 +137,11 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
     for plan in &plans {
         root.push(render_file(plan, &inputs, &layout, &interner));
     }
+    // The program-level terms come last and are NOT any file's and NOT any
+    // actor's: what the actors cost is above, what the drive costs is here.
+    if let Some(node) = program::node(plans.iter().any(|p| p.registers_tick)) {
+        root.push(node);
+    }
     Ok(root)
 }
 
@@ -202,6 +208,11 @@ struct FilePlan<'a> {
     /// what makes every span on it the expansion's position. See
     /// [`DESUGARED_POSITIONS`].
     desugared: bool,
+    /// Whether any body on this page registers the recurring tick — the fact
+    /// that makes the program declare the program-wide timer table
+    /// ([`program`]). A page-level observation folded to a program-level term,
+    /// because the table is one cell for the whole program.
+    registers_tick: bool,
     decls: Vec<decls::DeclPlan>,
     fns: Vec<fns::FnPlan>,
 }
@@ -232,6 +243,7 @@ fn plan_file<'a>(
         path: crate::load::display_path(&f.path),
         src: &f.src,
         desugared: !f.expansions.blocks.is_empty(),
+        registers_tick: program::registers_tick(&resolved, &analysis.intrinsics),
         decls: decls::plan(f, scope, interner, &tables.seat_widths),
         fns: fns::plan(f, scope, &resolved, (inputs, &facts, tables), interner),
     })

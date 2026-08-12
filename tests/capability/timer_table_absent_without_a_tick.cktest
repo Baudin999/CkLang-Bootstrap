@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: a program with no actor and no registration site — the shape that must
+// NOT pay for the drive it does not run.
+//
+// Law:     a program-global cell is defined on FIRST TOUCH (`ck_codegen`'s cell
+//          mechanism), and the only thing that touches the timer table is a
+//          registration. So a program that registers nothing never declares the
+//          symbol, and the size law agrees: `ckc sizes` emits no program-level
+//          timer-table line for it. The term is conditional, never a flat tax.
+// Position: `fn main` alone, the smallest program there is — no `actor`, no
+//          `receive`, no `Floor::tick` anywhere in the closure.
+//
+// This cell records the RUNTIME half (it compiles and exits 7, so the shape is
+// real rather than hypothetical). The two size halves are gated where they can
+// be observed, because the `# capability` block has no size outcome form:
+//
+//   - `ck_driver/tests/timer_table_size.rs` — the emitted object carries no
+//     `ck_tick_table` symbol at all;
+//   - `ck_driver/tests/sizes_query.rs` — the report tree carries no
+//     program-level line.
+
+mod Main
+
+fn main() -> Int {
+  7
+}
+
+# capability
+
+runs: 7
