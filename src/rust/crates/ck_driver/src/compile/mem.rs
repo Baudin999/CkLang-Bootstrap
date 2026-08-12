@@ -117,9 +117,11 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
             &tables.payload_types,
             list_id,
         );
-        let (mailbox, mailbox_unbounded) = super::seat_resolve::actor_mailbox(f, &seat_widths);
-        let mut arena = arena_size_with_mailbox(&[record_ty], &[], mailbox, &layout);
-        arena.unbounded.extend(mailbox_unbounded);
+        // `--mem` reports BYTES; the per-receive purity tier the same settlement
+        // carries is a `ckc sizes` report line, not an arena factor.
+        let mb = super::seat_resolve::actor_mailbox(f, &seat_widths);
+        let mut arena = arena_size_with_mailbox(&[record_ty], &[], mb.mailbox, &layout);
+        arena.unbounded.extend(mb.unbounded);
         return Ok(arena);
     }
 

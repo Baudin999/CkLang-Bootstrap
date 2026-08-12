@@ -124,7 +124,9 @@ fn counter_reports_its_real_mailbox_bytes_per_receive() {
     );
 
     // The breakdown is per `receive`, and the two terms differ ONLY by the
-    // depth their slots declared — that is the whole point of D1 + D2.
+    // depth their slots declared — that is the whole point of D1 + D2. Both are
+    // `mutating` (T15/D6): `Inc` writes `index` with `with mut`, and `Report`
+    // reaches `stop()` through `announce`.
     let mb = find(actor, "mailbox").expect("the mailbox region");
     let terms: Vec<(&str, &str)> = mb
         .children
@@ -134,8 +136,8 @@ fn counter_reports_its_real_mailbox_bytes_per_receive() {
     assert_eq!(
         terms,
         [
-            ("receive<Inc> x 5 slots of 8 B", "56 B"),
-            ("receive<Report> x 4 slots of 8 B", "48 B"),
+            ("receive<Inc> x 5 slots of 8 B · mutating", "56 B"),
+            ("receive<Report> x 4 slots of 8 B · mutating", "48 B"),
         ]
     );
 
@@ -216,6 +218,43 @@ fn a_bounded_list_field_sizes_concretely_on_every_query_that_sizes_it() {
     assert_eq!(
         arena.state_bytes, 72,
         "the two queries must not disagree about one record"
+    );
+}
+
+/// **T15 / owner decision D6 — the purity tier is reported per `receive`.**
+///
+/// The tier is DERIVED, never declared: nothing in the fixture writes one, and
+/// no generated signature changes with it (`ck_load::desugar::tier`). It rides
+/// the mailbox line because that line already IS the per-`receive` report, and
+/// this language is built so an AI author can read back what the compiler
+/// concluded rather than guess it.
+///
+/// All four cells of the classification, on one actor:
+///
+/// - `Bump` **mutating** — `with mut`, the one mutation operator, on a binding;
+/// - `Peek` **reading** — reaches the binding through a helper, never writes it;
+/// - `Free` **pure** — no actor-scope access and nothing effectful in reach;
+/// - `Noisy` **reading** — the half D6's prose does not name. It touches no
+///   state at all, yet it is not pure: it reaches an `effect` row through a
+///   helper, so its output is observable. It declares no row of its own,
+///   because a written row names only the effects a body incurs DIRECTLY
+///   (docs/effect-rows.md) — which is exactly why the effect half of the test
+///   is closed over the call graph and not read off the handler's own row.
+#[test]
+fn each_receive_reports_its_derived_purity_tier() {
+    let tree = app_sizes(&fixture("sizes_receive_tiers"), &stdlib_root())
+        .expect("the tier fixture is clean");
+    let actor = find(&tree, "actor Main").expect("the receiving actor is reported");
+    let mb = find(actor, "mailbox").expect("the mailbox region");
+    let terms: Vec<&str> = mb.children.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(
+        terms,
+        [
+            "receive<Bump> x 4 slots of 8 B · mutating",
+            "receive<Peek> x 4 slots of 8 B · reading",
+            "receive<Free> x 4 slots of 8 B · pure",
+            "receive<Noisy> x 4 slots of 8 B · reading",
+        ]
     );
 }
 

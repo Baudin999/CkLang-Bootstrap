@@ -210,12 +210,12 @@ pub(crate) fn seat_facts_for(
 pub(crate) fn actor_mailbox(
     file: &ck_load::LoadedFile,
     seat_widths: &HashMap<Span, u32>,
-) -> (ck_types::Mailbox, Vec<ck_types::UnboundedComponent>) {
+) -> ActorMailbox {
+    let mut out = ActorMailbox::default();
     if file.mailboxes.is_empty() {
-        return (ck_types::Mailbox::default(), Vec::new());
+        return out;
     }
     let mut terms = Vec::with_capacity(file.mailboxes.len());
-    let mut unresolved = Vec::new();
     for mb in &file.mailboxes {
         let s = Span::new(
             file.file,
@@ -223,13 +223,34 @@ pub(crate) fn actor_mailbox(
             ck_span::BytePos(u32::try_from(mb.width_seat.1).unwrap_or(u32::MAX)),
         );
         match seat_widths.get(&s) {
-            Some(&w) => terms.push((mb.message.clone(), mb.concurrency, u64::from(w))),
-            None => unresolved.push(ck_types::UnboundedComponent {
+            Some(&w) => {
+                terms.push((mb.message.clone(), mb.concurrency, u64::from(w)));
+                out.tiers.push(mb.tier);
+            }
+            None => out.unbounded.push(ck_types::UnboundedComponent {
                 path: format!("mailbox.{}", mb.message),
                 ty: "Mailbox".to_owned(),
                 reason: ck_types::UnboundedReason::UnknownType,
             }),
         }
     }
-    (ck_types::Mailbox::from_terms(terms), unresolved)
+    out.mailbox = ck_types::Mailbox::from_terms(terms);
+    out
+}
+
+/// One actor's mailbox facts, as [`actor_mailbox`] settles them: the sized
+/// [`ck_types::Mailbox`], anything it could not size, and the per-`receive`
+/// purity tier (D6/T15).
+///
+/// `tiers` is parallel to `mailbox.terms` **by construction** — both are pushed
+/// in the same loop iteration, so a term that could not be sized takes its tier
+/// out of the report with it rather than shifting every later row onto the
+/// wrong handler. The tier is deliberately NOT a field of `ck_types::Mailbox`:
+/// that type is the arena-size law and its terms are named byte factors, and a
+/// purity tier is neither.
+#[derive(Default)]
+pub(crate) struct ActorMailbox {
+    pub(crate) mailbox: ck_types::Mailbox,
+    pub(crate) unbounded: Vec<ck_types::UnboundedComponent>,
+    pub(crate) tiers: Vec<ck_load::ReceiveTier>,
 }

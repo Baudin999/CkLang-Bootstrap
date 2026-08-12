@@ -28,7 +28,7 @@ pub use manifest::{Dependency, Manifest};
 mod desugar;
 pub use desugar::{
     DEFAULT_TICK_INTERVAL_NS, DesugaredModule, Expansions, MIN_TICK_INTERVAL_NS, MailboxSpec,
-    RegionSeat, ReleaseSeat, SendSite, TypeSeat, WidthSeat, desugar_actors,
+    ReceiveTier, RegionSeat, ReleaseSeat, SendSite, TypeSeat, WidthSeat, desugar_actors,
 };
 
 mod fingerprint;
