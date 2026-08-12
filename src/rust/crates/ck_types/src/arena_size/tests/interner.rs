@@ -33,14 +33,29 @@ fn int_in(interner: &mut Interner) -> Ty {
     Ty::nominal(id, vec![])
 }
 
-/// Register a `String` type in the interner (binding `string_id`) and return
-/// its nominal — the interner twin of the parent module's `string_ty()`
-/// fixture (values V4: `String` sizes as the two-word handle + unbounded
-/// content, recognized by `string_id`, never by name).
-fn string_in(interner: &mut Interner) -> Ty {
+/// Register a `String` type in the interner (binding `string_id`, with the
+/// declared representation `Types.ck` gives it) and return its nominal — the
+/// interner twin of the parent module's `string_ty()` fixture (values V4:
+/// `String` sizes as its declared descriptor + unbounded content, recognized
+/// by `string_id`, never by name).
+fn string_in(interner: &mut Interner, fields: &mut FieldTypeTable) -> Ty {
     let id = alloc_type(interner, "String");
     interner.register_string_id(id);
+    register_descriptor_rep(interner, fields, id);
     Ty::nominal(id, vec![size_arg(8)])
+}
+
+/// Register `Types.ck`'s `= (| position: usize, len: usize |)` representation
+/// on `id` — the ONE declaration both `newtype String<size: Size>` and
+/// `newtype List<T, size: Size>` carry, and the only place either type's width
+/// comes from (there is no byte constant for it in `arena_size`). A fixture
+/// that binds `string_id` / the list id WITHOUT this is a type whose
+/// declaration says nothing, and sizes as honestly opaque.
+fn register_descriptor_rep(interner: &mut Interner, fields: &mut FieldTypeTable, id: TypeId) {
+    let usize_ty = int_in(interner);
+    let position = add_field(interner, fields, "position", usize_ty.clone());
+    let len = add_field(interner, fields, "len", usize_ty);
+    interner.register_newtype_rep(id, vec![position, len]);
 }
 
 fn alloc_type(interner: &mut Interner, name: &str) -> TypeId {
@@ -89,7 +104,7 @@ fn interner_layout_string_field_is_unbounded() {
     let rid = alloc_type(&mut interner, "User");
     let int = int_in(&mut interner);
     let f1 = add_field(&mut interner, &mut fields, "id", int);
-    let string = string_in(&mut interner);
+    let string = string_in(&mut interner, &mut fields);
     let f2 = add_field(&mut interner, &mut fields, "name", string);
     interner.register_record_fields(rid, vec![f1, f2]);
 
@@ -120,15 +135,60 @@ fn interner_layout_missing_field_type_reads_unknown() {
 #[test]
 fn interner_layout_detects_the_list_type() {
     let mut interner = Interner::new();
+    let mut fields = FieldTypeTable::new();
+    let payloads = PayloadTypeTable::new();
+    let list_id = alloc_type(&mut interner, "List");
+    register_descriptor_rep(&mut interner, &mut fields, list_id);
+    let int = int_in(&mut interner);
+
+    let layout = InternerLayout::new(&interner, &fields, &payloads, Some(list_id));
+    assert!(layout.is_list(list_id));
+    let ty = nom(list_id.0, vec![int, size_arg(3)]);
+    // The DECLARED descriptor (16) + 3 element words — not a buffer-pointer
+    // word. `List` and `String` declare the identical representation.
+    assert_eq!(type_size(&ty, &layout).bounded_bytes, 16 + 3 * 8);
+}
+
+#[test]
+fn interner_layout_list_without_a_declared_rep_is_opaque() {
+    // The honesty guard behind the declaration-read law: a list type whose
+    // declaration registered NO representation has no calculable descriptor,
+    // so it is reported unbounded rather than given a fabricated width. This
+    // is the arm a hand-written `LIST_HANDLE_BYTES` constant used to hide.
+    let mut interner = Interner::new();
     let fields = FieldTypeTable::new();
     let payloads = PayloadTypeTable::new();
     let list_id = alloc_type(&mut interner, "List");
     let int = int_in(&mut interner);
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, Some(list_id));
-    assert!(layout.is_list(list_id));
     let ty = nom(list_id.0, vec![int, size_arg(3)]);
-    assert_eq!(type_size(&ty, &layout).bounded_bytes, 8 + 3 * 8);
+    let s = type_size(&ty, &layout);
+    assert_eq!(s.bounded_bytes, 0);
+    assert_eq!(s.unbounded[0].reason, UnboundedReason::Opaque);
+}
+
+#[test]
+fn interner_layout_string_and_list_descriptors_are_identical() {
+    // `Types.ck` declares `newtype String<size: Size>` and
+    // `newtype List<T, size: Size>` with the IDENTICAL
+    // `= (| position: usize, len: usize |)` representation. Both widths are
+    // read off that one table, so they cannot drift apart — which is exactly
+    // what happened while each had its own constant.
+    let mut interner = Interner::new();
+    let mut fields = FieldTypeTable::new();
+    let payloads = PayloadTypeTable::new();
+    let string = string_in(&mut interner, &mut fields);
+    let list_id = alloc_type(&mut interner, "List");
+    register_descriptor_rep(&mut interner, &mut fields, list_id);
+    // A zero-bounded list is its descriptor alone.
+    let list_ty = nom(list_id.0, vec![int_in(&mut interner), size_arg(0)]);
+
+    let layout = InternerLayout::new(&interner, &fields, &payloads, Some(list_id));
+    let string_bytes = type_size(&string, &layout).bounded_bytes;
+    let list_bytes = type_size(&list_ty, &layout).bounded_bytes;
+    assert_eq!(string_bytes, 16);
+    assert_eq!(list_bytes, string_bytes);
 }
 #[test]
 fn interner_layout_sizes_a_payload_variant() {

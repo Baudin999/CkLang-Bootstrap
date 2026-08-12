@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// CELL: reading the LENGTH out of a list's descriptor when the list is a
+// RECORD FIELD rather than a local.
+//
+// Law:     `List<T, size>` is `= (| position: usize, len: usize |)` — the same
+//          two-word descriptor `String<size>` carries. A record field stores its
+//          value INLINE at the field's offset (records_02's nesting law), so a
+//          list field is those two words, not a buffer pointer.
+// Position: the FIELD, projected then descriptor-read (`h.xs.value.len`).
+//           `descriptor_list_len` runs the same read off a LOCAL.
+//
+// The pair matters because the two positions are sized by different code. The
+// local is priced by the frame walk; the field is priced by the record walk in
+// `ck_types::arena_size` AND laid out by `record_abi::resolve_newtype_rep` in
+// the driver. Those two disagreed: the ABI resolver read the declaration and
+// gave the field its 16 bytes, while `arena_size` kept a hand-written
+// `LIST_HANDLE_BYTES = 8` whose doc comment still cited `FieldRepr::ListPtr` —
+// a repr deleted when the descriptor law landed, and a name no enum in the
+// workspace has ever had. Every `List` field was under-counted by one word on
+// the arena side while codegen laid out two.
+//
+// This cell is the field-position half of the record: the `len` half of the
+// descriptor is readable THROUGH a projection, so the field really does hold
+// both words. `record_field_after_a_list_field` pins the same fact from the
+// offset side.
+
+mod Main
+
+record Holder { xs: List<Int, 8>, tail: Int }
+
+fn main() -> Int {
+  let h = Holder { xs: [40, 2], tail: 7 };
+  match h.xs.value.len == 2::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

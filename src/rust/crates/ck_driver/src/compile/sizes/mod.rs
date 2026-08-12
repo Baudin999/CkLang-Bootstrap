@@ -154,7 +154,13 @@ fn project_label(app_root: &Path) -> String {
 /// Every closure module file as a [`ParsedModule`] page — the layout tables'
 /// input. A file whose module name does not link is skipped (it contributed no
 /// scope either).
-fn closure_pages<'a>(
+///
+/// `pub(in crate::compile)` because every query that builds a
+/// [`ck_types::TypeLayout`] needs the SAME closure-wide input: the recursion
+/// query sizes parameters whose types (and whose `newtype` representations —
+/// `Types.ck`'s `List` / `String` descriptors) are declared in the stdlib, not
+/// in the app page being analyzed. One page's table reads those `Unknown`.
+pub(in crate::compile) fn closure_pages<'a>(
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     interner: &mut Interner,

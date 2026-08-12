@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// CELL: the record field that FOLLOWS a `List` field reads back correctly.
+//
+// Law:     a record's slots are contiguous in declaration order, each at the
+//          running byte sum of the widths before it (`record_abi`'s one
+//          flattening law). A `List<T, size>` field is its declared
+//          `(| position: usize, len: usize |)` descriptor — two words — so the
+//          field after it sits at +16, not +8.
+// Position: the field AFTER the list, read through a projection.
+//
+// This is the offset-side twin of `descriptor_list_len_in_record_field`. That
+// cell shows the descriptor's second word is READABLE; this one shows the
+// layout actually SPENDS both words, because a one-word list field would put
+// `tail` where the descriptor's `len` lives and this would return 2, not 42.
+//
+// It is the cell that pins the number `ck_types::arena_size` must agree with.
+// It kept a `LIST_HANDLE_BYTES = 8` constant — written when a list value really
+// was one buffer-pointer word, and left behind when `ValueRepr::ListPtr` was
+// deleted and the descriptor law made a list two words like every other
+// `newtype`. Both `arena_size` and `record_abi` now read the ONE declaration
+// (`TypeLayout::newtype_rep` / `resolve_newtype_rep`) instead of each writing
+// the width down, so the arena reservation and the emitted layout cannot drift
+// apart again — which is the only reason they ever did.
+
+mod Main
+
+record Holder { xs: List<Int, 8>, tail: Int }
+
+fn main() -> Int {
+  let h = Holder { xs: [1, 2], tail: 42 };
+  h.tail
+}
+
+# capability
+
+runs: 42

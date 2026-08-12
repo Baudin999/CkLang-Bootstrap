@@ -192,9 +192,9 @@ fn records_04_mailboxes_are_sized_off_each_receives_real_message_width() {
 /// The `List` handle is a **project-global** nominal, not a module-scope name:
 /// `List` is declared in the stdlib's `Types` and an app module imports
 /// nothing, so a per-module `scope.lookup("List")` misses it and every `List`
-/// field sizes OPAQUE instead of `handle + N x stride`. Both size queries must
-/// resolve it the one way the type lift does, so the fixture's bounded
-/// `List<Int, 4>` state field is worth its 40 bytes on both.
+/// field sizes OPAQUE instead of `descriptor + N x stride`. Both size queries
+/// must resolve it the one way the type lift does, so the fixture's bounded
+/// `List<Int, 4>` state field is worth its 48 bytes on both.
 #[test]
 fn a_bounded_list_field_sizes_concretely_on_every_query_that_sizes_it() {
     let dir = fixture("sizes_list_state");
@@ -202,16 +202,19 @@ fn a_bounded_list_field_sizes_concretely_on_every_query_that_sizes_it() {
     let actor = find(&tree, "actor Main").expect("the entry actor is reported");
     assert_eq!(
         value_of(actor, "xs: List<i64, 4>"),
-        "40 B",
-        "handle (8) + 4 x stride (8) — never opaque"
+        "48 B",
+        "the DECLARED `(position, len)` descriptor (16) + 4 x stride (8) — \
+         never opaque, and never the one buffer-pointer word a stale \
+         `LIST_HANDLE_BYTES` constant claimed after `ValueRepr::ListPtr` was \
+         deleted"
     );
-    assert_eq!(actor.value.as_deref(), Some("64 B"), "8 + 8 + 8 + 40");
+    assert_eq!(actor.value.as_deref(), Some("72 B"), "8 + 8 + 8 + 48");
 
     // ...and `--mem`, which folds the same law over the same record, agrees.
     let arena = actor_arena_size(&dir, &stdlib_root()).expect("the fixture is clean");
     assert!(arena.is_bounded(), "nothing here is unsizable: {arena:?}");
     assert_eq!(
-        arena.state_bytes, 64,
+        arena.state_bytes, 72,
         "the two queries must not disagree about one record"
     );
 }
@@ -307,8 +310,9 @@ fn a_frame_counts_every_slot_the_body_binds_and_what_the_body_allocates() {
         value_of(main, "stack (deepest call chain)"),
     ] {
         assert_eq!(
-            value, "80 B + unbounded (frame slots + body allocations)",
-            "`i: Int` (8) + `block: List<Int, 8>` (72) — never a bare 0"
+            value, "88 B + unbounded (frame slots + body allocations)",
+            "`i: Int` (8) + `block: List<Int, 8>` (80 = the declared 16-byte \
+             descriptor + 8 x 8) — never a bare 0"
         );
     }
     assert!(
