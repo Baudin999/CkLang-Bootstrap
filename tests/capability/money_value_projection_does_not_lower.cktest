@@ -1,6 +1,8 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — projection on a tag-parameterised world type
+// STATUS: BROKEN — projection on a tag-parameterised newtype across a module
+//         boundary; see `tag_newtype_operator_across_a_module_boundary` for the
+//         experiment that isolates the boundary, not the tag, as the variable.
 // CELL: reading `.value` off a `Money<USD>` — the newtype-unwrap projection.
 //
 // Law:     `newtype Money<currency: Currency> = i64` (Types.ck), so `.value`

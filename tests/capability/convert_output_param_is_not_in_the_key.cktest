@@ -1,0 +1,53 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an OUTPUT-only trait parameter is bound FROM the impl, not looked up by
+//       the caller — `Convert<From, To>` keys on `From` alone.
+//
+// Law:     `plan_traits.md` §1a — "A param is a **key input** if it appears in
+//          an operand/parameter position, an **output** if it appears only in
+//          the result: so … `Convert<From, To>` one slot (`From`; `To` is the
+//          output) … `R` and every output param are **never in the key**."
+//          `ck_types::method_call` states the binding rule: "an **output-only**
+//          var (`R` in `Concat`, `U` in `Convert`) binds to the impl's
+//          result-position arg".
+// Position: two `Convert` impls chained, each call written with NO turbofish and
+//          NO annotation guiding the result — the result type is whatever the
+//          selected impl says it is.
+//
+// The chain is what makes this discriminating. `Convert::into(c)` must produce a
+// `Fahrenheit` for the SECOND `Convert::into(f)` to find the
+// `Convert<Fahrenheit, Kelvin>` row at all; if `U` had been left `Unknown` (or
+// keyed on, and so ambiguous between the two impls), the second call has no
+// operand type to probe with and the program does not reach the container.
+// 20 → +20 → +2 → 42 also proves both bodies really ran, in order.
+//
+// Companion to `coherence_key_is_the_ordered_operand_pair` (which pins what IS
+// in the key) — this is the other half: what is deliberately kept OUT of it.
+// `impls_differing_only_in_the_result_collide` is the enforcement of the same
+// fact from the uniqueness side.
+
+mod Main
+
+newtype Celsius = Int
+newtype Fahrenheit = Int
+newtype Kelvin = Int
+
+impl Convert<Celsius, Fahrenheit> {
+  fn into(x: Celsius) -> Fahrenheit = Fahrenheit(x.value + 20)
+}
+
+impl Convert<Fahrenheit, Kelvin> {
+  fn into(x: Fahrenheit) -> Kelvin = Kelvin(x.value + 2)
+}
+
+fn main() -> Int {
+  let c: Celsius = Celsius(20);
+  let f: Fahrenheit = Convert::into(c);
+  let k: Kelvin = Convert::into(f);
+  k.value
+}
+
+# capability
+
+runs: 42

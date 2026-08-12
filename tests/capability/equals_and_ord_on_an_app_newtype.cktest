@@ -1,0 +1,53 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `>`, `!=` and a bare `Equals::equals` on an app-declared `newtype`, with
+//       a DELIBERATELY INVERTED `Ord` impl.
+//
+// Law:     `plan_traits.md` §1a — `Ord<T>` / `Equals<T>` are homogeneous, result
+//          `Bool`; §4 — "Via-trait = every other impl, whose body is CkLang …
+//          There is no `match primitive` anywhere. Selection is on the resolved
+//          `(Trait, Type)` impl". `plan_operators.md` §3a: adding the impl is
+//          the whole of adding the operand type.
+// Position: a one-word `newtype` over `Int` — the shape whose runtime value is
+//          INDISTINGUISHABLE from the `Int` it wraps — reached through `>` and
+//          `!=` (both glyph forms) and once through the canonical
+//          `Equals::equals(a, a)` path call.
+//
+// The inversion is the measurement. `Ord<Meters>::gt` delegates to `<`, so
+// `Meters(1) > Meters(9)` is TRUE. Nothing but this impl produces that answer: a
+// compiler that unwrapped the `newtype` and compared the underlying `Int`s
+// directly — the exact shortcut §4 forbids — answers `false` and exits 7. The
+// `newtype` is the hardest case for that claim precisely because the unwrapped
+// comparison is available and correct-looking.
+//
+// `equals_and_ord_on_an_app_record` is the multi-field half of the pair.
+
+mod Main
+
+newtype Meters = Int composes Ord, Equals
+
+impl Equals<Meters> {
+  fn equals(a: Meters, b: Meters) -> Bool = a.value == b.value
+  fn not_equals(a: Meters, b: Meters) -> Bool = !(a.value == b.value)
+}
+
+impl Ord<Meters> {
+  fn lt(a: Meters, b: Meters) -> Bool = a.value > b.value
+  fn le(a: Meters, b: Meters) -> Bool = a.value >= b.value
+  fn gt(a: Meters, b: Meters) -> Bool = a.value < b.value
+  fn ge(a: Meters, b: Meters) -> Bool = a.value <= b.value
+}
+
+fn main() -> Int {
+  let a: Meters = Meters(1);
+  let b: Meters = Meters(9);
+  match ((a > b) && (a != b)) && Equals::equals(a, a) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

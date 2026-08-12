@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (an exact bound, never truncated)
+// CELL: a `++` whose computed result bound passes `Size`'s maximum.
+//
+// Law:     `plan.md` (const-param, 2026-07-19) — "Bounded: a computed size past
+//          `Size`'s max is **E0748 at the call site**. Computed bounds are
+//          exact, never bucketed (`plan_values_02` §2 held)."
+//          `ck_types::diag::values::e0748`: "a computed bound is exact, never
+//          truncated", `Size` being `u16` (65535).
+// Position: the CALL SITE — `a ++ b` inside a function whose two parameters are
+//          declared `String<40000>`, so the fold is over declared bounds rather
+//          than literal-synthesized ones. 40000 + 40000 = 80000.
+//
+// This is the determinism rule reaching the type level: the bound is the
+// compiler's own arithmetic about how much storage the value can ever occupy, so
+// an overflow of it has to be a DIAGNOSTIC, not a truncation to 14464 and not a
+// runtime check (CLAUDE.md: "A bound the compiler cannot discharge is a compile
+// ERROR, not a runtime check"). E0748 is that error, and it is raised where the
+// arithmetic happened — the call — not at either declaration.
+//
+// It is the ceiling of `concat_computes_the_result_bound`'s arithmetic, and the
+// pair is what makes either meaningful: one shows the sum is computed exactly,
+// the other that the exact sum is checked against the type's ceiling. Until
+// now the claim lived only in `plan.md` prose.
+//
+// `main` is trivial and `big` is never called: the diagnostic belongs to the
+// call site's TYPES, and needs no live value to fire.
+
+mod Main
+
+fn big(a: String<40000>, b: String<40000>) -> Int {
+  let c: String<40000> = a ++ b;
+  0
+}
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0748

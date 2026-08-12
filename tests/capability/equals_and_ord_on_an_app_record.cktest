@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `==` and `<` on an app-declared `record`, through app-written `Equals`
+//       and `Ord` impls.
+//
+// Law:     `plan_traits.md` §3 — "`Equals` replaces the `BinOp::Eq | Ne`
+//          payload-rejection arm … there is no compiler-level `==` — only the
+//          trait method, which each type defines correctly or not at all." §1a:
+//          the relational traits stay `<T> -> Bool`. `plan_operators.md` §3a:
+//          the operand set is the impl set, so a type the compiler never heard
+//          of reaches the glyph with no edit to the operator.
+// Position: a `record` (a multi-field POD, not a one-word `newtype`), with both
+//          operands LOCALS and the glyphs bare — no method call, no turbofish.
+//
+// The two impls are deliberately NON-structural, and that is what makes the cell
+// discriminate rather than merely compile: `equals` compares `x` ONLY, `lt`
+// compares `y` ONLY. The two points share an `x` and differ in `y`, so a
+// compiler that had fallen back on any structural or field-wise default answers
+// `false` and exits 7. 42 is reachable only from these two bodies.
+//
+// It is the `record` half of the pair; `equals_and_ord_on_an_app_newtype` is the
+// `newtype` half, and `color_ord_and_equals_operators` is the stdlib control.
+
+mod Main
+
+record Pt { x: Int, y: Int }
+
+impl Equals<Pt> {
+  fn equals(a: Pt, b: Pt) -> Bool = a.x == b.x
+  fn not_equals(a: Pt, b: Pt) -> Bool = !(a.x == b.x)
+}
+
+impl Ord<Pt> {
+  fn lt(a: Pt, b: Pt) -> Bool = a.y < b.y
+  fn le(a: Pt, b: Pt) -> Bool = a.y <= b.y
+  fn gt(a: Pt, b: Pt) -> Bool = a.y > b.y
+  fn ge(a: Pt, b: Pt) -> Bool = a.y >= b.y
+}
+
+fn main() -> Int {
+  let p: Pt = Pt { x: 5, y: 1 };
+  let q: Pt = Pt { x: 5, y: 9 };
+  match (p == q) && (p < q) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

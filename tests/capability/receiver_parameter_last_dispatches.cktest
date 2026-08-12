@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the CONTROL for the data-last rule — subject LAST, and the dot call
+//       inserts the receiver into that slot.
+//
+// Law:     `plan_traits.md` §2 / TY5 — method-call sugar is `r.f(x) → Tr::f(r, x)`;
+//          §1a — the subject parameter must be last so the sugar's positional
+//          append lands in it.
+// Position: byte-for-byte `receiver_parameter_must_be_last` with the two
+//          parameters swapped: `fn scaled(k: Int, t: T)`, called `a.scaled(2)`.
+//
+// It is not enough to see E0730 fire; the matrix has to record that the LAWFUL
+// spelling then actually dispatches through the sugar. 21 * 2 = 42 is only
+// reachable if the receiver `a` landed in `t` and the written argument `2`
+// landed in `k` — a sugar that appended into the wrong slot would either not
+// typecheck or compute 2 * 21 through swapped bindings and, since multiplication
+// commutes, still give 42. Which is why the ASYMMETRIC check lives in the other
+// cell and this one carries the plain positive: together they say the order is
+// checked, and the checked order works.
+//
+// The dot call also exercises the sugar for a trait the APP declares — every
+// other dot call in the matrix reaches a stdlib trait.
+
+mod Main
+
+newtype A = Int
+
+trait Scale2<T> {
+  fn scaled(k: Int, t: T) -> Int
+}
+
+impl Scale2<A> { fn scaled(k: Int, t: A) -> Int = t.value * k }
+
+fn main() -> Int {
+  let a: A = A(21);
+  a.scaled(2)
+}
+
+# capability
+
+runs: 42

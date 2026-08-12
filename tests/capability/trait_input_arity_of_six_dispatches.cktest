@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the CONTROL for the coherence key's arity ceiling — six input positions
+//       is the widest key that resolves.
+//
+// Law:     `plan_traits.md` §1a — the coherence key is "a **bounded ordered list
+//          of the input-position `TypeId`s — max 6**". Six is inside the bound,
+//          so it dispatches like any other key.
+// Position: byte-for-byte `trait_input_arity_over_six` with one input parameter
+//          removed — the trait declaration, its impl head, and the bare call.
+//
+// Without this control the E0744 cell is ambiguous: it could equally mean "a
+// trait wider than two positions does not dispatch at all". Here six positions
+// resolve and the body runs, so E0744 is measuring the ceiling and nothing else.
+// The pair is also the ratchet that would catch a silent change to the bound in
+// EITHER direction — narrowing it breaks this cell, widening it breaks the other.
+
+mod Main
+
+newtype A = Int
+
+trait Six<T1, T2, T3, T4, T5, T6, R> {
+  fn six(a: T1, b: T2, c: T3, d: T4, e: T5, f: T6) -> R
+}
+
+impl Six<A, A, A, A, A, A, Int> {
+  fn six(a: A, b: A, c: A, d: A, e: A, f: A) -> Int = 42
+}
+
+fn main() -> Int {
+  let a: A = A(1);
+  Six::six(a, a, a, a, a, a)
+}
+
+# capability
+
+runs: 42

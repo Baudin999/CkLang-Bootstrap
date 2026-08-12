@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (the bounded coherence key)
+// CELL: a trait with SEVEN input positions.
+//
+// Law:     `plan_traits.md` §1a — "`TypeArity` is a **bounded ordered list of
+//          the input-position `TypeId`s — max 6** (owner, 2026-07-10; the
+//          bounded-everything lock applied to the coherence key, stored in a
+//          `2^k = 8` bucket) … A trait whose input arity exceeds 6 is a compile
+//          error". `plan_coherence.md` §1 writes the key as
+//          `(TraitId, TypeArity[≤6])`.
+// Position: the TRAIT DECLARATION — seven input type parameters, one output —
+//          plus the call site that then has no row to find.
+//
+// This is bounded-everything reaching the compiler's own data structures: the
+// key is a fixed-width bucket, so the language's arity ceiling is a real
+// diagnostic and not a doc sentence. E0744 names the ceiling at the declaration;
+// E0728 is its consequence at the call — the over-wide trait registers no row,
+// so the method is not found on the operand type.
+//
+// `trait_input_arity_of_six_dispatches` is the control: the identical program
+// one parameter narrower runs 42, which locates E0744 at the seventh position
+// rather than at "wide traits" in general.
+
+mod Main
+
+newtype A = Int
+
+trait Seven<T1, T2, T3, T4, T5, T6, T7, R> {
+  fn seven(a: T1, b: T2, c: T3, d: T4, e: T5, f: T6, g: T7) -> R
+}
+
+impl Seven<A, A, A, A, A, A, A, Int> {
+  fn seven(a: A, b: A, c: A, d: A, e: A, f: A, g: A) -> Int = 42
+}
+
+fn main() -> Int {
+  let a: A = A(1);
+  Seven::seven(a, a, a, a, a, a, a)
+}
+
+# capability
+
+typecheck: E0744, E0728

@@ -1,0 +1,49 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the PROVIDE/SELECT discriminator — a turbofished generic fn (flattening)
+//       feeding a trait call (coherence), in one program.
+//
+// Law:     `plan_coherence.md` §2 — "Is the type PROVIDING an argument to a body
+//          already known, or SELECTING among bodies not yet known? … Providing →
+//          … This is **flattening**. There was never a choice of body. Selecting
+//          → the body is unknown until the types are looked up … This is
+//          **coherence**." §3: `f::<Int>` / `f::<f64>` on one generic fn "is
+//          flattening. NO, it is not coherence" — "One source body ⇒ flattening.
+//          Many source bodies ⇒ coherence."
+// Position: `pick::<A>(…)` and `pick::<B>(…)` — ONE generic body, two type
+//          arguments provided — each feeding a bare `Tag::tag(…)` that must
+//          SELECT between TWO independently written impl bodies.
+//
+// The two mechanisms are the thing `plan_coherence` exists to keep apart, and
+// after lowering they look alike (§4: both produce type-specialized concrete
+// functions), so the matrix should hold one cell where both run side by side and
+// the outcome distinguishes them. It does: `pick` is one body substituted twice
+// and returns its argument unchanged at either type, while `Tag::tag` returns 40
+// or 2 depending on which of two SOURCE bodies was chosen. 42 = 40 + 2 requires
+// both a working instantiation and a working selection.
+//
+// `dispatch_on_a_type_variable_needs_the_bound` and
+// `bounded_generic_dispatch_does_not_lower` are the composed form of §5, where
+// the coherence call moves INSIDE the generic body. Here the two stay adjacent,
+// which is the shape that works today.
+
+mod Main
+
+newtype A = Int
+newtype B = Int
+
+trait Tag<T> {
+  fn tag(t: T) -> Int
+}
+
+impl Tag<A> { fn tag(t: A) -> Int = 40 }
+impl Tag<B> { fn tag(t: B) -> Int = 2 }
+
+fn pick<T>(x: T) -> T = x
+
+fn main() -> Int = Tag::tag(pick::<A>(A(1))) + Tag::tag(pick::<B>(B(1)))
+
+# capability
+
+runs: 42

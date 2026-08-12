@@ -1,0 +1,44 @@
+# page: /Units.ck
+
+// STATUS: WORKS
+// CELL: the CONTROL for the module boundary — an UNPARAMETERISED app `newtype`
+//       whose `impl Add` lives on a different page from the `+`.
+//
+// Law:     `plan_coherence.md` §1 — the coherence table is project-global,
+//          keyed on `(TraitId, TypeArity)`, with no module in the key;
+//          `plan_operators.md` §3a — the operand set is the impl set.
+// Position: `newtype Meters = Int composes Add` plus its impl in `Units.ck`, the
+//          `a + b` in `Main.ck`.
+//
+// Its only job is to hold the boundary constant while the tag varies. Without
+// it, `tag_newtype_operator_across_a_module_boundary` is ambiguous: the failure
+// there could equally be "no app operator lowers across a page boundary", which
+// would be a far broader and differently-shaped defect. Here the boundary is
+// crossed and the operator runs, so the cross-module cell is measuring the
+// interaction with the type TAG and nothing else.
+//
+// It is `operator_on_an_app_declared_impl` with the declaration and impl moved
+// to a second page — the same 40 + 2 through the same body.
+
+mod Units
+
+newtype Meters = Int composes Add
+
+impl Add<Meters, Meters, Meters> {
+  fn add(a: Meters, b: Meters) -> Meters = Meters(a.value + b.value)
+}
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+  let a: Meters = Meters(40);
+  let b: Meters = Meters(2);
+  let c: Meters = a + b;
+  c.value
+}
+
+# capability
+
+runs: 42

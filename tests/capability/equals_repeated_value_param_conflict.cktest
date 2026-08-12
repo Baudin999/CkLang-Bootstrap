@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (a homogeneous trait has ONE `n`)
+// CELL: a repeated impl-generic VALUE parameter captured twice with different
+//       values.
+//
+// Law:     `plan.md` (const-param, 2026-07-19) — "capture/unification at
+//          method-call resolution (repeated params must agree — E0749)".
+//          `ck_types::diag::values::e0749`: "A homogeneous trait
+//          (`Equals<String<n>>`, `plan_traits.md` §1a) captured its one value
+//          parameter twice with different values … so no single `n` satisfies
+//          the impl head. Homogeneous comparison does not range across sizes."
+// Position: `==` between two `String`s of DIFFERENT bounds — the one impl
+//          `Equals<String<n>>` has a single `n` filling both operand slots.
+//
+// This is where `plan_coherence.md` §1b's wildcard rule meets its own
+// discipline: an impl-generic parameter wildcards the KEY (one row for every
+// size), but the capture that follows must be CONSISTENT, or the impl head has
+// no instantiation. Without E0749 the compiler would have to pick one of the two
+// sizes and silently widen the other — which is the implicit coercion the
+// strict-in boundary refuses.
+//
+// The left operand is `"a" ++ "b"`, and that is deliberate rather than decorative:
+// its bound is not written anywhere in the program, it is COMPUTED (`sa + sb`
+// = 4) by the const-eval fold. So E0749's "captured as both 4 and 2" is positive
+// proof the fold ran and produced an exact `String<4>` — a failed fold would
+// leave the receiver `Unknown` and raise nothing at all. The same reasoning the
+// `ck_driver` `size_fold` unit test is built on, recorded here as a cell.
+//
+// The accepting twin is `concat_computes_the_result_bound`, where every `==` is
+// pinned to the computed bound with the letter form and the program runs.
+
+mod Main
+
+fn main() -> Int {
+  match ("a" ++ "b") == "cd" {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+typecheck: E0749

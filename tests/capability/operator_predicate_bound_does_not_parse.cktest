@@ -1,0 +1,53 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the operand-pair predicate bound named by `plan_traits.md`
+//         §1a is unbuilt; the `where` grammar accepts only `T is Trait`.
+// CELL: `where Add<A, B, R>` — a multi-input trait as a PREDICATE on a generic.
+//
+// Law:     `plan_traits.md` §1a, listing the fallout of the operand-pair key —
+//          "(2) predicate bounds become `where Add<A, B, R>`, and the operator's
+//          generic trait-witness (**the unbuilt piece**; law:
+//          `plan_operators.md`) carries the operand *pair*, a `(A, B) → (Impl, R)`
+//          lookup rather than `T → Impl`."
+// Position: the `where` clause of a generic fn — the only place a bound is
+//          written — with the trait applied to three type parameters rather than
+//          spelled `T is Trait`.
+//
+// It does not reach the type checker: the parser wants `is` after the subject
+// (E0118) and then has no type to read (E0019). So the shape is not merely
+// unresolved, it is UNSPELLABLE — a generic cannot today be bounded by an
+// operator trait at all, and `a + b` inside a generic body has no way to say
+// which impl set it needs.
+//
+// Recorded as its own cell because it is the second, independent half of §5's
+// composition gap. `bounded_generic_dispatch_does_not_lower` shows the
+// SINGLE-subject bound (`where T is Tag`) parsing and typechecking and failing
+// only in codegen; this shows the OPERAND-PAIR bound failing three stages
+// earlier, in the grammar. A slice that fixed the first would leave this one
+// exactly where it is, so one cell could not have covered both.
+//
+// The impl and the concrete `+` in `main` are lawful and unrelated to the
+// failure — they are there so the cell reduces to the `where` clause alone
+// (`operator_on_an_app_declared_impl` is the same shape, running, with no
+// generic).
+
+mod Main
+
+newtype Meters = Int composes Add
+
+impl Add<Meters, Meters, Meters> {
+  fn add(a: Meters, b: Meters) -> Meters = Meters(a.value + b.value)
+}
+
+fn sum2<A, B, R>(a: A, b: B) -> R where Add<A, B, R> = a + b
+
+fn main() -> Int {
+  let a: Meters = Meters(40);
+  let b: Meters = Meters(2);
+  let c: Meters = sum2::<Meters, Meters, Meters>(a, b);
+  c.value
+}
+
+# capability
+
+typecheck: E0118, E0019

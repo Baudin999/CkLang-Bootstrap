@@ -1,0 +1,49 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: coherence SELECTS a body — on the static type, with nothing at runtime
+//       to select on.
+//
+// Law:     `plan_coherence.md` §1a — "coherence dispatches on the **static
+//          type** the compiler already knows for every expression … **never on
+//          a runtime type** … The value carries **no type tag and no vtable
+//          pointer** … There is **nothing at runtime to dispatch on**." §0: the
+//          coherence table is "the *one sanctioned place* in CkLang where a
+//          single name maps to many bodies".
+// Position: a bare `Code::code(x)` call — no turbofish, no impl-qualified path —
+//          on two `newtype`s whose lowered values are the SAME MACHINE WORD.
+//
+// This is the load-bearing cell of the coherence group, and the two operand
+// types are chosen so that nothing but the static type could have chosen. Both
+// `Celsius` and `Fahrenheit` are `newtype … = Int`, both hold the literal 20, so
+// at run time the two arguments are bit-identical `i64` words: no tag, no
+// header, no vtable (the value-type law, `plan_values_02` §4a). A dispatcher
+// that read anything off the VALUE would have to pick the same body twice and
+// return 80 or 4. 42 = 40 + 2 is only reachable if the two calls resolved to
+// two different bodies from the two different DECLARED types.
+//
+// `coherence_key_is_the_ordered_operand_pair` extends this to a two-operand
+// key; `named_tuple_is_sealed_from_traits` / `record_is_the_shape_a_trait_takes`
+// pin the KIND that may be a trait subject. This cell pins the selection itself.
+
+mod Main
+
+newtype Celsius = Int
+newtype Fahrenheit = Int
+
+trait Code<T> {
+  fn code(t: T) -> Int
+}
+
+impl Code<Celsius> { fn code(t: Celsius) -> Int = t.value * 2 }
+impl Code<Fahrenheit> { fn code(t: Fahrenheit) -> Int = t.value / 10 }
+
+fn main() -> Int {
+  let c: Celsius = Celsius(20);
+  let f: Fahrenheit = Fahrenheit(20);
+  Code::code(c) + Code::code(f)
+}
+
+# capability
+
+runs: 42

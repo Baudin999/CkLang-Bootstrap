@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the derive is real to the front end and absent from the back
+//         half: `==` typechecks, then codegen has no body to emit.
+// CELL: `record … composes Equals` with NO explicit impl — the one auto-derive
+//       the docs promise for records.
+//
+// Law:     `docs/traits.md` "Auto-derive rules" — `Equals` is auto-derived,
+//          "field-by-field equality"; the rule being "auto-derive when exactly
+//          one reasonable behavior exists". `plan_traits.md` §3 adds what the
+//          derived body must be: "Structural equality is `Equals::equals`, an
+//          impl per type … there is no compiler-level `==`", so a derive has to
+//          produce a real CkLang-shaped body, not a codegen arm.
+// Position: `composes Equals` on a `record`, reached by the bare `==` glyph with
+//          no `impl` block in the program at all.
+//
+// The front end believes the derive: the call resolves, `p == q` typechecks, and
+// `ckc check` reports the program CLEAN. Codegen then refuses — `unsupported
+// Floor IR form`. That is the worst shape a gap can have, because `check` is
+// the surface most authors stop at; this cell exists so the next author reads
+// the answer instead of discovering it at link time.
+//
+// The two controls bracket it exactly:
+//   · `ord_is_not_auto_derived_on_a_record` — the same program with `Ord` in
+//     place of `Equals` is E0728 at the front end, matching the doc table's
+//     "Ord: no". So the front end is not simply waving every `composes`
+//     through; it really is implementing the derive table.
+//   · `equals_and_ord_on_an_app_record` — the same record with an EXPLICIT
+//     `impl Equals<Pt>` runs 42. So `==` on an app record is not the blocker;
+//     the missing derived BODY is.
+
+mod Main
+
+record Pt composes Equals { x: Int, y: Int }
+
+fn main() -> Int {
+  let p: Pt = Pt { x: 1, y: 2 };
+  let q: Pt = Pt { x: 1, y: 2 };
+  match p == q {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+codegen: Unsupported

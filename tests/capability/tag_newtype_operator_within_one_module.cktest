@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `+` on a TAG-PARAMETERISED app `newtype`, everything in ONE module —
+//       declaration, impl, and use site.
+//
+// Law:     `plan_coherence.md` §1b — a concrete tag is part of the coherence
+//          key, so `impl Add<Temp<C>, Temp<C>, Temp<C>>` is the one row for that
+//          operand pair; `plan_operators.md` §3a — the operand set is the impl
+//          set, "The Primitive case and the POD case travel the IDENTICAL path".
+//          `Types.ck`: one concrete impl per tag, never a blanket.
+// Position: a `newtype Temp<scale: Scale> = Int` over a `data` sum, its `impl
+//          Add`, and the `a + b` that uses it, ALL in `Main.ck` — and the impl's
+//          RESULT is itself tag-parameterised (`-> Temp<C>`), which is the shape
+//          `Money`'s impls have.
+//
+// The first leg of a three-cell minimal pair (with
+// `tag_newtype_operator_across_a_module_boundary` and
+// `plain_newtype_operator_across_a_module_boundary`) that isolates why the
+// stdlib's tag-parameterised operators do not lower. This leg runs — 40 + 2 = 42
+// out of the impl body, through a tag-parameterised result — so the tag itself
+// is NOT the blocker. See the cross-module cell for the variable that is.
+//
+// It also extends `operator_on_an_app_declared_impl` by exactly one dimension:
+// that cell's `Meters` is unparameterised, this one's `Temp<C>` carries a tag.
+
+mod Main
+
+data Scale { C, F }
+
+newtype Temp<scale: Scale> = Int composes Add
+
+impl Add<Temp<C>, Temp<C>, Temp<C>> {
+  fn add(a: Temp<C>, b: Temp<C>) -> Temp<C> = Temp(a.value + b.value)
+}
+
+fn main() -> Int {
+  let a: Temp<C> = Temp(40);
+  let b: Temp<C> = Temp(2);
+  let c: Temp<C> = a + b;
+  c.value
+}
+
+# capability
+
+runs: 42

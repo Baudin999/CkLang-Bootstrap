@@ -1,0 +1,48 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (no blanket impl over a tag)
+// CELL: an impl-generic lowercase parameter in a TAG position does not cover the
+//       concrete tag.
+//
+// Law:     `Types.ck` (the currency block) — "NO BLANKET IMPLS. CkLang is
+//          specific: a tag-parameterised type like `Money<c>` gets ONE concrete
+//          impl PER tag (`Money<USD>`, `Money<EUR>`, …), never a single
+//          `impl Add<Money<c>, Money<c>, Money<c>>` covering all currencies. The
+//          language never guesses". `plan_coherence.md` §1b puts the same fact
+//          the other way up: a CONCRETE tag is IN the key, and only an
+//          **impl-generic** position wildcards — which §1b illustrates with
+//          SIZE parameters (`Concat<String<sa>, String<sb>, …>`), not with tags.
+// Position: `impl Code<Temp<s>>` — one impl head, a lowercase `s` where the
+//          `data Scale` tag goes — reached by a bare call on a `Temp<C>`.
+//
+// This is the boundary of §1b's wildcard rule, and it is worth a cell precisely
+// because the rule reads as if it were uniform. It is not: a size parameter
+// wildcards (`concat_computes_the_result_bound` runs on ONE `Concat` impl for
+// every size pair), a `data`-sum tag does not. The blanket head registers no row
+// the concrete `Temp<C>` can find, so the call site is E0728 — no second impl,
+// no E0709, just nothing to resolve to.
+//
+// Its accepting twin, byte-for-byte the same program with the head spelled per
+// tag, is `coherence_key_carries_the_concrete_type_tag` (runs 42). Either cell
+// alone would be satisfied by a compiler with the rule backwards.
+
+mod Main
+
+data Scale { C, F }
+
+newtype Temp<scale: Scale> = Int
+
+trait Code<T> {
+  fn code(t: T) -> Int
+}
+
+impl Code<Temp<s>> { fn code(t: Temp) -> Int = 42 }
+
+fn main() -> Int {
+  let c: Temp<C> = Temp(1);
+  Code::code(c)
+}
+
+# capability
+
+typecheck: E0728

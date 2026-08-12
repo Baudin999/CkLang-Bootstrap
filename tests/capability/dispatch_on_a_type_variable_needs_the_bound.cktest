@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (an unbounded `T` satisfies nothing)
+// CELL: a trait call on a TYPE VARIABLE inside a generic body, with no `where`
+//       bound.
+//
+// Law:     `plan_coherence.md` §5 — a bounded generic weaves both mechanisms:
+//          "**Flatten** `show_all` at `T = Money` … The bound `where T is Show`
+//          is checked here: coherence probes `(Show, [Money])`; a missing row is
+//          an error **at the instantiation site**." The bound is what admits the
+//          method inside the body; `docs/traits.md`: "`is` resolves at compile
+//          time."
+// Position: `fn twice<T>(x: T) -> Int = Tag::tag(x)` — the call is on `x: T`, a
+//          variable, and the `where` clause is ABSENT.
+//
+// A generic body is parametric — "for all `T`, the same code" (§4) — so it may
+// only use what `T` is DECLARED to satisfy; an unbounded `T` satisfies nothing
+// and `Tag::tag(x)` has no row to probe for. Checking the body against the bound
+// rather than against the eventual instantiations is what keeps generics
+// type-checked once instead of once per use.
+//
+// It is the control that gives `bounded_generic_dispatch_does_not_lower` its
+// meaning: that cell is this program plus `where T is Tag`, and it gets PAST the
+// type checker (and then fails in codegen). So the bound is doing real work at
+// the front end, and the codegen failure recorded there is not "the front end
+// never admitted the call in the first place".
+
+mod Main
+
+newtype A = Int
+newtype B = Int
+
+trait Tag<T> {
+  fn tag(t: T) -> Int
+}
+
+impl Tag<A> { fn tag(t: A) -> Int = 40 }
+impl Tag<B> { fn tag(t: B) -> Int = 2 }
+
+fn twice<T>(x: T) -> Int = Tag::tag(x)
+
+fn main() -> Int = twice::<A>(A(1)) + twice::<B>(B(1))
+
+# capability
+
+typecheck: E0728

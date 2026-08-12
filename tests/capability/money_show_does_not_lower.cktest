@@ -1,6 +1,9 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — impl selection on a type argument
+// STATUS: BROKEN — a tag-parameterised newtype used ACROSS A MODULE BOUNDARY.
+//         NOT "impl selection on a type argument": selection on a type argument
+//         works fine within one module. Isolated by the three-way experiment in
+//         `tag_newtype_operator_across_a_module_boundary` and its two controls.
 // CELL: `Show::show` over a `Money<USD>`.
 //
 // Law:     `impl Show<Money<USD>>` (Types.ck) renders `-W.CC USD` off the

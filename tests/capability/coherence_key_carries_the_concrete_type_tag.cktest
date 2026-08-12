@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a CONCRETE TYPE TAG is part of the coherence key — `Temp<C>` and
+//       `Temp<F>` are two rows, two bodies.
+//
+// Law:     `plan_coherence.md` §1b — "the key **refines**: it is the **head
+//          constructor** of each input position plus that position's
+//          **concrete** arguments … `Add<Money<USD>, Money<USD>, …>` — `USD` is
+//          a **concrete tag** → **in** the key (that is why `USD` and `EUR` are
+//          separate impls; a duplicate is E0709)." `Types.ck`: "NO BLANKET
+//          IMPLS … a tag-parameterised type like `Money<c>` gets ONE concrete
+//          impl PER tag".
+// Position: an APP-declared tag-parameterised `newtype` over a `data` sum, both
+//          tags implementing the same user trait, dispatched bare.
+//
+// The two values are the same word (`Temp(1)` twice); only the TAG in the type
+// differs, and the tag alone routes to the two bodies — 40 + 2 = 42. If the tag
+// were wildcarded out of the key, the two impls would be one row (E0709) or one
+// call would take the other's body (80 or 4).
+//
+// Its refusing twin is `no_blanket_impl_over_a_type_tag`: a single
+// `impl Code<Temp<s>>` over an impl-generic tag does NOT cover the concrete
+// `Temp<C>`. Read the two together — this cell says the tag is in the key, that
+// one says a lowercase parameter does not wildcard a `data` tag out of it.
+//
+// It is deliberately kept to a stdlib-free tag type. The stdlib's own
+// tag-parameterised operator (`money_add_operator_does_not_lower`) does not
+// lower, and the difference is NOT the tag: see the minimal pair
+// `tag_newtype_operator_within_one_module` /
+// `tag_newtype_operator_across_a_module_boundary`.
+
+mod Main
+
+data Scale { C, F }
+
+newtype Temp<scale: Scale> = Int
+
+trait Code<T> {
+  fn code(t: T) -> Int
+}
+
+impl Code<Temp<C>> { fn code(t: Temp<C>) -> Int = 40 }
+impl Code<Temp<F>> { fn code(t: Temp<F>) -> Int = 2 }
+
+fn main() -> Int {
+  let c: Temp<C> = Temp(1);
+  let f: Temp<F> = Temp(1);
+  Code::code(c) + Code::code(f)
+}
+
+# capability
+
+runs: 42

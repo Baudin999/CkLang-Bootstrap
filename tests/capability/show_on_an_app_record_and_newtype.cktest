@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `Show` on types the APP declares — one `record`, one `newtype` — reached
+//       both by the canonical path call and by method-call sugar.
+//
+// Law:     `plan_traits.md` §7 — "`Show::show(x) -> String` is an ordinary
+//          declared trait … resolved by the same `(Trait, Type)` dispatch as
+//          every row above … `Show` is not special — it is a trait like `Equals`
+//          or `Concat`", with "no Rust formatter, no `Int::show` intrinsic, no
+//          codegen arm that names a type; `Show` is **not auto-derived**".
+//          §2 / TY5: method-call sugar is `r.f(x) → Tr::f(r, x)`.
+// Position: TWO positions in one program — the qualified `Show::show(p)` and the
+//          dot call `m.show()` — over two different type KINDS the app owns.
+//
+// Every other `Show` cell in the matrix (`color_show_renders_rrggbbaa`,
+// `date_show_is_iso_civil`, `timespan_show_omits_zero_groups`, …) shows a STDLIB
+// type through a stdlib impl. That set proves the engines render correctly; none
+// of it proves that `Show` is reachable for a type the compiler has never heard
+// of, which is the actual claim of §7. This cell is to `Show` what
+// `operator_on_an_app_declared_impl` is to `+`.
+//
+// The two impls return different text and the two calls are then cross-checked
+// against the OPPOSITE expectation from the one they would produce if selection
+// had picked the wrong row, so a swap is exit 7, not exit 42.
+//
+// Note the `"pt"::String` letter forms. A bare `"pt"` synthesizes `String<2>`,
+// and a declared `-> String` is `String<64>`: the implicit widening is NOT
+// performed in return position (E0722) nor in argument position (E0702), so the
+// pin is written. That is the ordinary manifest-typing spelling, not a
+// `Show`-specific workaround.
+
+mod Main
+
+record Pt { x: Int, y: Int }
+newtype Meters = Int
+
+impl Show<Pt> { fn show(x: Pt) -> String = "pt"::String }
+impl Show<Meters> { fn show(x: Meters) -> String = "m"::String }
+
+fn main() -> Int {
+  let p: Pt = Pt { x: 1, y: 2 };
+  let m: Meters = Meters(3);
+  let a: String = Show::show(p);
+  let b: String = m.show();
+  match (a == "pt"::String) && (b == "m"::String) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

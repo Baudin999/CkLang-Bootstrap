@@ -1,0 +1,64 @@
+# page: /Temp.ck
+
+// STATUS: BROKEN — a tag-parameterised operator lowers inside its own module
+//         and not across a page boundary. The MODULE BOUNDARY is the variable,
+//         not the tag.
+// CELL: the identical program as `tag_newtype_operator_within_one_module`, cut
+//       in two — type and impl in `Temp.ck`, use site in `Main.ck`.
+//
+// Law:     `plan_coherence.md` §1a — coherence resolves at COMPILE TIME on
+//          static types, "a **compiler data structure consulted during
+//          checking**", and the emitted code is "a plain `call` (or inline),
+//          zero indirection". Nothing in that model is per-module: the table is
+//          built over the whole compiled closure (which is what
+//          `an_app_impl_cannot_reclaim_a_prelude_key` measures — an E0709 raised
+//          ACROSS pages). So the same operand pair must lower the same way
+//          whichever page it is written on.
+// Position: `a + b` in `Main.ck`, on a tag-parameterised `newtype` declared in
+//          `Temp.ck` — the ONLY difference from the single-module cell.
+//
+// The three-cell triangle, all measured this session:
+//   · one module, tag-parameterised  → runs 42
+//     (`tag_newtype_operator_within_one_module`)
+//   · two modules, NOT parameterised → runs 42
+//     (`plain_newtype_operator_across_a_module_boundary`)
+//   · two modules, tag-parameterised → THIS CELL, codegen Unsupported
+// Neither the boundary alone nor the tag alone breaks it; the CONJUNCTION does.
+// Moving the `impl` block back into `Main.ck` while leaving the `newtype` in
+// `Temp.ck` was also measured and still fails, so the discriminator is where the
+// tag-parameterised TYPE is declared relative to the use site, not where its
+// impl is.
+//
+// This bears directly on `money_add_operator_does_not_lower`,
+// `money_equals_operator_does_not_lower` and `money_show_does_not_lower`, which
+// record the same `codegen: Unsupported` for `Money<USD>` — a tag-parameterised
+// type declared in `Types.ck` and used from `Main.ck`, i.e. exactly this shape.
+// Those cells attribute the failure to "impl selection on a type argument"; the
+// triangle above shows selection on a type argument working within one module.
+// This cell does not modify them — it is the measurement the next author should
+// read alongside them.
+
+mod Temp
+
+data Scale { C, F }
+
+newtype Temp<scale: Scale> = Int composes Add
+
+impl Add<Temp<C>, Temp<C>, Temp<C>> {
+  fn add(a: Temp<C>, b: Temp<C>) -> Temp<C> = Temp(a.value + b.value)
+}
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+  let a: Temp<C> = Temp(40);
+  let b: Temp<C> = Temp(2);
+  let c: Temp<C> = a + b;
+  c.value
+}
+
+# capability
+
+codegen: Unsupported

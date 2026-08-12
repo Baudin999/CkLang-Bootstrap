@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (no overloading, enforced at N4)
+// CELL: the no-overloading invariant AT NAME RESOLUTION — two same-named `fn`s
+//       distinguished only by parameter type.
+//
+// Law:     `plan_coherence.md` §0, spelled with this exact program:
+//            fn doSomething(x: Int) = …
+//            fn doSomething(x: f64) = …     // ERROR — duplicate definition, not
+//                                           // an overload set
+//          §1 (N4): "each **path names exactly one definition** … Its uniqueness
+//          gate is **duplicate-definition** (E0602/E0304) … **This is where 'no
+//          overloading' is enforced** — not in coherence."
+// Position: two top-level `fn` declarations in one module, plus the call that
+//          an overloading language would resolve by argument type.
+//
+// The doc's own worked counter-example, made machine-checked. It is the sibling
+// of `two_impls_on_one_coherence_key`, and the pair is the point: ONE invariant,
+// TWO independent gates with two different keys. The distinction is the recurring
+// error `plan_coherence` exists to kill — a reader who has only the E0709 cell
+// can still believe that a same-named pair of free functions is "just coherence
+// with an inferred trait", and a compiler that quietly merged them into an
+// overload set would break no other cell in the matrix.
+
+mod Main
+
+fn doSomething(x: Int) -> Int = 40
+fn doSomething(x: f64) -> Int = 2
+
+fn main() -> Int = doSomething(1)
+
+# capability
+
+typecheck: E0304

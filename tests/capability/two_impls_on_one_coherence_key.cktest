@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (coherence's uniqueness gate)
+// CELL: the no-overloading invariant AT COHERENCE — two impls on one key.
+//
+// Law:     `plan_coherence.md` §0 — "**CkLang has no overloading** … Every call
+//          site resolves to **exactly one body**"; §1 (TY4) — coherence's
+//          "uniqueness gate is **impl overlap** (E0709): two impls for the same
+//          `(Trait, TypeArity)` is an error. This is the sole exception to 'one
+//          name, one body,' and coherence is precisely what keeps it
+//          unambiguous." `plan_traits.md` §2: "the **strict-orphan coherence**
+//          rule (exactly one `impl` per `(Trait, Type)`)".
+// Position: two `impl` heads spelled identically in ONE module — the minimal
+//          overlap, with the call site present so nothing is dead.
+//
+// Coherence is the one place in the language where a name maps to many bodies,
+// so it is the one place that needs a uniqueness gate of its own; every other
+// name is kept single by N4 (`two_fns_of_one_name_are_not_an_overload_set`,
+// E0304). Both cells exist because the two mechanisms are independent — a
+// compiler could keep either gate and lose the other, and the invariant they
+// jointly enforce is the whole of `plan_coherence`.
+//
+// The two bodies return 40 and 2 so that, were the error ever downgraded, the
+// exit code would name which impl silently won.
+
+mod Main
+
+record Pt { x: Int }
+
+trait Tag<T> {
+  fn tag(t: T) -> Int
+}
+
+impl Tag<Pt> { fn tag(t: Pt) -> Int = 40 }
+impl Tag<Pt> { fn tag(t: Pt) -> Int = 2 }
+
+fn main() -> Int = Tag::tag(Pt { x: 1 })
+
+# capability
+
+typecheck: E0709

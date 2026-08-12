@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (the result is not in the key)
+// CELL: two impls with the SAME inputs and DIFFERENT results.
+//
+// Law:     `plan_traits.md` §1a — "`R` and every output param are **never in the
+//          key** — two impls with the same inputs but a different output is
+//          E0709, an ambiguous result."
+// Position: two `Combine<A, B, …>` heads whose only difference is the third,
+//          RESULT type argument.
+//
+// This is the sharpest statement of what a coherence key is: not "the impl head
+// as written" but "the input positions of the impl head". A key that included
+// `R` would accept this program and then have no way to choose between the two
+// rows at a call site that does not pin its result — return-type-directed
+// selection, which CkLang's synthesis-only inference does not have and does not
+// want. Rejecting the pair at DECLARATION time is what keeps `Combine::combine`
+// resolvable from its operands alone.
+//
+// It is the enforcement half of `convert_output_param_is_not_in_the_key`, which
+// pins the same fact from the accepting side (the output binds FROM the chosen
+// impl). Neither cell alone distinguishes "outputs are excluded" from "outputs
+// happen not to have been consulted yet".
+
+mod Main
+
+newtype A = Int
+newtype B = Int
+
+trait Combine<X, Y, R> {
+  fn combine(x: X, y: Y) -> R
+}
+
+impl Combine<A, B, Int> { fn combine(x: A, y: B) -> Int = 40 }
+impl Combine<A, B, A> { fn combine(x: A, y: B) -> A = A(2) }
+
+fn main() -> Int {
+  let a: A = A(1);
+  let b: B = B(1);
+  Combine::combine(a, b)
+}
+
+# capability
+
+typecheck: E0709

@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (coherence is project-global)
+// CELL: an app `impl` on a key the PRELUDE already claimed.
+//
+// Law:     `plan_traits.md` §2 — "Coherence is what makes the one-law model
+//          sound: because there is exactly one `impl Add<i64, i64, i64>`, `a + b`
+//          on two `i64`s is never ambiguous, and a user **cannot** write a
+//          second one to override the pre-claimed impl." §0: the Primitives are
+//          not a second mechanism, they are "**pre-claimed** impls whose bodies
+//          happen to call a `Floor.*` intrinsic".
+// Position: the app's own `Main.ck` re-spelling `impl Add<i64, i64, i64>` —
+//          across the PAGE boundary from `Prelude.ck`, which is the only place
+//          the "project-global" half of the rule can be observed.
+//
+// Two facts in one cell, and neither is visible from a single-page overlap
+// (`two_impls_on_one_coherence_key`): the coherence table is built over the
+// whole compiled closure, app and stdlib together, so a duplicate raises even
+// though the two heads are in different files and different modules; and the
+// Primitive tier really is ordinary impls in that same table, not a compiler
+// fast path sitting beside it. A build where `i64 + i64` were still a `BinOp`
+// arm (the thing `plan_traits.md` §6's arch-test forbids) would leave this key
+// unclaimed and the program would compile.
+//
+// The body returns 7 rather than delegating, so a regression that let the
+// override through would be visible as an exit code, not merely as a pass.
+
+mod Main
+
+impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = 7 }
+
+fn main() -> Int = 40 + 2
+
+# capability
+
+typecheck: E0709

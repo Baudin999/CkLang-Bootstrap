@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the coherence key is the ORDERED list of input positions — `[A, B]` and
+//       `[B, A]` are two different keys, two different impls, no collision.
+//
+// Law:     `plan_traits.md` §1a — "the key becomes **`(TraitId, TypeArity)` →
+//          `(ImplId, R)`**, where `TypeArity` is a **bounded ordered list of the
+//          input-position `TypeId`s**"; and the fallout it names: "**no
+//          auto-commutativity** — `Money + Int` and `Int + Money` are separate
+//          impls, spelled if both are wanted". `plan_coherence.md` §1: the key
+//          is `(TraitId, TypeArity[≤6])`.
+// Position: a two-operand user trait whose two impls are EXACT REVERSES of one
+//          another — the shape that a set-valued (unordered) key would reject as
+//          an E0709 overlap, and that a commutativity rule would answer with one
+//          body for both calls.
+//
+// The discrimination is total: `Combine::combine(a, b)` = 40 and
+// `Combine::combine(b, a)` = 2. An unordered key is a compile error here rather
+// than a wrong answer; a commuting key returns 80 or 4. Only an ordered key
+// gives 42.
+//
+// `A` and `B` are both `newtype … = Int` and both hold 1, so — as in
+// `coherence_selects_on_the_static_type` — the runtime words are identical and
+// the ORDER of the static types is the only thing distinguishing the two calls.
+
+mod Main
+
+newtype A = Int
+newtype B = Int
+
+trait Combine<X, Y, R> {
+  fn combine(x: X, y: Y) -> R
+}
+
+impl Combine<A, B, Int> { fn combine(x: A, y: B) -> Int = 40 }
+impl Combine<B, A, Int> { fn combine(x: B, y: A) -> Int = 2 }
+
+fn main() -> Int {
+  let a: A = A(1);
+  let b: B = B(1);
+  Combine::combine(a, b) + Combine::combine(b, a)
+}
+
+# capability
+
+runs: 42

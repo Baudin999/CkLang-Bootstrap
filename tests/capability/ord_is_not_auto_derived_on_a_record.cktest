@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (`Ord` is deliberately not derived)
+// CELL: `record … composes Ord` with no explicit impl.
+//
+// Law:     `docs/traits.md` "Auto-derive rules" — `Ord`: **not** auto-derived,
+//          "lexicographic-on-fields is rarely what you want". The governing
+//          rule: "auto-derive when exactly one reasonable behavior exists;
+//          require explicit `impl` otherwise."
+// Position: the same `composes`-with-no-impl shape as
+//          `auto_derived_equals_on_a_record_does_not_lower`, with the trait
+//          swapped from the derived row of the table to a non-derived one.
+//
+// A refusal is the correct outcome here: an ordering the compiler guessed is
+// exactly the class of decision CkLang refuses to make on the author's behalf.
+// The value of the cell is as the CONTROL that makes the `Equals` cell
+// meaningful — it shows the front end is applying the derive table row by row
+// rather than accepting every `composes` clause it sees. Without it, "the
+// `Equals` program typechecks" is equally explained by "nothing about `composes`
+// is checked", and the matrix would be documenting a hole that was not there.
+//
+// `equals_and_ord_on_an_app_record` is the positive: an EXPLICIT `impl Ord<Pt>`
+// on this same record shape runs.
+
+mod Main
+
+record Pt composes Ord { x: Int, y: Int }
+
+fn main() -> Int {
+  let p: Pt = Pt { x: 1, y: 2 };
+  let q: Pt = Pt { x: 1, y: 3 };
+  match p < q {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+typecheck: E0728

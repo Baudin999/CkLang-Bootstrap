@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (the data-last method rule)
+// CELL: a dot-callable trait method whose SUBJECT parameter is written first.
+//
+// Law:     `plan_traits.md` §1a — "The data-last method rule (E0730 — the
+//          parameter carrying the trait's subject type must be last, so
+//          `x.method(y)` can insert `x` into that final slot) exists for
+//          **method-call sugar**. It keeps guarding every trait reached by a dot
+//          call — `Ord`, `Equals`, `Show`, the unary ops … Mechanically: E0730
+//          fires only for traits whose method has exactly one primary-typed
+//          parameter". `plan_traits.md` §2 / TY5: the sugar is `r.f(x) → Tr::f(r, x)`.
+// Position: the TRAIT DECLARATION (`fn scaled(t: T, k: Int)` — subject first,
+//          exactly one primary-typed parameter) and the dot call that the rule
+//          exists to serve.
+//
+// The sugar is positional, not by-name: it appends the receiver, so the subject
+// slot has to BE the last one. Declaring it first is therefore not a style
+// preference the checker tolerates — it makes `a.scaled(2)` unwritable. Two
+// codes are the two halves of that: E0730 rejects the signature where it is
+// written, and the dot call then finds no method (E0728).
+//
+// `receiver_parameter_last_dispatches` is the control — the identical program
+// with the two parameters swapped runs 42 — which locates E0730 in the ORDER
+// rather than in "a trait method with a non-subject parameter". The exemption
+// side of the same law (multi-input operator traits are positional and exempt)
+// is `coherence_key_is_the_ordered_operand_pair`, whose `combine(x: X, y: Y)`
+// has two key inputs and raises nothing.
+
+mod Main
+
+newtype A = Int
+
+trait Scale2<T> {
+  fn scaled(t: T, k: Int) -> Int
+}
+
+impl Scale2<A> { fn scaled(t: A, k: Int) -> Int = t.value * k }
+
+fn main() -> Int {
+  let a: A = A(21);
+  a.scaled(2)
+}
+
+# capability
+
+typecheck: E0730, E0728

@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the const-param `Concat` — ONE size-generic impl, the operand bounds
+//       CAPTURED and the result bound COMPUTED, at two different size pairs.
+//
+// Law:     `plan_coherence.md` §1b — "an impl may be **generic over a named
+//          lowercase parameter** … `impl Concat<String<sa>, String<sb>,
+//          String<sa + sb>>` — all sizes, one impl … positions filled by an
+//          **impl-generic parameter** are **wildcards** the impl binds …
+//          Resolving a concrete call `String<2> ++ String<3>` matches the
+//          constructor + concrete-tag positions and **captures** the parameters
+//          (`sa = 2`, `sb = 3`); **flattening** then substitutes them and
+//          **const-evaluates** any computed result argument". `plan.md`
+//          (2026-07-19, `fa75f9e`): the const-eval fold engine, and "Computed
+//          bounds are exact, never bucketed".
+// Position: the `++` glyph on STRING LITERALS at two DIFFERENT size pairs, with
+//          each result compared through `Equals<String<n>>` against a literal
+//          pinned to the bound the fold must have produced.
+//
+// The comparison is the instrument, and it measures the TYPE, not just the
+// bytes. `Equals<String<n>>` is homogeneous, so the two operands of each `==`
+// must capture ONE `n`: `joined == "ab"::String<4>` typechecks only if `"a" ++ "b"`
+// folded to exactly `String<4>`, and `wide == "abcd"::String<6>` only if
+// `String<2> ++ String<4>` folded to exactly `String<6>`. Any other computed
+// bound — a bucketed `String<8>`, a failed fold, a widened default — is E0749
+// and the cell never reaches the container at all. Exit 42 then adds the runtime
+// half: the CkLang `concat` body really copied both operands into place.
+//
+// Two size pairs rather than one, and the second ASYMMETRIC (2 + 4), so a fold
+// that merely doubled its first operand cannot pass. Until now this whole
+// mechanism was recorded only in `plan.md` prose and in one `ck_driver` unit
+// test on the negative side; `impl_method_signature_size_param` pinned the
+// impl-method spelling that does NOT lower, and nothing pinned the one that does.
+//
+// `concat_computed_bound_over_size_max` is the ceiling of the same arithmetic,
+// and `equals_repeated_value_param_conflict` is the capture rule's own gate.
+
+mod Main
+
+fn main() -> Int {
+  let joined: String<4> = "a" ++ "b";
+  let wide: String<6> = "a" ++ "bcd";
+  match (joined == "ab"::String<4>) && (wide == "abcd"::String<6>) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

@@ -1,7 +1,13 @@
 # page: /Main.ck
 
 // STATUS: WORKS — the rejection IS the law (a bare literal is `Int`; the
-//         context cannot narrow it)
+//         context cannot narrow it). RATIFIED by the owner 2026-08-12, in
+//         response to this cell: "Yes, this is how it is right now. We want as
+//         little inference as possible. We might add it later." So the required
+//         `2::i32` is DELIBERATE ceremony, not a gap — do not "fix" it, and do
+//         not propose context-directed literal narrowing as a defect. If the
+//         narrowing is ever added, this cell moves to `runs:` and the owner's
+//         position above is what changed.
 // CELL: `a * 2` where `a : i32` — a narrow-width operand against an unsuffixed
 //       integer literal.
 //
