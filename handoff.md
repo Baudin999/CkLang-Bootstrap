@@ -325,5 +325,35 @@ not end the chain with a command whose own exit code masks it.
 
 Known flakes under full-suite parallelism, both passing in isolation:
 `ck_driver::actor_behavior_run::interface_spawn_body_dispatches_and_prints` and
-`ck_driver::ml_tictactoe_run::scripted_game_…`. If only those fail, re-run them
-alone and say so.
+`ck_driver::ml_tictactoe_run::scripted_game_…`. Both show as **empty stdout** — a
+container timing artifact. If only those fail, re-run them alone and say so.
+
+**UNRESOLVED — the capability harness SIGSEGV'd once (2026-08-12, at `24e8a621`).**
+
+```
+process didn't exit successfully: capability-<hash> --quiet
+  (signal: 11, SIGSEGV: invalid memory reference)
+```
+
+Seen once under full-suite parallelism; the same binary passed in isolation
+(`cargo test -p ck_driver --test capability`, 1 passed, 17.5 s) and the full
+suite passed clean on immediate re-run. **Not reproduced, cause unknown, do not
+assume it is benign.**
+
+This is NOT the same class as the two flakes above. Those produce empty stdout;
+this crashes the harness PROCESS, which compiles every cell **in-process** before
+running it — so it is either the compiler faulting on some cell under memory
+pressure, or something unsound in the harness under concurrency. A plausible
+first hypothesis worth testing is stack exhaustion: the harness runs on a test
+thread (2 MB default, versus 8 MB for main), the compiler recurses over cell
+source, and the matrix is now 145 cells. `RUST_MIN_STACK` would settle that in
+one run.
+
+Ruled out already: the toolchain. `rustc` resolved to `~/.cargo/bin/rustc` with
+sysroot `~/.rustup/toolchains/1.97.1-…`, which is the guard's own criterion — this
+is not the historical Arch-rustc fault returning. Also note the four gates before
+it (1410 / 1412 / 1413 / 1425 passed) were clean, so it first appeared after the
+send-symbol merge — one data point, not a diagnosis.
+
+**If you see it again, capture the core and say so; it is the highest-value
+unexplained fault in the tree.**
