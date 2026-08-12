@@ -612,9 +612,65 @@ fn a_receive_less_actor_declares_the_empty_drain() {
         );
     }
 
-    // An actor WITH receives keeps the real drain, unchanged.
+    // An actor WITH receives keeps the real drain, and its condition fn.
     let receiver = desugar(COUNTER_SRC).src;
-    assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  while<1024>"));
+    assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  let n ="));
+    assert!(receiver.contains("fn ck_more(cell: usize, id: ActorId, i: Int, n: Int) -> Int"));
+}
+
+/// **One drain services the messages RESIDENT when it began.** The count is read
+/// ONCE into `n` and the loop steps exactly that many times, so a message a
+/// handler enqueues mid-pass waits for the next tick and a tick's duration is
+/// `resident × worst handler` rather than a function of runtime data.
+///
+/// The loop's static bound is `Σ over the receive fns of concurrency N` — the
+/// ring's own capacity, written as an integer literal. `Counter` declares two
+/// receives at the default depth 4, so it is 8; raising one clause moves the
+/// literal with it. Nothing here is a guess: a mailbox holds at most the slots
+/// it declared, `ck_filled` therefore never exceeds Σ, and the counted loop
+/// cannot reach the bound. The magic `1024` it replaced was derived from nothing.
+///
+/// The condition also carries LIVENESS: `ck_more` probes `ck_pending` (0 for a
+/// stopped instance) before it looks at the count, because a handler may
+/// lawfully `stop()` its own actor and `stop` munmaps the region.
+#[test]
+fn the_drain_pass_is_counted_and_bounded_by_the_declared_ring() {
+    let two_defaults = desugar(COUNTER_SRC).src;
+    assert!(
+        two_defaults.contains(
+            "fn ck_drain(cell: usize, id: ActorId) -> Int {\n  \
+             let n = ck_pending(cell, id);\n  \
+             let mut i: Int = 0;\n  \
+             while<8> ck_more(cell, id, i, n) > 0 {\n    \
+             ck_step(cell, id);\n    \
+             i with mut i + 1;\n  \
+             }\n  \
+             0\n}"
+        ),
+        "two receives at the default `concurrency 4` fold to a ring of 8:\n{two_defaults}"
+    );
+    assert!(
+        !two_defaults.contains("while<1024>"),
+        "the magic 1024 is deleted, not re-homed:\n{two_defaults}"
+    );
+    // The liveness half: the condition asks the registry before it asks the
+    // count, and the may-raise probe sits in a `let` initializer (LC10).
+    assert!(two_defaults.contains(
+        "fn ck_more(cell: usize, id: ActorId, i: Int, n: Int) -> Int {\n  \
+         let p = ck_pending(cell, id);\n  \
+         match i < n {\n    true  -> p\n    false -> 0\n  }\n}"
+    ));
+
+    // The literal IS the declared Σ, not a constant: one receive at 12 slots.
+    let declared = desugar(
+        "mod D\n\nrecord Inc {}\n\nactor D {\n  fn spawn() -> Unit {}\n  \
+         fn receive<Inc>(m: Inc) -> Unit concurrency 12 {}\n}\n",
+    )
+    .src;
+    assert!(
+        declared.contains("while<12> ck_more(cell, id, i, n) > 0"),
+        "the drain's bound follows the declared `concurrency`:\n{declared}"
+    );
 }
 
 /// A helper that touches NOTHING of the actor is not a method on it — it is a

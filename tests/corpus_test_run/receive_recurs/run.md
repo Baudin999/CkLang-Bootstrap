@@ -23,9 +23,12 @@ revived against what does not. Prose in `Ticker.ck`.
 Here there is **no `fn main`**, and the app's whole text names no clock, tick,
 handle, interval or loop. `Main` sends **one** message. Arrivals 2, 3 and 4 are
 created by the handler, from inside the handler, via `self.send` — so they can
-only be observed if a self-send made *during* a dispatch is picked up by the
-drive that dispatched it. That is the reentrancy path `drive.rs`'s
-disarm → drain → re-arm guard exists for, exercised from the app side.
+only be observed if a self-send made *during* a dispatch survives the end of
+that dispatch and is picked up by the **next** tick. A drain services the
+messages resident when it began, so each hop costs one period and this app is
+**four ticks** (~4 ms at the 1 ms default), not one. That is the reentrancy path
+`drive.rs`'s disarm → drain → re-arm guard exists for, exercised from the app
+side: the re-arm is what makes hop *k+1* happen at all.
 
 ## Why exit 0 is the count proof
 

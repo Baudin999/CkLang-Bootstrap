@@ -28,8 +28,8 @@
 // pre-queues every message before the child ever runs: there the arrivals are
 // already sitting in the ring at the first drain. Here `Main` sends exactly
 // ONE message. Arrivals 2, 3 and 4 are created BY the handler, from inside the
-// handler, and can only be observed if a self-send made during a dispatch is
-// picked up by the drive that dispatched it.
+// handler, and each one waits for the NEXT tick — a drain services the messages
+// that were resident when it began, so this app is FOUR ticks, one hop each.
 //
 // THE PROOF DISCIPLINE is the parked stone's, kept intact — crash-or-clean, so
 // exit 0 IS the count proof:
