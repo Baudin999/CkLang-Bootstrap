@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// CELL: `++` with an EMPTY list as an operand.
+//
+// Law:     the length is a runtime count, not the type-level bound, so an empty
+//          list contributes zero elements to the result while still contributing
+//          its bound to the result TYPE.
+// Position: the identity operand — the base case every recursive producer hits.
+//
+// This is the case that separates the two words of the descriptor. `e` is
+// `List<Int, 8>`: its BOUND is 8 and its LENGTH is 0. If `Concat` copied by the
+// bound it would copy eight slots of uninitialised buffer and the result would
+// have length 11; if it copied by the length it copies nothing and the result
+// has length 3. It copies by the length.
+//
+// Every producer in `List.ck` recurses to `[]` and concatenates onto it, so this
+// is not an edge case being swept up for completeness — it is the base case of
+// `reverse_onto`, `map_ints`, `filter_ints` and `zip_ints` alike.
+//
+// The exit code carries both facts at once: `1+2+3` is the content check (6) and
+// `c.value.len` is the count check (3), summed to 9. A copy-by-bound bug moves
+// the second term and a copy-nothing bug moves the first.
+
+mod Main
+
+fn main() -> Int {
+  let e: List<Int, 8> = []::<Int, 8>;
+  let xs: List<Int, 8> = [1, 2, 3];
+  let c = e ++ xs;
+  (((c[0] + c[1]) + c[2]) + c.value.len::Int)
+}
+
+# capability
+
+runs: 9

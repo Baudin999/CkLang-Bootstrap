@@ -18,27 +18,50 @@
 // errors and could not be called at all (E0706 on every call site, because an
 // impl head BINDS the bound where inference cannot recover it).
 //
-// It does not RUN. Use sites stop one stage later, which is where the real
-// walls are:
+// PART OF IT RUNS. `len`, `is_empty`, `tail`, `take`, `drop` and `++` reach the
+// container and come back with the right answers; the rest stop at walls that
+// have nothing to do with lists (Option variant arms, the cons match pattern).
+// The per-function record is the `list_fn_*` capability cells, which are the
+// authority — this comment is the narrative.
 //
-//   * `Collection::at(0::usize, xs)` → a lowering error. Any body that indexes
-//     its collection hits the `list_param_index` wall — a list word that is not
-//     the literal's own binding.
+// A LIST IS A SPAN OVER MEMORY, NOT A CONTAINER (owner, 2026-08-12). It is
+// `(| position: usize, len: usize |)` — an address and a count — and that is the
+// whole value. Two lists may be spans over the identical buffer and nothing
+// about the representation objects, because a list is immutable: a view can
+// never observe a write the original did not make.
 //
-// The length wall is GONE (L0). A list value is the two words its Types.ck
-// declaration spells, `(| position, len |)`, so `xs.value.len` reads a real
-// count and carries it across a `fn` boundary — see the `descriptor_list_len*`
-// capability cells. What remains between these bodies and running is the
-// bound-generic call (§1) and the constructor (§2), not the representation.
+// That one sentence is what made half this file run, and it did so by DELETING
+// work rather than adding any. `tail`, `take` and `drop` place no elements
+// anywhere — they are descriptor arithmetic, one add and one subtract, zero
+// bytes copied. The header of this file used to say the opposite, and the
+// correction is recorded rather than quietly overwritten because the wrong
+// version had a cost:
 //
-// WHY THE PRODUCERS ARE RECURSIVE, against my own advice. The right shape is
-// iterative — one reservation, n stores, docs/lowering.md LC9 — and it cannot
-// be written: there is no slot-write spelling (`out[i] = v` is E0036; `with
-// mut` takes an expression, not an lvalue). So the producers below recurse and
-// build with `++`, which reserves a fresh n-slot buffer per level: O(n²) frame
-// in a language that reserves for real. They are written the wrong way because
-// the right way is unwritable, and that is exactly the argument for landing a
-// slot-write. The CONSUMERS are loops and allocate nothing.
+//   WITHDRAWN: "the producers recurse and build with `++`, which reserves a
+//   fresh n-slot buffer per level: O(n²) frame in a language that reserves for
+//   real."
+//
+// That framing treated every one of the eight producers as needing storage, and
+// three of them never did. The recursion in `reverse_onto` was paying for a tail
+// that costs nothing. The O(n²) claim was not measured; it was inferred from
+// treating a list as a container, which is exactly the mistake the owner's
+// sentence corrects.
+//
+// WHICH OPERATIONS ACTUALLY NEED STORAGE — the honest split, and the one that
+// decides how the rest of this library gets written:
+//
+//   * VIEWS, no reservation: `tail`, `take`, `drop`. Landed and running.
+//   * PLACES NEW ELEMENTS, needs a reservation: `concat` (landed — the `Concat`
+//     impl in Prelude.ck), and `reverse`, `map`, `filter`, `zip`, whose results
+//     are genuinely new sequences.
+//
+// The remaining four are still recursive here, and for those the old paragraph's
+// point does survive: the right shape is iterative — one reservation, n stores,
+// docs/lowering.md LC9 — and it cannot be written, because there is no
+// slot-write spelling (`out[i] = v` is E0036; `with mut` takes an expression,
+// not an lvalue). They are written the wrong way because the right way is
+// unwritable, and that is the argument for landing a slot-write. The CONSUMERS
+// are loops and allocate nothing.
 
 mod List
 
@@ -47,37 +70,62 @@ mod List
 // ═══════════════════════════════════════════════════════════════════════════
 
 impl Collection<List<Int, n>, Int> {
-  // The length is a field of the descriptor, not a walk. L0 landed the
-  // descriptor, so the WORD exists (`descriptor_list_len` runs); what still
-  // stops this line is the bound-generic call, not the representation.
-  fn len(c: List<Int, n>) -> usize = c.len
+  // The length is a field of the descriptor, not a walk — L0 landed the word,
+  // and this reads it. It RUNS (`list_fn_len`).
+  //
+  // The signature is bound-FREE (`c: List`, not `c: List<Int, n>`) and that is
+  // load-bearing, not cosmetic. A bound is a TYPE-level fact: `List<Int, 8>` and
+  // `List<Int, 4>` are the same two words at run time, and no word of the value
+  // carries `n`. The impl HEAD stays size-generic — it is what makes one impl
+  // serve every bound — while the METHOD SIGNATURE names only the runtime shape.
+  // Repeating the size parameter here is what does not lower
+  // (`impl_method_signature_size_param`), and a bare head conforms to the trait
+  // by the documented rule: nominal type arguments are compared pairwise only
+  // when BOTH sides carry them (`ck_types::impl_conformance::conforms`).
+  fn len(c: List) -> usize = c.value.len
 
-  fn is_empty(c: List<Int, n>) -> Bool = c.len == 0::usize
+  fn is_empty(c: List) -> Bool = c.value.len == 0::usize
 
   // Total where `c[i]` is not: past the live length is an answer, not a read.
-  fn at(i: usize, c: List<Int, n>) -> Option<Int> =
-    match i < c.len {
+  fn at(i: usize, c: List) -> Option<Int> =
+    match i < c.value.len {
       true -> Option::Some(c[i]),
       false -> Option::None
     }
 
-  fn head(c: List<Int, n>) -> Option<Int> = Collection::at(0::usize, c)
+  fn head(c: List) -> Option<Int> = Collection::at(0::usize, c)
 
-  fn last(c: List<Int, n>) -> Option<Int> =
-    match c.len == 0::usize {
+  fn last(c: List) -> Option<Int> =
+    match c.value.len == 0::usize {
       true -> Option::None,
-      false -> Collection::at(c.len - 1::usize, c)
+      false -> Collection::at(c.value.len - 1::usize, c)
     }
 }
 
 impl Sliceable<List<Int, n>> {
-  // A view one element along — the bound is untouched because the bound
-  // describes the slots, and the slots did not change.
-  fn tail(c: List<Int, n>) -> List<Int, n> = Sliceable::drop(1::usize, c)
+  // A list is a SPAN over memory — `(| position, len |)`, an address and a
+  // count — not a container. So none of these copies a byte: a tail is another
+  // span over the SAME buffer, one stride along and one element shorter. The
+  // bound is untouched because the bound describes the SLOTS, and the slots did
+  // not change; only the window onto them did.
+  //
+  // Two lists aliasing one buffer is not a hazard here: a list is immutable, so
+  // a view can never observe a write the original did not make.
+  //
+  // The range spelling these used to carry — `c[a .. b]` — is E0735: a range is
+  // only a `for`-loop iterable in v0, there is no first-class `Range` value. The
+  // arithmetic below is what that spelling MEANT, written out over the two words
+  // it always denoted. It is not a workaround; it is the operation.
+  fn tail(c: List) -> List = Sliceable::drop(1::usize, c)
 
-  fn take(k: usize, c: List<Int, n>) -> List<Int, n> = c[0::usize .. min_usize(k, c.len)]
+  // `min_usize` clamps: taking or dropping more than there is yields the whole
+  // list or the empty span, never a window past the live length.
+  fn take(k: usize, c: List) -> List =
+    List((| c.value.position, min_usize(k, c.value.len) |))
 
-  fn drop(k: usize, c: List<Int, n>) -> List<Int, n> = c[min_usize(k, c.len) .. c.len]
+  fn drop(k: usize, c: List) -> List =
+    List((| c.value.position + (min_usize(k, c.value.len) * 8::usize),
+            c.value.len - min_usize(k, c.value.len) |))
 
   // The one member of this trait that is not a view: reversal moves elements,
   // so it needs storage of its own. Delegated to a recursive helper for the

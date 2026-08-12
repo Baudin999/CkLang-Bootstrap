@@ -2,62 +2,124 @@
 
 Declared gap between `List.ckh`/`List.ck` — the bounded-sequence library in
 full intended CkLang — and today's unfinished compiler. Every claim below was
-measured with a standalone probe against `ckc` — originally at `35e871cb`, and
-re-measured after the `actors` merge for §3, the one section the merge moved;
-nothing here is read off a doc. The per-function record is machine-checked in
-`tests/capability/list_fn_*.cktest` (22 cells, one per public function) and is
-the authority — this file is the narrative, the cells are the gate.
+measured with a standalone probe against `ckc`; nothing here is read off a doc.
+The per-function record is machine-checked in `tests/capability/list_fn_*.cktest`
+(24 cells) and is the authority — this file is the narrative, the cells are the
+gate. **Where the two disagree, the cells are right**: three of this file's
+sections have now been withdrawn after the compiler moved past what they
+claimed, and the cells caught each one.
 
-**No `Region`, no `Alloc`, no `Floor`.** The library is CkLang over the cons
-pattern and nothing else. That was the constraint and it held: `grep -c
-'Floor\|Alloc\|Region' List.ck` is 0.
+## The headline — WITHDRAWN. A list can be put together, and most of it never needed to be
 
-## The headline — a list can be taken APART but not PUT TOGETHER
+This file's headline used to read *"a list can be taken APART but not PUT
+TOGETHER"*, and called it "the single finding of this slice". It is withdrawn on
+two counts, and the second one is the interesting one.
 
-The single finding of this slice, and it is sharper than the error counts.
-CkLang has **no way to construct a list from a head and a tail today**. Both
-spellings were probed:
+**Count one: the constructor exists, and it is pure CkLang.** `++` on lists now
+runs. `Prelude.ck` carries
+`impl Concat<List<Int, sa>, List<Int, sb>, List<Int, sa + sb>>` — the String
+impl directly above it with an element stride in place of a byte stride,
+written over `Alloc::os_acquire`, two `Bytes::copy` loops and the generic
+newtype construction. No new surface, no new intrinsic, no codegen arm. What had
+been missing was never a spelling; it was a **count**. A copy needs to know how
+much to copy, and until L0 (`f544bc08`) gave a list value the
+`(| position, len |)` descriptor `String` carries, there was no length to copy
+by. Measured: `list_fn_concat`, `list_concat_elements` (21 — contents and
+stride, because the length alone is a false green), `list_concat_empty_operand`,
+`list_concat_mixed_bounds`.
+
+And the cons constructor the eight producers wanted is two things the language
+already had, with no spread production added:
+
+```
+let one: List<Int, 1> = [v];   // v is a runtime value
+one ++ rest                     // → runs (list_cons_constructor)
+```
+
+**Count two, and this is the part the old headline got backwards: most of the
+"producers" never needed a constructor at all.** A list is a **span over
+memory** — `(| position: usize, len: usize |)`, an address and a count — **not a
+container** (owner, 2026-08-12). Two lists may be spans over the identical
+buffer and nothing objects, because a list is immutable: a view can never
+observe a write the original did not make.
+
+So `tail`, `take` and `drop` place no elements anywhere. They are descriptor
+arithmetic — one add, one subtract, **zero bytes copied** — and all three now
+run (`list_fn_tail`, `list_fn_take`, `list_fn_drop`), with the zero-copy claim
+pinned by address rather than asserted: `list_view_shares_the_buffer` checks
+that the tail's `position` is the original's plus one stride, which a
+copying implementation would fail while passing every length check.
+
+The old table's middle row is still true and no longer matters:
 
 | spelling | position | result |
 |---|---|---|
-| `[v, ..rest]` | **pattern** (match arm) | parses, binds — the destructure works |
-| `[v, ..rest]` | **expression** (literal) | **E0048** — "expected expression"; no spread form exists |
-| `[v] ++ rest` | expression | **E0728** — "no method `concat` on type `List<…>`" |
+| `[v, ..rest]` | **pattern** (match arm) | parses and binds; still `lower: UnsupportedMatch` |
+| `[v, ..rest]` | **expression** | **E0048** — no spread production, and none is needed (see above) |
+| `[v] ++ rest` | expression | resolves; `codegen: Unsupported` for the LITERAL operand only (`list_concat_literal_operand`) — the let-bound spelling runs |
 
-So the library splits cleanly in two, and the split is not stylistic:
+**The corrected split**, which is not the old consumer/producer one:
 
-* **Consumers** — `len`, `is_empty`, `head`, `at`, `last`, `contains`,
-  `index_of`, `reduce`, `find`, `all`, `any`, `sum`, `max`, `min` — are
-  expressible. They only ever destructure.
-* **Producers** — `tail`, `reverse`, `take`, `drop`, `concat`, `zip`, `map`,
-  `filter` — cannot be written by any spelling, because each must build a
-  result and there is no constructor. They are written here against `++`, which
-  is the intended surface (`Concat` is in `List`'s `composes` clause,
-  Types.ck:70) and is unimplemented.
+* **Views — no reservation, running:** `tail`, `take`, `drop`.
+* **Reads — no reservation, running:** `len`, `is_empty`.
+* **Genuinely place new elements — need a reservation:** `concat` (landed),
+  and `reverse`, `map`, `filter`, `zip` (not landed — see §6).
 
-`concat` is the one that makes the circularity plain: it exists to BE the
-`Concat` impl for lists, and it cannot be written without `++`, which is that
-impl. Nothing is wrong with the design — the operator simply has no body yet.
+**What the old headline cost.** It was not merely stale; it pointed the reader
+at the wrong work. Treating every producer as needing storage is what produced
+`List.ck`'s O(n²) frame claim (now withdrawn there too) and what made
+`reverse_onto` recurse to pay for a tail that costs nothing. The error came from
+modelling a list as a container. One sentence from the owner — *a list is a
+span* — deleted more work than any amount of compiler machinery would have
+added, which is the whole argument for reading the design before growing it.
 
-## 1 · Every call — E0706, with or without a turbofish (57 internal, 22 external)
+**No `Region`, no `Alloc`, no `Floor` in `List.ck`.** That constraint still
+holds inside this module: `grep -c 'Floor\|Alloc\|Region' List.ck` is 0. The one
+place a reservation genuinely happens is the `Concat` impl, and it lives in
+`Prelude.ck` next to the String impl it mirrors.
+
+## 1 · The bound-generic call — E0706 on FREE functions, gone through TRAITS
+
+This section used to open *"Every call — E0706"* and claim **"the bound-generic
+call is the load-bearing gap for this library; everything else is behind it."*
+That is withdrawn. **Not one `list_fn_*` cell reads E0706 today.**
+
+The diagnostic is real and still reproducible, but only for the shape this
+library stopped using:
 
 ```
-error[E0706]: cannot determine type argument `n` for `len`
-error[E0706]: cannot determine type argument `T` for `len`
+fn count<n: Size>(xs: List<Int, n>) -> usize = xs.value.len
+count(xs)   // error[E0706]: cannot determine type argument `n` for `count`
 ```
 
-One code per type parameter the call site cannot determine. Inference is
-synthesis-only, so `n` is not recovered from the argument's type even though
-the argument is literally a `List<Int, 8>`. The turbofish does not rescue it:
-`List::tail::<Int, 8>(xs)` adds **E0708** on top (a value argument counts as
-zero type arguments), the same pair `algorithms_BFS_trapped/trap.md` re-measured
-for `fn offer<n: Size>`.
+Inference is synthesis-only, so `n` is not recovered from the argument's type
+even though the argument is literally a `List<Int, 8>`, and the turbofish does
+not rescue it — `count::<Int, 8>(xs)` adds **E0708** (a value argument counts as
+zero type arguments), the pair `algorithms_BFS_trapped/trap.md` re-measured for
+`fn offer<n: Size>`.
 
-This is why the cells are so uniform — 17 read `typecheck: E0706, E0706`. It is
-the first wall, and it stands in front of the three more interesting ones
-(`list_param_index`, `list_cons_match_arm`, LC8) that no call gets far enough to
-reach. **The bound-generic call is the load-bearing gap for this library**;
-everything else is behind it.
+**The trait shape dissolves it**, which is exactly what `List.ck`'s header always
+said the trait rewrite was for: an impl head BINDS the bound, so
+`Collection::len(xs)` has nothing left to infer. Measured, running:
+`list_fn_len`, `list_fn_is_empty`, `list_fn_tail`, `list_fn_take`,
+`list_fn_drop`, `list_fn_drop_past_the_length`, `list_fn_concat`.
+
+There IS a bound-generic wall still, but it is one stage later and much narrower
+than "every call": a free size parameter repeated in an impl **method
+signature** does not lower (`impl_method_signature_size_param`, `codegen:
+Unsupported`). Writing the signature bound-free — `fn len(c: List)`, not
+`fn len(c: List<Int, n>)` — is what compiles, and it is not a workaround
+invented here: `Concat<String<sa>, String<sb>, String<sa + sb>>` in `Prelude.ck`
+has been written `fn concat(a: String, b: String)` since the operators slice.
+The rule is documented in `ck_types::impl_conformance::conforms` — nominal type
+arguments are compared pairwise **only when both sides carry them**, so a bare
+head conforms.
+
+The walls that actually remain are the ones §1 used to say nothing ever reached:
+the Option payload layout (`lower: PayloadLayout` — `at`, `head`, `last`), the
+cons match pattern (`lower: UnsupportedMatch` — `reverse`, `map`, `filter`,
+`zip`), and the `let mut` local shape (`lower: MutLocalShape` — `find`,
+`index_of`, `reduce`). None of the three is list-shaped.
 
 ## 2 · `rec<n>` does not parse — E0121
 
@@ -146,21 +208,35 @@ right, and the source now obeys it.
 
 ## 6 · Acceptance — what "done" looks like
 
-The library runs when all four land, and they are ordered by what blocks what:
+Seven of the twenty-four `list_fn_*` cells run. What the rest are waiting on,
+and **none of it is list-shaped any more**:
 
-1. **bound-generic calls resolve `n`** (E0706/E0708) — nothing else is reachable
-   until this does;
-2. **a list constructor exists** — either the expression-position `[v, ..rest]`
-   or the `Concat` impl behind `++`; the eight producers are unwritable without
-   one;
-3. **the cons pattern lowers** (`list_cons_match_arm` — `UnsupportedMatch`) and
-   **a list crosses a `fn` boundary** (`list_param_index` — codegen
-   `Unsupported`);
-4. **static specialisation of a `Fn(..)`-typed parameter** for the six
-   higher-order functions — the callee is known at the call site, so it becomes
-   a direct call.
+- ~~**1. bound-generic calls resolve `n`**~~ — **DONE**, by the trait rewrite,
+  not by a compiler change (§1). This was called "the load-bearing gap"; it was
+  a consequence of the free-function draft.
+- ~~**2. a list constructor exists**~~ — **DONE**. `++` on lists runs, in pure
+  CkLang (`list_fn_concat`). And most of what wanted it turned out to want
+  nothing: `tail`/`take`/`drop` are spans, not constructions (the headline).
+- **3. the Option payload lowers** (`lower: PayloadLayout`) — `at`, `head`,
+  `last`. They return `Option<Int>`; the list half of each already works.
+- **4. the cons pattern lowers** (`lower: UnsupportedMatch`,
+  `list_cons_match_arm`) — `reverse`, `map`, `filter`, `zip`. Note this is the
+  DESTRUCTURING side; constructing is done. Per the span law the `rest` binder
+  should be a view — `position + stride`, `len - 1` — and today
+  `match_list::list_rest_type` instead decrements the type's size argument, so
+  the tail comes back `List<T, n-1>` and E0702s
+  (`list_rest_binder_narrows_the_bound`). `Sliceable::tail` already does the
+  right thing at run time; the pattern binder has not been taught it.
+- **5. the `let mut` local shape lowers** (`lower: MutLocalShape`) — `find`,
+  `index_of`, `reduce`.
+- **6. static specialisation of a `Fn(..)`-typed parameter** — `map`, `filter`,
+  `all`, `any`, `reduce`, `find`. The callee is known at the call site, so it
+  becomes a direct call.
+- **7. a slot-write spelling** — not a wall, a cost. Without `out[i] = v` (E0036)
+  the four element-placing producers must recurse where one reservation and n
+  stores is the right shape (docs/lowering.md LC9).
 
-Item 4 previously read "**LC8 closure conversion**". **That was wrong**, and it
+Item 6 previously read "**LC8 closure conversion**". **That was wrong**, and it
 is corrected rather than quietly edited because the error had a direction: it
 pointed the next reader at a feature the project has ruled OUT. There is no LC8
 gate (`plan_actor.md`:237, :364) and there are no fn-typed values
@@ -185,10 +261,22 @@ the checker already types `.value` from. Measured, not read: `descriptor_list_le
 generality check) `descriptor_newtype_float_pair`, whose `Geo` is two `f64`s and
 would break any hard-coded two-pointer pair.
 
-What this does **not** do: nothing in §1–§4 moved. Every `list_fn_*` cell landed
-exactly where it was declared. The headline of this file still stands as
-written — a list can be taken apart but not put together — but its stated cause
-is now half-spent. Re-reading §"the headline": the spread `[v, ..rest]` needed a
-count to copy, and the count now exists; what it still needs is the
-expression-position spelling itself (E0048) or `Concat` over lists. So item 2
-above is narrower than it was, and item 1 is untouched and still first.
+When this section was written it ended: *"nothing in §1–§4 moved. Every
+`list_fn_*` cell landed exactly where it was declared. The headline of this file
+still stands as written."* That reading was too cautious by exactly one step.
+
+The `len` word L0 landed **was** the whole blocker, and the slice that followed
+spent it twice over. Once as a **count**, which is what a copy needs and what
+made the `Concat` impl writable — the section correctly guessed this ("the
+spread needed a count to copy, and the count now exists") but still expected new
+surface to be required, and none was. And once as a **span**, which nobody had
+read it as: `(position, len)` is an address and a count, so `tail`/`take`/`drop`
+are arithmetic on those two words and copy nothing. Seven cells moved forward on
+one descriptor, and the compiler did not change to make any of them move.
+
+The lesson is the one this file keeps re-learning. The representation was never
+the blocker after L0; the **model** was. Reading a list as a container is what
+produced "a list can be taken apart but not put together", the O(n²) frame claim
+in `List.ck`, and the recursion in `reverse_onto` that pays for a free tail.
+One sentence — *a list is a span over memory, not a container* — retired all
+three.

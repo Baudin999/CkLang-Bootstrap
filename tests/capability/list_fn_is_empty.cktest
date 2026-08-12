@@ -6,17 +6,24 @@
 // Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
 //          which is the only position a library function has.
 //
-// `List<Int, 8> = []` is a legal, empty value of a type whose bound is 8. The
-// bound says nothing about emptiness, which is why this predicate exists.
+// It RUNS, and it is checked in BOTH directions on purpose. `List<Int, 8> = []`
+// is a legal, empty value of a type whose bound is 8, so a predicate that
+// confused the two — returning `n == 0` instead of `len == 0` — would answer
+// `false` for the empty list and `false` for the full one, and a one-sided cell
+// would not notice. Asking it about an empty list AND a non-empty one pins the
+// distinction the bound law rests on.
 
 mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let e = Collection::is_empty(xs);
-  42
+  let e: List<Int, 8> = []::<Int, 8>;
+  match Collection::is_empty(e) && !Collection::is_empty(xs) {
+    true -> 42,
+    false -> 7
+  }
 }
 
 # capability
 
-codegen: Unsupported
+runs: 42

@@ -1,22 +1,31 @@
 # page: /Main.ck
 
-// CELL: `List::drop` — everything after the first `k` elements.
+// CELL: `List::drop` — everything after the first `k` elements. A VIEW.
 //
 // Law:     `take`'s complement, and the same bound for the same reason.
-// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
-//          which is the only position a library function has.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module.
 //
-// `drop(xs, 1)` is `tail(xs)`, and both keep the bound. If either narrowed, the
-// two would disagree about the same list.
+// It RUNS. `drop` is the span that moves the ADDRESS: `position + k * stride`,
+// `len - k`. It is the general case `tail` is the `k = 1` instance of, and
+// `List.ck` writes `tail` as exactly that call — so if either narrowed the bound
+// the two would disagree about the same list, which is the check this cell and
+// `list_fn_tail` make together.
+//
+// The count is clamped with `min_usize`, so dropping more than there is yields
+// the empty span rather than a window past the live length or an underflowed
+// count. `list_fn_drop_past_the_length` pins that separately.
 
 mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
   let d = Sliceable::drop(1::usize, xs);
-  42
+  match (Collection::len(d) == 2::usize) && (d[0] == 2) {
+    true -> 42,
+    false -> 7
+  }
 }
 
 # capability
 
-lower: LoopUnsupported
+runs: 42

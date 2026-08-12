@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: the ELEMENTS a `++` produced — contents and ORDER, not just the count.
+//
+// Law:     `Concat` copies both operands' elements into a fresh buffer at the
+//          element stride and pairs that buffer with the summed length.
+// Position: reading every slot of the result back.
+//
+// The companion to `list_fn_concat`, and the reason it exists is that the
+// length alone is a FALSE GREEN. `c.value.len == 6` would also hold if the impl
+// had allocated the right-sized buffer and copied nothing into it, or copied
+// the same operand twice, or copied at a byte stride instead of an element
+// stride (which would interleave `1` with three zero bytes and read back as
+// garbage). The descriptor is two words and only one of them was checked there.
+//
+// So this cell sums all six slots. `1+2+3+4+5+6` is 21 and is order-sensitive
+// only in the weak sense — but it is stride-sensitive and copy-sensitive in the
+// strong sense: any of the three failures above lands somewhere other than 21.
+// The exit code IS the evidence; there is no `match` dressing it up as 42.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let ys: List<Int, 8> = [4, 5, 6];
+  let c = xs ++ ys;
+  ((((c[0] + c[1]) + c[2]) + c[3]) + c[4]) + c[5]
+}
+
+# capability
+
+runs: 21

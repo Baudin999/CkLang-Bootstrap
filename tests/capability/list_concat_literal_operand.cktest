@@ -1,0 +1,43 @@
+# page: /Main.ck
+
+// CELL: a list LITERAL used directly as a `++` operand.
+//
+// Law:     a list literal synthesizes `Ty::Unknown` — its element type and its
+//          bound are pinned by the BINDER, not by the literal. In a `let` that
+//          binder is the annotation; as a bare operand there is no binder.
+// Position: the left operand of `++`, unbound.
+//
+// This is the ONE shape of the constructor that does not run, and it is worth a
+// cell precisely because it is the shape a reader will reach for first —
+// `[v] ++ rest` is how every producer in `List.ck` is written, and it is how the
+// old `List.trap.md` headline spelled the thing that was missing.
+//
+// It is NOT the same wall as the old one. `++` on lists resolves now
+// (`list_fn_concat` runs); what fails here is later and narrower — codegen has
+// no descriptor to build for an operand whose type was never pinned. The
+// let-bound spelling of the identical program runs, and that is the contrast
+// this cell exists to draw:
+//
+//     let one: List<Int, 1> = [1];   // binder pins element type and bound
+//     one ++ rest                     // → runs (list_cons_constructor)
+//
+//     [1] ++ rest                     // → this cell
+//
+// So the constructor is expressible today and this is a spelling gap, not a
+// capability gap. Closing it means giving a list literal in operand position a
+// pinned type — a typing question about literals, not a representation question
+// about lists, and not new surface: `[1]::<Int, 1> ++ rest` was measured too and
+// lands on this same codegen refusal, so the turbofish is not the missing pin
+// either.
+
+mod Main
+
+fn main() -> Int {
+  let rest: List<Int, 8> = [2, 3, 4];
+  let c = [1] ++ rest;
+  c.value.len::Int
+}
+
+# capability
+
+codegen: Unsupported
