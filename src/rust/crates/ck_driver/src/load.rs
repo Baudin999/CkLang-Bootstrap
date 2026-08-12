@@ -159,6 +159,61 @@ pub(crate) fn stderr_style() -> ck_diag::Style {
     }
 }
 
+/// Render the **stdlib fault** report: an unmistakable banner naming the
+/// standard library as the culprit, then each faulting stdlib file's
+/// diagnostics rendered with its own path and span. `None` when the stdlib is
+/// sound.
+///
+/// The banner exists so a reader can tell *instantly* that the fault is in the
+/// floor and not in their app — a stdlib path in a diagnostic header is easy to
+/// skim past, and the whole defect this closes was a reader being told the
+/// wrong thing about their own project.
+///
+/// ONE renderer for every entry point (`crate::check` for `ckc check` /
+/// `ckc serve`, `crate::compile` for `run` / `sizes` / `--mem` / the queries),
+/// so the bytes cannot drift between them. `cwd` is the caller's, when the
+/// caller has one to give (see [`display_path_from`]).
+pub(crate) fn render_stdlib_faults(
+    files: &[FileDiagnostics],
+    style: ck_diag::Style,
+    cwd: Option<&Path>,
+) -> Option<String> {
+    let mut out = String::new();
+    for file in files {
+        if file.diagnostics.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        let path_str = match cwd {
+            Some(cwd) => display_path_from(&file.path, cwd),
+            None => display_path(&file.path),
+        };
+        out.push_str(&render_file_split(
+            &file.diagnostics,
+            &path_str,
+            &file.src,
+            &file.written_src,
+            style,
+        ));
+    }
+    if out.is_empty() {
+        return None;
+    }
+    Some(format!("{STDLIB_FAULT_BANNER}\n{out}"))
+}
+
+/// The header every stdlib-fault report opens with. Kept as one constant so the
+/// integration gate can assert on the exact contract rather than on prose it
+/// re-types.
+pub(crate) const STDLIB_FAULT_BANNER: &str = "\
+ckc: STDLIB FAULT — the injected standard library does not itself compile.
+     The diagnostics below cite the STANDARD LIBRARY, not your project.
+     Nothing about your project was checked: every answer computed against a
+     broken floor is unsound.
+";
+
 /// Render diagnostics spanning a loaded closure, resolving each span's
 /// [`FileId`] to its own path + source text: one bag per file, files in
 /// `FileId` order, one blank line between rendered files. The shared renderer
@@ -261,6 +316,12 @@ pub(crate) struct ClosureLoad {
     pub(crate) loaded: LoadedProject,
     /// The app-owned diagnostics, grouped per file (a clean file is omitted).
     pub(crate) diagnostics: Vec<FileDiagnostics>,
+    /// The diagnostics faulting the **injected stdlib itself**, grouped per
+    /// stdlib file ([`stdlib_faults`]). Non-empty means the floor the app was
+    /// compiled against is broken, so [`diagnostics`](Self::diagnostics) says
+    /// nothing trustworthy about the app — every caller reports THIS first and
+    /// refuses to answer about the app.
+    pub(crate) stdlib: Vec<FileDiagnostics>,
 }
 
 /// The diagnostics-only projection of [`closure_load`] — the form the corpus
@@ -283,6 +344,7 @@ pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Checke
     CheckedClosure {
         app_file_count: app_file_count(&load.loaded, app_root),
         diagnostics: load.diagnostics,
+        stdlib: load.stdlib,
     }
 }
 
@@ -295,6 +357,9 @@ pub(crate) struct CheckedClosure {
     pub(crate) app_file_count: usize,
     /// The app-owned diagnostics, grouped per file (a clean file is omitted).
     pub(crate) diagnostics: Vec<FileDiagnostics>,
+    /// The injected stdlib's own faults — see [`ClosureLoad::stdlib`]. Non-empty
+    /// means the answer about the app is unsound and must not be reported.
+    pub(crate) stdlib: Vec<FileDiagnostics>,
 }
 
 /// How many **app-owned** module files an already-loaded closure attributes to
@@ -330,6 +395,7 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
     CheckedClosure {
         app_file_count: app_file_count(&load.loaded, app_root),
         diagnostics: load.diagnostics,
+        stdlib: load.stdlib,
     }
 }
 
@@ -464,11 +530,21 @@ fn closure_load_impl(
         &mut interner,
     );
 
-    let mut diags: Vec<Diagnostic> = Vec::new();
-    diags.extend(loaded.diagnostics.iter().cloned());
-    diags.extend(effects.diagnostics.iter().cloned());
-    diags.extend(linked.diagnostics.iter().cloned());
-    diags.extend(app_parse_diagnostics(&loaded, app_root));
+    // The whole-closure stages: a loader (L1/L2), effect or link diagnostic may
+    // land in ANY file of the closure — app-owned or stdlib — so this pool feeds
+    // BOTH partitions below rather than only the app's.
+    let mut closure_diags: Vec<Diagnostic> = Vec::new();
+    closure_diags.extend(loaded.diagnostics.iter().cloned());
+    closure_diags.extend(effects.diagnostics.iter().cloned());
+    closure_diags.extend(linked.diagnostics.iter().cloned());
+
+    // The injected stdlib's OWN faults, settled BEFORE the app's pool is built —
+    // a broken floor makes every downstream answer about the app unsound, so the
+    // type stage below is skipped entirely when this is non-empty.
+    let stdlib = stdlib_faults(&loaded, app_root, stdlib_root, &closure_diags);
+
+    let mut diags = closure_diags;
+    diags.extend(parse_diagnostics_under(&loaded, app_root));
     diags.extend(resolve_app_bodies(
         &loaded,
         app_root,
@@ -486,7 +562,11 @@ fn closure_load_impl(
     // `trap.md` reconcile (`closure_diagnostics` → `closure_load`) keeps its
     // resolution-completeness contract untouched — only the check path
     // (`closure_check_diagnostics`) folds the type stage in.
-    if typecheck {
+    //
+    // A stdlib fault gates it too: type-checking the app against a floor that
+    // did not parse manufactures cascade errors that blame the app for the
+    // stdlib's breakage.
+    if typecheck && stdlib.is_empty() {
         let app_resolution_clean = !diags.iter().any(|d| {
             loaded
                 .path_of(d.span.file)
@@ -503,14 +583,15 @@ fn closure_load_impl(
             ));
         }
     }
-    let diagnostics = group_app_diagnostics(&loaded, app_root, diags);
+    let diagnostics = group_diagnostics(&loaded, &diags, |p| p.starts_with(app_root));
     ClosureLoad {
         loaded,
         diagnostics,
+        stdlib,
     }
 }
 
-/// The parse diagnostics of each **app-owned** module file, read off the load.
+/// The parse diagnostics of each module file under `root`, read off the load.
 /// The loader excludes them from its own `diagnostics` (its contract is the
 /// structural L1/L2 checks only — `loader.rs`), so without this the
 /// lexer/parser diagnostics (E0036 statement-`match`, E0048, …) the single-file
@@ -519,12 +600,61 @@ fn closure_load_impl(
 /// so this reads the diagnostics of the very lexing the loader applied — a
 /// claimed exotic literal (`2026-07-20`) is its `TypedLit` here too, and no file
 /// is lexed or parsed a second time.
-fn app_parse_diagnostics(loaded: &LoadedProject, app_root: &Path) -> Vec<Diagnostic> {
+///
+/// Called for the app root *and* for the injected stdlib root: this used to be
+/// app-only (`app_parse_diagnostics`), which is precisely how a syntactically
+/// destroyed stdlib could report the app "clean" — see [`stdlib_faults`].
+fn parse_diagnostics_under(loaded: &LoadedProject, root: &Path) -> Vec<Diagnostic> {
     loaded
         .module_files()
-        .filter(|f| f.path.starts_with(app_root))
+        .filter(|f| f.path.starts_with(root))
         .flat_map(|f| f.parse_diagnostics.iter().cloned())
         .collect()
+}
+
+/// The diagnostics that fault the **injected stdlib itself**, grouped per stdlib
+/// file — the floor the app was compiled against being broken, not the app.
+///
+/// Every filter in this module attributes by `starts_with(app_root)` and drops
+/// what does not match, because each unit reconciles against its own `trap.md`.
+/// That is right for a unit's *reconcile*, and was catastrophically wrong as the
+/// only rule: `ckc check` reported a project "clean" while the stdlib it had
+/// just compiled against was syntactically destroyed, because the stdlib's parse
+/// diagnostics were never collected (app-only) and any whole-closure diagnostic
+/// landing in a stdlib file was discarded when the app's pool was grouped. A
+/// probe that copies the stdlib and edits it — the recipe `CLAUDE.md` prescribes
+/// for establishing what the compiler refuses — could therefore return a false
+/// green, which silently invalidates the project's primary verification method.
+///
+/// So these are carried OUT of the app's pool, on their own channel, and every
+/// entry point reports them first and refuses to answer about the app.
+///
+/// Two exclusions, both load-bearing:
+/// - `app_root == stdlib_root` — `ckc check <stdlib>` puts the stdlib under test
+///   *as the app*; its files are the app-owned ones and are already reported as
+///   such. Reporting them again here would double every diagnostic.
+/// - a file under BOTH roots (an app nested inside the stdlib tree) is the app's,
+///   so `starts_with(app_root)` wins — a fault there is the author's, not the
+///   floor's.
+///
+/// Body resolution is deliberately NOT run over the stdlib here: it is the one
+/// stage this pass does not already compute for non-app files, and adding it
+/// more than doubles the cost of every check. `tests/stdlib_type_clean.rs` gates
+/// the corpus stdlib's bodies by checking it as its own app instead.
+fn stdlib_faults(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    stdlib_root: &Path,
+    closure_diags: &[Diagnostic],
+) -> Vec<FileDiagnostics> {
+    if app_root == stdlib_root {
+        return Vec::new();
+    }
+    let mut pool = parse_diagnostics_under(loaded, stdlib_root);
+    pool.extend(closure_diags.iter().cloned());
+    group_diagnostics(loaded, &pool, |p| {
+        p.starts_with(stdlib_root) && !p.starts_with(app_root)
+    })
 }
 
 /// Run N3 body resolution for the **app-owned impl** modules against the linked
@@ -561,22 +691,29 @@ fn resolve_app_bodies(
 }
 
 /// Attribute each diagnostic to its source file via the span's [`FileId`], keep
-/// only those landing in an app-owned file, and group by path (the corpus
-/// harness reconciles per file). A file with no diagnostics is omitted.
-fn group_app_diagnostics(
+/// only those whose path `keep` accepts, and group by path (the corpus harness
+/// reconciles per file). A file with no diagnostics is omitted.
+///
+/// One law, two callers: the app's partition (`starts_with(app_root)`) and the
+/// injected stdlib's ([`stdlib_faults`]). Parameterizing the predicate is what
+/// keeps the two partitions from drifting into two different grouping rules.
+fn group_diagnostics(
     loaded: &LoadedProject,
-    app_root: &Path,
-    diags: Vec<Diagnostic>,
+    diags: &[Diagnostic],
+    keep: impl Fn(&Path) -> bool,
 ) -> Vec<FileDiagnostics> {
     let mut by_file: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
     for diag in diags {
         let Some(path) = loaded.path_of(diag.span.file) else {
             continue;
         };
-        if !path.starts_with(app_root) {
+        if !keep(path) {
             continue;
         }
-        by_file.entry(path.to_path_buf()).or_default().push(diag);
+        by_file
+            .entry(path.to_path_buf())
+            .or_default()
+            .push(diag.clone());
     }
     by_file
         .into_iter()

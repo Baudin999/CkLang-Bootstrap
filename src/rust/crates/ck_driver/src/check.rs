@@ -74,6 +74,19 @@ pub fn project_text(dir: &Path, stdlib: &Path, traps: bool, bold: bool, cwd: &Pa
     } else {
         load::closure_check_diagnostics(dir, stdlib)
     };
+    // The floor first. A stdlib that does not itself compile makes every answer
+    // about the app unsound, so this is a hard refusal to report on the app at
+    // all — not an extra diagnostic appended to the app's own. `traps` does not
+    // exempt it: a `trap.md` reconciled against a broken floor is a recorded
+    // lie. (This is the defect that let `ckc check` print "is clean" over a
+    // syntactically destroyed stdlib — see `load::stdlib_faults`.)
+    if let Some(rendered) = load::render_stdlib_faults(&closure.stdlib, style, Some(cwd)) {
+        return CheckText {
+            stdout: String::new(),
+            stderr: rendered,
+            clean: false,
+        };
+    }
     if closure.app_file_count == 0 {
         return CheckText {
             stdout: String::new(),

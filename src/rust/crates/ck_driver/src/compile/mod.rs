@@ -272,13 +272,11 @@ pub fn compile_project_object(
     let (harness, claims, stdlib_files) =
         crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
-    let crate::load::ClosureLoad {
-        loaded,
-        diagnostics,
-    } = crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files);
-    if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
+    let load = crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files);
+    if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
+    let loaded = load.loaded;
     // FS5.2 — enforce the recursion-safety rule: every call cycle must declare a
     // `rec<N>` depth bound (E0901), and a `rec<N>` on a non-recursive fn is
     // rejected (E0902). Runs on the front-end-clean closure just loaded above —
@@ -583,12 +581,28 @@ fn file_role(f: &LoadedFile) -> FileRole {
     }
 }
 
-/// Render every app-owned closure diagnostic against its own source path, or
-/// `None` if the closure is clean. Each file's spans index its own text, so the
-/// path is the render key per file (not one shared file name).
-pub(crate) fn render_closure_diagnostics(files: &[crate::load::FileDiagnostics]) -> Option<String> {
+/// Render what blocks this closure, or `None` if nothing does.
+///
+/// **The injected stdlib's own faults come first and alone.** A floor that does
+/// not compile makes every diagnostic about the app either noise or a lie, so a
+/// broken stdlib is reported as itself and the app is not reported on at all.
+///
+/// Takes the whole [`crate::load::ClosureLoad`] rather than just its app-owned
+/// diagnostics **on purpose**: every compile-side entry point (`run`, `sizes`,
+/// `--mem`, the recursion and query passes) funnels through here, and passing
+/// the struct is what makes it impossible for a new one to check the app's
+/// diagnostics while silently dropping the floor's.
+///
+/// Each file's spans index its own text, so the path is the render key per file
+/// (not one shared file name).
+pub(crate) fn render_closure_diagnostics(load: &crate::load::ClosureLoad) -> Option<String> {
+    if let Some(rendered) =
+        crate::load::render_stdlib_faults(&load.stdlib, crate::load::stderr_style(), None)
+    {
+        return Some(rendered);
+    }
     let mut out = String::new();
-    for file in files {
+    for file in &load.diagnostics {
         if file.diagnostics.is_empty() {
             continue;
         }
