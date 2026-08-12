@@ -67,7 +67,7 @@ mod record_value;
 mod resolution;
 mod strings;
 mod test_object;
-mod tick;
+pub mod tick;
 mod tick_drive;
 mod user_fn;
 mod value;

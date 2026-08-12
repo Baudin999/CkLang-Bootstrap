@@ -1,0 +1,112 @@
+# page: /Protocol.ckh
+
+mod Protocol
+
+"""
+The shared protocol page. BOTH message types live here, so neither actor page
+has to name the other, and the refs are phantom-typed on markers declared HERE
+rather than on either actor's own type. Declaring them in the `.ckh` makes them
+PUBLIC — that half works, and is why this cell does not raise E0302.
+"""
+
+record Source {}
+record Sink {}
+record Data   { n: Int, back: ActorRef<Source> }
+record Credit { n: Int, to:   ActorRef<Sink>   }
+
+# page: /Protocol.ck
+
+mod Protocol
+
+record Source {}
+record Sink {}
+record Data   { n: Int, back: ActorRef<Source> }
+record Credit { n: Int, to:   ActorRef<Sink>   }
+
+# page: /Producer.ck
+
+mod Producer
+
+actor Producer {
+  let mut sent: Int = 0;
+  fn spawn() -> Unit {}
+  fn receive<Credit>(m: Protocol::Credit) -> Unit {
+    sent with mut (sent + 1);
+    m.to.send(Protocol::Data { n: sent, back: m.to });
+  }
+}
+
+# page: /Consumer.ck
+
+mod Consumer
+
+actor Consumer {
+  let mut got: Int = 0;
+  fn spawn() -> Unit {}
+  fn receive<Data>(m: Protocol::Data) -> Unit {
+    got with mut (got + 1);
+    m.back.send(Protocol::Credit { n: 1, to: m.back });
+  }
+}
+
+# page: /Main.ck
+
+// CELL: the shared-protocol-page escape from the mutual-send cycle.
+//
+// Law:     `h.send(Mod::Msg { … })` desugars to `Mod::ck_send_Msg(…)`, and the
+//          routing module is the FIRST SEGMENT OF THE WRITTEN PAYLOAD HEAD —
+//          `ck_load/src/desugar/rewrite.rs` `send_payload_head`: "Module = the
+//          FIRST segment (where the receiving actor's generated `ck_send_*`
+//          lives)". The desugar generates `ck_send_<Msg>` only into a page that
+//          declares an actor with a matching `receive<Msg>`. A page with no
+//          actor has none, so routing through a shared page cannot resolve.
+// Position: message flow between two actors, both directions, message types
+//          hoisted to a neutral page to try to keep the module graph a DAG.
+//
+// This is the SIBLING of `actor_mutual_send_cycle.cktest`. That one records the
+// naive shape (each actor declares its own message; both name each other;
+// E0601). This one records the obvious workaround, and why it also fails — so
+// the next agent does not spend an afternoon rediscovering it.
+//
+// Two halves, and only one of them fails:
+//
+//   the TYPE half WORKS. Declaring the messages in `Protocol.ckh` makes them
+//   public to both actors; there is no E0302 here, and the marker-typed
+//   `ActorRef<Source>` / `ActorRef<Sink>` fields check clean. The phantom
+//   parameter is NOT what forces the cycle — a ref may be typed on a page that
+//   knows nothing about actors.
+//
+//   the ROUTING half FAILS. `Protocol` declares no actor, so no
+//   `ck_send_Credit` / `ck_send_Data` was generated there — E0301, twice.
+//
+// And the routing fn does EXIST: spelling the payload `Producer::Credit`
+// instead resolves `Producer::ck_send_Credit` (probed 2026-08-12 — the error
+// moves to `cannot find \`Credit\` in module \`Producer\``, the record, not the
+// send fn), but naming the peer's module is what re-creates the very edge the
+// shared page was hoisting the types out to avoid: E0601 again. So the bind is
+// not the DAG rule and not `ActorRef<T>` — it is that ROUTING IS KEYED TO THE
+// SPELLING while the send fn lives with the RECEIVER.
+//
+// Which actor receives which message is a whole-program fact the loader already
+// holds (`LoadedFile.mailboxes` carries the message names per page). What is
+// missing is only that `desugar_actors` runs PER FILE DURING module discovery,
+// so at rewrite time no stage has yet seen every page's receive set. Resolving
+// the send target after discovery would let `Protocol::Credit` route to
+// `Producer` with the module graph still a DAG — the cycle then lives in the
+// MESSAGE FLOW, where credit-based backpressure, symmetric consensus and mutual
+// liveness need it, rather than in the module graph. That is a deliberate
+// design change and an owner decision, not a fix to smuggle into a slice.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let p: ActorRef<Producer::Producer> = Actor::start::<Producer::Producer>();
+    let c: ActorRef<Consumer::Consumer> = Actor::start::<Consumer::Consumer>();
+  }
+}
+
+# capability
+
+typecheck: E0301, E0301

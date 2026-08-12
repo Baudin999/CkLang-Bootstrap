@@ -30,6 +30,12 @@
 //! ordinary CkLang over the memory leaves the floor already has —
 //! `Tick.ck`'s `stop(h) = Floor::store::<Int>(Address(h.value), 0)`.
 //! `SANCTIONED_OPCODES` still holds exactly one grain.
+//!
+//! **The module is `pub` for its geometry alone.** [`CAPACITY`], [`ROW_BYTES`],
+//! [`HEADER_BYTES`] and [`TABLE_BYTES`] are the ONE store of what the cell
+//! measures, so `ckc sizes` prices the bytes this module writes instead of
+//! keeping a second copy of the arithmetic that could drift from it. Everything
+//! else here stays crate-private — the emit surface is not a public API.
 
 use std::cell::RefCell;
 
@@ -55,18 +61,25 @@ pub(super) const TABLE_SYMBOL: &str = "ck_tick_table";
 
 /// Bytes before row 0: the `count` word plus one pad word, so each 56-byte row
 /// starts on a 16-byte boundary.
-pub(super) const HEADER_BYTES: u32 = 16;
+///
+/// Public: this module is the ONE store of the table's geometry, so the size
+/// query reports what the emitter writes instead of keeping a second copy that
+/// could drift.
+pub const HEADER_BYTES: u32 = 16;
 
-/// Bytes per row — seven words (`Clock.ck`'s entry width, same reasons).
-pub(super) const ROW_BYTES: u32 = 56;
+/// Bytes per row — seven words (`Clock.ck`'s entry width, same reasons):
+/// `active` · `interval` · `next_due` · `site` · `cell.offset` · `cell.size` ·
+/// `id`. Public for the same reason as [`HEADER_BYTES`].
+pub const ROW_BYTES: u32 = 56;
 
 /// How many registrations one program may hold live at once. Bounded like
 /// everything else: the 65th registration traps rather than overwriting a live
 /// row or growing (there is no allocator here — the table is a static cell).
-const CAPACITY: u32 = 64;
+/// Public for the same reason as [`HEADER_BYTES`].
+pub const CAPACITY: u32 = 64;
 
-/// The cell's byte size.
-pub(super) const TABLE_BYTES: u32 = HEADER_BYTES + CAPACITY * ROW_BYTES;
+/// The cell's byte size. Public for the same reason as [`HEADER_BYTES`].
+pub const TABLE_BYTES: u32 = HEADER_BYTES + CAPACITY * ROW_BYTES;
 
 /// Row field byte offsets.
 pub(super) const F_ACTIVE: i32 = 0;
