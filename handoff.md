@@ -31,7 +31,7 @@ unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo test --workspace                        1429 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **145 cells** (`CELL_COUNT` 145, asserted both directions).
+`tests/capability/` = **149 cells** (`CELL_COUNT` 149, asserted both directions).
 `tests/corpus_test_run/` = 124 apps. `tests/corpus_parked/` = 2 (`route`,
 `todo`), each with a reproduced reason in that directory's `README.md`.
 
@@ -187,6 +187,37 @@ it writes; else **reading**.
   `c: T` because `ck_dispatch` calls it with the record — that IS the ABI
   (`pure_receive_handler_still_takes_the_receiver`).
 
+### An `impl` method is a function — its body is checked (2026-08-12)
+
+`ckc check` used to report **clean** on an ill-typed `impl` method body while the
+identical body as a top-level `fn` reported E0722. Three passes each re-derived
+which functions a module declares and each one's `FnId`; two lacked the
+`DeclHead::Impl` arm, and every fallthrough is `_ => continue`, so forgetting the
+case removed a check and **nothing observed it**.
+
+**`ck_resolve::module_fns` is now the single enumeration** — top-level, `test fn`
+inner fn, `impl` method — flat and already paired with its `FnId`. No consumer
+matches on `DeclHead` any more. Six functions deleted.
+
+**A generic record could not be constructed at its own type — anywhere.**
+`construct::synth_record` typed EVERY record literal as `Ty::nominal(id, [])`,
+and `assignable` is invariant on type arguments, so
+`fn f() -> Box<Thing> = Box { id: 1 }` was E0722 in a plain top-level fn and the
+turbofish changed nothing. It survived because the stdlib declares exactly ONE
+generic record (`ActorRef<T>`, phantom in `T`), so only compiler-generated impl
+bodies exercised it — and those were the bodies not being checked. **Two holes
+hiding each other.**
+
+A record literal is now pinned by its head path's turbofish, lifted through the
+SAME `lift_generic_args` the type-position spelling takes; unpinned → E0706,
+wrong arity → E0708. `R::<T> { … }` already parsed — no new surface. The desugar
+emits `Actor::ActorRef::<Name> { id: ckid }`. Locked in
+`docs/impl/type-system/TY6-construction-and-projection.md`.
+
+**377 real diagnostics** were sitting in unchecked stdlib impl bodies — genuine
+violations of the 2026-07-02 "arguments never pin" lock, which the stdlib
+predates. Fixed at the SOURCE, not by weakening the lock.
+
 ## What remains
 
 ### The messaging surface — the next subject
@@ -320,7 +351,7 @@ unset RUSTUP_TOOLCHAIN
 ```
 
 Baseline to beat: **1429 passed · 0 failed · 1 ignored, 0 clippy warnings**,
-`CELL_COUNT` 145. **No LoC cap raised** — split the module. Report exact counts.
+`CELL_COUNT` 149. **No LoC cap raised** — split the module. Report exact counts.
 
 Capture the script's exit code directly; do not pipe it through `tail`, and do
 not end the chain with a command whose own exit code masks it.
