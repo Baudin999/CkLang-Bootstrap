@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: `match` on an Int scrutinee — literal arms plus the `_` residual.
+//
+// Law:     an integer scrutinee dispatches by comparing against each arm's
+//          constant in order; `_` is the residual, an unconditional edge taken
+//          when no literal matched. Unlike the Bool cell's closed two-arm shape,
+//          the arm count here is open, so the chain and its fallback are both
+//          part of the law.
+// Position: value position, three arms, the MIDDLE one selected.
+//
+// Selecting the middle arm is deliberate: first-arm-always exits 100 and
+// residual-always exits 7, so 42 pins the ordered comparison rather than either
+// degenerate lowering. The scrutinee arrives as a parameter, so the arms cannot
+// be folded against a literal at compile time.
+//
+// Migrated from `corpus_test_run/match_int`. That app carried a second module
+// (`ShouldCompileAndRun.ck`) holding a `test fn` copy of the same three arms —
+// incidental to the branch law and covered by the `test fn` surface elsewhere,
+// so it is not reproduced here.
+
+mod Main
+
+fn validate(n: Int) -> Int {
+  match n {
+    0 -> 100
+    1 -> 42
+    _ -> 7
+  }
+}
+
+fn main() -> Int {
+  let n = 1;
+  validate(n)
+}
+
+# capability
+
+runs: 42

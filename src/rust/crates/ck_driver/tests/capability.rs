@@ -66,7 +66,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 288;
+const CELL_COUNT: usize = 306;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {

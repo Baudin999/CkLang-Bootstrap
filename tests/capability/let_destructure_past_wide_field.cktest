@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: a destructuring `let` whose binders sit PAST a wide leading field.
+//
+// Law:     field projection computes a byte offset into the record's static
+//          frame, so a two-word `String` header ahead of the scalars shifts
+//          them to 16 and 24 — not 0 and 8. The offset is arithmetic over the
+//          layout, never the binder's ordinal.
+// Position: the `let` BINDER, second and third fields, behind a `(ptr, len)`.
+//
+// This is the half `let_record_destructuring_binder` cannot pin: there, every
+// field is one word and a mis-scaled offset still lands on a field. Here a
+// binder that used its ordinal instead of the layout would read the `String`'s
+// `ptr` and `len` words and total something enormous, never 42. `label` is
+// bound and unused on purpose — its WIDTH is the whole point.
+//
+// Migrated from `corpus_test_run/let_destructure_wide`.
+
+mod Main
+
+record Tagged { label: String, lo: Int, hi: Int }
+
+fn main() -> Int {
+  let Tagged { label, lo, hi } = Tagged { label: "hi"::String, lo: 40, hi: 2 };
+  lo + hi
+}
+
+# capability
+
+runs: 42

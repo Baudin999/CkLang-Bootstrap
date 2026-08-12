@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: one `let mut` threaded through TWO loop heads.
+//
+// Law:     loop heads nest, and so does the carry. A mut written in the inner
+//          body rides the inner head's param, out through the inner exit, and
+//          back into the OUTER head's param for the next outer pass. Neither
+//          head may re-seed it from its entry value.
+// Position: the INNER loop body, mutating a mut declared outside the outer loop.
+//
+// `total` accumulates i*j over i,j in 0..3, so the answer factors as
+// (0+1+2)*(0+1+2) = 9. An outer head that re-seeded `total` would keep only the
+// last outer pass (0+2+4 = 6); an inner head that re-seeded it would keep only
+// the last inner step. 9 requires both heads to forward it.
+//
+// Note the inner `let mut j` is declared INSIDE the outer body, so it is a
+// fresh binding per outer pass — the cell exercises both carries at once: one
+// that must persist across the outer back-edge and one that must not.
+//
+// Migrated from `corpus_test_run/let_mut_loops` · `nested`.
+
+mod Main
+
+fn nested() -> Int {
+  let mut i: Int = 0;
+  let mut total: Int = 0;
+  while<10> i < 3 {
+    let mut j: Int = 0;
+    while<10> j < 3 {
+      total with mut total + (i * j);
+      j with mut j + 1;
+    }
+    i with mut i + 1;
+  }
+  total
+}
+
+fn main() -> Int {
+  nested()
+}
+
+# capability
+
+runs: 9

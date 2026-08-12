@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: two `let mut` locals carried across a `while<N>` back-edge.
+//
+// Law:     every in-scope mutable local threads through the loop HEAD as a
+//          block param, so a value written in the body is visible on the next
+//          iteration. The threading decision lives in the lowering pass
+//          (`ck_lower::mut_lower`), never in Cranelift `Variable` machinery —
+//          that path is condemned by the same 2026-07-18 ruling.
+// Position: the loop BODY, two muts at once — a counter and an accumulator.
+//
+// The counter idiom. A carry lost at the back-edge would restart `sum` at 0
+// each pass and exit 9 (the last addend) or spin to the bound; only threading
+// both muts sums 0+1+…+9 = 45.
+//
+// Migrated from `corpus_test_run/let_mut_loops` · `accumulate`, one of four
+// shapes that app chained behind a single exit code. Each is its own cell here,
+// so a break names the shape that broke.
+
+mod Main
+
+fn accumulate() -> Int {
+  let mut i: Int = 0;
+  let mut sum: Int = 0;
+  while<100> i < 10 {
+    sum with mut sum + i;
+    i with mut i + 1;
+  }
+  sum
+}
+
+fn main() -> Int {
+  accumulate()
+}
+
+# capability
+
+runs: 45

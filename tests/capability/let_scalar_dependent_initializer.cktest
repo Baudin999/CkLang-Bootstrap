@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: a `let` whose initializer READS an earlier `let`.
+//
+// Law:     a `let` binds a scalar local slot, and a later binding's initializer
+//          resolves names against the slots already in scope — the dependent
+//          `let`. Reading a local back is not a distinct mechanism from binding
+//          one; the tail position reads through the same map.
+// Position: the INITIALIZER of the second binding, and the tail.
+//
+// `a` alone would exit 20 and a tail that failed to read `b` would exit 0, so
+// 42 is reachable only if the binding, the dependent read, and the tail read
+// all landed. Migrated from `corpus_test_run/let_int`, whose whole run.md
+// asserted exactly this one exit code.
+
+mod Main
+
+fn main() -> Int {
+  let a = 20;
+  let b = a + 22;
+  b
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: an irrefutable record destructure in `let` position.
+//
+// Law:     a record pattern in a `let` is irrefutable — it cannot fail, so it
+//          binds rather than branches. Each pun binder projects one field out
+//          of the record's static frame into its own local.
+// Position: the `let` BINDER, over an inline record literal.
+//
+// The complement of `record_let_mut_field_store`, which mutates a record's
+// field in place; this one takes the fields APART. Transposing the two
+// projections would still exit 42, so the sibling cell
+// `let_destructure_past_wide_field` carries the offset-correctness half —
+// this cell pins only that the binder binds.
+//
+// Migrated from `corpus_test_run/let_destructure`.
+
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn main() -> Int {
+  let Point { x, y } = Point { x: 20, y: 22 };
+  x + y
+}
+
+# capability
+
+runs: 42

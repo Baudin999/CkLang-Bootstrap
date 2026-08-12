@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: `match` on a Bool scrutinee with literal `true` / `false` arms.
+//
+// Law:     the branch primitive. A comparison produces a Bool, the literal arms
+//          compare against it, and the arm values meet at a merge block param
+//          that IS the match's value. This is the shape every other branching
+//          form reduces to — surface `if` desugars to exactly this two-arm
+//          `match` (`ck_resolve::lower::if_lower`).
+// Position: value position, as the function's tail.
+//
+// `a > b` is FALSE here, so the cell pins arm SELECTION and not merely that a
+// branch compiled: a lowering that always took the first arm exits 1, and one
+// that lost the merge param exits 0.
+//
+// The root cell of the `match` family, and the reason the `if_*` cells can
+// stand on their own — this pins the target of their desugar.
+//
+// Migrated from `corpus_test_run/match_bool`.
+
+mod Main
+
+fn main() -> Int {
+  let a = 1;
+  let b = 2;
+  match a > b {
+    true  -> 1
+    false -> 42
+  }
+}
+
+# capability
+
+runs: 42
