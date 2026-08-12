@@ -257,9 +257,9 @@ fn load_closure(
     mut ctx: Ctx<'_>,
 ) -> LoadedProject {
     if let Some(stdlib_root) = stdlib {
-        load_unit(fs, &normalize(stdlib_root), &mut ctx);
+        load_unit(fs, &normalize(stdlib_root), &mut ctx, false);
     }
-    load_unit(fs, &normalize(root), &mut ctx);
+    load_unit(fs, &normalize(root), &mut ctx, true);
     finish(ctx)
 }
 
@@ -320,6 +320,19 @@ pub(crate) struct Ctx<'a> {
     /// and gets matcher-aware lexing; the injected stdlib (a different root) does
     /// not.
     pub(crate) app_root: Option<PathBuf>,
+    /// The ENTRY project's `tickInterval` setting, in nanoseconds — the period
+    /// of the tick every actor with a receive set registers to drain its own
+    /// mailboxes (`crate::desugar::drive`). `None` until the entry unit's
+    /// manifest has been read, and thereafter for a manifest that declares
+    /// none; either way the expansion uses
+    /// [`DEFAULT_TICK_INTERVAL_NS`](crate::DEFAULT_TICK_INTERVAL_NS).
+    ///
+    /// It is ONE program-wide number, taken from the entry project only: a
+    /// dependency does not get to re-time the app that pulled it in, and the
+    /// injected stdlib — loaded BEFORE the entry, so it could not see the
+    /// setting anyway — declares only receive-less actors (the Supervisor),
+    /// which register no tick at all.
+    pub(crate) tick_ns: Option<u64>,
 }
 
 impl Ctx<'_> {
@@ -335,6 +348,7 @@ impl Ctx<'_> {
     /// parsed `tree` is handed on intact for the linker and the driver to
     /// consume.
     fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
+        let tick_ns = self.tick_ns.unwrap_or(crate::DEFAULT_TICK_INTERVAL_NS);
         let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
         let (written_src, lexed) = self.lex_file(file, &path, src);
         let mut typed_literals = lexed.typed_literals.clone();
@@ -365,7 +379,7 @@ impl Ctx<'_> {
         // is now treated exactly like a non-actor page with a parse error:
         // its diagnostics survive on `parse_diagnostics`, unexpanded.
         if parsed.diagnostics.is_empty()
-            && let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree)
+            && let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree, tick_ns)
         {
             actors = d.actor_names;
             seats = d.seats;
@@ -424,20 +438,60 @@ impl Ctx<'_> {
 }
 
 /// Load one unit (project or dependency) and recurse into its dependencies.
-pub(crate) fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
+///
+/// `entry` marks the app's OWN root — the one unit whose `tickInterval` setting
+/// times the program. It is read here, between the manifest and
+/// [`discover_modules`], because the actor pages this very unit is about to
+/// ingest are expanded against it: the value is threaded in as configuration,
+/// never fetched by the per-file desugar from another page.
+pub(crate) fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>, entry: bool) {
     if !ctx.visited.insert(root.to_path_buf()) {
         return; // already loaded via another dependency path.
     }
     let manifest = read_manifest(fs, root, ctx);
+    if entry && let Some((ns, span)) = manifest.tick_interval {
+        if ns < crate::MIN_TICK_INTERVAL_NS {
+            ctx.diagnostics.push(tick_interval_too_small(ns, span));
+        } else {
+            ctx.tick_ns = Some(ns);
+        }
+    }
     discover_modules(fs, root, ctx);
     for dep in &manifest.deps {
         let dep_root = normalize(&root.join(&dep.path));
         if fs.read(&dep_root.join("project.ck")).is_ok() {
-            load_unit(fs, &dep_root, ctx);
+            load_unit(fs, &dep_root, ctx, false);
         } else {
             ctx.diagnostics.push(dependency_absent(&dep.path, dep.span));
         }
     }
+}
+
+/// **E0605** — `project.ck`'s `tickInterval` is below the floor a park can
+/// actually deliver, so it would be a spin wearing a period's name.
+///
+/// The same discipline `Clock.ck` applies with `ClockMisuse::ZeroInterval` ("a
+/// zero or negative period would spin — indefinite execution lives in the park,
+/// never in a loop"), with the floor raised from "positive" to "achievable":
+/// `nanosleep` overshoots by a flat ~52 µs at every request size (the kernel's
+/// default 50 µs timer slack), which is additive, not proportional, so a
+/// requested 50 µs delivers ~101 µs — half the asked-for rate.
+fn tick_interval_too_small(ns: u64, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0605",
+        format!(
+            "`tickInterval` is {ns} ns, below the {min} ns floor — that is a spin, not a \
+             period. The kernel's default timer slack is 50000 ns and `nanosleep` overshoots \
+             by a flat ~52000 ns at EVERY request size, so the error is additive rather than \
+             proportional: a requested 50000 ns actually delivers ~101000 ns, half the rate \
+             asked for. Below {min} ns the actor drive would wake continuously while claiming \
+             to park. Declare {min} ns or more, or omit `tickInterval` for the {default} ns \
+             default",
+            min = crate::MIN_TICK_INTERVAL_NS,
+            default = crate::DEFAULT_TICK_INTERVAL_NS,
+        ),
+        span,
+    )
 }
 
 /// Read and parse `<root>/project.ck`, returning its [`Manifest`]. A missing
@@ -472,309 +526,5 @@ mod send_check;
 use send_check::check_unhandled_sends;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::MemFs;
-
-    /// Codes of all diagnostics, sorted — a stable comparison key.
-    fn codes(p: &LoadedProject) -> Vec<&'static str> {
-        let mut c: Vec<&'static str> = p.diagnostics.iter().map(|d| d.code).collect();
-        c.sort_unstable();
-        c
-    }
-
-    /// The `mod`-named module files the loader linked, sorted by source path.
-    fn module_names(p: &LoadedProject) -> Vec<String> {
-        let mut names: Vec<String> = p
-            .module_files()
-            .filter_map(|f| module_header_name(&f.tree, &f.src).map(|(n, _)| n))
-            .collect();
-        names.sort();
-        names
-    }
-
-    fn manifest(name: &str, deps: &str) -> String {
-        format!(
-            "mod Project\nconst name: String = \"{name}\"\nconst deps: List<String> = [{deps}]\n"
-        )
-    }
-
-    #[test]
-    fn loads_a_flat_root_project() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            (
-                "/app/Main.ck",
-                "mod Main\nfn run() -> Int { 0 }\n".to_owned(),
-            ),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(module_names(&loaded), ["Main"]);
-    }
-
-    #[test]
-    fn prefers_src_subtree_over_root() {
-        // With a `src/`, root-level `.ck` files are not this unit's modules.
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/Stray.ck", "mod Stray\n".to_owned()),
-            ("/app/src/Main.ck", "mod Main\n".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(
-            module_names(&loaded),
-            ["Main"],
-            "root Stray.ck is not discovered"
-        );
-    }
-
-    #[test]
-    fn excludes_manifest_and_config_files() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/config.dev.ck", "mod Project\n".to_owned()),
-            ("/app/Main.ck", "mod Main\n".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(module_names(&loaded), ["Main"]);
-    }
-
-    #[test]
-    fn filename_disagreeing_with_mod_name_is_e0603() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/Widget.ck", "mod Gadget\n".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert_eq!(codes(&loaded), ["E0603"]);
-    }
-
-    #[test]
-    fn header_with_fn_and_no_impl_is_e0404() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/Geo.ckh", "mod Geo\nfn area() -> Int\n".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert_eq!(codes(&loaded), ["E0404"]);
-    }
-
-    #[test]
-    fn header_of_pure_types_without_impl_is_ok() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            (
-                "/app/Types.ckh",
-                "mod Types\nrecord Point { x: Int, y: Int }\n".to_owned(),
-            ),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(
-            loaded.diagnostics.is_empty(),
-            "no impl needed: {:?}",
-            loaded.diagnostics
-        );
-    }
-
-    #[test]
-    fn lone_impl_without_header_is_ok() {
-        // No public surface — every declaration private. Legal, no E0404.
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            (
-                "/app/Helpers.ck",
-                "mod Helpers\nfn helper() -> Int { 1 }\n".to_owned(),
-            ),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-    }
-
-    #[test]
-    fn paired_header_and_impl_is_ok() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/Geo.ckh", "mod Geo\nfn area() -> Int\n".to_owned()),
-            (
-                "/app/Geo.ck",
-                "mod Geo\nfn area() -> Int { 0 }\n".to_owned(),
-            ),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(module_names(&loaded), ["Geo", "Geo"], "both files load");
-    }
-
-    #[test]
-    fn absent_dependency_is_e0604() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "\"../missing\"")),
-            ("/app/Main.ck", "mod Main\n".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert_eq!(codes(&loaded), ["E0604"]);
-    }
-
-    #[test]
-    fn present_dependency_loads_into_the_closure() {
-        // `../lib` is a sibling project; its module joins the closure.
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "\"../lib\"")),
-            ("/app/Main.ck", "mod Main\n".to_owned()),
-            ("/lib/project.ck", manifest("lib", "")),
-            (
-                "/lib/Util.ck",
-                "mod Util\nfn id() -> Int { 0 }\n".to_owned(),
-            ),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(
-            module_names(&loaded),
-            ["Main", "Util"],
-            "closure spans both units"
-        );
-    }
-
-    #[test]
-    fn find_root_walks_up_to_the_manifest() {
-        let fs: MemFs = [
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/src/Main.ck", "mod Main\n".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let root = find_root(&fs, Path::new("/app/src"));
-        assert_eq!(root.as_deref(), Some(Path::new("/app")));
-    }
-
-    #[test]
-    fn dependency_cycle_loads_each_unit_once() {
-        // A → B → A: the visited-set stops the recursion; no duplicate modules.
-        let fs: MemFs = [
-            ("/a/project.ck", manifest("a", "\"../b\"")),
-            ("/a/A.ck", "mod A\n".to_owned()),
-            ("/b/project.ck", manifest("b", "\"../a\"")),
-            ("/b/B.ck", "mod B\n".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let loaded = load_project(&fs, Path::new("/a"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(module_names(&loaded), ["A", "B"], "each unit loaded once");
-    }
-
-    // -- L6: stdlib unit injection -----------------------------------------
-
-    /// A minimal one-module stdlib at `/std`: an `Alloc` module the floor refs
-    /// resolve against, plus its own `project.ck`.
-    fn stdlib_fs(into: &mut Vec<(&'static str, String)>) {
-        into.push(("/std/project.ck", manifest("stdlib", "")));
-        into.push((
-            "/std/Alloc.ck",
-            "mod Alloc\nfn size_of() -> Int { 0 }\n".to_owned(),
-        ));
-    }
-
-    #[test]
-    fn injected_stdlib_joins_the_closure() {
-        let mut entries = vec![
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/Main.ck", "mod Main\n".to_owned()),
-        ];
-        stdlib_fs(&mut entries);
-        let fs: MemFs = entries.into_iter().collect();
-
-        let loaded = load_project(&fs, Path::new("/app"), Some(Path::new("/std")));
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(
-            module_names(&loaded),
-            ["Alloc", "Main"],
-            "the stdlib `Alloc` module pours into the project closure",
-        );
-    }
-
-    #[test]
-    fn without_injection_the_stdlib_is_absent() {
-        // The same project, loaded with no stdlib root: its closure is itself
-        // alone — the floor modules are simply not present (the E0301 baseline
-        // the resolver then reports for any floor ref).
-        let mut entries = vec![
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/Main.ck", "mod Main\n".to_owned()),
-        ];
-        stdlib_fs(&mut entries);
-        let fs: MemFs = entries.into_iter().collect();
-
-        let loaded = load_project(&fs, Path::new("/app"), None);
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(
-            module_names(&loaded),
-            ["Main"],
-            "no stdlib root → no floor modules in the closure",
-        );
-    }
-
-    #[test]
-    fn stdlib_loads_first_for_stable_file_ids() {
-        // Injected first, the stdlib's files take the low FileIds; the project
-        // follows. Deterministic ordering matters for span→path rendering.
-        let mut entries = vec![
-            ("/app/project.ck", manifest("app", "")),
-            ("/app/Main.ck", "mod Main\n".to_owned()),
-        ];
-        stdlib_fs(&mut entries);
-        let fs: MemFs = entries.into_iter().collect();
-
-        let loaded = load_project(&fs, Path::new("/app"), Some(Path::new("/std")));
-        let module_paths: Vec<&Path> = loaded.module_files().map(|f| f.path.as_path()).collect();
-        assert_eq!(
-            module_paths,
-            [Path::new("/std/Alloc.ck"), Path::new("/app/Main.ck")],
-            "stdlib module precedes the project module in FileId order",
-        );
-    }
-
-    #[test]
-    fn stdlib_overlapping_a_dep_is_loaded_once() {
-        // If a project's dependency path happens to *be* the stdlib root, the
-        // visited-set collapses the two into one load — no duplicate `Alloc`.
-        let mut entries = vec![
-            ("/app/project.ck", manifest("app", "\"../std\"")),
-            ("/app/Main.ck", "mod Main\n".to_owned()),
-        ];
-        stdlib_fs(&mut entries);
-        let fs: MemFs = entries.into_iter().collect();
-
-        let loaded = load_project(&fs, Path::new("/app"), Some(Path::new("/std")));
-        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(
-            module_names(&loaded),
-            ["Alloc", "Main"],
-            "the shared unit loads once despite two routes to it",
-        );
-    }
-}
+#[path = "loader/tests.rs"]
+mod tests;

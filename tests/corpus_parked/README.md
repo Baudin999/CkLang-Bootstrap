@@ -57,13 +57,14 @@ table, stores both handles into state BEFORE `spawn` runs, and enters
 `Scheduler::run` after `spawn` returns. None of that exists:
 
 - there is **no `Scheduler.ck`** in the stdlib, and no kernel-wiring convention
-  on state fields — the §2a desugar appends exactly `id` and `sup` to an
-  actor's record and nothing else (`ckc sizes` prints the whole field list).
-- the generated root pump (`ck_load::desugar::lifecycle::build_pump`) is a bare
-  registry drain — `while<1024> Supervisor::live(c.sup) > 0 { M::ck_drain(…) }`
-  — with no `Time::sleep` / `Clock::check_due` step, so a registered tick is
-  never made due and never enqueued. Only a hand-written drive loop does that,
-  which is `corpus/clock_tick`.
+  on state fields — the §2a desugar appends exactly `id`, `sup` and `tick` to
+  an actor's record and nothing else (`ckc sizes` prints the whole field list).
+- the drive is per-actor, not a kernel loop (T13, owner decision D4): an actor
+  with a receive set registers one `Floor::tick` in its own generated
+  `ck_start` and drains its own mailboxes, and the one recurrence lives in the
+  entry shell. There is no `Time::sleep` / `Clock::check_due` step for this app
+  to hook, and no scheduler object to hand a clock to. Only a hand-written
+  drive loop does that, which is `corpus/clock_tick`.
 - `data Msg { Nop, Tick }` is all-bare, so it has no frame and no ABI row, and
   cannot be a message type (`E0307`).
 
@@ -76,15 +77,17 @@ corpus already has. It stays parked until the scheduler lands.
 Kept as the record of what the parking was hiding; each now has a gate, so
 neither can come back silently.
 
-1. **A receive-less actor cannot be started.** `build_pump` emitted
+1. **A receive-less actor cannot be started.** The deleted root pump emitted
    `M::ck_drain(c.sup, h.id)` for every `let h = Actor::start::<M::A>()`, but
    `emit_runtime_fns` generated `ck_drain` only for an actor WITH receives, so
    starting a slot-less actor was `E0301 cannot find ck_drain in module M`.
    **Closed** by emitting the drain unconditionally: a receive-less actor has no
    mailbox, so its drain is the empty one, and it says so. The pump's caller
-   could not have made that decision — it is built page-locally and the target
-   is another page. Gated by `corpus_test_run/spawn_births`, which is
-   `spawn_pending` revived.
+   could not have made that decision — it was built page-locally and the target
+   is another page. (The pump itself is gone as of T13; the unconditional drain
+   stays, because a module's published surface should not depend on who is
+   asking.) Gated by `corpus_test_run/spawn_births`, which is `spawn_pending`
+   revived.
    Still open, separately: dropping the `let` to dodge the pump moves the
    failure to codegen — `Actor::start::<…>()` in *statement* position is an
    "unsupported Floor IR form". Reproduced again at this commit; nothing pins it

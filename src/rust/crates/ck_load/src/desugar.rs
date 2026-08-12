@@ -20,8 +20,10 @@
 //! | `fn receive<M>`         | `impl Receive<Foo, M>` (one per `M`)     |
 //! | helper reaching the actor | `trait FooOps<T>` + `impl FooOps<Foo>` |
 //! | helper reaching nothing | a plain module-level `fn`                  |
+//! | `fn despawn`            | `fn ck_despawn(c: Foo)`, run by `stop`   |
 //! | *(compiler adds)*       | `impl Actor<Foo>` — `start`/`stop` — and |
-//! |                         | `impl Spawn<Foo>` — the one spawn law    |
+//! |                         | `impl Spawn<Foo>` — the one spawn law,   |
+//! |                         | plus the per-actor drive (`drive.rs`)    |
 //!
 //! Receiver passing is the trait `receiver-first` the compiler already has
 //! (§2a): a fn takes `c: Foo` iff it transitively touches an actor-scope
@@ -48,14 +50,16 @@
 //! as its id), and the word travels as an ordinary value — `sup` through
 //! `ck_start`, `c.sup` everywhere the receiver reaches. Child starts rewrite to
 //! `Mod::ck_start(c.sup)` (the same law, receiver threaded), sends to
-//! `Mod::ck_send_M(c.sup, …)`; a receive-less root's spawn body carries the §3a
-//! pump. See `lifecycle.rs` for the staging that remains (the synchronous pump
-//! for the tick grain).
+//! `Mod::ck_send_M(c.sup, …)`. NOTHING is appended to a user body: every actor
+//! with a receive set registers ONE `Floor::tick` in its own `ck_start` and
+//! drains its OWN mailboxes (owner decision D4 — `desugar/drive.rs`), which is
+//! what makes a grandchild identical to a child, and the author's `despawn`
+//! runs from the generated `stop` before anything is released.
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
 use ck_span::Span;
-use ck_syntax::{SyntaxChild, SyntaxNode};
+use ck_syntax::SyntaxNode;
 use std::fmt::Write as _;
 
 /// One desugared page: the regenerated source (every `actor` block replaced by
@@ -157,7 +161,7 @@ pub struct WidthSeat {
 /// record + trait-impl network. `None` when the page declares no actor — the
 /// caller then keeps the original parse untouched (byte-identical path).
 #[must_use]
-pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
+pub fn desugar_actors(src: &str, tree: &SyntaxNode, tick_ns: u64) -> Option<DesugaredModule> {
     let actors: Vec<&SyntaxNode> = child_nodes(tree)
         .filter(|n| n.kind == SyntaxKind::ActorDecl)
         .collect();
@@ -178,7 +182,15 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode) -> Option<DesugaredModule> {
             actor_names.push(name.to_owned());
         }
         let expansion_start = out.len();
-        expand_actor(src, actor, &roster, &mut out, &mut diagnostics, &mut marks);
+        expand_actor(
+            src,
+            actor,
+            &roster,
+            tick_ns,
+            &mut out,
+            &mut diagnostics,
+            &mut marks,
+        );
         marks.expansions.blocks.push((expansion_start, out.len()));
         cursor = end;
     }
@@ -213,8 +225,8 @@ pub(crate) struct Marks {
 
 impl Marks {
     /// Write the name token of a fn the AUTHOR wrote, and record where it
-    /// landed. Called at the three sites that carry a user-written fn into the
-    /// expansion (`spawn`, each `receive`, each helper); every other `fn` the
+    /// landed. Called at the four sites that carry a user-written fn into the
+    /// expansion (`spawn`, `despawn`, each `receive`, each helper); every other `fn` the
     /// expansion emits is the compiler's own and stays unmarked.
     ///
     /// The name is written *here* rather than marked afterwards so the range
@@ -404,6 +416,7 @@ fn expand_actor(
     src: &str,
     actor: &SyntaxNode,
     roster: &std::collections::HashMap<String, String>,
+    tick_ns: u64,
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
     marks: &mut Marks,
@@ -413,7 +426,11 @@ fn expand_actor(
         return;
     };
     let bindings = collect_bindings(src, actor, diags);
-    let (spawn, helpers) = collect_fn_members(src, actor, diags);
+    let Members {
+        spawn,
+        despawn,
+        helpers,
+    } = collect_fn_members(src, actor, diags);
     let mut receives: Vec<ReceiveParts<'_>> = child_nodes(actor)
         .filter(|n| n.kind == SyntaxKind::ReceiveSlot)
         .filter_map(|n| receive_parts(src, n, diags))
@@ -437,8 +454,10 @@ fn expand_actor(
     let cx = TouchCx::analyze(src, &name, &bindings, &helpers, spawn.as_ref(), &receives);
 
     emit_record(&name, &bindings, out);
-    let body = spawn_body(src, spawn.as_ref(), &cx, diags, receives.is_empty(), marks);
+    let body = slot_body(src, spawn.as_ref(), &cx, diags, marks);
     emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);
+    let despawn_body = slot_body(src, despawn.as_ref(), &cx, diags, marks);
+    lifecycle::emit_despawn_fn(&name, despawn.as_ref().zip(despawn_body), out, marks);
     emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
     for r in &receives {
         let body = cx.rewrite_body(
@@ -465,19 +484,34 @@ fn expand_actor(
         out.push_str("\n}\n\n");
     }
     lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
+    drive::emit_drive_fns(&name, !receives.is_empty(), tick_ns, out);
     let concurrencies: Vec<u64> = receives.iter().map(|r| r.concurrency).collect();
     lifecycle::emit_actor_impl(&name, &bindings, &concurrencies, out, marks);
 }
 
-/// Collect the actor's fn-shaped members: the one `fn spawn` (E0306 on a
-/// duplicate, keep-first) and the helper fns; refuse the members the §2a
-/// desugar has no target for (actor consts, bodied test blocks).
+/// The fn-shaped members the §2a desugar recognizes by name, split out of the
+/// actor block: the two lifecycle slots and everything else.
+struct Members<'a> {
+    /// `fn spawn` — the user initializer (`impl ActorSpawn<T>`).
+    spawn: Option<FnParts<'a>>,
+    /// `fn despawn` — the user finalizer, run by the generated `Actor::stop`
+    /// before anything is released (`plan_actor.md` §1b).
+    despawn: Option<FnParts<'a>>,
+    /// Every other `fn`: a per-actor `Ops` method or a plain module fn.
+    helpers: Vec<(FnParts<'a>, &'a SyntaxNode)>,
+}
+
+/// Collect the actor's fn-shaped members: the two lifecycle slots recognized by
+/// NAME (`plan_actor.md` §2 — `despawn` is an ordinary `fn`, not a keyword),
+/// E0306 on a duplicate of either, keep-first; and the helper fns. Refuse the
+/// members the §2a desugar has no target for (actor consts, bodied test blocks).
 fn collect_fn_members<'a>(
     src: &'a str,
     actor: &'a SyntaxNode,
     diags: &mut Vec<Diagnostic>,
-) -> (Option<FnParts<'a>>, Vec<(FnParts<'a>, &'a SyntaxNode)>) {
+) -> Members<'a> {
     let mut spawn: Option<FnParts<'_>> = None;
+    let mut despawn: Option<FnParts<'_>> = None;
     let mut helpers: Vec<(FnParts<'_>, &SyntaxNode)> = Vec::new();
     for node in child_nodes(actor) {
         match node.kind {
@@ -485,32 +519,24 @@ fn collect_fn_members<'a>(
                 let Some(parts) = fn_parts(src, node) else {
                     continue;
                 };
-                if parts.name == "spawn" {
-                    if spawn.is_some() {
+                let slot = match parts.name.as_str() {
+                    "spawn" => Some(&mut spawn),
+                    "despawn" => Some(&mut despawn),
+                    _ => None,
+                };
+                if let Some(slot) = slot {
+                    if slot.is_some() {
                         diags.push(Diagnostic::error(
                             "E0306",
-                            "duplicate `spawn` — an actor declares at most one `fn spawn`"
-                                .to_owned(),
+                            format!(
+                                "duplicate `{}` — an actor declares at most one `fn {}`",
+                                parts.name, parts.name
+                            ),
                             node.span,
                         ));
                         continue;
                     }
-                    spawn = Some(parts);
-                } else if parts.name == "despawn" {
-                    // The `despawn` lifecycle slot has NO §2a desugar target:
-                    // nothing generated calls it. Left alone it became an
-                    // ordinary helper — declared, expanded, never reached — so a
-                    // program that put its cleanup there did no cleanup and said
-                    // nothing. Refuse it rather than keep that promise unkept.
-                    diags.push(Diagnostic::error(
-                        "E0314",
-                        "the `despawn` lifecycle slot is not implemented — nothing calls it, so \
-                         this body would never run. Put the work at the end of the life it \
-                         belongs to (beside the `stop()` that ends this actor) until `despawn` \
-                         has a home to run from"
-                            .to_owned(),
-                        node.span,
-                    ));
+                    *slot = Some(parts);
                 } else {
                     helpers.push((parts, node));
                 }
@@ -533,20 +559,32 @@ fn collect_fn_members<'a>(
             _ => {}
         }
     }
-    (spawn, helpers)
+    Members {
+        spawn,
+        despawn,
+        helpers,
+    }
 }
 
-/// The record: bindings → fields, initializers → defaults; the compiler
-/// appends the `id` header AND the `sup` field — the Supervisor registry base
-/// (plan §4), stored at `ck_start` and reached thereafter as `c.sup` (no global
-/// cell). The mailboxes — one per `receive` fn — lie directly BEHIND the record
-/// inside the actor's one region (`lifecycle::ck_mbbytes` past `sizeof::<T>()`
-/// — one mmap, one free), so the record itself stays the bindings + header.
+/// The record: bindings → fields, initializers → defaults; the compiler appends
+/// THREE header fields — `id`, `sup` (the Supervisor registry base, plan §4,
+/// stored at `ck_start` and reached thereafter as `c.sup`, no global cell) and
+/// `tick` (the drive's registration receipt, `plan_actor.md` §1b's
+/// `state { tickHandle: Handle }` — armed at the end of `ck_start`, torn down
+/// in the generated `stop`). The mailboxes — one per `receive` fn — lie
+/// directly BEHIND the record inside the actor's one region
+/// (`lifecycle::ck_mbbytes` past `sizeof::<T>()` — one mmap, one free), so the
+/// record itself stays the bindings + header.
+///
+/// The header is UNIFORM: a receive-less actor carries the `tick` word too and
+/// leaves it the zero its fresh mapping came with. Making the field conditional
+/// would make the record layout depend on the receive set, and `Supervisor.ck`
+/// addresses its own state by that layout's byte offsets.
 fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
     let _ = writeln!(
         out,
         "// §2a desugar of `actor {name}` (generated at load — plan_actor_state.md §2a).\n\
-         record {name} {{\n  id: ActorId,\n  sup: usize,"
+         record {name} {{\n  id: ActorId,\n  sup: usize,\n  tick: TickHandle,"
     );
     for b in bindings {
         let _ = writeln!(out, "  {} = {},", b.field_text, b.init_text);
@@ -554,55 +592,33 @@ fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
     out.push_str("}\n\n");
 }
 
-/// The user spawn's rewritten body, or `None` when the actor declares no
-/// `spawn`. A **receive-less** actor is the driver seat, so its body
-/// additionally carries the §3a registry pump (`lifecycle::build_pump`),
-/// spliced in before the closing brace.
+/// One lifecycle slot's rewritten body (`spawn` / `despawn`), or `None` when
+/// the actor declares no such slot.
 ///
-/// The pump and `stop()` do not compose (E0313). The pump is appended AFTER
-/// the user's body and reads the receiver — `Supervisor::live(c.sup)` — while
-/// `stop` is the §3a hard kill that `munmap`s the region `c` IS. A
-/// receive-less actor has exactly one entry, `spawn`, so any `stop` it reaches
-/// runs strictly before the appended pump: the pair is a use-after-free by
-/// construction, not by interleaving. Refuse it here rather than emit it (the
-/// pump itself is scheduled for deletion — the per-actor `Floor::tick` law).
-fn spawn_body(
+/// **Nothing is appended to it.** The receive-less root's registry pump — the
+/// `while<1024>` block over the registry's live count that this used to splice in
+/// before the closing brace — is gone, and with it the E0313 refusal that
+/// existed because generated code reading `c.sup` could not compose with a
+/// `stop()` that had already freed the region `c` IS. Every actor now drives
+/// itself off its own `Floor::tick` (`desugar/drive.rs`, owner decision D4), so
+/// there is no appended text, no receiver read after the author's last
+/// statement, and no pair to refuse.
+fn slot_body(
     src: &str,
-    spawn: Option<&FnParts<'_>>,
+    slot: Option<&FnParts<'_>>,
     cx: &TouchCx,
     diags: &mut Vec<Diagnostic>,
-    receiveless: bool,
     marks: &mut Marks,
 ) -> Option<String> {
-    let parts = spawn?;
-    let mut body = cx.rewrite_body(
+    let parts = slot?;
+    Some(cx.rewrite_body(
         src,
         parts.body,
         parts.params_text,
         None,
         diags,
         &mut marks.send_sites,
-    );
-    if let Some(p) = receiveless
-        .then(|| lifecycle::build_pump(src, parts.body, diags))
-        .flatten()
-    {
-        if let Some(at) = cx.reaches_stop(src, parts.body) {
-            diags.push(Diagnostic::error(
-                "E0313",
-                "a receive-less actor that starts child actors may not also `stop()` itself — \
-                 the compiler appends the registry drain pump after this `spawn` body, and it \
-                 reads the receiver (`c.sup`) that `stop` has already freed. Let this `spawn` \
-                 return without stopping (the pump ends when the registry empties), or move the \
-                 child-starting into an actor that does not stop itself"
-                    .to_owned(),
-                at,
-            ));
-        } else if let Some(close) = body.rfind('}') {
-            body.insert_str(close, &p);
-        }
-    }
-    Some(body)
+    ))
 }
 
 /// The user spawn → `impl ActorSpawn<Foo>` (an empty one is generated for a
@@ -711,85 +727,6 @@ fn emit_helper_trait(
     out.push_str("}\n\n");
 }
 
-/// Collect the actor-scope `let mut` bindings (§2's surface). A non-`mut`
-/// `let` at actor scope is refused honestly — actor state is mutable by
-/// definition (`plan_actor_state.md` §2); an un-annotated binder violates
-/// manifest typing (every type visible in the syntax).
-fn collect_bindings(src: &str, actor: &SyntaxNode, diags: &mut Vec<Diagnostic>) -> Vec<Binding> {
-    let mut out = Vec::new();
-    for node in child_nodes(actor).filter(|n| n.kind == SyntaxKind::LetStmt) {
-        if !has_child_token(node, SyntaxKind::Mut) {
-            diags.push(Diagnostic::error(
-                "E0307",
-                "an actor-scope binding must be `let mut` — it is the actor's persistent state \
-                 (plan_actor_state.md §2)"
-                    .to_owned(),
-                node.span,
-            ));
-            continue;
-        }
-        let pattern = child_nodes(node).next();
-        let value = node
-            .children
-            .iter()
-            .skip_while(|c| !matches!(c, SyntaxChild::Token(t) if t.kind == SyntaxKind::Eq))
-            .find_map(|c| match c {
-                SyntaxChild::Node(n) => Some(n.as_ref()),
-                SyntaxChild::Token(_) => None,
-            });
-        let (Some(pattern), Some(value)) = (pattern, value) else {
-            continue; // parser-recovered; already diagnosed
-        };
-        if pattern.kind != SyntaxKind::TypeAssertPattern {
-            diags.push(Diagnostic::error(
-                "E0307",
-                "an actor-scope `let mut` binding needs a written type (`let mut x: T = e;`) — \
-                 manifest typing"
-                    .to_owned(),
-                node.span,
-            ));
-            continue;
-        }
-        // The pattern becomes a FIELD of the desugared state record, so it must
-        // be a plain binder: a destructuring pattern would splice its whole text
-        // into the record (E0312 — `sole_binder`).
-        let Some(name) = sole_binder(src, pattern) else {
-            diags.push(destructuring_binder_error(
-                "an actor-scope `let mut` binding",
-                "`let mut <name>: T = <init>;` — the binder becomes a field of the actor's \
-                 state record",
-                pattern,
-            ));
-            continue;
-        };
-        out.push(Binding {
-            name,
-            field_text: node_text(src, pattern).trim().to_owned(),
-            init_text: node_text(src, value).trim().to_owned(),
-        });
-    }
-    out
-}
-
-/// The page-local `data` roster: variant name → parent `data` name, read
-/// structurally off the page CST (raw nodes, the desugar's own access style).
-/// The single-segment message-type qualifier above consults it; a page with
-/// no `data` declarations yields an empty map.
-fn variant_parents(src: &str, tree: &SyntaxNode) -> std::collections::HashMap<String, String> {
-    let mut out = std::collections::HashMap::new();
-    for decl in child_nodes(tree).filter(|n| n.kind == SyntaxKind::DataDecl) {
-        let Some(parent) = first_ident(src, decl) else {
-            continue;
-        };
-        for variant in child_nodes(decl).filter(|n| n.kind == SyntaxKind::DataVariant) {
-            if let Some(v) = first_ident(src, variant) {
-                out.insert(v.to_owned(), parent.to_owned());
-            }
-        }
-    }
-    out
-}
-
 /// Join the injected receiver with the declared parameter text, receiver
 /// FIRST — the shared-trait shape (`Actor.ck`'s `spawn(c: T)` /
 /// `receive(c: T, m: M)`, legal under E0730 by arity or the two-input
@@ -834,6 +771,14 @@ pub use expansions::Expansions;
 
 #[path = "desugar/lifecycle.rs"]
 mod lifecycle;
+
+#[path = "desugar/drive.rs"]
+mod drive;
+
+#[path = "desugar/parts.rs"]
+mod parts;
+pub use drive::{DEFAULT_TICK_INTERVAL_NS, MIN_TICK_INTERVAL_NS};
+use parts::{collect_bindings, variant_parents};
 
 #[path = "desugar/mailbox.rs"]
 mod mailbox;

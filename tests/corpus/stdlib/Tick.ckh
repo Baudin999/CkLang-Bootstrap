@@ -15,3 +15,9 @@ mod Tick
 // Stop a registration: the handler stops firing, at once and permanently.
 // Idempotent — stopping an already-stopped tick writes the zero that is there.
 fn stop(h: TickHandle) -> Unit
+
+// Re-arm a stopped registration through the same handle: the row fires again
+// from its already-anchored next due instant. The other half of `stop` — the
+// two together are how a handler makes its own registration ONE-SHOT for the
+// span of its body (`Tick.ck`).
+fn arm(h: TickHandle) -> Unit

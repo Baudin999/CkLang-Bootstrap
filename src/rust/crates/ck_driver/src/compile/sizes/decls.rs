@@ -280,8 +280,8 @@ fn render_record(node: &mut Node, id: TypeId, layout: &InternerLayout<'_>, inter
 /// An actor: the region **is** the record (§2a), so the same fold runs through
 /// [`arena_size_with_mailbox`], which names the three regions. The state
 /// region's children are the record's fields — the actor's `let mut` bindings
-/// plus the two header fields (`id`, `sup`) the desugar prepends, which occupy
-/// the region too. The mailbox region's children are its per-`receive` terms.
+/// plus the three header fields (`id`, `sup`, `tick`) the desugar prepends,
+/// which occupy the region too. The mailbox region's children are its per-`receive` terms.
 /// `mailbox` was resolved at plan time
 /// (`seat_resolve::actor_mailbox`); `mailbox_unbounded` carries any component
 /// it could not size (honestly folded into the actor's unbounded list, never

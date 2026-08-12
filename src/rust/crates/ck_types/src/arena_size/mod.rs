@@ -226,7 +226,7 @@ impl CallStack {
 /// size law of `CLAUDE.md` · the actor model, made literal:
 ///
 /// ```text
-/// actor_size = 16 (id + sup) + sizeof(state)
+/// actor_size = 24 (id + sup + tick) + sizeof(state)
 ///            + Σ over receive fns of ( 16 + N × (stamp + sizeof M) )
 /// ```
 ///

@@ -76,14 +76,14 @@ fn value_of(root: &Node, label: &str) -> String {
 fn actor_state_region_matches_the_mem_query_exactly() {
     let tree = app_sizes(&corpus("actor_state"), &stdlib_root()).expect("actor_state is clean");
     let actor = find(&tree, "actor Main").expect("the entry actor is reported");
-    // `--mem`: `arena (calculated): 17 bytes bounded [state 17, call_stack 0, mailbox 0]`.
-    assert_eq!(actor.value.as_deref(), Some("17 B"));
-    assert_eq!(value_of(actor, "state"), "17 B");
+    // `--mem`: `arena (calculated): 25 bytes bounded [state 25, call_stack 0, mailbox 0]`.
+    assert_eq!(actor.value.as_deref(), Some("25 B"));
+    assert_eq!(value_of(actor, "state"), "25 B");
     assert_eq!(value_of(actor, "call stack"), "0 B");
     assert_eq!(value_of(actor, "mailbox"), "0 B");
 
     // The state region breaks down into the record's fields — the actor's own
-    // `let mut total: u8` plus the two header fields the §2a desugar prepends.
+    // `let mut total: u8` plus the three header fields the §2a desugar prepends.
     let state = find(actor, "state").expect("state region");
     let fields: Vec<(&str, &str)> = state
         .children
@@ -95,9 +95,10 @@ fn actor_state_region_matches_the_mem_query_exactly() {
         [
             ("id: u64", "8 B"),
             ("sup: u64", "8 B"),
+            ("tick: TickHandle", "8 B"),
             ("total: u8", "1 B")
         ],
-        "the region IS the record: 8 + 8 + 1 = 17"
+        "the region IS the record: 8 + 8 + 8 + 1 = 25"
     );
 }
 
@@ -118,8 +119,8 @@ fn counter_reports_its_real_mailbox_bytes_per_receive() {
     assert_eq!(value_of(actor, "mailbox"), "104 B");
     assert_eq!(
         actor.value.as_deref(),
-        Some("121 B"),
-        "17 B state + 104 B mailbox"
+        Some("129 B"),
+        "25 B state + 104 B mailbox"
     );
 
     // The breakdown is per `receive`, and the two terms differ ONLY by the
@@ -175,16 +176,16 @@ fn records_04_mailboxes_are_sized_off_each_receives_real_message_width() {
     assert_eq!(value_of(requester, "mailbox"), "400 B");
     assert_eq!(
         requester.value.as_deref(),
-        Some("416 B"),
-        "16 B state + 400 B mailbox"
+        Some("424 B"),
+        "24 B state + 400 B mailbox"
     );
 
     let mutator = find(&tree, "actor Mutator").expect("Mutator is reported");
     assert_eq!(value_of(mutator, "mailbox"), "656 B");
     assert_eq!(
         mutator.value.as_deref(),
-        Some("672 B"),
-        "16 B state + 656 B mailbox — `Update` is wider than the `Person` it carries"
+        Some("680 B"),
+        "24 B state + 656 B mailbox — `Update` is wider than the `Person` it carries"
     );
 }
 
@@ -204,13 +205,13 @@ fn a_bounded_list_field_sizes_concretely_on_every_query_that_sizes_it() {
         "40 B",
         "handle (8) + 4 x stride (8) — never opaque"
     );
-    assert_eq!(actor.value.as_deref(), Some("56 B"), "8 + 8 + 40");
+    assert_eq!(actor.value.as_deref(), Some("64 B"), "8 + 8 + 8 + 40");
 
     // ...and `--mem`, which folds the same law over the same record, agrees.
     let arena = actor_arena_size(&dir, &stdlib_root()).expect("the fixture is clean");
     assert!(arena.is_bounded(), "nothing here is unsizable: {arena:?}");
     assert_eq!(
-        arena.state_bytes, 56,
+        arena.state_bytes, 64,
         "the two queries must not disagree about one record"
     );
 }
@@ -272,7 +273,7 @@ fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
         announce
             .value
             .as_deref()
-            .is_some_and(|v| v.starts_with("33 B + unbounded")),
+            .is_some_and(|v| v.starts_with("41 B + unbounded")),
         "the value refuses to pass its bounded part off as the whole: {:?}",
         announce.value
     );
@@ -367,10 +368,18 @@ fn the_desugars_own_functions_are_grouped_apart_from_the_authors() {
     assert_eq!(
         inside,
         [
+            // The `despawn` slot the author did not write: `Actor::stop` runs
+            // it unconditionally, so the empty one is emitted rather than
+            // branching the generated `stop` on whether the slot exists.
+            "fn ck_despawn",
             // A receive-less actor has no mailbox, so its drain is the empty
-            // one — but it is still emitted, because the §3a pump that calls it
-            // is built on another page and cannot see this actor's receive set.
+            // one — but it is still emitted: the uniform surface every actor
+            // module publishes, answered on the page that holds the fact.
             "fn ck_drain",
+            // The teardown half of the tick lifecycle law. A receive-less actor
+            // arms no tick, so its handle word is the zero its fresh mapping
+            // came with — which is exactly what the guard inside it is for.
+            "fn ck_disarm",
             "fn Actor::start",
             "fn Actor::stop",
             "fn Spawn::spawn",
@@ -420,7 +429,7 @@ fn an_actor_page_discloses_that_its_positions_are_the_desugars() {
     // The drift the caveat is about, measured: `actor Main {` is on the
     // author's line 16 and `fn add(n: u8)` on line 26.
     assert_eq!(find(&tree, "actor Main").and_then(span_line), Some(17));
-    assert_eq!(find(&tree, "fn MainOps::add").and_then(span_line), Some(37));
+    assert_eq!(find(&tree, "fn MainOps::add").and_then(span_line), Some(40));
 
     // A page the desugar never touched carries no caveat, because it needs none.
     let dfs = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
