@@ -30,31 +30,66 @@ to claim:
   directly, with no central scheduler actor and no writer queue. **The cycle
   leaf stays dead** (decision **D7**, same report) — its replacement is the OS
   timer, not a restored floor intrinsic and not a CkLang loop.
-- **D4 is blocked on a seam that does not exist** (finding, 2026-08-11, probed
-  on branch `actors-tick`; the decision itself is untouched). "One `Floor::tick`
-  per actor" cannot be built on the tick grain as the floor documents it.
-  `Floor.tick`'s `handler` would be `Function<Unit>`, and `Types.ck` records
-  that type as **compile-time-only, with no runtime representation**;
-  `plan_intrinsics.md` §2a states the handler is "inlined at the registration
-  site, **not** a stored function pointer, so the no-fn-pointer lock holds". A
-  handler with no runtime representation cannot be one of N registrations
-  selected at run time, so the grain admits exactly **one inlined loop at one
-  site per program**: a second registration nests inside the first and never
-  returns to it, and the first actor to register would stall every actor started
-  after it. The per-actor half of D4 is therefore **data** (interval + which
-  actor — "the closure destructured into data", as `Clock::register` already
-  spells it), and the one inlined handler has to be a program-wide
-  `match kind -> Mod::ck_drain(cell, id)`. Nothing can generate that today:
-  `desugar_actors` runs **per file during module discovery** (`ck_load`'s
-  `loader.rs`), so no stage ever sees the set of actor types a program declares,
-  and no stage can number them. That missing whole-program view is also exactly
-  what `build_pump` fakes with its page-local text scan of one `spawn` body —
-  and is why an actor started inside a `receive` is registered, addressable and
-  never dispatched (probed at `f604d978`: a root → child → grandchild app prints
-  the child's line, never the grandchild's, then trips
-  `IterationBound::Exceeded` on the pump). Until the whole-program seam, the
-  tick leaf and the Clock-entry rewrite land **together**, the pump stays:
-  deleting it first leaves the tree with no drive at all.
+- **"D4 is blocked on a seam that does not exist" — WITHDRAWN** (finding
+  recorded 2026-08-11 on branch `actors-tick`, disproven and withdrawn
+  2026-08-12; **D4 itself was never touched and is still LOCKED**). The
+  original finding argued two things and both are dead:
+  1. **"`Floor.tick`'s handler would be `Function<Unit>`, and `Types.ck`
+     records that type as compile-time-only with no runtime representation, so
+     it cannot exist."** Disproven by probe at `172116e0`: `Fn(..) -> T` is
+     already writable in type position — a `tick(handler: Fn(Region, Int) ->
+     Int, cell: Region, id: Int, interval: i64) -> TickHandle =
+     intrinsic.tick(handler, cell, id, interval)` leaf, added to
+     `tests/corpus/stdlib/Floor.ck` + `Floor.ckh`, passes `ckc check` clean
+     today. `Ty::Fn` exists (`ck_types/src/ty.rs`), renders as `Fn(..) -> T`
+     (`ck_types/src/render.rs`), and is already
+     `unsizable(path, "Fn", UnboundedReason::Opaque)`
+     (`ck_types/src/arena_size/mod.rs`) — the "no runtime representation"
+     property the finding worried about is already enforced by the arena-size
+     law, not missing. `Types.ck:68`'s "no syntax yet" prose is stale (a
+     separate slice corrects that file); it was never a language gap. With
+     the leaf declared, resolve, typecheck and the HIR→Floor IR lowering all
+     pass — the only failure left is `CodegenError::Unsupported`
+     (`ck_codegen/src/lib.rs`, raised in `ck_codegen/src/call.rs`), i.e. the
+     missing piece is the emitter arm for opcode `tick`, not a language gap.
+  2. **"The grain admits exactly one inlined loop at one site per program; a
+     second registration nests inside the first and never returns."**
+     Contradicted by the floor's own text: `Floor.ck` (~lines 206-213) and
+     `plan_intrinsics.md:109-118` say the tick does **not** run a loop — it
+     *registers* `handler` to fire every `interval` and **returns
+     immediately**, handing back a `TickHandle` for teardown (`setInterval`
+     semantics). Registration returns, so nothing nests and no actor stalls
+     another. Its corollary fails with it: routing a timer entry to an actor
+     does not need `desugar_actors` (which runs per file during module
+     discovery) to generate a program-wide match — **codegen** does that, and
+     codegen sees the whole program: one `ObjectModule` per program, with the
+     reachable function list assembled in the driver
+     (`ck_driver/src/compile/fn_main.rs`). The compiler numbers registration
+     **sites**, which codegen can see, not actor **kinds**, which the
+     per-file desugar cannot.
+
+  What survived unweakened: the no-fn-pointer lock. `plan_intrinsics.md` §2a's
+  citation was accurate and remains in force — the codegen arm for `tick`
+  must still be a direct call selected by registration-site index, never a
+  stored function pointer. The finding's *inference* from that citation
+  failed, not the citation or the lock. `"tick"` was already in the
+  floor-drift lock's sanctioned opcode set
+  (`ck_driver/tests/architecture/floor.rs`) before this correction and stays
+  there unchanged — declaring the leaf widens nothing.
+
+  What the finding got right and is NOT withdrawn: `build_pump` really does
+  fake a whole-program view with a page-local text scan of one `spawn` body,
+  and an actor started inside a `receive` really is registered, addressable
+  and never dispatched (probed at `f604d978`: a root → child → grandchild app
+  prints the child's line, never the grandchild's, then trips
+  `IterationBound::Exceeded` on the pump). That defect stands; it is what the
+  drive slice fixes.
+
+  **Status as of this commit: the drive (tick codegen + whole-program
+  registration numbering + the pump fix) is being built, not landed.** No
+  `tick` codegen arm exists yet; `build_pump`'s page-local scan is still in
+  place. This bullet corrects the withdrawn finding only — it does not claim
+  D4 is implemented.
 - The original header's "work is on branch `wip`" line is deleted rather than
   updated. A decision doc that names a working branch dates itself the moment
   that branch merges; `git log` answers where the work happened, and this file

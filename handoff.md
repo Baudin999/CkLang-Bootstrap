@@ -40,8 +40,11 @@ unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
 a docs-only commit) stopped, claiming D4 was impossible without `Function<Ret>`
 and escalated it as an owner decision. **The owner rejected that conclusion and
 it is disproven.** The reasoning below is what the drive is being built on;
-`docs/decisions/decisions-scheduler-model.md` still carries the stop's text under
-the supersede bullet and **must be corrected when the drive lands**.
+`docs/decisions/decisions-scheduler-model.md`'s supersede bullet has since been
+corrected (branch `actors-docs`, 2026-08-12) to withdraw the stop's text — what
+remains is building the drive itself: the `tick` codegen arm, whole-program
+registration numbering, and the `build_pump` fix for actors spawned inside a
+`receive`.
 
 ### Why the stop was wrong
 
