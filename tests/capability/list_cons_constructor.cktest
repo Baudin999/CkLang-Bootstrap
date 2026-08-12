@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// CELL: the CONS CONSTRUCTOR — a head and a tail put back together.
+//
+// Law:     `[v, ..rest]` in PATTERN position destructures; the inverse in
+//          expression position is a singleton and a `++`.
+// Position: the producers' shape — `v` is a runtime value, not a literal.
+//
+// This is the cell `List.trap.md`'s headline was about. A list could be taken
+// apart and not put together; this is putting one together, and it runs.
+//
+// THE SPELLING MATTERS, and it is not `[v, ..rest]`. The expression-position
+// spread is still E0048 — no such production exists — and it does not need to,
+// because the constructor decomposes into two things the language already has:
+// a one-element list, and `++`. Written out:
+//
+//     let one: List<Int, 1> = [v];
+//     one ++ rest
+//
+// `v` is deliberately a BOUND RUNTIME VALUE rather than the literal `1`. A
+// singleton built from a constant would prove much less — it could be folded
+// whole at compile time — whereas this one has to reach the element store at
+// runtime, which is what a producer's recursion actually does with the head it
+// just destructured.
+//
+// What it does NOT unblock, so the next reader does not over-read it: the eight
+// producers in `List.ck` still cannot run, because they destructure with
+// `[v, ..rest]` in a MATCH ARM and that is `lower: UnsupportedMatch`
+// (`list_cons_match_arm`). Constructing works; the pattern that feeds it does
+// not lower yet. Two walls, and only one of them just fell.
+
+mod Main
+
+fn main() -> Int {
+  let rest: List<Int, 8> = [2, 3, 4];
+  let v: Int = 1;
+  let one: List<Int, 1> = [v];
+  let c = one ++ rest;
+  ((c[0] + c[1]) + c[2]) + c[3]
+}
+
+# capability
+
+runs: 10

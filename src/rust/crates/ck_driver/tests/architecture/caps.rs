@@ -169,7 +169,7 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// LC3 memory primitives (2026-07-02): both tightened — `ck_codegen` 677 → 652
 /// (`record.rs` DELETED; residual value/memory emit split to `value.rs`;
 /// worst stays `lib.rs`) and `ck_lower` 609 → 549 (the record desugaring went
-/// to `lower/record_lower.rs`, the frame law to `layout.rs`, `LowerError` to
+/// to `lower/record_lower.rs`, the frame law to `layout/`, `LowerError` to
 /// `lower/error.rs`, the builder to `floor_ir/builder.rs`; worst: `lower.rs`).
 /// LC4 lists + String `+` (2026-07-02): `ck_codegen` ratcheted DOWN 652 → 585
 /// (`concat.rs` DELETED, `list.rs` shrank to the mock residue, the entry

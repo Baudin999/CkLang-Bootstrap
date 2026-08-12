@@ -15,25 +15,42 @@
 //! - a **record**'s size is the **Σ** of its fields' sizes;
 //! - a **variant / `data`**'s size is the **max** of its cases' sizes **+ one tag
 //!   word** (max, never sum — the cases share one region);
-//! - a **bounded `List<T, N>`** is a buffer handle **+ `N × stride(T)`**;
+//! - a **bounded `List<T, N>`** is its declared descriptor **+ `N × stride(T)`**;
 //! - **scalars** are fixed widths (the leaf repr's `(float, size)` byte width).
 //!
 //! # Width reconciliation with codegen
 //!
-//! The scalar widths agree with `ck_codegen::record::value_width` /
-//! `FieldRepr` (the static-frame writer): `Int` is one `i64` word (8), a `String`
-//! value is the `(ptr, len)` pair (16), a bare variant is its discriminant tag
-//! word (8), and a `List` field is a buffer-pointer word (8). Codegen's
-//! `value_width` measures the **inline frame slot**; this calculation measures the
-//! **total arena footprint**, so for a `List<T, N>` it *adds* the `N × stride(T)`
-//! element buffer that codegen `ck_rt_alloc`s out of line — the two agree on the
-//! 8-byte inline handle and differ only by that out-of-line buffer, by design.
+//! The widths agree with the crossing layouts
+//! `ck_driver::compile::record_abi` resolves (`ValueRepr` / `RecordLayout`, the
+//! static-frame writer's table) because they are read off the **same
+//! declaration**: `Int` is one `i64` word (8), a bare variant is its
+//! discriminant tag word (8), and a `String<N>` / `List<T, N>` value is the
+//! `(position, len)` descriptor `Types.ck` declares for both — resolved here by
+//! [`TypeLayout::newtype_rep`] and there by `resolve_newtype_rep`, one table,
+//! no constant on either side. Codegen's layout measures the **inline frame
+//! slot**; this calculation measures the **total arena footprint**, so for a
+//! `List<T, N>` it *adds* the `N × stride(T)` element buffer that lives out of
+//! line — the two agree on the inline descriptor and differ only by that
+//! buffer, by design.
+//!
 //! Sub-word primitives (`Bool` = 1, `U16` = 2, `I32` / `Char` = 4) are their
 //! natural byte widths; codegen does not yet lay these out, and when it does the
 //! inter-field alignment must be reconciled (a ratchet point — see
 //! the leaf repr's byte width). No inter-field
 //! padding is modelled today because every
 //! codegen-supported field width is an 8-byte multiple, so contiguous == aligned.
+//!
+//! Reading the declaration instead of writing the number down twice is the
+//! whole of that agreement, and it was not always so: a `LIST_HANDLE_BYTES = 8`
+//! constant here outlived `ValueRepr::ListPtr` — the repr deleted when the
+//! descriptor law landed, because a list value is two words, not a buffer
+//! pointer. Its doc comment went on citing a `FieldRepr::ListPtr` that no enum
+//! in the workspace has ever had, while `record_abi` read the declaration and
+//! gave the same field 16 bytes. Every `List` was under-counted by one word,
+//! everywhere it was sized, until the constant was retired in favour of
+//! [`TypeLayout::newtype_rep`]. A per-type width constant is a second answer to
+//! a question the declaration already settles, and the second answer is the one
+//! that goes stale.
 //!
 //! # Honesty over a number
 //!
@@ -66,10 +83,9 @@
 //! FS5.1 also owns free-variable / closure-capture sizing and the *deepest*-chain
 //! call-graph traversal (FS5.0 sums the chain the caller supplies).
 
-use ck_hir::{Interner, TypeId};
+use ck_hir::TypeId;
 
 use crate::{ConstValue, Ty};
-use crate::{FieldTypeTable, PayloadTypeTable};
 
 #[cfg(test)]
 mod tests;
@@ -79,22 +95,16 @@ pub use assembly::{
     CallGraph, CallNode, assemble_arena, capture_size, deepest_chain, deepest_chain_rec,
 };
 
+mod interner_layout;
+pub use interner_layout::InternerLayout;
+
 /// One machine word — an `i64` or a pointer (`Int`, a variant tag, a list buffer
 /// handle). Matches `ck_codegen::record`'s 8-byte field words.
 const WORD: u64 = 8;
 
-/// A `String` **value**'s width: the `(ptr, len)` pair (two pointer-width words).
-/// The pointed-to characters are *not* counted here — an un-bounded `String`
-/// reports an [`UnboundedComponent`] for its content instead.
-const STRING_BYTES: u64 = 16;
-
 /// A tagged union's / variant's discriminant word (the "+ tag" in
-/// `max(cases) + tag`). One `i64`, matching `FieldRepr::Variant`.
+/// `max(cases) + tag`). One `i64`, matching `ValueRepr::Variant`.
 const TAG_BYTES: u64 = WORD;
-
-/// A `List` field's inline buffer-pointer handle (`FieldRepr::ListPtr`). The
-/// element buffer (`N × stride`) is added on top for the arena footprint.
-const LIST_HANDLE_BYTES: u64 = WORD;
 
 /// Why a component of a type has no calculable size (the honesty record).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -380,17 +390,34 @@ pub trait TypeLayout {
     /// A human-readable name for `id` (for unbounded-component labels).
     fn type_name(&self, id: TypeId) -> String;
 
-    /// Whether `id` is the well-known `String` `newtype` — a two-word
-    /// `(position, len)` handle (16 bytes bounded) plus **unbounded content**
-    /// (the bytes it points at live elsewhere in the region). Recognized by the
-    /// well-known id (`plan_values_02.md` §5), never a name. Owned debt #3 until
-    /// the literals slice folds `String` into the generic newtype-rep law.
+    /// Whether `id` is the well-known `String` `newtype` — its declared
+    /// `(position, len)` descriptor ([`Self::newtype_rep`]) plus **unbounded
+    /// content** (the bytes it points at live elsewhere in the region).
+    /// Recognized by the well-known id (`plan_values_02.md` §5), never a name.
+    /// The *width* is no longer part of this question: it is read off the
+    /// declaration like every other `newtype`'s.
     fn is_string(&self, id: TypeId) -> bool;
 
-    /// Whether `id` is the well-known `EmptyString` `record` — the same two-word
-    /// handle (16 bytes) but statically empty, so **fully bounded** (no content
-    /// component). Recognized by the well-known id, never a name.
+    /// Whether `id` is the well-known `EmptyString` `record` — the same
+    /// descriptor as [`Self::is_string`] but statically empty, so **fully
+    /// bounded** (no content component). Recognized by the well-known id, never
+    /// a name.
     fn is_empty_string(&self, id: TypeId) -> bool;
+
+    /// A `newtype`'s **declared representation** components as `(name, type)`
+    /// in declaration order — `Types.ck`'s
+    /// `newtype String<size: Size> = (| position: usize, len: usize |)` and the
+    /// byte-identical `newtype List<T, size: Size> = (| … |)` one line below it.
+    /// Empty when `id` declares no representation (a record, a `data`, a scalar
+    /// `newtype` whose one word `leaf_width` already carries).
+    ///
+    /// This is the ONE declaration-read law for a descriptor's width, the same
+    /// table `ck_driver::compile::record_abi::resolve_newtype_rep` builds the
+    /// crossing `RecordLayout` from. Neither `String` nor `List` has a byte
+    /// constant here: a per-type constant is a second answer to a question the
+    /// declaration already settles, and the two drifted apart the moment the
+    /// descriptor law landed.
+    fn newtype_rep(&self, id: TypeId) -> Vec<(String, Ty)>;
 
     /// The byte width of `id` if it is a declared **scalar leaf** (`Floor.ck`
     /// `{ size, signed, float }`), read off its registered repr — the generic
@@ -526,18 +553,23 @@ impl<L: TypeLayout> Calc<'_, L> {
             // its components, keyed on the label for the unbounded-path report.
             Ty::NamedTuple(components) => self.walk_named_tuple(path, components),
             // A **scalar leaf** nominal is its repr's fixed machine width;
-            // `String`/`EmptyString` are the two-word handle (16 bytes, +
-            // unbounded content for the non-empty `String`); every other nominal
-            // dispatches on the layout facts. `String`/`EmptyString` recognized
-            // by the well-known id (owned debt #3), never a name.
+            // `String`/`EmptyString` are the descriptor their declaration spells
+            // (+ unbounded content for the non-empty `String`); every other
+            // nominal dispatches on the layout facts. `String`/`EmptyString`
+            // recognized by the well-known id (owned debt #3), never a name —
+            // but their WIDTH is read off the declaration, not a constant.
             Ty::Nominal { id, args } => {
-                if self.layout.is_string(*id) {
-                    let mut s = TypeSize::bounded(STRING_BYTES);
-                    s.unbounded
-                        .push(component(path, "String", UnboundedReason::StringContent));
+                if self.layout.is_string(*id) || self.layout.is_empty_string(*id) {
+                    let Some(mut s) = self.descriptor_size(path, *id) else {
+                        // No declared representation reached (a stdlib that did
+                        // not register one). Honest over a number.
+                        return unsizable(path, "String", UnboundedReason::Opaque);
+                    };
+                    if self.layout.is_string(*id) {
+                        s.unbounded
+                            .push(component(path, "String", UnboundedReason::StringContent));
+                    }
                     s
-                } else if self.layout.is_empty_string(*id) {
-                    TypeSize::bounded(STRING_BYTES)
                 } else {
                     match self.layout.leaf_width(*id) {
                         Some(width) => TypeSize::bounded(width),
@@ -687,9 +719,44 @@ impl<L: TypeLayout> Calc<'_, L> {
         out
     }
 
-    /// A bounded `List<T, N>`: a buffer handle + `N × stride(T)`. `stride(T)` is
-    /// the element's full footprint. A `List<T>` with no `N` value argument (or
-    /// with no element) is reported unbounded (its handle stays counted).
+    /// The size of a `newtype`'s **declared representation** — Σ of the
+    /// components [`TypeLayout::newtype_rep`] reports, walked by the same rules
+    /// as any other component. `None` when `id` declares no representation.
+    ///
+    /// This is where `String`'s and `List`'s descriptor widths come from, and
+    /// the reason neither has a constant: `Types.ck` declares both
+    /// `= (| position: usize, len: usize |)`, so both read the same two `usize`
+    /// leaves off the same table and cannot disagree with each other, with the
+    /// declaration, or with the crossing layout codegen builds from it.
+    fn descriptor_size(&mut self, path: &str, id: TypeId) -> Option<TypeSize> {
+        let components = self.layout.newtype_rep(id);
+        if components.is_empty() {
+            return None;
+        }
+        // A representation naming its own type would not terminate; the same
+        // expansion stack that guards records guards it.
+        if self.stack.contains(&id) {
+            let label = self.layout.type_name(id);
+            return Some(unsizable(path, &label, UnboundedReason::Recursive));
+        }
+        self.stack.push(id);
+        let mut out = TypeSize::default();
+        for (name, ty) in components {
+            let child = join_path(path, &name);
+            out.combine(self.walk(&child, &ty));
+        }
+        self.stack.pop();
+        Some(out)
+    }
+
+    /// A bounded `List<T, N>`: its **descriptor** + `N × stride(T)`. `stride(T)`
+    /// is the element's full footprint. The descriptor is the
+    /// `(position, len)` pair `Types.ck` declares — the byte-identical twin of
+    /// `String`'s, read off the declaration ([`Self::descriptor_size`]), never a
+    /// buffer-pointer word: a list value carries its `len`, which is what makes
+    /// it a value rather than an address. A `List<T>` with no `N` value argument
+    /// (or with no element) is reported unbounded (its descriptor stays
+    /// counted).
     fn walk_list(&mut self, path: &str, id: TypeId, args: &[Ty]) -> TypeSize {
         let mut elem: Option<&Ty> = None;
         let mut bound: Option<u64> = None;
@@ -707,14 +774,18 @@ impl<L: TypeLayout> Calc<'_, L> {
         let Some(elem) = elem else {
             return unsizable(path, &label, UnboundedReason::ListWithoutBound);
         };
+        let Some(descriptor) = self.descriptor_size(path, id) else {
+            // No declared representation reached. Honest over a number.
+            return unsizable(path, &label, UnboundedReason::Opaque);
+        };
         let Some(n) = bound else {
-            let mut out = TypeSize::bounded(LIST_HANDLE_BYTES);
+            let mut out = descriptor;
             out.unbounded
                 .push(component(path, &label, UnboundedReason::ListWithoutBound));
             return out;
         };
         let stride = self.walk(&join_path(path, "[]"), elem);
-        let mut out = TypeSize::bounded(LIST_HANDLE_BYTES);
+        let mut out = descriptor;
         out.bounded_bytes = out
             .bounded_bytes
             .saturating_add(n.saturating_mul(stride.bounded_bytes));
@@ -739,109 +810,5 @@ fn component(path: &str, ty: &str, reason: UnboundedReason) -> UnboundedComponen
         path: path.to_owned(),
         ty: ty.to_owned(),
         reason,
-    }
-}
-
-/// The [`TypeLayout`] implementation over the real interner + type-stage tables.
-/// This is the driver-consumable adapter: FS5's `--mem` builds one of these and
-/// calls [`type_size`] / [`arena_size`]. `ck_lower` never sees it (the
-/// split-by-responsibility lock — the driver threads the number down if codegen
-/// ever needs it).
-pub struct InternerLayout<'a> {
-    interner: &'a Interner,
-    field_types: &'a FieldTypeTable,
-    payloads: &'a PayloadTypeTable,
-    list_id: Option<TypeId>,
-}
-
-impl<'a> InternerLayout<'a> {
-    /// Build the adapter. `list_id` is the built-in `List` type's handle,
-    /// resolved by the caller through module scope (as `ck_types::lift` does);
-    /// `None` when no `List` type is in scope. In that case a `List` nominal is
-    /// neither a known list, nor a variant, nor a *declared record* (the builtin
-    /// `List` is not registered via `register_record_fields`), so it falls to
-    /// the opaque arm and reads as unbounded ([`UnboundedReason::Opaque`]) —
-    /// never a fabricated `0`, the same honest degradation the lift suffers.
-    #[must_use]
-    pub fn new(
-        interner: &'a Interner,
-        field_types: &'a FieldTypeTable,
-        payloads: &'a PayloadTypeTable,
-        list_id: Option<TypeId>,
-    ) -> Self {
-        Self {
-            interner,
-            field_types,
-            payloads,
-            list_id,
-        }
-    }
-}
-
-impl TypeLayout for InternerLayout<'_> {
-    fn is_list(&self, id: TypeId) -> bool {
-        self.list_id == Some(id)
-    }
-
-    fn variant_arity(&self, id: TypeId) -> Option<usize> {
-        let parent = self.interner.variant_parent(id)?;
-        let info = self.interner.data_info(parent)?;
-        info.variants
-            .iter()
-            .find(|v| v.type_id == id)
-            .map(|v| v.payload_arity)
-    }
-
-    fn variant_payload(&self, id: TypeId, args: &[Ty]) -> Vec<Ty> {
-        self.payloads.instantiate(id, args).unwrap_or_default()
-    }
-
-    fn record_fields(&self, id: TypeId) -> Vec<(String, Ty)> {
-        self.interner
-            .record_fields(id)
-            .iter()
-            .map(|fid| {
-                let name = self
-                    .interner
-                    .resolve(self.interner.field_data(*fid).name)
-                    .to_owned();
-                // A field with no collected type reads `Unknown` (fail-soft →
-                // reported unbounded), never a fabricated size.
-                let ty = self
-                    .field_types
-                    .type_of(*fid)
-                    .cloned()
-                    .unwrap_or(Ty::Unknown);
-                (name, ty)
-            })
-            .collect()
-    }
-
-    fn leaf_width(&self, id: TypeId) -> Option<u64> {
-        self.interner
-            .leaf_repr(id)
-            .map(|r| u64::from(r.byte_width()))
-    }
-
-    fn is_record(&self, id: TypeId) -> bool {
-        // The one interner fact: `id` was declared a `record` (via
-        // `register_record_fields`, which marks even a fieldless record). A
-        // `newtype` / `type` alias / `data` type is a bare `alloc_type` with no
-        // such registration → not a record → the opaque arm reports it.
-        self.interner.is_record(id)
-    }
-
-    fn type_name(&self, id: TypeId) -> String {
-        self.interner
-            .resolve(self.interner.type_data(id).name)
-            .to_owned()
-    }
-
-    fn is_string(&self, id: TypeId) -> bool {
-        self.interner.string_id() == Some(id)
-    }
-
-    fn is_empty_string(&self, id: TypeId) -> bool {
-        self.interner.empty_string_id() == Some(id)
     }
 }

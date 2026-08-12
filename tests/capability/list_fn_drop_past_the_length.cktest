@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// CELL: `drop` more elements than the list holds — the span CLAMP.
+//
+// Law:     a view may narrow a window onto the live elements; it may never open
+//          one past them. `drop(k, c)` clamps `k` to `c.value.len` with
+//          `min_usize`, so over-dropping yields the EMPTY span.
+// Position: `drop(99, xs)` on a three-element list.
+//
+// The failure mode this exists to forbid is specific and nasty, and it is a
+// direct consequence of the span representation being arithmetic rather than a
+// container: without the clamp, `drop(99, xs)` computes `position + 99 * 8` and
+// `len - 99`. The first is an address 792 bytes past a three-element buffer, and
+// the second UNDERFLOWS a `usize` to something near 2^64. The result would be a
+// descriptor claiming an enormous number of elements at an address the program
+// never reserved — a wild read waiting for its first index, and the kind of
+// thing a bounded-everything language exists to make unrepresentable.
+//
+// So the clamp is not defensive tidiness; it is what keeps `drop` total. The
+// answer to "drop more than there is" is the empty span, which is a real list
+// with a real address and a length of zero, and every consumer already handles
+// it because it is the same value `[]` produces.
+//
+// `take` clamps by the same `min_usize` for the mirror-image reason — it would
+// otherwise report a length longer than the buffer it points into.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  match Collection::len(Sliceable::drop(99::usize, xs)) == 0::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// CELL: `List::reverse` — the elements in reverse order.
+//
+// Law:     the bound `n` is a MAXIMUM, so the function is generic in it and
+//          hands it straight back — no `n - 1`, no dependent type.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// Accumulator-passing, so it is one pass rather than a concat per element. The
+// accumulator carries the SAME bound throughout — a reversed prefix can never
+// need more slots than the whole list has.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let r = Sliceable::reverse(xs);
+  42
+}
+
+# capability
+
+lower: UnsupportedMatch

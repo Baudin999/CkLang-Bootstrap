@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::find` — the first element satisfying a predicate, or `None`.
+//
+// Law:     `filter` that stops at one — `Option<T>`, so absence is a value.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// Short-circuits: the recursion returns on the first match rather than walking
+// the bound. The `rec<…>` marker still prices the worst case, which is the point
+// of a declared bound — it is a reservation, not a prediction.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let f = Filterable::find((x: Int) => x > 2, xs);
+  42
+}
+
+# capability
+
+lower: MutLocalShape

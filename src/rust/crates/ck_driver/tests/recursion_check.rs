@@ -63,11 +63,16 @@ fn fib_bounded_type_checks_clean_and_sizes_to_eleven_frames() {
     );
 }
 
-/// A bounded `List<T, N>` parameter is worth `handle + N × stride`, and the
-/// `List` handle is a **project-global** nominal — `List` is declared in the
-/// stdlib's `Types` and this page imports nothing, so a per-module
-/// `scope.lookup("List")` misses it and the parameter sizes opaque, which
-/// reports the whole chain unbounded instead of `40 × 3`.
+/// A bounded `List<T, N>` parameter is worth `descriptor + N × stride`, and
+/// BOTH halves of that are **project-global** facts declared in the stdlib's
+/// `Types`, not on this page. The nominal `List` is one: a per-module
+/// `scope.lookup("List")` misses it and the parameter sizes opaque, reporting
+/// the whole chain unbounded. The descriptor is the other: `List<T, size>` is
+/// declared `= (| position: usize, len: usize |)`, and the widths of those two
+/// components live in the closure's field-type table — so this query builds its
+/// layout tables over the WHOLE closure, exactly as `ckc sizes` and `--mem` do.
+/// A per-page table reads the representation `Unknown` and the frame comes back
+/// unbounded for the wrong reason.
 #[test]
 fn a_bounded_list_parameter_sizes_concretely_not_opaque() {
     let r = analyze_app_recursion(&fixture("list_param"), &stdlib(), None)
@@ -77,9 +82,9 @@ fn a_bounded_list_parameter_sizes_concretely_not_opaque() {
         walk.is_bounded(),
         "every parameter here has a static bound: {walk:?}"
     );
-    // `fn rec<2> walk(xs: List<Int, 4>, n: Int)`: (8 + 4×8) + 8 = 48 per frame,
-    // × (2 + 1) frames.
-    assert_eq!(walk.bounded_bytes, 144, "3 frames of a 48-byte frame");
+    // `fn rec<2> walk(xs: List<Int, 4>, n: Int)`: the declared 16-byte
+    // descriptor + 4×8 elements + 8 = 56 per frame, × (2 + 1) frames.
+    assert_eq!(walk.bounded_bytes, 168, "3 frames of a 56-byte frame");
 }
 
 // ---- The error paths: an unbounded cycle is a compile error (E0901) ----------

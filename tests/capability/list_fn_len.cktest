@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: `List::len` — the live element count.
+//
+// Law:     `len <= n` always; the count is dynamic, the bound is not.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// It RUNS. This cell used to read `codegen: Unsupported` and used to bind the
+// result without looking at it — `let k = Collection::len(xs); 42` would have
+// exited 42 no matter what `len` returned. It now asserts the count, because a
+// cell that passes whatever the function does is not recording anything.
+//
+// Two changes moved it, and neither was a compiler change. L0 gave the list its
+// `(| position, len |)` descriptor, so there was a word to read; then the impl's
+// signature was written BOUND-FREE (`c: List`, not `c: List<Int, n>`), which is
+// what lowers — see `impl_method_signature_size_param` for the refusal, and
+// `List.ck` for why a bound is a type-level fact with no runtime word.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  match Collection::len(xs) == 3::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

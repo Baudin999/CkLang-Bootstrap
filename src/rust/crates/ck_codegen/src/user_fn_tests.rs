@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::abi_types;
 use ck_hir::{LeafRepr, LeafReprs, Symbol, TypeId};
-use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr};
+use ck_lower::layout::{Crossing, FieldSlot, RecordLayout, RecordLayouts, ValueRepr};
 use ck_types::Ty;
 use cranelift_codegen::ir::{Type, types};
 
@@ -46,15 +46,8 @@ fn scalar_params_cross_as_their_genuine_cranelift_width() {
         );
     }
     let empty = RecordLayouts::new();
-    let row = |i: u32| -> Vec<Type> {
-        abi_types(
-            &Ty::nominal(TypeId(i), vec![]),
-            p,
-            &leafs,
-            &empty,
-            (None, None),
-        )
-    };
+    let row =
+        |i: u32| -> Vec<Type> { abi_types(&Ty::nominal(TypeId(i), vec![]), p, &leafs, &empty) };
     // Narrow ints keep their real width — the whole point of B2.
     assert_eq!(row(0), vec![types::I8]);
     assert_eq!(row(1), vec![types::I8]);
@@ -71,30 +64,35 @@ fn scalar_params_cross_as_their_genuine_cranelift_width() {
     assert_eq!(row(10), vec![types::F32]);
 }
 
-/// FC-a gate 1: a record's `abi_types` is exactly its `RecordLayout`'s slot
-/// reprs, in order and fully flattened — a scalar field one word at its
-/// genuine width, a `String` field its `(position, len)` pair, and a
-/// **nested record** field its own flattened slots (recursively, owner
-/// decision 3). Proven with a two-field POD whose second field is itself a
-/// record; selection is on the layout shape, never a type name.
-#[test]
-fn record_crosses_as_its_flattened_ordered_word_sequence() {
-    let p = types::I64; // pointer width
-    let u8_leaf = LeafRepr {
-        size: 8,
-        signed: false,
-        float: false,
-    };
+/// The fixture the FC-a gate below crosses: `Pair { a: Int, b: String }` under
+/// `TypeId(10)` and `Outer { tag: u8, pair: Pair }` under `TypeId(11)`. The
+/// `String` field is its declared two-word `(position, len)` descriptor —
+/// [`Crossing::Flat`] — so the gate proves the flatten over the real shape a
+/// `Types.ck` `newtype` field has, not a stand-in.
+fn nested_record_layouts() -> RecordLayouts {
     let slot = |name, offset, repr| FieldSlot {
         name: Symbol(name),
         offset,
         repr,
     };
+    let u8_leaf = LeafRepr {
+        size: 8,
+        signed: false,
+        float: false,
+    };
+    let descriptor = Arc::new(RecordLayout {
+        fields: vec![slot(4, 0, ValueRepr::Int), slot(5, 8, ValueRepr::Int)],
+        size: 16,
+        crossing: Crossing::Flat,
+    });
     // Inner record `Pair { a: Int, b: String }` — [I64, ptr, ptr].
     let inner = Arc::new(RecordLayout {
-        fields: vec![slot(0, 0, ValueRepr::Int), slot(1, 8, ValueRepr::Str)],
+        fields: vec![
+            slot(0, 0, ValueRepr::Int),
+            slot(1, 8, ValueRepr::Flat(descriptor)),
+        ],
         size: 24,
-        by_ref: true,
+        crossing: Crossing::ByRef,
     });
     // Outer `Outer { tag: u8, pair: Pair }` — the nested record field
     // flattens into the inner's slots: [I8, I64, ptr, ptr].
@@ -104,21 +102,26 @@ fn record_crosses_as_its_flattened_ordered_word_sequence() {
             slot(3, 1, ValueRepr::Record(Arc::clone(&inner))),
         ],
         size: 25,
-        by_ref: true,
+        crossing: Crossing::ByRef,
     });
     let mut layouts = RecordLayouts::new();
-    layouts.insert(TypeId(10), Arc::clone(&inner));
-    layouts.insert(TypeId(11), Arc::clone(&outer));
+    layouts.insert(TypeId(10), inner);
+    layouts.insert(TypeId(11), outer);
+    layouts
+}
+
+/// FC-a gate 1: a record's `abi_types` is exactly its `RecordLayout`'s slot
+/// reprs, in order and fully flattened — a scalar field one word at its
+/// genuine width, a `String` field its `(position, len)` pair, and a
+/// **nested record** field its own flattened slots (recursively, owner
+/// decision 3). Proven with a two-field POD whose second field is itself a
+/// record; selection is on the layout shape, never a type name.
+#[test]
+fn record_crosses_as_its_flattened_ordered_word_sequence() {
+    let p = types::I64; // pointer width
+    let layouts = nested_record_layouts();
     let leafs = LeafReprs::default();
-    let flat = |id| {
-        abi_types(
-            &Ty::nominal(TypeId(id), vec![]),
-            p,
-            &leafs,
-            &layouts,
-            (None, None),
-        )
-    };
+    let flat = |id| abi_types(&Ty::nominal(TypeId(id), vec![]), p, &leafs, &layouts);
 
     // A flat record is exactly its slot reprs, in order.
     assert_eq!(flat(10), vec![types::I64, p, p]);
@@ -126,26 +129,14 @@ fn record_crosses_as_its_flattened_ordered_word_sequence() {
     // one pointer word, its base — while the by-value `abi_types` (returns)
     // stays the flattened sequence above.
     assert_eq!(
-        super::param_abi_types(
-            &Ty::nominal(TypeId(10), vec![]),
-            p,
-            &leafs,
-            &layouts,
-            (None, None),
-        ),
+        super::param_abi_types(&Ty::nominal(TypeId(10), vec![]), p, &leafs, &layouts,),
         vec![p]
     );
     // A nested record is fully flattened, its nested slots inlined in order.
     assert_eq!(flat(11), vec![types::I8, types::I64, p, p]);
     // `ret_types` of a record is the same flattened list (a `Unit` is void).
     assert_eq!(
-        super::ret_types(
-            &Ty::nominal(TypeId(11), vec![]),
-            p,
-            &leafs,
-            &layouts,
-            (None, None)
-        ),
+        super::ret_types(&Ty::nominal(TypeId(11), vec![]), p, &leafs, &layouts,),
         vec![types::I8, types::I64, p, p],
     );
 }

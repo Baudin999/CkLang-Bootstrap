@@ -75,7 +75,7 @@ pub(crate) fn store_value_at(
 /// invoked with. A `String` constant expands to the pair `(ptr, len)`; an `Int`
 /// to one `i64`; a **reference to a body-local** (a parameter) pushes that
 /// local's already-bound value list verbatim; a desugared concat result
-/// ([`ExprKind::StrValue`], LC4) pushes its two component words. Other
+/// ([`ExprKind::FlatValue`], LC4) pushes its component words. Other
 /// argument forms are outside this frame.
 pub(crate) fn emit_arg(
     fb: &mut FunctionBuilder,
@@ -105,12 +105,9 @@ pub(crate) fn emit_arg(
         ExprKind::Ref(Resolution::Variant(type_id)) => {
             emit_variant_tag_arg(fb, inputs, *type_id, node.span, out)
         }
-        // A desugared String value (LC4): its two already-computed component
-        // words — the `(ptr, len)` shape, assembled mechanically.
-        ExprKind::StrValue { ptr, len } => {
-            out.push(emit_scalar_value(fb, module, inputs, locals, *ptr)?);
-            out.push(emit_scalar_value(fb, module, inputs, locals, *len)?);
-            Ok(())
+        // A composed flat descriptor (LC4) — its component words, in order.
+        ExprKind::FlatValue { words, .. } => {
+            emit_flat_words(fb, module, inputs, locals, words, out)
         }
         // A field projection (a mock-region read, or an L1 record-typed
         // receiver) pushes its value word(s) straight onto the argument list.
@@ -148,6 +145,24 @@ pub(crate) fn emit_arg(
         }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
+}
+
+/// Push a composed flat descriptor's already-computed component words onto
+/// `out`, in declaration order. Mechanical — a `String`'s `(position, len)`
+/// and a `List`'s identical pair take this one path because they are the same
+/// declared shape.
+fn emit_flat_words(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    words: &[ExprId],
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    for &word in words {
+        out.push(emit_scalar_value(fb, module, inputs, locals, word)?);
+    }
+    Ok(())
 }
 
 /// Push a bare-variant reference's integer tag word (P2.3) onto `out` —

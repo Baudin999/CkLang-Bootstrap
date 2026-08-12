@@ -475,6 +475,12 @@ fn alloc_newtype(
     if interner.resolve(name) == "String" {
         interner.register_string_id(id);
     }
+    // Same rule, same reason, for `List`: a list-typed parameter's element
+    // shape is read off its TYPE (there is no literal to read it off), and the
+    // pass may only recognize the nominal by id.
+    if interner.resolve(name) == "List" {
+        interner.register_list_id(id);
+    }
     register_generic_params(id, decl.generic_params(), src, interner);
     let composed: Vec<Symbol> = decl
         .composed_traits()

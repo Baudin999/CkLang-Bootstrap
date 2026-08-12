@@ -30,10 +30,13 @@ pub struct BodyBuilder {
     /// [`BodyBuilder::set_record_layouts`]). Empty until set — an empty table
     /// resolves no record layout, the honest degradation of an unsettled build.
     record_layouts: RecordLayouts,
-    /// The well-known `String` / `EmptyString` ids (values V4,
-    /// [`BodyBuilder::set_string_ids`]). `(None, None)` until set — no id then
-    /// matches, the honest degradation of an unsettled build.
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    /// The well-known `String` id — used ONLY to NAME the type of a value the
+    /// pass synthesizes with no source node to read a type from (the raise
+    /// error-name constant). It decides no representation: that comes from the
+    /// `String` declaration's own [`crate::layout::Crossing::Flat`] row like
+    /// every other `newtype`'s. `None` until set (fail-soft).
+    string_id: Option<ck_hir::TypeId>,
+    list_id: Option<ck_hir::TypeId>,
 }
 
 /// A block under construction: its terminator is absent until
@@ -58,7 +61,8 @@ impl BodyBuilder {
             alloc_factors: HashMap::new(),
             leafs: LeafReprs::default(),
             record_layouts: RecordLayouts::default(),
-            string_ids: (None, None),
+            string_id: None,
+            list_id: None,
         };
         let _ = b.create_block(entry_span);
         b
@@ -137,38 +141,33 @@ impl BodyBuilder {
         &self.record_layouts
     }
 
-    /// Install the well-known `String` / `EmptyString` ids (values V4 — the
-    /// driver reads them off the interner). The finished [`Body`] carries them,
-    /// so `ck_lower`/codegen recognize the two-word handle by id, never by name.
-    pub fn set_string_ids(&mut self, ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>)) {
-        self.string_ids = ids;
+    /// Install the well-known `String` id (the driver reads it off the
+    /// interner) — see the field docs: a NAME for synthesized values, never a
+    /// representation decision.
+    pub fn set_string_id(&mut self, id: Option<ck_hir::TypeId>) {
+        self.string_id = id;
     }
 
-    /// The well-known `String` / `EmptyString` ids (`(None, None)` until
-    /// [`Self::set_string_ids`]).
+    /// Install the well-known `List` id (the driver reads it off the interner,
+    /// exactly as it does the `String` pair above).
+    pub fn set_list_id(&mut self, id: Option<ck_hir::TypeId>) {
+        self.list_id = id;
+    }
+
+    /// The well-known `List` id (`None` until [`Self::set_list_id`]).
     #[must_use]
-    pub const fn string_ids(&self) -> (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>) {
-        self.string_ids
+    pub const fn list_id(&self) -> Option<ck_hir::TypeId> {
+        self.list_id
     }
 
-    /// Whether `ty` is a `String<N>` or `EmptyString` value — the id-keyed
-    /// recognition (values V4) the pass uses in place of the deleted
-    /// `Ty::String` / `Ty::EmptyString` variants. Shape by id, never by name.
-    #[must_use]
-    pub fn is_string_ty(&self, ty: &Ty) -> bool {
-        matches!(ty, Ty::Nominal { id, .. }
-            if Some(*id) == self.string_ids.0 || Some(*id) == self.string_ids.1)
-    }
-
-    /// The default `String<64>`-shaped nominal to record on a synthesized
-    /// two-word value (the raise error-name / string dummy return). Built bare
-    /// from the well-known id — a value-side marker whose repr is node-decided
-    /// (a `StrValue` / `Const(Str)` classifies as `Str` by shape); `Ty::Unknown`
-    /// when the roster is unloaded (fail-soft).
+    /// The bare `String` nominal to record on a value the pass SYNTHESIZES —
+    /// the raise error-name constant, which has no source node to read a type
+    /// from. Naming only: the recorded type then resolves the same
+    /// declaration-read descriptor row any written `String` does.
+    /// `Ty::Unknown` when the roster is unloaded (fail-soft).
     #[must_use]
     pub fn string_ty(&self) -> Ty {
-        self.string_ids
-            .0
+        self.string_id
             .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
     }
 
@@ -284,7 +283,7 @@ impl BodyBuilder {
             alloc_factors: self.alloc_factors,
             leafs: self.leafs,
             record_layouts: self.record_layouts,
-            string_ids: self.string_ids,
+            list_id: self.list_id,
         }
     }
 
@@ -318,12 +317,11 @@ impl super::Body {
         &self.record_layouts
     }
 
-    /// The well-known `String` / `EmptyString` ids the body was lowered under
-    /// (values V4) — codegen recognizes the two-word handle by id, never by
-    /// name.
+    /// The well-known `List` id the body was lowered under — the pass reads it
+    /// to seed a list-typed parameter's element shape.
     #[must_use]
-    pub const fn string_ids(&self) -> (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>) {
-        self.string_ids
+    pub const fn list_id(&self) -> Option<ck_hir::TypeId> {
+        self.list_id
     }
 
     /// The loop **allocation factor** recorded for `id` — how many times the

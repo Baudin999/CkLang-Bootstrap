@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use ck_hir::{Interner, TypeId};
-use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr, scalar_repr};
+use ck_lower::layout::{Crossing, FieldSlot, RecordLayout, RecordLayouts, ValueRepr, scalar_repr};
 use ck_types::{FieldTypeTable, Ty};
 
 /// Build the whole **value-type ABI table** every entry path (the `fn main`
@@ -34,6 +34,7 @@ pub(crate) fn build_abi_layouts(interner: &Interner, tables: &super::Tables) -> 
     layouts.extend(super::maps::build_union_layouts(
         interner,
         &tables.payload_types,
+        &tables.field_types,
     ));
     layouts
 }
@@ -59,9 +60,64 @@ pub(crate) fn build_record_layouts(
             if let Some(layout) = resolve_record(interner, field_types, id, &mut visiting) {
                 out.insert(id, layout);
             }
+            continue;
+        }
+        let mut visiting = HashSet::new();
+        if let Some(layout) = resolve_newtype_rep(interner, field_types, id, &mut visiting) {
+            out.insert(id, layout);
         }
     }
     out
+}
+
+/// Resolve one `newtype`'s **declared representation** to the flat word
+/// sequence its values are ([`Crossing::Flat`]) — `Types.ck`'s
+/// `newtype String<size: Size> = (| position: usize, len: usize |)` resolving
+/// to two `usize` slots, and `newtype List<T, size: Size> = (| … |)` to the
+/// same two for the same reason. The components come from the interner's
+/// `newtype_rep` roster — the identical table the checker types `.value` off
+/// (`ck_types::field_access`) — so the declaration is read once and the front
+/// end and the back end cannot disagree about it.
+///
+/// `None` for a newtype with no registered rep (`Map`/`Set`, declared with a
+/// `composes` clause and no `=`) and for a **scalar**-rep newtype
+/// (`newtype Money<c> = i64`), whose one machine word is already carried by
+/// `leaf_reprs` — a second row would be a second answer to a settled question.
+fn resolve_newtype_rep(
+    interner: &Interner,
+    field_types: &FieldTypeTable,
+    id: TypeId,
+    visiting: &mut HashSet<TypeId>,
+) -> Option<Arc<RecordLayout>> {
+    if interner.leaf_repr(id).is_some() {
+        return None;
+    }
+    let components = interner.newtype_rep(id);
+    if components.is_empty() {
+        return None;
+    }
+    if !visiting.insert(id) {
+        return None;
+    }
+    let mut fields = Vec::with_capacity(components.len());
+    let mut cursor: u32 = 0;
+    for &fid in components {
+        let component_ty = field_types.type_of(fid)?;
+        let repr = field_repr(interner, field_types, component_ty, visiting)?;
+        let width = repr.byte_width();
+        fields.push(FieldSlot {
+            name: interner.field_data(fid).name,
+            offset: cursor,
+            repr,
+        });
+        cursor += width;
+    }
+    visiting.remove(&id);
+    Some(Arc::new(RecordLayout {
+        fields,
+        size: cursor,
+        crossing: Crossing::Flat,
+    }))
 }
 
 /// Resolve one record `TypeId` to its flattened layout, in declaration/field
@@ -97,7 +153,7 @@ pub(crate) fn resolve_record(
     Some(Arc::new(RecordLayout {
         fields,
         size: cursor,
-        by_ref: true,
+        crossing: Crossing::ByRef,
     }))
 }
 
@@ -157,7 +213,7 @@ fn field_repr(
         return Some(ValueRepr::Record(Arc::new(RecordLayout {
             fields,
             size: cursor,
-            by_ref: false,
+            crossing: Crossing::ByValue,
         })));
     }
     // An **all-bare or-union** field (`Type: AddressType` where every member
@@ -173,12 +229,13 @@ fn field_repr(
         return Some(ValueRepr::Variant);
     }
     if let Ty::Nominal { id, args } = field_ty {
-        // `String<N>`/`EmptyString` field → the `(position, len)` pair, by the
-        // well-known id (owned debt #3), never a name. Checked first: `String`
-        // is a generic nominal, so it would otherwise fall through the
-        // args-empty guard below.
-        if interner.is_string_or_empty(*id) {
-            return Some(ValueRepr::Str);
+        // A **`newtype`** field is its declared representation's words, held
+        // flat — a `String<N>` field the `(position, len)` pair its `Types.ck`
+        // declaration spells, a `List<T, N>` field the same two for the same
+        // reason. Checked first: a `newtype` is a generic nominal, so it would
+        // otherwise fall through the args-empty guard below.
+        if let Some(layout) = resolve_newtype_rep(interner, field_types, *id, visiting) {
+            return Some(ValueRepr::Flat(layout));
         }
         if args.is_empty()
             && let Some(leaf) = interner.leaf_repr(*id)

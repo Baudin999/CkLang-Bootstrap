@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: `++` across DIFFERENT bounds — `List<Int, 4>` and `List<Int, 8>`.
+//
+// Law:     the impl head is `Concat<List<Int, sa>, List<Int, sb>,
+//          List<Int, sa + sb>>`. `sa` and `sb` are INDEPENDENT size parameters
+//          and the result bound is their sum, computed in the type.
+// Position: two operands whose bounds differ, so the arithmetic is not the
+//          trivial `n + n`.
+//
+// The size arithmetic is the half of `Concat` that has no runtime footprint at
+// all, which is exactly why it needs a cell: nothing at run time would notice if
+// `sa + sb` were silently `sa`, or `max(sa, sb)`, or the left operand's bound
+// reused. Both operands here are UNDER-full (2 of 4, 3 of 8), so the result's
+// five live elements fit any of those wrong answers and the program would still
+// exit 20. What this cell pins is that the declaration type-checks and dispatches
+// with the two bounds distinct — the wrong answers fail earlier, at E0702.
+//
+// This is the same const-parameter law `Concat<String<sa>, String<sb>,
+// String<sa + sb>>` has used since 2026-07-19 (docs/types.md). Lists did not get
+// a new rule; they got the existing rule's second impl.
+//
+// Exit code: `1+2+3+4+5` is 15, plus the result length 5, is 20.
+
+mod Main
+
+fn main() -> Int {
+  let a: List<Int, 4> = [1, 2];
+  let b: List<Int, 8> = [3, 4, 5];
+  let c = a ++ b;
+  (((((c[0] + c[1]) + c[2]) + c[3]) + c[4]) + c.value.len::Int)
+}
+
+# capability
+
+runs: 20

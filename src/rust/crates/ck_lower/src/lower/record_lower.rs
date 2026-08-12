@@ -487,7 +487,7 @@ impl Lowering<'_> {
         Ok(RecordLayout {
             fields,
             size: cursor,
-            by_ref: false,
+            crossing: layout::Crossing::ByValue,
         })
     }
 

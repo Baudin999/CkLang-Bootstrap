@@ -344,7 +344,7 @@ impl Lowering<'_> {
             return Err(LowerError::ForIterable(span));
         };
         let count = u64::try_from(elements.len()).unwrap_or(u64::MAX);
-        let (buffer, shape) = self.lower_list_literal(iterable)?;
+        let (buffer, _count, shape) = self.lower_list_literal(iterable)?;
         let super::list_lower::ListShape::Scalar(repr) = shape else {
             return Err(LowerError::ForIterable(span));
         };

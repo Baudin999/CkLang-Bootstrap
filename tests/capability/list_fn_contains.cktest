@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::contains` — membership, by `Equals`.
+//
+// Law:     a fold over the elements — no closure, just the `Equals` trait.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// `algorithms_BFS_trapped` uses `found.contains(v)` as its entire visited-set:
+// a FIFO's enqueue order is its dequeue order, so one list is both the answer
+// and the membership test, and no `Set` is needed. E0728 today.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let c = Searchable::contains(2, xs);
+  42
+}
+
+# capability
+
+lower: MissingVariantTag

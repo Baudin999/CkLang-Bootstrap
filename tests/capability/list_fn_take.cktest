@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: `List::take` — the first `k` elements. A VIEW.
+//
+// Law:     fewer elements, SAME type: `k` is a runtime count, not a type-level
+//          bound. `take(2, xs)` over a `List<Int, 8>` is a `List<Int, 8>` holding
+//          two elements — never a `List<Int, 2>`.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module.
+//
+// It RUNS. `take` is the cheapest span of all: it keeps the operand's `position`
+// untouched and narrows only the count, so it does not even need the stride
+// multiply that `drop` does. Nothing is copied and nothing is reserved.
+//
+// `t[1] == 2` rather than `t[0] == 1` is deliberate — reading the LAST element
+// the window admits is what would catch an off-by-one in the count, which
+// reading the first would not.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let t = Sliceable::take(2::usize, xs);
+  match (Collection::len(t) == 2::usize) && (t[1] == 2) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

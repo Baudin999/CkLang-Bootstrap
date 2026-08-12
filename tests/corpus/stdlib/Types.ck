@@ -67,7 +67,24 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
 record  EmptyString {}               // the single inhabitant, `""`
 
 // The homogeneous, bounded sequence; the bounded key→value map; the bounded set.
-newtype List<T, size: Size>   composes Collection<T, size>, Equals, Ord, Show, Concat
+// L0 — `List` carries the SAME two-word descriptor `String` does, one line
+// above: `(| position, len |)`, a bounded immutable POD. This line is not
+// documentation of a shape the compiler knows elsewhere; it IS the shape. Both
+// declarations are read by one resolver into one row, so a list value and a
+// string value are two words for the same reason, and neither type is named
+// anywhere in the decision.
+//
+// Before it, `List` spelled no representation at all and the compiler fell back
+// to a bare buffer-pointer word — which is why `len` had nothing to return, why
+// an index past the written length read a slot nobody wrote, and why
+// `[v, ..rest]` could not be built (a spread must copy `rest`'s elements and
+// there was no count to copy). Three symptoms of one absent word.
+//
+// Nothing about a list is special: it is a value type, so it lowers by the same
+// generic law as `String`, `Color`, `Money` and every other POD `newtype`. The
+// element type `T` and the bound `size` are compile-time only — they fix the
+// STRIDE and the reservation, never the two words a list value occupies.
+newtype List<T, size: Size> = (| position: usize, len: usize |) composes Collection<T, size>, Equals, Ord, Show, Concat
 newtype Map<K, V, size: Size> composes Collection<V, size>, Equals, Show
 newtype Set<T, size: Size>    composes Collection<T, size>, Equals, Show
 

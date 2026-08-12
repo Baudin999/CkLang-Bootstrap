@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// CELL: `List::tail` — everything after the first element. A VIEW.
+//
+// Law:     a list is a SPAN over memory — `(| position, len |)`, an address and
+//          a count — not a container (owner, 2026-08-12). So the tail is another
+//          span over the SAME buffer: `position + stride`, `len - 1`. Zero bytes
+//          copied, zero allocation, one add and one subtract.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module.
+//
+// It RUNS, and the way it started running is the point. Nothing was added: the
+// old body went through `c[a .. b]`, a range expression that is E0735 (a range
+// is only a `for`-loop iterable in v0; there is no first-class `Range` value).
+// Replacing it with the arithmetic that spelling always MEANT is not a
+// workaround — it is the operation, written over the two words it denotes.
+//
+// The bound is untouched, which is THE headline of the bound law: the tail of a
+// `List<T, n>` is a `List<T, n>`, not a smaller type, because the bound
+// describes the SLOTS and the slots did not change — only the window onto them.
+// Read against `list_rest_binder_narrows_the_bound`, which records the opposite
+// behaviour still present in the pattern binder: `match_list::list_rest_type`
+// decrements the size argument, so a `[v, ..rest]` tail comes back as
+// `List<T, n-1>` and E0702s on the way home. Same operation, two answers; this
+// one is the one that follows from `n` being a maximum.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let t = Sliceable::tail(xs);
+  match (Collection::len(t) == 2::usize) && (t[0] == 2) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

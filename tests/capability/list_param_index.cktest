@@ -8,12 +8,18 @@
 // Position: the RECEIVER of `[]` is a PARAMETER.
 //
 // This is the cell that decides whether an algorithm can be written as
-// functions at all. `dot(a, b, len)` — the most ordinary signature in the
-// numeric corpus — stops here, which is why every `tensor_*` app carves a
-// `Region` and passes that instead: a `Region` is a record the ABI crosses,
-// and `Alloc::read`/`write` reach into it from any module.
+// functions at all — `dot(a, b, len)`, the most ordinary signature in the
+// numeric corpus, is this shape.
 //
-// The type checker accepts the call; the refusal is codegen's, at `xs[0]`.
+// It RUNS as of the `seed_lists` slice. `lower_index` desugars `xs[i]` to
+// `Offset` + `Load` off a receiver it can name: a list literal, or a local
+// already registered in `list_locals`. Only `let`-bound literals were ever
+// registered, so a PARAMETER fell through to the transitional `Index` node and
+// died in codegen. `list_lower::seed_lists` registers every list-typed local
+// from the checker's `types.locals`, taking the element shape off the TYPE
+// (a parameter has no literal to read it from) — the exact twin of
+// `record_seed::seed_records`, whose header describes the same gap for record
+// parameters one law over.
 
 mod Main
 
@@ -26,4 +32,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

@@ -26,8 +26,12 @@
 //     construction and value-equality expressible without a Rust concat/eq arm.
 //   • `Show` now LANDS its integer/Bool/Char/String impls over the live CkLang
 //     itoa engines below (2026-07-23); float `Show` stays LAW-deferred on dtoa.
-//   • `Pow` / list `Concat` (and `Convert` beyond the one `i8→f32` impl) land as
-//     DECLARATIONS only — their bodies still need their forks. Never invent a body.
+//   • `Concat<List<Int, sa>, List<Int, sb>, List<Int, sa + sb>>` NOW lands too
+//     (2026-08-12), the same shape as the String impl with an element stride in
+//     place of a byte stride. It became writable when L0 gave a list value its
+//     `len` word: a copy needs a count, and the count now exists.
+//   • `Pow` (and `Convert` beyond the one `i8→f32` impl) land as DECLARATIONS
+//     only — their bodies still need their forks. Never invent a body.
 // The primitive operator impls DO land with their real one-line Floor bodies: the
 // floor is live and (traits T-1b) these bodies now genuinely typecheck and lower.
 
@@ -445,7 +449,7 @@ trait Concat<A, B, R> {
 // the summed length, copy each operand's bytes into place (the `Bytes::copy`
 // floor loop), and pair the buffer with its length into a String (`Bytes::as_str`).
 // No Rust concat lowering — `++` on String is ordinary trait dispatch over the
-// floor. (List `Concat` is still pending its size-arithmetic fork.)
+// floor.
 impl Concat<String<sa>, String<sb>, String<sa + sb>> {
    fn concat(a: String, b: String) -> String {
       let la = Bytes::str_len(a);
@@ -455,6 +459,55 @@ impl Concat<String<sa>, String<sb>, String<sa + sb>> {
       Bytes::copy(Bytes::of_str(a), dst, 0, la);
       Bytes::copy(Bytes::of_str(b), dst, la, lb);
       Bytes::as_str(dst, la + lb)
+   }
+}
+
+// LIST concatenation in PURE CkLang — the String impl above with an ELEMENT
+// stride in place of a byte stride, and nothing else. This is the constructor
+// `List.trap.md` spent a whole slice saying did not exist: with `++` on lists a
+// head and a tail can be put back together (`let one: List<Int, 1> = [v];
+// one ++ rest`), which is what every producer in `List.ck` is written against.
+//
+// WHY IT IS WRITABLE NOW. It was never a missing spelling — it was a missing
+// COUNT. A copy needs to know how much to copy, and before L0 a list value was
+// one buffer-pointer word with no length. L0 gave `List<T, size>` the same
+// `(| position: usize, len: usize |)` descriptor `String<size>` carries, so
+// `a.value.len` is a real number and the copy has its bound. No new surface, no
+// new intrinsic, no codegen arm: `Alloc::os_acquire` + two `Bytes::copy` loops +
+// the generic newtype construction, exactly as `Concat<String, ..>` does it.
+//
+// THE ONE SHAPE RULE, and it is the String impl's rule too — read the two heads
+// together. The impl HEAD is size-generic and carries the arithmetic
+// (`sa + sb`), because the bound is a TYPE-level fact. The METHOD SIGNATURE is
+// BARE (`a: List`, exactly as the String impl above writes `a: String`), because
+// the bound is not a RUNTIME fact: a list value is two words whatever its
+// maximum. Writing the free size parameter into the signature instead does not
+// lower — measured on `String<n>` as well as `List<Int, n>`, so it is a property
+// of size-generic parameters, not of lists
+// (`impl_method_signature_size_param`).
+//
+// BARE, not merely bound-free: `List<Int>` is NOT accepted here even though it
+// carries no size. `ck_types::impl_conformance::conforms` compares a nominal's
+// type arguments pairwise **only when both sides carry them** — so `List` (no
+// args) conforms to the declared `List<Int, sa>`, while `List<Int>` (one arg vs
+// two) is E0751. That asymmetry is easy to trip: an app-path compile accepts the
+// one-argument spelling and the `stdlib_type_clean` gate rejects it, so the
+// stdlib is the stricter reader. Match `String`'s spelling and it is a non-issue.
+//
+// The stride is 8 because this impl's head binds the element type to `Int`, and
+// 8 is `Int`'s width — the same "one impl per element type" cost `List.ck`
+// already pays for `Mappable`/`Filterable`. A `List<u8, n>` impl is this block
+// with the stride changed; there is no `sizeof(T)` here and none is wanted.
+impl Concat<List<Int, sa>, List<Int, sb>, List<Int, sa + sb>> {
+   fn concat(a: List, b: List) -> List {
+      let na = a.value.len;
+      let nb = b.value.len;
+      let wa = na * 8::usize;              // element count → byte count
+      let wb = nb * 8::usize;
+      let dst = Alloc::os_acquire(wa + wb);
+      Bytes::copy(Region { offset: a.value.position, size: wa }, dst, 0, wa::Int);
+      Bytes::copy(Region { offset: b.value.position, size: wb }, dst, wa::Int, wb::Int);
+      List((| dst.offset, na + nb |))
    }
 }
 

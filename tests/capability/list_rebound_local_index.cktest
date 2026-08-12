@@ -8,17 +8,17 @@
 // Position: the RECEIVER of `[]` is a plain local, not the literal's own
 //          binding.
 //
-// The alias model is what the type checker believes; the backend does not
-// implement it yet. `list_scalar_runtime_index` shows the same index law
-// running when the receiver is the `let` that took the literal directly —
-// LC4 desugars the literal and the read is scaled offset arithmetic off that
-// binding. One indirection later the pass hands codegen a list word it has no
-// emission for.
+// The alias model is what the type checker believes, and as of the
+// `seed_lists` slice the backend implements it: `types.locals` carries the
+// rebound local's type, so it is seeded with the same element shape the
+// literal's own binding got, and `ys[2]` desugars to the same `Offset` +
+// `Load`.
 //
-// So the wall is not "lists cannot be indexed" — it is "only the literal's own
-// binding carries the view today". `list_param_index` and
-// `list_rest_binder_index` are the same wall reached through a parameter and
-// through a `[..rest]` binder.
+// Read with `list_param_index`, which moved in the same commit and for the
+// same reason: the wall was never "lists cannot be indexed", it was "only the
+// literal's own binding was ever registered". Seeding from the type closes
+// both. A `[..rest]` binder is still open — that one needs the pattern to
+// lower at all (`list_cons_match_arm`).
 
 mod Main
 
@@ -30,4 +30,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

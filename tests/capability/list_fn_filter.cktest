@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// CELL: `List::filter` — the elements satisfying a predicate.
+//
+// Law:     same bound, fewer elements — the transform case, with a closure.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// `algorithms_BFS_trapped`'s `out_edges` is one call to this
+// (`g.edges.filter((e: Edge) => e.src == v)`), and it is the single place either
+// search in that app touches the edge list. E0728 there; here, the walls the
+// free function hits.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let f = Filterable::filter((x: Int) => x > 1, xs);
+  42
+}
+
+# capability
+
+lower: UnsupportedMatch

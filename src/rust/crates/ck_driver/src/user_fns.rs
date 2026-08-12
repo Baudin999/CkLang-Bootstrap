@@ -372,6 +372,7 @@ fn lower_callee_body(
         &hir,
         interner,
         &cx.tables.payload_types,
+        &cx.tables.field_types,
     );
     // T-1b: a discovered callee (an impl method body included) may itself call
     // trait methods — settle those to their impl `FnId`s so they lower to direct
@@ -405,7 +406,7 @@ fn lower_callee_body(
         &[],
         &variant_facts,
         record_layouts,
-        (interner.string_id(), interner.empty_string_id()),
+        (interner.string_id(), interner.list_id()),
         &stamps,
         &method_impls,
         raise_facts,

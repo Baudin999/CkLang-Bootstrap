@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::max` — the largest element, or `None`.
+//
+// Law:     a fold whose accumulator is `Option<T>`, because the empty list has
+//          no answer to give.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// Not an exception to the fold — the absence is carried IN the accumulator
+// rather than handled around it. `Ord`, not a closure, decides the comparison.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let m = Numeric::max(xs);
+  42
+}
+
+# capability
+
+codegen: Unsupported

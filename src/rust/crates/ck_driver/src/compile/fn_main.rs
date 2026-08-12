@@ -510,7 +510,7 @@ pub(super) fn collect_mem_types(
             // stamp. `store`'s `Unit` result yields nothing (its entry is unused;
             // the value's own width drives the emit).
             if let Some(ty) = body.type_of(call_id)
-                && let Some(kind) = scalar_kind_of(ty, interner)
+                && let Some(kind) = scalar_kind_of(ty, interner, field_types)
             {
                 mem.insert(callee_span, *stamp, kind);
             }
@@ -566,19 +566,27 @@ fn e0743_multiword_leaf(
 /// Map a turbofish `T` to its general [`ValueRepr`] (the FS4 width/Cranelift-type
 /// carrier) — by SHAPE: a scalar leaf → [`ValueRepr::Scalar`] at its genuine
 /// width (EVERY `u8`…`u64`/`f8`…`f64`, the ONE generic sub-word law — `u16`/`u32`
-/// and the float widths ride it, no bucket drops them), `String`/`EmptyString` →
-/// [`ValueRepr::Str`] (the two-word handle), a non-leaf nominal (a lowered
+/// and the float widths ride it, no bucket drops them), a **`newtype`** → the
+/// [`ValueRepr::Flat`] descriptor its declaration spells (`String`'s and
+/// `List`'s identical `(position, len)`), a non-leaf nominal (a lowered
 /// variant) → [`ValueRepr::Variant`]; any other shape contributes no entry. No
 /// name appears in the decision.
-fn scalar_kind_of(ty: &Ty, interner: &ck_hir::Interner) -> Option<ValueRepr> {
+fn scalar_kind_of(
+    ty: &Ty,
+    interner: &ck_hir::Interner,
+    field_types: &FieldTypeTable,
+) -> Option<ValueRepr> {
     if let Some(repr) = ck_types::leaf_repr_of(ty, interner) {
         return Some(ValueRepr::Scalar(repr));
     }
+    // A `newtype`'s declared descriptor, resolved BEFORE the generic
+    // nominal → variant arm (a `newtype` is an ordinary nominal here).
+    if let Some(repr @ ValueRepr::Flat(_)) =
+        super::record_abi::value_repr_of(interner, field_types, ty)
+    {
+        return Some(repr);
+    }
     match ty {
-        // `String`/`EmptyString` (the two-word handle) recognized by the
-        // well-known id BEFORE the generic nominal → variant arm (they are
-        // ordinary nominals now); by id, never by name (owned debt #3).
-        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ValueRepr::Str),
         Ty::Nominal { .. } => Some(ValueRepr::Variant),
         _ => None,
     }
@@ -718,6 +726,7 @@ fn lower_main_floor(
         &hir,
         interner,
         &tables.payload_types,
+        &tables.field_types,
     );
     // LC10 raise facts — inert when the whole closure never raises.
     let raise_facts = super::raise::build_raise_facts(
@@ -738,7 +747,7 @@ fn lower_main_floor(
         &super::local_binder_names(resolved_body),
         &variant_facts,
         &record_layouts,
-        (interner.string_id(), interner.empty_string_id()),
+        (interner.string_id(), interner.list_id()),
         &stamps,
         &method_impls,
         &raise_facts,

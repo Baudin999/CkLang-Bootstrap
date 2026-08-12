@@ -18,7 +18,7 @@ use ck_span::Span;
 use ck_types::Ty;
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, StmtKind};
-use crate::layout::RecordLayout;
+use crate::layout::{Crossing, RecordLayout};
 
 use super::Lowering;
 
@@ -74,15 +74,26 @@ impl Lowering<'_> {
         }
     }
 
-    /// The shared ABI layout of a record type, or `None` for a non-record — a
-    /// nominal whose `TypeId` has a [`crate::layout::RecordLayouts`] row.
-    /// Selection is by `TypeId`, never by name; type ARGUMENTS are ignored —
-    /// a row exists only for a record whose fields are all concrete (the
-    /// phantom-parameter law, `record_abi::build_record_layouts`), so the
-    /// head id alone selects the one shape.
+    /// The shared ABI layout of a **frame**-shaped type, or `None` — a nominal
+    /// whose `TypeId` has a [`crate::layout::RecordLayouts`] row that is not a
+    /// [`Crossing::Flat`] descriptor. Selection is by `TypeId`, never by name;
+    /// type ARGUMENTS are ignored — a row exists only for a record whose fields
+    /// are all concrete (the phantom-parameter law,
+    /// `record_abi::build_record_layouts`), so the head id alone selects the one
+    /// shape.
+    ///
+    /// A `newtype`'s flat row is excluded because a frame layout answers a
+    /// different question than a word list: it says "this value is ONE base
+    /// pointer into these bytes". A `String<8>` / `List<T, n>` local is not
+    /// that — it is the words themselves — so seeding it as a frame base would
+    /// bind it to one word and lose its `len` half.
     pub(super) fn record_layout_of_ty(&self, ty: &Ty) -> Option<Arc<RecordLayout>> {
         match ty {
-            Ty::Nominal { id, .. } => self.record_layouts.get(id).map(Arc::clone),
+            Ty::Nominal { id, .. } => self
+                .record_layouts
+                .get(id)
+                .filter(|l| l.crossing != Crossing::Flat)
+                .map(Arc::clone),
             _ => None,
         }
     }

@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// CELL: the EMPTY list's descriptor length.
+//
+// Law:     `len` is what was written; `size` is the type-level ceiling on the
+//          reservation. `[]` writes nothing, so its `len` is 0 while its bound
+//          stays 8 — the same two-number relationship `descriptor_string_len`
+//          shows for a two-byte `String<8>`.
+// Position: the degenerate end of the count, where the buffer is allocated
+//          (one addressable byte, never a null) but holds no element.
+//
+// Kept as its own cell because "empty" is where a length that is really a
+// bound would go unnoticed: a list whose `len` reported 8 here would still
+// index correctly, still cross a boundary correctly, and still pass every
+// other list cell. It is only wrong in the answer to "how many are there",
+// which is exactly the question `List::is_empty` asks.
+//
+// The pin `[]::<Int, 8>` is not decoration — an empty literal synthesizes no
+// element type, so E0713 requires it (`list_bound_is_a_maximum` records the
+// same rule). Here the annotation on the binder supplies it.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [];
+  match xs.value.len == 0::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42
