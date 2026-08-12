@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// CELL: a `Floor::tick` registration site that is NOT in `fn main`.
+//
+// Law:     a registration site is wherever the call is written. The compiler
+//          numbers the sites it emits — across every reachable user fn as well
+//          as the entry body — and the one recurrence dispatches each row by
+//          its site tag to that site's statically-resolved handler. Nothing
+//          about the grain is entry-body-only.
+// Position: the registration is made inside a helper fn that `main` calls, and
+//          the handler is a THIRD fn neither of them is.
+//
+// This is the shape the actor lifecycle needs (a generated `spawn` body
+// registering the actor's drain), so it is pinned before that slice leans on
+// it. exit 3 requires the site to have been numbered from inside the helper and
+// its arm to have been emitted with the captures the helper passed.
+
+mod Main
+
+fn beat(cell: Region, id: Int) -> Int {
+  let n = Floor::load::<Int>(Floor::address_at(cell, 0::usize)) + 1;
+  Floor::store::<Int>(Floor::address_at(cell, 0::usize), n);
+  answer(cell, n)
+}
+
+fn answer(cell: Region, n: Int) -> Int {
+  match n < 3 {
+    true  -> n
+    false -> halt(cell, n)
+  }
+}
+
+fn halt(cell: Region, n: Int) -> Int {
+  Tick::stop(Floor::load::<TickHandle>(Floor::address_at(cell, 8::usize)));
+  n
+}
+
+fn arm(cell: Region) -> Int {
+  let h = Floor::tick(beat, cell, 7, 1000000);
+  Floor::store::<TickHandle>(Floor::address_at(cell, 8::usize), h);
+  0
+}
+
+fn main() -> Int {
+  let cell = Alloc::os_acquire(64::usize);
+  arm(cell)
+}
+
+# capability
+
+runs: 3

@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: a record field whose type is a FUNCTION TYPE.
+//
+// Law:     a function type has NO RUNTIME REPRESENTATION. `ck_types::arena_size`
+//          classifies `Ty::Fn` as `unsizable(.., UnboundedReason::Opaque)`, so
+//          it cannot be given a slot in a frame — which is what makes it safe
+//          to name `Floor::tick`'s handler with one: there is no word a program
+//          could park a function in, so the no-fn-pointer lock (`plan_actor.md`
+//          §5) cannot be evaded by storing the handler somewhere.
+// Position: a record field — the frame law's own boundary.
+//
+// The refusal lands at LOWERING (`RecordLayout`), not at typecheck: the field
+// declaration and the literal both typecheck, and the frame planner is where a
+// representation-less field runs out of road. Recorded as the cell says rather
+// than as one wishes: the diagnostic a user sees for this is the lowering
+// error, and any slice that moves it to a typecheck code moves this cell.
+
+mod Main
+
+record Holder { f: Fn(Int) -> Int }
+
+fn twice(x: Int) -> Int = x + x
+
+fn main() -> Int {
+  let h: Holder = Holder { f: twice };
+  0
+}
+
+# capability
+
+lower: RecordLayout

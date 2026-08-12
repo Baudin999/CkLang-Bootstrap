@@ -7,9 +7,16 @@
 // the tiers above (Alloc, Prelude, …) reach the machine only by naming
 // `Floor.<fn>` over these types. THE FLOOR DEPENDS ON NOTHING.
 //
-// Authored spec: repo-root `Floor.ck`. This is the loader-live copy;
-// `fn tick` is omitted until the `Function<Ret>` (actors) slice lands. The
+// Authored spec: repo-root `Floor.ck`. This is the loader-live copy. The
 // `usize` spellings match the root: the alias is transparent (slice_primitives).
+//
+// `fn tick` — the ONE sanctioned non-1:1 grain (plan_intrinsics §2a) — is the
+// last row here. Its `handler` is typed by the FUNCTION TYPE
+// `Fn(Region, Int) -> Int`. The type `ck_types::Ty::Fn` has always existed (it
+// is what a bare function name synthesizes to in value position) and has always
+// been `unsizable(.., UnboundedReason::Opaque)` — no runtime representation, no
+// frame slot; only its SPELLING in type position was missing, and the tick slice
+// added that one production (`Fn(T, U) -> R`, `ck_parser::type_expr`).
 
 mod Floor
 
@@ -120,3 +127,11 @@ fn getsockname(fd: i64, addr: Region, addrlen: Region) -> i64
 fn setsockopt(fd: i64, level: i64, optname: i64, optval: Region, optlen: i64) -> i64
 fn sendto(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: i64) -> i64
 fn recvfrom(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: Region) -> i64
+
+// ── The one sanctioned non-1:1 grain — the recurring tick (`setInterval`) ──
+// Registers `handler` to fire every `interval` NANOSECONDS, indefinitely, and
+// returns immediately. `handler` is inlined at the registration site (a static
+// site tag → direct call), its captures riding as ordinary args. The returned
+// `TickHandle` is the address of the registration's `active` word — `Tick::stop`
+// clears it through the ordinary memory leaves, so teardown needs no second grain.
+fn tick(handler: Fn(Region, Int) -> Int, cell: Region, id: Int, interval: i64) -> TickHandle

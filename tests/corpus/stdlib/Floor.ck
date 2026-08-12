@@ -41,7 +41,9 @@
 //   - the `usize` spellings match the root: the `type usize = u64` alias is
 //     transparent (the one generic alias law, ck_resolve::alloc_item —
 //     slice_primitives), so `usize` IS the `u64` leaf everywhere.
-//   - `fn tick` is commented out until the `Function<Ret>` (actors) slice lands.
+//   (no divergence remains in the fn set: `fn tick` — the ONE sanctioned
+//   non-1:1 grain — is declared here and in Floor.ckh exactly as the root
+//   spells it, and its emission is `ck_codegen::tick` + `tick_drive`.)
 
 mod Floor
 
@@ -153,8 +155,35 @@ fn recvfrom(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: R
 
 // ── The one sanctioned non-1:1 grain — the recurring tick (setInterval / Timer.Start) ──
 // NOT a machine emission, and NOT a loop the program runs. It REGISTERS `handler`
-// to fire every `interval`, indefinitely. Returns a `TickHandle` for `defer`
-// teardown. `Clock::tick(...)` is the surface over this leaf. The lone exception;
-// no second grain is ever added. `handler` is untyped pending the `Function<Ret>`
-// decision (Types.ck) — DEFERRED to the actors slice; commented out until then.
-// fn tick(handler, interval: i64) -> TickHandle = intrinsic.tick(handler, interval)
+// to fire every `interval` nanoseconds, indefinitely, and RETURNS IMMEDIATELY.
+// That "indefinitely" is the single unboundedness the surface deliberately cannot
+// spell: every CkLang loop carries a declared bound (`while<N>`, `rec<N>`), so
+// anything that must run forever is a handler on a tick, not a loop.
+//
+// `handler` is INLINED at the registration site: the compiler numbers the
+// registration SITES, and the one program-wide recurrence dispatches each due
+// entry by its static site tag to a DIRECT call — never a stored function
+// pointer (the no-fn-pointer lock, plan_actor §5). The handler's captures ride
+// as ordinary arguments — `cell` (the Region it reads and writes) and `id` —
+// the closure destructured into data. `Fn(Region, Int) -> Int` is a
+// COMPILE-TIME-ONLY type: `ck_types::arena_size` classifies `Ty::Fn` as
+// `unsizable(.., UnboundedReason::Opaque)`, so it has no runtime representation
+// and cannot be given a frame slot — a record field of function type is refused
+// at lowering (`tests/capability/fn_type_as_record_field.cktest`). That is what
+// makes naming the handler with one SAFE: there is no word a program could park
+// a function in, so the no-fn-pointer lock cannot be evaded by storing it.
+//
+// The recurrence runs after `fn main` returns: it parks (`nanosleep`) until the
+// earliest due instant — NOTHING SPINS — fires every due entry once and
+// re-anchors it to `now + interval` (the coalesce law,
+// `docs/decisions/decisions-scheduler-model.md`), and ends when no registration
+// is active. THE PROGRAM'S EXIT CODE IS ITS LAST VALUE: `fn main`'s tail,
+// superseded by each handler's return value as it fires.
+//
+// `interval` is raw NANOSECONDS (an `i64`) — the floor names its own widths, never
+// a `TimeSpan` (that is Types.ck, one tier up). The returned `TickHandle` IS the
+// address of the registration's `active` word, so teardown is ordinary CkLang over
+// the memory leaves the floor already has and needs NO second grain: `Tick::stop(h)`
+// stores 0 through it. A registration is stopped in a `defer` — the tick lifecycle
+// law (owner, 2026-07-03), which runs on both normal and crash exit.
+fn tick(handler: Fn(Region, Int) -> Int, cell: Region, id: Int, interval: i64) -> TickHandle = intrinsic.tick(handler, cell, id, interval)
