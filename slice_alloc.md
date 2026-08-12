@@ -105,8 +105,8 @@ translate; here they become their honest CkLang form.
   the ordinary pipeline — no Rust.
 - **Step 2 — wire it always-linked (NOT a new mechanism).** The injected stdlib is a
   whole directory loaded by the closure loader (`ck_driver/src/load.rs:225–227`,
-  `closure_load → load_project(&fs, app_root, Some(stdlib_root))` — the same anchor
-  `slice_prelude.md` Step 2 uses). `Alloc.ck` links unqualified alongside `Floor.ck`.
+  `closure_load → load_project(&fs, app_root, Some(stdlib_root))`). `Alloc.ck` links
+  unqualified alongside `Floor.ck`.
 - **Step 3 — KILL the corpus `Memory.ck` remnant + the `os_acquire`/`os_release`
   intrinsics.** Slice 1 already folds the raw memory *leaves* (`load`/`store`/
   `handle_at`) into `Floor.ck`; this step removes whatever remains of the old
@@ -117,8 +117,9 @@ translate; here they become their honest CkLang form.
 
 ## Arch-test (mandatory, error-level)
 
-Reuses slice 1's **`intrinsic.*`-confined-to-`Floor.ck`** walk (slice_intrinsics.md
-arch-test 1): because `Alloc.ck` is ordinary CkLang, it must contain **zero**
+Reuses slice 1's **`intrinsic.*`-confined-to-`Floor.ck`** walk (the machine-checked
+rule is `ck_driver/tests/architecture/floor.rs`; the law is `plan_intrinsics.md`):
+because `Alloc.ck` is ordinary CkLang, it must contain **zero**
 `intrinsic.*` — every machine touch goes through `Floor.<fn>`. An `intrinsic.` in
 `Alloc.ck` is a hard failure, proving the region library earns its place over the
 floor rather than smuggling a machine op.

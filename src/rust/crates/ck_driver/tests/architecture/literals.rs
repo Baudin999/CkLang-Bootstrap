@@ -1,5 +1,5 @@
-//! The **front-end floor-drift lock** (`slice_prelude` arch-test 1,
-//! `plan_literals` §0): the exotic-literal pipeline keeps its content in CkLang.
+//! The **front-end floor-drift lock** (`plan_literals` §0): the exotic-literal
+//! pipeline keeps its content in CkLang.
 //! The lexer /
 //! checker are a **generic, content-free** engine that matches patterns it is
 //! *handed* from the settled `LiteralClaims` table; a world-type name or a
@@ -106,8 +106,8 @@ fn no_name_keyed_literal_type_branch_in_front_end() {
     }
     assert!(
         violations.is_empty(),
-        "architectural rule violated (front-end floor-drift lock — slice_prelude \
-         arch-test 1, `plan_literals` §0):\n  - {}",
+        "architectural rule violated (front-end floor-drift lock — \
+         `plan_literals` §0):\n  - {}",
         violations.join("\n  - ")
     );
 }

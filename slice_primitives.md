@@ -14,7 +14,7 @@ float }` machine-attribute block; codegen derives its Cranelift form by ONE gene
 function of those three fields. With every scalar now a `Ty::Nominal`, the dedicated
 `Ty::Primitive` / `Ty::String` / `Ty::EmptyString` variants **collapse into
 `Nominal`**, and impls-on-scalars (`impl Add<i8>`) register ordinary coherence rows —
-dissolving `slice_traits` decision 1.
+dissolving the traits tier's coherence-key problem (`plan_traits.md`).
 
 ## The two moves
 
@@ -49,8 +49,8 @@ dissolving `slice_traits` decision 1.
   leaves + `Ty::Primitive` now and gate the `String`/`EmptyString` half (Step 5) on
   it with a one-line owning-slice allow-list note.
 - **Feeds slice 6 (traits):** once scalars are `Nominal`, `impl Add<i8>` registers a
-  real `(TraitId, TypeId)` row with no key change — `slice_traits` decision 1 and its
-  Steps 1–2 (key widening / primitive routing) fold into this slice.
+  real `(TraitId, TypeId)` row with no key change — the coherence-key widening and
+  primitive routing (`plan_traits.md`) fold into this slice.
 
 ## What already exists (anchored)
 
@@ -63,8 +63,8 @@ dissolving `slice_traits` decision 1.
   across **45 files** — the collapse's ripple, forced by the dead-code gate.
 - `Primitive::from_name` (`ck_types/src/primitive.rs:119`) and the `String`/`List`
   literal interception (`check_lit.rs:26–40`,`:74–88`; `lift.rs:275–280`
-  `primitive_from_name`) are the by-name paths this slice deletes — the same anchors
-  `slice_prelude.md` Step 3 lists (this slice pulls that collapse earlier).
+  `primitive_from_name`) are the by-name paths this slice deletes — the collapse
+  slice 8 (`plan_literals.md`) scoped, pulled earlier to here.
 
 ## Steps (ordered, anchored)
 
@@ -94,7 +94,7 @@ dissolving `slice_traits` decision 1.
   values_02 §5).** Delete the variants (`ty.rs:26`,`:28`); `""`/`"x"` self-type to
   the declared `EmptyString` record / `String<N>` newtype. Kills the literal
   interception (`check_lit.rs:26–40`,`:74–88`; `lift.rs:275–280`) — the exact
-  deletion `slice_prelude.md` Step 3 scoped, executed here. If String-value
+  deletion slice 8 (`plan_literals.md`) scoped, executed here. If String-value
   construction is not yet in, land Steps 1–4 and hold this step with an allow-list
   note.
 
@@ -118,7 +118,8 @@ dissolving `slice_traits` decision 1.
 (`ty.rs:23`, `primitive.rs`); `Ty::String`/`Ty::EmptyString` variants
 (`ty.rs:26`,`:28`, gated on values_02 §5) + the literal interception
 (`check_lit.rs:26–40`,`:74–88`; `lift.rs:275–280`); every by-name scalar arm in
-codegen. `slice_traits` decision 1's `CoherenceSubject` enum is **never built**.
+codegen. The `CoherenceSubject` enum the traits tier once contemplated
+(`plan_traits.md`) is **never built**.
 
 ## Definition of done (per `plan_execution.md` §6)
 

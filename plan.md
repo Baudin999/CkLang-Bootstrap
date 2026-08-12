@@ -39,6 +39,16 @@ It is not a log. Current implementation state is not recorded here.
   `plan_values_02` Steps 1–5), **no slice file is written**; the leaf *is* the
   runbook. A slice file never restates the law — it cites its leaf and adds the
   mechanics.
+- **Retiring a slice file (2026-08-12).** When a slice lands, its runbook is
+  **deleted** — the law survives in the leaf, and a spent runbook is a second
+  store that rots. **Three do NOT retire, because slices 2, 3 and 5 have
+  *no leaf*:** `slice_primitives.md`, `slice_alloc.md`, `slice_function_calls.md`
+  are the sole authority for their subject, and production Rust cites them by
+  name (`ck_types/src/ty.rs`, `ck_hir/src/leaf.rs`, `ck_lower/src/layout/mod.rs`,
+  `tests/architecture/primitives.rs`). Deleting one deletes law the code points
+  at. They should be **promoted to leaves** (`plan_primitives.md`,
+  `plan_alloc.md`, `plan_calls.md`) rather than deleted — an owner call, not
+  taken here.
 - **ist vs soll.** The `plan_*` / `slice_*` docs (this file + the leaves + the
   slice files) are the **future — the target (soll)**. `docs/*` describe **what is
   currently implemented (ist)**. When a plan and a `docs/*` page conflict, the
@@ -150,8 +160,8 @@ its **leaf** (the law) and its **slice file** (the runbook), writing the latter 
 where the leaf is not already an orchestrate-ready, file-anchored plan. Later slices
 depend on earlier ones.
 
-1. **intrinsics — the root floor** → [plan_intrinsics.md](plan_intrinsics.md) ·
-   [slice_intrinsics.md](slice_intrinsics.md)
+1. **intrinsics — the root floor** → [plan_intrinsics.md](plan_intrinsics.md)
+   *(no slice file — retired 2026-08-12; the leaf is the runbook.)*
    The floor lands first because everything stands on it. An intrinsic is a **pure
    1:1 machine emission**, named explicitly as `intrinsic.<opcode>` in `Floor.ck` and
    emitted verbatim — the identifier after `intrinsic.` *is* the opcode. Adds the
@@ -216,8 +226,8 @@ depend on earlier ones.
    can cross by value. Depends on slice 4 (the record→word layout law); independent
    of traits/operators.
 
-6. **traits** (incl. **`Show`**) → [plan_traits.md](plan_traits.md) ·
-   [slice_traits.md](slice_traits.md)
+6. **traits** (incl. **`Show`**) → [plan_traits.md](plan_traits.md)
+   *(no slice file — retired 2026-08-12; the leaf is the runbook.)*
    The operator-trait tier: `Add` / `Sub` / `Mul` / `Div` / `Ord` / **`Equals`**
    (not `Eq`) / `Concat` (on `String` *and* `List`) / `Convert` / `Pow` / **`Show`**
    (absorbed from the retired `plan_show.md`). **One law:** `+` is `Add` for
@@ -227,8 +237,8 @@ depend on earlier ones.
    already resolve because slice 2 made every scalar a `TypeId`. The compiler invents
    no method and adds no leaf.
 
-7. **operators** → [plan_operators.md](plan_operators.md) ·
-   [slice_operators.md](slice_operators.md)
+7. **operators** → [plan_operators.md](plan_operators.md)
+   *(no slice file — retired 2026-08-12; the leaf is the runbook.)*
    Operators are **declared in CkLang** — `operator infix + { precedence, trait }
    (…) = trait.add(…)`, the labeled form (**no associativity** — same-precedence
    chains require explicit parens, owner 2026-07-11) — and **nothing about an
@@ -240,8 +250,8 @@ depend on earlier ones.
    `BinOp`-match arms die; `&&` / `||` are declared operators with an `if` body, so
    they lower like any `if` and `hir::BinOp` is eliminated entirely.
 
-8. **prelude — the world value-types** → [plan_literals.md](plan_literals.md) ·
-   [slice_prelude.md](slice_prelude.md)
+8. **prelude — the world value-types** → [plan_literals.md](plan_literals.md)
+   *(no slice file — retired 2026-08-12; the leaf is the runbook.)*
    The `Literal`-claim mechanism (a `newtype` claims its literal by composing the
    `Literal<T>` trait) **plus the `Types.ck` world-types + literal pipeline relocated
    from values's old Step 6**: `Money`, `Color`, `Geo`, `Length`, `Date`… The pattern
@@ -262,12 +272,12 @@ depend on earlier ones.
    and the `from_literal` foldable-sublanguage rule are now decided — owner,
    2026-07-11).
 
-9. **actors** — **DEFERRED to the next phase (owner, 2026-07-11); not in the current
-   implementation pass** → [plan_actor.md](plan_actor.md) · [slice_actor.md](slice_actor.md)
-   The current pass is slices 1–8 (the root + value/trait/operator/world-type tiers).
-   Actors, and with them the tick-handler `Function<Ret>` type, the `receive` binder
-   form, and the `transient(H)` ring-fence analysis, are the **next phase** — left
-   blocked on purpose, not unblocked here.
+9. **actors** → [plan_actor.md](plan_actor.md) · [plan_actor_state.md](plan_actor_state.md)
+   *(no slice file — retired 2026-08-12; the leaves are the runbook.)*
+   The 2026-07-11 deferral is spent: this phase ran and the runtime landed. What
+   the leaves still owe is the **messaging surface** — how actors address each
+   other (`sender`, a shared protocol page, union/generic message types). Each
+   open item is a cell in `tests/capability/`; read the cell, never a prose list.
    An actor is a `uniq` state region + named `fn` slots — the compiler stops
    knowing "actor" as a special shape (delete the keywords, the `SpawnExpr`, the
    `*_facts` name-probes). The scheduler is a tick-driven actor: `Floor.tick`

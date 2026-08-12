@@ -572,7 +572,8 @@ mod scalar_leaf_tests {
     /// The `slice_primitives` acceptance row: an `impl Add<i8, i8, i8>` on a
     /// declared scalar leaf registers an ORDINARY `(TraitId, TypeId)`
     /// coherence row — the leaf's real `TypeId`, no key widening, no
-    /// primitive-subject skip (this dissolves `slice_traits` decision 1).
+    /// primitive-subject skip (this dissolves the traits tier's coherence-key
+    /// problem — `plan_traits.md`).
     #[test]
     fn impl_on_a_scalar_leaf_registers_an_ordinary_row() {
         let src = "mod M

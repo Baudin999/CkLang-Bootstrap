@@ -58,7 +58,7 @@ mod actors;
 /// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
 /// sibling module to hold this file under its own R3 cap.
 mod floor;
-mod literals; // front-end floor-drift lock (slice_prelude arch-test 1)
+mod literals; // front-end floor-drift lock (`plan_literals` §0)
 /// O1/O2 (operators B1, `plan_operators.md` §6.1) — the parser holds no
 /// hard-coded operator symbol/precedence/fixity; split to a sibling module to
 /// hold this file under its own R3 cap.

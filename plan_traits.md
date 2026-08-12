@@ -120,7 +120,7 @@ the method; the generality lives entirely in the trait + coherence, never the sy
 to hold: (1) **no auto-commutativity** — `Money + Int` and `Int + Money` are
 separate impls, spelled if both are wanted (consistent with the no-blanket stance);
 (2) predicate bounds become `where Add<A, B, R>`, and the operator's generic
-trait-witness (the unbuilt piece, `slice_operators` Step 5) carries the operand
+trait-witness (the unbuilt piece; law: `plan_operators.md`) carries the operand
 *pair*, a `(A, B) → (Impl, R)` lookup rather than `T → Impl`. The strict-in boundary
 bounds the impl count — scalar ops stay same-type (`i8 + i16` is a type error, not a
 cross impl), so the set is small and deliberate.
