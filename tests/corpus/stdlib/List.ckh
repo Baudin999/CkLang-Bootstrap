@@ -27,13 +27,11 @@ THE THREE LAWS THAT DECIDE THIS SHAPE. Each was probed standalone.
      is accepted, so the accumulator does not force an impl per accumulator
      type. Without this, `Foldable` would have been unwritable.
 
-WHY THIS SPLITS INTO TWO GROUPS AND NOT ONE. `String<n>` is already the
-descriptor `(| position, len |)` (Types.ck) and `List<T, n>` is one buffer word
-(`ValueRepr::ListPtr`, ck_lower/layout.rs:118). Once the list carries its length
-too, the two types have the SAME representation and differ only in element
-width. So the shared operations are shared for a structural reason, not a
-stylistic one — and the divergence is expressed by which traits each type
-composes, never by preventing anything:
+WHY THIS SPLITS INTO TWO GROUPS AND NOT ONE. `String<n>` and `List<T, n>` are
+now the SAME representation — both declare the descriptor `(| position, len |)`
+in Types.ck — and differ only in element width. So the shared operations are
+shared for a structural reason, not a stylistic one; the divergence is expressed
+by which traits each type composes, never by preventing anything:
 
   * **Shared** — `Collection`, `Sliceable`, `Searchable`. Both `List<T, n>` and
     `String<n>` implement them. None takes a closure.

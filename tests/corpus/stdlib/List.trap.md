@@ -132,3 +132,23 @@ The library runs when all four land, and they are ordered by what blocks what:
 Ratchet: each landing flips its `list_fn_*` cells forward, and the capability
 gate fails until the declarations are updated in the same commit. That is the
 mechanism — this file cannot silently go stale while the cells stay green.
+
+## 7 · L0 landed — the representation is no longer the blocker
+
+A list value **is** the `(| position: usize, len: usize |)` its `Types.ck`
+declaration spells, by the same law that gives `String` the identical pair.
+`ValueRepr::ListPtr` is deleted, not re-pointed: there is no list arm and no
+string arm left in the frame-layout law, because the law now reads a `newtype`'s
+declared representation off the interner's `newtype_rep` roster — the same table
+the checker already types `.value` from. Measured, not read: `descriptor_list_len`,
+`descriptor_list_len_empty`, `descriptor_list_len_across_fn`, and (the
+generality check) `descriptor_newtype_float_pair`, whose `Geo` is two `f64`s and
+would break any hard-coded two-pointer pair.
+
+What this does **not** do: nothing in §1–§4 moved. Every `list_fn_*` cell landed
+exactly where it was declared. The headline of this file still stands as
+written — a list can be taken apart but not put together — but its stated cause
+is now half-spent. Re-reading §"the headline": the spread `[v, ..rest]` needed a
+count to copy, and the count now exists; what it still needs is the
+expression-position spelling itself (E0048) or `Concat` over lists. So item 2
+above is narrower than it was, and item 1 is untouched and still first.

@@ -121,6 +121,7 @@ pub(super) fn lower(
         hir,
         interner,
         &tables.payload_types,
+        &tables.field_types,
     );
     let method_impls = super::super::mono::method_impls_for_body(hir, types, interner, tables);
     let seats = super::super::seat_resolve::seat_facts_for(f, resolved_body, &tables.seat_widths);
@@ -133,8 +134,7 @@ pub(super) fn lower(
             &[],
             &variants,
             &inputs.layouts,
-            (interner.string_id(), interner.empty_string_id()),
-            interner.list_id(),
+            (interner.string_id(), interner.list_id()),
             &ck_lower::GenericStamps::default(),
             &method_impls,
             &file.raise,

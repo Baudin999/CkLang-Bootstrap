@@ -12,7 +12,7 @@
 //! the entry wrapper's shape, and the LC3/LC4 memory primitives —
 //! `FrameAlloc` → a stack slot, `Alloc` → the one alloc-leaf call ([`leaf`]),
 //! `Load`/`Store` at pass-computed offsets, `Offset` → `iadd`/`imul`,
-//! `StrValue` → its two words (`value`, private). `record.rs` died with LC3;
+//! `FlatValue` → its component words (`value`, private). `record.rs` died with LC3;
 //! `concat.rs` (the flagged anti-pattern: String `+` composed in codegen)
 //! died with LC4 — lists, index-reads, and String `+` all desugar in the
 //! pass; layout lives in [`ck_lower::layout`]. What remains transitional is

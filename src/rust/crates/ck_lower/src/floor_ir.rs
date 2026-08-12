@@ -57,7 +57,7 @@
 //! [`ExprKind::Store`]s, an index-read an [`ExprKind::Offset`] +
 //! [`ExprKind::Load`], and a String-typed `+` an `Alloc(len_l + len_r)` plus
 //! two **CFG byte-copy loops** (the first back-edges in the IR — see
-//! [`BlockId`]) yielding an [`ExprKind::StrValue`] two-word result. Since LC5
+//! [`BlockId`]) yielding an [`ExprKind::FlatValue`] two-word result. Since LC5
 //! mixed unions desugar as **tagged records** over the LC3 primitives (no new
 //! node). The transitional remainder is the **mock-region residue** (E3–E5;
 //! mock-op bodies are typed since the operators-B2 finishing pass — the
@@ -242,15 +242,20 @@ pub enum ExprKind {
         /// The byte size to allocate (a one-word scalar).
         size: ExprId,
     },
-    /// The two-word `(ptr, len)` **String value** assembled from its component
-    /// words (LC4) — the result of a desugared concatenation. The value shape
-    /// is the unchanged String pair; this node only composes it from two
-    /// already-computed scalar words (codegen pushes both, mechanically).
-    StrValue {
-        /// The content pointer word.
-        ptr: ExprId,
-        /// The byte-length word.
-        len: ExprId,
+    /// A **flat descriptor value** assembled from its already-computed
+    /// component words — the value form of [`ValueRepr::Flat`](crate::layout::ValueRepr::Flat).
+    /// A desugared concatenation composes a `String`'s `(position, len)` this
+    /// way, and a list literal composes a `List`'s identical pair the same way,
+    /// because `Types.ck` declares them identically. This node computes
+    /// nothing: codegen pushes each word in order, mechanically. The words must
+    /// match the value's declared representation, slot for slot.
+    FlatValue {
+        /// The declared representation these words fill — carried ON the node,
+        /// exactly as [`Load`](ExprKind::Load) carries its repr, so the value's
+        /// shape is a pass decision codegen reads rather than re-derives.
+        layout: std::sync::Arc<crate::layout::RecordLayout>,
+        /// The component words, in declaration order.
+        words: Vec<ExprId>,
     },
     /// Materialize a **function pointer** (LC7) — one pointer word naming an
     /// emitted function. Codegen maps it 1:1 to Cranelift `func_addr` against
@@ -451,7 +456,6 @@ pub struct Body {
     leafs: ck_hir::LeafReprs,
     /// The record value-type ABI snapshot (FC-a), keyed by `TypeId`.
     record_layouts: crate::layout::RecordLayouts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>), // values V4; see string_ids()
     list_id: Option<ck_hir::TypeId>, // the well-known `List` id; see list_id()
 }
 

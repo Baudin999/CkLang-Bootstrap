@@ -269,7 +269,7 @@ fn slot_shape(
         let list = list_elem(field, &inputs, &locals, elements)
             .ok_or(CodegenError::Unsupported(field.init.expr(root).span))?;
         return Ok((
-            ValueRepr::ListPtr,
+            ValueRepr::Ptr,
             Some(list),
             LIST_HEADER_WORDS * ck_lower::layout::WORD_BYTES,
         ));

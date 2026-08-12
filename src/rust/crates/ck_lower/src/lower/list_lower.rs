@@ -31,11 +31,17 @@
 use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
-use ck_types::Ty;
 use ck_span::Span;
+use ck_types::Ty;
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind};
-use crate::layout::{RecordLayout, ValueRepr};
+use crate::layout::{Crossing, RecordLayout, ValueRepr};
+
+/// The word count of a list value — the two components `Types.ck` declares:
+/// `newtype List<T, size: Size> = (| position: usize, len: usize |)`. Named
+/// here so the pass's local-width bookkeeping states the declaration rather
+/// than a bare `2`.
+const DESCRIPTOR_WORDS: usize = 2;
 
 use super::{LowerError, Lowering};
 
@@ -90,15 +96,88 @@ impl Lowering<'_> {
         self.lower_list_value(hid)
     }
 
-    /// Lower a list literal in **value position**: build its buffer and yield
-    /// a reference to the buffer local — the one-word list value (the same
-    /// buffer-pointer word codegen materialized pre-LC4).
+    /// Lower a list literal in **value position**: build its buffer, then
+    /// compose the `(position, len)` descriptor its `Types.ck` declaration
+    /// spells — the buffer's base address and the number of elements written.
+    ///
+    /// The `len` is what makes the list a value rather than an address. Before
+    /// it, `xs.value.len` had nowhere to read from, `len`/`is_empty` had nothing
+    /// to return, an index past the written elements had nothing to be refused
+    /// against, and `[v, ..rest]` had no count to copy — four symptoms of the
+    /// one missing word.
     pub(super) fn lower_list_value(&mut self, hid: HirExprId) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
-        let (buffer, _shape) = self.lower_list_literal(hid)?;
-        let id = self.local_ref(buffer, span);
+        let (buffer, count, _shape) = self.lower_list_literal(hid)?;
+        let id = self.list_descriptor((buffer, count), span)?;
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// Compose a list value's flat descriptor from the two words its
+    /// declaration names: the element buffer's base address and the element
+    /// count.
+    ///
+    /// The shape is read off the `List` DECLARATION's own row, not off the
+    /// literal's checked type — a literal synthesizes `Unknown` (the element
+    /// type and the bound are pinned by the binder, not by `[40, 2]`), and
+    /// every `List<T, n>` shares the one
+    /// `= (| position: usize, len: usize |)` regardless. No row means the
+    /// stdlib declared none; that is an honest error, never a guessed pair.
+    /// `parts` is `(the element buffer's local, the element count)`.
+    fn list_descriptor(&mut self, parts: (LocalId, u32), span: Span) -> Result<ExprId, LowerError> {
+        let (buffer, count) = parts;
+        let layout = self
+            .builder
+            .list_id()
+            .and_then(|id| crate::layout::FloorExprs::record_layout(&self.builder, id))
+            .filter(|layout| layout.crossing == Crossing::Flat)
+            .ok_or(LowerError::ListLayout(span))?;
+        let position = self.local_ref(buffer, span);
+        let len = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(count))), span);
+        Ok(self.builder.alloc(
+            ExprKind::FlatValue {
+                layout,
+                words: vec![position, len],
+            },
+            span,
+        ))
+    }
+
+    /// The **address half** of a flat descriptor value — its first declared
+    /// component, the one an element `Offset` is taken from. Materializes the
+    /// flat value into a frame and loads the slot back out: the same flat→frame
+    /// bridge the rep read `v.value` takes (`newtype_lower`), so there is one
+    /// way to reach a descriptor's words and this is it.
+    ///
+    /// Positional, not by name: the declaration's first component is the
+    /// address, and the pass reads the slot the layout put there.
+    fn descriptor_address(
+        &mut self,
+        hid: HirExprId,
+        value: ExprId,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let Some(ValueRepr::Flat(layout)) = self.floor_repr(value) else {
+            return Err(LowerError::ListLayout(span));
+        };
+        let slot = layout
+            .fields
+            .first()
+            .cloned()
+            .ok_or(LowerError::ListLayout(span))?;
+        let base = self.bind_frame_base(hid, layout.size, span);
+        self.push_store(base, 0, value, span);
+        let addr = self.local_ref(base, span);
+        Ok(self.builder.alloc(
+            ExprKind::Load {
+                addr,
+                offset: slot.offset,
+                repr: slot.repr,
+            },
+            span,
+        ))
     }
 
     /// Desugar a list-literal construction: lower the elements in source
@@ -109,7 +188,7 @@ impl Lowering<'_> {
     pub(super) fn lower_list_literal(
         &mut self,
         hid: HirExprId,
-    ) -> Result<(LocalId, ListShape), LowerError> {
+    ) -> Result<(LocalId, u32, ListShape), LowerError> {
         let hir = self.hir;
         let node = hir.expr(hid);
         let span = node.span;
@@ -142,7 +221,7 @@ impl Lowering<'_> {
                 }
             }
         }
-        Ok((buffer, shape))
+        Ok((buffer, count, shape))
     }
 
     /// Lower one list element: a headed record literal to its per-field
@@ -243,7 +322,10 @@ impl Lowering<'_> {
             .collect();
         for (local, shape) in seeds {
             self.list_locals.insert(local, shape);
-            self.local_words.insert(local, 1);
+            // The descriptor's two declared words — NOT one buffer pointer.
+            // A list parameter arrives as `(position, len)` exactly as a
+            // `String` parameter does, by the same declaration-read law.
+            self.local_words.insert(local, DESCRIPTOR_WORDS);
         }
     }
 
@@ -259,17 +341,21 @@ impl Lowering<'_> {
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
         // Off a list **literal** the buffer is materialized here; off a
-        // `let`-bound list **local** (LC4, the list twin of a record local)
-        // the buffer is the local itself, with the element shape it recorded.
+        // `let`-bound or parameter list **local** (LC4, the list twin of a
+        // record local) the value is the local's descriptor, with the element
+        // shape it recorded. Either way what reaches the index is a descriptor
+        // VALUE, and its address half is projected the one way.
         if matches!(self.hir.expr(receiver).kind, hir::ExprKind::List { .. }) {
-            let (buffer, shape) = self.lower_list_literal(receiver)?;
-            return self.lower_scalar_index(hid, (buffer, &shape), index, span);
+            let (buffer, count, shape) = self.lower_list_literal(receiver)?;
+            let list = self.list_descriptor((buffer, count), span)?;
+            return self.lower_scalar_index(hid, (list, &shape), index, span);
         }
         if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = &self.hir.expr(receiver).kind
             && let Some(shape) = self.list_locals.get(local).cloned()
         {
-            let buffer = *local;
-            return self.lower_scalar_index(hid, (buffer, &shape), index, span);
+            let list = self.local_ref(*local, span);
+            self.record_type(list, receiver);
+            return self.lower_scalar_index(hid, (list, &shape), index, span);
         }
         // Any other receiver (the mock-region `List` fields) keeps the
         // transitional [`ExprKind::Index`] node for the codegen-owned tier.
@@ -293,18 +379,18 @@ impl Lowering<'_> {
         value: HirExprId,
         span: Span,
     ) -> Result<(), LowerError> {
-        let (buffer, shape) = self.lower_list_literal(value)?;
-        let buf_ref = self.local_ref(buffer, span);
-        self.record_type(buf_ref, value);
+        let (buffer, count, shape) = self.lower_list_literal(value)?;
+        let descriptor = self.list_descriptor((buffer, count), span)?;
+        self.record_type(descriptor, value);
         self.push_stmt(
             crate::floor_ir::StmtKind::Let {
                 binding: crate::floor_ir::LetBinding::Simple(Some(local)),
-                value: buf_ref,
+                value: descriptor,
             },
             span,
         );
         self.list_locals.insert(local, shape);
-        self.local_words.insert(local, 1);
+        self.local_words.insert(local, DESCRIPTOR_WORDS);
         Ok(())
     }
 
@@ -316,16 +402,16 @@ impl Lowering<'_> {
     fn lower_scalar_index(
         &mut self,
         hid: HirExprId,
-        buffer: (LocalId, &ListShape),
+        list: (ExprId, &ListShape),
         index: HirExprId,
         span: Span,
     ) -> Result<ExprId, LowerError> {
-        let (buffer, shape) = buffer;
+        let (list, shape) = list;
         let stride = shape.stride();
         let ListShape::Scalar(repr) = shape else {
             return Err(LowerError::ListLayout(span));
         };
-        let address = self.element_address(buffer, index, stride, span)?;
+        let address = self.element_address(hid, list, index, (stride, span))?;
         let id = self.builder.alloc(
             ExprKind::Load {
                 addr: address,
@@ -349,7 +435,7 @@ impl Lowering<'_> {
     ) -> Result<ExprId, LowerError> {
         let (list, index) = parts;
         let span = self.hir.expr(hid).span;
-        let (buffer, shape) = self.lower_list_literal(list)?;
+        let (buffer, count, shape) = self.lower_list_literal(list)?;
         let ListShape::Record(layout) = &shape else {
             return Err(LowerError::ListLayout(span));
         };
@@ -357,7 +443,8 @@ impl Lowering<'_> {
             .field(field_name)
             .cloned()
             .ok_or(LowerError::UnknownField(span))?;
-        let address = self.element_address(buffer, index, shape.stride(), span)?;
+        let descriptor = self.list_descriptor((buffer, count), span)?;
+        let address = self.element_address(hid, descriptor, index, (shape.stride(), span))?;
         let id = self.builder.alloc(
             ExprKind::Load {
                 addr: address,
@@ -370,16 +457,19 @@ impl Lowering<'_> {
         Ok(id)
     }
 
-    /// `buffer + index * stride` — the indexed element's base address.
+    /// `position + index * stride` — the indexed element's base address, off
+    /// the list descriptor's address half ([`Self::descriptor_address`]).
+    /// `shape` is `(the element stride, the read's span)`.
     fn element_address(
         &mut self,
-        buffer: LocalId,
+        hid: HirExprId,
+        list: ExprId,
         index: HirExprId,
-        stride: u32,
-        span: Span,
+        shape: (u32, Span),
     ) -> Result<ExprId, LowerError> {
+        let (stride, span) = shape;
+        let base = self.descriptor_address(hid, list, span)?;
         let idx = self.lower_expr(index)?;
-        let base = self.local_ref(buffer, span);
         Ok(self.builder.alloc(
             ExprKind::Offset {
                 base,

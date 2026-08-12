@@ -21,15 +21,15 @@
 // It does not RUN. Use sites stop one stage later, which is where the real
 // walls are:
 //
-//   * `Collection::is_empty(xs)` → codegen `Unsupported`. The body reads
-//     `c.len`, which resolves and types fine — but a `List` value is one buffer
-//     word (`ValueRepr::ListPtr`, ck_lower/layout.rs:118) with no length in it,
-//     so there is nothing for codegen to emit. A `String` already carries
-//     `(| position, len |)`; this line is the whole argument for giving `List`
-//     the same two-word shape.
 //   * `Collection::at(0::usize, xs)` → a lowering error. Any body that indexes
 //     its collection hits the `list_param_index` wall — a list word that is not
 //     the literal's own binding.
+//
+// The length wall is GONE (L0). A list value is the two words its Types.ck
+// declaration spells, `(| position, len |)`, so `xs.value.len` reads a real
+// count and carries it across a `fn` boundary — see the `descriptor_list_len*`
+// capability cells. What remains between these bodies and running is the
+// bound-generic call (§1) and the constructor (§2), not the representation.
 //
 // WHY THE PRODUCERS ARE RECURSIVE, against my own advice. The right shape is
 // iterative — one reservation, n stores, docs/lowering.md LC9 — and it cannot
@@ -47,9 +47,9 @@ mod List
 // ═══════════════════════════════════════════════════════════════════════════
 
 impl Collection<List<Int, n>, Int> {
-  // The length is a field of the descriptor, not a walk. This is the line that
-  // does not resolve today and the reason L0 (`ListPtr` → `(position, len)`) is
-  // the keystone slice.
+  // The length is a field of the descriptor, not a walk. L0 landed the
+  // descriptor, so the WORD exists (`descriptor_list_len` runs); what still
+  // stops this line is the bound-generic call, not the representation.
   fn len(c: List<Int, n>) -> usize = c.len
 
   fn is_empty(c: List<Int, n>) -> Bool = c.len == 0::usize

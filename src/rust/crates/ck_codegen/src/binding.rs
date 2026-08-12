@@ -20,14 +20,11 @@ use cranelift_object::ObjectModule;
 use ck_span::Span;
 
 use ck_hir::LeafRepr;
-use ck_lower::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
+use ck_lower::floor_ir::{ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
 use ck_lower::layout::{ClifRepr, ValueRepr};
 
 use super::arg::emit_arg;
 use super::{CodegenError, LocalSlots, UnitMainBody, value};
-
-/// The word count of a bound `String` local — its `(ptr, len)` pair.
-const STRING_WORDS: usize = 2;
 
 /// Bind one `let <pattern> = <value>;` into the local slot map. `parts` is
 /// `(binding, value, stmt_span)`:
@@ -73,10 +70,10 @@ pub(super) fn emit_let(
     }
 }
 
-/// The Cranelift word(s) a `let` initializer binds: the `(ptr, len)` pair for a
-/// `String`-shaped value via [`emit_arg`], one word for every scalar (`Int`
-/// literal, integer arithmetic, a frame base pointer, a one-word `Load`, a
-/// scalar call) via [`value::emit_scalar_value`].
+/// The Cranelift word(s) a `let` initializer binds: every word of a flat
+/// descriptor ([`binds_flat_words`]) via [`emit_arg`], one word for every scalar
+/// (`Int` literal, integer arithmetic, a frame base pointer, a one-word `Load`,
+/// a scalar call) via [`value::emit_scalar_value`].
 fn bind_value_words(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -84,7 +81,7 @@ fn bind_value_words(
     locals: &LocalSlots,
     value: ExprId,
 ) -> Result<Vec<Value>, CodegenError> {
-    if let_binds_string(inputs, locals, value) {
+    if binds_flat_words(inputs, locals, value) {
         let mut words = Vec::new();
         emit_arg(fb, module, inputs, locals, value, &mut words)?;
         return Ok(words);
@@ -94,36 +91,23 @@ fn bind_value_words(
     )?])
 }
 
-/// Whether a `let` initializer binds a multi-word `String` value (its
-/// `(ptr, len)` pair) rather than a single scalar word. A `String` literal, a
-/// reference to a two-word `String` local, a `Load` whose pass-computed repr is
-/// the `String` pair (a destructured `String` field, LC3), or a desugared
-/// concat result ([`ExprKind::StrValue`], LC4) is multi-word; every other form
-/// (an `Int` literal, integer arithmetic, an `Int`/variant local, a frame /
-/// arena base pointer, a scalar call) is one word. The transitional untyped
-/// `+` (the mock sliver) is *not* classified String here anymore: with
-/// `concat.rs` gone there is no shape-guessed concat — an untyped
-/// String-shaped `+` is an honest error downstream.
-fn let_binds_string(inputs: &UnitMainBody<'_>, locals: &LocalSlots, id: ExprId) -> bool {
-    match &inputs.body.expr(id).kind {
-        ExprKind::Const(ConstVal::Str(_)) | ExprKind::StrValue { .. } => true,
-        ExprKind::Ref(Resolution::Local(local)) => {
-            locals.get(local).map(Vec::len) == Some(STRING_WORDS)
-        }
-        ExprKind::Load { repr, .. } => matches!(repr, ValueRepr::Str),
-        // A value-returning call whose result repr is the `String` pair (the
-        // concat `++` now lowers to a `Concat::concat` call): its two `(ptr, len)`
-        // words bind through the multi-word `emit_arg` path, never the one-word
-        // scalar path. Keyed on the return's repr width, never a callee name.
-        ExprKind::Call { .. } => matches!(
-            inputs
-                .body
-                .type_of(id)
-                .and_then(|ty| ck_lower::layout::value_repr_of_ty(inputs.body, ty)),
-            Some(ValueRepr::Str)
-        ),
-        _ => false,
+/// Whether a `let` initializer binds a **flat multi-word value** — one whose
+/// words ARE the value — rather than a single scalar word. That is exactly the
+/// [`ValueRepr::Flat`] descriptor law (a `String`'s `(position, len)`, a
+/// `List`'s identical pair, a `Geo`'s two floats) plus the LC7 closure pair;
+/// every other form is one word, INCLUDING a record, whose multi-word layout
+/// lives behind a single frame base pointer.
+///
+/// A local reference answers from its bound slot width instead: the pass
+/// already decided that local's shape when it bound it, and re-deriving it from
+/// a type side-table that may not cover a synthetic local would be a second,
+/// weaker answer to a settled question.
+fn binds_flat_words(inputs: &UnitMainBody<'_>, locals: &LocalSlots, id: ExprId) -> bool {
+    if let ExprKind::Ref(Resolution::Local(local)) = &inputs.body.expr(id).kind {
+        return locals.get(local).is_some_and(|words| words.len() > 1);
     }
+    value::value_repr(inputs, locals, id)
+        .is_ok_and(|repr| matches!(repr, ValueRepr::Flat(_) | ValueRepr::Closure))
 }
 
 /// Apply one **primitive** scalar operator ([`ScalarBinOp`] + its [`LeafRepr`],

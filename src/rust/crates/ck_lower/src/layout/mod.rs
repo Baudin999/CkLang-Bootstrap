@@ -11,14 +11,19 @@
 //! **import** these helpers — layout knowledge is never duplicated back into
 //! the backend.
 //!
-//! The law is **value-shape first** (manifest typing, byte-compatible with the
-//! pre-LC3 codegen): an `Int` literal / integer op is one word, a `String`
-//! literal / concatenation the `(ptr, len)` pair, a bare-variant reference its
-//! one-word tag, a list value its one buffer-pointer word, and a reference to
-//! a local takes the local's known word count. Where the shape alone cannot
-//! decide (a local whose width the caller does not track), the LC1 type
-//! side-table enriches the answer — never overrides a shape the old codegen
-//! decided differently.
+//! The law is **value-shape first** (manifest typing): an `Int` literal /
+//! integer op is one word, a bare-variant reference its one-word tag, a raw
+//! arena block its one address word, and a reference to a local takes the
+//! local's known word count. Where the shape alone cannot decide, the LC1 type
+//! side-table enriches the answer.
+//!
+//! **Aggregates are decided by the DECLARATION, not by a shape arm.** A
+//! `newtype`'s value is exactly its declared representation's words held flat
+//! ([`ValueRepr::Flat`], `plan_values_02.md` §4a) — which is why `String<n>`
+//! and `List<T, n>` are the same two-word `(position, len)` pair here: they
+//! spell the same `Types.ck` declaration. There is no `String` arm and no
+//! `List` arm to keep in step, because there is no arm — [`ty_repr`] reads the
+//! [`Crossing`] the driver resolved off the declaration.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,7 +31,10 @@ use std::sync::Arc;
 use ck_hir::{LeafRepr, LocalId, Symbol, TypeId};
 use ck_types::Ty;
 
-use crate::floor_ir::{Body, BodyBuilder, ConstVal, ExprId, ExprKind, FieldInit, Resolution};
+use crate::floor_ir::{ConstVal, ExprId, ExprKind, FieldInit, Resolution};
+
+mod exprs;
+pub use exprs::FloorExprs;
 
 /// The byte width of one frame word. Every value word in the static frame
 /// layout — an `i64` scalar, a pointer, a `String` handle half — is one
@@ -104,20 +112,37 @@ impl ClifRepr {
 /// [`ExprKind::Load`](crate::floor_ir::ExprKind::Load) primitive carries one,
 /// so codegen materializes the load mechanically (no re-derivation).
 ///
-/// Not `Copy`: the [`Record`](Self::Record) variant owns an `Arc<RecordLayout>`
-/// (the value-type ABI's ordered word sequence, FC-a). Every other variant is a
-/// small `Copy`-able tag; clone at the (few) sites that move one by value.
+/// Not `Copy`: the [`Record`](Self::Record) / [`Flat`](Self::Flat) variants own
+/// an `Arc<RecordLayout>` (the value-type ABI's ordered word sequence, FC-a).
+/// Every other variant is a small `Copy`-able tag; clone at the (few) sites that
+/// move one by value.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ValueRepr {
     /// An `Int` — one `i64` word.
     Int,
-    /// A `String` — the `(ptr, len)` pair, two pointer words.
-    Str,
+    /// A **`newtype`'s declared representation**, held FLAT: the value *is*
+    /// these words, in order, with no frame pointer in front of them
+    /// (`plan_values_02.md` §4a — "a `newtype` value lowers to exactly its
+    /// representation's words"). `String<n>` and `List<T, n>` are both
+    /// `= (| position: usize, len: usize |)` in `Types.ck`, so both are this
+    /// two-word pair by ONE law read off the declaration; `Geo`'s
+    /// `(| lat: f64, lon: f64 |)` is the same law over two float words. The
+    /// contrast with [`Record`](Self::Record) is not the word list — it is
+    /// *where the words live*: a record value is one base pointer INTO a frame,
+    /// a flat value is the words themselves.
+    ///
+    /// A **scalar**-rep newtype (`newtype Money<c> = i64`) is not here: one
+    /// machine word is a [`Scalar`](Self::Scalar) / [`Int`](Self::Int) via
+    /// `leaf_reprs`, the same tag its underlying leaf carries.
+    Flat(Arc<RecordLayout>),
     /// A bare-variant value — its discriminant tag, one `i64` word (P2.3).
     Variant,
-    /// A `List` value — one buffer-pointer word (the element buffer itself is
-    /// arena-allocated, `ck_codegen::list`).
-    ListPtr,
+    /// One raw **address** word — an [`Alloc`](crate::floor_ir::ExprKind::Alloc)
+    /// block's base, or the transitional mock-region buffer handle. It names no
+    /// type: it is the machine's pointer, and the CkLang value that rides over
+    /// it (a `List`, a `String`) is the [`Flat`](Self::Flat) descriptor that
+    /// carries this address as its `position` half.
+    Ptr,
     /// One raw byte (LC4) — the **memory-copy granularity** of the pass-emitted
     /// String-copy loop (`i8`, byte width 1). This is the copy loop's `Load`/
     /// `Store` transfer unit, NOT a typed scalar value: a narrow *integer value*
@@ -154,9 +179,11 @@ impl ValueRepr {
     #[must_use]
     pub fn word_count(&self) -> u32 {
         match self {
-            Self::Int | Self::Variant | Self::ListPtr | Self::Byte | Self::Scalar(_) => 1,
-            Self::Str | Self::Closure => 2,
-            Self::Record(layout) => layout.fields.iter().map(|f| f.repr.word_count()).sum(),
+            Self::Int | Self::Variant | Self::Ptr | Self::Byte | Self::Scalar(_) => 1,
+            Self::Closure => 2,
+            Self::Flat(layout) | Self::Record(layout) => {
+                layout.fields.iter().map(|f| f.repr.word_count()).sum()
+            }
         }
     }
 
@@ -170,7 +197,7 @@ impl ValueRepr {
         match self {
             Self::Byte => 1,
             Self::Scalar(w) => w.byte_width(),
-            Self::Record(layout) => layout.size,
+            Self::Flat(layout) | Self::Record(layout) => layout.size,
             _ => self.word_count() * WORD_BYTES,
         }
     }
@@ -192,6 +219,25 @@ pub struct FieldSlot {
     pub repr: ValueRepr,
 }
 
+/// How a value of a planned layout crosses — the three crossing laws, one tag.
+/// A layout's word sequence is the same in all three; what differs is whether
+/// the VALUE is a pointer to those words or the words themselves, and (for a
+/// pointer) whether a parameter re-points or re-flattens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Crossing {
+    /// A declared **record**'s shared ABI row (FC-a): the value is a frame base
+    /// pointer, and a PARAMETER crosses **by reference** — one base word (the
+    /// region law, `plan_actor_state.md` §8 step 5).
+    ByRef,
+    /// A mixed union / narrowed-variant frame (FC-b) or a structural tuple
+    /// frame — sealed values with no receiver law. The value is still a frame
+    /// base pointer, but a parameter re-flattens to the word sequence.
+    ByValue,
+    /// A **`newtype`'s declared representation** — no frame pointer at all: the
+    /// value IS the word sequence ([`ValueRepr::Flat`]).
+    Flat,
+}
+
 /// A record frame's planned layout: its field slots in declaration/field order
 /// and the summed byte size.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -200,12 +246,8 @@ pub struct RecordLayout {
     pub fields: Vec<FieldSlot>,
     /// The frame's total byte size (Σ field widths).
     pub size: u32,
-    /// Whether a PARAMETER of this layout's type crosses **by reference** (one
-    /// base word — the region law, `plan_actor_state.md` §8 step 5). `true`
-    /// for a declared record's shared ABI row (FC-a); `false` for a mixed
-    /// union / narrowed-variant frame (FC-b) and for structural tuple frames —
-    /// sealed values with no receiver law, which keep the by-value flatten.
-    pub by_ref: bool,
+    /// Which of the three crossing laws this layout's values obey.
+    pub crossing: Crossing,
 }
 
 impl RecordLayout {
@@ -214,90 +256,30 @@ impl RecordLayout {
     pub fn field(&self, name: Symbol) -> Option<&FieldSlot> {
         self.fields.iter().find(|f| f.name == name)
     }
+
+    /// Whether a PARAMETER of this layout's type crosses by reference — the
+    /// declared-record law ([`Crossing::ByRef`]) and nothing else.
+    #[must_use]
+    pub fn by_ref(&self) -> bool {
+        self.crossing == Crossing::ByRef
+    }
 }
 
-/// The program's record value-type ABI table (FC-a): every record [`TypeId`]'s
-/// fully flattened [`RecordLayout`] (the ordered word sequence a record crosses
-/// a `fn` boundary as). Built once by the driver from the interner + field
-/// types (where the names live), then threaded to the pass and codegen exactly
-/// as the [`LeafReprs`](ck_hir::LeafReprs) snapshot is — keyed by `TypeId`,
-/// never by name, so both caller and callee agree on one shared layout.
+/// The program's value-type ABI table (FC-a): every declared [`TypeId`]'s fully
+/// flattened [`RecordLayout`] — the ordered word sequence a value of that type
+/// crosses a `fn` boundary as — tagged with which [`Crossing`] law it obeys. A
+/// record's row is [`Crossing::ByRef`], a union/tuple frame's
+/// [`Crossing::ByValue`], and a **`newtype`'s declared representation**'s
+/// [`Crossing::Flat`]. One table, because they are one law over three
+/// placements: `String<n>` and `List<T, n>` earn their rows from the same
+/// `= (| position: usize, len: usize |)` the `Types.ck` declaration spells, not
+/// from any well-known id.
+///
+/// Built once by the driver from the interner + field types (where the names
+/// live), then threaded to the pass and codegen exactly as the
+/// [`LeafReprs`](ck_hir::LeafReprs) snapshot is — keyed by `TypeId`, never by
+/// name, so both caller and callee agree on one shared layout.
 pub type RecordLayouts = HashMap<TypeId, Arc<RecordLayout>>;
-
-/// Read access to a Floor IR expression arena — implemented by the finished
-/// [`Body`] (codegen's transitional width lookups) and by the in-progress
-/// [`BodyBuilder`] (the pass plans layouts mid-lowering). One classifier serves
-/// both, so the shape law has exactly one implementation.
-pub trait FloorExprs {
-    /// The expression node behind `id`.
-    fn kind(&self, id: ExprId) -> &ExprKind;
-    /// The recorded (LC1) type of `id`, if any.
-    fn recorded_ty(&self, id: ExprId) -> Option<&Ty>;
-    /// The machine repr of the declared scalar leaf `id` names, if it names
-    /// one — read off the body's settled [`LeafReprs`] snapshot, so the shape
-    /// law can classify a leaf-typed local with no name consult.
-    fn leaf(&self, id: TypeId) -> Option<LeafRepr>;
-    /// The well-known `String` / `EmptyString` ids (values V4) — so the shape
-    /// law recognizes the two-word handle by id, never by name.
-    fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>);
-    /// The well-known `List` id — see the field doc on `ck_hir`'s interner.
-    fn list_id(&self) -> Option<TypeId>;
-    /// The shared value-type ABI [`RecordLayout`] of the record `id`, if `id`
-    /// has a row in the body's threaded [`RecordLayouts`] snapshot — so the
-    /// shape law classifies a record-typed node (a `Call`, a `Record` literal,
-    /// a record-typed projection) by its `TypeId`'s layout, never by a name.
-    fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>>;
-}
-
-impl FloorExprs for Body {
-    fn kind(&self, id: ExprId) -> &ExprKind {
-        &self.expr(id).kind
-    }
-
-    fn recorded_ty(&self, id: ExprId) -> Option<&Ty> {
-        self.type_of(id)
-    }
-
-    fn leaf(&self, id: TypeId) -> Option<LeafRepr> {
-        self.leaf_reprs().get(id)
-    }
-
-    fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
-        Body::string_ids(self)
-    }
-    fn list_id(&self) -> Option<TypeId> {
-        Body::list_id(self)
-    }
-
-    fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>> {
-        self.record_layouts().get(&id).map(Arc::clone)
-    }
-}
-
-impl FloorExprs for BodyBuilder {
-    fn kind(&self, id: ExprId) -> &ExprKind {
-        &self.expr(id).kind
-    }
-
-    fn recorded_ty(&self, id: ExprId) -> Option<&Ty> {
-        self.type_of(id)
-    }
-
-    fn leaf(&self, id: TypeId) -> Option<LeafRepr> {
-        self.leaf_reprs().get(id)
-    }
-
-    fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
-        BodyBuilder::string_ids(self)
-    }
-    fn list_id(&self) -> Option<TypeId> {
-        BodyBuilder::list_id(self)
-    }
-
-    fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>> {
-        self.record_layouts().get(&id).map(Arc::clone)
-    }
-}
 
 /// The word count a bound local holds, supplied by the caller: the pass tracks
 /// widths as it lowers `let`s; codegen reads its `LocalSlots` value lists.
@@ -334,31 +316,40 @@ pub fn value_repr(
         // genuine machine width (B2b), a widen-to-`Int` its one `Int` word.
         ExprKind::ScalarConvert { to, .. } => Some(scalar_repr(*to)),
         // An integer `ScalarOp` (arithmetic keeps `Int` today; a comparison is
-        // the `i8` Bool word) is one `Int` word. A `String` literal or a
-        // desugared concat result (LC4 `StrValue`) is the `(ptr, len)` pair.
+        // the `i8` Bool word) is one `Int` word. A string literal / desugared
+        // concat result has no shape arm: it is a `newtype` value like any
+        // other, so it classifies from its recorded type through the one
+        // declaration-read [`Crossing::Flat`] law below.
         ExprKind::ScalarOp { .. } => Some(ValueRepr::Int),
-        ExprKind::Const(ConstVal::Str(_)) | ExprKind::StrValue { .. } => Some(ValueRepr::Str),
         ExprKind::Ref(Resolution::Variant(_)) => Some(ValueRepr::Variant),
-        // A transitional list node (mock init) and a raw arena block's base
-        // pointer (LC4 `Alloc`) are one buffer-pointer word alike.
-        ExprKind::List { .. } | ExprKind::Alloc { .. } => Some(ValueRepr::ListPtr),
+        // A composed flat descriptor carries its declared layout on the node.
+        ExprKind::FlatValue { layout, .. } => Some(ValueRepr::Flat(Arc::clone(layout))),
+        // Every ADDRESS-yielding form is one raw pointer word, whatever comes
+        // to live behind it: a frame slot (LC3), an arena block (LC4), a
+        // program-global cell (LC10), the transitional mock list node. A SHAPE
+        // fact that outranks the recorded type — the newtype ctor's scratch
+        // frame is typed `String` yet is an address, not the descriptor.
+        ExprKind::List { .. }
+        | ExprKind::Alloc { .. }
+        | ExprKind::FrameAlloc { .. }
+        | ExprKind::CellBase { .. } => Some(ValueRepr::Ptr),
         // A desugared field projection carries its repr on the node (LC3).
         ExprKind::Load { repr, .. } => Some(repr.clone()),
-        // A reference to a local. A record- / tuple-typed local is bound as a
-        // ONE-word frame-base POINTER (`local_words == 1`) yet represents its
-        // full flattened word sequence — so the word-count heuristic below,
-        // which cannot see past the pointer, would misclassify a multi-word
-        // aggregate as a single `Int` word and DROP its trailing words at
-        // layout time (debt #63). Classify an aggregate from its recorded type
-        // FIRST (yielding the full-width `ValueRepr::Record`); a scalar / string
-        // keeps the width-count law, which needs no type side-table.
+        // A reference to a local. An AGGREGATE-typed local — a record / tuple
+        // frame base, or a `newtype`'s flat descriptor — is a word sequence the
+        // width count alone cannot recover: a frame base reads as one `Int` and
+        // DROPS its trailing words (debt #63), and a descriptor's slots carry
+        // per-slot types (`Geo`'s two are floats) a bare count erases. Classify
+        // an aggregate from its recorded type FIRST; a plain scalar keeps the
+        // width-count law, which needs no type side-table.
         ExprKind::Ref(Resolution::Local(local)) => {
-            if let Some(repr @ ValueRepr::Record(_)) = ty_repr(exprs, exprs.recorded_ty(id)) {
+            if let Some(repr @ (ValueRepr::Record(_) | ValueRepr::Flat(_))) =
+                ty_repr(exprs, exprs.recorded_ty(id))
+            {
                 return Some(repr);
             }
             match local_words(*local) {
                 Some(1) => Some(ValueRepr::Int),
-                Some(2) => Some(ValueRepr::Str),
                 _ => ty_repr(exprs, exprs.recorded_ty(id)),
             }
         }
@@ -401,14 +392,17 @@ pub const fn scalar_repr(ty: LeafRepr) -> ValueRepr {
 /// `Unknown`, …) decides nothing.
 fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
     let ty = ty?;
-    // `String`/`EmptyString` (the two-word `(position, len)` handle) — by the
-    // well-known id (values V4, owned debt #3), never a name. Checked first:
-    // `String` is a generic nominal, so the args-empty scalar arm would miss it.
-    if let Ty::Nominal { id, .. } = ty {
-        let (s, e) = exprs.string_ids();
-        if Some(*id) == s || Some(*id) == e {
-            return Some(ValueRepr::Str);
-        }
+    // A **`newtype`'s declared representation**, held flat — checked first
+    // because a `newtype` is a generic nominal (`String<size>`, `List<T, size>`)
+    // and would otherwise fall through the scalar / record arms below. The row
+    // is read off the `Types.ck` declaration, so `String` and `List` classify
+    // identically for the identical reason: they spell the identical
+    // `= (| position: usize, len: usize |)`. No well-known id, no name.
+    if let Ty::Nominal { id, .. } = ty
+        && let Some(layout) = exprs.record_layout(*id)
+        && layout.crossing == Crossing::Flat
+    {
+        return Some(ValueRepr::Flat(layout));
     }
     match ty {
         // A **scalar leaf** — a declared machine leaf OR a scalar-rep `newtype`
@@ -478,7 +472,7 @@ fn plan_tuple<'t>(
     Some(Arc::new(RecordLayout {
         fields,
         size: cursor,
-        by_ref: false,
+        crossing: Crossing::ByValue,
     }))
 }
 
@@ -536,6 +530,6 @@ pub fn plan_record_fields(
     Some(RecordLayout {
         fields: slots,
         size: cursor,
-        by_ref: false,
+        crossing: Crossing::ByValue,
     })
 }

@@ -388,7 +388,14 @@ fn lower_provider_fn<'a>(
         types
     };
     // B: the provider body's own variant facts, built from its HIR (`user_fns.rs`).
-    let variant_facts = provider_variant_facts(f, scope, &hir, interner, &tables.payload_types);
+    let variant_facts = provider_variant_facts(
+        f,
+        scope,
+        &hir,
+        interner,
+        &tables.payload_types,
+        &tables.field_types,
+    );
     let stamp_cx = stamp_args.as_ref().map(|a| (orig, a.as_slice()));
     let mut stamps =
         body_generic_stamps(&hir, &types, stamp_cx, (mono_table, intrinsics), interner)?;
@@ -419,8 +426,7 @@ fn lower_provider_fn<'a>(
         &[],
         &variant_facts,
         record_layouts,
-        (interner.string_id(), interner.empty_string_id()),
-        interner.list_id(),
+        (interner.string_id(), interner.list_id()),
         &stamps,
         &method_impls,
         raise_facts,
@@ -448,8 +454,17 @@ fn provider_variant_facts(
     hir: &ck_hir::Body,
     interner: &mut Interner,
     payload_types: &ck_types::PayloadTypeTable,
+    field_types: &ck_types::FieldTypeTable,
 ) -> ck_lower::VariantFacts {
-    crate::compile::maps::build_variant_facts(&f.tree, &f.src, scope, hir, interner, payload_types)
+    crate::compile::maps::build_variant_facts(
+        &f.tree,
+        &f.src,
+        scope,
+        hir,
+        interner,
+        payload_types,
+        field_types,
+    )
 }
 
 /// The LC6 stamp substitution for one cross-module target: its type-argument
