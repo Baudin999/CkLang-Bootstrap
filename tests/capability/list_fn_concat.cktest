@@ -17,10 +17,10 @@ mod Main
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
   let ys: List<Int, 8> = [4, 5, 6];
-  let c = List::concat(xs, ys);
+  let c = xs ++ ys;
   42
 }
 
 # capability
 
-typecheck: E0706, E0706, E0706
+typecheck: E0728

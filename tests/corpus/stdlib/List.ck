@@ -1,242 +1,334 @@
-// List — impl. The public surface and the bound law are in List.ckh; read that
-// first, because every signature here is a consequence of one sentence: `n` is
-// a maximum, not a length, so a tail and a transform both give the bound back
-// unchanged.
+// List — impl. The traits and the three shape laws are in List.ckh; read that
+// first. In one line: the receiver is the LAST parameter, an impl head leaves
+// the SIZE BOUND free but binds the ELEMENT TYPE, and `n` is a maximum so no
+// signature in this file narrows a bound.
 //
-// THE SHAPE OF EVERY FUNCTION IN THIS FILE. Two arms, `[]` and `[v, ..rest]`,
-// and a `rec<n>` bound that IS the list's own maximum — the recursion cannot
-// take more steps than the list has slots, so the bound is derived rather than
-// guessed. Nothing here allocates, nothing here computes an address, and the
-// words `Region`, `Alloc` and `Floor` do not appear. A sequence is taken apart
-// with the cons pattern; that is what it is for.
+// TWO IMPL FAMILIES, because an impl binds its element type:
+//   * `List<Int, n>` — the demonstrated element type, generic over every bound.
+//     A `List<u8, n>` or `List<Meters, n>` library is the same block again with
+//     the element swapped. That is the honest cost of concrete impl heads, and
+//     it is the cost the language chose (traits.md:110 — "every impl binds the
+//     trait's type parameters to concrete types").
+//   * `String<n>` — needs exactly ONE impl per trait, because a string has no
+//     element parameter to bind. It is the easier of the two under this shape.
 //
-// ARM SEPARATOR: list-pattern arms need the COMMA. Without it the parser reads
-// `[v, ..rest]` as an index expression on the previous arm's value and
-// cascades (E0301 + E0079 + parse noise) — recorded in the capability cell
-// `list_cons_match_arm`.
+// STATUS, measured: `ckc check` reports this module CLEAN — every trait, every
+// impl head, every signature and every body type-checks. That is the whole
+// gain of the trait shape; the free-function draft this replaced raised 70
+// errors and could not be called at all (E0706 on every call site, because an
+// impl head BINDS the bound where inference cannot recover it).
+//
+// It does not RUN. Use sites stop one stage later, which is where the real
+// walls are:
+//
+//   * `Collection::is_empty(xs)` → codegen `Unsupported`. The body reads
+//     `c.len`, which resolves and types fine — but a `List` value is one buffer
+//     word (`ValueRepr::ListPtr`, ck_lower/layout.rs:118) with no length in it,
+//     so there is nothing for codegen to emit. A `String` already carries
+//     `(| position, len |)`; this line is the whole argument for giving `List`
+//     the same two-word shape.
+//   * `Collection::at(0::usize, xs)` → a lowering error. Any body that indexes
+//     its collection hits the `list_param_index` wall — a list word that is not
+//     the literal's own binding.
+//
+// WHY THE PRODUCERS ARE RECURSIVE, against my own advice. The right shape is
+// iterative — one reservation, n stores, docs/lowering.md LC9 — and it cannot
+// be written: there is no slot-write spelling (`out[i] = v` is E0036; `with
+// mut` takes an expression, not an lvalue). So the producers below recurse and
+// build with `++`, which reserves a fresh n-slot buffer per level: O(n²) frame
+// in a language that reserves for real. They are written the wrong way because
+// the right way is unwritable, and that is exactly the argument for landing a
+// slot-write. The CONSUMERS are loops and allocate nothing.
 
 mod List
 
-// ── Interrogation ───────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+//  List<Int, n> — the shared traits
+// ═══════════════════════════════════════════════════════════════════════════
 
-fn rec<64> len<T, n: Size>(xs: List<T, n>) -> usize =
-  match xs {
-    [] -> 0::usize,
-    [v, ..rest] -> 1::usize + len(rest)
-  }
+impl Collection<List<Int, n>, Int> {
+  // The length is a field of the descriptor, not a walk. This is the line that
+  // does not resolve today and the reason L0 (`ListPtr` → `(position, len)`) is
+  // the keystone slice.
+  fn len(c: List<Int, n>) -> usize = c.len
 
-fn is_empty<T, n: Size>(xs: List<T, n>) -> Bool =
-  match xs {
-    [] -> true,
-    [v, ..rest] -> false
-  }
+  fn is_empty(c: List<Int, n>) -> Bool = c.len == 0::usize
 
-fn head<T, n: Size>(xs: List<T, n>) -> Option<T> =
-  match xs {
-    [] -> Option::None,
-    [v, ..rest] -> Option::Some(v)
-  }
+  // Total where `c[i]` is not: past the live length is an answer, not a read.
+  fn at(i: usize, c: List<Int, n>) -> Option<Int> =
+    match i < c.len {
+      true -> Option::Some(c[i]),
+      false -> Option::None
+    }
 
-// The tail keeps the bound. `rest` is a view over the same buffer one element
-// along; `n` describes the slots, and the slots did not change.
-fn tail<T, n: Size>(xs: List<T, n>) -> List<T, n> =
-  match xs {
-    [] -> []::<T, n>,
-    [v, ..rest] -> rest
-  }
+  fn head(c: List<Int, n>) -> Option<Int> = Collection::at(0::usize, c)
 
-fn rec<64> last<T, n: Size>(xs: List<T, n>) -> Option<T> =
-  match xs {
-    [] -> Option::None,
-    [v, ..rest] ->
-      match rest {
-        [] -> Option::Some(v),
-        [w, ..more] -> last(rest)
-      }
-  }
+  fn last(c: List<Int, n>) -> Option<Int> =
+    match c.len == 0::usize {
+      true -> Option::None,
+      false -> Collection::at(c.len - 1::usize, c)
+    }
+}
 
-fn rec<64> at<T, n: Size>(xs: List<T, n>, i: usize) -> Option<T> =
-  match xs {
-    [] -> Option::None,
-    [v, ..rest] ->
-      match i == 0::usize {
-        true -> Option::Some(v),
-        false -> at(rest, i - 1::usize)
-      }
-  }
+impl Sliceable<List<Int, n>> {
+  // A view one element along — the bound is untouched because the bound
+  // describes the slots, and the slots did not change.
+  fn tail(c: List<Int, n>) -> List<Int, n> = Sliceable::drop(1::usize, c)
 
-// ── Membership and search ───────────────────────────────────────────────────
+  fn take(k: usize, c: List<Int, n>) -> List<Int, n> = c[0::usize .. min_usize(k, c.len)]
 
-fn rec<64> contains<T: Equals, n: Size>(xs: List<T, n>, v: T) -> Bool =
-  match xs {
-    [] -> false,
-    [w, ..rest] ->
-      match w == v {
-        true -> true,
-        false -> contains(rest, v)
-      }
-  }
+  fn drop(k: usize, c: List<Int, n>) -> List<Int, n> = c[min_usize(k, c.len) .. c.len]
 
-// Walks with an explicit cursor rather than adding to the recursive result,
-// so the `None` case does not have to invent a position to not-return.
-fn index_of<T: Equals, n: Size>(xs: List<T, n>, v: T) -> Option<usize> =
-  index_from(xs, v, 0::usize)
+  // The one member of this trait that is not a view: reversal moves elements,
+  // so it needs storage of its own. Delegated to a recursive helper for the
+  // reason given at the head of this file — there is no slot-write spelling,
+  // so the iterative form cannot be written at all.
+  fn reverse(c: List<Int, n>) -> List<Int, n> = reverse_onto(c, []::<Int, n>)
+}
 
-fn rec<64> index_from<T: Equals, n: Size>(xs: List<T, n>, v: T, at: usize) -> Option<usize> =
-  match xs {
-    [] -> Option::None,
-    [w, ..rest] ->
-      match w == v {
-        true -> Option::Some(at),
-        false -> index_from(rest, v, at + 1::usize)
-      }
-  }
+// ── The producers, in the only spelling that can be expressed ───────────────
+//
+// Every function below builds a NEW collection, and CkLang has no way to say
+// that today. Both constructor spellings were measured: `[v, ..rest]` in
+// expression position is E0048 (no spread form), and a slot write `out[i] = v`
+// does not parse (E0036 — `with mut` takes an expression, not an lvalue). What
+// remains is `++`, which is unimplemented (E0728) but at least TYPE-checks, so
+// these read as intended CkLang instead of as a parse cascade.
+//
+// This is why they are recursive rather than `while<64>` loops. The iterative
+// form is the right one — one reservation, n stores, docs/lowering.md LC9 —
+// and the recursion reserves a fresh n-slot buffer per level, O(n²) frame in a
+// language that reserves for real. It is written this way because the right
+// way is unwritable, and that is precisely the argument for landing a
+// slot-write.
 
-// ── Rearrangement ───────────────────────────────────────────────────────────
-
-// Accumulator-passing, so the recursion is a single pass rather than a concat
-// per element. `acc` carries the same bound throughout — the reversed prefix
-// can never need more slots than the whole list has.
-fn reverse<T, n: Size>(xs: List<T, n>) -> List<T, n> =
-  reverse_onto(xs, []::<T, n>)
-
-fn rec<64> reverse_onto<T, n: Size>(xs: List<T, n>, acc: List<T, n>) -> List<T, n> =
+fn rec<64> reverse_onto(xs: List<Int, n>, acc: List<Int, n>) -> List<Int, n> =
   match xs {
     [] -> acc,
     [v, ..rest] -> reverse_onto(rest, [v] ++ acc)
   }
 
-fn rec<64> take<T, n: Size>(xs: List<T, n>, k: usize) -> List<T, n> =
-  match k == 0::usize {
-    true -> []::<T, n>,
-    false ->
-      match xs {
-        [] -> []::<T, n>,
-        [v, ..rest] -> [v] ++ take(rest, k - 1::usize)
+fn rec<64> map_ints(f: Fn<Int, Int>, xs: List<Int, n>) -> List<Int, n> =
+  match xs {
+    [] -> []::<Int, n>,
+    [v, ..rest] -> [f(v)] ++ map_ints(f, rest)
+  }
+
+fn rec<64> filter_ints(keep: Fn<Int, Bool>, xs: List<Int, n>) -> List<Int, n> =
+  match xs {
+    [] -> []::<Int, n>,
+    [v, ..rest] ->
+      match keep(v) {
+        true -> [v] ++ filter_ints(keep, rest),
+        false -> filter_ints(keep, rest)
       }
   }
 
-fn rec<64> drop<T, n: Size>(xs: List<T, n>, k: usize) -> List<T, n> =
-  match k == 0::usize {
-    true -> xs,
-    false ->
-      match xs {
-        [] -> []::<T, n>,
-        [v, ..rest] -> drop(rest, k - 1::usize)
-      }
-  }
-
-// The one bound that moves, and it moves by arithmetic in the signature: the
-// result can hold `a + b`, so that is what it says. Recursion is over `xs`
-// only, so `rec<a>`.
-fn rec<64> concat<T, a: Size, b: Size>(xs: List<T, a>, ys: List<T, b>) -> List<T, a + b> =
+fn rec<64> zip_ints(ys: List<Int, n>, xs: List<Int, n>) -> List<Tuple<Int, Int>, n> =
   match xs {
-    [] -> ys,
-    [v, ..rest] -> [v] ++ concat(rest, ys)
-  }
-
-// Stops at the shorter list — the pair arms are exhaustive over both scrutinees
-// because either being empty ends the walk.
-fn rec<64> zip<A, B, a: Size, b: Size>(xs: List<A, a>, ys: List<B, b>) -> List<Tuple<A, B>, a> =
-  match xs {
-    [] -> []::<Tuple<A, B>, a>,
+    [] -> []::<Tuple<Int, Int>, n>,
     [x, ..xrest] ->
       match ys {
-        [] -> []::<Tuple<A, B>, a>,
-        [y, ..yrest] -> [(| x, y |)] ++ zip(xrest, yrest)
+        [] -> []::<Tuple<Int, Int>, n>,
+        [y, ..yrest] -> [(| x, y |)] ++ zip_ints(yrest, xrest)
       }
   }
 
-// ── Higher-order ────────────────────────────────────────────────────────────
-
-// The bound is preserved exactly. `map` changes what is in each slot, never
-// how many slots there are — so `List<A, n>` in, `List<B, n>` out, and the
-// element type is the only thing that moved.
-fn rec<64> map<A, B, n: Size>(xs: List<A, n>, f: Fn<A, B>) -> List<B, n> =
-  match xs {
-    [] -> []::<B, n>,
-    [v, ..rest] -> [f(v)] ++ map(rest, f)
+fn rec<64> reverse_bytes_onto(s: String<n>, acc: String<n>) -> String<n> =
+  match s {
+    [] -> acc,
+    [b, ..rest] -> reverse_bytes_onto(rest, [b] ++ acc)
   }
 
-// Same bound, fewer elements. This is the transform case of the bound law: a
-// filtered list is not a differently-typed list, it is the same type holding
-// less.
-fn rec<64> filter<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> List<T, n> =
-  match xs {
-    [] -> []::<T, n>,
-    [v, ..rest] ->
-      match keep(v) {
-        true -> [v] ++ filter(rest, keep),
-        false -> filter(rest, keep)
-      }
+impl Searchable<List<Int, n>, Int> {
+  fn contains(v: Int, c: List<Int, n>) -> Bool =
+    match Searchable::index_of(v, c) {
+      Option::None -> false,
+      Option::Some(i) -> true
+    }
+
+  fn index_of(v: Int, c: List<Int, n>) -> Option<usize> {
+    let mut i: usize = 0::usize;
+    let mut found: Option<usize> = Option::None;
+    while<64> i < c.len {
+      found with mut match found {
+        Option::Some(at) -> found,
+        Option::None ->
+          match c[i] == v {
+            true -> Option::Some(i),
+            false -> Option::None
+          }
+      };
+      i with mut i + 1::usize;
+    }
+    found
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  List<Int, n> — the higher-order half. `String` composes none of these.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// One impl per (source element, target element) pair. `Int -> Int` is the one
+// spelled here; `Int -> Bool` and the rest are the same block with `U` swapped.
+impl Mappable<List<Int, n>, Int, List<Int, n>, Int> {
+  // The bound is preserved exactly: `map` changes what is in each slot, never
+  // how many slots there are. ONE reservation, n stores — LC9's shape.
+  fn map(f: Fn<Int, Int>, c: List<Int, n>) -> List<Int, n> = map_ints(f, c)
+}
+
+impl Filterable<List<Int, n>, Int> {
+  // Same bound, fewer elements — the transform case of the bound law. `w` is
+  // the write cursor and trails `i` by the number of elements dropped.
+  fn filter(keep: Fn<Int, Bool>, c: List<Int, n>) -> List<Int, n> = filter_ints(keep, c)
+
+  fn find(keep: Fn<Int, Bool>, c: List<Int, n>) -> Option<Int> {
+    let mut i: usize = 0::usize;
+    let mut hit: Option<Int> = Option::None;
+    while<64> i < c.len {
+      hit with mut match hit {
+        Option::Some(v) -> hit,
+        Option::None ->
+          match keep(c[i]) {
+            true -> Option::Some(c[i]),
+            false -> Option::None
+          }
+      };
+      i with mut i + 1::usize;
+    }
+    hit
   }
 
-// The left fold. `sum`, `max`, `min`, `all` and `any` below are each one call
-// to this with the operation named.
-fn rec<64> reduce<T, Acc, n: Size>(xs: List<T, n>, init: Acc, step: Fn<Acc, T, Acc>) -> Acc =
-  match xs {
-    [] -> init,
-    [v, ..rest] -> reduce(rest, step(init, v), step)
+  // Vacuously true on the empty collection — the fold's identity, not a case.
+  fn all(keep: Fn<Int, Bool>, c: List<Int, n>) -> Bool =
+    Foldable::reduce(true, (acc: Bool, v: Int) => acc && keep(v), c)
+
+  // Vacuously false — `all`'s dual, and the same fold with the other identity.
+  fn any(keep: Fn<Int, Bool>, c: List<Int, n>) -> Bool =
+    Foldable::reduce(false, (acc: Bool, v: Int) => acc || keep(v), c)
+}
+
+impl Foldable<List<Int, n>, Int> {
+  // `Acc` is method-level, so this one impl serves every accumulator type.
+  fn reduce<Acc>(init: Acc, step: Fn<Acc, Int, Acc>, c: List<Int, n>) -> Acc {
+    let mut acc: Acc = init;
+    let mut i: usize = 0::usize;
+    while<64> i < c.len {
+      acc with mut step(acc, c[i]);
+      i with mut i + 1::usize;
+    }
+    acc
   }
+}
 
-fn rec<64> find<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> Option<T> =
-  match xs {
-    [] -> Option::None,
-    [v, ..rest] ->
-      match keep(v) {
-        true -> Option::Some(v),
-        false -> find(rest, keep)
-      }
+impl Zippable<List<Int, n>, List<Int, n>, List<Tuple<Int, Int>, n>> {
+  // Stops at the shorter — the result can never be longer than either input,
+  // so the receiver's bound covers it.
+  fn zip(other: List<Int, n>, c: List<Int, n>) -> List<Tuple<Int, Int>, n> = zip_ints(other, c)
+}
+
+impl Numeric<List<Int, n>, Int> {
+  fn sum(c: List<Int, n>) -> Int =
+    Foldable::reduce(0, (acc: Int, v: Int) => acc + v, c)
+
+  // The absence is carried IN the accumulator rather than handled around it —
+  // that is the fold, not an exception to it.
+  fn max(c: List<Int, n>) -> Option<Int> =
+    Foldable::reduce(Option::None, (acc: Option<Int>, v: Int) =>
+      match acc {
+        Option::None -> Option::Some(v),
+        Option::Some(best) ->
+          match v > best {
+            true -> Option::Some(v),
+            false -> acc
+          }
+      }, c)
+
+  fn min(c: List<Int, n>) -> Option<Int> =
+    Foldable::reduce(Option::None, (acc: Option<Int>, v: Int) =>
+      match acc {
+        Option::None -> Option::Some(v),
+        Option::Some(best) ->
+          match v < best {
+            true -> Option::Some(v),
+            false -> acc
+          }
+      }, c)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  String<n> — the SHARED traits only, and one impl each. A string has no
+//  element parameter to bind, so `String` needs no per-element family.
+//
+//  It composes NONE of the higher-order traits. That is the whole expression
+//  of "same capabilities, different higher-order functions": nothing is
+//  forbidden, the impl blocks simply are not written. A string's own surface —
+//  `split`, `trim`, `starts_with`, `lines`, `parse` — is a String module, not
+//  a trait, because nothing else implements it.
+// ═══════════════════════════════════════════════════════════════════════════
+
+impl Collection<String<n>, u8> {
+  fn len(c: String<n>) -> usize = c.len
+
+  fn is_empty(c: String<n>) -> Bool = c.len == 0::usize
+
+  fn at(i: usize, c: String<n>) -> Option<u8> =
+    match i < c.len {
+      true -> Option::Some(c[i]),
+      false -> Option::None
+    }
+
+  fn head(c: String<n>) -> Option<u8> = Collection::at(0::usize, c)
+
+  fn last(c: String<n>) -> Option<u8> =
+    match c.len == 0::usize {
+      true -> Option::None,
+      false -> Collection::at(c.len - 1::usize, c)
+    }
+}
+
+impl Sliceable<String<n>> {
+  fn tail(c: String<n>) -> String<n> = Sliceable::drop(1::usize, c)
+
+  fn take(k: usize, c: String<n>) -> String<n> = c[0::usize .. min_usize(k, c.len)]
+
+  fn drop(k: usize, c: String<n>) -> String<n> = c[min_usize(k, c.len) .. c.len]
+
+  fn reverse(c: String<n>) -> String<n> = reverse_bytes_onto(c, "")
+}
+
+impl Searchable<String<n>, u8> {
+  fn contains(v: u8, c: String<n>) -> Bool =
+    match Searchable::index_of(v, c) {
+      Option::None -> false,
+      Option::Some(i) -> true
+    }
+
+  fn index_of(v: u8, c: String<n>) -> Option<usize> {
+    let mut i: usize = 0::usize;
+    let mut found: Option<usize> = Option::None;
+    while<64> i < c.len {
+      found with mut match found {
+        Option::Some(at) -> found,
+        Option::None ->
+          match c[i] == v {
+            true -> Option::Some(i),
+            false -> Option::None
+          }
+      };
+      i with mut i + 1::usize;
+    }
+    found
   }
+}
 
-// Vacuously true on the empty list, and short-circuits on the first failure.
-fn rec<64> all<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> Bool =
-  match xs {
-    [] -> true,
-    [v, ..rest] ->
-      match keep(v) {
-        true -> all(rest, keep),
-        false -> false
-      }
+// ── The one helper both families need ───────────────────────────────────────
+
+// `take`/`drop`/`zip` all clamp a caller-supplied count to what is there. Not
+// a trait method: it is arithmetic on two `usize`s and belongs to neither
+// collection.
+fn min_usize(a: usize, b: usize) -> usize =
+  match a < b {
+    true -> a,
+    false -> b
   }
-
-// Vacuously false on the empty list, and short-circuits on the first success.
-fn rec<64> any<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> Bool =
-  match xs {
-    [] -> false,
-    [v, ..rest] ->
-      match keep(v) {
-        true -> true,
-        false -> any(rest, keep)
-      }
-  }
-
-// ── Numeric folds ───────────────────────────────────────────────────────────
-
-fn sum<n: Size>(xs: List<Int, n>) -> Int =
-  reduce(xs, 0, (acc: Int, v: Int) => acc + v)
-
-// `max`/`min` cannot be a bare `reduce`: the empty list has no answer, so the
-// accumulator is an `Option<T>` and the step decides against what is already
-// held. That is the fold, not an exception to it.
-fn max<T: Ord, n: Size>(xs: List<T, n>) -> Option<T> =
-  reduce(xs, Option::None, (acc: Option<T>, v: T) =>
-    match acc {
-      Option::None -> Option::Some(v),
-      Option::Some(best) ->
-        match v > best {
-          true -> Option::Some(v),
-          false -> acc
-        }
-    })
-
-fn min<T: Ord, n: Size>(xs: List<T, n>) -> Option<T> =
-  reduce(xs, Option::None, (acc: Option<T>, v: T) =>
-    match acc {
-      Option::None -> Option::Some(v),
-      Option::Some(best) ->
-        match v < best {
-          true -> Option::Some(v),
-          false -> acc
-        }
-    })

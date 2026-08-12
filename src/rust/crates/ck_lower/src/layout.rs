@@ -240,6 +240,8 @@ pub trait FloorExprs {
     /// The well-known `String` / `EmptyString` ids (values V4) — so the shape
     /// law recognizes the two-word handle by id, never by name.
     fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>);
+    /// The well-known `List` id — see the field doc on `ck_hir`'s interner.
+    fn list_id(&self) -> Option<TypeId>;
     /// The shared value-type ABI [`RecordLayout`] of the record `id`, if `id`
     /// has a row in the body's threaded [`RecordLayouts`] snapshot — so the
     /// shape law classifies a record-typed node (a `Call`, a `Record` literal,
@@ -263,6 +265,9 @@ impl FloorExprs for Body {
     fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
         Body::string_ids(self)
     }
+    fn list_id(&self) -> Option<TypeId> {
+        Body::list_id(self)
+    }
 
     fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>> {
         self.record_layouts().get(&id).map(Arc::clone)
@@ -284,6 +289,9 @@ impl FloorExprs for BodyBuilder {
 
     fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
         BodyBuilder::string_ids(self)
+    }
+    fn list_id(&self) -> Option<TypeId> {
+        BodyBuilder::list_id(self)
     }
 
     fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>> {

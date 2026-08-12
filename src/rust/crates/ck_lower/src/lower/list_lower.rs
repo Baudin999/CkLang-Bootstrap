@@ -31,6 +31,7 @@
 use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
+use ck_types::Ty;
 use ck_span::Span;
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind};
@@ -201,6 +202,49 @@ impl Lowering<'_> {
             .builder
             .alloc(ExprKind::Const(ConstVal::int_word(i64::from(total))), span);
         self.arena_alloc_local(hid, size, span)
+    }
+
+    /// Pre-register every list-typed local from the checker's `types.locals`
+    /// with the element shape read off its TYPE — the list twin of
+    /// [`Self::seed_records`](super::Lowering::seed_records), and it exists for
+    /// the same reason, one law over.
+    ///
+    /// A list **parameter** never runs the body-side `let`-desugaring that
+    /// would register it in `list_locals`, so before this, `xs[i]` inside a
+    /// callee fell through [`Self::lower_index`]'s two known arms to the
+    /// transitional node and died in codegen (`list_param_index`). A literal
+    /// carries its element shape in its elements; a parameter has no literal,
+    /// so the shape comes from the type argument.
+    ///
+    /// Scalar elements only. A record-element list has no `ListShape::Record`
+    /// seeded here because `record_as_list_element` records that it does not
+    /// lower at all yet — seeding it would move that cell by accident.
+    pub(super) fn seed_lists(&mut self) {
+        let Some(list_id) = self.builder.list_id() else {
+            return; // roster unloaded — no id matches, the honest degradation
+        };
+        let seeds: Vec<(LocalId, ListShape)> = self
+            .types
+            .locals
+            .iter()
+            .filter_map(|(&local, ty)| {
+                let Ty::Nominal { id, args } = ty else {
+                    return None;
+                };
+                if *id != list_id {
+                    return None;
+                }
+                // `List<T, n>` — the element is the first non-value argument;
+                // the `n` is a `Ty::Value` size and carries no repr.
+                let elem = args.iter().find(|a| !matches!(a, Ty::Value { .. }))?;
+                let repr = crate::layout::value_repr_of_ty(&self.builder, elem)?;
+                Some((local, ListShape::Scalar(repr)))
+            })
+            .collect();
+        for (local, shape) in seeds {
+            self.list_locals.insert(local, shape);
+            self.local_words.insert(local, 1);
+        }
     }
 
     /// Lower an index-read `xs[i]`: off a **list literal** it desugars to

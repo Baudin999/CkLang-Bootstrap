@@ -17,10 +17,10 @@ mod Main
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
   let ys: List<Int, 8> = [4, 5, 6];
-  let z = List::zip(xs, ys);
+  let z = Zippable::zip(ys, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706, E0706, E0706
+lower: UnsupportedMatch

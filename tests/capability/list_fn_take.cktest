@@ -14,10 +14,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let t = List::take(xs, 2::usize);
+  let t = Sliceable::take(2::usize, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706
+lower: LoopUnsupported

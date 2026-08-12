@@ -452,6 +452,7 @@ pub struct Body {
     /// The record value-type ABI snapshot (FC-a), keyed by `TypeId`.
     record_layouts: crate::layout::RecordLayouts,
     string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>), // values V4; see string_ids()
+    list_id: Option<ck_hir::TypeId>, // the well-known `List` id; see list_id()
 }
 
 impl Body {

@@ -12,10 +12,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let a = List::any(xs, (x: Int) => x > 2);
+  let a = Filterable::any((x: Int) => x > 2, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706
+codegen: Unsupported

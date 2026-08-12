@@ -46,6 +46,7 @@ pub fn lower_body(
         &[],
         &VariantFacts::default(),
         (None, None),
+        None,
         &GenericStamps::default(),
     )
 }
@@ -73,6 +74,7 @@ pub fn lower_body_with(
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
     string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    list_id: Option<ck_hir::TypeId>,
     generic_stamps: &GenericStamps,
 ) -> Result<floor_ir::Body, LowerError> {
     lower_body_full(
@@ -84,6 +86,7 @@ pub fn lower_body_with(
         variant_facts,
         &crate::layout::RecordLayouts::default(),
         string_ids,
+        list_id,
         generic_stamps,
         &MethodImpls::default(),
         &RaiseFacts::default(),
@@ -119,6 +122,7 @@ pub fn lower_body_full(
     variant_facts: &VariantFacts,
     record_layouts: &crate::layout::RecordLayouts,
     string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    list_id: Option<ck_hir::TypeId>,
     generic_stamps: &GenericStamps,
     method_impls: &MethodImpls,
     raise_facts: &RaiseFacts,
@@ -160,8 +164,12 @@ pub fn lower_body_full(
         body_ty: types.types.get(&root).cloned(),
     };
     cx.builder.set_string_ids(string_ids); // values V4: the two-word handle by id
+    cx.builder.set_list_id(list_id); // so a list-typed PARAMETER can be seeded
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
     cx.seed_records();
+    // The list twin, same gap one law over: a list PARAMETER carries no
+    // literal to read its element shape off, so it comes from the type.
+    cx.seed_lists();
     // The resolver's invariant makes a fn body's root a `Block`; a mock
     // `state { }` field initializer's root is its bare value expression. Both
     // flatten to `Return`-terminated straight-line code unless a `match` (or

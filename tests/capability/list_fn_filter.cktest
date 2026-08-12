@@ -15,10 +15,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let f = List::filter(xs, (x: Int) => x > 1);
+  let f = Filterable::filter((x: Int) => x > 1, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706
+lower: UnsupportedMatch

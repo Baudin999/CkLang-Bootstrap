@@ -13,10 +13,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let i = List::index_of(xs, 3);
+  let i = Searchable::index_of(3, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706
+lower: MutLocalShape

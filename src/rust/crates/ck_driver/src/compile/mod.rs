@@ -811,6 +811,7 @@ fn lower_entry_body(
         &[],
         &ck_lower::VariantFacts::default(),
         (interner.string_id(), interner.empty_string_id()),
+        interner.list_id(),
         &ck_lower::GenericStamps::default(),
     )
     .map_err(CompileError::Lowering)

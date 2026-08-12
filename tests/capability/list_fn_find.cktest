@@ -14,10 +14,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let f = List::find(xs, (x: Int) => x > 2);
+  let f = Filterable::find((x: Int) => x > 2, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706
+lower: MutLocalShape

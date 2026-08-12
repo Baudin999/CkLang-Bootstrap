@@ -239,10 +239,23 @@ impl Interner {
         self.empty_string_id = Some(id);
     }
 
+    /// Bind the well-known `List` `newtype` id (resolve, from the declared name
+    /// `"List"` — the same sanctioned name→id binding as `String`). Called once
+    /// when the roster's `newtype List<T, size>` is collected.
+    pub fn register_list_id(&mut self, id: TypeId) {
+        self.list_id = Some(id);
+    }
+
     /// The declared `String` `newtype`'s [`TypeId`], if the roster is loaded.
     #[must_use]
     pub const fn string_id(&self) -> Option<TypeId> {
         self.string_id
+    }
+
+    /// The declared `List` `newtype`'s [`TypeId`], if the roster is loaded.
+    #[must_use]
+    pub const fn list_id(&self) -> Option<TypeId> {
+        self.list_id
     }
 
     /// The declared `EmptyString` `record`'s [`TypeId`], if the roster is loaded.

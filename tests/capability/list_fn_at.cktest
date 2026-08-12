@@ -14,10 +14,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let a = List::at(xs, 1::usize);
+  let a = Collection::at(1::usize, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706
+lower: PayloadLayout

@@ -406,6 +406,7 @@ fn lower_callee_body(
         &variant_facts,
         record_layouts,
         (interner.string_id(), interner.empty_string_id()),
+        interner.list_id(),
         &stamps,
         &method_impls,
         raise_facts,

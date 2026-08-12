@@ -34,6 +34,7 @@ pub struct BodyBuilder {
     /// [`BodyBuilder::set_string_ids`]). `(None, None)` until set — no id then
     /// matches, the honest degradation of an unsettled build.
     string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    list_id: Option<ck_hir::TypeId>,
 }
 
 /// A block under construction: its terminator is absent until
@@ -59,6 +60,7 @@ impl BodyBuilder {
             leafs: LeafReprs::default(),
             record_layouts: RecordLayouts::default(),
             string_ids: (None, None),
+            list_id: None,
         };
         let _ = b.create_block(entry_span);
         b
@@ -149,6 +151,18 @@ impl BodyBuilder {
     #[must_use]
     pub const fn string_ids(&self) -> (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>) {
         self.string_ids
+    }
+
+    /// Install the well-known `List` id (the driver reads it off the interner,
+    /// exactly as it does the `String` pair above).
+    pub fn set_list_id(&mut self, id: Option<ck_hir::TypeId>) {
+        self.list_id = id;
+    }
+
+    /// The well-known `List` id (`None` until [`Self::set_list_id`]).
+    #[must_use]
+    pub const fn list_id(&self) -> Option<ck_hir::TypeId> {
+        self.list_id
     }
 
     /// Whether `ty` is a `String<N>` or `EmptyString` value — the id-keyed
@@ -285,6 +299,7 @@ impl BodyBuilder {
             leafs: self.leafs,
             record_layouts: self.record_layouts,
             string_ids: self.string_ids,
+            list_id: self.list_id,
         }
     }
 
@@ -324,6 +339,13 @@ impl super::Body {
     #[must_use]
     pub const fn string_ids(&self) -> (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>) {
         self.string_ids
+    }
+
+    /// The well-known `List` id the body was lowered under — the pass reads it
+    /// to seed a list-typed parameter's element shape.
+    #[must_use]
+    pub const fn list_id(&self) -> Option<ck_hir::TypeId> {
+        self.list_id
     }
 
     /// The loop **allocation factor** recorded for `id` — how many times the

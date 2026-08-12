@@ -134,6 +134,7 @@ pub(super) fn lower(
             &variants,
             &inputs.layouts,
             (interner.string_id(), interner.empty_string_id()),
+            interner.list_id(),
             &ck_lower::GenericStamps::default(),
             &method_impls,
             &file.raise,

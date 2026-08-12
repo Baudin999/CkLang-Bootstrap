@@ -14,10 +14,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let c = List::contains(xs, 2);
+  let c = Searchable::contains(2, xs);
   42
 }
 
 # capability
 
-typecheck: E0706, E0706
+lower: MissingVariantTag

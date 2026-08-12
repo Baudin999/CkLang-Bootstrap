@@ -14,10 +14,10 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 8> = [1, 2, 3];
-  let s = List::sum(xs);
+  let s = Numeric::sum(xs);
   42
 }
 
 # capability
 
-typecheck: E0706
+codegen: Unsupported
