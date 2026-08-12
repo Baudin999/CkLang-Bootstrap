@@ -41,7 +41,12 @@ actor Counter {
   // The PAYLOAD is the message's value (the payload slice): `Inc(Int)` is a
   // variant record riding the union frame, and its slot is read by the
   // ordinary payload `match` — the value is ADDED to the state, never `+ 1`.
-  fn receive<Inc>(m: Inc) {
+
+  // `concurrency 5` (D2): `Main`'s spawn body sends FIVE `Inc`s before any
+  // drain runs, so five must be resident at once. Each `receive` owns its own
+  // mailbox now, and the depth is the author's to declare — the default 4
+  // would raise `MailboxFull::NoFreeSlot` on the fifth send, correctly.
+  fn receive<Inc>(m: Inc) -> Unit concurrency 5 {
     let n = match m {
       CounterMessage::Inc(v) -> v
       CounterMessage::Report -> 0
@@ -50,7 +55,11 @@ actor Counter {
   }
 
   fn receive<Report>(m: Report) -> Unit {
-    announce(("counted to: " ++ Show::show(index::u64)) ++ "\n");
+    // The 3-way concat folds to `String<82>`; `announce` takes the canonical
+    // `String<64>` surface, so narrow through the newtype-ctor round-trip
+    // (`Types.ck`'s TWO CONVENTIONS — re-present the rep `(position, len)`).
+    let line = ("counted to: " ++ Show::show(index::u64)) ++ "\n";
+    announce(String((| line.value.position, line.value.len |)));
   }
 
   // Helper — touches `stop`, so it takes the receiver under §2a

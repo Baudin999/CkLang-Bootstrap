@@ -64,10 +64,34 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
                                      // alias (owner, 2026-07-11): the name resolves BY
                                      // ARITY — bare `String` → this default `String<64>`,
                                      // `String<N>` → the parameterized newtype.
-record  EmptyString {}               // the single inhabitant, `""`
+// `EmptyString` is the SAME descriptor, spelled again — a `(| position, len |)`
+// pair whose `len` is statically 0. It is not a fieldless `record`: a `""` value
+// lowers to the same two-word string constant every other literal does, so a
+// zero-word shape was a fiction the size path had to paper over with a
+// String-reads-EmptyString's-width carve-out. Spelling the representation here
+// retires that carve-out — the width comes off this line, by the one
+// declaration-read law, exactly as `String`'s and `List`'s do.
+newtype EmptyString = (| position: usize, len: usize |)   // the single inhabitant, `""`
 
 // The homogeneous, bounded sequence; the bounded key→value map; the bounded set.
-newtype List<T, size: Size>   composes Collection<T, size>, Equals, Ord, Show, Concat
+// L0 — `List` carries the SAME two-word descriptor `String` does, one line
+// above: `(| position, len |)`, a bounded immutable POD. This line is not
+// documentation of a shape the compiler knows elsewhere; it IS the shape. Both
+// declarations are read by one resolver into one row, so a list value and a
+// string value are two words for the same reason, and neither type is named
+// anywhere in the decision.
+//
+// Before it, `List` spelled no representation at all and the compiler fell back
+// to a bare buffer-pointer word — which is why `len` had nothing to return, why
+// an index past the written length read a slot nobody wrote, and why
+// `[v, ..rest]` could not be built (a spread must copy `rest`'s elements and
+// there was no count to copy). Three symptoms of one absent word.
+//
+// Nothing about a list is special: it is a value type, so it lowers by the same
+// generic law as `String`, `Color`, `Money` and every other POD `newtype`. The
+// element type `T` and the bound `size` are compile-time only — they fix the
+// STRIDE and the reservation, never the two words a list value occupies.
+newtype List<T, size: Size> = (| position: usize, len: usize |) composes Collection<T, size>, Equals, Ord, Show, Concat
 newtype Map<K, V, size: Size> composes Collection<V, size>, Equals, Show
 newtype Set<T, size: Size>    composes Collection<T, size>, Equals, Show
 
@@ -400,13 +424,18 @@ impl Equals<Money<EUR>> {
 impl Show<Money<USD>> {
    fn show(x: Money<USD>) -> String {
       let tag: String = " USD";
-      money_text(x.value) ++ tag
+      // `String<64> ++ String<64>` is a `String<128>` under the `Concat` width
+      // fold. Narrow back to the canonical `String<64>` return surface via the
+      // newtype-ctor round-trip, exactly as `date_text` / `time_text` do above.
+      let wide = money_text(x.value) ++ tag;
+      String((| wide.value.position, wide.value.len |))
    }
 }
 impl Show<Money<EUR>> {
    fn show(x: Money<EUR>) -> String {
       let tag: String = " EUR";
-      money_text(x.value) ++ tag
+      let wide = money_text(x.value) ++ tag;
+      String((| wide.value.position, wide.value.len |))
    }
 }
 
@@ -417,8 +446,10 @@ newtype Geo = (| lat: f64, lon: f64 |) composes Literal, Ord, Equals, Show
 impl Literal<Geo> {
    const markers = [ Marker::Embedded("°") ]
    const pattern = `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>`   // 40.7128°N 74.0060°W
+   // `Geo` wraps ONE named tuple, so the ctor takes one argument — the tuple —
+   // not two positional fields (the same shape `String((| … |))` uses above).
    fn from_literal(g: (| lat: Float, latd: Char, lon: Float, lond: Char |)) -> Geo =
-      Geo(signed(g.lat, g.latd), signed(g.lon, g.lond))
+      Geo((| signed(g.lat, g.latd), signed(g.lon, g.lond) |))
 }
 impl Equals<Geo> {
    fn equals(a: Geo, b: Geo)     -> Bool = a.value.lat == b.value.lat and a.value.lon == b.value.lon
@@ -555,12 +586,17 @@ impl Show<DateTime> {
       let ns = x.value - (days * 86400000000000);
       let tsep: String = "T";
       let zsuf: String = "Z";
-      ((date_text(days) ++ tsep) ++ time_text(ns)) ++ zsuf
+      // The 4-way concat folds to `String<256>`; the ISO instant it holds
+      // ("2024-01-15T12:34:56Z") is 20 bytes. Narrow back to the canonical
+      // `String<64>` surface via the newtype-ctor round-trip.
+      let wide = ((date_text(days) ++ tsep) ++ time_text(ns)) ++ zsuf;
+      String((| wide.value.position, wide.value.len |))
    }
 }
 impl Show<DateSpan> {
    fn show(x: DateSpan) -> String {
       let du: String = "d";
-      Prelude::show_i64(x.value) ++ du
+      let wide = Prelude::show_i64(x.value) ++ du;
+      String((| wide.value.position, wide.value.len |))
    }
 }

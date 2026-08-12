@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: a rep-bearing `newtype` as a record FIELD, read back through `.value`.
+//
+// Law:     the one declaration-read law does not care which `newtype` it is
+//          looking at. `newtype Geo = (| lat: f64, lon: f64 |)` contributes its
+//          two declared float words to the enclosing record's frame, and the
+//          field after it starts at offset 16 — the same law that gives a
+//          `String`, a `List` and an `EmptyString` field their two words, with
+//          no type named anywhere in the decision.
+// Position: the record field, one level in from `descriptor_newtype_float_pair`
+//          (which pins the same declaration across a `fn` boundary).
+//
+// The companion this cell was written for is the size path: `Geo` used to
+// report `0 B + unbounded (opaque)` from `ckc sizes` while `record_abi` was
+// already laying it out as 16 bytes here — because only the three well-known
+// ids (`String`, `List`, `EmptyString`) reached the descriptor reader and every
+// other rep-bearing `newtype` fell through to the opaque arm. The size path
+// reads the declaration for ALL of them now, so the number the arena reserves
+// and the frame codegen writes come from this one line of `Types.ck`.
+
+mod Main
+
+record Place { g: Geo, tag: i64 }
+
+fn main() -> Int {
+  let p: Place = Place { g: Geo((| 1.5::f64, 2.5::f64 |)), tag: 42 };
+  match p.g.value.lon == 2.5::f64 {
+    true -> p.tag,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

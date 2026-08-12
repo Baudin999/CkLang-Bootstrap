@@ -96,6 +96,13 @@ impl Parser {
             self.parse_tuple_type();
             return true;
         }
+        // The function type `Fn(T, U) -> R` — a distinct head token, so it
+        // dispatches like the tuple type above and folds into an `or`-union
+        // for free.
+        if self.at(SyntaxKind::FnTypeKw) {
+            self.parse_fn_type();
+            return true;
+        }
         if !self.at(SyntaxKind::Ident) {
             self.emit_error_at_cursor("E0019", "expected type");
             return false;
@@ -107,6 +114,54 @@ impl Parser {
         }
         self.builder.finish_node();
         true
+    }
+
+    /// Parse a function type `Fn(T, U) -> R` into a [`SyntaxKind::FnType`]
+    /// node: the parameter types in order, then the return type.
+    ///
+    /// The `-> R` is MANDATORY (E0019 without it), so the child list is
+    /// unambiguous — the last child is always the return type. A function type
+    /// is a compile-time-only type with no runtime representation
+    /// (`ck_types::arena_size` calls the lifted `Ty::Fn` opaque/unsizable), so
+    /// it may be named at a boundary and never stored.
+    ///
+    /// Caller asserts the cursor is on [`SyntaxKind::FnTypeKw`].
+    fn parse_fn_type(&mut self) {
+        self.builder.start_node(SyntaxKind::FnType);
+        self.bump(); // consume `Fn`
+        if !self.expect(SyntaxKind::LParen, "E0019", "expected `(` after `Fn`") {
+            self.builder.finish_node();
+            return;
+        }
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RParen) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0019", "expected `)` to close function type");
+                break;
+            }
+            if !self.parse_type_expr_single() {
+                break;
+            }
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::RParen) {
+                self.emit_error_at_cursor("E0019", "expected `)` to close function type");
+                break;
+            }
+        }
+        self.eat_trivia();
+        if self.at(SyntaxKind::Arrow) {
+            self.bump(); // consume `->`
+            self.parse_type_expr_single();
+        } else {
+            self.emit_error_at_cursor("E0019", "expected `->` and a return type");
+        }
+        self.builder.finish_node();
     }
 
     /// Parse a `Tuple` type `(| T, U |)` / `(| a: T, b: U |)`. Caller asserts

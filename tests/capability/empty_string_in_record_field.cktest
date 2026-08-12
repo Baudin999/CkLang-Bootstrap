@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: an `EmptyString` field in a record, alongside a scalar.
+//
+// Law:     a record's frame is its fields' declared word sequence. An
+//          `EmptyString` field contributes the two words its `newtype
+//          EmptyString = (| position, len |)` declaration spells, and the
+//          scalar after it sits at offset 16.
+// Position: the field slot — where a wrong width is not a wrong number but a
+//          wrong OFFSET for everything that follows it.
+//
+// MOVED by this slice. While `EmptyString` was `record EmptyString {}` this
+// program stopped at `codegen: Unsupported`: the record ABI resolved the field
+// to a 0-byte by-ref record, the `""` initializer lowered to a two-word string
+// constant, and the two shapes could not be reconciled. The field is a
+// descriptor now, so the frame is 16 + 8 and the scalar reads back.
+
+mod Main
+
+record Holder { e: EmptyString, n: i64 }
+
+fn main() -> Int {
+  let h: Holder = Holder { e: "", n: 42 };
+  h.n
+}
+
+# capability
+
+runs: 42

@@ -241,6 +241,17 @@ fn collect_marks(diags: &[Diagnostic], src: &str, lines: &[(usize, &str)]) -> Ve
     marks
 }
 
+/// The largest UTF-8 char boundary at or below `byte` (which must be within
+/// `s`). Already-valid offsets are returned unchanged, so this only ever moves
+/// an offset that would otherwise panic a slice.
+fn floor_boundary(s: &str, byte: usize) -> usize {
+    let mut b = byte.min(s.len());
+    while b > 0 && !s.is_char_boundary(b) {
+        b -= 1;
+    }
+    b
+}
+
 /// Resolve one span to its [`Mark`]. Positions at or past the end of the file
 /// clamp to the last real line, one past its end — a trailing newline never
 /// yields an empty virtual line as the excerpt.
@@ -251,13 +262,20 @@ fn resolve_mark(
     diag: usize,
     label: Option<usize>,
 ) -> Mark {
-    let start = span.start.to_usize().min(src.len());
-    let end = span.end.to_usize().clamp(start, src.len());
+    // Every offset is floored to a UTF-8 char boundary before it indexes a
+    // `str`. A span is a byte range and nothing upstream guarantees it lands on
+    // a boundary; a span that splits a multi-byte char (a `═` in a comment
+    // banner is the one that caught this) must render a slightly wide caret,
+    // never panic. The renderer is the last thing standing between a real
+    // diagnostic and the user — if it crashes, a type error is reported as a
+    // compiler bug.
+    let start = floor_boundary(src, span.start.to_usize().min(src.len()));
+    let end = floor_boundary(src, span.end.to_usize().clamp(start, src.len()));
     let line = lines.partition_point(|&(o, _)| o <= start) - 1;
     let (line_start, text) = lines[line];
     // Clamp an in-line byte offset to the line's text (a span touching the
     // `\n`, or sitting at EOF, points one past the line's last char).
-    let in_line = |byte: usize| (byte - line_start).min(text.len());
+    let in_line = |byte: usize| floor_boundary(text, (byte - line_start).min(text.len()));
     let col = text[..in_line(start)].chars().count() + 1;
     let bold_len = text[in_line(start)..in_line(end)].chars().count();
     Mark {

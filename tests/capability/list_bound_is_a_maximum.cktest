@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// CELL: a list literal SHORTER than its declared bound.
+//
+// Law:     `List<T, N>` carries `N` as a **maximum**, not a length —
+//          docs/types.md · "Collections carry a maximum size", and
+//          docs/stdlib.md:629 ("a value's length is dynamic, `0..=N`"), the
+//          line that corrected the R2c-fe irrefutability unsoundness.
+// Position: the INITIALIZER writes two elements into an eight-slot type.
+//
+// This is the root cell of the list family: everything else here is a
+// consequence of `N` being a ceiling on the reservation rather than a claim
+// about how many elements are present. A two-element literal IS a
+// `List<Int, 8>` — no widening, no conversion, no second type.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [40, 2];
+  xs[0] + xs[1]
+}
+
+# capability
+
+runs: 42

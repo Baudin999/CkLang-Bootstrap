@@ -18,11 +18,11 @@ use std::sync::Arc;
 use ck_codegen::{IntrinsicReshape, IntrinsicTargets, VariantTags};
 use ck_hir::{Interner, ItemRef, ModuleScope, Symbol, TypeId};
 use ck_load::LoadedProject;
-use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr, WORD_BYTES};
+use ck_lower::layout::{Crossing, FieldSlot, RecordLayout, RecordLayouts, ValueRepr, WORD_BYTES};
 use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
 use ck_syntax::{DeclHead, MemberExpr, SyntaxNode, child_nodes};
-use ck_types::{PayloadTypeTable, Ty};
+use ck_types::{FieldTypeTable, PayloadTypeTable, Ty};
 
 /// Build the codegen-side intrinsic table over the whole closure: every
 /// top-level `= intrinsic`-bodied `fn`, keyed by its resolved [`ck_hir::FnId`] to
@@ -176,12 +176,13 @@ pub(crate) fn build_variant_facts(
     hir: &ck_hir::Body,
     interner: &mut Interner,
     payload_types: &PayloadTypeTable,
+    field_types: &FieldTypeTable,
 ) -> VariantFacts {
     let mut facts = VariantFacts::new();
     for (vid, tag) in interner.variant_tags() {
         facts.insert_tag(vid, tag);
     }
-    insert_mixed_layouts(interner, payload_types, &mut facts);
+    insert_mixed_layouts(interner, payload_types, field_types, &mut facts);
     for expr in hir.iter() {
         let ck_hir::ExprKind::Match { arms, .. } = &expr.kind else {
             continue;
@@ -214,6 +215,7 @@ pub(crate) fn build_variant_facts(
 fn insert_mixed_layouts(
     interner: &Interner,
     payload_types: &PayloadTypeTable,
+    field_types: &FieldTypeTable,
     facts: &mut VariantFacts,
 ) {
     let parents: BTreeSet<TypeId> = interner
@@ -228,7 +230,7 @@ fn insert_mixed_layouts(
             continue; // all-bare: the immediate tag-word repr (P2.3), unchanged.
         }
         let layouts = (interner.generic_params(parent).is_empty())
-            .then(|| plan_union_slots(info, payload_types, interner))
+            .then(|| plan_union_slots(info, payload_types, interner, field_types))
             .flatten();
         match layouts {
             Some((per_variant, union_size)) => {
@@ -257,6 +259,7 @@ fn plan_union_slots(
     info: &ck_hir::DataInfo,
     payload_types: &PayloadTypeTable,
     interner: &Interner,
+    field_types: &FieldTypeTable,
 ) -> Option<UnionPlan> {
     let mut per_variant = Vec::with_capacity(info.variants.len());
     let mut max_payload: u32 = 0;
@@ -270,7 +273,7 @@ fn plan_union_slots(
         let mut slots = Vec::with_capacity(payloads.len());
         let mut cursor = WORD_BYTES;
         for ty in &payloads {
-            let repr = payload_repr(ty, interner)?;
+            let repr = payload_repr(ty, interner, field_types)?;
             let width = repr.byte_width();
             slots.push(PayloadSlot {
                 offset: cursor,
@@ -301,6 +304,7 @@ fn plan_union_slots(
 pub(crate) fn build_union_layouts(
     interner: &Interner,
     payload_types: &PayloadTypeTable,
+    field_types: &FieldTypeTable,
 ) -> RecordLayouts {
     let mut out = RecordLayouts::new();
     let parents: BTreeSet<TypeId> = interner
@@ -316,7 +320,8 @@ pub(crate) fn build_union_layouts(
         {
             continue;
         }
-        let Some((_, union_size)) = plan_union_slots(info, payload_types, interner) else {
+        let Some((_, union_size)) = plan_union_slots(info, payload_types, interner, field_types)
+        else {
             continue;
         };
         let layout = Arc::new(union_frame(union_size));
@@ -347,25 +352,29 @@ fn union_frame(size: u32) -> RecordLayout {
     RecordLayout {
         fields,
         size,
-        by_ref: false,
+        crossing: Crossing::ByValue,
     }
 }
 
 /// The frame representation of one positional payload type — the LC5 slice of
 /// the [`ck_lower::layout`] value law a declaration can pin: an `Int` one
-/// word, a `String` the `(ptr, len)` pair, an **all-bare** `data` union its
-/// one tag word (P2.3 — a bare-variant value embeds like an `Int`). Anything
-/// else (a record, a nested mixed union, `Bool`, a generic) is `None` —
-/// the union is then honestly inexpressible, never a guessed slot.
-fn payload_repr(ty: &Ty, interner: &Interner) -> Option<ValueRepr> {
+/// word, a **`newtype`** its declared flat descriptor (a `String` payload's
+/// `(position, len)` pair), an **all-bare** `data` union its one tag word
+/// (P2.3 — a bare-variant value embeds like an `Int`). Anything else (a record,
+/// a nested mixed union, `Bool`, a generic) is `None` — the union is then
+/// honestly inexpressible, never a guessed slot.
+fn payload_repr(ty: &Ty, interner: &Interner, field_types: &FieldTypeTable) -> Option<ValueRepr> {
     if ck_types::is_word_int_ty(ty, interner) {
         return Some(ValueRepr::Int);
     }
+    // A `newtype`'s declared descriptor, resolved before the bare-`data`-union
+    // test (a `newtype` is an ordinary nominal here).
+    if let Some(repr @ ValueRepr::Flat(_)) =
+        super::record_abi::value_repr_of(interner, field_types, ty)
+    {
+        return Some(repr);
+    }
     match ty {
-        // `String`/`EmptyString` (the `(ptr, len)` pair) by the well-known id,
-        // before the bare-`data`-union test (they are nominals now); owned
-        // debt #3, never a name.
-        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ValueRepr::Str),
         Ty::Nominal { id, .. } => interner
             .data_info(*id)
             .is_some_and(|info| {

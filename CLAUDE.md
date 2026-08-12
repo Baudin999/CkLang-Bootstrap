@@ -157,6 +157,20 @@ printf 'mod Project\n\nconst name: String = "probe"\nconst deps: List<String> = 
 <repo>/src/rust/target/debug/ckc --container ck-test --work probe run . --stdlib <repo>/tests/corpus/stdlib
 ```
 
+**And confirm the probe's edit took effect (2026-08-12).** The recipe above
+copies the stdlib and edits the copy — so the probe is only worth what the edit
+is worth. A probe that appended a `Fn(..) -> T` declaration to a copied
+`Floor.ck` was told "is clean" and reported a finding to the owner; the
+declaration had not parsed at all, and `ckc check` was silently discarding every
+diagnostic that landed in a stdlib file. A false green there does not hide one
+fault — it invalidates the probe as a method. That defect is **closed and
+gated**: a stdlib that does not itself compile now refuses every entry point
+(`check`, `run`, `sizes`, `--mem`, the queries) with a `STDLIB FAULT` banner
+naming the file and span, held by `ck_driver/tests/stdlib_faults.rs`. The
+standing habit survives it: after editing a copied stdlib, read the file back
+and confirm the change is there before drawing any conclusion from what the
+compiler says.
+
 **The tells (any one → stop, write the probe):** I am about to describe a
 capability in the past tense from memory · my sentence contains "doesn't lower"
 or "isn't supported" and I have not seen the error text this session · I am
@@ -200,10 +214,16 @@ If it does not exist, I probe — and then the probe becomes a cell.
 2. **`CELL_COUNT` is asserted from both sides.** Adding cells fails until the
    number is raised; deleting fails until it is lowered deliberately. A `>=`
    floor would be a ceiling wearing a floor's name.
-3. **Grow it as a by-product, never as a project.** A slice that moves a
-   capability lands its cells alongside the change that moved it. Building the
-   matrix out as an end in itself is infrastructure competing with the work it
-   exists to serve.
+3. **Always add cells — coverage is the goal, not a by-product** (owner
+   decision, 2026-08-12: *"Always add capabilities. Those are our documentation
+   for future agents."*). The matrix IS the documentation the next agent reads
+   instead of guessing, so widening it is work in its own right, never
+   infrastructure competing with the slice it rides on. Two obligations, not
+   one: a slice that MOVES a capability still lands its cells in the same
+   commit — that is the mechanism that stops the record drifting from the
+   compiler — and a slice that merely leans on a law with no cell leaves one
+   behind. A probe I ran and did not record is a probe the next agent has to
+   run again.
 4. **Match on the variant, never on rendered prose** — rewording a diagnostic
    must not break the matrix.
 

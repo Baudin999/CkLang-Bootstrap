@@ -1,0 +1,43 @@
+# page: /Main.ck
+
+// CELL: constructing a GENERIC record and returning it at its parameterized
+// type, with the turbofish written at the literal.
+//
+// Law:     a record literal's nominal carries type arguments, and the ONLY
+//          source for them is the turbofish at the literal's own head —
+//          `Box::<Thing> { … }` synthesizes `Box<Thing>`. Synthesis-only, per
+//          the owner's 2026-07-02 lock: neither the field values nor the
+//          enclosing fn's declared return contributes. The argument list is
+//          lifted by the same `lift_generic_args` the TYPE-position spelling
+//          `Box<Thing>` takes, so the two produce the identical `Ty`.
+// Position: the tail expression of a top-level `fn` declared `-> Box<Thing>`.
+//
+// Before this landed, `synth_record` typed EVERY literal as
+// `Ty::nominal(id, [])` — argument-less. Because `assignable` is invariant on
+// type arguments, that made a generic record IMPOSSIBLE to construct at its
+// own type: `Box { … }` and `Box::<Thing> { … }` alike were E0722 "returning
+// `Box` is outside the declared surface `Box<Thing>`", and writing the pin
+// changed nothing because nothing read it. The stdlib declares exactly one
+// generic record — `ActorRef<T>` (`Actor.ck`) — so only the COMPILER-generated
+// `Actor::start` / `Spawn::spawn` bodies ever exercised the law, and those
+// bodies were not type-checked. Turning impl-body checking on surfaced it.
+//
+// `ActorRef<T>` is PHANTOM in `T` (its one field is an `ActorId`), which is
+// why the turbofish is not merely the preferred pin but the only possible one:
+// no field mentions `T`, so no field could ever determine it.
+
+mod Main
+
+record Box<T> {
+  id: usize
+}
+
+record Thing { x: usize }
+
+fn make() -> Box<Thing> = Box::<Thing> { id: 1::usize }
+
+fn main() -> usize = make().id
+
+# capability
+
+runs: 1

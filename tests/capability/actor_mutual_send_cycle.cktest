@@ -1,0 +1,86 @@
+# page: /Pinger.ck
+
+mod Pinger
+
+record Ping {
+  peer: ActorRef<Ponger::Ponger>
+}
+
+actor Pinger {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    m.peer.send(Ponger::Pong { peer: m.peer });
+  }
+}
+
+# page: /Ponger.ck
+
+mod Ponger
+
+record Pong {
+  peer: ActorRef<Pinger::Pinger>
+}
+
+actor Ponger {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Pong>(m: Pong) -> Unit {
+    m.peer.send(Pinger::Ping { peer: m.peer });
+  }
+}
+
+# page: /Main.ck
+
+// CELL: two actors that send to each other.
+//
+// Law:     a message type is declared in the RECEIVING actor's own module
+//          (`CLAUDE.md` · the actor model — both sides agree on the type and
+//          its size), and the §2a desugar generates that module's
+//          `ck_send_<Msg>` there. So "A sends to B" is "A's page names B's
+//          module", and mutual messaging is a module CYCLE — E0601, the DAG
+//          rule, raised on the generated call.
+// Position: message flow between two actors, in both directions.
+//
+// **The generated call is not the only edge, and not the load-bearing one.**
+// `actor_peer_message_literal_makes_the_cycle.cktest` is these two pages with
+// every `send` deleted: the peer message LITERAL alone still raises E0601,
+// while the peer `ActorRef<Peer::Peer>` fields alone check clean. So moving
+// send routing to a stage that holds the whole-program receive set would not
+// make THIS cell compile — the payload the author writes still spells the
+// peer's module in expression position. Read that cell before pricing a
+// routing change against this one.
+//
+// Recorded because it is the shape a long-lived runtime gate would need. The
+// per-actor drive has no iteration bound — the one recurrence in the entry
+// shell is the single unboundedness CkLang's surface deliberately cannot
+// spell — and a never-stopping actor really does run indefinitely (probed:
+// a receive-less root that starts a non-stopping child hits the harness
+// timeout, never a loop-bound crash). PROVING that with a TERMINATING program
+// means keeping an actor alive across a chosen number of drive passes, which
+// needs message flow that comes back to where it started. It cannot: the flow
+// is a DAG (`records_04`'s A → B → C reply route is the legal shape). A
+// SELF-send does spread across ticks — one hop per tick, since a drain services
+// only what was resident when it began (`actor_drain_defers_a_self_send_to_the
+// _next_tick`) — but a self-sending actor is one actor, so it proves nothing
+// about a cycle between two.
+//
+// The drive's unboundedness is therefore gated structurally instead
+// (`an_actor_with_receives_arms_its_own_tick_last` asserts the generated drive
+// declares no `while<` of its own), and the composition end-to-end by
+// `tests/corpus_test_run/actor_grandchild`.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let a: ActorRef<Pinger::Pinger> = Actor::start::<Pinger::Pinger>();
+  }
+}
+
+# capability
+
+typecheck: E0601

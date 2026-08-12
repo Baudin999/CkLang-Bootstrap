@@ -169,7 +169,7 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// LC3 memory primitives (2026-07-02): both tightened — `ck_codegen` 677 → 652
 /// (`record.rs` DELETED; residual value/memory emit split to `value.rs`;
 /// worst stays `lib.rs`) and `ck_lower` 609 → 549 (the record desugaring went
-/// to `lower/record_lower.rs`, the frame law to `layout.rs`, `LowerError` to
+/// to `lower/record_lower.rs`, the frame law to `layout/`, `LowerError` to
 /// `lower/error.rs`, the builder to `floor_ir/builder.rs`; worst: `lower.rs`).
 /// LC4 lists + String `+` (2026-07-02): `ck_codegen` ratcheted DOWN 652 → 585
 /// (`concat.rs` DELETED, `list.rs` shrank to the mock residue, the entry
@@ -297,9 +297,6 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
     // over) and every arm already delegates to a routed helper; splitting
     // the dispatch would hide which kinds are typed.
     ("ck_types", "src/check.rs", "synth_uncached"),
-    // Per-decl body-check dispatch (one arm per decl kind); the const-eval
-    // provider thread (OQ#25) tipped it over — splitting scatters the wiring.
-    ("ck_types", "src/driver.rs", "check_decl"),
     // A coherence-resolver unit test whose fixture grew by the const-eval-context
     // setup the resolver now takes (OQ#25); a test body reads best whole. Moved
     // from `src/coherence.rs` to the sibling `src/coherence_tests.rs` (R-det

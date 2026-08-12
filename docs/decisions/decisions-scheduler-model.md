@@ -1,16 +1,103 @@
 # Decisions — the scheduler / execution model (owner, 2026-07-02)
 
-**Status:** LOCKED + IMPLEMENTED (owner-dictated during the FS-cascade session,
-ahead of the multi-actor phase — `plan.md` §3 row 14). This is the execution
-model `Scheduler.ck` / `Mailbox.ck` implement. Every point is settled — the
-last one (multi-period catch-up) closed 2026-07-05, at the bottom. **As of
-2026-07-05 (MA3c-2b) the model RUNS**: the kernel cycle (`Scheduler::cycle`,
-the one sanctioned floor form — ISA grown to 23), `Scheduler.ck` as pure-CkLang
-policy, the tick lifecycle, and the per-dispatch arena reset are live and gated
-(`tests/corpus/scheduler_tick`); the two places the implementation differs from
-a spelling recorded here are the MECHANISM notes at the bottom (§"Landed at
-MA3c-2b"). Remaining unbuilt piece: `send` lowering (MA3c-3) + the multi-actor
-writer queue (MA4). Work is on branch `wip`; `master` frozen at root `5a2806c`.
+**Status:** LOCKED, **NOT IMPLEMENTED**. Every decision below is still settled
+and unchanged — the current actor re-architecture plan implements most of
+them directly. What is stale is the *implementation* status this header used
+to claim:
+
+- **Implemented** at `5654a8dc` (2026-07-05, MA3c-2b): the kernel cycle
+  (`Scheduler::cycle`, then billed as "the one sanctioned floor form — ISA
+  grown to 23"), `Scheduler.ck` as pure-CkLang policy, the tick lifecycle, and
+  the per-dispatch arena reset ran end to end, gated by
+  `tests/corpus/scheduler_tick`.
+- **Removed** at `4f918d37` (2026-07-24), deliberately, as part of the
+  message-routing slice: `Scheduler.ck`/`.ckh` deleted whole (including the
+  "cycle" row), and `Mailbox.ck` lost its actor-facing half
+  (`Mailbox::install::<T>()` and the `Mailbox<T>` newtype are gone; only
+  `Mailbox::install_raw` remains). **No implementation of this model exists
+  today.** The gate that proved it was parked, and at T16 (2026-08-12) was
+  **rewritten rather than revived**: its kernel premise is dead, but its stated
+  thesis — "no `fn main` drives anything, the recurrence is MESSAGES ARRIVING" —
+  is what the per-actor tick delivers, so it now runs as
+  `tests/corpus_test_run/receive_recurs` (see `tests/corpus_parked/README.md`).
+- The 2026-07-10 floor ruling made the removal permanent — "there is no
+  scheduler cycle / loop-head" (`CLAUDE.md`, "the floor is tiny"). The cycle
+  leaf this file called the one sanctioned non-1:1 floor grain and "ISA grown
+  to 23" does not exist in the floor ISA and is not coming back.
+- "Remaining unbuilt piece: `send` lowering" (below) has since landed
+  (`4f918d37`; `corpus/send_lowers`).
+- **Superseded by:** the per-actor tick design — decision **D4** in
+  `reports/actors/report.html`: one `Floor::tick` per actor, registered in
+  `spawn` and deregistered in a `defer`; the actor services its own mailboxes
+  directly, with no central scheduler actor and no writer queue. **The cycle
+  leaf stays dead** (decision **D7**, same report) — its replacement is the OS
+  timer, not a restored floor intrinsic and not a CkLang loop.
+- **"D4 is blocked on a seam that does not exist" — WITHDRAWN** (finding
+  recorded 2026-08-11 on branch `actors-tick`, disproven and withdrawn
+  2026-08-12; **D4 itself was never touched and is still LOCKED**). The
+  original finding argued two things and both are dead:
+  1. **"`Floor.tick`'s handler would be `Function<Unit>`, and `Types.ck`
+     records that type as compile-time-only with no runtime representation, so
+     it cannot exist."** Disproven by probe at `172116e0`: `Fn(..) -> T` is
+     already writable in type position — a `tick(handler: Fn(Region, Int) ->
+     Int, cell: Region, id: Int, interval: i64) -> TickHandle =
+     intrinsic.tick(handler, cell, id, interval)` leaf, added to
+     `tests/corpus/stdlib/Floor.ck` + `Floor.ckh`, passes `ckc check` clean
+     today. `Ty::Fn` exists (`ck_types/src/ty.rs`), renders as `Fn(..) -> T`
+     (`ck_types/src/render.rs`), and is already
+     `unsizable(path, "Fn", UnboundedReason::Opaque)`
+     (`ck_types/src/arena_size/mod.rs`) — the "no runtime representation"
+     property the finding worried about is already enforced by the arena-size
+     law, not missing. `Types.ck:68`'s "no syntax yet" prose is stale (a
+     separate slice corrects that file); it was never a language gap. With
+     the leaf declared, resolve, typecheck and the HIR→Floor IR lowering all
+     pass — the only failure left is `CodegenError::Unsupported`
+     (`ck_codegen/src/lib.rs`, raised in `ck_codegen/src/call.rs`), i.e. the
+     missing piece is the emitter arm for opcode `tick`, not a language gap.
+  2. **"The grain admits exactly one inlined loop at one site per program; a
+     second registration nests inside the first and never returns."**
+     Contradicted by the floor's own text: `Floor.ck` (~lines 206-213) and
+     `plan_intrinsics.md:109-118` say the tick does **not** run a loop — it
+     *registers* `handler` to fire every `interval` and **returns
+     immediately**, handing back a `TickHandle` for teardown (`setInterval`
+     semantics). Registration returns, so nothing nests and no actor stalls
+     another. Its corollary fails with it: routing a timer entry to an actor
+     does not need `desugar_actors` (which runs per file during module
+     discovery) to generate a program-wide match — **codegen** does that, and
+     codegen sees the whole program: one `ObjectModule` per program, with the
+     reachable function list assembled in the driver
+     (`ck_driver/src/compile/fn_main.rs`). The compiler numbers registration
+     **sites**, which codegen can see, not actor **kinds**, which the
+     per-file desugar cannot.
+
+  What survived unweakened: the no-fn-pointer lock. `plan_intrinsics.md` §2a's
+  citation was accurate and remains in force — the codegen arm for `tick`
+  must still be a direct call selected by registration-site index, never a
+  stored function pointer. The finding's *inference* from that citation
+  failed, not the citation or the lock. `"tick"` was already in the
+  floor-drift lock's sanctioned opcode set
+  (`ck_driver/tests/architecture/floor.rs`) before this correction and stays
+  there unchanged — declaring the leaf widens nothing.
+
+  What the finding got right and is NOT withdrawn: the receive-less root's
+  registry pump really did fake a whole-program view with a page-local text
+  scan of one `spawn` body, and an actor started inside a `receive` really was
+  registered, addressable and never dispatched (probed at `f604d978`: a
+  root → child → grandchild app printed the child's line, never the
+  grandchild's, then tripped `IterationBound::Exceeded` on the pump). That
+  defect was real, and the drive is what fixed it.
+
+  **Status: D4 is IMPLEMENTED (T13, 2026-08-12).** Every actor with a receive
+  set registers one `Floor::tick` in its own generated `ck_start` and drains
+  its own mailboxes; the pump and its page-local scan are deleted, and
+  architectural rule R10 (`ck_driver/tests/architecture/actors.rs`) keeps them
+  deleted. The dispatch is a static compare chain over the registration-site
+  index to a DIRECT call — the no-fn-pointer lock held by construction. Gated
+  end to end by `tests/corpus_test_run/actor_grandchild`.
+- The original header's "work is on branch `wip`" line is deleted rather than
+  updated. A decision doc that names a working branch dates itself the moment
+  that branch merges; `git log` answers where the work happened, and this file
+  answers what was decided.
 
 ## The model (owner's words, lightly structured)
 

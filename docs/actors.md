@@ -17,15 +17,20 @@ An actor is a typed bag of named slots. The runtime introspects which slots an a
 |---|---|---|
 | `state { ... }` | Per-actor state, same shape as in [effects](effects.md) | optional |
 | `spawn(...) -> Unit` | One-time initializer | required |
-| `receive<T>(msg) -> Unit effect …? { ... }` | Typed mailbox handler — one block per accepted message type; carries the same optional return-type + effect-clause tail as every fn-shaped slot (MA2b) | optional |
+| `receive<T>(msg) -> Unit effect …? concurrency N? { ... }` | Typed mailbox handler — one block per accepted message type; carries the same optional return-type + effect-clause tail as every fn-shaped slot (MA2b), plus the `concurrency N` mailbox-depth tail clause (D2 — see below) | optional |
 | `get` / `post` / `put` / `patch` / `delete` / … `(req, …) -> Response` | Per-verb HTTP endpoint handlers; the actor carries one `const path` (see [http-routing.md](http-routing.md)) | optional |
 | `despawn() -> Unit` | Cleanup before destruction | optional |
 | `test { ... }` | Bundled test implementation | required |
-| `const name = expr` | Compile-time constants at the actor root | optional |
+| `const name = expr` | Compile-time constants at the actor root | optional (**does not parse today** — the §2a desugar has no target for an actor-scope `const`; every form, `lifetime`/`supervise`/`path`/plain, is **E0307**, T7 2026-08-11) |
 
 Users may declare their own functions inside an actor; they become internal helpers callable only from within the actor.
 
 ## Actor lifetime
+
+> **Unwritable today** (T7, 2026-08-11): `const lifetime` does not parse — an
+> actor-scope `const` has no §2a desugar target and is refused outright
+> (**E0307**, `ck_load::desugar::collect_fn_members`), verified standalone.
+> This chapter describes the intended surface; nothing below runs.
 
 `const lifetime` declares how many instances of an actor exist and how long each lives. It is one of the constants at the actor root, alongside [supervise](#supervision) and (for HTTP actors) `path`.
 
@@ -178,6 +183,22 @@ actor Counter {
 
 The runtime routes incoming messages by type. Senders call `target.send(msg)`; the runtime delivers it to the matching `receive`. If an actor tries to send a message of a type the target does not handle, that is a compile error.
 
+### `concurrency N` — the mailbox depth (owner decision D2, 2026-08-11)
+
+Each `receive` owns its own mailbox, and how deep that mailbox is is **written, not guessed**:
+
+```
+fn receive<Inc>(m: Inc) -> Unit effect Log concurrency 12 { ... }
+```
+
+`concurrency N` is a **tail clause**, after the return type and the effect row — deliberately *not* a generic argument. The `<…>` already carries the dispatch key, and putting a value beside a type there would make one list out of two unrelated things. It is slot **metadata**: the desugar reads it to size the mailbox and it never reaches the generated `Receive<T, M>` method, so the trait's arity and its coherence row are untouched.
+
+Omitted means **4**. The clause takes a bare integer between 1 and 1024 (E0315 otherwise): 0 would reserve a mailbox nothing could ever be delivered into, and 1024 is the bounded scan that searches the slots.
+
+What `N` buys today is **queue depth** — how many messages of that type may be resident at once. `CLAUDE.md` defines a block as "the message plus the max transient of the chain", which would make `N` a count of full call-chain reservations; the two numbers coincide while every handler runs to completion on the drain's own stack, and they diverge the moment a handler can suspend (`await`). The clause is specified as **queue depth** until then, and this paragraph — together with [`Slots.ckh`](../tests/corpus/stdlib/Slots.ckh), the unit that implements it — is where that choice is recorded: when `await` lands, the slice that adds it decides whether `N` starts also reserving the chain's transients, and it will find the question stated rather than have to re-derive it.
+
+A full mailbox does not block and does not allocate: the send raises and crashes the system, naming the receive slot and the `concurrency` it declared.
+
 Inside any `receive`:
 
 - **`self`** — the current actor, as `Actor<Self>`.
@@ -232,7 +253,15 @@ actor Counter {
 
 `despawn` returns `Unit`: a normal function whose body produces no value. After it returns, the runtime destroys the actor — there is no further code path from despawn's caller (the caller is the runtime, not user code).
 
+> **Scope today (T13, 2026-08-12):** `despawn` runs from the hard kill — the generated `Actor::stop`, whatever reached it (`stop()` from a `receive`, from `spawn`, or from a helper). It runs **first**, before the tick registration is released, the instance is deregistered and the region is unmapped, so it still reads live state. The supervisor-killed and panic paths do not exist yet; when they land they bottom out in the same `stop`. Gated by `tests/corpus_test_run/actor_despawn`.
+
 ## `test`
+
+> **Not enforced today** (T7, 2026-08-11): the §2a desugar accepts an actor
+> with NO `test { }` block at all, and an EMPTY `test {}` is accepted and
+> inert (parses, drops with the sugar, asserts nothing) — verified standalone
+> against `ck_load::desugar`. "Required, no exceptions" below is the intended
+> rule; today presence is neither checked nor run.
 
 Every actor must include a `test { ... }` block — **no exceptions, `Main` included**. When non-empty, the block provides an in-memory implementation mirroring the actor's surface — same slots, same signatures — with deterministic in-memory bodies and `seed fn` helpers for setup (seeding `state` only; inspection reads the state fields directly):
 
@@ -276,6 +305,10 @@ actor Main {
 
 ## HTTP actors and auto-routing
 
+> **Unwritable today** (T7, 2026-08-11): `const path` does not parse either —
+> the same actor-scope `const` refusal (**E0307**) as `const lifetime` below.
+> This section describes the intended surface; nothing below runs.
+
 HTTP is the first protocol with language-level support. WebSocket and gRPC will follow the same auto-routing + schema-emission pattern; the design here is the template, not a permanent privilege.
 
 The full route grammar, the standalone route parser, placeholder destructuring, static analysis, OpenAPI emission, and the runtime dispatch path live in [http-routing.md](http-routing.md). This section gives only the actor-shaped summary.
@@ -305,6 +338,12 @@ At compile time the compiler aggregates every HTTP actor's `const path` and verb
 `const path` segments may use placeholders and wildcards (`*` = one segment, `**` = greedy remainder); the full grammar and modifiers are in [http-routing.md](http-routing.md#the-route-grammar).
 
 ## Supervision
+
+> **Unwritable today** (T7, 2026-08-11): `const supervise` does not parse
+> either — the same actor-scope `const` refusal (**E0307**) as `const
+> lifetime` above. This section describes the intended surface; nothing below
+> runs, and out-of-scope for T7's fix (a real answer needs `trap`, which does
+> not reach codegen yet — `plan_actor.md`).
 
 The runtime maintains a supervisor tree. Every spawned actor has its spawner as parent; the runtime watches for panics in `spawn`, `receive`, an HTTP slot, or `despawn` and applies the actor's declared supervision policy.
 
@@ -407,6 +446,16 @@ State fields and `const` declarations are also accessible by bare name inside th
 6. Resources release; the actor is dead.
 
 `despawn` always runs in step 5, regardless of how termination was triggered.
+
+### How a live actor is driven
+
+Step 4 is not a loop somebody runs on the actor's behalf. **Every actor with a `receive` set registers exactly one recurring tick in its own start, and drains its own mailboxes when that tick fires** (owner decision D4, 2026-08-12). There is no scheduler pass over a registry, no root privilege and no central loop: an actor started ten levels down is driven identically to one started at the top, because the only thing that makes an actor run is the registration it made for itself.
+
+The recurrence itself is the one unboundedness CkLang's surface deliberately cannot spell — every loop in the language carries a declared bound (`while<N>`, `rec<N>`), so "fire indefinitely" lives in the tick and nowhere else ([plan_actor.md](../plan_actor.md) §4). A handler makes its own registration **one-shot for the span of its body** — stopped on entry, armed again on exit — so a drain can never be entered twice over the same `uniq` state.
+
+**Program exit is the last registration going away.** The hard kill releases the actor's tick, so the registry emptying and the last row going inactive are the same event. An actor that never stops keeps the program running, which is correct: servers do not exit.
+
+The period is a project setting — `const tickInterval: Int` in `project.ck`, in nanoseconds, defaulting to 1 ms with a 100 µs floor. See [modules.md](modules.md#the-manifest-and-the-project-root) for the number and the reasoning behind it.
 
 ## Spawning and the actor tree
 

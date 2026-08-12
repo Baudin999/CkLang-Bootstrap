@@ -1,0 +1,55 @@
+# page: /Full.ck
+
+// CELL: a batch that FILLS the ring is one resident batch — and a self-send
+// from inside it hits the one sanctioned mailbox crash.
+//
+// Law:     a drain services the messages resident when the tick began, and it
+//          services them TOGETHER: the second message is still filled while the
+//          first one's handler runs (the first's slot is RUNNING, which is
+//          neither selectable nor allocatable — `Slots.ck`). With a ring of two
+//          and two resident there is no free block, so an enqueue from inside
+//          that handler does not block and does not allocate — it raises
+//          `MailboxFull::NoFreeSlot` at `Slots::claim`. That is the ONE mailbox
+//          failure mode the model declares ("all blocks in use + another call
+//          arrives → crash the system"), and the drain adds no second one: its
+//          own `while<Σ concurrency N>` bound is the ring's capacity, which the
+//          resident count can never exceed.
+// Position: a `receive` handler enqueueing into its own actor while the ring is
+//          full.
+//
+// The SIBLING crash is `mailbox_full_names_its_slot`, where the burst comes
+// from a `spawn` body before any drain runs. This one comes from INSIDE a
+// dispatch, which is what makes it the resident-batch observation: if the two
+// arrivals had been serviced one per tick, the first handler would have found a
+// free slot and the program would have exited 0.
+
+mod Full
+
+record Hop {}
+
+actor Full {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Hop>(m: Hop) -> Unit concurrency 2 {
+    seen with mut (seen + 1);
+    self.send(Full::Hop {});
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Full::Full> = Actor::start::<Full::Full>();
+    k.send(Full::Hop {});
+    k.send(Full::Hop {});
+  }
+}
+
+# capability
+
+runs: 101

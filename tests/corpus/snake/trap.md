@@ -22,7 +22,7 @@ their bundled mocks, the transport, the domain and the game-server actor all
 resolve and link with zero diagnostics. What is left is three constructs, each
 reproduced standalone, each documented, none of them new surface.
 
-## 1 · `actor X provides Effect` (SocketNet.ck — 2 × E0013)
+## 1 · `actor X provides Effect` (SocketNet.ck — E0103 + E0013)
 
 `SocketNet` keeps the connected-client roster, so it is an actor provider, which
 is exactly the case docs/effects.md · "Module providers vs actor providers" hands
@@ -33,13 +33,21 @@ so on an `actor` head it stops at the keyword and the rest of the file is
 unparsed. `todo_effect/TodoMem.ck` carries the identical trap; the two ratchet
 away together.
 
+(T7, 2026-08-11: was `2 × E0013` at `72, 2` — the desugar used to run over this
+page's tree regardless of whether it parsed, and only the SECOND (desugared,
+much-longer) parse's diagnostics survived, doubled by a since-fixed loader bug
+that folded them in twice. The desugar now skips a page whose WRITTEN text does
+not parse clean, so the parser's own complaint — one `E0103` ("expected `{`
+after actor header") immediately followed by the `E0013` cascade token — reports
+once each, at the real line the author wrote.)
+
 Behind that unparsed body sit two more, invisible until the clause parses:
 `Wire::encode` / `Wire::decode`, the external wire codec for a NON-CkLang peer.
 The module is unbuilt and the file's header flags both PROVISIONAL — the same
 way `route/` flags `String.chars`. They will surface as `E0301` the moment gap 1
 closes; that is the ratchet working, not a regression.
 
-## 2 · `is T { … }` — the type test with a record pattern (Main.ck — 2 × E0078)
+## 2 · `is T { … }` — the type test with a record pattern (Main.ck — E0078)
 
 ```
 (e: MetaEvent) => e is AssertEvaluated { passed: false, .. }
@@ -107,8 +115,8 @@ When `actor … provides` lands, this app runs.
 ### SocketNet.ck
 
 ```trap
-E0013: 64, 2
-E0013: 64, 2
+E0103: 17, 17
+E0013: 17, 17
 ```
 
 ### World.ck
@@ -119,9 +127,8 @@ E0013: 64, 2
 ### Main.ck
 
 ```trap
-E0078: 95, 61
-E0078: 95, 61
-E0301: 93, 11
+E0078: 52, 61
+E0301: 50, 11
 ```
 
 ## Not a compiler gap — what was stale and is now fixed

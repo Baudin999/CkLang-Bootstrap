@@ -154,25 +154,100 @@ fn app_execution_line(app: AppTiming) -> Option<String> {
     }
 }
 
+/// The `--mem` reconcile-invariant verdict (`docs/impl/memory-model/arenas.md`):
+/// for a fully-bounded actor with an observed measurement, the compiler's
+/// static `calculated` size must never under-count the runtime-measured
+/// `ArenaHighWater` — that is the whole promise of "every size is calculable
+/// ahead of time" (`CLAUDE.md`). [`Self::Failed`] is the ONLY verdict a caller
+/// treats as a hard failure; the other three are honest non-verdicts (nothing
+/// to compare, so nothing to fail on) — never silently rounded up to "held".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReconcileVerdict {
+    /// `calculated ≥ measured`: the invariant held.
+    Held,
+    /// The calculated size has an unbounded component (e.g. a bare `String`)
+    /// — no single number exists to compare, so the gate does not apply.
+    NotApplicableUnbounded,
+    /// No `ArenaHighWater` was observed on the meta stream (a bare `fn main`
+    /// boots no actor) — nothing measured to compare against.
+    NotApplicableUnmeasured,
+    /// `calculated < measured`: the compiler under-counted this actor's real
+    /// footprint. A hard failure — never a print-only note.
+    Failed { calculated: u64, measured: u64 },
+}
+
+impl ReconcileVerdict {
+    /// Whether this verdict is a **gate failure** — the only case a caller
+    /// should turn into a non-zero exit.
+    #[must_use]
+    pub const fn is_failure(self) -> bool {
+        matches!(self, Self::Failed { .. })
+    }
+}
+
+/// Compute the [`ReconcileVerdict`] for one `--mem` report (pure — the
+/// correctness-critical half, unit-testable without a run or a container).
+#[must_use]
+pub fn reconcile(calculated: &ArenaSize, measured: Option<u64>) -> ReconcileVerdict {
+    if !calculated.is_bounded() {
+        return ReconcileVerdict::NotApplicableUnbounded;
+    }
+    let Some(measured) = measured else {
+        return ReconcileVerdict::NotApplicableUnmeasured;
+    };
+    let calculated_bytes = calculated.bounded_bytes();
+    if calculated_bytes >= measured {
+        ReconcileVerdict::Held
+    } else {
+        ReconcileVerdict::Failed {
+            calculated: calculated_bytes,
+            measured,
+        }
+    }
+}
+
 /// The `--mem` arena report: print the entry actor's **calculated** per-actor
 /// arena size (the FS5.0/5.1 static query) beside the **measured** runtime
-/// `ArenaHighWater` the run produced, to stderr, with honest labels.
+/// `ArenaHighWater` the run produced, to stderr, with honest labels — then
+/// **gate** on [`reconcile`]'s verdict. Returns `true` when the caller should
+/// proceed (the gate held, or did not apply), `false` when it must fail the
+/// run (`ReconcileVerdict::Failed`) — a check that only warns is not a check
+/// (`CLAUDE.md` — quality gates).
 ///
-/// This is a **print only** (`docs/stdlib.md` §9.4/§9.5): the run path lowers typed
-/// (LC1), so an allocation sizes from its real type — but a bare-`String`
-/// allocation is still honestly **unbounded** (`StringContent`) until
-/// `String<N>` lands, so the report deliberately does **NOT** assert or gate on
-/// the `calculated ≥ measured` reconcile invariant. When the calculated size is
-/// unbounded it is printed AS unbounded (every component's region-tagged path +
-/// reason), never collapsed to a fabricated number.
-pub fn arena_report(calculated: &ArenaSize, measured: Option<u64>) {
+/// The run path lowers typed (LC1), so a bounded allocation sizes from its
+/// real type — but a bare-`String` allocation is still honestly **unbounded**
+/// (`StringContent`) until `String<N>` lands, so those actors are reported
+/// AS unbounded (every component's region-tagged path + reason, never a
+/// fabricated number) and the gate does not apply to them
+/// (`docs/stdlib.md` §9.4/§9.5).
+#[must_use]
+pub fn arena_report(calculated: &ArenaSize, measured: Option<u64>) -> bool {
     eprint!("{}", format_arena_report(calculated, measured));
+    !reconcile(calculated, measured).is_failure()
+}
+
+/// Combine a program's own exit code with [`arena_report`]'s `--mem` gate
+/// verdict: a program that exited `0` but understated its own arena footprint
+/// still fails the run — `1`, never a silent `0` (`CLAUDE.md` — a check that
+/// only warns is not a check). A program that already exited non-zero keeps
+/// ITS code; the gate never masks the program's own failure, and never
+/// invents a second one on top of it.
+#[must_use]
+pub const fn mem_gate_exit_code(program_exit: i32, gate_held: bool) -> i32 {
+    if program_exit != 0 {
+        program_exit
+    } else if gate_held {
+        0
+    } else {
+        1
+    }
 }
 
 /// Build the `--mem` report text (pure, so it is unit-testable without a run).
 /// Prints the calculated bounded total + its per-region breakdown, then either
 /// `(fully bounded)` or the verbatim list of unbounded components, then the
-/// measured high-water, then the explicit "print only, not reconcile-gated" note.
+/// measured high-water, then the [`reconcile`] verdict — held, not
+/// applicable, or a loud `GATE FAILED` line naming both numbers.
 fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String {
     use std::fmt::Write as _;
 
@@ -210,10 +285,31 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
         }
         None => out.push_str("arena (measured high-water): not observed on the meta stream\n"),
     }
-    out.push_str(
-        "(print only — NOT gated on calculated >= measured; a bare-String actor sizes unbounded \
-         until String<N> lands — docs/stdlib.md §9.4/§9.5)\n",
-    );
+    match reconcile(calculated, measured) {
+        ReconcileVerdict::Held => {
+            out.push_str("gate: calculated >= measured — held\n");
+        }
+        ReconcileVerdict::NotApplicableUnbounded => {
+            out.push_str(
+                "gate: not applicable — calculated size is unbounded (a bare-String actor \
+                 sizes unbounded until String<N> lands — docs/stdlib.md §9.4/§9.5)\n",
+            );
+        }
+        ReconcileVerdict::NotApplicableUnmeasured => {
+            out.push_str("gate: not applicable — no measured high-water observed\n");
+        }
+        ReconcileVerdict::Failed {
+            calculated,
+            measured,
+        } => {
+            let _ = writeln!(
+                out,
+                "GATE FAILED: calculated {calculated} bytes < measured {measured} bytes — \
+                 the compiler under-counted this actor's real footprint \
+                 (docs/impl/memory-model/arenas.md — the reconcile invariant)"
+            );
+        }
+    }
     out
 }
 
@@ -344,10 +440,7 @@ mod tests {
                 frame_bytes: 0,
                 recursion_depth: 1,
             },
-            mailbox: Mailbox {
-                max_messages: 0,
-                message_size: 0,
-            },
+            mailbox: Mailbox::default(),
             unbounded,
         }
     }
@@ -365,10 +458,42 @@ mod tests {
             report.contains("arena (measured high-water): 0 bytes"),
             "measured line present: {report}"
         );
-        // A print, never a reconcile gate.
+        // Held, not merely printed: 0 >= 0.
         assert!(
-            report.contains("NOT gated on calculated >= measured"),
-            "honesty note present: {report}"
+            report.contains("gate: calculated >= measured — held"),
+            "the gate verdict is reported: {report}"
+        );
+        assert_eq!(reconcile(&arena(vec![]), Some(0)), ReconcileVerdict::Held);
+        assert!(arena_report(&arena(vec![]), Some(0)), "a held gate passes");
+    }
+
+    #[test]
+    fn a_deliberately_undersized_actor_fails_the_gate() {
+        // T6's proof the gate is real: a fully-bounded calculated size that
+        // understates what the runtime actually touched must FAIL, loudly —
+        // never a print-only note (CLAUDE.md — a check that only warns is not
+        // a check).
+        let undersized = arena(vec![]); // calculated: 0 bytes bounded
+        let measured = Some(104); // e.g. `counter`'s real 104-byte ring
+        assert_eq!(
+            reconcile(&undersized, measured),
+            ReconcileVerdict::Failed {
+                calculated: 0,
+                measured: 104,
+            }
+        );
+        assert!(
+            reconcile(&undersized, measured).is_failure(),
+            "0 < 104 is a gate failure"
+        );
+        assert!(
+            !arena_report(&undersized, measured),
+            "arena_report returns false on a gate failure"
+        );
+        let report = format_arena_report(&undersized, measured);
+        assert!(
+            report.contains("GATE FAILED: calculated 0 bytes < measured 104 bytes"),
+            "the failure names both numbers: {report}"
         );
     }
 
@@ -440,5 +565,45 @@ mod tests {
             report.contains("arena (measured high-water): not observed"),
             "no ArenaHighWater record ⇒ honest 'not observed', not a faked 0: {report}"
         );
+        // Nothing measured ⇒ nothing to gate — not a failure.
+        assert_eq!(
+            reconcile(&arena(vec![]), None),
+            ReconcileVerdict::NotApplicableUnmeasured
+        );
+        assert!(arena_report(&arena(vec![]), None));
+    }
+
+    #[test]
+    fn an_unbounded_calculated_size_is_not_gated() {
+        // No single number exists to compare — the gate is honestly N/A, never
+        // a failure and never a fabricated "held".
+        let unbounded = arena(vec![UnboundedComponent {
+            path: "state.0".to_owned(),
+            ty: "String".to_owned(),
+            reason: UnboundedReason::StringContent,
+        }]);
+        assert_eq!(
+            reconcile(&unbounded, Some(9_999)),
+            ReconcileVerdict::NotApplicableUnbounded
+        );
+        assert!(arena_report(&unbounded, Some(9_999)));
+    }
+
+    #[test]
+    fn a_held_gate_keeps_a_clean_exit() {
+        assert_eq!(mem_gate_exit_code(0, true), 0);
+    }
+
+    #[test]
+    fn a_failed_gate_turns_a_clean_exit_into_a_failure() {
+        assert_eq!(mem_gate_exit_code(0, false), 1);
+    }
+
+    #[test]
+    fn the_programs_own_failure_always_wins() {
+        // The gate never masks a real program failure, and never invents a
+        // second failure code on top of one that already exists.
+        assert_eq!(mem_gate_exit_code(7, false), 7);
+        assert_eq!(mem_gate_exit_code(7, true), 7);
     }
 }

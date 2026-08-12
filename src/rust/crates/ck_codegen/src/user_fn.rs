@@ -53,13 +53,14 @@ use super::{
 /// emits the arena / alloc fns, the sole callers of a reshaping leaf; every other
 /// emit path threads `EMPTY_RESHAPE`. (The R2d match-arm tag map moved into the
 /// lowering pass at LC2.)
-type BodyMaps<'a> = (
+pub(super) type BodyMaps<'a> = (
     &'a IntrinsicTargets,
     &'a OpDispatch,
     AssertOps,
     &'a VariantTags,
     &'a MemTypes,
     &'a IntrinsicReshape,
+    Option<&'a super::tick::TickSites>,
 );
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
@@ -96,7 +97,9 @@ pub struct UserFn<'a> {
 /// value-type ABI (`plan_values_02.md` §4/§4a), selected on the value's
 /// **shape/width from the settled snapshots, never a type name**:
 ///
-/// - a `String` is the `(position, len)` pair (two pointer-width words);
+/// - a **`newtype`** is its declared representation's words held flat — a
+///   `String` and a `List` alike are the `(position, len)` pair their one
+///   `Types.ck` declaration spells;
 /// - a declared **scalar leaf** (every int width, the `f*` float family,
 ///   `Bool`/`bit`/`byte`/`Char`) is its genuine machine width via the one
 ///   generic `(float, size)` law — never an i64 flatten;
@@ -119,17 +122,7 @@ fn abi_types(
     pointer: Type,
     leafs: &ck_hir::LeafReprs,
     record_layouts: &RecordLayouts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 ) -> Vec<Type> {
-    // `String`/`EmptyString` cross as the `(position, len)` pair — recognized by
-    // the well-known id (values V4, owned debt #3), never a name (arch-test R5).
-    // Checked first: `String` is a generic nominal, so it would otherwise miss
-    // the args-empty scalar arm below.
-    if let Ty::Nominal { id, .. } = ty
-        && (Some(*id) == string_ids.0 || Some(*id) == string_ids.1)
-    {
-        return vec![pointer, pointer];
-    }
     match ty {
         Ty::Nominal { id, args } if args.is_empty() => {
             if let Some(repr) = leafs.get(*id) {
@@ -169,34 +162,28 @@ fn abi_types(
         // naming, layout is positional.
         Ty::Tuple(components) => components
             .iter()
-            .flat_map(|c| abi_types(c, pointer, leafs, record_layouts, string_ids))
+            .flat_map(|c| abi_types(c, pointer, leafs, record_layouts))
             .collect(),
         Ty::NamedTuple(components) => components
             .iter()
-            .flat_map(|(_, c)| abi_types(c, pointer, leafs, record_layouts, string_ids))
+            .flat_map(|(_, c)| abi_types(c, pointer, leafs, record_layouts))
             .collect(),
         _ => vec![pointer],
     }
 }
 
 /// Whether `ty` crosses a parameter boundary **by reference** — a monomorphic
-/// nominal with a shared [`RecordLayouts`] row (an FC-a record; the actor
-/// record is one). `String`/`EmptyString` keep their `(position, len)` pair
-/// (checked by well-known id first, the `abi_types` precedence); tuples and
-/// unions have no nominal row here and keep their flatten. Shape-keyed, never
-/// a name.
-fn is_byref_record_param(
-    ty: &Ty,
-    record_layouts: &RecordLayouts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
-) -> bool {
-    if let Ty::Nominal { id, .. } = ty
-        && Some(*id) != string_ids.0
-        && Some(*id) != string_ids.1
-    {
-        // The row's own flag separates FC-a records (by-ref) from FC-b
-        // union/variant frames (by-value) — same table, one discriminator.
-        return record_layouts.get(id).is_some_and(|l| l.by_ref);
+/// nominal whose [`RecordLayouts`] row is the FC-a declared-record crossing
+/// (the actor record is one). A `newtype`'s flat row is not: a `String` /
+/// `List` parameter crosses as its `(position, len)` words, which is what
+/// [`Crossing::Flat`] means, so no id list is needed to exempt it. Tuples and
+/// unions have no nominal row here and keep their flatten.
+fn is_byref_record_param(ty: &Ty, record_layouts: &RecordLayouts) -> bool {
+    if let Ty::Nominal { id, .. } = ty {
+        // The row's own [`Crossing`] separates FC-a records (by-ref) from FC-b
+        // union/variant frames and flat descriptors (by-value) — one table, one
+        // discriminator.
+        return record_layouts.get(id).is_some_and(|l| l.by_ref());
     }
     false
 }
@@ -209,12 +196,11 @@ fn param_abi_types(
     pointer: Type,
     leafs: &ck_hir::LeafReprs,
     record_layouts: &RecordLayouts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 ) -> Vec<Type> {
-    if is_byref_record_param(ty, record_layouts, string_ids) {
+    if is_byref_record_param(ty, record_layouts) {
         return vec![pointer];
     }
-    abi_types(ty, pointer, leafs, record_layouts, string_ids)
+    abi_types(ty, pointer, leafs, record_layouts)
 }
 
 /// The Cranelift return value list a user fn's return type lowers to: `Unit` is
@@ -227,12 +213,11 @@ fn ret_types(
     pointer: Type,
     leafs: &ck_hir::LeafReprs,
     record_layouts: &RecordLayouts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 ) -> Vec<Type> {
     if matches!(ret, Ty::Unit) {
         return Vec::new();
     }
-    abi_types(ret, pointer, leafs, record_layouts, string_ids)
+    abi_types(ret, pointer, leafs, record_layouts)
 }
 
 /// Build a user function's Cranelift signature from its parameter + return
@@ -242,7 +227,6 @@ fn user_fn_signature(module: &ObjectModule, pointer: Type, uf: &UserFn<'_>) -> S
     let mut sig = module.make_signature();
     let leafs = uf.body.leaf_reprs();
     let record_layouts = uf.body.record_layouts();
-    let string_ids = uf.body.string_ids();
     // A by-value return too wide for the register file crosses through a hidden
     // leading **return-area pointer**: the caller-allocated result frame the
     // callee stores its words through, returning void. Otherwise the return
@@ -252,12 +236,12 @@ fn user_fn_signature(module: &ObjectModule, pointer: Type, uf: &UserFn<'_>) -> S
         sig.params.push(AbiParam::new(pointer));
     }
     for ty in uf.params {
-        for ct in param_abi_types(ty, pointer, leafs, record_layouts, string_ids) {
+        for ct in param_abi_types(ty, pointer, leafs, record_layouts) {
             sig.params.push(AbiParam::new(ct));
         }
     }
     if ret_area.is_none() {
-        for ct in ret_types(&uf.ret, pointer, leafs, record_layouts, string_ids) {
+        for ct in ret_types(&uf.ret, pointer, leafs, record_layouts) {
             sig.returns.push(AbiParam::new(ct));
         }
     }
@@ -335,7 +319,7 @@ fn emit_user_fn_body(
     cx: (&MockStateCx, Option<FuncId>),
 ) -> Result<(), CodegenError> {
     let (mock, alloc_target) = cx;
-    let (intrinsics, dispatch, asserts, variants, mem_types, reshape) = maps;
+    let (intrinsics, dispatch, asserts, variants, mem_types, reshape, ticks) = maps;
     let sig = user_fn_signature(module, pointer, uf);
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
@@ -361,6 +345,7 @@ fn emit_user_fn_body(
             reshape,
             pointer,
             mock,
+            ticks,
             // A user fn never checks the boundary — its CALLER checks the
             // cell after the call (LC10's error-return transform).
             crash: super::raise::CrashSink::None,
@@ -408,7 +393,6 @@ fn bind_params(
     let block_params: Vec<Value> = fb.block_params(entry).to_vec();
     let leafs = uf.body.leaf_reprs();
     let record_layouts = uf.body.record_layouts();
-    let string_ids = uf.body.string_ids();
     let mut locals = LocalSlots::new();
     // A too-wide by-value return prepends the hidden return-area pointer as the
     // FIRST block param — no user local binds it; the parameter cursor starts
@@ -418,13 +402,13 @@ fn bind_params(
         None => (0usize, None),
     };
     for (i, ty) in uf.params.iter().enumerate() {
-        let width = param_abi_types(ty, pointer, leafs, record_layouts, string_ids).len();
+        let width = param_abi_types(ty, pointer, leafs, record_layouts).len();
         let words = &block_params[cursor..cursor + width];
         let local = LocalId(uf.param_base + u32::try_from(i).unwrap_or(u32::MAX));
         // The region law (§8 step 5): a by-reference record param's ONE word IS
         // the record's base — bound directly, no repack, so field projections
         // and in-place `with mut` stores address the CALLER's memory.
-        if is_byref_record_param(ty, record_layouts, string_ids) {
+        if is_byref_record_param(ty, record_layouts) {
             locals.insert(local, words.to_vec());
         } else if let Some(layout) = super::value::abi_layout_at(uf.body, ty) {
             let base = super::value::emit_frame_addr(fb, pointer, layout.size);
@@ -461,7 +445,7 @@ pub(super) fn emit_call_arg(
     if let Some(ty) = inputs.body.type_of(arg) {
         // The region law (§8 step 5): a record argument crosses BY REFERENCE —
         // its base word, verbatim — so the callee's receiver IS this record.
-        if is_byref_record_param(ty, inputs.body.record_layouts(), inputs.body.string_ids()) {
+        if is_byref_record_param(ty, inputs.body.record_layouts()) {
             let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
             out.push(base);
             return Ok(());

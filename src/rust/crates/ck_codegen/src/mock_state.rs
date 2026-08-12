@@ -31,8 +31,7 @@
 //! place through the same base pointer; only the *reads* land in E3.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Type, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -83,6 +82,7 @@ fn literal_only<'a>(
         reshape: &super::EMPTY_RESHAPE,
         pointer,
         mock: &EMPTY_MOCK,
+        ticks: None, // a literal-only initializer registers no tick
         crash: super::raise::CrashSink::None,
         alloc_target,
         ret_area: None, // a literal-only body returns void — no wide by-value area
@@ -269,7 +269,7 @@ fn slot_shape(
         let list = list_elem(field, &inputs, &locals, elements)
             .ok_or(CodegenError::Unsupported(field.init.expr(root).span))?;
         return Ok((
-            ValueRepr::ListPtr,
+            ValueRepr::Ptr,
             Some(list),
             LIST_HEADER_WORDS * ck_lower::layout::WORD_BYTES,
         ));

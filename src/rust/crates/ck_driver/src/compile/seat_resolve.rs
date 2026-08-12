@@ -186,3 +186,71 @@ pub(crate) fn seat_facts_for(
     }
     out
 }
+
+/// The per-actor [`ck_types::Mailbox`] for `file`'s actor (T6/T9 —
+/// `ckc sizes` / `--mem`'s mailbox region), from this file's already-resolved
+/// width seats — the SAME `resolve_desugar_seats` widths that feed the
+/// generated `ck_blk()` (`ck_load::desugar::lifecycle`), read off the driver's
+/// settlement rather than re-derived by a second route (`CLAUDE.md` — the
+/// floor is closed, no second law).
+///
+/// The block COUNT comes from the same rows (`ck_load::MailboxSpec` — one per
+/// `receive` slot, carrying the `concurrency N` the emitted text was sized
+/// from), so there is exactly one source for it: the clause the author wrote.
+///
+/// `file.mailboxes` is empty exactly when the actor declared no `receive`
+/// (`emit_runtime_fns` only runs for a receiving actor, `plan_actor_state.md`
+/// §2a) — the honest zero [`ck_types::Mailbox::default`], no ring to size.
+/// A seat whose width failed to resolve is impossible on a closure that
+/// type-checked cleanly (`resolve_desugar_seats` raises a hard diagnostic for
+/// it first, on the [`typecheck`](super::typecheck) path) but is reported
+/// back as its own [`ck_types::UnboundedComponent`] rather than silently
+/// under-counted, for the one caller (`--mem`) that reaches this without that
+/// gate.
+pub(crate) fn actor_mailbox(
+    file: &ck_load::LoadedFile,
+    seat_widths: &HashMap<Span, u32>,
+) -> ActorMailbox {
+    let mut out = ActorMailbox::default();
+    if file.mailboxes.is_empty() {
+        return out;
+    }
+    let mut terms = Vec::with_capacity(file.mailboxes.len());
+    for mb in &file.mailboxes {
+        let s = Span::new(
+            file.file,
+            ck_span::BytePos(u32::try_from(mb.width_seat.0).unwrap_or(u32::MAX)),
+            ck_span::BytePos(u32::try_from(mb.width_seat.1).unwrap_or(u32::MAX)),
+        );
+        match seat_widths.get(&s) {
+            Some(&w) => {
+                terms.push((mb.message.clone(), mb.concurrency, u64::from(w)));
+                out.tiers.push(mb.tier);
+            }
+            None => out.unbounded.push(ck_types::UnboundedComponent {
+                path: format!("mailbox.{}", mb.message),
+                ty: "Mailbox".to_owned(),
+                reason: ck_types::UnboundedReason::UnknownType,
+            }),
+        }
+    }
+    out.mailbox = ck_types::Mailbox::from_terms(terms);
+    out
+}
+
+/// One actor's mailbox facts, as [`actor_mailbox`] settles them: the sized
+/// [`ck_types::Mailbox`], anything it could not size, and the per-`receive`
+/// purity tier (D6/T15).
+///
+/// `tiers` is parallel to `mailbox.terms` **by construction** — both are pushed
+/// in the same loop iteration, so a term that could not be sized takes its tier
+/// out of the report with it rather than shifting every later row onto the
+/// wrong handler. The tier is deliberately NOT a field of `ck_types::Mailbox`:
+/// that type is the arena-size law and its terms are named byte factors, and a
+/// purity tier is neither.
+#[derive(Default)]
+pub(crate) struct ActorMailbox {
+    pub(crate) mailbox: ck_types::Mailbox,
+    pub(crate) unbounded: Vec<ck_types::UnboundedComponent>,
+    pub(crate) tiers: Vec<ck_load::ReceiveTier>,
+}

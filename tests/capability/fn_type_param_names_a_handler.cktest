@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: the FUNCTION TYPE `Fn(T, U) -> R` in a parameter's type position.
+//
+// Law:     a function type may be NAMED at a boundary — that is what lets
+//          `Floor::tick`'s `handler: Fn(Region, Int) -> Int` be typed rather
+//          than untyped. The type itself is not new: `ck_types::Ty::Fn` has
+//          always existed (it is what a bare function name synthesizes to in
+//          value position); only its SPELLING was missing until T12 added the
+//          `Fn(..) -> R` production.
+// Position: a parameter type, with a bare function name passed as the argument.
+//
+// What the compiler does with it stops at LOWERING: the parameter binds and
+// typechecks, and the call `g(x)` through it is refused, because nothing lowers
+// a call through a function-typed VALUE (there is no closure conversion, and
+// the no-fn-pointer lock says there will not be one). That refusal is the
+// point, not a gap: a function type is something you hand to a boundary that
+// INLINES it — `Floor::tick` resolves its handler statically at the
+// registration site — never something you call through at runtime.
+
+mod Main
+
+fn apply(g: Fn(Int) -> Int, x: Int) -> Int = g(x)
+
+fn twice(x: Int) -> Int = x + x
+
+fn main() -> Int = apply(twice, 21)
+
+# capability
+
+codegen: Unsupported

@@ -113,6 +113,38 @@ pub(crate) fn emit_crash_check(
     Ok(())
 }
 
+/// The LC10 **pending-raise tag** word, for a caller that must branch on
+/// "did the program die?" rather than report — the entry shell's tick wrapper
+/// ([`super::freestanding`]), which must not drive a recurrence after a crash.
+///
+/// `Ok(None)` for a raise-free program ([`CrashSink::None`]): it has no cell,
+/// and declaring one here would put a cell in a binary that never touches it.
+///
+/// # Errors
+/// [`CodegenError::Backend`] if the cell cannot be declared.
+pub(crate) fn emit_pending_tag(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &super::UnitMainBody<'_>,
+) -> Result<Option<Value>, CodegenError> {
+    if inputs.crash == CrashSink::None {
+        return Ok(None);
+    }
+    let addr = super::cell::cell_addr(
+        fb,
+        module,
+        inputs.pointer,
+        raise_cell::SYMBOL,
+        raise_cell::SIZE,
+    )?;
+    Ok(Some(fb.ins().load(
+        types::I64,
+        MemFlagsData::trusted(),
+        addr,
+        word_off(raise_cell::TAG),
+    )))
+}
+
 /// The cell's report words: `(name_ptr, name_len, hint_ptr, hint_len,
 /// span_file, span_start, span_end)`.
 fn load_report_words(fb: &mut FunctionBuilder, addr: Value) -> [Value; 7] {

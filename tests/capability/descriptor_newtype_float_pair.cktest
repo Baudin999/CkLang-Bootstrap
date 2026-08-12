@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// CELL: a `newtype` whose declared representation is TWO FLOATS.
+//
+// Law:     the flat-descriptor law is the `newtype` law, not a `String` law
+//          wearing a general name. `newtype Geo = (| lat: f64, lon: f64 |)`
+//          (Types.ck) is two components like `String` and `List` are, but its
+//          slots are `f64` — so its words are two `F64`s, not two pointers.
+// Position: the component that would be silently wrong under a hard-coded
+//          "two-word pair" — a float read back through an integer-shaped slot.
+//
+// This is the cell that keeps the law honest. `descriptor_string_len` and
+// `descriptor_list_len` are the same shape as each other, so a compiler that
+// special-cased "a two-word `(usize, usize)` descriptor" would satisfy both
+// and still be a special case. `Geo` cannot be satisfied that way: its
+// representation is read off its own declaration, per slot, and if the pair
+// were assumed rather than resolved the value would come back as the bit
+// pattern of a float reinterpreted as an integer.
+//
+// `Geo` also crosses a `fn` boundary differently than it used to. Before the
+// descriptor law it had no row at all and crossed as ONE opaque pointer word;
+// now it crosses as its two declared float words, which is what a POD value
+// type is supposed to do. That is a capability this slice moved without
+// aiming at it — the one law reached every `newtype`, not just the two the
+// slice was about.
+
+mod Main
+
+fn main() -> Int {
+  let g: Geo = Geo((| 1.5::f64, 2.5::f64 |));
+  match g.value.lat == 1.5::f64 {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

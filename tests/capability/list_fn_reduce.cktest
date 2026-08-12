@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// CELL: `List::reduce` — the left fold.
+//
+// Law:     the general recursion this library's numeric folds are each one call to.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// `sum`, `max`, `min`, `all` and `any` are all `reduce` with the operation
+// named — which is why they are written that way in List.ck rather than as five
+// more hand-rolled recursions. Two closure parameters, so the `Fn(Acc, T) -> Acc`
+// spelling is exercised here and nowhere else.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let r = Foldable::reduce(0, (acc: Int, v: Int) => acc + v, xs);
+  42
+}
+
+# capability
+
+lower: MutLocalShape

@@ -1,0 +1,171 @@
+mod List
+
+"""
+List — the bounded sequence, as TRAITS over a shared substrate.
+
+EXPLORATORY. This file is the second shape, not the settled one. The first was
+22 generic free functions (`List::map(xs, f)`) and it was wrong: every call
+died on E0706 because synthesis-only inference cannot recover a bound from an
+argument. The trait route does not have that problem — an impl head BINDS the
+bound instead of inferring it — and the front end already carries it. Measured,
+not assumed: the sketch below type-checks, lowers, and RUNS today.
+
+THE THREE LAWS THAT DECIDE THIS SHAPE. Each was probed standalone.
+
+  1. **The receiver is the FINAL parameter** — `fn at(i: usize, c: C)`, never
+     `fn at(c, i)`. E0730 says it outright: "move it to the end so a
+     `r.method(…)` call binds it". Argument order in this file is therefore
+     inverted from the free-function draft, everywhere, and it is not a style
+     choice.
+  2. **An impl head may leave the SIZE BOUND free, but not the ELEMENT type.**
+     `impl Collection<List<Int, n>, Int>` runs; `impl Collection<List<T, n>, T>`
+     is E0728. So: one impl per element type, generic over every bound. The
+     bound is the parameter that would have exploded (there are infinitely many
+     bounds and finitely many element types), and it is exactly the one that
+     stays free.
+  3. **Method-level type parameters work.** `fn reduce<Acc>(…)` inside a trait
+     is accepted, so the accumulator does not force an impl per accumulator
+     type. Without this, `Foldable` would have been unwritable.
+
+WHY THIS SPLITS INTO TWO GROUPS AND NOT ONE. `String<n>` and `List<T, n>` are
+now the SAME representation — both declare the descriptor `(| position, len |)`
+in Types.ck — and differ only in element width. So the shared operations are
+shared for a structural reason, not a stylistic one; the divergence is expressed
+by which traits each type composes, never by preventing anything:
+
+  * **Shared** — `Collection`, `Sliceable`, `Searchable`. Both `List<T, n>` and
+    `String<n>` implement them. None takes a closure.
+  * **List only** — `Mappable`, `Filterable`, `Foldable`, `Zippable`. These are
+    the higher-order half. `String` simply does not compose them; you do not
+    `map` a string into a list of something else, you `split` it.
+
+THE BOUND LAW, unchanged from the first draft and the reason all of this hangs
+together: `n` is a MAXIMUM, never a length. A tail keeps its bound, a filter
+keeps its bound, and `take` keeps its bound. Fewer elements is a runtime fact.
+No `n - 1` appears anywhere in this file.
+
+WHERE THESE TRAITS REALLY BELONG, and a tension to settle. `Types.ck:44` already
+declares `trait Collection<T, size: Size> { fn len(c: T) -> usize }` — the
+collection type and its bound, with no element type, so `at` cannot be declared
+on it. The shape below needs the element (`Collection<C, T>`), and the bound
+does not need to be a trait parameter at all because it already rides inside
+`C`: `List<Int, n>` carries its own `n`. The proposal is therefore to REPLACE
+the existing declaration rather than sit beside it — one trait, `Collection<C, T>`
+— and to move the shared traits into `Prelude`/`Types` with `String`'s impls in
+a `String` module. They live here only while this is exploratory.
+
+`concat` is deliberately absent. It belongs to the existing `Concat` trait,
+whose three-parameter form already carries the size arithmetic
+(`Concat<String<sa>, String<sb>, String<sa + sb>>`) — the one operation in this
+library whose bound genuinely moves. Re-declaring it here would be a second
+store of the same law.
+
+STATUS. Dispatch runs; bodies do not. `xs.at(0::usize)` reaches the right impl
+and returns, but an impl body that TOUCHES the list (`c[i]`) is
+`codegen: Unsupported` — the `list_param_index` wall, a list word that is not
+the literal's own binding. So exactly one thing stands between this file and a
+working library, and `List.trap.md` records it with the rest.
+"""
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  SHARED — implemented by both `List<T, n>` and `String<n>`.
+//  `C` is the collection (carrying its own bound), `T` its element.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// <summary>Interrogation: how many, whether any, and reading one out. Every
+/// method takes its receiver LAST so `c.len()` and `c.at(i)` bind.</summary>
+trait Collection<C, T> {
+  /// The live element count — always `≤` the bound. Dynamic; the bound is not.
+  fn len(c: C) -> usize
+  /// Whether the collection holds nothing. A question about the LENGTH.
+  fn is_empty(c: C) -> Bool
+  /// The element at `i`, or `None` past the live length — the total
+  /// counterpart to `c[i]`, which checks nothing.
+  fn at(i: usize, c: C) -> Option<T>
+  /// The first element, or `None`.
+  fn head(c: C) -> Option<T>
+  /// The last element, or `None`.
+  fn last(c: C) -> Option<T>
+}
+
+/// <summary>Views. Every method here returns the SAME type it received — the
+/// bound law made into a signature. Once a list carries `(position, len)`,
+/// none of these copies a byte: they are descriptor arithmetic.</summary>
+trait Sliceable<C> {
+  /// Everything after the first element. A view one element along.
+  fn tail(c: C) -> C
+  /// The first `k` elements — all of them when `k ≥ len`.
+  fn take(k: usize, c: C) -> C
+  /// Everything after the first `k` — empty when `k ≥ len`.
+  fn drop(k: usize, c: C) -> C
+  /// The elements in reverse order. The one member that is not a pure view:
+  /// reversal moves elements, so it needs storage.
+  fn reverse(c: C) -> C
+}
+
+/// <summary>Search by value. Needs `Equals` on the element, never a
+/// closure — which is why it is shared with `String` while `find` is
+/// not.</summary>
+trait Searchable<C, T> {
+  /// Whether `v` is an element.
+  fn contains(v: T, c: C) -> Bool
+  /// The position of the first element equal to `v`, or `None`.
+  fn index_of(v: T, c: C) -> Option<usize>
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  LIST ONLY — the higher-order half. `String` does not compose these.
+//  A function type is spelled STRUCTURALLY — `Fn(T, U) -> R`, arguments in
+//  parens, return after the arrow (owner decision, 2026-08-12, Types.ck:68-88).
+//  Naming one at a boundary is all these signatures do; calling THROUGH a
+//  function-typed value is refused by design (the no-fn-pointer lock,
+//  plan_actor.md §5) — see List.trap.md §3.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// <summary>Every element through `f`. Four parameters because a map may change
+/// the element type, and an impl head binds element types concretely: one impl
+/// per (source, target) pair. `D` is the result collection, `U` its
+/// element.</summary>
+trait Mappable<C, T, D, U> {
+  fn map(f: Fn(T) -> U, c: C) -> D
+}
+
+/// <summary>Selection by predicate. Same collection type out as in — fewer
+/// elements is a runtime fact, so `filter` cannot narrow a bound.</summary>
+trait Filterable<C, T> {
+  /// The elements satisfying `keep`, in order.
+  fn filter(keep: Fn(T) -> Bool, c: C) -> C
+  /// The first element satisfying `keep`, or `None`.
+  fn find(keep: Fn(T) -> Bool, c: C) -> Option<T>
+  /// Whether EVERY element satisfies `keep` — vacuously true when empty.
+  fn all(keep: Fn(T) -> Bool, c: C) -> Bool
+  /// Whether ANY element satisfies `keep` — vacuously false when empty.
+  fn any(keep: Fn(T) -> Bool, c: C) -> Bool
+}
+
+/// <summary>The left fold. `Acc` is a METHOD-level parameter, so one impl
+/// serves every accumulator type — the law that keeps this trait from needing
+/// an impl per accumulator.</summary>
+trait Foldable<C, T> {
+  fn reduce<Acc>(init: Acc, step: Fn(Acc, T) -> Acc, c: C) -> Acc
+}
+
+/// <summary>Pairwise elements of two collections, stopping at the shorter.
+/// Closure-free, but list-only: zipping two strings into a list of byte pairs
+/// is not an operation anyone wants. `D` is the other collection, `R` the
+/// result.</summary>
+trait Zippable<C, D, R> {
+  fn zip(other: D, c: C) -> R
+}
+
+/// <summary>The numeric folds, for `Int` collections. Named rather than left to
+/// `reduce` because `max`/`min` carry their absence in the accumulator
+/// (`Option<T>`), which reads worse spelled inline at every call.</summary>
+trait Numeric<C, T> {
+  /// The sum; `0` for the empty collection.
+  fn sum(c: C) -> T
+  /// The largest element, or `None`.
+  fn max(c: C) -> Option<T>
+  /// The smallest element, or `None`.
+  fn min(c: C) -> Option<T>
+}

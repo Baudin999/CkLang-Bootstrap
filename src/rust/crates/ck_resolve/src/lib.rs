@@ -33,6 +33,12 @@
 //! The remaining deferred walls — call-site provider/capability *resolution* and
 //! method-call sugar — and the open type-position / data-variant axes are
 //! tracked in the stage README; everything else above is complete.
+//!
+//! Cutting across the cascade, [`module_fns`] ([`fns`]) is the single answer to
+//! "which functions does this module declare, and what is each one's `FnId`?" —
+//! top-level, `test fn` and `impl` method alike, flat and origin-labelled. Every
+//! pass above resolution enumerates through it rather than walking declarations
+//! and re-deriving the identity rule; see that module for why.
 
 mod bodies;
 pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
@@ -43,6 +49,9 @@ pub use effects::{
 };
 
 mod field_defaults;
+
+mod fns;
+pub use fns::{FnOrigin, ModuleFn, module_fns};
 
 mod graph;
 pub use graph::ModuleGraph;
@@ -160,7 +169,7 @@ pub(crate) fn collect_file_decls(
         };
         // An anonymous `impl`: its methods join the `FnId` spine, minted here.
         if let DeclHead::Impl(impl_decl) = &head {
-            collect_impl_method_fns(*impl_decl, src, interner);
+            fns::collect_impl_method_fns(*impl_decl, src, interner);
             continue;
         }
         // A malformed declaration (no name token) was already diagnosed by the
@@ -227,23 +236,6 @@ pub(crate) fn collect_file_decls(
         }
     }
     reconcile_self_aliases(scope, self_aliases, interner, diagnostics);
-}
-
-/// Mint one [`FnId`] per method of an anonymous `impl` block (T-1b), keyed by
-/// the method's name-token span in [`Interner::register_impl_method_fn`] — the
-/// handle N3 resolution, the signature lift, and discovery re-derive from the CST.
-fn collect_impl_method_fns(impl_decl: ck_syntax::ImplDecl<'_>, src: &str, interner: &mut Interner) {
-    for method in impl_decl.methods() {
-        if let Some(name) = method.name() {
-            let sym = interner.intern(name.text(src));
-            let fn_id = interner.alloc_fn(FnData {
-                name: sym,
-                span: name.span,
-                kind: FnKind::Regular,
-            });
-            interner.register_impl_method_fn(name.span, fn_id);
-        }
-    }
 }
 
 /// Find the module's name from its `mod Name` header. A file whose header is
@@ -423,8 +415,6 @@ fn single_type_head<'a>(target: TypeRef<'a>, src: &'a str) -> Option<&'a str> {
 /// `composes` (the `TY4c` prerequisite), and its bare name in the project-global
 /// nominal roster. Field *types* and composed-trait *handles* are lifted lazily
 /// at the type stage; N1 records only names + source links (single-pass-safe).
-/// The `EmptyString` well-known id is bound here from the declared name (the
-/// sanctioned name→id binding; `plan_values_02.md` §2a/§5).
 fn alloc_record(
     decl: ck_syntax::RecordDecl<'_>,
     name: Symbol,
@@ -433,9 +423,6 @@ fn alloc_record(
     interner: &mut Interner,
 ) -> TypeId {
     let id = interner.alloc_type(TypeData { name, span });
-    if interner.resolve(name) == "EmptyString" {
-        interner.register_empty_string_id(id);
-    }
     register_generic_params(id, decl.generic_params(), src, interner);
     let fields = collect_fields(decl.fields(), src, interner);
     interner.register_record_fields(id, fields);
@@ -474,6 +461,17 @@ fn alloc_newtype(
     // `type String = String<64>` alias resolves through it.
     if interner.resolve(name) == "String" {
         interner.register_string_id(id);
+    }
+    // Same rule, same reason, for `List`: a list-typed parameter's element
+    // shape is read off its TYPE (there is no literal to read it off), and the
+    // pass may only recognize the nominal by id.
+    if interner.resolve(name) == "List" {
+        interner.register_list_id(id);
+    }
+    // And for `EmptyString`: `""` names no type, so synthesis reaches it by id.
+    // It spells `String`'s own descriptor, so it is a `newtype` and binds here.
+    if interner.resolve(name) == "EmptyString" {
+        interner.register_empty_string_id(id);
     }
     register_generic_params(id, decl.generic_params(), src, interner);
     let composed: Vec<Symbol> = decl

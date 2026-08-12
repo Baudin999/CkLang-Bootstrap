@@ -104,12 +104,20 @@ pub enum SyntaxKind {
     /// from `catch` 2026-07-02 (the language never shipped `catch`).
     Trap,
     Composes,
+    /// `concurrency` — the `receive` slot's tail-clause keyword
+    /// (`receive<Inc>(m: Inc) -> Unit concurrency 12 { … }`): how many slots
+    /// that receive's mailbox reserves (owner decision D2, 2026-08-11).
+    Concurrency,
     Const,
     Data,
     Defer,
     Effect,
     Else,
     Fn,
+    /// `Fn` — the [`FnType`](Self::FnType) head. A hard keyword for the reason
+    /// `intrinsic` and `concurrency` are: the parser holds no source text.
+    /// Distinct bytes from lowercase `fn` ([`Self::Fn`]).
+    FnTypeKw,
     For,
     If,
     Impl,
@@ -314,6 +322,11 @@ pub enum SyntaxKind {
     /// ordered component types), and it lowers by the generic value-type law —
     /// an unnamed `record` over its ordered fields (`Types.ck`).
     TupleType,
+    /// `Fn(T, U) -> R` — the **function type** (type position only). Children:
+    /// the parameter types in order, then the return type LAST (`-> R` is
+    /// mandatory, so the child list's arity is unambiguous). The lifted
+    /// `ck_types::Ty::Fn` is opaque/unsizable — nameable, never storable.
+    FnType,
     /// `Ident (:: Ident)*` — the path-into-types operator from
     /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
     /// Always present inside a `TypeExpr`, even for a single segment, so
@@ -341,6 +354,12 @@ pub enum SyntaxKind {
     /// Slice 7 captures the names only; effect-row enforcement lives
     /// in the resolver / type-checker.
     EffectClause,
+    /// `concurrency IntLit` — the [`ReceiveSlot`] tail clause declaring how many
+    /// slots that receive's mailbox reserves (owner decision D2, 2026-08-11).
+    /// Slot METADATA: the §2a desugar reads it to size the mailbox and it never
+    /// reaches the generated `Receive<T, M>` method, so the trait's arity and
+    /// the coherence row are untouched. Omitted means 4.
+    ConcurrencyClause,
     /// `{ Expr? }` block body of a [`FnDecl`] / impl method / nested
     /// expression. Slice 7 placed the brace-balanced token bag; slice
     /// 11 replaced that with structured `{ Expr? }` parsing and made
@@ -502,8 +521,9 @@ pub enum SyntaxKind {
     /// names `lifetime` / `supervise` / `path` are recognized by the resolver,
     /// not the parser. Slice 29.
     ActorConst,
-    /// `fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block` —
-    /// a typed mailbox handler, one per accepted message type
+    /// `fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause?
+    /// ConcurrencyClause? Block` — a typed mailbox handler, one per accepted
+    /// message type
     /// ([actors.md#multi-typed-receive](../../../../docs/actors.md#multi-typed-receive)).
     /// The message type is the [`GenericArgs`] (`receive<CounterMsg>`); the
     /// binder is a single untyped [`crate::SyntaxKind::Pattern`] (`(msg)`,

@@ -16,7 +16,7 @@
 use ck_diag::Diagnostic;
 use ck_hir::{Interner, ModuleScope};
 use ck_resolve::{ResolvedModule, lower_body};
-use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_syntax::{FnDecl, SyntaxNode};
 
 use crate::ConstEvalBodies;
 use crate::check::TypeckResults;
@@ -104,18 +104,22 @@ pub fn type_check_module(
     out
 }
 
-/// Walk the module's top-level declarations in source order, type-checking each
-/// `fn` / `test fn` body against its lifted signature and each actor's
-/// `receive<T>` slot body with its seeded binders (`MA2c`). Extracted from
-/// [`type_check_module`] so that orchestrator stays under the R4 function cap.
+/// Type-check every function the module declares against its lifted signature.
+/// Extracted from [`type_check_module`] so that orchestrator stays under the R4
+/// function cap.
 ///
-/// Bodies are keyed by `FnId` through the resolver's `bodies_by_fn` map (and
-/// receive slots by body span through `slot_bodies`) — never a positional
-/// cursor, so a fixture may freely mix actors with fns (the old cursor's
-/// documented desync, retired with `MA2c`).
+/// The functions come from [`ck_resolve::module_fns`] — top-level `fn`,
+/// `test fn` inner fn and `impl` method alike, already paired with their
+/// `FnId`. This walk does not know which is which, and must not: an impl method
+/// is a function, and the moment a pass here decides otherwise it grows a case
+/// it can forget (see that module's doc for the hole this closed).
+///
+/// Bodies are keyed by `FnId` through the resolver's `bodies_by_fn` map — never
+/// a positional cursor, so a fixture may freely mix actors with fns (the old
+/// cursor's documented desync, retired with `MA2c`).
 #[allow(clippy::too_many_arguments)]
 // Reason: the same project-global caches `type_check_module` threads, passed
-// straight through to `check_one_fn` — bundling them would only move the
+// straight through to `check_fn_by_id` — bundling them would only move the
 // field-by-field unpacking inward.
 fn check_fn_bodies(
     tree: &SyntaxNode,
@@ -131,170 +135,10 @@ fn check_fn_bodies(
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
-    for node in child_nodes(tree) {
-        if let Some(decl) = DeclHead::from_node(node) {
-            check_decl(
-                decl,
-                src,
-                scope,
-                resolved,
-                signatures,
-                coherence,
-                trait_methods,
-                const_eval,
-                field_types,
-                payload_types,
-                interner,
-                out,
-            );
-        }
-    }
-}
-
-/// Type-check one top-level declaration's body (or bodies). An ordinary `fn` and
-/// a `test fn`'s inner fn check identically ([`check_one_fn`]); an actor
-/// contributes its `receive<T>` slot bodies (`MA2c` — the other slot kinds are
-/// the run-path driver's concern); an `impl` block contributes its method bodies
-/// (T-1b, [`check_impl_methods`]). Records / `data` / newtypes / aliases / a
-/// `trait` / a `const` have no fn body checked here.
-#[allow(clippy::too_many_arguments)]
-fn check_decl(
-    decl: DeclHead<'_>,
-    src: &str,
-    scope: &ModuleScope,
-    resolved: &ResolvedModule,
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    interner: &mut Interner,
-    out: &mut ModuleTypecheck,
-) {
-    let fn_decl = match decl {
-        DeclHead::Fn(f) => Some(f),
-        DeclHead::Test(t) => t.inner_fn(),
-        DeclHead::Impl(impl_decl) => {
-            check_impl_methods(
-                impl_decl,
-                src,
-                scope,
-                resolved,
-                signatures,
-                coherence,
-                trait_methods,
-                const_eval,
-                field_types,
-                payload_types,
-                interner,
-                out,
-            );
-            None
-        }
-        // An `actor` block is expanded at load (the §2a desugar); its impls
-        // and record type-check through the ordinary paths above — an
-        // undesugared page contributes no checkable bodies, like the other
-        // body-less declaration kinds here.
-        DeclHead::Actor(_)
-        | DeclHead::Const(_)
-        | DeclHead::Record(_)
-        | DeclHead::Data(_)
-        | DeclHead::Newtype(_)
-        | DeclHead::TypeAlias(_)
-        | DeclHead::Trait(_) => None,
-    };
-    if let Some(f) = fn_decl {
-        check_one_fn(
-            f,
-            src,
-            scope,
-            resolved,
-            signatures,
-            coherence,
-            trait_methods,
-            const_eval,
-            field_types,
-            payload_types,
-            interner,
-            out,
-        );
-    }
-}
-
-/// Type-check one fn declaration's body, located by its `FnId` through the
-/// resolver's `bodies_by_fn` map. A decl the resolver never bound (no scope
-/// entry, no body, no lifted signature) is skipped — it was already diagnosed
-/// upstream.
-#[allow(clippy::too_many_arguments)]
-fn check_one_fn(
-    fn_decl: FnDecl<'_>,
-    src: &str,
-    scope: &ModuleScope,
-    resolved: &ResolvedModule,
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    interner: &mut Interner,
-    out: &mut ModuleTypecheck,
-) {
-    // A header-only declaration has no body to check; `check_fn_by_id` skips it.
-    let Some(name) = fn_decl.name() else { return };
-    let sym = interner.intern(name.text(src));
-    let Some(entry) = scope.lookup(sym) else {
-        return;
-    };
-    let ck_hir::ItemRef::Fn(id) = entry.item else {
-        return;
-    };
-    check_fn_by_id(
-        id,
-        fn_decl,
-        src,
-        scope,
-        resolved,
-        signatures,
-        coherence,
-        trait_methods,
-        const_eval,
-        field_types,
-        payload_types,
-        interner,
-        out,
-    );
-}
-
-/// Type-check every fn-shaped slot body of one `actor` (the slot-fn law). Each
-/// Type-check every method body of one `impl` block (T-1b). Each is located by
-/// the `FnId` N1 minted for it (keyed by the method name span) and checked
-/// through [`check_fn_by_id`] against its own lifted signature — the same path
-/// a top-level fn takes, so an erroneous impl body diagnoses like any other.
-#[allow(clippy::too_many_arguments)]
-fn check_impl_methods(
-    impl_decl: ck_syntax::ImplDecl<'_>,
-    src: &str,
-    scope: &ModuleScope,
-    resolved: &ResolvedModule,
-    signatures: &SignatureTable,
-    coherence: &ProjectCoherenceTable,
-    trait_methods: &TraitMethodTable,
-    const_eval: &ConstEvalBodies,
-    field_types: &FieldTypeTable,
-    payload_types: &PayloadTypeTable,
-    interner: &mut Interner,
-    out: &mut ModuleTypecheck,
-) {
-    for method in impl_decl.methods() {
-        let Some(name) = method.name() else { continue };
-        let Some(id) = interner.impl_method_fn(name.span) else {
-            continue;
-        };
+    for f in ck_resolve::module_fns(tree, src, scope, interner) {
         check_fn_by_id(
-            id,
-            method,
+            f.id,
+            f.decl,
             src,
             scope,
             resolved,
@@ -310,11 +154,13 @@ fn check_impl_methods(
     }
 }
 
-/// Type-check one fn declaration's body under an already-resolved [`FnId`] —
-/// the by-id core of [`check_one_fn`]. A top-level fn resolves its `id` by name
-/// through the module scope; an `impl` method (T-1b) through the span-keyed
-/// table N1 minted; both locate the body through `bodies_by_fn` and check it
-/// against its lifted signature identically from here.
+/// Type-check one function's body under the [`FnId`](ck_hir::FnId) that
+/// identifies it: locate the resolved body through `bodies_by_fn`, lower it, and
+/// check it against its lifted signature. Where the function was declared is not
+/// a question this asks — [`ck_resolve::module_fns`] already settled identity.
+///
+/// A function with no body (a header-only declaration), no resolved body, or no
+/// lifted signature is skipped — each was diagnosed upstream.
 #[allow(clippy::too_many_arguments)]
 fn check_fn_by_id(
     id: ck_hir::FnId,
@@ -369,11 +215,11 @@ fn check_fn_by_id(
     out.bodies.push(results);
 }
 
-/// Type-check each `receive<T>` slot body of one actor (`MA2c`): pair the slot
-/// TY8 E0724: scan every `fn` declaration's declared return type for an
-/// `AssertViolation` tag in its `or`-surface and diagnose it. Iterates all fn
-/// declarations (header-only included), independent of the body-checking
-/// cursor — the exclusion is a property of the *signature*, not the body.
+/// TY8 E0724: scan every function's declared return type for an
+/// `AssertViolation` tag in its `or`-surface and diagnose it. Runs over the same
+/// [`ck_resolve::module_fns`] enumeration the body check does — an `impl`
+/// method's return surface is a return surface — but reads only the *signature*,
+/// so a header-only fn with no body is still scanned.
 fn check_assert_violation_surfaces(
     tree: &SyntaxNode,
     src: &str,
@@ -382,31 +228,12 @@ fn check_assert_violation_surfaces(
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
-    for node in child_nodes(tree) {
-        let Some(decl) = DeclHead::from_node(node) else {
-            continue;
-        };
-        let fn_decl = match decl {
-            DeclHead::Fn(f) => f,
-            DeclHead::Test(t) => match t.inner_fn() {
-                Some(inner) => inner,
-                None => continue,
-            },
-            _ => continue,
-        };
+    for f in ck_resolve::module_fns(tree, src, scope, interner) {
         // A fn with no explicit `-> Ret` returns `Unit` — no surface to check.
-        let Some(ret_type) = fn_decl.return_type() else {
+        let Some(ret_type) = f.decl.return_type() else {
             continue;
         };
-        let Some(name) = fn_decl.name() else { continue };
-        let sym = interner.intern(name.text(src));
-        let Some(entry) = scope.lookup(sym) else {
-            continue;
-        };
-        let ck_hir::ItemRef::Fn(id) = entry.item else {
-            continue;
-        };
-        let Some(signature) = signatures.fn_signature(id) else {
+        let Some(signature) = signatures.fn_signature(f.id) else {
             continue;
         };
         if crate::check_util::surface_names_assert_violation(&signature.ret, interner) {

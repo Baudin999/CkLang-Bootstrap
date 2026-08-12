@@ -1,0 +1,78 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Sink.ck
+
+// CELL: the `concurrency N` tail clause on a `receive` slot (owner decision
+// D2, 2026-08-11).
+//
+// Law:     the mailbox depth is WRITTEN, not guessed. `concurrency N` is a
+//          tail clause after the return type and the effect row — never a
+//          generic argument, because `<…>` already carries the dispatch key.
+//          It is slot metadata: the desugar reads it to size the mailbox and
+//          it never reaches the generated `Receive<T, M>` method, so the
+//          trait's arity and its coherence row are untouched. Omitted means 4.
+// Position: the clause composes with BOTH neighbours — `receive<Ping>` writes
+//          `-> Unit effect Log concurrency 6`, `receive<Done>` writes nothing
+//          and takes the default.
+//
+// The depth is exercised, not just parsed: `Main`'s spawn body sends SIX
+// `Ping`s before any drain runs, which is two more than the default 4. If the
+// clause were ignored the sixth send would raise on a full mailbox instead of
+// printing `pinged 6`.
+
+mod Sink
+
+record Ping {}
+record Done {}
+
+actor Sink {
+
+  let mut hits: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit effect Log concurrency 6 {
+    hits with mut (hits + 1::u8);
+  }
+
+  fn receive<Done>(m: Done) -> Unit {
+    // The multi-way concat folds to a wider `String<N>` than `report`'s
+    // canonical `String<64>` surface; narrow through the newtype-ctor
+    // round-trip (`Types.ck`'s TWO CONVENTIONS — re-present the rep words).
+    let line = ("pinged " ++ Show::show(hits::u64)) ++ "\n";
+    report(String((| line.value.position, line.value.len |)));
+  }
+
+  fn report(line: String) -> Unit effect Log {
+    Log::info(line);
+
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Done {});
+  }
+}
+
+# capability
+
+runs: 0

@@ -356,7 +356,7 @@ pub struct Interner {
     /// Populated alongside [`Self::leaf_reprs`]; read by the type lift.
     well_known_scalars: HashMap<Symbol, TypeId>,
     /// The **well-known value-type ids**: the [`TypeId`]s of the stdlib
-    /// `newtype String<size>` and `record EmptyString {}`, bound ONCE at resolve
+    /// `newtype String<size>` and `newtype EmptyString`, bound ONCE at resolve
     /// from their declared names (the sanctioned name→id binding — the same
     /// literal→type binding the checker's `list_literal_nominal` uses, retired
     /// with the literals slice). Downstream — the checker, the driver's
@@ -366,6 +366,15 @@ pub struct Interner {
     /// until the roster declares the names.
     string_id: Option<TypeId>,
     empty_string_id: Option<TypeId>,
+    /// The declared `List` `newtype`'s id, bound by the same sanctioned
+    /// name→id rule as `string_id` above. `ck_lower` needs it for one reason:
+    /// a list-typed **parameter** carries no literal to read its element shape
+    /// off, so the shape comes from the TYPE — and a `List` nominal is only
+    /// distinguishable from any other two-argument nominal (`Set<T, size>`, a
+    /// user `newtype Pair<T, n>`) by this id. Recognizing it structurally would
+    /// be a guess; recognizing it by name downstream is what the architecture
+    /// rule `v6_stdlib_type_recognized_by_id_never_a_name_probe` forbids.
+    list_id: Option<TypeId>,
     /// The **project-global nominal roster**: every declared top-level type's
     /// bare name → its canonical [`TypeId`], bound once at N1 collection
     /// (`ck_resolve::alloc_item`). It is the general form of the well-known

@@ -1,0 +1,52 @@
+# page: /Child.ck
+
+mod Child
+
+record Ping {}
+
+actor Child {
+
+  let mut seen: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    seen with mut (seen + 1::u8);
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// CELL: TWO actors, ONE table. An actor holds a ROW, not a table.
+//
+// Law:     every actor registers exactly one `Floor::tick` in its generated
+//          `ck_start` and drains its own mailboxes (D4). The rows all live in
+//          the SAME program-wide cell, so the table's cost is paid once for the
+//          whole program however many actors run — which is why the size law
+//          reports it as a program-level term and NOT inside `actor_region`.
+//          `plan_actor.md` §1a used to place `timer_table.capacity x stride`
+//          under `actor_region`; the implementation has one table for the
+//          program, and §1a now says so.
+// Position: a root actor that starts a child, so two independent registrations
+//          coexist and both actors reach their bodies before the program ends.
+//
+// The size half is gated where it can be observed — `# capability` has no size
+// outcome form. `ck_driver/tests/sizes_query.rs` pins `counter` (also two
+// actors) reporting exactly ONE 3600 B program-level line, nested under no
+// actor, with each actor's own region unchanged by it.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let child: ActorRef<Child::Child> = Actor::start::<Child::Child>();
+    child.send(Child::Ping {});
+    stop();
+  }
+}
+
+# capability
+
+runs: 0

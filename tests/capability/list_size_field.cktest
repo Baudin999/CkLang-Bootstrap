@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: reading a list's bound as a value-level FIELD.
+//
+// Law:     the named lowercase parameter (docs/types.md · "How the bound is
+//          enforced") does two things at once — a type-level slot that is part
+//          of type identity, AND a readable field of the same name on every
+//          value. `List<T, size: Size>` (Types.ck:70) therefore gives every
+//          list an `xs.size`.
+// Position: the PROJECTION is the lowercase parameter, on a list local.
+//
+// The type checker honours the second half: `xs.size` types as `u16` — that
+// is how the refusal below is reached at all, rather than an E0718 "no field".
+// Codegen has no emission for it.
+//
+// This is the cell to watch when the tail-narrowing question is settled. If
+// `..rest` stops narrowing the type-level bound, `size` is where a value's
+// actual length would have to be read instead — the field is already declared,
+// already typed, and does not run.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [40, 2];
+  match xs.size == 8::u16 {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+codegen: Unsupported

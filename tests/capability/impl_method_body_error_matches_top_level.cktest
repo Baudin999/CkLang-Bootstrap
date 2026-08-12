@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// CELL: the CONTROL for `impl_method_body_is_typechecked` — the identical
+// ill-typed body, written as a top-level `fn` instead of an `impl` method.
+//
+// Law:     where a function is written changes nothing about how it is
+//          checked. Both cells must land the same code.
+// Position: a top-level `fn`.
+//
+// The pair is the point. This half already reported E0722 before the fix while
+// the impl half reported CLEAN, and that divergence was the whole defect. Kept
+// as a cell so the two can never drift apart again: if this one ever moves,
+// its twin must move with it.
+
+mod Main
+
+record Box { v: i32 }
+
+// Declared `-> i32`; the body is a `Bool`.
+fn size(t: Box) -> i32 = t.v == 1::i32
+
+fn main() -> i32 = size(Box { v: 3::i32 })
+
+# capability
+
+typecheck: E0722

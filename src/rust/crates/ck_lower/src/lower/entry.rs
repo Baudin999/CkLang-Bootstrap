@@ -63,7 +63,7 @@ pub fn lower_body(
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
 #[expect(
     clippy::too_many_arguments,
-    reason = "the driver-settled inputs are each positional (methods + binder names + variant facts + the values-V4 String/EmptyString ids + generic stamps); bundling them would only hide the one-fact-per-input convention `lower_body_full` already follows"
+    reason = "the driver-settled inputs are each positional (methods + binder names + variant facts + the well-known `List` id + generic stamps); bundling them would only hide the one-fact-per-input convention `lower_body_full` already follows"
 )]
 pub fn lower_body_with(
     hir: &hir::Body,
@@ -72,7 +72,7 @@ pub fn lower_body_with(
     methods: ListMethods,
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    well_known: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
     generic_stamps: &GenericStamps,
 ) -> Result<floor_ir::Body, LowerError> {
     lower_body_full(
@@ -83,7 +83,7 @@ pub fn lower_body_with(
         local_names,
         variant_facts,
         &crate::layout::RecordLayouts::default(),
-        string_ids,
+        well_known,
         generic_stamps,
         &MethodImpls::default(),
         &RaiseFacts::default(),
@@ -118,7 +118,8 @@ pub fn lower_body_full(
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
     record_layouts: &crate::layout::RecordLayouts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    // The `(String, List)` ids the pass NAMES types with — never a repr.
+    well_known: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
     generic_stamps: &GenericStamps,
     method_impls: &MethodImpls,
     raise_facts: &RaiseFacts,
@@ -159,9 +160,13 @@ pub fn lower_body_full(
         checked_call_ok: None,
         body_ty: types.types.get(&root).cloned(),
     };
-    cx.builder.set_string_ids(string_ids); // values V4: the two-word handle by id
+    cx.builder.set_string_id(well_known.0); // to NAME a synthesized constant
+    cx.builder.set_list_id(well_known.1); // so a list-typed PARAMETER can be seeded
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
     cx.seed_records();
+    // The list twin, same gap one law over: a list PARAMETER carries no
+    // literal to read its element shape off, so it comes from the type.
+    cx.seed_lists();
     // The resolver's invariant makes a fn body's root a `Block`; a mock
     // `state { }` field initializer's root is its bare value expression. Both
     // flatten to `Return`-terminated straight-line code unless a `match` (or

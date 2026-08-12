@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// CELL: reading the LENGTH out of a `List<T, n>`'s descriptor.
+//
+// Law:     `List<T, size>` is `= (| position: usize, len: usize |)` — the SAME
+//          two-word descriptor `String<size>` carries, declared one line above
+//          it in Types.ck. Nothing about a list is special: it is a value type
+//          and lowers by the same generic law, so this projection is the same
+//          projection.
+// Position: the LENGTH half — the exact spelling `descriptor_string_len` runs.
+//
+// It runs, and the pair is the point: `descriptor_string_len` is this file with
+// `String<8>`/`"hi"` in place of `List<Int, 8>`/`[40, 2]`, and both reach 42
+// through one law with no arm naming either type. The compiler no longer knows
+// what a `String` is, nor what a `List` is; it knows what a `newtype`'s
+// declared representation is, and reads both off `Types.ck`.
+//
+// What this closed. `xs.value.len` was E0718 "no field" until the declaration
+// carried a representation, then `codegen: Unsupported` while `ValueRepr::ListPtr`
+// insisted a list was one buffer-pointer word. Both are gone: `ListPtr` is
+// deleted, a list value is the two words its declaration spells, and the count
+// written here is the literal's own element count.
+//
+// The `len` is what makes a list a VALUE rather than an address, and three
+// things sit downstream of it: `List::len` / `List::is_empty` have something to
+// return, `list_index_past_the_written_length` has something to bounds-check
+// against, and the `[v, ..rest]` constructor has a count to copy. None of those
+// are done here — this cell is the word they all needed to exist first.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [40, 2];
+  match xs.value.len == 2::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,73 @@
+# page: /Store.ck
+
+mod Store
+
+data Cmd {
+  Add(i64),
+  Report,
+}
+
+actor Store {
+
+  let mut total: i64 = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Cmd>(msg: Cmd) -> Unit {
+    match msg {
+      Cmd::Add(n) -> total with mut (total + n)
+      Cmd::Report -> stop()
+    }
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a whole OR-UNION as the `receive` slot key — with no send at all.
+//
+// Law:     a message payload is copied into its mailbox block at enqueue (the
+//          payload law, `plan_actor_state.md` §4), and delivery hands the
+//          block's address to `Receive::receive` type-seated at the slot's
+//          message type. A union is neither: it has no single ABI row to copy
+//          (**E0307** x2 — "this message type has no calculable value layout",
+//          once for the mailbox and once for the send fn) and no type for
+//          coherence to select a `Receive` row on (**E0728** — "no method
+//          `receive` on type `Cmd::Add or Cmd::Report`", raised inside the
+//          generated `ck_recv_0`).
+// Position: actor body, `receive` slot key, or-union type. NO send site.
+//
+// The SEND is removed on purpose. `send_union_variant_payload.cktest` is the
+// same actor WITH two sends, and it declares `E0736 x2 + E0301 x2` — the
+// loader's cross-file receive-set check and the unresolved `ck_send_Add` /
+// `ck_send_Report` behind it. Those fire FIRST and hide everything here.
+// Probed 2026-08-12: delete the two sends from that cell and this is what the
+// compiler was standing on all along.
+//
+// That is the fact worth pinning, because it re-prices the union gap. Reading
+// `send_union_variant_payload` alone, the shape looks like a ROUTING defect —
+// `Store::Cmd::Add(3)` reads its leaf as the variant `Add` while the receive
+// set declares `Cmd`, which a stage holding the whole-program receive set
+// could reconcile. It could, and the program would still not compile: the
+// slot itself is refused. A union message type is not a naming problem behind
+// a routing problem; it is TWO walls, and the second one is a value-layout
+// question about what a mailbox block can hold.
+//
+// The working spelling today is one `receive` per VARIANT
+// (`corpus_test_run/counter_inc`: `data CounterMessage { Inc(Int), Report }`
+// with `fn receive<Inc>` and `fn receive<Report>`), which is why the desugar's
+// page-local roster lifts a bare variant name to its full `Parent::Variant`
+// path. `receive_scalar_message_type.cktest` is the same E0307 law read at a
+// different type — a bare scalar has no row either.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let s: ActorRef<Store::Store> = Actor::start::<Store::Store>();
+  }
+}
+
+# capability
+
+typecheck: E0307, E0307, E0728

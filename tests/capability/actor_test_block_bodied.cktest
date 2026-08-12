@@ -1,0 +1,57 @@
+# page: /Main.ck
+
+// CELL: a BODIED actor `test { … }` block.
+//
+// Law:     an empty `test {}` is fine (`corpus/calc` ships one). A bodied one
+//          declares the actor's MOCK — its own state and its own slot bodies,
+//          substituted for the real actor inside a test. The §2a desugar has no
+//          target for that yet, and says so in its own words: E0307, "a bodied
+//          actor `test { … }` block has no §2a desugar target yet".
+// Position: actor body, `test` member, non-empty.
+//
+// THE SPELLING TRAP, and the reason this cell exists rather than a note. The
+// test block's member grammar still names `state` — the block form the ACTOR
+// body itself retired (`actor_state_block_retired.cktest`). So the two halves
+// have drifted, and which diagnostic you get depends on which one you wrote:
+//
+//   test { state { n: Int = 0 } … }  ->  E0307, the honest "not built yet"
+//   test { let mut n: Int = 0;   … }  ->  E0095 x8, "expected a test member
+//                                        (`state`, `fn`, `seed fn`, `receive`)"
+//
+// Recorded T16 (2026-08-12) while reproducing why `corpus_parked/todo` stays
+// parked. Its `trap.md` claimed the E0307 above; the app actually emits the
+// E0095 cascade, because it was updated to actor-scope `let mut` — correct for
+// the actor body, not yet accepted inside `test`. A trap that names the wrong
+// diagnostic is worse than no trap, so the fixture pins BOTH shapes at once:
+// this cell writes the `state` spelling, and reaching E0307 is itself the proof
+// that the test-block grammar still accepts a member the actor body does not.
+
+mod Main
+
+record Ping {}
+
+actor Main {
+
+  let mut n: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    n with mut (n + 1);
+    stop()
+  }
+
+  test {
+    state { n: Int = 0 }
+
+    fn spawn() -> Unit {}
+
+    fn receive<Ping>(m: Ping) -> Unit {
+      n with mut (n + 1);
+    }
+  }
+}
+
+# capability
+
+typecheck: E0307

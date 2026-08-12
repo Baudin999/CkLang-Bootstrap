@@ -1,0 +1,56 @@
+# page: /Sink.ck
+
+mod Sink
+
+record Ping {}
+
+actor Sink {
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a `spawn`-body local named `c` collides with the generated receiver.
+//
+// Law:     the §2a desugar gives every actor fn the receiver parameter `c`
+//          (`fn spawn(c: Main) -> Unit`) and rewrites `x.send(M { … })` against
+//          it. An author local ALSO named `c` shadows that parameter in the
+//          emitted text, so the rewritten `c.sup` reads the field off the
+//          author's `ActorRef<Sink>` instead of the receiver, and the type
+//          stage refuses it: **E0718** "no field `sup` on type
+//          `ActorRef<Sink>`". The name is not reserved at the surface, so
+//          nothing refuses it earlier.
+// Position: a `let` binder in a `spawn` body, then a send through it.
+//
+// Probed 2026-08-12 by controlled substitution: this fixture with the binder
+// named `c` is refused; the SAME fixture with the binder renamed `q` compiles,
+// links and exits 0. Nothing else changes.
+//
+// MOVED 2026-08-12 (impl-body typechecking): the collision used to reach
+// LOWERING as `UnknownField` — a span on the send's argument list and prose
+// about `with`-projection shells, which this source contains none of. A
+// generated `spawn` body is an `impl ActorSpawn<Main>` method, and those were
+// never type-checked; now that they are, the same collision is caught one
+// stage earlier and names the field, the type and the shadowing binder's own
+// line. The cell still pins a DEFECT — the surface should reserve the name —
+// but the diagnostic no longer costs a session.
+//
+// Every actor fixture in this tree and every corpus app therefore binds its
+// start with some other name (`t`, `k`, `sink`).
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let c: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    c.send(Sink::Ping {});
+  }
+}
+
+# capability
+
+typecheck: E0718

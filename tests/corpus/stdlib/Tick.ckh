@@ -1,0 +1,23 @@
+// Tick.ckh — the recurring tick's PUBLIC surface.
+//
+// `Floor::tick(handler, cell, id, interval)` registers and returns a
+// `TickHandle`; `Tick::stop` is how that registration ends. The tick lifecycle
+// law (owner, 2026-07-03) is that the pair is written together:
+//
+//   let h = Floor::tick(beat, cell, 7, 30000000);
+//   defer Tick::stop(h);
+//
+// Impl + the reasoning for why this is CkLang and not a second floor grain:
+// Tick.ck.
+
+mod Tick
+
+// Stop a registration: the handler stops firing, at once and permanently.
+// Idempotent — stopping an already-stopped tick writes the zero that is there.
+fn stop(h: TickHandle) -> Unit
+
+// Re-arm a stopped registration through the same handle: the row fires again
+// from its already-anchored next due instant. The other half of `stop` — the
+// two together are how a handler makes its own registration ONE-SHOT for the
+// span of its body (`Tick.ck`).
+fn arm(h: TickHandle) -> Unit

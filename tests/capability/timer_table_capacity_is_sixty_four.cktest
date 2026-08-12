@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// CELL: the program-wide timer table holds exactly 64 rows — the FULL table,
+// registered and still exiting.
+//
+// Law:     the table is one static program cell, `header + capacity x stride`
+//          (`ck_codegen::tick`). It is the program's, not any actor's,
+//          which is why `ckc sizes` reports it as a program-level line and
+//          `ck_types::arena_size` does not fold it into an actor's region
+//          (`plan_actor.md` §1a). Its capacity is a compile-time constant, so
+//          the 64th registration is the last one that fits.
+// Position: 64 registrations from ONE written site, driven by a bounded loop —
+//          a site is a place in the text, a ROW is a call, and this cell is
+//          about rows.
+//
+// Each registration is stopped the instant it is made, so the program has no
+// live row to keep it alive and exits 0. **A stopped row stays allocated**
+// (the `Clock.ck` law: `count` never decreases), so all 64 are spent — which is
+// exactly what the sibling cell `timer_table_full_traps` then overflows by one.
+//
+// Together the two cells pin the capacity the size term multiplies by the row
+// stride. `ck_driver/tests/timer_table_size.rs` pins the other side: the bytes
+// the emitted cell actually reserves.
+
+mod Main
+
+fn beat(cell: Region, id: Int) -> Int {
+  0
+}
+
+fn main() -> Int {
+  let cell = Alloc::os_acquire(64::usize);
+  let mut i: Int = 0;
+  while<100> i < 64 {
+    let h = Floor::tick(beat, cell, i, 1000000);
+    Tick::stop(h);
+    i with mut i + 1;
+  }
+  0
+}
+
+# capability
+
+runs: 0

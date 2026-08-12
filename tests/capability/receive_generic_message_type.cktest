@@ -1,0 +1,70 @@
+# page: /Store.ck
+
+mod Store
+
+record Item { n: i64 }
+
+actor Store {
+
+  fn spawn() -> Unit {}
+
+  fn receive<List<Item, 4>>(msg: List<Item, 4>) -> Unit {
+    stop()
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a GENERIC message type on a `receive` slot.
+//
+// Law:     the §2a desugar generates one send fn per message type, and its
+//          symbol is an IDENTIFIER — `msg_ident` in
+//          `ck_load/src/desugar/lifecycle.rs`, the message's own top-level
+//          leaf reduced to the identifier character set. A generic spelling is
+//          a type EXPRESSION, so `List<Item, 4>` becomes `ck_send_List_Item_4`
+//          and the author's spelling stays on the parameter's type annotation
+//          beside it. The generated page then parses, resolves and TYPE-CHECKS
+//          clean; codegen is where it stops, on a Cranelift verifier error.
+// Position: actor body, `receive` slot key, generic type argument.
+//
+// MOVED 2026-08-12 (`typecheck: E0022` → `codegen: Backend`). The identifier
+// was the first wall, and the cell was right that it was a defect in the NAME
+// GENERATOR: `<Msg>` was spliced verbatim, so this page emitted
+// `fn ck_send_List<Item, 4>(…)`, which the parser reads as a generic PARAMETER
+// list and rejects at the first non-identifier — and every line the expansion
+// wrote below it died with it. The old failure's shape followed the spelling
+// (cut at the first `<`, `List<Todo::Task, 12>` yielded `fn ck_send_Task, 12>(…)`
+// and a different pair, E0030 + E0013); the depth-aware leaf makes both
+// spellings one law, and both now reach codegen.
+//
+// The cell was NOT right that nothing about the message is unsound. Probed
+// 2026-08-12 with the name fixed:
+//
+//   `receive<Items>` where `record Items { items: List<Item, 4> }`  — RUNS.
+//   `receive<Big>` over a six-field record                          — RUNS.
+//   `receive<List<Item, 4>>`, the generic AS the slot key           — verifier
+//                                                                     errors.
+//
+// So a bounded collection really is an ordinary value type INSIDE a message
+// record; it is naming one directly as the slot key that the back end does not
+// carry. That is a second wall, at a different stage, and it was invisible
+// behind the parse error.
+//
+// Recorded T16 (2026-08-12) as one of the reproduced reasons `corpus_parked/
+// todo` stays parked: its `Main` declares
+// `fn receive<List<Todo::Task, 12>>(…)` to take the store's `Report` reply.
+// That page parses now; the app still does not build, and `todo` also needs
+// `sender`.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let s: ActorRef<Store::Store> = Actor::start::<Store::Store>();
+  }
+}
+
+# capability
+
+codegen: Backend

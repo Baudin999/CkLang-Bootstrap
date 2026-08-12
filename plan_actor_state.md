@@ -84,9 +84,12 @@ binding. Read as "a `let mut` at actor scope," each is obviously wrong.
 5. **"Remove the state smuggled into the message payload."** There was none. A
    binding is not a message field.
 6. **Asking a mechanism question instead of reading the reference.**
-   `tests/corpus/dummy_supervisor/Foo.ck` writes the binding into its region at a
-   known offset **by hand**; the sugar is only that an actor-scope `let mut`
-   *is* that region-plus-offset. The answer was in the corpus.
+   `tests/corpus_test_run/actor_state` writes the binding into its region at a
+   known offset; the sugar is only that an actor-scope `let mut` *is* that
+   region-plus-offset. The answer was in the corpus. (This pointed at
+   `dummy_supervisor`, which wrote the offset arithmetic out by hand; that app
+   was retired at T16 — `tests/corpus_parked/README.md` records where its
+   coverage went.)
 
 ## 2. The surface — actor-scope `let mut` bindings (any name, any number)
 
@@ -739,6 +742,8 @@ self-stops, no state in the payload). `Main` sends by type —
 its call site (handler or helper) carries no special meaning, so `announce`
 calling it is exactly as correct as `receive<Report>` calling it.
 
-**References:** `tests/corpus/dummy_supervisor` (the model by hand — `Foo.ck`
-writes its binding into its region at a known offset); `CLAUDE.md` · "The actor
-model — a runtime boundary, nothing more" (governing; never contradict).
+**References:** `tests/corpus_test_run/actor_state` and `actor_state_size` (a
+binding IS its region-plus-offset); `CLAUDE.md` · "The actor model — a runtime
+boundary, nothing more" (governing; never contradict). The by-hand model this
+used to cite, `dummy_supervisor`, was retired at T16 — see
+`tests/corpus_parked/README.md`.

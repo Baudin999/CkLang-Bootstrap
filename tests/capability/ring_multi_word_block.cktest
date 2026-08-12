@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: filling a block WIDER than one word — stage, stage, commit.
+//
+// Law:     the block is the unit, not the word. `block_size` is fixed at
+//          install and a block holds `block_size / 8` words; `stage` writes
+//          one block-local word without cycling, and `commit` seals the whole
+//          block as ONE live unit. That is what makes a message with several
+//          fields one enqueue, one `len` unit, one full-or-not decision —
+//          never a half-written block.
+// Position: a 16-byte block written a word at a time, read back a word at a
+//          time.
+//
+// `n == 0` after a single `consume` is the half of this that matters: two
+// staged words plus one commit is ONE block, so one consume empties the ring.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(2, 16);
+  Ring::stage(ring, 0, 40);
+  Ring::stage(ring, 1, 2);
+  Ring::commit(ring);
+  let w0 = Ring::peek(ring, 0);
+  let w1 = Ring::peek(ring, 1);
+  Ring::consume(ring);
+  let n = Ring::len(ring);
+  match n == 0 {
+    true -> w0 + w1
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

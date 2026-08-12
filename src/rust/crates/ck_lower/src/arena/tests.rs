@@ -70,8 +70,17 @@ impl TypeLayout for FakeLayout {
     fn is_string(&self, id: TypeId) -> bool {
         id.0 == STRING
     }
-    fn is_empty_string(&self, id: TypeId) -> bool {
-        id.0 == EMPTY_STRING
+    fn newtype_rep(&self, id: TypeId) -> Vec<(String, Ty)> {
+        // The fake twin of `Types.ck`'s `newtype String<size: Size>` /
+        // `newtype EmptyString` / `newtype List<T, size: Size>`, all three
+        // `= (| position: usize, len: usize |)`: the SAME two-word descriptor,
+        // so none carries a width of its own here either.
+        match id.0 {
+            STRING | EMPTY_STRING | LIST => {
+                vec![("position".to_owned(), int()), ("len".to_owned(), int())]
+            }
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -182,32 +191,34 @@ fn record_alloc_with_string_field_is_bounded_part_plus_unbounded() {
 // ---- allocating: lists ----------------------------------------------------
 
 #[test]
-fn list_alloc_is_header_plus_stride() {
-    // List<Int, 4> → handle (8) + 4 * 8.
+fn list_alloc_is_descriptor_plus_stride() {
+    // List<Int, 4> → the DECLARED `(position, len)` descriptor (16) + 4 * 8.
+    // The descriptor is the same two words `String<size>` carries — both are
+    // read off `Types.ck`, so neither has a width constant in `arena_size`.
     let layout = FakeLayout::new();
     let body = body_with(list_node(), Some(list_ty(int(), 4)));
     assert_eq!(
         frame_alloc_footprint(&body, &layout).bounded_bytes,
-        8 + 4 * 8
+        16 + 4 * 8
     );
 }
 
 #[test]
 fn list_alloc_of_records_uses_record_stride() {
-    // List<{x,y}, 3> → 8 + 3 * 16.
+    // List<{x,y}, 3> → 16 + 3 * 16.
     let layout = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
     let body = body_with(list_node(), Some(list_ty(nom(1, vec![]), 3)));
     assert_eq!(
         frame_alloc_footprint(&body, &layout).bounded_bytes,
-        8 + 3 * 16
+        16 + 3 * 16
     );
 }
 
 #[test]
-fn list_alloc_of_int_n0_is_handle_only() {
+fn list_alloc_of_int_n0_is_descriptor_only() {
     let layout = FakeLayout::new();
     let body = body_with(list_node(), Some(list_ty(int(), 0)));
-    assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 8);
+    assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 16);
 }
 
 // ---- allocating: nothing --------------------------------------------------
@@ -253,7 +264,7 @@ fn multiple_allocations_sum_in_one_frame() {
     let body = b.finish();
     assert_eq!(
         frame_alloc_footprint(&body, &layout).bounded_bytes,
-        16 + 8 + 2 * 8
+        16 + 16 + 2 * 8
     );
 }
 
@@ -316,10 +327,11 @@ fn string_typed_alloc_counts_like_the_concat_it_desugared_from() {
 #[test]
 fn list_typed_alloc_counts_like_the_list_it_desugared_from() {
     // The LC4 list desugaring stamps the list's checked type on its `Alloc`:
-    // List<Int, 4> → handle (8) + 4 * 8, exactly the pre-LC4 `List` counting.
+    // List<Int, 4> → the declared descriptor (16) + 4 * 8, exactly what the
+    // `List` counting reaches by the same declaration-read law.
     let layout = FakeLayout::new();
     let f = frame_alloc_footprint(&alloc_body(Some(list_ty(int(), 4))), &layout);
-    assert_eq!(f.bounded_bytes, 8 + 4 * 8);
+    assert_eq!(f.bounded_bytes, 16 + 4 * 8);
     assert!(f.is_bounded());
 }
 
@@ -383,14 +395,14 @@ fn loop_factor_scales_an_alloc_site_by_the_declared_bound() {
     let body = b.finish();
     assert_eq!(
         frame_alloc_footprint(&body, &layout).bounded_bytes,
-        (8 + 4 * 8) * 8
+        (16 + 4 * 8) * 8
     );
 }
 
 #[test]
 fn nested_loop_factors_multiply() {
     // A site under `while<3>` inside `while<4>` carries the recorded product
-    // 12: (8 + 2·8) × 12 = 288. The pass records the product; the walk only
+    // 12: (16 + 2·8) × 12 = 384. The pass records the product; the walk only
     // multiplies once.
     let layout = FakeLayout::new();
     let mut b = BodyBuilder::new(span());
@@ -402,7 +414,7 @@ fn nested_loop_factors_multiply() {
     let body = b.finish();
     assert_eq!(
         frame_alloc_footprint(&body, &layout).bounded_bytes,
-        (8 + 2 * 8) * 12
+        (16 + 2 * 8) * 12
     );
 }
 
@@ -420,7 +432,7 @@ fn a_factor_of_one_is_the_unrecorded_default() {
     let body = b.finish();
     assert_eq!(
         frame_alloc_footprint(&body, &layout).bounded_bytes,
-        8 + 4 * 8
+        16 + 4 * 8
     );
 }
 

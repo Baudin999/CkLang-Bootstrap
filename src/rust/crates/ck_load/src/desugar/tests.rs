@@ -3,10 +3,16 @@
 
 use super::*;
 
+/// The deleted pump's loop head, assembled at runtime so this file stays
+/// outside architectural-rule R10's own scan (the R9 precedent).
+fn pump_probe() -> String {
+    format!("Supervisor::{}(", "live")
+}
+
 fn desugar(src: &str) -> DesugaredModule {
     let parsed = ck_parser::parse(ck_span::FileId(0), ck_lex::lex(ck_span::FileId(0), src));
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    desugar_actors(src, &parsed.tree).expect("page declares an actor")
+    desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS).expect("page declares an actor")
 }
 
 #[test]
@@ -17,7 +23,7 @@ fn hello_world_actor_expands_to_record_plus_impl_network() {
     println!("{}", out.src);
     assert!(
         out.src
-            .contains("record Main {\n  id: ActorId,\n  sup: usize,\n}")
+            .contains("record Main {\n  id: ActorId,\n  sup: usize,\n  tick: TickHandle,\n}")
     );
     assert!(out.src.contains("impl ActorSpawn<Main>"));
     assert!(out.src.contains("fn spawn(c: Main) -> Unit effect Log"));
@@ -106,7 +112,7 @@ fn counter_actor_rewrites_bindings_helpers_and_stop() {
     // the banned string is assembled to stay outside R9's own scan).
     let banned = format!("Supervisor::{}", "start");
     assert!(!out.src.contains(&banned));
-    assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
+    assert!(out.src.contains("Actor::ActorRef::<Counter> { id: ckid }"));
     assert!(out.src.contains("Supervisor::register(sup, region)"));
     assert!(out.src.contains("c.id with mut (minted);"));
     // stop reaches the registry base through the receiver — no cell.
@@ -131,14 +137,24 @@ fn counter_actor_rewrites_bindings_helpers_and_stop() {
 fn counter_actor_generates_the_payload_routing_runtime() {
     let out = desugar(COUNTER_SRC);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    // The generated runtime (§4/§8): ring view, drain, tag dispatch, sends.
-    assert!(out.src.contains("fn ck_ring(base: usize) -> Region"));
+    // The generated runtime (§4/§8, T9/T11): ONE MAILBOX PER RECEIVE, each
+    // with its own view and its own slot width, the drain, the tag dispatch
+    // and the sends.
+    assert!(out.src.contains("fn ck_mb_0(base: usize) -> Region"));
+    assert!(out.src.contains("fn ck_mb_1(base: usize) -> Region"));
     assert!(out.src.contains("fn ck_drain(cell: usize, id: ActorId)"));
     assert!(out.src.contains("0 -> ck_recv_0(c, mp)"));
     assert!(out.src.contains("1 -> ck_recv_1(c, mp)"));
-    // The payload law: delivery hands the block's payload address to the
+    // Mailbox 1 sits behind mailbox 0 in the SAME region — one mmap, one
+    // munmap, the split costing no extra syscall.
+    assert!(out.src.contains("let ahead = ck_mbb_0();"));
+    assert!(
+        out.src
+            .contains("fn ck_mbbytes() -> Int {\n  (ck_mbb_0() + ck_mbb_1())\n}")
+    );
+    // The payload law: delivery hands the slot's payload address to the
     // receive row (type-seated at `Inc`), the send fn takes the message VALUE
-    // and copies it into the ring block (`ck_put`, width-seated block sizing).
+    // and copies it into a claimed slot (`ck_put`, width-seated slot sizing).
     assert!(out.src.contains("Receive::receive(c, mp)"));
     assert!(
         out.src
@@ -146,12 +162,23 @@ fn counter_actor_generates_the_payload_routing_runtime() {
     );
     assert!(
         out.src
-            .contains("fn ck_put(src: usize, ring: Region, tag: Int, bytes: usize)")
+            .contains("fn ck_put(src: usize, mb: Region, slot: Int, stamp: Int, bytes: usize)")
     );
-    assert!(out.src.contains("fn ck_blk() -> Int"));
-    assert!(out.src.contains("Ring::peek_addr(ck_ring(base), 0)"));
+    assert!(out.src.contains("fn ck_blk_0() -> Int"));
+    assert!(out.src.contains("fn ck_blk_1() -> Int"));
+    // Selection is by ARRIVAL STAMP across the mailboxes, not by ring order.
+    assert!(out.src.contains("let stamp = ck_low(base);"));
+    assert!(out.src.contains("let tag = ck_tag(base, stamp);"));
+    // Each mailbox reports its own depth to the sizing path, from the same
+    // number the emitted text was written with.
+    let shape: Vec<(&str, u64)> = out
+        .mailboxes
+        .iter()
+        .map(|m| (m.message.as_str(), m.concurrency))
+        .collect();
+    assert_eq!(shape, [("Inc", 4), ("Report", 4)]);
     // One type seat per send (`m` → usize) + one per receive (`mp` → M); one
-    // width seat per send + one per message in `ck_blk`.
+    // width seat per send + one per mailbox in `ck_blk_i`.
     assert_eq!(out.type_seats.len(), 4);
     assert_eq!(out.width_seats.len(), 4);
     let mp_seat = out
@@ -160,6 +187,66 @@ fn counter_actor_generates_the_payload_routing_runtime() {
         .find(|t| &out.src[t.expr.0..t.expr.1] == "mp")
         .expect("delivery type seat");
     assert_eq!(&out.src[mp_seat.type_ref.0..mp_seat.type_ref.1], "Inc");
+}
+
+/// Every `Σ over receive fns` the desugar writes is an EXPLICITLY
+/// PARENTHESISED left fold — `((a + b) + c)`, never `a + b + c`.
+///
+/// CkLang refuses unparenthesised same-precedence chaining (E0146, "no
+/// associativity is universal"), so a bare `join(" + ")` capped an actor at TWO
+/// receive fns: the third made the compiler reject source it had generated
+/// itself. Three sums are folded, and they trip at DIFFERENT arities — the
+/// per-mailbox `ahead` offset sums `0..i` terms and so needs a FOURTH receive
+/// to reach three of them, while `ck_mbbytes` and `ck_filled` sum the whole
+/// receive set and trip at the third. Four receives is therefore the smallest
+/// source that pins all three at once.
+#[test]
+fn every_generated_sum_is_a_parenthesised_left_fold() {
+    let src = r"mod Sink
+
+record A {}
+record B {}
+record C {}
+record D {}
+
+actor Sink {
+  fn spawn() -> Unit {}
+  fn receive<A>(m: A) -> Unit {}
+  fn receive<B>(m: B) -> Unit {}
+  fn receive<C>(m: C) -> Unit {}
+  fn receive<D>(m: D) -> Unit {}
+}
+";
+    let out = desugar(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    // Site 1 — the per-mailbox `ahead` offset, one fold per mailbox after the
+    // first: one term stands alone, two and three nest.
+    assert!(out.src.contains("let ahead = ck_mbb_0();"));
+    assert!(out.src.contains("let ahead = (ck_mbb_0() + ck_mbb_1());"));
+    assert!(
+        out.src
+            .contains("let ahead = ((ck_mbb_0() + ck_mbb_1()) + ck_mbb_2());")
+    );
+    // Site 2 — the actor's whole mailbox area (what `ck_start` reserves and
+    // `Actor::stop` frees).
+    assert!(out.src.contains(
+        "fn ck_mbbytes() -> Int {\n  (((ck_mbb_0() + ck_mbb_1()) + ck_mbb_2()) + ck_mbb_3())\n}"
+    ));
+    // Site 3 — the drain's pending count across the split mailboxes.
+    assert!(out.src.contains(
+        "fn ck_filled(base: usize) -> Int {\n  (((Slots::filled(ck_mb_0(base)) + \
+         Slots::filled(ck_mb_1(base))) + Slots::filled(ck_mb_2(base))) + \
+         Slots::filled(ck_mb_3(base)))\n}"
+    ));
+    // Nothing anywhere in the generated page chains two `+` without a paren
+    // between them: that shape IS the defect, so it is checked as an absence
+    // and not only at the three known sites.
+    for line in out.src.lines() {
+        assert!(
+            line.matches(" + ").count() <= 1 || line.contains(") + "),
+            "generated line chains `+` without parentheses (E0146): {line}"
+        );
+    }
 }
 
 #[test]
@@ -200,20 +287,27 @@ actor Main {
     assert!(!out.src.contains(".send("), "no direct send survives");
     // §4/§5 child-start rewrite: routes to the target's `ck_start` free fn
     // (handed c.sup), wrapped in an `ActorRef` at this trait-method site.
-    assert!(
-        out.src
-            .contains("{ let ckid = Counter::ck_start(c.sup); Actor::ActorRef { id: ckid } }")
-    );
+    assert!(out.src.contains(
+        "{ let ckid = Counter::ck_start(c.sup); \
+                 Actor::ActorRef::<Counter::Counter> { id: ckid } }"
+    ));
     assert!(
         !out.src.contains("Actor::start::<"),
         "no trait child-start survives in an actor body"
     );
-    // §3a: a receive-less root pumps the registry until it empties (base c.sup).
+    // §3a, D4: NOTHING is appended to the user's `spawn` body. The receive-less
+    // root's registry pump — a `while<1024>` loop over the registry's live
+    // count, built from a page-local scan of this very function's text — is
+    // deleted; every actor drives itself off its own `Floor::tick`, which is
+    // why a grandchild is dispatched exactly like a child.
     assert!(
-        out.src
-            .contains("while<1024> Supervisor::live(c.sup) > 0 {")
+        !out.src.contains(&pump_probe()),
+        "the root pump is deleted: nothing generated reads the registry's live count"
     );
-    assert!(out.src.contains("Counter::ck_drain(c.sup, counter.id);"));
+    assert!(
+        !out.src.contains("Counter::ck_drain("),
+        "a spawner never drains its target — the target's own tick does"
+    );
     // …and settles by topology (`ck_settle`): below a supervisor it is
     // TRANSIENT (never registered — released, id 0); started as the ROOT
     // (`sup == 0`) it persists and its id IS its region address. No register
@@ -227,10 +321,10 @@ actor Main {
     assert!(out.src.contains("true  -> region"));
     assert!(out.src.contains("false -> ck_release(region)"));
     assert!(out.src.contains("let ckid = ck_start(0::usize);"));
-    assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
+    assert!(out.src.contains("Actor::ActorRef::<Main> { id: ckid }"));
     // No cell-seated registry placeholder survives (the surviving `0::usize`
     // arg-0 is the release-seated transient munmap, not a registry op).
-    assert!(!out.src.contains("Supervisor::live(0::usize)"));
+    assert!(!out.src.contains(&format!("{}0::usize)", pump_probe())));
     assert!(!out.src.contains("ck_send_Inc(0::usize"));
     assert!(!out.src.contains("ck_drain(0::usize"));
 }
@@ -375,50 +469,308 @@ fn a_receive_slot_binder_needs_a_plain_binder_e0312() {
     }
 }
 
-/// **Site 3** — the binder of a `let … = Actor::start::<Mod::Ty>()`, which the
-/// generated root pump reads as `<binder>.id`.
+/// A child start binds an ordinary `let`, and the desugar has nothing to say
+/// about its pattern.
 ///
-/// This is the site where the silent pick produced a silently WRONG program:
-/// `let Point(a, b): ActorRef<…> = Actor::start::<…>()` generated
-/// `Counter::ck_drain(c.sup, a.id)` — draining through a destructured component
-/// instead of the handle. The zero-binder pun was worse again: the whole
-/// `while<1024> …` pump block disappeared, so the spawned child was never
-/// drained and the page checked clean. Both probed on the pre-change binary.
+/// This was E0312's **site 3**: the deleted root pump spliced the binder's name
+/// into the target module's drain, called through the SPAWNER's own receiver,
+/// so a destructuring pattern
+/// there either drained through a component (`let Point(a, b)` → `a.id`) or,
+/// for the zero-binder pun, silently dropped the whole pump block. Both were
+/// probed on the pre-change binary. The pump is gone and with it the splice, so
+/// the pattern is nobody's business but the ordinary `let` law's — and the
+/// three-site E0312 becomes a two-site one.
 #[test]
-fn a_spawn_lets_binder_needs_a_plain_binder_e0312() {
+fn a_child_start_let_may_destructure_freely() {
     for (why, pattern) in BAD_PATTERNS {
         let src = format!(
             "mod M\n\nactor M {{\n  fn spawn() -> Unit {{\n    let {pattern}: ActorRef<C::C> = Actor::start::<C::C>();\n  }}\n}}\n"
         );
-        assert_eq!(
-            codes(&src),
-            ["E0312"],
-            "`let {pattern} = Actor::start::<C::C>()` ({why}) must raise exactly one E0312"
-        );
         assert!(
-            !desugar(&src).src.contains("ck_drain"),
-            "with no handle name to splice, the pump must not be generated at all — \
-             never guessed from one arm of the pattern"
+            codes(&src).is_empty(),
+            "`let {pattern} = Actor::start::<C::C>()` ({why}) is an ordinary `let` now — \
+             nothing splices its binder into generated text"
         );
     }
-    // The legal form stays silent and pumps through the handle.
+    // …and the start itself still rewrites to the one spawn law.
     let ok = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    let h: ActorRef<C::C> = Actor::start::<C::C>();\n  }\n}\n";
     assert!(codes(ok).is_empty());
-    assert!(desugar(ok).src.contains("C::ck_drain(c.sup, h.id);"));
+    assert!(desugar(ok).src.contains("C::ck_start(c.sup)"));
 }
 
-/// The ordering half of site 3: `spawn_target_of_let` sees EVERY `let` in the
-/// body, so the binder check must run only after the `Actor::start::<…>` shape is
-/// established. A destructuring `let` that starts no actor is none of the pump's
-/// business — diagnosing it would make E0312 fire on ordinary CkLang.
+/// The pair E0313 refused — a receive-less actor that starts children AND stops
+/// itself — composes now, because nothing is appended to the `spawn` body for
+/// the freed receiver to be read by. The refusal existed only for the pump's
+/// splice; deleting the splice deletes its whole reason to exist.
+///
+/// Reachability was transitive over the helper call graph, so all three depths
+/// are checked: the shape that crashed named `stop` nowhere in `spawn`.
 #[test]
-fn a_non_spawn_let_may_destructure_freely() {
-    let src = "mod M\n\nactor M {\n  fn spawn() -> Unit {\n    let Point(a, b): Point = q;\n    let h: ActorRef<C::C> = Actor::start::<C::C>();\n  }\n}\n";
+fn a_child_starting_root_may_stop_itself() {
+    for (why, body) in [
+        ("stopped directly in `spawn`", "stop();"),
+        ("stopped through a helper", "done();"),
+        ("stopped two helpers deep", "outer();"),
+    ] {
+        let src = format!(
+            "mod M\n\nactor M {{\n  fn spawn() -> Unit {{\n    \
+             let h: ActorRef<C::C> = Actor::start::<C::C>();\n    {body}\n  }}\n  \
+             fn outer() -> Unit {{ done(); }}\n  fn done() -> Unit {{ stop(); }}\n}}\n"
+        );
+        assert!(
+            codes(&src).is_empty(),
+            "a receive-less actor that starts a child and {why} is legal under the \
+             per-actor drive"
+        );
+        let out = desugar(&src).src;
+        assert!(
+            !out.contains(&pump_probe()),
+            "no pump is appended, so nothing reads the receiver after the author's \
+             last statement:\n{out}"
+        );
+    }
+}
+
+/// The drive (D4): an actor with a receive set registers ONE tick in its own
+/// `ck_start`, as the LAST thing that happens there — after `ActorSpawn::spawn`
+/// has returned, so no fire can land in half-built state — and it carries no
+/// loop of its own. A receive-less actor registers nothing: it has no mailbox,
+/// so there is nothing to drain and nothing to hold the program open.
+#[test]
+fn an_actor_with_receives_arms_its_own_tick_last() {
+    let src = "mod M\n\nrecord Inc {}\n\nactor M {\n  let mut n: u8 = 0::u8;\n  \
+               fn spawn() -> Unit {}\n  fn receive<Inc>(m: Inc) -> Unit {}\n}\n";
+    let out = desugar(src).src;
     assert!(
-        codes(src).is_empty(),
-        "E0312 must not reach a `let` that is not a child-start"
+        out.contains("fn ck_beat(cell: Region, id: Int) -> Int"),
+        "{out}"
     );
-    assert!(desugar(src).src.contains("C::ck_drain(c.sup, h.id);"));
+    assert!(
+        out.contains("Floor::tick(ck_beat, ckcell, id::Int, 1000000)"),
+        "{out}"
+    );
+    // The arm is the last statement before `ck_start` yields the minted id.
+    assert!(
+        out.contains("ActorSpawn::spawn(c);\n  ck_arm(sup, minted);\n  minted\n"),
+        "the tick is armed after `spawn` returns and before nothing else:\n{out}"
+    );
+    // The drive is the one unbounded recurrence — it declares no loop itself.
+    let drive = out
+        .split("fn ck_beat(")
+        .nth(1)
+        .and_then(|t| t.split("\nfn ck_wind(").next())
+        .expect("the drive block");
+    assert!(
+        !drive.contains("while<"),
+        "the per-actor drive carries no iteration bound of its own — the recurrence \
+         in the entry shell is the one unboundedness:\n{drive}"
+    );
+    let recvless = desugar("mod W\n\nactor W {\n  fn spawn() -> Unit {}\n}\n").src;
+    assert!(
+        !recvless.contains("Floor::tick("),
+        "a receive-less actor has no mailbox, so it registers no tick:\n{recvless}"
+    );
+}
+
+/// The reentrancy guard: the handler makes its OWN registration one-shot for
+/// the span of its body, so the recurrence cannot select the row again while
+/// the previous call is on the stack — and the re-arm is skipped when the drain
+/// stopped the actor, which is what lets the program end.
+#[test]
+fn a_drain_disarms_its_own_registration_and_re_arms_only_if_it_survived() {
+    let src = "mod M\n\nrecord Inc {}\n\nactor M {\n  let mut n: u8 = 0::u8;\n  \
+               fn spawn() -> Unit {}\n  fn receive<Inc>(m: Inc) -> Unit {}\n}\n";
+    let out = desugar(src).src;
+    assert!(
+        out.contains(
+            "let h = ck_hnd(base);\n  Tick::stop(h);\n  ck_drain(cell, id);\n  \
+             let live = Supervisor::peek_base(cell, id);\n  if live > 0 {\n    Tick::arm(h);\n  }"
+        ),
+        "disarm → drain → guarded re-arm:\n{out}"
+    );
+}
+
+/// A **receive-less** actor still declares `ck_drain` — the empty one. The pump
+/// is built page-locally from `let h = Actor::start::<Mod::Ty>()` and `Mod` is a
+/// different page, so the caller cannot know whether the target has receives;
+/// the target's own expansion is the only place that fact lives, and it answers
+/// with the honest nothing (no mailbox, so nothing to drain). Without it,
+/// starting a receive-less child was `E0301 cannot find ck_drain in module Mod`.
+#[test]
+fn a_receive_less_actor_declares_the_empty_drain() {
+    let recvless = desugar("mod W\n\nactor W {\n  fn spawn() -> Unit {}\n}\n").src;
+    assert!(
+        recvless.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  0\n}"),
+        "a receive-less actor's drain is the empty one:\n{recvless}"
+    );
+    // ...and NONE of the mailbox that would have no terms in it: no mailbox
+    // view, no slot sizing, no dispatch table, no send fn.
+    for absent in ["ck_mb_", "ck_blk_", "ck_dispatch", "ck_send_", "ck_step"] {
+        assert!(
+            !recvless.contains(absent),
+            "`{absent}` is mailbox text — a receive-less actor has no mailbox at all"
+        );
+    }
+
+    // An actor WITH receives keeps the real drain, and its condition fn.
+    let receiver = desugar(COUNTER_SRC).src;
+    assert!(receiver.contains("fn ck_drain(cell: usize, id: ActorId) -> Int {\n  let n ="));
+    assert!(receiver.contains("fn ck_more(cell: usize, id: ActorId, i: Int, n: Int) -> Int"));
+}
+
+/// **One drain services the messages RESIDENT when it began.** The count is read
+/// ONCE into `n` and the loop steps exactly that many times, so a message a
+/// handler enqueues mid-pass waits for the next tick and a tick's duration is
+/// `resident × worst handler` rather than a function of runtime data.
+///
+/// The loop's static bound is `Σ over the receive fns of concurrency N` — the
+/// ring's own capacity, written as an integer literal. `Counter` declares two
+/// receives at the default depth 4, so it is 8; raising one clause moves the
+/// literal with it. Nothing here is a guess: a mailbox holds at most the slots
+/// it declared, `ck_filled` therefore never exceeds Σ, and the counted loop
+/// cannot reach the bound. The magic `1024` it replaced was derived from nothing.
+///
+/// The condition also carries LIVENESS: `ck_more` probes `ck_pending` (0 for a
+/// stopped instance) before it looks at the count, because a handler may
+/// lawfully `stop()` its own actor and `stop` munmaps the region.
+#[test]
+fn the_drain_pass_is_counted_and_bounded_by_the_declared_ring() {
+    let two_defaults = desugar(COUNTER_SRC).src;
+    assert!(
+        two_defaults.contains(
+            "fn ck_drain(cell: usize, id: ActorId) -> Int {\n  \
+             let n = ck_pending(cell, id);\n  \
+             let mut i: Int = 0;\n  \
+             while<8> ck_more(cell, id, i, n) > 0 {\n    \
+             ck_step(cell, id);\n    \
+             i with mut i + 1;\n  \
+             }\n  \
+             0\n}"
+        ),
+        "two receives at the default `concurrency 4` fold to a ring of 8:\n{two_defaults}"
+    );
+    assert!(
+        !two_defaults.contains("while<1024>"),
+        "the magic 1024 is deleted, not re-homed:\n{two_defaults}"
+    );
+    // The liveness half: the condition asks the registry before it asks the
+    // count, and the may-raise probe sits in a `let` initializer (LC10).
+    assert!(two_defaults.contains(
+        "fn ck_more(cell: usize, id: ActorId, i: Int, n: Int) -> Int {\n  \
+         let p = ck_pending(cell, id);\n  \
+         match i < n {\n    true  -> p\n    false -> 0\n  }\n}"
+    ));
+
+    // The literal IS the declared Σ, not a constant: one receive at 12 slots.
+    let declared = desugar(
+        "mod D\n\nrecord Inc {}\n\nactor D {\n  fn spawn() -> Unit {}\n  \
+         fn receive<Inc>(m: Inc) -> Unit concurrency 12 {}\n}\n",
+    )
+    .src;
+    assert!(
+        declared.contains("while<12> ck_more(cell, id, i, n) > 0"),
+        "the drain's bound follows the declared `concurrency`:\n{declared}"
+    );
+}
+
+/// A helper that touches NOTHING of the actor is not a method on it — it is a
+/// plain fn, and is emitted as one. The trait row it used to land in carried no
+/// `T` anywhere (`fn shout(line: String) -> Unit` inside `trait MainOps<T>`), so
+/// coherence had nothing to select on: the call never settled, lowering emitted
+/// `Unsupported`, and codegen refused it — `unsupported Floor IR form` out of a
+/// page that `ckc check` called clean.
+///
+/// The receiver rule is not weakened to fix it: `bump` still takes `c`, still
+/// through the per-actor trait. The helper set is SPLIT by the same analysis
+/// that was already computing the answer.
+#[test]
+fn a_helper_that_reaches_nothing_is_a_plain_fn_not_a_trait_method() {
+    let src = "mod M\n\nactor M {\n  let mut n: u8 = 0::u8;\n  \
+               fn spawn() -> Unit effect Log {\n    shout(\"hi\");\n    bump();\n  }\n  \
+               fn shout(line: String) -> Unit effect Log { Log::info(line); }\n  \
+               fn bump() -> Unit { n with mut (n + 1::u8); }\n}\n";
+    let out = desugar(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+
+    // The receiver-less helper: a free fn, effect row carried, called bare.
+    assert!(
+        out.src
+            .contains("\nfn shout(line: String) -> Unit effect Log"),
+        "the receiver-less helper is emitted at module scope:\n{}",
+        out.src
+    );
+    assert!(out.src.contains("shout(\"hi\");"));
+    assert!(
+        !out.src.contains("MOps::shout"),
+        "qualifying it was the bug — the row it named had no `T` to select on"
+    );
+
+    // The receiver-taking one is untouched: trait row, impl row, receiver last.
+    assert!(out.src.contains("trait MOps<T> {"));
+    assert!(out.src.contains("fn bump(c: T)"));
+    assert!(out.src.contains("fn bump(c: M) -> Unit"));
+    assert!(out.src.contains("MOps::bump(c)"));
+
+    // An actor whose helpers ALL reach nothing declares no trait at all — an
+    // empty `trait MOps<T> { }` would be a row with no method in it.
+    let all_free = desugar(
+        "mod M\n\nactor M {\n  fn spawn() -> Unit { let x: u8 = seven(); }\n  \
+         fn seven() -> u8 { 7::u8 }\n}\n",
+    )
+    .src;
+    assert!(all_free.contains("fn seven() -> u8"));
+    assert!(!all_free.contains("trait MOps"), "{all_free}");
+}
+
+/// `fn despawn` has a home: the generated `Actor::stop` runs it FIRST, while
+/// the region is still mapped and the state still readable, and only then
+/// releases the tick registration, deregisters and frees. `plan_actor.md` §1b
+/// names exactly this — the tick handle lives in `state` and is cleaned up in
+/// `despawn`. Before this it was refused (E0314), which was the honest interim
+/// answer to "nothing calls it"; the refusal loses its trigger here.
+#[test]
+fn a_despawn_slot_runs_from_the_generated_stop() {
+    let src = "mod M\n\nactor M {\n  let mut n: u8 = 0::u8;\n  fn spawn() -> Unit {}\n  \
+               fn despawn() -> Unit { n with mut (n + 1::u8); }\n}\n";
+    assert!(codes(src).is_empty(), "`despawn` is an ordinary slot now");
+    let out = desugar(src).src;
+    // The body is carried through the §2a receiver rewrite, like every slot.
+    assert!(
+        out.contains("fn ck_despawn(c: M) -> Unit  { c.n with mut (c.n + 1::u8); }"),
+        "{out}"
+    );
+    // …and `stop` runs it before anything is released.
+    assert!(
+        out.contains("ck_despawn(c);   // the author's `despawn` slot"),
+        "{out}"
+    );
+    // An actor that writes no `despawn` still gets the empty one, so `stop` is
+    // one uniform text with no branch on whether the slot was written.
+    let none = desugar("mod W\n\nactor W {\n  fn spawn() -> Unit {}\n}\n").src;
+    assert!(none.contains("fn ck_despawn(c: W) -> Unit {}"), "{none}");
+}
+
+/// `despawn` is recognized by NAME (`plan_actor.md` §2), so it is a slot and
+/// not a helper: it must not also land in the per-actor `Ops` trait, and a
+/// `despawn`-shaped name that is not the slot stays an ordinary helper.
+/// A duplicate is E0306, the same law `spawn` has.
+#[test]
+fn despawn_is_a_slot_not_a_helper() {
+    let out = desugar(
+        "mod M\n\nactor M {\n  let mut n: u8 = 0::u8;\n  fn spawn() -> Unit {}\n  \
+         fn despawn() -> Unit { n with mut (n + 1::u8); }\n}\n",
+    )
+    .src;
+    assert!(
+        !out.contains("MOps::despawn") && !out.contains("fn despawn(n"),
+        "the slot is not a trait method:\n{out}"
+    );
+    let later = "mod M\n\nactor M {\n  fn spawn() -> Unit {}\n  fn despawn_later() -> Unit {}\n}\n";
+    assert!(codes(later).is_empty());
+    assert!(desugar(later).src.contains("fn despawn_later()"));
+    let dup = "mod M\n\nactor M {\n  fn spawn() -> Unit {}\n  fn despawn() -> Unit {}\n  \
+               fn despawn() -> Unit {}\n}\n";
+    assert_eq!(codes(dup), ["E0306"]);
 }
 
 /// The expansion carries in the author's fns and adds its own; the two lists

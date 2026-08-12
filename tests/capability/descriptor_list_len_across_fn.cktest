@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// CELL: a `List<T, n>` PARAMETER carries its length across a `fn` boundary.
+//
+// Law:     a `newtype` value crosses as its declared representation's words
+//          (`plan_values_02.md` §4a). `List<T, size>` declares
+//          `(| position: usize, len: usize |)`, so a list argument is two
+//          words in the caller's registers and two words in the callee's — the
+//          same crossing a `String` parameter has always had, by the same rule
+//          rather than by a second one that happens to agree.
+// Position: the callee reads the half the CALLER wrote, not one it can see.
+//
+// This is the cell that says the descriptor is an ABI fact and not a local
+// convenience. `list_param_index` already proved a list parameter's ELEMENTS
+// are reachable in a callee — but it reached them through the buffer address
+// alone, which is one word, so it would still pass if the second word were
+// dropped at the boundary. Reading `len` inside `count` cannot: the answer is
+// 3 only if the caller's element count survived the crossing.
+//
+// The bound is 8 and the answer is 3, so `len` is what was written, not the
+// reservation (`list_bound_is_a_maximum`, from the other side).
+
+mod Main
+
+fn count(xs: List<Int, 8>) -> usize = xs.value.len
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [40, 2, 7];
+  match count(xs) == 3::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

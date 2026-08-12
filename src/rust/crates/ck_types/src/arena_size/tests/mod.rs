@@ -126,8 +126,19 @@ impl TypeLayout for FakeLayout {
     fn is_string(&self, id: TypeId) -> bool {
         id.0 == STRING
     }
-    fn is_empty_string(&self, id: TypeId) -> bool {
-        id.0 == EMPTY_STRING
+    fn newtype_rep(&self, id: TypeId) -> Vec<(String, Ty)> {
+        // The fake twin of `Types.ck`'s roster: `newtype String<size: Size>`,
+        // `newtype EmptyString` and `newtype List<T, size: Size>` are declared
+        // with the IDENTICAL `= (| position: usize, len: usize |)`
+        // representation, so the fake gives all three the identical two-word
+        // rep — the whole point being that no type carries a width constant on
+        // either side of the trait.
+        match id.0 {
+            STRING | EMPTY_STRING | LIST => {
+                vec![("position".to_owned(), int()), ("len".to_owned(), int())]
+            }
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -481,49 +492,65 @@ fn payload_free_variant_in_union_with_payload_case() {
     assert_eq!(bounded(&u, &l), 16);
 }
 
-// ---- bounded lists: handle + N × stride ----------------------------------
+// ---- bounded lists: descriptor + N × stride ------------------------------
+// The descriptor is the `(position, len)` pair `Types.ck` declares for BOTH
+// `List<T, size>` and `String<size>` — 16 bytes, read off the declaration by
+// `TypeLayout::newtype_rep`, never a constant. It was 8 while a stale
+// `LIST_HANDLE_BYTES` outlived the deleted `ValueRepr::ListPtr`.
 
 #[test]
 fn list_of_int_n4() {
     let l = FakeLayout::new();
-    assert_eq!(bounded(&list(int(), 4), &l), 8 + 4 * 8);
+    assert_eq!(bounded(&list(int(), 4), &l), 16 + 4 * 8);
 }
 #[test]
-fn list_of_int_n0_is_handle_only() {
+fn list_of_int_n0_is_descriptor_only() {
+    // An empty bound is the descriptor alone — and the descriptor is the same
+    // two words a `String` carries, so this is the cell that would have caught
+    // the drift on its own.
     let l = FakeLayout::new();
-    assert_eq!(bounded(&list(int(), 0), &l), 8);
+    assert_eq!(bounded(&list(int(), 0), &l), 16);
+    assert_eq!(
+        bounded(&list(int(), 0), &l),
+        type_size(&string_ty(), &l).bounded_bytes,
+        "`List` and `String` declare the IDENTICAL representation in Types.ck"
+    );
 }
 #[test]
 fn list_of_int_n1() {
     let l = FakeLayout::new();
-    assert_eq!(bounded(&list(int(), 1), &l), 16);
+    assert_eq!(bounded(&list(int(), 1), &l), 16 + 8);
 }
 #[test]
 fn list_of_int_n12() {
     let l = FakeLayout::new();
-    assert_eq!(bounded(&list(int(), 12), &l), 8 + 12 * 8);
+    assert_eq!(bounded(&list(int(), 12), &l), 16 + 12 * 8);
 }
 #[test]
 fn list_of_records_uses_record_stride() {
-    // stride = record{Int, Int} = 16; List<_, 3> = 8 + 3 * 16.
+    // stride = record{Int, Int} = 16; List<_, 3> = 16 + 3 * 16.
     let l = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
-    assert_eq!(bounded(&list(rec(1), 3), &l), 8 + 3 * 16);
+    assert_eq!(bounded(&list(rec(1), 3), &l), 16 + 3 * 16);
 }
 #[test]
 fn list_of_strings_bounded_handles_unbounded_content() {
     let l = FakeLayout::new();
     let s = type_size(&list(string_ty(), 4), &l);
-    assert_eq!(s.bounded_bytes, 8 + 4 * 16, "handle + 4 String handles");
+    assert_eq!(
+        s.bounded_bytes,
+        16 + 4 * 16,
+        "the list's own descriptor + 4 String descriptors"
+    );
     assert_eq!(s.unbounded.len(), 1, "the element content is unbounded");
     assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
 }
 #[test]
 fn list_without_bound_is_unbounded() {
-    // `List<Int>` (no N): handle counted, content unbounded.
+    // `List<Int>` (no N): descriptor counted, content unbounded.
     let l = FakeLayout::new().named(LIST, "List");
     let ty = nom(LIST, vec![int()]);
     let s = type_size(&ty, &l);
-    assert_eq!(s.bounded_bytes, 8);
+    assert_eq!(s.bounded_bytes, 16);
     assert_eq!(s.unbounded[0].reason, UnboundedReason::ListWithoutBound);
     assert_eq!(s.unbounded[0].ty, "List");
 }
@@ -548,16 +575,16 @@ fn record_of_records() {
 }
 #[test]
 fn record_with_list_field() {
-    // { items: List<Int, 3>, n: Int } = (8 + 24) + 8.
+    // { items: List<Int, 3>, n: Int } = (16 + 24) + 8.
     let l = FakeLayout::new().record(1, &[("items", list(int(), 3)), ("n", int())]);
-    assert_eq!(bounded(&rec(1), &l), 8 + 24 + 8);
+    assert_eq!(bounded(&rec(1), &l), 16 + 24 + 8);
 }
 #[test]
 fn list_of_records_with_string_field() {
-    // List<{id:Int, name:String}, 2> = 8 + 2 * 24, content unbounded.
+    // List<{id:Int, name:String}, 2> = 16 + 2 * 24, content unbounded.
     let l = FakeLayout::new().record(1, &[("id", int()), ("name", string_ty())]);
     let s = type_size(&list(rec(1), 2), &l);
-    assert_eq!(s.bounded_bytes, 8 + 2 * 24);
+    assert_eq!(s.bounded_bytes, 16 + 2 * 24);
     assert_eq!(s.unbounded.len(), 1);
     assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
 }
@@ -598,11 +625,11 @@ fn list_element_unbounded_reports_element_path() {
 }
 #[test]
 fn deep_record_list_record_mix() {
-    // { rows: List<{k:Int, v:Int}, 4>, flag: Bool } = (8 + 4*16) + 1.
+    // { rows: List<{k:Int, v:Int}, 4>, flag: Bool } = (16 + 4*16) + 1.
     let l = FakeLayout::new()
         .record(9, &[("k", int()), ("v", int())])
         .record(1, &[("rows", list(rec(9), 4)), ("flag", nom(BOOL, vec![]))]);
-    assert_eq!(bounded(&rec(1), &l), 8 + 4 * 16 + 1);
+    assert_eq!(bounded(&rec(1), &l), 16 + 4 * 16 + 1);
 }
 
 // ---- recursion (cycle) detection -----------------------------------------
@@ -668,7 +695,7 @@ fn frame_with_string_local_is_unbounded() {
 #[test]
 fn frame_with_list_local() {
     let f = frame_size(&[list(int(), 5)], &FakeLayout::new());
-    assert_eq!(f.bounded_bytes, 8 + 5 * 8);
+    assert_eq!(f.bounded_bytes, 16 + 5 * 8);
 }
 
 // ---- per-actor assembly + named factors ----------------------------------
@@ -697,8 +724,7 @@ fn arena_size_recursion_depth_defaults_to_one() {
 #[test]
 fn arena_size_mailbox_defaults_to_zero() {
     let a = arena_size(&[int()], &[], &FakeLayout::new());
-    assert_eq!(a.mailbox.max_messages, 0);
-    assert_eq!(a.mailbox.message_size, 0);
+    assert!(a.mailbox.terms.is_empty());
     assert_eq!(a.mailbox.bytes(), 0);
 }
 #[test]
@@ -710,12 +736,11 @@ fn call_stack_bytes_multiplies_by_depth() {
     assert_eq!(cs.bytes(), 72);
 }
 #[test]
-fn mailbox_bytes_multiplies_capacity_by_message_size() {
-    let mb = Mailbox {
-        max_messages: 8,
-        message_size: 16,
-    };
-    assert_eq!(mb.bytes(), 128);
+fn mailbox_bytes_sums_each_receives_header_plus_its_own_slots() {
+    // Two receive fns of different depth and width: each pays Slots.ck's
+    // 16-byte header plus its OWN `concurrency × (stamp + message)`.
+    let mb = Mailbox::from_terms([("A".to_owned(), 8, 8), ("B".to_owned(), 2, 0)]);
+    assert_eq!(mb.bytes(), (16 + 8 * 16) + (16 + 2 * 8));
 }
 #[test]
 fn arena_bounded_bytes_sums_all_three_regions() {
@@ -725,13 +750,11 @@ fn arena_bounded_bytes_sums_all_three_regions() {
             frame_bytes: 20,
             recursion_depth: 2,
         },
-        mailbox: Mailbox {
-            max_messages: 3,
-            message_size: 4,
-        },
+        mailbox: Mailbox::from_terms([("M".to_owned(), 3, 0)]),
         unbounded: Vec::new(),
     };
-    assert_eq!(a.bounded_bytes(), 10 + 40 + 12);
+    // state 10 + call_stack (20 × 2 = 40) + mailbox (header 16 + 3 × 8 = 40).
+    assert_eq!(a.bounded_bytes(), 10 + 40 + 40);
     assert!(a.is_bounded());
 }
 #[test]

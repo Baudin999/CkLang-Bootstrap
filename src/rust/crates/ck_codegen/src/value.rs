@@ -8,7 +8,7 @@
 //! Cranelift stack slot, [`ExprKind::Alloc`] to the one alloc-leaf call
 //! ([`super::leaf`]), [`ExprKind::Load`] / [`ExprKind::Store`] to
 //! loads/stores at pass-computed offsets, [`ExprKind::Offset`] to
-//! `base + index * stride`, [`ExprKind::StrValue`] to its two component
+//! `base + index * stride`, [`ExprKind::FlatValue`] to its component
 //! words. **No offset or width is derived here**: the layout law lives in
 //! [`ck_lower::layout`] and the transitional mock paths import it
 //! ([`value_repr`] / [`value_width`] are thin span-erroring wrappers over it).
@@ -36,7 +36,7 @@ use ck_span::Span;
 use ck_types::Ty;
 
 use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution};
-use ck_lower::layout::{self, ClifRepr, RecordLayout, RecordLayouts, ValueRepr};
+use ck_lower::layout::{self, ClifRepr, Crossing, RecordLayout, RecordLayouts, ValueRepr};
 
 use super::binding::{apply_scalar_convert, apply_scalar_op};
 use super::strings::emit_scalar_const;
@@ -54,10 +54,10 @@ const FIELD_ALIGN_SHIFT: u8 = 3;
 pub(super) fn repr_types(repr: &ValueRepr, pointer: Type) -> Vec<Type> {
     match repr {
         ValueRepr::Int | ValueRepr::Variant => vec![types::I64],
-        // Two pointer words: a `String`'s `(ptr, len)` pair, and (LC7) the
-        // closure value's `(fn_ptr, env_ptr)` pair.
-        ValueRepr::Str | ValueRepr::Closure => vec![pointer, pointer],
-        ValueRepr::ListPtr => vec![pointer],
+        // (LC7) the closure value's `(fn_ptr, env_ptr)` pair.
+        ValueRepr::Closure => vec![pointer, pointer],
+        // A raw arena / mock-buffer address — one machine pointer.
+        ValueRepr::Ptr => vec![pointer],
         // The pass-emitted byte-copy loop's transfer granularity (LC4).
         ValueRepr::Byte => vec![types::I8],
         // A sub-word scalar word (A3/A4b float + B2b narrow int) — the native
@@ -65,10 +65,12 @@ pub(super) fn repr_types(repr: &ValueRepr, pointer: Type) -> Vec<Type> {
         // soft-float; a narrow int its genuine `I8`/`I16`/`I32`; [`clif_type`]).
         ValueRepr::Scalar(ty) => vec![clif_type(ClifRepr::of_leaf(*ty))],
         // FC-a: a record value type crosses as its fields' words in order, fully
-        // flattened — each slot recursively contributes its own Cranelift types
-        // (a scalar one, a `String` two, a nested record its flattened list).
-        // Selection is on the layout's shape, never a type name.
-        ValueRepr::Record(layout) => layout
+        // flattened, and a `newtype`'s flat descriptor IS those words — so both
+        // expand identically here, each slot recursively contributing its own
+        // Cranelift types. The `(position, len)` pair a `String` or a `List`
+        // crosses as is this expansion over the two `usize` slots its `Types.ck`
+        // declaration spells. Selection is on the layout's shape, never a name.
+        ValueRepr::Flat(layout) | ValueRepr::Record(layout) => layout
             .fields
             .iter()
             .flat_map(|slot| repr_types(&slot.repr, pointer))
@@ -89,8 +91,11 @@ pub(super) fn abi_layout_of<'a>(
     match ty {
         // Type ARGUMENTS are ignored: a row exists only for a record whose
         // fields are all concrete (the phantom-parameter law — `ActorRef<T>`),
-        // so the head id alone selects the one shape.
-        Ty::Nominal { id, .. } => layouts.get(id),
+        // so the head id alone selects the one shape. A `newtype`'s
+        // [`Crossing::Flat`] row is NOT a frame — its words have no base
+        // pointer — so it is not an ABI *layout* in this sense and is filtered
+        // out here; the flat shapes are resolved on the value side.
+        Ty::Nominal { id, .. } => layouts.get(id).filter(|l| l.crossing != Crossing::Flat),
         Ty::Union(members) => members.iter().find_map(|m| abi_layout_of(m, layouts)),
         _ => None,
     }
@@ -118,13 +123,12 @@ pub(super) fn abi_layout_at(body: &floor_ir::Body, ty: &Ty) -> Option<Arc<Record
 /// The flattened `(offset, type)` return words of a **multi-word by-value
 /// return** — the callee loads each off its result frame's base pointer to fill
 /// the signature's return slots. A **record** (FC-a) is its `record_flat_words`
-/// sequence; a **`String`** is its `(ptr, len)` pair — two pointer words at
-/// offsets `0` and one word (the transitional `ValueRepr::Str` residue: `Ty::String`
-/// itself is already collapsed — `String` types as an ordinary `Nominal`, no
-/// checker-level variant — but codegen's shape-keyed repr still carries `Str`
-/// as its own two-word tag rather than a `RecordLayout`, so it needs its own
-/// arm here until that repr folds into the generic record law too). `None`
-/// for a single-word / `Unit` return (the caller uses `ValueWord`).
+/// sequence, and a **`newtype`'s flat descriptor** is the same flattening over
+/// its declared representation: a `String`'s `(position, len)` pair is two words
+/// at offsets `0` and `8` because `Types.ck` declares two `usize` components,
+/// and a `List<T, n>` returns identically for the identical reason. One
+/// flattening, read off the declaration. `None` for a single-word / `Unit`
+/// return (the caller uses `ValueWord`).
 pub(super) fn ret_flat_words(
     body: &floor_ir::Body,
     ty: &Ty,
@@ -134,7 +138,7 @@ pub(super) fn ret_flat_words(
         return Some(record_flat_words(&layout, pointer));
     }
     match layout::value_repr_of_ty(body, ty)? {
-        ValueRepr::Str => Some(vec![(0, pointer), (pointer.bytes().cast_signed(), pointer)]),
+        ValueRepr::Flat(layout) => Some(record_flat_words(&layout, pointer)),
         _ => None,
     }
 }

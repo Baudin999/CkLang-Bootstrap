@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// CELL: enqueuing past the last block — the cursor CYCLES, it never bumps.
+//
+// Law:     "cycle" is advance-in-a-fixed-ring; "bump" would mean allocate,
+//          which a ring never does (plan_actor_state.md §4). A consumed block
+//          is not freed — it is OVER-WRITTEN by the next enqueue that reaches
+//          it, and the read cursor cycles behind the write cursor so arrival
+//          order survives the seam.
+// Position: a capacity-2 ring driven twice around, with the second pair
+//          landing on the two recycled blocks.
+//
+// The seam is the cell. `c == 13` and `d == 29` are read out of blocks 0 and
+// 1 — the same storage `a` and `b` came out of. Any confusion between the
+// cursors at the wrap (an off-by-one fold, a cursor that advances without
+// wrapping) lands on a different exact value.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(2, 8);
+  Ring::enqueue(ring, 7);
+  Ring::enqueue(ring, 11);
+  let a = Ring::dequeue(ring);
+  let b = Ring::dequeue(ring);
+  Ring::enqueue(ring, 13);
+  Ring::enqueue(ring, 29);
+  let c = Ring::dequeue(ring);
+  let d = Ring::dequeue(ring);
+  match a == 7 {
+    true -> match b == 11 {
+      true -> match c == 13 {
+        true -> match d == 29 {
+          true -> c + d
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,88 @@
+# page: /Pinger.ckh
+
+mod Pinger
+record Ping { n: Int }
+
+# page: /Pinger.ck
+
+mod Pinger
+
+record Ping { n: Int }
+
+actor Pinger {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    let peerMsg: Ponger::Pong = Ponger::Pong { n: 1 };
+    stop()
+  }
+}
+
+# page: /Ponger.ckh
+
+mod Ponger
+record Pong { n: Int }
+
+# page: /Ponger.ck
+
+mod Ponger
+
+record Pong { n: Int }
+
+actor Ponger {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Pong>(m: Pong) -> Unit {
+    let peerMsg: Pinger::Ping = Pinger::Ping { n: 1 };
+    stop()
+  }
+}
+
+# page: /Main.ck
+
+// CELL: what actually carries the module edge between two peer actors — the
+// message LITERAL, not the generated routing call.
+//
+// Law:     a cross-module record literal in EXPRESSION position is a module
+//          edge (`ck_resolve` · the DAG rule). A cross-module reference in
+//          TYPE position is not. So two actors whose message types live in
+//          each other's pages form a cycle the moment each merely CONSTRUCTS
+//          the peer's message — there is no `send` here at all, and E0601
+//          fires anyway.
+// Position: two actor pages, each naming the other's record in a `let`
+//          initializer; no send, no `ck_send_*`, no `ActorRef` field.
+//
+// This is the DISCRIMINATING sibling of `actor_mutual_send_cycle.cktest`.
+// That cell reads its E0601 off the generated `Ponger::ck_send_Pong(…)` call
+// and concludes the cycle is a property of where the routing fn lives. Half
+// true, and the missing half is decisive for anyone costing a routing change:
+//
+//   probed 2026-08-12, the same two pages with the peer `ActorRef<Peer::Peer>`
+//   fields but NO peer literal and NO send check CLEAN. A typed ref across
+//   pages is free.
+//
+//   probed 2026-08-12, this cell: the peer literal ALONE raises E0601, with
+//   every send removed.
+//
+// Therefore **moving send routing to a post-discovery stage would not make
+// `actor_mutual_send_cycle` compile.** Even routed perfectly, the payload the
+// author writes — `Ponger::Pong { … }` on Pinger's page — still spells the
+// peer's module in expression position and still closes the loop. The escape
+// is the one `actor_shared_protocol_page.cktest` already writes: hoist the
+// message types to a page neither actor owns, so no payload names a peer.
+// That cell's remaining failure is routing; this cell's is not.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let a: ActorRef<Pinger::Pinger> = Actor::start::<Pinger::Pinger>();
+  }
+}
+
+# capability
+
+typecheck: E0601

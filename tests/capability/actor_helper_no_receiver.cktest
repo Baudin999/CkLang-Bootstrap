@@ -1,0 +1,65 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Main.ck
+
+// CELL: an actor helper that touches NOTHING of the actor — no `let mut`
+// binding, no `stop`, no send, no child start.
+//
+// Law:     §2a's receiver rule is "a fn takes `c: T` iff it transitively
+//          touches an actor-scope binding or an ambient binder". A helper that
+//          touches none of them takes no receiver — and a trait method with no
+//          `T` anywhere in its signature is unselectable, because coherence
+//          keys on the type. So such a helper is not a method at all: it is
+//          emitted as a plain module-level `fn` and called by its bare name.
+// Position: the helper's own body, at the two ends of the receiver rule —
+//          `shout` reaches nothing, `bump` reaches the state.
+//
+// Observed before the fix: `ckc check` CLEAN, then
+// `codegen failed: unsupported Floor IR form`. The desugar put `shout` in
+// `trait MainOps<T> { fn shout(line: String) -> Unit }`, coherence never
+// settled the `MainOps::shout(…)` call site, lowering emitted
+// `ExprKind::Unsupported` for the unsettled call, and codegen's effect walk
+// refused that node — a clean-checking program failing in the back end, with a
+// message that named neither the helper nor the reason. It reproduced with no
+// effect row at all, so the effect clause was never the trigger; adding one
+// `with mut` made it compile, which is what identified the receiver as the
+// variable.
+//
+// Both ends are exercised here deliberately: `bump` proves the receiver-taking
+// path still goes through the per-actor trait, so the fix is a split of the
+// helper set and not the deletion of one half.
+
+mod Main
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit effect Log {
+    // The literal buckets to `String<16>`; `shout` takes the canonical
+    // `String<64>` surface, and the annotated `let` is the widening (the same
+    // `let tag: String = " USD"` spelling `Types.ck` uses throughout).
+    let line: String = "helper ran\n";
+    shout(line);
+    bump();
+  }
+
+  // Reaches nothing: a plain `fn`.
+  fn shout(line: String) -> Unit effect Log {
+    Log::info(line);
+  }
+
+  // Reaches the state: a `MainOps` method, receiver last.
+  fn bump() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# capability
+
+runs: 0

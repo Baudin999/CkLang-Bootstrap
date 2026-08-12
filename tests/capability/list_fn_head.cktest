@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// CELL: `List::head` — the first element, or `None`.
+//
+// Law:     total by construction — `Option<T>` says "maybe", so no error is
+//          raised. docs/types.md · Generics: there is no `Result`/`Either`
+//          wrapper; "no first element" is an ordinary absence.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module.
+//
+// This cell REGRESSED by stage ordering — `codegen: Unsupported` became
+// `lower: PayloadLayout` — and the honest reading is that it did not go
+// backwards, it went SIDEWAYS onto a wall that was always behind the first one.
+// It is recorded as measured rather than as it flatters, because the matrix's
+// whole value is that it says where the compiler actually stops.
+//
+// What changed: `head` delegates to `at`, and both now carry bound-free
+// signatures, so the list half of the problem is gone — the descriptor reads and
+// the index lower. What is left is the OPTION half: `at` returns `Option<Int>`,
+// and laying out a variant payload is its own unlanded law, which the pipeline
+// reaches earlier than codegen. The list stopped being the reason this fails.
+//
+// So `head` is not waiting on anything list-shaped, and the next reader should
+// not look for it here: `list_fn_len`, `list_fn_tail`, `list_fn_take` and
+// `list_fn_drop` all run, and they differ from this one only in not returning an
+// `Option`. `list_fn_at` and `list_fn_last` sit behind the same payload wall.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let h = Collection::head(xs);
+  42
+}
+
+# capability
+
+lower: PayloadLayout

@@ -76,14 +76,14 @@ fn value_of(root: &Node, label: &str) -> String {
 fn actor_state_region_matches_the_mem_query_exactly() {
     let tree = app_sizes(&corpus("actor_state"), &stdlib_root()).expect("actor_state is clean");
     let actor = find(&tree, "actor Main").expect("the entry actor is reported");
-    // `--mem`: `arena (calculated): 17 bytes bounded [state 17, call_stack 0, mailbox 0]`.
-    assert_eq!(actor.value.as_deref(), Some("17 B"));
-    assert_eq!(value_of(actor, "state"), "17 B");
+    // `--mem`: `arena (calculated): 25 bytes bounded [state 25, call_stack 0, mailbox 0]`.
+    assert_eq!(actor.value.as_deref(), Some("25 B"));
+    assert_eq!(value_of(actor, "state"), "25 B");
     assert_eq!(value_of(actor, "call stack"), "0 B");
     assert_eq!(value_of(actor, "mailbox"), "0 B");
 
     // The state region breaks down into the record's fields — the actor's own
-    // `let mut total: u8` plus the two header fields the §2a desugar prepends.
+    // `let mut total: u8` plus the three header fields the §2a desugar prepends.
     let state = find(actor, "state").expect("state region");
     let fields: Vec<(&str, &str)> = state
         .children
@@ -95,18 +95,108 @@ fn actor_state_region_matches_the_mem_query_exactly() {
         [
             ("id: u64", "8 B"),
             ("sup: u64", "8 B"),
+            ("tick: TickHandle", "8 B"),
             ("total: u8", "1 B")
         ],
-        "the region IS the record: 8 + 8 + 1 = 17"
+        "the region IS the record: 8 + 8 + 8 + 1 = 25"
+    );
+}
+
+/// T6 — the mailbox region is the §2a desugar's REAL ring shape
+/// (`ck_blk_i`/`ck_mbb_i`, `ck_load::desugar::lifecycle`), not the honest-
+/// but-wrong `0` FS5.0 shipped with — and after T9 it is ONE MAILBOX PER
+/// RECEIVE, each reported as its own term. `counter`'s `Counter` accepts two
+/// ZERO-FIELD messages (`Inc {}`, `Report {}`), so every slot is
+/// `8 (stamp) + 0 = 8` bytes wide; `receive<Inc>` declares `concurrency 5`
+/// (its sender's burst) and `receive<Report>` takes the default 4, so the
+/// region is `(16 + 5*8) + (16 + 4*8) = 56 + 48 = 104` — the exact number
+/// `--mem`'s `actor_arena_size` and this query must agree on (parity, like
+/// `actor_state_region_matches_the_mem_query_exactly` above).
+#[test]
+fn counter_reports_its_real_mailbox_bytes_per_receive() {
+    let tree = app_sizes(&corpus("counter"), &stdlib_root()).expect("counter is clean");
+    let actor = find(&tree, "actor Counter").expect("the receiving actor is reported");
+    assert_eq!(value_of(actor, "mailbox"), "104 B");
+    assert_eq!(
+        actor.value.as_deref(),
+        Some("129 B"),
+        "25 B state + 104 B mailbox"
+    );
+
+    // The breakdown is per `receive`, and the two terms differ ONLY by the
+    // depth their slots declared — that is the whole point of D1 + D2. Both are
+    // `mutating` (T15/D6): `Inc` writes `index` with `with mut`, and `Report`
+    // reaches `stop()` through `announce`.
+    let mb = find(actor, "mailbox").expect("the mailbox region");
+    let terms: Vec<(&str, &str)> = mb
+        .children
+        .iter()
+        .map(|c| (c.label.as_str(), c.value.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        terms,
+        [
+            ("receive<Inc> x 5 slots of 8 B · mutating", "56 B"),
+            ("receive<Report> x 4 slots of 8 B · mutating", "48 B"),
+        ]
+    );
+
+    let arena = actor_arena_size(&corpus("counter"), &stdlib_root()).expect("counter is clean");
+    assert_eq!(
+        arena.mailbox.bytes(),
+        104,
+        "`ckc sizes` and `--mem` must not disagree about one actor's mailboxes"
+    );
+    let shape: Vec<(&str, u64, u64)> = arena
+        .mailbox
+        .terms
+        .iter()
+        .map(|t| (t.message.as_str(), t.concurrency, t.message_size))
+        .collect();
+    assert_eq!(shape, [("Inc", 5, 8), ("Report", 4, 8)]);
+}
+
+/// The same law over `records_04`'s two receiving actors, whose messages
+/// differ in width: `Requester`'s `Reply { p: Person }` carries ONLY the
+/// 88-byte `Person` (slot `8 + 88 = 96`, mailbox `16 + 4 * 96 = 400`);
+/// `Mutator`'s `Update { p: Person, newAddress: Address, replyTo:
+/// ActorRef<Requester> }` carries the Person PLUS a whole extra `Address`
+/// (56 B) PLUS the reply handle (8 B) — its message is 152 B, not 88, so its
+/// slots are wider: `8 + 152 = 160`, mailbox `16 + 4 * 160 = 656`. Both
+/// numbers are the SAME formula; they differ only because the two receive
+/// slots' message types genuinely differ in width — reported honestly, never
+/// approximated from "the biggest embedded record".
+///
+/// The slot COUNT is 4 on both because each actor declares ONE `receive` and
+/// neither writes a `concurrency` clause (T8/D2: the count is the declared
+/// depth, defaulting to 4 — never a constant the driver keeps its own copy of).
+#[test]
+fn records_04_mailboxes_are_sized_off_each_receives_real_message_width() {
+    let tree = app_sizes(&corpus("records_04"), &stdlib_root()).expect("records_04 is clean");
+
+    let requester = find(&tree, "actor Requester").expect("Requester is reported");
+    assert_eq!(value_of(requester, "mailbox"), "400 B");
+    assert_eq!(
+        requester.value.as_deref(),
+        Some("424 B"),
+        "24 B state + 400 B mailbox"
+    );
+
+    let mutator = find(&tree, "actor Mutator").expect("Mutator is reported");
+    assert_eq!(value_of(mutator, "mailbox"), "656 B");
+    assert_eq!(
+        mutator.value.as_deref(),
+        Some("680 B"),
+        "24 B state + 656 B mailbox — `Update` is wider than the `Person` it carries"
     );
 }
 
 /// The `List` handle is a **project-global** nominal, not a module-scope name:
 /// `List` is declared in the stdlib's `Types` and an app module imports
 /// nothing, so a per-module `scope.lookup("List")` misses it and every `List`
-/// field sizes OPAQUE instead of `handle + N x stride`. Both size queries must
-/// resolve it the one way the type lift does, so the fixture's bounded
-/// `List<Int, 4>` state field is worth its 40 bytes on both.
+/// field sizes OPAQUE instead of `descriptor + N x stride`. Both size queries
+/// must resolve it the one way the type lift does, so the fixture's bounded
+/// `List<Int, 4>` state field is worth its 48 bytes on both.
 #[test]
 fn a_bounded_list_field_sizes_concretely_on_every_query_that_sizes_it() {
     let dir = fixture("sizes_list_state");
@@ -114,17 +204,57 @@ fn a_bounded_list_field_sizes_concretely_on_every_query_that_sizes_it() {
     let actor = find(&tree, "actor Main").expect("the entry actor is reported");
     assert_eq!(
         value_of(actor, "xs: List<i64, 4>"),
-        "40 B",
-        "handle (8) + 4 x stride (8) — never opaque"
+        "48 B",
+        "the DECLARED `(position, len)` descriptor (16) + 4 x stride (8) — \
+         never opaque, and never the one buffer-pointer word a stale \
+         `LIST_HANDLE_BYTES` constant claimed after `ValueRepr::ListPtr` was \
+         deleted"
     );
-    assert_eq!(actor.value.as_deref(), Some("56 B"), "8 + 8 + 40");
+    assert_eq!(actor.value.as_deref(), Some("72 B"), "8 + 8 + 8 + 48");
 
     // ...and `--mem`, which folds the same law over the same record, agrees.
     let arena = actor_arena_size(&dir, &stdlib_root()).expect("the fixture is clean");
     assert!(arena.is_bounded(), "nothing here is unsizable: {arena:?}");
     assert_eq!(
-        arena.state_bytes, 56,
+        arena.state_bytes, 72,
         "the two queries must not disagree about one record"
+    );
+}
+
+/// **T15 / owner decision D6 — the purity tier is reported per `receive`.**
+///
+/// The tier is DERIVED, never declared: nothing in the fixture writes one, and
+/// no generated signature changes with it (`ck_load::desugar::tier`). It rides
+/// the mailbox line because that line already IS the per-`receive` report, and
+/// this language is built so an AI author can read back what the compiler
+/// concluded rather than guess it.
+///
+/// All four cells of the classification, on one actor:
+///
+/// - `Bump` **mutating** — `with mut`, the one mutation operator, on a binding;
+/// - `Peek` **reading** — reaches the binding through a helper, never writes it;
+/// - `Free` **pure** — no actor-scope access and nothing effectful in reach;
+/// - `Noisy` **reading** — the half D6's prose does not name. It touches no
+///   state at all, yet it is not pure: it reaches an `effect` row through a
+///   helper, so its output is observable. It declares no row of its own,
+///   because a written row names only the effects a body incurs DIRECTLY
+///   (docs/effect-rows.md) — which is exactly why the effect half of the test
+///   is closed over the call graph and not read off the handler's own row.
+#[test]
+fn each_receive_reports_its_derived_purity_tier() {
+    let tree = app_sizes(&fixture("sizes_receive_tiers"), &stdlib_root())
+        .expect("the tier fixture is clean");
+    let actor = find(&tree, "actor Main").expect("the receiving actor is reported");
+    let mb = find(actor, "mailbox").expect("the mailbox region");
+    let terms: Vec<&str> = mb.children.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(
+        terms,
+        [
+            "receive<Bump> x 4 slots of 8 B · mutating",
+            "receive<Peek> x 4 slots of 8 B · reading",
+            "receive<Free> x 4 slots of 8 B · pure",
+            "receive<Noisy> x 4 slots of 8 B · reading",
+        ]
     );
 }
 
@@ -185,7 +315,7 @@ fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
         announce
             .value
             .as_deref()
-            .is_some_and(|v| v.starts_with("33 B + unbounded")),
+            .is_some_and(|v| v.starts_with("41 B + unbounded")),
         "the value refuses to pass its bounded part off as the whole: {:?}",
         announce.value
     );
@@ -219,8 +349,9 @@ fn a_frame_counts_every_slot_the_body_binds_and_what_the_body_allocates() {
         value_of(main, "stack (deepest call chain)"),
     ] {
         assert_eq!(
-            value, "80 B + unbounded (frame slots + body allocations)",
-            "`i: Int` (8) + `block: List<Int, 8>` (72) — never a bare 0"
+            value, "88 B + unbounded (frame slots + body allocations)",
+            "`i: Int` (8) + `block: List<Int, 8>` (80 = the declared 16-byte \
+             descriptor + 8 x 8) — never a bare 0"
         );
     }
     assert!(
@@ -245,7 +376,7 @@ fn a_body_that_only_allocates_still_has_a_frame() {
 }
 
 /// A file page is the AUTHOR's page. `actor_state` declares one actor with
-/// three fns; the §2a expansion adds six more, which are real code with real
+/// three fns; the §2a expansion adds seven more, which are real code with real
 /// bytes — so they are grouped and reported, never dropped and never listed as
 /// if the author had written them.
 #[test]
@@ -280,6 +411,18 @@ fn the_desugars_own_functions_are_grouped_apart_from_the_authors() {
     assert_eq!(
         inside,
         [
+            // The `despawn` slot the author did not write: `Actor::stop` runs
+            // it unconditionally, so the empty one is emitted rather than
+            // branching the generated `stop` on whether the slot exists.
+            "fn ck_despawn",
+            // A receive-less actor has no mailbox, so its drain is the empty
+            // one — but it is still emitted: the uniform surface every actor
+            // module publishes, answered on the page that holds the fact.
+            "fn ck_drain",
+            // The teardown half of the tick lifecycle law. A receive-less actor
+            // arms no tick, so its handle word is the zero its fresh mapping
+            // came with — which is exactly what the guard inside it is for.
+            "fn ck_disarm",
             "fn Actor::start",
             "fn Actor::stop",
             "fn Spawn::spawn",
@@ -329,7 +472,7 @@ fn an_actor_page_discloses_that_its_positions_are_the_desugars() {
     // The drift the caveat is about, measured: `actor Main {` is on the
     // author's line 16 and `fn add(n: u8)` on line 26.
     assert_eq!(find(&tree, "actor Main").and_then(span_line), Some(17));
-    assert_eq!(find(&tree, "fn MainOps::add").and_then(span_line), Some(37));
+    assert_eq!(find(&tree, "fn MainOps::add").and_then(span_line), Some(40));
 
     // A page the desugar never touched carries no caveat, because it needs none.
     let dfs = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
@@ -344,6 +487,77 @@ fn an_actor_page_discloses_that_its_positions_are_the_desugars() {
 /// The 1-based line of a node's span.
 fn span_line(node: &Node) -> Option<u32> {
     node.span.as_ref().map(|s| s.line)
+}
+
+/// The timer table is a **program-level** term, reported once beside the files
+/// and never folded into an actor: there is ONE table for the whole program (an
+/// actor holds one *row*), and it is not in any actor's arena, which is what
+/// `--mem` gates against a measured high-water. So `counter`'s two actors keep
+/// the exact regions the parity tests above pin, and the table appears as its
+/// own line — what the actors cost and what the drive costs, separately.
+///
+/// The number is `ck_codegen::timer_table`'s, not a copy: 16 B header + 64 rows
+/// x 56 B. `timer_table_size.rs` reconciles it against the emitted cell's own
+/// `st_size`.
+#[test]
+fn the_timer_table_is_one_program_level_line_outside_every_actor() {
+    let tree = app_sizes(&corpus("counter"), &stdlib_root()).expect("counter is clean");
+    let table = tree
+        .children
+        .last()
+        .expect("the program-level term follows the files");
+    assert_eq!(table.label, "timer table (program-wide)");
+    assert_eq!(table.value.as_deref(), Some("3600 B"));
+    let terms: Vec<(&str, &str)> = table
+        .children
+        .iter()
+        .filter(|c| c.value.is_some())
+        .map(|c| (c.label.as_str(), c.value.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        terms,
+        [
+            ("64 rows x 56 B", "3584 B"),
+            ("header (count + pad)", "16 B"),
+        ]
+    );
+
+    // It is NOT any actor's: the two actors' regions are untouched by it, and
+    // it is not nested under a file either.
+    let actor = find(&tree, "actor Counter").expect("the receiving actor is reported");
+    assert_eq!(
+        actor.value.as_deref(),
+        Some("129 B"),
+        "25 state + 104 mailbox"
+    );
+    assert!(
+        find(actor, "timer table (program-wide)").is_none(),
+        "one table for the program, never one per actor"
+    );
+    assert_eq!(
+        tree.children
+            .iter()
+            .filter(|c| c.label == "timer table (program-wide)")
+            .count(),
+        1,
+        "one line, however many actors register"
+    );
+}
+
+/// The other half: a `fn main`-only app registers nothing, so the emitter never
+/// declares the cell (`timer_table_size.rs` proves that on the object) and the
+/// size law must agree — no line, no bytes.
+#[test]
+fn a_tick_free_program_does_not_pay_for_the_timer_table() {
+    let tree = app_sizes(&corpus("algorithms_DFS"), &stdlib_root()).expect("DFS is clean");
+    assert!(
+        find(&tree, "timer table (program-wide)").is_none(),
+        "no actor, no tick, no table"
+    );
+    assert!(
+        tree.children.iter().all(|c| c.kind == Some("file")),
+        "the root carries nothing but its files"
+    );
 }
 
 #[test]

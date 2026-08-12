@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// CELL: a ring holding FEWER blocks than it was installed for.
+//
+// Law:     `capacity` is the RESERVATION, not the occupancy. `install`
+//          acquires `40 + capacity*block_size` bytes ONCE and fixes both
+//          numbers forever in the header; `len` is the live block count and
+//          moves between `0` and that bound. This is the whole reason `Ring`
+//          is retained (Ring.ck's header): bounded, deterministic storage
+//          meeting input whose size is not known in advance — you size for the
+//          writer's worst burst, and the reservation does not shrink or grow
+//          with what actually arrives.
+// Position: a 64-block ring holding exactly one value.
+//
+// The exact analogue of `list_bound_is_a_maximum` one layer down: `N` is a
+// ceiling on the reservation, never a claim about how many blocks are live.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(64, 8);
+  Ring::enqueue(ring, 42);
+  let cap = Ring::capacity(ring);
+  let live = Ring::len(ring);
+  let v = Ring::dequeue(ring);
+  match cap == 64 {
+    true -> match live == 1 {
+      true -> v
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

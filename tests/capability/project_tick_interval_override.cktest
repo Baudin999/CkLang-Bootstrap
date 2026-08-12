@@ -1,0 +1,51 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "project_tick_interval_override"
+const deps: List<String> = []
+const tickInterval: Int = 300000
+
+# page: /Main.ck
+
+// CELL: `project.ck` declaring its own tick interval.
+//
+// Law:     the ENTRY project's `const tickInterval: Int` (nanoseconds) times
+//          every actor with a receive set (owner ruling, 2026-08-12). It is
+//          configuration in the manifest module that already exists — not a
+//          keyword, not a tail clause, not grammar — and it is threaded into
+//          the per-file desugar from where the loader already reads the
+//          manifest, never fetched by a cross-page probe (`desugar_actors`
+//          runs per file during module discovery and cannot see another page).
+// Position: an actor app whose manifest declares the setting.
+//
+// 300000 ns is deliberately just above the 100000 ns floor and well clear of
+// the 1000000 ns default, so a build that silently ignored the setting and one
+// that silently clamped it would both be a different number in the generated
+// `Floor::tick(ck_beat, ckcell, id::Int, …)` call. The wiring itself is gated
+// unit-side (`a_declared_tick_interval_reaches_the_generated_registration` in
+// `ck_load`, which reads that argument off the desugared page); what THIS cell
+// adds is that the declared period still produces a program that links and
+// terminates.
+
+mod Main
+
+record Inc {}
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    self.send(Main::Inc {});
+  }
+
+  fn receive<Inc>(m: Inc) -> Unit {
+    n with mut (n + 1::u8);
+    stop();
+  }
+}
+
+# capability
+
+runs: 0

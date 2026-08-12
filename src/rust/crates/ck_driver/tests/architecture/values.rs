@@ -135,7 +135,10 @@ fn v2_no_pin_channel() {
 /// the parameterized-type companion to R5 (which scans the FC-a record ABI
 /// path); it extends the guard to the `String`/collection recognition sites.
 const V3_PARAM_ABI_PATH: &[&str] = &[
-    "ck_lower/src/layout.rs",
+    // The frame-layout law, both halves: the classifier and the Floor IR read
+    // surface it classifies over (split at the L0 descriptor slice, R3 cap).
+    "ck_lower/src/layout/mod.rs",
+    "ck_lower/src/layout/exprs.rs",
     // (operators B2: `binop_lower.rs` is deleted — `+`/`==`/… are `MethodCall`s
     // that reach the floor through trait impls, no ABI decision path of their own.)
     "ck_lower/src/lower/raise_prop.rs",

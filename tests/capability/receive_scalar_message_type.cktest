@@ -1,0 +1,47 @@
+# page: /Bar.ck
+
+mod Bar
+
+actor Bar {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Int>(n: Int) -> Unit {
+    stop()
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a SCALAR as a message type.
+//
+// Law:     a message payload is COPIED into the mailbox block at enqueue (the
+//          payload law, `plan_actor_state.md` §4), so a message type needs a
+//          calculable value layout — the record's shared ABI row. A bare scalar
+//          has no row, and the compiler says exactly that: E0307, "this message
+//          type has no calculable value layout — the payload law (copy-in at
+//          enqueue) needs the record's shared ABI row".
+// Position: actor body, `receive` slot key, primitive type.
+//
+// The same law is why `corpus_test_run/send_lowers` turned `data Msg { Ping }`
+// into `record Ping {}` when it graduated: an ALL-BARE union has no frame and
+// therefore no row either. A record has one; so does a union with a payload
+// variant, which is what gives it a frame.
+//
+// Recorded T16 (2026-08-12) as the fourth of the four retired-by-design
+// surfaces behind the RETIREMENT of `corpus_parked/dummy_supervisor`. Its `Bar`
+// is written around `fn receive<Int>(idValue: Int)` — an actor addressed by a
+// bare id — which is not a message shape the payload law can carry.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let b: ActorRef<Bar::Bar> = Actor::start::<Bar::Bar>();
+  }
+}
+
+# capability
+
+typecheck: E0307, E0307

@@ -11,7 +11,7 @@ use std::path::Path;
 use ck_lex::LiteralMatcher;
 
 use crate::FileSystem;
-use crate::loader::{Ctx, LoadedProject, load_unit, normalize};
+use crate::loader::{Ctx, LoadedProject, finish, load_unit, normalize};
 
 /// Resume a closure walk into `root`, reusing every file `prior` already read,
 /// lexed and parsed. `prior` must have been produced by a load of the injected
@@ -41,11 +41,11 @@ pub fn load_project_resumed(
         visited: prior.visited,
         matcher,
         app_root: Some(normalize(root)),
+        // `root` IS the entry here (the app, resumed after a cached stdlib),
+        // so its own manifest supplies the setting — read by `load_unit`
+        // before it discovers a single module.
+        tick_ns: None,
     };
-    load_unit(fs, &normalize(root), &mut ctx);
-    LoadedProject {
-        files: ctx.files,
-        diagnostics: ctx.diagnostics,
-        visited: ctx.visited,
-    }
+    load_unit(fs, &normalize(root), &mut ctx, true);
+    finish(ctx)
 }

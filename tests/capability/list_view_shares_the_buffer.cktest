@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// CELL: a view SHARES the original's buffer — the span law, proved by address.
+//
+// Law:     a list is a SPAN over memory, not a container (owner, 2026-08-12).
+//          `tail` yields a second span over the SAME buffer: `position + stride`,
+//          `len - 1`. Two lists aliasing one buffer is not a hazard, because a
+//          list is immutable — a view can never observe a write the original did
+//          not make.
+// Position: comparing the two descriptors' `position` words directly.
+//
+// The cell that makes "zero copy" a MEASURED claim rather than an implementation
+// note. `list_fn_tail` checks that the tail has the right length and the right
+// first element — but a `tail` that allocated a fresh buffer and copied `n - 1`
+// elements into it would pass that cell perfectly. Only the address distinguishes
+// the two implementations, so only the address is checked here.
+//
+// `position + 8` because this list's elements are `Int` and 8 is `Int`'s width.
+// The stride is the element's, not the descriptor's: the descriptor is two words
+// wide no matter what it points at.
+//
+// Why it matters beyond tidiness: the whole `Sliceable` family is O(1) if this
+// holds and O(n) if it does not, and a recursive producer that takes the tail at
+// every level is O(n) versus O(n^2) on exactly this fact. `List.ck`'s header
+// carried the O(n^2) claim for a while; this cell is why it no longer does.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3, 4];
+  let t = Sliceable::tail(xs);
+  match t.value.position == xs.value.position + 8::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

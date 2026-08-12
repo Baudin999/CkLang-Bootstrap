@@ -1,0 +1,66 @@
+# page: /Counter.ck
+
+mod Counter
+
+record Inc {}
+
+actor Counter {
+
+  let mut index: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Inc>(m: Inc) -> Unit {
+    index with mut (index + 1::u8);
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a receive-less root that BOTH starts children AND stops itself.
+//
+// Law:     generated code the compiler appends AFTER a user body may not be
+//          left reading a receiver that body has freed. The compiler no longer
+//          appends anything, so the pair composes.
+// Position: the receive-less driver seat's `spawn`.
+//
+// This was E0313. A receive-less actor that started children carried the §3a
+// registry pump — `while<1024> Supervisor::live(c.sup) > 0 { … }` — spliced in
+// at the END of its `spawn`, built from a page-local scan of that function's
+// own text. The pump opened by reading the receiver; `stop()` is the hard kill,
+// which `munmap`s the one region the receiver `c` IS. A receive-less actor has
+// exactly ONE entry, so any `stop` it reaches ran strictly before the appended
+// pump: a use-after-free by construction, not by interleaving, and the probe
+// exited **139 (SIGSEGV)** on the pump's first `c.sup` read.
+//
+// The pump is deleted (owner decision D4): every actor registers one
+// `Floor::tick` in its own `ck_start` and drains its own mailboxes, so nothing
+// is appended, nothing reads the receiver after the author's last statement,
+// and E0313 lost its trigger. The `stop` here is reached THROUGH a helper —
+// the shape that made the crash hard to see, since nothing in `spawn` names
+// `stop` — and that indirection is now simply irrelevant.
+//
+// `Counter` self-stops in its handler because program exit is the last active
+// tick row going away (`plan_actor_state.md` §3a). An actor that never stopped
+// would keep this program running indefinitely — the correct behaviour, and
+// not something a cell can wait for.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let counter: ActorRef<Counter::Counter> = Actor::start::<Counter::Counter>();
+    counter.send(Counter::Inc {});
+    done();
+  }
+
+  fn done() -> Unit {
+    stop();
+  }
+}
+
+# capability
+
+runs: 0

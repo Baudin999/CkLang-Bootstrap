@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// CELL: the FUNCTION TYPE — how a parameter that receives a lambda is spelled.
+//
+// Law:     lambdas are values (docs/syntax.md:417 — "pass to higher-order
+//          functions, store in variables, return from functions"), so a
+//          parameter must be able to name their type.
+// Position: a `fn` PARAMETER, the only position a higher-order library needs.
+//
+// The spelling is settled: STRUCTURAL, `Fn(T, U) -> R` — arguments in parens,
+// return after the arrow (owner decision, 2026-08-12, `Types.ck`:68-88). T12
+// added that one production to `ck_parser::type_expr`, which is what
+// `Floor::tick`'s `handler: Fn(Region, Int) -> Int` needed. The older generic
+// spelling `Fn<A, B>` is GONE — `Fn` is a keyword now, and `Fn<` is a parse
+// error, not an alternative. `tests/corpus/stdlib/List.ck` is written against
+// the structural form throughout.
+//
+// It stops at codegen, and not for the type's sake — the LAMBDA is what has no
+// emission. `(n: Int) => n + 10` fails identically when bound to a plain local
+// with no function type in sight. The type spelling is ahead of the lowering.
+//
+// NOTE this cell is about the LAMBDA, not about calling through the parameter.
+// The sibling cell `fn_type_param_names_a_handler` passes a NAMED function and
+// lands on the same codegen refusal for the other reason — the no-fn-pointer
+// lock (`plan_actor.md` §5, "No LC8 gate"). Neither is waiting on closure
+// conversion; a call through a function-typed VALUE is refused by design, and
+// the sanctioned mechanism is `Floor::tick`'s: the callee is statically known
+// at the registration site, so it specialises to a direct call.
+
+mod Main
+
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int = f(x)
+
+fn main() -> Int = apply((n: Int) => n + 10, 32)
+
+# capability
+
+codegen: Unsupported

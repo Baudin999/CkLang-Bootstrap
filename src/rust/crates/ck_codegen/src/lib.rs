@@ -12,7 +12,7 @@
 //! the entry wrapper's shape, and the LC3/LC4 memory primitives —
 //! `FrameAlloc` → a stack slot, `Alloc` → the one alloc-leaf call ([`leaf`]),
 //! `Load`/`Store` at pass-computed offsets, `Offset` → `iadd`/`imul`,
-//! `StrValue` → its two words (`value`, private). `record.rs` died with LC3;
+//! `FlatValue` → its component words (`value`, private). `record.rs` died with LC3;
 //! `concat.rs` (the flagged anti-pattern: String `+` composed in codegen)
 //! died with LC4 — lists, index-reads, and String `+` all desugar in the
 //! pass; layout lives in [`ck_lower::layout`]. What remains transitional is
@@ -30,10 +30,9 @@
 //! `-nostdlib -static` against `ck_start.o`. See
 //! `docs/impl/lowering/01-cranelift-emit.md`.
 
-use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::fmt;
 use std::sync::LazyLock;
+use std::{cmp::Ordering, fmt};
 
 use cranelift_codegen::ir::{
     Block, BlockArg, InstBuilder, MemFlagsData, TrapCode, Type, Value, types,
@@ -68,6 +67,8 @@ mod record_value;
 mod resolution;
 mod strings;
 mod test_object;
+pub mod tick;
+mod tick_drive;
 mod user_fn;
 mod value;
 
@@ -252,6 +253,9 @@ pub(crate) struct UnitMainBody<'a> {
     /// param names, or the state field an op-body bare sibling ref names. Empty
     /// for every body that touches no mock state.
     mock: &'a MockStateCx,
+    /// Where a `Floor::tick` records its site tag + handler; `None` on an entry
+    /// shape with no recurrence, where a tick is honest `Unsupported`.
+    ticks: Option<&'a tick::TickSites>,
     /// Where this body's `Return`s report an unhandled pending raise (LC10):
     /// a crash sink for the entry wrappers of a may-raise program,
     /// [`raise::CrashSink::None`] everywhere else (bit-identical returns).

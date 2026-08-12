@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: indexing a list through a SECOND binding of the same list.
+//
+// Law:     a list value is a buffer word (LC4), so `let ys = xs` copies the
+//          word and both names view the SAME buffer — a rebind is an alias,
+//          not a copy of the elements.
+// Position: the RECEIVER of `[]` is a plain local, not the literal's own
+//          binding.
+//
+// The alias model is what the type checker believes, and as of the
+// `seed_lists` slice the backend implements it: `types.locals` carries the
+// rebound local's type, so it is seeded with the same element shape the
+// literal's own binding got, and `ys[2]` desugars to the same `Offset` +
+// `Load`.
+//
+// Read with `list_param_index`, which moved in the same commit and for the
+// same reason: the wall was never "lists cannot be indexed", it was "only the
+// literal's own binding was ever registered". Seeding from the type closes
+// both. A `[..rest]` binder is still open — that one needs the pattern to
+// lower at all (`list_cons_match_arm`).
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [1, 2, 42, 4];
+  let ys = xs;
+  ys[2]
+}
+
+# capability
+
+runs: 42

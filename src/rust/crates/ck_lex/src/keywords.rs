@@ -47,12 +47,27 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // (`record P composes Show, ...`) per docs/records.md. It is distinct
         // from singular `trait`, which declares the trait itself.
         b"composes" => SyntaxKind::Composes,
+        // `concurrency` is the receive slot's TAIL CLAUSE (`fn receive<Inc>(m: Inc)
+        // -> Unit concurrency 12 { … }`, owner decision D2, 2026-08-11): the
+        // number of slots that receive's mailbox reserves. A hard keyword for the
+        // same reason `rec` is one — it appears in a fixed position, the parser
+        // holds no source text, and `grep concurrency` enumerates every declared
+        // mailbox bound. It is deliberately NOT a generic argument: `<…>` beside a
+        // dispatch key would make the message type and the depth one list.
+        b"concurrency" => SyntaxKind::Concurrency,
         b"const" => SyntaxKind::Const,
         b"data" => SyntaxKind::Data,
         b"defer" => SyntaxKind::Defer,
         b"effect" => SyntaxKind::Effect,
         b"else" => SyntaxKind::Else,
         b"fn" => SyntaxKind::Fn,
+        // `Fn` is the head of the function TYPE `Fn(T, U) -> R` (type position
+        // only). Reserved for the reason stated at the top of this file — the
+        // parser holds no source text, so a contextual head is not available to
+        // it — and it collides with nothing: no `.ck` source names a type `Fn`.
+        // The type it lifts to (`ck_types::Ty::Fn`) already existed in full;
+        // only its SPELLING was missing.
+        b"Fn" => SyntaxKind::FnTypeKw,
         b"for" => SyntaxKind::For,
         b"if" => SyntaxKind::If,
         b"impl" => SyntaxKind::Impl,

@@ -78,17 +78,14 @@ pub fn analyze_app_recursion(
     // `TypedLit` token here too — never content-free into a spurious parse error
     // (slice 8d-i·b). The actor / mem-query paths pass `None` (their apps carry
     // no claimed literal).
-    let crate::load::ClosureLoad {
-        loaded,
-        diagnostics,
-    } = match matcher {
+    let load = match matcher {
         Some(m) => crate::load::closure_load_matched(app_root, stdlib_root, m),
         None => crate::load::closure_load(app_root, stdlib_root),
     };
-    if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
+    if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    Ok(analyze_loaded_recursion(&loaded, app_root))
+    Ok(analyze_loaded_recursion(&load.loaded, app_root))
 }
 
 /// [`analyze_app_recursion`] over a closure the caller **already loaded** — the
@@ -115,6 +112,28 @@ pub(super) fn analyze_loaded_recursion(
     // inert here — the validated default keeps it out of the signature.
     let analysis = analyze_closure(loaded, &mut interner, ck_codegen::BackendOpt::default());
 
+    // The type-layout facts the frame walk reads, built over the WHOLE closure
+    // and exactly ONCE — the same law `ckc sizes` and `--mem` build theirs
+    // under. A per-page table reads every stdlib-declared type `Unknown`,
+    // including the `(position, len)` representation `Types.ck` declares for
+    // `String<size>` / `List<T, size>`, which is where those types' widths now
+    // come from. Built here rather than per file so the cost is paid once.
+    let pages: Vec<ParsedModule<'_>> =
+        super::sizes::closure_pages(loaded, &analysis, &mut interner);
+    let tables = LayoutTables {
+        field_types: build_field_types(
+            pages.iter().copied(),
+            &analysis.linked.modules,
+            &mut interner,
+        ),
+        payload_types: build_payload_types(
+            pages.iter().copied(),
+            &analysis.linked.modules,
+            &mut interner,
+        ),
+        list_id: super::sizing::list_type_id(&mut interner),
+    };
+
     let mut out = AppRecursion::default();
     let mut rendered = String::new();
     for f in loaded.module_files() {
@@ -133,7 +152,7 @@ pub(super) fn analyze_loaded_recursion(
         else {
             continue;
         };
-        let file = analyze_file(f, module_id, &analysis, &mut interner);
+        let file = analyze_file(f, module_id, &analysis, &tables, &mut interner);
         if !file.diagnostics.is_empty() {
             if !rendered.is_empty() {
                 rendered.push('\n');
@@ -149,6 +168,16 @@ pub(super) fn analyze_loaded_recursion(
     }
     out.rendered = (!rendered.is_empty()).then_some(rendered);
     out
+}
+
+/// The closure-wide type-layout inputs every file's frame walk reads, built
+/// once in [`analyze_loaded_recursion`]. Bundled rather than passed as three
+/// parameters because they are only ever consumed together, by
+/// [`InternerLayout`].
+struct LayoutTables {
+    field_types: ck_types::FieldTypeTable,
+    payload_types: ck_types::PayloadTypeTable,
+    list_id: Option<ck_hir::TypeId>,
 }
 
 /// One module file's recursion facts.
@@ -177,6 +206,7 @@ fn analyze_file(
     f: &ck_load::LoadedFile,
     module_id: ck_hir::ModuleId,
     analysis: &super::ClosureAnalysis,
+    tables: &LayoutTables,
     interner: &mut Interner,
 ) -> FileRecursion {
     let Some(scope) = analysis.linked.modules.scope(module_id) else {
@@ -203,15 +233,7 @@ fn analyze_file(
         interner,
     );
 
-    let entries = build_fn_entries(
-        f,
-        module_id,
-        scope,
-        &resolved,
-        &signatures,
-        analysis,
-        interner,
-    );
+    let entries = build_fn_entries(f, scope, &resolved, &signatures, tables, interner);
     FileRecursion {
         diagnostics: build_diagnostics(&entries),
         stack_sizes: build_stack_sizes(&entries),
@@ -220,35 +242,30 @@ fn analyze_file(
 
 /// Build the module's per-fn recursion inputs: each top-level fn's declared
 /// depth, parameter-slot frame, and same-module callee indices. Split from
-/// [`analyze_file`] to hold both under the R4 function-LoC cap.
+/// [`analyze_file`] to hold both under the R4 function-line-count cap. The
+/// layout facts arrive as the closure-wide [`LayoutTables`]; building them per
+/// page here would read every stdlib-declared type `Unknown`.
 fn build_fn_entries(
     f: &ck_load::LoadedFile,
-    module_id: ck_hir::ModuleId,
     scope: &ck_hir::ModuleScope,
     resolved: &ck_resolve::ResolvedModule,
     signatures: &ck_types::SignatureTable,
-    analysis: &super::ClosureAnalysis,
+    tables: &LayoutTables,
     interner: &mut Interner,
 ) -> Vec<FnEntry> {
-    // Type-layout tables (built before the immutable borrow the layout takes).
-    let page = || ParsedModule {
-        tree: &f.tree,
-        src: &f.src,
-        module: module_id,
-    };
-    let field_types =
-        build_field_types(std::iter::once(page()), &analysis.linked.modules, interner);
-    let payload_types =
-        build_payload_types(std::iter::once(page()), &analysis.linked.modules, interner);
-    let list_id = super::sizing::list_type_id(interner);
-
     // Assign each top-level fn a stable index (sorted by FnId for determinism).
     let decls = fn_decls_by_id(&f.tree, &f.src, scope, interner);
     let mut ids: Vec<FnId> = decls.keys().copied().collect();
     ids.sort_by_key(|id| id.0);
     let index_of: BTreeMap<FnId, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
 
-    let layout = InternerLayout::new(interner, &field_types, &payload_types, list_id);
+    // The immutable borrow the layout takes comes after every interning above.
+    let layout = InternerLayout::new(
+        interner,
+        &tables.field_types,
+        &tables.payload_types,
+        tables.list_id,
+    );
     ids.iter()
         .map(|id| {
             let decl = decls[id];

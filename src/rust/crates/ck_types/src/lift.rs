@@ -69,7 +69,8 @@ pub fn lift_type_ref(
     })
 }
 
-/// Lift a present [`TypeRef`] into a [`Ty`]. A structural tuple `(| T, U |)`
+/// Lift a present [`TypeRef`] into a [`Ty`]. A function type `Fn(T, U) -> R`
+/// lifts via [`Ty::func`] over its lifted parameter/return types; a structural tuple `(| T, U |)`
 /// lifts via [`Ty::tuple`] over its lifted components (recursively — a
 /// component may itself be a union or a nested tuple); a union member set lifts
 /// via [`Ty::union`] (member-set normalized and `Unknown`-absorbing); a single
@@ -82,6 +83,21 @@ pub fn lift_required_type_ref(
     interner: &mut Interner,
     generics: GenericParamMap<'_>,
 ) -> Ty {
+    if type_ref.is_fn() {
+        // The function type `Fn(T, U) -> R` lifts to `Ty::Fn` — the type that
+        // already existed for a lambda / a function reference, now spellable.
+        // `Ty::func` applies the absorbing-`Unknown` rule, so a malformed
+        // component collapses the whole type rather than nesting an `Unknown`.
+        let params: Vec<Ty> = type_ref
+            .fn_param_types()
+            .into_iter()
+            .map(|p| lift_required_type_ref(p, src, scope, interner, generics))
+            .collect();
+        let ret = type_ref.fn_return_type().map_or(Ty::Unknown, |r| {
+            lift_required_type_ref(r, src, scope, interner, generics)
+        });
+        return Ty::func(params, ret);
+    }
     if type_ref.is_tuple() {
         // The two tuple spellings of `plan_values_02.md` §2a split HERE by label
         // presence: `(| Int, String |)` is the UNNAMED positional `Ty::Tuple`;
@@ -460,7 +476,7 @@ fn well_known_scalar_ty(name: &str, interner: &mut Interner) -> Option<Ty> {
 /// after** the module-scope lookup (a declared type always wins): the unit type
 /// and the `Nothing` stack-termination marker. `String` / `EmptyString` are no
 /// longer here — they are ordinary `Types.ck` declarations (`newtype
-/// String<size>` / `record EmptyString {}`) resolved through module scope like
+/// String<size>` / `newtype EmptyString`) resolved through module scope like
 /// any other nominal (`plan_values_02.md` §4a/§5 — the debt-#3 collapse).
 fn builtin_ty(name: &str) -> Option<Ty> {
     Some(match name {
@@ -500,7 +516,7 @@ fn type_path_segments<'a>(path: &'a SyntaxNode, src: &'a str) -> Vec<&'a str> {
 /// `String` / `_` value-or-wildcard slots are not yet lifted (string-valued
 /// parameters and inference holes are later slices); they contribute
 /// [`Ty::Unknown`], which is fail-soft and absorbing.
-fn lift_generic_args(
+pub(crate) fn lift_generic_args(
     args_node: &SyntaxNode,
     head: ck_hir::TypeId,
     src: &str,
@@ -755,8 +771,9 @@ pub(crate) fn string_literal_nominal(
     )
 }
 
-/// Build the `EmptyString` nominal the `""` literal synthesizes to — the plain
-/// `record` (no generic parameter, `plan_values_02.md` §2a). Uses the well-known
+/// Build the `EmptyString` nominal the `""` literal synthesizes to — the
+/// two-word descriptor `newtype`, with no generic parameter (`plan_values_02.md`
+/// §2a; the bound `String<N>` carries is a capacity `EmptyString` has no use for). Uses the well-known
 /// `EmptyString` id (the one canonical binding, as [`string_literal_nominal`]
 /// does). Fail-soft to [`Ty::Unknown`] until the roster loads.
 pub(crate) fn empty_string_nominal(_scope: &ModuleScope, interner: &mut Interner) -> Ty {

@@ -7,7 +7,9 @@
 //! ActorMember  ::= ActorConst | ReceiveSlot
 //!                | LetStmt | TestBlock | FnDecl
 //! ActorConst   ::= const Ident = Expr
-//! ReceiveSlot  ::= fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block
+//! ReceiveSlot  ::= fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause?
+//!                  ConcurrencyClause? Block
+//! ConcurrencyClause ::= concurrency IntLit
 //! ```
 //!
 //! An actor-scope `LetStmt` (`let mut count: u8 = 0::u8;`) is the actor's
@@ -52,7 +54,8 @@
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3).
 //!
-//! Diagnostic codes introduced by this slice (E0102..E0111): see the
+//! Diagnostic codes introduced by this slice (E0102..E0111, plus E0113 for the
+//! `concurrency` tail clause's slot count): see the
 //! canonical table in `docs/impl/03-parser.md#diagnostic-codes`. The
 //! function-signature slots reuse the slice-7 codes (E0030..E0034) and the
 //! block-close E0036; the receive binder reuses the slice-13 E0056.
@@ -206,11 +209,39 @@ impl Parser {
         if self.at(SyntaxKind::Effect) {
             self.parse_effect_clause();
         }
+        // D2 (owner, 2026-08-11): the mailbox depth is a TAIL CLAUSE on the slot,
+        // after the effect row — `receive<Inc>(m: Inc) -> Unit effect Log
+        // concurrency 12 { … }`. Not a generic argument: `<…>` already carries the
+        // dispatch key, and a value beside a type there would make one list of two
+        // unrelated things. Omitted means 4 (the desugar's default), so every
+        // existing slot keeps its meaning.
+        self.eat_trivia();
+        if self.at(SyntaxKind::Concurrency) {
+            self.parse_concurrency_clause();
+        }
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();
         } else {
             self.emit_error_at_cursor("E0110", "expected `{` to open actor slot body");
         }
+        self.builder.finish_node();
+    }
+
+    /// `concurrency IntLit` — the receive slot's mailbox-depth tail clause
+    /// (D2). The value is a bare integer literal: it is a compile-time bound,
+    /// so no expression, no annotation, no `::usize`. E0113 on anything else;
+    /// the clause node still closes, so the body after it parses normally and
+    /// the desugar falls back to the default 4.
+    fn parse_concurrency_clause(&mut self) {
+        self.builder.start_node(SyntaxKind::ConcurrencyClause);
+        self.bump(); // consume `concurrency`
+        self.eat_trivia();
+        self.expect(
+            SyntaxKind::IntLit,
+            "E0113",
+            "expected an integer slot count after `concurrency` (`concurrency 12`) — the \
+             mailbox depth is a compile-time bound, not an expression",
+        );
         self.builder.finish_node();
     }
 }

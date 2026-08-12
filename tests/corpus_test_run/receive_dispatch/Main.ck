@@ -19,6 +19,16 @@
 // on them. `counter_inc/` is that two-module app; this one stays the
 // single-file compile stone it was parked as.
 //
+// **`spawn` ends its own life, and has to** (T13, the per-actor drive). An
+// actor with a receive set registers a tick and is therefore LIVE — program
+// exit is the last registration going away (`plan_actor_state.md` §3a), so an
+// actor that never stops keeps the program running for ever, which is correct
+// for a server and wrong for a compile stone with nothing to receive. Before
+// the drive this app exited by accident: nothing drove the actor, so nothing
+// noticed it was still alive. The `stop()` makes the fact explicit rather
+// than incidental, and it costs the stone nothing — both handlers are still
+// compiled into the binary, and still nothing sends to them.
+//
 // The message types are variants of ONE union, not a bare `Int` and a bare
 // union: a message payload is copied into the ring at enqueue, so its type
 // must have a calculable ABI row (E0307 — "this message type has no
@@ -45,7 +55,9 @@ actor Main {
   // computes is written to the actor's state, never returned.
   let mut total: Int = 0;
 
-  fn spawn() -> Unit {}
+  fn spawn() -> Unit {
+    stop();
+  }
 
   // Tag 0. The binder `m` receives the message value; the handler proves the
   // payload arrived by transforming it (`19 → 21`).
