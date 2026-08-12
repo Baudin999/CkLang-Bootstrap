@@ -1,0 +1,22 @@
+# page: /Main.ck
+
+// CELL: `List::last` — the final element, or `None`.
+//
+// Law:     a walk to the end; the bound prices the walk, the length ends it.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// The one function whose recursion cannot short-circuit — it is the cell that
+// shows why `rec<…>` must cover the whole bound rather than a typical case.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let l = List::last(xs);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

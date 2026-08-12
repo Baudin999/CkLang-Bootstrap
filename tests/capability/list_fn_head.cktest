@@ -1,0 +1,22 @@
+# page: /Main.ck
+
+// CELL: `List::head` — the first element, or `None`.
+//
+// Law:     total by construction — `Option<T>` says "maybe", so no error is raised.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// docs/types.md · Generics: there is no `Result`/`Either` wrapper. "No first
+// element" is an ordinary absence, so it is `Option`, not a raised failure.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let h = List::head(xs);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

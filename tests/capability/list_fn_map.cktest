@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// CELL: `List::map` — every element through a function.
+//
+// Law:     the bound is preserved EXACTLY — `map` changes what is in each slot,
+//          never how many slots there are.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// The first higher-order cell, and the one that names three walls at once: the
+// `Fn(A) -> B` type (docs/types.md:113) does not PARSE in parameter position;
+// the lambda argument type-checks and dies at codegen (LC8, docs/lowering.md:262,
+// unlanded); and the call cannot resolve `n`. docs/lowering.md LC9 names this
+// exact function as the deliverable: "`List::map`/`filter`/`len` become CkLang
+// stdlib fns using `for` + `CallIndirect` on the passed closure".
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let m = List::map(xs, (x: Int) => x * 2);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706, E0706

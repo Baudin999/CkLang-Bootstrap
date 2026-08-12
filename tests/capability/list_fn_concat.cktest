@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// CELL: `List::concat` — one list appended to another.
+//
+// Law:     the ONE bound here that moves — and it moves by ARITHMETIC in the
+//          signature (`List<T, a + b>`), never by inference.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// The mechanism already exists: `Concat<String<sa>, String<sb>, String<sa + sb>>`
+// (docs/types.md, the const-parameter ruling of 2026-07-19) computes a result
+// size from its operands. This is that law with `List` in place of `String`.
+// The `++` operator's `Concat` impl for lists IS this function.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let ys: List<Int, 8> = [4, 5, 6];
+  let c = List::concat(xs, ys);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706, E0706

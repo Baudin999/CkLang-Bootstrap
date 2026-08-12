@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::all` — whether EVERY element satisfies a predicate.
+//
+// Law:     vacuously TRUE on the empty list — the fold's identity, not a special case.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// Paired with `any` deliberately: the two differ only in which answer the empty
+// list gives and which one short-circuits. Writing both makes the asymmetry
+// visible instead of hiding it in a flag.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let a = List::all(xs, (x: Int) => x > 0);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

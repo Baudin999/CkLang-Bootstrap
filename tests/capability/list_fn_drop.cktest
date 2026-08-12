@@ -1,0 +1,22 @@
+# page: /Main.ck
+
+// CELL: `List::drop` — everything after the first `k` elements.
+//
+// Law:     `take`'s complement, and the same bound for the same reason.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// `drop(xs, 1)` is `tail(xs)`, and both keep the bound. If either narrowed, the
+// two would disagree about the same list.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let d = List::drop(xs, 1::usize);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

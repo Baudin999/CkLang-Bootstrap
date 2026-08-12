@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::len` — the live element count.
+//
+// Law:     `len ≤ n` always; the count is dynamic, the bound is not.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// The `Collection` trait declares `len` (Types.ck:44) and nothing implements
+// it. This cell is that gap made concrete: the count a bounded list keeps at
+// runtime is exactly the number this library exists to expose.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let k = List::len(xs);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

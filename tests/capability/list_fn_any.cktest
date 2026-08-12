@@ -1,0 +1,21 @@
+# page: /Main.ck
+
+// CELL: `List::any` — whether ANY element satisfies a predicate.
+//
+// Law:     vacuously FALSE on the empty list — `all`'s dual.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// See `list_fn_all`. Together they are the two identities of the same fold.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let a = List::any(xs, (x: Int) => x > 2);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

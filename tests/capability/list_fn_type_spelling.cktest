@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// CELL: the FUNCTION TYPE — how a parameter that receives a lambda is spelled.
+//
+// Law:     lambdas are values (docs/syntax.md:417 — "pass to higher-order
+//          functions, store in variables, return from functions"), so a
+//          parameter must be able to name their type.
+// Position: a `fn` PARAMETER, the only position a higher-order library needs.
+//
+// The documented spelling and the accepted spelling are DIFFERENT, which is why
+// this cell exists. docs/types.md:113 writes the type applied form:
+//
+//     fn map<A, B>(xs: List<A>, f: Fn(A) -> B) -> List<B> { ... }
+//
+// That does not parse — `Fn(` is read as a parameter list, giving E0031 +
+// E0032 + E0019 and then a top-level E0013 cascade that swallows the rest of
+// the file. The GENERIC spelling below parses and type-checks: arguments
+// first, return type last, so `Fn<Acc, T, Acc>` is `(Acc, T) -> Acc`.
+//
+// It stops at codegen, and not for its own sake — the LAMBDA is what has no
+// emission. LC8 (closure conversion, docs/lowering.md:262) is unlanded, so
+// `(n: Int) => n + 10` fails identically when bound to a plain local with no
+// function type in sight. The type spelling is ahead of the lowering.
+//
+// `tests/corpus/stdlib/List.ck` is written against `Fn<A, B>` for exactly this
+// reason: the documented form would cost the whole module its parse, and a
+// module that does not parse cannot have per-function capability cells.
+
+mod Main
+
+fn apply(f: Fn<Int, Int>, x: Int) -> Int = f(x)
+
+fn main() -> Int = apply((n: Int) => n + 10, 32)
+
+# capability
+
+codegen: Unsupported

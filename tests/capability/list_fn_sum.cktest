@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::sum` — the total of an `Int` list.
+//
+// Law:     `reduce` with `+` named; `0` for the empty list.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// Closure-free at the CALL site even though it is a fold internally — the lambda
+// lives inside List.ck. So this cell measures the bound-inference wall without
+// the closure walls stacked on top, which is why it is worth its own row.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let s = List::sum(xs);
+  42
+}
+
+# capability
+
+typecheck: E0706

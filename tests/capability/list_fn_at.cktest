@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::at` — the element at an index, or `None`.
+//
+// Law:     the TOTAL counterpart to `xs[i]`, which checks nothing.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// Read against `list_index_past_the_written_length`, where `xs[5]` on a
+// two-element `List<Int, 8>` runs and returns a slot that was never written.
+// `at` is the spelling that cannot do that: past the length is `None`.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let a = List::at(xs, 1::usize);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

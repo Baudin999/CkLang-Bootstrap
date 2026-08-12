@@ -1,0 +1,21 @@
+# page: /Main.ck
+
+// CELL: `List::min` — the smallest element, or `None`.
+//
+// Law:     `max`'s dual, and the same `Option<T>` accumulator for the same reason.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// See `list_fn_max`.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let m = List::min(xs);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

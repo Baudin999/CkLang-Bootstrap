@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// CELL: `List::zip` — pairwise elements of two lists.
+//
+// Law:     closure-free, and stops at the shorter input — so the result bound is
+//          the FIRST list's maximum, which it can never exceed.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// The element type is `Tuple<A, B>` — the unnamed positional tuple of the tuple
+// discipline, not a record. That matters: `record_as_list_element` records that
+// a record element does not lower (`LowerError::ListLayout`), so a `Pair` record
+// would add a second wall on top of the ones this cell already names.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let ys: List<Int, 8> = [4, 5, 6];
+  let z = List::zip(xs, ys);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706, E0706, E0706

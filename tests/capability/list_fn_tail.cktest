@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// CELL: `List::tail` — everything after the first element.
+//
+// Law:     THE headline of the bound law: the tail of a `List<T, n>` is a
+//          `List<T, n>` — a view one element along, not a smaller type.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// The cell to read against `list_rest_binder_narrows_the_bound`, which records
+// what the compiler does instead today: `match_list::list_rest_type` decrements
+// the size argument, so the tail comes back as `List<T, n-1>` and E0702s on the
+// way home. This signature is the shape that follows from `n` being a maximum.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let t = List::tail(xs);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

@@ -1,0 +1,22 @@
+# page: /Main.ck
+
+// CELL: `List::is_empty` — whether the list holds nothing.
+//
+// Law:     `len(xs) == 0` — a question about the LENGTH, never about the bound.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// `List<Int, 8> = []` is a legal, empty value of a type whose bound is 8. The
+// bound says nothing about emptiness, which is why this predicate exists.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let e = List::is_empty(xs);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

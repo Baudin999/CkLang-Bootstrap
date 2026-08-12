@@ -1,0 +1,22 @@
+# page: /Main.ck
+
+// CELL: `List::index_of` — the position of the first equal element, or `None`.
+//
+// Law:     a cursor carried down the recursion, so absence needs no sentinel.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// Returns `Option<usize>` rather than a `-1`: the absent case is a value of the
+// return type, not a magic number the caller must know to check.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let i = List::index_of(xs, 3);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706

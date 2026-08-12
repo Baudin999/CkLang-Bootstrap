@@ -1,0 +1,164 @@
+mod List
+
+"""
+List — the bounded sequence's operations, in CkLang and nothing but CkLang.
+
+THE LAW THIS LIBRARY IS BUILT ON. `List<T, n>` is a **view over memory**: a
+buffer word plus a bound. The bound `n` is a **maximum, never a length**
+(docs/types.md · "Collections carry a maximum size"; docs/stdlib.md:629 — "a
+value's length is dynamic, `0..=n`"), and the capability cell
+`list_bound_is_a_maximum` pins it: a two-element literal IS a `List<Int, 8>`,
+with no widening and no conversion.
+
+Every signature below follows from that one sentence, and it is worth stating
+what it rules OUT, because the alternative is what other languages do:
+
+  * **A tail does not shrink its type.** `tail(xs: List<T, n>) -> List<T, n>`.
+    The tail of a `List<T, 16>` is a `List<T, 16>` that happens not to
+    saturate — not a `List<T, 15>`. A tail is a view over the same buffer one
+    element along; the maximum it could hold is a property of the type, not of
+    the elements present.
+  * **A transform does not shrink its type either.** `filter` returns
+    `List<T, n>`, not `List<T, something_smaller>`. It returns fewer elements,
+    which is a runtime fact, not a type-level one. The same is true of `take`,
+    `drop`, `reverse` and `find_all`.
+  * **Therefore no dependent types, no `n - 1` arithmetic, and no const-generic
+    machinery are needed anywhere in this file.** Every function is generic in
+    the bound and gives it straight back. This is the whole reason a bounded
+    language can have an ordinary list library.
+
+The one place a bound genuinely changes is `concat`, where the result really
+can hold `a + b` elements — and that is size ARITHMETIC in a signature, the
+mechanism `Concat<String<sa>, String<sb>, String<sa + sb>>` already uses
+(docs/types.md · the const-parameter ruling, owner 2026-07-19).
+
+WHAT IS AND IS NOT IN HERE. No `Region`, no `Alloc`, no `Floor`. Not one
+address is computed by hand. A list library that reaches for `Floor::load` has
+left the language — the tensor corpus reaches for regions because a TENSOR is a
+strided view with aliasing geometry, which is a different thing from a
+sequence. A sequence is a sequence, and `[v, ..rest]` is how you take it apart.
+
+RECURSION, NOT ITERATION. Every function here is `match`-and-recurse over the
+cons pattern, bounded by `rec<n>` — the list's own maximum is exactly the
+number of steps the recursion can take, so the bound is not a guess and not a
+magic number. It is the same `n` that appears in the parameter type.
+
+HIGHER-ORDER OPERATIONS take a function value, spelled `Fn<A, B>` — arguments
+first, return type last, so `Fn<Acc, T, Acc>` is `(Acc, T) -> Acc`. Note the
+divergence: docs/types.md:113 writes this type as `Fn(A) -> B`, and that
+spelling does NOT parse (E0031/E0032/E0019 and a top-level cascade). The
+generic form is what the parser accepts, so it is what this file uses; the
+capability cell `list_fn_type_spelling` pins both halves. They are called with
+a lambda: `List::map(xs, (x: Int) => x * 2)`. The intended surface
+sugar is the method form `xs.map((x: Int) => x * 2)` (docs/syntax.md:259, and
+the spelling `algorithms_BFS_trapped` is written in); this module is the free
+function that sugar resolves to, per docs/lowering.md LC9 — "`List::map` /
+`filter` / `len` become **CkLang stdlib** fns".
+
+STATUS — READ trap.md BEFORE BELIEVING ANY OF THIS RUNS. Nothing in this file
+executes today, and the walls are recorded, per function, as capability cells
+(`tests/capability/list_fn_*.cktest`). The two that matter: a list cannot cross
+a `fn` boundary (`list_param_index` — codegen has no emission for a list word
+that is not the literal's own binding), and the cons pattern does not lower
+(`list_cons_match_arm` — `LowerError::UnsupportedMatch`). The higher-order half
+additionally needs LC8 (closure conversion, docs/lowering.md:262 — a lambda
+type-checks and dies at codegen). And every call here, higher-order or not,
+first hits E0706: synthesis-only inference cannot recover the bound `n` from
+the argument, and a turbofish does not help (E0708 — a value argument counts as
+zero type arguments). This file is written in the full intended CkLang
+regardless — that is what the corpus is for.
+"""
+
+// ── Interrogation ───────────────────────────────────────────────────────────
+
+/// <summary>The live element count — always `≤ n`. The `Collection` trait's
+/// `len`, spelled for lists.</summary>
+fn rec<64> len<T, n: Size>(xs: List<T, n>) -> usize
+
+/// <summary>Whether the list holds no elements. `len(xs) == 0`, named.</summary>
+fn is_empty<T, n: Size>(xs: List<T, n>) -> Bool
+
+/// <summary>The first element, or `None` for the empty list. Total: there is no
+/// "head of empty" error to raise because `Option` already says it.</summary>
+fn head<T, n: Size>(xs: List<T, n>) -> Option<T>
+
+/// <summary>Everything after the first element — the SAME bound. The tail of a
+/// `List<T, 16>` is a `List<T, 16>`; see the bound law above. The empty list's
+/// tail is the empty list.</summary>
+fn tail<T, n: Size>(xs: List<T, n>) -> List<T, n>
+
+/// <summary>The last element, or `None`.</summary>
+fn rec<64> last<T, n: Size>(xs: List<T, n>) -> Option<T>
+
+/// <summary>The element at `i`, or `None` when `i` is at or past the live
+/// length. The total counterpart to `xs[i]`, which does not check.</summary>
+fn rec<64> at<T, n: Size>(xs: List<T, n>, i: usize) -> Option<T>
+
+// ── Membership and search (needs `Equals`, not a closure) ───────────────────
+
+/// <summary>Whether `v` is an element, by `Equals`.</summary>
+fn rec<64> contains<T: Equals, n: Size>(xs: List<T, n>, v: T) -> Bool
+
+/// <summary>The position of the first element equal to `v`, or `None`.</summary>
+fn index_of<T: Equals, n: Size>(xs: List<T, n>, v: T) -> Option<usize>
+
+// ── Rearrangement — every one of these returns the SAME bound ───────────────
+
+/// <summary>The elements in reverse order.</summary>
+fn reverse<T, n: Size>(xs: List<T, n>) -> List<T, n>
+
+/// <summary>The first `k` elements — all of them when `k ≥ len(xs)`. Fewer
+/// elements, same type: `k` is a runtime count, not a type-level bound.</summary>
+fn rec<64> take<T, n: Size>(xs: List<T, n>, k: usize) -> List<T, n>
+
+/// <summary>Everything after the first `k` elements — empty when
+/// `k ≥ len(xs)`.</summary>
+fn rec<64> drop<T, n: Size>(xs: List<T, n>, k: usize) -> List<T, n>
+
+/// <summary>`ys` appended to `xs`. The ONE function here whose bound moves, and
+/// it moves by arithmetic in the signature rather than by inference: the result
+/// can hold `a + b` elements, so that is its type. The `++` operator's
+/// `Concat` impl for lists is this function.</summary>
+fn rec<64> concat<T, a: Size, b: Size>(xs: List<T, a>, ys: List<T, b>) -> List<T, a + b>
+
+/// <summary>Pairwise elements of two lists, stopping at the shorter — the
+/// classic `zip`, and closure-free. The result bound is `a`, the first list's
+/// maximum, because the result can never be longer than its shorter
+/// input.</summary>
+fn rec<64> zip<A, B, a: Size, b: Size>(xs: List<A, a>, ys: List<B, b>) -> List<Tuple<A, B>, a>
+
+// ── Higher-order — the `Fn<A, B>` half ───────────────────────────────────
+
+/// <summary>Every element through `f`. The bound is preserved exactly: `map`
+/// changes what is in each slot, never how many slots there are.</summary>
+fn rec<64> map<A, B, n: Size>(xs: List<A, n>, f: Fn<A, B>) -> List<B, n>
+
+/// <summary>The elements satisfying `keep`, in order. Same bound, fewer
+/// elements — the transform case of the bound law.</summary>
+fn rec<64> filter<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> List<T, n>
+
+/// <summary>The left fold: `step` applied across the list from `init`. The
+/// operation `sum`, `max`, `all` and `any` are each one call to.</summary>
+fn rec<64> reduce<T, Acc, n: Size>(xs: List<T, n>, init: Acc, step: Fn<Acc, T, Acc>) -> Acc
+
+/// <summary>The first element satisfying `keep`, or `None`.</summary>
+fn rec<64> find<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> Option<T>
+
+/// <summary>Whether EVERY element satisfies `keep` — vacuously true when
+/// empty.</summary>
+fn rec<64> all<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> Bool
+
+/// <summary>Whether ANY element satisfies `keep` — vacuously false when
+/// empty.</summary>
+fn rec<64> any<T, n: Size>(xs: List<T, n>, keep: Fn<T, Bool>) -> Bool
+
+// ── Numeric folds — `reduce` with the operation named ───────────────────────
+
+/// <summary>The sum of the elements; `0` for the empty list.</summary>
+fn sum<n: Size>(xs: List<Int, n>) -> Int
+
+/// <summary>The largest element, or `None` for the empty list.</summary>
+fn max<T: Ord, n: Size>(xs: List<T, n>) -> Option<T>
+
+/// <summary>The smallest element, or `None` for the empty list.</summary>
+fn min<T: Ord, n: Size>(xs: List<T, n>) -> Option<T>

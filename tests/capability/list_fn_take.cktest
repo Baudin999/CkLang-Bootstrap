@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// CELL: `List::take` — the first `k` elements.
+//
+// Law:     fewer elements, SAME type: `k` is a runtime count, not a type-level bound.
+// Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
+//          which is the only position a library function has.
+//
+// This is the transform case of the bound law in its plainest form. `take(xs, 2)`
+// over a `List<Int, 8>` is a `List<Int, 8>` holding two elements — not a
+// `List<Int, 2>`. Nothing about the slots changed.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  let t = List::take(xs, 2::usize);
+  42
+}
+
+# capability
+
+typecheck: E0706, E0706
