@@ -35,11 +35,11 @@ mod Parser
 // anything not starting with `'/'` is malformed.
 fn parse(pattern: String) -> Route::Route or RouteErr {
   match pattern.chars() {
-    ['/']          -> Route::Route { segments: [] }
+    ['/']          -> Route::Route { segments: [] },
     ['/', ..rest]  -> match walk(split_on(rest, '/')) {
                         e:    RouteErr             -> e
                         segs: List<Route::Segment> -> Route::Route { segments: segs }
-                      }
+                      },
     cs: List<Char> -> RouteErr::Malformed(("a route must begin with '/': '" ++ pattern) ++ "'")
   }
 }
@@ -54,11 +54,11 @@ fn parse(pattern: String) -> Route::Route or RouteErr {
 // empty list (splitting a non-empty remainder yields at least one segment).
 fn walk(raw: List<List<Char>>) -> List<Route::Segment> or RouteErr {
   match raw {
-    []            -> []
+    []            -> [],
     [seg]         -> match classify(seg) {
                        e: RouteErr       -> e
                        s: Route::Segment -> [s]
-                     }
+                     },
     [seg, ..rest] -> match classify(seg) {
                        e: RouteErr       -> e
                        s: Route::Segment -> match is_greedy(s) {
@@ -94,10 +94,10 @@ fn is_greedy(s: Route::Segment) -> Bool {
 // `/`. A `{`-prefixed segment is a placeholder; everything else is a literal.
 fn classify(seg: List<Char>) -> Route::Segment or RouteErr {
   match seg {
-    []             -> RouteErr::Malformed("empty path segment — a route may not contain '//' or a trailing '/'")
-    ['*']          -> Route::Segment::Placeholder { name: "_", ty: Route::TypeRef::String, modifier: Route::Modifier::One }
-    ['*', '*']     -> Route::Segment::Placeholder { name: "_", ty: Route::TypeRef::String, modifier: Route::Modifier::OneOrMore }
-    ['{', ..]      -> parse_placeholder(seg)
+    []             -> RouteErr::Malformed("empty path segment — a route may not contain '//' or a trailing '/'"),
+    ['*']          -> Route::Segment::Placeholder { name: "_", ty: Route::TypeRef::String, modifier: Route::Modifier::One },
+    ['*', '*']     -> Route::Segment::Placeholder { name: "_", ty: Route::TypeRef::String, modifier: Route::Modifier::OneOrMore },
+    ['{', ..]      -> parse_placeholder(seg),
     cs: List<Char> -> classify_literal(cs)
   }
 }
@@ -137,9 +137,9 @@ fn parse_placeholder(seg: List<Char>) -> Route::Segment or RouteErr {
 fn strip_braces(seg: List<Char>) -> List<Char> or RouteErr {
   match seg {
     ['{', ..after] -> match after {
-                        [..inner, '}'] -> inner
+                        [..inner, '}'] -> inner,
                         cs: List<Char> -> RouteErr::Malformed(("placeholder is missing its closing '}': '{" ++ hint_text(cs)) ++ "'")
-                      }
+                      },
     cs: List<Char> -> RouteErr::Malformed(("internal: strip_braces expected a '{'-prefixed segment, got '" ++ hint_text(cs)) ++ "'")
   }
 }
@@ -150,9 +150,9 @@ fn strip_braces(seg: List<Char>) -> List<Char> or RouteErr {
 // rejected downstream as an empty name.
 fn parse_inner(inner: List<Char>) -> Route::Segment or RouteErr {
   match inner {
-    [..core, '?'] -> finish_placeholder(core, Route::Modifier::Optional)
-    [..core, '*'] -> finish_placeholder(core, Route::Modifier::ZeroOrMore)
-    [..core, '+'] -> finish_placeholder(core, Route::Modifier::OneOrMore)
+    [..core, '?'] -> finish_placeholder(core, Route::Modifier::Optional),
+    [..core, '*'] -> finish_placeholder(core, Route::Modifier::ZeroOrMore),
+    [..core, '+'] -> finish_placeholder(core, Route::Modifier::OneOrMore),
     cs: List<Char> -> finish_placeholder(cs, Route::Modifier::One)
   }
 }
@@ -162,11 +162,11 @@ fn parse_inner(inner: List<Char>) -> Route::Segment or RouteErr {
 // malformed.
 fn finish_placeholder(core: List<Char>, modifier: Route::Modifier) -> Route::Segment or RouteErr {
   match split_on(core, ':') {
-    [name_cs]          -> build_placeholder(name_cs, Route::TypeRef::String, modifier)
+    [name_cs]          -> build_placeholder(name_cs, Route::TypeRef::String, modifier),
     [name_cs, type_cs] -> match resolve_type(type_cs) {
                             e:  RouteErr        -> e
                             ty: Route::TypeRef  -> build_placeholder(name_cs, ty, modifier)
-                          }
+                          },
     other: List<List<Char>> -> RouteErr::Malformed("a placeholder may contain at most one ':' (name : type)")
   }
 }
@@ -224,9 +224,9 @@ fn split_on(cs: List<Char>, sep: Char) -> List<List<Char>> {
 // True if any character is a structural brace.
 fn has_brace(cs: List<Char>) -> Bool {
   match cs {
-    []          -> false
-    ['{', ..]   -> true
-    ['}', ..]   -> true
+    []          -> false,
+    ['{', ..]   -> true,
+    ['}', ..]   -> true,
     [_, ..rest] -> has_brace(rest)
   }
 }
@@ -242,14 +242,14 @@ fn trim_spaces(cs: List<Char>) -> List<Char> {
 
 fn drop_leading_space(cs: List<Char>) -> List<Char> {
   match cs {
-    [' ', ..rest]     -> drop_leading_space(rest)
+    [' ', ..rest]     -> drop_leading_space(rest),
     other: List<Char> -> other
   }
 }
 
 fn drop_trailing_space(cs: List<Char>) -> List<Char> {
   match cs {
-    [..init, ' ']     -> drop_trailing_space(init)
+    [..init, ' ']     -> drop_trailing_space(init),
     other: List<Char> -> other
   }
 }

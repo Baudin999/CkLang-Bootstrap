@@ -1,0 +1,52 @@
+# page: /Bar.ck
+
+mod Bar
+
+record Wake {}
+
+actor Bar {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Wake>(m: Wake) -> Unit {
+    stop()
+  }
+}
+
+# page: /Main.ck
+
+// CELL: `Mailbox::install::<T>()` and the `Mailbox<T>` newtype.
+//
+// Law:     a mailbox is not a value user code installs. One is generated PER
+//          `receive` fn, typed to one message and depth `concurrency N`, and it
+//          lives inside the actor's own region behind the state record (D1).
+//          The actor-facing half of `Mailbox.ck` — the typed installer and the
+//          phantom-`T` newtype it returned — was deleted whole at `4f918d37`;
+//          only `Mailbox::install_raw(capacity, width)` remains.
+// Position: static path on the `Mailbox` module, turbofished on an actor.
+//
+// Nothing is missing here. The surface was removed BECAUSE the caller stopped
+// having a decision to make: `Actor::start::<M::A>()` acquires the region
+// itself and the mailboxes are laid out by the size law, so a supervisor that
+// installed a ring by hand would be sizing memory the actor already owns.
+//
+// Recorded T16 (2026-08-12) as one of the four retired-by-design surfaces that
+// made `corpus_parked/dummy_supervisor` a RETIREMENT rather than a revival. Its
+// `spawnBar` is written against exactly this call — `let mailbox =
+// Mailbox::install::<Bar::Bar>(); mailbox.send(id);` — the model in which the
+// supervisor hand-installs the inbox and sends through it. The surviving
+// coverage of what it was really proving (a message crosses the boundary and
+// dispatches) is `corpus_test_run/send_lowers` and `counter_inc`.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let mailbox = Mailbox::install::<Bar::Bar>();
+  }
+}
+
+# capability
+
+typecheck: E0301

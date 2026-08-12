@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: the `Unit` LITERAL, `()`, in argument position.
+//
+// Law:     `docs/types.md:188` — "the only inhabitant is written `()`". The
+//          parser does not reach it: `(` opens a parenthesised expression and
+//          the immediately following `)` is not one, so it is E0048, "expected
+//          expression".
+// Position: call argument. It fails identically anywhere else an expression is
+//          expected — the empty block `{ }` is the landed Unit-VALUED form, and
+//          `u: Unit` is the landed way to bind the Unit member of a union, but
+//          neither of those is a way to WRITE the value.
+//
+// Recorded T16 (2026-08-12) as one of the reproduced reasons `corpus_parked/
+// todo` stays parked. Its store acknowledges a mutating command by replying
+// `sender.send(())` — an ack whose whole payload is the Unit value — so a
+// request/reply protocol with an ack arm has no spelling for it today. The
+// nearby `sender` gap (`sender_reply_in_receive.cktest`) is decisive on its
+// own; this one outlives it, because a landed `sender` would still leave the
+// ack unwritable.
+
+mod Main
+
+fn take(u: Unit) -> Int { 0 }
+
+fn main() -> Int {
+  take(())
+}
+
+# capability
+
+typecheck: E0048

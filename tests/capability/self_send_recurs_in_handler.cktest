@@ -1,0 +1,66 @@
+# page: /Ticker.ck
+
+mod Ticker
+
+record Tick {}
+
+actor Ticker {
+
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Tick>(m: Tick) -> Unit {
+    seen with mut (seen + 1);
+    step(seen);
+  }
+
+  fn step(n: Int) -> Unit {
+    match n < 3 {
+      true  -> { self.send(Ticker::Tick {}); }
+      false -> { stop(); }
+    }
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a `self.send` made from INSIDE a `receive` handler recurs.
+//
+// Law:     the per-actor drive (owner decision D4, `ck_load/src/desugar/
+//          drive.rs`) makes a handler's own row one-shot for the span of its
+//          body — `ck_turn` disarms, drains, and re-arms only if the actor
+//          survived. So a message the handler puts in its OWN mailbox is
+//          serviced, and the recurrence needs no loop, no registration and no
+//          `fn main`.
+// Position: `receive` body (via a helper), self-send. The SIBLING position —
+//          `self.send` from a `spawn` body — is already exercised by
+//          `corpus_test_run/actor_grandchild`; this cell is the one that
+//          re-enters the handler that made the send.
+//
+// `runs: 0` is the whole claim: `Main` sends exactly ONE `Tick`, and the actor
+// stops on the third. Arrivals two and three exist only because the handler
+// created them, so a drive that dropped a send made during its own dispatch, or
+// that failed to re-arm after one, would hang rather than exit — which is a
+// louder failure than a wrong number, and is why this cell needs no counter in
+// its exit code.
+//
+// Recorded T16 (2026-08-12) as the law under `corpus_test_run/receive_recurs`,
+// the rewrite of the parked `scheduler_tick` stone. That stone's thesis — "no
+// `fn main` drives anything, the recurrence is MESSAGES ARRIVING" — outlived
+// the kernel it was written against; this is the thesis at cell granularity,
+// and the corpus app is it with the count proof and a poison slot attached.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let t: ActorRef<Ticker::Ticker> = Actor::start::<Ticker::Ticker>();
+    t.send(Ticker::Tick {});
+  }
+}
+
+# capability
+
+runs: 0

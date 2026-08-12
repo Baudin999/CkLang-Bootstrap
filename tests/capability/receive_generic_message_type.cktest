@@ -1,0 +1,55 @@
+# page: /Store.ck
+
+mod Store
+
+record Item { n: i64 }
+
+actor Store {
+
+  fn spawn() -> Unit {}
+
+  fn receive<List<Item, 4>>(msg: List<Item, 4>) -> Unit {
+    stop()
+  }
+}
+
+# page: /Main.ck
+
+// CELL: a GENERIC message type on a `receive` slot.
+//
+// Law:     the §2a desugar generates one send fn per message type, named
+//          `ck_send_<Msg>`. `<Msg>` is spliced into an IDENTIFIER, so it has to
+//          be one. A generic type is not: `List<Item, 4>` yields the literal
+//          text `fn ck_send_List<Item, 4>(…)`, which the parser reads as a
+//          generic PARAMETER list and rejects at the first non-identifier —
+//          E0022, "expected generic parameter name (identifier)".
+// Position: actor body, `receive` slot key, generic type argument.
+//
+// This is a defect in the NAME GENERATOR, not a gap in the language.
+// Multi-typed `receive` is `docs/actors.md` surface, and a bounded collection
+// is an ordinary value type with a calculable ABI row, so nothing about the
+// MESSAGE is unsound here — only the identifier the desugar builds out of its
+// spelling.
+//
+// The failure's exact shape follows the spelling, which is why the cell writes
+// the smallest one. Cut at the first `<`, `List<Todo::Task, 12>` instead yields
+// `fn ck_send_Task, 12>(…)` and a different pair (E0030 + E0013) — same defect,
+// read at a different token. Match on the variant, never on the rendered line.
+//
+// Recorded T16 (2026-08-12) as one of the reproduced reasons `corpus_parked/
+// todo` stays parked: its `Main` declares
+// `fn receive<List<Todo::Task, 12>>(…)` to take the store's `Report` reply, and
+// the generated page below that declaration never parses again.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let s: ActorRef<Store::Store> = Actor::start::<Store::Store>();
+  }
+}
+
+# capability
+
+typecheck: E0022

@@ -1,0 +1,50 @@
+# page: /Foo.ck
+
+mod Foo
+
+record FooState { id: Int }
+
+actor Foo {
+
+  fn spawn() -> Unit {}
+}
+
+# page: /Main.ck
+
+// CELL: the three-segment `module::actor::slot` static call, with user args.
+//
+// Law:     an actor instance is brought to life through the ONE generated
+//          lifecycle — `Actor::start::<M::A>()`, which acquires the region
+//          itself (`plan_actor_state.md` §5) — and the user `spawn` slot it
+//          runs is `ActorSpawn<T>::spawn(c)`, ARGUMENT-LESS. A slot is not a
+//          public static fn a caller may invoke with arguments of its own, so
+//          `Foo::Foo::spawn(region, id)` resolves to nothing: E0301, "cannot
+//          find `spawn` in data type `Foo`".
+// Position: caller side, `module::actor::slot(args…)`.
+//
+// The retirement is the point. This spelling belonged to a model in which
+// spawning was two ordinary steps the CALLER performed — reserve the actor's
+// region, then run its `spawn` over that memory. §2a/§5 took both steps away
+// from the caller deliberately: the region size is the actor's own calculated
+// footprint, so the caller sizing it by hand is the caller owning a fact that
+// is not its own.
+//
+// Recorded T16 (2026-08-12) as one of the four retired-by-design surfaces that
+// made `corpus_parked/dummy_supervisor` a RETIREMENT rather than a revival —
+// its whole thesis is this call. What it was really proving (an actor's state
+// is a value written into its own region at a known offset) survives in
+// `corpus_test_run/actor_state`, `actor_state_size` and `records_04`.
+
+mod Main
+
+record FooState { id: Int }
+
+fn main() -> Int {
+  let region = Alloc::os_acquire(sizeof::<FooState>());
+  Foo::Foo::spawn(region, 1);
+  0
+}
+
+# capability
+
+typecheck: E0301

@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// CELL: the `String` <-> `List<Char>` surface — `String::from_chars`.
+//
+// Law:     lexing a string in CkLang needs two operations: view a `String` as
+//          its characters and rebuild one from characters. Both are SKETCHED,
+//          not landed (`docs/stdlib/type_strings.md` · "build strings by
+//          concatenation or by collecting into a list and joining";
+//          `docs/stdlib/type_primitives.md` · `Char`). Neither is in the
+//          bootstrap stdlib: `grep -rn "fn chars\|from_chars"
+//          tests/corpus/stdlib/*.ck` is empty.
+// Position: static path on `String`, resolve stage.
+//
+// The two halves fail at DIFFERENT stages, which is why the cell writes the
+// resolve-stage one:
+//
+//   `String::from_chars(cs)`  ->  E0301, cannot find `from_chars` in data type
+//                                 `String` (resolve — a static path);
+//   `p.chars()`               ->  E0728, no method `chars` on type `String<64>`
+//                                 (typecheck — a method call, so it is only
+//                                 reached once resolve is clean).
+//
+// Recorded T16 (2026-08-12) as the reproduced NEAR reason `corpus_parked/route`
+// stays parked. Its `Parser.ck` is a recursive descent over `List<Char>` and
+// leans on exactly these two, flagged PROVISIONAL at every use site in its own
+// header. After T16 fixed its stale arm separators, these four `from_chars`
+// sites are the ONLY diagnostics the whole app emits.
+//
+// The FAR reason is one stage deeper and already has its own cell: list
+// patterns parse in match-arm position but do not lower —
+// `list_cons_match_arm.cktest`, `LowerError::UnsupportedMatch`. Building this
+// string surface would move `route` onto that wall, not off it.
+
+mod Main
+
+fn label(cs: List<Char, 8>) -> String {
+  match String::from_chars(cs) {
+    EmptyString -> "(empty)"
+    s: String   -> s
+  }
+}
+
+fn main() -> Int { 0 }
+
+# capability
+
+typecheck: E0301

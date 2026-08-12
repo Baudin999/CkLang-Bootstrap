@@ -34,8 +34,8 @@ fn show_route(r: Route) -> String {
 // or docstring — privates carry no public contract (docs/modules.md).
 fn join(segs: List<Segment>) -> String or EmptyString {
   match segs {
-    []          -> ""
-    [s]         -> show_segment(s)
+    []          -> "",
+    [s]         -> show_segment(s),
     [s, ..rest] -> (show_segment(s) ++ "/") ++ join(rest)
   }
 }
