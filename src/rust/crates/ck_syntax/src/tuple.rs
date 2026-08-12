@@ -14,6 +14,46 @@ use crate::bodies::{TypeRef, child_nodes};
 use crate::{SyntaxChild, SyntaxKind, SyntaxNode};
 
 impl<'a> TypeRef<'a> {
+    /// `true` if this reference wraps a function type `Fn(T, U) -> R`. The lift
+    /// branches on this before the single/union split, exactly as it does for a
+    /// tuple: a function type's parameter and return types are its own child
+    /// type references.
+    #[must_use]
+    pub fn is_fn(self) -> bool {
+        self.node().kind == SyntaxKind::FnType
+    }
+
+    /// The parameter type references of a [`SyntaxKind::FnType`], in source
+    /// order — every child but the LAST, which is the return type. Empty for a
+    /// non-function `TypeRef`, and for a malformed one whose return type never
+    /// parsed (there is then nothing to call a parameter).
+    #[must_use]
+    pub fn fn_param_types(self) -> Vec<TypeRef<'a>> {
+        let mut parts = self.fn_type_parts();
+        parts.pop();
+        parts
+    }
+
+    /// The return type reference of a [`SyntaxKind::FnType`] — its LAST child.
+    /// `None` for a non-function `TypeRef` or a malformed one that never
+    /// reached its `-> R`.
+    #[must_use]
+    pub fn fn_return_type(self) -> Option<TypeRef<'a>> {
+        self.fn_type_parts().pop()
+    }
+
+    /// Every child type reference of a [`SyntaxKind::FnType`], in source order:
+    /// the parameters then the return type. The `Fn` / `(` / `,` / `)` / `->`
+    /// tokens are skipped by [`child_nodes`], so position alone separates them.
+    fn fn_type_parts(self) -> Vec<TypeRef<'a>> {
+        if !self.is_fn() {
+            return Vec::new();
+        }
+        child_nodes(self.node())
+            .filter_map(TypeRef::from_node)
+            .collect()
+    }
+
     /// `true` if this reference wraps a structural `Tuple` type `(| T, U |)`.
     /// The lift branches on this before the single/union split, since a tuple's
     /// components are its own child type references ([`Self::tuple_components`]).
