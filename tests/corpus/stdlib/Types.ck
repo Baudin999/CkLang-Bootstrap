@@ -64,7 +64,14 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
                                      // alias (owner, 2026-07-11): the name resolves BY
                                      // ARITY — bare `String` → this default `String<64>`,
                                      // `String<N>` → the parameterized newtype.
-record  EmptyString {}               // the single inhabitant, `""`
+// `EmptyString` is the SAME descriptor, spelled again — a `(| position, len |)`
+// pair whose `len` is statically 0. It is not a fieldless `record`: a `""` value
+// lowers to the same two-word string constant every other literal does, so a
+// zero-word shape was a fiction the size path had to paper over with a
+// String-reads-EmptyString's-width carve-out. Spelling the representation here
+// retires that carve-out — the width comes off this line, by the one
+// declaration-read law, exactly as `String`'s and `List`'s do.
+newtype EmptyString = (| position: usize, len: usize |)   // the single inhabitant, `""`
 
 // The homogeneous, bounded sequence; the bounded key→value map; the bounded set.
 // L0 — `List` carries the SAME two-word descriptor `String` does, one line

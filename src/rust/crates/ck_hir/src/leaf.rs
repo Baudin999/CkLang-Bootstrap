@@ -232,9 +232,9 @@ impl Interner {
         self.string_id = Some(id);
     }
 
-    /// Bind the well-known `EmptyString` `record` id (resolve, from the declared
-    /// name `"EmptyString"`). Called once when `record EmptyString {}` is
-    /// collected.
+    /// Bind the well-known `EmptyString` `newtype` id (resolve, from the declared
+    /// name `"EmptyString"`). Called once when the roster's
+    /// `newtype EmptyString = (| position, len |)` is collected.
     pub fn register_empty_string_id(&mut self, id: TypeId) {
         self.empty_string_id = Some(id);
     }
@@ -258,7 +258,7 @@ impl Interner {
         self.list_id
     }
 
-    /// The declared `EmptyString` `record`'s [`TypeId`], if the roster is loaded.
+    /// The declared `EmptyString` `newtype`'s [`TypeId`], if the roster is loaded.
     #[must_use]
     pub const fn empty_string_id(&self) -> Option<TypeId> {
         self.empty_string_id
@@ -312,15 +312,6 @@ impl Interner {
     #[must_use]
     pub fn trait_id(&self, name: Symbol) -> Option<TraitId> {
         self.trait_ids.get(&name).copied()
-    }
-
-    /// Whether `id` is the well-known `String` or `EmptyString` type — the one
-    /// id-keyed recognition every `String`-shape site uses in place of the
-    /// deleted `Ty::String` / `Ty::EmptyString` variants (`plan_values_02.md`
-    /// §5). Shape by id, never by name.
-    #[must_use]
-    pub fn is_string_or_empty(&self, id: TypeId) -> bool {
-        Some(id) == self.string_id || Some(id) == self.empty_string_id
     }
 
     /// The declared `Bool` leaf — the type of a `true`/`false` literal and of

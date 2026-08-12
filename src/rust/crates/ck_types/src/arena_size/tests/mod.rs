@@ -126,17 +126,13 @@ impl TypeLayout for FakeLayout {
     fn is_string(&self, id: TypeId) -> bool {
         id.0 == STRING
     }
-    fn is_empty_string(&self, id: TypeId) -> bool {
-        id.0 == EMPTY_STRING
-    }
     fn newtype_rep(&self, id: TypeId) -> Vec<(String, Ty)> {
-        // The fake twin of `Types.ck`'s roster: `newtype String<size: Size>`
-        // and `newtype List<T, size: Size>` are declared with the IDENTICAL
-        // `= (| position: usize, len: usize |)` representation, so the fake
-        // gives them the identical two-word rep — the whole point being that
-        // neither type carries a width constant on either side of the trait.
-        // `EmptyString` (`record EmptyString {}`) reads `String`'s descriptor,
-        // exactly as the interner-backed adapter does.
+        // The fake twin of `Types.ck`'s roster: `newtype String<size: Size>`,
+        // `newtype EmptyString` and `newtype List<T, size: Size>` are declared
+        // with the IDENTICAL `= (| position: usize, len: usize |)`
+        // representation, so the fake gives all three the identical two-word
+        // rep — the whole point being that no type carries a width constant on
+        // either side of the trait.
         match id.0 {
             STRING | EMPTY_STRING | LIST => {
                 vec![("position".to_owned(), int()), ("len".to_owned(), int())]

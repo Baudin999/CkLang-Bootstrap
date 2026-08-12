@@ -29,10 +29,15 @@ pub enum Ty {
     // There is likewise NO `String` / `EmptyString` variant: `String` is the
     // ordinary `newtype String<size: Size> = (| position, len |)` declared in
     // `Types.ck`, typing as `Nominal { String, [Value size] }`; the empty
-    // string is the `record EmptyString {}`, typing as `Nominal { EmptyString,
-    // [] }`. A `String` / `EmptyString` value is recognized downstream by its
-    // well-known [`TypeId`] (`Interner::is_string_or_empty`), by shape never by
-    // name (`values_02` §4a/§5 — the KILL of debt #3).
+    // string is the `newtype EmptyString = (| position, len |)` one line above
+    // it — the SAME two-word descriptor, no generic parameter — typing as
+    // `Nominal { EmptyString, [] }`. Both are sized and laid out by reading
+    // those declarations, like every other `newtype`; the few sites that still
+    // need to tell them apart (the `""` literal's synthesis, the `== ""`
+    // narrowing recognizer, the "content lives elsewhere" size fact) do it by
+    // the well-known [`TypeId`] the resolver binds from the declared name
+    // (`Interner::string_id` / `empty_string_id`), by shape never by name
+    // (`values_02` §4a/§5 — the KILL of debt #3).
     /// A nominal record, a lowered `data` variant, or a **scalar leaf**: a
     /// [`TypeId`] plus its type arguments. Type arguments are **invariant**:
     /// `List<Cat>` and `List<Animal>` are unrelated types.

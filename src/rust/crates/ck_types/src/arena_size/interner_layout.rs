@@ -113,21 +113,7 @@ impl TypeLayout for InternerLayout<'_> {
         self.interner.string_id() == Some(id)
     }
 
-    fn is_empty_string(&self, id: TypeId) -> bool {
-        self.interner.empty_string_id() == Some(id)
-    }
-
     fn newtype_rep(&self, id: TypeId) -> Vec<(String, Ty)> {
-        // `EmptyString` is `String`'s empty inhabitant — ONE shape, per
-        // `Interner::is_string_or_empty` — but it is declared
-        // `record EmptyString {}`, so it registers no representation of its
-        // own. It reads the descriptor off the `String` declaration it is the
-        // empty case of, rather than carrying a second copy of the width.
-        let id = if self.interner.empty_string_id() == Some(id) {
-            self.interner.string_id().unwrap_or(id)
-        } else {
-            id
-        };
         self.interner
             .newtype_rep(id)
             .iter()

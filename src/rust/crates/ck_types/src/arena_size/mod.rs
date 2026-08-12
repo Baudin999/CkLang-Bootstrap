@@ -390,26 +390,24 @@ pub trait TypeLayout {
     /// A human-readable name for `id` (for unbounded-component labels).
     fn type_name(&self, id: TypeId) -> String;
 
-    /// Whether `id` is the well-known `String` `newtype` — its declared
-    /// `(position, len)` descriptor ([`Self::newtype_rep`]) plus **unbounded
-    /// content** (the bytes it points at live elsewhere in the region).
-    /// Recognized by the well-known id (`plan_values_02.md` §5), never a name.
-    /// The *width* is no longer part of this question: it is read off the
-    /// declaration like every other `newtype`'s.
+    /// Whether `id` is the well-known `String` `newtype`. This asks ONE thing:
+    /// does a value of this type point at **content stored elsewhere** in the
+    /// region, so that the descriptor bounds the handle and the bytes stay
+    /// unbounded? Recognized by the well-known id (`plan_values_02.md` §5),
+    /// never a name. The *width* is not part of this question — it is read off
+    /// the declaration like every other `newtype`'s — and neither is
+    /// `EmptyString`, which spells the same descriptor and owns no content, so
+    /// the size path no longer has to recognize it at all.
     fn is_string(&self, id: TypeId) -> bool;
-
-    /// Whether `id` is the well-known `EmptyString` `record` — the same
-    /// descriptor as [`Self::is_string`] but statically empty, so **fully
-    /// bounded** (no content component). Recognized by the well-known id, never
-    /// a name.
-    fn is_empty_string(&self, id: TypeId) -> bool;
 
     /// A `newtype`'s **declared representation** components as `(name, type)`
     /// in declaration order — `Types.ck`'s
-    /// `newtype String<size: Size> = (| position: usize, len: usize |)` and the
-    /// byte-identical `newtype List<T, size: Size> = (| … |)` one line below it.
-    /// Empty when `id` declares no representation (a record, a `data`, a scalar
-    /// `newtype` whose one word `leaf_width` already carries).
+    /// `newtype String<size: Size> = (| position: usize, len: usize |)`, the
+    /// byte-identical `newtype List<T, size: Size> = (| … |)` one line below it,
+    /// the byte-identical `newtype EmptyString = (| … |)` one line above it, and
+    /// `newtype Geo = (| lat: f64, lon: f64 |)`. Empty when `id` declares no
+    /// representation (a record, a `data`, a bare `newtype` like `Map`/`Set`, a
+    /// scalar `newtype` whose one word `leaf_width` already carries).
     ///
     /// This is the ONE declaration-read law for a descriptor's width, the same
     /// table `ck_driver::compile::record_abi::resolve_newtype_rep` builds the
@@ -553,30 +551,13 @@ impl<L: TypeLayout> Calc<'_, L> {
             // its components, keyed on the label for the unbounded-path report.
             Ty::NamedTuple(components) => self.walk_named_tuple(path, components),
             // A **scalar leaf** nominal is its repr's fixed machine width;
-            // `String`/`EmptyString` are the descriptor their declaration spells
-            // (+ unbounded content for the non-empty `String`); every other
-            // nominal dispatches on the layout facts. `String`/`EmptyString`
-            // recognized by the well-known id (owned debt #3), never a name —
-            // but their WIDTH is read off the declaration, not a constant.
-            Ty::Nominal { id, args } => {
-                if self.layout.is_string(*id) || self.layout.is_empty_string(*id) {
-                    let Some(mut s) = self.descriptor_size(path, *id) else {
-                        // No declared representation reached (a stdlib that did
-                        // not register one). Honest over a number.
-                        return unsizable(path, "String", UnboundedReason::Opaque);
-                    };
-                    if self.layout.is_string(*id) {
-                        s.unbounded
-                            .push(component(path, "String", UnboundedReason::StringContent));
-                    }
-                    s
-                } else {
-                    match self.layout.leaf_width(*id) {
-                        Some(width) => TypeSize::bounded(width),
-                        None => self.walk_nominal(path, *id, args),
-                    }
-                }
-            }
+            // every other nominal dispatches on the layout facts, and a
+            // `newtype` that spells a representation is sized off THAT
+            // declaration ([`Self::walk_nominal`]) — no type is named here.
+            Ty::Nominal { id, args } => match self.layout.leaf_width(*id) {
+                Some(width) => TypeSize::bounded(width),
+                None => self.walk_nominal(path, *id, args),
+            },
         }
     }
 
@@ -635,15 +616,27 @@ impl<L: TypeLayout> Calc<'_, L> {
     }
 
     /// A nominal type: a bounded `List`, a standalone `data` variant value, a
-    /// record, or an **opaque** nominal — dispatched on the layout facts.
+    /// record, a **`newtype` that spells a representation**, or an **opaque**
+    /// nominal — dispatched on the layout facts.
+    ///
+    /// The descriptor arm is the ONE declaration-read law, applied to every
+    /// `newtype` rather than to the three the compiler happens to know by id:
+    /// `String`, `List` and `EmptyString` all spell
+    /// `(| position: usize, len: usize |)` and are 16 bytes for that reason, and
+    /// `Geo`'s `(| lat: f64, lon: f64 |)` is 16 bytes for the same reason with
+    /// different slots. Before it, only the well-known ids reached
+    /// [`Self::descriptor_size`] and every other rep-bearing `newtype` fell to
+    /// the opaque arm below — which is how `Geo` reported unbounded while
+    /// `record_abi` gave it a 16-byte flat layout.
     ///
     /// The final arm is the honesty guard (adversarial-review Finding 1): a
-    /// nominal that is not a list, not a variant, and not a **declared record**
-    /// (a `newtype`, a `type` alias, a `data` parent, or any unrecognised
-    /// resolved type) has no calculable layout here. It is reported
-    /// [`UnboundedReason::Opaque`] — never sized to a fabricated `0`, which
-    /// would silently under-count the arena. A declared record with zero fields
-    /// still legitimately sizes to `0` via [`Self::walk_record`].
+    /// nominal that is not a list, not a variant, not a **declared record**, and
+    /// spells no representation (a bare `newtype` like `Map`/`Set`, a `type`
+    /// alias, a `data` parent, or any unrecognised resolved type) has no
+    /// calculable layout here. It is reported [`UnboundedReason::Opaque`] —
+    /// never sized to a fabricated `0`, which would silently under-count the
+    /// arena. A declared record with zero fields still legitimately sizes to `0`
+    /// via [`Self::walk_record`].
     fn walk_nominal(&mut self, path: &str, id: TypeId, args: &[Ty]) -> TypeSize {
         if self.layout.is_list(id) {
             return self.walk_list(path, id, args);
@@ -657,8 +650,24 @@ impl<L: TypeLayout> Calc<'_, L> {
         if self.layout.is_record(id) {
             return self.walk_record(path, id);
         }
-        // Not a list, not a variant, not a declared record: an opaque nominal.
-        // Honest over a number — reported unbounded, never a fabricated 0.
+        if let Some(mut descriptor) = self.descriptor_size(path, id) {
+            // The one fact the declaration cannot spell: a non-empty `String`'s
+            // BYTES live elsewhere in the region, so the descriptor bounds the
+            // handle and the content stays unbounded. `EmptyString` spells the
+            // same two words and has no content, so it needs no such row — and
+            // no longer needs to be recognised here at all.
+            if self.layout.is_string(id) {
+                descriptor.unbounded.push(component(
+                    path,
+                    "String",
+                    UnboundedReason::StringContent,
+                ));
+            }
+            return descriptor;
+        }
+        // Not a list, not a variant, not a declared record, no declared
+        // representation: an opaque nominal. Honest over a number — reported
+        // unbounded, never a fabricated 0.
         let label = self.layout.type_name(id);
         unsizable(path, &label, UnboundedReason::Opaque)
     }

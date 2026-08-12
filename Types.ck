@@ -128,7 +128,12 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
                                      // `Frame.fn_name` are all `String<64>`. The resolver MUST carry a
                                      // same-name alias + parameterized newtype together; that IS the rule,
                                      // not a fixup to work around. Bounded-everything holds: 64 is a bound.
-record  EmptyString {}                                      // the single inhabitant, `""`
+// The empty case carries the SAME descriptor, spelled again — a two-word
+// `(| position, len |)` whose `len` is statically 0 — not a fieldless `record`.
+// A `""` lowers to the same two-word string constant `"x"` does, so a zero-word
+// shape was a fiction the size path had to cover with a carve-out that read
+// `String`'s width for `EmptyString`. Spelling it here retires that carve-out.
+newtype EmptyString = (| position: usize, len: usize |)     // the single inhabitant, `""`
 
 // The homogeneous, bounded sequence. `List` composes `Concat` (`++`, list append),
 // never `Add`. The empty former `[]` is `List.Empty<T>` (plan_values_02 §2a).

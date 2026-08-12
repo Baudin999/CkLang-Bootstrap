@@ -423,8 +423,6 @@ fn single_type_head<'a>(target: TypeRef<'a>, src: &'a str) -> Option<&'a str> {
 /// `composes` (the `TY4c` prerequisite), and its bare name in the project-global
 /// nominal roster. Field *types* and composed-trait *handles* are lifted lazily
 /// at the type stage; N1 records only names + source links (single-pass-safe).
-/// The `EmptyString` well-known id is bound here from the declared name (the
-/// sanctioned name→id binding; `plan_values_02.md` §2a/§5).
 fn alloc_record(
     decl: ck_syntax::RecordDecl<'_>,
     name: Symbol,
@@ -433,9 +431,6 @@ fn alloc_record(
     interner: &mut Interner,
 ) -> TypeId {
     let id = interner.alloc_type(TypeData { name, span });
-    if interner.resolve(name) == "EmptyString" {
-        interner.register_empty_string_id(id);
-    }
     register_generic_params(id, decl.generic_params(), src, interner);
     let fields = collect_fields(decl.fields(), src, interner);
     interner.register_record_fields(id, fields);
@@ -480,6 +475,11 @@ fn alloc_newtype(
     // pass may only recognize the nominal by id.
     if interner.resolve(name) == "List" {
         interner.register_list_id(id);
+    }
+    // And for `EmptyString`: `""` names no type, so synthesis reaches it by id.
+    // It spells `String`'s own descriptor, so it is a `newtype` and binds here.
+    if interner.resolve(name) == "EmptyString" {
+        interner.register_empty_string_id(id);
     }
     register_generic_params(id, decl.generic_params(), src, interner);
     let composed: Vec<Symbol> = decl
