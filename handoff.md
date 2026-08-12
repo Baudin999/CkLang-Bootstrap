@@ -14,7 +14,8 @@ Work in that worktree, merge back `--no-ff`, delete the branch and the worktree.
 Read `CLAUDE.md` (project + global) first; this file assumes it.
 
 The spec is `reports/actors/report.html` — decision log **D1–D7**, task list
-**T1–T16**, all owner decisions. **T1–T14 and T16 are done. T15 remains.**
+**T1–T16**, all owner decisions. **All sixteen are done.** What remains of D6 is
+the dispatch half, which is downstream of `await`.
 
 ## State
 
@@ -22,10 +23,10 @@ The spec is `reports/actors/report.html` — decision log **D1–D7**, task list
 unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo fmt --check                             clean
   cargo clippy --workspace --all-targets -- -D warnings    0 warnings
-  cargo test --workspace                        1413 passed · 0 failed · 1 ignored
+  cargo test --workspace                        1425 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **141 cells** (`CELL_COUNT` 141, asserted both directions).
+`tests/capability/` = **143 cells** (`CELL_COUNT` 143, asserted both directions).
 `tests/corpus_test_run/` = 124 apps. `tests/corpus_parked/` = 2 (`route`,
 `todo`), each with a reproduced reason in that directory's `README.md`.
 
@@ -148,37 +149,53 @@ wrapper runs. **It cannot live in `drive.rs`'s generated CkLang**: `ck_turn`'s
 statements after `ck_drain(…)` are inside the unwind and do not run — the same
 fact as the skipped re-arm.
 
+### Purity tiers — every `receive` is classified (T15)
+
+`ckc sizes` reports a tier on each mailbox line:
+
+```
+receive<Bump> x 4 slots of 8 B · mutating
+receive<Peek> x 4 slots of 8 B · reading
+receive<Free> x 4 slots of 8 B · pure
+```
+
+One CST walk per body yields three facts, each closed to its fixpoint over the
+helper call graph by `close_over_calls`: `takes_c` (reads a binding / `self` /
+`stop` / a send / a child start), `mutates` (a `WithMutExpr` rooted at a binding
+or `self`, **or** `stop()`), `effectful` (wrote an `EffectClause`).
+
+Tier, in D6's order: **pure** if no touch AND not effectful; else **mutating** if
+it writes; else **reading**.
+
+- **`stop()` is mutating** — it deregisters the instance and munmaps the region
+  the state *is*. A `send` or child start only reads `c.sup`, so those are
+  reading.
+- **The effect row is closed over the call graph, not read off the handler's own
+  row.** `docs/effect-rows.md`: a row names only DIRECT effects, so a handler
+  reaching `Log` through a helper legally writes none. Reading the own row alone
+  would call such a handler pure.
+- **The tier is METADATA.** No generated signature changed; a `receive` keeps
+  `c: T` because `ck_dispatch` calls it with the record — that IS the ABI
+  (`pure_receive_handler_still_takes_the_receiver`).
+
 ## What remains
 
-### T15 — purity tiers
+### The dispatch half of D6 — downstream of `await`
 
-Three tiers (D6): **mutating** (`with mut`) exclusive; **reading** may overlap
-readers; **pure** (no actor-scope access, empty effect row) dispatched next tick,
-unordered.
+The tiers are computed and reported; **nothing dispatches on them yet.** Two
+calls overlapping on one thread requires `await`, which does not exist.
+`concurrency(R)` already declares how many concurrent calls a receiver allows and
+already reserves `concurrency(R) × block_size(R)` for them — the blocks exist,
+the suspension point does not. **Threads are not the answer**: they would import
+the nondeterminism "no blocking, no waiting" refuses. The report names the
+dependency itself — the receiver analysis is "load-bearing at T15, and at
+whatever slice introduces `await`".
 
-**The classification half is landable now and is small.** The analysis already
-exists — `TouchCx::analyze` (`ck_load/src/desugar/rewrite.rs`) computes "a fn
-takes `c` iff it transitively touches an actor-scope binding" and closes it over
-the helper call graph. It takes `_spawn` and `_receives` and **ignores both**:
-that IS the override. Run the existing `TouchProbe` over receive bodies and the
-compiler answers. The effect row is the second half — a handler touching no state
-but declaring `effect Log` is not order-free.
-
-Two facts to build on:
-
-1. **A `receive` cannot drop its receiver, so the tier is metadata, not a shape
-   change.** A helper whose `takes_c` is false becomes a plain module-level `fn`.
-   A `receive` cannot: it is emitted as `impl Receive<T, M> { fn receive(c: T, …) }`
-   and `ck_dispatch` calls it with the record. `c: T` IS the dispatch ABI.
-2. **The reading tier needs `await`, not threads.** `concurrency(R)` already
-   declares concurrent calls and already reserves `concurrency(R) × block_size(R)`
-   for them — the blocks exist. What lets two calls overlap on one thread is
-   `await`; threads would import the nondeterminism "no blocking, no waiting"
-   refuses. The report names the dependency: the receiver analysis is
-   "load-bearing at T15, and at whatever slice introduces `await`".
-
-**So: land the classification, which is the input `await` will need. The dispatch
-half is a downstream consequence of `await`, not a prerequisite for it.**
+**One judgement awaiting ratification.** A handler that touches no state but
+reaches an effect satisfies none of D6's three definitions — not pure (output is
+observable), not a writer, reads nothing. It is currently classified **reading**,
+as the residue of the ordered test. Inert today (the tier is report-only); it
+becomes consequential when `await` lands.
 
 ### Owed, not blocking
 
@@ -260,8 +277,8 @@ unset RUSTUP_TOOLCHAIN
 ./scripts/test.sh          # fmt + clippy -D warnings + cargo test --workspace
 ```
 
-Baseline to beat: **1413 passed · 0 failed · 1 ignored, 0 clippy warnings**,
-`CELL_COUNT` 141. **No LoC cap raised** — split the module. Report exact counts.
+Baseline to beat: **1425 passed · 0 failed · 1 ignored, 0 clippy warnings**,
+`CELL_COUNT` 143. **No LoC cap raised** — split the module. Report exact counts.
 
 Capture the script's exit code directly; do not pipe it through `tail`, and do
 not end the chain with a command whose own exit code masks it.
