@@ -56,7 +56,10 @@ actor Requester {
       }
       false -> 1
     };
-    announce(("roundtrip: " ++ Show::show(code::u64)) ++ "\n");
+    // The 3-way concat folds to `String<82>`; `announce` takes the canonical
+    // `String<64>` surface, so narrow through the newtype-ctor round-trip.
+    let line = ("roundtrip: " ++ Show::show(code::u64)) ++ "\n";
+    announce(String((| line.value.position, line.value.len |)));
   }
 
   // Print the verdict and self-stop (§3a option 1) — the counter pattern.

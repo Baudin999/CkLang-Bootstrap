@@ -39,7 +39,10 @@ mod Main
 actor Main {
 
   fn spawn() -> Unit effect Log {
-    shout("under-declared\n");
+    // The annotated `let` widens the `String<16>` literal to `shout`'s
+    // canonical `String<64>` surface; the cell is about the effect ROW.
+    let line: String = "under-declared\n";
+    shout(line);
     quiet();
   }
 

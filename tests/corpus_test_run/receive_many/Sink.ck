@@ -60,7 +60,10 @@ actor Sink {
   // the five mailboxes, so total arrival order survives the split — this one
   // cannot run before the four it reports on.
   fn receive<Report>(m: Report) -> Unit {
-    announce(("counted to: " ++ Show::show(bits::u64)) ++ "\n");
+    // The 3-way concat folds to `String<82>`; `announce` takes the canonical
+    // `String<64>` surface, so narrow through the newtype-ctor round-trip.
+    let line = ("counted to: " ++ Show::show(bits::u64)) ++ "\n";
+    announce(String((| line.value.position, line.value.len |)));
   }
 
   // Helper — touches `stop`, so it takes the receiver under §2a

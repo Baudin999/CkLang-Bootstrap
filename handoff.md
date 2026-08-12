@@ -251,9 +251,11 @@ becomes consequential when `await` lands.
   and `ckc check` calls such a program clean. Cell: `explicit_return_statement`.
   It is why `tests/corpus/calc`, written on the `docs/errors.md` boundary
   pattern, lives in the resolution-only corpus.
-- **A `spawn`-body local named `c` collides with the generated receiver** and
-  dies at lowering with `UnknownField`, citing a construct the source does not
-  contain. Cell: `spawn_binder_named_c_shadows_the_receiver`.
+- **A `spawn`-body local named `c` collides with the generated receiver** — now
+  refused at the TYPE stage, `E0718` "no field `sup` on type `ActorRef<Sink>`",
+  naming the field and the shadowing binder's own line (it used to reach
+  lowering as `UnknownField`, citing a construct the source does not contain).
+  Cell: `spawn_binder_named_c_shadows_the_receiver`.
 - **A never-stopping actor runs forever** — correct for a server, gated only by a
   timeout probe.
 - **`ckc sizes`' call-stack region is hardcoded 0** (pre-existing).

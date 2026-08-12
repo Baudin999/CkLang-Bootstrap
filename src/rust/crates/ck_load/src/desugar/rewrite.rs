@@ -511,12 +511,14 @@ impl Rewriter<'_, '_> {
 
     /// The routing-slice CHILD-start rewrite (§4/§5): `Actor::start::<Mod::Ty>()`
     /// inside an actor body becomes
-    /// `{ let ckid = Mod::ck_start(c.sup); Actor::ActorRef { id: ckid } }` — the
+    /// `{ let ckid = Mod::ck_start(c.sup); Actor::ActorRef::<Mod::Ty> { id: ckid } }` — the
     /// ONE spawn law (`Supervisor.ck`'s `Spawn<T>`) with the receiver already
     /// threaded: `c.sup` IS the Supervisor's address, so this is exactly
     /// `Spawn::spawn::<Mod::Ty>` short-circuited past the ref unwrap. The id is
-    /// wrapped in an `ActorRef` HERE (the proven trait-method context; the
-    /// `let` keeps the may-raise call out of operand position, LC10).
+    /// wrapped in an `ActorRef` HERE, carrying the SAME `::<Mod::Ty>` pin the
+    /// source wrote — `ActorRef<T>` is phantom in `T`, so nothing but the
+    /// turbofish can say which `T` the ref is (an unpinned literal is E0706).
+    /// The `let` keeps the may-raise call out of operand position (LC10).
     /// `Mod::ck_start` is an ordinary cross-module call — it lowers like
     /// `ck_send`/`ck_drain`, no turbofish trait dispatch. The niladic
     /// `Actor::start` is thereby invoked only for a ROOT start (nothing above —
@@ -547,7 +549,9 @@ impl Rewriter<'_, '_> {
         self.edits.push(Edit::plain(
             node.span.start.to_usize(),
             node.span.end.to_usize(),
-            format!("{{ let ckid = {module}::ck_start(c.sup); Actor::ActorRef {{ id: ckid }} }}"),
+            format!(
+                "{{ let ckid = {module}::ck_start(c.sup); Actor::ActorRef::<{inner}> {{ id: ckid }} }}"
+            ),
         ));
         true
     }

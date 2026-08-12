@@ -27,9 +27,9 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
+use ck_hir::{FnId, Interner, ModuleScope};
 use ck_resolve::ProjectModuleTable;
-use ck_syntax::{DeclHead, NameToken, SyntaxNode, child_nodes};
+use ck_syntax::SyntaxNode;
 
 use crate::lift::{GenericParam, lift_type_ref};
 use crate::{Ty, TypeVarId};
@@ -147,78 +147,27 @@ pub fn lift_signatures<'a>(
         let Some(scope) = project.scope(page.module) else {
             continue;
         };
-        for node in child_nodes(page.tree) {
-            let Some(decl) = DeclHead::from_node(node) else {
-                continue;
-            };
-            match decl {
-                DeclHead::Fn(f) => lift_fn_signature(f, page.src, scope, interner, &mut table),
-                DeclHead::Test(t) => {
-                    if let Some(inner) = t.inner_fn() {
-                        lift_fn_signature(inner, page.src, scope, interner, &mut table);
-                    }
-                }
-                // Records, data, consts, and actors do not contribute fn
-                // signatures here. `const` annotations lift lazily when the
-                // body walker encounters their initializer (TY2 "what's open").
-                // A `trait` contributes no module-level fn signature, and an
-                // `impl`'s method signatures are a later TY4 slice's concern;
-                // the TY4a coherence pass reads only impl headers.
-                // An `impl` block's method signatures join the ordinary `FnId`
-                // spine (T-1b): each method is lifted like a top-level fn,
-                // keyed by the `FnId` N1 minted for it (looked up by the method
-                // name span), so the type stage checks its body and driver
-                // discovery reads its params/ret off the same table.
-                DeclHead::Impl(impl_decl) => {
-                    for method in impl_decl.methods() {
-                        let Some(name) = method.name() else { continue };
-                        let Some(id) = interner.impl_method_fn(name.span) else {
-                            continue;
-                        };
-                        lift_fn_signature_for(id, method, page.src, scope, interner, &mut table);
-                    }
-                }
-                // An actor's slots join the ordinary `FnId` spine (the slot-fn
-                // law): the fn-shaped `spawn` / `despawn` / `http` AND the
-                // An `actor` block is expanded at load (the §2a desugar); an
-                // undesugared page contributes no signatures — like the other
-                // signature-less declaration kinds here.
-                DeclHead::Actor(_)
-                | DeclHead::Record(_)
-                | DeclHead::Data(_)
-                | DeclHead::Const(_)
-                | DeclHead::Newtype(_)
-                | DeclHead::TypeAlias(_)
-                | DeclHead::Trait(_) => {}
-            }
+        // Every function the page declares — top-level, `test fn` inner fn and
+        // `impl` method alike — already paired with its `FnId`. Each lifts its
+        // own declared parameter / return / `where` types identically; nothing
+        // here asks where a function was written.
+        //
+        // A `const` annotation is not lifted here: it lifts lazily when the body
+        // walker reaches its initializer (TY2 "what's open"). A `trait`'s
+        // methods are bodyless signatures the TY4a coherence pass reads off the
+        // trait itself.
+        for f in ck_resolve::module_fns(page.tree, page.src, scope, interner) {
+            lift_fn_signature_for(f.id, f.decl, page.src, scope, interner, &mut table);
         }
     }
     table
 }
 
-/// Lift one function declaration's signature into `table`, keyed by its
-/// [`FnId`]. A function whose name token is missing (a parser-recovered
-/// malformed decl) is skipped — the resolver also skipped it, so no `FnId`
-/// was allocated.
-fn lift_fn_signature(
-    fn_decl: ck_syntax::FnDecl<'_>,
-    src: &str,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-    table: &mut SignatureTable,
-) {
-    let Some(name) = fn_decl.name() else { return };
-    let Some(id) = lookup_fn(name, src, scope, interner) else {
-        return;
-    };
-    lift_fn_signature_for(id, fn_decl, src, scope, interner, table);
-}
-
-/// Lift `fn_decl`'s signature into `table` under an already-resolved [`FnId`].
-/// The by-id core of [`lift_fn_signature`]: a top-level fn resolves its `id`
-/// through the module scope by name, an `impl` method (T-1b) through the
-/// span-keyed table N1 minted, but both lift their own declared parameter /
-/// return / `where` types identically from here.
+/// Lift one function's signature into `table` under the [`FnId`] that
+/// identifies it. Where the function was declared is not a question this asks —
+/// [`ck_resolve::module_fns`] settled identity; a top-level fn and an `impl`
+/// method lift their declared parameter / return / `where` types identically
+/// from here.
 fn lift_fn_signature_for(
     id: FnId,
     fn_decl: ck_syntax::FnDecl<'_>,
@@ -270,19 +219,4 @@ fn lift_fn_signature_for(
             predicates,
         },
     );
-}
-
-/// Resolve a fn name token to its [`FnId`] via the module scope.
-fn lookup_fn(
-    name: NameToken,
-    src: &str,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-) -> Option<FnId> {
-    let sym = interner.intern(name.text(src));
-    let entry = scope.lookup(sym)?;
-    match entry.item {
-        ItemRef::Fn(id) => Some(id),
-        _ => None,
-    }
 }

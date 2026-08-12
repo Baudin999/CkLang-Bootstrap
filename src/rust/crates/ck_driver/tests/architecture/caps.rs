@@ -297,9 +297,6 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
     // over) and every arm already delegates to a routed helper; splitting
     // the dispatch would hide which kinds are typed.
     ("ck_types", "src/check.rs", "synth_uncached"),
-    // Per-decl body-check dispatch (one arm per decl kind); the const-eval
-    // provider thread (OQ#25) tipped it over — splitting scatters the wiring.
-    ("ck_types", "src/driver.rs", "check_decl"),
     // A coherence-resolver unit test whose fixture grew by the const-eval-context
     // setup the resolver now takes (OQ#25); a test body reads best whole. Moved
     // from `src/coherence.rs` to the sibling `src/coherence_tests.rs` (R-det

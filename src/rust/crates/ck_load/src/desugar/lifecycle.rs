@@ -599,10 +599,14 @@ fn emit_step_fn(name: &str, bindings: &[Binding], out: &mut String, marks: &mut 
 ///   (`ActorId` is word-wide), so the impl forwards `h.id` — the same word the
 ///   child-start rewrite threads as `c.sup`.
 ///
-/// Both wrap `ck_start`'s id in an `ActorRef` HERE — the proven trait-method
-/// context where a record-literal `ActorRef` type-checks against `ActorRef<T>`
-/// (a free fn trips E0722) — and `let`-bind the may-raise `ck_start` out of
-/// operand position (LC10). `stop` is the §3a hard kill.
+/// Both wrap `ck_start`'s id in an `ActorRef` HERE, **pinned** —
+/// `Actor::ActorRef::<Name> { id: ckid }`. `ActorRef<T>` is phantom in `T`, so
+/// the turbofish is the only thing that can say which `T` this ref is: the
+/// literal synthesizes `ActorRef<Name>` and matches the declared return, where
+/// the bare `Actor::ActorRef { … }` synthesized an argument-less `ActorRef` and
+/// is E0706. Generated code obeys the language like any other code. The
+/// may-raise `ck_start` is `let`-bound out of operand position (LC10); `stop` is
+/// the §3a hard kill.
 pub(super) fn emit_actor_impl(
     name: &str,
     bindings: &[Binding],
@@ -617,7 +621,7 @@ pub(super) fn emit_actor_impl(
         out,
         "    let ckid = ck_start(0::usize); // niladic = the ROOT doorway: nothing above (sup = 0) — the one degenerate topology fact"
     );
-    let _ = writeln!(out, "    Actor::ActorRef {{ id: ckid }}");
+    let _ = writeln!(out, "    Actor::ActorRef::<{name}> {{ id: ckid }}");
     let _ = writeln!(out, "  }}");
     emit_stop_fn(name, registered, out, marks);
     let _ = writeln!(out, "}}\n");
@@ -626,7 +630,7 @@ pub(super) fn emit_actor_impl(
         "impl Spawn<{name}> {{\n  \
          fn spawn(h: ActorRef<Supervisor::Supervisor>) -> ActorRef<{name}> {{\n    \
          let ckid = ck_start(h.id); // the ONE spawn law: `h.id` IS the Supervisor's address (the root's ref carries it as its id)\n    \
-         Actor::ActorRef {{ id: ckid }}\n  \
+         Actor::ActorRef::<{name}> {{ id: ckid }}\n  \
          }}\n}}\n"
     );
     emit_ck_start(name, bindings, concurrencies, out, marks);

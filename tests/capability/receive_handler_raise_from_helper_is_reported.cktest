@@ -41,9 +41,13 @@ actor Sink {
   fn spawn() -> Unit {}
 
   fn receive<Go>(m: Go) -> Unit {
-    announce("before\n");
+    // The annotated `let` widens each `String<16>` literal to `announce`'s
+    // canonical `String<64>` surface; the cell is about the escaping raise.
+    let before: String = "before\n";
+    let after: String = "after\n";
+    announce(before);
     let n = overrun();
-    announce("after\n");
+    announce(after);
   }
 
   // No actor-scope binding is touched, so this helper takes no receiver.

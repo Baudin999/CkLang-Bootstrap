@@ -50,7 +50,11 @@ actor Sink {
   }
 
   fn receive<Show>(m: Show) -> Unit {
-    report(("total " ++ Show::show(total::u64)) ++ "\n");
+    // The multi-way concat folds to a wider `String<N>` than `report`'s
+    // canonical `String<64>` surface; narrow through the newtype-ctor
+    // round-trip (`Types.ck`'s TWO CONVENTIONS — re-present the rep words).
+    let line = ("total " ++ Show::show(total::u64)) ++ "\n";
+    report(String((| line.value.position, line.value.len |)));
   }
 
   fn report(line: String) -> Unit effect Log {
