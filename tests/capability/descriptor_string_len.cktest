@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: reading the LENGTH out of a `String<n>`'s descriptor.
+//
+// Law:     `String<size>` is declared `= (| position: usize, len: usize |)`
+//          (Types.ck) — a bounded immutable POD `newtype`, so its underlying
+//          value is reached with `.value` like any other newtype's, and the
+//          named-tuple components project by name from there.
+// Position: the LENGTH half, on a string shorter than its bound.
+//
+// This is the reference half of a pair. Its twin, `descriptor_list_len`, is
+// the byte-for-byte same spelling over a `List<Int, n>` — which now carries
+// the byte-for-byte same declared representation — and does NOT run. Together
+// they say exactly what the L0 slice has left to do, in one comparison.
+//
+// A string of two bytes typed `String<8>` also re-states the bound law from
+// the other side: `len` is 2 while `size` is 8, because the bound is a ceiling
+// on the reservation and the length is what was written.
+
+mod Main
+
+fn main() -> Int {
+  let s: String<8> = "hi";
+  match s.value.len == 2::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

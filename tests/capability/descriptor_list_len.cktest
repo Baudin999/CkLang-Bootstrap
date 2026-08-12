@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// CELL: reading the LENGTH out of a `List<T, n>`'s descriptor.
+//
+// Law:     as of the L0 declaration, `List<T, size>` is
+//          `= (| position: usize, len: usize |)` — the SAME two-word descriptor
+//          `String<size>` carries, declared one line above it in Types.ck.
+//          Nothing about a list is special: it is a value type and lowers by
+//          the same generic law, so this projection is the same projection.
+// Position: the LENGTH half — the exact spelling `descriptor_string_len` runs.
+//
+// It does not run, and where it stops is the whole point. It gets PAST the
+// type checker — before the declaration carried a representation, `xs.len` was
+// E0718 "no field" and this spelling had nowhere to go. Now the front end
+// agrees a list is two words and codegen still says one: `ValueRepr::ListPtr`
+// (ck_lower/layout.rs:118) is a bare buffer-pointer word with `word_count()`
+// of 1, so there is no `len` half to load.
+//
+// That single disagreement is what the rest of L0 closes, and it is upstream of
+// three things that look unrelated:
+//
+//   * `list_fn_len` / `list_fn_is_empty` — no length to return;
+//   * `list_index_past_the_written_length` — nothing to bounds-check against,
+//     so a read past the data is not refused;
+//   * the CONSTRUCTOR gap. `[v, ..rest]` must copy `rest`'s elements after `v`,
+//     and a copy needs a count. `lower_list_literal` allocates exactly
+//     `stride * count` bytes with no slack, so there is no fixed number of
+//     slots it would be safe to copy instead. The spread is not a parser
+//     feature waiting on a lowering — it is this cell.
+//
+// The fix is deletion, not addition: `ListPtr` should stop being its own
+// variant and classify by the same two-word law `Str` already does.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [40, 2];
+  match xs.value.len == 2::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+codegen: Unsupported

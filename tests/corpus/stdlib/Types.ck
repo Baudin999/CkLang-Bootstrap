@@ -67,7 +67,19 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
 record  EmptyString {}               // the single inhabitant, `""`
 
 // The homogeneous, bounded sequence; the bounded key→value map; the bounded set.
-newtype List<T, size: Size>   composes Collection<T, size>, Equals, Ord, Show, Concat
+// L0 — `List` carries the SAME two-word descriptor `String` does, one line
+// above: `(| position, len |)`, a bounded immutable POD. Before this it had no
+// spelled representation at all, and the compiler gave it a bare buffer-pointer
+// word (`ValueRepr::ListPtr`) with no length beside it — which is why `len` had
+// nothing to return, why an index past the written length read a slot nobody
+// wrote, and why `[v, ..rest]` could not be built (a spread must copy `rest`'s
+// elements and there was no count to copy).
+//
+// Nothing about a list is special: it is a value type, so it lowers by the same
+// generic law as `String`, `Color`, `Money` and every other POD `newtype`. The
+// element type `T` and the bound `size` are compile-time only — they fix the
+// STRIDE and the reservation, never the two words a list value occupies.
+newtype List<T, size: Size> = (| position: usize, len: usize |) composes Collection<T, size>, Equals, Ord, Show, Concat
 newtype Map<K, V, size: Size> composes Collection<V, size>, Equals, Show
 newtype Set<T, size: Size>    composes Collection<T, size>, Equals, Show
 
