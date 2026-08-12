@@ -38,9 +38,12 @@
 // header, then the actor-scope bindings in declaration order, no padding):
 //   byte  0: id (ActorId, one word)     — compiler-appended header
 //   byte  8: sup (usize)                — compiler-appended header (0: root)
-//   byte 16: minted — the id mint counter (ids 1..; never recycled)
-//   byte 24: live_count — the §3a program-exit probe
-//   byte 32 + id*8: the row for `id` — the instance's region base, 0 = dead
+//   byte 16: tick (TickHandle)          — compiler-appended header (the drive's
+//                                         registration; 0 for a receive-less
+//                                         actor, which arms nothing)
+//   byte 24: minted — the id mint counter (ids 1..; never recycled)
+//   byte 32: live_count — the §3a program-exit probe
+//   byte 40 + id*8: the row for `id` — the instance's region base, 0 = dead
 //                   (row 0 is permanently 0: a transient, never-registered
 //                   actor carries id 0; its deregister no-ops through it)
 // Indexed row access is why this stays word-level: the bounded-collection
@@ -53,10 +56,12 @@
 // `Registry::Full` (bounded-everything); a send to a dead id RAISES
 // `Registry::Gone` (errors at the core, never a silent drop).
 //
-// PROGRAM EXIT IS AN EMPTY REGISTRY (plan §3a): a receive-less actor that
-// starts children carries the generated pump `while Supervisor::live(c.sup) >
-// 0`, so the registry emptying — the Supervisor's own state read — ends the
-// drain, `main` returns, and the entry epilogue exits the process.
+// PROGRAM EXIT IS AN EMPTY REGISTRY (plan §3a): every actor with a receive set
+// registers ONE `Floor::tick` in its own generated `ck_start` and drains its
+// OWN mailboxes when it fires (owner decision D4), and the hard kill releases
+// that registration. So the registry emptying and the last tick row going
+// inactive are the same event, and the one recurrence in the entry shell ends
+// on it. Nothing pumps anybody else's mailbox.
 
 mod Supervisor
 
@@ -185,9 +190,9 @@ fn table(cell: usize) -> Region {
 
 // The state-field offsets, per the record layout law (§6) — the header
 // comment's table, in exactly one place each.
-fn minted_off() -> usize = 16::usize
-fn live_off() -> usize = 24::usize
-fn row_off(id: ActorId) -> usize = 32::usize + id * 8::usize
+fn minted_off() -> usize = 24::usize
+fn live_off() -> usize = 32::usize
+fn row_off(id: ActorId) -> usize = 40::usize + id * 8::usize
 
 // The mint counter's current value — the id the NEXT registration follows.
 fn peek_mint(cell: usize) -> Int {

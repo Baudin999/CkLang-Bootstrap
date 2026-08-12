@@ -77,19 +77,21 @@ to claim:
   (`ck_driver/tests/architecture/floor.rs`) before this correction and stays
   there unchanged — declaring the leaf widens nothing.
 
-  What the finding got right and is NOT withdrawn: `build_pump` really does
-  fake a whole-program view with a page-local text scan of one `spawn` body,
-  and an actor started inside a `receive` really is registered, addressable
-  and never dispatched (probed at `f604d978`: a root → child → grandchild app
-  prints the child's line, never the grandchild's, then trips
-  `IterationBound::Exceeded` on the pump). That defect stands; it is what the
-  drive slice fixes.
+  What the finding got right and is NOT withdrawn: the receive-less root's
+  registry pump really did fake a whole-program view with a page-local text
+  scan of one `spawn` body, and an actor started inside a `receive` really was
+  registered, addressable and never dispatched (probed at `f604d978`: a
+  root → child → grandchild app printed the child's line, never the
+  grandchild's, then tripped `IterationBound::Exceeded` on the pump). That
+  defect was real, and the drive is what fixed it.
 
-  **Status as of this commit: the drive (tick codegen + whole-program
-  registration numbering + the pump fix) is being built, not landed.** No
-  `tick` codegen arm exists yet; `build_pump`'s page-local scan is still in
-  place. This bullet corrects the withdrawn finding only — it does not claim
-  D4 is implemented.
+  **Status: D4 is IMPLEMENTED (T13, 2026-08-12).** Every actor with a receive
+  set registers one `Floor::tick` in its own generated `ck_start` and drains
+  its own mailboxes; the pump and its page-local scan are deleted, and
+  architectural rule R10 (`ck_driver/tests/architecture/actors.rs`) keeps them
+  deleted. The dispatch is a static compare chain over the registration-site
+  index to a DIRECT call — the no-fn-pointer lock held by construction. Gated
+  end to end by `tests/corpus_test_run/actor_grandchild`.
 - The original header's "work is on branch `wip`" line is deleted rather than
   updated. A decision doc that names a working branch dates itself the moment
   that branch merges; `git log` answers where the work happened, and this file

@@ -97,12 +97,14 @@ pub(super) fn path_head_ident<'a>(src: &'a str, node: &SyntaxNode) -> Option<(Sp
 ///
 /// It USED to have three order-critical callers that took the FIRST element and
 /// spliced it into generated CkLang source text: the actor-scope `let mut` field
-/// name, a `receive` slot's parameter name, and the handle in a generated
-/// `ck_drain` pump call. A hash-ordered pick there did not merely reorder output
-/// — it named a different variable, so one file compiled to two different working
-/// programs depending on the process's `RandomState` seed.
+/// name, a `receive` slot's parameter name, and the child handle the deleted
+/// root pump drained through. A hash-ordered pick there did not merely reorder
+/// output — it named a different variable, so one file compiled to two different
+/// working programs depending on the process's `RandomState` seed.
 ///
-/// **All three are gone.** Taking the first of several was deterministic but
+/// **All three are gone** (the third with the pump itself — an actor is driven
+/// by its own tick now, so no generated text reads a spawner's handle). Taking
+/// the first of several was deterministic but
 /// still wrong: the pattern binds names the site cannot carry, which is an
 /// authoring mistake, so those sites now ask [`sole_binder`] for the pattern's
 /// own binder and raise **E0312** when there isn't exactly one. Byte
@@ -129,9 +131,10 @@ pub(super) fn pattern_binders(src: &str, node: &SyntaxNode, out: &mut Vec<String
 /// The ONE name a §2a desugar site consumes from a binding pattern — `Some` only
 /// for a **plain binder**, `x` or `x: T`.
 ///
-/// Three sites splice that name into generated CkLang source (the actor-scope
-/// `let mut` field, a `receive` slot's parameter, the handle in a `ck_drain` pump
-/// call), and each can carry exactly one. A destructuring pattern is therefore an
+/// TWO sites splice that name into generated CkLang source — the actor-scope
+/// `let mut` field name and a `receive` slot's parameter name — and each can
+/// carry exactly one. (A third, the child-start `let`'s binder, went with the
+/// root pump that read it.) A destructuring pattern is therefore an
 /// authoring mistake at those positions, in any of its three directions — and the
 /// CST shape distinguishes them structurally, without counting:
 ///
@@ -159,7 +162,7 @@ pub(super) fn sole_binder(src: &str, pattern: &SyntaxNode) -> Option<String> {
 }
 
 /// The one E0312 diagnostic, built per site: `what` names the slot the binder
-/// feeds and `remedy` shows the shape to write. One code across the three sites —
+/// feeds and `remedy` shows the shape to write. One code across the two sites —
 /// the law ("this position consumes exactly one written name") and the fix ("write
 /// one plain name") are identical; only the noun changes.
 pub(super) fn destructuring_binder_error(

@@ -12,39 +12,39 @@ actor Counter {
 
   fn receive<Inc>(m: Inc) -> Unit {
     index with mut (index + 1::u8);
+    stop();
   }
 }
 
 # page: /Main.ck
 
-// CELL: the §3a root pump meets the §3a hard kill — position 1 of 2 of the
-// lifecycle memory-safety law.
+// CELL: a receive-less root that BOTH starts children AND stops itself.
 //
 // Law:     generated code the compiler appends AFTER a user body may not be
-//          left reading a receiver that body has freed. A receive-less actor
-//          that starts children carries the generated registry pump
-//          (`while<1024> Supervisor::live(c.sup) > 0 { … }`) spliced in at the
-//          END of its `spawn`; `stop()` is the hard kill — deregister, then
-//          `munmap` the one region the receiver `c` IS. A receive-less actor
-//          has exactly ONE entry, so any `stop` it reaches runs strictly
-//          before the appended pump: the pair is a use-after-free by
-//          construction, not by interleaving. E0313 refuses it.
+//          left reading a receiver that body has freed. The compiler no longer
+//          appends anything, so the pair composes.
+// Position: the receive-less driver seat's `spawn`.
 //
-// Observed before the refusal landed: exit **139 (SIGSEGV)** on the pump's
-// first `c.sup` read. The isolating triple is one line wide — drop the
-// `done()` call and this app exits 0; drop the child start (so no pump is
-// emitted) and it exits 0 too.
+// This was E0313. A receive-less actor that started children carried the §3a
+// registry pump — `while<1024> Supervisor::live(c.sup) > 0 { … }` — spliced in
+// at the END of its `spawn`, built from a page-local scan of that function's
+// own text. The pump opened by reading the receiver; `stop()` is the hard kill,
+// which `munmap`s the one region the receiver `c` IS. A receive-less actor has
+// exactly ONE entry, so any `stop` it reaches ran strictly before the appended
+// pump: a use-after-free by construction, not by interleaving, and the probe
+// exited **139 (SIGSEGV)** on the pump's first `c.sup` read.
 //
-// The `stop` here is reached THROUGH a helper, which is the shape that made
-// the crash hard to see: nothing in the `spawn` body names `stop`. The
-// refusal keys on `TouchCx`'s transitive helper closure, so the indirection
-// does not hide it.
+// The pump is deleted (owner decision D4): every actor registers one
+// `Floor::tick` in its own `ck_start` and drains its own mailboxes, so nothing
+// is appended, nothing reads the receiver after the author's last statement,
+// and E0313 lost its trigger. The `stop` here is reached THROUGH a helper —
+// the shape that made the crash hard to see, since nothing in `spawn` names
+// `stop` — and that indirection is now simply irrelevant.
 //
-// FORWARD MOVE EXPECTED: the pump is scheduled for deletion in favour of the
-// per-actor `Floor::tick` lifecycle law. Nothing appends to the user's
-// `spawn` body after that, so this combination stops being unsafe and this
-// cell moves forward to `runs: 0`. That the matrix will force the move in the
-// same commit is the mechanism working.
+// `Counter` self-stops in its handler because program exit is the last active
+// tick row going away (`plan_actor_state.md` §3a). An actor that never stopped
+// would keep this program running indefinitely — the correct behaviour, and
+// not something a cell can wait for.
 
 mod Main
 
@@ -63,4 +63,4 @@ actor Main {
 
 # capability
 
-typecheck: E0313
+runs: 0

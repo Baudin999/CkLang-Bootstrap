@@ -294,16 +294,21 @@ The project root is the directory holding the **manifest** — a single file tha
 
 The manifest's job in v1 is deliberately small: name the project, and list each dependency together with where its source lives **on disk** (a local path). Acquisition — downloading packages, a registry, version constraints, conflict resolution, lockfiles — is **not designed in v1** (see [What v1 ships without](#what-v1-ships-without)). v1 links against dependencies whose source is already present; the manifest only says where each one is.
 
-Configuration is already CkLang — `config.{env}.ck` selects effect providers ([effects.md](effects.md)) — so the manifest follows the same line: configuration is CkLang data, not a separate config language. The manifest is **`project.ck`**, and the [loader](impl/module-system/README.md) (slice L1) reads two top-level constants from it:
+Configuration is already CkLang — `config.{env}.ck` selects effect providers ([effects.md](effects.md)) — so the manifest follows the same line: configuration is CkLang data, not a separate config language. The manifest is **`project.ck`**, and the [loader](impl/module-system/README.md) (slice L1) reads three top-level constants from it, one of them optional:
 
 ```
 mod Project
 
 const name: String = "greeter"
 const deps: List<String> = ["../shared"]
+const tickInterval: Int = 1000000
 ```
 
-`name` is the project's name; `deps` is the list of dependency source locations as **local paths** (relative to the manifest). The loader's reader is deliberately shallow — it collects the string literals under those two constants; it does not evaluate the file — and forward-compatible: unknown constants are ignored, so a later schema may add fields. A unit's modules then live under `<root>/src` (preferred) or `<root>` directly. (The schema is intentionally minimal for v1; package *acquisition* remains undesigned — see [What v1 ships without](#what-v1-ships-without).)
+`name` is the project's name; `deps` is the list of dependency source locations as **local paths** (relative to the manifest). The loader's reader is deliberately shallow — it collects the literals under those constants; it does not evaluate the file — and forward-compatible: unknown constants are ignored, so a later schema may add fields.
+
+**`tickInterval`** (optional; owner ruling, 2026-08-12) is the period, in **nanoseconds**, of the tick every actor with a receive set registers in order to drain its own mailboxes ([actors.md](actors.md)). Omit it and the program uses the **1 ms** default. It is one program-wide number read from the **entry** project only — a dependency does not re-time the app that pulled it in — and it feeds *only* that compiler-generated registration: hand-written CkLang calling `Floor::tick(…)` passes its own period and is untouched.
+
+The floor is **100000 ns (100 µs)**, enforced as `E0605`. Below it a park is not a park: the kernel's default timer slack is 50 µs and `nanosleep` overshoots by a flat ~52 µs at *every* request size, so the error is additive rather than proportional — a requested 50 µs actually delivers ~101 µs, half the rate asked for. This is the same discipline `Clock.ck` applies with `ClockMisuse::ZeroInterval` ("a zero or negative period would spin — indefinite execution lives in the park, never in a loop"), with the bound raised from "positive" to "achievable". The 1 ms default is where the measured timing error drops under 6% (it is 102% at 50 µs, 51% at 100 µs, 20% at 250 µs, 10% at 500 µs, 5.8% at 1 ms) while the cost stays negligible — a drain empties the *whole* mailbox, so a burst of messages costs one period, not one per message. A unit's modules then live under `<root>/src` (preferred) or `<root>` directly. (The schema is intentionally minimal for v1; package *acquisition* remains undesigned — see [What v1 ships without](#what-v1-ships-without).)
 
 ## Module names are globally unique
 

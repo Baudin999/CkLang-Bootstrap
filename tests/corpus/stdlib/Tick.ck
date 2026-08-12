@@ -1,5 +1,5 @@
-// Tick.ck — the recurring tick's CkLang surface. Today that is exactly one
-// verb: STOP.
+// Tick.ck — the recurring tick's CkLang surface. Two verbs, one word: STOP
+// writes 0 through the handle, ARM writes 1 back.
 //
 // `Floor::tick(handler, cell, id, interval)` is the one sanctioned non-1:1
 // grain (`plan_intrinsics.md` §2a). It registers and returns; the receipt it
@@ -9,6 +9,12 @@
 //
 //   let h = Floor::tick(beat, cell, 7, 30000000);
 //   defer Tick::stop(h);
+//
+// A `defer` is how a FUNCTION that owns a registration for the length of its
+// own body releases it. An ACTOR's registration outlives the call that made it
+// — the whole point is that it fires after `ck_start` returns — so an actor
+// stores its handle in `state` and releases it in `despawn` (`plan_actor.md`
+// §1b). Same law, different scope holder: no tick outlives its owner.
 //
 // **Why this is CkLang and not a second floor grain.** The grain count is
 // locked at one (`SANCTIONED_OPCODES` holds exactly `tick`), so `stop` may not
@@ -23,7 +29,20 @@
 // A stopped row stays allocated — the table over-writes, it never frees
 // (`Clock.ck`'s law, and the receive-block law in `CLAUDE.md`). Stopping twice
 // is harmless: the second store writes the zero that is already there.
+//
+// **`arm` is `stop` with the other constant.** Because the row survives its own
+// stop, the handle keeps naming it, and writing 1 back makes it live again from
+// the `next_due` the drive last anchored — the recurrence re-anchors a row when
+// it FIRES it, so a handler that stops itself on entry and arms itself on exit
+// paces exactly as it did before. That pair is the per-actor drive's reentrancy
+// guard (`ck_load::desugar::drive`): the registration is inactive for the
+// whole of its own handler, so the one recurrence cannot select the row again
+// while the previous call is still on the stack. It is a guard by CONSTRUCTION
+// — the scheduler has nothing to pick — not a flag something must remember to
+// read.
 
 mod Tick
 
 fn stop(h: TickHandle) -> Unit = Floor::store::<Int>(Address(h.value), 0)
+
+fn arm(h: TickHandle) -> Unit = Floor::store::<Int>(Address(h.value), 1)

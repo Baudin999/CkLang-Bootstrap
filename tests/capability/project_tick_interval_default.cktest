@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// CELL: the per-actor drive's interval when `project.ck` declares none.
+//
+// Law:     `tickInterval` is a `project.ck` setting (owner ruling,
+//          2026-08-12) and it is OPTIONAL — absent means 1 ms
+//          (`ck_load::DEFAULT_TICK_INTERVAL_NS`). It feeds ONLY the
+//          compiler-generated registration in `ck_start`; hand-written CkLang
+//          calling `Floor::tick(…)` passes its own period and is untouched
+//          (`tests/corpus_test_run/{clock_tick,tick_counts,tick_two}` all
+//          depend on that).
+// Position: an actor app whose manifest is the plain two-constant one.
+//
+// 1 ms is not a round number picked for looks. `nanosleep` overshoots by a
+// flat ~52 µs at EVERY request size (the kernel's default 50 µs timer slack),
+// so requested → actual error is ADDITIVE: 102% at 50 µs, 51% at 100 µs, 20%
+// at 250 µs, 10% at 500 µs, 5.8% at 1 ms, 2.6% at 2 ms. Below ~500 µs the
+// tick gates' wall-clock assertions start measuring slack rather than the
+// tick. The speed a lower value would buy is illusory anyway — a drain empties
+// the WHOLE mailbox, so a burst costs one period, not one per message.
+
+mod Main
+
+record Inc {}
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    self.send(Main::Inc {});
+  }
+
+  fn receive<Inc>(m: Inc) -> Unit {
+    n with mut (n + 1::u8);
+    stop();
+  }
+}
+
+# capability
+
+runs: 0
