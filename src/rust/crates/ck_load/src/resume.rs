@@ -41,7 +41,11 @@ pub fn load_project_resumed(
         visited: prior.visited,
         matcher,
         app_root: Some(normalize(root)),
+        // `root` IS the entry here (the app, resumed after a cached stdlib),
+        // so its own manifest supplies the setting — read by `load_unit`
+        // before it discovers a single module.
+        tick_ns: None,
     };
-    load_unit(fs, &normalize(root), &mut ctx);
+    load_unit(fs, &normalize(root), &mut ctx, true);
     finish(ctx)
 }

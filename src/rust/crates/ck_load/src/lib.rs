@@ -27,8 +27,8 @@ pub use manifest::{Dependency, Manifest};
 
 mod desugar;
 pub use desugar::{
-    DesugaredModule, Expansions, MailboxSpec, RegionSeat, ReleaseSeat, SendSite, TypeSeat,
-    WidthSeat, desugar_actors,
+    DEFAULT_TICK_INTERVAL_NS, DesugaredModule, Expansions, MIN_TICK_INTERVAL_NS, MailboxSpec,
+    RegionSeat, ReleaseSeat, SendSite, TypeSeat, WidthSeat, desugar_actors,
 };
 
 mod fingerprint;
@@ -68,7 +68,7 @@ pub use loader::{
 pub fn is_desugar_native(code: &str) -> bool {
     matches!(
         code,
-        "E0306" | "E0307" | "E0312" | "E0313" | "E0314" | "E0315" | "E0316" | "E0736" | "E0737"
+        "E0306" | "E0307" | "E0312" | "E0315" | "E0316" | "E0736" | "E0737"
     )
 }
 

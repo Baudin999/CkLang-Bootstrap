@@ -9,13 +9,23 @@
 //! mod Project
 //! const name: String = "greeter"
 //! const deps: List<String> = ["../shared"]
+//! const tickInterval: Int = 1000000
 //! ```
 //!
 //! Extraction is deliberately shallow: it does not evaluate the file, it reads
 //! the string literals under the `name` and `deps` constants. The annotation
 //! (`String` / `List<String>`) carries no string literals, so collecting every
 //! `StringLit` under a `const` yields exactly its value. Escapes are not
-//! processed in v0 — a manifest path is a plain literal.
+//! processed in v0 — a manifest path is a plain literal. `tickInterval` reads
+//! the same way one tier over: the first `IntLit` under the constant, because
+//! an `Int` annotation carries no integer literal either.
+//!
+//! **`tickInterval`** (owner ruling, 2026-08-12) is the period, in
+//! nanoseconds, of the tick every actor with a receive set registers to drain
+//! its own mailboxes (`ck_load::desugar::drive`). It is OPTIONAL — absent means
+//! [`crate::DEFAULT_TICK_INTERVAL_NS`] (1 ms) — and it feeds ONLY that
+//! generated registration: hand-written CkLang calling `Floor::tick(…)`
+//! directly passes its own period and is untouched by it.
 
 use ck_lex::SyntaxKind;
 use ck_span::Span;
@@ -32,11 +42,14 @@ pub struct Dependency {
 
 /// A parsed `project.ck`. `name` is the project's declared name (`None` if the
 /// manifest omits the `name` constant); `deps` are its local-path dependencies
-/// in declaration order.
+/// in declaration order; `tick_interval` is the optional `tickInterval`
+/// setting with the span of its literal, so the loader can point **E0605** at
+/// the number the author wrote.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Manifest {
     pub name: Option<String>,
     pub deps: Vec<Dependency>,
+    pub tick_interval: Option<(u64, Span)>,
 }
 
 /// Read `name` and `deps` out of a parsed `project.ck` tree. Unknown constants
@@ -59,10 +72,36 @@ pub(crate) fn extract(tree: &SyntaxNode, src: &str) -> Manifest {
                     .map(|(path, span)| Dependency { path, span })
                     .collect();
             }
+            "tickInterval" => manifest.tick_interval = first_int_lit(node, src),
             _ => {}
         }
     }
     manifest
+}
+
+/// The first integer literal under `node`, as `(value, span)`. An `Int`
+/// annotation carries no literal, so the first one under a `const` IS its
+/// value — the same shallowness `string_lits` relies on. A literal too large
+/// for a `u64` reads as `None`: it cannot be a period anyone meant.
+fn first_int_lit(node: &SyntaxNode, src: &str) -> Option<(u64, Span)> {
+    let mut out = Vec::new();
+    collect_ints(node, src, &mut out);
+    out.into_iter().next()
+}
+
+fn collect_ints(node: &SyntaxNode, src: &str, out: &mut Vec<(u64, Span)>) {
+    for child in &node.children {
+        match child {
+            SyntaxChild::Token(tok) if tok.kind == SyntaxKind::IntLit => {
+                let raw = &src[tok.span.start.to_usize()..tok.span.end.to_usize()];
+                if let Ok(v) = raw.replace('_', "").parse::<u64>() {
+                    out.push((v, tok.span));
+                }
+            }
+            SyntaxChild::Node(inner) => collect_ints(inner, src, out),
+            SyntaxChild::Token(_) => {}
+        }
+    }
 }
 
 /// Every string literal under `node`, as `(unquoted text, span)` in source

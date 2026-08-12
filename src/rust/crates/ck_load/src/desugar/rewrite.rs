@@ -26,10 +26,6 @@ pub(super) struct TouchCx {
     bindings: HashSet<String>,
     /// helper name → takes `c`.
     helpers: HashMap<String, bool>,
-    /// helper name → transitively reaches `stop()`. A strictly narrower fact
-    /// than `helpers` (which is true for a binding read or a send too), and the
-    /// one the pump's E0313 refusal keys on.
-    stoppers: HashMap<String, bool>,
 }
 
 impl TouchCx {
@@ -46,7 +42,6 @@ impl TouchCx {
         // Per-helper direct facts: touches a binding / `stop`, and which
         // sibling helpers it calls — then the transitive fixpoint.
         let mut direct: HashMap<String, bool> = HashMap::new();
-        let mut direct_stop: HashMap<String, bool> = HashMap::new();
         let mut calls: HashMap<String, HashSet<String>> = HashMap::new();
         for (parts, node) in helpers {
             let mut probe = TouchProbe {
@@ -54,22 +49,18 @@ impl TouchCx {
                 bindings: &binding_names,
                 helper_names: &helper_names,
                 touches: false,
-                stops: None,
                 called: HashSet::new(),
-                call_spans: Vec::new(),
             };
             if let Some(body) = child_node_of(node, SyntaxKind::Block) {
                 probe.walk(body);
             }
             direct.insert(parts.name.clone(), probe.touches);
-            direct_stop.insert(parts.name.clone(), probe.stops.is_some());
             calls.insert(parts.name.clone(), probe.called);
         }
         Self {
             actor: actor.to_owned(),
             bindings: binding_names,
             helpers: close_over_calls(direct, &calls),
-            stoppers: close_over_calls(direct_stop, &calls),
         }
     }
 
@@ -90,32 +81,6 @@ impl TouchCx {
         } else {
             None
         }
-    }
-
-    /// Where this body reaches `stop()` — the `stop` reference itself, or the
-    /// call to the helper that reaches one — or `None` if it never does. The
-    /// generated root pump is appended AFTER the user's `spawn` body and reads
-    /// the receiver (`c.sup`), which `stop` has by then `munmap`ed; the desugar
-    /// refuses that pair rather than emit the use-after-free (E0313).
-    pub(super) fn reaches_stop(&self, src: &str, body: Option<&SyntaxNode>) -> Option<Span> {
-        let helper_names: HashSet<String> = self.stoppers.keys().cloned().collect();
-        let mut probe = TouchProbe {
-            src,
-            bindings: &self.bindings,
-            helper_names: &helper_names,
-            touches: false,
-            stops: None,
-            called: HashSet::new(),
-            call_spans: Vec::new(),
-        };
-        probe.walk(body?);
-        probe.stops.or_else(|| {
-            probe
-                .call_spans
-                .iter()
-                .find(|(h, _)| self.stoppers.get(h).copied().unwrap_or(false))
-                .map(|(_, span)| *span)
-        })
     }
 
     /// Rewrite one body block to its §2a receiver-first form and return its
@@ -179,8 +144,8 @@ impl TouchCx {
 }
 
 /// Propagate a per-helper direct fact along the helper call graph to its
-/// fixpoint: a helper inherits the fact from anything it calls. Shared by the
-/// `takes_c` analysis and the narrower `reaches_stop` one.
+/// fixpoint: a helper inherits the fact from anything it calls — a helper that
+/// reads no binding itself still takes `c` when something it calls does.
 fn close_over_calls(
     mut fact: HashMap<String, bool>,
     calls: &HashMap<String, HashSet<String>>,
@@ -223,12 +188,7 @@ struct TouchProbe<'a> {
     bindings: &'a HashSet<String>,
     helper_names: &'a HashSet<String>,
     touches: bool,
-    /// The narrower half of `touches`: where this body names `stop` itself.
-    stops: Option<Span>,
     called: HashSet<String>,
-    /// Every sibling-helper call site, in source order — `called` with spans,
-    /// kept separately so the existing set-shaped fixpoint input is unchanged.
-    call_spans: Vec<(String, Span)>,
 }
 
 impl TouchProbe<'_> {
@@ -236,19 +196,15 @@ impl TouchProbe<'_> {
         // A binding read may hide behind a path-shaped postfix coercion
         // (`index::u64`), so the binding/`stop`/`self` probe keys on the HEAD
         // segment; a helper CALL is always a bare single-segment callee.
-        if let Some((span, head)) = path_head_ident(self.src, node)
+        if let Some((_, head)) = path_head_ident(self.src, node)
             && (self.bindings.contains(head) || head == "stop" || head == "self")
         {
             self.touches = true;
-            if head == "stop" && self.stops.is_none() {
-                self.stops = Some(span);
-            }
         }
         if let Some(name) = bare_path_ident(self.src, node)
             && self.helper_names.contains(name)
         {
             self.called.insert(name.to_owned());
-            self.call_spans.push((name.to_owned(), node.span));
         }
         // A send or child start reaches the registry base as `c.sup` (§4/§5), so
         // a helper doing either must take `c` — the same reason `stop` forces it.

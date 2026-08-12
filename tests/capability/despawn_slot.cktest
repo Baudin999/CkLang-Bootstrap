@@ -5,32 +5,45 @@
 // Law:     the §2a desugar has a target for every member of an `actor` block,
 //          or it refuses the member. `spawn` becomes `impl ActorSpawn<T>`,
 //          `receive<M>` becomes `impl Receive<T, M>`, any other `fn` becomes a
-//          per-actor `Ops` method or a plain fn. `despawn` becomes NOTHING —
-//          nothing generated calls it — so it is refused (E0314) rather than
-//          expanded into a helper nobody reaches.
-// Position: an actor member the desugar cannot place.
+//          per-actor `Ops` method or a plain fn — and `despawn` becomes the
+//          free fn the generated `Actor::stop` runs FIRST, while the region is
+//          still mapped and the state still readable.
+// Position: the actor's finalizer.
 //
-// Observed before the refusal landed: exit **0, silently**. The slot parsed,
-// desugared into an ordinary helper, and was never called, so a program whose
-// cleanup lived here did no cleanup and said nothing about it. That is the one
-// outcome a slot must never have: `spawn` printing and `despawn` not, with no
-// diagnostic between them.
+// This was E0314. Before that refusal the slot expanded into an ordinary
+// helper — declared, type-checked, never reached — so a program whose cleanup
+// lived here did no cleanup and exited **0, silently**, with only `spawn`'s
+// line on stdout. Refusing it was the honest interim answer to "nothing calls
+// it".
 //
-// FORWARD MOVE EXPECTED: `despawn` gets a home when the per-actor `Floor::tick`
-// lifecycle law lands — it runs from the tick's `defer`, which is where the
-// tick lifecycle law already puts a deregister. E0314 loses its trigger then
-// and this cell moves forward to `runs: 0`. That the matrix forces the move in
-// the same commit is the mechanism working, not a problem.
+// `plan_actor.md` §1b is what gave it a home: `state { tickHandle: Handle }`,
+// armed in `spawn`, cleaned up in `despawn`. The generated `Actor::stop` is
+// now `ck_despawn(c)` → release the tick registration → deregister → free, in
+// that order, because both of the first two read state the last one unmaps.
+// (`defer` could not have served: it is BLOCK-scoped and runs at the enclosing
+// block's normal exit, so a `defer` in `ck_start` would fire the moment
+// `ActorSpawn::spawn(c)` returned — tearing the registration down before the
+// actor had ever run.)
+//
+// The exit code proves the program is well-formed and terminates; that the
+// BODY runs is gated by `tests/corpus_test_run/actor_despawn`, which observes
+// it on stdout.
 
 mod Main
 
 actor Main {
 
-  fn spawn() -> Unit {}
+  let mut n: u8 = 0::u8;
 
-  fn despawn() -> Unit {}
+  fn spawn() -> Unit {
+    stop();
+  }
+
+  fn despawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
 }
 
 # capability
 
-typecheck: E0314
+runs: 0

@@ -1,0 +1,51 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "project_tick_interval_too_small"
+const deps: List<String> = []
+const tickInterval: Int = 50000
+
+# page: /Main.ck
+
+// CELL: a `tickInterval` below the floor a park can actually deliver.
+//
+// Law:     `tickInterval` is refused below 100000 ns (E0605) — a period the
+//          kernel cannot honour is a spin wearing a period's name. This is the
+//          discipline `Clock.ck` already applies with
+//          `ClockMisuse::ZeroInterval` ("a zero or negative period would spin
+//          — indefinite execution lives in the park, never in a loop"), with
+//          the bound raised from "positive" to "achievable".
+// Position: the manifest's optional drive setting.
+//
+// Why 100000 and not "greater than zero": `/proc/self/timerslack_ns` is 50000
+// on this machine and `nanosleep` overshoots by a FLAT ~52000 ns at every
+// request size — additive, not proportional. A requested 50000 ns therefore
+// delivers ~101000 ns, half the rate asked for, and the drive would wake
+// continuously while claiming to park. Zero rides the same comparison, so
+// there is no second rule for it.
+//
+// The refusal leaves the default in place rather than clamping, so nothing
+// downstream ever sees a spin interval — the diagnostic is the whole answer.
+
+mod Main
+
+record Inc {}
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    self.send(Main::Inc {});
+  }
+
+  fn receive<Inc>(m: Inc) -> Unit {
+    n with mut (n + 1::u8);
+    stop();
+  }
+}
+
+# capability
+
+typecheck: E0605

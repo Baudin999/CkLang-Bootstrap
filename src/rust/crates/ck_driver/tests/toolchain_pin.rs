@@ -19,6 +19,12 @@
 //! This is the missing unit tier: it runs under a plain `cargo test`, and it
 //! fails loudly rather than letting the suite crash mysteriously later.
 //!
+//! Two tests, one contract: `toolchain_is_pinned` checks the version rustc
+//! reports; `rustc_is_rustup_managed` checks that rustup — not a coincidence
+//! — is what produced it (2026-08-12, see its own doc comment). A version
+//! match alone was proven insufficient on this repo: a distro-packaged
+//! compiler passed it while never having read `rust-toolchain.toml`.
+//!
 //! It lives in its own integration target rather than in `ck_driver`'s `lib.rs`
 //! tests **deliberately**: a build script's `cargo::rustc-env` values reach
 //! every target of the package, so nothing about the compile-time constants
@@ -64,4 +70,61 @@ fn toolchain_is_pinned() {
          wrong compiler proves nothing.\n",
     );
     panic!("{message}");
+}
+
+/// The rustc that compiled this very build must have come from rustup, not
+/// merely have *printed* the pinned version number.
+///
+/// Discovered 2026-08-12, a second and independent hole from
+/// `toolchain_is_pinned` above: on this machine `~/.cargo/bin` was missing
+/// from `PATH` entirely, so `cargo`/`rustc` resolved through a shim straight
+/// to Arch's system package, `/usr/bin/rustc` — which is not a rustup proxy
+/// and never reads `rust-toolchain.toml` at all. Arch happened to package
+/// upstream 1.97.1, so `CKDRIVER_RUSTC_ACTUAL` matched `CKDRIVER_RUSTC_PINNED`
+/// character for character and `toolchain_is_pinned` passed. But Arch's
+/// `1.97.1 (8bab26f4f 2026-07-14) (Arch Linux rust 1:1.97.1-1)` and rustup's
+/// `1.97.1 (8bab26f4f 2026-07-14)` are *different builds of the same commit*
+/// — Arch links system LLVM, rustup ships its own — and the pin's own comment
+/// says the miscompile is layout-fragile: it appears and disappears with
+/// unrelated codegen changes. A version-string match cannot tell these two
+/// compilers apart.
+///
+/// So this test does not read a version string at all. It reads
+/// `CKDRIVER_RUSTC_PATH`, `build.rs`'s verbatim capture of `$RUSTC` — the
+/// exact compiler path *cargo itself* resolved and invoked to compile this
+/// build script (see `emit_toolchain_check`). Probing confirmed the
+/// mechanism this relies on: when the `cargo` that ran is rustup's own proxy,
+/// rustup resolves the toolchain *before* running the build script and sets
+/// `$RUSTC` to the resolved compiler's absolute path inside
+/// `<RUSTUP_HOME>/toolchains/<toolchain>/bin/rustc` — never the bare word
+/// `"rustc"`. A non-rustup `cargo` (Arch's system package, `/usr/bin/cargo`)
+/// has no such resolution step and leaves `$RUSTC` as the unresolved literal
+/// `"rustc"` for the child process's own PATH lookup. So a `/toolchains/`
+/// path component is a positive proof that rustup selected the compiler, not
+/// a blacklist of one distro's version-banner suffix (which would only catch
+/// Arch and would break the moment the banner's wording changed).
+#[test]
+fn rustc_is_rustup_managed() {
+    let rustc_path = env!("CKDRIVER_RUSTC_PATH");
+
+    if rustc_path.contains("/toolchains/") {
+        return;
+    }
+
+    panic!(
+        "\ntoolchain-gate: RUSTC IS NOT RUSTUP-MANAGED — refusing to run the gates.\n\n  \
+         $RUSTC as cargo resolved it : {rustc_path}\n\n  \
+         This does not point inside a rustup toolchain directory\n  \
+         (<RUSTUP_HOME>/toolchains/<toolchain>/bin/rustc), which means the\n  \
+         `cargo` that ran this build never consulted rustup at all — so\n  \
+         rust-toolchain.toml's pin was never read, regardless of what version\n  \
+         `rustc --version` happens to print. This is exactly how a\n  \
+         distro-packaged compiler (e.g. Arch's /usr/bin/rustc) can report the\n  \
+         pinned version number while being a different build (different\n  \
+         linked LLVM) that can reintroduce the 1.96.0 Vec::into_iter\n  \
+         miscompile's failure mode under unrelated codegen changes.\n\n  \
+         Remedy: put ~/.cargo/bin ahead of every other entry on PATH so\n  \
+         rustup's proxies are found first:\n\n      \
+         export PATH=\"$HOME/.cargo/bin:$PATH\"\n"
+    );
 }

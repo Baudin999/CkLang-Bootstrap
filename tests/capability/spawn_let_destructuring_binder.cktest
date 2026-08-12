@@ -12,31 +12,47 @@ actor Counter {
 
   fn receive<Inc>(m: Inc) -> Unit {
     index with mut (index + 1::u8);
+    stop();
   }
 }
 
 # page: /Main.ck
 
-// CELL: a DESTRUCTURING pattern where the §2a actor desugar consumes exactly
-// one written name — position 3 of 3, the child-start `let`.
+// CELL: a DESTRUCTURING pattern on a child-start `let` — the site E0312 used
+// to have and no longer does.
 //
 // Law:     a §2a desugar site splices ONE binder name into generated CkLang
 //          source, so the pattern in that position must BE that binder
-//          (`x` / `x: T`) — E0312, `ck_load::desugar::sole_binder`.
-// Position: the binder of a `let … = Actor::start::<Mod::Ty>()`, which the
-//          receive-less root's generated pump drains through `<binder>.id`.
+//          (`x` / `x: T`) — E0312, `ck_load::desugar::sole_binder`. This
+//          position stopped being such a site.
+// Position: the binder of a `let … = Actor::start::<Mod::Ty>()`.
 //
-// The pun form binds nothing the desugar can see, and before E0312
-// `spawn_target_of_let` returned `None` on that: the ENTIRE
-// `while<1024> Supervisor::live(c.sup) > 0 { … }` pump block disappeared, so
-// the spawned Counter was never drained — and the page checked CLEAN. The
-// two-binder sibling was worse than silent: it picked the first arm and
-// generated `Counter::ck_drain(c.sup, x.id)`, draining through a destructured
-// component instead of the handle.
+// It was **site 3 of 3**. The receive-less root's registry pump read the
+// binder's name and spliced it into `Counter::ck_drain(c.sup, <binder>.id)`,
+// so a destructuring pattern there was silently WRONG rather than merely
+// unspliceable: the two-binder form generated `…, x.id`, draining through a
+// destructured component instead of the handle, and the zero-binder pun made
+// the ENTIRE `while<1024> …` pump block disappear, so the spawned Counter was
+// never drained and the page checked clean. Both probed on the pre-E0312
+// binary.
 //
-// The binder check runs only AFTER the `Actor::start::<…>` shape is
-// established, so an ordinary destructuring `let` elsewhere in the body is
-// untouched (`a_non_spawn_let_may_destructure_freely`).
+// The pump is deleted (owner decision D4) and with it the splice: every actor
+// registers its own `Floor::tick` and drains its own mailboxes, so the child's
+// handle is nobody's business but the author's. E0312 is a TWO-site code now
+// (`tests/capability/{actor_state,receive}_destructuring_binder.cktest`).
+//
+// What is left is the ordinary `let` law, and this shape does not reach a
+// binary: the child start rewrites to a BLOCK EXPRESSION
+// (`{ let ckid = Counter::ck_start(c.sup); Actor::ActorRef { id: ckid } }`),
+// and a destructuring pattern over that initializer lands at
+// `codegen: Unsupported` — the same wall `Actor::start::<…>()` in statement
+// position still hits. That is a lowering gap in the ordinary `let`, not an
+// actor rule, and nothing pins it beyond this cell: it moves when destructuring
+// over a block-valued initializer lowers.
+//
+// A destructuring `let` that starts no actor was always fine
+// (`a_child_start_let_may_destructure_freely`); the news is that one that DOES
+// is fine too.
 
 mod Main
 
@@ -51,4 +67,4 @@ actor Main {
 
 # capability
 
-typecheck: E0312
+codegen: Unsupported

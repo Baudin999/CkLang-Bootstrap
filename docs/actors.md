@@ -253,6 +253,8 @@ actor Counter {
 
 `despawn` returns `Unit`: a normal function whose body produces no value. After it returns, the runtime destroys the actor — there is no further code path from despawn's caller (the caller is the runtime, not user code).
 
+> **Scope today (T13, 2026-08-12):** `despawn` runs from the hard kill — the generated `Actor::stop`, whatever reached it (`stop()` from a `receive`, from `spawn`, or from a helper). It runs **first**, before the tick registration is released, the instance is deregistered and the region is unmapped, so it still reads live state. The supervisor-killed and panic paths do not exist yet; when they land they bottom out in the same `stop`. Gated by `tests/corpus_test_run/actor_despawn`.
+
 ## `test`
 
 > **Not enforced today** (T7, 2026-08-11): the §2a desugar accepts an actor
@@ -444,6 +446,16 @@ State fields and `const` declarations are also accessible by bare name inside th
 6. Resources release; the actor is dead.
 
 `despawn` always runs in step 5, regardless of how termination was triggered.
+
+### How a live actor is driven
+
+Step 4 is not a loop somebody runs on the actor's behalf. **Every actor with a `receive` set registers exactly one recurring tick in its own start, and drains its own mailboxes when that tick fires** (owner decision D4, 2026-08-12). There is no scheduler pass over a registry, no root privilege and no central loop: an actor started ten levels down is driven identically to one started at the top, because the only thing that makes an actor run is the registration it made for itself.
+
+The recurrence itself is the one unboundedness CkLang's surface deliberately cannot spell — every loop in the language carries a declared bound (`while<N>`, `rec<N>`), so "fire indefinitely" lives in the tick and nowhere else ([plan_actor.md](../plan_actor.md) §4). A handler makes its own registration **one-shot for the span of its body** — stopped on entry, armed again on exit — so a drain can never be entered twice over the same `uniq` state.
+
+**Program exit is the last registration going away.** The hard kill releases the actor's tick, so the registry emptying and the last row going inactive are the same event. An actor that never stops keeps the program running, which is correct: servers do not exit.
+
+The period is a project setting — `const tickInterval: Int` in `project.ck`, in nanoseconds, defaulting to 1 ms with a 100 µs floor. See [modules.md](modules.md#the-manifest-and-the-project-root) for the number and the reasoning behind it.
 
 ## Spawning and the actor tree
 

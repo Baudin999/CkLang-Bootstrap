@@ -1,8 +1,8 @@
 //! The routing slice's **generated lifecycle text** (`plan_actor_state.md`
 //! §3a/§4/§5/§8 steps 2–3/6/7), split from `desugar.rs` for the file-LoC cap:
 //! the per-actor `impl Actor<T>` (start/stop over the registry + the
-//! in-region mailboxes), the monomorphic send/drain/dispatch runtime fns,
-//! and the receive-less root's registry pump. All emitted text is ordinary,
+//! in-region mailboxes), the monomorphic send/drain/dispatch runtime fns, and
+//! the author's `despawn` slot. All emitted text is ordinary,
 //! hand-writable CkLang; the only compiler cooperation is the span-keyed mark
 //! channel (`ck_lower::lower::seats` + `ck_types::SeatTypes`) for the
 //! identities surface text cannot spell — the record IS the region (seat), a
@@ -58,20 +58,15 @@
 //!   `match` arm (LC10 sanctions only a statement, a `let` initializer or a
 //!   block tail): the arms carry WORDS — the selected mailbox's base address
 //!   and byte size — and `ck_sel` rebuilds the `Region` from them;
-//! - the drain runs on the receive-less root's synchronous pump: `Floor.tick`
-//!   has no emission yet. The dispatch itself is the §4 law — static tag →
-//!   `Receive::receive(c, m)` through ordinary coherence, no `CallIndirect`,
-//!   no vtable, no name probe.
+//! - the drain runs on the actor's OWN tick (owner decision D4, `drive.rs`):
+//!   `ck_start` registers one `Floor::tick` as its last act and the handler
+//!   drains this instance's mailboxes. The dispatch itself is the §4 law —
+//!   static tag → `Receive::receive(c, m)` through ordinary coherence, no
+//!   `CallIndirect`, no vtable, no name probe.
 
 use std::fmt::Write as _;
 
-use ck_lex::SyntaxKind;
-use ck_syntax::{SyntaxChild, SyntaxNode};
-
-use super::{
-    Binding, Diagnostic, Marks, ReceiveParts, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat,
-    child_nodes, node_text,
-};
+use super::{Binding, FnParts, Marks, ReceiveParts, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat};
 
 /// The full-field record literal `Foo { id: 0::usize, sup: <sup>, x: <init>, … }`
 /// — shared by the seated `ck_start` literal (`sup` = the passed Supervisor
@@ -81,7 +76,7 @@ use super::{
 /// address rides in every actor's own region, reached as `c.sup` (0 = nothing
 /// above — the root).
 fn record_literal(name: &str, sup_text: &str, bindings: &[Binding]) -> String {
-    let mut s = format!("{name} {{ id: 0::usize, sup: {sup_text}");
+    let mut s = format!("{name} {{ id: 0::usize, sup: {sup_text}, tick: TickHandle(0::usize)");
     for b in bindings {
         let _ = write!(s, ", {}: {}", b.name, b.init_text);
     }
@@ -128,11 +123,10 @@ fn sum_fold(terms: impl IntoIterator<Item = String>) -> String {
 /// A **receive-less** actor gets exactly one of them: the empty `ck_drain`.
 /// Everything else here is the mailbox, and its size law is `Σ over receive fns`
 /// — zero terms, so there is no ring to view, no block to size and nothing to
-/// dispatch. The drain still has to exist, because the CALLER cannot know that:
-/// the §3a pump is built page-locally from `let h = Actor::start::<Mod::Ty>()`
-/// and `Mod` is a different page, so "does this target have receives?" is a fact
-/// only the target's own expansion holds. It is answered here, where it lives,
-/// rather than probed from over there.
+/// dispatch. The drain still has to exist: it is part of the uniform surface
+/// every actor module publishes, and "does this actor have receives?" is a fact
+/// only its own expansion holds — the desugar runs per file, so it is answered
+/// here, where it lives, rather than probed from another page.
 pub(super) fn emit_runtime_fns(
     name: &str,
     bindings: &[Binding],
@@ -144,8 +138,10 @@ pub(super) fn emit_runtime_fns(
         out.push_str(
             "// ck-generated actor runtime: this actor declares no `receive`, so it has no\n\
              // mailbox at all (the size law reserves `Σ over receive fns` — zero terms).\n\
-             // Draining it is therefore nothing, and says so. The §3a pump calls this\n\
-             // from another page, which cannot see the receive set (plan_actor_state.md §4).\n\
+             // Draining it is therefore nothing, and says so. Nothing calls it either —\n\
+             // a receive-less actor registers no tick (D4) — but the drain is part of the\n\
+             // uniform surface every actor module publishes, and a fact only this page\n\
+             // holds is answered here rather than probed from another one.\n\
              fn ck_drain(cell: usize, id: ActorId) -> Int {\n  0\n}\n\n",
         );
         return;
@@ -622,6 +618,13 @@ fn emit_ck_start(
         let _ = writeln!(out, "  let minted = Supervisor::register(sup, region);");
         let _ = writeln!(out, "  c.id with mut (minted);");
         let _ = writeln!(out, "  ActorSpawn::spawn(c);");
+        // The drive is armed LAST (D4, `drive.rs`): the instance is
+        // addressable before it is initialised, and a fire between the
+        // registry write and the end of `spawn` would dispatch into half-built
+        // state. `ck_arm` writes the handle through the REGISTRY's row rather
+        // than through `c`, so a `spawn` body that stopped this instance is a
+        // guarded no-op instead of the h2 write into a freed region.
+        let _ = writeln!(out, "  ck_arm(sup, minted);");
         let _ = writeln!(out, "  minted");
         let _ = writeln!(out, "}}\n");
     } else {
@@ -666,11 +669,17 @@ fn emit_ck_settle(name: &str, out: &mut String, marks: &mut Marks) {
     let _ = writeln!(out, "  0::usize\n}}\n");
 }
 
-/// `Actor::stop` — the §3a hard kill: deregister by the header id (reaching the
+/// `Actor::stop` — the §3a hard kill: run the author's `despawn`, release the
+/// drive's tick registration, deregister by the header id (reaching the
 /// registry base as `c.sup`, no global cell), then free the one region (state +
 /// mailbox together; never a drain). A registered actor's region carries the
 /// mailboxes behind the record, so the freed size re-derives them via
 /// `ck_mbbytes` — the same Σ `ck_start` reserved.
+///
+/// The order is the only one that works: `despawn` is the author's last chance
+/// to read the state, and the tick handle lives IN that state, so both run
+/// while the region is still mapped. `plan_actor.md` §1b names this exact
+/// sequence — the handle is stored in `state` and cleaned up in `despawn`.
 fn emit_stop_fn(name: &str, registered: bool, out: &mut String, marks: &mut Marks) {
     out.push_str("  fn stop(");
     let recv_start = out.len();
@@ -678,7 +687,9 @@ fn emit_stop_fn(name: &str, registered: bool, out: &mut String, marks: &mut Mark
     let receiver_binder = (recv_start, out.len());
     let _ = writeln!(out, ": {name}) -> Unit {{");
     out.push_str(
-        "    Supervisor::deregister(c.sup, c.id); // registry base reached through the receiver (§3a/§4)\n",
+        "    ck_despawn(c);   // the author's `despawn` slot — the last read of live state\n\
+         \x20   ck_disarm(c.tick); // §1b: the handle lives in state, and dies with it\n\
+         \x20   Supervisor::deregister(c.sup, c.id); // registry base reached through the receiver (§3a/§4)\n",
     );
     if registered {
         out.push_str("    let ckrb = ck_mbbytes();\n");
@@ -701,100 +712,36 @@ fn emit_stop_fn(name: &str, registered: bool, out: &mut String, marks: &mut Mark
     let _ = writeln!(out, "  }}");
 }
 
-/// Build the receive-less root's registry pump, appended to its `spawn` body:
-/// drain every page-spawned typed ref while the registry holds live instances
-/// (§3a — program exit IS the registry emptying). `None` when the body starts no
-/// actors (`helloWorld` / `actor_state` end at the transient release alone). The
-/// spawn set is the page-local scan for `let h = Actor::start::<Mod::Ty>()`
-/// binders (read off the ORIGINAL body, before the child-start rewrite); `Mod`
-/// names the module whose `ck_drain` dispatches that type. The registry base is
-/// reached through the receiver as `c.sup` — no global cell (§4).
-pub(super) fn build_pump(
-    src: &str,
-    body: Option<&SyntaxNode>,
-    diags: &mut Vec<Diagnostic>,
-) -> Option<String> {
-    let body = body?;
-    let mut targets = Vec::new();
-    collect_spawn_targets(src, body, &mut targets, diags);
-    if targets.is_empty() {
-        return None;
-    }
-    let mut text = String::new();
-    text.push_str(
-        "\n  // ck-generated root pump (plan_actor_state.md §3a): drain the spawned\n  \
-         // actors until the registry empties — the Supervisor reading its own state.\n  \
-         while<1024> Supervisor::live(c.sup) > 0 {\n",
-    );
-    for (binder, module) in &targets {
-        let _ = writeln!(text, "    {module}::ck_drain(c.sup, {binder}.id);");
-    }
-    text.push_str("  }\n");
-    Some(text)
-}
-
-/// Collect `(binder, target module)` for every `let h = Actor::start::<Mod::Ty>()`
-/// in the body — a purely structural, page-local scan (never a type probe).
-fn collect_spawn_targets(
-    src: &str,
-    node: &SyntaxNode,
-    out: &mut Vec<(String, String)>,
-    diags: &mut Vec<Diagnostic>,
-) {
-    if node.kind == SyntaxKind::LetStmt
-        && let Some(target) = spawn_target_of_let(src, node, diags)
-    {
-        out.push(target);
-    }
-    for child in child_nodes(node) {
-        collect_spawn_targets(src, child, out, diags);
-    }
-}
-
-/// The `(binder, module)` of one `let h = Actor::start::<Mod::Ty>()` statement,
-/// or `None` for any other `let`.
+/// The author's `despawn` slot as a plain module-level fn, called by the
+/// generated `Actor::stop` before anything is released (`plan_actor.md` §1b:
+/// "`fn despawn() { /* cleanup the tickHandle */ }`"). Emitted for EVERY actor
+/// — an actor that declares no `despawn` gets the empty body, so `stop` stays
+/// one uniform text with no branch on whether the author wrote the slot.
 ///
-/// The `Actor::start` shape is established FIRST and the binder read only after:
-/// every other `let` in the body reaches here too, and a `let` that starts no
-/// actor has no business being told what its pattern may bind.
-fn spawn_target_of_let(
-    src: &str,
-    node: &SyntaxNode,
-    diags: &mut Vec<Diagnostic>,
-) -> Option<(String, String)> {
-    let pattern = child_nodes(node).next()?;
-    let value = node
-        .children
-        .iter()
-        .skip_while(|c| !matches!(c, SyntaxChild::Token(t) if t.kind == SyntaxKind::Eq))
-        .find_map(|c| match c {
-            SyntaxChild::Node(n) => Some(n.as_ref()),
-            SyntaxChild::Token(_) => None,
-        })?;
-    if value.kind != SyntaxKind::CallExpr {
-        return None;
+/// It is a free fn rather than a trait method because nothing generic
+/// dispatches it: `stop` is generated in the same expansion, on the same page,
+/// and calls it by name. A trait would be a coherence row with exactly one impl
+/// and exactly one caller.
+pub(super) fn emit_despawn_fn(
+    name: &str,
+    despawn: Option<(&FnParts<'_>, String)>,
+    out: &mut String,
+    marks: &mut Marks,
+) {
+    match despawn {
+        Some((parts, body)) => {
+            let params = super::join_receiver(&format!("c: {name}"), parts.params_text);
+            out.push_str("fn ");
+            // The whole name token is marked, so a diagnostic inside this body
+            // is carried back to the source the AUTHOR wrote (`Expansions`
+            // keys on the token's first byte).
+            marks.authored_fn(out, "ck_despawn");
+            let _ = write!(out, "({params}) {} ", parts.tail_text);
+            out.push_str(&body);
+            out.push_str("\n\n");
+        }
+        None => {
+            let _ = writeln!(out, "fn ck_despawn(c: {name}) -> Unit {{}}\n");
+        }
     }
-    let callee = child_nodes(value).next()?;
-    let callee_text = node_text(src, callee);
-    let rest = callee_text.trim().strip_prefix("Actor::start")?;
-    let pin = rest.trim().strip_prefix("::<")?;
-    let inner = pin.split('>').next()?.trim();
-    let module = inner.split("::").next()?.trim();
-    if module.is_empty() {
-        return None;
-    }
-    // This IS a child-start `let`; its binder names the handle the generated
-    // `ck_drain` pump call reads (`<binder>.id`), so it must be a plain binder
-    // (E0312 — `sole_binder`). Dropping the target on the error is what keeps the
-    // generated pump honest: it never invents a handle name.
-    let Some(binder) = super::sole_binder(src, pattern) else {
-        diags.push(super::destructuring_binder_error(
-            "the binder of a `let … = Actor::start::<…>()`",
-            "`let <name>: ActorRef<Mod::Ty> = Actor::start::<Mod::Ty>();` — the generated \
-             root pump drains the child through `<name>.id`",
-            pattern,
-        ));
-        return None;
-    };
-    Some((binder, module.to_owned()))
 }
