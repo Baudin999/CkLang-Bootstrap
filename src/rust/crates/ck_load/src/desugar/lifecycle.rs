@@ -95,6 +95,30 @@ fn msg_leaf(msg: &str) -> &str {
     msg.rsplit("::").next().unwrap_or(msg).trim()
 }
 
+/// Fold generated terms into an **explicitly parenthesised left sum** —
+/// `a`, `(a + b)`, `((a + b) + c)`, … — the ONE shape every `Σ over receive
+/// fns` in this file is written with.
+///
+/// CkLang refuses unparenthesised same-precedence chaining (E0146 — "no
+/// associativity is universal"); that refusal is deliberate language design, so
+/// generated text has to spell its own grouping exactly as a hand author would.
+/// Joining the terms with `" + "` did not, which capped an actor at TWO receive
+/// fns: at three the desugar emitted `a + b + c` and the compiler rejected the
+/// source it had just written. This is the `+` counterpart of `emit_drain_fns`'s
+/// `mailbox_fold` (which never tripped the rule because it folds through CALLS —
+/// `ck_max(x, ck_max(y, 0))` — where the nesting IS the parentheses).
+///
+/// The empty fold is `0`, the sum's identity: no receive fn reaches here today
+/// (a receive-less actor has no mailbox at all and returns early), but a Σ with
+/// no terms is zero, never the empty string.
+fn sum_fold(terms: impl IntoIterator<Item = String>) -> String {
+    let mut terms = terms.into_iter();
+    let Some(first) = terms.next() else {
+        return "0".to_owned();
+    };
+    terms.fold(first, |acc, term| format!("({acc} + {term})"))
+}
+
 /// Emit the per-actor runtime fns: the send fns (payload copy-in), the
 /// block-sizing fold, the ring view, the liveness-checked drain, and the static
 /// tag → `Receive::receive` dispatch (payload delivery). All monomorphic — `T`
@@ -213,10 +237,7 @@ fn emit_mailbox_layout(
                 "Region {{ offset: base + sizeof::<{name}>(), size: ck_mbb_0()::usize }}\n}}\n\n"
             );
         } else {
-            let ahead = (0..i)
-                .map(|j| format!("ck_mbb_{j}()"))
-                .collect::<Vec<_>>()
-                .join(" + ");
+            let ahead = sum_fold((0..i).map(|j| format!("ck_mbb_{j}()")));
             let _ = write!(
                 out,
                 "let ahead = {ahead};\n  \
@@ -228,10 +249,7 @@ fn emit_mailbox_layout(
     // footprint and what `Actor::stop` frees. Σ over receive fns, the size law
     // made literal.
     out.push_str("fn ck_mbbytes() -> Int {\n  ");
-    let terms = (0..receives.len())
-        .map(|i| format!("ck_mbb_{i}()"))
-        .collect::<Vec<_>>()
-        .join(" + ");
+    let terms = sum_fold((0..receives.len()).map(|i| format!("ck_mbb_{i}()")));
     let _ = write!(out, "{terms}\n}}\n\n");
 }
 
@@ -274,10 +292,7 @@ fn emit_drain_fns(n: usize, out: &mut String) {
          fn ck_filled(base: usize) -> Int {{\n  {filled}\n}}\n\n\
          fn ck_low(base: usize) -> Int {{\n  {low}\n}}\n\n",
         high = mailbox_fold("ck_max", "Slots::high"),
-        filled = (0..n)
-            .map(|i| format!("Slots::filled(ck_mb_{i}(base))"))
-            .collect::<Vec<_>>()
-            .join(" + "),
+        filled = sum_fold((0..n).map(|i| format!("Slots::filled(ck_mb_{i}(base))"))),
         low = mailbox_fold("ck_older", "Slots::low"),
     );
     // Which mailbox holds the winning stamp — a static chain, innermost first.
