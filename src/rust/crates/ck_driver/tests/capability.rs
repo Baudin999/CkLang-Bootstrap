@@ -257,6 +257,120 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
+/// compiler does not deliver. **This number may only go DOWN by a fix.**
+///
+/// Brokenness is NOT derivable from the declared outcome, which is why it is
+/// authored rather than computed: a cell can stop at `typecheck:` and be
+/// perfectly correct (`named_tuple_is_sealed_from_traits` — the seal IS the
+/// law), or reach `runs:` and be broken (`effect_row_is_not_checked_yet` — the
+/// row is accepted and ignored). Only the author knows which.
+///
+/// Asserted for **equality**, the same shape as [`CELL_COUNT`] and for the same
+/// reason — a `<=` cap would be a ceiling wearing a floor's name, letting the
+/// broken set sit at its current size forever:
+///
+/// - **The count DROPS** — a fix landed. The gate fails so the constant is
+///   lowered in the same commit as the fix. That is the ratchet tightening, and
+///   it is the whole point: an untightened threshold is debt.
+/// - **The count RISES** — a newly discovered bug got pinned. That is *good*
+///   work and must stay possible, but it is a deliberate act: raise the number
+///   and say in the commit message which bug you recorded. What this forbids is
+///   brokenness accumulating silently.
+///
+/// **This is not the count of bugs in CkLang.** It is the count of *marked*
+/// cells. Cells predating the STATUS convention (2026-08-12) carry no marker and
+/// are invisible here regardless of whether they are broken; see
+/// `unmarked_cells` below for that migration's own ratchet.
+const BROKEN_CELL_COUNT: usize = 29;
+
+/// How many cells carry no `// STATUS:` marker at all — the convention's
+/// migration debt. **Target 0; may only go DOWN.**
+///
+/// Same shape as the conformance harness's `MAX_UNTRAPPED_DIAGNOSTICS`: a cap
+/// that only ratchets down, so the marker becomes universal by attrition rather
+/// than by one large retrofit. Until it reaches 0, [`BROKEN_CELL_COUNT`]
+/// undercounts, because an unmarked cell is invisible to the fix queue.
+///
+/// Marking a cell is cheap and does not touch its declaration: add one comment
+/// line naming WORKS / BROKEN / BY DESIGN / OPEN, then lower this number.
+const UNMARKED_CELL_COUNT: usize = 149;
+
+/// The fix queue is a grep, and these two ratchets keep it honest:
+///
+/// ```sh
+/// grep -l '^// STATUS: BROKEN' tests/capability/*.cktest
+/// ```
+#[test]
+fn broken_cells_only_ratchet_down() {
+    let root = repo_root();
+    let fixtures = collect_fixtures(&root.join("tests").join("capability"));
+
+    let mut broken = Vec::new();
+    let mut unmarked = Vec::new();
+    for path in &fixtures {
+        let body =
+            fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        match status_of(&body) {
+            Some(s) if s.starts_with("BROKEN") => broken.push(rel(path, &root)),
+            Some(_) => {}
+            None => unmarked.push(rel(path, &root)),
+        }
+    }
+
+    assert!(
+        broken.len() <= BROKEN_CELL_COUNT,
+        "{} cell(s) are marked BROKEN, but `BROKEN_CELL_COUNT` says {} — the \
+         broken set GREW. Pinning a newly found bug is good work and this is not \
+         a veto: raise `BROKEN_CELL_COUNT` to {} in this commit and name the bug \
+         in the message. What this refuses is brokenness accumulating silently.\n\
+         \nMarked BROKEN:\n  - {}",
+        broken.len(),
+        BROKEN_CELL_COUNT,
+        broken.len(),
+        broken.join("\n  - ")
+    );
+    assert!(
+        broken.len() >= BROKEN_CELL_COUNT,
+        "only {} cell(s) are marked BROKEN, but `BROKEN_CELL_COUNT` says {} — a \
+         fix landed. LOWER `BROKEN_CELL_COUNT` to {} in the same commit as the \
+         fix; a ratchet that is not tightened is a ceiling.",
+        broken.len(),
+        BROKEN_CELL_COUNT,
+        broken.len()
+    );
+
+    assert!(
+        unmarked.len() <= UNMARKED_CELL_COUNT,
+        "{} cell(s) carry no `// STATUS:` marker, but `UNMARKED_CELL_COUNT` says \
+         {} — a NEW cell landed without one. Every cell added from 2026-08-12 \
+         states whether it WORKS, is BROKEN, is BY DESIGN, or is OPEN; an \
+         unmarked cell is invisible to the fix queue.\n\nUnmarked:\n  - {}",
+        unmarked.len(),
+        UNMARKED_CELL_COUNT,
+        unmarked.join("\n  - ")
+    );
+    assert!(
+        unmarked.len() >= UNMARKED_CELL_COUNT,
+        "only {} cell(s) are unmarked, but `UNMARKED_CELL_COUNT` says {} — \
+         markers were added. LOWER `UNMARKED_CELL_COUNT` to {} in this commit. \
+         The target is 0.",
+        unmarked.len(),
+        UNMARKED_CELL_COUNT,
+        unmarked.len()
+    );
+}
+
+/// The text after `// STATUS:` on a cell's first such line, if it has one.
+///
+/// Matched at the start of a line so a STATUS quoted inside a cell's prose
+/// cannot be mistaken for the cell's own marker.
+fn status_of(body: &str) -> Option<&str> {
+    body.lines()
+        .find_map(|l| l.strip_prefix("// STATUS:"))
+        .map(str::trim)
+}
+
 /// A repo-relative path with `/` separators, for display.
 fn rel(path: &Path, root: &Path) -> String {
     path.strip_prefix(root)
