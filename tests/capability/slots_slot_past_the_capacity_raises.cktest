@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// CELL: naming a slot outside the declared `concurrency`.
+//
+// Law:     the slot index is 0-based and bounded by the capacity written at
+//          install — the receive's declared `concurrency N`. An index at or
+//          past it would read or write past the mailbox and into whatever the
+//          actor's one region holds next, so `Slots.ck` raises
+//          `SlotMisuse::SlotOutOfRange` — RAISE, never wild.
+// Position: slot 2 of a two-slot array, on a read (`stamp`).
+//
+// The guard is on the READ, not only the write: a mailbox is a view over
+// bytes the actor already owns, so an over-read is as much a boundary
+// violation as an over-write.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(48::usize);
+  Slots::install(mb, 2, 16);
+  let s = Slots::stamp(mb, 2);
+  42
+}
+
+# capability
+
+runs: 101

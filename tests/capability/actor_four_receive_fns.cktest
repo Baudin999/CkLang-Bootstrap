@@ -1,0 +1,64 @@
+# page: /Sink.ck
+
+// CELL: an actor with FOUR `receive` fns.
+//
+// Law:     each mailbox lies behind the ones AHEAD of it inside the actor's ONE
+//          region, so `fn ck_mb_i(base)` offsets itself by
+//          `let ahead = ((ck_mbb_0() + ck_mbb_1()) + …)` — a Σ over `0..i`, one
+//          term per mailbox in front (ck_load/src/desugar/lifecycle.rs).
+// Position: the FOURTH receive fn — the first arity at which THAT Σ has three
+//          terms, and therefore the first at which it could chain two `+`.
+//
+// The sibling of `actor_three_receive_fns`, and it exists because the two sums
+// trip at DIFFERENT arities. The whole-set sums (`ck_mbbytes`, `ck_filled`)
+// carry one term per receive fn and so reach three at the THIRD; the
+// per-mailbox `ahead` offset carries one term per mailbox IN FRONT and so
+// reaches three only at the FOURTH. A fix verified at three receives alone
+// would have moved the ceiling rather than removed it — that is what this cell
+// pins.
+//
+// Both sums are written as explicitly parenthesised LEFT FOLDS
+// (`((a + b) + c)`), which is what CkLang's deliberate refusal of
+// unparenthesised same-precedence chaining (E0146, "no associativity is
+// universal") requires of generated and hand-written source alike.
+//
+// `Main` sends to the LAST mailbox, the one whose `ahead` offset carries three
+// terms, and that handler self-stops so the root pump's registry empties.
+
+mod Sink
+
+record A {}
+record B {}
+record C {}
+record D {}
+
+actor Sink {
+
+  fn spawn() -> Unit {}
+
+  fn receive<A>(m: A) -> Unit {}
+
+  fn receive<B>(m: B) -> Unit {}
+
+  fn receive<C>(m: C) -> Unit {}
+
+  fn receive<D>(m: D) -> Unit {
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::D {});
+  }
+}
+
+# capability
+
+runs: 0

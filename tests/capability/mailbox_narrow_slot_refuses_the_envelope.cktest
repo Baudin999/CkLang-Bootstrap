@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// CELL: a two-word envelope into a one-word slot.
+//
+// Law:     the slot width is fixed at install and the writer is CHECKED
+//          against it. `enqueue2` needs at least 16 bytes; a narrower slot
+//          would take the second word as a wild write into the next slot.
+//          `Mailbox.ck` raises `MailboxMisuse::SlotTooNarrow` BEFORE the
+//          fullness check — a mis-sized ring is a different fault from a full
+//          one, and conflating them would send the author to size the
+//          capacity when the width is what is wrong.
+// Position: `enqueue2` on a ring installed with width 8.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Mailbox::install_raw(2, 8);
+  Mailbox::enqueue2(mb, 40, 2);
+  42
+}
+
+# capability
+
+runs: 101

@@ -53,13 +53,14 @@ use super::{
 /// emits the arena / alloc fns, the sole callers of a reshaping leaf; every other
 /// emit path threads `EMPTY_RESHAPE`. (The R2d match-arm tag map moved into the
 /// lowering pass at LC2.)
-type BodyMaps<'a> = (
+pub(super) type BodyMaps<'a> = (
     &'a IntrinsicTargets,
     &'a OpDispatch,
     AssertOps,
     &'a VariantTags,
     &'a MemTypes,
     &'a IntrinsicReshape,
+    Option<&'a super::tick::TickSites>,
 );
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
@@ -318,7 +319,7 @@ fn emit_user_fn_body(
     cx: (&MockStateCx, Option<FuncId>),
 ) -> Result<(), CodegenError> {
     let (mock, alloc_target) = cx;
-    let (intrinsics, dispatch, asserts, variants, mem_types, reshape) = maps;
+    let (intrinsics, dispatch, asserts, variants, mem_types, reshape, ticks) = maps;
     let sig = user_fn_signature(module, pointer, uf);
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
@@ -344,6 +345,7 @@ fn emit_user_fn_body(
             reshape,
             pointer,
             mock,
+            ticks,
             // A user fn never checks the boundary — its CALLER checks the
             // cell after the call (LC10's error-return transform).
             crash: super::raise::CrashSink::None,

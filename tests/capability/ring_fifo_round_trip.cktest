@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// CELL: a value enqueued into `Ring` and read back out.
+//
+// Law:     `Ring.ck` is a bounded FIFO over a fixed set of fixed-size blocks.
+//          An enqueue copies into the block the write cursor names; a dequeue
+//          reads the block the read cursor names. FIFO, never LIFO — the two
+//          cursors chase each other in one direction.
+// Position: two values in, two values out, order asserted by exact `==`.
+//
+// The root cell of the Ring family: everything below it is a consequence of
+// the ring being a fixed count of fixed-size blocks written in arrival order
+// and read oldest-first. `a == 40` is what makes this a FIFO cell rather than
+// a "did something come back" cell — a stack would hand back 2 first.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(4, 8);
+  Ring::enqueue(ring, 40);
+  Ring::enqueue(ring, 2);
+  let a = Ring::dequeue(ring);
+  let b = Ring::dequeue(ring);
+  match a == 40 {
+    true -> match b == 2 {
+      true -> a + b
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

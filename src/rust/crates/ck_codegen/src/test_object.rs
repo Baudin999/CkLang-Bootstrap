@@ -213,6 +213,8 @@ pub fn emit_tests_object_freestanding(
             shared.variants,
             entry.mem_types,
             shared.reshape,
+            // The test entry drives no recurrence — see its `UnitMainBody`.
+            None,
         ),
         &op_cx,
         Some(entry.alloc),
@@ -331,6 +333,9 @@ fn define_freestanding_entry(
         reshape: shared.reshape,
         pointer,
         mock: &empty_mock,
+        // The test entry drives no recurrence — a tick here is honest
+        // `Unsupported`, never a registration nothing would fire.
+        ticks: None,
         crash,
         alloc_target: Some(alloc_target),
         // The test entry returns the exit code (one word) — never wide by-value.

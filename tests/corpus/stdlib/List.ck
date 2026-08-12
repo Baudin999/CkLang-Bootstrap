@@ -108,13 +108,13 @@ fn rec<64> reverse_onto(xs: List<Int, n>, acc: List<Int, n>) -> List<Int, n> =
     [v, ..rest] -> reverse_onto(rest, [v] ++ acc)
   }
 
-fn rec<64> map_ints(f: Fn<Int, Int>, xs: List<Int, n>) -> List<Int, n> =
+fn rec<64> map_ints(f: Fn(Int) -> Int, xs: List<Int, n>) -> List<Int, n> =
   match xs {
     [] -> []::<Int, n>,
     [v, ..rest] -> [f(v)] ++ map_ints(f, rest)
   }
 
-fn rec<64> filter_ints(keep: Fn<Int, Bool>, xs: List<Int, n>) -> List<Int, n> =
+fn rec<64> filter_ints(keep: Fn(Int) -> Bool, xs: List<Int, n>) -> List<Int, n> =
   match xs {
     [] -> []::<Int, n>,
     [v, ..rest] ->
@@ -174,15 +174,15 @@ impl Searchable<List<Int, n>, Int> {
 impl Mappable<List<Int, n>, Int, List<Int, n>, Int> {
   // The bound is preserved exactly: `map` changes what is in each slot, never
   // how many slots there are. ONE reservation, n stores — LC9's shape.
-  fn map(f: Fn<Int, Int>, c: List<Int, n>) -> List<Int, n> = map_ints(f, c)
+  fn map(f: Fn(Int) -> Int, c: List<Int, n>) -> List<Int, n> = map_ints(f, c)
 }
 
 impl Filterable<List<Int, n>, Int> {
   // Same bound, fewer elements — the transform case of the bound law. `w` is
   // the write cursor and trails `i` by the number of elements dropped.
-  fn filter(keep: Fn<Int, Bool>, c: List<Int, n>) -> List<Int, n> = filter_ints(keep, c)
+  fn filter(keep: Fn(Int) -> Bool, c: List<Int, n>) -> List<Int, n> = filter_ints(keep, c)
 
-  fn find(keep: Fn<Int, Bool>, c: List<Int, n>) -> Option<Int> {
+  fn find(keep: Fn(Int) -> Bool, c: List<Int, n>) -> Option<Int> {
     let mut i: usize = 0::usize;
     let mut hit: Option<Int> = Option::None;
     while<64> i < c.len {
@@ -200,17 +200,17 @@ impl Filterable<List<Int, n>, Int> {
   }
 
   // Vacuously true on the empty collection — the fold's identity, not a case.
-  fn all(keep: Fn<Int, Bool>, c: List<Int, n>) -> Bool =
+  fn all(keep: Fn(Int) -> Bool, c: List<Int, n>) -> Bool =
     Foldable::reduce(true, (acc: Bool, v: Int) => acc && keep(v), c)
 
   // Vacuously false — `all`'s dual, and the same fold with the other identity.
-  fn any(keep: Fn<Int, Bool>, c: List<Int, n>) -> Bool =
+  fn any(keep: Fn(Int) -> Bool, c: List<Int, n>) -> Bool =
     Foldable::reduce(false, (acc: Bool, v: Int) => acc || keep(v), c)
 }
 
 impl Foldable<List<Int, n>, Int> {
   // `Acc` is method-level, so this one impl serves every accumulator type.
-  fn reduce<Acc>(init: Acc, step: Fn<Acc, Int, Acc>, c: List<Int, n>) -> Acc {
+  fn reduce<Acc>(init: Acc, step: Fn(Acc, Int) -> Acc, c: List<Int, n>) -> Acc {
     let mut acc: Acc = init;
     let mut i: usize = 0::usize;
     while<64> i < c.len {

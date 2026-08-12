@@ -1,0 +1,48 @@
+# page: /Main.ck
+
+// CELL: what happens to a payload when its slot is released.
+//
+// Law:     "we never free — we over-write" (CLAUDE.md · the receive memory
+//          model). `clear` writes ONE word — the stamp — and touches nothing
+//          else; the payload stays exactly where it lay until the next
+//          arrival stages over it. There is no zeroing pass, no free list and
+//          no deallocation, which is why a release costs one store and why
+//          every size stays calculable.
+// Position: a one-slot mailbox released and re-claimed, with the payload word
+//          read straight out of the region on both sides.
+//
+// The payload is read through `Floor::load` at the layout Slots.ckh documents
+// (`16 + slot*slot_size + 8`) precisely because `Slots` publishes no payload
+// reader — the dispatch delivery uses `addr` and reads the record IN PLACE.
+// `stale == 7` after `clear` is the cell: the released slot still holds the
+// old message. `fresh == 42` is its consequence — the new arrival over-writes
+// it in the SAME bytes.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(32::usize);
+  Slots::install(mb, 1, 16);
+  Slots::stage(mb, 0, 0, 7);
+  Slots::mark(mb, 0, 1);
+  Slots::clear(mb, 0);
+  let stale = Floor::load::<Int>(Floor::address_at(mb, 24::usize));
+  let again = Slots::free(mb);
+  Slots::stage(mb, 0, 0, 42);
+  Slots::mark(mb, 0, 2);
+  let fresh = Floor::load::<Int>(Floor::address_at(mb, 24::usize));
+  match stale == 7 {
+    true -> match again == 0 {
+      true -> match fresh == 42 {
+        true -> fresh
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

@@ -115,9 +115,11 @@ trait Searchable<C, T> {
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  LIST ONLY — the higher-order half. `String` does not compose these.
-//  A function value is spelled `Fn<Args…, Ret>`: `Fn<Acc, T, Acc>` is
-//  `(Acc, T) -> Acc`. (docs/types.md:113 writes `Fn(A) -> B`; that spelling
-//  does not parse — see List.trap.md §3.)
+//  A function type is spelled STRUCTURALLY — `Fn(T, U) -> R`, arguments in
+//  parens, return after the arrow (owner decision, 2026-08-12, Types.ck:68-88).
+//  Naming one at a boundary is all these signatures do; calling THROUGH a
+//  function-typed value is refused by design (the no-fn-pointer lock,
+//  plan_actor.md §5) — see List.trap.md §3.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// <summary>Every element through `f`. Four parameters because a map may change
@@ -125,27 +127,27 @@ trait Searchable<C, T> {
 /// per (source, target) pair. `D` is the result collection, `U` its
 /// element.</summary>
 trait Mappable<C, T, D, U> {
-  fn map(f: Fn<T, U>, c: C) -> D
+  fn map(f: Fn(T) -> U, c: C) -> D
 }
 
 /// <summary>Selection by predicate. Same collection type out as in — fewer
 /// elements is a runtime fact, so `filter` cannot narrow a bound.</summary>
 trait Filterable<C, T> {
   /// The elements satisfying `keep`, in order.
-  fn filter(keep: Fn<T, Bool>, c: C) -> C
+  fn filter(keep: Fn(T) -> Bool, c: C) -> C
   /// The first element satisfying `keep`, or `None`.
-  fn find(keep: Fn<T, Bool>, c: C) -> Option<T>
+  fn find(keep: Fn(T) -> Bool, c: C) -> Option<T>
   /// Whether EVERY element satisfies `keep` — vacuously true when empty.
-  fn all(keep: Fn<T, Bool>, c: C) -> Bool
+  fn all(keep: Fn(T) -> Bool, c: C) -> Bool
   /// Whether ANY element satisfies `keep` — vacuously false when empty.
-  fn any(keep: Fn<T, Bool>, c: C) -> Bool
+  fn any(keep: Fn(T) -> Bool, c: C) -> Bool
 }
 
 /// <summary>The left fold. `Acc` is a METHOD-level parameter, so one impl
 /// serves every accumulator type — the law that keeps this trait from needing
 /// an impl per accumulator.</summary>
 trait Foldable<C, T> {
-  fn reduce<Acc>(init: Acc, step: Fn<Acc, T, Acc>, c: C) -> Acc
+  fn reduce<Acc>(init: Acc, step: Fn(Acc, T) -> Acc, c: C) -> Acc
 }
 
 /// <summary>Pairwise elements of two collections, stopping at the shorter.
