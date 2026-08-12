@@ -2,8 +2,9 @@
 
 Declared gap between `List.ckh`/`List.ck` — the bounded-sequence library in
 full intended CkLang — and today's unfinished compiler. Every claim below was
-measured with a standalone probe against `ckc` at `35e871cb`; nothing here is
-read off a doc. The per-function record is machine-checked in
+measured with a standalone probe against `ckc` — originally at `35e871cb`, and
+re-measured after the `actors` merge for §3, the one section the merge moved;
+nothing here is read off a doc. The per-function record is machine-checked in
 `tests/capability/list_fn_*.cktest` (22 cells, one per public function) and is
 the authority — this file is the narrative, the cells are the gate.
 
@@ -78,21 +79,49 @@ type system could explain. It is spelled this way so the module parses, because
 a module that does not parse cannot carry per-function capability cells. When
 `rec<n>` lands, every one of these becomes `rec<n>` and the ceiling disappears.
 
-## 3 · The function type — documented one way, parsed another
+## 3 · The function type — settled, and NOT a trap
 
-docs/types.md:113 writes `f: Fn(A) -> B`. That spelling does **not** parse
-(E0031 + E0032 + E0019, then a top-level E0013 cascade that swallows the rest of
-the file). The generic form `Fn<A, B>` parses and type-checks — arguments
-first, return last, so `Fn<Acc, T, Acc>` is `(Acc, T) -> Acc`.
+**Withdrawn.** This section used to record that docs/types.md:113's `f: Fn(A) -> B`
+did not parse and that the generic `Fn<A, B>` was the accepted form. Both halves
+are now false, and the second was never a design position — only what the parser
+happened to accept.
 
-`List.ck` uses the generic form. Pinned by `list_fn_type_spelling`, which also
-records where it stops: **codegen**, because the LAMBDA has no emission (LC8,
-docs/lowering.md:262). A bare `let f = (n: Int) => n + k;` fails identically
-with no function type in sight, so the type spelling is ahead of the lowering,
-not behind it.
+The spelling is **structural**: `Fn(T, U) -> R`, arguments in parens, return
+after the arrow (owner decision, 2026-08-12; `Types.ck`:68-88). Slice T12 added
+that one production to `ck_parser::type_expr` because `Floor::tick`'s
+`handler: Fn(Region, Int) -> Int` needed it. `Fn` is a keyword now, so `Fn<` is a
+parse error — the old spelling is gone, not deprecated. `List.ckh`/`List.ck` were
+converted wholesale; nothing here is waiting on a spelling.
 
-Either docs/types.md:113 or the parser is wrong. Naming which is an owner call,
-not this file's.
+**What the spelling does NOT unlock, and never will: calling through it.** A
+function type may be **named at a boundary** and nothing else. Measured, not
+read — `fn apply(g: Fn(Int) -> Int, x: Int) -> Int = g(x)` typechecks and then:
+
+```
+ckc: codegen failed: unsupported Floor IR form
+```
+
+That refusal is **by design, and permanent**. `plan_actor.md`:219-220 states the
+lock in the owner's words: *"CkLang has no function pointers and no fn-typed
+values (owner, 2026-07-09)"* — the only concurrency is actor-to-actor via
+receivers, and intra-actor calls are ordinary direct calls. `plan_actor.md`:237
+and :364 close it: **"No LC8 gate."**
+
+So the six higher-order functions are **not blocked on closure conversion**, and
+any statement that they are is wrong (this file made it; see §6). The
+lock-compatible mechanism already exists and already ships: it is the one
+`Floor::tick` uses. The callee is **statically known at the call site**, so it
+specialises to a **direct call** — no pointer, no closure, no environment. What
+`map`/`filter`/`reduce` need is that specialisation applied to a `Fn(..)`-typed
+parameter, which is a lowering question about static call sites, not a runtime
+representation question about function values.
+
+Two cells pin the pair, and they stop at the same place for two different
+reasons: `list_fn_type_spelling` (a LAMBDA argument — lambdas have no emission)
+and `fn_type_param_names_a_handler` (a NAMED function argument — the
+no-fn-pointer lock). `fn_type_as_record_field` pins the third face: `Ty::Fn` is
+`unsizable(.., Opaque)`, so there is no word a program could park a function in,
+which is what makes naming one at a boundary safe.
 
 ## 4 · `==` on a bound type parameter — E0728 ×2
 
@@ -127,7 +156,18 @@ The library runs when all four land, and they are ordered by what blocks what:
 3. **the cons pattern lowers** (`list_cons_match_arm` — `UnsupportedMatch`) and
    **a list crosses a `fn` boundary** (`list_param_index` — codegen
    `Unsupported`);
-4. **LC8 closure conversion** for the six higher-order functions.
+4. **static specialisation of a `Fn(..)`-typed parameter** for the six
+   higher-order functions — the callee is known at the call site, so it becomes
+   a direct call.
+
+Item 4 previously read "**LC8 closure conversion**". **That was wrong**, and it
+is corrected rather than quietly edited because the error had a direction: it
+pointed the next reader at a feature the project has ruled OUT. There is no LC8
+gate (`plan_actor.md`:237, :364) and there are no fn-typed values
+(`plan_actor.md`:219-220, owner, 2026-07-09). §3 above carries the full
+correction; the short form is that `map`/`filter`/`reduce` need the `Floor::tick`
+mechanism — a statically-known callee lowered to a direct call — not a closure
+representation.
 
 Ratchet: each landing flips its `list_fn_*` cells forward, and the capability
 gate fails until the declarations are updated in the same commit. That is the
