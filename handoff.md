@@ -17,8 +17,7 @@ branch and the worktree. Read `CLAUDE.md` (project + global) first; this file
 assumes it.
 
 The spec is `reports/actors/report.html` — its decision log **D1–D7** and task
-list **T1–T16** are owner decisions. **T1–T13 and T16 are done.** T14 and T15
-remain.
+list **T1–T16** are owner decisions. **T1–T14 and T16 are done.** T15 remains.
 
 ## State
 
@@ -26,10 +25,10 @@ remain.
 unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo fmt --check                             clean
   cargo clippy --workspace --all-targets -- -D warnings    0 warnings
-  cargo test --workspace                        1412 passed · 0 failed · 1 ignored
+  cargo test --workspace                        1413 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **136 cells** (`CELL_COUNT` 136, asserted both directions).
+`tests/capability/` = **141 cells** (`CELL_COUNT` 141, asserted both directions).
 `tests/corpus_test_run/` = 124 apps. `tests/corpus_parked/` = 2 (`route`,
 `todo`), each with a reproduced reason in that directory's `README.md`.
 
@@ -116,31 +115,42 @@ unknown size. `Ring.ck`'s header is the lock; do not delete it as dead weight.
 
 ## What remains
 
-**T14 — round-robin quantum K. ATTEMPTED, HELD on `actors-t14` (`a2cb46b3`),
-NOT merged.** It folds `Σ over the receive fns of concurrency N` in Rust and
-emits it as the drain's `while<K>` literal, deleting a magic `1024`. Gates green.
-It is held because a probe overturned the premise it was briefed on:
+**T14 — the drain. DONE** (owner ruling, 2026-08-12; merged `63f4f0df`).
 
-- **`while<K>` RAISES; it does not stop and defer** (`ck_lower::lower::loop_lower`
-  — step K+1 begun while the condition holds calls `Bounds::exceeded` →
-  `IterationBound::Exceeded`). So a tighter bound does not carry the leftover to
-  the next tick. It kills the actor.
-- **Σ N is the resident-population bound, not a steps-per-pass bound**, and the
-  two diverge the moment a handler enqueues. A handler that self-sends one
-  message never has more than ONE message resident, yet needs a step per hop: a
-  9-hop chain under the default `concurrency 4` raises at step 5, where the old
-  1024 ran it fine. `corpus_test_run/receive_recurs` is exactly this shape and
-  survives only because a second, deliberately-unused `Stray` mailbox inflates
-  Σ N to 8 against its 4 steps.
+**A drain services the messages RESIDENT when the tick begins. A message sent
+during a drain lands in a slot and is serviced on the NEXT tick.**
 
-D5's stated purpose is a LATENCY bound ("one hot message type cannot stretch a
-tick"). Deferral serves that; raising does not — it converts a long tick into a
-dead actor. **Owner decision needed: does the drain defer (stop at K, continue
-next tick — which needs the loop's shape to change, not just its number) or
-crash (keep the raise, and make it loud)?** Until that is ruled, the branch
-stays unmerged.
+The first attempt was briefed wrong and was rejected — it invented a "step
+budget" and made `concurrency N` a limit that raises. **`concurrency N` is the
+ring size: how many concurrent calls that receiver allows. It means nothing
+else.** The ruling follows from the model, not from scheduler folklore:
 
-**T15 — purity tiers. BLOCKED on a floor decision the owner owns.** The
+- **Every size is calculable — the point of the language.** A drain that chases
+  self-sends has a duration that depends on runtime data. Servicing the resident
+  set makes it `resident × worst handler`, with `resident ≤ Σ concurrency N` —
+  a number already declared and already in `ckc sizes`.
+- **It invents no failure mode.** The ring cannot hold more than the ring, so
+  `Σ concurrency N` as the loop's static bound **provably cannot be reached**;
+  the loop can never raise. The ONE mailbox crash stays the declared one — all
+  blocks in use and another call arrives, at `Slots::claim`.
+
+The `while<1024>` is deleted with nothing in its place. It never guarded mailbox
+size (a ring cannot hold that many) — it guarded self-send recursion, with a
+number derived from nothing.
+
+**Liveness is why the loop is not purely counted.** A handler may lawfully
+`stop()` its own actor and `stop` munmaps the region, so the generated `ck_more`
+asks `Supervisor::peek_base` BEFORE it asks the count.
+
+`receive_recurs` now takes four ticks instead of one. The discriminating cell is
+`actor_drain_defers_a_self_send_to_the_next_tick`: a CkLang program cannot
+otherwise see this change — order, count and exit code are identical either way —
+so it reads `Time::now()` at the first and last arrival and raises unless a tick
+period elapsed. **Validated by falsification against the old build, where it
+exits 101.**
+
+**T15 — purity tiers. The classification half is landable; the dispatch half
+waits on `await`.** The
 classification half is real and cheap: `TouchCx::analyze`
 (`ck_load/src/desugar/rewrite.rs`) takes `_spawn` and `_receives` and **ignores
 both** — that IS the override, and running the existing `TouchProbe` over receive
@@ -152,20 +162,25 @@ checked rather than inferred:
    (`desugar.rs`'s `emit_helper_trait` partition). A `receive` cannot: it is
    emitted as `impl Receive<T, M> { fn receive(c: T, …) }` and `ck_dispatch`
    calls it with the record. `c: T` IS the dispatch ABI.
-2. **There is no concurrency substrate for the reading tier to mean anything.**
-   `SANCTIONED_OPCODES` (`ck_driver/tests/architecture/floor.rs`) is the scalar
-   ISA, `load`/`store`, the syscall and socket leaves, and `tick` — **no `clone`,
-   no `futex`, no thread primitive**, and `Floor.ck` has zero matches for any.
-   Dispatch is synchronous run-to-completion on one thread, as
-   `lifecycle.rs`'s own honest-scope note already says.
+2. **The reading tier needs `await`, NOT threads.** An earlier reading of this
+   entry said the tier had "no substrate" because `SANCTIONED_OPCODES` has no
+   `clone`, no `futex`, no thread primitive. That was the C/Rust playbook
+   creeping in, and it is wrong. **The model already declares concurrent calls:**
+   `concurrency(R)` is *how many concurrent calls a receiver allows*, and
+   `concurrency(R) × block_size(R)` bytes are already reserved for them
+   (`CLAUDE.md`, the actor model). The blocks exist. Threads would import the
+   nondeterminism "no blocking, no waiting" refuses. What actually lets two calls
+   overlap on one thread is **`await`** — a handler that suspends yields its
+   block. `reports/actors/report.html` names the dependency itself: the receiver
+   analysis is "load-bearing at T15, **and at whatever slice introduces
+   `await`**".
 
 So of D6's three tiers: *mutating/exclusive* is already true by construction;
-*reading may overlap readers* has no substrate and is unobservable; *pure runs
-next tick, unordered* is implementable but on one thread is pure deferral — it
-adds a tick of latency and buys nothing, because there is nothing a pure handler
-could run concurrently with. **Landing the classification is worth it; the
-dispatch half needs a floor that can overlap, which is an owner decision about
-the floor, not a slice.**
+*reading may overlap readers* becomes real when `await` lands, and the blocks it
+needs are already reserved; *pure runs next tick, unordered* is a distinction
+that mostly dissolves now that the drain defers every mid-drain send anyway.
+**Land the classification — it is nearly free and it is the input `await` will
+need. The dispatch half waits on `await`, not on a floor that grows threads.**
 
 **T16 — the parked gates. DONE.** `scheduler_tick` was **rewritten** against the
 per-actor tick (its kernel premise is dead; its thesis — "the recurrence is
