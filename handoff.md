@@ -1,7 +1,20 @@
 # Orchestrator handoff — CkLang actors
 
-Branch **`actors`**, forked from `wip_v2`. Never work on `master`. Read
-`CLAUDE.md` (project + global) first; this file assumes it.
+## Start here
+
+**The work is on branch `actors`, not on `wip_v2` and never on `master`.**
+`wip_v2` carries this file only, as a pointer; every commit described below
+lives on `actors`.
+
+```sh
+cd /home/baudin/Projects/CkLang
+git checkout actors                  # a3ce4764 or later
+git worktree add .worktrees/actors-<task> -b actors-<task> actors
+```
+
+Work in that worktree, merge back to `actors` with `--no-ff`, then delete the
+branch and the worktree. Read `CLAUDE.md` (project + global) first; this file
+assumes it.
 
 The spec is `reports/actors/report.html` — its decision log **D1–D7** and task
 list **T1–T16** are owner decisions. **T1–T13 are done.** T14, T15, T16 remain.
