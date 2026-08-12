@@ -712,6 +712,14 @@ pub use expr::{
     Resolution, Stmt, StmtKind,
 };
 
+// The ONE decoder for a `String` literal's bytes — the single store of the floor
+// escape table, shared by the type checker (which measures a literal to type and
+// fit-gate it) and the lowering pass (which emits those same bytes). Housed
+// beside [`Lit`], at the bottom of the crate graph, so neither stage can hold a
+// private copy that drifts.
+mod str_lit;
+pub use str_lit::{decode_str_literal, str_literal_measure};
+
 // The same-name-by-arity default-instantiation methods of [`Interner`]; housed
 // beside the other side-table modules to keep this file under the R3 cap.
 mod arity;

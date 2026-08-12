@@ -326,11 +326,23 @@ fn verdict(ok1: Int, ok2: Int, ok3: Int, ok4: Int, ok5: Int, ok6: Int, ok7: Int,
 
 fn main() -> Int {
   // The component source, copied into an owned zero-filled region (spans
-  // stay valid, the one-byte lookahead stays fenced).
-  let src: String = "<div class=\"tree\"><span>a.ck</span><span>b.ck</span><p>ok</p></div>";
+  // stay valid, the one-byte lookahead stays fenced). The document is 67 bytes
+  // — PAST what a bare `String` (which IS `String<64>`) holds — so it is
+  // written as two pieces and copied back-to-back, the `browser_emit`
+  // precedent. The `let` slot coercion is fit-gated on the exact measure
+  // (`plan_values_02.md` §1.4): 52 and 15 bytes each coerce into a `String`
+  // slot, while 67 into the same slot has no operation at all (E0715 — a
+  // bounded container never drops content). Declaring `String` for a 67-byte
+  // value used to pass silently, which is exactly the under-reservation this
+  // gate closes.
+  let src_a: String = "<div class=\"tree\"><span>a.ck</span><span>b.ck</span>";
+  let src_b: String = "<p>ok</p></div>";
   let doc = Alloc::os_acquire(4096::usize);
-  let slen = Bytes::str_len(src);
-  Bytes::copy(Bytes::of_str(src), doc, 0, slen);
+  let len_a = Bytes::str_len(src_a);
+  let len_b = Bytes::str_len(src_b);
+  let slen = len_a + len_b;
+  Bytes::copy(Bytes::of_str(src_a), doc, 0, len_a);
+  Bytes::copy(Bytes::of_str(src_b), doc, len_a, len_b);
   let nodes = Alloc::os_acquire(2048::usize);
 
   // Expected table: 0 div(class=tree) · 1 span · 2 text a.ck · 3 span ·

@@ -4,7 +4,7 @@
 //! optional `::<…>` turbofish off the CST and delegates the pin logic to
 //! [`crate::value_turbofish`], the one home for the universal-pin readers.
 
-use ck_hir::{ExprId, Lit};
+use ck_hir::{ExprId, ExprKind, Lit};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind};
 
@@ -28,6 +28,53 @@ impl Walker<'_> {
             _ => None,
         })
     }
+
+    /// The §2 **measure** of a string literal — the UTF-8 byte length of its
+    /// **decoded value** — and whether that value is empty (the `""` former).
+    ///
+    /// Read from the literal's own `StringLit` TOKEN, never the enclosing
+    /// `Literal` node span: the node span can include a trailing coercion target
+    /// (`"hi"::String<8>`, §1b) or leading trivia, either of which would corrupt
+    /// the measure.
+    ///
+    /// The bytes are counted by [`ck_hir::str_literal_measure`], the same decoder
+    /// the lowering pass emits with, because §2's measure is the length of the
+    /// *value* and not of its spelling: a `\"` is ONE byte. Counting the raw
+    /// spelling instead over-measures every escaped literal — which merely
+    /// over-buckets a self-type, but would *falsely reject* correct source once
+    /// the measure fit-gates §1.4's coercion (a 62-byte HTML fragment with four
+    /// `\"` spells 66). A malformed token (the lexer already refused it) falls
+    /// back to the raw spelling.
+    fn string_measure(&self, lit_span: Span) -> (u64, bool) {
+        let text = self.string_token_text(lit_span).unwrap_or_else(|| {
+            // Fail-soft (no CST): the whole-span text, trivia-trimmed.
+            self.src[lit_span.start.to_usize()..lit_span.end.to_usize()].trim()
+        });
+        let measure = ck_hir::str_literal_measure(text)
+            .unwrap_or_else(|| text.len().saturating_sub(2) as u64);
+        (measure, measure == 0)
+    }
+
+    /// The §2 **measure** of an expression when its exact extent is written in
+    /// its own text — a list literal's element count, or a string literal's UTF-8
+    /// byte length. This is the quantity §1.4's container clause gates on, and it
+    /// is deliberately NOT the source type's bound: a literal self-types at
+    /// `bucket(measure)`, which over-states it (`[1, 2, 3]` measures 3 but is a
+    /// `List<Int, 4>`), and §1.4 says "only the real measure gates, never the
+    /// bucket".
+    ///
+    /// `None` for every other expression — a local, a call result, a scalar.
+    /// Those have no compile-time extent to construct at the target bound, so
+    /// §1.4 defers them (a runtime container→container copy is §5).
+    pub(crate) fn literal_measure(&self, expr: ExprId) -> Option<u64> {
+        let expr = self.body.expr(expr);
+        match &expr.kind {
+            ExprKind::List { elements } => Some(elements.len() as u64),
+            ExprKind::Lit(Lit::Str) => Some(self.string_measure(expr.span).0),
+            _ => None,
+        }
+    }
+
     /// Per-literal-kind synthesis. The `String` / `EmptyString` split reads
     /// the literal's source text (`""` is empty); everything else is uniform.
     /// For numeric literals (`Int` / `Float`) the CST is consulted for a
@@ -44,18 +91,7 @@ impl Walker<'_> {
             Lit::Bool => scalar::bool_ty(self.interner),
             Lit::Char => scalar::char_ty(self.interner),
             Lit::Str => {
-                // Measure the string from its own `StringLit` TOKEN, never the
-                // enclosing `Literal` node span. The node span can include a
-                // trailing coercion target (`"hi"::String<8>`, §1b) or leading
-                // trivia — both would corrupt the byte measure and the emptiness
-                // test. The token is exactly `"…"`, so its byte length minus the
-                // two quotes is the §2 measure, and `""` is empty by identity.
-                let text = self.string_token_text(span).unwrap_or_else(|| {
-                    // Fail-soft (no CST): the whole-span text, trivia-trimmed.
-                    self.src[span.start.to_usize()..span.end.to_usize()].trim()
-                });
-                let is_empty = text == "\"\"";
-                let content_bytes = text.len().saturating_sub(2) as u64;
+                let (content_bytes, is_empty) = self.string_measure(span);
                 self.synth_string_literal(content_bytes, is_empty, span)
             }
             // A backtick pattern literal names no nominal type in Rust (the

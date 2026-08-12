@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the measure is the decoded value, one escape table
+// CELL: an escape is ONE byte of measure, not the two it is spelled with.
+//
+// Law:     `plan_values_02.md` §2 — the measure of a `String` is its **UTF-8 byte
+//          length**: the bytes of the VALUE, never of its source spelling. The
+//          floor escape table (`\\` `\"` `\n` `\t` `\r` `\0`) is 2 source bytes
+//          per 1 value byte, so the literal below spells 12 bytes and measures 8.
+// Position: the MEASURE itself, under the §1.4 fit gate.
+//
+// Recorded because measuring the raw spelling is the natural shortcut
+// (`token.len() - 2`) and it is invisible until the measure starts gating a
+// diagnostic. As a bucket input it merely over-sizes a self-type; as the input to
+// §1.4's fit gate it **falsely rejects correct source** — `browser_emit` writes a
+// 62-byte HTML fragment carrying four `\"`, which spells 66 and would be refused
+// by a `String` (`String<64>`) slot it fits perfectly well.
+//
+// The measure is therefore taken from `ck_hir::str_literal_measure` — the same
+// decoder the lowering pass emits the bytes with. One escape table, two stages:
+// the bytes the checker sizes the slot from are exactly the bytes that land in the
+// data section, which is the only way a calculated size can be trusted.
+//
+// The literal below is deliberately unable to fit its slot under the wrong rule
+// (12 > 8) and exactly fits under the right one (8 <= 8).
+
+mod Main
+
+fn main() -> Int {
+  let s: String<8> = "a\"b\"c\\d\n";
+  match s.value.len == 8::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

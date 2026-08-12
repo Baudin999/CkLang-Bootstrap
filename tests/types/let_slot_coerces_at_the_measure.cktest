@@ -1,0 +1,32 @@
+# page: /src/LetSlotCoercesAtTheMeasure.ck
+
+// The clean twin of `let_slot_over_measure`, and the reason the gate cannot be an
+// assignability tie: `[1, 2, 3]` self-types `List<Int, 4>` (the §2 `2^k` bucket),
+// so the literal's own type differs from EVERY slot below — and §1.4 coerces the
+// value into each of them anyway, because the only thing it gates on is the exact
+// measure: 3 fits 3, 4 and 12 alike.
+//
+// The bound-3 case is deliberately off the `2^k` ladder (`bucket(3) == 4 != 3`):
+// an implementation comparing the source TYPE's bound against the target's
+// rejects it, and no power-of-two fixture would notice.
+
+mod LetSlotCoercesAtTheMeasure
+
+fn tight() -> Int {
+  let xs: List<Int, 3> = [1, 2, 3];
+  xs[0]
+}
+
+fn bucketed() -> Int {
+  let xs: List<Int, 4> = [1, 2, 3];
+  xs[0]
+}
+
+fn wide() -> Int {
+  let xs: List<Int, 12> = [1, 2, 3];
+  xs[0]
+}
+
+# expected: diagnostics
+
+(none)

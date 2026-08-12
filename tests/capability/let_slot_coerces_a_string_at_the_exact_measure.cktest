@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the String/List parity holds on the accepting side too
+// CELL: the STRING parity of `let_slot_coerces_a_list_at_the_exact_measure`.
+//
+// Law:     `plan_values_02.md` §2 — the measure of a `String` is its UTF-8 byte
+//          length; §1.4 then fit-gates the `let` coercion on that measure alone.
+//          `"abc"` measures 3 and self-types `String<4>` (`bucket(3) = 4`), so a
+//          `String<3>` slot takes it by `3 <= 3` even though `String<4>` is not
+//          `String<3>`.
+// Position: the `let` ANNOTATION, at measure == bound, off the `2^k` ladder.
+//
+// The whole point of the pairing: `String` is NOT a bespoke thing. It is a
+// bounded value type whose measure happens to be counted in bytes rather than
+// elements, and it rides the byte-for-byte same coercion clause — one
+// `over_measured_bound`, no `String` arm, no `List` arm. If the two cells ever
+// disagree, a per-type special case has grown back.
+//
+// The `len` read is the ordinary newtype rep projection (`descriptor_string_len`),
+// not a `String` intrinsic: `s.value` is the declared
+// `(| position: usize, len: usize |)` and `len` is the WRITTEN length (3), which
+// the bound (3) is a ceiling on.
+
+mod Main
+
+fn main() -> Int {
+  let s: String<3> = "abc";
+  match s.value.len == 3::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

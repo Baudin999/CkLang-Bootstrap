@@ -59,6 +59,7 @@ mod check;
 mod check_block;
 mod check_lit;
 mod check_util;
+mod coerce;
 mod coherence;
 mod coherence_key;
 mod construct;
