@@ -65,8 +65,9 @@ type Size  = u16                    // the type-level bound on every collection
 //  NOT redeclare them — it USES them (e.g. `String`'s `(position, len)` rep below).
 // ═══════════════════════════════════════════════════════════════════════════
 
-// `Function<Ret>` — NOT declared, and NOT needed. The declaration-form decision
-// this slot was waiting on is made: the function type is spelled STRUCTURALLY,
+// `Function<Ret>` — NOT declared, and NOT needed (owner decision, 2026-08-12).
+// The declaration-form decision this slot was waiting on is made: the function
+// type is spelled STRUCTURALLY,
 // `Fn(T, U) -> R`, never as a generic over its return alone (a handler's
 // PARAMETERS are half its contract — `Floor::tick`'s handler takes the captures
 // the registration passed it).
