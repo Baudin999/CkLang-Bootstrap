@@ -48,7 +48,10 @@ pub(super) fn check_unhandled_sends(files: &[LoadedFile]) -> Vec<Diagnostic> {
         declared_at.insert(module, mod_span);
         let set = receive_sets.entry(module).or_default();
         for mb in &f.mailboxes {
-            set.insert(mb.message.rsplit("::").next().unwrap_or(&mb.message));
+            // The SAME leaf derivation the expansion named the slot's send fn
+            // by (`crate::desugar::msg_name`) — a second `rsplit("::")` here
+            // would be a second law, and it cut inside a generic argument list.
+            set.insert(crate::desugar::msg_name::msg_leaf(&mb.message));
         }
     }
     let mut out = Vec::new();

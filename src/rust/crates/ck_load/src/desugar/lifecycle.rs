@@ -70,6 +70,7 @@
 
 use std::fmt::Write as _;
 
+use super::msg_name::{msg_ident, msg_leaf};
 use super::{Binding, FnParts, Marks, ReceiveParts, RegionSeat, ReleaseSeat, TypeSeat, WidthSeat};
 
 /// The full-field record literal `Foo { id: 0::usize, sup: <sup>, x: <init>, … }`
@@ -86,12 +87,6 @@ fn record_literal(name: &str, sup_text: &str, bindings: &[Binding]) -> String {
     }
     s.push_str(" }");
     s
-}
-
-/// The last path segment of a receive's `<M>` argument — the send-fn name
-/// suffix (`Inc`; `Other::Msg` → `Msg`), matching the send-site rewrite.
-fn msg_leaf(msg: &str) -> &str {
-    msg.rsplit("::").next().unwrap_or(msg).trim()
 }
 
 /// Fold generated terms into an **explicitly parenthesised left sum** —
@@ -466,8 +461,8 @@ fn emit_send_fns(
     for (i, r) in receives.iter().enumerate() {
         let _ = write!(
             out,
-            "fn ck_send_{leaf}(cell: usize, target: ActorId, m: ",
-            leaf = msg_leaf(&r.msg_text),
+            "fn ck_send_{ident}(cell: usize, target: ActorId, m: ",
+            ident = msg_ident(&r.msg_text),
         );
         let ann_start = out.len();
         out.push_str(r.msg_text.trim());

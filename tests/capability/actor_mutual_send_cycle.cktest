@@ -44,6 +44,15 @@ actor Ponger {
 //          rule, raised on the generated call.
 // Position: message flow between two actors, in both directions.
 //
+// **The generated call is not the only edge, and not the load-bearing one.**
+// `actor_peer_message_literal_makes_the_cycle.cktest` is these two pages with
+// every `send` deleted: the peer message LITERAL alone still raises E0601,
+// while the peer `ActorRef<Peer::Peer>` fields alone check clean. So moving
+// send routing to a stage that holds the whole-program receive set would not
+// make THIS cell compile — the payload the author writes still spells the
+// peer's module in expression position. Read that cell before pricing a
+// routing change against this one.
+//
 // Recorded because it is the shape a long-lived runtime gate would need. The
 // per-actor drive has no iteration bound — the one recurrence in the entry
 // shell is the single unboundedness CkLang's surface deliberately cannot
