@@ -356,7 +356,7 @@ pub struct Interner {
     /// Populated alongside [`Self::leaf_reprs`]; read by the type lift.
     well_known_scalars: HashMap<Symbol, TypeId>,
     /// The **well-known value-type ids**: the [`TypeId`]s of the stdlib
-    /// `newtype String<size>` and `record EmptyString {}`, bound ONCE at resolve
+    /// `newtype String<size>` and `newtype EmptyString`, bound ONCE at resolve
     /// from their declared names (the sanctioned name→id binding — the same
     /// literal→type binding the checker's `list_literal_nominal` uses, retired
     /// with the literals slice). Downstream — the checker, the driver's

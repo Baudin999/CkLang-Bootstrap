@@ -476,7 +476,7 @@ fn well_known_scalar_ty(name: &str, interner: &mut Interner) -> Option<Ty> {
 /// after** the module-scope lookup (a declared type always wins): the unit type
 /// and the `Nothing` stack-termination marker. `String` / `EmptyString` are no
 /// longer here — they are ordinary `Types.ck` declarations (`newtype
-/// String<size>` / `record EmptyString {}`) resolved through module scope like
+/// String<size>` / `newtype EmptyString`) resolved through module scope like
 /// any other nominal (`plan_values_02.md` §4a/§5 — the debt-#3 collapse).
 fn builtin_ty(name: &str) -> Option<Ty> {
     Some(match name {
@@ -771,8 +771,9 @@ pub(crate) fn string_literal_nominal(
     )
 }
 
-/// Build the `EmptyString` nominal the `""` literal synthesizes to — the plain
-/// `record` (no generic parameter, `plan_values_02.md` §2a). Uses the well-known
+/// Build the `EmptyString` nominal the `""` literal synthesizes to — the
+/// two-word descriptor `newtype`, with no generic parameter (`plan_values_02.md`
+/// §2a; the bound `String<N>` carries is a capacity `EmptyString` has no use for). Uses the well-known
 /// `EmptyString` id (the one canonical binding, as [`string_literal_nominal`]
 /// does). Fail-soft to [`Ty::Unknown`] until the roster loads.
 pub(crate) fn empty_string_nominal(_scope: &ModuleScope, interner: &mut Interner) -> Ty {

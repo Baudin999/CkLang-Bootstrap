@@ -286,9 +286,64 @@ fn interner_layout_detects_recursion() {
     );
 }
 #[test]
+fn interner_layout_newtype_sizes_by_its_declared_rep_without_a_well_known_id() {
+    // The ONE declaration-read law, on a `newtype` the compiler knows NOTHING
+    // about: no `string_id`, no `empty_string_id`, no list id, no leaf repr —
+    // just `newtype Geo = (| lat: f64, lon: f64 |)`'s two registered components.
+    // It sizes to their Σ. Before this law only the well-known ids reached
+    // `descriptor_size`, so `Geo` reported Opaque here while `record_abi` gave
+    // the same declaration a 16-byte flat layout — two answers, one declaration.
+    let mut interner = Interner::new();
+    let mut fields = FieldTypeTable::new();
+    let payloads = PayloadTypeTable::new();
+    let geo = alloc_type(&mut interner, "Geo");
+    let float = int_in(&mut interner); // an 8-byte leaf; the slot count is the law
+    let lat = add_field(&mut interner, &mut fields, "lat", float.clone());
+    let lon = add_field(&mut interner, &mut fields, "lon", float);
+    interner.register_newtype_rep(geo, vec![lat, lon]);
+
+    let layout = InternerLayout::new(&interner, &fields, &payloads, None);
+    assert!(!layout.is_record(geo), "a newtype is not a record");
+    assert!(
+        !layout.is_string(geo),
+        "and it is not the well-known String"
+    );
+    let s = type_size(&nom(geo.0, vec![]), &layout);
+    assert!(s.is_bounded(), "its declaration bounds it");
+    assert_eq!(s.bounded_bytes, 16);
+}
+
+#[test]
+fn interner_layout_empty_string_sizes_16_without_reading_strings_declaration() {
+    // `EmptyString` is `newtype EmptyString = (| position, len |)` — it spells
+    // its own descriptor, so it sizes to 16 through the same law `Geo` does,
+    // with `empty_string_id` NEVER bound here. That is the whole retirement of
+    // the old carve-out, which reached across to `String`'s declaration because
+    // `record EmptyString {}` spelled no representation and would otherwise
+    // have sized 0 — disagreeing with the two words a `""` actually crosses as.
+    let mut interner = Interner::new();
+    let mut fields = FieldTypeTable::new();
+    let payloads = PayloadTypeTable::new();
+    let empty = alloc_type(&mut interner, "EmptyString");
+    register_descriptor_rep(&mut interner, &mut fields, empty);
+
+    let layout = InternerLayout::new(&interner, &fields, &payloads, None);
+    assert_eq!(interner.string_id(), None, "no String declaration to read");
+    assert_eq!(
+        interner.empty_string_id(),
+        None,
+        "and no id-keyed recognition"
+    );
+    let s = type_size(&nom(empty.0, vec![]), &layout);
+    assert!(s.is_bounded(), "statically empty: no content component");
+    assert_eq!(s.bounded_bytes, 16);
+}
+
+#[test]
 fn interner_layout_newtype_is_opaque_not_zero() {
-    // A `newtype` / `type` alias is a bare `alloc_type` with no
-    // `register_record_fields` call — exactly what the resolver emits. It must
+    // A `newtype` that spells NO representation (`Map` / `Set`, a `type` alias)
+    // is a bare `alloc_type` with no `register_record_fields` and no
+    // `register_newtype_rep` call — exactly what the resolver emits. It must
     // report unbounded (Opaque), NOT a fabricated 0 (adversarial Finding 1).
     let mut interner = Interner::new();
     let fields = FieldTypeTable::new();
