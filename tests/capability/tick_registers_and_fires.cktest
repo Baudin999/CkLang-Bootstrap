@@ -1,0 +1,53 @@
+# page: /Main.ck
+
+// CELL: `Floor::tick` — the ONE sanctioned non-1:1 floor grain
+// (`plan_intrinsics.md` §2a), in its simplest whole shape.
+//
+// Law:     the tick REGISTERS a handler and RETURNS. It is not a loop the
+//          program runs and it does not block. The one recurrence in the entry
+//          shell then parks until the registration is due, fires the handler by
+//          a static site tag → DIRECT call (never a stored function pointer),
+//          re-anchors it, and ends when nothing is active. The program's exit
+//          code is its LAST VALUE: `fn main`'s tail, superseded by each handler
+//          return as it fires.
+// Position: one registration in `fn main`, stopped from inside the handler.
+//
+// exit 2 is only reachable if all of it works: `main` returns 0, so a tick that
+// never fired exits 0; a tick that could not be STOPPED never lets the entry
+// return at all. Teardown is `Tick::stop` — ordinary CkLang storing a zero
+// through the `TickHandle`, which is the row's `active` word address. No second
+// opcode: `SANCTIONED_OPCODES` still holds exactly one grain.
+//
+// The wall-clock and non-nesting halves of the contract are the corpus apps'
+// (`tests/corpus_test_run/tick_counts`, `tick_two`); this cell pins the shape.
+
+mod Main
+
+fn beat(cell: Region, id: Int) -> Int {
+  let n = Floor::load::<Int>(Floor::address_at(cell, 0::usize)) + 1;
+  Floor::store::<Int>(Floor::address_at(cell, 0::usize), n);
+  answer(cell, n)
+}
+
+fn answer(cell: Region, n: Int) -> Int {
+  match n < 2 {
+    true  -> n
+    false -> halt(cell, n)
+  }
+}
+
+fn halt(cell: Region, n: Int) -> Int {
+  Tick::stop(Floor::load::<TickHandle>(Floor::address_at(cell, 8::usize)));
+  n
+}
+
+fn main() -> Int {
+  let cell = Alloc::os_acquire(64::usize);
+  let h = Floor::tick(beat, cell, 7, 1000000);
+  Floor::store::<TickHandle>(Floor::address_at(cell, 8::usize), h);
+  0
+}
+
+# capability
+
+runs: 2

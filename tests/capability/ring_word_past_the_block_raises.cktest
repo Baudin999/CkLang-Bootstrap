@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// CELL: staging a word index outside the declared block width.
+//
+// Law:     block-local word indices are bounded by `block_size`, and the
+//          bound is CHECKED. A ring whose blocks are one word wide has no
+//          word 1; writing there would land in the next block. `Ring.ck`
+//          raises `RingMisuse::WordOutOfBlock` — RAISE, never a wild write.
+// Position: word 1 of an 8-byte (one-word) block.
+//
+// The bounded-everything rule reaches inside the block, not just around the
+// block count. `ring_full_raises` guards the ring's outer edge; this guards
+// the inner one, and both crash rather than corrupt.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(4, 8);
+  Ring::stage(ring, 1, 42);
+  Ring::commit(ring);
+  42
+}
+
+# capability
+
+runs: 101

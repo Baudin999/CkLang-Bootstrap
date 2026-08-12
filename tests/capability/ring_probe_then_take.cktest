@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// CELL: `peek` reads the oldest block WITHOUT releasing it.
+//
+// Law:     the reader is check-then-act, and the two halves are separate
+//          verbs. `len` is the probe, `peek` reads a word of the oldest block
+//          and leaves the count alone, `consume` releases it. A multi-word
+//          dequeue is therefore peek-each-word then consume — no
+//          out-parameter, no half-dequeue, no value that exists in neither
+//          the ring nor the caller.
+// Position: two peeks of the same word with the live count read on both
+//          sides of them.
+//
+// `still == 1` is the cell: peeking twice does not drain twice. The
+// idempotence (`a == b`) is what distinguishes "peek reads in place" from
+// "peek is a dequeue that forgot to advance".
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(4, 8);
+  Ring::enqueue(ring, 42);
+  let before = Ring::len(ring);
+  let a = Ring::peek(ring, 0);
+  let b = Ring::peek(ring, 0);
+  let still = Ring::len(ring);
+  Ring::consume(ring);
+  let after = Ring::len(ring);
+  match before == 1 {
+    true -> match still == 1 {
+      true -> match after == 0 {
+        true -> match a == b {
+          true -> a
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

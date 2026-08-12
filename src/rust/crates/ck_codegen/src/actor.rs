@@ -93,6 +93,7 @@ pub(super) fn emit_behavior_fn(
         reshape: behavior.reshape,
         pointer,
         mock: &cx,
+        ticks: None, // the ONE recurrence is the program entry's
         crash,
         alloc_target,
         // An actor behavior fn returns void — no wide by-value return area.

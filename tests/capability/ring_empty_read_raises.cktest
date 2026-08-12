@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// CELL: dequeuing from a ring with no live block.
+//
+// Law:     an empty read is MISUSE, not a wait. The ring's contract is
+//          check-then-read: probe `Ring::len`, then dequeue. Parking an empty
+//          reader is the scheduler's job — the ring never spins, never blocks
+//          and never hands back a made-up value, so it raises
+//          `RingEmpty::NoBlock`.
+// Position: the very first read, on a freshly installed ring.
+//
+// Together with `ring_probe_then_take` this pins both sides of the ordering
+// rule: probe first and the read is defined; skip the probe and it crashes.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(4, 8);
+  Ring::dequeue(ring)
+}
+
+# capability
+
+runs: 101

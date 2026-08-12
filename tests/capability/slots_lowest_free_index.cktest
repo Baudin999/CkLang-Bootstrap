@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// CELL: which slot an arrival lands in.
+//
+// Law:     allocation is lowest-free-index — the CPU-ways discipline
+//          (Slots.ck): a fixed set of ways, take the first clear one, never
+//          grow. There is no cursor to advance and no wrap to get wrong; the
+//          answer is a function of the occupancy words alone, which is what
+//          makes it deterministic regardless of the order things drained in.
+// Position: a three-slot array with a hole punched in the middle of its
+//          occupancy.
+//
+// `reused == 0` is the cell: after slot 0 is cleared the very next claim goes
+// BACK to 0 rather than on to 2. A ring would have moved forward; a slot array
+// reuses the lowest way, which is why nothing here ever needs to wrap.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(64::usize);
+  Slots::install(mb, 3, 16);
+  Slots::mark(mb, 0, 1);
+  Slots::mark(mb, 1, 2);
+  let third = Slots::free(mb);
+  Slots::clear(mb, 0);
+  let reused = Slots::free(mb);
+  match third == 2 {
+    true -> match reused == 0 {
+      true -> 42
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

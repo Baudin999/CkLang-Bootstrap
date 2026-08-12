@@ -94,8 +94,16 @@ pub(super) fn emit_intrinsic_call(
         return Ok(());
     }
 
-    // Every registered intrinsic is a machine-op, a syscall, or a
-    // pass-desugared special form (which never reaches codegen). Since FS8
+    // The ONE sanctioned non-1:1 grain (`plan_intrinsics.md` §2a): the
+    // recurring tick registers a row and returns; in effect position the
+    // `TickHandle` is simply discarded.
+    if op == super::tick::OP_TICK {
+        super::tick::emit_register(fb, module, inputs, locals, (args, callee_span))?;
+        return Ok(());
+    }
+
+    // Every registered intrinsic is a machine-op, a syscall, the §2a grain, or
+    // a pass-desugared special form (which never reaches codegen). Since FS8
     // there is no external-symbol tier left — an `= intrinsic` fn that is
     // none of the above has no lowering target, honestly.
     Err(CodegenError::Unsupported(callee_span))
@@ -146,6 +154,9 @@ pub(super) fn emit_call_value(
     }
     if let Some(spec) = resolution::syscall_spec(op) {
         return emit_syscall_leaf(fb, module, inputs, locals, spec, args);
+    }
+    if op == super::tick::OP_TICK {
+        return super::tick::emit_register(fb, module, inputs, locals, (args, callee_span));
     }
     Err(CodegenError::Unsupported(callee_span))
 }
@@ -422,8 +433,33 @@ fn emit_syscall_leaf(
             marshalled.push(emit_scalar_value(fb, module, inputs, locals, *mode)?);
         }
     }
-    // Zero-pad the unused argument slots to the trampoline's fixed arity, so every
-    // `ck_syscall` call declares the same signature (Cranelift requires it).
+    call_trampoline(fb, module, marshalled)
+}
+
+/// Emit a syscall from **already-marshalled** values: the number, then the
+/// kernel's argument slots. The entry shell's recurrence
+/// ([`super::tick_drive`]) reaches `clock_gettime` / `nanosleep` through here —
+/// it is emitted code, not a lowered `.ck` call site, so it has no `ExprId`s to
+/// marshal from, but it must ride the SAME trampoline every leaf does.
+pub(super) fn emit_raw_syscall(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    nr: i64,
+    args: &[Value],
+) -> Result<Value, CodegenError> {
+    let mut marshalled = vec![fb.ins().iconst(types::I64, nr)];
+    marshalled.extend_from_slice(args);
+    call_trampoline(fb, module, marshalled)
+}
+
+/// `call ck_syscall(nr, a1..a6)` — the one chokepoint. Zero-pads the unused
+/// argument slots to the trampoline's fixed arity, so every `ck_syscall` call
+/// declares the same signature (Cranelift requires it).
+fn call_trampoline(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    mut marshalled: Vec<Value>,
+) -> Result<Value, CodegenError> {
     while marshalled.len() < SYSCALL_PARAMS {
         marshalled.push(fb.ins().iconst(types::I64, 0));
     }

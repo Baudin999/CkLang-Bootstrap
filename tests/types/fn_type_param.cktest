@@ -1,0 +1,20 @@
+# page: /Main.ck
+
+// A function type in a parameter's type position, with a bare function name
+// passed as the argument: the argument's synthesized `Ty::Fn` matches the
+// declared one, so this typechecks with no diagnostic. The `Fn(T, U) -> R`
+// SPELLING is what the tick slice added (`ck_parser::type_expr`); the TYPE it
+// lifts to — `ck_types::Ty::Fn` — is the one a bare function name has always
+// synthesized to in value position.
+
+mod Main
+
+fn apply(g: Fn(Int) -> Int, x: Int) -> Int = 0
+
+fn twice(x: Int) -> Int = x
+
+fn main() -> Int = apply(twice, 21)
+
+# expected: diagnostics
+
+(none)

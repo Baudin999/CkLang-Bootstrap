@@ -114,6 +114,10 @@ pub enum SyntaxKind {
     Effect,
     Else,
     Fn,
+    /// `Fn` — the [`FnType`](Self::FnType) head. A hard keyword for the reason
+    /// `intrinsic` and `concurrency` are: the parser holds no source text.
+    /// Distinct bytes from lowercase `fn` ([`Self::Fn`]).
+    FnTypeKw,
     For,
     If,
     Impl,
@@ -318,6 +322,11 @@ pub enum SyntaxKind {
     /// ordered component types), and it lowers by the generic value-type law —
     /// an unnamed `record` over its ordered fields (`Types.ck`).
     TupleType,
+    /// `Fn(T, U) -> R` — the **function type** (type position only). Children:
+    /// the parameter types in order, then the return type LAST (`-> R` is
+    /// mandatory, so the child list's arity is unambiguous). The lifted
+    /// `ck_types::Ty::Fn` is opaque/unsizable — nameable, never storable.
+    FnType,
     /// `Ident (:: Ident)*` — the path-into-types operator from
     /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
     /// Always present inside a `TypeExpr`, even for a single segment, so
