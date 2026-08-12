@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// CELL: `Show::show` over a `TimeSpan`, compared against the exact text.
+//
+// Law:     `impl Show<TimeSpan>` = `span_text` (Types.ck): signed duration
+//          groups `[-][Nh][Nm][Ns][Nms]` with ZERO GROUPS OMITTED, mirroring
+//          the literal grammar — 133 seconds renders `2m13s`, never `133s` and
+//          never `0h2m13s`.
+// Position: a qualified trait call on a non-parameterised world type.
+//
+// The omission rule is the whole content of the format and it is decided by
+// four `take_if` calls inside `span_text`; a version that emitted every group
+// would still compile, still run, and still be wrong. Pinning the rendered
+// text is the only way to hold it.
+//
+// It also records what the parked duration LITERAL owes: `2m13s` is exactly
+// the lexeme `timespan_multi_group_literal_does_not_lex` cannot read, and
+// 133_000_000_000 ns is what it would fold to. The two cells are the round
+// trip, currently open at the reading end.
+
+mod Main
+
+fn main() -> Int {
+  let t: TimeSpan = TimeSpan(133000000000);
+  let s: String = Show::show(t);
+  let w: String = "2m13s"::String<64>;
+  match s == w {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

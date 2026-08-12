@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: `Time - Time`, the OTHER difference impl, producing `TimeSpan`.
+//
+// Law:     `impl Sub<Time, Time, TimeSpan>` (Types.ck). The two span types
+//          exist because the two instant families measure different things:
+//          a date difference counts whole days, a time-of-day difference
+//          counts nanoseconds.
+// Position: both operands `Time` literals bound to locals; the result bound at
+//          `TimeSpan` and divided back to whole seconds.
+//
+// Separate from `date_difference_is_a_datespan` because it is a separate impl
+// ROW — the roster is written per pair, not by a blanket — and because the two
+// land in different span types, which is the distinction the design is for.
+// A coherence table that resolved both `Sub<Date,Date,_>` and `Sub<Time,Time,_>`
+// to one row would satisfy one cell and fail the other.
+//
+// 60 s minus 18 s is 42 s, computed over the nanosecond representation.
+
+mod Main
+
+fn main() -> Int {
+  let a: Time = 00:01:00;
+  let b: Time = 00:00:18;
+  let s: TimeSpan = a - b;
+  s.value / 1000000000
+}
+
+# capability
+
+runs: 42

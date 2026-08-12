@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// CELL: the MULTI-GROUP duration literal `2m13s` — the spelling `Types.ck`
+//       names as the point of the format ("`133s` never; `2m13s` yes").
+//
+// Law:     `impl Literal<TimeSpan>`'s pattern is a sequence of four optional
+//          groups, so a duration may carry several units in one literal:
+//          `1h30m`, `2m13s`, `1h30m45s`.
+// Position: the value of a `let` at the claimed type.
+//
+// It does not lex. The single-unit forms do (`timespan_seconds_literal_parks`,
+// `timespan_millis_literal_parks` are clean through the front end and stop at
+// the fold); the multi-unit forms fail one stage earlier, in the lexer, and
+// fall back to the ordinary numeric scanner — which reports the lexeme as an
+// extended numeric literal (a type-suffixed number), then the parser recovers.
+//
+// This cell is the one that stops "durations park at the fold" from being read
+// as the whole story. Two spellings of the same claim, two different stages.
+// `1h30m` behaves identically (probed 2026-08-12); one cell covers the law.
+
+mod Main
+
+fn main() -> Int {
+  let t: TimeSpan = 2m13s;
+  42
+}
+
+# capability
+
+typecheck: E0008, E0048, E0048, E0055

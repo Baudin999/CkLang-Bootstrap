@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: `500ms` — the duration literal whose marker is a PREFIX of another of
+//       its own claim's markers.
+//
+// Law:     `impl Literal<TimeSpan>`'s marker list is
+//          `[ Suffix("s"), Suffix("m"), Suffix("h"), Suffix("ms") ]`. `500ms`
+//          ends in `s`, so the FIRST marker tried already strips something —
+//          marker order must not decide the outcome, the pattern must.
+// Position: the same `let` value as `timespan_seconds_literal_parks`, with the
+//          ambiguous two-letter unit.
+//
+// It reaches the same place: the lexer accepts it (the front end is clean, so
+// the marker/pattern arbitration did resolve) and the fold parks on the
+// optional groups. The cell is separate from the `24s` one because the two
+// exercise different halves of `try_claim` — a unique suffix versus one that
+// collides with an earlier marker in the same list — and a marker-ordering
+// regression would move only this one.
+
+mod Main
+
+fn main() -> Int {
+  let t: TimeSpan = 500ms;
+  42
+}
+
+# capability
+
+codegen: Unsupported

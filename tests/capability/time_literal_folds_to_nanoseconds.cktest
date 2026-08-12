@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: the `Time` literal `00:00:42`, folded and read back.
+//
+// Law:     `newtype Time = i64` is NANOSECONDS SINCE MIDNIGHT (owner-locked,
+//          Types.ck), and `impl Literal<Time>` claims
+//          `<h: digit{2}> ':' <mi: digit{2}> ':' <s: digit{2}>` behind
+//          `Marker::Embedded(":")`, folding `((h*60 + mi)*60 + s) * 1e9`.
+// Position: the value of a `let`, projected through `.value` and divided back
+//          to whole seconds.
+//
+// Two things earn this cell its place beside the `Date` one. First the UNIT:
+// the fold multiplies by 1_000_000_000, so the cell is the only check that the
+// literal lands in nanoseconds rather than in seconds — a representation
+// confusion that would be invisible in any comparison of two literals with
+// each other. Second the MARKER: `:` is a structural token everywhere else in
+// the language, so this is where the embedded-marker scan is proved to win
+// against the ordinary lexer without breaking it.
+
+mod Main
+
+fn main() -> Int {
+  let t: Time = 00:00:42;
+  t.value / 1000000000
+}
+
+# capability
+
+runs: 42

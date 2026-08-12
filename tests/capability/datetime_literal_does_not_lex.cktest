@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: the `DateTime` literal `2026-07-10T13:59:00Z`.
+//
+// Law:     `impl Literal<DateTime>` (Types.ck) claims `Marker::Embedded("T")`
+//          over `<d: Date> 'T' <t: Time> 'Z'` — the ONE claim in the roster
+//          whose captures are other CLAIMED TYPES rather than character
+//          classes, so its fold receives `(| d: Date, t: Time |)`.
+// Position: the value of a `let` at the claimed type.
+//
+// It does not lex, and the sub-pattern captures are why: `shape_tags` types a
+// capture as Int/Float/Char and a sub-pattern gets a negative tag that is
+// outside the decodable set, so the claim cannot arbitrate the lexeme. What
+// the ordinary lexer sees instead is `2026 - 07 - 10T13`, which is a chained
+// same-precedence subtraction (E0146) followed by a numeric literal with a
+// letter suffix (E0008), and the parser recovers from there.
+//
+// The cell is worth its place because BOTH of its component claims work —
+// `date_literal_folds_to_epoch_days` and `time_literal_folds_to_nanoseconds`
+// are green — so composing them is the only thing missing, and no amount of
+// reading `Types.ck` tells you that. It is also the third distinct reason a
+// world literal fails, after the optional-capture park and the body-byte scan.
+
+mod Main
+
+fn main() -> Int {
+  let d: DateTime = 2026-07-10T13:59:00Z;
+  42
+}
+
+# capability
+
+typecheck: E0008, E0008, E0036, E0048, E0055, E0146

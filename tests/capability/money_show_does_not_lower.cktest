@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: `Show::show` over a `Money<USD>`.
+//
+// Law:     `impl Show<Money<USD>>` (Types.ck) renders `-W.CC USD` off the
+//          minor-unit rep, through the same `money_text` engine the temporal
+//          Shows use. The impl typechecks; the CALL is the question.
+// Position: a qualified trait call on a tag-parameterised receiver — exactly
+//          what `color_show_renders_rrggbbaa`, `date_show_is_iso_civil` and
+//          the three other Show cells do on non-parameterised ones.
+//
+// It does not lower. `Types.ck` already flags this as a KNOWN GAP in prose
+// ("an app-side `Show::show(m)` on a TAG-parameterised type lowers Unsupported
+// today"); this cell is that sentence made machine-checked, so the day the
+// dispatch lands the matrix forces the note to be retired in the same commit
+// instead of quietly going stale.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<USD> = 1.50USD;
+  let s: String = Show::show(m);
+  let w: String = "1.50 USD"::String<64>;
+  match s == w {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+codegen: Unsupported

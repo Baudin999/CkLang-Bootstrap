@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: `+` on two `TimeSpan` locals.
+//
+// Law:     `impl Add<TimeSpan, TimeSpan, TimeSpan>` (Types.ck) — the
+//          same-type case of the general `Add<A,B,R>` binary-op trait. A span
+//          plus a span is a span.
+// Position: both operands LOCALS, result bound at the declared type and read
+//          through `.value`.
+//
+// `Types.ck` describes the span arithmetic impls as "in TARGET FORM; they
+// register once slice 4 lands the `Op<A,B,R>` trait defs" — a sentence that
+// reads as "this does not work yet". It does. The impls are live, the operator
+// dispatches, and the arithmetic runs. This cell exists to replace that
+// guess with a checked answer, and to be the CONTROL for
+// `money_add_operator_does_not_lower`: identical trait, identical one-word
+// `i64` representation, identical operand shape — the only difference is the
+// type argument, which is therefore where the Money failure lives.
+
+mod Main
+
+fn main() -> Int {
+  let a: TimeSpan = TimeSpan(40);
+  let b: TimeSpan = TimeSpan(2);
+  let c: TimeSpan = a + b;
+  c.value
+}
+
+# capability
+
+runs: 42

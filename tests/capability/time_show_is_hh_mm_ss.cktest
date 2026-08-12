@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// CELL: `Show::show` over a `Time`, compared against the exact text.
+//
+// Law:     `impl Show<Time>` = `time_text` (Types.ck): `HH:MM:SS`, with the
+//          sub-second part TRUNCATED — a PROPOSED detail, chosen so that Show
+//          mirrors the literal grammar, which carries no fraction.
+// Position: a qualified trait call on a non-parameterised world type.
+//
+// The truncation is the point. `Time` is nanoseconds internally, so rendering
+// is lossy by design, and the design is recorded only as a `PROPOSED` comment
+// in `Types.ck`. This cell is where that proposal becomes a fact the next
+// change has to argue with: if the format ever grows a fraction, the cell
+// fails and the comment gets updated in the same commit.
+//
+// It also completes the second literal round trip — `13:59:00` is a spelling
+// `time_literal_folds_to_nanoseconds` proves the front end reads, rendered
+// back from the nanosecond representation.
+
+mod Main
+
+fn main() -> Int {
+  let t: Time = 13:59:00;
+  let s: String = Show::show(t);
+  let w: String = "13:59:00"::String<64>;
+  match s == w {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

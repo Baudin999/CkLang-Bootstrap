@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// CELL: `Date` literals as the VALUES of both arms of a `match`.
+//
+// Law:     a `match` used as an expression yields one value whose type is the
+//          arms' common type; a world value type may be that type, and a
+//          folded literal may be an arm's tail.
+// Position: both arms of a two-arm `match`, the result bound at `Date` and
+//          projected.
+//
+// This is the last of the value positions the group covers, and the only one
+// where the value is chosen at RUN time rather than laid down at a fixed slot:
+// the two arms fold to different epoch days, so the arm that wins is
+// observable in the exit code. A match that returned the wrong arm, or that
+// mis-joined the arms' one-word world type into something wider, lands on 0
+// rather than 42.
+
+mod Main
+
+fn main() -> Int {
+  let d: Date = match 1 < 2 {
+    true -> 1970-02-12,
+    false -> 1970-01-01
+  };
+  d.value
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: `Show::show` over a `Date`, compared against the exact text.
+//
+// Law:     `impl Show<Date>` = `date_text` (Types.ck): ISO `YYYY-MM-DD`, a
+//          4-digit year and 2-digit month and day, produced by Hinnant's
+//          civil_from_days — the exact INVERSE of the `days_from_civil` the
+//          `Date` literal folds through.
+// Position: a qualified trait call on a non-parameterised world type.
+//
+// This cell closes the only complete round trip in the world-type roster: the
+// literal `1970-02-12` folds to 42 epoch days
+// (`date_literal_folds_to_epoch_days`) and `Show` renders those 42 days back
+// as the same ten characters. Either direction alone could be self-consistently
+// wrong; together they cannot. It is also the only place the padding rule is
+// checked — an unpadded month would render `1970-2-12` and still be a
+// plausible-looking date.
+
+mod Main
+
+fn main() -> Int {
+  let d: Date = 1970-02-12;
+  let s: String = Show::show(d);
+  let w: String = "1970-02-12"::String<64>;
+  match s == w {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

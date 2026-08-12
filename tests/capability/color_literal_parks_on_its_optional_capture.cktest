@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: the `Color` literal `#RRGGBB` in a `let` binding.
+//
+// Law:     `newtype Color = u32 composes Literal` + `impl Literal<Color>`
+//          (Types.ck) claims `#RRGGBB[AA]` — marker `Marker::Prefix("#")`,
+//          pattern `<rgb: hex{6}> <a: hex{2}>?`, folded by `from_literal`.
+// Position: the value of a `let`, the simplest place a claimed literal can
+//          stand.
+//
+// The claim LEXES and TYPECHECKS — the front end is clean — but the const
+// fold parks: `ClaimMatcher::fold` (`ck_driver/src/literal_lex.rs`) refuses a
+// pattern whose capture shape carries an OPTIONAL group (tag >= 10, debt #71),
+// and `Color`'s `<a: hex{2}>?` is exactly that. The literal then lowers
+// fail-soft and codegen has no Floor form for it.
+//
+// This cell earns its place as the boundary between the two halves of the
+// literal pipeline: the matcher accepts the syntax, the evaluator cannot fold
+// it. Its twin `date_literal_folds_to_epoch_days` is the same shape over a
+// claim with NO optional capture, and runs. Together they say the park is
+// about the `?`, not about claimed literals as such.
+
+mod Main
+
+fn main() -> Int {
+  let c: Color = #FF0000;
+  42
+}
+
+# capability
+
+codegen: Unsupported

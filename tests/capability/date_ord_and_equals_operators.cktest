@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: `<`, `!=` and `==` on `Date`, with a claimed LITERAL as one operand.
+//
+// Law:     `impl Ord<Date>` / `impl Equals<Date>` (Types.ck) order and compare
+//          by the epoch-day representation, delegating to the `i64` impls.
+// Position: operator operands — two locals, and (for the `==`) a local against
+//          a `Date` literal written inline.
+//
+// The literal-as-operand half is the reason this cell is not a duplicate of
+// `color_ord_and_equals_operators`. A folded literal is a constant expression
+// at its claimed type, so it may stand wherever the type stands, including
+// where a trait-dispatched operator has to pick an impl from it — which is
+// exactly the slot a newtype CONSTRUCTOR call fails in
+// (`newtype_ctor_call_as_an_operator_operand`). Literal yes, constructor no:
+// that contrast is only visible with both cells present.
+
+mod Main
+
+fn main() -> Int {
+  let a: Date = 1970-01-01;
+  let b: Date = 1970-02-12;
+  match ((a < b) && (a != b)) && (b == 1970-02-12) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

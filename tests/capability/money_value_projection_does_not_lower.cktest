@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: reading `.value` off a `Money<USD>` — the newtype-unwrap projection.
+//
+// Law:     `newtype Money<currency: Currency> = i64` (Types.ck), so `.value`
+//          is the underlying `i64`, reached exactly as `Color`'s, `Date`'s and
+//          `String`'s are. Nothing is supposed to be special about the tag.
+// Position: the tail expression of `main`, on a value built by the newtype
+//          constructor with the tag pinned by turbofish.
+//
+// It does not lower. Every NON-parameterised world type answers `.value` here
+// — `color_ctor_value_round_trip`, `date_literal_folds_to_epoch_days`,
+// `time_literal_folds_to_nanoseconds` all read theirs — and an APP-defined
+// `newtype W<t: Tag> = i64` answers it too (probed 2026-08-12). Only the
+// stdlib's tag-parameterised world type does not.
+//
+// This is the cell the whole Money group hangs off: because `.value` is
+// unreachable, no Money cell can observe a folded amount, which is why
+// `money_usd_prefix_literal` stops at "it lowered" rather than "it folded to
+// 150". When this cell turns green those cells become checkable.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<USD> = Money::<USD>(42);
+  m.value
+}
+
+# capability
+
+codegen: Unsupported

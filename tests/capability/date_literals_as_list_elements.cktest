@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: `Date` literals as LIST ELEMENTS, indexed back out.
+//
+// Law:     `List<T, size>` carries its element type and bound at the type
+//          level only; the element STRIDE comes from `T`'s declared row, so a
+//          list of a one-word world type strides by one word.
+// Position: elements of a list literal, read at a middle index.
+//
+// Index 1 is chosen on purpose — index 0 would read correctly under a stride
+// of zero, and the last index would read correctly under a stride computed
+// from the wrong end. The three elements are distinct epoch-day values, so a
+// wrong stride returns another element's number rather than the right one.
+//
+// It pairs with `temporal_literals_in_a_record_field`: record slot and list
+// slot are the two aggregate positions, and this one adds the bound
+// (`List<Date, 4>` holding three elements — the bound is a MAXIMUM, not a
+// length).
+
+mod Main
+
+fn main() -> Int {
+  let ds: List<Date, 4> = [1970-01-01, 1970-02-12, 1970-01-03];
+  ds[1].value
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// CELL: a `Money<USD>` value as a `fn` PARAMETER and as a `fn` RETURN.
+//
+// Law:     a tag-parameterised `newtype` over `i64` is a POD value type: it
+//          crosses a call boundary as its one representation word, and the tag
+//          `currency: Currency` is compile-time only — it fixes which impls
+//          apply, never how many words move.
+// Position: argument and return of a top-level `fn`, with a claimed literal
+//          supplying the argument.
+//
+// Worth its place because `Money<c>` is the ONLY tag-parameterised type in the
+// stdlib roster, and the positions it works in are not the ones a reader would
+// guess from the positions it fails in: `.value`, `+`, `==` and `Show::show`
+// on it all stop at codegen (four cells beside this one), yet the value itself
+// passes and returns cleanly. The gap is in the trait/projection paths, not in
+// the value's ABI — and only a pair of cells on opposite sides can say that.
+
+mod Main
+
+fn same(m: Money<USD>) -> Money<USD> = m
+
+fn main() -> Int {
+  let m: Money<USD> = same(1.50USD);
+  42
+}
+
+# capability
+
+runs: 42

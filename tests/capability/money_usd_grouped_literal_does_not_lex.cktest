@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// CELL: the `Money<USD>` literal WITH its grouping separator — `$1,000.50`,
+//       the exact spelling `Types.ck` writes beside the claim.
+//
+// Law:     `impl Literal<Money<USD>>`'s pattern is
+//          `<whole: digit+ sep ','> '.' <cents: digit{2}>` — the `sep ','`
+//          form admits thousands grouping inside the `whole` capture, and
+//          `decode_capture` is written to strip it back out.
+// Position: the value of a `let`, the same position
+//          `money_usd_prefix_literal` runs in.
+//
+// It does not reach the pattern. `body_len` (`ck_driver/src/literal_lex.rs`)
+// scans a literal body as alphanumerics plus `. : - _` and non-ASCII bytes —
+// `,` is not among them, so the candidate lexeme after `$` is just `1`, the
+// pattern rejects it, no claim matches, and `$` falls through to the lexer's
+// unrecognized-character path. The cascade after it is the parser recovering
+// from an expression that never appeared.
+//
+// This cell is worth its place precisely because the grouped form is the one
+// the DOCUMENTATION shows. Without it the next agent reads `// $1,000.50` in
+// `Types.ck`, writes it, and has to re-derive the scan rule from a lexer
+// error. The codes are declared as a multiset, so parser recovery may reword
+// freely; only the shape of the failure is pinned.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<USD> = $1,000.50;
+  42
+}
+
+# capability
+
+typecheck: E0001, E0048, E0048, E0055

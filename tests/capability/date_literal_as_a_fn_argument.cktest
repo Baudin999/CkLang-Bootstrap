@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: a `Date` literal as a `fn` ARGUMENT, with the world types also in the
+//       parameter and return positions.
+//
+// Law:     a world value type crosses a call boundary as its one
+//          representation word, in either direction; a folded literal is an
+//          ordinary argument expression.
+// Position: both arguments of a two-parameter `fn` (`Date` and `DateSpan`),
+//          whose body is the mixed `Add` and whose return is `Date`.
+//
+// The cell puts the argument, parameter and return positions on one line, and
+// the projection `.value` on the returned value closes it: the number can only
+// be 42 if the literal folded, both operands crossed inward, the `Add` impl
+// dispatched inside a non-`main` frame, and the result crossed back out.
+//
+// Note the second argument is a constructor call — legal HERE, in an argument
+// slot, while the same expression in an operator-operand slot does not lower
+// (`newtype_ctor_call_as_an_operator_operand`). Having both cells is what
+// makes that boundary visible.
+
+mod Main
+
+fn shift(d: Date, s: DateSpan) -> Date = d + s
+
+fn main() -> Int {
+  shift(1970-01-01, DateSpan(42)).value
+}
+
+# capability
+
+runs: 42

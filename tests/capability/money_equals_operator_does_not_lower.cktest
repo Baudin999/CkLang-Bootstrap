@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: `==` on two `Money<USD>` locals.
+//
+// Law:     `impl Equals<Money<USD>>` (Types.ck) compares the minor-unit reps;
+//          `Money` composes `Equals`, so the bare `==` binds to it.
+// Position: a `match` scrutinee over two locals — the same shape
+//          `color_ord_and_equals_operators` and `date_ord_and_equals_operators`
+//          run in.
+//
+// It does not lower, for the same reason `+` does not: impl selection on a
+// tag-parameterised type. It gets its own cell because `Equals` is the
+// cheapest thing an author reaches for — the first wall anyone writing money
+// code hits — and because equality and arithmetic can move independently.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<USD> = 1.50USD;
+  let n: Money<USD> = 1.50USD;
+  match m == n {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+codegen: Unsupported

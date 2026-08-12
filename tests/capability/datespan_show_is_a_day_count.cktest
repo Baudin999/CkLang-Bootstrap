@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// CELL: `Show::show` over a `DateSpan`, compared against the exact text.
+//
+// Law:     `impl Show<DateSpan>` (Types.ck) renders `<days>d` — `5d`, `-2d`,
+//          `0d`. PROPOSED: `DateSpan` is the one world type in the roster that
+//          claims NO literal at all, so `d` mirrors the unit the type counts
+//          rather than a spelling the lexer could read back.
+// Position: a qualified trait call on a value produced by an operator, not by
+//          a constructor or a literal.
+//
+// It earns its place twice over. It is the only Show cell whose subject has no
+// literal claim, so it is the only one where the rendered format is a free
+// choice rather than a mirror — which is exactly the kind of decision that
+// drifts unless something checks it. And its subject arrives from
+// `Date - Date`, so the cell also pins that an operator RESULT is an ordinary
+// value that a trait call accepts, with no rebinding needed.
+
+mod Main
+
+fn main() -> Int {
+  let a: Date = 1970-02-12;
+  let b: Date = 1970-01-01;
+  let s: DateSpan = a - b;
+  let t: String = Show::show(s);
+  let w: String = "42d"::String<64>;
+  match t == w {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

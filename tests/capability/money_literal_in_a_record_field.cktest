@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: a `Money<USD>` literal as a RECORD FIELD initializer, and as a LIST
+//       element.
+//
+// Law:     a claimed literal is an ordinary expression of its claimed type, so
+//          it stands wherever a value of that type stands — a record literal's
+//          field, a list literal's element — with no position-specific
+//          machinery.
+// Position: the two aggregate positions, both over the tag-parameterised
+//          `Money<USD>`.
+//
+// The aggregate positions are where a value type usually breaks first (a field
+// slot sized from the wrong row, an element stride read off the wrong
+// declaration), and `Money<c>` is the one world type whose type argument is a
+// `data` tag rather than a scalar bound — so its field width could plausibly
+// have been computed from the tag. It is not. Both aggregates take it at one
+// word.
+
+mod Main
+
+record Line { price: Money<USD> }
+
+fn main() -> Int {
+  let l: Line = Line { price: 1.50USD };
+  let ps: List<Money<USD>, 4> = [1.50USD, 2.50USD];
+  42
+}
+
+# capability
+
+runs: 42

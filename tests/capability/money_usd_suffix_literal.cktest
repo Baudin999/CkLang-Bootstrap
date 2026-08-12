@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// CELL: the SECOND marker of the same claim — `Money<USD>` written with its
+//       suffix, `1.50USD`.
+//
+// Law:     a `Literal` claim may declare SEVERAL markers
+//          (`const markers = [ Marker::Prefix("$"), Marker::Suffix("USD") ]`,
+//          Types.ck) and every one of them must reach the same fold. The lexer
+//          takes a different route for each: a prefix dispatches on sight, a
+//          suffix is a numeric-led speculative scan that strips the trailing
+//          marker before the pattern arbitrates.
+// Position: the same `let` value as `money_usd_prefix_literal`, spelled the
+//          other way.
+//
+// The pair is the cell: one claim, two markers, two lexer strategies, one
+// type. Losing either route is a silent regression that a single-spelling cell
+// would not catch.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<USD> = 1.50USD;
+  42
+}
+
+# capability
+
+runs: 42

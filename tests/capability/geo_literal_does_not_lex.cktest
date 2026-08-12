@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: the `Geo` literal, `40.7128°N 74.0060°W`.
+//
+// Law:     `impl Literal<Geo>` (Types.ck) claims `Marker::Embedded("°")` over
+//          `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>` — the one
+//          claim in the roster whose pattern contains a SPACE.
+// Position: the value of a `let` at the claimed type.
+//
+// It never reaches the pattern. A literal body is scanned as a maximal run of
+// body bytes and `body_len` stops at a space by construction, "so an exotic
+// literal ends where an ordinary token boundary would" — the source comment
+// names `Geo` as needing the richer scan of `plan_literals` §6·4, a later
+// slice. The `°` then falls through to the unrecognized-byte path twice, once
+// per degree mark.
+//
+// The cell earns its place as the only space-bearing claim: it is not blocked
+// by the optional-capture park (`color_literal_*`) nor by a missing body byte
+// (`money_*_does_not_lex`) but by the scan's token-boundary rule, which is a
+// third, distinct reason. `descriptor_newtype_float_pair` already pins that
+// the `Geo` VALUE — two `f64` words — lowers and round-trips; only the
+// spelling is missing.
+
+mod Main
+
+fn main() -> Int {
+  let g: Geo = 40.7128°N 74.0060°W;
+  42
+}
+
+# capability
+
+typecheck: E0001, E0001, E0048, E0055

@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// CELL: a newtype CONSTRUCTOR CALL standing directly as an operand of a
+//       trait-dispatched binary operator.
+//
+// Law:     `Date + DateSpan` binds to `impl Add<Date, DateSpan, Date>`
+//          (Types.ck) whatever expression FORM the operands take — an operand
+//          is an expression, and a constructor call is an ordinary expression.
+// Position: the right operand of `+`, written inline as `DateSpan(42)`.
+//
+// It does not lower, and the difference is only the form: the same program
+// with the span bound to a local first is `date_plus_a_datespan`, and it runs.
+// An ordinary `fn` call in the same operand slot also runs (probed
+// 2026-08-12), so this is specific to the newtype constructor, not to calls.
+// It is not specific to the temporal types either — `TimeSpan(2)` and
+// `Color(256::u32)` behave identically in the same slot.
+//
+// The cell belongs to the world-value-type group because that is where it
+// bites hardest: every span and instant is constructed that way, so the
+// natural spellings `d + DateSpan(1)`, `t + TimeSpan(500)`, `c == Color(0::u32)`
+// are all unavailable, and the workaround (bind it first) is invisible from
+// any other cell in the matrix.
+
+mod Main
+
+fn main() -> Int {
+  let a: Date = 1970-01-01;
+  let b: Date = a + DateSpan(42);
+  b.value
+}
+
+# capability
+
+codegen: Unsupported

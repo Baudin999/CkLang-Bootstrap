@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// CELL: `Show::show` over a `Color`, compared against the exact text.
+//
+// Law:     `impl Show<Color>` (Types.ck) is settled to `#RRGGBBAA` — the '#'
+//          plus eight uppercase hex nibbles of the packed `u32`, alpha always
+//          spelled. It is pure CkLang over `hex_char` + the `Bytes`/`Alloc`
+//          floor, never a Rust formatter.
+// Position: a qualified trait call `Show::show(c)` on a NON-parameterised
+//          world type, its result compared with `==`.
+//
+// The cell pins the rendered TEXT, not just that the call lowers — a Show impl
+// that compiled but emitted the wrong nibble order would pass a
+// "does it run" cell and fail this one. The format is otherwise recorded only
+// in a source comment.
+//
+// The `::String<64>` on the comparand is the uniform-widening pin: a bare
+// `"#FF0000FF"` synthesizes `String<16>` and `==` is a HOMOGENEOUS trait, so
+// the two operands must agree on the bound (E0749 otherwise). That is the
+// String law, not a Color one; it is spelled here because every Show cell in
+// this group needs it.
+
+mod Main
+
+fn main() -> Int {
+  let c: Color = Color(4278190335::u32);
+  let s: String = Show::show(c);
+  let w: String = "#FF0000FF"::String<64>;
+  match s == w {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

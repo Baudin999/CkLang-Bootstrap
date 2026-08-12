@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: the single-group duration literal `24s`.
+//
+// Law:     `impl Literal<TimeSpan>` (Types.ck) claims the suffix markers
+//          `s`/`m`/`h`/`ms` over
+//          `<h: digit+ 'h'>? <m: digit+ 'm'>? <s: digit+ 's'>? <ms: digit+ 'ms'>?`
+//          — every group optional — folding to nanoseconds.
+// Position: the value of a `let` at the claimed type.
+//
+// The suffix marker LEXES and the front end is clean, but the fold parks: all
+// four capture groups are optional, and `ClaimMatcher::fold` has no decode for
+// an optional shape tag (debt #71) — the same wall `Color`'s single `<a>?`
+// hits. So the whole duration roster is unfoldable, not merely its rarer
+// spellings.
+//
+// This cell and `timespan_multi_group_literal_does_not_lex` are the two halves
+// of the duration story and they fail at DIFFERENT stages — this one at
+// codegen, that one in the lexer. Recording only one would misdescribe the
+// other.
+
+mod Main
+
+fn main() -> Int {
+  let t: TimeSpan = 24s;
+  42
+}
+
+# capability
+
+codegen: Unsupported

@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// CELL: `Date` and `Time` literals as RECORD FIELD initializers, with the
+//       field read back.
+//
+// Law:     a folded literal is a constant of its claimed type, so it stands in
+//          a record literal's field like any other value, and the field's slot
+//          is the world type's one representation word.
+// Position: two fields of a two-field record, the first projected through
+//          `.on.value`.
+//
+// The projection is what makes this more than a compile check: `e.on.value`
+// chains a record field read into a newtype unwrap, so a field laid out at the
+// wrong offset — or a `Date` field sized as anything but one word — returns a
+// different number rather than failing to build. Two fields of DIFFERENT
+// world types are used deliberately; a single-field record cannot catch an
+// offset error at all.
+
+mod Main
+
+record Event { on: Date, at: Time }
+
+fn main() -> Int {
+  let e: Event = Event { on: 1970-02-12, at: 00:00:00 };
+  e.on.value
+}
+
+# capability
+
+runs: 42

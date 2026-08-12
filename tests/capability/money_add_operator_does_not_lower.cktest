@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// CELL: `+` on two same-currency `Money<USD>` locals.
+//
+// Law:     `impl Add<Money<USD>, Money<USD>, Money<USD>>` (Types.ck) is
+//          written out per tag — no blanket impl — and `Money` composes `Add`,
+//          so the bare `+` should bind to it. Same-currency arithmetic is the
+//          operation the type exists to make safe.
+// Position: both operands are LOCALS, which is the shape that works for every
+//          non-parameterised world type (`timespan_add_operator`,
+//          `date_plus_a_datespan`).
+//
+// It does not lower. That isolates the failure to the TAG: the identical
+// operand shape over `TimeSpan` — same `Add<A,B,R>` trait, same one-word `i64`
+// representation, same stdlib module — runs. So the missing piece is impl
+// selection on a type argument, not binary-operator lowering.
+//
+// Paired with `money_equals_operator_does_not_lower` and
+// `money_show_does_not_lower`: three different trait paths (`Add`, `Equals`,
+// `Show`), one shared blocker. Three cells rather than one because they will
+// not necessarily be fixed together, and a single cell would let two of them
+// regress unnoticed.
+
+mod Main
+
+fn main() -> Int {
+  let a: Money<USD> = 0.21USD;
+  let b: Money<USD> = 0.21USD;
+  let c: Money<USD> = a + b;
+  42
+}
+
+# capability
+
+codegen: Unsupported

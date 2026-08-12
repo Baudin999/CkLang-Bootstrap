@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: `Show::show` over a `DateTime`, compared against the exact text.
+//
+// Law:     `impl Show<DateTime>` (Types.ck) composes the other two engines —
+//          `date_text(days) ++ "T" ++ time_text(ns) ++ "Z"` — after splitting
+//          the epoch-nanosecond rep with the FLOORED division `fdiv`, so that
+//          a pre-epoch instant borrows a day instead of truncating toward
+//          zero. The `Z` is honest: the representation is UTC.
+// Position: a qualified trait call on a non-parameterised world type, over a
+//          constructor-built value.
+//
+// Two laws meet here and nowhere else. The COMPOSITION: this is the only Show
+// impl built from other Show engines plus `Concat`, and the four-way `++` folds
+// to a `String<256>` that has to be narrowed back to the `String<64>` return
+// surface by the newtype-ctor round trip — if that narrowing were wrong the
+// comparison would fail on the bound rather than the bytes. And the FORMAT:
+// `2026-07-10T13:59:00Z` is precisely the lexeme `datetime_literal_does_not_lex`
+// records the front end cannot read, so this cell states what the missing
+// claim owes.
+
+mod Main
+
+fn main() -> Int {
+  let d: DateTime = DateTime(3600000000000);
+  let s: String = Show::show(d);
+  let w: String = "1970-01-01T01:00:00Z"::String<64>;
+  match s == w {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

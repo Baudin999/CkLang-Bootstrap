@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: building a `Color` through its newtype constructor and reading the
+//       packed `u32` back out of `.value`.
+//
+// Law:     `newtype Color = u32` (Types.ck) is a POD value type like every
+//          other — `Color(bits)` wraps, `.value` unwraps, by the one generic
+//          value-type law, with no Color-specific arm anywhere.
+// Position: a `let` local, projected in a `match` scrutinee.
+//
+// This is the reference half of the Color pair. Its twin
+// `color_literal_parks_on_its_optional_capture` writes the SAME value through
+// the claimed literal syntax and does not lower — so the two together say the
+// gap is in the literal FOLD, not in `Color` the type. Nothing about the
+// representation is unreachable; only the `#RRGGBB` spelling is.
+//
+// 4278190335 = 0xFF0000FF is what `#FF0000` would fold to (`pack(0xFF0000,
+// 0xFF)`), so this cell also records the value the parked fold owes.
+
+mod Main
+
+fn main() -> Int {
+  let c: Color = Color(4278190335::u32);
+  match c.value == 4278190335::u32 {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

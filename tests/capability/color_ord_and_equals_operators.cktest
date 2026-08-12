@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: the `<`, `<=`, `!=` operators on `Color`, dispatched to its stdlib
+//       trait impls.
+//
+// Law:     `impl Ord<Color>` / `impl Equals<Color>` (Types.ck) delegate to the
+//          `u32` impls through `.value`. `Color` composes both, so the bare
+//          operators bind to them — no method call, no turbofish.
+// Position: operator operands that are both LOCALS (see
+//          `newtype_ctor_call_as_an_operator_operand`, which pins what happens
+//          when an operand is a constructor call instead).
+//
+// This cell earns its place because the ordering is a documented DESIGN choice
+// for `Color` ("no arithmetic; ordered by value") — the type deliberately
+// composes `Ord` while refusing `Add`. Pinning that the ordering really
+// dispatches, on the packed representation, is the machine-checked half of
+// that sentence.
+
+mod Main
+
+fn main() -> Int {
+  let a: Color = Color(255::u32);
+  let b: Color = Color(256::u32);
+  match ((a < b) && (a != b)) && (a <= b) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// CELL: the WIDEST `Color` literal form, `#RRGGBBAA`, with the optional
+//       alpha group actually PRESENT.
+//
+// Law:     `impl Literal<Color>`'s pattern is `<rgb: hex{6}> <a: hex{2}>?`
+//          (Types.ck). The `?` is a property of the PATTERN, not of the
+//          particular lexeme.
+// Position: the same `let` value as `color_literal_parks_on_its_optional_capture`,
+//          with the optional capture supplied.
+//
+// This cell exists to stop the obvious wrong reading of its twin — "the fold
+// parks because the alpha was MISSING, so spell it and it works." It does not.
+// The fold is refused off the claim's SHAPE TAGS (`shape_tags` returns a tag
+// >= 10 for an optional group and `decode_capture` has no arm for it), which
+// are computed from the pattern once at settle time and never look at the
+// lexeme. Supplying `AA` changes nothing.
+//
+// Without this cell the next agent would try `#FF0000FF`, see it fail, and
+// have to re-derive why.
+
+mod Main
+
+fn main() -> Int {
+  let c: Color = #FF0000AA;
+  42
+}
+
+# capability
+
+codegen: Unsupported

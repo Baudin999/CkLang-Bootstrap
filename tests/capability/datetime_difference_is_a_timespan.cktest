@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// CELL: `DateTime - DateTime`, the third difference impl.
+//
+// Law:     `impl Sub<DateTime, DateTime, TimeSpan>` (Types.ck) — two DISTINCT
+//          operand types map onto the SAME output type as `Sub<Time, Time,
+//          TimeSpan>` does. Coherence is keyed on the operand pair, so two
+//          rows may share an `R`.
+// Position: both operands built by the newtype constructor and bound to
+//          locals (the `DateTime` LITERAL does not lex — see
+//          `datetime_literal_does_not_lex` — so the constructor is the only
+//          way to spell one).
+//
+// The cell earns its place on the shared-output law: with only
+// `time_difference_is_a_timespan` in the matrix, an implementation that
+// selected the impl by RESULT type would look correct. Two rows landing on one
+// `TimeSpan` is what forces selection to key on the operands.
+
+mod Main
+
+fn main() -> Int {
+  let a: DateTime = DateTime(42000000000);
+  let b: DateTime = DateTime(0);
+  let s: TimeSpan = a - b;
+  s.value / 1000000000
+}
+
+# capability
+
+runs: 42
