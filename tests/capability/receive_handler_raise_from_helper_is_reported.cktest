@@ -1,0 +1,77 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Sink.ck
+
+// CELL: the raise is a CALL DEEPER than the handler — it still reaches the tick
+// boundary and is still reported.
+//
+// Law:     LC10's propagation walk is per-call, not per-frame-depth: every
+//          sanctioned call emits a post-call cell check, so a pending raise
+//          climbs out of `overrun`, out of the handler, out of `ck_drain` and
+//          `ck_turn` and `ck_beat`, and arrives at the recurrence's dispatch
+//          site with the cell still set. The boundary check there reads the
+//          cell, not the stack.
+// Position: the `while<2>` overrun moved into an ordinary helper the handler
+//          calls, one frame below `receive`.
+//
+// The pair with `receive_handler_raise_is_reported` is the whole cell: the two
+// differ only in WHERE the raise starts, and a boundary that worked for one and
+// not the other would mean the check was reading something frame-shaped rather
+// than the cell. `overrun` also takes no receiver — it touches no actor-scope
+// binding (§2a) — so the propagation crosses a plain fn, not an actor-shaped
+// one.
+//
+// "before" prints and "after" does not, exactly as in the sibling; the stderr
+// line is `IterationBound::Exceeded: …` either way, because it is the SAME
+// emit.
+
+mod Sink
+
+record Go {}
+
+actor Sink {
+
+  let mut seen: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Go>(m: Go) -> Unit {
+    announce("before\n");
+    let n = overrun();
+    announce("after\n");
+  }
+
+  // No actor-scope binding is touched, so this helper takes no receiver.
+  fn overrun() -> Int {
+    let mut i: Int = 0;
+    while<2> i < 10 {
+      i with mut i + 1;
+    }
+    i
+  }
+
+  fn announce(line: String) -> Unit effect Log {
+    Log::info(line);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Go {});
+  }
+}
+
+# capability
+
+runs: 101

@@ -1,0 +1,84 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Sink.ck
+
+// CELL: an untrapped raise INSIDE a `receive` handler is REPORTED at the tick
+// boundary — the `arena_oom` shape, from an actor.
+//
+// Law:     a handler runs on the actor's own tick (owner decision D4), so the
+//          `ck_beat → ck_serve → ck_turn → ck_drain → receive` chain hangs off
+//          the recurrence's dispatch and nowhere near the entry wrapper. LC10's
+//          error-return transform leaves an untrapped raise PENDING in the raise
+//          cell and unwinds; the dispatch site therefore runs the SAME
+//          `ck_codegen::raise::emit_crash_check` the entry wrapper's `Return`
+//          runs — one law, read at a second boundary. Pending tag → `<error>:
+//          <hint>` on stderr and exit 101.
+// Position: an enforced `while<2>` bound tripped directly in a handler body.
+//          The bound is the cheapest raise there is (`Bounds::exceeded` →
+//          `IterationBound::Exceeded`) and needs no arena, no second mailbox and
+//          no second actor.
+//
+// The two `Log` lines are what the exit code cannot show. "before" prints;
+// "after" does not — so the raise really did fire and really did cut the
+// handler short. What used to happen is that it cut the handler short and then
+// VANISHED: `ck_turn`'s re-arm never ran, the actor's row stayed disarmed, and
+// — that row being the last active one — the program exited **0** with nothing
+// on stderr. A whole class of handler failure was invisible: bound overruns, a
+// `Panic::raise` in a helper, arena exhaustion inside a handler, any `Result`
+// raise reaching the top of a handler.
+//
+// `CLAUDE.md`'s actor model sanctions crashing — "all blocks in use + another
+// call arrives → crash the system" — but crashing is BOUNDED, DETERMINISTIC and
+// LOUD. Exiting 0 in silence is not crashing; it is the failure disappearing.
+// This cell is the pin that it cannot go back.
+//
+// Its sibling `receive_handler_raise_from_helper_is_reported` puts the raise a
+// call deeper. The twin this pair WANTS — a raise a `trap` resolves, proving the
+// boundary reads the cell's PENDING tag rather than crashing any handler that
+// merely can raise — cannot be written today; `explicit_return_statement` is the
+// cell that says why, and the one to revisit when it can.
+
+mod Sink
+
+record Go {}
+
+actor Sink {
+
+  let mut seen: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Go>(m: Go) -> Unit {
+    announce("before\n");
+    let mut i: Int = 0;
+    while<2> i < 10 {
+      i with mut i + 1;
+    }
+    announce("after\n");
+  }
+
+  fn announce(line: String) -> Unit effect Log {
+    Log::info(line);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Go {});
+  }
+}
+
+# capability
+
+runs: 101
