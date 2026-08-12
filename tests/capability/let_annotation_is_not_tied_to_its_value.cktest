@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the `let` tie is computed and discarded; this records a GAP
+// CELL: a `let` annotation is NOT tied to its initializer's type.
+//
+// Position: the `let` ANNOTATION — the one binding site that does not tie.
+// State:    ACCEPTED (`runs: 42`). This cell records a GAP, not a law.
+//
+// `let xs: List<Int, 2>` is handed a `List<Int, 8>` and the program runs, reading
+// `xs[7]` out of a slot declared to hold two. Every other boundary rejects this:
+// an argument is **E0702** (`list_literal_overflowing_its_slot_is_rejected`), a
+// return is **E0722**. The `let` tie is *computed and discarded* —
+// `ck_types::check_block::synth_let_stmt` does `let _ = assignable(&synth, ann)`
+// with the comment "a mismatch here stays silent in TY2 (no code assigned yet)".
+// So this is reserved-but-unassigned work, not an intended asymmetry.
+//
+// It is not a memory overrun: `lower_list_literal` sizes the buffer from the
+// LITERAL (8 elements), so the write and the read both stay inside what was
+// actually allocated. The defect is that the program now carries two different
+// answers to "how big is `xs`" — the declaration says 2, the value says 8 — and a
+// consumer that sizes from the declaration (a record field, an actor's state
+// record, a message width) under-reserves against the value that will really be
+// there. That is the determinism property this language exists to hold, so the
+// gap is worth a cell even while it is open.
+//
+// Closing it needs a diagnostic code, and closing it will surface ceremony:
+// bounds are invariant (`docs/types.md`:133), so `let s: String = "hi"` — bare
+// `String` is `String<64>`, the literal is `String<2>` — becomes an error needing
+// `"hi"::String`. That is already true at every fn boundary (the corpus writes
+// `say_when("Bye.\n"::String, …)` in `ml_tictactoe` for exactly this reason), so
+// the tie would make `let` consistent rather than novel. Whether that ceremony is
+// wanted at `let` is an owner call, which is why this cell states the position
+// instead of asserting the fix.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 2> = [1, 2, 3, 4, 5, 6, 7, 40];
+  xs[7] + xs[1]
+}
+
+# capability
+
+runs: 42

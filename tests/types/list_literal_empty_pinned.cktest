@@ -1,8 +1,12 @@
 # page: /src/ListLiteralEmptyPinned.ck
 
+// `[]::<Int, 12>` pins the empty former's element type and bound, so it is
+// `List<Int, 12>` — which is what the fn must declare. The old `-> Int` return
+// passed only while a list literal synthesized `Ty::Unknown`.
+
 mod ListLiteralEmptyPinned
 
-fn f() -> Int {
+fn f() -> List<Int, 12> {
   []::<Int, 12>
 }
 

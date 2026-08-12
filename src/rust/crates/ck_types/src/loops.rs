@@ -96,8 +96,10 @@ pub(crate) fn synth_range_value(
 ///   (which would fire E0735).
 /// * a **`List<T, K>`-typed expression** — the element type is the nominal's
 ///   first non-`Value` type argument (the [`crate::check_lit::synth_index_at`]
-///   reader shape); the `List` head is recognized by its flat-globally-unique
-///   name, the same identity [`crate::lift::list_literal_nominal`] resolves.
+///   reader shape); the `List` head is recognized by its **canonical `TypeId`**
+///   ([`ck_hir::Interner::list_id`]), the same identity
+///   [`crate::lift::list_literal_nominal`] resolves — not by its name (rule V6).
+///   A list LITERAL lands here too, because it self-types.
 /// * an **`Unknown`** iterable — fail-soft, no cascade (the upstream failure
 ///   was already diagnosed).
 /// * anything else — **E0733**, the not-iterable hard error.
@@ -117,20 +119,30 @@ fn iterable_element_type(cx: &mut Walker<'_>, iterable: ExprId) -> Ty {
     }
     let iter_ty = cx.synth(iterable);
     match &iter_ty {
-        // Fail-soft, with one recovery: a **list literal** whose `List<T, N>`
-        // head is not in scope synthesizes to `Unknown` (`list_literal_nominal`
-        // fail-softs when `List` is undeclared — the annotation degrades the same
-        // way), yet its ELEMENTS are genuinely typed. The `for` binder must bind
-        // that real element type — read it off the first element (the same
-        // element-carries-the-type rule the `List` nominal path uses below) — so
-        // `for x in [10, 11]` types `x` even where the collection head does not
-        // resolve. A non-list `Unknown` iterable was diagnosed upstream: no cascade.
-        Ty::Unknown => match &cx.body.expr(iterable).kind {
-            ExprKind::List { elements } => elements
-                .first()
-                .map_or(Ty::Unknown, |&first| cx.results.type_of(first).clone()),
-            _ => Ty::Unknown,
-        },
+        // An `Unknown` iterable was diagnosed upstream: fail-soft, no cascade.
+        //
+        // The list-literal RECOVERY that used to live here — "read the element
+        // type off the first element, because a list literal whose `List<T, N>`
+        // head is not in scope synthesizes to `Unknown`" — is deleted
+        // (values-determinism). It was compensation for a defect, not a law: a
+        // list literal reached `List` through a per-module `scope.lookup` that
+        // always missed, so EVERY list literal arrived here as `Unknown` and the
+        // `for` binder had to re-derive from the elements what the literal's own
+        // type should have carried. A list literal now self-types, so the nominal
+        // arm below handles `for x in [10, 11]` directly.
+        Ty::Unknown => Ty::Unknown,
+        // FOLLOW-UP (values-determinism): this should read the canonical
+        // `Interner::list_id()`, not the name — it is a live CLAUDE.md tell #5 /
+        // rule-V6 probe shape, and it is the reason "List" is NOT yet in
+        // `V6_PROBE_NAMES`. Switching it was MEASURED and blocked on a separate,
+        // pre-existing defect: `register_list_id` is last-write-wins (its own doc
+        // says "called once"), and in the single-page fixture harness a locally
+        // declared `newtype List<T, size>` never reaches it at all — instrumented,
+        // the checker saw `id=TypeId(1) name="List" list_id=Some(TypeId(28))`, so
+        // an id comparison reports a bounded `List<Int, 4>` as NOT ITERABLE
+        // (E0733) in four front-end fixtures. Fixing that is stabilizing the
+        // well-known-id registration, which is its own slice; half-fixing it here
+        // would trade a name probe for a wrong answer.
         Ty::Nominal { id, args }
             if cx.interner.resolve(cx.interner.type_data(*id).name) == "List" =>
         {

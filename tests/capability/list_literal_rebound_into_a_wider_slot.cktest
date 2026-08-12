@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the written re-bound is the sanctioned widening surface
+// CELL: widening a list literal into a wider slot — the WRITTEN re-bound.
+//
+// Law:     "widening or narrowing is explicit" (`docs/types.md`:133), spelled with
+//          the letter-led coercion surface `[…]::List<Elem, N>` and fit-gated
+//          one-way (`plan_values_02.md` §1b — a 3-list fits a 12-list, never the
+//          reverse). The literal self-types to `List<Int, 2>`; the `::List<Int, 8>`
+//          re-bounds it.
+// Position: the ARGUMENT, re-bound at the call site.
+//
+// The complement of `list_literal_bucket_is_not_the_element_count`: the bare
+// literal is rejected by a mismatched slot, and THIS is how you say what you
+// meant. It is the same spelling `String` has always needed — the corpus writes
+// `say_when("X (you) win!\n"::String, …)` for exactly this reason
+// (`ml_tictactoe`) — which is the point: a list and a string are one value type
+// with one rule, not two.
+
+mod Main
+
+fn takes(xs: List<Int, 8>) -> Int { xs[0] + xs[1] }
+
+fn main() -> Int { takes([40, 2]::List<Int, 8>) }
+
+# capability
+
+runs: 42

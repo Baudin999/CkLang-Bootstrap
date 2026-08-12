@@ -110,7 +110,7 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
         };
         // The region IS the record (§3): one fold over the actor record.
         let record_ty = Ty::nominal(record_id, Vec::new());
-        let list_id = super::sizing::list_type_id(&mut interner);
+        let list_id = super::sizing::list_type_id(&interner);
         let layout = InternerLayout::new(
             &interner,
             &tables.field_types,

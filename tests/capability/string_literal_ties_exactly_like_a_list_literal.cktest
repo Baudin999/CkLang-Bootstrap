@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the String/List parity is machine-checked, not asserted
+// CELL: a STRING literal into a wider slot is rejected — the parity cell.
+//
+// Law:     `String<size>` and `List<T, size>` are the SAME value type — both are
+//          `newtype … = (| position: usize, len: usize |)` in `Types.ck`, differing
+//          only in the traits they compose (`Sized<String, size>` vs
+//          `Collection<T, size>`). One `bucket` law gives both their unannotated
+//          bound; one `bounded_literal_nominal` builds both nominals; one
+//          `assignable` ties both. So a `String<2>` into a `String<8>` parameter
+//          is **E0702**, exactly as `List<Int, 2>` into `List<Int, 8>` is.
+// Position: the ARGUMENT, tied against a wider declared bound.
+//
+// This cell exists to make the PARITY machine-checked rather than asserted. Before
+// values-determinism the two diverged: `string_literal_nominal` read the canonical
+// `TypeId` and worked, while `list_literal_nominal` did a per-module `scope.lookup`
+// that always missed — so this cell's String form errored while its List twin
+// (`list_literal_overflowing_its_slot_is_rejected`) passed silently. If the two
+// ever diverge again, one of the two cells moves and the other does not.
+//
+// Note the direction: this is the WIDENING case, and it is still rejected, because
+// bounds are invariant (`docs/types.md`:133) — the fit is available only as the
+// written `"ab"::String<8>` re-bound.
+
+mod Main
+
+fn takes(s: String<8>) -> Int { 1 }
+
+fn main() -> Int { takes("ab") }
+
+# capability
+
+typecheck: E0702

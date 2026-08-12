@@ -129,7 +129,7 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
         .filter_map(|f| plan_file(f, &analysis, (&inputs, &tables), &mut interner))
         .collect();
     plans.sort_by(|a, b| a.path.cmp(&b.path));
-    let list_id = super::sizing::list_type_id(&mut interner);
+    let list_id = super::sizing::list_type_id(&interner);
 
     // Phase B — one layout, one fold, one tree.
     let layout = InternerLayout::new(&interner, &field_types, &payload_types, list_id);

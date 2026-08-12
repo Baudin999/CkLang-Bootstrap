@@ -23,12 +23,18 @@
 // the width down, so the arena reservation and the emitted layout cannot drift
 // apart again — which is the only reason they ever did.
 
+// SOURCE NOTE (values-determinism): `[1, 2]::List<Int, 8>`, not the bare
+// `[1, 2]` — see the twin cell `descriptor_list_len_in_record_field` for the
+// reasoning. A list literal self-types to its own `2^k` bound and no boundary
+// coerces it; widening into the declared 8-capacity field is written. The
+// layout law this cell pins (`tail` sits at +16, not +8) is unchanged.
+
 mod Main
 
 record Holder { xs: List<Int, 8>, tail: Int }
 
 fn main() -> Int {
-  let h = Holder { xs: [1, 2], tail: 42 };
+  let h = Holder { xs: [1, 2]::List<Int, 8>, tail: 42 };
   h.tail
 }
 

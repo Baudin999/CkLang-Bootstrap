@@ -399,7 +399,83 @@ fn r8_const_eval_engine_matches_no_glyph_trait_or_type_name() {
 /// string literal flanked by `==` or `!=` — not the bare literal: a FORWARD
 /// roster lookup (`interner.symbol("Region")`, `intern(...)`, the sanctioned
 /// resolution path) and a diagnostic string are legitimate and untouched.
+/// "List" is deliberately ABSENT, with a dated reason rather than silence: adding
+/// it flags one real violation, `ck_types::loops::iterable_element_type`'s
+/// `== "List"` head probe, and switching that to the canonical id was measured to
+/// BREAK four front-end fixtures (a bounded `List<Int, 4>` reported not-iterable,
+/// E0733) because `register_list_id` is last-write-wins and never fires for a
+/// locally declared `newtype List` in the single-page fixture harness. The name is
+/// added here in the same slice that stabilizes that registration — see the
+/// FOLLOW-UP comment at the probe itself.
 const V6_PROBE_NAMES: &[&str] = &["String", "EmptyString", "Region"];
+
+/// V6b (values-determinism) — the well-known value types are reached by their
+/// canonical `TypeId`, never by looking their NAME up in a module's scope.
+///
+/// V6 above bans the `== "String"` probe shape but deliberately permits a forward
+/// name lookup, and that exemption hid a live defect for as long as it existed:
+/// `ck_types::lift::list_literal_nominal` reached `List` through
+/// `scope.lookup(interner.intern("List"))`. An app module imports nothing — a
+/// cross-unit type reference binds through the project-global roster — so that
+/// lookup **always misses**. `compile::sizing::list_type_id` had already written
+/// this down verbatim ("a per-module scope lookup for `List` always misses ... a
+/// silently wrong number in a tool whose whole value is the number") and fixed it
+/// in the sizing path, while the checker kept the broken shape. The cost was not
+/// a wrong number: it was `Ty::Unknown` on **every list literal in the language**,
+/// which absorbs every assignability tie, so `fn f() -> Int { [1, 2, 3] }`
+/// type-checked clean, `List<Int, 2>` accepted eight elements, and every list
+/// allocation was unpriceable — compile-time size determinism, gone, silently.
+///
+/// The scan is the pair: `intern("<Name>")` on a line that also mentions `lookup`.
+/// A canonical read (`interner.list_id()`, `interner.string_id()`) has no name
+/// literal and never matches; the sanctioned registration in the allow-listed
+/// file below is where the one name→id binding lives.
+const V6B_SCOPE_LOOKUP_NAMES: &[&str] = &["String", "EmptyString", "List"];
+
+/// The one production file exempt from V6b: the same sanctioned N1 binding V6
+/// exempts. `alloc_newtype` compares the declared name once, to BIND the id every
+/// id-keyed read downstream then uses.
+const V6B_ALLOWED_FILES: &[&str] = &["ck_resolve/src/lib.rs"];
+
+#[test]
+fn v6b_well_known_value_types_are_never_reached_by_a_scope_lookup() {
+    let mut violations = Vec::new();
+    for (path, src) in all_production_sources() {
+        let display = path.to_string_lossy();
+        if V6B_ALLOWED_FILES.iter().any(|a| display.ends_with(*a)) {
+            continue;
+        }
+        for (i, line) in src.lines().enumerate() {
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+            if !compact.contains("lookup") {
+                continue;
+            }
+            for name in V6B_SCOPE_LOOKUP_NAMES {
+                if compact.contains(&format!("intern(\"{name}\")")) {
+                    violations.push(format!(
+                        "  - {}:{}: `lookup(intern(\"{name}\"))` — an app module imports \
+                         nothing, so a per-module scope lookup for a stdlib type ALWAYS \
+                         misses. Read the canonical id (`interner.{}_id()`) instead; a \
+                         miss here degrades to `Ty::Unknown`, which absorbs every tie \
+                         and silently throws the compile-time bound away.",
+                        path.display(),
+                        i + 1,
+                        name.to_lowercase()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule V6b violated (a well-known value type is reached by a \
+         per-module scope lookup of its name rather than its canonical `TypeId`):\n{}",
+        violations.join("\n")
+    );
+}
 
 /// The one production file exempt from V6: the sanctioned N1 name→id binding
 /// (`plan_values_02.md` §5). `alloc_newtype` / `alloc_record` tie the declared

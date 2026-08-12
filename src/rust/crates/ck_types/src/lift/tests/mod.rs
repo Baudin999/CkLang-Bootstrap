@@ -83,6 +83,11 @@ fn list_scope(interner: &mut Interner) -> ModuleScope {
     let mut scope = ModuleScope::new(module);
     scope.insert(type_entry(size_sym, size_id)).unwrap();
     scope.insert(type_entry(list_sym, list_id)).unwrap();
+    // A list literal reaches `List` by its CANONICAL id, exactly as a string
+    // literal reaches `String` — never by this scope's own view of the name
+    // (architectural rule V6). The fixture must therefore register the id the
+    // resolver's roster collection binds in a real build.
+    interner.register_list_id(list_id);
     scope
 }
 
