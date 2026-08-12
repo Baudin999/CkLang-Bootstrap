@@ -144,7 +144,7 @@ fn counter_actor_generates_the_payload_routing_runtime() {
     assert!(out.src.contains("let ahead = ck_mbb_0();"));
     assert!(
         out.src
-            .contains("fn ck_mbbytes() -> Int {\n  ck_mbb_0() + ck_mbb_1()\n}")
+            .contains("fn ck_mbbytes() -> Int {\n  (ck_mbb_0() + ck_mbb_1())\n}")
     );
     // The payload law: delivery hands the slot's payload address to the
     // receive row (type-seated at `Inc`), the send fn takes the message VALUE
@@ -181,6 +181,66 @@ fn counter_actor_generates_the_payload_routing_runtime() {
         .find(|t| &out.src[t.expr.0..t.expr.1] == "mp")
         .expect("delivery type seat");
     assert_eq!(&out.src[mp_seat.type_ref.0..mp_seat.type_ref.1], "Inc");
+}
+
+/// Every `Σ over receive fns` the desugar writes is an EXPLICITLY
+/// PARENTHESISED left fold — `((a + b) + c)`, never `a + b + c`.
+///
+/// CkLang refuses unparenthesised same-precedence chaining (E0146, "no
+/// associativity is universal"), so a bare `join(" + ")` capped an actor at TWO
+/// receive fns: the third made the compiler reject source it had generated
+/// itself. Three sums are folded, and they trip at DIFFERENT arities — the
+/// per-mailbox `ahead` offset sums `0..i` terms and so needs a FOURTH receive
+/// to reach three of them, while `ck_mbbytes` and `ck_filled` sum the whole
+/// receive set and trip at the third. Four receives is therefore the smallest
+/// source that pins all three at once.
+#[test]
+fn every_generated_sum_is_a_parenthesised_left_fold() {
+    let src = r"mod Sink
+
+record A {}
+record B {}
+record C {}
+record D {}
+
+actor Sink {
+  fn spawn() -> Unit {}
+  fn receive<A>(m: A) -> Unit {}
+  fn receive<B>(m: B) -> Unit {}
+  fn receive<C>(m: C) -> Unit {}
+  fn receive<D>(m: D) -> Unit {}
+}
+";
+    let out = desugar(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    // Site 1 — the per-mailbox `ahead` offset, one fold per mailbox after the
+    // first: one term stands alone, two and three nest.
+    assert!(out.src.contains("let ahead = ck_mbb_0();"));
+    assert!(out.src.contains("let ahead = (ck_mbb_0() + ck_mbb_1());"));
+    assert!(
+        out.src
+            .contains("let ahead = ((ck_mbb_0() + ck_mbb_1()) + ck_mbb_2());")
+    );
+    // Site 2 — the actor's whole mailbox area (what `ck_start` reserves and
+    // `Actor::stop` frees).
+    assert!(out.src.contains(
+        "fn ck_mbbytes() -> Int {\n  (((ck_mbb_0() + ck_mbb_1()) + ck_mbb_2()) + ck_mbb_3())\n}"
+    ));
+    // Site 3 — the drain's pending count across the split mailboxes.
+    assert!(out.src.contains(
+        "fn ck_filled(base: usize) -> Int {\n  (((Slots::filled(ck_mb_0(base)) + \
+         Slots::filled(ck_mb_1(base))) + Slots::filled(ck_mb_2(base))) + \
+         Slots::filled(ck_mb_3(base)))\n}"
+    ));
+    // Nothing anywhere in the generated page chains two `+` without a paren
+    // between them: that shape IS the defect, so it is checked as an absence
+    // and not only at the three known sites.
+    for line in out.src.lines() {
+        assert!(
+            line.matches(" + ").count() <= 1 || line.contains(") + "),
+            "generated line chains `+` without parentheses (E0146): {line}"
+        );
+    }
 }
 
 #[test]

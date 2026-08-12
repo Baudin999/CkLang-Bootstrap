@@ -4,23 +4,29 @@
 //
 // Law:     the actor's region is `header + sizeof(state) + Σ over receivers of
 //          concurrency × block_size`, and the desugar writes that Σ out as
-//          CkLang — `fn ck_mbbytes() -> Int { ck_mbb_0() + ck_mbb_1() + … }`,
-//          one term per receive fn (ck_load/src/desugar/lifecycle.rs).
-// Position: the THIRD receive fn — the first arity at which that Σ has three
-//          terms.
+//          CkLang — `fn ck_mbbytes() -> Int { ((ck_mbb_0() + ck_mbb_1()) + …) }`,
+//          one term per receive fn (ck_load/src/desugar/lifecycle.rs). The
+//          drain's `ck_filled(base)` is the same Σ over pending counts.
+// Position: the THIRD receive fn — the first arity at which those whole-set
+//          sums have three terms.
 //
-// This cell records a compiler DEFECT, honestly, against today's behaviour.
-// CkLang refuses same-precedence chaining without parentheses (E0146, "no
-// associativity is universal"), and the generated Σ does not parenthesise. At
-// two receive fns the text is `a + b` and parses; at three it is `a + b + c`
-// and the generated source is rejected by the compiler that generated it —
-// twice, in `ck_mbbytes` and again in `ck_filled`, each E0146 followed by the
-// E0036 the parser raises when it cannot close the block. So an actor may
-// currently carry at most TWO receive fns.
+// This cell used to record a compiler DEFECT. CkLang refuses same-precedence
+// chaining without parentheses (E0146, "no associativity is universal"), and
+// the generated Σ was a bare `join(" + ")`: at two receive fns the text was
+// `a + b` and parsed; at three it was `a + b + c` and the compiler rejected the
+// source it had generated itself — twice, in `ck_mbbytes` and again in
+// `ck_filled`, each E0146 followed by the E0036 the parser raises when it
+// cannot close the block. An actor was capped at TWO receive fns.
 //
-// The source below is valid CkLang; nothing here is authored-invalid. When
-// the desugar learns to fold its Σ with parentheses this cell fails, and the
-// declaration it wants is the fix's own proof.
+// FIXED 2026-08-12: every generated Σ is an explicitly parenthesised LEFT FOLD
+// (`((a + b) + c)`), so the arity ceiling is gone rather than raised. The
+// sibling cell `actor_four_receive_fns` pins the OTHER sum — the per-mailbox
+// `ahead` offset, which sums the mailboxes in front and so reaches three terms
+// only at the fourth receive.
+//
+// The third receive self-stops, so the root pump's registry empties and the
+// program exits rather than exhausting the pump's `while<1024>` bound: the cell
+// records the arity law, not the bound.
 
 mod Sink
 
@@ -36,7 +42,9 @@ actor Sink {
 
   fn receive<B>(m: B) -> Unit {}
 
-  fn receive<C>(m: C) -> Unit {}
+  fn receive<C>(m: C) -> Unit {
+    stop();
+  }
 }
 
 # page: /Main.ck
@@ -47,10 +55,10 @@ actor Main {
 
   fn spawn() -> Unit {
     let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
-    sink.send(Sink::A {});
+    sink.send(Sink::C {});
   }
 }
 
 # capability
 
-typecheck: E0036, E0036, E0146, E0146
+runs: 0
