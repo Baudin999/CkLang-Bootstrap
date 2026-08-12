@@ -1,0 +1,68 @@
+# page: /Store.ck
+
+mod Store
+
+data Cmd {
+  Add(i64),
+  Report,
+}
+
+actor Store {
+
+  let mut total: i64 = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Cmd>(msg: Cmd) -> Unit {
+    match msg {
+      Cmd::Add(n) -> total with mut (total + n)
+      Cmd::Report -> stop()
+    }
+  }
+}
+
+# page: /Main.ck
+
+// CELL: sending a VARIANT of a union message to a `receive<Union>` slot.
+//
+// Law:     `h.send(Mod::Msg { … })` desugars to `Mod::ck_send_<Msg>(…)`, and
+//          the `<Msg>` half is read off the WRITTEN PAYLOAD HEAD
+//          (`ck_load/src/desugar/rewrite.rs` · `send_payload_head`). For a
+//          record payload the head IS the message type. For a union variant it
+//          is the VARIANT — so `Store::Cmd::Add(3)` routes to `ck_send_Add`,
+//          which was never generated: the receive set declares `Cmd`, so the
+//          only generated fn is `ck_send_Cmd`.
+// Position: send site, payload is a union variant; receiver declares the union.
+//
+// Both halves of the mismatch fire, which is what makes the cell precise:
+//
+//   E0736 x2 — the receive-set check reads the payload's type as `Store::Add`
+//              / `Store::Report` (the variant), and no `receive<T>` accepts it;
+//   E0301 x2 — and the rewritten call names `ck_send_Add` / `ck_send_Report`,
+//              which do not exist in `Store`.
+//
+// This is the UNION ARM of a landed feature, not new surface. `docs/actors.md`
+// writes the union form (`CounterMsg::Get -> sender.send(count)`), and
+// `corpus_test_run/counter_inc` sends `Counter::CounterMessage::Inc(2)` — which
+// routes, because that actor declares `receive<CounterMessage>` AND the payload
+// head is read three segments deep. The difference here is the receive slot's
+// key, not the send spelling.
+//
+// Recorded T16 (2026-08-12) as one of the reproduced reasons `corpus_parked/
+// todo` stays parked: its whole protocol is `data Cmd { Add, Complete, Report }`
+// against a single `receive<Cmd>`, so every one of its sends lands here.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let s: ActorRef<Store::Store> = Actor::start::<Store::Store>();
+    s.send(Store::Cmd::Add(3));
+    s.send(Store::Cmd::Report);
+  }
+}
+
+# capability
+
+typecheck: E0736, E0736, E0301, E0301

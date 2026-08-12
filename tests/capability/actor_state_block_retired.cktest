@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// CELL: the `state { … }` BLOCK inside an actor body.
+//
+// Law:     an actor's persistent state IS its actor-scope `let mut` bindings
+//          (`plan_actor_state.md` §1/§2 — "a `let mut` binding lives in the
+//          allocation of its lexical scope"; `CLAUDE.md` · the actor model —
+//          "there is ZERO difference between `let x: u8 = 1` and
+//          `state { x: u8 }`"). There is no separate `state` construct, and the
+//          block form was retired with the §2a re-architecture
+//          (`ck_parser::actor_decl`).
+// Position: actor body, declaration position — the FIRST member.
+//
+// The diagnostic names the surviving member set outright: `const`, `let mut`,
+// `receive`, `test`, `fn`. `state` is not in it, and the parse cascade that
+// follows is one E0105 per token of the block rather than one per field.
+//
+// This is the cell that makes the retirement checkable rather than remembered.
+// It was recorded (T16, 2026-08-12) as the reason `corpus_parked/
+// dummy_supervisor` was RETIRED rather than revived: its `Bar.ck` is written
+// against this block plus the `state.id` / `state with mut { … }` expression
+// surface that went with it. Nothing here is a missing feature — every arm of
+// it is a deliberate subtraction, so an app leaning on it is an app written
+// against a model that no longer exists.
+
+mod Main
+
+actor Main {
+
+  state {
+    id: Int = 1
+  }
+
+  fn spawn() -> Unit {}
+}
+
+# capability
+
+typecheck: E0013, E0105, E0105, E0105, E0105, E0105, E0105, E0105

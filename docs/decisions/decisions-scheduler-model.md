@@ -15,9 +15,11 @@ to claim:
   "cycle" row), and `Mailbox.ck` lost its actor-facing half
   (`Mailbox::install::<T>()` and the `Mailbox<T>` newtype are gone; only
   `Mailbox::install_raw` remains). **No implementation of this model exists
-  today.** The gate that proved it now lives, parked and non-building, at
-  `tests/corpus_parked/scheduler_tick` (see that directory's `README.md` for
-  why it stays parked).
+  today.** The gate that proved it was parked, and at T16 (2026-08-12) was
+  **rewritten rather than revived**: its kernel premise is dead, but its stated
+  thesis — "no `fn main` drives anything, the recurrence is MESSAGES ARRIVING" —
+  is what the per-actor tick delivers, so it now runs as
+  `tests/corpus_test_run/receive_recurs` (see `tests/corpus_parked/README.md`).
 - The 2026-07-10 floor ruling made the removal permanent — "there is no
   scheduler cycle / loop-head" (`CLAUDE.md`, "the floor is tiny"). The cycle
   leaf this file called the one sanctioned non-1:1 floor grain and "ISA grown

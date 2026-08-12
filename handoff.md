@@ -17,7 +17,8 @@ branch and the worktree. Read `CLAUDE.md` (project + global) first; this file
 assumes it.
 
 The spec is `reports/actors/report.html` — its decision log **D1–D7** and task
-list **T1–T16** are owner decisions. **T1–T13 are done.** T14, T15, T16 remain.
+list **T1–T16** are owner decisions. **T1–T13 and T16 are done.** T14 and T15
+remain.
 
 ## State
 
@@ -25,12 +26,12 @@ list **T1–T16** are owner decisions. **T1–T13 are done.** T14, T15, T16 rema
 unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo fmt --check                             clean
   cargo clippy --workspace --all-targets -- -D warnings    0 warnings
-  cargo test --workspace                        1408 passed · 0 failed · 1 ignored
+  cargo test --workspace                        1410 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **81 cells** (`CELL_COUNT` 81, asserted both directions).
-`tests/corpus_test_run/` = 123 apps. `tests/corpus_parked/` = 4
-(`dummy_supervisor`, `route`, `scheduler_tick`, `todo`).
+`tests/capability/` = **130 cells** (`CELL_COUNT` 130, asserted both directions).
+`tests/corpus_test_run/` = 124 apps. `tests/corpus_parked/` = 2 (`route`,
+`todo`), each with a reproduced reason in that directory's `README.md`.
 
 **Before any cargo command:** `unset RUSTUP_TOOLCHAIN`, and check that
 `cd src/rust && rustc --version` prints `1.97.1` with **no `(Arch Linux …)`
@@ -129,11 +130,27 @@ takes `c` iff it transitively touches an actor-scope binding" (`takes_c`). Today
 it and the compiler already answers. The effect row is the second half: a
 handler touching no state but declaring `effect Log` is not order-free.
 
-**T16 — the parked gates.** `scheduler_tick` must be **rewritten** against the
-per-actor tick, not revived as written. `dummy_supervisor`'s thesis was
-superseded and may be right to retire. Done when the parked directory holds only
-apps with a written, reproduced reason that is not "the runtime cannot do this
-yet".
+**T16 — the parked gates. DONE.** `scheduler_tick` was **rewritten** against the
+per-actor tick (its kernel premise is dead; its thesis — "the recurrence is
+MESSAGES ARRIVING" — is what the tick delivers) and runs as
+`corpus_test_run/receive_recurs`. `dummy_supervisor` was **retired**: all four
+surfaces it needs are retired by design, and where its coverage went is recorded
+in `tests/corpus_parked/README.md`. `route` and `todo` stay, each with a reason
+reproduced this session and pinned as cells.
+
+Two corrections came out of it, both worth more than the slice:
+
+- **`route`'s `trap.md` was wrong.** It declared "list patterns do not reach
+  match-arm position". They do — **list-pattern arms need the comma arm
+  separator**, and without it the parser reads `[x, ..rest]` as an index
+  expression on the previous arm's value. That was the app's entire
+  98-diagnostic cascade. The trap was honest when written (2026-08-11); the cell
+  that spells the comma out, `tests/capability/list_cons_match_arm`, landed the
+  NEXT DAY and nothing reconciled the two. Fixed in place, the app now emits
+  **4** diagnostics — one missing stdlib fn (`String::from_chars`).
+- **Both parked `trap.md` files are deleted.** `corpus_parked/` is swept by no
+  gate, so they were an unreconciled third store beside the README and the
+  matrix, and both had drifted. Reasons live in the README, facts live as cells.
 
 ### Owed, not blocking
 
@@ -241,8 +258,8 @@ unset RUSTUP_TOOLCHAIN
 ./scripts/test.sh          # fmt + clippy -D warnings + cargo test --workspace
 ```
 
-Baseline to beat: **1408 passed · 0 failed · 1 ignored, 0 clippy warnings**,
-`CELL_COUNT` 81. **No LoC cap raised** — split the module. Report exact counts.
+Baseline to beat: **1410 passed · 0 failed · 1 ignored, 0 clippy warnings**,
+`CELL_COUNT` 130. **No LoC cap raised** — split the module. Report exact counts.
 
 `ck_driver::actor_behavior_run::interface_spawn_body_dispatches_and_prints`
 flakes under full-suite parallelism (Docker) and passes in isolation. If it and

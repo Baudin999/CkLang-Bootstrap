@@ -80,7 +80,7 @@ BUILT** = trap-gated or aspirational; the next apps to drive the compiler forwar
 | 34 | `clock_coalesce` ✅ | MA3c-0 | multi-period catch-up fires once + re-anchors |
 | 35 | `receive_dispatch` ✅ | MA3c-1 | `receive<T>` slot lowering (tag → handler table) |
 | 36 | `actor_state` ✅ | MA3c-2a | actor state persists across dispatches through the region word |
-| 37 | `scheduler_tick` ✅ | MA3c-2b | **the kernel cycle + the Scheduler actor** (per-dispatch arena reset) |
+| 37 | `receive_recurs` ✅ | MA3c-2b | **the recurrence is messages arriving** — one send in, `self.send` from inside the handler, no `fn main` and no loop (was `scheduler_tick`, rewritten at T16 when the kernel it proved was deleted) |
 
 ## Phase MA — computational scale
 

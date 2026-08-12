@@ -1,0 +1,58 @@
+# page: /Store.ck
+
+mod Store
+
+record Ping { n: i64 }
+
+actor Store {
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(msg: Ping) -> Unit {
+    sender.send(msg);
+    stop()
+  }
+}
+
+# page: /Main.ck
+
+// CELL: `sender` — the REPLY half of the actor model.
+//
+// Law:     `docs/actors.md` · "`sender` — the actor that sent the current
+//          message": inside a `receive` body, `sender` names the ref to reply
+//          through. The §2a desugar has no replacement for it, and says so in
+//          its own words: E0307, "`sender` has no replacement under the §2a
+//          desugar yet (plan_actor_state.md §2a)".
+// Position: `receive` body, reply position.
+//
+// THREE diagnostics, and the second is the interesting one:
+//
+//   E0307 — `sender` itself, the honest "not built yet";
+//   E0316 — the send-routing law fires on the SAME line, independently: a
+//           payload must be a module-qualified constructor written INLINE at
+//           the send site (`Mod::Msg { … }` / `Mod::Union::Variant(…)`), never
+//           a local. The desugar routes by reading the payload's own qualified
+//           head, so a forwarded binding has no head to route through. So even
+//           a landed `sender` would not make `sender.send(msg)` work — the
+//           reply has to be spelled as a constructor;
+//   E0301 — and the rewritten page still carries the unbound `sender`.
+//
+// Recorded T16 (2026-08-12) as the DECISIVE reason `corpus_parked/todo` stays
+// parked. `todo` is a request/reply store: all six of its reply sites are
+// `sender.send(…)`, so nothing in the app works without this. Revive it when
+// `sender` lands — and note E0316 while doing so, because the replies will
+// need constructor spellings as well as a bound `sender`.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let s: ActorRef<Store::Store> = Actor::start::<Store::Store>();
+    s.send(Store::Ping { n: 3 });
+  }
+}
+
+# capability
+
+typecheck: E0307, E0316, E0301
