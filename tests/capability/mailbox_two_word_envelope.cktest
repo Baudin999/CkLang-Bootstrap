@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// CELL: a two-word envelope in ONE slot.
+//
+// Law:     the slot, not the word, is the unit of the ring. `enqueue2` puts
+//          both words into one slot, so an envelope is ONE `len` unit and one
+//          full-or-not decision — never a half-enqueued pair. The reader takes
+//          it by value: peek word 0, peek word 1, then `consume`; no
+//          out-parameter and no partial dequeue.
+// Position: a 16-byte slot written by `enqueue2` and read back by two peeks.
+//
+// `one == 1` after writing two words is the cell — the count moves by one
+// envelope, not by one word.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Mailbox::install_raw(2, 16);
+  Mailbox::enqueue2(mb, 40, 2);
+  let one = Mailbox::len(mb);
+  let w0 = Mailbox::peek(mb, 0);
+  let w1 = Mailbox::peek(mb, 1);
+  Mailbox::consume(mb);
+  let n = Mailbox::len(mb);
+  match one == 1 {
+    true -> match n == 0 {
+      true -> match w0 == 40 {
+        true -> match w1 == 2 {
+          true -> w0 + w1
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

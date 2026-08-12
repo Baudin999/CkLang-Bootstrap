@@ -1,0 +1,58 @@
+# page: /Sink.ck
+
+// CELL: overrunning one receive's depth while ANOTHER has headroom.
+//
+// Law:     one mailbox per `receive` fn (owner decision D1), each sized by its
+//          OWN declared `concurrency`. The depths are independent: a receive
+//          slot cannot borrow a neighbour's free slots, because the neighbour's
+//          slots are sized for a different message and sit at a different
+//          offset in the actor's one region. "Full" is therefore always a
+//          statement about one receive fn.
+// Position: `receive<Ping>` declares 1 and `receive<Tick>` declares 8; two
+//          Pings arrive with all eight Tick slots free.
+//
+// The eight free slots next door are the whole cell. If the mailboxes were one
+// shared queue — or sized by a maximum across receives — the second Ping would
+// fit. It does not: the send raises `MailboxFull::NoFreeSlot` naming `Ping`,
+// `receive<Ping>` and `concurrency 1`, and the program exits 101.
+//
+// Contrast `mailbox_full_names_its_slot`, which overruns the ONLY receive in
+// the actor and so cannot distinguish "per slot" from "per actor".
+
+mod Sink
+
+record Ping {}
+record Tick {}
+
+actor Sink {
+
+  let mut hits: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit concurrency 1 {
+    hits with mut (hits + 1::u8);
+  }
+
+  fn receive<Tick>(m: Tick) -> Unit concurrency 8 {
+    hits with mut (hits + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Tick {});
+    sink.send(Sink::Ping {});
+    sink.send(Sink::Ping {});
+  }
+}
+
+# capability
+
+runs: 101

@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// CELL: enqueuing one past `Mailbox`'s installed capacity.
+//
+// Law:     a send into a full mailbox raises `MailboxFull::NoFreeSlot` at the
+//          send site, immediately, with memory exactly as sized — no
+//          backpressure, no silent drop, no allocation
+//          (decisions-scheduler-model.md). A parked message would be
+//          unaccounted state outside every declared bound.
+// Position: the third enqueue into a capacity-1 ring, at the raw module.
+//
+// The same law appears three times in this matrix at three altitudes, and
+// keeping all three is deliberate: here at `Mailbox.ck`, at `Slots.ck`
+// (`slots_claim_on_a_full_array_raises`), and at the generated send site
+// (`mailbox_full_names_its_slot`). Only the top one can name a receive fn.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Mailbox::install_raw(1, 8);
+  Mailbox::enqueue(mb, 7);
+  Mailbox::enqueue(mb, 11);
+  42
+}
+
+# capability
+
+runs: 101

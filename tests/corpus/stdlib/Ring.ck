@@ -6,12 +6,30 @@
 // on each misuse path. No loop exists in this unit: every op is straight-line
 // block arithmetic.
 //
-// THE RING IS THE LOAD-BEARING MEMORY IDEA OF THE RUNTIME. A receive slot is a
-// ring of blocks; a mailbox is a ring of slots; the scheduler's deterministic
-// concurrency is `concurrency × block_size` blocks in one ring. So this module
-// generalizes the one shape the whole runtime rests on: a fixed count of
+// RING IS RETAINED DELIBERATELY, AND IT IS NO LONGER ON THE ACTOR PATH (owner
+// decision, 2026-08-12). Since T9/T10 — one mailbox per receive fn, slot
+// occupancy in place of FIFO cursors — nothing in the runtime calls it:
+// `Ring::` appears only here, in Slots.ck's prose, in the `ring_roundtrip` /
+// `ring_overflow` corpus apps, and in the `ring_*` capability cells. Under
+// "shrink is the only legal direction" that would normally make it a
+// subtraction candidate. The owner has decided it STAYS, and this paragraph is
+// the lock, so no later slice deletes it as dead weight.
+//
+// WHY IT STAYS: it is the worked example of the language's central tension —
+// BOUNDED, DETERMINISTIC STORAGE MEETING INPUT WHOSE SIZE IS NOT KNOWN IN
+// ADVANCE. Every other answer to that tension either allocates (a heap), waits
+// (backpressure), or drops. A ring does none of the three: a fixed count of
 // fixed-size blocks, written in arrival order, read FIFO, recycled by cursor
-// advance — NEVER freed, NEVER grown, NEVER blocked.
+// advance — NEVER freed, NEVER grown, NEVER blocked, and full is a CRASH. An
+// agent who has read this unit knows how to work in CkLang; one who has not
+// will reach for a heap the first time an arrival rate is unknown.
+//
+// THE OWNER'S FRAMING IS THE CPU'S "WAYS", and the pair is the lesson:
+// `Slots.ck` is SET-ASSOCIATIVE OCCUPANCY — a fixed set of ways, lowest free
+// one taken, three states in one word (free / filled / running), never freed,
+// over-written. `Ring.ck` is the BOUNDED FIFO OVER UNBOUNDED ARRIVAL — the
+// same fixed storage, ordered by two cursors instead of by stamps. Two shapes,
+// one discipline; read both and the discipline generalizes.
 //
 // BOUNDED-EVERYTHING, sizes all compile-time-calculable (CLAUDE.md · the
 // actor model): `capacity` (the block count) and `block_size` (bytes per

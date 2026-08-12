@@ -13,9 +13,15 @@
 // the read cursor and becomes "the lowest arrival stamp"; allocation stops
 // cycling and becomes lowest-free-index. A mode flag would make each of Ring's
 // ten functions branch on which structure it is today — two ideas wearing one
-// name, in the unit whose own header calls it "THE load-bearing memory idea of
-// the runtime". Ring keeps its FIFO callers (`ring_roundtrip`,
-// `ring_overflow`) and stays exactly what it says it is.
+// name. Ring keeps its FIFO callers (`ring_roundtrip`, `ring_overflow`) and
+// stays exactly what it says it is. It is RETAINED deliberately even though
+// nothing on the actor path calls it any more (owner, 2026-08-12 — the lock
+// lives in Ring.ck's header): the two units are the CPU-ways PAIR, and both
+// are needed to teach the one discipline. THIS one is set-associative
+// occupancy — a fixed set of ways, the lowest free one taken, three states in
+// one word, never freed, over-written. RING is the bounded FIFO over unbounded
+// arrival. Same bounded, deterministic storage; two ways of ordering what
+// lands in it.
 //
 // THE SLOT WORD IS THE ARRIVAL STAMP, AND ITS SIGN IS THE STATE. Each slot
 // begins with one word, and three states live in it with no extra memory:

@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// CELL: claiming a slot when every way holds live work.
+//
+// Law:     a full mailbox never blocks and never allocates — `claim` raises
+//          `MailboxFull::NoFreeSlot` and crashes the system. The hint comes
+//          from the CALLER, because only the generated send site knows which
+//          `receive` slot this mailbox serves and what `concurrency` it
+//          declared; `Slots.ck` itself has no name to give.
+// Position: `claim` on a capacity-1 array whose one slot is filled.
+//
+// This is the raw-module twin of `mailbox_full_names_its_slot`: same law, one
+// layer down, with the hint supplied by hand rather than by the desugar. The
+// pairing is what shows the naming is a property of the CALL SITE and not of
+// the data structure.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(32::usize);
+  Slots::install(mb, 1, 16);
+  Slots::mark(mb, 0, 1);
+  let slot = Slots::claim(mb, "receive<Ping> declares concurrency 1"::String<1024>);
+  42
+}
+
+# capability
+
+runs: 101

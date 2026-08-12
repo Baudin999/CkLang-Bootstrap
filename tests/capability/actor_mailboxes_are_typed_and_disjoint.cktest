@@ -1,0 +1,74 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Sink.ck
+
+// CELL: the region layout — state record and every mailbox in ONE region,
+// each mailbox typed to its own message.
+//
+// Law:     an actor is one `mmap` and one `munmap`. The state record sits at
+//          the base and the mailboxes follow it CONSECUTIVELY, each sized
+//          `16 + concurrency × (stamp + sizeof M)` for its own message — a
+//          small message never pays the widest one's width (Slots.ckh). The
+//          whole actor is therefore `header + sizeof(state) + Σ over receivers`,
+//          computed at compile time, and none of those spans may overlap.
+// Position: a 3-word message at depth 3 alongside an empty message at depth 1,
+//          with mutable state read across every handler.
+//
+// Overlap is what this cell would catch. Three `Wide`s are resident at once —
+// nine payload words plus three stamps — while `Done`'s slot and two `u8`
+// state fields live in the same region. `seen 3 sum 45` can only hold if the
+// state record survived every enqueue AND each `Wide` kept all three of its
+// own fields: a mailbox sized by the wrong message, or laid out over the
+// record, corrupts one of the two numbers.
+
+mod Sink
+
+record Wide { a: Int, b: Int, c: Int }
+record Done {}
+
+actor Sink {
+
+  let mut sum: u8 = 0::u8;
+  let mut seen: u8 = 0::u8;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Wide>(m: Wide) -> Unit concurrency 3 {
+    sum with mut (sum + ((m.a + m.b) + m.c)::u8);
+    seen with mut (seen + 1::u8);
+  }
+
+  fn receive<Done>(m: Done) -> Unit concurrency 1 {
+    report(((("seen " ++ Show::show(seen::u64)) ++ " sum ") ++ Show::show(sum::u64)) ++ "\n");
+  }
+
+  fn report(line: String) -> Unit effect Log {
+    Log::info(line);
+
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    sink.send(Sink::Wide { a: 1, b: 2, c: 3 });
+    sink.send(Sink::Wide { a: 4, b: 5, c: 6 });
+    sink.send(Sink::Wide { a: 7, b: 8, c: 9 });
+    sink.send(Sink::Done {});
+  }
+}
+
+# capability
+
+runs: 0

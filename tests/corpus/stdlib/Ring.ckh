@@ -1,13 +1,15 @@
 mod Ring
 
 """
-The bounded ring of fixed-size blocks — the load-bearing memory idea of the
-runtime, in PURE CkLang over the `Floor` word ops. Impl in Ring.ck. A receive
-slot is a ring of blocks; a mailbox is a ring of slots; the scheduler's
-deterministic concurrency is `concurrency × block_size` blocks in one ring —
-so this one shape underlies the whole actor runtime. Canonical:
-plan_actor_state.md §4 (the write cursor CYCLES, never bumps; full = crash,
-never backpressure) + CLAUDE.md · the actor model (every size calculable).
+The bounded ring of fixed-size blocks, in PURE CkLang over the `Floor` word
+ops. Impl in Ring.ck. Since T9/T10 no actor path calls it — an actor's mailbox
+is `Slots.ck`, a slot array with per-slot occupancy — and it is RETAINED
+DELIBERATELY anyway (owner, 2026-08-12; the lock and the reasoning are in
+Ring.ck's header): it is the worked example of bounded, deterministic storage
+meeting input whose size is not known in advance, the half of the CPU-ways
+pair that orders by cursor rather than by stamp. Canonical: plan_actor_state.md
+§4 (the write cursor CYCLES, never bumps; full = crash, never backpressure) +
+CLAUDE.md · the actor model (every size calculable).
 
 Bounded-everything, generic-free bootstrap like Arena.ck / Mailbox.ck:
 `capacity` (the block count) and `block_size` (bytes per block) are fixed

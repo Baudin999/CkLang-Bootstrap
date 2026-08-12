@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: a may-raise ring op used as a `match` arm's VALUE.
+//
+// Law:     LC10 sanctions a call to a (transitively) may-raise fn in exactly
+//          three places — a statement, a `let` initializer, or a block tail —
+//          because the pass emits the pending-raise tag check AFTER the call,
+//          and only those three have a next statement to put it in. An
+//          operand position has nowhere to check, so it is an honest
+//          `LowerError::RaiseCallPosition` (docs/lowering.md · LC10), not a
+//          silent miscompile. A `match` arm's value expression is an operand.
+// Position: `Ring::dequeue` — which raises on an empty ring — directly as an
+//          arm value.
+//
+// Nearly every Ring and Slots cell in this matrix is written the way it is
+// because of THIS refusal: the calls are bound with `let` and the `match`
+// chain compares the bindings. Recording the wall is what stops the next
+// agent rediscovering it by hitting it, and it is worth knowing that the
+// answer really is a `let` — `ring_capacity_is_a_maximum` is this same
+// program with `let v = Ring::dequeue(ring);` hoisted out, and it runs.
+
+mod Main
+
+fn main() -> Int {
+  let ring = Ring::install(4, 8);
+  Ring::enqueue(ring, 42);
+  let cap = Ring::capacity(ring);
+  match cap == 4 {
+    true -> Ring::dequeue(ring)
+    false -> 1
+  }
+}
+
+# capability
+
+lower: RaiseCallPosition

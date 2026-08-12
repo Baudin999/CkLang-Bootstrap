@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// CELL: what a RUNNING slot is invisible to, and what still sees it.
+//
+// Law:     negating the stamp takes the slot out of TWO sets at once — the
+//          selectable set (`low` skips it, so its handler is not dispatched
+//          twice) and the allocatable set (`free` skips it, so an enqueue
+//          arriving mid-handler cannot over-write the payload that handler is
+//          reading in place). It stays in exactly one set: `high` still counts
+//          its magnitude, because the actor's clock must not reissue a stamp
+//          that is still resident.
+// Position: a one-slot mailbox, probed through all four folds while its only
+//          slot is running.
+//
+// The pairing is the point. `free == -1` AND `filled == 0` AND `low == 0`
+// AND `high == 1` can only all hold if one word is carrying three states.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(32::usize);
+  Slots::install(mb, 1, 16);
+  Slots::mark(mb, 0, 1);
+  let free_filled = Slots::free(mb);
+  Slots::run(mb, 0);
+  let free_running = Slots::free(mb);
+  let n_filled = Slots::filled(mb);
+  let lowest = Slots::low(mb);
+  let highest = Slots::high(mb);
+  let none = 0 - 1;
+  match free_filled == none {
+    true -> match free_running == none {
+      true -> match n_filled == 0 {
+        true -> match lowest == 0 {
+          true -> match highest == 1 {
+            true -> 42
+            false -> 5
+          }
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

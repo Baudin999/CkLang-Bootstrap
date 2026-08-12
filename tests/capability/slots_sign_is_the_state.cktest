@@ -1,0 +1,49 @@
+# page: /Main.ck
+
+// CELL: the three slot states, all in ONE word.
+//
+// Law:     a slot begins with one word, and its SIGN is its state (Slots.ckh):
+//          `0` free, `s > 0` filled at arrival stamp `s`, `s < 0` running at
+//          stamp `-s`. Three states, one word, no occupancy bitmap — and it
+//          costs nothing extra, because the stamp replaces the dispatch tag
+//          the old shared ring needed (a mailbox holds exactly one message
+//          type, so there is nothing left to tag).
+// Position: one slot walked through all four transitions — fresh, filled,
+//          running, cleared — reading the state word after each.
+//
+// `running == 0 - 5` is the cell: `run` NEGATES rather than overwriting, so
+// the magnitude survives and the actor's clock still counts a message whose
+// handler is executing. `freed == 0` closes the cycle back to allocatable.
+
+mod Main
+
+fn main() -> Int {
+  let mb = Alloc::os_acquire(48::usize);
+  Slots::install(mb, 2, 16);
+  let fresh = Slots::stamp(mb, 0);
+  Slots::stage(mb, 0, 0, 99);
+  Slots::mark(mb, 0, 5);
+  let filled = Slots::stamp(mb, 0);
+  Slots::run(mb, 0);
+  let running = Slots::stamp(mb, 0);
+  Slots::clear(mb, 0);
+  let freed = Slots::stamp(mb, 0);
+  let neg = 0 - 5;
+  match fresh == 0 {
+    true -> match filled == 5 {
+      true -> match running == neg {
+        true -> match freed == 0 {
+          true -> 42
+          false -> 4
+        }
+        false -> 3
+      }
+      false -> 2
+    }
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42
