@@ -26,10 +26,10 @@ remain.
 unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo fmt --check                             clean
   cargo clippy --workspace --all-targets -- -D warnings    0 warnings
-  cargo test --workspace                        1410 passed · 0 failed · 1 ignored
+  cargo test --workspace                        1412 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **130 cells** (`CELL_COUNT` 130, asserted both directions).
+`tests/capability/` = **136 cells** (`CELL_COUNT` 136, asserted both directions).
 `tests/corpus_test_run/` = 124 apps. `tests/corpus_parked/` = 2 (`route`,
 `todo`), each with a reproduced reason in that directory's `README.md`.
 
@@ -189,18 +189,32 @@ Two corrections came out of it, both worth more than the slice:
   gate, so they were an unreconciled third store beside the README and the
   matrix, and both had drifted. Reasons live in the README, facts live as cells.
 
-**A raise escaping a `receive` handler is SWALLOWED — slice in flight on
-`actors-raise`.** Found by the T14 probe, and the reason T14 is held rather than
-simply reverted. An untrapped raise in a handler exits **0 with empty stderr**
-and the actor is never driven again: the recurrence path `ck_beat` → `ck_serve` →
+**A raise escaping a `receive` handler was SWALLOWED — FIXED and merged
+(`13327742`).** Found by the T14 probe, and the reason T14 was held rather than
+reverted. An untrapped raise in a handler exited **0 with empty stderr** and the
+actor was never driven again: the recurrence path `ck_beat` → `ck_serve` →
 `ck_turn` → `ck_drain` → handler contains no entry boundary, and the entry
-boundary is the only place a pending raise is reported. The raise unwinds,
-`ck_turn`'s re-arm is skipped, the row stays disarmed, and — that row being the
-last active one — the program exits clean. Pre-existing; T14 only changes how
-little work it takes to reach it. `CLAUDE.md`'s actor model sanctions *crashing*
-on overrun ("crash the system"); exiting 0 in silence is not crashing, it is the
-failure disappearing. Pinned by `receive_handler_raise_is_swallowed.cktest` on
-`actors-t14`, written to move to `runs: 101` when this lands.
+boundary was the only place a pending raise was read.
+
+The fix is where control returns to the **emitted shell**, not in the generated
+CkLang of `drive.rs` — and that distinction is the finding worth keeping:
+`ck_turn`'s statements after `ck_drain(…)` are INSIDE the unwind and do not run,
+which is the same fact as the missing re-arm. So the recurrence's arms
+(`ck_codegen::tick_drive::emit_arms`) now land in a `settle` block running **the
+same `raise::emit_crash_check` the entry wrapper's `Return` runs** — same cell,
+same `CrashSink`, no second reporting mechanism. `CrashSink::None` programs emit
+nothing and keep a byte-identical recurrence.
+
+Before: `before`, empty stderr, exit 0. After: `before`,
+`IterationBound::Exceeded: …` on stderr, **exit 101** — byte-for-byte the shape a
+raise escaping `fn main` produces. **No pre-existing test was passing on a
+swallowed raise**; all 130 cells and 124 corpus apps stayed green.
+
+Side finding, pinned as `explicit_return_statement`: **codegen refuses the
+explicit `return` statement** (`codegen: Unsupported`), and `ckc check` calls
+such a program clean. Narrowed to `return 7;` with no trap and no actor
+involved. It is why `tests/corpus/calc` — written on the `docs/errors.md`
+boundary pattern — lives in the resolution-only corpus.
 
 ### Owed, not blocking
 
