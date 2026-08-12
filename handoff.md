@@ -116,19 +116,56 @@ unknown size. `Ring.ck`'s header is the lock; do not delete it as dead weight.
 
 ## What remains
 
-**T14 — round-robin quantum K.** Take at most K messages from a mailbox before
-advancing, so one hot type cannot stretch a tick past its interval. The number
-is already on the slot: `concurrency N`, read via
-`ck_driver::compile::seat_resolve::actor_mailbox`. No new surface. Yields the
-stateable bound `tick ≤ mailboxes × K × worst handler`.
+**T14 — round-robin quantum K. ATTEMPTED, HELD on `actors-t14` (`a2cb46b3`),
+NOT merged.** It folds `Σ over the receive fns of concurrency N` in Rust and
+emits it as the drain's `while<K>` literal, deleting a magic `1024`. Gates green.
+It is held because a probe overturned the premise it was briefed on:
 
-**T15 — purity tiers.** Three tiers: mutating (`with mut`) exclusive; reading
-may overlap readers; pure (no actor-scope access, empty effect row) dispatched
-next tick, unordered. **The analysis already exists** — `desugar.rs`'s "a fn
-takes `c` iff it transitively touches an actor-scope binding" (`takes_c`). Today
-`receive` is forced into the receiver-taking bucket regardless; stop overriding
-it and the compiler already answers. The effect row is the second half: a
-handler touching no state but declaring `effect Log` is not order-free.
+- **`while<K>` RAISES; it does not stop and defer** (`ck_lower::lower::loop_lower`
+  — step K+1 begun while the condition holds calls `Bounds::exceeded` →
+  `IterationBound::Exceeded`). So a tighter bound does not carry the leftover to
+  the next tick. It kills the actor.
+- **Σ N is the resident-population bound, not a steps-per-pass bound**, and the
+  two diverge the moment a handler enqueues. A handler that self-sends one
+  message never has more than ONE message resident, yet needs a step per hop: a
+  9-hop chain under the default `concurrency 4` raises at step 5, where the old
+  1024 ran it fine. `corpus_test_run/receive_recurs` is exactly this shape and
+  survives only because a second, deliberately-unused `Stray` mailbox inflates
+  Σ N to 8 against its 4 steps.
+
+D5's stated purpose is a LATENCY bound ("one hot message type cannot stretch a
+tick"). Deferral serves that; raising does not — it converts a long tick into a
+dead actor. **Owner decision needed: does the drain defer (stop at K, continue
+next tick — which needs the loop's shape to change, not just its number) or
+crash (keep the raise, and make it loud)?** Until that is ruled, the branch
+stays unmerged.
+
+**T15 — purity tiers. BLOCKED on a floor decision the owner owns.** The
+classification half is real and cheap: `TouchCx::analyze`
+(`ck_load/src/desugar/rewrite.rs`) takes `_spawn` and `_receives` and **ignores
+both** — that IS the override, and running the existing `TouchProbe` over receive
+bodies is a small change. Two things the spec assumes are not true here, both
+checked rather than inferred:
+
+1. **A `receive` cannot drop its receiver, so the tier is metadata, not a shape
+   change.** A helper whose `takes_c` is false becomes a plain module-level `fn`
+   (`desugar.rs`'s `emit_helper_trait` partition). A `receive` cannot: it is
+   emitted as `impl Receive<T, M> { fn receive(c: T, …) }` and `ck_dispatch`
+   calls it with the record. `c: T` IS the dispatch ABI.
+2. **There is no concurrency substrate for the reading tier to mean anything.**
+   `SANCTIONED_OPCODES` (`ck_driver/tests/architecture/floor.rs`) is the scalar
+   ISA, `load`/`store`, the syscall and socket leaves, and `tick` — **no `clone`,
+   no `futex`, no thread primitive**, and `Floor.ck` has zero matches for any.
+   Dispatch is synchronous run-to-completion on one thread, as
+   `lifecycle.rs`'s own honest-scope note already says.
+
+So of D6's three tiers: *mutating/exclusive* is already true by construction;
+*reading may overlap readers* has no substrate and is unobservable; *pure runs
+next tick, unordered* is implementable but on one thread is pure deferral — it
+adds a tick of latency and buys nothing, because there is nothing a pure handler
+could run concurrently with. **Landing the classification is worth it; the
+dispatch half needs a floor that can overlap, which is an owner decision about
+the floor, not a slice.**
 
 **T16 — the parked gates. DONE.** `scheduler_tick` was **rewritten** against the
 per-actor tick (its kernel premise is dead; its thesis — "the recurrence is
@@ -151,6 +188,19 @@ Two corrections came out of it, both worth more than the slice:
 - **Both parked `trap.md` files are deleted.** `corpus_parked/` is swept by no
   gate, so they were an unreconciled third store beside the README and the
   matrix, and both had drifted. Reasons live in the README, facts live as cells.
+
+**A raise escaping a `receive` handler is SWALLOWED — slice in flight on
+`actors-raise`.** Found by the T14 probe, and the reason T14 is held rather than
+simply reverted. An untrapped raise in a handler exits **0 with empty stderr**
+and the actor is never driven again: the recurrence path `ck_beat` → `ck_serve` →
+`ck_turn` → `ck_drain` → handler contains no entry boundary, and the entry
+boundary is the only place a pending raise is reported. The raise unwinds,
+`ck_turn`'s re-arm is skipped, the row stays disarmed, and — that row being the
+last active one — the program exits clean. Pre-existing; T14 only changes how
+little work it takes to reach it. `CLAUDE.md`'s actor model sanctions *crashing*
+on overrun ("crash the system"); exiting 0 in silence is not crashing, it is the
+failure disappearing. Pinned by `receive_handler_raise_is_swallowed.cktest` on
+`actors-t14`, written to move to `runs: 101` when this lands.
 
 ### Owed, not blocking
 
