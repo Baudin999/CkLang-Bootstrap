@@ -516,7 +516,7 @@ fn type_path_segments<'a>(path: &'a SyntaxNode, src: &'a str) -> Vec<&'a str> {
 /// `String` / `_` value-or-wildcard slots are not yet lifted (string-valued
 /// parameters and inference holes are later slices); they contribute
 /// [`Ty::Unknown`], which is fail-soft and absorbing.
-fn lift_generic_args(
+pub(crate) fn lift_generic_args(
     args_node: &SyntaxNode,
     head: ck_hir::TypeId,
     src: &str,

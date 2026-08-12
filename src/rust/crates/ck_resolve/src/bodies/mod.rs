@@ -186,7 +186,7 @@ fn resolve_decl_head(
     match decl {
         // A function (an `= intrinsic` body skips resolution — E0309 is separate).
         DeclHead::Fn(f) => {
-            if let Some(fn_id) = lookup_decl_fn(scope, src, interner, f.name()) {
+            if let Some(fn_id) = crate::fns::lookup_scoped_fn(scope, src, interner, f.name()) {
                 bodies_by_fn.insert(fn_id, bodies.len());
             }
             let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
@@ -197,7 +197,8 @@ fn resolve_decl_head(
         // `kind: Test` marker on its FnId is the only difference).
         DeclHead::Test(t) => {
             let inner = t.inner_fn();
-            if let Some(fn_id) = inner.and_then(|f| lookup_decl_fn(scope, src, interner, f.name()))
+            if let Some(fn_id) =
+                inner.and_then(|f| crate::fns::lookup_scoped_fn(scope, src, interner, f.name()))
             {
                 bodies_by_fn.insert(fn_id, bodies.len());
             }
@@ -297,25 +298,6 @@ fn resolve_impl_bodies(
             resolver.resolve_expr(value);
             resolver.finish(diagnostics);
         }
-    }
-}
-
-/// Look the `FnId` of a top-level `fn` / `test fn` decl up in the module's
-/// symbol table by its name token. Returns `None` for a malformed (nameless)
-/// decl or a decl whose name resolved to a non-`Fn` entry (e.g. a `type` and
-/// `fn` collision the linker has already reported under E0304).
-fn lookup_decl_fn(
-    scope: &ModuleScope,
-    src: &str,
-    interner: &mut Interner,
-    name: Option<NameToken>,
-) -> Option<ck_hir::FnId> {
-    let tok = name?;
-    let sym = interner.intern(tok.text(src));
-    let entry = scope.lookup(sym)?;
-    match entry.item {
-        ck_hir::ItemRef::Fn(id) => Some(id),
-        _ => None,
     }
 }
 

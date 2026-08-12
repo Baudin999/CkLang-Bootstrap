@@ -41,7 +41,12 @@ actor Main {
   // names only DIRECT effects (docs/effect-rows.md). Reading this handler's own
   // row would call it pure.
   fn receive<Noisy>(m: Noisy) -> Unit {
-    shout("noise\n");
+    // The literal buckets to `String<8>`; `shout` takes the canonical
+    // `String<64>` surface, and the annotated `let` is the widening (the same
+    // `let tag: String = " USD"` spelling `Types.ck` uses throughout). Binding
+    // a literal touches no actor-scope state, so the derived tier is unmoved.
+    let line: String = "noise\n";
+    shout(line);
   }
 
   fn seen() -> u8 {

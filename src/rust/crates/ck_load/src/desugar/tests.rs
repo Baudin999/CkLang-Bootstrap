@@ -112,7 +112,7 @@ fn counter_actor_rewrites_bindings_helpers_and_stop() {
     // the banned string is assembled to stay outside R9's own scan).
     let banned = format!("Supervisor::{}", "start");
     assert!(!out.src.contains(&banned));
-    assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
+    assert!(out.src.contains("Actor::ActorRef::<Counter> { id: ckid }"));
     assert!(out.src.contains("Supervisor::register(sup, region)"));
     assert!(out.src.contains("c.id with mut (minted);"));
     // stop reaches the registry base through the receiver — no cell.
@@ -287,10 +287,10 @@ actor Main {
     assert!(!out.src.contains(".send("), "no direct send survives");
     // §4/§5 child-start rewrite: routes to the target's `ck_start` free fn
     // (handed c.sup), wrapped in an `ActorRef` at this trait-method site.
-    assert!(
-        out.src
-            .contains("{ let ckid = Counter::ck_start(c.sup); Actor::ActorRef { id: ckid } }")
-    );
+    assert!(out.src.contains(
+        "{ let ckid = Counter::ck_start(c.sup); \
+                 Actor::ActorRef::<Counter::Counter> { id: ckid } }"
+    ));
     assert!(
         !out.src.contains("Actor::start::<"),
         "no trait child-start survives in an actor body"
@@ -321,7 +321,7 @@ actor Main {
     assert!(out.src.contains("true  -> region"));
     assert!(out.src.contains("false -> ck_release(region)"));
     assert!(out.src.contains("let ckid = ck_start(0::usize);"));
-    assert!(out.src.contains("Actor::ActorRef { id: ckid }"));
+    assert!(out.src.contains("Actor::ActorRef::<Main> { id: ckid }"));
     // No cell-seated registry placeholder survives (the surviving `0::usize`
     // arg-0 is the release-seated transient munmap, not a registry op).
     assert!(!out.src.contains(&format!("{}0::usize)", pump_probe())));

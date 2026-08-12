@@ -44,13 +44,13 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use ck_diag::Diagnostic;
-use ck_hir::{FnId, Interner, ItemRef, ModuleId};
+use ck_hir::{FnId, Interner, ModuleId};
 use ck_load::LoadedProject;
 use ck_resolve::{
-    LinkedProject, ProjectEffectTable, ProjectModuleTable, ResolvedBody, lower_body,
+    FnOrigin, LinkedProject, ProjectEffectTable, ProjectModuleTable, ResolvedBody, lower_body,
     resolve_module_bodies,
 };
-use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_syntax::{FnDecl, SyntaxNode};
 use ck_types::{
     ParsedModule, Ty, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_trait_methods, check_field_rules, check_fn_body, check_impl_conformance,
@@ -62,12 +62,28 @@ use crate::matcher_eval::MatcherHarness;
 use super::{CompileError, Tables};
 
 /// Which fn bodies the pass checks. The run path (`actor` / `fn main`) checks
-/// only ordinary `fn`s; the test path additionally checks every `test fn` body,
-/// so a type error inside a test is a diagnostic, not a codegen panic.
+/// the program's functions; the test path additionally checks every `test fn`
+/// body, so a type error inside a test is a diagnostic, not a codegen panic.
 #[derive(Clone, Copy)]
 pub(super) enum Surface {
-    /// The run path: check ordinary `fn` bodies only.
+    /// The run path: every function that is part of the program.
     Run,
+}
+
+impl Surface {
+    /// Whether a function of this origin belongs to the surface.
+    ///
+    /// The **only** thing an origin decides. A `test fn` body is off the run
+    /// path because a test is not part of the program — not because a test fn
+    /// is a different kind of function. Impl methods and top-level fns are
+    /// program code and are always checked; treating an impl method as
+    /// something other than a function is the defect
+    /// [`ck_resolve::module_fns`] exists to prevent.
+    fn includes(self, origin: FnOrigin) -> bool {
+        match self {
+            Self::Run => origin != FnOrigin::Test,
+        }
+    }
 }
 
 /// Type-check the app-owned surface of the loaded closure with the same cascade
@@ -337,11 +353,13 @@ fn check_app_fn_bodies(
         // until the const-eval fork lands. Same whole-tree walk the fixture
         // harness runs via `type_check_module`.
         check_value_param_args(&f.tree, &f.src, scope, interner, diags);
-        for node in child_nodes(&f.tree) {
-            let Some(fn_decl) = fn_to_check(node, surface) else {
+        for m in ck_resolve::module_fns(&f.tree, &f.src, scope, interner) {
+            if !surface.includes(m.origin) {
                 continue;
-            };
-            check_one_body(fn_decl, &f.src, scope, &resolved, tables, interner, diags);
+            }
+            check_one_body(
+                m.id, m.decl, &f.src, scope, &resolved, tables, interner, diags,
+            );
         }
     }
 }
@@ -396,26 +414,15 @@ pub(crate) fn fn_body_types(
     )
 }
 
-/// The [`FnDecl`] a top-level declaration contributes to the checked surface: an
-/// ordinary `fn` always, a `test fn`'s inner `fn` never (the test surface was
-/// path. Everything else (records, `data`, actors, traits, impls, consts) has no
-/// `fn` body this pass checks.
-fn fn_to_check(node: &SyntaxNode, surface: Surface) -> Option<FnDecl<'_>> {
-    match DeclHead::from_node(node)? {
-        DeclHead::Fn(f) => Some(f),
-        DeclHead::Test(_) => match surface {
-            Surface::Run => None,
-        },
-        _ => None,
-    }
-}
-
-/// Type-check one `fn` declaration's body against the project-global tables,
-/// pushing any diagnostic into `diags`. The body is located by `FnId` through
-/// `bodies_by_fn`; a decl the resolver never bound (no scope entry, no body, no
-/// lifted signature) is skipped — it was already diagnosed upstream.
-#[allow(clippy::too_many_arguments)] // mirrors `check_fn_body`'s own irreducible input set: the decl, its source, scope, resolved bodies, the project tables, the interner, and the diagnostic sink.
+/// Type-check one function's body against the project-global tables, pushing any
+/// diagnostic into `diags`. Identity was settled by
+/// [`ck_resolve::module_fns`] — where the function was declared is not a
+/// question this asks. The body is located by `FnId` through `bodies_by_fn`; a
+/// function with no body or no lifted signature is skipped, having been
+/// diagnosed upstream.
+#[allow(clippy::too_many_arguments)] // mirrors `check_fn_body`'s own irreducible input set: the fn id, its decl, source, scope, resolved bodies, the project tables, the interner, and the diagnostic sink.
 fn check_one_body(
+    fn_id: FnId,
     fn_decl: FnDecl<'_>,
     src: &str,
     scope: &ck_hir::ModuleScope,
@@ -424,13 +431,6 @@ fn check_one_body(
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let Some(name) = fn_decl.name() else {
-        return;
-    };
-    let sym = interner.intern(name.text(src));
-    let Some(ItemRef::Fn(fn_id)) = scope.lookup(sym).map(|e| e.item) else {
-        return;
-    };
     let Some(&body_idx) = resolved.bodies_by_fn.get(&fn_id) else {
         return;
     };

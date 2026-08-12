@@ -89,7 +89,7 @@ impl Collection<List<Int, n>, Int> {
   // Total where `c[i]` is not: past the live length is an answer, not a read.
   fn at(i: usize, c: List) -> Option<Int> =
     match i < c.value.len {
-      true -> Option::Some(c[i]),
+      true -> Option::Some::<Int>(c[i]),
       false -> Option::None
     }
 
@@ -203,7 +203,7 @@ impl Searchable<List<Int, n>, Int> {
         Option::Some(at) -> found,
         Option::None ->
           match c[i] == v {
-            true -> Option::Some(i),
+            true -> Option::Some::<usize>(i),
             false -> Option::None
           }
       };
@@ -238,7 +238,7 @@ impl Filterable<List<Int, n>, Int> {
         Option::Some(v) -> hit,
         Option::None ->
           match keep(c[i]) {
-            true -> Option::Some(c[i]),
+            true -> Option::Some::<Int>(c[i]),
             false -> Option::None
           }
       };
@@ -322,7 +322,7 @@ impl Collection<String<n>, u8> {
 
   fn at(i: usize, c: String<n>) -> Option<u8> =
     match i < c.len {
-      true -> Option::Some(c[i]),
+      true -> Option::Some::<u8>(c[i]),
       false -> Option::None
     }
 
@@ -336,11 +336,19 @@ impl Collection<String<n>, u8> {
 }
 
 impl Sliceable<String<n>> {
+  // The same span arithmetic the `List` impl above spells out, and for the same
+  // reason: the range form `c[a .. b]` is E0735 (no first-class `Range` in v0).
+  // These two carried it until impl bodies began type-checking, which is how
+  // they went unnoticed. A string's element is one byte, so the stride the list
+  // version multiplies by is 1 and drops out.
   fn tail(c: String<n>) -> String<n> = Sliceable::drop(1::usize, c)
 
-  fn take(k: usize, c: String<n>) -> String<n> = c[0::usize .. min_usize(k, c.len)]
+  fn take(k: usize, c: String<n>) -> String<n> =
+    String((| c.position, min_usize(k, c.len) |))
 
-  fn drop(k: usize, c: String<n>) -> String<n> = c[min_usize(k, c.len) .. c.len]
+  fn drop(k: usize, c: String<n>) -> String<n> =
+    String((| c.position + min_usize(k, c.len),
+              c.len - min_usize(k, c.len) |))
 
   fn reverse(c: String<n>) -> String<n> = reverse_bytes_onto(c, "")
 }
@@ -360,7 +368,7 @@ impl Searchable<String<n>, u8> {
         Option::Some(at) -> found,
         Option::None ->
           match c[i] == v {
-            true -> Option::Some(i),
+            true -> Option::Some::<usize>(i),
             false -> Option::None
           }
       };

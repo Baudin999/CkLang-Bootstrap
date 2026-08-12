@@ -48,7 +48,11 @@ actor Counter {
   }
 
   fn receive<Report>(m: Report) -> Unit {
-    announce(("counted to: " ++ Show::show(index::u64)) ++ "\n");
+    // The 3-way concat folds to `String<82>`; `announce` takes the canonical
+    // `String<64>` surface, so narrow through the newtype-ctor round-trip
+    // (`Types.ck`'s TWO CONVENTIONS — re-present the rep `(position, len)`).
+    let line = ("counted to: " ++ Show::show(index::u64)) ++ "\n";
+    announce(String((| line.value.position, line.value.len |)));
   }
 
   // Helper — touches `stop`, so it takes the receiver under §2a

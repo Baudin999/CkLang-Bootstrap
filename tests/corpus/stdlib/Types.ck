@@ -424,13 +424,18 @@ impl Equals<Money<EUR>> {
 impl Show<Money<USD>> {
    fn show(x: Money<USD>) -> String {
       let tag: String = " USD";
-      money_text(x.value) ++ tag
+      // `String<64> ++ String<64>` is a `String<128>` under the `Concat` width
+      // fold. Narrow back to the canonical `String<64>` return surface via the
+      // newtype-ctor round-trip, exactly as `date_text` / `time_text` do above.
+      let wide = money_text(x.value) ++ tag;
+      String((| wide.value.position, wide.value.len |))
    }
 }
 impl Show<Money<EUR>> {
    fn show(x: Money<EUR>) -> String {
       let tag: String = " EUR";
-      money_text(x.value) ++ tag
+      let wide = money_text(x.value) ++ tag;
+      String((| wide.value.position, wide.value.len |))
    }
 }
 
@@ -441,8 +446,10 @@ newtype Geo = (| lat: f64, lon: f64 |) composes Literal, Ord, Equals, Show
 impl Literal<Geo> {
    const markers = [ Marker::Embedded("°") ]
    const pattern = `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>`   // 40.7128°N 74.0060°W
+   // `Geo` wraps ONE named tuple, so the ctor takes one argument — the tuple —
+   // not two positional fields (the same shape `String((| … |))` uses above).
    fn from_literal(g: (| lat: Float, latd: Char, lon: Float, lond: Char |)) -> Geo =
-      Geo(signed(g.lat, g.latd), signed(g.lon, g.lond))
+      Geo((| signed(g.lat, g.latd), signed(g.lon, g.lond) |))
 }
 impl Equals<Geo> {
    fn equals(a: Geo, b: Geo)     -> Bool = a.value.lat == b.value.lat and a.value.lon == b.value.lon
@@ -579,12 +586,17 @@ impl Show<DateTime> {
       let ns = x.value - (days * 86400000000000);
       let tsep: String = "T";
       let zsuf: String = "Z";
-      ((date_text(days) ++ tsep) ++ time_text(ns)) ++ zsuf
+      // The 4-way concat folds to `String<256>`; the ISO instant it holds
+      // ("2024-01-15T12:34:56Z") is 20 bytes. Narrow back to the canonical
+      // `String<64>` surface via the newtype-ctor round-trip.
+      let wide = ((date_text(days) ++ tsep) ++ time_text(ns)) ++ zsuf;
+      String((| wide.value.position, wide.value.len |))
    }
 }
 impl Show<DateSpan> {
    fn show(x: DateSpan) -> String {
       let du: String = "d";
-      Prelude::show_i64(x.value) ++ du
+      let wide = Prelude::show_i64(x.value) ++ du;
+      String((| wide.value.position, wide.value.len |))
    }
 }

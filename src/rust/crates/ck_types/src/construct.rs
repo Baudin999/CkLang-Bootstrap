@@ -25,10 +25,13 @@
 
 use ck_hir::{ExprId, ExprKind, FieldId, FieldInit, ItemRef, Resolution, Symbol, TypeId};
 use ck_span::Span;
+use ck_syntax::{RecordExpr, SyntaxKind, SyntaxNode, child_nodes};
 
 use crate::check::Walker;
-use crate::diag::{e0702, e0716, e0717, e0718, e0726, e0746};
+use crate::diag::{e0702, e0706, e0708, e0716, e0717, e0718, e0726, e0746};
 use crate::field_access::{field_type_of_id, record_field_id};
+use crate::lift::lift_generic_args;
+use crate::value_turbofish::find_node_with_span;
 use crate::{Ty, assignable};
 
 /// Type a record-construction node reached in a **synthesis** position. A head
@@ -55,7 +58,85 @@ pub(crate) fn synth_record(
     };
     let supplied = check_supplied_fields(cx, type_id, fields);
     check_completeness(cx, type_id, &supplied, span);
-    Ty::nominal(type_id, Vec::new())
+    // A pin failure is already diagnosed (E0706 / E0708); fail soft so the
+    // absorbing-`Unknown` rule suppresses the derived E0722 at the use site.
+    let Some(args) = pin_literal_args(cx, type_id, span) else {
+        return Ty::Unknown;
+    };
+    Ty::nominal(type_id, args)
+}
+
+/// The type arguments of a record literal's nominal — the **value-position**
+/// half of the universal-pin law, and the exact analogue of
+/// [`crate::variant_ctor`]'s `pin_parent_args` for the `data` side.
+///
+/// A monomorphic record needs none (`Some(vec![])`, what every literal produced
+/// before generic records were constructible). A **generic** record is pinned by
+/// its head path's turbofish — `Actor::ActorRef::<Counter> { id: ckid }` — read
+/// through the SAME [`lift_generic_args`] that lifts the type-position spelling
+/// `ActorRef<Counter>`, so the two spellings produce the identical [`Ty`] by
+/// construction and neither side re-derives the argument grammar (a value
+/// argument like the `12` in `Tape<Int, 12>` therefore lifts here too).
+///
+/// Synthesis-only, per the owner's 2026-07-02 lock: neither the field values nor
+/// the enclosing fn's declared return contributes. `ActorRef<T>` is *phantom* in
+/// `T` — its one field is an `ActorId` — so no field could pin it even in
+/// principle; the turbofish is the only source, exactly as at a generic call and
+/// at a `data` variant constructor. An unpinned parameter is **E0706**, a
+/// wrong-arity turbofish **E0708**; both return `None`.
+fn pin_literal_args(cx: &mut Walker<'_>, type_id: TypeId, span: Span) -> Option<Vec<Ty>> {
+    let param_count = cx.interner.generic_params(type_id).len();
+    let decl_span = cx.interner.type_data(type_id).span;
+    let Some(args_node) = literal_turbofish_args(cx.body_cst, span) else {
+        if param_count == 0 {
+            return Some(Vec::new());
+        }
+        // No pin on a generic record. `GenericParamDecl` carries no span of its
+        // own, so the secondary anchors on the record declaration — the same
+        // anchoring the variant-constructor pin uses.
+        let name = type_name(cx, type_id);
+        let param_names: Vec<String> = cx
+            .interner
+            .generic_params(type_id)
+            .iter()
+            .map(|p| cx.interner.resolve(p.name).to_owned())
+            .collect();
+        for param in param_names {
+            cx.diagnostics.push(e0706(&param, &name, span, decl_span));
+        }
+        return None;
+    };
+    let turbofish_span = args_node.span;
+    let args = lift_generic_args(
+        args_node,
+        type_id,
+        cx.src,
+        cx.scope,
+        cx.interner,
+        cx.caller_generics,
+    );
+    if args.len() != param_count {
+        let name = type_name(cx, type_id);
+        let diag = e0708(&name, param_count, args.len(), turbofish_span, decl_span);
+        cx.diagnostics.push(diag);
+        return None;
+    }
+    Some(args)
+}
+
+/// The `GenericArgs` node of the turbofish on a record literal's head path —
+/// the `<Counter>` of `Actor::ActorRef::<Counter> { … }`.
+///
+/// The head is a `PathExpr` and the turbofish rides on it, which is why this is
+/// the same lookup [`crate::value_turbofish::find_variant_turbofish`] performs:
+/// one shape, "the head path's `::<…>`". The headless `{}::<T>` empty-literal
+/// form parks its turbofish on the `RecordExpr` itself and never reaches here —
+/// it has no head type to pin.
+fn literal_turbofish_args(body_cst: Option<&SyntaxNode>, span: Span) -> Option<&SyntaxNode> {
+    let record = find_node_with_span(body_cst?, span, SyntaxKind::RecordExpr)?;
+    let head = RecordExpr::from_node(record)?.head()?;
+    let turbofish = child_nodes(head).find(|n| n.kind == SyntaxKind::Turbofish)?;
+    child_nodes(turbofish).find(|n| n.kind == SyntaxKind::GenericArgs)
 }
 
 /// Type a `base with value` node, routing by operand shape: a head-`Record`

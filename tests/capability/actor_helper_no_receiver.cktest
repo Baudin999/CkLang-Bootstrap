@@ -41,7 +41,11 @@ actor Main {
   let mut n: u8 = 0::u8;
 
   fn spawn() -> Unit effect Log {
-    shout("helper ran\n");
+    // The literal buckets to `String<16>`; `shout` takes the canonical
+    // `String<64>` surface, and the annotated `let` is the widening (the same
+    // `let tag: String = " USD"` spelling `Types.ck` uses throughout).
+    let line: String = "helper ran\n";
+    shout(line);
     bump();
   }
 

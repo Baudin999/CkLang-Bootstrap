@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// CELL: the CONTROL for `generic_record_literal_pinned_by_turbofish` — the
+// same literal with no turbofish.
+//
+// Law:     an unpinned type parameter is E0706, at a record literal exactly as
+//          at a generic call and at a `data`-variant constructor. Arguments
+//          never pin (owner, 2026-07-02); a record's field values are
+//          arguments. One E0706 per undetermined parameter.
+// Position: the tail expression of a top-level `fn` declared `-> Box<Thing>`.
+//
+// The pair is the point: with the pin the literal types `Box<Thing>` and the
+// program runs; without it the compiler says WHICH parameter it cannot
+// determine, instead of the derived E0722 "returning `Box` is outside the
+// declared surface `Box<Thing>`" that a silently argument-less nominal used to
+// produce. The pin failure fails soft to `Unknown`, so that derived E0722 is
+// absorbed and this cell lands one code, not two.
+
+mod Main
+
+record Box<T> {
+  id: usize
+}
+
+record Thing { x: usize }
+
+fn make() -> Box<Thing> = Box { id: 1::usize }
+
+fn main() -> usize = make().id
+
+# capability
+
+typecheck: E0706

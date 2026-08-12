@@ -81,6 +81,16 @@ E0716 lists *all* missing fields in one message ("missing fields: `name`, `weigh
 
 [Slice 27 / parser-side](../03-parser.md) `StateField` is `Ident : TypeExpr = Expr` — the `= Expr` is the default. Inside an actor's `spawn`, the state is *constructed* via the same record-literal machinery, but every field already has a default expression. TY6 synthesizes each default and asserts `assignable(synth, fieldType)` at the actor's [N8 lowering](../resolution/N8-actor-decl.md); a state-field literal that omits some fields is *not* E0716 — the defaults fill them. This is the one place where construction completeness "missing field" silently succeeds (because the missing slot is filled), and it lands here.
 
+### A generic record literal is pinned by its turbofish (locked, 2026-08-12)
+
+A record literal's nominal carries type arguments, and the **only** source for them is the turbofish written at the literal's own head: `Box::<Thing> { id: 1 }` synthesizes `Box<Thing>`. This is [the universal pin](inference.md#turbofish-the-universal-explicit-pin) applied at the one construction site that had not yet read it — the same rule a generic call and a [`data`-variant constructor](#scope) already follow, and the same **synthesis-only** lock (owner, 2026-07-02): a record's field values are arguments, and *arguments never pin*; the enclosing fn's declared return contributes nothing either. An undetermined parameter is **E0706** per parameter; a wrong-arity turbofish is **E0708**, the shared template. Both fail soft to `Unknown` so no derived E0722 rides along.
+
+The argument list is lifted by the **same** `lift_generic_args` the type-position spelling `Box<Thing>` takes, so the two spellings produce the identical `Ty` by construction (a value argument — the `12` in `Tape<Int, 12>` — therefore lifts here too) and neither side re-derives the argument grammar.
+
+Before this, `synth_record` typed every literal as an argument-less `Ty::nominal(id, [])`. Because [`assignable`](type-representation.md#the-assignability-relation) is invariant on type arguments, that made a generic record **impossible to construct at its own type** — and writing the pin changed nothing, because nothing read it. The gap survived because the stdlib declares exactly one generic record, `ActorRef<T>` (`Actor.ck`), so only the compiler-generated `Actor::start` / `Spawn::spawn` bodies ever exercised it, and impl-method bodies were not type-checked. `ActorRef<T>` is **phantom** in `T` — its one field is an `ActorId` — which is why the turbofish is not merely the preferred pin but the only possible one. Cells: `generic_record_literal_pinned_by_turbofish`, `generic_record_literal_unpinned`.
+
+The headless empty-literal form `{}::<T>` parks its turbofish on the `RecordExpr` itself and is untouched: it names no head type to pin.
+
 ## What's open
 
 - **One-diagnostic-per-literal vs. one-per-missing-field.** **Locked (2026-05-28): one event per missing field at the collection layer.** The [collection-vs-reporting split](../08-diagnostics.md#collection-vs-reporting-locked-2026-05-28) the user locked the same day puts batching in the reporting layer, not the pass. Each pass emits the finest-grain events available; the reporting layer (rich, possibly slower, doc-snippet-enriched, AI-readable) decides whether to merge per literal, per file, or per build.
