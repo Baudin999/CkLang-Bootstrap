@@ -8,7 +8,7 @@ lives on `actors`.
 
 ```sh
 cd /home/baudin/Projects/CkLang
-git checkout actors                  # a3ce4764 or later
+git checkout actors                  # 3c09b9ed or later
 git worktree add .worktrees/actors-<task> -b actors-<task> actors
 ```
 
@@ -25,10 +25,10 @@ list **T1–T16** are owner decisions. **T1–T13 are done.** T14, T15, T16 rema
 unset RUSTUP_TOOLCHAIN && ./scripts/test.sh     # exit 0
   cargo fmt --check                             clean
   cargo clippy --workspace --all-targets -- -D warnings    0 warnings
-  cargo test --workspace                        1404 passed · 0 failed · 1 ignored
+  cargo test --workspace                        1408 passed · 0 failed · 1 ignored
 ```
 
-`tests/capability/` = **80 cells** (`CELL_COUNT` 80, asserted both directions).
+`tests/capability/` = **81 cells** (`CELL_COUNT` 81, asserted both directions).
 `tests/corpus_test_run/` = 123 apps. `tests/corpus_parked/` = 4
 (`dummy_supervisor`, `route`, `scheduler_tick`, `todo`).
 
@@ -137,11 +137,28 @@ yet".
 
 ### Owed, not blocking
 
-- **Two actors cannot message each other symmetrically.** Round-trip works
-  (`records_04` carries `replyTo: ActorRef<T>` and keeps the graph a DAG), but a
-  true A↔B cycle is E0601, and a shared message module does not escape it
-  because the `ActorRef<T>` fields point back. A consequence of module-DAG +
-  typed refs, not a defect. Recorded as `actor_mutual_send_cycle.cktest`.
+- **Two actors cannot message each other symmetrically — and the cause is
+  send-routing, not typed refs.** Round-trip works (`records_04` carries
+  `replyTo: ActorRef<T>` and keeps the graph a DAG). A true A↔B cycle does not.
+  `h.send(Mod::Msg { … })` desugars to `Mod::ck_send_Msg(…)` and the routing
+  module is **the first segment of the written payload head**
+  (`desugar/rewrite.rs` `send_payload_head`), while `ck_send_<Msg>` is generated
+  only into a page declaring an actor with a matching `receive<Msg>`. So
+  spelling a neutral `Protocol::Credit` cannot resolve (no actor on that page →
+  **E0301**), and spelling `Producer::Credit` resolves the send fn but re-creates
+  the module edge → **E0601**. Hoisting the message types into a shared `.ckh`
+  fixes the *type* half — they become public and marker-typed
+  `ActorRef<Source>` fields check clean — but not the routing half. Both shapes
+  are pinned: `actor_mutual_send_cycle.cktest` (naive) and
+  `actor_shared_protocol_page.cktest` (the workaround, and why it fails).
+  **Not a language-design hole — a rewrite-pass question.** Which actor receives
+  which message is a whole-program fact the loader already holds
+  (`LoadedFile.mailboxes`); what is missing is that `desugar_actors` runs per
+  file *during* module discovery, so at rewrite time no stage has seen every
+  page's receive set. Resolving the send target after discovery would let a
+  shared page route correctly with the graph still a DAG — the cycle moving into
+  the message flow, where credit-based backpressure, symmetric consensus and
+  mutual liveness need it. That is an owner decision, not a slice.
 - **A never-stopping actor runs forever** — correct for a server, and gated only
   by a timeout probe for the reason above.
 - **`ckc sizes`' call-stack region is hardcoded 0** (pre-existing).
@@ -237,8 +254,8 @@ unset RUSTUP_TOOLCHAIN
 ./scripts/test.sh          # fmt + clippy -D warnings + cargo test --workspace
 ```
 
-Baseline to beat: **1404 passed · 0 failed · 1 ignored, 0 clippy warnings**,
-`CELL_COUNT` 80. **No LoC cap raised** — split the module. Report exact counts.
+Baseline to beat: **1408 passed · 0 failed · 1 ignored, 0 clippy warnings**,
+`CELL_COUNT` 81. **No LoC cap raised** — split the module. Report exact counts.
 
 `ck_driver::actor_behavior_run::interface_spawn_body_dispatches_and_prints`
 flakes under full-suite parallelism (Docker) and passes in isolation. If it and
