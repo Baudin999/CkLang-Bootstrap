@@ -68,8 +68,18 @@ fn main() {
 /// for use by the toolchain gate test. This captures the compiler that cargo actually
 /// invoked (not the one `rust-toolchain.toml` says it should have).
 fn emit_toolchain_check() {
+    // `$RUSTC` is the exact compiler path cargo resolved and invoked for this
+    // build — respected below, with a bare `rustc` fallback for the (never
+    // exercised by cargo) case where it is unset. Emitted verbatim as
+    // `CKDRIVER_RUSTC_PATH`: see `toolchain_pin.rs`'s `rustc_is_rustup_managed`
+    // for why this path — not the version string — is what proves rustup, not
+    // a coincidence, resolved the compiler.
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
+    println!("cargo::rustc-env=CKDRIVER_RUSTC_PATH={rustc}");
+    println!("cargo::rerun-if-env-changed=RUSTC");
+
     // The compiler actually being used (what cargo invoked).
-    let rustc_actual = get_actual_rustc_version();
+    let rustc_actual = get_actual_rustc_version(&rustc);
     println!("cargo::rustc-env=CKDRIVER_RUSTC_ACTUAL={rustc_actual}");
 
     // The compiler the project pins in `rust-toolchain.toml`.
@@ -93,13 +103,10 @@ fn emit_toolchain_check() {
     println!("cargo::rerun-if-env-changed=RUSTUP_TOOLCHAIN");
 }
 
-/// Query the actual rustc version that cargo is using. This respects `$RUSTC`
-/// if set (which cargo does), falling back to `rustc` in the PATH.
-fn get_actual_rustc_version() -> String {
-    // Respect the compiler cargo actually invoked.
-    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
-
-    let output = Command::new(&rustc)
+/// Query the actual rustc version that cargo is using, by invoking the exact
+/// `rustc` path cargo resolved (see [`emit_toolchain_check`]).
+fn get_actual_rustc_version(rustc: &str) -> String {
+    let output = Command::new(rustc)
         .arg("--version")
         .output()
         .unwrap_or_else(|e| panic!("failed to run `{rustc} --version`: {e}"));
