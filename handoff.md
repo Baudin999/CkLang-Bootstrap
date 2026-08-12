@@ -137,28 +137,15 @@ yet".
 
 ### Owed, not blocking
 
-- **Two actors cannot message each other symmetrically — and the cause is
-  send-routing, not typed refs.** Round-trip works (`records_04` carries
-  `replyTo: ActorRef<T>` and keeps the graph a DAG). A true A↔B cycle does not.
-  `h.send(Mod::Msg { … })` desugars to `Mod::ck_send_Msg(…)` and the routing
-  module is **the first segment of the written payload head**
-  (`desugar/rewrite.rs` `send_payload_head`), while `ck_send_<Msg>` is generated
-  only into a page declaring an actor with a matching `receive<Msg>`. So
-  spelling a neutral `Protocol::Credit` cannot resolve (no actor on that page →
-  **E0301**), and spelling `Producer::Credit` resolves the send fn but re-creates
-  the module edge → **E0601**. Hoisting the message types into a shared `.ckh`
-  fixes the *type* half — they become public and marker-typed
-  `ActorRef<Source>` fields check clean — but not the routing half. Both shapes
-  are pinned: `actor_mutual_send_cycle.cktest` (naive) and
-  `actor_shared_protocol_page.cktest` (the workaround, and why it fails).
-  **Not a language-design hole — a rewrite-pass question.** Which actor receives
-  which message is a whole-program fact the loader already holds
-  (`LoadedFile.mailboxes`); what is missing is that `desugar_actors` runs per
-  file *during* module discovery, so at rewrite time no stage has seen every
-  page's receive set. Resolving the send target after discovery would let a
-  shared page route correctly with the graph still a DAG — the cycle moving into
-  the message flow, where credit-based backpressure, symmetric consensus and
-  mutual liveness need it. That is an owner decision, not a slice.
+- **Two actors cannot message each other symmetrically.** Round-trip works
+  (`records_04`). The cause is **send-routing, not typed refs**: the routing
+  module is the first segment of the written payload head
+  (`desugar/rewrite.rs` `send_payload_head`), and `ck_send_<Msg>` exists only in
+  a page declaring an actor that receives it. A neutral page → E0301; the peer's
+  page → E0601. A rewrite-pass question, not a language hole — the loader holds
+  the whole-program receive set, the desugar just runs before it. Owner
+  decision. Both shapes pinned: `actor_mutual_send_cycle.cktest`,
+  `actor_shared_protocol_page.cktest` — read those, not this.
 - **A never-stopping actor runs forever** — correct for a server, and gated only
   by a timeout probe for the reason above.
 - **`ckc sizes`' call-stack region is hardcoded 0** (pre-existing).
