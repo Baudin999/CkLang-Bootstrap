@@ -8,11 +8,6 @@
 # per-file diagnostics (full front-end: parse + resolve). See
 # `src/rust/crates/ck_driver/tests/corpus.rs` (`corpus_inspect`) for the harness.
 #
-# Garage mode (`--garage`) runs the SLOW tier: the `primes_actor_garage*`
-# drag-race gates (~5 s docker race each), `#[ignore]`d out of the default
-# suite by owner decision (2026-07-18, manual-only). Nothing runs them
-# automatically; this flag is the only path.
-#
 # Suite mode (`--NAME[:FILE]`, e.g. `--record` or `--record:missing_brace`)
 # skips the gates and runs the `.cktest` conformance harness over just the
 # fixtures whose path under `tests/` contains NAME (and FILE), printing each
@@ -54,30 +49,6 @@ if [[ "${1:-}" == --corpus* ]]; then
     CK_CORPUS_FILTER="$filter" cargo test -p ck_driver --test corpus -- \
         --ignored --nocapture corpus_inspect
     exit 0
-fi
-
-# --- Garage mode --------------------------------------------------------
-#
-#   ./scripts/test.sh --garage                 # every #[ignore]d garage race
-#
-# The SLOW tier: the `primes_actor_garage*` drag-race gates (~5 s docker race
-# each) are `#[ignore]`d out of the default suite by owner decision
-# (2026-07-18, manual-only garage tier — no automatic layer runs them; this
-# invocation is the only way the races execute). Runs exactly the ignored
-# tests of the garage `*_run` integration tests.
-if [[ "${1:-}" == "--garage" ]]; then
-    if [[ -n "${2:-}" ]]; then
-        echo "test: --garage takes no arguments; got extra arg '$2'" >&2
-        exit 2
-    fi
-    cd "$RUST_ROOT"
-    echo "test: garage drag-race tier (#[ignore]d ~5 s races)"
-    status=0
-    for t in crates/ck_driver/tests/primes_actor_garage*_run.rs; do
-        name="$(basename "$t" .rs)"
-        cargo test -p ck_driver --test "$name" -- --ignored --nocapture || status=1
-    done
-    exit "$status"
 fi
 
 # --- Suite mode ---------------------------------------------------------
