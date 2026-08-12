@@ -108,7 +108,9 @@ Everything above those leaves — the region/arena model (`Alloc::*`, over
 supervisor/test/meta logic — is **CkLang**, lowered normally. (See the
 `current-state.md` audit for the current debt list above the line.)
 
-### The floor ISA — the PINNED `= intrinsic` set (MA1.5b, 2026-07-03; grown 20 → 22 at MA3b, 2026-07-03 — the time pair; grown 22 → 23 at MA3c-2b, 2026-07-05 — the kernel cycle; widened further by the selectors/operators slices into the full scalar ISA + the network syscalls — each checkpoint's own sanctioned addition, `tests/corpus/stdlib/Floor.ck`/`Floor.ckh` the live roster)
+### The floor ISA — the PINNED `= intrinsic` set
+
+**`tests/corpus/stdlib/Floor.ck` / `Floor.ckh` are the live roster — read them, not this table.** The set is the closed body of pure 1:1 emissions plus the one `Floor::tick` grain; it grew from the MA-era 20 through the time pair, then widened by the selectors/operators and IO slices into the full scalar ISA and the network syscalls. The kernel-cycle row counted here at MA3c-2b was **deleted** at `4f918d37` and is not coming back. A count restated in prose is a second store that rots — the arch-test `intrinsic.*`-confined-to-`Floor.ck` walk (`ck_driver/tests/architecture/floor.rs`) is what actually holds the set closed.
 
 Plan row 14a's closing acceptance: after the `Meta.ck` special-form rewrite,
 the ONLY names the compiler desugars below CkLang are the live stdlib's
@@ -146,11 +148,17 @@ file itself is the source of truth, never this table's row count):
 | Scheduler | `cycle` | pass form | the KERNEL CYCLE (MA3c-2b) — a Floor-IR loop head with NO bound guard around one `Call(Scheduler::step)` + the post-call raise check; the ONE sanctioned unbounded back-edge (bounded-everything: indefiniteness lives only in the kernel's park, which `step` — pure CkLang — owns) |
 | Bytes | `of_str` / `str_len` / `as_str` | ABI-word selection | NO instruction — `of_str`/`str_len` select the String argument's `(ptr, len)` words 0 / 1, `as_str` is their inverse constructor (the `size_of` tier; MA1.5); all three are the CONDEMNED selector family (plan.md slice 1) — retired once the surface can spell the String value-type law directly, not a compiler special case |
 
-**Two tiers, one table — only the syscalls (and `Scheduler::cycle`) are true
-floor.** This table is the closed set of names the compiler desugars below the
-CkLang surface, but only two kinds of row are *irreducible floor* — things
-CkLang genuinely cannot express: the **`syscall` tier** and **`Scheduler::cycle`**
-(the one unbounded kernel back-edge). The **`pass form` rows** for
+**Two tiers, one table — only the pure 1:1 emissions (and `Floor::tick`) are
+true floor.** This table is the closed set of names the compiler desugars below
+the CkLang surface, but only two kinds of row are *irreducible floor* — things
+CkLang genuinely cannot express: the **pure 1:1 `intrinsic.<op>` tier** (the raw
+syscalls, the `Memory` machine-ops and the scalar ISA, each emitted verbatim)
+and **`Floor::tick`**, the one sanctioned non-1:1 grain. There is **no kernel
+cycle and no loop-head**: `Scheduler.ck` and its `cycle` row were deleted at
+`4f918d37` and the 2026-07-10 floor ruling made that permanent
+([decisions-scheduler-model.md](decisions/decisions-scheduler-model.md)); the
+recurrence is the OS timer behind `Floor::tick`, registered per actor. The
+**`pass form` rows** for
 `Supervisor::{dispatch, adopt, evict, raise_word}` and
 `Test::{arm, head, entries, disarm}` are **interim desugarings, NOT native
 floor**: each lowers to an ordinary CkLang-expressible op (`CallIndirect` /
@@ -159,7 +167,7 @@ surface can spell it (LC7/LC8) and the Supervisor is reshaped as an actor
 ([bootstrap.md](bootstrap.md) §§2, 7 — **STILL NEEDS TO BE BUILT**).
 The `machine op` (Memory) and `ABI-word selection` (Bytes) rows are compile-time
 width / word selection, not syscalls. The rule holds: **the only irreducible
-floor is the raw syscall, plus `Scheduler::cycle`; Rust is only the compiler,
+floor is the pure 1:1 emission, plus `Floor::tick`; Rust is only the compiler,
 and there is zero Rust in the binary.**
 
 Registry-reserved names with **no live source yet** (registered ahead so the

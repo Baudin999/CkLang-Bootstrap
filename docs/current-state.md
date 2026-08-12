@@ -1,5 +1,25 @@
 # CkLang — current state (updated 2026-07-05, MA3c-2b)
 
+> **THIS PAGE IS NOT THE CURRENT STATE (marked 2026-08-12).** Despite its name
+> it is a **dated log**, frozen at 2026-07-05 / MA3c-2b, and its headline
+> describes an architecture that has since been deleted: the kernel cycle
+> (`Scheduler::cycle`) and `Scheduler.ck` went at `4f918d37`, and the
+> 2026-07-10 floor ruling made that permanent — *"there is no scheduler cycle /
+> loop-head."* Decisions D4/D7 replaced it with a **per-actor** tick.
+>
+> **Where the current state actually lives:**
+>
+> | question | authority |
+> |---|---|
+> | what the compiler does with a construct today | `tests/capability/` — machine-checked, reconciled every `cargo test` |
+> | what runs end to end | `tests/corpus_test_run/` · `tests/corpus/` + each app's `trap.md` ratchet |
+> | what is still missing | `handoff.md` |
+> | the scheduler/execution ledger | [decisions-scheduler-model.md](decisions/decisions-scheduler-model.md) |
+> | the architectural rules | `src/rust/crates/ck_driver/tests/architecture/` |
+>
+> Kept, unedited below, as the record of the MA-era design and the reasoning
+> that produced it. **Do not cite it for present-tense behaviour.**
+
 > **WHERE WE ARE (2026-07-05).** The scheduler RUNS: a CkLang actor driven
 > by `Clock::tick` messages, dispatched by the kernel cycle
 > (`Scheduler::cycle` — the sanctioned floor form, ISA now **23**), parked in

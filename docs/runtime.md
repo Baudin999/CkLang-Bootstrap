@@ -59,10 +59,12 @@ The composition phrasing has the cleanest proof: an actor's mailbox **is** a buf
 
 Where the regress bottoms out was decided at the multi-actor phase
 (owner, 2026-07-05 — `decisions-scheduler-model.md` §"The scheduler is an
-actor"): the floor's share of "scheduler" is exactly ONE kernel cycle —
-park → deliver due ticks → dispatch the writer-queue head → park again,
-the single unbounded back-edge CkLang deliberately cannot spell (the
-`ck_syscall` tier). Everything above that — the drain policy, the tick
+actor") and then **relocated** by the per-actor tick (decision D4): there is
+**no kernel cycle and no loop-head**. The floor's whole share of "scheduler"
+is the ONE sanctioned non-1:1 grain — the recurring tick, `Floor::tick`
+(`setInterval`-style), registered by each actor in its own generated
+`ck_start`. The back-edge is the OS timer, not a compiler-emitted loop.
+Everything above that — the drain policy, the tick
 registration and its `defer`red teardown, the state — is an **ordinary
 CkLang actor** (`actor Scheduler`), driven by `Clock::tick` messages into
 its own mailbox like any other actor. The scheduler you can observe is an
@@ -113,7 +115,7 @@ This refines the "no privileged runtime carve-out" line from [principles.md](pri
 "Below the floor" means "not an actor / not in the effect system" — it does **not** mean "written in a foreign language." That is a separate axis, and as of **FS8 the swap on it has landed**:
 
 - **Was (pre-FS8):** there was no CkLang backend, so the floor was a Rust runtime library (`ck_rt`) reached by FFI. Forced, not chosen.
-- **Now (FS8, landed):** the floor is **CkLang**. The floor stdlib units (`Supervisor.ck`, `Scheduler.ck`, `Mailbox.ck`, `Clock.ck`, `Meta.ck`, `Arena.ck`, …) are ordinary CkLang source, lowered HIR → Floor IR → Cranelift → a freestanding **Alpine** ELF like everything else. `ck_rt` is deleted; there is **zero Rust in the binary**. The only native part is the raw syscall (`clock_gettime`, `openat`, `write`, `nanosleep`) plus the one `Scheduler::cycle` back-edge. **Rust is now only the compiler.**
+- **Now (FS8, landed):** the floor is **CkLang**. The floor stdlib units (`Supervisor.ck`, `Mailbox.ck`, `Clock.ck`, `Tick.ck`, `Meta.ck`, `Arena.ck`, …) are ordinary CkLang source, lowered HIR → Floor IR → Cranelift → a freestanding **Alpine** ELF like everything else. `ck_rt` is deleted; there is **zero Rust in the binary**. The only native part is the closed set of pure 1:1 `intrinsic.<op>` emissions — the raw syscalls (`clock_gettime`, `openat`, `write`, `nanosleep`, the socket family), the `Memory` machine-ops and the scalar ISA — plus the one sanctioned non-1:1 grain, `Floor::tick`. (`Scheduler.ck` was deleted at `4f918d37`; there is no kernel cycle — `decisions-scheduler-model.md`.) **Rust is now only the compiler.**
 
 This is the **freestanding, self-hosted floor** (Go's model: a backend that emits machine code and makes raw syscalls, with the scheduler and allocator written in the language itself) — *not* assembly transpilation, which is strictly dominated by having a real backend.
 

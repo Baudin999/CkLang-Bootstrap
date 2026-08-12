@@ -1,8 +1,32 @@
 # Bootstrap — the app entry is a bare `fn main`
 
+> **STALE below the one-line version (marked 2026-08-12). Read
+> `tests/corpus/stdlib/Bootstrap.ck`'s own header first — it is the live
+> contract.** This page was last revised 2026-07-07 and predates two rulings
+> that moved the mechanism out from under it:
+>
+> - **The boot topology was inverted** (owner ruling, 2026-07-24). Bootstrap
+>   starts the **Supervisor** as an ordinary actor through the same generated
+>   lifecycle as every other, then tells it to spawn the app's entry actor via
+>   the one spawn law `Spawn::spawn::<Main::Main>(sup)`. The shape this page
+>   still describes — the first child birthing its own parent through a bespoke
+>   registry-acquisition free fn, bracketed by begin/finish protocol calls — is
+>   **deleted, and arch rule R9 (`r9_killed_supervisor_topology_stays_dead`)
+>   keeps it dead.**
+> - **There is no kernel cycle.** Every `Scheduler::cycle` / `Scheduler.ck`
+>   reference below is dead: deleted at `4f918d37`, made permanent by the
+>   2026-07-10 floor ruling. The recurrence is the OS timer behind the one
+>   sanctioned non-1:1 grain, `Floor::tick`, registered **per actor**
+>   ([decisions-scheduler-model.md](decisions/decisions-scheduler-model.md) —
+>   which carries the full ledger).
+>
+> The one-line version immediately below is still correct. The boot *sequence*
+> narrative that follows it is not, and is kept only as the record of what was
+> superseded.
+
 This is the contract for **how a CkLang program starts**. It sits between
 [runtime.md](runtime.md) (the actor lowering taxonomy and the floor) and the
-stdlib floor units (`Supervisor.ck`, `Mailbox.ck`, `Scheduler.ck`, `Clock.ck`,
+stdlib floor units (`Supervisor.ck`, `Mailbox.ck`, `Clock.ck`, `Tick.ck`,
 `Meta.ck`, `Arena.ck`): it says what the compiler emits as *the* entry point,
 and where the boot sequence lives.
 
