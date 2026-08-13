@@ -31,6 +31,13 @@
 //!       collapse, debt #43): the deleted 4-bucket `ScalarKind` width enum stays
 //!       gone — the width/repr channel carries the general `ValueRepr`, so no
 //!       bucket enum re-forms under any name.
+//!   M1/M2: the condemned-allocation inventory (`mod alloc`, CLAUDE.md §1,
+//!       `plan_determinism.md` DET-1/DET-6, owner 2026-08-13) — every CkLang
+//!       call site of `Alloc::{os_acquire,alloc,os_release}` /
+//!       `Arena::{alloc,install}` and every Rust locate-by-name seam onto them
+//!       is pinned file → count, asserted both directions. The slot model is
+//!       the only legal end state, so the inventory may only SHRINK: a new site
+//!       fails, and a retired one fails until the pin is lowered with it.
 //!   R9: the killed inverted supervisor topology stays dead (`mod actors`,
 //!       owner 2026-07-24) — the Supervisor is an ordinary actor started by
 //!       Bootstrap; no bespoke `begin`/`finish`/free-`start` surface, no
@@ -55,6 +62,10 @@ use caps::{
 /// R9 (actors, owner 2026-07-24) — the killed inverted supervisor topology
 /// stays dead; split to a sibling module to hold this file under its own R3 cap.
 mod actors;
+/// M1/M2 (`plan_determinism.md` DET-1/DET-6, owner 2026-08-13) — the frozen,
+/// shrink-only condemned-allocation inventory; split to a sibling module so the
+/// pinned table can shrink without touching this file.
+mod alloc;
 /// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
 /// sibling module to hold this file under its own R3 cap.
 mod floor;
