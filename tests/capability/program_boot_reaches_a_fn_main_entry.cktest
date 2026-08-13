@@ -1,0 +1,69 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_boot_reaches_a_fn_main_entry"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: an app whose entry is a free `fn main`, with instances declared.
+//
+// STATUS: WORKS — this cell replaces `program_boot_does_not_reach_a_fn_main_
+// entry`, which pinned the same position while the law did NOT hold.
+//
+// Law:     boot is not a topology class (owner ruling #34, 2026-08-13):
+//          "Bootstrap.ck starts them under the root Supervisor before entry,
+//          for EVERY app shape; entry (fn main or actor topology) is an entry,
+//          not a topology class." A `fn main` app that declares instances boots
+//          them before its own entry runs.
+// Position: a `fn main` app declaring one instance of another actor.
+//
+// THE MECHANISM is the one the ruling names: the app's `fn main` becomes
+// something the entry shell CALLS rather than something that REPLACES it.
+// `BootEntry.ck` is that shell — Supervisor, boot, hand-off — and the driver
+// selects it exactly when the roster is non-empty and the app has its own
+// `fn main`. Previously the two were mutually exclusive arms of one `or_else`,
+// which is why this app shape silently ignored its whole roster.
+//
+// Note `/Main.ckh`: the shell CALLS this entry across a module boundary, so the
+// entry is public surface and the two-file law applies to it like any other
+// cross-module fn. Omitting the header is E0608, not a codegen failure — see
+// `program_fn_main_entry_is_not_exported`.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Worker::Worker, 1 |)
+];
+
+# page: /Worker.ck
+
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# page: /Main.ckh
+
+mod Main
+
+fn main() -> Unit
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Unit {
+  Meta::arena_reclaimed(1);
+}
+
+# capability
+
+runs: 0

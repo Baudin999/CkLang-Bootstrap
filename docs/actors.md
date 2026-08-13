@@ -100,12 +100,22 @@ described the cursor-era mechanism and is superseded. See
 starts them under the root Supervisor before the entry. Entry — `fn main` or an
 actor topology — is an entry, **not a topology class**.
 
-The mechanism adds no surface and no grain: `Bootstrap.ck` writes one ordinary
+The mechanism adds no surface and no grain: an entry shell writes one ordinary
 call, `Program::boot(sup.id)`, and the loader replaces it with one
 `Mod::ck_start(sup.id)` per declared instance — the same call the child-start
 rewrite already makes inside an actor body. The roster is known at load time, so
 the iteration is discharged before the program runs: nothing dispatches on a
 runtime tag, and no widened `Floor::call_indirect` is involved.
+
+**Two shells, one law.** `Bootstrap.ck` is the shell for an actor topology;
+`BootEntry.ck` is the shell for an app with its own `fn main`. They differ only
+in the tail — the second has no entry actor, so no `Meta::spawned` /
+`Meta::despawned` lifecycle to frame — and the driver picks between them. For a
+`fn main` app the shell CALLS that `fn main` (the `Program::entry()` site)
+rather than being replaced by it, which is what makes the boot reachable for
+this shape at all. Because the call crosses a module boundary, the entry is
+public surface and its header must declare it: omitting that is **E0608**, not a
+codegen failure.
 
 The boot is **opt-in by declaration, never ambient**: a program declaring no
 instances has the statement *deleted*, so its binary is byte-identical to one
@@ -204,7 +214,7 @@ Lifecycle and the tick — `stop_inside_spawn` · `despawn_slot` ·
 The declared roster and its boot — `program_declares_actor_instances` ·
 `program_empty_roster_declares_no_boot` · `program_instance_count_is_zero` ·
 `program_roster_names_an_absent_actor` · `program_roster_actor_is_unqualified` ·
-`program_boot_does_not_reach_a_fn_main_entry`.
+`program_boot_reaches_a_fn_main_entry` · `program_fn_main_entry_is_not_exported`.
 
 Spawning — `spawn_binder_named_c_shadows_the_receiver` ·
 `spawn_let_destructuring_binder` · `sender_reply_in_receive` ·
@@ -228,12 +238,6 @@ Spawning — `spawn_binder_named_c_shadows_the_receiver` ·
   invariant is stated, the enforcement mechanism is open.
   `docs/impl/memory-model/arenas.md:177-180`
 - Per-actor meta-mode override and dynamic subscription are v2.
-- Boot does not yet reach a free `fn main` entry, though ruling #34 says it
-  must ("for EVERY app shape"). The boot expands into the entry SHELL, and the
-  driver selects that shell only when the app declares no `fn main` of its own.
-  Closing it is an entry-selection change — the app's `fn main` becomes
-  something the shell calls rather than something that replaces it. Pinned by
-  `program_boot_does_not_reach_a_fn_main_entry`.
 - A roster larger than the Supervisor's 64 declared registry rows is still a
   runtime `Registry::Full` raise rather than a compile refusal. The roster is
   statically known and the bound is declared, so §1 says this should be a

@@ -46,7 +46,7 @@ use ck_diag::Diagnostic;
 use ck_lex::{LiteralMatcher, TypedLiteral, lex, lex_with_matcher};
 use ck_parser::parse;
 use ck_span::{FileId, Span};
-use ck_syntax::{ModuleHeader, SyntaxNode, child_nodes};
+use ck_syntax::{DeclHead, ModuleHeader, SyntaxNode, child_nodes};
 
 use crate::FileSystem;
 use crate::manifest::{self, Manifest};
@@ -271,11 +271,16 @@ fn load_closure(
     stdlib: Option<&Path>,
     mut ctx: Ctx<'_>,
 ) -> LoadedProject {
-    read_roster(fs, &normalize(root), &mut ctx);
+    let root = normalize(root);
+    // The shell expansion needs to tell app pages from stdlib ones, so the app
+    // root is recorded on EVERY path, not just the matcher-aware one (where it
+    // additionally gates content-aware lexing).
+    ctx.app_root.get_or_insert_with(|| root.clone());
+    read_roster(fs, &root, &mut ctx);
     if let Some(stdlib_root) = stdlib {
         load_unit(fs, &normalize(stdlib_root), &mut ctx, false);
     }
-    load_unit(fs, &normalize(root), &mut ctx, true);
+    load_unit(fs, &root, &mut ctx, true);
     finish(ctx)
 }
 
@@ -290,6 +295,10 @@ pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
     // filtering out anything already present keeps a re-scanned file from
     // reporting its E0736 twice rather than trying to make the two calls
     // partition the file set.
+    ctx.expand_shells();
+    if let Some(d) = ctx.check_entry_is_exported() {
+        ctx.diagnostics.push(d);
+    }
     for d in check_unhandled_sends(&ctx.files) {
         if !ctx.diagnostics.contains(&d) {
             ctx.diagnostics.push(d);
@@ -416,21 +425,6 @@ impl Ctx<'_> {
         // cascaded into downstream. A page whose written text does not parse
         // is now treated exactly like a non-actor page with a parse error:
         // its diagnostics survive on `parse_diagnostics`, unexpanded.
-        // The boot expansion (`crate::desugar::boot`, owner ruling #34): the
-        // entry shell's written `Program::boot(cell)` becomes one `ck_start`
-        // per DECLARED instance, or nothing at all when the program declares
-        // none. It runs BEFORE the actor desugar because the shell it rewrites
-        // (`Bootstrap.ck`) declares no actor, and because a page that declares
-        // both would want its boot site expanded in the text the actor desugar
-        // then walks.
-        if parsed.diagnostics.is_empty()
-            && let Some(booted) = crate::desugar::boot::expand(&src, &parsed.tree, &self.roster)
-        {
-            let (new_src, lexed) = self.lex_file(file, &path, booted);
-            src = new_src;
-            typed_literals.clone_from(&lexed.typed_literals);
-            parsed = parse(file, lexed);
-        }
         if parsed.diagnostics.is_empty()
             && let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree, tick_ns)
         {
@@ -493,42 +487,45 @@ impl Ctx<'_> {
 }
 
 impl Ctx<'_> {
-    /// Re-expand the boot site in files ingested BEFORE the roster was known.
+    /// Expand every entry shell's sites, once the WHOLE closure is loaded.
     ///
-    /// [`load_closure`] reads `Program.ck` first, so its pages are expanded
-    /// correctly the first time. The **resumed** load
-    /// ([`crate::load_project_resumed`]) cannot: its stdlib — the entry shell
-    /// included — was ingested during an earlier, app-less pass, where the
-    /// roster was necessarily empty and the boot site therefore deleted.
-    /// Re-running the expansion over those files with the real roster in hand
-    /// is what makes a resumed load produce the same program a fresh one does,
-    /// which is the property [`crate::load_project_resumed`] exists to
-    /// preserve.
+    /// This runs in [`finish`] rather than at ingest, and the reason is the
+    /// ordering the two facts arrive in. A shell's sites need the app's
+    /// declarations — the roster, and whether the app has its own `fn main` —
+    /// but the shell itself lives in the injected stdlib, which is ingested
+    /// FIRST. There is no point during the walk at which a shell page and the
+    /// facts that configure it are both in hand; after the walk, both always
+    /// are. Doing it here also makes the resumed load
+    /// ([`crate::load_project_resumed`]) correct for free, instead of needing
+    /// its own backward pass over a cached stdlib.
     ///
-    /// Only pages that carry a boot site are touched, and a page that declares
-    /// an actor is left alone: its text is already the actor desugar's OUTPUT,
-    /// which this pass must not rewrite. Entry shells declare no actor, so the
-    /// exclusion costs nothing today and keeps the two expansions from
-    /// composing in an order neither was written for.
-    pub(crate) fn re_expand_boot(&mut self) {
-        if self.roster.is_empty() {
-            return; // nothing to re-expand INTO: the empty roster already ran.
-        }
+    /// Expansion runs from each page's WRITTEN text, so it is idempotent: the
+    /// sites are still present there whatever an earlier pass did with them.
+    /// A page that declares an actor is skipped — its text is already the actor
+    /// desugar's OUTPUT, which this pass must not rewrite. Entry shells declare
+    /// no actor, so the exclusion costs nothing and keeps the two expansions
+    /// from composing in an order neither was written for.
+    fn expand_shells(&mut self) {
+        let roster = self.roster.clone();
+        let entry_module = self.app_entry_module();
+        let shell = crate::desugar::boot::Shell {
+            roster: &roster,
+            entry_module: entry_module.as_deref(),
+        };
         for i in 0..self.files.len() {
             if !self.files[i].actors.is_empty() {
                 continue;
             }
-            // Re-expand from the WRITTEN text, never from `src`: the earlier
-            // pass already expanded this page against an empty roster, which
-            // DELETED the boot site — there is nothing left in `src` to find.
-            // The written text is the only copy that still carries it.
             let written = self.files[i].written_src.clone();
             let (file, path) = (self.files[i].file, self.files[i].path.clone());
             let tree = parse(file, self.lex_file(file, &path, written.clone()).1).tree;
-            let Some(booted) = crate::desugar::boot::expand(&written, &tree, &self.roster) else {
+            let Some(expanded) = crate::desugar::boot::expand(&written, &tree, shell) else {
                 continue;
             };
-            let (new_src, lexed) = self.lex_file(file, &path, booted);
+            if expanded == self.files[i].src {
+                continue; // nothing moved — leave the page (and its Arc) alone.
+            }
+            let (new_src, lexed) = self.lex_file(file, &path, expanded);
             let typed_literals = lexed.typed_literals.clone();
             let parsed = parse(file, lexed);
             let f = &mut self.files[i];
@@ -538,6 +535,82 @@ impl Ctx<'_> {
             f.parse_diagnostics = parsed.diagnostics;
         }
     }
+
+    /// The module holding the app's own free `fn main`, if it declares one.
+    ///
+    /// This is the fact that decides an app's entry SHAPE, and ruling #34 is
+    /// that the shape does not decide whether the boot runs: "entry (fn main or
+    /// actor topology) is an entry, not a topology class." So the shell that
+    /// boots a `fn main` app hands off to exactly this module.
+    ///
+    /// App-owned impl pages only: the stdlib's own shells declare `fn main`
+    /// too, and a shell handing off to another shell is a loop, not an entry.
+    fn app_entry_module(&self) -> Option<String> {
+        self.app_entry().map(|(module, _)| module)
+    }
+
+    /// The app's entry module and the span of its `fn main` name.
+    fn app_entry(&self) -> Option<(String, Span)> {
+        let root = self.app_root.as_ref()?;
+        self.files
+            .iter()
+            .filter(|f| {
+                matches!(f.kind, LoadedKind::Module { is_header: false })
+                    && f.path.starts_with(root)
+            })
+            .find_map(|f| Some((f.module_name()?.to_owned(), fn_main_span(&f.tree, &f.src)?)))
+    }
+
+    /// **E0608** — an app that declares instances AND its own `fn main` must
+    /// EXPORT that `fn main` from its header.
+    ///
+    /// The boot for this app shape runs through `BootEntry.ck`, which CALLS the
+    /// app's `fn main` (ruling #34). A call across a module boundary reaches
+    /// only what the callee's header declares — the two-file law, no different
+    /// here than for any other cross-module fn. So the entry becomes public
+    /// surface the moment something else has to call it, and the header is
+    /// where this language spells public surface.
+    ///
+    /// Checked rather than synthesized: a header the compiler wrote would be
+    /// public API the author never declared. Without the check the mistake
+    /// reached codegen and reported `unsupported Floor IR form` against a span
+    /// in the SHELL — a diagnostic naming neither the app nor the fix.
+    fn check_entry_is_exported(&self) -> Option<Diagnostic> {
+        if self.roster.is_empty() {
+            return None; // no boot phase, so nothing calls the entry.
+        }
+        let (module, span) = self.app_entry()?;
+        let exported = self.files.iter().any(|f| {
+            matches!(f.kind, LoadedKind::Module { is_header: true })
+                && f.module_name() == Some(module.as_str())
+                && fn_main_span(&f.tree, &f.src).is_some()
+        });
+        (!exported).then(|| entry_not_exported(&module, span))
+    }
+}
+
+/// The span of a top-level `fn main`'s name in `tree`, if it declares one.
+fn fn_main_span(tree: &SyntaxNode, src: &str) -> Option<Span> {
+    child_nodes(tree).find_map(|n| match DeclHead::from_node(n) {
+        Some(DeclHead::Fn(f)) => f.name().filter(|t| t.text(src) == "main").map(|t| t.span),
+        _ => None,
+    })
+}
+
+/// **E0608** — the app's `fn main` is not exported, but the boot must call it.
+fn entry_not_exported(module: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0608",
+        format!(
+            "`Program.ck` declares instances, so this app boots through the entry shell — and \
+             the shell CALLS this `fn main` instead of being replaced by it (owner ruling #34: \
+             entry is an entry, not a topology class). A call across a module boundary reaches \
+             only what the callee's header declares, so the entry is public surface now. \
+             Declare it in `{module}.ckh`:\n\n    mod {module}\n\n    fn main() -> Unit\n\n\
+             Or declare no instances, and this app keeps its `fn main` as the entry outright"
+        ),
+        span,
+    )
 }
 
 /// **E0607** — every `Program.ck` roster line must name an actor the closure

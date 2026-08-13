@@ -507,12 +507,19 @@ fn emit_app_fn_main(
     let app_main = loaded
         .module_files()
         .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
-    let entry = app_main.or_else(|| {
-        app_declares_actor(loaded, app_root).then(|| {
-            loaded.module_files().find(|f| {
-                f.module_name() == Some("Bootstrap") && find_fn_main(&f.tree, &f.src).is_some()
-            })
-        })?
+    // Ruling #34 (2026-08-13): "entry (fn main or actor topology) is an entry,
+    // not a topology class." A program that DECLARES instances boots them
+    // before its entry whatever that entry's shape is, so an app with its own
+    // `fn main` and a non-empty roster runs through `BootEntry.ck` — the shell
+    // that starts the Supervisor, boots the roster, then CALLS that `fn main`.
+    // Without a roster nothing changes: the app's own `fn main` still wins
+    // outright, which is the opt-in law and what keeps every existing program
+    // byte-identical.
+    let boot_entry = (!loaded.roster.is_empty() && app_main.is_some())
+        .then(|| entry_shell(loaded, "BootEntry"))
+        .flatten();
+    let entry = boot_entry.or(app_main).or_else(|| {
+        app_declares_actor(loaded, app_root).then(|| entry_shell(loaded, "Bootstrap"))?
     });
     if let Some(f) = entry
         && let Some(emitted) = fn_main::try_emit_fn_main(
@@ -531,6 +538,16 @@ fn emit_app_fn_main(
         "ckc: no `actor` or `fn main` declared in the app at `{}` to run",
         app_root.display()
     )))
+}
+
+/// The stdlib entry shell named `module`, if it is in the closure and declares
+/// a `fn main`. The two shells (`Bootstrap`, `BootEntry`) are selected by name
+/// exactly as `Bootstrap` always was — the entry convention `docs/bootstrap.md`
+/// documents.
+fn entry_shell<'a>(loaded: &'a LoadedProject, module: &str) -> Option<&'a LoadedFile> {
+    loaded
+        .module_files()
+        .find(|f| f.module_name() == Some(module) && find_fn_main(&f.tree, &f.src).is_some())
 }
 
 /// The first `fn main` declaration in `tree`, in source order, if any. Mirrors

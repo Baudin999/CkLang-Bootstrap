@@ -94,7 +94,12 @@ it was admitted for.
 The roster's meaning is the memory-at-startup law
 ([plan_determinism.md](../plan_determinism.md) §6): if an actor CAN start, its
 memory already exists. Its instances start under the root Supervisor **before**
-the entry — see [actors.md](actors.md).
+the entry, for every app shape — see [actors.md](actors.md).
+
+An app that declares instances **and** its own `fn main` boots through
+`BootEntry.ck`, which calls that `fn main`. The call crosses a module boundary,
+so the entry is public surface and its header must declare it (**E0608**) — the
+two-file law, applied to the entry like any other cross-module fn.
 
 ---
 

@@ -1,0 +1,66 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_fn_main_entry_is_not_exported"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: a `fn main` app that declares instances but does not export its entry.
+//
+// STATUS: WORKS — E0608 fires at check, anchored at the `fn main` it names.
+//
+// Law:     E0608 — when a program declares instances, its `fn main` app boots
+//          through the entry shell, and the shell CALLS that `fn main`. A call
+//          across a module boundary reaches only what the callee's header
+//          declares — the two-file law, no different here than for any other
+//          cross-module fn. So the entry becomes public surface the moment
+//          something else has to call it, and the header is where this language
+//          spells public surface.
+// Position: a `fn main` app with a roster and no `Main.ckh`.
+//
+// CHECKED, NOT SYNTHESIZED. The compiler could append the declaration itself,
+// and deliberately does not: a header the compiler wrote would be public API
+// the author never declared, which is the two-file law being routed around by
+// the one component it exists to constrain. The one line is the language
+// working as designed, and the diagnostic quotes it.
+//
+// Without the check this reached codegen and reported `unsupported Floor IR
+// form` against a span in the SHELL — a diagnostic naming neither the app nor
+// the fix, pointing at generated text the author never wrote.
+//
+// Ruling #34's "the author spells nothing" is NOT contradicted: that clause is
+// about the instance-to-effect BINDING (#31 — config's `Effect <- Provider`
+// plus the declared instance), not about module visibility.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Worker::Worker, 1 |)
+];
+
+# page: /Worker.ck
+
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Unit {
+  Meta::arena_reclaimed(1);
+}
+
+# capability
+
+typecheck: E0608

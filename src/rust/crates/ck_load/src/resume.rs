@@ -51,7 +51,6 @@ pub fn load_project_resumed(
     };
     let root = normalize(root);
     read_roster(fs, &root, &mut ctx);
-    ctx.re_expand_boot();
     load_unit(fs, &root, &mut ctx, true);
     finish(ctx)
 }
