@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN
+//
+// CELL: what may open a TOP-LEVEL item — the `decl` alternation's boundary.
+//
+// Law:     `Grammar.ckx`'s `source_file = <header: module_header>
+//          <decls: decl{0,512}>`. A unit is ONE module header followed by
+//          declarations, so neither a second `mod` nor a `let` binding is a
+//          top-level item: `mod` is the header (exactly one, and it is not an
+//          alternative of `decl`), and `let` is a STATEMENT, reachable only
+//          inside a `block`.
+// Position: the file's own top level, at brace depth zero.
+//
+// This cell exists because `decl` used to carry BOTH as alternatives, and the
+// only thing they were doing there was giving `mod` and `let` a mentioning
+// production so the derived-vocabulary gate (plan_grammar.md §3.1) would find
+// an owner for each keyword. That is dead surface propping up a completeness
+// claim — the grammar said two forms parse at top level and the compiler
+// refuses both. The revision drops both alternatives; `mod` earns its keyword
+// through `source_file`'s header and `let` through `stmt`, and this cell is
+// what stops either from drifting back in unnoticed.
+//
+// Both refusals are the same diagnostic, and it is the right one: E0013,
+// "unexpected token at top level (expected a declaration keyword)". The `let`
+// case is the one written below; a second `mod Other` produces the identical
+// code at its own line.
+
+mod Main
+
+let x: Int = 1;
+
+fn main() -> Int = 0
+
+# capability
+
+typecheck: E0013

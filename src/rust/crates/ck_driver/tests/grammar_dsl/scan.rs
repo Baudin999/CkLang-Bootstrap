@@ -13,8 +13,18 @@ use std::collections::BTreeSet;
 /// One production's structure, as far as a content-free scan can see it.
 #[derive(Default)]
 pub struct Shape {
-    /// Top-level juxtaposed items — the `Seq` width.
+    /// The widest `Seq` — juxtaposed items in ONE alternative.
+    ///
+    /// An `Alt` is not a `Seq`: `a | b | c` is three alternatives of one item
+    /// each, not a juxtaposition of three. Counting them together was the
+    /// measurement that justified `GForm::Seq`'s 16 with `decl`'s 14-way
+    /// ALTERNATION — a bound seeded from a number that measured the wrong form
+    /// (`plan_grammar.md` §7: a bound whose seed is wrong is a magic capacity
+    /// wearing a citation).
     pub seq_width: usize,
+    /// The widest `Alt` — alternatives at one level, the width `GForm::Alt`
+    /// is seeded from.
+    pub alt_width: usize,
     /// `<name: …>` capture names.
     pub captures: Vec<String>,
     /// Referenced production names (barewords that are not token classes).
@@ -25,28 +35,32 @@ pub struct Shape {
     /// (`plan_grammar.md` §3.1): "the closed set of `Tok(…)` spellings across
     /// all productions IS the keyword/punctuation list."
     pub toks: BTreeSet<String>,
+    /// Every `sep '…'` separator spelling — the payload of a `GForm::Sep`.
+    pub seps: BTreeSet<String>,
 }
 
-/// The scanner's running position: the characters, where we are, and how deep
-/// inside a capture or group (a nested item does not widen the top-level `Seq`).
+/// The scanner's running position: the characters, where we are, and the
+/// alternative being accumulated.
 struct Cursor<'a> {
     chars: &'a [char],
     at: usize,
-    nested: bool,
     capture: String,
+    /// Items juxtaposed in the alternative being scanned.
+    seq: usize,
+    /// Alternatives seen at this level so far.
+    alts: usize,
 }
 
 /// Scan one production source into its [`Shape`], appending any surface
 /// violation to `out` rather than panicking, so one run reports every bad
 /// production.
 pub fn scan(source: &str, classes: &BTreeSet<String>, out: &mut Vec<String>) -> Shape {
-    scan_inner(source, classes, false, &mut String::new(), out)
+    scan_inner(source, classes, &mut String::new(), out)
 }
 
 fn scan_inner(
     source: &str,
     classes: &BTreeSet<String>,
-    nested: bool,
     capture: &mut String,
     out: &mut Vec<String>,
 ) -> Shape {
@@ -55,13 +69,23 @@ fn scan_inner(
     let mut cur = Cursor {
         chars: &chars,
         at: 0,
-        nested,
         capture: capture.clone(),
+        seq: 0,
+        alts: 1,
     };
     while cur.at < cur.chars.len() {
         let c = cur.chars[cur.at];
         let ok = match c {
-            ' ' | ',' | '?' | '|' => {
+            ' ' | ',' | '?' => {
+                cur.at += 1;
+                true
+            }
+            // `|` CLOSES an alternative and opens the next. Seq width is per
+            // alternative; Alt width is how many there are.
+            '|' => {
+                shape.seq_width = shape.seq_width.max(cur.seq);
+                cur.seq = 0;
+                cur.alts += 1;
                 cur.at += 1;
                 true
             }
@@ -101,6 +125,8 @@ fn scan_inner(
             break;
         }
     }
+    shape.seq_width = shape.seq_width.max(cur.seq);
+    shape.alt_width = shape.alt_width.max(cur.alts);
     *capture = cur.capture;
     shape
 }
@@ -120,9 +146,7 @@ fn tok(cur: &mut Cursor<'_>, shape: &mut Shape, source: &str, out: &mut Vec<Stri
         out.push(format!("unterminated quoted token in `{source}`"));
         return false;
     };
-    if !cur.nested {
-        shape.seq_width += 1;
-    }
+    cur.seq += 1;
     let spelling: String = cur.chars[cur.at + 1..close].iter().collect();
     if spelling.is_empty() {
         out.push(format!("empty quoted token in `{source}`"));
@@ -145,15 +169,13 @@ fn angle(
         return false;
     };
     let inner: String = cur.chars[cur.at + 1..close].iter().collect();
-    if !cur.nested {
-        shape.seq_width += 1;
-    }
+    cur.seq += 1;
     match inner.split_once(':') {
         Some((name, body)) => {
             let name = name.trim().to_owned();
             shape.captures.push(name.clone());
             let mut capture = name;
-            let nested = scan_inner(body, classes, true, &mut capture, out);
+            let nested = scan_inner(body, classes, &mut capture, out);
             absorb(shape, nested);
             cur.capture = capture;
         }
@@ -181,11 +203,9 @@ fn group(
         return false;
     };
     let inner: String = cur.chars[cur.at + 1..close].iter().collect();
-    if !cur.nested {
-        shape.seq_width += 1;
-    }
+    cur.seq += 1;
     let mut capture = cur.capture.clone();
-    let nested = scan_inner(&inner, classes, true, &mut capture, out);
+    let nested = scan_inner(&inner, classes, &mut capture, out);
     absorb(shape, nested);
     cur.capture = capture;
     cur.at = close + 1;
@@ -235,14 +255,20 @@ fn word(
         cur.at += 1;
     }
     let word: String = cur.chars[start..cur.at].iter().collect();
-    if !cur.nested {
-        shape.seq_width += 1;
-    }
+    cur.seq += 1;
     let tail: String = cur.chars[cur.at..].iter().collect();
     match word.as_str() {
         "sep" => {
-            if !tail.trim_start().starts_with('\'') {
-                out.push(format!("`sep` without a quoted separator in `{source}`"));
+            // `sep` OWNS its separator: the spelling is a `GForm::Sep` payload,
+            // not a free-standing `Tok` of the enclosing `Seq`. Recording it
+            // here is what lets the form-set gate see that `sep` lowers to a
+            // declared variant instead of to nothing.
+            let rest = tail.trim_start();
+            match rest.strip_prefix('\'').and_then(|r| r.split_once('\'')) {
+                Some((spelling, _)) if !spelling.is_empty() => {
+                    shape.seps.insert(spelling.to_owned());
+                }
+                _ => out.push(format!("`sep` without a quoted separator in `{source}`")),
             }
         }
         "max" => {
@@ -268,13 +294,21 @@ fn word(
     }
 }
 
-/// Fold a nested scan's references and bounds into the enclosing shape. Its
-/// `seq_width` and `captures` belong to the nested level and stay there.
+/// Fold a nested scan into the enclosing shape.
+///
+/// `seq_width` and `alt_width` fold as MAXIMA, not sums: they bound `GForm`
+/// payload LISTS, and the engine allocates one such list per node at any depth,
+/// so the widest node anywhere in the production is the number to cover. A
+/// grouped alternation `( 'a' | 'b' )` three levels down widens `Alt` exactly
+/// as a top-level one does.
 fn absorb(shape: &mut Shape, nested: Shape) {
     shape.refs.extend(nested.refs);
     shape.maxima.extend(nested.maxima);
     shape.captures.extend(nested.captures);
     shape.toks.extend(nested.toks);
+    shape.seps.extend(nested.seps);
+    shape.seq_width = shape.seq_width.max(nested.seq_width);
+    shape.alt_width = shape.alt_width.max(nested.alt_width);
 }
 
 /// The index of the `close` matching the `open` at `from`.

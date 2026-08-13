@@ -30,8 +30,9 @@ const GFORM_FORMS: &[&str] = &[
     "Tok",   // one lexer token, by exact spelling
     "Class", // one token class
     "Seq",   // juxtaposition, in order
-    "Alt",   // finite alternation between alternatives      <- added power
+    "Alt",   // ORDERED alternation, first arm wins          <- added power
     "Rep",   // p{k,m} — bounded repetition
+    "Sep",   // p sep '…' max N — a bounded SEPARATED list
     "Opt",   // p?
     "Ref",   // reference to a named production              <- added power
     "Cap",   // <name: p> — named capture
@@ -50,6 +51,8 @@ const GRAMMAR_TOKEN_CLASSES: &[&str] = &[
     "IntLit",
     "FloatLit",
     "StrLit",
+    "CharLit",
+    "PatternLit",
     "ClaimedLit",
     "Glyph",
 ];
@@ -63,6 +66,8 @@ const GRAMMAR_TERMINALS: &[&str] = &[
     "int_lit",
     "float_lit",
     "str_lit",
+    "char_lit",
+    "pattern_lit",
     "claimed_lit",
     "glyph",
 ];
@@ -81,23 +86,28 @@ const GRAMMAR_PRODUCTIONS: &[&str] = &[
     "module_header",
     "provides_clause",
     // the type rung
-    "field",
     "type_expr",
+    "type_atom",
+    "type_path",
     "type_args",
-    "union_ty",
-    "fn_ty",
     "generic_arg",
+    "generic_value",
+    "generic_atom",
+    "fn_ty",
+    "named_tuple_ty",
+    "tuple_field",
     "generic_param",
     "generic_params",
-    "turbofish",
     "return_ty",
+    "field",
+    "attr",
+    "attr_block",
     // the declaration forms
     "record_decl",
     "composes_clause",
-    "named_tuple_ty",
-    "tuple_lit",
     "variant",
     "data_decl",
+    "newtype_body",
     "newtype_decl",
     "type_alias",
     "const_decl",
@@ -105,11 +115,16 @@ const GRAMMAR_PRODUCTIONS: &[&str] = &[
     "effect_clause",
     "where_pred",
     "where_clause",
+    "floor_body",
     "fn_body",
     "fn_decl",
+    "trait_const",
     "trait_member",
     "trait_decl",
+    "impl_const",
+    "impl_member",
     "impl_decl",
+    "effect_member",
     "effect_decl",
     "concurrency_clause",
     "receive_slot",
@@ -135,16 +150,21 @@ const GRAMMAR_PRODUCTIONS: &[&str] = &[
     "else_block",
     "if_expr",
     "when_guard",
+    "match_arm_body",
     "match_arm",
     "match_expr",
-    "with_expr",
-    "range_expr",
-    "type_test",
-    "type_pred",
-    "bool_lit",
+    // the expression rung — declared here, entered from `expr` (Stage 5)
+    "literal",
     "list_lit",
-    "member_access",
+    "tuple_lit",
     "lambda_expr",
+    // the Pratt rung — infix and postfix TAILS, entered by the precedence
+    // engine after a left operand, never by a `Ref`
+    "with_tail",
+    "range_tail",
+    "type_test_tail",
+    "member_tail",
+    "turbofish",
 ];
 
 #[test]

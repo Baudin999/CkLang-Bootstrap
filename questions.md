@@ -37,12 +37,21 @@ There is one last thing, an effect can provide data which is "injected" into the
   
   4. The assert roster. Declared today: check/equal/guard. Implemented: check/equal. Your Slice-5 sketch used Assert::true, which is in neither set.
   What is the canonical vocabulary? (E.g.: check+equal+true as alias-of-check, guard dropped? Or all four?)
+
+We will extend that during our development. For me:
+* check, evaluates a condition
+* true, checks a boolean value
+* equal, takes 3 parameters: a:T, b:T, message:String<N> and checks if a and b are equal (always value equal, we do not have ref equal)
+  
   5. guard's fatal shape under the actor model. Narrowing needs a result at the call site and a send has none. Does guard survive (as a synchronous
   compiler-lowered narrow, separate from the actor path), change shape, or die?
 
+We do not have a "stack trace" yet. I think that must land before we can talk about a call-site. We do not even have the idea of a "stack" and
+the flow of execution. Land that first in a slice.
+
   Standing confirmations (one word each):
 
-  6. Grammar P3 — the parse engine stays Rust, content-free; self-hosting stays a named seam. (Rec: confirm.)
+  6. Grammar P3 — the parse engine stays Rust, content-free; self-hosting stays a named seam. (Rec: confirm.) CONFIRMED.
   7. Grammar P4 — sizes fold post-resolution, never during parse. (Rec: confirm.)
   8. Grammar P5 — Stage 5 (expressions) is required for function/call-stack sizes; interim one generic HIR fold. (Rec: confirm.)
   9. Sizes — trait Sized fate: delete, or keep as stdlib API whose size_of reconciles with T.size. (Rec: keep, reconciled.)

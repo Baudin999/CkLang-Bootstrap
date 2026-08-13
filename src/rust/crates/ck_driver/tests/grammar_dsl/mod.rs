@@ -30,6 +30,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The grammar as a graph: reachability, recursive components.
+pub mod graph;
+/// `ck_lex`'s own tables, read as source — the IST the grammar reconciles with.
+pub mod lexer;
 /// The corpus, measured on every run — the seeds every `Grammar.ckx` bound
 /// cites.
 pub mod measure;
@@ -65,14 +69,50 @@ pub fn stdlib_unit(file: &str) -> String {
 /// Blank out `//` comments, keeping line structure. The form sets are declared
 /// beside prose that legitimately names other forms, so a reader that ignored
 /// comments would pin the documentation instead of the declaration.
+///
+/// The scan is QUOTE-AWARE. A `//` inside a string, a char literal or a
+/// backtick `PatternLit` is not a comment, and a reader that cut the line there
+/// would silently truncate a declaration — deleting a measurement or a
+/// production body with no diagnostic. That failure mode is invisible by
+/// construction (the reader reports a smaller number, never an error), which is
+/// exactly the class of measurement lie `plan_grammar.md` §7 names. Red-proofed
+/// by [`super::scan::tests`]' sibling in `grammar_stage1.rs`.
 pub fn strip_comments(src: &str) -> String {
     src.lines()
-        .map(|line| match line.find("//") {
-            Some(at) => line[..at].to_owned(),
-            None => line.to_owned(),
-        })
+        .map(strip_line_comment)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// One line, cut at the first `//` that is not inside a quoted run.
+fn strip_line_comment(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut quote: Option<char> = None;
+    let mut at = 0usize;
+    while at < chars.len() {
+        let c = chars[at];
+        // Inside a quoted run, a backtick `PatternLit` is scanned RAW (no
+        // escape table, `ck_lex`'s `scan_pattern_lit`), so `\` is an ordinary
+        // character there and only there.
+        if let Some(q) = quote {
+            if c == '\\' && q != '`' {
+                at += 2;
+                continue;
+            }
+            if c == q {
+                quote = None;
+            }
+        } else {
+            if c == '/' && chars.get(at + 1) == Some(&'/') {
+                return chars[..at].iter().collect();
+            }
+            if matches!(c, '"' | '\'' | '`') {
+                quote = Some(c);
+            }
+        }
+        at += 1;
+    }
+    line.to_owned()
 }
 
 /// The byte offset just past `<kw> <name>` in `src`, matching the keyword at a
@@ -245,6 +285,326 @@ pub fn productions(src: &str) -> Vec<Production> {
         cursor = body_start + close + 1;
     }
     out
+}
+
+// ============================================================================
+//  FIRST sets — which tokens can OPEN a production
+// ============================================================================
+
+/// The tokens that can open an instance of `name`, and whether `name` can match
+/// nothing at all.
+///
+/// This is the classical FIRST/nullable analysis, and it is the smallest piece
+/// of real grammar reasoning Stage 1 can do without the Stage-2 engine. Two
+/// gates need it: the derived declaration-keyword set (`decl`'s first set IS
+/// the list of keywords that open a top-level item — content, read out of
+/// `Grammar.ckx` instead of hand-kept in Rust) and the corpus-coverage gate
+/// that checks the grammar accounts for what the corpus actually writes.
+///
+/// A `Class` (an `ident`, an `int_lit`) contributes no SPELLING, so it widens
+/// nothing; an unresolved reference — a Stage-5 seam — is opaque and
+/// non-nullable, which is the conservative reading (it can open with anything,
+/// so the caller must not conclude the set is complete past it).
+pub fn first_tokens(
+    prods: &BTreeMap<String, String>,
+    classes: &BTreeSet<String>,
+    name: &str,
+) -> BTreeSet<String> {
+    first_of_ref(prods, classes, name, &mut BTreeSet::new()).toks
+}
+
+/// The FIRST set of ONE alternative of `source`, for the ordered-choice
+/// disjointness gate.
+pub fn first_of(
+    prods: &BTreeMap<String, String>,
+    classes: &BTreeSet<String>,
+    alternative: &str,
+) -> First {
+    first_of_sequence(prods, classes, alternative, &mut BTreeSet::new())
+}
+
+/// What can open a form: exact token SPELLINGS, token CLASSES, and whether the
+/// form can match nothing at all.
+///
+/// The two halves are kept apart because they decide differently under ordered
+/// choice: two alternatives opening with distinct spellings are separated by
+/// one token, while an alternative opening with a CLASS can swallow any
+/// spelling of that class and therefore cannot be told apart from a later one
+/// by a single token of lookahead.
+#[derive(Default, Clone, Debug)]
+pub struct First {
+    pub toks: BTreeSet<String>,
+    pub classes: BTreeSet<String>,
+    pub nullable: bool,
+}
+
+impl First {
+    fn absorb(&mut self, other: &Self) {
+        self.toks.extend(other.toks.iter().cloned());
+        self.classes.extend(other.classes.iter().cloned());
+    }
+
+    /// Can a single token of lookahead ever fail to separate these two?
+    pub fn overlaps(&self, other: &Self) -> bool {
+        !self.classes.is_disjoint(&other.classes)
+            || !self.toks.is_disjoint(&other.toks)
+            // A class swallows any spelling: `ident` and `'record'` are not
+            // separable without knowing that `record` is reserved.
+            || (!self.classes.is_empty() && !other.toks.is_empty())
+            || (!other.classes.is_empty() && !self.toks.is_empty())
+    }
+}
+
+fn first_of_ref(
+    prods: &BTreeMap<String, String>,
+    classes: &BTreeSet<String>,
+    name: &str,
+    visiting: &mut BTreeSet<String>,
+) -> First {
+    let Some(source) = prods.get(name) else {
+        // A Stage-5 seam (`expr`, `pattern`): opaque, and not nullable. It is
+        // recorded as a CLASS so the disjointness gate treats it as the
+        // swallow-anything opener it is.
+        return First {
+            classes: std::iter::once(name.to_owned()).collect(),
+            ..First::default()
+        };
+    };
+    if !visiting.insert(name.to_owned()) {
+        // Already on the stack: its contribution is being computed one frame up.
+        return First::default();
+    }
+    let out = first_of_source(prods, classes, source, visiting);
+    visiting.remove(name);
+    out
+}
+
+/// FIRST of a production body: the union over its top-level alternatives.
+fn first_of_source(
+    prods: &BTreeMap<String, String>,
+    classes: &BTreeSet<String>,
+    source: &str,
+    visiting: &mut BTreeSet<String>,
+) -> First {
+    let mut out = First::default();
+    for alternative in alternatives(source) {
+        let arm = first_of_sequence(prods, classes, &alternative, visiting);
+        out.absorb(&arm);
+        out.nullable |= arm.nullable;
+    }
+    out
+}
+
+/// FIRST of one alternative: accumulate item by item, stopping at the first
+/// item that cannot be skipped.
+fn first_of_sequence(
+    prods: &BTreeMap<String, String>,
+    classes: &BTreeSet<String>,
+    alternative: &str,
+    visiting: &mut BTreeSet<String>,
+) -> First {
+    let mut items = sequence_items(alternative);
+    classify(&mut items, classes);
+    let mut out = First::default();
+    for item in &items {
+        let head = first_of_item(prods, classes, item, visiting);
+        out.absorb(&head);
+        if !head.nullable {
+            return out;
+        }
+    }
+    out.nullable = true;
+    out
+}
+
+/// One item of a sequence, with its repetition/option suffix attached.
+fn first_of_item(
+    prods: &BTreeMap<String, String>,
+    classes: &BTreeSet<String>,
+    item: &Item,
+    visiting: &mut BTreeSet<String>,
+) -> First {
+    let mut head = match &item.body {
+        ItemBody::Tok(spelling) => First {
+            toks: std::iter::once(spelling.clone()).collect(),
+            ..First::default()
+        },
+        ItemBody::Class(name) => First {
+            classes: std::iter::once(name.clone()).collect(),
+            ..First::default()
+        },
+        ItemBody::Ref(name) => first_of_ref(prods, classes, name, visiting),
+        ItemBody::Group(inner) => first_of_source(prods, classes, inner, visiting),
+    };
+    head.nullable |= item.skippable;
+    head
+}
+
+/// The body of one sequence item, once its surface spelling is classified.
+enum ItemBody {
+    Tok(String),
+    Class(String),
+    Ref(String),
+    Group(String),
+}
+
+/// One item and whether the grammar lets an instance skip it (`p?`, `p{0,m}`).
+struct Item {
+    body: ItemBody,
+    skippable: bool,
+}
+
+/// Split one alternative into its top-level items, folding each item's `?` /
+/// `{k,m}` / `sep '…' max N` suffix into the item it qualifies.
+fn sequence_items(alternative: &str) -> Vec<Item> {
+    let chars: Vec<char> = alternative.chars().collect();
+    let mut out: Vec<Item> = Vec::new();
+    let mut at = 0usize;
+    while at < chars.len() {
+        let c = chars[at];
+        match c {
+            ' ' | ',' | '|' => at += 1,
+            '?' => {
+                if let Some(last) = out.last_mut() {
+                    last.skippable = true;
+                }
+                at += 1;
+            }
+            '{' => {
+                let close = match_delim(&chars, at, '{', '}').unwrap_or(chars.len() - 1);
+                let inner: String = chars[at + 1..close].iter().collect();
+                if inner.trim_start().starts_with('0')
+                    && let Some(last) = out.last_mut()
+                {
+                    last.skippable = true;
+                }
+                at = close + 1;
+            }
+            '\'' => {
+                let close = (at + 1..chars.len())
+                    .find(|&j| chars[j] == '\'')
+                    .unwrap_or(chars.len() - 1);
+                out.push(Item {
+                    body: ItemBody::Tok(chars[at + 1..close].iter().collect()),
+                    skippable: false,
+                });
+                at = close + 1;
+            }
+            '<' => {
+                let close = match_delim(&chars, at, '<', '>').unwrap_or(chars.len() - 1);
+                let inner: String = chars[at + 1..close].iter().collect();
+                let body = match inner.split_once(':') {
+                    Some((_, captured)) => ItemBody::Group(captured.to_owned()),
+                    None => ItemBody::Ref(inner.trim().to_owned()),
+                };
+                out.push(Item {
+                    body,
+                    skippable: false,
+                });
+                at = close + 1;
+            }
+            '(' => {
+                let close = match_delim(&chars, at, '(', ')').unwrap_or(chars.len() - 1);
+                out.push(Item {
+                    body: ItemBody::Group(chars[at + 1..close].iter().collect()),
+                    skippable: false,
+                });
+                at = close + 1;
+            }
+            c if c.is_ascii_alphanumeric() || c == '_' => {
+                let start = at;
+                while at < chars.len() && (chars[at].is_ascii_alphanumeric() || chars[at] == '_') {
+                    at += 1;
+                }
+                let word: String = chars[start..at].iter().collect();
+                match word.as_str() {
+                    // `sep '…' max N` and `p+ max N` are the REPETITION suffix of
+                    // the item before them, not items of their own: their
+                    // separator is written between elements, never in front of
+                    // the first one, so neither widens FIRST.
+                    "sep" | "max" => {}
+                    _ => out.push(Item {
+                        body: ItemBody::Ref(word),
+                        skippable: false,
+                    }),
+                }
+            }
+            _ => at += 1,
+        }
+    }
+    out
+}
+
+/// The production names one body references directly (barewords that are not
+/// token classes, and `<name>` refs).
+pub fn referenced_names(source: &str, classes: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut errors = Vec::new();
+    for r in scan::scan(source, classes, &mut errors).refs {
+        out.insert(r);
+    }
+    out
+}
+
+/// Reclassify the bareword `Ref`s that are really token CLASSES, now that the
+/// closed class set is known.
+fn classify(items: &mut [Item], classes: &BTreeSet<String>) {
+    for item in items {
+        if let ItemBody::Ref(name) = &item.body
+            && classes.contains(name)
+        {
+            item.body = ItemBody::Class(name.clone());
+        }
+    }
+}
+
+/// Split a production body at its TOP-LEVEL `|`s — the alternatives of an
+/// `Alt`. Quoted spellings and the `<…>` / `(…)` / `{…}` groupings are opaque,
+/// so `'(|'` and a nested `( 'a' | 'b' )` do not split.
+pub fn alternatives(source: &str) -> Vec<String> {
+    let chars: Vec<char> = source.chars().collect();
+    let (mut out, mut current, mut depth, mut at) = (Vec::new(), String::new(), 0i32, 0usize);
+    while at < chars.len() {
+        let c = chars[at];
+        if c == '\'' {
+            let close = (at + 1..chars.len())
+                .find(|&j| chars[j] == '\'')
+                .unwrap_or(chars.len() - 1);
+            current.extend(&chars[at..=close]);
+            at = close + 1;
+            continue;
+        }
+        match c {
+            '<' | '(' | '{' => depth += 1,
+            '>' | ')' | '}' => depth -= 1,
+            '|' if depth <= 0 => {
+                out.push(std::mem::take(&mut current));
+                at += 1;
+                continue;
+            }
+            _ => {}
+        }
+        current.push(c);
+        at += 1;
+    }
+    out.push(current);
+    out
+}
+
+/// The index of the `close` matching the `open` at `from`.
+fn match_delim(chars: &[char], from: usize, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+    for (offset, &ch) in chars[from..].iter().enumerate() {
+        if ch == open {
+            depth += 1;
+        } else if ch == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some(from + offset);
+            }
+        }
+    }
+    None
 }
 
 /// One `const <name>: Terminal = Terminal { … }` declaration — `Grammar.ckx`'s
