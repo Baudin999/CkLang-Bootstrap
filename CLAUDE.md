@@ -157,6 +157,9 @@ Every allow-list entry carries a written justification.
   message → crash. So every size is calculable:
   `actor_size = header + sizeof(state) + Σ concurrency(R) × block_size(R)`;
   `program_size = Σ actors`. → [docs/actors.md](docs/actors.md)
+- **Arena (owner, 2026-08-13):** a compile-time-bounded plex memory boundary
+  around one computational unit (actor / freestanding `main`) — sized by the
+  compiler, never grows, removed as one thing. Bump allocation is not an Arena.
 - **Three tuple forms, never confused** (`plan_values_02.md` §2a):
   `Tuple<u8, usize>` — the unnamed tuple type; `(| a: u8, b: usize |)` in type
   position — the named tuple type, record-like but **sealed** (never usable in

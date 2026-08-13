@@ -35,9 +35,10 @@ All paths below are relative to `src/rust/crates/` for Rust and
 | DET-3 | tick table: `CAPACITY = 64` + runtime `trapnz` — `ck_codegen/src/tick.rs:79, 164-168` | rules 3, 4 | **LIVE** | plan_sizes S3 (geometry) + decision §5.3 (the bound) |
 | DET-4 | the byte-constant fabric — hand-asserted geometry across 10+ sites (list below) | proof-by-constant | **LIVE** | plan_sizes S3–S4 |
 | DET-5 | `sizeof` answers the wrong question — inline crossing width, not totality | the query lies | **LIVE** | plan_sizes S2–S3 |
-| DET-6 | `Alloc.ck`'s successor arena — threaded cursor, promised "ring-fence pass" backstop has **zero Rust behind it** | rule 1 (tension), rule 3 | **SUSPECT / BACKSTOP-ABSENT** | plan_sizes S3 + decision §5.1 |
+| DET-6 | `Alloc.ck`'s successor arena — threaded cursor, promised "ring-fence pass" backstop has **zero Rust behind it** | rule 1 (tension), rule 3 | **RULED (owner, 2026-08-13) — slot model only; cursor dying** | plan_sizes S3 |
 | DET-7 | `EXHAUSTIVE_FALLTHROUGH` trap — `ck_codegen/src/lib.rs:412` | — | **BACKSTOP-UNPROVEN** | doc note (decision §5.5) |
 | DET-8 | `emit_now_ns` clock read in tick registration — `ck_codegen/src/tick.rs:171` | — | **DERIVED-OK** | none — the sanctioned tick grain |
+| DET-9 | ASLR base address is program-observable — `Floor::mmap`'s randomized address reads as an ordinary `usize` via `Region.offset`; a six-line pure program returns different exit codes per run (owner-confirmed 2026-08-13; probe preserved on branch `proofs`, c4da1832) | execution determinism itself | **LIVE** | plan_sizes S3 (slot model: no program-observable address, ever) |
 
 ### DET-1 — the headline. This is "the live violation" CLAUDE.md links.
 
@@ -129,11 +130,18 @@ consequences: (a) if `Alloc`'s arena goes live before plan_sizes lands its
 bounds, it is DET-1 again with better prose; (b) doctrinally, CLAUDEv2 §1 bans
 "an arena with a moving watermark, and a reset-per-frame allocator" *by name*,
 while `Alloc.ck` is a reset-per-dispatch cursor defended as compile-time
-bounded. Whether a proven-bounded threaded cursor is doctrinal or must become
-pure compiler-computed slots is an **owner decision** (§5.1) — this register
-refuses to resolve it silently. Probe that settles the live/dormant half:
-does any lowering path target `Alloc::alloc` (the driver seam targets module
-`"Arena"` only, `arena.rs:51`)? Not run — registered SUSPECT.
+bounded. **RULED (owner, 2026-08-13): the slot model is the only legal end state.**
+No patching, no hardening, no "proven cursor" prose — every transient gets a
+compiler-computed `(offset, size)`. The uncommitted `alloc-bound` work that
+hardened the arena was discarded whole on this ruling. Two corollaries,
+owner-stated the same day: **(a)** once grammar+sizes land, `Alloc.ck`'s ONLY
+legal use is allocating the one memory region of an actor / freestanding
+`main` — no scratch `os_acquire` (today's `Clock.ck`/`Bytes.ck`/`Time.ck`
+sites all die), no per-call regions, no cursor threading; **(b)** the term
+*Arena* means the bounded plex memory boundary around one computational unit
+(CLAUDE.md §4) — bump allocation is not an Arena, and `Arena.ck` squats on
+the name. The live/dormant probe (does any lowering path target
+`Alloc::alloc`?) remains worth running when the freeze ratchet lands.
 
 ### DET-7 / DET-8 — the legal residue, named so it stays legal.
 
@@ -200,11 +208,11 @@ prose about it being "threaded functionally" instead of a proven bound.
 
 ## 5. Open decisions (owner)
 
-1. **DET-6, the doctrine call:** is a compile-time-proven, per-dispatch
-   threaded cursor (`Alloc.ck`'s arena) a legal mechanism, or does CLAUDEv2 §1's
-   ban on reset-per-frame allocators mean the slot model
-   (compiler-computed `(offset, size)` for every transient) is the only legal
-   end state? Everything about `Alloc.ck`'s future hangs on this.
+1. **DET-6 — RULED (owner, 2026-08-13): the slot model is the only legal end
+   state.** See the DET-6 entry above for the ruling and its two corollaries
+   (Alloc.ck's sole end-state caller; the Arena terminology law). Enforcement
+   until S3 deletes the mechanism: the Alloc/Arena call-site freeze ratchet
+   (error-level arch rule, inventory may only shrink, allow-list empty).
 2. **DET-2 refusal door:** refuse at `check` (earliest, most disruptive) or at
    link (matches `fn_main.rs:469`'s current door)? Recommendation: link first
    (U1), tighten to `check` as a ratchet step.
