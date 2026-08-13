@@ -46,6 +46,21 @@ Transitive effects are inferred by the effect graph and never restated. It is a
 two-sided invariant: `E0413` for under-declaring, a reserved `E05xx` for
 over-declaring. — `docs/effect-rows.md:1-18`
 
+### Module providers vs actor providers
+
+A provider is a **module** — `mod X provides E`, whose top-level `fn`s are the
+operation implementations — **or an actor** — `actor X provides E { … }`, for a
+provider that needs its own state, mailbox or supervision.
+
+The split is forced, not stylistic: a module is a namespace with no region and
+no lifecycle, so it cannot hold state (a module-level `let mut` is not a
+declaration form at all), while an actor's `let mut` bindings *are* its state.
+An in-memory store, a connection pool, a client holding a socket: all actors.
+
+Both forms bind identically — the provider is the module, and its operations
+are the module-scope `fn`s the page ends up with. Only what carries the clause
+differs.
+
 ### Resolution to a provider
 
 An effect name resolves to a concrete provider named directly in the row, or —
@@ -101,6 +116,30 @@ incurs is the effect graph's job and the graph is not built; do not read E0506
 as "rows are checked". The cells hold the two apart —
 `test_fn_row_names_an_undeclared_effect` (denotation, WORKS) versus
 `effect_row_is_not_checked_yet` (under/over-declaration, still BROKEN).
+
+### The actor provider form parses and binds; its motivating case does not
+
+`actor X provides E { … }` parses and registers a provider (slice 3c-i,
+2026-08-13) — before it, the parser knew `provides` only on a `mod` header and
+stopped at the keyword, leaving the rest of the page unparsed. The clause
+survives the §2a desugar on a side-table (`ck_load::desugar::ActorProvides`,
+the channel `actor_names` and `mailboxes` already travel on), because the
+desugared tree keeps no trace of the `actor` keyword; `ck_resolve`'s
+`ProviderSource` carries those rows into the provider table, where both forms
+meet one binding path.
+
+What binds is a handler that reaches **no** actor state: the receiver analysis
+emits it as a plain module-level `fn`, which is what the provider table reads.
+A handler that reaches state becomes a `<X>Ops` trait method with a trailing
+receiver — not a module item, so not an operation — and even registered, a call
+site has no instance to pass it. That is the actor-substrate work, and it is
+the same wall the `Assert` chain meets. Read the cells:
+`an_actor_provides_an_effect` · `a_provider_module_cannot_hold_state`.
+
+`ckc check` does not run provider DI at all (it is on the emit path), so a
+provider that cannot resolve is clean at check and fails at build. That
+divergence is a defect in its own right, and it is why the capability matrix
+currently has no form for this cell's sibling.
 
 ### `Assert` is declared in the stdlib, not in the compiler
 

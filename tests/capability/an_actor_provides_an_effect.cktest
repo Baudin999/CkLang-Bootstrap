@@ -1,0 +1,69 @@
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn value() -> Int
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  // A handler that reaches NO actor state. The §2a desugar emits it as a plain
+  // module-level `fn value() -> Int`, which is exactly the shape the provider
+  // table reads — see the cell note.
+  fn value() -> Int { 42 }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the actor provider form binds and dispatches.
+//
+// CELL: `actor Name provides Effect { … }` — an effect operation resolving to
+//       an actor's handler.
+//
+// Law:     CkLang has two provider forms and they bind identically — the
+//          provider is the MODULE, its operations are the module-scope `fn`s.
+//          They differ only in what carries the clause: a `mod X provides E`
+//          header, or an `actor X provides E` head. The actor form exists
+//          because a provider that needs its own state cannot be a module
+//          (`a_provider_module_cannot_hold_state`), and an actor's `let mut`
+//          bindings ARE its state — docs/effects.md · "Module providers vs
+//          actor providers".
+// Position: an actor provider whose handler reaches NO actor state. The
+//          SIBLING position — a handler that DOES reach state — is
+//          `an_actor_handler_that_reaches_state_is_not_an_operation`, and it
+//          is where the form still stops.
+//
+// `runs: 42` is the whole claim, and it discriminates at both ends: `Main`
+// never names `Counter`, so 42 can only arrive by the interface call resolving
+// through the provider table to the actor's handler; and 42 is not a value the
+// front end produces by accident.
+//
+// Recorded T17 (2026-08-13, slice 3c-i). Before it the parser knew `provides`
+// only on a `mod` header, so an `actor` head stopped at the keyword (E0103 +
+// an E0013 cascade) and the rest of the file went unparsed —
+// `tests/corpus/todo_effect` and `tests/corpus/snake` had both declared that
+// gap in their `trap.md`s, and both ratcheted away with this cell.
+//
+// WHY THE HANDLER HERE IS STATELESS. The receiver analysis splits an actor's
+// helpers: one that reaches no actor state has no `T` in its signature, so the
+// desugar emits it as a plain module-level `fn`; one that reaches state becomes
+// a `<Name>Ops` trait method with a trailing `c: <Name>`. Only the first is a
+// module item, so only the first is an operation the provider table can find.
+// This cell is deliberately the reachable half — pinning the form itself —
+// while the sibling pins the wall.
+
+mod Main
+
+fn main() -> Int = Tally::value()
+
+# capability
+
+runs: 42

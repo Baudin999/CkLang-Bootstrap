@@ -41,7 +41,9 @@ closure — the no-collision naming principle (`docs/00_why.md:51-56`) applied t
 the module graph.
 
 Provider modules declare on the header line: `mod Name provides Effect`. There is
-no block form.
+no block form. A provider that needs its own state declares on an **actor** head
+instead — `actor Name provides Effect { … }` — because a module cannot hold
+state; see [effects.md](effects.md) · "Module providers vs actor providers".
 
 ### The root units
 

@@ -22,16 +22,25 @@ their bundled mocks, the transport, the domain and the game-server actor all
 resolve and link with zero diagnostics. What is left is three constructs, each
 reproduced standalone, each documented, none of them new surface.
 
-## 1 · `actor X provides Effect` (SocketNet.ck — E0103 + E0013)
+## 1 · `Wire::encode` / `Wire::decode` — the unbuilt wire codec (SocketNet.ck — E0301 ×2)
+
+**Gap 1 used to be `actor X provides Effect` (E0103 + E0013); it CLOSED in slice
+3c-i (2026-08-13)** — the actor head now takes the same `provides` clause
+production the module header does, and `todo_effect/TodoMem.ck` ratcheted away
+with it, exactly as the paragraph below predicted.
 
 `SocketNet` keeps the connected-client roster, so it is an actor provider, which
 is exactly the case docs/effects.md · "Module providers vs actor providers" hands
 to that form: *"`actor X provides Effect` — providers that need their own state,
-mailbox, or supervision."* The parser knows `provides` only as a **module**
-header clause (`mod Name provides Effect`, docs/modules.md · "Provider modules"),
-so on an `actor` head it stops at the keyword and the rest of the file is
-unparsed. `todo_effect/TodoMem.ck` carries the identical trap; the two ratchet
-away together.
+mailbox, or supervision."* A module could not be one: a module-level `let mut`
+is `E0013`.
+
+What the clause does NOT yet buy is a run. The provider table is still built
+from a module's top-level `fn`s, and `broadcast`/`poll` reach `c.clients`, so
+the desugar emits them as `SocketNetOps` trait methods with a trailing
+`c: SocketNet` — not registered as `NetCap` operations, and with no way for a
+call site to obtain the `c`. That is the actor-substrate slice, and it is below
+`ckc check`, which does not run provider DI at all.
 
 (T7, 2026-08-11: was `2 × E0013` at `72, 2` — the desugar used to run over this
 page's tree regardless of whether it parsed, and only the SECOND (desugared,
@@ -41,11 +50,12 @@ not parse clean, so the parser's own complaint — one `E0103` ("expected `{`
 after actor header") immediately followed by the `E0013` cascade token — reports
 once each, at the real line the author wrote.)
 
-Behind that unparsed body sit two more, invisible until the clause parses:
+Behind that formerly-unparsed body sat the two traps this section now carries:
 `Wire::encode` / `Wire::decode`, the external wire codec for a NON-CkLang peer.
 The module is unbuilt and the file's header flags both PROVISIONAL — the same
-way `route/` flags `String.chars`. They will surface as `E0301` the moment gap 1
-closes; that is the ratchet working, not a regression.
+way `route/` flags `String.chars`. They surfaced as `E0301` the moment the
+clause parsed, which is the ratchet working, not a regression — the previous
+revision of this file said so in advance, and this is the promised update.
 
 ## 2 · `is T { … }` — the type test with a record pattern (Main.ck — E0078)
 
@@ -115,8 +125,8 @@ When `actor … provides` lands, this app runs.
 ### SocketNet.ck
 
 ```trap
-E0103: 17, 17
-E0013: 17, 17
+E0301: 41, 23
+E0301: 47, 38
 ```
 
 ### World.ck

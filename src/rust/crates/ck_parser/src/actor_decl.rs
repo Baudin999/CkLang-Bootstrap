@@ -3,7 +3,7 @@
 //! Grammar (from `docs/actors.md`):
 //!
 //! ```text
-//! ActorDecl    ::= actor Ident { ActorMember* }
+//! ActorDecl    ::= actor Ident ProvidesClause? { ActorMember* }
 //! ActorMember  ::= ActorConst | ReceiveSlot
 //!                | LetStmt | TestBlock | FnDecl
 //! ActorConst   ::= const Ident = Expr
@@ -27,6 +27,17 @@
 //! dispatch key) the text-less parser cannot route through the
 //! fn-generic-PARAMETER grammar; it stays token-routed and accepts an optional
 //! leading `fn` for surface uniformity.
+//!
+//! **`actor Name provides Effect { … }` is the ACTOR PROVIDER form** (slice
+//! 3c-i, 2026-08-13) — `docs/effects.md` · "Module providers vs actor
+//! providers": the module form is for a provider that is pure behaviour, the
+//! actor form for one that needs its own state, mailbox or supervision. Until
+//! this landed the parser knew `provides` only on a `mod` header and stopped at
+//! the keyword on an actor head (E0103 + an E0013 cascade), leaving the rest of
+//! the file unparsed — the gap `tests/corpus/todo_effect` and
+//! `tests/corpus/snake` had declared in their `trap.md`s. It reuses
+//! [`crate::Parser::parse_provides_clause`] verbatim, so there is one clause
+//! production and one CST shape, not two.
 //!
 //! There is **no `uses`/`<-` provider-binding slot**. An actor's effects come
 //! from its slots' effect rows, and each effect resolves project-globally to
@@ -75,6 +86,17 @@ impl Parser {
             "E0102",
             "expected actor name (identifier) after `actor`",
         );
+        // Optional `provides Effect` — the ACTOR provider form. A provider that
+        // needs its own state cannot be a `mod` (a module has no state: a
+        // module-level `let mut` is E0013), so the effect's implementation has
+        // to live somewhere that does, and the only such unit is an actor.
+        // Same clause node, same production as the module header's, so the
+        // provider table reads one shape rather than two.
+        self.eat_trivia();
+        if self.at(SyntaxKind::Provides) {
+            self.parse_provides_clause();
+            self.eat_trivia();
+        }
         if self.at(SyntaxKind::LBrace) {
             self.parse_actor_body();
         } else {

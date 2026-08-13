@@ -50,6 +50,24 @@ impl<'a> ActorDecl<'a> {
         first_ident_token(self.0)
     }
 
+    /// The **provided effect's** name token, for an actor provider
+    /// (`actor TodoMem provides TaskStore { … }` → `TaskStore`), or `None` for
+    /// an ordinary actor. Same clause node and same head-of-`TypePath` reading
+    /// as [`crate::ModuleHeader::provides`] — the two provider forms differ in
+    /// what carries the clause, never in the clause itself, so nothing
+    /// downstream has to know which one it came from.
+    ///
+    /// The actor form exists because a provider that needs its own state
+    /// cannot be a module: a module-level `let mut` is a parse error, and an
+    /// actor's `let mut` bindings ARE its state (`docs/effects.md` · "Module
+    /// providers vs actor providers").
+    #[must_use]
+    pub fn provides(&self) -> Option<NameToken> {
+        let clause = child_nodes(self.0).find(|n| n.kind == SyntaxKind::ProvidesClause)?;
+        let path = child_nodes(clause).find(|n| n.kind == SyntaxKind::TypePath)?;
+        super::first_ident_token(path)
+    }
+
     /// The actor's bundled `test { … }` mock slot, if any. The actor model
     /// requires one, but the parser accepts actors with or without — enforcing
     /// the rule belongs to a later pass. Slice N8 lowers the slot through the

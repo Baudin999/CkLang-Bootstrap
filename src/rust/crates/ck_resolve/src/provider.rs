@@ -107,17 +107,51 @@ pub struct ProjectProviders {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Run the project-global provider-table pass over `modules` (the whole build
+/// One page handed to the provider-table pass: its module source, plus the
+/// **actor-borne** `provides` clauses the §2a desugar recorded for it.
+///
+/// CkLang has two provider forms and they bind identically — the provider is
+/// the MODULE and its operations are the module-scope `fn`s. They differ only
+/// in what carries the clause: a `mod X provides E` header, or an
+/// `actor X provides E { … }` head. The actor form exists because a provider
+/// that needs its own state cannot be a module (a module-level `let mut` is a
+/// parse error, and an actor's `let mut` bindings ARE its state) —
+/// `docs/effects.md` · "Module providers vs actor providers".
+///
+/// The actor rows arrive as data rather than being read off the tree because
+/// by this point there is no tree to read them from: the desugar has already
+/// replaced the `actor` block with its record + impls, and the clause survives
+/// only in the side-table it recorded (`ck_load::desugar::ActorProvides`) —
+/// the same channel `actor_names` and `mailboxes` travel on. Carried as plain
+/// `(name, span)` pairs so `ck_resolve` keeps no dependency on `ck_load`.
+#[derive(Clone, Copy)]
+pub struct ProviderSource<'a> {
+    /// The page's desugared tree and text.
+    pub module: ModuleSource<'a>,
+    /// `(provided effect name, anchor span)` per `actor … provides …` on this
+    /// page. The span is in DESUGARED coordinates — see `ActorProvides`.
+    pub actor_provides: &'a [(String, Span)],
+}
+
+/// Run the project-global provider-table pass over `pages` (the whole build
 /// closure), against the already-built effect table (`effects`, N2) and linked
 /// module table (`linked`, L3–L5).
 ///
-/// For each `mod X provides E` in the closure: resolve `E` to its [`EffectId`]
-/// (an unknown effect is **E0502**, skipped), then record a [`ProviderEntry`]
-/// mapping each of `E`'s operation names to the like-named top-level `fn` in
-/// `X`'s linked scope. Returns the table and any E0502s.
+/// For each `mod X provides E` **and** each `actor Y provides E` in the
+/// closure: resolve `E` to its [`EffectId`] (an unknown effect is **E0502**,
+/// skipped), then record a [`ProviderEntry`] mapping each of `E`'s operation
+/// names to the like-named top-level `fn` in the page's module scope. Returns
+/// the table and any E0502s.
+///
+/// **Which of an actor's fns are operations.** The receiver analysis splits an
+/// actor's helpers: one reaching no actor state is emitted as a plain
+/// module-level `fn` and is found here like any provider fn; one reaching state
+/// becomes a `<Actor>Ops` trait method with a trailing receiver and is NOT a
+/// module item, so it is not found. A stateful handler is therefore bound by
+/// neither form today — the honest boundary, pinned by the capability matrix.
 #[must_use]
 pub fn collect_project_providers<'a>(
-    modules: impl IntoIterator<Item = ModuleSource<'a>>,
+    pages: impl IntoIterator<Item = ProviderSource<'a>>,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     interner: &mut Interner,
@@ -125,41 +159,41 @@ pub fn collect_project_providers<'a>(
     let mut table = ProviderTable::default();
     let mut diagnostics = Vec::new();
 
-    for module in modules {
-        // A source file carries exactly one `mod Name` header; once found and
-        // processed, stop scanning that file's top level.
-        for node in child_nodes(module.tree) {
-            let Some(header) = ModuleHeader::from_node(node) else {
+    for page in pages {
+        let module = page.module;
+        // A source file carries exactly one `mod Name` header, and it names the
+        // provider for BOTH forms (an actor provider's ops are its page's
+        // module-scope fns), so the header is read once and reused.
+        let Some(header) = child_nodes(module.tree).find_map(ModuleHeader::from_node) else {
+            continue;
+        };
+        // A header missing its own `mod Name` was already diagnosed by the
+        // parser; without it there is no provider to bind, so skip.
+        let Some(name_tok) = header.name() else {
+            continue;
+        };
+        let provider_sym = interner.intern(name_tok.text(module.src));
+
+        // The module form, then every actor form on the page — one binding
+        // path, fed by two syntaxes.
+        let module_form = header
+            .provides()
+            .map(|tok| (tok.text(module.src), tok.span));
+        let actor_forms = page
+            .actor_provides
+            .iter()
+            .map(|(name, span)| (name.as_str(), *span));
+        for (effect_text, span) in module_form.into_iter().chain(actor_forms) {
+            let effect_sym = interner.intern(effect_text);
+            let Some(effect) = effects.effect(effect_sym) else {
+                diagnostics.push(unknown_effect(effect_sym, provider_sym, span, interner));
                 continue;
             };
-            // A regular (non-provider) module has no `provides` clause.
-            let Some(effect_tok) = header.provides() else {
-                break;
-            };
-            // A header missing its own `mod Name` was already diagnosed by the
-            // parser; without it there is no provider to bind, so skip.
-            let Some(name_tok) = header.name() else {
-                break;
-            };
-            let effect_sym = interner.intern(effect_tok.text(module.src));
-            let provider_sym = interner.intern(name_tok.text(module.src));
-
-            let Some(effect) = effects.effect(effect_sym) else {
-                diagnostics.push(unknown_effect(
-                    effect_sym,
-                    provider_sym,
-                    effect_tok.span,
-                    interner,
-                ));
-                break;
-            };
-
             if let Some(entry) =
                 build_provider_entry(provider_sym, effect, linked, effects, interner)
             {
                 table.by_effect.entry(effect).or_default().push(entry);
             }
-            break;
         }
     }
 
@@ -209,7 +243,7 @@ fn unknown_effect(effect: Symbol, provider: Symbol, span: Span, interner: &Inter
     Diagnostic::error(
         "E0502",
         format!(
-            "module `{provider}` provides unknown effect `{effect}` — \
+            "`{provider}` provides unknown effect `{effect}` — \
              declare `effect {effect}`, or correct the name to a declared effect"
         ),
         span,
@@ -224,6 +258,17 @@ mod tests {
     use ck_parser::parse;
     use ck_span::FileId;
     use ck_syntax::SyntaxNode;
+
+    /// A page carrying **no** actor-borne `provides` rows — the shape every
+    /// test that exercises only the `mod X provides E` form wants. The actor
+    /// form is fed its rows explicitly (see
+    /// `an_actor_provides_row_binds_the_page_module`).
+    fn page(module: ModuleSource<'_>) -> ProviderSource<'_> {
+        ProviderSource {
+            module,
+            actor_provides: &[],
+        }
+    }
 
     /// Parse one module's source into a tree on `file`.
     fn tree_of(file: u32, src: &str) -> SyntaxNode {
@@ -274,14 +319,14 @@ mod tests {
         );
         let out = collect_project_providers(
             [
-                ModuleSource {
+                page(ModuleSource {
                     tree: &log,
                     src: LOG_SRC,
-                },
-                ModuleSource {
+                }),
+                page(ModuleSource {
                     tree: &stdout,
                     src: STDOUT_SRC,
-                },
+                }),
             ],
             &linked,
             &effects.table,
@@ -332,7 +377,7 @@ mod tests {
             &mut interner,
         );
         let out = collect_project_providers(
-            [ModuleSource { tree: &tree, src }],
+            [page(ModuleSource { tree: &tree, src })],
             &linked,
             &effects.table,
             &mut interner,
@@ -359,7 +404,7 @@ mod tests {
             &mut interner,
         );
         let out = collect_project_providers(
-            [ModuleSource { tree: &tree, src }],
+            [page(ModuleSource { tree: &tree, src })],
             &linked,
             &effects.table,
             &mut interner,
@@ -411,14 +456,14 @@ mod tests {
         );
         let out = collect_project_providers(
             [
-                ModuleSource {
+                page(ModuleSource {
                     tree: &log,
                     src: LOG_SRC,
-                },
-                ModuleSource {
+                }),
+                page(ModuleSource {
                     tree: &stdout,
                     src: partial,
-                },
+                }),
             ],
             &linked,
             &effects.table,
@@ -437,5 +482,121 @@ mod tests {
             "an unimplemented op is omitted, not an error"
         );
         assert_eq!(entry.ops.len(), 1);
+    }
+    /// The ACTOR provider form binds through the SAME path the module form
+    /// does: the provider is the page's module, its ops are the module-scope
+    /// `fn`s, and the only difference is where the clause came from.
+    ///
+    /// The row is supplied directly here because by this stage the `actor`
+    /// block is gone — the §2a desugar has already rewritten the page and
+    /// recorded the clause on its side-table, so the tree this pass sees is
+    /// exactly the ordinary CkLang the test writes.
+    #[test]
+    fn an_actor_provides_row_binds_the_page_module() {
+        let log_src = "mod Log\n\neffect Log {\n  fn info(msg: String) -> Unit\n}\n";
+        // The desugar's output shape for `actor Sink provides Log { fn info(…) }`
+        // with a receiver-FREE handler: a record plus a module-scope fn.
+        let sink_src =
+            "mod Sink\n\nrecord Sink {\n  id: ActorId,\n}\n\nfn info(msg: String) -> Unit { }\n";
+        let log = tree_of(0, log_src);
+        let sink = tree_of(1, sink_src);
+        let mut interner = Interner::new();
+        let effects = collect_project_effects(
+            [
+                ModuleSource {
+                    tree: &log,
+                    src: log_src,
+                },
+                ModuleSource {
+                    tree: &sink,
+                    src: sink_src,
+                },
+            ],
+            &mut interner,
+        );
+        let linked = link_project(
+            [
+                ModuleFile {
+                    tree: &log,
+                    src: log_src,
+                    role: FileRole::Impl,
+                },
+                ModuleFile {
+                    tree: &sink,
+                    src: sink_src,
+                    role: FileRole::Impl,
+                },
+            ],
+            &mut interner,
+        );
+        let rows = [(
+            "Log".to_owned(),
+            ck_span::Span::new(FileId(1), ck_span::BytePos(0), ck_span::BytePos(0)),
+        )];
+        let out = collect_project_providers(
+            [
+                page(ModuleSource {
+                    tree: &log,
+                    src: log_src,
+                }),
+                ProviderSource {
+                    module: ModuleSource {
+                        tree: &sink,
+                        src: sink_src,
+                    },
+                    actor_provides: &rows,
+                },
+            ],
+            &linked,
+            &effects.table,
+            &mut interner,
+        );
+
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        let log_eid = effects
+            .table
+            .effect(interner.intern("Log"))
+            .expect("Log effect");
+        let providers = out.table.providers(log_eid);
+        assert_eq!(providers.len(), 1, "the actor page is the one provider");
+        assert_eq!(providers[0].name, interner.intern("Sink"));
+        assert!(
+            providers[0].op(interner.intern("info")).is_some(),
+            "a receiver-free actor handler IS a module-scope op",
+        );
+    }
+
+    /// An actor row naming an effect nothing declares is the same **E0502** the
+    /// module form raises — one code, one law, two syntaxes.
+    #[test]
+    fn an_actor_provides_row_with_an_unknown_effect_is_e0502() {
+        let src = "mod Sink\n\nrecord Sink {\n  id: ActorId,\n}\n";
+        let tree = tree_of(0, src);
+        let mut interner = Interner::new();
+        let effects = collect_project_effects([ModuleSource { tree: &tree, src }], &mut interner);
+        let linked = link_project(
+            [ModuleFile {
+                tree: &tree,
+                src,
+                role: FileRole::Impl,
+            }],
+            &mut interner,
+        );
+        let rows = [(
+            "Nope".to_owned(),
+            ck_span::Span::new(FileId(0), ck_span::BytePos(0), ck_span::BytePos(4)),
+        )];
+        let out = collect_project_providers(
+            [ProviderSource {
+                module: ModuleSource { tree: &tree, src },
+                actor_provides: &rows,
+            }],
+            &linked,
+            &effects.table,
+            &mut interner,
+        );
+
+        assert_eq!(out.diagnostics.len(), 1);
+        assert_eq!(out.diagnostics[0].code, "E0502");
     }
 }

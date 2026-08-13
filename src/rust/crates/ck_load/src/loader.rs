@@ -109,6 +109,13 @@ pub struct LoadedFile {
     /// (`crate::desugar::SendSite`) — **E0736**'s raw material, checked once
     /// the whole closure has loaded (`check_unhandled_sends`).
     pub send_sites: Vec<crate::desugar::SendSite>,
+    /// Every `actor Name provides Effect` this page declared
+    /// (`crate::desugar::ActorProvides`). The desugared tree keeps no trace of
+    /// the clause, so — like [`actors`](Self::actors) for the keyword — this
+    /// side-table is the only record it was written. The provider-table pass
+    /// reads it to bind an ACTOR provider exactly as a `mod … provides E`
+    /// header binds a module one.
+    pub actor_provides: Vec<crate::desugar::ActorProvides>,
     /// Which of [`src`](Self::src) the §2a expansion wrote, and which of that
     /// the author had written (`crate::desugar::Expansions`). Empty for a page
     /// the desugar left alone.
@@ -361,6 +368,7 @@ impl Ctx<'_> {
         let mut width_seats = Vec::new();
         let mut mailboxes = Vec::new();
         let mut send_sites = Vec::new();
+        let mut actor_provides = Vec::new();
         let mut expansions = crate::desugar::Expansions::default();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
         // page is regenerated as its record + trait-impl expansion and re-parsed,
@@ -388,6 +396,7 @@ impl Ctx<'_> {
             width_seats = d.width_seats;
             mailboxes = d.mailboxes;
             send_sites = d.send_sites;
+            actor_provides = d.actor_provides;
             expansions = d.expansions;
             self.diagnostics.extend(d.diagnostics);
             let (new_src, lexed) = self.lex_file(file, &path, d.src);
@@ -416,6 +425,7 @@ impl Ctx<'_> {
             width_seats,
             mailboxes,
             send_sites,
+            actor_provides,
             expansions,
         });
         file
