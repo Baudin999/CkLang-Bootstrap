@@ -313,7 +313,11 @@ become ordinary `typecheck: E0760` cells.
 **Stage U2 — the ratchet.** New error-level rule in
 `ck_driver/tests/architecture/`: **no report-only bound path** — any size
 analysis that can print `unbounded` without a corresponding refusal at the
-build entry points fails the suite; allow-list empty. The byte-literal ratchet
+**check** entry points fails the suite; allow-list empty. *(Re-worded from
+"build entry points" under ruling #13, owner 2026-08-13: the door is staged
+at check while the migration drives the carrier count to 0, then goes hard —
+at which point the build-entry wording becomes true as a consequence. The
+original text predated that staging.)* The byte-literal ratchet
 ("zero integer byte-literals in size-bearing crates") is plan_sizes Stage 5's —
 shared contract, one owner, pointed at rather than duplicated. Both rules land
 in all three layers (unit test, pre-commit, CI), per the global quality rules:
