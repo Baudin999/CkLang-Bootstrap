@@ -46,7 +46,7 @@ On Windows, expect the same core to cause random app crashes /
 | step | status |
 |---|---|
 | Linux runtime offline (`echo 0 > /sys/.../cpu{8,9}/online`) | **DONE** 2026-08-13 — verified `online = 0-7,10-31`, 30 CPUs |
-| Boot persistence (systemd oneshot unit) | offered, **not installed** — after ANY reboot, verify before trusting a gate |
+| Boot persistence (systemd oneshot unit) | unit at `scripts/offline-core16.service` — install: `sudo cp scripts/offline-core16.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now offline-core16` |
 | BIOS per-core disable (covers Windows dual-boot too) | **PENDING owner** — Linux `core_id 16` ≈ the 5th P-core in BIOS order (P-Core 4 zero-based / 5 one-based). Verify after: `lscpu -e` shows no `core_id 16` at all |
 | **RMA** | **PENDING owner** — the real fix; 13th/14th-gen desktop parts carry Intel's extended 5-year warranty for this exact defect |
 | BIOS on Intel Default Settings | worth checking while in the BIOS |
