@@ -1,0 +1,49 @@
+# page: /Main.ck
+
+// STATUS: OPEN — the docs' auto-derive table names records; whether `composes
+//         Equals` on a `data` SUM is meant to produce `equals` is not settled
+//         there, so this cell records the behaviour without judging it.
+// CELL: `data … composes Equals` reached by the bare `==` glyph.
+//
+// Law:     `docs/traits.md` · "Auto-derive rules" — `Equals` is auto-derived,
+//          "field-by-field equality", the rule being "auto-derive when exactly
+//          one reasonable behavior exists". For a bare union with no payloads
+//          there IS exactly one reasonable behaviour — same variant — so the
+//          rule's own criterion is met; what the table does not say is whether
+//          it applies to a sum at all.
+// Position: `composes Equals` on a `data` declaration, with `==` between two
+//          variant values and no `impl` block in the program.
+//
+// `E0728: no method `equals` on type `Shade::Bright` — no trait implemented for
+// it declares `equals``. The `composes` clause is accepted and produces nothing.
+//
+// The consequence, and why it is worth a cell rather than a shrug: every author
+// who wants to compare two variants writes the comparison out by hand, one
+// nested `match` per variant. `tests/corpus/ml_othello` carries nine lines of
+// `same(a: Disc, b: Disc) -> Bool` to say `a == b`, and it is the app's
+// counterpart of `fibonacci`'s verbosity findings. If the derive is meant to
+// fire, those nine lines are temporary and the cell is a ratchet; if it is not,
+// the sum's `composes Equals` clause should be a diagnostic rather than silence.
+//
+// The neighbouring cells: `auto_derived_equals_on_a_record_does_not_lower`
+// (records typecheck and stop at codegen — a different stage and a different
+// verdict) and `ord_is_not_auto_derived_on_a_record` (`E0728` where the doc
+// table says "no", the WORKS control).
+//
+// Discriminates: the two variants are DIFFERENT, so a derive that fired must
+// return 42, not 7. A cell comparing a variant with itself would stay green
+// under a broken derive that answered `true` unconditionally.
+
+mod Main
+
+data Shade composes Equals { Dim, Bright }
+
+fn main() -> Int =
+  match Shade::Dim == Shade::Bright {
+    true  -> 7,
+    false -> 42
+  }
+
+# capability
+
+typecheck: E0728
