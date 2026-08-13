@@ -142,7 +142,7 @@
 //   M17 = 7 @ tests/corpus/stdlib/Types.ck:369 `composes` clause · names in one `effect`/`composes` clause
 //   M18 = 2 @ tests/corpus/stdlib/Floor.ck:87 `where` clause · predicates in one `where` clause
 //   M19 = 17 @ tests/corpus/stdlib/Floor.ck:87 `or`-union · members of one `or`-union type
-//   M20 = 14 @ tests/corpus/algorithms_BFS_trapped/Main.ck:229 list literal · items in one list literal
+//   M20 = 64 @ tests/corpus/ml_othello/Othello.ck:300 list literal · items in one list literal
 //   M21 = 211 @ tests/corpus/stdlib/Prelude.ck:778 · top-level declarations in one file
 //   M22 = 3 @ tests/corpus/stdlib/Floor.ckh:24 `newtype` attribute block · entries in one attribute block
 //   M23 = 6 @ tests/corpus/stdlib/Floor.ck:163 · arguments in one `intrinsic.<op>(…)`
@@ -740,7 +740,7 @@ const match_expr: Production<320> =
 const literal: Production<2> =
   `<int: int_lit> | <frac: float_lit> | <text: str_lit> | <ch: char_lit> | <pat: pattern_lit> | <claimed: claimed_lit> | <yes: 'true'> | <no: 'false'>`;
 const list_lit: Production<40> =
-  `'[' <items: expr sep ',' max 32> ']'`;
+  `'[' <items: expr sep ',' max 128> ']'`;
 const tuple_lit: Production<40> =
   `'(|' <items: expr sep ',' max 16> '|)'`;
 const lambda_expr: Production<80> =
