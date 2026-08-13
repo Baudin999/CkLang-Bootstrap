@@ -139,12 +139,11 @@ Type arguments as discriminators — `money_cross_currency_assignment_is_accepte
 
 ## Open (owner)
 
-- The `docs/impl/type-system/` tier still describes the key as a single
-  `(TraitId, TypeId)` (`TY4-constraints-and-coherence.md:13`) while
-  `plan_traits.md:103-106` widened it to the ordered `TypeArity[≤6]`. The
-  widening is the later, dated owner decision; the `impl` tier was never
-  reconciled. **Which one the compiler implements is answered by the cells
-  above, not by either prose.**
+- ~~The `(TraitId, TypeId)` vs `TypeArity[≤6]` contradiction~~ **RESOLVED
+  (owner, 2026-08-13):** `TypeArity[≤6]` stands — the later, dated ruling
+  (`plan_traits.md:103-106`), asserted by the cells above. The conflicting
+  `docs/impl/type-system/` tier no longer exists in the live tree; it survives
+  only in the parked `.claude/worktrees/` checkouts, which are historical.
 - A user `impl Trait for Primitive` on a language-defined pair is not yet
   refused as E0709 — primitives have no coherence-visible identity yet.
   `docs/impl/type-system/TY4-constraints-and-coherence.md:150`
