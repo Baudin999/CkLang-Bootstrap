@@ -169,6 +169,16 @@ fn address_at(base: Region, offset: usize) -> Address = intrinsic.iadd(base.offs
 fn load<T>(at: Address) -> T                          = intrinsic.load(at)
 fn store<T>(at: Address, value: T) -> Unit            = intrinsic.store(at, value)
 
+// ── Control machine-op — the indirect call (one `call_indirect`, verbatim) ──
+// `f` is a function-pointer WORD: the address of an emitted function. A pointer
+// carries no signature at run time, so the leaf DECLARES the callee's shape —
+// and the declaration is this leaf's OWN signature, read off exactly as
+// `load<T>` reads its width off `T`: no operand past the callee word, `Unit`
+// result, hence a `() -> ()` callee. Widening it (arguments, a returned value)
+// is LC8 closure conversion, where the pass declares an `IndirectSig` per call
+// site; this leaf guesses nothing and reshapes nothing.
+fn call_indirect(f: Address) -> Unit = intrinsic.call_indirect(f)
+
 // ── Syscalls — the per-OS NUMBER stays in ck_codegen::resolution::syscall_spec ──
 // A syscall's pointer arg is a `Region` (an offset); codegen rebases it base+offset
 // by the SAME uniform ABI-marshalling law for every syscall, never a per-name arm —

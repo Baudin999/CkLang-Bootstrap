@@ -66,7 +66,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 320;
+const CELL_COUNT: usize = 323;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -158,10 +158,9 @@ fn observe(app: &Path, stdlib: &Path, work_key: &str) -> Result<Capability, Stri
 /// `ckc test` path and reconcile the meta stream into the per-test tally.
 ///
 /// The tally comes from [`ck_driver::harness::reconcile`] — the same function
-/// the CLI prints — so a cell pins what the *tests* did, independently of
-/// whether the runner considers its own verdicts trustworthy (that gate lives
-/// in `harness::BODIES_ARE_DISPATCHED` and is gated by `test_cmd_run.rs`).
-/// A compile failure classifies exactly as on the run path.
+/// the CLI prints — so a cell pins what the *tests* did, independently of how
+/// the CLI then words its summary or picks its exit code (that half is gated by
+/// `test_cmd_run.rs`). A compile failure classifies exactly as on the run path.
 fn observe_tests(app: &Path, stdlib: &Path, work_key: &str) -> Result<Capability, String> {
     let outcome = ck_driver::run::run_tests(
         app,
@@ -326,7 +325,7 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 /// cells. Cells predating the STATUS convention (2026-08-12) carry no marker and
 /// are invisible here regardless of whether they are broken; see
 /// `unmarked_cells` below for that migration's own ratchet.
-const BROKEN_CELL_COUNT: usize = 39;
+const BROKEN_CELL_COUNT: usize = 38;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

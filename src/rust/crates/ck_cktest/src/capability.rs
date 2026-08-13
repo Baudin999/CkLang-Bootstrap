@@ -26,13 +26,13 @@
 //! **What `tests:` adds, and why it is a separate form** (added 2026-08-13 with
 //! the `ckc test` revival). `runs:` drives `ckc run`, which by design ignores
 //! `test fn` bodies entirely — so before this form the *entire* test runner was
-//! unpinnable by the matrix, and the single most important fact about it (that
-//! a discovered test's verdict is currently vacuous, because the body never
-//! executes) had nowhere machine-checked to live. A `tests:` cell asks the
-//! other entry point and reconciles the harness's per-test tally, strictly and
-//! in both directions like every other form: the day a test body actually runs,
-//! a cell declaring `1 passed, 0 failed` over a deliberately false predicate
-//! fails and must be re-declared `0 passed, 1 failed`.
+//! unpinnable by the matrix, and the single most important fact about it had
+//! nowhere machine-checked to live. A `tests:` cell asks the other entry point
+//! and reconciles the harness's per-test tally, strictly and in both directions
+//! like every other form. It has already earned its keep once: the cell over a
+//! deliberately false predicate declared `1 passed, 0 failed` while no body was
+//! dispatched, and failed — demanding `0 passed, 1 failed` — the moment the
+//! `Floor::call_indirect` dispatch landed.
 //!
 //! The declared stage picks **which command is asked**, never what the answer
 //! is: a `tests:` cell that stops before an object is assembled still reports

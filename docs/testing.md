@@ -153,21 +153,24 @@ architecture, to be treated like an ADR when changed.
 | `actors.rs` | R9 the killed supervisor topology stays dead · R10 no page-local scan for spawn targets |
 | `caps.rs`, `scan.rs` | shared helpers |
 
-### The test chain runs, and its verdicts are vacuous
+### The test chain runs, and the bodies decide the verdicts
 
-`ckc test <dir>` compiles again: it discovers every top-level `test fn` by
-declaration kind, lowers each body, emits ONE freestanding object whose
-`ck_entry` calls the CkLang `Test::run_one` per test, runs it in the container,
-and reconciles the meta stream into a report.
+`ckc test <dir>` discovers every top-level `test fn` by declaration kind, lowers
+each body, emits ONE freestanding object whose `ck_entry` calls the CkLang
+`Test::run_one` per test, runs it in the container, and reconciles the meta
+stream into a report.
 
-**No test body executes.** `Test.ck`'s `run_one` still has its dispatch through
-the compiled body's address staged, pending a genuine `intrinsic.call_indirect`
-floor opcode. Every discovered test therefore reports passed regardless of what
-it asserts. Three layers keep that from reading as a pass, all keyed off the one
-constant `ck_driver::harness::BODIES_ARE_DISPATCHED`: the report prints a
-vacuity banner above and below every run and words its summary `VACUOUS`;
-`ckc test` refuses to exit `0`; and the cell
-`a_discovered_test_verdict_is_vacuous` pins the tally, marked BROKEN.
+**The bodies execute.** `Test.ck`'s `run_one` calls each compiled body through
+`Floor::call_indirect(behavior)` — the floor's control machine-op, one Cranelift
+`call_indirect` under that leaf's own declared `() -> ()` signature — between
+`TestStarted` and the failed-flag read. `behavior` is the body's address, taken
+by the emitted entry with `FuncAddr`; the compiler is its only producer (no
+CkLang surface spells a function value until LC8 closure conversion). So a
+reported `ok` means the body ran and no soft assert failed, and one failing test
+fails the suite with a non-zero exit. Slice 1's vacuity guard — the
+`BODIES_ARE_DISPATCHED` constant, its banner, and the `VACUOUS` summary word —
+is deleted rather than flipped: a guard that can only answer "trustworthy"
+guards nothing.
 
 Effect mocks are not wired: `test { }` bundling died with the Rust actor/test
 back-end, so a `test fn` naming an effect parameter dispatches to a production
@@ -175,8 +178,17 @@ provider like any other body. Effect rows are still inert free text, so
 `effect Assert` in a row is unchecked, and `Assert::soft_check` is still the
 ambient, superseded shape.
 
+The four `= intrinsic` test-cell forms (`Test::arm`/`head`/`entries`/`disarm`)
+did NOT retire with the dispatch — it made them load-bearing. They are the only
+channel from an `Assert::check` at arbitrary depth inside a running body back to
+that test's regions; retiring them means giving `Assert` a non-ambient channel,
+which is the actor-state slice.
+
 Read the cells, not this paragraph, for the outcomes:
-`a_discovered_test_verdict_is_vacuous` ·
+`a_false_test_predicate_fails_the_suite` ·
+`a_true_test_predicate_passes_the_suite` ·
+`a_failed_soft_assert_does_not_stop_the_body` ·
+`call_indirect_refuses_a_bare_integer` ·
 `test_cell_form_is_inert_off_the_test_path` ·
 `test_fn_body_is_inert_on_the_run_path` ·
 `test_fn_row_names_an_undeclared_effect`. The `ckc test` path itself is gated by

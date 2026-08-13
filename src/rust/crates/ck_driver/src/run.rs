@@ -219,11 +219,10 @@ pub struct TestRunOutcome {
 /// The test binary is freestanding like every other: its lifecycle is the
 /// lowered CkLang test floor (`Test.ck` / `Assert.ck`), not a Rust runtime.
 ///
-/// **The verdicts this returns are vacuous today** — `Test::run_one`'s dispatch
-/// through the compiled body's address is staged (see `compile::testfloor`), so
-/// each test reports passed without executing its body. The report says so on
-/// every run ([`crate::harness::TestReport::render`]); nothing here filters
-/// that banner away.
+/// **Each verdict is a body's own.** `Test::run_one` dispatches the compiled
+/// body through `Floor::call_indirect` between `TestStarted` and the
+/// failed-flag read, so a test reports passed only when it ran and no soft
+/// assert failed (see `compile::testfloor`).
 ///
 /// # Errors
 /// [`RunError::PathResolve`] if `dir` / `stdlib_root` cannot be canonicalized;

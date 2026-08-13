@@ -112,7 +112,8 @@ A scalar `let mut` local lowers as a **register value**, never a memory slot
 | what | gate |
 |---|---|
 | the executor and calls end to end | `ck_driver/tests/execution.rs`, `user_fn_call_run.rs` |
-| indirect calls | `ck_driver/tests/call_indirect_run.rs` |
+| indirect calls (the LC7 `FuncAddr`/`CallIndirect` tier, synthetic) | `ck_driver/tests/call_indirect_run.rs` |
+| indirect calls (the `Floor::call_indirect` leaf, on a real program path) | `ck_driver/tests/test_cmd_run.rs` |
 | closures | `ck_driver/tests/closure_run.rs` |
 | cross-module region read/write | `ck_driver/tests/alloc_rw_cross_module_run.rs` |
 | stdout from a freestanding binary | `ck_driver/tests/stdout_run.rs` |

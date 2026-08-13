@@ -108,6 +108,11 @@ fn address_at(base: Region, offset: usize) -> Address
 fn load<T>(at: Address) -> T
 fn store<T>(at: Address, value: T) -> Unit
 
+// ── Control machine-op — the indirect call, under this leaf's own signature ──
+// `f` is a function-pointer word; the callee's shape is what this declaration
+// says (no operand past the callee word, `Unit` result — a `() -> ()` callee).
+fn call_indirect(f: Address) -> Unit
+
 // ── Syscalls — the per-OS number stays in ck_codegen::resolution::syscall_spec ──
 fn mmap(bytes: usize) -> usize
 fn munmap(base: usize, bytes: usize) -> Unit

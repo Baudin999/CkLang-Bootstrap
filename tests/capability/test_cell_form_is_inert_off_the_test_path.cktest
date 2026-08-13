@@ -24,9 +24,13 @@
 //
 // These four forms are the WHOLE of the condemned-compound allow-list
 // (`ck_driver/tests/architecture/floor.rs` `CONDEMNED_COMPOUNDS`, a ratchet
-// that only tightens). The `intrinsic.call_indirect` slice that lands the real
-// body dispatch retires all four and deletes their rows; this cell goes with
-// them. Recorded with the `ckc test` revival (2026-08-13).
+// that only tightens). The `intrinsic.call_indirect` slice was expected to
+// retire all four; it landed the real body dispatch and did NOT, because the
+// dispatch made the cell load-bearing rather than removable — it is now the
+// only channel from an `Assert::check` inside a running body back to that
+// test's regions. The four retire with the actor-state slice that gives
+// `Assert` a non-ambient channel, and this cell goes with them. Recorded with
+// the `ckc test` revival (2026-08-13), corrected with the dispatch slice.
 
 mod Main
 

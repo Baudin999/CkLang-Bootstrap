@@ -1,21 +1,24 @@
 // Test — impl: the test floor in CkLang (FS-test): one supervised,
-// sequential run per `test fn` — `TestStarted` with the REAL name, the
-// (staged, see below) body dispatch, `TestPassed`/`TestFailed` off the
-// per-test failed flag. Public surface + prose in Test.ckh. The emitted test
-// entry (`ck_entry`) calls `run_one` once per discovered `test fn`, in
-// declaration order, with sequential actor ids (1, 2, … — the libc recorder's
-// ids) and returns the summed failure count as the suite exit code.
+// sequential run per `test fn` — `TestStarted` with the REAL name, the body
+// dispatch, `TestPassed`/`TestFailed` off the per-test failed flag. Public
+// surface + prose in Test.ckh. The emitted test entry (`ck_entry`) calls
+// `run_one` once per discovered `test fn`, in declaration order, with
+// sequential actor ids (1, 2, …) and returns the summed failure count as the
+// suite exit code.
 //
 // A test emits NO actor-lifecycle or arena events — exactly the libc
 // `ck_rt_run_test`'s stream (`TestStarted` · per-assert `AssertEvaluated` ·
 // `TestPassed`|`TestFailed`), so the freestanding stream is shape-identical.
-// STAGED (routing slice): the old arena/dispatch protocol rode
-// `Supervisor.ck`'s special forms (`adopt`/`dispatch`/`evict`), which DIED
-// with the routing slice (plan_actor_state.md §8 — the ratchet tightened;
-// this dormant protocol was their last caller). `run_one` keeps the armed
-// regions and the event choreography; dispatching the compiled test body
-// through its address handle re-lands with the closure (`Function<Ret>`)
-// slice, honestly absent until then rather than faked.
+//
+// THE BODY DISPATCH is one `Floor::call_indirect(behavior)` — the floor's
+// control machine-op, one Cranelift `call_indirect` under that leaf's own
+// declared `() -> ()` signature. `behavior` is the compiled body's address,
+// taken by the emitted entry with `FuncAddr` and passed in as an `Address`;
+// nothing in the CkLang surface can produce one (LC8 closure conversion is
+// where the surface gets function values). The old arena/dispatch protocol
+// rode `Supervisor.ck`'s special forms (`adopt`/`dispatch`/`evict`), which
+// DIED with the routing slice (plan_actor_state.md §8); this replaces them
+// with a floor leaf rather than reviving a compound.
 //
 // PER-TEST REGIONS + THE TEST CELL. A failed soft assert must reach the wire
 // as a `FailedAssert` entry of this test's `TestFailed` record, but
@@ -54,14 +57,25 @@
 //   head()              →  load the head-region word
 //   entries()           →  load the entries-region word
 //   disarm()            →  zero both cell words
+//
+// THESE FOUR ARE THE WHOLE CONDEMNED-COMPOUND ALLOW-LIST
+// (`ck_driver/tests/architecture/floor.rs`), and the dispatch slice did NOT
+// retire them — it made them load-bearing for the first time. Before the
+// dispatch, `Assert::soft_check` was never reached and the cell was dead
+// weight; now it is the ONLY channel from an `Assert::check` at arbitrary
+// depth inside a body back to the running test's regions. Retiring the four
+// means giving `Assert` a different channel, which is the actor-state slice
+// their justifications already name (CLAUDE.md §4: per-actor state replaces
+// the ambient cell). Nothing here may become a fifth condemned form.
 
 mod Test
 
-// Run one `test fn` as a supervised sequential test: arm the per-test
-// regions, emit `TestStarted` (real name), give the body a fresh adopted
-// arena, dispatch it, tear the arena down, emit the verdict off the failed
-// flag, and hand back that flag (0 passed / 1 failed) for the suite sum.
-fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
+// Run one `test fn` as a supervised sequential test: acquire and arm the
+// per-test regions, emit `TestStarted` (real name), dispatch the compiled body
+// through its address, emit the verdict off the failed flag the body's own
+// asserts wrote, and hand back that flag (0 passed / 1 failed) for the suite
+// sum.
+fn run_one(actor_id: Int, name: String, behavior: Address) -> Int {
   let head = Alloc::os_acquire(4096::usize);
   let entry_region = Alloc::os_acquire(4096::usize);
   let n = Meta::str_len(name);
@@ -73,9 +87,12 @@ fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
   Floor::store::<Int>(Floor::address_at(head, 4056::usize), actor_id);
   arm(head, entry_region);
   Meta::test_started(actor_id, name);
-  // STAGED: the body dispatch (`behavior` — the compiled test body's address
-  // handle) awaits the closure slice; the old `Supervisor::dispatch` special
-  // form died with the routing slice. Until it re-lands the flag stays 0.
+  // The body dispatch: one indirect call through `behavior`, the compiled test
+  // body's address (the emitted entry took it with `FuncAddr`). Every
+  // `Assert::check` inside the body reaches `Assert::soft_check`, which sets
+  // this test's failed flag through the cell — so the flag read below is the
+  // body's own verdict, not a default.
+  Floor::call_indirect(behavior);
   let failed = Floor::load::<Int>(Floor::address_at(head, 4064::usize));
   verdict(head, actor_id, name, failed);
   disarm();

@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a failed soft assert is reported, and the body runs on past
+// it to its own end.
+//
+// CELL: one top-level `test fn` whose FIRST assert fails and whose second one
+// holds, on the `ckc test` path.
+//
+// Law:     `docs/decisions/decisions-assert-model.md`
+//          [[assert-as-meta-observation]] — a soft assert is a NON-FATAL meta
+//          observation: it RETURNS, never raises, never aborts the body. The
+//          test still runs to completion and is then reported FAILED
+//          (`docs/testing.md`: any failing test fails the suite).
+// Position: two `Assert::check`s in one `test fn` body, the first false.
+//
+// WHAT THE DECLARATION DISCRIMINATES. `tests: 0 passed, 1 failed` can only be
+// produced by a body that reached its end: the verdict is emitted by
+// `Test::run_one` AFTER the dispatched call returns, so a body that aborted at
+// the failing assert would never come back, `TestFailed` would never be
+// written, and the tally would read `0 passed, 0 failed` — a distinct line.
+// The pair with `a_true_test_predicate_passes_the_suite` covers the outcome;
+// this cell covers the CONTROL FLOW through a failure. Recorded with the
+// dispatch slice (2026-08-13).
+
+mod Main
+
+fn main() -> Int {
+  0
+}
+
+test fn a_body_continues_past_a_failed_assert() -> Unit {
+  Assert::check(2 == 3, "the failing observation");
+  Assert::check(3 == 3, "reached only if the body ran on");
+}
+
+# capability
+
+tests: 0 passed, 1 failed

@@ -628,11 +628,11 @@ fn test_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
                 let measured = run::measured_high_water_in(&outcome.events);
                 mem_gate_held = print_mem_report(&parsed.path, &stdlib, measured);
             }
-            // A suite whose bodies never ran must NEVER exit 0: green with no
-            // execution is the one outcome a test runner must not be able to
-            // produce (`harness::BODIES_ARE_DISPATCHED`). The banner already
-            // said so on stdout; this is the machine-readable half.
-            if report.all_passed() && mem_gate_held && report.verdicts_are_meaningful() {
+            // The suite verdict is binary and blocking (`docs/testing.md`): a
+            // single failing soft assert fails the run. Each verdict is the
+            // body's own — `Test::run_one` dispatches through
+            // `Floor::call_indirect` before it reads the failed flag.
+            if report.all_passed() && mem_gate_held {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::FAILURE

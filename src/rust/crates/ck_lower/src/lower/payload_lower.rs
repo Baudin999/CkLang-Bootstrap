@@ -180,7 +180,9 @@ impl Lowering<'_> {
     /// `Some(result)` when `callee` names a registered form; `None` for every
     /// ordinary call. Split from [`Self::lower_call_expr`] under the R4
     /// function-LoC cap, and kept as a gate (rather than inlined) because the
-    /// genuine `intrinsic.call_indirect` slice replaces its one table wholesale.
+    /// actor-state slice that gives `Assert` a non-ambient channel replaces its
+    /// one table wholesale. (The body dispatch does NOT: `Floor::call_indirect`
+    /// is an ordinary floor leaf and never reaches this gate.)
     fn lower_special_form(
         &mut self,
         hid: HirExprId,

@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — the control machine-op takes an `Address`, and `Address`
+// is a newtype. A bare integer is not a function pointer and is refused as one.
+//
+// CELL: `Floor::call_indirect(0::usize)` from an ordinary `fn main`, on the
+// `ckc run` path.
+//
+// Law:     `Floor.ckh` — `newtype Address = usize`, and
+//          `fn call_indirect(f: Address) -> Unit`. A newtype is a distinct type
+//          (no subtyping, no coercion — CLAUDE.md §0), so the underlying
+//          `usize` does not cross into the parameter. The only way to obtain an
+//          `Address` in the surface is `Floor::address_at(region, offset)`,
+//          which starts from a region a program already owns.
+// Position: the new control leaf called with an integer literal, `fn main`.
+//
+// WHY IT IS PINNED. `call_indirect` is the one floor leaf that transfers
+// CONTROL to a word, so what may reach its operand is the whole of its safety
+// surface. Today no CkLang surface produces a function address at all — the
+// only producer is the compiler itself (the test entry's `FuncAddr(behavior)`,
+// `ck_driver::compile::testfloor`), and giving the surface one is LC8 closure
+// conversion, a later slice. Until then this refusal is the seal, and the cell
+// is what would notice if the newtype were ever weakened into a plain word.
+// Recorded with the dispatch slice (2026-08-13).
+
+mod Main
+
+fn main() -> Int {
+  Floor::call_indirect(0::usize);
+  0
+}
+
+# capability
+
+typecheck: E0702

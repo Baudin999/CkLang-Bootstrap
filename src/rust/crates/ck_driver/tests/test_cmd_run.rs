@@ -4,20 +4,16 @@
 //! (`tests/corpus/stdlib/Test.ck`), link it, run it in the container, and
 //! reconcile the meta stream it wrote into a report (`docs/testing.md`).
 //!
-//! **This gate is written around a defect, deliberately.** `Test::run_one`'s
-//! call *through* the compiled body's address is staged until the genuine
-//! `intrinsic.call_indirect` floor opcode lands, so no test body executes and
-//! every discovered test reports passed regardless of what it asserts. The
-//! first case therefore declares a `test fn` whose predicate is FALSE and
-//! asserts that the runner (a) still reports it `ok` — the honest record of
-//! today's behaviour, matching
-//! `tests/capability/a_discovered_test_verdict_is_vacuous.cktest` — and
-//! (b) refuses to let that read as a pass: the vacuous banner is printed and
-//! the process exits non-zero.
-//!
-//! When the dispatch lands, `harness::BODIES_ARE_DISPATCHED` flips and this
-//! file fails loudly in three places at once, which is the point: the runner
-//! cannot quietly become trustworthy, nor quietly stay untrustworthy.
+//! **This gate is the runner's proof of life.** `Test::run_one` dispatches each
+//! compiled body through `Floor::call_indirect`, so the first case pairs a `test
+//! fn` whose predicate HOLDS with one whose predicate is deliberately FALSE and
+//! demands they be told apart: the true one reports `ok`, the false one reports
+//! `FAILED` *with its predicate text*, and the process exits non-zero. Those
+//! three facts together are what a vacuous runner cannot fake — a suite that
+//! never executes a body reports both as `ok` and would fail here immediately.
+//! (Slice 1's vacuity banner and its `BODIES_ARE_DISPATCHED` constant are
+//! deleted; this gate replaces them.) The capability twin is
+//! `tests/capability/a_false_test_predicate_fails_the_suite.cktest`.
 //!
 //! Docker is a hard requirement (as for every `*_run.rs` gate); a
 //! process-unique work key plus a `Drop` guard keep it parallel-safe.
@@ -51,10 +47,21 @@ test fn a_deliberately_false_predicate() -> Unit {
 /// run and must say so rather than emit an empty green suite.
 const NO_TESTS: &str = "mod App\n\nfn main() -> Int { 0 }\n";
 
-/// Both `test fn`s are discovered, named, and reported — and the run is marked
-/// vacuous and exits non-zero, because no body executed.
+/// An app whose single `test fn` holds — the exit-0 half of the suite verdict.
+const ALL_PASSING: &str = "\
+mod App
+
+fn main() -> Int { 0 }
+
+test fn a_holding_predicate() -> Unit {
+  Assert::check(2 + 2 == 4, \"two plus two is four\")
+}
+";
+
+/// Both `test fn`s are discovered, named, and reported in declaration order —
+/// and their bodies RAN, so the two are told apart by what they asserted.
 #[test]
-fn both_test_fns_are_discovered_and_the_run_is_marked_vacuous() {
+fn both_test_fns_are_discovered_and_their_bodies_decide_the_verdicts() {
     let key = unique_key();
     let guard = Teardown::new(&key);
     let project = write_project(TWO_TESTS);
@@ -74,38 +81,55 @@ fn both_test_fns_are_discovered_and_the_run_is_marked_vacuous() {
         "tests are reported in declaration order:\n{report}"
     );
 
-    if ck_driver::harness::BODIES_ARE_DISPATCHED {
-        // The dispatch landed: the false predicate MUST now fail, and the
-        // vacuous machinery must be gone. Update this gate with that slice.
-        assert!(
-            report.contains("a_deliberately_false_predicate ... FAILED"),
-            "with bodies dispatched a false predicate must fail:\n{report}"
-        );
-        assert!(
-            !report.contains("VACUOUS"),
-            "the vacuous banner must be deleted with the dispatch slice:\n{report}"
-        );
-    } else {
-        // Today: the body never ran, so the floor's failed flag is 0 and even
-        // the false predicate reports `ok`. That is the defect; these three
-        // assertions are what stop it from reading as a pass.
-        assert!(
-            report.contains("a_deliberately_false_predicate ... ok"),
-            "today a false predicate is not evaluated at all:\n{report}"
-        );
-        assert!(
-            report.contains("NO TEST BODY WAS EXECUTED"),
-            "the vacuous banner must lead the report:\n{report}"
-        );
-        assert!(
-            report.contains("test result: VACUOUS"),
-            "the summary must not read `ok`:\n{report}"
-        );
-        assert_ne!(
-            exit, 0,
-            "a suite whose bodies never ran must never exit 0:\n{report}"
-        );
-    }
+    // The bodies ran: the holding predicate passes, the false one fails. A
+    // runner that dispatched nothing would report BOTH as `ok`.
+    assert!(
+        report.contains("a_true_predicate ... ok"),
+        "a holding predicate must pass:\n{report}"
+    );
+    assert!(
+        report.contains("a_deliberately_false_predicate ... FAILED"),
+        "a false predicate must fail — its body was executed:\n{report}"
+    );
+    // The failure carries the assert's own predicate text and hint, recovered
+    // from the source at the call site: evidence the assert itself was reached,
+    // not merely that a verdict was synthesized.
+    assert!(
+        report.contains("1 == 2 — this predicate is false on purpose"),
+        "the failed assert must report its predicate and hint:\n{report}"
+    );
+    assert!(
+        report.contains("test result: FAILED. 1 passed; 1 failed"),
+        "the summary counts both outcomes:\n{report}"
+    );
+    assert!(
+        !report.contains("VACUOUS"),
+        "the vacuity vocabulary died with the dispatch slice:\n{report}"
+    );
+    assert_ne!(
+        exit, 0,
+        "a suite with a failing test never exits 0:\n{report}"
+    );
+    drop(guard);
+}
+
+/// The other half of the binary suite verdict: an app whose every `test fn`
+/// holds exits `0` and reads `ok`. Paired with the case above, the two pin that
+/// the exit code tracks the BODIES — a runner stuck on either answer fails one
+/// of them.
+#[test]
+fn an_all_passing_suite_exits_zero() {
+    let key = unique_key();
+    let guard = Teardown::new(&key);
+    let project = write_project(ALL_PASSING);
+
+    let (exit, stdout, stderr) = run_ck_test(&key, &project);
+    let report = String::from_utf8_lossy(&stdout).into_owned();
+    assert!(
+        report.contains("test result: ok. 1 passed; 0 failed"),
+        "a wholly passing suite reads `ok`:\n{report}{stderr}"
+    );
+    assert_eq!(exit, 0, "a wholly passing suite exits 0:\n{report}{stderr}");
     drop(guard);
 }
 
