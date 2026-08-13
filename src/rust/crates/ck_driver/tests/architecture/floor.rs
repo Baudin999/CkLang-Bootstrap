@@ -128,7 +128,7 @@ const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[
 ];
 
 /// The repo root: two levels above the workspace root (`<repo>/src/rust`).
-fn repo_root() -> PathBuf {
+pub(crate) fn repo_root() -> PathBuf {
     workspace_root()
         .parent()
         .and_then(Path::parent)
