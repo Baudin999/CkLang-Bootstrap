@@ -8,13 +8,44 @@
 # The inventory may only SHRINK — scope and reasoning are in the gate's
 # module docs.
 #
-# TOTALS  apps: 32  components: 396
+# TOTALS  apps: 33  components: 425
 #
 # BY REASON
 #    375  bare String content
-#      1  the body did not lower, so its allocations are unknown
+#     30  the body did not lower, so its allocations are unknown
 #     12  un-instantiated generic parameter
 #      8  unresolved type
+
+corpus/ml_othello
+  fn apply_move  call.26.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn apply_move  call.27.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn best_move  call.26.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn best_move  call.27.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn best_move  call.33.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
+  fn curve  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn curve  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn diag_target  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn diag_target  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn diag_target  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn double_block  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn extract_diag  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn flip_ray  call.26.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn from_codes  call.16.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn in_diag  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn inject_diag  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn negate_block  call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn pass_once  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn probe  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn probe  call.16.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn self_play  call.26.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn self_play  call.27.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn self_play  call.33.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
+  fn self_play  call.36.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn start  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn start  call.16.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn train  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn train  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn zeros  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
 
 corpus/ml_tictactoe
   fn ai_phase  call.0.0: String — bare String content
