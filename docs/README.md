@@ -1,46 +1,77 @@
-# CkLang
+# CkLang — the documentation
 
-An AI-first programming language — terse, type-safe, and designed for machine authorship over human comfort.
+One file per **subject**. Each is written in two sections and nothing else:
 
-## What makes it different
+- **SOLL** — what the language intends. Every claim cites its authority: a
+  locked decision, an active plan section, or an owner statement on record.
+- **IST** — what the compiler does today. Behaviour is stored in
+  [`tests/capability/`](../tests/capability/) and in the gate tests; an IST
+  section **names** cells and gates and never restates their verdicts. A prose
+  copy of a capability fact is a second store that goes stale the moment a slice
+  lands.
 
-CkLang is built on the bet that the next generation of programmers — human and AI — needs a language where the compiler verifies more, where every line does only what its punctuation says it does, and where architecture is enforced by the type system rather than convention.
+If a subject file and a cell disagree, **the cell is right**. If you need a fact
+no cell holds, probe it (`CLAUDE.md` §3) — and the probe becomes a cell.
 
-The targets:
+### How to read a citation
 
-- **Terse but unambiguous.** Small keyword set. Orthogonal four-symbol grammar. No hidden control flow.
-- **90%+ of bugs caught at compile time.** No nulls. No exceptions. No unhandled errors. No surprise I/O. No resource leaks.
-- **Architecture baked in.** No classes; compile-time dependency resolution via capabilities.
-- **Async, cleanup, and effects in the core language**, not bolted on. Concurrency is via typed actor mailboxes — the v1 transport; channels and pub-sub are post-v1 library patterns layered on `Mailbox` ([open questions](open-questions.md)).
-- **No garbage collector.** Memory is scoped by the actor model — actor-local arenas, with ownership transferred on `send`. No tracing pauses, no hidden deallocation; allocation context is visible in the effect row via `Alloc<Ctx>`.
-- **Compiler-team-grade error messages**, with stable error codes and "did you mean" suggestions.
-- **The editor ships with the language.** `ck edit` is part of the toolchain and is itself a CkLang program — actors produce UI as data, egui paints. Source editor, diagnostics, live actor tree, endpoint inspector, replay scrubber, AI-patch review — one tool, one process, one place the human goes. Turtles all the way down.
+- `Types.ck:216` · `Floor.ck:27` · `Operators.ck:29` — a **live** file. Open it.
+- `docs/decisions/…` — a locked ledger. Open it.
+- `plan_grammar.md` · `plan_sizes.md` · `plan_determinism.md` — the **active**
+  plans. Open them.
+- Any other `plan_*.md`, `slice_*.md` or `docs/impl/…` reference — the
+  historical file the decision was *recorded* in. Those files were absorbed into
+  this tree on 2026-08-13 and now live only in git history. **The dated owner
+  decision quoted beside the citation is the authority**, not the file.
 
-## Status
+---
 
-CkLang is in the design phase. There is no implementation yet. These documents capture the decisions made so far and the questions still open.
+## Subjects
 
-## Where to look
+| subject | file |
+|---|---|
+| principles — the bets, the load-bearing decisions | [principles.md](principles.md) |
+| syntax — the four symbols, the algebras, statements | [syntax.md](syntax.md) |
+| values — records, tuples, `data`, `newtype`, coercion | [values.md](values.md) |
+| modules — files, headers, visibility, the root units | [modules.md](modules.md) |
+| traits | [traits.md](traits.md) |
+| coherence — the key, uniqueness, selection | [coherence.md](coherence.md) |
+| operators — `Operators.ck`, precedence, no associativity | [operators.md](operators.md) |
+| literals — the literal DSL and `trait Literal<T>` | [literals.md](literals.md) |
+| world types — `Color`, `Money`, `Geo`, the temporal set, the leaves | [world-types.md](world-types.md) |
+| units — commissioned, unratified, unbuilt | [units.md](units.md) |
+| actors — state, `receive`, the ring, the tick | [actors.md](actors.md) |
+| networking — sockets, HTTP, routing, the wayward | [networking.md](networking.md) |
+| effects — declarations, rows, mocks, providers | [effects.md](effects.md) |
+| errors — errors as data, `trap`, `Panic`, diagnostics | [errors.md](errors.md) |
+| the meta stream — assert and observability | [meta-stream.md](meta-stream.md) |
+| sizes and memory — arenas, slots, the composition | [sizes.md](sizes.md) |
+| the floor — intrinsics, the 1:1 test, `Floor.tick` | [floor.md](floor.md) |
+| runtime and lowering — the pipeline | [runtime.md](runtime.md) |
+| the standard library — the roster and its status | [stdlib.md](stdlib.md) |
+| testing — the gates, the matrix, the ratchets | [testing.md](testing.md) |
+| tooling — the driver and the editor | [tooling.md](tooling.md) |
+| UI and reactivity — one model, three proposals | [ui.md](ui.md) |
+| AI — the ML corpus and the training loop | [ai.md](ai.md) |
 
-- **[principles.md](principles.md)** — what we're optimizing for and what we learn from Go, Zig, Rust
-- **[syntax.md](syntax.md)** — the orthogonal four-symbol grammar, the wildcard, the keyword algebra
-- **[types.md](types.md)** — `data` declarations (sum types), generics, pattern matching, primitives
-- **[records.md](records.md)** — product types, construction, update with `with`, implicit return
-- **[traits.md](traits.md)** — type-class behavior contracts, impls, the strict orphan rule, type constraints
-- **[effects.md](effects.md)** — effect declarations, the mandatory `test` block, `test fn` for test functions, mocks-as-parameters
-- **[actors.md](actors.md)** — the unit of execution, the slot model, multi-typed `receive`, HTTP auto-routing, supervision
-- **[modules.md](modules.md)** — file = module, mandatory `mod` header line, `.ckh` header + `.ck` impl pair, structural visibility
-- **[configuration.md](configuration.md)** — the three config layers: effect surface, `config.{env}.ck` resolution, and the `.env` runtime-values layer (`LOG_LEVEL`, `CK_TRANSPORT`, secrets)
-- **[errors.md](errors.md)** — the `effect` clause, error propagation, `catch`, defer
-- **[assert.md](assert.md)** — invariant checks as meta-substrate observations (soft asserts + `Assert::guard`), the observability hook
-- **[meta-substrate.md](meta-substrate.md)** — the AI-input substrate: Meta effect, MetaEvent schema, subscription, custom telemetry
-- **[runtime.md](runtime.md)** — the execution engine: one-semantics/plural-lowerings, the actor lowering taxonomy, the native floor, FFI-as-actor, the floor's up/downcalls
-- **[editor.md](editor.md)** — the bundled editor: `ck edit`; UI as actor output; runtime inspection, hot reload, deterministic replay
-- **[compiler-level-testing.md](compiler-level-testing.md)** — multi-file fenced fixtures + auto-DI'd compiler artifacts + `Testing::trap` operation + four validators that co-evolve with the compiler
-- **[http-routing.md](http-routing.md)** — language-level route grammar, per-method slots, OpenAPI emission, runtime dispatch from socket to actor
-- **[stdlib/](stdlib/README.md)** — the standard library: per-effect and per-type files (`effect_*.md`, `type_*.md`) plus an index of what's locked, sketched, and pending
-- **[open-questions.md](open-questions.md)** — what's not yet decided
+## Reference
 
-## Implementation
+- [`decisions/`](decisions/) — the locked decision ledgers. **Do not rewrite
+  them**; a subject file may re-point at one, never restate it.
+  - [`decisions-backend-locks.md`](decisions/decisions-backend-locks.md) — B1–B16
+  - [`decisions-error-and-type-model.md`](decisions/decisions-error-and-type-model.md)
+  - [`decisions-assert-model.md`](decisions/decisions-assert-model.md)
+  - [`decisions-scheduler-model.md`](decisions/decisions-scheduler-model.md)
+- [`errors/`](errors/) — one page per diagnostic code.
 
-Docs describing how the compiler, runtime, and editor are built live under `docs/impl/`. See [impl/README.md](impl/README.md) for the planned doc set and current blocking status — implementation docs are not authored while open design questions in [open questions](open-questions.md) gate the relevant content.
+## Where truth actually lives
+
+| question | answer |
+|---|---|
+| what may I do at all? | `CLAUDE.md` — the contract |
+| what is the language for? | `CLAUDE.md` §0–§1, then [principles.md](principles.md) |
+| what does the compiler do **today**? | [`tests/capability/`](../tests/capability/) |
+| what is being built right now? | `plan_grammar.md` · `plan_sizes.md` · `plan_determinism.md` |
+| where is the work up to? | `handoff.md` |
+| what is architecturally forbidden? | `src/rust/crates/ck_driver/tests/architecture/` |
+| what does the language content say? | the root `.ck` units — the authored spec; `tests/corpus/stdlib/` is the loader-live copy |
