@@ -59,16 +59,76 @@ use crate::program::Roster;
 /// page that declares the boot site is whichever page wrote this call.
 const BOOT_SITE: &str = "Program::boot";
 
-/// Expand the `Program::boot(cell)` site in `src` against `roster`, returning
-/// the regenerated page — or `None` if the page has no such site, which is
-/// every page but the entry shell.
-pub(crate) fn expand(src: &str, tree: &SyntaxNode, roster: &Roster) -> Option<String> {
-    let site = find_site(src, tree)?;
-    let mut out = String::with_capacity(src.len());
-    out.push_str(&src[..site.start]);
-    out.push_str(&emit(roster, &site.arg, &site.indent));
-    out.push_str(&src[site.end..]);
-    Some(out)
+/// The entry hand-off site — the second half of ruling #34's "entry is an
+/// entry, not a topology class".
+///
+/// `Program::entry()` is written by the entry shell an app with its OWN
+/// `fn main` boots through (`BootEntry.ck`). It expands to a plain call of that
+/// `fn main`, so the app's entry becomes something the shell CALLS rather than
+/// something that REPLACES the shell — which is what lets the boot run first
+/// for this app shape too.
+const ENTRY_SITE: &str = "Program::entry";
+
+/// What the shell expansion knows: the declared roster, and the module holding
+/// the app's own free `fn main` (`None` when the app declares none, and in the
+/// stdlib-only closure, which has no app at all).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Shell<'a> {
+    pub roster: &'a Roster,
+    pub entry_module: Option<&'a str>,
+}
+
+/// Expand an entry shell's sites in `src`, returning the regenerated page — or
+/// `None` if the page carries neither site, which is every page but a shell.
+///
+/// Both sites SELF-DELETE when they have nothing to say: an empty roster emits
+/// no `ck_start`, and an absent `fn main` emits no hand-off. That is the opt-in
+/// law as a property of the text, and it is why a page carrying a site still
+/// compiles in a closure that supplies neither fact.
+pub(crate) fn expand(src: &str, tree: &SyntaxNode, shell: Shell<'_>) -> Option<String> {
+    let mut out: Option<String> = None;
+    for (name, emitter) in [
+        (BOOT_SITE, Emitter::Boot(shell.roster)),
+        (ENTRY_SITE, Emitter::Entry(shell.entry_module)),
+    ] {
+        let src = out.as_deref().unwrap_or(src);
+        // Re-parse between sites: the first expansion moved every byte after
+        // it, so the second site's span must come from the text it now sits in.
+        let owned;
+        let tree = if out.is_some() {
+            owned = ck_parser::parse(tree.span.file, ck_lex::lex(tree.span.file, src)).tree;
+            &owned
+        } else {
+            tree
+        };
+        let Some(site) = find_site(src, tree, name) else {
+            continue;
+        };
+        let mut next = String::with_capacity(src.len());
+        next.push_str(&src[..site.start]);
+        next.push_str(&emitter.emit(&site.arg, &site.indent));
+        next.push_str(&src[site.end..]);
+        out = Some(next);
+    }
+    out
+}
+
+/// What one site expands to.
+enum Emitter<'a> {
+    /// The declared instances, one `ck_start` statement each.
+    Boot(&'a Roster),
+    /// The app's own `fn main`, called by the shell.
+    Entry(Option<&'a str>),
+}
+
+impl Emitter<'_> {
+    fn emit(&self, arg: &str, indent: &str) -> String {
+        match self {
+            Self::Boot(roster) => emit(roster, arg, indent),
+            Self::Entry(None) => String::new(),
+            Self::Entry(Some(module)) => format!("{indent}{module}::main();\n"),
+        }
+    }
 }
 
 /// The replacement text for one boot site, covering the whole consumed
@@ -107,9 +167,9 @@ struct Site {
 /// The range covers the whole **statement** — the call, its trailing `;`, and
 /// the indentation before it — so an empty roster deletes a line rather than
 /// leaving a stray `;` the parser would then reject.
-fn find_site(src: &str, tree: &SyntaxNode) -> Option<Site> {
-    let call = find_call(src, tree)?;
-    let arg = arg_text(src, call)?;
+fn find_site(src: &str, tree: &SyntaxNode, name: &str) -> Option<Site> {
+    let call = find_call(src, tree, name)?;
+    let arg = arg_text(src, call).unwrap_or_default();
     let call_start = call.span.start.to_usize();
     let start = line_start(src, call_start);
     Some(Site {
@@ -120,19 +180,19 @@ fn find_site(src: &str, tree: &SyntaxNode) -> Option<Site> {
     })
 }
 
-/// The first `Call` node whose callee path is [`BOOT_SITE`].
-fn find_call<'a>(src: &str, node: &'a SyntaxNode) -> Option<&'a SyntaxNode> {
-    if node.kind == SyntaxKind::CallExpr && callee_is_boot(src, node) {
+/// The first `Call` node whose callee path is `name`.
+fn find_call<'a>(src: &str, node: &'a SyntaxNode, name: &str) -> Option<&'a SyntaxNode> {
+    if node.kind == SyntaxKind::CallExpr && callee_is(src, node, name) {
         return Some(node);
     }
     node.children.iter().find_map(|child| match child {
-        SyntaxChild::Node(inner) => find_call(src, inner),
+        SyntaxChild::Node(inner) => find_call(src, inner, name),
         SyntaxChild::Token(_) => None,
     })
 }
 
-/// Whether `call`'s callee is the literal path `Program::boot`.
-fn callee_is_boot(src: &str, call: &SyntaxNode) -> bool {
+/// Whether `call`'s callee is the literal path `name`.
+fn callee_is(src: &str, call: &SyntaxNode, name: &str) -> bool {
     let Some(SyntaxChild::Node(callee)) = call.children.first() else {
         return false;
     };
@@ -140,7 +200,7 @@ fn callee_is_boot(src: &str, call: &SyntaxNode) -> bool {
         return false;
     }
     let span = callee.span;
-    src[span.start.to_usize()..span.end.to_usize()].trim() == BOOT_SITE
+    src[span.start.to_usize()..span.end.to_usize()].trim() == name
 }
 
 /// The call's single argument, as written. The generated calls thread it
@@ -192,10 +252,21 @@ mod tests {
     }
 
     fn expand_page(body: &str, roster: &Roster) -> Option<String> {
+        shell_page(body, roster, None)
+    }
+
+    fn shell_page(body: &str, roster: &Roster, entry_module: Option<&str>) -> Option<String> {
         let src = page(body);
         let file = FileId(0);
         let tree = parse(file, lex(file, &src)).tree;
-        expand(&src, &tree, roster)
+        expand(
+            &src,
+            &tree,
+            Shell {
+                roster,
+                entry_module,
+            },
+        )
     }
 
     fn roster(rows: &[(&str, u32)]) -> Roster {
@@ -271,6 +342,49 @@ mod tests {
             "generated page must parse: {:?}",
             parsed.diagnostics
         );
+    }
+
+    #[test]
+    fn the_entry_site_calls_the_apps_own_fn_main() {
+        let out = shell_page("  Program::entry();\n", &roster(&[]), Some("Main")).unwrap();
+        assert_eq!(out, page("  Main::main();\n"));
+    }
+
+    #[test]
+    fn the_entry_site_deletes_itself_without_an_app_entry() {
+        // The stdlib-only closure supplies no app, so the shell must still
+        // compile with nothing to hand off to.
+        let out = shell_page("  Program::entry();\n", &roster(&[]), None).unwrap();
+        assert_eq!(out, page(""));
+    }
+
+    #[test]
+    fn both_sites_expand_in_one_pass() {
+        // The boot site moves every byte after it, so the entry site's span has
+        // to be re-derived from the text the first expansion produced.
+        let out = shell_page(
+            "  Program::boot(sup.id);\n  Program::entry();\n",
+            &roster(&[("W::W", 2)]),
+            Some("App"),
+        )
+        .unwrap();
+        assert_eq!(
+            out,
+            page("  W::ck_start(sup.id);\n  W::ck_start(sup.id);\n  App::main();\n")
+        );
+    }
+
+    #[test]
+    fn a_shell_with_both_sites_and_neither_fact_empties_cleanly() {
+        let out = shell_page(
+            "  Program::boot(sup.id);\n  Program::entry();\n",
+            &roster(&[]),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out, page(""), "both sites self-delete");
+        let file = FileId(0);
+        assert!(parse(file, lex(file, &out)).diagnostics.is_empty());
     }
 
     #[test]
