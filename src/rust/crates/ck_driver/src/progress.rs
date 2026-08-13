@@ -463,14 +463,21 @@ mod tests {
     }
 
     #[test]
-    fn bounded_actor_prints_calculated_and_measured_with_fully_bounded_note() {
-        // The helloWorld shape: fully bounded, zero bytes, measured high-water 0.
+    fn bounded_actor_prints_calculated_and_measured_with_composed_note() {
+        // The helloWorld shape: bounded where composed, zero bytes, measured
+        // high-water 0. The note is "(bounded where composed; …)" — never
+        // "(fully bounded)" — because the call-stack region is NOT COMPOSED
+        // until plan_call_stack lands (#40: a positive claim about a region
+        // the analysis did not compute is a false proof in miniature).
         let report = format_arena_report(&arena(vec![]), Some(0));
         assert!(
             report.contains("arena (calculated): 0 B bounded"),
             "calculated line present: {report}"
         );
-        assert!(report.contains("(fully bounded)"), "bounded note: {report}");
+        assert!(
+            report.contains("(bounded where composed; call stack pending plan_call_stack)"),
+            "bounded note: {report}"
+        );
         assert!(
             report.contains("arena (measured high-water): 0 B"),
             "measured line present: {report}"
