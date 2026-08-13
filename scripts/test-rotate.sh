@@ -77,7 +77,7 @@ if [[ "${1:-}" == "--dry-run" ]]; then
     exit 0
 fi
 
-if taskset -c "$cpu_list" "$REPO_ROOT/scripts/test.sh" "$@"; then
+if CK_VIA_TEST_ROTATE=1 taskset -c "$cpu_list" "$REPO_ROOT/scripts/test.sh" "$@"; then
     echo "test-rotate: GREEN on rotation #${idx} (excluded core ${excluded_core})"
 else
     rc=$?

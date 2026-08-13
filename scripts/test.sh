@@ -15,8 +15,15 @@
 # topic emits. See `src/rust/crates/ck_driver/tests/conformance.rs`.
 #
 
-echo "use test-rotate.sh to spare my CPU, we already have broken P-cores."
-exit 1;
+# Direct invocation is refused: this machine has a degraded P-core (see
+# cpu_broken.md) and the gate must run through test-rotate.sh, which offlines
+# nothing but pins the run to a rotating CPU subset and refuses if the bad
+# core is back online. test-rotate.sh sets the marker below when it is the
+# caller; nothing else may set it.
+if [[ "${CK_VIA_TEST_ROTATE:-}" != "1" ]]; then
+    echo "use test-rotate.sh to spare my CPU, we already have broken P-cores." >&2
+    exit 1
+fi
 
 set -euo pipefail
 
