@@ -44,6 +44,7 @@ mod config;
 pub mod container;
 mod disassemble;
 mod dispatch;
+pub mod door;
 pub mod harness;
 pub mod link;
 /// The driver's exotic-literal matcher — the `ck_lex` capability that turns an

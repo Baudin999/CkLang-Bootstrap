@@ -64,6 +64,7 @@ use super::{ClosureAnalysis, CompileError, Tables, analyze_closure};
 
 mod allocs;
 mod decls;
+pub use decls::NOT_COMPOSED;
 mod fns;
 mod program;
 
@@ -85,6 +86,30 @@ pub const GENERATOR: &str = "ckc sizes";
 /// a query answers about a program the compiler understands, or it answers with
 /// the diagnostics. It never emits a partial tree.
 pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileError> {
+    app_sizes_and_faults(app_root, stdlib_root).map(|(tree, _)| tree)
+}
+
+/// Every entry point whose composed footprint the compiler cannot bound — the
+/// E0760 door's input ([`fns::FootprintFault`]).
+///
+/// Shares [`app_sizes`]'s single pass rather than repeating it, so the refusal
+/// and the tree that explains it can never disagree about the same program.
+///
+/// # Errors
+/// As [`app_sizes`]: the closure's own front-end diagnostics.
+pub fn app_footprint_faults(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Result<Vec<fns::FootprintFault>, CompileError> {
+    app_sizes_and_faults(app_root, stdlib_root).map(|(_, faults)| faults)
+}
+
+/// The one pass: the report tree and the door's faults, off the same plans and
+/// the same closure-wide call graph.
+fn app_sizes_and_faults(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Result<(Node, Vec<fns::FootprintFault>), CompileError> {
     let loaded = crate::query::clean_closure(app_root, stdlib_root)?;
 
     let mut interner = Interner::new();
@@ -148,7 +173,8 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
     if let Some(node) = program::node(plans.iter().any(|p| p.registers_tick)) {
         root.push(node);
     }
-    Ok(root)
+    let faults = fns::entry_faults(&plans, &program);
+    Ok((root, faults))
 }
 
 /// The root node's label. `display_path` renders a path beneath the cwd

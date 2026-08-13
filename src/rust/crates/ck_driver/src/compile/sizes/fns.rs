@@ -92,6 +92,45 @@ pub(super) fn measured_value(size: &ck_types::TypeSize) -> String {
     format!("{}{MEASURED}", size_value(size))
 }
 
+/// Which program a fn is the entry of. **One law, no test carve-out**
+/// (ruling #41): `ckc test` compiles a freestanding binary, so a test binary is
+/// a program and its footprint is priced by the same door as `run`'s. The two
+/// are distinguished only so a diagnostic can name the right entry.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EntryKind {
+    /// The `run` entry — a freestanding `fn main`.
+    Run,
+    /// A `ckc test` entry — one `test fn`.
+    Test,
+}
+
+impl EntryKind {
+    /// How a diagnostic names this entry's program.
+    pub const fn program(self) -> &'static str {
+        match self {
+            Self::Run => "the program",
+            Self::Test => "the test binary",
+        }
+    }
+}
+
+/// One entry point whose composed footprint the compiler could not bound, with
+/// the components that defeated it — the door's whole input.
+pub struct FootprintFault {
+    /// The declaring file, as `load::display_path` renders it — the key the
+    /// check pass attributes the diagnostic by (the two passes are separate
+    /// loads, so `FileId`s do not compare across them; byte offsets do).
+    pub file: String,
+    /// The entry as the report names it (`fn main`, `test fn round_trips`).
+    pub label: String,
+    /// Run entry or test entry.
+    pub kind: EntryKind,
+    /// The entry declaration's name span, for the diagnostic's primary label.
+    pub span: ck_span::Span,
+    /// Every component of this entry's composed chain that has no bound.
+    pub components: Vec<ck_types::UnboundedComponent>,
+}
+
 /// One planned function node.
 pub(super) struct FnPlan {
     kind: &'static str,
@@ -104,6 +143,10 @@ pub(super) struct FnPlan {
     depth: Option<u64>,
     /// This fn's own identity, so the closure-wide graph can index it.
     fn_id: FnId,
+    /// Set when this fn is a program entry — the roots the E0760 door prices.
+    /// `None` for an ordinary fn, whose footprint only matters through the
+    /// entries that reach it.
+    entry: Option<EntryKind>,
     /// Direct callees as resolver identities — **not** file-local indices.
     /// A program's deepest chain does not stop at a file boundary, so the
     /// edges are resolved against the whole closure in [`program_graph`].
@@ -125,6 +168,16 @@ pub(super) fn plan(
     interner: &mut Interner,
 ) -> Vec<FnPlan> {
     let rows = collect_rows(f, scope, interner);
+    // The run entry, located the one way the driver already locates it
+    // (`fn_main.rs`: `scope.lookup(intern("main"))`) — the language's own
+    // entry-point rule, not a second name probe invented here. An actor page
+    // has no `main`; its roots are `spawn`/`receive`, which need the arena-root
+    // marker plan_call_stack owns (ruling #40), so they are not entries YET and
+    // this is the gap DET-2's retirement note records.
+    let main_id = match scope.lookup(interner.intern("main")).map(|e| e.item) {
+        Some(ck_hir::ItemRef::Fn(id)) => Some(id),
+        _ => None,
+    };
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
         let (locals, floor) = frame_of(f, scope, resolved, ctx, r, interner);
@@ -135,6 +188,13 @@ pub(super) fn plan(
             locals,
             depth: r.decl.recursion_depth(&f.src),
             fn_id: r.fn_id,
+            entry: if r.kind == kind::TEST {
+                Some(EntryKind::Test)
+            } else if Some(r.fn_id) == main_id {
+                Some(EntryKind::Run)
+            } else {
+                None
+            },
             callee_ids: super::super::recursion::callee_fn_ids(r.fn_id, resolved),
             generated: f.expansions.is_generated_fn(r.span.start.to_usize()),
             floor,
@@ -342,6 +402,38 @@ pub(super) fn render_all(file: &FilePlan<'_>, base: usize, program: &ProgramGrap
 pub(super) struct ProgramGraph {
     graph: CallGraph,
     frames: Vec<TypeSize>,
+}
+
+/// Every entry point whose composed footprint carries an unbounded component.
+///
+/// This is the E0760 door's input, and it reads the SAME composition the report
+/// prints — one analysis, two consumers, so the diagnostic can never disagree
+/// with the tree that explains it. An entry with a clean chain contributes
+/// nothing; a non-entry fn is never asked, because §1 gates the memory the
+/// program can use, not every declaration the project holds (ruling #35 (b):
+/// an un-instantiated generic declaration is not memory the program can reach).
+pub(super) fn entry_faults(files: &[FilePlan<'_>], program: &ProgramGraph) -> Vec<FootprintFault> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for file in files {
+        for p in &file.fns {
+            let i = at;
+            at += 1;
+            let Some(kind) = p.entry else { continue };
+            let chain = deepest_chain_rec(&program.graph, i);
+            if chain.unbounded.is_empty() {
+                continue;
+            }
+            out.push(FootprintFault {
+                file: file.path.clone(),
+                label: p.label.clone(),
+                kind,
+                span: p.span,
+                components: chain.unbounded,
+            });
+        }
+    }
+    out
 }
 
 /// Assemble [`ProgramGraph`] over every planned fn in every file.

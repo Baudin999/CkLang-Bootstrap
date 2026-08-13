@@ -261,16 +261,25 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
 
     let mut out = String::new();
     out.push('\n');
+    // `call_stack` reports NOT COMPOSED, never a number — ruling #40. Nothing
+    // composes an actor's call-stack region yet, and printing the `0` the empty
+    // frames slice yields would claim a bound nobody computed. The same string
+    // the `ckc sizes` tree prints, from the same constant.
     let _ = write!(
         out,
-        "arena (calculated): {} B bounded  [state {} B, call_stack {} B, mailbox {} B]",
+        "arena (calculated): {} B bounded  [state {} B, call_stack {}, mailbox {} B]",
         calculated.bounded_bytes(),
         calculated.state_bytes,
-        calculated.call_stack.bytes(),
+        crate::compile::NOT_COMPOSED,
         calculated.mailbox.bytes(),
     );
     if calculated.is_bounded() {
-        out.push_str("  (fully bounded)\n");
+        // NOT "(fully bounded)" — one region above is NOT COMPOSED, so this
+        // total is bounded over the regions that WERE composed, and saying more
+        // would be the false proof ruling #40 forbids. `is_bounded()` answers
+        // "no unbounded components among what was folded", which is a narrower
+        // claim than the phrase it used to print.
+        out.push_str("  (bounded where composed; call stack pending plan_call_stack)\n");
     } else {
         out.push('\n');
         let _ = writeln!(

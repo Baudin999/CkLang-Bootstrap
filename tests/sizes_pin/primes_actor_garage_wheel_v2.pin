@@ -29,7 +29,7 @@ tests/corpus/primes_actor_garage_wheel_v2
         id: u64                     8 B
         sup: u64                    8 B
         tick: TickHandle            8 B
-      call stack                    0 B
+      call stack                    NOT COMPOSED (→ plan_call_stack)
       mailbox                       0 B
     fn wheel_byte                   8 B (frame slots + body allocations)
       frame (this activation)       8 B (frame slots + body allocations)
@@ -128,6 +128,6 @@ tests/corpus/primes_actor_garage_wheel_v2
 
 ## `ckc run --mem` — exit 0
 
-arena (calculated): 24 B bounded  [state 24 B, call_stack 0 B, mailbox 0 B]  (fully bounded)
+arena (calculated): 24 B bounded  [state 24 B, call_stack NOT COMPOSED (→ plan_call_stack), mailbox 0 B]  (bounded where composed; call stack pending plan_call_stack)
 arena (measured high-water): 0 B
 gate: calculated >= measured — held

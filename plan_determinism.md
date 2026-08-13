@@ -31,7 +31,7 @@ All paths below are relative to `src/rust/crates/` for Rust and
 | ID | what · where | breaks | status | retired by |
 |---|---|---|---|---|
 | DET-1 | the live bump allocator — `Arena.ck` (`install`/`alloc`/`bump`), wired by `ck_driver/src/compile/arena.rs` | rules 1, 3, 4 | **LIVE** | plan_sizes S3, then delete whole |
-| DET-2 | unbounded footprints reported, not refused — `ck_driver/src/compile/sizes/mod.rs:303`, `ck_driver/src/lib.rs:139-140, 540` | rule 2 | **LIVE** | **this plan, §3** |
+| DET-2 | unbounded footprints reported, not refused | rule 2 | **RETIRING — the door landed (§3 U1); the carrier ledger drives to 0, then hard** | **this plan, §3** + the retirement note below |
 | DET-3 | tick table: `CAPACITY = 64` + runtime `trapnz` — `ck_codegen/src/tick.rs:79, 164-168` | rules 3, 4 | **LIVE** | plan_sizes S3 (geometry) + decision §5.3 (the bound) |
 | DET-4 | the byte-constant fabric — hand-asserted geometry across 10+ sites (list below) | proof-by-constant | **LIVE** | plan_sizes S3–S4 |
 | DET-5 | `sizeof` answers the wrong question — inline crossing width, not totality | the query lies | **LIVE** | plan_sizes S2–S3 |
@@ -96,6 +96,33 @@ not a design: `ck_driver/src/compile/fn_main.rs:469` already makes
 `sizeof::<T>()` on an unbounded type a **hard error** ("has no static size — is
 unbounded"). Same fact, two doors, opposite verdicts. Retirement: §3, this
 plan's own work.
+
+#### DET-2's retirement note — what "the door landed" does NOT mean
+
+**E0760 landed (§3 U1) and DET-2 is RETIRING, not retired.** Two things are
+still open, recorded here so the row cannot be read as finished:
+
+1. **The carrier ledger is not zero.** 12 apps are downgraded, each with the gap
+   that retires it (`ck_driver::door::CARRIERS`, shrink-only and closed to new
+   entries). Until it reaches 0 the door is a check error and the build still
+   links — #13's staging, deliberately.
+2. **Actor entries are not priced at all** (ruling #40). The arena-root marker
+   that would make `spawn`/`receive` footprint roots is flow-of-execution
+   modeling folded into `plan_call_stack`, together with the a2 call-stack Σ.
+   So **"the door landed" must never be read as "actor stacks are proven"** —
+   no actor's call-stack region has been composed by anything yet.
+
+   The gap is kept loud rather than latent, per #40's binding condition: the
+   actor call-stack region prints **NOT COMPOSED (→ plan_call_stack)**, never
+   `0 B`, on both surfaces (`ckc sizes` and `--mem`, from one shared constant),
+   and the `--mem` total says "bounded where composed" rather than "fully
+   bounded". A number nobody computed is a false proof in miniature, and §1's
+   law governs a report's positive claims as much as the door's refusals.
+
+   Measured when this landed: zero actor entry chains carry unbounded across the
+   corpus, so pricing them would not have changed the firing set today. That is
+   why it is debt for future programs rather than a hole in this stage — and why
+   it is written down instead of assumed harmless.
 
 ### DET-3 — a runtime capacity trap in generated code.
 
@@ -245,14 +272,43 @@ REFUSED at build ("has no static size — is unbounded") and now folds to a
 number — probed both ways on the same source, pinned as the
 `sizeof_a_string_bearing_record` cell.
 
-**Stage U1 — the diagnostic.** An unbounded component in any actor's footprint
-is a compile **error** with its own code at `check`/`build`/`run` — the same
-door `fn_main.rs:469` already guards for `sizeof`, generalized from "the query
-you asked" to "the program you compiled." The query commands may still *print*
-the analysis (a diagnostic needs a body), but nothing links. Capability cells
-for every moved cell in the same commit — the moves are refusal→refusal-earlier
-and report→refusal, exactly what the matrix's reconciled-strict gate exists to
-force.
+**Stage U1 — the diagnostic. LANDED (2026-08-13).** **E0760**, the first code of
+the PROOF family (#15), refuses at `ckc check` any **entry point** whose composed
+footprint carries a component the compiler cannot bound. `ckc sizes` still
+prints the analysis — a diagnostic needs a body to point at — and per #13's
+staging the build still links while the carrier ledger drives to zero.
+
+**Three sets, and they are not the same set** — the distinction this stage
+exists to keep straight:
+
+| | what it holds | today |
+|---|---|---|
+| the **door** | entries whose composed chain is unprovable → E0760 | 12 apps |
+| the **ledger** (`unbounded_inventory.txt`) | every row the *analysis* cannot prove, entry-reachable or not | 263 rows / 12 apps |
+| the **carrier list** (`ck_driver::door::CARRIERS`) | the door's firing set, downgraded while its gap is open | 12, shrink-only, closed |
+
+The door prices **entries, not declarations** (#35 (b)): an un-instantiated
+generic `fn` nothing calls is not memory the program can reach, so it stays a
+ledger row and never fires. And it prices **run entries AND test entries**
+(#41, in law): `ckc test` compiles a freestanding binary, so a test binary is a
+program — a carve-out would make the test path a shadow language where the
+memory law does not apply.
+
+The carrier list is #13's drive-to-0 applied per app, with all three of #41's
+clauses machine-enforced: every entry names the gap that retires it, the count
+is asserted shrink-only in the architecture suite (`architecture/door.rs`
+D1/D2), and **admission is closed** — a new app arriving with an unbounded
+footprint is refused outright, because a ratchet that admits entries is a
+ceiling. Retiring the twelve is three pieces of work, not twelve: the `ck_lower`
+gaps (2 apps), per-instantiation generic sizing (4), and the test-substrate
+slices (6).
+
+**Not capability cells, and the reason is #13 itself.** The matrix observes the
+compile pipeline; E0760 is staged as a check error while the build still links,
+so an app the door refuses is still honestly `runs: 42` to the matrix. The
+door's evidence is `ck_driver/tests/footprint_door.rs`, which pins both halves
+of the staging in one test so they cannot drift. When "then hard" lands, these
+become ordinary `typecheck: E0760` cells.
 
 **Stage U2 — the ratchet.** New error-level rule in
 `ck_driver/tests/architecture/`: **no report-only bound path** — any size
