@@ -67,7 +67,9 @@ pub use lower::{lower_body, lower_body_typed};
 mod paths;
 
 mod provider;
-pub use provider::{ProjectProviders, ProviderEntry, ProviderTable, collect_project_providers};
+pub use provider::{
+    ProjectProviders, ProviderEntry, ProviderSource, ProviderTable, collect_project_providers,
+};
 
 mod same_name_alias;
 use same_name_alias::{SelfAliasCandidate, reconcile_self_aliases};

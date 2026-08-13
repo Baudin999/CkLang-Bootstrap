@@ -47,14 +47,22 @@ We will extend that during our development. For me:
   compiler-lowered narrow, separate from the actor path), change shape, or die?
 
 We do not have a "stack trace" yet. I think that must land before we can talk about a call-site. We do not even have the idea of a "stack" and
-the flow of execution. Land that first in a slice.
+the flow of execution. Land that first in a slice. Write plan_call_stack.md most should be in CkLang. REF: STACK
 
   Standing confirmations (one word each):
 
   6. Grammar P3 — the parse engine stays Rust, content-free; self-hosting stays a named seam. (Rec: confirm.) CONFIRMED.
-  7. Grammar P4 — sizes fold post-resolution, never during parse. (Rec: confirm.)
-  8. Grammar P5 — Stage 5 (expressions) is required for function/call-stack sizes; interim one generic HIR fold. (Rec: confirm.)
+  7. Grammar P4 — sizes fold post-resolution, never during parse. (Rec: confirm.) 
+Literals and literal expressions can be size-resolved during parsing. The more we can do in a single parse the less runs we need, the
+faster our compiler will be.
+
+  8. Grammar P5 — Stage 5 (expressions) is required for function/call-stack sizes; interim one generic HIR fold. (Rec: confirm.) SEE: STACK
+
   9. Sizes — trait Sized fate: delete, or keep as stdlib API whose size_of reconciles with T.size. (Rec: keep, reconciled.)
+There is a difference between somthing having a memory size and something having "a number of elements" like a String<N> or a List<M>.
+The Sized trait is for the latter. the "size" property on each type and function has nothing to do with the number of ellements. I am 
+open to a rename. 
+
   10. Sizes — units law: leaves declare bits, .size is always bytes, Σ runs in bits and rounds at storage boundaries. Also: are addressable sub-byte
   fields ever in scope? (Rec: confirm the law; sub-byte addressing out of scope.)
   11. Sizes — sum tag is derived (sizeof<usize>), not per-data adorned. (Rec: confirm.)

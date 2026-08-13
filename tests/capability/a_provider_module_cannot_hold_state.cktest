@@ -1,0 +1,59 @@
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Unit
+}
+
+# page: /Counter.ck
+
+mod Counter provides Tally
+
+// A module-level `let mut` — the shape a provider would need if a MODULE could
+// be a stateful provider. It is not a declaration keyword, so the top-level
+// dispatch refuses it and the binding never exists.
+let mut hits: Int = 0;
+
+fn bump(n: Int) -> Unit { hits with mut (hits + n) }
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law. A module has no state, and this is the
+//         refusal that says so.
+//
+// CELL: a module-level `let mut` in a provider module.
+//
+// Law:     state belongs to a computational unit, and the unit is the ACTOR
+//          (CLAUDE.md §4). A module is a namespace, not a unit: it has no
+//          region, no lifecycle and nothing to own a mutable binding, so
+//          `let mut` at module top level is not a declaration form at all.
+// Position: inside a `mod X provides E` — the provider case specifically,
+//          because this refusal is WHY the actor provider form exists. It is
+//          the negative half of `an_actor_provides_an_effect`: a provider that
+//          needs state cannot be a module, so it must be an actor.
+//
+// `typecheck: E0013, E0301, E0301` is the whole claim: E0013 refuses the
+// `let mut` as a top-level token, and the two E0301s are `hits` going
+// unresolved in the body that wanted it — the binding never came into
+// existence, which is the point. The cascade is part of the record: it shows
+// the refusal is structural (there is no such declaration) rather than a
+// diagnostic bolted onto an otherwise-working form.
+//
+// Recorded T17 (2026-08-13, slice 3c-i), probed while establishing what a
+// "provider instance" could be. The answer this cell pins is: not a module.
+// Together with `an_actor_provides_an_effect` and
+// `an_actor_handler_that_reaches_state_is_not_an_operation` it fixes the whole
+// shape — state needs an actor, an actor may provide, and the stateful case is
+// still unreachable.
+
+mod Main
+
+fn main() -> Int {
+  Tally::bump(3);
+  0
+}
+
+# capability
+
+typecheck: E0013, E0301, E0301

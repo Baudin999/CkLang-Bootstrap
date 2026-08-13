@@ -11,16 +11,20 @@
 //! [`build_variant_facts`] (the **lowering-pass** variant table, built from
 //! the HIR *before* the body lowers: arm-head variants, tags, and — LC5 — the
 //! per-union tagged-record layouts from the interner + `PayloadTypeTable`).
+//! [`build_actor_provides`] joins the fourth: the §2a desugar's
+//! `actor X provides E` rows, lifted from byte ranges to real spans.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use ck_codegen::{IntrinsicReshape, IntrinsicTargets, VariantTags};
+use ck_codegen::{AssertOps, IntrinsicReshape, IntrinsicTargets, VariantTags};
 use ck_hir::{Interner, ItemRef, ModuleScope, Symbol, TypeId};
 use ck_load::LoadedProject;
 use ck_lower::layout::{Crossing, FieldSlot, RecordLayout, RecordLayouts, ValueRepr, WORD_BYTES};
 use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
+use ck_resolve::ProjectEffectTable;
+use ck_span::{BytePos, Span};
 use ck_syntax::{DeclHead, MemberExpr, SyntaxNode, child_nodes};
 use ck_types::{FieldTypeTable, PayloadTypeTable, Ty};
 
@@ -382,5 +386,78 @@ fn payload_repr(ty: &Ty, interner: &Interner, field_types: &FieldTypeTable) -> O
             })
             .then_some(ValueRepr::Variant),
         _ => None,
+    }
+}
+
+/// The §2a desugar's `actor X provides E` rows for every page of the closure,
+/// in `module_files()` order, lifted to real [`Span`]s.
+///
+/// The desugar records each row as a byte range because it has no [`FileId`];
+/// only the loader knows which file a page became, so the join happens here —
+/// the same shape every other driver-settled table takes. Returned as one
+/// `Vec` per page (rather than flattened) because
+/// `ck_resolve::ProviderSource` borrows a slice per page, and the provider
+/// pass walks pages, not rows.
+///
+/// The span anchors the generated `record <actor>` name, which is in DESUGARED
+/// coordinates — the coordinate system the provider table's diagnostics render
+/// in (see `ck_load::desugar::ActorProvides`).
+#[must_use]
+pub(crate) fn build_actor_provides(loaded: &LoadedProject) -> Vec<Vec<(String, Span)>> {
+    loaded
+        .module_files()
+        .map(|f| {
+            f.actor_provides
+                .iter()
+                .map(|p| {
+                    let lo = u32::try_from(p.record_span.0).unwrap_or(u32::MAX);
+                    let hi = u32::try_from(p.record_span.1).unwrap_or(u32::MAX);
+                    (
+                        p.effect.clone(),
+                        Span::new(f.file, BytePos(lo), BytePos(hi)),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Locate the closure's compiler-lowered `Assert` operations — **the driver
+/// seam for the assert tier** (slice 3a, 2026-08-13).
+///
+/// `Assert` used to be a Rust built-in: `ck_resolve` allocated its `EffectId`
+/// and `OpId`s before any source loaded, so the handles were simply handed
+/// over. It is now an ordinary source `effect` in the stdlib's `Assert.ck`, so
+/// the compiler has to *find* it — by name, once, here.
+///
+/// Here is the only place that is allowed. `Assert::check` / `Assert::equal`
+/// carry no provider (the `Panic::raise` precedent — they are compiler-lowered
+/// by codegen's assert tier, which materializes the predicate's own source
+/// text, a thing no CkLang surface can spell), so there is nothing for the
+/// ordinary provider tree-search to bind and the tier must recognize the call
+/// some other way. It recognizes it by [`ck_hir::OpId`]; this fn is the single
+/// hop from spelling to id, and it sits at the **driver** seam — the same
+/// idiom as [`super::arena::arena_wiring`] and [`super::testfloor::test_wiring`]. Neither
+/// `ck_lower` nor `ck_codegen` ever spells `"Assert"`.
+///
+/// A closure without `Assert.ck` (a single-file compile, a stdlib-less test
+/// harness) yields `None` handles and an unarmed tier: `Assert::*` then fails
+/// at name resolution like any other undeclared path, which is the honest
+/// answer rather than a built-in that exists whether or not a stdlib does.
+///
+/// `guard` is deliberately not located: it is declared in `Assert.ck` and has
+/// no sink in the tier, so arming it would only move the failure.
+pub(crate) fn assert_ops(effects: &ProjectEffectTable, interner: &mut Interner) -> AssertOps {
+    let Some(effect) = effects.effect(interner.intern("Assert")) else {
+        return AssertOps::default();
+    };
+    let mut op = |name: &str| {
+        let sym = interner.intern(name);
+        effects.operation_named(effect, sym, interner)
+    };
+    AssertOps {
+        check: op("check"),
+        equal: op("equal"),
+        target: None, // only the freestanding test path arms the retarget (FS-test)
     }
 }

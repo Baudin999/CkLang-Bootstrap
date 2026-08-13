@@ -14,16 +14,32 @@ five files are now clean end to end — the domain (`Todo.ckh`/`Todo.ck`), the
 plus its four `test fn`s (`Main.ck`) resolve, link and **type-check** with zero
 diagnostics.
 
-**One construct is left, and it is a real gap: `actor X provides Effect`.**
+**`actor X provides Effect` LANDED (slice 3c-i, 2026-08-13) and this app's
+front-end gap closed exactly as this file predicted.** The parser used to know
+the clause only as a **module** header (`mod Name provides Effect`,
+docs/modules.md · "Provider modules"), so on an `actor` head it stopped at the
+keyword and the rest of the file went unparsed — one `E0103` ("expected `{`
+after actor header") plus the `E0013` cascade token behind it, and silence from
+the body below. The actor head now takes the same clause production, and the
+prediction held: **`TodoMem.ck` checks clean, with nothing behind those two
+traps.** All five files are clean.
+
 `TodoMem` is the production store, it is in-memory, and in-memory means state —
-which is precisely the case docs/effects.md · "Module providers vs actor
-providers" hands to the actor form: *"`actor X provides Effect` — providers that
-need their own state, mailbox, or supervision."* The parser knows the clause only
-as a **module** header (`mod Name provides Effect`, docs/modules.md · "Provider
-modules"), so on an `actor` head it stops at the keyword and the rest of the file
-is unparsed — hence one `E0103` ("expected `{` after actor header") and the
-`E0013` cascade token right behind it, and no diagnostics from the body below
-them.
+precisely the case docs/effects.md · "Module providers vs actor providers" hands
+to the actor form: *"`actor X provides Effect` — providers that need their own
+state, mailbox, or supervision."* A module cannot be one: a module-level
+`let mut` is `E0013`.
+
+**What is still missing is BELOW the front end, so this file cannot show it.**
+`ckc check` does not run provider DI (that is the emit path), and the provider
+table is still built from a module's **top-level `fn`s** — so an actor handler
+that reaches actor state, which the desugar emits as a `TodoMemOps` trait
+method with a trailing `c: TodoMem`, is not registered as an operation, and
+there is nowhere for a call site to obtain the `c` to pass it. So this app
+parses and type-checks but does not yet RUN, and it gets its runtime test when
+the provider table learns actor ops and the instance can be addressed
+(the actor-substrate slice). A receiver-FREE actor helper already registers and
+dispatches today — see the capability cells.
 
 (T7, 2026-08-11: was `2 × E0013` at `67, 2` — the desugar used to run over this
 page's tree regardless of whether it parsed, and only the SECOND (desugared,
@@ -32,10 +48,9 @@ that folded them in twice. The desugar now skips a page whose WRITTEN text does
 not parse clean, so the parser's own complaint reports once each, at the real
 line the author wrote.)
 
-That body is not unknown, though: with the clause temporarily dropped, the whole
-of `TodoMem.ck` checks clean, so the `provides` clause is the only thing between
-this app and a run. When the parser learns the actor form, this block empties and
-`todo_effect` gets its runtime test.
+(That paragraph's prediction — "with the clause temporarily dropped, the whole
+of `TodoMem.ck` checks clean" — is what landing the clause confirmed: the block
+above is now empty and nothing was hiding behind it.)
 
 ### Todo.ckh
 
@@ -55,8 +70,6 @@ this app and a run. When the parser learns the actor form, this block empties an
 ### TodoMem.ck
 
 ```trap
-E0103: 12, 15
-E0013: 12, 15
 ```
 
 ### Main.ck

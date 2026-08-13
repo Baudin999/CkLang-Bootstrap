@@ -104,6 +104,12 @@ pub struct DesugaredModule {
     /// **E0736**'s raw material, settled once the whole closure has loaded
     /// (see [`SendSite`]).
     pub send_sites: Vec<SendSite>,
+    /// Every `actor Name provides Effect` this page expanded — see
+    /// [`ActorProvides`]. The desugared tree keeps no trace of the clause (the
+    /// `actor` keyword is gone and the record carries no header), so this is
+    /// the only record that the binding was ever written, exactly as
+    /// [`Self::actor_names`] is for the keyword itself.
+    pub actor_provides: Vec<ActorProvides>,
 }
 
 /// One seated record literal in a generated `Actor::start` body — byte ranges
@@ -206,6 +212,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode, tick_ns: u64) -> Option<Desu
         mailboxes: marks.mailboxes,
         expansions: marks.expansions,
         send_sites: marks.send_sites,
+        actor_provides: marks.actor_provides,
     })
 }
 
@@ -221,6 +228,7 @@ pub(crate) struct Marks {
     pub(crate) mailboxes: Vec<MailboxSpec>,
     pub(crate) expansions: Expansions,
     pub(crate) send_sites: Vec<SendSite>,
+    pub(crate) actor_provides: Vec<ActorProvides>,
 }
 
 impl Marks {
@@ -440,6 +448,13 @@ fn expand_actor(
         // A nameless actor was already parser-diagnosed; drop the block.
         return;
     };
+    // `actor Name provides Effect` — record the binding before the keyword is
+    // expanded away. The clause contributes NOTHING to the emitted text (the
+    // provider binding is a fact about the module, not a declaration the
+    // record needs), so this side-table is the only place it survives.
+    let provides = ck_syntax::ActorDecl::from_node(actor)
+        .and_then(|a| a.provides())
+        .map(|e| e.text(src).to_owned());
     let bindings = collect_bindings(src, actor, diags);
     let Members {
         spawn,
@@ -474,7 +489,14 @@ fn expand_actor(
         r.tier = tier::receive_tier(&cx, src, r);
     }
 
-    emit_record(&name, &bindings, out);
+    let record_span = emit_record(&name, &bindings, out);
+    if let Some(effect) = provides {
+        marks.actor_provides.push(ActorProvides {
+            actor: name.clone(),
+            effect,
+            record_span,
+        });
+    }
     let body = slot_body(src, spawn.as_ref(), &cx, diags, marks);
     emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);
     let despawn_body = slot_body(src, despawn.as_ref(), &cx, diags, marks);
@@ -601,16 +623,22 @@ fn collect_fn_members<'a>(
 /// leaves it the zero its fresh mapping came with. Making the field conditional
 /// would make the record layout depend on the receive set, and `Supervisor.ck`
 /// addresses its own state by that layout's byte offsets.
-fn emit_record(name: &str, bindings: &[Binding], out: &mut String) {
+fn emit_record(name: &str, bindings: &[Binding], out: &mut String) -> (usize, usize) {
     let _ = writeln!(
         out,
-        "// §2a desugar of `actor {name}` (generated at load — plan_actor_state.md §2a).\n\
-         record {name} {{\n  id: ActorId,\n  sup: usize,\n  tick: TickHandle,"
+        "// §2a desugar of `actor {name}` (generated at load — plan_actor_state.md §2a)."
+    );
+    out.push_str("record ");
+    let name_at = (out.len(), out.len() + name.len());
+    let _ = writeln!(
+        out,
+        "{name} {{\n  id: ActorId,\n  sup: usize,\n  tick: TickHandle,"
     );
     for b in bindings {
         let _ = writeln!(out, "  {} = {},", b.field_text, b.init_text);
     }
     out.push_str("}\n\n");
+    name_at
 }
 
 /// One lifecycle slot's rewritten body (`spawn` / `despawn`), or `None` when
@@ -792,7 +820,12 @@ pub use tier::ReceiveTier;
 
 #[path = "desugar/expansions.rs"]
 mod expansions;
+
+/// The actor-provider binding an `actor … provides …` head recorded — split
+/// out for the R3 file-LoC cap, exactly as `expansions` is.
+mod provides;
 pub use expansions::Expansions;
+pub use provides::ActorProvides;
 
 #[path = "desugar/msg_name.rs"]
 pub(crate) mod msg_name;
