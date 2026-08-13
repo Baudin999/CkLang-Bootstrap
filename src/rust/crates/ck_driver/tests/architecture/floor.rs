@@ -69,6 +69,10 @@ const SANCTIONED_OPCODES: &[&str] = &[
     // Memory machine-ops.
     "load",
     "store",
+    // Control machine-op — the indirect call, under the leaf's own declared
+    // signature (`Floor::call_indirect(f: Address) -> Unit` → a `() -> ()`
+    // callee). The test floor's body dispatch is its first caller.
+    "call_indirect",
     // Syscall leaves (the per-OS NUMBER lives in ck_codegen::resolution).
     "mmap",
     "munmap",
@@ -105,6 +109,19 @@ const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[
     // (dispatch/adopt/evict/raise_word) and the Scheduler kernel-cycle with
     // the design that owned them (plan_actor_state.md §4/§8) — the ratchet
     // tightened by five rows; only the test floor's cell forms remain.
+    //
+    // The `intrinsic.call_indirect` dispatch slice (2026-08-13) was planned to
+    // retire these four and did NOT, on evidence: landing the real body
+    // dispatch made them load-bearing rather than removable. Before it,
+    // `Assert::soft_check` never ran and the cell was dead; after it, the cell
+    // is the ONLY channel from an `Assert::check` at arbitrary depth inside a
+    // dispatched body back to the running test's two regions — `Assert.ck`
+    // reads `head()` / `entries()` to set the failed flag and append the wire
+    // entry that `Test::run_one` then ships. Retiring them is therefore not a
+    // consequence of dispatch; it is giving `Assert` a non-ambient channel,
+    // which is exactly the owning slice named below (CLAUDE.md §4 — per-actor
+    // state replaces the ambient cell; an interim second ambient shape would
+    // only have to be deleted again).
     (
         "Test",
         "arm",

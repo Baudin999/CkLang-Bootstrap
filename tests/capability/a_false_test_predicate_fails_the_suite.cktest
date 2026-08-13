@@ -1,0 +1,48 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the `test fn` body is dispatched, the assert is evaluated,
+// and the false predicate fails the suite. This cell is the moved successor of
+// `a_discovered_test_verdict_is_vacuous` (BROKEN, slice 1): same program, same
+// position, opposite outcome.
+//
+// CELL: one top-level `test fn` whose predicate is DELIBERATELY FALSE, on the
+// `ckc test` path.
+//
+// Law:     `docs/testing.md` — a `test fn` runs in the test binary, whose
+//          entry calls `Test::run_one` per discovered test; a failing soft
+//          assert poisons the running test, and the suite reports it FAILED.
+//          `2 == 3` is false, so the ONLY correct tally is
+//          `tests: 0 passed, 1 failed`.
+// Position: top-level `test fn`, `ckc test` path, false predicate. The false
+//          predicate is the instrument, exactly as in the sibling cell
+//          `test_fn_body_is_inert_on_the_run_path`: a tally that says `passed`
+//          can only mean the assert was never evaluated. It is the one
+//          declaration a runner that dispatches nothing cannot produce.
+//
+// WHAT MOVED. `tests/corpus/stdlib/Test.ck`'s `run_one` now calls the compiled
+// body through `Floor::call_indirect(behavior)` — the floor's control
+// machine-op, one Cranelift `call_indirect` under this leaf's own declared
+// `() -> ()` signature — between `TestStarted` and the failed-flag read. So
+// `Assert::check` is reached, `Assert::soft_check` sets the flag and records
+// the wire entry, and `run_one` emits `TestFailed` off the body's own verdict.
+// Before the dispatch this same file declared `tests: 1 passed, 0 failed`.
+//
+// The other two layers of slice 1's vacuity guard moved with it, and were
+// DELETED rather than flipped — a guard that can only ever answer "trustworthy"
+// guards nothing: `ck_driver::harness::BODIES_ARE_DISPATCHED` and its banner are
+// gone, and `ck_driver/tests/test_cmd_run.rs` now demands a holding predicate
+// and a false one be told apart. Recorded with the dispatch slice (2026-08-13).
+
+mod Main
+
+fn main() -> Int {
+  0
+}
+
+test fn a_false_predicate_should_fail() -> Unit {
+  Assert::check(2 == 3, "two is not three");
+}
+
+# capability
+
+tests: 0 passed, 1 failed

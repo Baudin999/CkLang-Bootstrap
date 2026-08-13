@@ -257,14 +257,9 @@ fn intrinsic_name<'a>(
 /// Emit a **machine-op leaf** as a single Cranelift IR op, keyed off the
 /// **body opcode** (`Floor.ck`): a scalar-ISA opcode routes through the
 /// format-driven strategy ([`super::format`] — `Floor::address_at`'s body
-/// `intrinsic.iadd` emits an `iadd` like any other Binary leaf); `load(at)` →
-/// a `load` of `T`'s Cranelift type (from the driver's turbofish map, keyed by
-/// the callee span); `store(at, v)` → a `store` of `v`'s word (Unit — returns
-/// `None`). The `load`/`store` arms are the only fn-name-keyed leaves left
-/// (they carry no scalar-ISA opcode to route through [`super::format`]).
-/// Operands are emitted through the shared scalar value frame
-/// ([`emit_scalar_value`]), so a nested `address_at` inside a `load`/`store`
-/// recomputes the SAME address.
+/// `intrinsic.iadd` emits an `iadd` like any other Binary leaf); everything
+/// else is one of the three leaves that carry no scalar-ISA opcode and are
+/// therefore keyed by name, in [`emit_named_leaf`].
 fn emit_machine_op(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -275,24 +270,44 @@ fn emit_machine_op(
 ) -> Result<Option<Value>, CodegenError> {
     let (_module_name, op, callee_span) = name;
     let (args, fn_id) = call;
-    if let Some(fmt) = super::format::classify(op) {
-        // The scalar-ISA leaf's operands materialize through the one generic value
-        // law: a bare-param operand emits the call argument as-is; a `base.offset`
-        // operand projects that field off its argument (the driver-settled reshape
-        // plan). `load`/`store` below never reshape (their operands are always bare
-        // params), so the plan rides only this arm.
-        let reshape = inputs.reshape.lookup(fn_id).unwrap_or(&[]);
-        return super::format::emit(
-            fb,
-            module,
-            inputs,
-            locals,
-            &fmt,
-            (op, callee_span),
-            (args, reshape),
-        )
-        .map(Some);
-    }
+    let Some(fmt) = super::format::classify(op) else {
+        return emit_named_leaf(fb, module, inputs, locals, (op, callee_span), args);
+    };
+    // The scalar-ISA leaf's operands materialize through the one generic value
+    // law: a bare-param operand emits the call argument as-is; a `base.offset`
+    // operand projects that field off its argument (the driver-settled reshape
+    // plan). The named leaves never reshape (their operands are always bare
+    // params), so the plan rides only this arm.
+    let reshape = inputs.reshape.lookup(fn_id).unwrap_or(&[]);
+    super::format::emit(
+        fb,
+        module,
+        inputs,
+        locals,
+        &fmt,
+        (op, callee_span),
+        (args, reshape),
+    )
+    .map(Some)
+}
+
+/// The machine-op leaves that carry **no scalar-ISA opcode** and are therefore
+/// keyed by the body opcode's name rather than routed through
+/// [`super::format::classify`] — the memory tier (`load(at)` → a `load` of
+/// `T`'s Cranelift type, from the driver's turbofish map keyed by the callee
+/// span; `store(at, v)` → a `store` of `v`'s word, Unit) and the control tier
+/// (`call_indirect(f)` → one `call_indirect`, Unit). Operands are emitted
+/// through the shared scalar value frame ([`emit_scalar_value`]), so a nested
+/// `address_at` inside a `load`/`store` recomputes the SAME address.
+fn emit_named_leaf(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    name: (&str, ck_span::Span),
+    args: &[ExprId],
+) -> Result<Option<Value>, CodegenError> {
+    let (op, callee_span) = name;
     match op {
         super::format::OP_LOAD => {
             let [at] = args else {
@@ -319,6 +334,23 @@ fn emit_machine_op(
             // plain `store` writes exactly `T`'s bytes (one for `u8`, two for
             // `u16`, eight for `Int`). No `istore8` truncating an i64 stand-in.
             fb.ins().store(MemFlagsData::new(), val, addr, 0);
+            Ok(None)
+        }
+        super::format::OP_CALL_INDIRECT => {
+            let [f] = args else {
+                return Err(CodegenError::Unsupported(callee_span));
+            };
+            let callee = emit_scalar_value(fb, module, inputs, locals, *f)?;
+            // One `call_indirect`, verbatim. A function pointer carries no
+            // signature at run time, so the leaf's OWN CkLang declaration is
+            // the contract — `Floor::call_indirect(f: Address) -> Unit` has no
+            // operand past the callee word and no result, so the imported
+            // signature is the empty `() -> ()`. Reading a WIDER callee shape
+            // off a call site is LC8 closure conversion's job, through the
+            // pass-declared `IndirectSig` the LC7 tier
+            // (`super::indirect`) already emits; nothing is guessed here.
+            let sig_ref = fb.import_signature(module.make_signature());
+            fb.ins().call_indirect(sig_ref, callee, &[]);
             Ok(None)
         }
         _ => Err(CodegenError::Unsupported(callee_span)),

@@ -22,8 +22,12 @@
 //!
 //! These four are the whole of the condemned-compound allow-list
 //! (`ck_driver/tests/architecture/floor.rs` `CONDEMNED_COMPOUNDS`): a ratchet
-//! that only tightens. The genuine `intrinsic.call_indirect` floor opcode
-//! retires them.
+//! that only tightens. The `intrinsic.call_indirect` floor opcode was expected
+//! to retire them and did not — landing the real body dispatch made this table
+//! load-bearing instead, because the cell is now the only channel from an
+//! `Assert::check` inside a dispatched body back to the running test's regions.
+//! The evidence and the real owning slice are recorded beside
+//! `CONDEMNED_COMPOUNDS`.
 
 use ck_hir::FnId;
 

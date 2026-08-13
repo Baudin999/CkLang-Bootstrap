@@ -21,16 +21,16 @@
 //! [`AssertOps::target`], retargeting the tier's observation call to the
 //! emitted CkLang `Assert::soft_check`.
 //!
-//! **STAGED, and it is not a detail.** `Test::run_one`'s dispatch *through*
-//! the `behavior` address is not lowered yet: `tests/corpus/stdlib/Test.ck`
-//! says so at its call site, and until the genuine `intrinsic.call_indirect`
-//! floor opcode lands, a discovered test emits `TestStarted` and — the failed
-//! flag never having been touched — `TestPassed`, **without running a single
-//! statement of its body**. Every verdict this path produces today is
-//! therefore VACUOUS. That fact is not left to a comment: `ckc test` prints it
-//! as a banner on every run ([`crate::harness::TestReport::render`]) and
-//! `tests/capability/a_discovered_test_verdict_is_vacuous.cktest` pins it
-//! BROKEN. Do not read a green suite from this path as evidence of anything.
+//! **THE `FuncAddr` PRODUCER LIVES HERE, and it is the only one.** No CkLang
+//! surface can spell a function value — LC8 closure conversion is where it
+//! gets one — so the entry body this module synthesizes
+//! ([`entry_body`] / [`run_one_call`]) is the single site in the compiler that
+//! constructs an [`ExprKind::FuncAddr`] on a real program path. That address
+//! crosses into `Test::run_one` as an `Address` and is called through
+//! `Floor::call_indirect`, the floor's control machine-op. The seam is exactly
+//! that one node: widening it (a function value in the surface, an argument or
+//! a return across the indirect call) is LC8's, and would go through the
+//! pass-declared `IndirectSig` the LC7 tier already emits — not through here.
 
 use std::collections::HashSet;
 

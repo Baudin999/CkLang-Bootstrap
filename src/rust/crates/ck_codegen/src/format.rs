@@ -69,13 +69,20 @@ pub(super) enum Format {
 pub(super) const OP_LOAD: &str = "load";
 pub(super) const OP_STORE: &str = "store";
 
+/// The **control-tier** floor opcode (`Floor::call_indirect`) — a call through a
+/// function-pointer word, emitted as one Cranelift `call_indirect` under the
+/// signature the leaf's own CkLang declaration states. Named here beside the
+/// memory leaves for the same reason: [`super::call`]'s emit match keys off a
+/// constant, never a bare string literal.
+pub(super) const OP_CALL_INDIRECT: &str = "call_indirect";
+
 /// Whether `op` routes to the machine-op emitter at all — the scalar ISA
-/// ([`classify`]) plus the memory `load`/`store` leaves (emitted in
-/// [`super::call`]). Syscalls are NOT here; they fall through to
-/// [`super::resolution::syscall_spec`].
+/// ([`classify`]) plus the memory `load`/`store` and control `call_indirect`
+/// leaves (emitted in [`super::call`]). Syscalls are NOT here; they fall
+/// through to [`super::resolution::syscall_spec`].
 #[must_use]
 pub(super) fn is_machine_opcode(op: &str) -> bool {
-    matches!(op, OP_LOAD | OP_STORE) || classify(op).is_some()
+    matches!(op, OP_LOAD | OP_STORE | OP_CALL_INDIRECT) || classify(op).is_some()
 }
 
 /// Select the Cranelift [`Format`] a scalar-ISA opcode lowers through, or `None`

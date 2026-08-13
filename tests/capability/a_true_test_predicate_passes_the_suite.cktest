@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a `test fn` whose predicate holds is dispatched, evaluated,
+// and reported passed.
+//
+// CELL: one top-level `test fn` whose predicate is TRUE, on the `ckc test`
+// path — the other side of `a_false_test_predicate_fails_the_suite`.
+//
+// Law:     `docs/testing.md` — the suite verdict is binary and blocking: a
+//          test with no failing soft assert is PASSED. `2 == 2` holds, so the
+//          only correct tally is `tests: 1 passed, 0 failed`.
+// Position: top-level `test fn`, `ckc test` path, holding predicate.
+//
+// WHY BOTH SIDES ARE PINNED. Either verdict alone is cheap to fake. A runner
+// that dispatches nothing reports this cell correctly by accident (the failed
+// flag starts at 0 — that was the whole slice-1 defect); a runner that reported
+// everything FAILED would satisfy the false-predicate cell and nothing else.
+// Only the PAIR says the tally tracks what the body did. Recorded with the
+// dispatch slice (2026-08-13).
+
+mod Main
+
+fn main() -> Int {
+  0
+}
+
+test fn a_true_predicate_should_pass() -> Unit {
+  Assert::check(2 == 2, "two is two");
+}
+
+# capability
+
+tests: 1 passed, 0 failed

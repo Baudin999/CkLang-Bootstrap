@@ -23,7 +23,11 @@ pub(crate) fn is_condemned_compound(module: &str, op: &str) -> bool {
     // special forms (`dispatch`/`adopt`/`evict`/`raise_word`) and the
     // Scheduler kernel-cycle with the design that owned them — the registry /
     // send / drain path is now plain CkLang over the floor. The ratchet
-    // tightened; only the test floor's cell forms remain.
+    // tightened; only the test floor's cell forms remain. The body dispatch
+    // they were once expected to retire with is now a genuine floor leaf
+    // (`Floor::call_indirect`) and did not take them: it made the cell
+    // load-bearing instead. The evidence and the real owning slice are
+    // recorded beside `CONDEMNED_COMPOUNDS`.
     matches!(
         (module, op),
         // Test.ck — owning slice: actors (the test floor is not special).
