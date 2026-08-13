@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `T::M` over a RECORD lifts to `Ty::Unknown`, with no diagnostic
+// CELL: `Person::Age` in type position, where `Person` is a record and `Age` is
+//       one of its fields.
+//
+// Law:     `docs/types.md` · "Projecting a type member: `T::M`" — `::` names a
+//          member of a type, AS a type, and it is *uniform across products and
+//          sums*: "For a **record**, the members are its fields, so `T::M` is
+//          the *declared type of field `M`*." The doc's own example is
+//          `record Foo { X: String or EmptyString }` matched through `Foo::X`.
+// Position: a parameter annotation — the plainest type position there is, so
+//          nothing about generics, bounds, or turbofish is involved.
+//
+// `Person::Age` IS `Int`, so this program is `41 + 1`. It does not typecheck-
+// fail; it does not lower; it dies in the BACKEND, because the projection
+// lifted to `Ty::Unknown` and a body with no type has no Floor IR form.
+//
+// The half that works is right next to it: `resolve_variant_type_path`
+// (`ck_types/src/lift.rs`) resolves the SUM half off the parent's own variant
+// roster, so `Colour::Red` is that variant's nominal. The record half was never
+// built. What the lift does instead — after the variant probe misses — is try
+// the module-qualified roster row `"Person::Age"`, then the bare leaf `Age`,
+// then give up and return `Unknown` with nothing said (`lift.rs`, the
+// two-segment fallback). Silence is the defect: the author wrote a projection
+// the docs promise, and the compiler neither honoured nor refused it.
+//
+// This cell DISCRIMINATES. Swap the annotation to `Int` and nothing else, and
+// the same program compiles, links, and exits 42 — probed 2026-08-13. So the
+// `codegen: Unsupported` below is caused by `Person::Age` and by nothing else.
+//
+// The sideways failure of the same fallback is its own cell:
+// `type_member_of_a_record_is_captured_by_a_like_named_nominal` — there a
+// top-level `Age` exists, the bare-leaf probe hits it, and the projection
+// silently becomes an unrelated type instead of no type.
+//
+// Retires with plan_sizes.md Stage 1b ("`T::M`, record half — build it AND kill
+// the silent-`Unknown` path"), which the structural size Σ needs:
+// `Person.size == Person::Name.size + Person::Age.size` cannot be written until
+// `Person::Age` is a type.
+
+mod Main
+
+record Person { Age: Int, Tag: Bool }
+
+fn bump(a: Person::Age) -> Int = a + 1
+
+fn main() -> Int = bump(41)
+
+# capability
+
+codegen: Unsupported

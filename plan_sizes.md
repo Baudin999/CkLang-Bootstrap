@@ -191,10 +191,12 @@ What today actually computes — the distance the transition covers:
 
 ## 3. Transition — staging (decision C: emitted bytes first)
 
-**Stage 0 — the pin.** Dump and commit, for every corpus app, `ckc sizes`,
-`--mem`, and the run exit code. Byte-identical reproduction is the acceptance
-test for every stage below, for everything that compiles today; the refused
-cells (§2) are capability moves instead.
+**Stage 0 — the pin. LANDED (2026-08-13).** `tests/sizes_pin/<app>.pin`, one
+per directory under `tests/corpus/`, gated byte-for-byte by
+`ck_driver/tests/sizes_pin.rs`; scope, exclusions and the re-pin command are in
+`tests/sizes_pin/README.md`. Byte-identical reproduction is the acceptance test
+for every stage below, for everything that compiles today; the refused cells
+(§2) are capability moves instead.
 
 **Stage 1 — the three surfaces (all unblocked now).**
 
