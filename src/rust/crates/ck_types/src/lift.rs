@@ -388,14 +388,17 @@ fn nominal_ty_of(
         None => arity_default_args(type_id, scope, interner),
     };
 
-    // TY3: a `data` type at type position lowers to its variant union — that
-    // is the "data is sugar" rule from
-    // `docs/impl/type-system/type-representation.md#data-is-tagging-not-a-subtype-lattice`.
-    // `Maybe<Int>` in a let annotation lifts to `Maybe::Some<Int> or
-    // Maybe::None`; the same case-2 assignability check that handles every
-    // other tag-membership flow then accepts a bare `Maybe::None` value into
-    // the slot. A non-`data` (a `record`) has no entry in `data_info` and
-    // stays a plain nominal.
+    data_or_nominal(type_id, args, interner)
+}
+
+/// The head-shape tail of every nominal lift: **TY3** — a `data` type at type
+/// position lowers to its variant union, the "data is sugar" rule from
+/// `docs/impl/type-system/type-representation.md#data-is-tagging-not-a-subtype-lattice`.
+/// `Maybe<Int>` in a let annotation lifts to `Maybe::Some<Int> or Maybe::None`;
+/// the same case-2 assignability check that handles every other tag-membership
+/// flow then accepts a bare `Maybe::None` value into the slot. A non-`data` (a
+/// `record`) has no entry in `data_info` and stays a plain nominal.
+pub(crate) fn data_or_nominal(type_id: ck_hir::TypeId, args: Vec<Ty>, interner: &Interner) -> Ty {
     if let Some(union) = expand_data_type(type_id, &args, interner) {
         return union;
     }
@@ -592,7 +595,7 @@ pub(crate) fn nominal_default_ty(
 /// [`lift_generic_args`], so bare `N` and `N<literal-args>` produce the
 /// identical type — alias transparency, not a wrapper. Empty when no default
 /// is registered.
-fn arity_default_args(
+pub(crate) fn arity_default_args(
     head: ck_hir::TypeId,
     scope: &ModuleScope,
     interner: &mut Interner,

@@ -280,18 +280,6 @@ fn collect_entry_mem_types(
     )
 }
 
-/// Whether the turbofished callee at `callee_span` is the ambient `sizeof`
-/// builtin — its final path segment, with the turbofish dropped, is `sizeof`
-/// (the `store_or_load_op` scope-guard pattern; a bare `sizeof` has no module
-/// qualifier, so the segment IS the whole callee).
-fn is_sizeof_callee(src: &str, callee_span: Span) -> bool {
-    let Some(text) = src.get(callee_span.start.to_usize()..callee_span.end.to_usize()) else {
-        return false;
-    };
-    let head = text.split("::<").next().unwrap_or(text);
-    head.rsplit("::").next().unwrap_or("").trim() == "sizeof"
-}
-
 /// FS5-Arena: when any lowered body allocates (a retargeted
 /// `Call(Arena::alloc)` reference in `bodies` = the entry floor + the
 /// same-module user fns + the dispatched providers), lower the CkLang arena
@@ -449,37 +437,24 @@ pub(super) fn collect_mem_types(
     let list_id = interner.list_id();
     for (stamp, body) in bodies {
         for (i, expr) in body.iter().enumerate() {
+            // The compile-time scalar folds (`super::const_fold`): a
+            // `sizeof::<T>()` call and a `T.<attr>` attribute read — §1.1's two
+            // surfaces of the ONE size query, handled together and before the
+            // machine-op width path (neither names a `store`/`load` leaf).
+            if super::const_fold::try_fold(
+                (body, expr),
+                (tree, src, scope),
+                (interner, field_types, payloads, list_id),
+                (*stamp, path),
+                mem,
+            )? {
+                continue;
+            }
             let ExprKind::Call { callee, args } = &expr.kind else {
                 continue;
             };
             let call_id = floor_ir::ExprId(u32::try_from(i).expect("Floor IR expr index fits u32"));
             let callee_span = body.expr(*callee).span;
-            // The ambient `sizeof::<T>()` fold (owner, 2026-07-22): settle `T`'s
-            // byte footprint through the one record-layout law and record it for
-            // codegen to bake as an `iconst`. Handled before the machine-op width
-            // path — a size query names no `store`/`load` leaf. Runs on EVERY
-            // collected body (entry + same-module + cross-module targets), so a
-            // `sizeof` in any emitted fn is folded, never left to reach codegen as
-            // a call to the placeholder.
-            if is_sizeof_callee(src, callee_span) {
-                if let Some(ty) =
-                    ck_types::read_call_turbofish_type(tree, callee_span, src, scope, interner)
-                {
-                    let layout =
-                        ck_types::InternerLayout::new(interner, field_types, payloads, list_id);
-                    let size = ck_types::type_size(&ty, &layout);
-                    if !size.unbounded.is_empty() {
-                        let ty_str = ck_types::display(&ty, interner).to_string();
-                        return Err(CompileError::FrontEnd(format!(
-                            "ckc: `sizeof::<{ty_str}>()` has no static size — `{ty_str}` is unbounded (a bare `String` or un-`N`'d collection); a compile-time size query needs a bounded type ({})",
-                            crate::load::display_path(path),
-                        )));
-                    }
-                    let bytes = i64::try_from(size.bounded_bytes).unwrap_or(i64::MAX);
-                    mem.insert_sizeof(callee_span, *stamp, bytes);
-                }
-                continue;
-            }
             // Presence gate: only a turbofished call carries a machine-op target
             // width (`load`/`store`/`size_of`/`fcvt_from_sint`/the coercion
             // leaves). The lifted VALUE is discarded — a stamp's `::<T>` is a

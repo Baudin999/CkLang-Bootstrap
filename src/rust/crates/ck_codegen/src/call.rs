@@ -131,7 +131,10 @@ pub(super) fn emit_call_value(
     // for this call site (`ck_types::type_size`), so bake it as an immediate and
     // never emit the call — the compile-time size query has no runtime emission.
     let callee_span = inputs.body.expr(*callee).span;
-    if let Some(bytes) = inputs.mem_types.sizeof_at(callee_span, inputs.active_fn) {
+    if let Some(bytes) = inputs
+        .mem_types
+        .const_fold_at(callee_span, inputs.active_fn)
+    {
         return Ok(fb.ins().iconst(types::I64, bytes));
     }
     // A value-returning user fn (its return value is the call's value).
@@ -188,7 +191,7 @@ pub(super) fn emit_call_words(
     let sizeof_callee_span = inputs.body.expr(*callee).span;
     if let Some(bytes) = inputs
         .mem_types
-        .sizeof_at(sizeof_callee_span, inputs.active_fn)
+        .const_fold_at(sizeof_callee_span, inputs.active_fn)
     {
         out.push(fb.ins().iconst(types::I64, bytes));
         return Ok(());

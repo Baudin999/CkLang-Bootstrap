@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `.bits` on a scalar leaf — the DECLARED machine attribute.
+//
+// Law:     `plan_sizes.md` §1.2 (RULED owner 2026-08-13, questions.md #10) —
+//          "leaves declare `bits`", the machine attribute; §1.3 consequence 2:
+//          "`.bits` and `.size` answer different questions". The value is the
+//          width the leaf's own `Floor.ckh` attribute block declares, not a
+//          Rust constant.
+// Position: bare leaf name receiver, comparison operand.
+//
+// This cell DISCRIMINATES against its sibling `type_attribute_size_of_a_leaf`:
+// the two read the SAME type and must return DIFFERENT numbers (64 vs 8). A
+// compiler that conflated the two questions — or rounded `bits` through the
+// byte ladder — cannot exit 42 here and 42 there.
+//
+// `bit` is the sharp end of the same law: it declares 1 bit and occupies 1
+// byte, so `bit.bits != bit.size` with no packing special case (§1.2).
+
+mod Main
+
+fn main() -> Int {
+  if u64.bits == 64::usize {
+    if u8.bits == 8::usize {
+      if bit.bits == 1::usize {
+        if bit.size == 1::usize { 42 } else { 4 }
+      } else { 3 }
+    } else { 2 }
+  } else { 1 }
+}
+
+# capability
+
+runs: 42

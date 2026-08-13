@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `.size` on a `data` — the SUM half of the structural law, tag included.
+//
+// Law:     `plan_sizes.md` §1.1 — "a sum's is `max(cases) + tag`", the other
+//          half of the shape definition `type_attribute_size_of_a_record_is_
+//          structural` pins for products. And the tag's width: **RULED DERIVED**
+//          (owner, 2026-08-13, questions.md #11) — every `data` type's tag is
+//          one machine word, `sizeof::<usize>()`, never a per-declaration
+//          adornment. Per-`data` tag widths compress, but buy a second
+//          adornment surface and a non-uniform sum law; they land only when a
+//          real program needs the compression.
+// Position: a `data` with cases of DIFFERENT payload widths, so `max` is a real
+//          maximum and not a coincidence.
+//
+// This cell DISCRIMINATES on both halves of the sum formula:
+//   - `max`, because `Narrow` and `Wide` differ only in one case's payload and
+//     must therefore differ in size — a `.size` that summed cases, or read only
+//     the first, collapses them;
+//   - the tag, because `Wide.size` is checked to EXCEED its widest case's own
+//     `.size`, which is only true when a discriminant is priced beside the
+//     payload. A tag-free sum exits 4.
+
+mod Main
+
+record Payload { a: Int, b: Int }
+
+data Narrow { Off, On }
+data Wide   { Off, Carrying(Payload) }
+
+fn main() -> Int {
+  if Narrow.size == sizeof::<Narrow>() {
+    if Wide.size == sizeof::<Wide>() {
+      if Narrow.size == Wide.size { 3 } else {
+        if Wide.size == Payload.size { 4 } else { 42 }
+      }
+    } else { 2 }
+  } else { 1 }
+}
+
+# capability
+
+runs: 42

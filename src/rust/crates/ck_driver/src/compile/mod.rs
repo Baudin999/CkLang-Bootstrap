@@ -45,6 +45,7 @@ use ck_types::{
 };
 
 mod arena;
+mod const_fold;
 mod cross_module;
 mod fn_main;
 pub mod literal_claims;

@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law.
+// CELL: a member that is not an attribute at all, on a type in value position.
+//
+// Law:     `plan_sizes.md` §1.3 — a type name in value position denotes its
+//          ATTRIBUTE RECORD, and that record has exactly the members the
+//          declaration gives it. `docs/syntax.md`: `.` reads a member's value;
+//          a member that does not exist is not a member.
+// Position: a leaf receiver — the case with the RICHEST attribute record, so a
+//          miss here cannot be blamed on the receiver being attribute-less.
+//
+// This is the boundary cell for the whole surface: it pins that the new law
+// opened exactly four members and not an open namespace. Before this slice
+// `u64.anything` compiled clean (the receiver typed `Unknown` and field lookup
+// fail-softed silently) — the silence, not the answer, was the defect, exactly
+// as in `type_member_of_a_record_lifts_to_unknown` one law over.
+//
+// It DISCRIMINATES: the program is otherwise well-typed and would exit 42.
+
+mod Main
+
+fn main() -> Int {
+  if u64.nonsense == 0::usize { 42 } else { 7 }
+}
+
+# capability
+
+typecheck: E0718

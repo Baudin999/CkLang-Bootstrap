@@ -87,6 +87,6 @@ tests/corpus/primes_actor_garage_bitwise_v4
 
 ## `ckc run --mem` — exit 0
 
-arena (calculated): 24 bytes bounded  [state 24, call_stack 0, mailbox 0]  (fully bounded)
-arena (measured high-water): 0 bytes
+arena (calculated): 24 B bounded  [state 24 B, call_stack 0 B, mailbox 0 B]  (fully bounded)
+arena (measured high-water): 0 B
 gate: calculated >= measured — held

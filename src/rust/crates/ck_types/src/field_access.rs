@@ -49,6 +49,20 @@ pub(crate) fn synth_field_access(
     field_name: Symbol,
     span: Span,
 ) -> Ty {
+    // A type name in value position denotes its ATTRIBUTE RECORD
+    // (`plan_sizes.md` §1.3): `u64.size` reads a member off `u64`'s
+    // `{ bits, signed, float }` block, so `.` keeps its exact `docs/syntax.md`
+    // meaning. Keyed on the receiver's resolution SHAPE — a bare reference the
+    // resolver bound to a type — never on a type's name, and never before the
+    // resolver's own local → module → nominal order has run (§1.3 consequence
+    // 1: a local `u64` shadows the type, the same way it shadows the ambient
+    // `sizeof`). A record's field set stays the record's; only a receiver that
+    // IS a type reaches here.
+    if let ck_hir::ExprKind::Ref(ck_hir::Resolution::Item(ItemRef::Type(id))) =
+        cx.body.expr(receiver).kind
+    {
+        return type_attr_access(cx, id, field_name, span);
+    }
     let recv_ty = cx.synth(receiver);
     let outcome = match &recv_ty {
         // The closed `Error` existential exposes exactly the fields the `Error`
@@ -76,6 +90,24 @@ pub(crate) fn synth_field_access(
         }
         FieldOutcome::Opaque => Ty::Unknown,
     }
+}
+
+/// Type a `T.attr` read off a type's attribute record (`plan_sizes.md` §1.3).
+/// The field set is a function of `T`'s DECLARATION — `.size` is derived for
+/// every type (decision G), the declared machine attributes only where a
+/// machine-attribute block was declared — so a miss (`Person.bits`,
+/// `Person.nonsense`) is the ordinary unknown-field **E0718**, with no
+/// leaf-only special case anywhere. The access's VALUE is folded later, off
+/// the same one law ([`ck_types::fold_type_attr`]).
+fn type_attr_access(cx: &mut Walker<'_>, id: TypeId, field_name: Symbol, span: Span) -> Ty {
+    if let Some((_, ty)) = crate::read_type_attr(id, field_name, cx.interner) {
+        return ty;
+    }
+    let name = cx.interner.resolve(field_name).to_owned();
+    let recv_ty = Ty::nominal(id, Vec::new());
+    cx.diagnostics
+        .push(e0718(&name, &recv_ty, span, cx.interner));
+    Ty::Unknown
 }
 
 /// The result of resolving a `receiver.field` read against the receiver's type.

@@ -264,12 +264,16 @@ pub(super) fn is_machine_op(_module: &str, op: &str) -> bool {
 #[derive(Debug, Default, Clone)]
 pub struct MemTypes {
     by_call: HashMap<(Span, Option<FnId>), ValueRepr>,
-    /// The ambient `sizeof::<T>()` fold (owner, 2026-07-22): each call site's
-    /// pinned `T` byte footprint (the driver's `ck_types::type_size`), keyed by
-    /// the same `(callee span, stamp)` discipline as `by_call`. Codegen bakes it
-    /// as an `iconst` in place of the call — the compile-time size query never
-    /// survives to a runtime emission.
-    sizeof: HashMap<(Span, Option<FnId>), i64>,
+    /// The **compile-time scalar folds** — every site the driver settled to a
+    /// number, keyed by the same `(span, stamp)` discipline as `by_call`.
+    /// Codegen bakes each as an `iconst` in place of the node: a compile-time
+    /// query never survives to a runtime emission. Two surfaces of one law
+    /// (`plan_sizes.md` §1.1, `sizeof<T>() = T.size`) feed it — the ambient
+    /// `sizeof::<T>()` call (owner, 2026-07-22), keyed by its CALLEE span, and
+    /// a type's attribute read `T.size` / `T.bits` / `T.signed` / `T.float`
+    /// (§1.3), keyed by the ACCESS span. Both fold through the driver's one
+    /// `ck_types` call; neither is re-derived here.
+    const_folds: HashMap<(Span, Option<FnId>), i64>,
 }
 
 impl MemTypes {
@@ -279,20 +283,21 @@ impl MemTypes {
         Self::default()
     }
 
-    /// Record the folded byte footprint of a `sizeof::<T>()` call whose callee
-    /// occupies `span`, in the body emitted under `stamp`.
-    pub fn insert_sizeof(&mut self, span: Span, stamp: Option<FnId>, bytes: i64) {
-        self.sizeof.insert((span, stamp), bytes);
+    /// Record the compile-time value the driver folded for the node at `span`,
+    /// in the body emitted under `stamp` — a `sizeof::<T>()` callee's byte
+    /// footprint, or a `T.<attr>` access's attribute value.
+    pub fn insert_const_fold(&mut self, span: Span, stamp: Option<FnId>, value: i64) {
+        self.const_folds.insert((span, stamp), value);
     }
 
-    /// The folded byte footprint of the `sizeof::<T>()` call at `span` in the
-    /// body currently being emitted (`active` = its [`FnId`], `None` for a plain
-    /// / entry body) — the per-stamp entry if one exists, else the plain entry.
+    /// The compile-time value folded for the node at `span` in the body
+    /// currently being emitted (`active` = its [`FnId`], `None` for a plain /
+    /// entry body) — the per-stamp entry if one exists, else the plain entry.
     #[must_use]
-    pub(super) fn sizeof_at(&self, span: Span, active: Option<FnId>) -> Option<i64> {
-        self.sizeof
+    pub(super) fn const_fold_at(&self, span: Span, active: Option<FnId>) -> Option<i64> {
+        self.const_folds
             .get(&(span, active))
-            .or_else(|| self.sizeof.get(&(span, None)))
+            .or_else(|| self.const_folds.get(&(span, None)))
             .copied()
     }
 
