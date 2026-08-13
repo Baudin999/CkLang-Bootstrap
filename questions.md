@@ -207,3 +207,12 @@ I agree, deferred until phase-out
   test-path capability that stops before running is currently unpinnable — a hole in the "single machine-checked store". Options: (a) an optional
   `entry: test` line on a cell, orthogonal to the outcome form; (b) accept the hole and pin such boundaries at `fn main` where observable (what the
   3c-ii implementor did for `.send`/E0728). The matrix contract is ADR-grade, so this is your call. Recommendation: (a), as its own small slice.
+
+  27. Values — fit-or-error (your 2026-08-13 ruling in docs/values.md, recorded): the scalar-misfit diagnostic code — share E0715 with the container
+  narrow (one law, one code — my recommendation: the ruling's own text says "scalars now join it") or a new code? The implementing slice is gated on
+  this one choice; everything else in the ruling is closed.
+
+  28. Values — the explicit narrowing turbofish on a fit unprovable at compile time (`y::u8` where y: Int arrives from IO): (a) also refused — the
+  programmer spells the masking honestly ((y band 0xFF)::u8), no lossy operation exists anywhere; or (b) defined truncation, because explicit. Your
+  ruling covers the implicit surface only; docs/values.md records both candidates. (Rec: (a) — one law, no carve-outs, matches "exceptions kill
+  projects.")

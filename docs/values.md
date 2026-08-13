@@ -48,19 +48,40 @@ non-uniform element is a type error. — `plan_values_02.md:170-178`
 
 ### Self-typing and coercion
 
-Six rules, all from `plan_values_02.md:20-69`:
+Rules 1–3, unchanged from `plan_values_02.md:20-69`:
 
 1. A literal self-types from its own text alone. No annotation ever retypes it.
 2. An annotation is the type of the **slot**, never of the initializer.
 3. `let x: T = e` and the coercion turbofish `e::T` are the *same* one
    coercion operation on two surfaces.
-4. Coercion is total-or-error: scalar narrow/widen and same-representation are
-   total; a container narrow is total only when measure ≤ bound, else `E0715` —
-   the absence of an operation, not a range check.
-5. > **A total operation never guards, never raises, never range-errors — trust
-   > the programmer.** `let x: u8 = 258` silently truncates to `2`.
-6. > **No type has its own gate.** `bit` truncates like any other scalar; there
-   > is no per-type domain check.
+
+> **Owner ruling, 2026-08-13 — coercion is fit-or-error, one law for scalars
+> and containers. `let x: u8 = 258` must NOT compile.** `258` self-types to
+> `Int` (rule 1) and does not fit `u8`, so the coercion is not total and
+> therefore does not exist — an error, never a silent truncation. There is no
+> implicit lossy conversion anywhere. The container rule was already this law
+> — `let s: String<64> = "hi"` is legal because the fit is proven
+> (measure ≤ bound), and `E0715` refuses the container that does not fit —
+> scalars now join it. This is not a new exception; it deletes one: the old
+> scalar carve-out was the only value-losing "total" operation in the
+> language.
+
+Rules 4–6 as they now stand:
+
+4. Coercion is fit-or-error: widening and same-representation coercions are
+   total; a narrow — scalar or container — is total only when the fit is
+   proven at compile time (a compile-time-known scalar value within the
+   target's range; a container's measure ≤ bound, else `E0715`). An unproven
+   or failing fit is the absence of an operation, not a range check.
+5. **A total operation never guards, never raises, never range-errors** — a
+   coercion either exists (fit proven) or is refused at compile time.
+   Nothing truncates silently. *(Supersedes `plan_values_02.md:20-69` rules
+   5–6, the "trust the programmer" silent truncation — OVERTURNED,
+   owner, 2026-08-13.)*
+6. **No type has its own gate.** The fit check is one generic law derived
+   from the target's declared width or bound: `bit` obeys the same law as
+   `u8` and `String<n>`. There is still no per-type domain check — the
+   `architecture/values.rs::v1_no_bit_domain_gate` gate keeps its meaning.
 
 The `fn` boundary is **never** a coercion site in either direction. Argument and
 return types already match, or the caller writes an explicit turbofish.
@@ -125,6 +146,15 @@ table behind them. — `plan_values_02.md:406-420`; see
 ---
 
 ## IST
+
+### The fit-or-error ruling is SOLL only, and the old behaviour is unpinned
+
+The 2026-08-13 coercion ruling above is a destination, not a description. No
+capability cell exercises an over-range scalar narrow (`let x: u8 = 258`) in
+either direction — searched 2026-08-13, nothing found. Per the matrix
+discipline: probe before asserting what the compiler does today, the probe
+becomes a cell, and the slice that lands the fit law moves that cell to the
+refusal in the same commit.
 
 ### Gates
 
@@ -201,6 +231,15 @@ Functions — `fn_type_as_record_field` · `fn_type_param_names_a_handler`.
 
 ## Open (owner)
 
+- The explicit narrowing turbofish on a value whose fit cannot be proven at
+  compile time (`y::u8` where `y: Int` arrives from IO). Two candidate
+  rulings, recorded 2026-08-13, not resolved: (a) also refused — the
+  programmer spells the masking honestly (`(y band 0xFF)::u8`), so no lossy
+  operation exists anywhere, implicit or explicit; or (b) defined truncation,
+  because explicit. The fit-or-error ruling above covers the implicit surface
+  only.
+- The diagnostic code for the scalar misfit — whether it shares `E0715` with
+  the container narrow (one law, one code) or takes its own.
 - Arithmetic in a result-type parameter (`String<sa+sb>`) is gated on the
   `from_literal` const-eval fork. `plan_parameters.md:103-130`
 - Whether raw-memory doorways (`Handle<R>`, `Alloc::read<R>`/`write<R>`) are
