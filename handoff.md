@@ -35,9 +35,13 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   empty closure has zero effects); ops at the driver seam (Panic precedent —
   the tier materializes predicate source text). By-name recognizers'
   soundness re-grounded on N2/E0501.
-- 3b (IN FLIGHT, same agent): provider-instance DI on the declared row —
-  OpDispatch grows past OpId->FnId; generic, no name keys; Log as witness
-  provider if needed.
+- 3b DISSOLVED into 3c after probes: a provider instance has no referent —
+  an actor is the ONLY stateful unit and an actor cannot implement an
+  effect op (provides accepted silently, then E0503 at the call site on
+  the emit path only; check and run disagree). 3c-i (IN FLIGHT, same
+  agent): the actor-backed provider — provides may name an actor, ops
+  dispatch to its handlers, unsupplied-op diagnosed AT the provides clause.
+  3c-ii next: actor substrate on the test path. 3d unchanged.
 - 3b: provider-INSTANCE DI along the declared row (OpDispatch grows past
   OpId->FnId) — this retires the ambient cell.
 - 3c: actor substrate on the test path (Supervisor root, registry, drain;
@@ -65,6 +69,13 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   re-run). A flaky gate is a quality defect and it is getting worse.
 
 ## Open owner decisions (blocking marked ▲)
+- ▲ NEW: the effect-graph law. E0413 (under/over-declared rows) needs
+  docs/effect-rows.md WRITTEN — docs/effects.md cites it 3 times with line
+  numbers and the file does not exist. Measured debt an eventual ruling
+  accepts: 268 under-declared fn/effect pairs (224 Assert in corpus test
+  fns · 39 Panic — the FLOOR itself: 25 raise sites, zero effect Panic
+  rows in the whole stdlib · 3 Log · 2 TaskStore). Retires half of the
+  BROKEN effect_row_is_not_checked_yet when ruled and landed.
 - grammar: P3/P4/P5 · ▲D6 TypeRef (gates S4) · sizes: trait Sized · units ·
   derived tag · ClifRepr · determinism: DET-2 door · DET-3 bound · E-codes ·
   DET-7 · sanctioned memory pattern for cells (slice 3's actor-state answers
