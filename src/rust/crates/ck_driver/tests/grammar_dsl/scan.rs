@@ -1,0 +1,262 @@
+//! The **closed §2b surface scanner** — a content-free structural read of one
+//! production body.
+//!
+//! It is not the Stage-2 engine and must not become one: it recognises the
+//! surface spellings of the eight `GForm` variants, records the structure the
+//! Stage-1 gates need (juxtaposition width, capture names, references, `max N`
+//! bounds), and refuses anything outside that vocabulary. No production name,
+//! no keyword, no declaration kind appears here — the closed set it works from
+//! is read out of `Grammar.ckx` and handed in.
+
+use std::collections::BTreeSet;
+
+/// One production's structure, as far as a content-free scan can see it.
+#[derive(Default)]
+pub struct Shape {
+    /// Top-level juxtaposed items — the `Seq` width.
+    pub seq_width: usize,
+    /// `<name: …>` capture names.
+    pub captures: Vec<String>,
+    /// Referenced production names (barewords that are not token classes).
+    pub refs: BTreeSet<String>,
+    /// Every `max N` in the body, keyed by the capture it bounds.
+    pub maxima: Vec<(String, usize)>,
+}
+
+/// The scanner's running position: the characters, where we are, and how deep
+/// inside a capture or group (a nested item does not widen the top-level `Seq`).
+struct Cursor<'a> {
+    chars: &'a [char],
+    at: usize,
+    nested: bool,
+    capture: String,
+}
+
+/// Scan one production source into its [`Shape`], appending any surface
+/// violation to `out` rather than panicking, so one run reports every bad
+/// production.
+pub fn scan(source: &str, classes: &BTreeSet<String>, out: &mut Vec<String>) -> Shape {
+    scan_inner(source, classes, false, &mut String::new(), out)
+}
+
+fn scan_inner(
+    source: &str,
+    classes: &BTreeSet<String>,
+    nested: bool,
+    capture: &mut String,
+    out: &mut Vec<String>,
+) -> Shape {
+    let chars: Vec<char> = source.chars().collect();
+    let mut shape = Shape::default();
+    let mut cur = Cursor {
+        chars: &chars,
+        at: 0,
+        nested,
+        capture: capture.clone(),
+    };
+    while cur.at < cur.chars.len() {
+        let c = cur.chars[cur.at];
+        let ok = match c {
+            ' ' | ',' | '?' | '|' => {
+                cur.at += 1;
+                true
+            }
+            '\'' => tok(&mut cur, &mut shape, source, out),
+            '<' => angle(&mut cur, &mut shape, classes, source, out),
+            '(' => group(&mut cur, &mut shape, classes, source, out),
+            '{' => rep(&mut cur, source, out),
+            '+' | '*' => {
+                out.push(format!(
+                    "`{c}` in `{source}`: every repetition carries a max — spell \
+                     it `p+ max N` or `p sep ',' max N` (plan_grammar.md §2b). \
+                     There is no unbounded `*` at any rung."
+                ));
+                cur.at += 1;
+                true
+            }
+            c if c.is_ascii_alphanumeric() || c == '_' => {
+                word(&mut cur, &mut shape, classes, source, out);
+                true
+            }
+            other => {
+                out.push(format!(
+                    "`{other}` in `{source}` is outside the closed §2b surface vocabulary"
+                ));
+                cur.at += 1;
+                true
+            }
+        };
+        if !ok {
+            break;
+        }
+    }
+    *capture = cur.capture;
+    shape
+}
+
+/// `'…'` — a `Tok`, one lexer token by exact spelling.
+fn tok(cur: &mut Cursor<'_>, shape: &mut Shape, source: &str, out: &mut Vec<String>) -> bool {
+    let Some(close) = (cur.at + 1..cur.chars.len()).find(|&j| cur.chars[j] == '\'') else {
+        out.push(format!("unterminated quoted token in `{source}`"));
+        return false;
+    };
+    if !cur.nested {
+        shape.seq_width += 1;
+    }
+    cur.at = close + 1;
+    true
+}
+
+/// `<name: p>` — a `Cap`; `<prod>` — a `Ref`. A trailing `?` is `Opt`.
+fn angle(
+    cur: &mut Cursor<'_>,
+    shape: &mut Shape,
+    classes: &BTreeSet<String>,
+    source: &str,
+    out: &mut Vec<String>,
+) -> bool {
+    let Some(close) = match_delim(cur.chars, cur.at, '<', '>') else {
+        out.push(format!("unbalanced `<` in `{source}`"));
+        return false;
+    };
+    let inner: String = cur.chars[cur.at + 1..close].iter().collect();
+    if !cur.nested {
+        shape.seq_width += 1;
+    }
+    match inner.split_once(':') {
+        Some((name, body)) => {
+            let name = name.trim().to_owned();
+            shape.captures.push(name.clone());
+            let mut capture = name;
+            let nested = scan_inner(body, classes, true, &mut capture, out);
+            absorb(shape, nested);
+            cur.capture = capture;
+        }
+        None => {
+            shape.refs.insert(inner.trim().to_owned());
+        }
+    }
+    cur.at = close + 1;
+    if cur.chars.get(cur.at) == Some(&'?') {
+        cur.at += 1;
+    }
+    true
+}
+
+/// `( … )` — a grouping, optionally `Opt` via a trailing `?`.
+fn group(
+    cur: &mut Cursor<'_>,
+    shape: &mut Shape,
+    classes: &BTreeSet<String>,
+    source: &str,
+    out: &mut Vec<String>,
+) -> bool {
+    let Some(close) = match_delim(cur.chars, cur.at, '(', ')') else {
+        out.push(format!("unbalanced `(` in `{source}`"));
+        return false;
+    };
+    let inner: String = cur.chars[cur.at + 1..close].iter().collect();
+    if !cur.nested {
+        shape.seq_width += 1;
+    }
+    let mut capture = cur.capture.clone();
+    let nested = scan_inner(&inner, classes, true, &mut capture, out);
+    absorb(shape, nested);
+    cur.capture = capture;
+    cur.at = close + 1;
+    if cur.chars.get(cur.at) == Some(&'?') {
+        cur.at += 1;
+    }
+    true
+}
+
+/// `{k}` / `{k,m}` — a `Rep`'s explicit repetition count.
+fn rep(cur: &mut Cursor<'_>, source: &str, out: &mut Vec<String>) -> bool {
+    let Some(close) = match_delim(cur.chars, cur.at, '{', '}') else {
+        out.push(format!("unbalanced `{{` in `{source}`"));
+        return false;
+    };
+    let inner: String = cur.chars[cur.at + 1..close].iter().collect();
+    if !inner
+        .split(',')
+        .all(|p| !p.trim().is_empty() && p.trim().chars().all(|c| c.is_ascii_digit()))
+    {
+        out.push(format!(
+            "`{{{inner}}}` in `{source}` is not `{{k}}`/`{{k,m}}`"
+        ));
+    }
+    cur.at = close + 1;
+    true
+}
+
+/// A bareword: a token class, the `sep`/`max` repetition keywords, or a `Ref`.
+fn word(
+    cur: &mut Cursor<'_>,
+    shape: &mut Shape,
+    classes: &BTreeSet<String>,
+    source: &str,
+    out: &mut Vec<String>,
+) {
+    let start = cur.at;
+    while cur.at < cur.chars.len()
+        && (cur.chars[cur.at].is_ascii_alphanumeric() || cur.chars[cur.at] == '_')
+    {
+        cur.at += 1;
+    }
+    let word: String = cur.chars[start..cur.at].iter().collect();
+    if !cur.nested {
+        shape.seq_width += 1;
+    }
+    let tail: String = cur.chars[cur.at..].iter().collect();
+    match word.as_str() {
+        "sep" => {
+            if !tail.trim_start().starts_with('\'') {
+                out.push(format!("`sep` without a quoted separator in `{source}`"));
+            }
+        }
+        "max" => {
+            // `max` OWNS its bound: consume the digits here, or the next pass
+            // would read `8` as a bareword production reference.
+            while cur.chars.get(cur.at) == Some(&' ') {
+                cur.at += 1;
+            }
+            let start = cur.at;
+            while cur.chars.get(cur.at).is_some_and(char::is_ascii_digit) {
+                cur.at += 1;
+            }
+            let n: String = cur.chars[start..cur.at].iter().collect();
+            match n.parse::<usize>() {
+                Ok(n) => shape.maxima.push((cur.capture.clone(), n)),
+                Err(_) => out.push(format!("`max` without a bound in `{source}`")),
+            }
+        }
+        w if classes.contains(w) => {}
+        w => {
+            shape.refs.insert(w.to_owned());
+        }
+    }
+}
+
+/// Fold a nested scan's references and bounds into the enclosing shape. Its
+/// `seq_width` and `captures` belong to the nested level and stay there.
+fn absorb(shape: &mut Shape, nested: Shape) {
+    shape.refs.extend(nested.refs);
+    shape.maxima.extend(nested.maxima);
+    shape.captures.extend(nested.captures);
+}
+
+/// The index of the `close` matching the `open` at `from`.
+fn match_delim(chars: &[char], from: usize, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+    for (offset, &ch) in chars[from..].iter().enumerate() {
+        if ch == open {
+            depth += 1;
+        } else if ch == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some(from + offset);
+            }
+        }
+    }
+    None
+}

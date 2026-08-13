@@ -1,0 +1,56 @@
+# page: /Main.ck
+
+// STATUS: BROKEN
+//
+// CELL: the `Syntax<T>` claim form of `plan_grammar.md` §2a (owner decision D8)
+//       — an `impl` that fills a trait `const` with a backtick production.
+//
+// Law:     traits carry fields (CLAUDE §0). `trait Syntax<T> { const production;
+//          fn from_syntax(caps) -> T }` is `trait Literal<T>` one rung up, and
+//          `impl Syntax<UnionDecl>` is FORM A exactly as `impl Literal<Color>`
+//          is: the claimed type is the trait PARAMETER, one impl syntax, no
+//          `impl … for …`.
+// Position: the impl HEAD — before any member is checked.
+//
+// It stops at TYPECHECK, with the diagnostic of a DIFFERENT trait. The literal-
+// claim settler recognises a claim STRUCTURALLY — "a claim-bearing impl is one
+// carrying `const` members ... never by matching the trait name `Literal`"
+// (`ck_driver/src/compile/literal_claims.rs:25`, and that is the front-end
+// floor-drift lock doing its job, not a bug in itself). The consequence is that
+// `impl Syntax<UnionDecl>` IS a literal claim as far as the settler can see, so
+// it demands a marker and reports the type as `impl Literal<UnionDecl>`.
+//
+// This is the cell that says how much of `plan_grammar.md` §2a is real today:
+// the `newtype Production<depth: Size> = String<512>` shape, the backtick
+// production body, and the `trait Syntax<T>` DECLARATION all check clean — it
+// is only the IMPL that cannot be spelled. Stage 2/3 must give the settler a
+// way to tell the two claim vocabularies apart that is still name-free.
+//
+// Its twin, `grammar_trait_const_makes_any_impl_a_literal_claim`, removes the
+// backtick and keeps the refusal, so the cause is trait FIELDS, not patterns.
+
+mod Main
+
+newtype Production<depth: Size> = String<512>
+newtype Captures = String
+
+record UnionDecl { cases: Int }
+
+trait Syntax<T> {
+   const production: Production<16>
+   fn    from_syntax(caps: Captures) -> T
+}
+
+impl Syntax<UnionDecl> {
+   const production = `'data' <name: ident>`
+   fn from_syntax(caps: Captures) -> UnionDecl = UnionDecl { cases: 42 }
+}
+
+fn main() -> Int {
+  let d: UnionDecl = Syntax::from_syntax::<UnionDecl>(Captures("x"));
+  d.cases
+}
+
+# capability
+
+typecheck: E0755

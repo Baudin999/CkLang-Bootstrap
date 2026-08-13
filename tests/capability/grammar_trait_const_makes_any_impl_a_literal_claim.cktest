@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// STATUS: BROKEN
+//
+// CELL: an ordinary user trait that carries a `const` FIELD, filled by an impl
+//       with an ordinary integer — no pattern, no backtick, nothing literal.
+//
+// Law:     "traits carry fields" (CLAUDE §0). A trait `const` is a declared
+//          member like a method is, and filling it is what an impl does.
+// Position: a non-pattern `const` — the position that isolates the CAUSE.
+//
+// It stops at TYPECHECK with TWO diagnostics from the literal machinery:
+//   E0755 — the impl is settled as `impl Literal<UnionDecl>` and refused for
+//           declaring no marker;
+//   E0751 — capture synthesis then rewrites `from_syntax`'s first parameter to
+//           the synthesized `Captures` record (here `(| |)`, since a `const`
+//           of `8` has no captures), so the method no longer matches the trait
+//           it is implementing.
+//
+// This is the discriminating half of the pair. Its twin,
+// `grammar_syntax_claim_impl_is_read_as_a_literal_claim`, is the same shape
+// carrying a backtick production, and a reader could conclude from the twin
+// alone that the backtick is what triggers the settler. It is not: ANY trait
+// `const` does. The claim detector is structural by design (`literal_claims.rs`
+// :25 — never by matching the trait name), so today exactly one trait in the
+// language may carry a `const`, and `plan_grammar.md` §2a needs a second.
+//
+// The refusal is loud, which is the good news: a trait field is never silently
+// mis-settled.
+
+mod Main
+
+newtype Captures = String
+
+record UnionDecl { cases: Int }
+
+trait Syntax<T> {
+   const depth: Int
+   fn from_syntax(caps: Captures) -> T
+}
+
+impl Syntax<UnionDecl> {
+   const depth = 8
+   fn from_syntax(caps: Captures) -> UnionDecl = UnionDecl { cases: 42 }
+}
+
+fn main() -> Int = 0
+
+# capability
+
+typecheck: E0755, E0751
