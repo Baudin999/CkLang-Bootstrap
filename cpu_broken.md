@@ -51,6 +51,15 @@ On Windows, expect the same core to cause random app crashes /
 | **RMA** | **PENDING owner** — the real fix; 13th/14th-gen desktop parts carry Intel's extended 5-year warranty for this exact defect |
 | BIOS on Intel Default Settings | worth checking while in the BIOS |
 
+## The canary rotation
+
+`scripts/test-rotate.sh` wraps the gate: it REFUSES to run if the degraded
+core is back online (the post-reboot trap), excludes one additional healthy
+physical core per run round-robin (topology read live from sysfs), and
+prints exactly which CPUs a run used — so if the degradation visits another
+core, failures cluster on the rotations that INCLUDE it and vanish on the
+one that excludes it. Prefer it over calling test.sh directly until the RMA.
+
 ## Verification (run after every reboot until BIOS/RMA)
 
 ```sh
