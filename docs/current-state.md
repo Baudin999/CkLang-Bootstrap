@@ -198,12 +198,16 @@ runs:
   `Panic::raise(IterationBound::Exceeded, …)`, exit 101 untrapped; ZERO new
   codegen), and arena sizing prices loop-body allocation sites × the declared
   bound (plan §4's multiplier — condition ×(N+1), nested loops multiply,
-  `FrameAlloc` ×1). Gates: `tests/corpus/while_bound` (exit 42 freestanding)
-  + `while_bound_exceeded` (the `arena_oom`-twin crash). **MA1.2b: `for`
+  `FrameAlloc` ×1). Gates: the capability cell
+  `while_bound_condition_reads_memory` (exit 42)
+  + `while_bound_exceeded` (the `arena_oom`-twin crash, still an app — it
+  asserts a crash message on stderr, which a cell has no form to declare).
+  **MA1.2b: `for`
   RUNS too** — over a literal-endpoint range (static trip count; `..`/`..=`)
   or a LIST LITERAL of one-word scalar elements (static count, strided
-  loads into the binder), both statically bounded (no runtime guard); gate
-  `tests/corpus/for_loop` (range 10 + list 32 → exit 42 freestanding).
+  loads into the binder), both statically bounded (no runtime guard); gates
+  the capability cells `for_over_range` (10) + `for_over_scalar_list_literal`
+  (32), one per iterable rather than one exit code over both.
   Honest scope (plan §4's residue bullet): a list value carries NO runtime
   length, so `for` over a list-typed local/param — and runtime-endpoint
   ranges, and wide elements — is the real spanned `LowerError::ForIterable`
@@ -551,9 +555,23 @@ runs:
   (the register law), so the not-taken edge carries the old value out. Arms
   cannot mix value with valueless (TY7's arm-type union proves it; the pass
   refuses with `LowerError::MixedArmValues` rather than merging a branch that
-  has no value). In statement position both forms need a trailing `;` after the
-  closing brace — `match` and `if` are expression primaries, unlike the
-  statement-shaped `while` / `for`.
+  has no value). In statement position a brace-terminated `match` / `if`
+  **self-terminates on its `}`** and needs no `;` — the `BlockExprStmt`
+  production (owner ruling 2026-08-10, `docs/syntax.md` §Statements); a written
+  `;` stays legal.
+- **A merge param binds the value's WORDS (2026-08-10):** a block param is a
+  binding, so it takes exactly the word list a `let` takes — the *register*
+  list, not the flattened call ABI: one word for a scalar or a record's frame
+  base, the `(ptr, len)` PAIR for a `String`. One law, `ck_codegen`'s
+  `binding::value_words`, now shared by both slot-binding positions; `Jump`
+  materializes each argument through it and records the per-argument split, and
+  `bind_block_params` reads that split back. Before this, the jump asked every
+  arm value for a single word, so a `String` arm — two words — was
+  `codegen: Unsupported` on its own literal while a `String` `let` bound fine on
+  the line above. The split is the argument's, never re-derived, for the same
+  reason the param *types* are the argument's. `ck_codegen/src/lib.rs` split its
+  whole Floor CFG → Cranelift walk to a sibling `cfg.rs` to stay under its R3
+  cap. Pinned by `match_string_arm_result` / `if_string_result`.
 - **Bare-variant match arms + `when` guards (slice R2d — R2 branch layer complete):**
   the value-position `match` now also covers **bare-variant head arms** and **`when`
   guards**. A bare variant value IS its P2.3 integer tag (one word), so a
@@ -570,7 +588,8 @@ runs:
   the next arm** (not the merge), so a guarded catch-all does not end the dispatch
   chain (TY7 guarantees a following unguarded cover; a guarded arm never counts toward
   exhaustiveness). A bare-variant `data` parameter (`c: Color`) passes as one `i64`
-  tag word (`abi_types`). Gates: `match_variant` (exit 42) + `match_guard` (exit 43 =
+  tag word (`abi_types`). Gates: the capability cells
+  `match_bare_variant_tag_arms` (exit 42) + `match_when_guard_falls_through` (exit 43 =
   `classify(20)=1` guard-TRUE + `classify(5)=42` guard-FALSE fall-through) corpus apps
   via `ck_driver/tests/match_variant_run.rs` / `match_guard_run.rs`.
   Variant-**payload** destructuring (`Maybe::Some(x)`) landed at **LC5** (the
@@ -594,7 +613,8 @@ runs:
   link — a list literal pulls in `ck_rt_alloc`). The field name → binder-local
   reduction reads the driver-threaded per-`LocalId` binder-name slice (the
   resolver's `LocalData.name`, `ck_lower` has no interner).
-  Gates: `let_destructure` + `let_destructure_wide` corpus apps (freestanding
+  Gates: the capability cells `let_record_destructuring_binder` +
+  `let_destructure_past_wide_field` (freestanding
   `-> Int` main, exit 42) via `ck_driver/tests/let_destructure_run.rs`, plus
   `ck_lower` lowering goldens over the desugared `FrameAlloc`/`Store`/`Load`
   shape (`tests/lowering_let.rs`).
@@ -723,7 +743,8 @@ runs:
   `PayloadTypeTable`; it **retired `MatchArmTags`**). Layout law covers
   monomorphic positional payloads of `Int` / `String` / bare-variant shape;
   generic parents (LC6), named payloads, and nested payload unions are honestly
-  inexpressible (`LowerError::PayloadLayout`). Gate: `tests/corpus/match_payload`
+  inexpressible (`LowerError::PayloadLayout`). Gate: the capability cell
+  `match_variant_payload_binder`
   → **exit 42 freestanding** (4 912 B, `nm -u` empty) via `match_payload_run.rs`.
   Out of frame (real spanned `LowerError::PayloadValue`, never a guess): a
   mixed-union value across a **call boundary** (argument — incl. `Assert::equal`),

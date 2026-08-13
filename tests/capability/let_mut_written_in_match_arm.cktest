@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: a `let mut` written inside ONE arm of a `match`, inside a loop.
+//
+// Law:     a match merge carries every in-scope mut as a block param seeded by
+//          each arm's value — including the arms that never touched it. An arm
+//          that does not write must still forward the incoming value, or the
+//          read after the merge sees whichever arm happened to run last.
+// Position: the ARM BODY of a value-position `match`, nested in a loop body.
+//
+// The asymmetry is the test: `true` rebinds `count`, `false` does not. If the
+// untouched arm dropped the carry, `count` would collapse toward 0 or 1; if the
+// merge took the wrong arm's seed it would count all ten. Only a correct merge
+// counts the five i in 0..10 with i < 5.
+//
+// The `match` sibling of `if_guard_writes_let_mut`, which pins the same law for
+// surface `if`. Both are here because `if` is sugar for a two-arm `match` and
+// the desugar must not be the only thing tested.
+//
+// Migrated from `corpus_test_run/let_mut_loops` · `count_lt`.
+
+mod Main
+
+fn count_lt() -> Int {
+  let mut i: Int = 0;
+  let mut count: Int = 0;
+  while<100> i < 10 {
+    let step = match i < 5 {
+      true  -> { count with mut count + 1; 1 }
+      false -> 1
+    };
+    i with mut i + step;
+  }
+  count
+}
+
+fn main() -> Int {
+  count_lt()
+}
+
+# capability
+
+runs: 5

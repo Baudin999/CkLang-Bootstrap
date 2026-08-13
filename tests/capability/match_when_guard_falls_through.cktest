@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: a `when` guard whose FALSE edge falls through to the next arm.
+//
+// Law:     a guard is evaluated AFTER its pattern matches, and a false guard
+//          resumes matching at the NEXT arm — it does not jump to the merge.
+//          A guarded arm therefore never counts toward exhaustiveness (TY7), so
+//          an unguarded cover must follow it. The binder is in scope inside the
+//          guard expression.
+// Position: value position, a binder arm guarded, with `_` as the cover.
+//
+// One call cannot pin this law: it takes both edges. `classify(20)` matches the
+// binder and its guard holds (1); `classify(5)` matches the SAME binder and
+// falls through to `_` (42). Their sum is 43 only if the true edge yielded 1
+// AND the false edge fell through — a guard that jumped to the merge instead
+// would exit 2, and one never evaluated would exit 84.
+//
+// Migrated from `corpus_test_run/match_guard`.
+
+mod Main
+
+fn classify(n: Int) -> Int {
+  match n {
+    x when x > 10 -> 1
+    _ -> 42
+  }
+}
+
+fn main() -> Int {
+  classify(20) + classify(5)
+}
+
+# capability
+
+runs: 43

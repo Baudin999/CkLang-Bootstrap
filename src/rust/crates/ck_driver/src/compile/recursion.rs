@@ -131,7 +131,7 @@ pub(super) fn analyze_loaded_recursion(
             &analysis.linked.modules,
             &mut interner,
         ),
-        list_id: super::sizing::list_type_id(&mut interner),
+        list_id: super::sizing::list_type_id(&interner),
     };
 
     let mut out = AppRecursion::default();

@@ -26,7 +26,13 @@ use ck_hir::{Interner, TypeId};
 /// built from that miss reports every bounded `List<T, N>` field as `Opaque`
 /// rather than `handle + N × stride` — a silently wrong number in a tool whose
 /// whole value is the number.
-pub(super) fn list_type_id(interner: &mut Interner) -> Option<TypeId> {
-    let sym = interner.intern("List");
-    interner.nominal_id(sym)
+/// Reads the **canonical well-known id** rather than re-deriving one from the
+/// name (values-determinism): `Interner::list_id()` is the id resolve bound when
+/// it collected `newtype List<T, size>`, the same one `list_literal_nominal` and
+/// the lowering pass read. Going through the roster by name worked, but left two
+/// name-keyed paths to `List` where one id-keyed path will do — and it was the
+/// existence of a second path that let `list_literal_nominal` diverge onto a
+/// per-module `scope.lookup` unnoticed.
+pub(super) fn list_type_id(interner: &Interner) -> Option<TypeId> {
+    interner.list_id()
 }

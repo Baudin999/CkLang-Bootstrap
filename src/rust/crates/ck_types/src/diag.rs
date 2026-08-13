@@ -206,17 +206,30 @@ pub fn e0714(elem_ty: &Ty, list_elem_ty: &Ty, primary: Span, interner: &Interner
     )
 }
 
-/// **E0715** — a list literal holds more elements than its pinned size bound
-/// allows (`[1, 2, 3]::<Int, 2>`). Bounded collections reject over-capacity at
-/// compile time ([bounded-collections](../../../../docs/types.md), the
-/// designed-in OOM rule). Single span on the literal.
+/// **E0715** — **over-measure**: a bounded container's value measures more than
+/// the bound it is being coerced into. The `measure` is `plan_values_02.md` §2's
+/// exact extent — a list's element count, a `String`'s UTF-8 byte length — and
+/// the bound is the target's written one.
+///
+/// It is the single failure of §1.4's container clause, and it is an *absence of
+/// an operation*, never a range check: element-dropping is undefined, so there is
+/// no total machine op to emit. Bounded collections therefore reject
+/// over-capacity at compile time
+/// ([bounded-collections](../../../../docs/types.md), the designed-in OOM rule).
+///
+/// One code for every site the clause governs, because there is one law
+/// ([`crate::coerce`]): the written turbofish surface (`[1, 2, 3]::List<Int, 2>`,
+/// `"abc"::String<2>`) and the `let`-slot surface (`let xs: List<Int, 2> = [1, 2, 3]`)
+/// raise it identically. The message names the **measure**, not "elements", so it
+/// reads correctly for a `String` as well as a `List` — one law, one sentence, no
+/// per-constructor prose. Single span on the offending value / target.
 #[must_use]
-pub fn e0715(found: usize, bound: u64, primary: Span) -> Diagnostic {
+pub fn e0715(measure: usize, bound: u64, primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0715",
         format!(
-            "list literal has {found} element{plural} but its declared size bound is {bound}",
-            plural = if found == 1 { "" } else { "s" },
+            "the value measures {measure} but its declared size bound is {bound} \
+             — over-measure has no operation (a bounded container never drops content)"
         ),
         primary,
     )

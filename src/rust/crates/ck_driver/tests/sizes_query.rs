@@ -335,10 +335,26 @@ fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
 /// locals (the `for` binder and a `List<Int, 8>`), so a signature-only frame
 /// reported `0 B`, indistinguishable from a fn that uses nothing.
 ///
-/// Its allocation term is honestly UNBOUNDED rather than zero: the checker
-/// records that list literal's expression as `Ty::Unknown` (while binding the
-/// local as `List<Int, 8>`), so the site has no size to price. Reported, never
-/// guessed — the same rule a bare `String` gets.
+/// **The allocation term is FULLY BOUNDED (values-determinism).** It used to read
+/// `88 B + unbounded`, and this test's docstring used to explain why: "the checker
+/// records that list literal's expression as `Ty::Unknown`". That was a defect
+/// recorded as a specification. `list_literal_nominal` reached `List` through a
+/// per-module `scope.lookup`, which — as `compile::sizing::list_type_id`'s own
+/// doc comment already said out loud — "always misses", so every list literal in
+/// the language degraded to `Ty::Unknown` and every list allocation was
+/// unpriceable. A list literal now self-types like a string literal does, so the
+/// site prices exactly.
+///
+/// The number is the whole point of the language: `i: Int` (8) + the `List<Int, 8>`
+/// local (80 = the declared 16-byte descriptor + 8 × 8) = 88 B of frame slots,
+/// plus the loop-scaled allocation term — the literal's buffer is allocated once
+/// per iteration and the `for 0..2000` bound prices it ×2000 (MA1.2), so
+/// 2000 × 80 = `160_000` B. Total `160_088` B, computed before the program runs.
+///
+/// That total is also the standing argument for gating it: `Arena.ck` installs a
+/// fixed 65_536-byte region, so the compiler now KNOWS this program cannot fit —
+/// and still links it, leaving `arena_oom` to discover it at runtime as
+/// `OutOfMemory::Exhausted`. The number exists; nothing compares it yet.
 #[test]
 fn a_frame_counts_every_slot_the_body_binds_and_what_the_body_allocates() {
     let tree = app_sizes(&corpus("arena_oom"), &stdlib_root()).expect("arena_oom is clean");
@@ -349,16 +365,19 @@ fn a_frame_counts_every_slot_the_body_binds_and_what_the_body_allocates() {
         value_of(main, "stack (deepest call chain)"),
     ] {
         assert_eq!(
-            value, "88 B + unbounded (frame slots + body allocations)",
+            value, "160088 B (frame slots + body allocations)",
             "`i: Int` (8) + `block: List<Int, 8>` (80 = the declared 16-byte \
-             descriptor + 8 x 8) — never a bare 0"
+             descriptor + 8 x 8) = 88 B, plus the ×2000 loop-scaled buffer \
+             (2000 x 80 = 160000 B) — bounded, never `unbounded`, never a bare 0"
         );
     }
     assert!(
-        main.children
+        !main
+            .children
             .iter()
             .any(|c| c.label.contains("UntypedAllocation")),
-        "the allocation it could not price is named, not silently dropped"
+        "every allocation in this body is priced — an `UntypedAllocation` here \
+         would mean a list literal had lost its type again"
     );
 }
 

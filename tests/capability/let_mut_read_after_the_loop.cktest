@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: a `let mut` READ after its loop has exited.
+//
+// Law:     the loop head dominates the loop exit, so the mut's final value
+//          leaves through the head's block param on the condition-false edge.
+//          The carry does not stop at the back-edge — the value after the loop
+//          is the same param, read on the way out.
+// Position: the statement AFTER the loop, reading a mut the body advanced.
+//
+// The other four `let_mut_*` cells all read their accumulator inside or as the
+// loop's own tail; this one is the only place the exit edge itself is under
+// test. A lowering that threaded the body correctly but re-read the entry value
+// after the loop would exit 0 with everything else still passing.
+//
+// `acc` sums k AFTER each increment, so 1+2+3 = 6, not 0+1+2 = 3 — the ordering
+// inside the body is observable too.
+//
+// Migrated from `corpus_test_run/let_mut_loops` · `escape`.
+
+mod Main
+
+fn escape() -> Int {
+  let mut k: Int = 0;
+  let mut acc: Int = 0;
+  while<10> k < 3 {
+    k with mut k + 1;
+    acc with mut acc + k;
+  }
+  acc
+}
+
+fn main() -> Int {
+  escape()
+}
+
+# capability
+
+runs: 6

@@ -84,39 +84,22 @@ pub(super) fn read_bool(src: &str, span: Span) -> Result<i64, LowerError> {
 }
 
 /// Decode a `String` literal's unescaped text from its source span: trim the
-/// span's whitespace trivia, strip the `"` delimiters, and decode the
-/// conservative floor escape table (`\\` `\"` `\n` `\t` `\r` `\0`), mirroring
-/// the lexer's `consume_string_escape` one-for-one. The lexer already
-/// validated escapes, so a failure here is defensive.
+/// span's whitespace trivia, then hand the token to
+/// [`ck_hir::decode_str_literal`] — the ONE store of the conservative floor
+/// escape table (`\\` `\"` `\n` `\t` `\r` `\0`), which mirrors the lexer's
+/// `consume_string_escape` one-for-one and which the type checker measures the
+/// same literal with. Two stages, one table: the bytes the checker *sizes* the
+/// slot from are exactly the bytes emitted here.
+///
+/// The span may include a trailing coercion target (`"hi"::String<64>`, §1b);
+/// the decoder stops at the literal's closing `"`, so that is not part of the
+/// bytes. The lexer already validated escapes, so a failure here is defensive.
 pub(super) fn read_str(src: &str, span: Span) -> Result<String, LowerError> {
     let text = src
         .get(span.start.0 as usize..span.end.0 as usize)
         .ok_or(LowerError::StrLiteral(span))?
         .trim();
-    // The span may include a trailing coercion turbofish (`"hi"::<String<64>>`,
-    // values V4) — so scan from the opening `"` to the first UNESCAPED closing
-    // `"` and stop there, decoding escapes as we go; anything after the close
-    // (the turbofish) is not part of the literal's bytes.
-    let inner = text.strip_prefix('"').ok_or(LowerError::StrLiteral(span))?;
-    let mut out = String::with_capacity(inner.len());
-    let mut chars = inner.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => return Ok(out),
-            '\\' => out.push(match chars.next() {
-                Some('\\') => '\\',
-                Some('n') => '\n',
-                Some('t') => '\t',
-                Some('r') => '\r',
-                Some('0') => '\0',
-                Some('"') => '"',
-                _ => return Err(LowerError::StrLiteral(span)),
-            }),
-            _ => out.push(c),
-        }
-    }
-    // No closing quote found (defensive — the lexer validated the token).
-    Err(LowerError::StrLiteral(span))
+    ck_hir::decode_str_literal(text).ok_or(LowerError::StrLiteral(span))
 }
 
 /// Decode a backtick **pattern literal**'s text from its source span: strip the

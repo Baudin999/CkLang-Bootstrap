@@ -1,0 +1,32 @@
+# page: /src/IfCondUnresolved.ck
+
+// The FAIL-SOFT half of the branch-condition law. `if_condition_not_bool`
+// pins the positive case (a genuinely non-`Bool` condition is E0754); this
+// pins that an UNRESOLVED condition gets E0301 and NOTHING ELSE.
+//
+// The desugar makes the condition a `when` guard, and `require_bool_guard`
+// synthesizes it. Unknown is absorbed by `assignable`, so the second
+// diagnostic never fires. Replace that check with `guard_ty != bool_ty` and
+// this fixture reports a second, untrapped `E0754: 4, 5` — a caret on a name
+// the reader already knows does not exist.
+
+mod IfCondUnresolved
+
+fn f() -> Int {
+  if nope { 1 } else { 0 }
+}
+
+# trap
+
+E0301: 14, 6
+
+# expected: diagnostics
+
+error[E0301]: cannot find `nope` in this scope
+  --> /src/IfCondUnresolved.ck:14:6
+   |
+12 |
+13 | fn f() -> Int {
+14 |   if nope { 1 } else { 0 }
+   |      ^^^^ E0301
+15 | }

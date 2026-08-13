@@ -10,8 +10,17 @@ runtime-coverage gate) and the slice ladder in [plan.md](../plan.md) (the orderi
 authority) + [stdlib.md](stdlib.md) §8 (the FS cascade). When those move, this
 follows.
 
-Legend: ✅ = in `RUNTIME_TESTED` (runs freestanding, gated). **⏳ STILL NEEDS TO BE
-BUILT** = trap-gated or aspirational; the next apps to drive the compiler forward.
+Legend: ✅ = runs freestanding, gated by `tests/corpus_test_run/<app>/run.md`.
+🔬 = the slice's gate is now a **capability cell** under `tests/capability/`, not
+an app — the construct it drove is one (law, position) pair, so it is recorded in
+the matrix and reconciled by `ck_driver/tests/capability.rs`. **⏳ STILL NEEDS TO
+BE BUILT** = trap-gated or aspirational; the next apps to drive the compiler
+forward.
+
+A 🔬 row keeps its place here because the roadmap records the ORDER the compiler
+grew, which does not change when a gate moves tree. What changed is where the
+gate lives: an app that only ever asserted one exit code over one construct is a
+cell, and the `run.md` essay that wrapped it is gone.
 
 ---
 
@@ -28,14 +37,14 @@ BUILT** = trap-gated or aspirational; the next apps to drive the compiler forwar
 
 | # | app | slice | drives |
 |---|---|---|---|
-| 5 | `let_int` ✅ / `let_log` ✅ | R2a | `let` bindings (value half + effect half) |
-| 6 | `match_bool` ✅ / `match_int` ✅ | R2b | `match` on `Bool` / `Int` (the branch primitive) |
-| 7 | `match_variant` ✅ / `match_guard` ✅ | R2d | bare-variant arms + `when` guards |
-| 8 | `let_destructure` ✅ / `let_destructure_wide` ✅ | R2c | irrefutable record destructure (incl. offsets past a wide `String`) |
+| 5 | `let_scalar_dependent_initializer` 🔬 / `let_log` ✅ | R2a | `let` bindings (value half + effect half) |
+| 6 | `match_bool_scrutinee_literal_arms` 🔬 / `match_int_literal_arms_with_wildcard` 🔬 | R2b | `match` on `Bool` / `Int` (the branch primitive) |
+| 7 | `match_bare_variant_tag_arms` 🔬 / `match_when_guard_falls_through` 🔬 | R2d | bare-variant arms + `when` guards |
+| 8 | `let_record_destructuring_binder` 🔬 / `let_destructure_past_wide_field` 🔬 | R2c | irrefutable record destructure (incl. offsets past a wide `String`) |
 | 9 | `with_update` ✅ | LC3 | `with` field-update (copy-override) |
-| 10 | `match_payload` ✅ | LC5 | payload variants as tagged records |
+| 10 | `match_variant_payload_binder` 🔬 | LC5 | payload variants as tagged records |
 | 11 | `generic_id` ✅ | LC6 | monomorphization (turbofish-pinned) |
-| 12 | `defer_runs` ✅ | LC10 | `defer` (reverse order at scope exit) |
+| 12 | `defer_runs_in_reverse_at_scope_exit` 🔬 | LC10 | `defer` (reverse order at scope exit) |
 | 13 | `raise_trap` ✅ | LC10 | `raise` breaks the stack, `trap` by error type |
 | 14 | `raise_crash` ✅ | LC10 | untrapped `raise` → crash, meta stream records why |
 
@@ -51,8 +60,8 @@ BUILT** = trap-gated or aspirational; the next apps to drive the compiler forwar
 
 | # | app | slice | drives |
 |---|---|---|---|
-| 18 | `while_bound` ✅ / `while_bound_exceeded` ✅ | MA1.2 | bounded `while<N>` + bound enforcement (exceed = raise, no spin) |
-| 19 | `for_loop` ✅ | MA1.2b | `for` over a range and a list literal |
+| 18 | `while_bound_condition_reads_memory` 🔬 / `while_bound_exceeded` ✅ | MA1.2 | bounded `while<N>` + bound enforcement (exceed = raise, no spin) |
+| 19 | `for_over_range` 🔬 / `for_over_scalar_list_literal` 🔬 | MA1.2b | `for` over a range and a list literal |
 | 20 | `fib_runs` ✅ | MA1.3 | `rec<N>` recursion executes |
 | 21 | `u8_roundtrip` ✅ | MA1.4 | `::<U8>` byte store/load widths |
 | 22 | `bytes_roundtrip` ✅ | MA1.5 | the pure-CkLang `Bytes` unit |

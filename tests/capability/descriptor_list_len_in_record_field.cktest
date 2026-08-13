@@ -25,12 +25,22 @@
 // both words. `record_field_after_a_list_field` pins the same fact from the
 // offset side.
 
+// SOURCE NOTE (values-determinism): the field initializer is written
+// `[40, 2]::List<Int, 8>`, not the bare `[40, 2]`. A list literal SELF-TYPES to
+// `List<Int, 2>` — its bound is the `2^k` bucket of its own length — and the
+// `fn`/field boundary coerces nothing (`plan_values_02.md` §1a), so widening it
+// into an 8-capacity slot is the written one-way re-bound of §1b. This is the
+// same rule `String` has always enforced (`String<2>` into a `String<8>`
+// parameter is E0702); the bare spelling only passed here while a list literal
+// still synthesized `Ty::Unknown`, which absorbed the tie. The cell's own law —
+// a list field spends both descriptor words — is unchanged.
+
 mod Main
 
 record Holder { xs: List<Int, 8>, tail: Int }
 
 fn main() -> Int {
-  let h = Holder { xs: [40, 2], tail: 7 };
+  let h = Holder { xs: [40, 2]::List<Int, 8>, tail: 7 };
   match h.xs.value.len == 2::usize {
     true -> 42,
     false -> 7

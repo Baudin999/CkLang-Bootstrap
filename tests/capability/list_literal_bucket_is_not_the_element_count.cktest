@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (bounds are invariant at the `fn` boundary)
+// CELL: the bucket is NOT the element count — a `List<Int, 3>` slot rejects a
+// three-element literal.
+//
+// Law:     the same `2^k` bucketing as the twin cell
+//          (`list_literal_bound_is_the_two_power_bucket`), read from the other
+//          side. `[1, 2, 3]` is `List<Int, 4>`; bounds are invariant
+//          (`docs/types.md`:133) and the `fn` boundary coerces nothing (§1a), so
+//          a `List<Int, 3>` parameter does NOT accept it.
+// Position: the ARGUMENT, tied against a too-narrow declared bound.
+//
+// Together with its twin this pins `bucket(3) == 4` exactly: 4 is accepted, 3 is
+// not. A reader who expects `List<Int, 3>` to be the type of a three-element
+// literal is reading the LENGTH, not the bound — `N` is a maximum on the live
+// length (`docs/stdlib.md`, the R2c-fe irrefutability correction), which is a
+// statement about runtime, not about which type the literal synthesizes.
+//
+// Widening into a wider slot is available and WRITTEN:
+// `list_literal_rebound_into_a_wider_slot` spells `::List<Int, 8>`.
+
+mod Main
+
+fn takes(xs: List<Int, 3>) -> Int { xs[0] }
+
+fn main() -> Int { takes([1, 2, 3]) }
+
+# capability
+
+typecheck: E0702

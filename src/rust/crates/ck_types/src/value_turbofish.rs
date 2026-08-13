@@ -27,7 +27,6 @@ use ck_hir::{Interner, ModuleScope, TypeId};
 use ck_span::Span;
 use ck_syntax::{NameToken, PathExpr, SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
-use crate::ConstValue;
 use crate::diag::{e0708, e0713, e0714, e0715, e0739, e0747};
 use crate::lift::{
     GenericParam, bucket, empty_string_nominal, expand_data_type, lift_required_type_ref,
@@ -156,17 +155,13 @@ fn synth_list_coercion(
     };
     // Element type = the first non-value argument; bound = the value argument
     // (`List<Elem, N>` carries `[Elem, Value(N)]`, per `list_literal_nominal`).
+    // The bound is read through the ONE shared reader so the `String` surface
+    // below, this list surface, and the `let` slot all agree on what a bound is.
     let elem_ty = args
         .iter()
         .find(|a| !matches!(a, Ty::Value { .. }))
         .cloned();
-    let bound = args.iter().find_map(|a| match a {
-        Ty::Value {
-            value: ConstValue::Int(n),
-            ..
-        } => Some(*n),
-        _ => None,
-    });
+    let bound = crate::coerce::container_bound(args);
     let (Some(elem_ty), Some(bound)) = (elem_ty, bound) else {
         // Not a bounded collection target — fail-soft to the lifted type.
         return target;
@@ -540,7 +535,7 @@ pub(crate) fn synth_string_literal(
     // A `String<N>` target (by the well-known id): coerce when the measure fits.
     if let Ty::Nominal { id, args } = &target
         && interner.string_id() == Some(*id)
-        && let Some(bound) = string_bound(args)
+        && let Some(bound) = crate::coerce::container_bound(args)
     {
         return if content_bytes <= bound {
             target
@@ -558,18 +553,6 @@ pub(crate) fn synth_string_literal(
     let name = single_type_head_name(target_ref, src).unwrap_or("<type>");
     diagnostics.push(e0739(name, target_ref.node().span));
     Ty::Unknown
-}
-
-/// The bare `String` bound `N` from a `String<N>` nominal's args (its sole
-/// `Ty::Value` slot), if present.
-fn string_bound(args: &[Ty]) -> Option<u64> {
-    args.iter().find_map(|a| match a {
-        Ty::Value {
-            value: ConstValue::Int(n),
-            ..
-        } => Some(*n),
-        _ => None,
-    })
 }
 
 /// The self-type of a bare (turbofish-free) string literal: `EmptyString` for

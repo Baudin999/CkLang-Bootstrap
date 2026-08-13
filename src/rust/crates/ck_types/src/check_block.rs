@@ -268,11 +268,7 @@ impl Walker<'_> {
             ann.clone()
         } else {
             let synth = self.synth(value);
-            if let Some(ann) = &annotation {
-                // Synth then tie: a mismatch here stays silent in TY2 (no code
-                // assigned yet — TY2 "what's open").
-                let _ = assignable(&synth, ann);
-            }
+            self.coerce_into_slot(value, &synth, annotation.as_ref());
             synth
         };
         // The type a binder takes: the user's *annotated* intent when present, the
@@ -301,6 +297,41 @@ impl Walker<'_> {
             _ => crate::let_pattern::check_let_pattern(self, pattern, &bind_ty),
         }
         value_ty
+    }
+
+    /// Apply the **assignment coercion** of `plan_values_02.md` §1.3 to a `let`
+    /// initializer: "`let x: T = e` coerces `e`'s value into the `T` slot. This
+    /// is the *same* operation as the coercion turbofish `e::T` — one coercion,
+    /// two surfaces." So the annotation is emphatically NOT tied against the
+    /// initializer's self-type: `let s: String = "hi"` is a legal coercion of a
+    /// `String<2>` value into a `String<64>` slot, exactly as `"hi"::String` is,
+    /// and a bound is not an equality obligation at this site (that is the **`fn`**
+    /// boundary — §1a, strict in / strict out, E0702 / E0722 — which coerces
+    /// nothing in either direction; do not unify the two).
+    ///
+    /// The container clause is fit-gated on the **exact §2 measure**, never the
+    /// literal's `2^k` bucket: `[1, 2, 3]` measures 3, so it coerces into a
+    /// `List<Int, 3>` slot even though it self-types `List<Int, 4>`. The one
+    /// failure is **over-measure** — element-dropping has no machine operation —
+    /// and it is **E0715**, the same code the turbofish surface raises for the
+    /// same reason, from the same law
+    /// ([`crate::coerce::over_measured_bound`]).
+    ///
+    /// A non-literal initializer has no compile-time measure (§1.4 defers the
+    /// runtime container→container copy to §5), and a scalar coercion is total by
+    /// construction (`ireduce` never fails, §1.5), so both pass silently here.
+    fn coerce_into_slot(&mut self, value: ExprId, synth: &Ty, annotation: Option<&Ty>) {
+        let Some(ann) = annotation else { return };
+        let Some(measure) = self.literal_measure(value) else {
+            return;
+        };
+        if let Some(bound) = crate::coerce::over_measured_bound(synth, measure, ann) {
+            self.diagnostics.push(crate::diag::e0715(
+                usize::try_from(measure).unwrap_or(usize::MAX),
+                bound,
+                self.body.expr(value).span,
+            ));
+        }
     }
 
     /// Read the optional `: T` annotation off a `let` statement by going back

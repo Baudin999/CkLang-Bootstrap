@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (the determinism-critical direction)
+// CELL: an eight-element literal cannot enter a two-capacity slot.
+//
+// Law:     bounds are part of type identity and narrowing is explicit
+//          (`docs/types.md`:133); the `fn` boundary coerces nothing (§1a). So
+//          `List<Int, 8>` into a `List<Int, 2>` parameter is **E0702**.
+// Position: the ARGUMENT, tied against a slot SMALLER than the value.
+//
+// This is the determinism-critical direction. The widening direction
+// (a 2-list into an 8-slot) is merely ceremony — the reservation is big enough
+// either way. This direction is the one where a silent pass would mean the
+// declared capacity and the real value disagree with the value LARGER, so any
+// downstream consumer sizing from the declaration under-reserves.
+//
+// It passed silently before values-determinism: every list literal synthesized
+// `Ty::Unknown`, which absorbed the tie. The probe that found it was exactly this
+// program.
+
+mod Main
+
+fn takes(xs: List<Int, 2>) -> Int { xs[0] }
+
+fn main() -> Int { takes([1, 2, 3, 4, 5, 6, 7, 8]) }
+
+# capability
+
+typecheck: E0702

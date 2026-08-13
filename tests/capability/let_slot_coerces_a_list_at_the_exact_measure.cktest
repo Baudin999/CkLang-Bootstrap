@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the gate is the measure, not the bucket
+// CELL: a `let` slot accepts a list whose MEASURE exactly equals its bound —
+// even though the literal's own type does not.
+//
+// Law:     `plan_values_02.md` §1.4, container clause: "**Only the real measure
+//          gates, never the bucket**". §2 defines the measure as the exact
+//          extent — here, three elements — while an unannotated literal's own
+//          bound is `bucket(3) = 4`.
+// Position: the `let` ANNOTATION, at measure == bound, off the `2^k` ladder.
+//
+// The load-bearing cell of the family, and the one an implementation gets wrong.
+// `[40, 2, 0]` self-types `List<Int, 4>`, and `4 != 3`, so a slot check written
+// as `assignable(source_type, annotation)` — or as
+// `bound(source) <= bound(target)` — REJECTS this. Both are wrong: §1.4 gates the
+// coercion on `measure(source_expression) <= bound(target_annotation)`, and
+// `3 <= 3` holds. `xs` is a `List<Int, 3>`.
+//
+// A suite that only ever writes powers of two cannot see this, because
+// `bucket(m) == m` exactly there. That is why the cell picks 3.
+//
+// Its twin `let_slot_coerces_a_list_at_its_own_bucket` writes the same literal
+// into `List<Int, 4>` (bound == bucket), and
+// `let_over_measure_by_one_is_rejected` writes it into `List<Int, 2>` — the three
+// together pin the boundary from both sides.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 3> = [40, 2, 0];
+  (xs[0] + xs[1]) + xs[2]
+}
+
+# capability
+
+runs: 42

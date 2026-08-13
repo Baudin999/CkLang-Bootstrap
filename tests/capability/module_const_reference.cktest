@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a module-level `const` read has no Floor form; codegen refuses it
+// CELL: a reference to a module-level `const` from a fn body.
+//
+// Law:     a `const` declaration binds a name at module scope; reading it is
+//          an ordinary `Ref`. Nothing lowers that reference today, so the USE
+//          SITE — not the declaration — is where codegen stops.
+// Position: the use site, with the simplest possible initializer: a bare
+//          integer literal.
+//
+// Same mis-attribution risk as `return_statement`. "A branch in a const
+// initializer" fails, and it reads like a branch capability — a merge that
+// cannot be constant-folded. It is not: the initializer below is the literal
+// `40`, there is no branch anywhere, and it fails at the same stage on the
+// same span (`limit + 2`, the READ). An initializer that is a call, or folded
+// arithmetic (`20 + 20`), fails identically too. Whoever lands module-const
+// evaluation moves THIS cell.
+
+mod Main
+
+const limit: Int = 40;
+
+fn main() -> Int {
+  limit + 2
+}
+
+# capability
+
+codegen: Unsupported

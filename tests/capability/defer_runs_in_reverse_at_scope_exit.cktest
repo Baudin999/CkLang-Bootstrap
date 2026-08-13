@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: `defer` bodies run at normal scope exit, in REVERSE registration order.
+//
+// Law:     LC10. A `defer` registers a body to run when its scope exits
+//          normally, after the scope's own statements, and registrations unwind
+//          last-in-first-out.
+// Position: two defers in a `-> Unit` fn, both mutating a Region word the
+//          caller reads back.
+//
+// Two properties, one exit code, and the arithmetic is chosen so no other
+// ordering reaches it. The word starts at 1; reverse order gives
+// (1 + 20) * 2 = 42, registration order gives (1 * 2) + 20 = 22, and defers
+// that never ran leave 1. Only 42 proves both halves.
+//
+// The observation has to survive the scope that registered it, which is why the
+// state is a Region word rather than a `let mut` — the mut would die with the
+// frame. `twice` and `plus_twenty` exist so each deferred store's argument
+// carries a manifest `Int`.
+//
+// Migrated from `corpus_test_run/defer_runs`.
+
+mod Main
+
+fn twice(v: Int) -> Int {
+  v * 2
+}
+
+fn plus_twenty(v: Int) -> Int {
+  v + 20
+}
+
+fn work(r: Region) -> Unit {
+  defer Floor::store::<Int>(Floor::address_at(r, 0::u64), twice(Floor::load::<Int>(Floor::address_at(r, 0::u64))));
+  defer Floor::store::<Int>(Floor::address_at(r, 0::u64), plus_twenty(Floor::load::<Int>(Floor::address_at(r, 0::u64))));
+  Floor::store::<Int>(Floor::address_at(r, 0::u64), 1);
+}
+
+fn run(r: Region) -> Int {
+  work(r);
+  Floor::load::<Int>(Floor::address_at(r, 0::u64))
+}
+
+fn main() -> Int {
+  run(Alloc::os_acquire(64::usize))
+}
+
+# capability
+
+runs: 42

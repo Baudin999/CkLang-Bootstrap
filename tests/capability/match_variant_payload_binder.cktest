@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: a variant arm that BINDS its payload.
+//
+// Law:     a variant with a payload is its tag plus the payload's frame, and a
+//          positional pattern binds that frame into the arm's scope. The arm
+//          therefore does two things at once — it dispatches on the tag and it
+//          projects — where a bare variant arm only dispatches.
+// Position: value position, the payload-carrying arm selected.
+//
+// The complement of `match_bare_variant_tag_arms`: same union machinery, but
+// the selected arm's value comes from the SCRUTINEE rather than a literal. A
+// binder that read the tag word instead of the payload would exit 0 (the
+// `Some` tag), and one that fell to `None` would exit 0 as well — so the
+// payload is given the distinctive value and the other arm a different one.
+//
+// Migrated from `corpus_test_run/match_payload`, which at 14 lines was the
+// smallest app in the run tree and carried a 33-line run.md.
+
+mod Main
+
+data Maybe { Some(Int), None }
+
+fn main() -> Int {
+  match Maybe::Some(42) {
+    Maybe::Some(x) -> x
+    Maybe::None -> 7
+  }
+}
+
+# capability
+
+runs: 42

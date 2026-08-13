@@ -1,0 +1,41 @@
+# page: /src/LetSlotOverMeasure.ck
+
+// The `let`-slot half of the §1.4 coercion (`plan_values_02.md` §1.3 — "one
+// coercion, two surfaces"). Three elements do not fit a two-element slot: the
+// coercion has no operation, so it is E0715 — the SAME code the written
+// turbofish surface raises (`coercion_list_no_fit`), from the same test on the
+// same measure.
+//
+// The gate is the exact §2 measure and NOT the literal's `2^k` bucket, which the
+// clean twin `let_slot_coerces_at_the_measure` pins from the other side.
+//
+// The STRING parity — the same code from the same test on a byte measure — is
+// pinned one level up, at `tests/capability/let_over_measure_rejects_a_string`. It
+// cannot live here: a fixture at this level declares its own
+// `newtype String<size>` rather than loading the stdlib roster, so
+// `interner.string_id()` is unset and a string literal fail-softs to `Unknown`
+// (`lift::string_literal_nominal`), which absorbs every downstream judgment. A
+// fixture here would record `(none)` and read as an absent law.
+
+mod LetSlotOverMeasure
+
+fn f() -> Int {
+  let xs: List<Int, 2> = [1, 2, 3];
+  xs[0]
+}
+
+# trap
+
+E0715: 21, 25
+
+# expected: diagnostics
+
+error[E0715]: the value measures 3 but its declared size bound is 2 — over-measure has no operation (a bounded container never drops content)
+  --> /src/LetSlotOverMeasure.ck:21:25
+   |
+19 |
+20 | fn f() -> Int {
+21 |   let xs: List<Int, 2> = [1, 2, 3];
+   |                         ^^^^^^^^^^ E0715
+22 |   xs[0]
+23 | }

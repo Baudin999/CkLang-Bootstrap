@@ -1,0 +1,43 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: `match` arms on BARE variants of a `data` union.
+//
+// Law:     `data` is sugar over records + or-unions, and a payload-less variant
+//          IS its 0-based declaration tag — one word, no header, no allocation
+//          (P2.3; docs/impl/memory-model/arenas.md). So a variant arm is the
+//          same `icmp eq` + merge the Int cell uses; only the constant differs,
+//          resolved off the arm's head path (`Color::Green`) at compile time.
+// Position: value position, exhaustive over a closed three-variant set.
+//
+// The match is exhaustive over `{ Red, Green, Blue }`, so there is no `_` — the
+// impossible fallthrough is a trap that is never taken. That is the difference
+// from `match_int_literal_arms_with_wildcard`, where the domain is open and the
+// residual is load-bearing.
+//
+// `Green` is tag 1 — neither the zero tag nor the last — so a lowering that
+// defaulted to tag 0 exits 1 and one that fell to the final arm exits 3. The
+// variant crosses a function boundary as a parameter, which is one tag word, so
+// it is passed like an Int.
+//
+// Migrated from `corpus_test_run/match_variant`.
+
+mod Main
+
+data Color { Red, Green, Blue }
+
+fn pick(c: Color) -> Int {
+  match c {
+    Color::Red -> 1
+    Color::Green -> 42
+    Color::Blue -> 3
+  }
+}
+
+fn main() -> Int {
+  pick(Color::Green)
+}
+
+# capability
+
+runs: 42

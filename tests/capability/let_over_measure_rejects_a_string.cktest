@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law, and the String/List parity holds
+// CELL: the STRING parity of `let_over_measure_by_one_is_rejected`.
+//
+// Law:     `plan_values_02.md` §1.4 — over-measure has no operation, for a
+//          `String` exactly as for a `List`: truncating bytes is as undefined as
+//          dropping elements. Three bytes into a two-byte slot is **E0715**, the
+//          same code from the same test on the same measure.
+// Position: the `let` ANNOTATION, at byte measure == bound + 1.
+//
+// The fourth corner of the parity square, and the one that proves the law is not
+// two laws wearing one code:
+//
+//                       fits                    over-measures
+//   List   `List<Int, 3> = [40, 2, 0]`   `List<Int, 2> = [40, 2, 0]`
+//   String `String<3>    = "abc"`        `String<2>    = "abc"`
+//
+// All four are decided by one function over one number. A `String`-specific arm
+// — or a `List`-specific one — would show up as three of these passing and one
+// not.
+
+mod Main
+
+fn main() -> Int {
+  let s: String<2> = "abc";
+  match s.value.len == 3::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+typecheck: E0715

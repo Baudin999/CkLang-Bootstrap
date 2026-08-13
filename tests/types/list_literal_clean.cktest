@@ -1,8 +1,15 @@
 # page: /src/ListLiteralClean.ck
 
+// The declared return is `List<Int, 4>`, not `Int`. A list literal SELF-TYPES:
+// `[1, 2, 3]` is `List<Int, 4>` — element type from the first element, bound the
+// `2^k` bucket of the length (`plan_values_02.md` §2). The fixture previously
+// declared `-> Int` and expected no diagnostics, which passed only because a
+// list literal synthesized `Ty::Unknown` and `Unknown` absorbs every tie; the
+// program it described (return a list from an `Int` fn) was never clean.
+
 mod ListLiteralClean
 
-fn f() -> Int {
+fn f() -> List<Int, 4> {
   [1, 2, 3]
 }
 

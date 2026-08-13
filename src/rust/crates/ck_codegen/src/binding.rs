@@ -30,7 +30,7 @@ use super::{CodegenError, LocalSlots, UnitMainBody, value};
 /// `(binding, value, stmt_span)`:
 ///
 /// - [`LetBinding::Simple`]`(Some)` — the R2a path: emit the initializer's
-///   Cranelift word(s) ([`bind_value_words`]) and insert them under the local. A
+///   Cranelift word(s) ([`value_words`]) and insert them under the local. A
 ///   bound local reads back exactly like a parameter (`emit_scalar_value` /
 ///   `emit_arg` handle either width), so the read path needs no new code.
 /// - [`LetBinding::StrPair`] — the LC4 concat desugaring's component split:
@@ -51,7 +51,7 @@ pub(super) fn emit_let(
     let (binding, value, span) = parts;
     match binding {
         LetBinding::Simple(Some(local)) => {
-            let words = bind_value_words(fb, module, inputs, locals, value)?;
+            let words = value_words(fb, module, inputs, locals, value)?;
             locals.insert(*local, words);
             Ok(())
         }
@@ -70,11 +70,21 @@ pub(super) fn emit_let(
     }
 }
 
-/// The Cranelift word(s) a `let` initializer binds: every word of a flat
-/// descriptor ([`binds_flat_words`]) via [`emit_arg`], one word for every scalar
-/// (`Int` literal, integer arithmetic, a frame base pointer, a one-word `Load`,
-/// a scalar call) via [`value::emit_scalar_value`].
-fn bind_value_words(
+/// The Cranelift word(s) a value **binds into a slot** as: every word of a flat
+/// descriptor ([`binds_flat_words`] — a `String`'s `(ptr, len)` pair among them)
+/// via [`emit_arg`], one word for every scalar (`Int` literal, integer
+/// arithmetic, a frame base pointer, a one-word `Load`, a scalar call) via
+/// [`value::emit_scalar_value`].
+///
+/// This is the *register* word list, **not** the flattened call ABI: a record
+/// stays in its frame and binds as its one base-pointer word (which is why a
+/// `Ref` to a record local reads back as one value). Both slot-binding
+/// positions share it — a `let` local ([`emit_let`]) and a **block param**, the
+/// merge slot every `match` / `if` arm jumps its value into
+/// (`super::emit_terminator`). Those are the same act, so they are the same
+/// law; splitting them is what made a `String` unable to cross a branch merge
+/// while a `String` `let` bound fine two lines above it.
+pub(super) fn value_words(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,

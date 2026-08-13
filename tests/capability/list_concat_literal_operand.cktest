@@ -2,33 +2,31 @@
 
 // CELL: a list LITERAL used directly as a `++` operand.
 //
-// Law:     a list literal synthesizes `Ty::Unknown` — its element type and its
-//          bound are pinned by the BINDER, not by the literal. In a `let` that
-//          binder is the annotation; as a bare operand there is no binder.
+// Law:     a list literal SELF-TYPES, exactly as a string literal does — its
+//          element type comes from its first element and its bound is the `2^k`
+//          bucket of its length (`plan_values_02.md` §2). `[1]` is `List<Int, 1>`
+//          with no binder, no annotation and no turbofish, so it is a complete
+//          value in operand position like any other.
 // Position: the left operand of `++`, unbound.
 //
-// This is the ONE shape of the constructor that does not run, and it is worth a
-// cell precisely because it is the shape a reader will reach for first —
-// `[v] ++ rest` is how every producer in `List.ck` is written, and it is how the
-// old `List.trap.md` headline spelled the thing that was missing.
+// HISTORY — this cell used to declare `codegen: Unsupported`, and its stated law
+// was "a list literal synthesizes `Ty::Unknown` — its element type and its bound
+// are pinned by the BINDER, not by the literal." That was not a law. It was a
+// defect written down as one: `list_literal_nominal` reached `List` through a
+// per-module `scope.lookup("List")` instead of the canonical `TypeId` the string
+// path had always used, the lookup missed, and every list literal in the
+// language degraded to `Ty::Unknown`. `Unknown` absorbs every tie, so nothing
+// downstream could see a bound — which is why codegen "had no descriptor to
+// build for an operand whose type was never pinned."
 //
-// It is NOT the same wall as the old one. `++` on lists resolves now
-// (`list_fn_concat` runs); what fails here is later and narrower — codegen has
-// no descriptor to build for an operand whose type was never pinned. The
-// let-bound spelling of the identical program runs, and that is the contrast
-// this cell exists to draw:
+// The cell's old prose even named the fix ("closing it means giving a list
+// literal in operand position a pinned type — a typing question about literals")
+// and correctly predicted that a turbofish was not the missing pin. It was one
+// line: read the canonical id, like `String`. The bound was always being computed
+// — `bucket(1)` — and then thrown away on the way out of the function.
 //
-//     let one: List<Int, 1> = [1];   // binder pins element type and bound
-//     one ++ rest                     // → runs (list_cons_constructor)
-//
-//     [1] ++ rest                     // → this cell
-//
-// So the constructor is expressible today and this is a spelling gap, not a
-// capability gap. Closing it means giving a list literal in operand position a
-// pinned type — a typing question about literals, not a representation question
-// about lists, and not new surface: `[1]::<Int, 1> ++ rest` was measured too and
-// lands on this same codegen refusal, so the turbofish is not the missing pin
-// either.
+// So the contrast the cell was written to draw is gone: the let-bound and the
+// bare-literal spellings now behave the same, because they always should have.
 
 mod Main
 
@@ -40,4 +38,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 4

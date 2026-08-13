@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a block param binds the value's whole word list
+// CELL: a `String` VALUE as the result of a `match` — a two-word value
+// crossing a branch merge.
+//
+// Law:     a block param binds exactly what its arms jumped in with. A merge
+//          slot is a BINDING, so it takes the same word list a `let` takes
+//          (`ck_codegen`'s `binding::value_words`): one word for a scalar or a
+//          record's frame base, the `(ptr, len)` PAIR for a `String`. Before
+//          this cell the jump asked every arm value for a single word, so a
+//          `String` arm — two words — was `codegen: Unsupported` even though a
+//          `String` `let` bound fine on the line above it.
+// Position: the branch RESULT, on the primitive.
+//
+// The two literals have DIFFERENT lengths and both edges are taken, so the
+// 6/2 pair is what the merge has to carry — a merge that dropped the `len`
+// word, or carried one arm's pair to both, cannot produce 42. Transposing the
+// two arms exits 2 (the outer check fails); that mutation is the reason this
+// is trusted.
+
+mod Main
+
+fn pick(a: Int) -> String<8> {
+  match a == 1 {
+    true -> "yesyes"::String<8>
+    false -> "no"::String<8>
+  }
+}
+
+fn main() -> Int {
+  let hit = pick(1).value.len;
+  let miss = pick(0).value.len;
+  match hit == 6::usize {
+    true -> match miss == 2::usize {
+      true -> 42
+      false -> 1
+    }
+    false -> 2
+  }
+}
+
+# capability
+
+runs: 42

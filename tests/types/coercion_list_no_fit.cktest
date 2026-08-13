@@ -10,7 +10,7 @@ E0715: 3, 45
 
 # expected: diagnostics
 
-error[E0715]: list literal has 4 elements but its declared size bound is 3
+error[E0715]: the value measures 4 but its declared size bound is 3 — over-measure has no operation (a bounded container never drops content)
  --> /src/CoercionListNoFit.ck:3:45
   |
 1 | mod CoercionListNoFit

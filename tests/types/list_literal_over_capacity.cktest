@@ -12,7 +12,7 @@ E0715: 4, 14
 
 # expected: diagnostics
 
-error[E0715]: list literal has 3 elements but its declared size bound is 2
+error[E0715]: the value measures 3 but its declared size bound is 2 — over-measure has no operation (a bounded container never drops content)
  --> /src/ListLiteralOverCapacity.ck:4:14
   |
 2 |

@@ -692,83 +692,74 @@ pub(crate) fn value_slot_tag(
     })
 }
 
-/// Build the `List<Elem, Bound>` nominal a collection literal synthesizes to.
-/// Looks up the built-in `List` type in module scope and pins its element type
-/// and size bound; the size argument is built through the same
-/// [`value_param_binding`] path a `List<Int, 12>` *annotation* takes, so a
+/// Build the bounded value-type nominal a collection literal synthesizes to —
+/// **one law for `String<N>` and `List<Elem, N>` alike**, because they are the
+/// same value type: a `(| position: usize, len: usize |)` `newtype` carrying a
+/// `size` bound, differing only in the traits they compose (`Sized<String, size>`
+/// vs `Collection<T, size>` — `Types.ck`). There is no String arm and no List
+/// arm; there is this function.
+///
+/// `elem` is the element type of a collection that carries one (`List<Elem, N>`)
+/// and `None` for a bounded value that does not (`String<N>`). The bound rides
+/// the **last** generic parameter — the `size: Size` slot in both declarations,
+/// so the slot is found by one rule rather than a per-type index — and is built
+/// through the same [`value_param_binding`] path an *annotation* takes, so a
 /// literal's synthesized type is **identical** to the annotated one (and thus
 /// assignable into it under invariant equality).
 ///
-/// Returns [`Ty::Unknown`] (fail-soft) when no `List` type is in scope — the
-/// same degradation a `List<Int, N>` annotation suffers until the
-/// prelude/stdlib lands a `List` declaration. The literal therefore types
-/// exactly as far as the annotation does today, no further.
+/// `id` is the type's **canonical [`TypeId`]**, which the caller reads from the
+/// well-known registry. It is never a per-module `scope.lookup`: a stdlib type
+/// collected under several module views can carry distinct ids, so a lookup that
+/// misses degrades silently to [`Ty::Unknown`] — and `Unknown` absorbs every tie,
+/// throwing the bound away and taking compile-time size determinism with it
+/// (architectural rule V6; `plan_values_02.md` §5).
+fn bounded_literal_nominal(
+    id: TypeId,
+    elem: Option<Ty>,
+    bound: u64,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Ty {
+    let params: Vec<GenericParamDecl> = interner.generic_params(id).to_vec();
+    let (name, ty) = value_param_binding(params.last(), scope, interner);
+    let mut args: Vec<Ty> = elem.into_iter().collect();
+    args.push(Ty::Value {
+        name,
+        ty: Box::new(ty),
+        value: ConstValue::Int(bound),
+    });
+    Ty::nominal(id, args)
+}
+
+/// The `List<Elem, Bound>` a list literal synthesizes to — [`bounded_literal_nominal`]
+/// over the canonical `List` id. Fail-softs to [`Ty::Unknown`] only when the
+/// roster has not loaded (no `newtype List` declared at all), never because a
+/// particular module's scope view happened to miss it.
 pub(crate) fn list_literal_nominal(
     elem: Ty,
     bound: u64,
     scope: &ModuleScope,
     interner: &mut Interner,
 ) -> Ty {
-    let list_sym = interner.intern("List");
-    let Some(entry) = scope.lookup(list_sym) else {
+    let Some(list_id) = interner.list_id() else {
         return Ty::Unknown;
     };
-    let ItemRef::Type(list_id) = entry.item else {
-        return Ty::Unknown;
-    };
-    // The `List` head's params are `<T, size: Size>`; the size value parameter
-    // is the second slot. Reuse `value_param_binding` so the synthesized
-    // `Ty::Value` carries the same name + declared type the annotation path
-    // produces — identity, not just an equal `ConstValue`.
-    let params: Vec<GenericParamDecl> = interner.generic_params(list_id).to_vec();
-    let (name, ty) = value_param_binding(params.get(1), scope, interner);
-    Ty::nominal(
-        list_id,
-        vec![
-            elem,
-            Ty::Value {
-                name,
-                ty: Box::new(ty),
-                value: ConstValue::Int(bound),
-            },
-        ],
-    )
+    bounded_literal_nominal(list_id, Some(elem), bound, scope, interner)
 }
 
-/// Build the `String<N>` nominal a string literal synthesizes to — the text
-/// analogue of [`list_literal_nominal`]. Looks up the declared `String`
-/// `newtype` in module scope (the sanctioned literal→type binding, retired in
-/// the literals slice) and pins its `size` bound through the SAME
-/// [`value_param_binding`] path a `String<N>` annotation takes, so a literal's
-/// synthesized type is **identical** to the annotated one. Returns
-/// [`Ty::Unknown`] (fail-soft) when no `String` type is in scope.
+/// The `String<N>` a string literal synthesizes to — the SAME
+/// [`bounded_literal_nominal`] law as a list literal, over the canonical `String`
+/// id and with no element type. A `String` is a `List` that composes different
+/// traits; the compiler holds no separate String arm.
 pub(crate) fn string_literal_nominal(
     bound: u64,
     scope: &ModuleScope,
     interner: &mut Interner,
 ) -> Ty {
-    // Use the **well-known** `String` id (the resolver's one canonical binding),
-    // not a per-module `scope.lookup`: a stdlib type collected under several
-    // module views can carry distinct `TypeId`s, and every `String` reference —
-    // literal, annotation, `+`-concat recognition, ABI — must agree on the ONE
-    // id (`plan_values_02.md` §5). Fail-soft to `Unknown` until the roster loads.
     let Some(string_id) = interner.string_id() else {
         return Ty::Unknown;
     };
-    // The `String` head's params are `<size: Size>`; the size value parameter
-    // is the sole (first) slot. Reuse `value_param_binding` so the synthesized
-    // `Ty::Value` carries the same name + declared type the annotation path
-    // produces — identity, not just an equal `ConstValue`.
-    let params: Vec<GenericParamDecl> = interner.generic_params(string_id).to_vec();
-    let (name, ty) = value_param_binding(params.first(), scope, interner);
-    Ty::nominal(
-        string_id,
-        vec![Ty::Value {
-            name,
-            ty: Box::new(ty),
-            value: ConstValue::Int(bound),
-        }],
-    )
+    bounded_literal_nominal(string_id, None, bound, scope, interner)
 }
 
 /// Build the `EmptyString` nominal the `""` literal synthesizes to — the

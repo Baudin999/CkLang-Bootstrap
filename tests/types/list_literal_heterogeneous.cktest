@@ -1,22 +1,28 @@
 # page: /src/ListLiteralHeterogeneous.ck
 
+// The subject is E0714 — list elements are homogeneous, so `"a"` in an
+// `Int`-elemented literal is rejected. The declared return is now the literal's
+// own type (`List<Int, 2>`) so E0714 is the ONLY diagnostic; the old `-> Int`
+// added a second, unrelated E0722 once list literals stopped synthesizing
+// `Ty::Unknown`.
+
 mod ListLiteralHeterogeneous
 
-fn f() -> Int {
+fn f() -> List<Int, 2> {
   [1, "a"]
 }
 
 # trap
 
-E0714: 4, 7
+E0714: 10, 7
 
 # expected: diagnostics
 
 error[E0714]: list element has type `String<2>`, but the list's element type is `i64`
- --> /src/ListLiteralHeterogeneous.ck:4:7
-  |
-2 |
-3 | fn f() -> Int {
-4 |   [1, "a"]
-  |       ^^^ E0714
-5 | }
+  --> /src/ListLiteralHeterogeneous.ck:10:7
+   |
+ 8 |
+ 9 | fn f() -> List<Int, 2> {
+10 |   [1, "a"]
+   |       ^^^ E0714
+11 | }

@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (over-measure has no total operation)
+// CELL: over-measure by ONE element is still over-measure.
+//
+// Law:     `plan_values_02.md` §1.4 — the container coercion carries over when
+//          the measure is `<=` the bound, and has no operation otherwise. The
+//          comparison is exact; there is no slack, no rounding to the next `2^k`,
+//          and no runtime range check that might let a near miss through.
+//          **E0715**.
+// Position: the `let` ANNOTATION, at measure == bound + 1.
+//
+// The boundary partner of `let_slot_coerces_a_list_at_the_exact_measure`
+// (`3 <= 3`, clean). Three elements into a two-element slot is the smallest
+// possible violation, so this cell is what pins the comparison as `>` rather than
+// `>=` — an off-by-one there would silently accept exactly one element too many
+// at every `let` in the language.
+//
+// `let_over_measure_is_rejected` is the same law far past the bound (8 into 2),
+// and adds the determinism story the gate exists for.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 2> = [40, 2, 0];
+  xs[0] + xs[1]
+}
+
+# capability
+
+typecheck: E0715

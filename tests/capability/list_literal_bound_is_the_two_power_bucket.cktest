@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the bucket law holds, pinned from the accepting side
+// CELL: a list literal's BOUND is the `2^k` bucket of its length.
+//
+// Law:     an unannotated string/collection bound is the smallest power of two
+//          `>= measure`, floor 2 (`plan_values_02.md` §2, `ck_types::lift::bucket`).
+//          So `[1, 2, 39]` — three elements — is `List<Int, 4>`, not `List<Int, 3>`.
+// Position: the ARGUMENT, tied against a declared `List<Int, 4>` parameter.
+//
+// The bound is not directly observable at runtime (`len` is the live count, 3),
+// so it is pinned by the TIE instead: the `fn` boundary coerces nothing
+// (§1a) and bounds are invariant (`docs/types.md`:133 — `List<Int, 12>` and
+// `List<Int, 13>` are distinct types), so this call type-checks if and only if
+// the literal's synthesized bound is exactly 4. Its twin
+// `list_literal_bucket_is_not_the_element_count` declares the same literal
+// against a `List<Int, 3>` parameter and gets E0702 — together the pair pins
+// `bucket(3) == 4` from both sides.
+//
+// This is the cell that would have caught the values-determinism defect: the
+// bound was computed correctly and then discarded, because
+// `list_literal_nominal` reached `List` through a per-module `scope.lookup` that
+// always misses and returned `Ty::Unknown`. `Unknown` absorbs every tie, so this
+// call — and every other list tie in the language — passed for the wrong reason.
+
+mod Main
+
+fn takes(xs: List<Int, 4>) -> Int { xs[0] + xs[2] }
+
+fn main() -> Int { takes([1, 2, 41]) }
+
+# capability
+
+runs: 42

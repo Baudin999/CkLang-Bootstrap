@@ -1,0 +1,48 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (the `let` slot's fit gate, E0715)
+// CELL: a `let` slot REFUSES a value that over-measures its bound.
+//
+// Law:     `plan_values_02.md` §1.3 — "`let x: T = e` coerces `e`'s value into
+//          the `T` slot. This is the *same* operation as the coercion turbofish
+//          `e::T` — one coercion, two surfaces." §1.4's container clause
+//          fit-gates that coercion on the exact §2 MEASURE (a list's element
+//          count, a `String`'s UTF-8 byte length): it carries over when the
+//          measure is `<=` the target bound. Over-measure is the one failure —
+//          element-dropping is undefined, so there is no total machine
+//          operation — and it is **E0715**, "absence of an operation, never a
+//          range check".
+// Position: the `let` ANNOTATION, given eight elements for a two-element slot.
+//
+// This is the LAST binding site to enforce its law, and for a long time it
+// enforced nothing: `synth_let_stmt` computed `assignable(synth, ann)` and threw
+// the answer away, so the program below compiled and ran, reading `xs[7]` out of
+// a slot declared to hold two.
+//
+// It was never a memory overrun — `lower_list_literal` sizes the buffer from the
+// LITERAL (8 elements), so the write and the read both stayed inside what was
+// really allocated. The defect was that the program carried two different answers
+// to "how big is `xs`": the declaration said 2, the value said 8. A consumer that
+// sizes from the DECLARATION — a record field, an actor's state record, a message
+// width — under-reserves against the value that will actually be there. That is
+// the determinism property this language exists to hold.
+//
+// The gate is the measure and NOT the literal's `2^k` bucket, which is why this
+// cell is not the whole story: `let xs: List<Int, 3> = [1, 2, 3]` is CLEAN
+// (`let_slot_coerces_a_list_at_the_exact_measure`) even though the literal
+// self-types `List<Int, 4>`. And the coercion is a property of this SITE, not of
+// the types: the same literal handed to a `List<Int, 3>` *parameter* is E0702,
+// because §1a makes the `fn` boundary a contract that coerces nothing in either
+// direction (`list_literal_bucket_is_not_the_element_count`). Two sites, two
+// rules, both deliberate.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 2> = [1, 2, 3, 4, 5, 6, 7, 40];
+  xs[7] + xs[1]
+}
+
+# capability
+
+typecheck: E0715

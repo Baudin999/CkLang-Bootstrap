@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the `let` slot coerces at the bucket
+// CELL: a `let` slot whose bound IS the literal's `2^k` bucket.
+//
+// Law:     `plan_values_02.md` §2 — an unannotated three-element literal takes
+//          `bucket(3) = 4`; §1.4 then coerces it into the written `List<Int, 4>`
+//          slot by `3 <= 4`. The identity case of the coercion: nothing is
+//          re-bounded, because the slot already names the type the literal
+//          synthesized.
+// Position: the `let` ANNOTATION, at bound == bucket.
+//
+// The control for its twin `let_slot_coerces_a_list_at_the_exact_measure`
+// (`List<Int, 3>`, off the ladder). Together they say that the two are the SAME
+// operation with the same outcome — an implementation that only passes this one
+// is comparing types, not measures. Keep both.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [40, 2, 0];
+  (xs[0] + xs[1]) + xs[2]
+}
+
+# capability
+
+runs: 42

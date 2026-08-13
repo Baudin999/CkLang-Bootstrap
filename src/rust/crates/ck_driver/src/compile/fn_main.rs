@@ -417,6 +417,15 @@ fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interne
 /// `size_of`/`address_at` are exempt (they take a width, not a value).
 /// `ck_lower` stays free of `ck_types`: the driver reads the widths here and
 /// hands them down.
+///
+/// The `sizeof` fold reaches `List` by its **canonical `TypeId`**
+/// (`Interner::list_id()`), not `scope.lookup(intern("List"))`
+/// (values-determinism, rule V6b). An app module imports nothing — a cross-unit
+/// type binds through the project-global roster — so a per-module scope lookup
+/// for a stdlib type always misses, and a miss here silently drops the
+/// `sizeof::<List<…>>` fold instead of failing. That same shape in
+/// `list_literal_nominal` cost the language compile-time size determinism on
+/// every list literal.
 #[allow(clippy::too_many_arguments)] // the FS4 width inputs (tree/src/scope/bodies/interner/field-types+path) plus the payload-type table the `sizeof` fold needs to size an or-union `T`.
 pub(super) fn collect_mem_types(
     tree: &ck_syntax::SyntaxNode,
@@ -436,12 +445,7 @@ pub(super) fn collect_mem_types(
     mem: &mut MemTypes,
 ) -> Result<(), CompileError> {
     let (field_types, path) = refusal;
-    let list_id = scope
-        .lookup(interner.intern("List"))
-        .and_then(|e| match e.item {
-            ItemRef::Type(id) => Some(id),
-            _ => None,
-        });
+    let list_id = interner.list_id();
     for (stamp, body) in bodies {
         for (i, expr) in body.iter().enumerate() {
             let ExprKind::Call { callee, args } = &expr.kind else {

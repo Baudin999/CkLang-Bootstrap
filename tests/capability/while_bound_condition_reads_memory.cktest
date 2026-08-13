@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS — carried from a green corpus app; the construct runs as declared
+// CELL: `while<N>` whose condition re-reads a Region word every iteration.
+//
+// Law:     the loop CONDITION is re-evaluated at the head on every pass, not
+//          hoisted. When the state it reads lives in memory rather than in a
+//          `let mut` register, that re-read is a real `Floor::load` each time
+//          around, and the body's `Floor::store` is what the next evaluation
+//          must observe.
+// Position: the loop CONDITION, over a Region word; loop state in MEMORY.
+//
+// The memory counterpart to the `let_mut_*` loop cells, which carry their state
+// in block params. Both shapes exist and neither implies the other: a lowering
+// that hoisted the load out of the head would spin to the declared bound and
+// raise, and one that never stored would do the same.
+//
+// Six passes take the word 0 → 42; the seventh evaluation reads `42 < 42` and
+// exits cleanly, inside the declared bound of 8. The twin that EXCEEDS its
+// bound stays in the run tree — it asserts a crash message on stderr, which a
+// capability cell has no form to declare.
+//
+// Migrated from `corpus_test_run/while_bound`.
+
+mod Main
+
+fn main() -> Int {
+  let cell = Alloc::os_acquire(64::usize);
+  while<8> Floor::load::<Int>(Floor::address_at(cell, 0::u64)) < 42 {
+    let v = Floor::load::<Int>(Floor::address_at(cell, 0::u64));
+    Floor::store::<Int>(Floor::address_at(cell, 0::u64), v + 7);
+  }
+  Floor::load::<Int>(Floor::address_at(cell, 0::u64))
+}
+
+# capability
+
+runs: 42
