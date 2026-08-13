@@ -1,0 +1,69 @@
+# page: /Widget.ck
+
+mod Widget
+
+actor Widget {
+  fn spawn() -> Unit {}
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the Supervisor root and its registry are reachable from the
+//         `ckc test` entry, and the transient law holds there.
+//
+// CELL: `Actor::start::<Supervisor::Supervisor>()` followed by
+//       `Spawn::spawn::<Mod::Ty>(sup)` — the ONE spawn law — in a top-level
+//       `test fn`, with the registry read back.
+//
+// Law:     "spawning an actor" IS "asking the Supervisor":
+//          `Spawn::spawn::<T>(sup)` takes the Supervisor's ref and hands back
+//          `ActorRef<T>` (Supervisor.ck · `trait Spawn<T>`). The Supervisor is
+//          an ordinary actor started through the same generated lifecycle as
+//          every other, and THE RECORD IS THE REGISTRY — its own actor-scope
+//          `let mut` state, never a program-global cell (docs/actors.md ·
+//          "The Supervisor's registry lives in the Supervisor's own
+//          actor-scope `let mut`"; owner ruling 2026-07-24: there is no
+//          program scope, there are only actors). A RECEIVE-LESS actor below a
+//          supervisor is TRANSIENT (plan_actor_state.md §3a): never
+//          registered, region freed at `spawn`'s end, id 0.
+// Position: the `ckc test` entry, receive-less child. The ticking child is
+//          `a_ticking_actor_in_a_test_fn_does_not_lower` — and it is where
+//          this stops.
+//
+// NO PARALLEL SUBSTRATE. Nothing here is test-path machinery: `Supervisor.ck`
+// is ordinary CkLang, `Spawn::spawn` is the ordinary generated impl, and the
+// registry is the Supervisor's own record. All the test path needed was to
+// settle pinned trait calls like every other path
+// (`a_test_fn_starts_an_actor`); the substrate was already entry-agnostic.
+// That is the claim worth pinning — a `ckc test` run raises the SAME root the
+// run path raises, not a copy of it.
+//
+// `tests: 1 passed, 0 failed` over TWO asserts, and both discriminate on
+// registry state rather than on compiling:
+//   A — `live(sup.id) == 0`: the Supervisor's live count is read back THROUGH
+//       its own record (`sup.id` IS the root's region address — the root's ref
+//       carries it, because the table that would intern a small id lives
+//       inside it). A transient child registers nothing, so the count the
+//       fresh root came with must still be there. A registry that had
+//       registered the child would read 1.
+//   B — `w.id == 0`: the transient carries id 0, the never-registered row.
+//       A child that HAD been minted would carry 1.
+// The two together say the read reaches the real table and the transient law
+// held — not merely that a spawn call compiled.
+//
+// Recorded test-fn 3c-ii (2026-08-13).
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn a_transient_child_registers_nothing() -> Unit {
+  let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
+  let w: ActorRef<Widget::Widget> = Spawn::spawn::<Widget::Widget>(sup);
+  Assert::check(Supervisor::live(sup.id) == 0, "a transient child registers nothing");
+  Assert::check(w.id == 0::usize, "a transient child carries id 0");
+}
+
+# capability
+
+tests: 1 passed, 0 failed
