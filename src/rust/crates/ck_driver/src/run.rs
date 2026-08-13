@@ -212,9 +212,18 @@ pub struct TestRunOutcome {
     pub work_dir: PathBuf,
 }
 
-/// Compile, link, and run the app's `test fn`s (P2.1) rooted at directory `dir`
+/// Compile, link, and run the app's `test fn`s rooted at directory `dir`
 /// (app + injected `stdlib_root`) inside `container_name`, then read back the
-/// meta stream the floor emitted for reconciliation.
+/// meta stream the floor emitted for reconciliation (`docs/testing.md`).
+///
+/// The test binary is freestanding like every other: its lifecycle is the
+/// lowered CkLang test floor (`Test.ck` / `Assert.ck`), not a Rust runtime.
+///
+/// **The verdicts this returns are vacuous today** — `Test::run_one`'s dispatch
+/// through the compiled body's address is staged (see `compile::testfloor`), so
+/// each test reports passed without executing its body. The report says so on
+/// every run ([`crate::harness::TestReport::render`]); nothing here filters
+/// that banner away.
 ///
 /// # Errors
 /// [`RunError::PathResolve`] if `dir` / `stdlib_root` cannot be canonicalized;
@@ -226,13 +235,27 @@ pub fn run_tests(
     work_key: &str,
     opt: ck_codegen::BackendOpt,
 ) -> Result<TestRunOutcome, RunError> {
-    // Each `test fn` ran as a supervised actor on the Rust test floor; that
-    // floor was ripped out with the actor back-end and is being re-expressed in
-    // CkLang (`Test.ck` over `state`). Until it lands, `ckc test` does not run.
-    let _ = (dir, stdlib_root, container_name, work_key, opt);
-    Err(RunError::Compile(
-        compile::CompileError::ActorRuntimeRemoved,
-    ))
+    let dir = canonicalize(dir)?;
+    let stdlib_root = canonicalize(stdlib_root)?;
+    progress::compiling();
+    let compile_start = Instant::now();
+    let object =
+        compile::compile_tests_object(&dir, &stdlib_root, opt).map_err(RunError::Compile)?;
+    let outcome = link_and_run(
+        &object,
+        binary_name_for(&dir),
+        container_name,
+        work_key,
+        compile_start,
+        // A `ckc test` run never reads a terminal — stdin stays null.
+        false,
+    )?;
+    let events = read_meta_stream(&outcome.work_dir.join(META_STREAM_FILE));
+    Ok(TestRunOutcome {
+        events,
+        exit_code: outcome.exit_code,
+        work_dir: outcome.work_dir,
+    })
 }
 
 /// The peak arena `ArenaHighWater` (in bytes) this run recorded in `work_dir`'s

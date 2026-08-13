@@ -492,3 +492,57 @@ fn e0755_no_marker(type_key: &str, primary: Span) -> Diagnostic {
         primary,
     )
 }
+
+/// The exotic-literal **fold map** for the app-owned files (`plan_literals` §5,
+/// slice 8d-i·b): each `TypedLit` side-record's span → the `(TypeId, bits)` its
+/// claim folds to. The `bits` are the claim's `from_literal` const-fold over the
+/// matched captures (run in the harness interner via `matcher`); the `TypeId` is
+/// the claimed newtype re-resolved in THIS emit `interner` (the harness id would
+/// be foreign to the lowered body). A literal whose fold or type-resolution does
+/// not land is left out — it lowers fail-soft to `Unsupported` (never a silent
+/// zero).
+///
+/// Lives here, beside the settle pass whose claims it reads, rather than in the
+/// compile root: it is literal-claim machinery, and the root is the entry-emit
+/// spine.
+pub(super) fn build_typed_literal_map(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    matcher: &crate::literal_lex::ClaimMatcher<'_>,
+    claims: &LiteralClaimTable,
+    interner: &mut Interner,
+) -> HashMap<Span, (TypeId, i64)> {
+    let mut map = HashMap::new();
+    for f in loaded.module_files() {
+        if !f.path.starts_with(app_root) {
+            continue;
+        }
+        for tl in &f.typed_literals {
+            let Some(claim) = claims.claims().get(tl.claim as usize) else {
+                continue;
+            };
+            let lexeme = &f.src[tl.span.start.to_usize()..tl.span.end.to_usize()];
+            let (Some(bits), Some(tid)) = (
+                matcher.fold(lexeme, claim),
+                resolve_claim_type(&claim.type_key, interner),
+            ) else {
+                continue;
+            };
+            map.insert(tl.span, (tid, bits));
+        }
+    }
+    map
+}
+
+/// Re-resolve a claim's written type key (`Date`, `Money<USD>`) to its
+/// [`TypeId`] in `interner` — the claimed newtype's HEAD name (before any
+/// `<…>`), a well-known scalar or a project-global nominal. The claim carries a
+/// `TypeId` too, but from the harness interner; the lowered body needs THIS
+/// interner's id.
+fn resolve_claim_type(type_key: &str, interner: &mut Interner) -> Option<TypeId> {
+    let head = type_key.split('<').next().unwrap_or(type_key).trim();
+    let sym = interner.intern(head);
+    interner
+        .well_known_scalar(sym)
+        .or_else(|| interner.nominal_id(sym))
+}

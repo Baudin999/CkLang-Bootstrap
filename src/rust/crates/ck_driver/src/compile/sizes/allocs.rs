@@ -139,6 +139,7 @@ pub(super) fn lower(
             &method_impls,
             &file.raise,
             inputs.seam.arena,
+            inputs.seam.test,
             inputs.seam.loops,
             &seats,
         ) {

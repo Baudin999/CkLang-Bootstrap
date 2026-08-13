@@ -52,8 +52,8 @@ fn main() -> Int {
 runs: 42
 ```
 
-The block holds exactly one line, in one of four forms — the four places
-the pipeline can stop:
+The block holds exactly one line, in one of five forms — the places the
+pipeline can stop:
 
 | line | meaning |
 |---|---|
@@ -61,8 +61,15 @@ the pipeline can stop:
 | `lower: WithMutTarget` | F1 rejects it with this `ck_lower::LowerError` variant |
 | `codegen: Unsupported` | F2 rejects it with this `ck_codegen::CodegenError` variant |
 | `runs: 42` | it compiles, links, and exits with this code |
+| `tests: 2 passed, 1 failed` | `ckc test` compiles, links, and runs the app's `test fn`s to this reconciled tally |
 
 Rules:
+
+- **The form picks the COMMAND, never the answer.** `runs:` asks `ckc run`,
+  which by design ignores `test fn` bodies entirely; `tests:` asks `ckc test`.
+  Both observers report the real stage the compiler stopped at, so a `tests:`
+  cell that fails to compile still fails with its own `lower:` / `codegen:` /
+  `typecheck:` line. The outcome is always observed, never declared.
 
 - **Variants, never prose.** A failure form names the error *variant*, so
   rewording a diagnostic cannot move a cell.

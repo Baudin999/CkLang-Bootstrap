@@ -6,8 +6,8 @@
 // CELL: a top-level `test fn` carrying a soft assert that WOULD fail, sitting
 // beside the entry actor, on the `ckc run` path.
 //
-// Law:     `docs/compiler-level-testing.md` + `docs/effects.md` ("Writing
-//          tests") give `test fn` one runner: the test binary, whose emitted
+// Law:     `docs/testing.md` gives `test fn` one runner: the test binary,
+//          whose emitted
 //          entry calls `Test::run_one` per discovered test (`Test.ck`'s header
 //          states the protocol). A normal run has no test floor armed, so a
 //          `test fn` must contribute NOTHING to it — not a call, not a symbol,
@@ -21,18 +21,18 @@
 // `runs: 0` is therefore two claims at once: the app runs to a clean stop, AND
 // the failing assert beside it never evaluated.
 //
-// WHY THIS CELL EXISTS, and what it is FOR. `ckc test` does not run today — the
-// driver's `run_tests` returns `CompileError::ActorRuntimeRemoved`, and the
-// CkLang floor's `Test::run_one` says in its own comment that the body dispatch
-// is STAGED pending the closure slice. So the interesting half of `test fn` has
-// no cell yet, because the `# capability` block has no verdict that spells
-// "`ckc test` refuses" (`runs:` drives `ckc run`).
+// WHY THIS CELL EXISTS, and what it is FOR. It pins the half of `test fn` that
+// is most likely to regress SILENTLY as the test runner grows: the slice that
+// emits test bodies must emit them into the TEST object only. A test body that
+// leaked into the run path would still exit 0 here on a passing predicate —
+// which is exactly why this cell writes a failing one. Recorded T17
+// (2026-08-13).
 //
-// This cell pins the half that IS expressible, and it is the half most likely to
-// regress SILENTLY when the other half lands: the slice that finally emits test
-// bodies must emit them into the TEST object only. A test body that leaks into
-// the run path would still exit 0 here on a passing predicate — which is exactly
-// why this cell writes a failing one. Recorded T17 (2026-08-13).
+// The OTHER half — what `ckc test` itself does with this same body — now has
+// its own cell, on the `tests:` verdict the `ckc test` revival added:
+// `a_discovered_test_verdict_is_vacuous`, marked BROKEN because the body does
+// not execute yet. Updated with that revival (2026-08-13); this cell's own
+// outcome did not move.
 
 mod Main
 

@@ -411,6 +411,7 @@ fn lower_callee_body(
         &method_impls,
         raise_facts,
         cx.seam.arena,
+        cx.seam.test,
         cx.seam.loops,
         &seats,
     )
