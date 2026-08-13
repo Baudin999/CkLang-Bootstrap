@@ -26,7 +26,7 @@
 // module exists to delete.
 #![allow(dead_code)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -245,6 +245,142 @@ pub fn productions(src: &str) -> Vec<Production> {
         cursor = body_start + close + 1;
     }
     out
+}
+
+/// One `const <name>: Terminal = Terminal { … }` declaration — `Grammar.ckx`'s
+/// TERMINAL LAYER, the alphabet the productions are written over.
+///
+/// The const's NAME is the surface spelling a production writes (`ident`,
+/// `int_lit`, …), so the terminal set and the bareword vocabulary cannot drift.
+pub struct Terminal {
+    pub name: String,
+    /// The terminal's declared maximum lexeme width.
+    pub width: usize,
+    /// The LOWER rung's character classes its characters come from, by name —
+    /// `LiteralDSL.ck`'s closed six. A terminal that named anything else would
+    /// be re-implementing the regular rung instead of composing it.
+    pub classes: Vec<String>,
+    /// The characters no closed class carries. The residue is the measured
+    /// reason a terminal cannot yet move down into `LiteralDSL.ck`.
+    pub extra: Vec<char>,
+    /// The stdlib content unit that declares which spellings are IN the class.
+    pub owner: String,
+}
+
+/// Every terminal declared in a `Grammar.ckx`-shaped unit, in source order.
+pub fn terminals(src: &str) -> Vec<Terminal> {
+    let text = strip_comments(src);
+    let mut out = Vec::new();
+    for (name, body) in const_bodies(&text, "Terminal") {
+        out.push(Terminal {
+            name,
+            width: field_of(&body, "width")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0),
+            classes: list_items(&field_of(&body, "classes").unwrap_or_default()),
+            extra: list_items(&field_of(&body, "extra").unwrap_or_default())
+                .iter()
+                .filter_map(|i| i.trim_matches('\'').chars().next())
+                .collect(),
+            owner: field_of(&body, "owner")
+                .unwrap_or_default()
+                .trim_matches('"')
+                .to_owned(),
+        });
+    }
+    out
+}
+
+/// `(name, record body)` for every `const <name>: <ty> = <ty> { … };`.
+fn const_bodies(text: &str, ty: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim_start().strip_prefix("const ") else {
+            continue;
+        };
+        let Some((name, decl)) = rest.split_once(':') else {
+            continue;
+        };
+        if !decl.trim_start().starts_with(ty) {
+            continue;
+        }
+        let (Some(open), Some(close)) = (decl.find('{'), decl.rfind('}')) else {
+            continue;
+        };
+        out.push((name.trim().to_owned(), decl[open + 1..close].to_owned()));
+    }
+    out
+}
+
+/// The value of `<field>:` inside a record-literal body, to the next top-level
+/// comma.
+fn field_of(body: &str, field: &str) -> Option<String> {
+    top_level_items(body)
+        .into_iter()
+        .find_map(|item| match item.split_once(':') {
+            Some((n, v)) if n.trim() == field => Some(v.trim().to_owned()),
+            _ => None,
+        })
+}
+
+/// The items of a `[ a, b, c ]` list literal, trimmed.
+fn list_items(text: &str) -> Vec<String> {
+    let text = text.trim();
+    let inner = text
+        .strip_prefix('[')
+        .and_then(|t| t.strip_suffix(']'))
+        .unwrap_or(text);
+    top_level_items(inner)
+        .into_iter()
+        .map(|i| i.trim().to_owned())
+        .filter(|i| !i.is_empty())
+        .collect()
+}
+
+/// `LiteralDSL.ck`'s closed character classes, each as its inclusive `(lo, hi)`
+/// byte ranges — the vocabulary `Grammar.ckx`'s terminal layer composes and may
+/// not extend (`LiteralDSL.ck:50-55`: "there are NO user-defined classes").
+pub fn char_classes(src: &str) -> BTreeMap<String, BTreeSet<(char, char)>> {
+    let mut out = BTreeMap::new();
+    for line in strip_comments(src).lines() {
+        let Some(rest) = line.trim_start().strip_prefix("const ") else {
+            continue;
+        };
+        let Some((name, decl)) = rest.split_once(':') else {
+            continue;
+        };
+        if !decl.trim_start().starts_with("CharClass") {
+            continue;
+        }
+        let mut ranges = BTreeSet::new();
+        let mut at = 0usize;
+        while let Some(found) = decl[at..].find("CharRange(") {
+            let start = at + found + "CharRange(".len();
+            let Some(close) = decl[start..].find(')') else {
+                break;
+            };
+            let args: Vec<char> = decl[start..start + close]
+                .split(',')
+                .filter_map(|a| unquote_char(a.trim()))
+                .collect();
+            if let [lo, hi] = args[..] {
+                ranges.insert((lo, hi));
+            }
+            at = start + close + 1;
+        }
+        out.insert(name.trim().to_owned(), ranges);
+    }
+    out
+}
+
+/// `'a'` -> `a`, with the two escapes the class table uses.
+fn unquote_char(text: &str) -> Option<char> {
+    let inner = text.strip_prefix('\'')?.strip_suffix('\'')?;
+    match inner {
+        "\\t" => Some('\t'),
+        "\\n" => Some('\n'),
+        _ => inner.chars().next(),
+    }
 }
 
 /// The bareword token classes a production may name — `data TokenClass`'s

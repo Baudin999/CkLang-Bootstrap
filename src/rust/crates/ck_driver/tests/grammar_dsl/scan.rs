@@ -21,6 +21,10 @@ pub struct Shape {
     pub refs: BTreeSet<String>,
     /// Every `max N` in the body, keyed by the capture it bounds.
     pub maxima: Vec<(String, usize)>,
+    /// Every `'…'` quoted token spelling. THE DERIVED TOKEN VOCABULARY
+    /// (`plan_grammar.md` §3.1): "the closed set of `Tok(…)` spellings across
+    /// all productions IS the keyword/punctuation list."
+    pub toks: BTreeSet<String>,
 }
 
 /// The scanner's running position: the characters, where we are, and how deep
@@ -64,7 +68,14 @@ fn scan_inner(
             '\'' => tok(&mut cur, &mut shape, source, out),
             '<' => angle(&mut cur, &mut shape, classes, source, out),
             '(' => group(&mut cur, &mut shape, classes, source, out),
-            '{' => rep(&mut cur, source, out),
+            '{' => rep(&mut cur, &mut shape, source, out),
+            // `p+ max N` is the documented bounded repetition (`plan_grammar.md`
+            // §2b); a bare `+` or any `*` is the unbounded form, which exists at
+            // no rung. The `max N` that follows is consumed by `word`.
+            '+' if bounded_repetition(&cur) => {
+                cur.at += 1;
+                true
+            }
             '+' | '*' => {
                 out.push(format!(
                     "`{c}` in `{source}`: every repetition carries a max — spell \
@@ -94,7 +105,16 @@ fn scan_inner(
     shape
 }
 
-/// `'…'` — a `Tok`, one lexer token by exact spelling.
+/// Is the `+` at the cursor followed by its mandatory `max N`?
+fn bounded_repetition(cur: &Cursor<'_>) -> bool {
+    let tail: String = cur.chars[cur.at + 1..].iter().collect();
+    let tail = tail.trim_start();
+    tail.strip_prefix("max ")
+        .is_some_and(|n| n.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// `'…'` — a `Tok`, one lexer token by exact spelling. Its spelling joins the
+/// shape's derived token vocabulary (`plan_grammar.md` §3.1).
 fn tok(cur: &mut Cursor<'_>, shape: &mut Shape, source: &str, out: &mut Vec<String>) -> bool {
     let Some(close) = (cur.at + 1..cur.chars.len()).find(|&j| cur.chars[j] == '\'') else {
         out.push(format!("unterminated quoted token in `{source}`"));
@@ -103,6 +123,11 @@ fn tok(cur: &mut Cursor<'_>, shape: &mut Shape, source: &str, out: &mut Vec<Stri
     if !cur.nested {
         shape.seq_width += 1;
     }
+    let spelling: String = cur.chars[cur.at + 1..close].iter().collect();
+    if spelling.is_empty() {
+        out.push(format!("empty quoted token in `{source}`"));
+    }
+    shape.toks.insert(spelling);
     cur.at = close + 1;
     true
 }
@@ -170,20 +195,26 @@ fn group(
     true
 }
 
-/// `{k}` / `{k,m}` — a `Rep`'s explicit repetition count.
-fn rep(cur: &mut Cursor<'_>, source: &str, out: &mut Vec<String>) -> bool {
+/// `{k}` / `{k,m}` — a `Rep`'s explicit repetition count. Its UPPER bound joins
+/// `shape.maxima` beside the `max N` form: both are declared language limits,
+/// and a bound that skipped the ratchet because of the spelling it was written
+/// in would be the magic capacity §7 names.
+fn rep(cur: &mut Cursor<'_>, shape: &mut Shape, source: &str, out: &mut Vec<String>) -> bool {
     let Some(close) = match_delim(cur.chars, cur.at, '{', '}') else {
         out.push(format!("unbalanced `{{` in `{source}`"));
         return false;
     };
     let inner: String = cur.chars[cur.at + 1..close].iter().collect();
-    if !inner
-        .split(',')
-        .all(|p| !p.trim().is_empty() && p.trim().chars().all(|c| c.is_ascii_digit()))
+    let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+    if !parts
+        .iter()
+        .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
     {
         out.push(format!(
             "`{{{inner}}}` in `{source}` is not `{{k}}`/`{{k,m}}`"
         ));
+    } else if let Ok(n) = parts[parts.len() - 1].parse::<usize>() {
+        shape.maxima.push((cur.capture.clone(), n));
     }
     cur.at = close + 1;
     true
@@ -243,6 +274,7 @@ fn absorb(shape: &mut Shape, nested: Shape) {
     shape.refs.extend(nested.refs);
     shape.maxima.extend(nested.maxima);
     shape.captures.extend(nested.captures);
+    shape.toks.extend(nested.toks);
 }
 
 /// The index of the `close` matching the `open` at `from`.

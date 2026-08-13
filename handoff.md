@@ -11,10 +11,15 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   load-bearing with dispatch; their retirement NEEDS slice 3's actor —
   justifications updated in place). SANCTIONED_OPCODES +1 (call_indirect,
   1:1, Address-sealed).
-- plan_grammar: Stage 1 LANDED (29c151d5). Stage 1b terminals agent IN
-  FLIGHT (D7 RULED: token vocab in-plan now). Then: 3 adversarial reviewers
-  (corpus / Rust-internals / formal), then the reviser. End state: full
-  lex/parse/check from the CkLang grammar, nothing in Rust.
+- plan_grammar: Stage 1 + 1b LANDED — Grammar.ckx is an actual grammar: 66
+  productions, start symbol, keyword(42)/glyph(40) vocabularies DERIVED and
+  reconciled with ck_lex both ways, red-proofed; seeding table now
+  two-directional (unseeded bound fails). D7 RULED. Findings held open:
+  scattered glyph dispatch IS debt #48 · and/or/not/is are parser mechanism ·
+  true/false lex as keywords · LiteralDSL classes E0302-private (BROKEN
+  cell). NOW IN FLIGHT: 3 adversarial reviewers (corpus / Rust-internals /
+  formal lenses); the reviser follows on my verified-findings brief. End
+  state: full lex/parse/check from the CkLang grammar, nothing in Rust.
 - plan_sizes: S0 DONE. Next S1a/1b/1c.
 - plan_determinism: DET-6 RULED; freeze ratchet live (392 sites shrink-only);
   DET-1 dormant-probe answered; register 6 LIVE; U0 not started.
@@ -47,9 +52,12 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   capabilities (phaseout precondition).
 
 ## In flight
-- THIS merge: slice 2 → gate → commit. Then spawn slice 3.
-- grammar-terminals agent (Stage 1b): derived keyword/glyph vocabularies +
-  both-ways completeness gate vs ck_lex.
+- test-fn 3a agent: effect Assert into Assert.ck + row name resolution.
+- 3 grammar adversarial reviewers (report-only, no commits).
+- QUEUED SLICE (new): gate-flake investigation — one capability-binary
+  SIGSEGV in the 1b agent's first full run (not reproduced in 4 reruns),
+  plus the container-contention class. A flaky gate is a quality defect;
+  needs a dedicated slice.
 
 ## Open owner decisions (blocking marked ▲)
 - grammar: P3/P4/P5 · ▲D6 TypeRef (gates S4) · sizes: trait Sized · units ·
@@ -61,6 +69,5 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
 - phaseout (when active): FFI shape · Lower.ck claims-vs-table · LOC ratchet
 
 ## Gates
-- Slice-2 branch: 4 consecutive green ./scripts/test.sh runs; merge gate
-  pending. CELL_COUNT 323 · BROKEN 38 · UNMARKED 149. Known flake class:
+- Full gate green (exit 0) on the 1b merge tree. CELL_COUNT 324 · BROKEN 39 · UNMARKED 149. Known flake class:
   container contention (sizes_pin primes; one capability first-run).

@@ -74,12 +74,14 @@ already the locked `LiteralDSL` pattern.
 **The file is `Grammar.ckx`, not `Grammar.ck` (owner, 2026-08-13).** `ck_load`'s
 L2 discovery admits `.ck`/`.ckh` only, so a `.ckx` in the stdlib directory is
 INERT — which lets the file be written as the language INTENDS it rather than
-degraded to what today's compiler accepts. Stage 1 measured three reasons that
-matters, each now a capability cell: `impl Syntax<T>` is settled as a `Literal`
-claim (E0755 — the detector is structural by design, "never by matching the
-trait name"); the `GForm` set builds but does not lower (`PayloadLayout`); and
+degraded to what today's compiler accepts. Stages 1 and 1b measured five reasons
+that matters, each now a capability cell: `impl Syntax<T>` is settled as a
+`Literal` claim (E0755 — the detector is structural by design, "never by matching
+the trait name"); the `GForm` set builds but does not lower (`PayloadLayout`);
 `GForm` is a recursive `data` with no type-level depth marker, so `ckc sizes`
-reports it **unbounded** — a §1 violation the moment it entered the closure.
+reports it **unbounded** — a §1 violation the moment it entered the closure; and
+the terminal layer cannot NAME `LiteralDSL.ck`'s character classes, because that
+module has no header and its class consts are E0302 private (§3.1).
 Stage 2/3 retires the `.ckx` in the commit that makes every line compile AND
 size.
 
@@ -131,7 +133,7 @@ missing for either until then; `architecture/literals.rs` holds one unrelated
 test). The file is the source of truth for the widths; this is the shape:
 
 ```
-data TokenClass { Ident, IntLit, FloatLit, StrLit, ClaimedLit }
+data TokenClass { Ident, IntLit, FloatLit, StrLit, ClaimedLit, Glyph }
 
 data GForm {
    Tok(String<12>),               // one lexer token, by exact spelling: 'record' '{' ':'
@@ -170,7 +172,37 @@ p?                                → Opt
 p sep ',' max N                   → Rep+Sep  (bounded separated list)
 ```
 
-### 2c. The productions — record, the tuple discipline, `data` desugared
+### 2c. The productions — the whole declaration and statement surface
+
+**Stage 1b widened this set from 8 productions to 66 (2026-08-13).** The reason
+is §3.1's law, not appetite: if the keyword vocabulary is *derived* from the
+`Tok(…)` spellings, then a production set covering only `record` / `data` /
+tuples derives a 6-keyword language, and the other 36 keywords the lexer emits
+have no owner. The set below is therefore sized by the vocabulary it must
+account for — every declaration form, every statement form, and the two type
+algebras — and `grammar_stage1.rs` proves the accounting in both directions.
+
+`Grammar.ckx` is the source of truth for the spellings and the bounds; the
+shapes worth restating here are the ones that changed a design position:
+
+- **the start symbol** — `source_file = <header: module_header> <decls: decl+
+  max 512>`, and `decl` is the 14-way alternation `GForm::Alt`'s width was
+  seeded from. The grammar now has a root.
+- **a second measured cycle** — `block` ↔ `stmt`, the STATEMENT rung, beside
+  `type_expr` ↔ `type_args`, the TYPE rung. Its fixpoint is M11, the corpus's
+  own brace nesting (21 activations), measured exactly as M1 is.
+- **two Stage-5 seams, not one** — `expr` and now `pattern`. A pattern is the
+  binder side of an expression (`ConsPattern ::= PathExpr …`), so the two arrive
+  in the same stage or not at all.
+- **the else-if chain is a REPETITION, not recursion** — `if_expr` referencing
+  itself would open a third cycle with no corpus fixpoint, and the language
+  bounds every repetition anyway: `<chain: else_if{0,16}>`.
+- **`glyph` is a sixth token class.** An operator glyph is `Operators.ck`'s
+  content, so the grammar names the CLASS and never its members — the sibling of
+  `ClaimedLit`, whose membership `Types.ck`'s `Literal<T>` claims declare.
+  Declaring a new operator therefore still edits one file.
+
+The three productions Stage 1 opened with, unchanged in spirit:
 
 ```
 // ── the Field primitive: a PRODUCTION, not a literal claim ──────────────────
@@ -275,20 +307,66 @@ claims for lexing and the exact property the language demands of every program.
 The front end in execution order, what each stage does under this plan, and
 what moves.
 
-### 3.1 Lexing — already content-driven; the token vocabulary joins it
+### 3.1 Lexing — already content-driven; the token vocabulary joined it. **LANDED 2026-08-13.**
 
 The lexer stays the generic bounded-regular engine over `LiteralDSL.ck`: world-
 type literals are claims, the matcher is CkLang (`LiteralDSL.ck:140-511`,
 interpreted by `ck_types::bounded_eval`), memoized per stdlib fingerprint
 (`src/rust/crates/ck_driver/src/matcher_eval.rs`, `MEMO_CAPACITY = 2`).
 
-What changes: **the keyword and punctuation vocabulary becomes derived
-content.** Today the glyph table is Rust (`LiteralDSL.ck:124-126` names it: "the
-lexer glyph table — the novel-glyph lexer is open debt #48"). Under this plan
-the token set is *derived from `Grammar.ckx`*: the closed set of `Tok(…)`
-spellings across all productions IS the keyword/punctuation list. No keyword
-exists that no production mentions. (Engine internals unverified — probe before
-relying on how the current lexer stores keywords.)
+What changed: **the keyword and punctuation vocabulary is derived content.** The
+token set is *derived from `Grammar.ckx`*: the closed set of `Tok(…)` spellings
+across all productions IS the keyword/punctuation list. No keyword exists that no
+production mentions. That sentence is now a gate, not a plan
+(`grammar_stage1.rs::derived_keyword_vocabulary_reconciles_with_the_lexer` and
+`…derived_glyph_vocabulary_reconciles_with_the_lexer`), error-level, both
+directions, red-proofed all four ways.
+
+**The measured vocabulary, and how it reconciled:**
+
+| set | size | owner |
+|---|---|---|
+| keywords | **42** | `Grammar.ckx` alone — every one mentioned by exactly the production that uses it |
+| glyphs | **40** | `Grammar.ckx` (21 structural) ∪ `Operators.ck` (21 operator symbols); `<` and `>` are the two both declare |
+
+Three findings came out of the reconciliation, none of them silently fixed:
+
+1. **The glyph table is not one table.** `scan_punct_or_error` holds 38 of the
+   40; `/` is dispatched by `scan_slash_or_comment` (it must first rule out the
+   three comment forms) and `_` by `scan_underscore_or_ident` (a lone `_` is the
+   wildcard token). The reader names both explicitly rather than deriving them,
+   because a reader that saw only the match would let the grammar drop two
+   glyphs. The scattering IS debt #48.
+2. **`and` / `or` / `not` / `is` are word operators with no `Operators.ck` row.**
+   They are held as parser mechanism (`ck_parser/src/expr.rs:175-182` — "NOT
+   operators; absent from `Operators.ck`"), so the grammar is where they become
+   content: `union_ty`, `where_clause`, `type_test`, `type_pred`.
+3. **`true` / `false` are lexed as KEYWORDS, not as a `Literal<Bool>` claim** —
+   the one literal form the claim vocabulary does not reach. `bool_lit` is the
+   production that owns them.
+
+**The terminal layer joined too.** `Grammar.ckx` now declares one
+`const … : Terminal` per token class, giving each terminal its corpus-measured
+width, the `LiteralDSL.ck` character classes its characters come from, the
+residue no closed class carries, and the content unit that declares its
+membership. `ident`'s declared character set is proven EQUAL to `ck_lex`'s
+`is_ident_continue`, both directions.
+
+That last gate exposed the sharpest finding of the slice, pinned by
+`grammar_terminal_names_a_private_literal_dsl_class`: **`LiteralDSL.ck` has no
+header, so its closed class vocabulary is E0302 private.** The layering law says
+the CF rung composes the regular rung's classes, and the language cannot express
+that composition today — everything else in the probe resolves (the TYPE
+`CharClass`, `Size`, `Char`, the record, the list literals); only naming
+`LiteralDSL::alpha` fails. The identifier rule is likewise still Rust, and
+cannot move down as written, because `LiteralDSL.ck:90`'s `Alt` is single-CHAR
+with no grouping, so `alpha | '_'` is outside the regular rung's closed form set.
+
+**Debt #48 stays open, deliberately.** This slice RECONCILES with `ck_lex`'s
+tables; it does not replace them. No lexer Rust was touched. Replacing the
+tables — the lexer reading its vocabulary out of `Grammar.ckx` instead of a
+`match` — is Stage 2+ work, and the gate is what keeps the two from drifting in
+the meantime.
 
 ### 3.2 Parsing — a generic bounded-CF engine over compiled tables
 
@@ -456,7 +534,8 @@ and rejected for this plan. The self-host seam stays a seam.
 ## 6. Staging
 
 Deliberately not a big-bang rewrite. Every stage lands capability cells
-(`tests/capability/`, 149 cells today) — the matrix is how the next agent learns
+(`tests/capability/`; `CELL_COUNT` is the machine-checked tally, never prose) —
+the matrix is how the next agent learns
 what parses without re-probing.
 
 **Stage 0 — the pin.** The corpus is the grammar's specification. Dump and
@@ -480,6 +559,21 @@ dangling reference and no unbounded repetition, and every declared bound is
 re-checked against the corpus measured on that run. Five capability cells record
 the distance between the file (SOLL) and the compiler (IST) — §2e and D8 above
 carry what they found.
+
+**Stage 1b — the terminal layer and the derived vocabulary. LANDED
+2026-08-13,** ruling D7 by owner instruction. `Grammar.ckx` becomes an ACTUAL
+grammar: a start symbol, **66 productions** covering the whole declaration and
+statement surface (§2c), a TERMINAL LAYER declaring the alphabet over
+`LiteralDSL.ck`'s closed character classes, and a keyword/glyph vocabulary that
+is DERIVED from the `Tok(…)` spellings rather than authored — **42 keywords and
+40 glyphs, reconciled with `ck_lex` both ways** (§3.1). The Stage-1 harness grows
+from three gates to five: the two reconciliations and the terminal-layer checks.
+G1 grows a fourth pinned set (the terminals) and `TokenClass` grows `Glyph`; the
+seeding table becomes two-directional, so a bound no measurement seeds now fails;
+eleven new corpus measurements (M11–M21) back the new bounds; and the surface
+scanner learns the documented `p+ max N` form it had been silently refusing and
+folds `{k,m}` upper bounds into the same ratchet. A sixth capability cell records
+the sharpest finding — `LiteralDSL.ck`'s class vocabulary is private (§3.1).
 
 **Stage 2 — the engine, in parallel.** The generic bounded-CF engine compiles
 `Grammar.ckx` to tables (fingerprint-memoized, §3.2) and runs **alongside** the
@@ -548,9 +642,16 @@ Confirmations of proposals adopted above, plus the genuinely open:
 6. **D6 — `TypeRef` admissibility** (§4): a const-only type-denoting value the
    structural Σ folds over, or the generic Rust fold until something better?
    This is the one place the design touches new type-system ground.
-7. **D7 — token-vocabulary migration timing** (§3.1): does the keyword/glyph
-   table become `Grammar.ckx`-derived inside this plan (it interacts with open
-   debt #48, the novel-glyph lexer), or in a follow-up slice?
+7. **D7 — token-vocabulary migration timing** (§3.1).
+   **[RULED — owner, 2026-08-13]**: *"The Grammar.ckx is missing: keywords,
+   identifier definitions, etc. LiteralDSL contains those — alpha, numeric, etc.
+   Grammar.ckx needs to be an ACTUAL grammar."* The vocabulary lands **in this
+   plan, in Stage 1b, now** — not a follow-up slice. It is DERIVED (no authored
+   keyword list exists anywhere in the file) and reconciled with `ck_lex` in both
+   directions by an error-level gate. **Debt #48 is NOT closed by this ruling**:
+   the slice reconciles with the lexer's tables and touches no lexer Rust;
+   replacing them is Stage 2+. §3.1 carries the measured vocabulary, the three
+   findings, and the terminal layer.
 8. **D8 — the `Syntax<T>` trait shape** (§2a): is `impl Syntax<UnionDecl>` the
    right claim form (mirroring `Literal<T>` FORM A), and is `from_syntax`'s
    foldable sublanguage the same one `from_literal` uses?
