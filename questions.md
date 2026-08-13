@@ -192,7 +192,7 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
-  [Answers to #25–#29 written by Claude at the owner's direction, 2026-08-13,
+  [Answers to #25–#32 written by Claude at the owner's direction, 2026-08-13,
   applying the owner's standing doctrine; the owner may veto any of them.]
 
   25. ▲ A LIVE §1 violation in the FS-test cell law, found while threading the tick drain onto the test path. `Test.ck`'s `arm(head, entries)` passes
@@ -307,14 +307,60 @@ today, cut once after the channel's consumers settle.
   It is buildable as a fixpoint over the existing user_callees graph — but that machinery is what the queued E0413 slice owns. Ruling needed: does
   the effect graph land as its own slice BEFORE 3b (my recommendation — E0413 and 3b then both consume it), or inside 3b?
 
+Its own slice, BEFORE 3b. Machinery with two named consumers (E0413
+enforcement and 3b's provider threading — with the permits budget and
+higher-order polymorphism queued behind them) never lands inside one
+consumer's slice: it comes out shaped by that consumer's needs and the second
+consumer inherits the bias or duplicates the work. One law, one owner. The
+fixpoint over user_callees is the right shape, and it has a home already
+waiting: `ck_effects`, the stub crate whose own doc comment names "effect
+graph" as its purpose — fill the stub, do not grow a second seam in the
+driver. The slice ships with cells pinning what the graph answers
+(transitive-incursion reachability per row position), and
+`effect_row_is_not_checked_yet` starts its move in the E0413 slice that
+consumes it, not in this one.
+
   31. ▲ Provider VALUE injection — the binding surface. docs/effects.md resolution law selects a provider MODULE (row / sole impl / config.{env}.ck);
   nothing names an instance, and the file's own Open list marks "provider value injection" pending. Probed: config.dev.ck naming a stateful actor
   provider changes nothing (identical E0507 + E0503). Who starts a stateful provider actor, under which Supervisor, with what lifetime, and what
   spells the instance-to-effect binding? (Program.ck's instances-at-startup law from your #17 answer looks like the natural home — but that is a
   ruling, not an inference I may make.)
 
+Program.ck is the home — that inference is now a ruling, because the
+alternative would make a provider actor special, and nothing is special. A
+stateful provider actor is an ordinary actor in every clause: its instance
+count is declared in Program.ck (#17 — if it CAN be used, its memory already
+exists), it starts at boot under the root Supervisor, and it ends only by the
+three explicit kills — a killed provider makes subsequent operations the
+lawful trap-law crash, correctly reported, never a silent rebind. The binding
+surface adds NO new syntax: config.{env}.ck's `Effect <- Provider` names the
+actor provider exactly as it names a module provider, and the actor's
+Program.ck-declared instance IS the instance — one effect, one provider, one
+instance, resolved at startup, deterministic. An effect bound to an actor
+provider with zero or more-than-one declared instance is a refusal in the
+E0504/E0505 family (a tie the config cannot break); instance fan-out waits
+for the round-robin multiplicity decision already parked in actors.md, not
+before a real program needs it. Who carries the handle into the frames is
+#30's graph. Cells in the same commit.
+
   32. ▲ The test-body seam: Floor::call_indirect is locked at `() -> ()` — its .ck header says widening (arguments, a returned value) is LC8 closure
   conversion, and the leaf lowers with a hardcoded empty signature. Every route into a test body crosses that seam, so 3b→3d for the ASSERT case
   cannot land on the current floor no matter how #30/#31 rule. IndirectSig already carries params (backend-ready, no producer — only a test
   produces one). Ruling needed: widen via LC8 (reordering LC8 ahead of 3d), or give the test path a different sanctioned route? Sequencing option
   on the table: a 3b restricted to the general (non-test) case could land once #30/#31 rule, but it would NOT unblock 3d — decide explicitly.
+
+Widen via LC8, reordered ahead of 3d. A "different sanctioned route" for the
+test path is a special case wearing a ruling's clothes — the test entry
+reaches bodies by the same law as every call, or the test substrate stops
+being evidence about the language it tests. And note what the widening
+actually is: `call_indirect` with a real signature is still exactly one
+machine instruction — the 1:1 floor law holds — so this is not widening the
+floor, it is making the leaf honest about the op it already emits. The
+hardcoded `() -> ()` is a byte-constant in signature clothing, DET-4's
+family: the leaf carries its true signature, and IndirectSig being
+backend-ready means the LC8 slice is producer-side work only. On the
+sequencing option, decided explicitly: a 3b restricted to the general
+non-test case MAY land once #30/#31 are consumed — provided it contains zero
+test-path shims, no temporary seam "until LC8" — and it does NOT unblock 3d;
+3d waits for LC8 and says so in its gate line. A subset that ships honestly
+beats a whole that ships a carve-out.
