@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `T::M` over a record silently resolves to an UNRELATED type
+// CELL: `Person::Age` in type position, where `Person` is a record with a field
+//       `Age`, and a top-level `record Age` also exists.
+//
+// Law:     `docs/types.md` · "Projecting a type member: `T::M`" — for a record,
+//          `T::M` is *the declared type of field `M`*. `Person::Age` is `Int`.
+//          Nothing about the projection reaches outside `Person`; that is what
+//          "member OF a type" means.
+// Position: the same parameter annotation as
+//          `type_member_of_a_record_lifts_to_unknown`, plus the one thing that
+//          changes the outcome — a like-named nominal in scope.
+//
+// So the correct compiler REFUSES this program, twice over: `bump` declares
+// `Int` and is handed an `Age` record (E0702), and `a.years` reads a field off
+// an `Int`.
+//
+// It runs, and exits 42.
+//
+// The mechanism (`ck_types/src/lift.rs`, the two-segment type-path fallback):
+// the variant probe misses because `Person` is a record, not a `data`; the
+// module-qualified roster has no `"Person::Age"` row; and then the lift falls
+// back to the BARE LEAF `Age` and finds the top-level record. The projection is
+// answered by a type the author never named, with no diagnostic — the same
+// fallback as the sibling cell, failing sideways instead of failing open.
+//
+// This is the sharper half of the two, and the reason the fallback cannot
+// simply be left alone until the record half lands: `Unknown` at least stops at
+// the backend, while this one produces a working binary built on a type
+// substitution nobody wrote. The 42 is only reachable if the substitution really
+// happened — the value is constructed as an `Age` and read back through
+// `.years`, neither of which an `Int` parameter could carry.
+//
+// Retires with plan_sizes.md Stage 1b, whose second half is exactly this: "kill
+// the silent-`Unknown` path — an unresolvable 2-segment type path becomes a
+// diagnostic."
+
+mod Main
+
+record Age { years: Int }
+
+record Person { Age: Int, Tag: Bool }
+
+fn bump(a: Person::Age) -> Int = a.years + 1
+
+fn main() -> Int = bump(Age { years: 41 })
+
+# capability
+
+runs: 42

@@ -17,6 +17,7 @@ This README covers the slice-1 surface — what works today.
 | `parse/` | Parser behavior — CST/AST shape. *(empty until parser lands.)* |
 | `resolve/` | Name resolution and the effect-uniqueness pass. *(empty for now.)* |
 | `capability/` | The **capability matrix** — one cell per (law, position) of the back half (lowering / codegen / running). Not a front-end topic; see below. |
+| `sizes_pin/` | The **sizes pin** (`plan_sizes.md` Stage 0) — `ckc sizes` / `ckc run --mem` / exit codes for every `corpus/` directory, frozen byte-for-byte. Not `.cktest` fixtures; see [`sizes_pin/README.md`](sizes_pin/README.md). |
 
 A fixture is a single `.cktest` file. Sub-directories group by topic; they
 are not a syntax convention. The conformance harness recursively walks
