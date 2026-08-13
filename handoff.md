@@ -1,110 +1,60 @@
 # handoff.md — position of record (OVERWRITE every update, never append)
 
-Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
+Updated: 2026-08-13 · branch: wip_v2 · tip: 6a273bb3 · NOTHING in flight.
+Read first: CLAUDE.md · the ACTIVE plans (grammar, sizes, determinism,
+call_stack; phaseout QUEUED) · questions.md (the owner's Q&A channel — answer
+acks go inline there) · cpu_broken.md (this machine has a degraded CPU core).
 
 ## Position
-- TESTING (owner priority): slice 1 (b8095003) revived `ckc test`; slice 2
-  (this merge) landed `intrinsic.call_indirect` — TESTS ACTUALLY RUN: false
-  predicate fails the suite (exit != 0), true passes, soft assert lets the
-  body finish. Vacuity guard deleted for a gate that can fail. Ratchet
-  CONDEMNED_COMPOUNDS stayed 4 (finding: the four Test forms became
-  load-bearing with dispatch; their retirement NEEDS slice 3's actor —
-  justifications updated in place). SANCTIONED_OPCODES +1 (call_indirect,
-  1:1, Address-sealed).
-- plan_grammar: Stage 1 + 1b LANDED — Grammar.ckx is an actual grammar: 66
-  productions, start symbol, keyword(42)/glyph(40) vocabularies DERIVED and
-  reconciled with ck_lex both ways, red-proofed; seeding table now
-  two-directional (unseeded bound fails). D7 RULED. Findings held open:
-  scattered glyph dispatch IS debt #48 · and/or/not/is are parser mechanism ·
-  true/false lex as keywords · LiteralDSL classes E0302-private (BROKEN
-  cell). NOW IN FLIGHT: 3 adversarial reviewers (corpus / Rust-internals /
-  formal lenses); the reviser follows on my verified-findings brief. End
-  state: full lex/parse/check from the CkLang grammar, nothing in Rust.
-- plan_sizes: S0 DONE. Next S1a/1b/1c.
-- plan_determinism: DET-6 RULED; freeze ratchet live (392 sites shrink-only);
-  DET-1 dormant-probe answered; register 6 LIVE; U0 not started.
-- plan_phaseout QUEUED (c244573f): Rust -> mechanism only; gated on register
-  zero, capabilities complete+tested, grammar pipeline complete.
+- plan_grammar: Stages 1+1b+revision LANDED (de02da0e): Grammar.ckx 78
+  productions, reachability+composition gated, depths DERIVED, vocab
+  reconciled with ck_lex both ways, captures RULED spans, D6 RULED yes.
+  Next stage: 2 (generic engine + parallel differ) — UNGATED; its entry
+  acceptance is the corpus-derivation gate (recorded in §6).
+- plan_sizes: S0 pin LANDED (4e8afa03, 36 byte-checked pins + T::M cells).
+  S1a/1b/1c next; structural Σ ungated (D6). BLOCKED-soft on questions.md
+  #10 (bits-uniform rename would rewrite §1.2/A/F) and #11 (tag width).
+- plan_determinism: register 6 LIVE (DET-1..5,9); DET-6 RULED slot-model;
+  freeze ratchet live (392 condemned sites, shrink-only, alloc.rs M1/M2);
+  memory-at-startup law + Program.ck manifest RULED (§5.6). U0 next
+  (`+ unbounded` sweep; ml_tictactoe is the one corpus carrier). DET-2 door
+  RULED: check-error → ratchet to 0 → hard. E0760+ = the proof family.
+- plan_call_stack: MERGED for owner review — nine [PROPOSED] decisions.
+  Nothing implements until ruled. Gates guard's shape, P5, Runtime::getfnsize.
+- TESTING (owner priority): slices 1, 2, 3a, 3c-i, DI-at-check ALL MERGED —
+  ckc test runs bodies, false predicates fail suites, effect Assert is
+  CkLang source, rows denote (E0506), actors provide effects (stateless),
+  provider DI runs at check == run (E0507 honest). CONDEMNED_COMPOUNDS
+  still 4 (retire in 3d). Effect law RATIFIED in docs/effect-rows.md
+  (two [PROPOSED] left: trap-no-discharge, generated-rows).
 
-## The test-fn chain (owner-ordered; slice 3 RESEQUENCED 3a-3d after four
-## probed blockers — a test body cannot send/start an actor, the test entry
-## drives no tick drain, OpDispatch binds FnId not a provider instance +
-## rows aren't name-resolved, and verdict readback needs request/reply)
-- 3a MERGED (a8863a98): effect Assert IS CkLang source; rows DENOTE (E0506,
-  one generic walk over all row positions); builtin registration deleted (an
-  empty closure has zero effects); ops at the driver seam (Panic precedent —
-  the tier materializes predicate source text). By-name recognizers'
-  soundness re-grounded on N2/E0501.
-- 3c-i MERGED (ffaad5dd): actor X provides E parses/binds/dispatches
-  (stateless helpers are ops; clause rides the desugar side-table). Probed:
-  actor-provided op runs 42. todo_effect 2 traps -> 0 as predicted.
-  Boundary found: a STATEFUL helper becomes an Ops trait method (not a
-  module item) — unregistrable AND uninstantiable; the unsupplied-op
-  diagnostic was deliberately NOT landed (it would lie). Check/run
-  divergence = provider DI runs on emit only; NEXT COMMIT (in flight, same
-  agent): move provider DI to check — makes the diagnostic and the
-  inexpressible cell honest. Then 3c-ii (actor substrate on test path), 3d.
-- FLAKE SOLVED — a degraded CPU core, offlined 2026-08-13; the full
-  record, evidence, verification ritual, and RMA path live in
-  [cpu_broken.md](cpu_broken.md). AFTER ANY REBOOT: verify
-  /sys/devices/system/cpu/online reads 0-7,10-31 before trusting a gate.
-  The signal-kill-as-number repo defect is fixed (common::exit_code).
-- plan_call_stack.md MERGED for owner review (611 L, nine [PROPOSED]
-  decisions). Probed IST: an untrapped raise reports ONE line, no frames,
-  no span (span words loaded then discarded); an actor crash logs as a
-  NORMAL despawn in the meta stream; corpus pins say call stack 0 B while
-  the spawn chain needs 409 B; check/run/query are a three-door asymmetry.
-  Design hinge: raise is an error-return transform, so the trail writes on
-  the propagation check's TAKEN branch — zero happy-path cost, no new
-  floor leaf. Stages 0-6; E0760+ proposed for the proof family (E0701-55
-  taken); guard returns as a synchronous narrow.
-- 3b: provider-INSTANCE DI along the declared row (OpDispatch grows past
-  OpId->FnId) — this retires the ambient cell.
-- 3c: actor substrate on the test path (Supervisor root, registry, drain;
-  start/send legal from the entry).
-- 3d: the Assert actor lands; ratchet 4 -> 0; verdict flow to actor state.
-- OWNER (new): assert vocabulary drift — registered check/equal/guard,
-  implemented check/equal only, slice-5 sketch says Assert::true (exists
-  nowhere); and guard's fatal-shape re-ruling (docs/meta-stream.md).
-- SLICE 4: `effect AST` — test fns parse source and inspect the tree as
-  CkLang values (§2d capture records ARE the node types); Rust parser tests
-  begin retiring.
-- SLICE 5 (owner, 2026-08-13): `effect Runtime` — verify size: e.g.
-  Assert::true(sizeof<Person>() == Runtime::getsize(p), "...") and
-  Runtime::getfnsize(foo) == 32B. Compile-time claim vs measured runtime
-  allocation, asserted in test fns — memory proofs become executable
-  capabilities (phaseout precondition).
+## Next (dependency order)
+1. test-fn 3c-ii: actor substrate on the test path (Supervisor root,
+   registry, tick drain; start/send legal from the entry) — the machine-
+   checked boundary cell an_actor_handler_that_reaches_state_is_not_an_
+   operation fails the moment it lands, which is the point. Then 3d: the
+   Assert actor (roster RULED: check/true/equal; `true` is a hard keyword —
+   needs the Not/Receive contextual-name mechanism), ratchet 4 → 0.
+2. plan_determinism U0, then sizes S1a/1b/1c (await #10/#11 answers).
+3. grammar Stage 2 · E0413 slice (law ratified; ~268 rows to author) ·
+   effect AST (slice 4) · effect Runtime (slice 5) — owner-ordered chain.
 
-## In flight
-- test-fn 3a agent: effect Assert into Assert.ck + row name resolution.
-- 3 grammar adversarial reviewers (report-only, no commits).
-- QUEUED SLICE (PROMOTED — next merge window): gate-flake investigation.
-  THREE observations now: capability-binary SIGSEGV in the 1b agent's run,
-  a SECOND SIGSEGV with distinct signature in the 3a agent's run 2, and
-  repeated first-run-after-rebuild gate 101s at merges (all green on
-  re-run). A flaky gate is a quality defect and it is getting worse.
+## Open owner decisions
+- questions.md #10 (bits-uniform: ruling or parked?) · #11 (tag width;
+  DERIVED recommended) · #18-24 (verdict veto, .ckh carve-out, B7 retire,
+  coherence-key, plan_units, parked .worktrees/ checkouts).
+- plan_call_stack.md: nine [PROPOSED] · effect-rows.md: two [PROPOSED].
+- Machine: install scripts/offline-core16.service (sudo, instructions in
+  file) · BIOS per-core disable (protects Windows dual-boot) · RMA.
 
-## Open owner decisions (blocking marked ▲)
-- ▲ NEW: the effect-graph law. E0413 (under/over-declared rows) needs
-  docs/effect-rows.md WRITTEN — docs/effects.md cites it 3 times with line
-  numbers and the file does not exist. Measured debt an eventual ruling
-  accepts: 268 under-declared fn/effect pairs (224 Assert in corpus test
-  fns · 39 Panic — the FLOOR itself: 25 raise sites, zero effect Panic
-  rows in the whole stdlib · 3 Log · 2 TaskStore). Retires half of the
-  BROKEN effect_row_is_not_checked_yet when ruled and landed.
-- grammar: P3/P4/P5 · D6 TypeRef RULED YES (owner 2026-08-13 — S4 and the
-  sizes structural Σ ungated; marker flip rides the reviser's commit) · sizes: trait Sized · units ·
-  derived tag · ClifRepr · determinism: DET-2 door · DET-3 bound · E-codes ·
-  DET-7 · sanctioned memory pattern for cells (slice 3's actor-state answers
-  the Assert case) · docs findings (coherence key, B7, two-file carve-out,
-  plan_units) · .worktrees/ parked checkouts keep-or-discard · slice 1's
-  fifth `tests:` verdict (merged; veto window open)
-- capture-record footprint RULED (owner 2026-08-13): SPANS — captured
-  nodes are spans/indices into source (the CST's span-keyed model), never
-  inline recursive records; capture-record size is a small constant per
-  production. Reviser records it and designs §2d rows against it.
-- phaseout (when active): FFI shape · Lower.ck claims-vs-table · LOC ratchet
-
-## Gates
-- Full gate green (exit 0) on the 1b merge tree. CELL_COUNT 324 · BROKEN 39 · UNMARKED 149. Known flake class:
-  container contention (sizes_pin primes; one capability first-run).
+## Gates & invariants
+- Full gate green at 6a273bb3 via scripts/test-rotate.sh (USE IT — it
+  refuses if the degraded core is back online; plain test.sh only after
+  verifying /sys/devices/system/cpu/online == 0-7,10-31).
+- CELL_COUNT 331 · BROKEN 39 · UNMARKED 149 — recount from tree at every
+  merge; count conflicts resolve to tree truth, never to either side.
+- Orchestration law: one implementor slice at a time per build slot
+  (pgrep -x cargo || pgrep -x rustc); worktree agents verify their base
+  against wip_v2 FIRST (stale seeding recurred all day); review diffs
+  against CLAUDE.md §1/§2 before merging; gate every merge; rewrite this
+  file after; agents STOP at honest boundaries and report — accept those.
