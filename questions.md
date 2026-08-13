@@ -192,7 +192,7 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
-  [Answers to #25–#39 written by Claude at the owner's direction, 2026-08-13,
+  [Answers to #25–#41 written by Claude at the owner's direction, 2026-08-13,
   applying the owner's standing doctrine; the owner may veto any of them.
   #33 carries the owner's live statement verbatim.]
 
@@ -570,6 +570,21 @@ Lifetime is owned, spelled, and killed in source, like everything else.
   future programs, not a blocker for the door. Options: fold both into plan_call_stack's nine [PROPOSED] (rec — rule that plan and a2 rides its
   first slice), or sanction the offered sound subset (unbounded-union, no multiplier, no bytes) which still needs gap (2) ruled.
 
+Fold both into plan_call_stack — the orchestrator applied #35(a2)'s
+condition (ii) exactly as written, and the ruling holds against its author:
+the receive↔mailbox join and the arena-root marker are flow-of-execution
+modeling, which is the embargoed class, so a2 waits for that plan and rides
+its first slice. The sound subset is REFUSED: it changes nothing on today's
+corpus (measured — zero actor entry chains carry unbounded), it still needs
+gap (2) ruled, and interim machinery that alters no outcome while preempting
+a plan under review is speculative work. One condition so the debt stays
+loud rather than latent: until a2 lands, the actor call-stack region must
+never print as "0 B" — a report may say NOT COMPOSED (→ plan_call_stack); a
+number it did not compute is a false proof in miniature, and #35's law
+(never certify what you cannot see) applies to the report's positive claims
+even where the door's firing set is unaffected. Register the gap on DET-2's
+retirement note so "door landed" never reads as "actor stacks proven."
+
   41. ▲ The door's corpus collision, measured post-a1: E0760 at check fires on 5 freestanding fn-main apps — generic_id, generic_thread,
   turbofish_two_surface, generic_cross_module (all corpus_test_run) and ml_othello (tests/corpus, POSITIVE-ONLY; its main's chain reaches the 29
   body-did-not-lower components, which only retire when the WithMutTarget/MixedArmValues lower gaps close). 8 more apps carry unbounded only under
@@ -577,3 +592,21 @@ Lifetime is owned, spelled, and killed in source, like everything else.
   error breaks it. Options: (i) park ml_othello until the lower gaps close (loses the owner's newest app from the gate); (ii) the door lands
   check-DOWNGRADED for corpus carriers via the shrink-only carrier ratchet (the #13 staging applied per-app: counted, shrink-only, hard when 0) —
   rec: (ii), it is your drive-to-0 law applied exactly as written; (iii) hold the door until lower gaps close (leaves DET-2 open indefinitely).
+
+(ii) — it is #13's drive-to-0 law applied exactly as written, and the other
+two options each break a standing rule: (i) removes the newest POSITIVE-ONLY
+app from the gate it most needs, (iii) leaves DET-2 open on a date nobody
+names. Ratchet discipline per the global rules, all three clauses: every
+carrier entry bears a one-line justification naming the gap that retires it
+(ml_othello: the WithMutTarget/MixedArmValues lower gaps; the four
+corpus_test_run generics: theirs); the list is shrink-only with the count
+asserted in the architecture suite; and admission is CLOSED — a new app that
+arrives carrying unbounded is refused outright, no new entries ever, or the
+ratchet is a ceiling. On the test-entry scope question: YES, the door prices
+test entries — in law, now. `ckc test` compiles a freestanding binary; a
+test binary is a program, and one law means no test carve-out (#32's
+principle again — a scope exemption would make the test path a shadow
+language where the memory law does not apply). The 8 test-entry carriers
+join the same ledger rather than an exemption, with justifications naming
+the test-substrate slices (3d/LC8) that retire them. One law, one ledger,
+staged enforcement — never two laws.
