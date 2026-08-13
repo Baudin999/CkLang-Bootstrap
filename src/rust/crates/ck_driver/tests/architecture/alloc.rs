@@ -31,7 +31,7 @@
 //! *Where we look.* Every `.ck` and `.cktest` file in the repository (`.ck`
 //! units carry bodies; a `.cktest` cell embeds `# page:` CkLang units, and its
 //! program text is CkLang source like any other). `.git`, `target/` and
-//! `.claude/` are skipped. **`.ckh` headers are excluded by construction** —
+//! `.claude/` and `.worktrees/` (parked checkouts of other branches) are skipped. **`.ckh` headers are excluded by construction** —
 //! they declare signatures and hold no bodies, so every occurrence in one is
 //! documentation, never a call.
 //!
@@ -245,7 +245,9 @@ const ARENA_SEAM_SITES_COUNT: usize = 3;
 
 /// Directory names never walked: VCS metadata, build output, and agent
 /// worktrees (which contain whole copies of the repo).
-const SKIPPED_DIRS: &[&str] = &[".git", "target", ".claude"];
+// `.worktrees` holds PARKED CHECKOUTS of other branches (kept for owner
+// review) — their files are other trees' content, not this inventory's.
+const SKIPPED_DIRS: &[&str] = &[".git", "target", ".claude", ".worktrees"];
 
 /// Every `.ck` / `.cktest` file in the repository, sorted. Panics if the walk
 /// finds nothing — a vacuous pass is the one outcome a freeze must not have.
