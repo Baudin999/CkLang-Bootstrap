@@ -783,6 +783,41 @@ pub fn e0754(guard_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
     )
 }
 
+/// **E0760** — the first code of the **PROOF family** (owner ruling #15): an
+/// entry point whose composed memory footprint the compiler cannot bound.
+///
+/// CLAUDE.md §1 rule 1 — "a bound the compiler cannot discharge is a compile
+/// ERROR, not a runtime check" — and rule 2's named failure mode: reporting the
+/// number in a query and letting the binary link anyway. `ckc sizes` prints
+/// `+ unbounded` and the components; this is the same fact refusing to be only
+/// a report. `plan_determinism.md` DET-2.
+///
+/// **One law, no test carve-out** (#41): `ckc test` compiles a freestanding
+/// binary, so a test entry is priced exactly as `run`'s is. `program` names
+/// which the entry is, so the message says what the reader is looking at.
+///
+/// Staged per #13: a CHECK error while the carrier ledger drives to zero, then
+/// a compile error everywhere. `reasons` are the analysis's own words for what
+/// it could not bound, deduplicated and in report order, so the diagnostic
+/// never invents a category the tree does not show.
+#[must_use]
+pub fn e0760(entry: &str, program: &str, reasons: &[String], primary: Span) -> Diagnostic {
+    let why = if reasons.is_empty() {
+        String::new()
+    } else {
+        format!(" — {}", reasons.join("; "))
+    };
+    Diagnostic::error(
+        "E0760",
+        format!(
+            "`{entry}` has no provable memory footprint, so {program}'s memory use \
+             is not bounded before it runs{why}; run `ckc sizes` to see the composed \
+             chain and which component has no bound"
+        ),
+        primary,
+    )
+}
+
 mod constraints;
 pub use constraints::{e0710_concrete, e0710_discharge, e0712, e0750};
 

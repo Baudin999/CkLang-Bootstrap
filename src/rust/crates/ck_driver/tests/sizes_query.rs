@@ -79,10 +79,20 @@ fn value_of(root: &Node, label: &str) -> String {
 fn actor_state_region_matches_the_mem_query_exactly() {
     let tree = app_sizes(&corpus("actor_state"), &stdlib_root()).expect("actor_state is clean");
     let actor = find(&tree, "actor Main").expect("the entry actor is reported");
-    // `--mem`: `arena (calculated): 25 bytes bounded [state 25, call_stack 0, mailbox 0]`.
+    // `--mem`: `arena (calculated): 25 B bounded
+    //           [state 25 B, call_stack NOT COMPOSED (→ plan_call_stack), mailbox 0 B]`.
     assert_eq!(actor.value.as_deref(), Some("25 B"));
     assert_eq!(value_of(actor, "state"), "25 B");
-    assert_eq!(value_of(actor, "call stack"), "0 B");
+    // NOT `0 B` — ruling #40, binding. Nothing composes an actor's call-stack
+    // region yet (`actor_arena_size` passes an empty frames slice, and the
+    // arena-root marker is plan_call_stack's), so a `0` here would be a bound
+    // nobody computed. The two surfaces print the ONE constant
+    // (`compile::NOT_COMPOSED`), which is what this assertion pins: they cannot
+    // drift into telling different stories about the same missing number.
+    assert_eq!(
+        value_of(actor, "call stack"),
+        ck_driver::compile::NOT_COMPOSED
+    );
     assert_eq!(value_of(actor, "mailbox"), "0 B");
 
     // The state region breaks down into the record's fields — the actor's own

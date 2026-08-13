@@ -72,6 +72,7 @@ mod actors;
 /// shrink-only condemned-allocation inventory; split to a sibling module so the
 /// pinned table can shrink without touching this file.
 mod alloc;
+mod door;
 /// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
 /// sibling module to hold this file under its own R3 cap.
 mod floor;

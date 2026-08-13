@@ -67,7 +67,8 @@ use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags}
 
 pub use mem::actor_arena_size;
 pub use recursion::{AppRecursion, analyze_app_recursion};
-pub use sizes::{GENERATOR as SIZES_GENERATOR, app_sizes};
+pub use sizes::NOT_COMPOSED;
+pub use sizes::{GENERATOR as SIZES_GENERATOR, app_footprint_faults, app_sizes};
 pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.

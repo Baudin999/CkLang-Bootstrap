@@ -66,6 +66,11 @@ mod coherence;
 mod coherence_key;
 mod construct;
 mod diag;
+/// **E0760**, the PROOF family's first code. Re-exported because it is the one
+/// diagnostic in this module raised from OUTSIDE `ck_types`: the composed
+/// footprint it refuses is assembled by the driver's size query, while the code
+/// itself stays here with every other code so the family has one registry.
+pub use diag::e0760;
 mod field_access;
 mod field_defaults;
 mod fields;

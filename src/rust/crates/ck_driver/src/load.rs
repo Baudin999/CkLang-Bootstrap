@@ -392,11 +392,14 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
         Some(&matcher),
         (Some(stdlib_files), Some(&*harness)),
     );
-    CheckedClosure {
-        app_file_count: app_file_count(&load.loaded, app_root),
+    let app_file_count = app_file_count(&load.loaded, app_root);
+    let mut checked = CheckedClosure {
+        app_file_count,
         diagnostics: load.diagnostics,
         stdlib: load.stdlib,
-    }
+    };
+    crate::door::add_footprint_refusals(&mut checked, &load.loaded, app_root, stdlib_root);
+    checked
 }
 
 /// Run the whole front-end over the project closure rooted at `app_root`, with

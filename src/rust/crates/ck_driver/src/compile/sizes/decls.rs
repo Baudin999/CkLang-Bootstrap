@@ -27,6 +27,12 @@ use crate::query::{Node, kind};
 
 use super::{FilePlan, bytes_value, size_value, span_in, unbounded_children};
 
+/// What the actor call-stack region reports until `plan_call_stack` composes it
+/// — the one region no fold has yet produced a number for. Shared with the
+/// `--mem` report (`crate::progress`) so the two surfaces cannot drift into
+/// telling different stories about the same missing number (ruling #40).
+pub const NOT_COMPOSED: &str = "NOT COMPOSED (→ plan_call_stack)";
+
 /// What a declaration contributes to the fold, reduced to interner-free data
 /// during phase A.
 pub(super) enum DeclShape {
@@ -318,9 +324,14 @@ fn render_actor(
     let mut state = Node::new(kind::REGION, "state").with_value(bytes_value(arena.state_bytes));
     push_fields(&mut state, kind::STATE, id, layout, interner);
     node.push(state);
-    node.push(
-        Node::new(kind::REGION, "call stack").with_value(bytes_value(arena.call_stack.bytes())),
-    );
+    // NOT a number, and deliberately not `0 B` (ruling #40, binding): nothing
+    // composes an actor's call-stack region yet — `actor_arena_size` passes an
+    // empty frames slice, and the arena-root marker that would let it compose
+    // the `spawn`/`receive` chains is flow-of-execution modeling that
+    // `plan_call_stack` owns. `0 B` would be a positive claim the compiler did
+    // not compute: a false proof in miniature, and #35's law ("never certify
+    // what you cannot see") governs a report's claims as much as the door's.
+    node.push(Node::new(kind::REGION, "call stack").with_value(NOT_COMPOSED));
     // The mailbox region breaks down per `receive` fn (T9/D1): one term per
     // mailbox, each naming its message, its declared `concurrency N`, the slot
     // width THAT message pays — never the actor's widest — and the handler's
