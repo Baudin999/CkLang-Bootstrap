@@ -47,26 +47,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod grammar_dsl;
-use grammar_dsl::measure::{
-    Corpus, Peak, lexer_glyphs, lexer_ident_chars, lexer_keywords, longest_keyword, measure_corpus,
-    operator_glyphs,
+use grammar_dsl::graph::{Grammar, STAGE_5_FORWARD_REFS, grammar};
+use grammar_dsl::lexer::{
+    lexer_glyphs, lexer_ident_chars, lexer_keywords, longest_keyword, operator_glyphs,
 };
+use grammar_dsl::measure::{Corpus, Peak, measure_corpus};
 use grammar_dsl::scan::{Shape, scan};
 use grammar_dsl::{
     Production, block_body, char_classes, productions, repo_root, stdlib_dir, stdlib_unit,
     strip_comments, terminals, token_class_spellings, top_level_items,
 };
-
-/// The Stage-5 productions this file forward-references (`plan_grammar.md` §6 —
-/// "the expression grammar joins `Grammar.ckx`"). They are the ONLY names a
-/// production may reference without declaring, and naming them here is what
-/// makes every *other* dangling reference a failure.
-///
-/// `pattern` joins `expr` because a pattern is the binder side of an expression
-/// — `ConsPattern ::= PathExpr …` is built on a path expression and a literal
-/// pattern is `LiteralDSL`'s rung — so the two arrive in the same stage or not
-/// at all.
-const STAGE_5_FORWARD_REFS: &[&str] = &["expr", "pattern"];
 
 // ============================================================================
 //  1. The `.ckx` extension is inert
@@ -174,18 +164,28 @@ fn productions_are_spelled_in_the_closed_surface_vocabulary() {
 //  3. The token vocabulary is DERIVED, and reconciles with the lexer both ways
 // ============================================================================
 
-/// The `'…'` spellings of every production, split into the two halves of the
-/// vocabulary: a spelling of ASCII letters only is a KEYWORD, anything else a
-/// GLYPH.
+/// The `'…'` spellings of the ACCOUNTED productions, split into the two halves
+/// of the vocabulary: a spelling of ASCII letters only is a KEYWORD, anything
+/// else a GLYPH.
+///
+/// **Accounted, not declared.** The completeness gate asks whether every
+/// keyword the lexer emits has a production that USES it; a spelling mentioned
+/// only by a production nothing can reach answers that question with dead
+/// surface. Before this narrowing, seven keywords and ten glyphs were held
+/// exclusively by orphans, so the gate was green over a grammar that could not
+/// derive them.
 fn derived_vocabulary() -> (BTreeSet<String>, BTreeSet<String>) {
-    let src = stdlib_unit("Grammar.ckx");
-    let classes = token_class_spellings(&src);
-    let mut errors = Vec::new();
+    let g = grammar();
+    let accounted = g.accounted();
     let mut toks = BTreeSet::new();
-    for p in productions(&src) {
-        toks.extend(scan(&p.source, &classes, &mut errors).toks);
+    for (name, shape) in &g.shapes {
+        if accounted.contains(name) {
+            toks.extend(shape.toks.iter().cloned());
+            // A `sep '…'` spelling is a `GForm::Sep` payload rather than a
+            // free-standing `Tok`, and it is still a token the lexer must emit.
+            toks.extend(shape.seps.iter().cloned());
+        }
     }
-    assert!(errors.is_empty(), "Grammar.ckx did not scan: {errors:?}");
     toks.into_iter()
         .partition(|t| t.chars().all(|c| c.is_ascii_alphabetic()))
 }
@@ -385,101 +385,131 @@ fn the_ident_terminal_and_the_lexer_describe_one_character_set() {
 
 #[test]
 fn every_declared_bound_covers_the_measured_corpus_maximum() {
-    let src = stdlib_unit("Grammar.ckx");
-    let prods = productions(&src);
-    let classes = token_class_spellings(&src);
+    let g = grammar();
     let corpus = measure_corpus();
 
-    let mut shapes: BTreeMap<String, Shape> = BTreeMap::new();
-    let mut refs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut scan_errors = Vec::new();
-    for p in &prods {
-        let shape = scan(&p.source, &classes, &mut scan_errors);
-        refs.insert(p.name.clone(), shape.refs.clone());
-        shapes.insert(p.name.clone(), shape);
-    }
-    assert!(
-        scan_errors.is_empty(),
-        "Grammar.ckx did not scan: {scan_errors:?}"
-    );
-
     let mut violations = Vec::new();
-    check_depths(&prods, &refs, &corpus, &mut violations);
-    check_max_bounds(&prods, &shapes, &corpus, &mut violations);
-    check_every_bound_is_seeded(&shapes, &corpus, &mut violations);
-    check_gform_widths(&src, &prods, &shapes, &corpus, &mut violations);
-    check_production_width(&src, &prods, &mut violations);
+    check_depths(&g, &corpus, &mut violations);
+    check_max_bounds(&g.prods, &g.shapes, &corpus, &mut violations);
+    check_every_bound_is_seeded(&g.shapes, &corpus, &mut violations);
+    check_gform_widths(&g, &corpus, &mut violations);
+    check_production_width(&g.src, &g.prods, &mut violations);
 
     assert!(
         violations.is_empty(),
-        "Grammar.ckx bound(s) below the measured corpus maximum:\n  - {}\n\n\
+        "Grammar.ckx bound(s) do not match their measurement:\n  - {}\n\n\
          Every bound is corpus-seeded and RATCHETS (`plan_grammar.md` §2e, §7). \
-         Resolve by raising the bound in `Grammar.ckx` — updating the measured \
+         Resolve by editing the bound in `Grammar.ckx` — updating the measured \
          number in its citing comment in the SAME edit — or by removing the \
          corpus file that outgrew it.",
         violations.join("\n  - ")
     );
 }
 
-/// (a) `Production<depth>` ≥ the measured activation count.
-fn check_depths(
-    prods: &[Production],
-    refs: &BTreeMap<String, BTreeSet<String>>,
-    corpus: &Corpus,
-    out: &mut Vec<String>,
-) {
-    for p in prods {
-        let measured = frames(&p.name, refs, corpus, &mut Vec::new());
-        if p.depth < measured {
+/// (a) `Production<depth>` is EXACTLY twice the derived activation count.
+///
+/// The `.ckx` header states the law as "the DECLARED bound is exactly TWICE
+/// that measurement. 100% headroom, stated once, never re-negotiated per
+/// production." A gate that only checked `>=` would let the law be true of the
+/// prose and false of the file — which is how a stated law becomes decoration.
+/// So it is checked as an equality, and the failure names the number to write.
+fn check_depths(g: &Grammar, corpus: &Corpus, out: &mut Vec<String>) {
+    let derived = frames(g, corpus);
+    for p in &g.prods {
+        let Some(&measured) = derived.get(p.name.as_str()) else {
+            continue;
+        };
+        if p.depth != 2 * measured {
             out.push(format!(
-                "`const {}: Production<{}>` is below its measured floor of \
-                 {measured} activations (the corpus reaches the type-expression \
-                 cycle at {})",
-                p.name, p.depth, corpus.type_frames.site
+                "`const {}: Production<{}>` — the derived activation count is \
+                 {measured}, so the declared depth is {} (§2e: exactly twice)",
+                p.name,
+                p.depth,
+                2 * measured
             ));
         }
     }
 }
 
+/// One `max N` bound: the corpus measurement that FLOORS it, the number the
+/// file declares, and the written reason that number and not the floor.
+struct BoundSeed {
+    production: &'static str,
+    capture: &'static str,
+    /// The measurement the bound may never drop below.
+    measured: &'static str,
+    floor: usize,
+    site: String,
+    /// The number `Grammar.ckx` declares. Pinned here as well as in the file:
+    /// a declared language limit is architecture, and architecture changes in
+    /// two places on purpose (`CLAUDEv2` §6).
+    declared: usize,
+    /// Why THAT number. Never "headroom" alone — either the multiple of the
+    /// measurement, or the external constant it is shared with.
+    why: &'static str,
+}
+
 /// Which corpus measurement each production's `max N` / `{k,m}` is seeded from,
-/// keyed by `(production, capture)`. This table IS the seeding discipline, and
-/// it is enforced in BOTH directions: a seeded bound that vanished fails
-/// [`check_max_bounds`], and a bound with no row here fails
-/// [`check_every_bound_is_seeded`] — "a bound with no measurement citation is
-/// indistinguishable from a magic 64" (`plan_grammar.md` §7).
+/// what it declares, and why.
+///
+/// This table IS the seeding discipline, and it is enforced in THREE
+/// directions: a seeded bound that vanished fails [`check_max_bounds`], a bound
+/// with no row fails [`check_every_bound_is_seeded`], and a declared number
+/// that no longer matches its row fails too — "a bound with no measurement
+/// citation is indistinguishable from a magic 64" (`plan_grammar.md` §7).
+///
+/// **The `why` column is the P0 fix.** The header used to claim ONE law for
+/// every bound — "exactly TWICE the measurement" — and the file obeyed it for
+/// none of them: the live multipliers ran from 1.09× to 16×. A law that is
+/// false of the artifact it governs is worse than no law, because it reads as a
+/// gate. So the depths keep the doubling law (checked as an equality, see
+/// [`check_depths`]) and every `max N` states its own reason here, gated.
 #[rustfmt::skip]
-fn max_bound_seeds(c: &Corpus) -> Vec<(&'static str, &'static str, &'static str, usize, String)> {
-    let rows: [(&'static str, &'static str, &'static str, &Peak); 27] = [
-        ("type_args",      "items",   "M2 type arguments in one `<…>`",            &c.type_args),
-        ("generic_params", "params",  "M2 type arguments in one `<…>`",            &c.type_args),
-        ("turbofish",      "args",    "M2 type arguments in one `<…>`",            &c.type_args),
-        ("record_decl",    "fields",  "M3 fields in one `record`",                 &c.record_fields),
-        ("state_block",    "fields",  "M3 fields in one `record`",                 &c.record_fields),
-        ("operator_decl",  "fields",  "M3 fields in one `record`",                 &c.record_fields),
-        ("named_tuple_ty", "fields",  "M4 fields in one named-tuple TYPE",         &c.named_tuple_fields),
-        ("tuple_lit",      "items",   "M5 items in one tuple LITERAL",             &c.tuple_lit_items),
-        ("data_decl",      "cases",   "M6 cases in one `data`",                    &c.data_cases),
-        ("variant",        "payload", "M7 payload arity of one `data` case",       &c.variant_payload),
-        ("block",          "stmts",   "M15 statements in one block",               &c.block_stmts),
-        ("fn_decl",        "params",  "M13 parameters in one `fn (…)`",            &c.fn_params),
-        ("fn_ty",          "params",  "M13 parameters in one `fn (…)`",            &c.fn_params),
-        ("lambda_expr",    "params",  "M13 parameters in one `fn (…)`",            &c.fn_params),
-        ("trait_decl",     "members", "M14 members in one declaration body",       &c.body_members),
-        ("impl_decl",      "methods", "M14 members in one declaration body",       &c.body_members),
-        ("effect_decl",    "ops",     "M14 members in one declaration body",       &c.body_members),
-        ("actor_decl",     "members", "M14 members in one declaration body",       &c.body_members),
-        ("test_block",     "members", "M14 members in one declaration body",       &c.body_members),
-        ("match_expr",     "arms",    "M16 arms in one `match`",                   &c.match_arms),
-        ("if_expr",        "chain",   "M16 arms in one `match`",                   &c.match_arms),
-        ("composes_clause","traits",  "M17 names in one `effect`/`composes`",      &c.clause_names),
-        ("effect_clause",  "effects", "M17 names in one `effect`/`composes`",      &c.clause_names),
-        ("where_clause",   "tail",    "M18 predicates in one `where` clause",      &c.where_preds),
-        ("union_ty",       "members", "M19 members of one `or`-union type",        &c.union_members),
-        ("list_lit",       "items",   "M20 items in one list literal",             &c.list_items),
-        ("source_file",    "decls",   "M21 top-level declarations in one file",    &c.file_decls),
+fn max_bound_seeds(c: &Corpus) -> Vec<BoundSeed> {
+    // (production, capture, measurement label, peak, declared, why)
+    let rows: [(&'static str, &'static str, &'static str, &Peak, usize, &'static str); 31] = [
+        ("source_file",    "decls",   "M21 top-level declarations in one file", &c.file_decls,       512, "the declared per-unit declaration limit: 2^9, and 2.4 x the corpus worst case"),
+        ("type_expr",      "members", "M19 members of one `or`-union type",     &c.union_members,    32,  "the declared or-union arity, shared with `data_decl`'s cases - a `data` IS the or-union of its cases, so the sugar and the core form carry one limit"),
+        ("type_args",      "items",   "M2 type arguments in one `<...>`",       &c.type_args,        8,   "2 x M2"),
+        ("type_path",      "step",    "M24 `::` steps in one qualified path",   &c.path_steps,       4,   "2 x M24"),
+        ("generic_value",  "rhs",     "M25 operators in one const-generic value", &c.generic_value_ops, 2, "2 x M25"),
+        ("generic_params", "params",  "M2 type arguments in one `<...>`",       &c.type_args,        8,   "2 x M2 - a parameter list is the binder side of the same `<...>`"),
+        ("turbofish",      "args",    "M2 type arguments in one `<...>`",       &c.type_args,        8,   "2 x M2 - the turbofish pins the same argument list"),
+        ("fn_ty",          "params",  "M13 parameters in one `fn (...)`",       &c.fn_params,        16,  "the declared parameter-list arity, 1.3 x M13"),
+        ("named_tuple_ty", "fields",  "M4 fields in one named-tuple TYPE",      &c.named_tuple_fields, 16, "the declared named-tuple arity, shared by the TYPE and the LITERAL form (docs/values.md: three forms, one arity discipline)"),
+        ("tuple_lit",      "items",   "M5 items in one tuple LITERAL",          &c.tuple_lit_items,  16,  "the same declared named-tuple arity as `named_tuple_ty`"),
+        ("attr_block",     "attrs",   "M22 entries in one attribute block",     &c.attrs,            8,   "the declared attribute arity, shared with `type_args`' positional arity - a leaf's attributes are a fixed, small fact list"),
+        ("record_decl",    "fields",  "M3 fields in one `record`",              &c.record_fields,    64,  "the declared LANGUAGE limit: `plan_sizes.md` s4 types `Person.fields : List<Field, 64>` with this same number - one constant, two jobs, ratcheted in one place"),
+        ("composes_clause","traits",  "M17 names in one `effect`/`composes`",   &c.clause_names,     8,   "1.1 x M17 - the declared clause-name limit"),
+        ("variant",        "payload", "M7 payload arity of one `data` case",    &c.variant_payload,  8,   "the declared positional-list arity, shared with `type_args` - a variant payload is a positional type list"),
+        ("data_decl",      "cases",   "M6 cases in one `data`",                 &c.data_cases,       32,  "the same declared or-union arity as `type_expr`"),
+        ("effect_clause",  "effects", "M17 names in one `effect`/`composes`",   &c.clause_names,     8,   "the same declared clause-name limit"),
+        ("where_clause",   "tail",    "M18 predicates in one `where` clause",   &c.where_preds,      8,   "4 x M18"),
+        ("floor_body",     "args",    "M23 arguments in one `intrinsic.<op>(...)`", &c.intrinsic_args, 8, "the declared positional-list arity, shared with `type_args`"),
+        ("fn_decl",        "params",  "M13 parameters in one `fn (...)`",       &c.fn_params,        16,  "the same declared parameter-list arity"),
+        ("trait_decl",     "members", "M14 members in one declaration body",    &c.body_members,     64,  "a declaration body's member list shares `record_decl`'s 64: traits carry FIELDS (docs/traits.md), so its members are the same `Field` list"),
+        ("impl_decl",      "members", "M14 members in one declaration body",    &c.body_members,     64,  "the same declared body-member limit"),
+        ("effect_decl",    "members", "M14 members in one declaration body",    &c.body_members,     64,  "the same declared body-member limit"),
+        ("actor_decl",     "members", "M14 members in one declaration body",    &c.body_members,     64,  "the same declared body-member limit"),
+        ("state_block",    "fields",  "M3 fields in one `record`",              &c.record_fields,    64,  "a mock's `state` IS a record; it shares `record_decl`'s declared field limit"),
+        ("test_block",     "members", "M14 members in one declaration body",    &c.body_members,     64,  "the same declared body-member limit"),
+        ("operator_decl",  "params",  "M13 parameters in one `fn (...)`",       &c.fn_params,        16,  "an operator's signature is a parameter list; the same declared arity"),
+        ("block",          "stmts",   "M15 statements in one block",            &c.block_stmts,      256, "the declared statement WIDTH limit: 2^8, and 1.46 x the corpus worst case. Nesting is bounded by the statement rung's `Production<depth>`, not by this"),
+        ("if_expr",        "chain",   "M16 arms in one `match`",                &c.match_arms,       16,  "4 x M16 - an else-if chain is the branching pressure a `match` carries, and it is a REPETITION rather than recursion"),
+        ("match_expr",     "arms",    "M16 arms in one `match`",                &c.match_arms,       64,  "2 x `data_decl`'s declared case limit: a `match` needs one arm per case, plus guarded arms over the same case"),
+        ("list_lit",       "items",   "M20 items in one list literal",          &c.list_items,       32,  "2.3 x M20"),
+        ("lambda_expr",    "params",  "M13 parameters in one `fn (...)`",       &c.fn_params,        16,  "the same declared parameter-list arity"),
     ];
     rows.into_iter()
-        .map(|(p, cap, what, peak)| (p, cap, what, peak.value, peak.site.clone()))
+        .map(|(production, capture, measured, peak, declared, why)| BoundSeed {
+            production,
+            capture,
+            measured,
+            floor: peak.value,
+            site: peak.site.clone(),
+            declared,
+            why,
+        })
         .collect()
 }
 
@@ -491,7 +521,7 @@ fn check_every_bound_is_seeded(
 ) {
     let seeded: BTreeSet<(&str, &str)> = max_bound_seeds(corpus)
         .into_iter()
-        .map(|(p, cap, _, _, _)| (p, cap))
+        .map(|s| (s.production, s.capture))
         .collect();
     for (prod, shape) in shapes {
         for (capture, declared) in &shape.maxima {
@@ -499,15 +529,17 @@ fn check_every_bound_is_seeded(
                 out.push(format!(
                     "`{prod}`'s `<{capture}: … {declared}>` is a bound NOTHING \
                      MEASURES. Add a `(\"{prod}\", \"{capture}\", …)` row to \
-                     `max_bound_seeds` naming the corpus maximum it is seeded \
-                     from, or the number is a magic capacity (§7)"
+                     `max_bound_seeds` naming the corpus maximum it is floored \
+                     by AND the reason for the number, or it is a magic \
+                     capacity (§7)"
                 ));
             }
         }
     }
 }
 
-/// (b) each `max N` ≥ the corpus maximum it was seeded from.
+/// (b) each `max N` is exactly what its row declares, and never below the
+/// measurement that floors it.
 fn check_max_bounds(
     prods: &[Production],
     shapes: &BTreeMap<String, Shape>,
@@ -515,75 +547,121 @@ fn check_max_bounds(
     out: &mut Vec<String>,
 ) {
     let by_name: BTreeMap<&str, &Production> = prods.iter().map(|p| (p.name.as_str(), p)).collect();
-    for (prod, capture, what, measured, site) in max_bound_seeds(corpus) {
-        let Some(p) = by_name.get(prod) else {
+    for seed in max_bound_seeds(corpus) {
+        let BoundSeed {
+            production,
+            capture,
+            measured,
+            floor,
+            site,
+            declared,
+            why,
+        } = seed;
+        assert!(
+            !why.is_empty(),
+            "`{production}`'s `<{capture}>` bound carries no reason. Every \
+             declared limit is justified in writing (`CLAUDEv2` §3)."
+        );
+        let Some(p) = by_name.get(production) else {
             out.push(format!(
-                "production `{prod}` is gone; its seed `{what}` is orphaned"
+                "production `{production}` is gone; its seed `{measured}` is orphaned"
             ));
             continue;
         };
-        let Some((_, declared)) = shapes[prod].maxima.iter().find(|(c, _)| c == capture) else {
+        let Some((_, actual)) = shapes[production].maxima.iter().find(|(c, _)| c == capture) else {
             out.push(format!(
-                "`{prod}`'s `<{capture}: …>` carries no `max N`; every repetition \
-                 carries a max (`plan_grammar.md` §2b). Source: `{}`",
+                "`{production}`'s `<{capture}: …>` carries no `max N`; every \
+                 repetition carries a max (`plan_grammar.md` §2b). Source: `{}`",
                 p.source
             ));
             continue;
         };
-        if *declared < measured {
+        if declared < floor {
             out.push(format!(
-                "`{prod}`'s `<{capture}: … max {declared}>` is below the measured \
-                 {what} = {measured} ({site})"
+                "`{production}`'s `<{capture}>` row declares {declared}, below \
+                 the measured {measured} = {floor} ({site})"
+            ));
+        } else if *actual != declared {
+            out.push(format!(
+                "`{production}`'s `<{capture}: … max {actual}>` disagrees with \
+                 its seeding row, which declares {declared} ({why}). Move both \
+                 or neither."
             ));
         }
     }
 }
 
 /// (c) the `GForm` payload widths, against the corpus and against the file.
-fn check_gform_widths(
-    src: &str,
-    prods: &[Production],
-    shapes: &BTreeMap<String, Shape>,
-    corpus: &Corpus,
-    out: &mut Vec<String>,
-) {
-    let gform = block_body(src, "data", "GForm").expect("`data GForm` block");
-    let seeds: [(&str, usize, &str, String); 5] = [
+///
+/// `Alt`'s seed changed in this slice, and the change is the point. It used to
+/// be M9 — "distinct top-level declaration keywords" — a corpus proxy, chosen
+/// because the surface scanner could not see `|` and so could not measure an
+/// alternation at all. Now it can: an `Alt` payload list is a GRAMMAR-INTERNAL
+/// quantity, like `Seq`, `Ref` and `Cap`, and its seed is the widest
+/// alternation the file itself writes. The old proxy also hid a second error —
+/// `decl`'s 14 alternatives were being counted as a `Seq` of 14, which is what
+/// "justified" `Seq`'s 16.
+fn check_gform_widths(g: &Grammar, corpus: &Corpus, out: &mut Vec<String>) {
+    let gform = block_body(&g.src, "data", "GForm").expect("`data GForm` block");
+    let widest = |pick: fn(&Shape) -> usize| -> (usize, String) {
+        g.shapes
+            .iter()
+            .map(|(name, s)| (pick(s), name.clone()))
+            .max()
+            .unwrap_or((0, String::new()))
+    };
+    let (seq, seq_at) = widest(|s| s.seq_width);
+    let (alt, alt_at) = widest(|s| s.alt_width);
+    let (cap, cap_at) = widest(|s| s.captures.iter().map(String::len).max().unwrap_or(0));
+    let (separator, separator_at) = widest(|s| s.seps.iter().map(String::len).max().unwrap_or(0));
+    let name = g
+        .prods
+        .iter()
+        .map(|p| p.name.len())
+        .max()
+        .unwrap_or_default();
+    // `Tok` and `Sep` hold a SPELLING, so their bound is a width plus the
+    // terminating slot the `String<N>` newtype needs; the list payloads hold a
+    // COUNT and are compared directly.
+    let seeds: [(&str, usize, &str, String); 6] = [
         (
             "Tok",
-            longest_keyword(),
-            "the longest keyword in the lexer's vocabulary",
+            longest_keyword() + 1,
+            "the longest keyword in the lexer's vocabulary, plus one",
             "ck_lex/src/keywords.rs".to_owned(),
         ),
         (
+            "Sep",
+            separator + 1,
+            "the longest separator spelling among the productions, plus one",
+            format!("Grammar.ckx `{separator_at}`"),
+        ),
+        (
             "Alt",
-            corpus.decl_keywords.value,
-            "M9 distinct top-level declaration keywords",
-            corpus.decl_keywords.site.clone(),
+            alt,
+            "the widest ALTERNATION among the productions",
+            format!("Grammar.ckx `{alt_at}`"),
         ),
         (
             "Seq",
-            shapes.values().map(|s| s.seq_width).max().unwrap_or(0),
+            seq,
             "the widest juxtaposition among the productions",
-            "Grammar.ckx".to_owned(),
+            format!("Grammar.ckx `{seq_at}`"),
         ),
         (
             "Ref",
-            prods.iter().map(|p| p.name.len()).max().unwrap_or(0),
+            name,
             "the longest production name",
             "Grammar.ckx".to_owned(),
         ),
         (
             "Cap",
-            shapes
-                .values()
-                .flat_map(|s| s.captures.iter().map(String::len))
-                .max()
-                .unwrap_or(0),
+            cap,
             "the longest capture name",
-            "Grammar.ckx".to_owned(),
+            format!("Grammar.ckx `{cap_at}`"),
         ),
     ];
+    let _ = corpus;
     for (variant, measured, what, site) in seeds {
         match variant_width(&gform, variant) {
             None => out.push(format!("`GForm::{variant}` carries no bound to check")),
@@ -608,41 +686,116 @@ fn check_production_width(src: &str, prods: &[Production], out: &mut Vec<String>
     }
 }
 
-/// The engine's stack, in production activations, for `name` — itself plus
-/// everything it transitively references, with the one measured cycle
-/// (`type_expr` ↔ `type_args`) unrolled to the multiplicity the corpus exhibits.
-fn frames(
-    name: &str,
-    refs: &BTreeMap<String, BTreeSet<String>>,
-    corpus: &Corpus,
-    visiting: &mut Vec<String>,
-) -> usize {
-    match name {
-        // The two recursive components — the TYPE rung and the STATEMENT rung.
-        // Each fixpoint IS a measurement, not a sum.
-        "type_expr" => return corpus.type_frames.value,
-        "type_args" => return corpus.type_frames.value - 1,
-        "block" => return corpus.block_frames.value,
-        "stmt" => return corpus.block_frames.value - 1,
-        // Stage 5's seams: an expression's own nesting is the floor.
-        n if STAGE_5_FORWARD_REFS.contains(&n) => return corpus.expr_nesting.value,
-        _ => {}
+/// The engine's stack, in production ACTIVATIONS, for every production —
+/// SCC-aware.
+///
+/// The arithmetic has two cases, and the second is the one the old
+/// two-productions-hard-coded version could not express:
+///
+///  · **an acyclic production** costs one frame plus the deepest thing it can
+///    reach: `1 + max(frames(q))`.
+///  · **a recursive component** `S` costs `|S| × (nesting + 1) + exit`. Within
+///    one nesting level the engine can activate each member of the component at
+///    most once — a second activation without consuming a delimiter would be
+///    unbounded recursion, which the grammar does not have — so `|S|` is the
+///    per-level cost, `nesting + 1` counts the levels including the outermost,
+///    and `exit` is the deepest production the component drops into on the way
+///    out. Every member of the component gets the same number, because a cycle
+///    has one fixpoint.
+///
+/// The old version special-cased `type_expr`/`type_args`/`block`/`stmt` by
+/// NAME and derived the rest by a plain `1 + max`. That is content in Rust
+/// (four production names hard-coded in a test), and it silently mis-sized the
+/// statement rung the moment the component grew past `block` ↔ `stmt`: today it
+/// has eight members, and `if_expr` came out DEEPER than the `block` that
+/// contains it.
+fn frames(g: &Grammar, corpus: &Corpus) -> BTreeMap<String, usize> {
+    let component = g.components();
+    let mut members: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+    for (name, id) in &component {
+        members.entry(*id).or_default().insert(name.clone());
     }
-    assert!(
-        !visiting.iter().any(|v| v == name),
-        "production cycle {visiting:?} -> `{name}` has no measured multiplicity. \
-         A new recursive component needs a corpus measurement of its own before a \
-         depth can be declared for it (`plan_grammar.md` §2e)."
+    let mut done: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    for id in members.keys() {
+        component_frames(g, corpus, &component, &members, *id, &mut done);
+    }
+    for (name, id) in &component {
+        out.insert(name.clone(), done[id]);
+    }
+    out
+}
+
+fn component_frames(
+    g: &Grammar,
+    corpus: &Corpus,
+    component: &BTreeMap<String, usize>,
+    members: &BTreeMap<usize, BTreeSet<String>>,
+    id: usize,
+    done: &mut BTreeMap<usize, usize>,
+) -> usize {
+    if let Some(&known) = done.get(&id) {
+        return known;
+    }
+    let here = &members[&id];
+    // The deepest thing this component drops into on its way out. A Stage-5
+    // seam contributes the corpus's own expression nesting.
+    let mut exit = 0usize;
+    for name in here {
+        for r in g.refs.get(name).into_iter().flatten() {
+            let cost = match component.get(r) {
+                Some(&rid) if rid == id => continue,
+                Some(&rid) => component_frames(g, corpus, component, members, rid, done),
+                None if STAGE_5_FORWARD_REFS.contains(&r.as_str()) => corpus.expr_nesting.value,
+                None => 0,
+            };
+            exit = exit.max(cost);
+        }
+    }
+    let recursive = here.len() > 1
+        || here
+            .iter()
+            .any(|n| g.refs.get(n).is_some_and(|rs| rs.contains(n)));
+    let value = if recursive {
+        let (what, nesting) = cycle_nesting(here, corpus);
+        assert!(
+            nesting.value > 0,
+            "the recursive component {here:?} is seeded from `{what}`, which the \
+             corpus measures at 0 — a cycle with no measured nesting cannot be \
+             given a depth (`plan_grammar.md` §2e)."
+        );
+        here.len() * (nesting.value + 1) + exit
+    } else {
+        1 + exit
+    };
+    done.insert(id, value);
+    value
+}
+
+/// The corpus nesting measurement a recursive component's depth is seeded from.
+///
+/// Each rung is identified by a production that can only be IN that rung, and a
+/// component matching neither is a new recursive component: it needs a corpus
+/// measurement of its own before any depth can be declared for it, which is
+/// what the panic says.
+fn cycle_nesting<'a>(members: &BTreeSet<String>, corpus: &'a Corpus) -> (&'static str, &'a Peak) {
+    if members.contains("type_expr") {
+        return ("M1 the TYPE rung's angle nesting", &corpus.type_nesting);
+    }
+    if members.contains("block") {
+        return (
+            "M11 the STATEMENT rung's brace nesting",
+            &corpus.block_nesting,
+        );
+    }
+    panic!(
+        "the recursive component {members:?} is a THIRD cycle, and no corpus \
+         measurement seeds it. A new recursive component needs its own measured \
+         nesting before a depth can be declared for it (`plan_grammar.md` §2e); \
+         add the measurement to `grammar_dsl::measure` and the row to \
+         `cycle_nesting`, in the same commit as the production that opened the \
+         cycle."
     );
-    visiting.push(name.to_owned());
-    let inner = refs.get(name).map_or(0, |rs| {
-        rs.iter()
-            .map(|r| frames(r, refs, corpus, visiting))
-            .max()
-            .unwrap_or(0)
-    });
-    visiting.pop();
-    1 + inner
 }
 
 /// The last `<…, N>` bound inside `data GForm`'s `<variant>(…)` payload.

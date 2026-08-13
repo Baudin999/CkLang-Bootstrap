@@ -162,25 +162,77 @@ Surface spelling (inside a backtick `Production`), echoing `LiteralDSL.ck:73-83`
 
 ```
 'record'  '{'  ':'                → Tok      (quoted exact token)
-ident  int_lit  str_lit           → Class    (bareword token class)
+ident  int_lit  char_lit  glyph   → Class    (bareword token class)
 a b                               → Seq      (juxtaposition)
-a | b                             → Alt
-p{k}  p{k,m}  p+ max N            → Rep      (every repetition carries a max)
+a | b                             → Alt      (ORDERED choice: first arm wins)
+p{k}  p{k,m}                      → Rep      (every repetition carries a max)
+p sep ',' max N                   → Sep      (bounded separated list)
 p?                                → Opt
 <prod>                            → Ref      (bareword production name)
 <name: p>                         → Cap
-p sep ',' max N                   → Rep+Sep  (bounded separated list)
+( … )                             → grouping — desugars to Seq; NO node
 ```
+
+**`Sep` is its own form, added 2026-08-13.** It was surface with no variant: the
+`sep '…' max N` spelling lowered to *nothing* in the closed set, so the engine
+had no place to put the separator, the arity, or the trailing-separator rule
+(and trailing separators are probe-accepted everywhere — `Grammar.ckx`'s own
+`data` declarations use them). `LiteralDSL.ck:95`'s `Sep(Form, Char)` is the
+precedent one rung down; up here the separator is a token spelling, so it is
+`Sep(GForm, String<4>, u16, u16, Bool)`. The G1 arch pin moved in the same
+commit.
+
+**Grouping desugars; it is not a node.** Six productions use `( … )`, and the
+row above is what makes the closed-set gate check against a DOCUMENTED
+vocabulary rather than against an undocumented habit.
 
 ### 2c. The productions — the whole declaration and statement surface
 
-**Stage 1b widened this set from 8 productions to 66 (2026-08-13).** The reason
-is §3.1's law, not appetite: if the keyword vocabulary is *derived* from the
-`Tok(…)` spellings, then a production set covering only `record` / `data` /
-tuples derives a 6-keyword language, and the other 36 keywords the lexer emits
-have no owner. The set below is therefore sized by the vocabulary it must
-account for — every declaration form, every statement form, and the two type
-algebras — and `grammar_stage1.rs` proves the accounting in both directions.
+**Stage 1b widened this set from 8 productions to 66 (2026-08-13); Stage 1c
+revised it to 78 and made it DERIVE (2026-08-13).** The 1b reason was §3.1's
+law, not appetite: if the keyword vocabulary is *derived* from the `Tok(…)`
+spellings, then a production set covering only `record` / `data` / tuples
+derives a 6-keyword language, and the other 36 keywords the lexer emits have no
+owner.
+
+The 1c reason was that accounting for a keyword is not the same as deriving a
+program. Three adversarial reviews (corpus, Rust-internals, formal lenses)
+measured the 66-production set against what the corpus actually writes and found
+that **18 of the 66 were unreachable from `source_file`** — seven keywords and
+ten glyphs had no owner *except* dead surface — that four declared depths did
+not compose, and that the type rung was one production one form wide, which made
+100 or-union sites, 1085 qualified-path sites and 526 literal type arguments
+underivable. The revision is shaped by that measurement:
+
+- **the type rung became a rung.** `type_expr` is now the or-union entry
+  (`<members: type_atom sep 'or' max 32>`), over `type_atom = fn_ty |
+  named_tuple_ty | type_path`, with `type_path` carrying `::` steps and
+  `type_args` ranging over `generic_arg` — which admits a type, a const-generic
+  VALUE (`String<sa + sb>`, live stdlib), and the `_` a `where` bound writes.
+- **the declaration forms completed.** `record`/`data` take generics; a `field`
+  takes a default; `trait`/`impl` take `const` members; `newtype` has its three
+  real bodies (`= base`, the `{ attrs }` LEAF form, composes-only); `fn_body`'s
+  floor arm is the real `= intrinsic.<op>(args)` rather than the parser's
+  recovery form; `operator_decl` carries its attribute block, signature and
+  body; `effect` carries its `test { }` mock; an actor carries `state { }` and
+  its mock; `const_decl` carries its mandatory `;`.
+- **`p+ max N` became `{0,N}` wherever zero is legal** — the empty block
+  (34 corpus sites, including `Operators.ck`'s own `&&`/`||` bodies), the
+  header-only unit, the empty `trait`/`impl`/`effect`/`actor`/`test` body.
+- **`decl` lost `module_header` and `let_stmt`.** Both are E0013 at top level
+  (cell `grammar_top_level_binding_is_not_a_declaration`); they existed only to
+  give `mod` and `let` a mentioning production. `mod` now earns its keyword
+  through `source_file`'s header and `let` through `stmt`.
+- **the left-recursive forms left the CF grammar.** `with_expr`, `range_expr`,
+  `type_test` and `member_access` all began `<x: expr>`, which is left recursion
+  — the one thing §2e's regularity claim cannot survive. They are respelled as
+  the PRATT rung: infix and postfix TAILS applied by the precedence engine to a
+  left operand it already has. What that costs `Operators.ck` is §8's
+  [PROPOSED] table, not this slice's edit.
+
+Three properties now hold as gates rather than as claims — reachability, bound
+composition, and ordered-choice decidability (§2e). `Grammar.ckx` is the source
+of truth for the spellings and the bounds.
 
 `Grammar.ckx` is the source of truth for the spellings and the bounds; the
 shapes worth restating here are the ones that changed a design position:
@@ -259,17 +311,48 @@ impl Syntax<UnionDecl> {
 `LiteralDSL.ck:99-113` types literal captures by shape. Productions generalize
 the same closed table:
 
+**[RULED — owner, 2026-08-13: captures are SPANS, not inline records.]** A
+captured node is represented as a span / index into the source — the CST's
+existing span-keyed model — and recursion lives *behind* the span. That ruling
+decides the table's shape, so the table is written against it:
+
 | capture's shape | `caps.name` : type |
 |---|---|
-| `Tok` / `Class` | `TokenSpan` (an `(offset, len)` value record) |
-| `Ref(p)` | **p's own synthesized record** |
-| `Rep(p, k, m)` / `sep … max N` | `List<p's type, N>` |
-| `Opt(p)` | `Option<p's type>` |
+| `Tok` / `Class` | `TokenSpan` — an `(offset, len)` into the source |
+| `Seq(a b …)` | the CONCATENATION of a's, b's … fields |
+| `Alt(a \| b \| …)` | the UNION of the arms' records **plus a discriminator** naming which arm matched |
+| `Ref(p)` | a **node handle** — a span-keyed index to p's node. NOT p's record inlined |
+| `Rep(p, k, m)` / `Sep(p, …, N)` | `List<handle, N>` |
+| `Opt(p)` | `Option<handle>` |
+| `Ref(expr)` / `Ref(pattern)` | the opaque `ExprNode` handle — the Stage-5 seam has no synthesized record until Stage 5 |
+
+The first table had only four of these rows, which left **eight productions
+untypable** — every `Alt`, including the 12-way `decl` — and gave a `Ref` into
+the Stage-5 seam no type at all. The `Alt` row is the one that needed spelling
+out: an alternation's record is not one arm's, so it carries a discriminator,
+and `from_syntax` matches on it. That is how the `data`-is-sugar body of §2c
+reads its captures.
 
 So `record_decl`'s synthesized record is
-`(| name: TokenSpan, fields: List<Field, 64> |)` — **a record's fields are a
-bounded CkLang list**, and the bound is the grammar's own `max 64`, not a magic
-capacity: it is declared language content, visible, corpus-seeded, ratchetable.
+`(| name: TokenSpan, fields: List<FieldHandle, 64> |)` — **a record's fields are
+a bounded CkLang list**, and the bound is the grammar's own `max 64`, not a
+magic capacity: it is declared language content, visible, corpus-seeded,
+ratchetable.
+
+**Why the span ruling settles the footprint (the ▲ question, now closed).** With
+a handle at every `Ref`, one production's capture record is a fixed number of
+spans plus at most one bounded list of handles — **a small constant per
+production**, computable from the production alone. The mutual recursion that
+would otherwise have made `TypeExpr` `arity^depth` slots wide, and multiplied it
+by 64 inside `record_decl`, does not exist: nothing is inlined through a `Ref`.
+So the two footprints are both numbers, and they are independent —
+`Production<depth>` is the parser's STACK reservation (§2e), and the node arena
+is `Σ over nodes × (that constant)`, bounded by the source length the unit
+declares. Neither is "and then it depends."
+
+**Still open: `Syntax<T>`'s own depth.** `const production: Production<16>` can
+claim only 4 of the 78 productions — every other declared depth is larger. The
+trait must either parameterize the depth or drop it from the signature.
 
 ### 2e. The bound, and what it buys — the formal insight
 
@@ -291,14 +374,60 @@ uses (the alternation Stage 3's `decl = record_decl | data_decl | …` must carr
 and the per-production depths were uniformly under their activation counts.
 The `max N` widths all survived.
 
-State it plainly: **a context-free grammar with declared depth bounds is
-formally a REGULAR language.** Bounding the depth collapses the pushdown
+**The claim, restated correctly (2026-08-13, formal review).** The old wording —
+"a context-free grammar with declared depth bounds is formally a REGULAR
+language" — is true of the *language* and says nothing about the *engine*, which
+is what the plan actually needs. Bounding the depth does collapse the pushdown
 automaton to a finite automaton whose stack is a fixed reservation of
-`depth × frame_size`. Exceeding the bound is a **diagnostic** (the parser's
+`depth × frame_size`; it does **not**, on its own, give a parser that runs in
+bounded work with no trail. Four conditions do, and each is now a gate rather
+than a sentence:
+
+1. **Ordered choice.** `Alt` is first-arm-wins, not "some arm matches". A
+   backtracking reading of `Alt` needs an unbounded trail, which is a heap
+   wearing another name (CLAUDEv2 §1). Gate: `G-O`
+   (`grammar_structure.rs::every_alternation_is_decidable_or_declares_its_lookahead`)
+   — every alternation is separable by ONE token, or the production declares the
+   lookahead rule that separates it, and that rule is what Stage 2's engine
+   implements. Nine productions declare one; the rest are LL(1).
+2. **No left recursion.** A production beginning with a `Ref` back into its own
+   component does not terminate under ordered choice at any declared depth. Four
+   productions had it (`with_expr`, `range_expr`, `type_test`, `member_access`);
+   they are now the PRATT rung of §2c, spelled as tails.
+3. **Bounds that compose.** `depth(p) >= 1 + depth(q)` across the condensation,
+   and ONE shared depth inside a recursive component — a cycle has one fixpoint.
+   Gate: `G-C` (`declared_depths_compose`). Four live violations existed before
+   it landed, including a `stmt<40>` that referenced a `match_expr<44>`.
+4. **A start symbol that derives the set.** Gate: `G-R`
+   (`every_production_is_reachable_from_the_start_symbol`), with the two
+   non-`Ref` entry rungs allow-listed by reason.
+
+The activation count itself is now DERIVED from the grammar's own reference
+graph rather than assigned: an acyclic production costs `1 + max(refs)`, and a
+recursive component of `k` productions costs `k × (nesting + 1) + exit` — within
+one nesting level the engine activates each member at most once. The declared
+bound is exactly twice that, checked as an **equality**, because a law that the
+file obeys for none of its lines is decoration.
+
+Exceeding the bound remains a **diagnostic** (the parser's
 `IterationBound::Exceeded` sibling), never a stack overflow. The parser's own
 memory footprint is therefore a *number computed from the grammar* — bounded-
 everything applied to parsing itself, the exact property `LiteralDSL.ck:19`
 claims for lexing and the exact property the language demands of every program.
+
+**Two declared items the engine must implement, recorded here so Stage 2 does
+not have to rediscover them:**
+
+- **the `>>` split.** The lexer's longest match produces `>>`, and a type
+  argument list may need to close two levels with it. The rule is declared:
+  longest match, WITH a split-on-demand affordance — a `>` may close from within
+  a `>>` in a type-close position. `ck_parser/src/angle.rs` is the IST mechanism
+  this replaces.
+- **the statement/expression boundary.** `stmt`'s trailing `<value: expr> ';'`
+  arm and its block-opening arms are separated by the SELF-TERMINATING BLOCK
+  rule (`BlockExprStmt`): a `{ … }` closes the statement without a `;`. That is
+  the disambiguator, it is expressible in the deterministic class, and it is
+  written into `stmt`'s `DECLARED_LOOKAHEAD` row.
 
 ---
 
@@ -328,6 +457,21 @@ directions, red-proofed all four ways.
 |---|---|---|
 | keywords | **42** | `Grammar.ckx` alone — every one mentioned by exactly the production that uses it |
 | glyphs | **40** | `Grammar.ckx` (21 structural) ∪ `Operators.ck` (21 operator symbols); `<` and `>` are the two both declare |
+
+**The set is computed over the REACHABLE closure, not over the file
+(2026-08-13).** That is a correction, not a refinement: seven keywords (`Fn`,
+`not`, `seed`, `state`, `with`, `true`, `false`) and ten glyphs (`(|`, `|)`,
+`.`, `..`, `..=`, `::`, `=>`, `[`, `]`, `_`) were mentioned ONLY by productions
+`source_file` could not reach, so the completeness gate was green over surface
+the grammar could not derive. After the §2c revision each of those has a
+reachable owner or sits in one of the two declared entry rungs, whose
+productions are accounted for by name and reason.
+
+**The token-CLASS half reconciles too (`G-T`).** `data TokenClass` is checked
+against every `…Lit` variant of `ck_lex`'s `SyntaxKind`. Two were missing:
+`CharLit`, and — sharply — `PatternLit`, which is the token every `Production`
+in `Grammar.ckx` *is*. Until it landed, the grammar could not tokenize its own
+source.
 
 Three findings came out of the reconciliation, none of them silently fixed:
 
@@ -575,11 +719,48 @@ scanner learns the documented `p+ max N` form it had been silently refusing and
 folds `{k,m}` upper bounds into the same ratchet. A sixth capability cell records
 the sharpest finding — `LiteralDSL.ck`'s class vocabulary is private (§3.1).
 
+**Stage 1c — the grammar becomes a grammar. LANDED 2026-08-13.** Three
+adversarial reviews measured the 1b file against the corpus; the revision that
+followed is §2c, and the gates that prove it are §2e's four conditions. The
+production set moves 66 → **78** and the harness 9 gates → **15**, split across
+two binaries (`grammar_stage1.rs` — what the file claims;
+`grammar_structure.rs` — whether it derives). Four measurement defects were
+fixed first, because a gate over a lying measurement proves nothing:
+
+- the surface scanner **could not see `|`**, so `decl`'s 14-way ALTERNATION was
+  being counted as a 14-wide `Seq` — and that miscount was the seed justifying
+  `GForm::Seq`'s bound. `Alt` is now seeded from the widest real alternation.
+- `strip_comments` cut at any `//`, **including one inside a string or a
+  backtick production** — a truncation with no diagnostic.
+- `blank_literals` read `"""…"""` **module prose as source** (43 corpus files
+  carry one; `ProseBlock` is a real lexer token). English prose was being fed to
+  every structural measurement, which is where `and`, `in`, `is`, `return`,
+  `seed`, `state` and `with` came from when the corpus was asked what opens a
+  declaration.
+- every measurement site named a FILE with no line, so the header's citations
+  could not be checked and had rotted (M5 pointed at a comment). Sites are
+  machine-produced `path:line` now, and the whole 25-row header table is
+  reconciled against the corpus on every run (`G-M`).
+
+Two Rust-held content items also left: `DECL_KEYWORDS` (a hand-kept Rust array
+answering "what opens a CkLang declaration") is now derived from `decl`'s FIRST
+set, and the four hard-coded production names in the frame arithmetic are gone —
+recursive components are found by Tarjan and seeded by measurement.
+
 **Stage 2 — the engine, in parallel.** The generic bounded-CF engine compiles
 `Grammar.ckx` to tables (fingerprint-memoized, §3.2) and runs **alongside** the
 Rust parser over the whole corpus; a differ compares CSTs. Neither replaces the
 other until the differ is clean. This is the reversibility mechanism: up to
 Stage 3, backing out is deleting the new engine.
+
+> **Stage 2's ENTRY ACCEPTANCE — the full derivation gate.** Stage 1's
+> `decl_first_set_covers_the_corpus` is an approximation: it proves the grammar
+> ADMITS every keyword the corpus opens a top-level item with, not that it
+> DERIVES the declaration that follows. The real gate — parse every corpus
+> declaration from `Grammar.ckx` and compare against the Rust parser's CST —
+> needs the engine, and it is the first thing the engine is pointed at, before
+> any Rust parser retires. Recorded here so it is not rediscovered as a
+> surprise.
 
 **Stage 3 — declarations move.** `record` / tuple / `data` / the rest of the
 declaration forms parse from `Grammar.ckx`; `data` desugars via `from_syntax`
@@ -588,7 +769,12 @@ Stage 2 is the acceptance test.
 
 **Stage 4 — the component construct (§4).** `T.fields` lands; the record-field
 half of `T::M` lands as a production-backed projection, closing the
-silent-`Unknown` hazard. **This is the deliverable `plan_sizes.md` resumes on.**
+silent-`Unknown` hazard. **This is the deliverable `plan_sizes.md` resumes on**,
+and D6's ruling (owner, 2026-08-13 — `TypeRef` admitted) means it lands with the
+structural Σ **as CkLang**, not as an interim generic Rust fold: §4's
+`record_size(fields: List<Field, 64>)` is the shipped law. The only Σ still
+waiting on a later stage is the function frame / call-stack one, which needs
+Stage 5's expression grammar (P5).
 
 **Stage 5 — expressions.** The expression grammar joins `Grammar.ckx` (the Pratt
 table already lives in `Operators.ck`; this stage moves the remaining expression
@@ -639,9 +825,14 @@ Confirmations of proposals adopted above, plus the genuinely open:
 4. **P4 — sizes fold post-resolution**, never during parse (§3.6).
 5. **P5 — Stage 5 is required** for function/call-stack sizes; interim generic
    HIR fold sanctioned until it lands (§6).
-6. **D6 — `TypeRef` admissibility** (§4): a const-only type-denoting value the
-   structural Σ folds over, or the generic Rust fold until something better?
-   This is the one place the design touches new type-system ground.
+6. **D6 — `TypeRef` admissibility** (§4).
+   **[RULED — owner, 2026-08-13: YES.]** `TypeRef` is admitted as a **const-only
+   type-denoting value**, inhabited exclusively at compile time by the const
+   evaluator (the `Region`-as-ordinary-record precedent). §4's design stands as
+   written, and the structural Σ is **CkLang on day one** — no interim generic
+   Rust fold for type/module sizes. `T.fields : List<Field, 64>` and
+   `f.ty.size` are the surface; Stage 4 and `plan_sizes.md`'s structural Σ are
+   ungated by this ruling.
 7. **D7 — token-vocabulary migration timing** (§3.1).
    **[RULED — owner, 2026-08-13]**: *"The Grammar.ckx is missing: keywords,
    identifier definitions, etc. LiteralDSL contains those — alpha, numeric, etc.
@@ -652,7 +843,44 @@ Confirmations of proposals adopted above, plus the genuinely open:
    the slice reconciles with the lexer's tables and touches no lexer Rust;
    replacing them is Stage 2+. §3.1 carries the measured vocabulary, the three
    findings, and the terminal layer.
-8. **D8 — the `Syntax<T>` trait shape** (§2a): is `impl Syntax<UnionDecl>` the
+8. **D9 — the capture-record FOOTPRINT** (§2d).
+   **[RULED — owner, 2026-08-13: SPANS.]** Captured nodes are represented as
+   spans / indices into source — the CST's existing span-keyed model — **not**
+   as inline recursive records. The question was raised because the inline
+   reading makes a `TypeExpr` capture `arity^depth` slots wide and `record_decl`
+   multiplies it by 64, leaving §1's "how much memory can this ever use" with no
+   number. The span model removes the explosion at its root: nothing is inlined
+   through a `Ref`, so one production's capture record is a fixed number of
+   spans plus at most one bounded list of handles — a small constant, computable
+   from the production alone. §2d's table is written against this ruling, and
+   §2e's `Production<depth>` (the parser STACK) and the node arena are now two
+   independent numbers rather than one number and one unknown.
+
+9. **D10 — the Pratt-rung rows `Operators.ck` needs.** **[PROPOSED — owner to
+   confirm; NO edit made to `Operators.ck` in Stage 1c.]** Four forms left the
+   CF grammar as tails (§2c). What each needs on the operator side:
+
+   | tail | spelling | what it needs |
+   |---|---|---|
+   | `member_tail` | `. <member: ident>` | a declared POSTFIX tier binding tighter than every infix row — today it is parser mechanism with no row |
+   | `range_tail` | `( '..' \| '..=' ) <hi: expr>` | two infix rows. **Live defect it hides:** `RANGE_BP = 37` is a hard-coded binding power in `ck_parser/src/expr.rs`, coupled to nothing in `Operators.ck` — change a neighbouring precedence there and the range silently reassociates |
+   | `with_tail` | `'with' 'mut'? <update: expr>` | one infix row in the WORD-operator band, plus the `mut` modifier slot |
+   | `type_test_tail` | `'is' 'not'? <ty: type_expr>` | one infix row whose right operand is a TYPE, not a value — the word-operator band again, and the reason `and`/`or`/`not`/`is` are parser mechanism today (§3.1, finding 2) |
+
+   **Second live defect to fix with them:** short-circuit `&&`/`||` are selected
+   by scanning for a `bool` operand rather than by a declared row property, so a
+   user operator on `bool` inherits short-circuiting it never asked for.
+
+10. **D11 — `Operators.ck` exists in two copies with a declared divergence.**
+    **[FLAGGED, not fixed.]** The repo-root `Operators.ck` is the authored spec;
+    `tests/corpus/stdlib/Operators.ck` is the loader-live copy `ck_parser`
+    `include_str!`s, and its own header names one deliberate divergence in the
+    `&&`/`||` bodies. §3.1's glyph union reconciles against the corpus copy only,
+    so the authored file is unchecked content. The union needs ONE computed
+    source. Flagged here rather than fixed: choosing which copy is canonical is
+    an owner call, and it touches `ck_parser`.
+
+11. **D8 — the `Syntax<T>` trait shape** (§2a): is `impl Syntax<UnionDecl>` the
    right claim form (mirroring `Literal<T>` FORM A), and is `from_syntax`'s
    foldable sublanguage the same one `from_literal` uses?
    **[CONFIRMED — owner, 2026-08-13]**, by ordering §2 written. It does not
