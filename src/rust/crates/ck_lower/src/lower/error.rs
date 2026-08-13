@@ -290,7 +290,7 @@ impl std::fmt::Display for LowerError {
                 f,
                 "the `Panic::raise` at {span:?} is outside the LC10 frame: the payload must \
                  be a bare-variant value or a record of Int/String fields fitting the raise \
-                 cell (32 bytes), and the three-arg cause overload does not lower yet (FS6)"
+                 cell (32 B), and the three-arg cause overload does not lower yet (FS6)"
             ),
             Self::RaiseCallPosition(span) => write!(
                 f,

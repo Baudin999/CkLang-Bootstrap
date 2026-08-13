@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `.signed` / `.float` on a scalar leaf — the two declared FLAGS.
+//
+// Law:     `plan_sizes.md` §1.3 — the declaration's brace block IS a record and
+//          `bits` / `signed` / `float` / `size` are its fields. The two flags
+//          are the other half of the block `.bits` reads, and they answer in
+//          `Bool`, not in the machine word: the attribute record is an ordinary
+//          record whose fields have ordinary types.
+// Position: bare leaf name receiver, `if` condition.
+//
+// This cell DISCRIMINATES in BOTH directions on each flag — a signed leaf and
+// an unsigned one, a float leaf and an integer one — so a compiler that
+// hardcoded either flag, or read the wrong field of the block, exits with a
+// distinct code rather than passing by luck.
+
+mod Main
+
+fn main() -> Int {
+  if i32.signed {
+    if u32.signed { 2 } else {
+      if f64.float {
+        if i64.float { 4 } else { 42 }
+      } else { 3 }
+    }
+  } else { 1 }
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a LOCAL binding whose name is a type's — which `.` reads off.
+//
+// Law:     `plan_sizes.md` §1.3 consequence 1 — "leaf names are lowercase, so
+//          local and module-scope lookup run BEFORE the type fallback: the
+//          exact mechanism the ambient `sizeof` already uses". The new surface
+//          adds NO new resolution order; it rides the resolver's existing
+//          local → module-scope → project-global-nominal chain, so a program
+//          that never heard of type attributes cannot be broken by them.
+// Position: a `let` binding named `u64` — a real collision, not a contrived
+//          one, since every scalar leaf is spelled lowercase.
+//
+// This cell DISCRIMINATES sharply because the shadowing local's record has a
+// field named `size` TOO: if the type fallback ran first, `u64.size` would read
+// the leaf's attribute and exit 8; reading the local's field exits 42. Both are
+// live values, so neither outcome can be reached by accident.
+
+mod Main
+
+record Box { size: Int }
+
+fn main() -> Int {
+  let u64: Box = Box { size: 42 };
+  u64.size
+}
+
+# capability
+
+runs: 42

@@ -121,6 +121,58 @@ This is an execution-determinism violation, registered in
 [plan_determinism.md](../plan_determinism.md). Its row there is the store; do not
 restate its status here.
 
+### A type name in value position denotes its attribute record
+
+> **Landed 2026-08-13** (`plan_sizes.md` §1.3, decisions E and F). The whole
+> amendment is one line, and it adds no operator, no keyword, and no new
+> resolution order.
+
+A declaration's brace block **is a record**. `bits` / `signed` / `float` /
+`size` are its fields, so `u64.size` is ordinary field access on an ordinary
+record and `.` keeps its exact [syntax.md](syntax.md) definition — "member
+access on a **value**, reads a member's value". `.` already reads members off
+compile-time values (`Floor.ck`'s `address_at` over an injected `Region`).
+
+Four consequences, all of them things the language already did:
+
+1. **Shadowing is the resolver's existing order**, unchanged: local →
+   module scope → project-global nominal, the same chain the ambient `sizeof`
+   rides. Leaf names are lowercase, so a local *can* collide — and when it
+   does, the local wins. A program that never heard of type attributes cannot
+   be broken by them.
+2. **`.bits` and `.size` answer different questions.** `.bits` is the declared
+   machine width; `.size` is the derived byte footprint. `u64.bits == 64` and
+   `u64.size == 8`; `bit.bits == 1` and `bit.size == 1`.
+3. **The field set falls out of the declaration, never out of a name.** A
+   declaration carrying a machine-attribute block exposes the three attributes
+   it declared; every declaration exposes the derived `size` (decision G).
+   So `Person.bits` is refused for exactly the reason `Person.nonsense` is —
+   the ordinary unknown-field **E0718** — with no leaf-only arm, no new code
+   family, and nothing per-type.
+4. **`.size` is one query with two surfaces.** `sizeof::<T>()` and `T.size`
+   lift `T` through the same lift and fold it through the same law, so
+   decision G's `sizeof::<T>() == T.size` is an identity rather than a
+   coincidence. A `.size` the compiler cannot discharge is a **compile error**,
+   never a reported number (`CLAUDE.md` §1 rule 1).
+
+The attribute block accepts only decimal literals today; const expressions in
+it are `plan_sizes.md` surface 1c.
+
+### Every printed size carries its unit
+
+> **Owner ruling, 2026-08-13** (`questions.md` #10). Diagnostics and queries
+> **always print sizes with an explicit `B` suffix, never a bare number.**
+
+This is the reporting half of the §1.2 units law, adopted ahead of units
+themselves: when `docs/units.md` lands, `.size` returns `DataSize` (base unit
+bytes) and every size in the language carries its dimension, prints as `8 B` /
+`1 KiB`, and refuses to add to a `Distance`. Until then the suffix alone buys
+the uniformity-and-visibility the owner asked for, with zero renames and no
+`/8` at the backend. It covers the memory-footprint surfaces — the `sizes`
+query, the `--mem` arena report, and any diagnostic naming a footprint. It does
+**not** cover machine-readable declaration syntax (`binary_max: N` round-trips
+through a parser), byte *offsets*, or wire-protocol frame lengths.
+
 ### The composition
 
 ```
@@ -190,7 +242,18 @@ Capacity edges — `timer_table_capacity_is_sixty_four` · `timer_table_full_tra
 `slots_slot_past_the_capacity_raises` · `list_index_past_the_written_length` ·
 `list_fn_drop_past_the_length`.
 
-Type-attribute access — `type_member_of_a_record_lifts_to_unknown` ·
+Type-attribute access — `type_attribute_size_of_a_leaf` ·
+`type_attribute_bits_of_a_leaf` ·
+`type_attribute_signed_and_float_of_a_leaf` ·
+`type_attribute_size_equals_sizeof_at_the_base` ·
+`type_attribute_size_of_a_record_is_structural` ·
+`type_attribute_size_of_a_data_prices_its_tag` ·
+`type_attribute_bits_of_a_record_is_refused` ·
+`type_attribute_unknown_member_is_refused` ·
+`type_attribute_is_shadowed_by_a_local`.
+
+Type-member projection (`T::M`, a different law) —
+`type_member_of_a_record_lifts_to_unknown` ·
 `type_member_of_a_record_is_captured_by_a_like_named_nominal`. These two pin the
 `T::M` hazard that `plan_sizes.md` Stage 1b closes.
 

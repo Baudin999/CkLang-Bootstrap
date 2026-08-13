@@ -20,7 +20,7 @@
 //! query is the same [`ck_types::arena_size`] fold over the same §2a record,
 //! widened to every declaration, so the two report the same regions for the
 //! same actor (`tests/sizes_query.rs` pins that against `actor_state`'s known
-//! `17 bytes bounded [state 17, call_stack 0, mailbox 0]`).
+//! `17 B bounded [state 17 B, call_stack 0 B, mailbox 0 B]`).
 //!
 //! # Honesty is preserved end to end
 //!

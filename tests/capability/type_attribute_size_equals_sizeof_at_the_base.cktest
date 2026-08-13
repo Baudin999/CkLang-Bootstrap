@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `sizeof::<T>() == T.size` — decision G's identity, at the base.
+//
+// Law:     `plan_sizes.md` decision G — "every type has `.size`, and
+//          `sizeof::<T>() == T.size`, UNIVERSALLY". §1.1 states it as the one
+//          line the whole plan collapses to: `fn sizeof<T>() -> usize = T.size`.
+// Position: both surfaces of the one query, in the same body, compared to each
+//          other — a leaf (`u64`) and a structural shape (`Person`), so the
+//          identity is exercised on both sides of the adorned/structural split.
+//
+// This is the cell that makes the identity a LAW rather than a coincidence:
+// today both surfaces fold through the SAME `ck_types::type_size` call (the §2
+// IST seam), and Stage 3 repoints that one fold at CkLang source. If a second
+// size computation is ever grown beside the first, this cell is where the two
+// answers diverge.
+//
+// It DISCRIMINATES: it does not merely check the two agree, it pins the agreed
+// value (8 for `u64`, and `Person`'s Σ against `sizeof`'s own answer), so two
+// equally-wrong answers still fail.
+
+mod Main
+
+record Person { flag: Bool, age: Int }
+
+fn main() -> Int {
+  if u64.size == sizeof::<u64>() {
+    if u64.size == 8::usize {
+      if Person.size == sizeof::<Person>() { 42 } else { 3 }
+    } else { 2 }
+  } else { 1 }
+}
+
+# capability
+
+runs: 42

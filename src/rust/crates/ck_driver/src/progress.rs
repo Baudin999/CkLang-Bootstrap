@@ -128,7 +128,7 @@ pub fn finished(app: AppTiming, round_trip: Duration, binary_bytes: Option<u64>)
     // no external floor (low KB) versus the ~2.1 MB libc-linked binaries. The
     // contrast is the point, so the count is reported for every link mode.
     if let Some(bytes) = binary_bytes {
-        eprintln!("binary size: {bytes} bytes");
+        eprintln!("binary size: {bytes} B");
     }
 }
 
@@ -248,6 +248,14 @@ pub const fn mem_gate_exit_code(program_exit: i32, gate_held: bool) -> i32 {
 /// `(fully bounded)` or the verbatim list of unbounded components, then the
 /// measured high-water, then the [`reconcile`] verdict — held, not
 /// applicable, or a loud `GATE FAILED` line naming both numbers.
+///
+/// **Every byte number carries an explicit `B`** — owner ruling 2026-08-13
+/// (`questions.md` #10): "diagnostics and queries always print sizes with an
+/// explicit B suffix, never a bare number", the reporting half of the §1.2
+/// units law that rides ahead of `.size -> DataSize`. Before it, this report's
+/// three bracketed regions were the only wholly unit-less byte numbers the
+/// compiler printed; the `sizes` query next door already rendered `B`, so the
+/// suffix is now uniform across both size surfaces.
 fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String {
     use std::fmt::Write as _;
 
@@ -255,7 +263,7 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
     out.push('\n');
     let _ = write!(
         out,
-        "arena (calculated): {} bytes bounded  [state {}, call_stack {}, mailbox {}]",
+        "arena (calculated): {} B bounded  [state {} B, call_stack {} B, mailbox {} B]",
         calculated.bounded_bytes(),
         calculated.state_bytes,
         calculated.call_stack.bytes(),
@@ -281,7 +289,7 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
     }
     match measured {
         Some(bytes) => {
-            let _ = writeln!(out, "arena (measured high-water): {bytes} bytes");
+            let _ = writeln!(out, "arena (measured high-water): {bytes} B");
         }
         None => out.push_str("arena (measured high-water): not observed on the meta stream\n"),
     }
@@ -304,7 +312,7 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
         } => {
             let _ = writeln!(
                 out,
-                "GATE FAILED: calculated {calculated} bytes < measured {measured} bytes — \
+                "GATE FAILED: calculated {calculated} B < measured {measured} B — \
                  the compiler under-counted this actor's real footprint \
                  (docs/impl/memory-model/arenas.md — the reconcile invariant)"
             );
@@ -450,12 +458,12 @@ mod tests {
         // The helloWorld shape: fully bounded, zero bytes, measured high-water 0.
         let report = format_arena_report(&arena(vec![]), Some(0));
         assert!(
-            report.contains("arena (calculated): 0 bytes bounded"),
+            report.contains("arena (calculated): 0 B bounded"),
             "calculated line present: {report}"
         );
         assert!(report.contains("(fully bounded)"), "bounded note: {report}");
         assert!(
-            report.contains("arena (measured high-water): 0 bytes"),
+            report.contains("arena (measured high-water): 0 B"),
             "measured line present: {report}"
         );
         // Held, not merely printed: 0 >= 0.
@@ -473,7 +481,7 @@ mod tests {
         // understates what the runtime actually touched must FAIL, loudly —
         // never a print-only note (CLAUDE.md — a check that only warns is not
         // a check).
-        let undersized = arena(vec![]); // calculated: 0 bytes bounded
+        let undersized = arena(vec![]); // calculated: 0 B bounded
         let measured = Some(104); // e.g. `counter`'s real 104-byte ring
         assert_eq!(
             reconcile(&undersized, measured),
@@ -492,7 +500,7 @@ mod tests {
         );
         let report = format_arena_report(&undersized, measured);
         assert!(
-            report.contains("GATE FAILED: calculated 0 bytes < measured 104 bytes"),
+            report.contains("GATE FAILED: calculated 0 B < measured 104 B"),
             "the failure names both numbers: {report}"
         );
     }
@@ -514,7 +522,7 @@ mod tests {
             Some(9),
         );
         assert!(
-            report.contains("arena (calculated): 0 bytes bounded"),
+            report.contains("arena (calculated): 0 B bounded"),
             "still reports the bounded part honestly: {report}"
         );
         assert!(
@@ -534,7 +542,7 @@ mod tests {
             "an unbounded actor is not labelled fully bounded: {report}"
         );
         assert!(
-            report.contains("arena (measured high-water): 9 bytes"),
+            report.contains("arena (measured high-water): 9 B"),
             "measured figure surfaced beside the calculated one: {report}"
         );
     }

@@ -79,17 +79,30 @@ Person.size == Person::Name.size + Person::Age.size
 Stage 4 makes the field list a CkLang value, this Σ is an ordinary bounded fold
 in `.ck` source — the only part of this plan that waits.
 
-**The tag is derived, not adorned [PROPOSED — owner to confirm]:** tag width =
-`sizeof::<usize>()` (decision B). Per-sum adorned tags would buy compression at
-the price of a second adornment surface and a non-uniform sum law; not until a
-real program needs it.
+**The tag is derived, not adorned [RULED — owner, 2026-08-13, questions.md
+#11]:** tag width = `sizeof::<usize>()` (decision B). Per-sum adorned tags would
+buy compression at the price of a second adornment surface and a non-uniform sum
+law; per the ruling, not until a real program needs it. Priced and pinned by
+`tests/capability/type_attribute_size_of_a_data_prices_its_tag.cktest` (S1a),
+which discriminates on both halves of `max(cases) + tag`.
 
 **Offsets fall out free.** The running total of the Σ, in declaration order,
 **is** the field-offset table. One fold answers *"how big"* and *"where"* at
 once — why Stage 3 can start at the backend, and why §1.4 needs no machinery of
 its own.
 
-### 1.2 Units — `bits` declared, `.size` always bytes [PROPOSED — owner to confirm]
+### 1.2 Units — `bits` declared, `.size` always bytes [RULED — owner, 2026-08-13, questions.md #10]
+
+> **"The §1.2 law stands as written"** — leaves declare `bits`, `.size` is
+> always bytes, Σ runs in bits and rounds at storage boundaries, sub-byte
+> addressing out of scope. **No rename**: decisions A and F stand exactly as
+> written above, and the uniformity-and-visibility win comes the way #22 already
+> ruled — when units land, `.size` returns `DataSize` (base unit bytes,
+> `docs/units.md:23`), so every size carries its dimension and refuses to add to
+> a `Distance`. **The reporting half rides ahead of units and is LANDED
+> (S1a):** every diagnostic and query prints a size with an explicit `B`
+> suffix, never a bare number (`docs/sizes.md`, "Every printed size carries its
+> unit").
 
 - **Leaves declare `bits`** — the machine attribute, load-bearing beyond
   sizing: `ClifRepr::of_leaf` reads `(float, bits)` to pick the Cranelift
@@ -200,8 +213,15 @@ for every stage below, for everything that compiles today; the refused cells
 
 **Stage 1 — the three surfaces (all unblocked now).**
 
-- **1a · `T.size` / `T.bits`** — §1.3: parser, resolver, type stage,
-  const-eval, plus the `docs/types.md` amendment.
+- **1a · `T.size` / `T.bits`** — §1.3. **LANDED (2026-08-13).** The parser and
+  the resolver needed **nothing**: `u64.size` already parsed as a field access,
+  and a bare type name in value position already resolved to `Item(Type(id))`
+  through the local → module → nominal chain, so §1.3 consequence 1 was already
+  true. What landed is the type stage's attribute-record lookup, the driver's
+  const-fold at the existing `sizeof` fold site, and the recording of the law in
+  `docs/sizes.md` (`docs/types.md` no longer exists — the per-subject rebuild at
+  `aae3ebe0` split it, and `sizes.md` is the half that owns this). Nine
+  capability cells. `bounded_eval` was **not** extended — see §5.
 - **1b · `T::M`, record half** — build it AND kill the silent-`Unknown` path:
   an unresolvable 2-segment type path becomes a diagnostic. Capability cells
   for both.
@@ -283,13 +303,30 @@ still lands; only the structural Σ waits.
    ELEMENT-COUNT API (a `String<N>`/`List<M>`'s N counts elements), a
    different quantity from the memory-size property on types and functions.
    Both live; never conflate them. A trait rename is open.
-2. **§1.2 — OWNER DIRECTION (2026-08-13, tentative; firm ruling requested
-   in questions.md):** possibly rename `.size` → `.bits`, ALWAYS report in
-   bits (uniform, very visible), with the unit literals (`1B`, `1Kb`, `1b`)
-   as the human surface. The bytes law stands until ruled.
-3. **Confirm the derived tag** (§1.1) over `data`-adorned tags.
+2. **§1.2 — RULED (owner, 2026-08-13, questions.md #10):** the bytes law
+   stands as written; no rename. `.size` → `DataSize` is queued on units
+   (`docs/units.md`); the `B`-suffix reporting half LANDED with S1a.
+3. **The derived tag — RULED (owner, 2026-08-13, questions.md #11):** DERIVED,
+   one machine word (`sizeof::<usize>()`); per-`data` adornment only when a
+   real program needs the compression.
 4. **`ClifRepr::of_leaf` — RULED keep-with-sunset (owner, 2026-08-13):**
    keep for now, be careful, remove it once it starts to bite.
 5. **Stage 1b as its own slice?** The `T::M` record half plus the
    silent-`Unknown` fix is self-contained debt; it can land before this plan's
    banner, not inside it.
+6. **The unbounded `.size` refusal has no diagnostic code** (found S1a). Both
+   surfaces refuse an unbounded type with a driver-stage `CompileError::FrontEnd`
+   carrying prose, not an `E####` — so the refusal is invisible to the capability
+   matrix (which names a front-end stop by its codes) and cannot be pinned as a
+   cell. This is the `sizeof` refusal's pre-existing shape, inherited, not
+   introduced. It is the same gap `questions.md` #15 rules for DET-2 ("new
+   family, confirmed — the **proof family**"); giving these refusals a code
+   belongs to that family's slice, not to a sizes surface slice.
+7. **`bounded_eval` does not evaluate `T.<attr>`** (S1a scope boundary). The
+   compile-time interpreter folds a `FieldAccess` over a `Value::Record`; a type
+   receiver evaluates to `NotEvaluable("ref")`, because building the attribute
+   record there needs the layout tables (`field_types` / `payload_types`) the
+   evaluator is not given. Nothing in 1a needs it — the surface's consumers are
+   emitted bodies, which fold at the driver. Surface **1c** (const-expression
+   attribute blocks) is where an attribute must be readable *during* const-eval,
+   and it should carry this.

@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law, and it refuses correctly.
+// CELL: `.bits` on a RECORD — a declared-only attribute asked of a declaration
+//       that carries no machine-attribute block.
+//
+// Law:     `plan_sizes.md` §1.3 consequence 2 — "`.bits` is the declared
+//          machine attribute, LEAF-ONLY (`Person.bits` is an error); `.size` is
+//          the derived byte footprint, universal".
+// Position: a record receiver, the plainest non-leaf there is.
+//
+// The refusal needs NO leaf-only special case to state it, and that is the
+// point of the cell. The attribute record's field set is a function of the
+// DECLARATION: a leaf declares `{ bits, signed, float }`, a record declares
+// none of them, so `Person.bits` misses for exactly the reason
+// `Person.nonsense` misses — the ordinary unknown-field law, **E0718**. No new
+// code family, no `resolve(id) == "Person"` probe, nothing per-type
+// (`CLAUDE.md` §2, "nothing is special").
+//
+// This cell DISCRIMINATES against the surface merely being unparsed or ignored:
+// before this slice the same program compiled CLEAN and died in the backend
+// with an unspanned `codegen: Unsupported` (probed 2026-08-13), which said
+// nothing about `.bits`. Now the front end names the member and the type.
+//
+// Its sibling `type_attribute_size_of_a_record_is_structural` is the other half
+// of consequence 2: the SAME receiver answers `.size` fine.
+
+mod Main
+
+record Person { flag: Bool, age: Int }
+
+fn main() -> Int {
+  if Person.bits == 0::usize { 42 } else { 7 }
+}
+
+# capability
+
+typecheck: E0718

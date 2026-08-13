@@ -248,6 +248,12 @@ pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), 
 // sizeof slice (2026-07-22): 80 → 100 for `collect_mem_types` (the `sizeof` fold
 // branch folded into the FS4 width walk). TEMPORARY — extract the fold into its
 // own fn in the actors-pure cleanup pass and ratchet back down.
+// sizes S1a (2026-08-13): that extraction is DONE — both compile-time folds now
+// live in `ck_driver::compile::const_fold`, and `collect_mem_types` is 76 lines.
+// The cap still cannot move: `ck_types::lift::lift_type_expr` sits at exactly
+// 100 and is now the sole binding function. So the debt this note recorded is
+// discharged, and the cap is once again AT the measured worst case rather than
+// above it. Tighten when `lift_type_expr` is split.
 pub(crate) const MAX_FN_LOC: usize = 100;
 
 /// Per-crate fn-LoC ratchets; same override-only-tightens rule as

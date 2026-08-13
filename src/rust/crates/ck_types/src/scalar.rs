@@ -112,6 +112,16 @@ pub fn default_float_ty(interner: &Interner) -> Ty {
     nominal_or_unknown(interner.default_float_leaf())
 }
 
+/// The **machine-word** leaf as a [`Ty`] — the type `usize` aliases
+/// ([`Interner::word_leaf`], `plan_sizes.md` decision B), and so the type
+/// `sizeof::<T>()` returns and a type's `.size` / `.bits` attribute answers
+/// in. Reached by id like every other well-known leaf; the spelling lives in
+/// `ck_hir::leaf` alone.
+#[must_use]
+pub fn word_ty(interner: &Interner) -> Ty {
+    nominal_or_unknown(interner.word_leaf())
+}
+
 fn nominal_or_unknown(id: Option<TypeId>) -> Ty {
     id.map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
 }

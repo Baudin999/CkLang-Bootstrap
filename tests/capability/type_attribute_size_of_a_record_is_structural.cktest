@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `.size` on a RECORD — the structural Σ, not an adornment.
+//
+// Law:     `plan_sizes.md` §1.1 — "a product's size IS the Σ of its components
+//          in declaration order … that is the definition of the shape, not a
+//          law anyone authors"; decision G makes `.size` universal, so a record
+//          answers it with no adornment on its declaration.
+// Position: a record whose fields are two DIFFERENT widths, so the answer can
+//          only come from a real per-field fold.
+//
+// This cell DISCRIMINATES on composition: `Wide` and `Narrow` declare the same
+// number of fields and differ only in one field's width, so a `.size` that
+// counted fields, or returned a fixed word per field, gives them the same
+// answer and cannot exit 42. The nesting check pins that the Σ recurses.
+//
+// The `Σ` itself is still the existing Rust record-layout fold (the §2 IST
+// seam); `plan_sizes.md` Stage 3 repoints it at CkLang source, and this cell is
+// what holds the answer still across that move.
+
+mod Main
+
+record Narrow { a: Bool, b: Bool }
+record Wide   { a: Bool, b: Int }
+record Nested { inner: Narrow, tail: Int }
+
+fn main() -> Int {
+  if Narrow.size == sizeof::<Narrow>() {
+    if Wide.size == sizeof::<Wide>() {
+      if Narrow.size == Wide.size { 3 } else {
+        if Nested.size == sizeof::<Nested>() { 42 } else { 4 }
+      }
+    } else { 2 }
+  } else { 1 }
+}
+
+# capability
+
+runs: 42

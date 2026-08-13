@@ -39,8 +39,10 @@ mod existential_kind;
 pub use existential_kind::ExistentialKind;
 mod scalar;
 pub use scalar::{
-    bool_ty, char_ty, default_float_ty, default_int_ty, is_word_int_ty, leaf_repr_of,
+    bool_ty, char_ty, default_float_ty, default_int_ty, is_word_int_ty, leaf_repr_of, word_ty,
 };
+mod type_attrs;
+pub use type_attrs::{AttrFoldError, TypeAttr, bare_nominal_ty, fold_type_attr, read_type_attr};
 mod ty;
 pub use ty::Ty;
 mod type_var_id;

@@ -11,7 +11,7 @@
 //! off a record-typed receiver ([`emit_record_field`]). Selection is on the
 //! value's shape / recorded-type layout, never a type name.
 
-use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Value};
+use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
@@ -175,6 +175,16 @@ pub(super) fn emit_field_values(
     else {
         return Err(CodegenError::Unsupported(node.span));
     };
+    // A type's attribute read (`u64.size`, `plan_sizes.md` §1.3): the driver
+    // folded it to a number, so bake the `iconst` and emit no read — a
+    // compile-time attribute has no runtime receiver to project off. The single
+    // funnel every `FieldAccess` read reaches (scalar position via
+    // `emit_single_read`, argument position via `super::arg`), so one check
+    // covers both.
+    if let Some(value) = inputs.mem_types.const_fold_at(node.span, inputs.active_fn) {
+        out.push(fb.ins().iconst(types::I64, value));
+        return Ok(());
+    }
     if super::mock_state::try_emit_region_field(fb, module, inputs, *receiver, *field_name, out)? {
         return Ok(());
     }

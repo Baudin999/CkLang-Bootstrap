@@ -345,6 +345,20 @@ impl Interner {
         self.symbol("f64").and_then(|s| self.well_known_scalar(s))
     }
 
+    /// The **machine word** leaf — the type `Floor.ckh`'s `type usize = u64`
+    /// aliases, reached through the same alias-transparency law every other
+    /// well-known spelling uses. This is `plan_sizes.md` decision B — "`WORD`
+    /// is derived, never declared in Rust: the machine word **is**
+    /// `sizeof::<usize>()`" — expressed as a lookup: Rust holds no width, it
+    /// asks the floor's own declaration. It is the type `Prelude::sizeof`
+    /// returns and therefore the type a type's `.size` / `.bits` attribute
+    /// answers in (`plan_sizes.md` §1.1: `fn sizeof<T>() -> usize = T.size`).
+    /// `None` until the floor unit is loaded.
+    #[must_use]
+    pub fn word_leaf(&self) -> Option<TypeId> {
+        self.symbol("usize").and_then(|s| self.well_known_scalar(s))
+    }
+
     /// The `slice_primitives.md` **Step 3 settle pass**: snapshot every
     /// declared leaf's repr (plus the well-known `Bool` / default-int ids the
     /// pass synthesizes types with) into a [`LeafReprs`] handed down to
