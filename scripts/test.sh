@@ -13,6 +13,10 @@
 # fixtures whose path under `tests/` contains NAME (and FILE), printing each
 # matched fixture's diagnostics so you can see exactly what parse errors a
 # topic emits. See `src/rust/crates/ck_driver/tests/conformance.rs`.
+#
+
+echo "use test-rotate.sh to spare my CPU, we already have broken P-cores."
+exit 1;
 
 set -euo pipefail
 
