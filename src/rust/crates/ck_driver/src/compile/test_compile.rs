@@ -201,7 +201,7 @@ fn lower_one_test<'a>(
     // LC1: lower the test body with its real `TypeckResults`, re-checked
     // against the project-global tables (the `Surface::Tests` gate already
     // surfaced any diagnostic).
-    let types = super::typecheck::fn_body_types(
+    let mut types = super::typecheck::fn_body_types(
         inner,
         &hir,
         &resolved.bodies[body_idx],
@@ -212,7 +212,7 @@ fn lower_one_test<'a>(
         interner,
     );
     let (floor, user_fns) = lower_test_body_and_discover(
-        (&hir, &types),
+        (&hir, &mut types),
         (f, scope, resolved),
         tables,
         analysis,
@@ -236,13 +236,23 @@ fn lower_one_test<'a>(
 ///    (`stamps_for_body`, `None` stamp context), minting a stamp per
 ///    `(fn, type-args)` through the compile-wide registry and retargeting each
 ///    callee; a `test fn`'s `Alloc::write::<u8>` stamps like any fn-main call.
-/// 2. **lower** the body with those stamps + the fn-main fact set
+/// 2. **settle the turbofish-pinned qualified trait calls** — the §2a actor
+///    lifecycle entry (`Actor::start::<Widget::Widget>()`,
+///    `Spawn::spawn::<Widget::Widget>(sup)`), through the SAME span-keyed
+///    retarget channel and the SAME coherence law `fn main` uses
+///    (`super::fn_main`'s `lower_main_floor`, `super::cross_module`). Without
+///    it a pinned trait call in a `test fn` stayed an unresolved callee and
+///    died in codegen as `Unsupported` — the test entry could not reach the
+///    actor substrate at all, while the identical source in `fn main` ran.
+///    Nothing test-specific dispatches here: the driver settles, the pass
+///    retargets, coherence decides.
+/// 3. **lower** the body with those stamps + the fn-main fact set
 ///    ([`lower_test_floor`]).
-/// 3. **discover** the transitive user-fn callees, the entry's minted stamps
+/// 4. **discover** the transitive user-fn callees, the entry's minted stamps
 ///    seeding the walk (`collect_user_fns`) — a cross-module stamp rides
 ///    `floor` as a `Ref` for the cross-module emit to lower via `stamp_origin`.
 fn lower_test_body_and_discover<'a>(
-    body: (&ck_hir::Body, &ck_types::TypeckResults),
+    body: (&ck_hir::Body, &mut ck_types::TypeckResults),
     entry: (&'a LoadedFile, &ModuleScope, &ResolvedModule),
     tables: &Tables,
     analysis: &ClosureAnalysis,
@@ -253,7 +263,7 @@ fn lower_test_body_and_discover<'a>(
     let (f, scope, resolved) = entry;
     let (interner, mono) = io;
     let mut pending = Vec::new();
-    let stamps = super::mono::stamps_for_body(
+    let mut stamps = super::mono::stamps_for_body(
         hir,
         types,
         &analysis.intrinsics,
@@ -262,6 +272,17 @@ fn lower_test_body_and_discover<'a>(
         &mut pending,
         None,
     )?;
+    // The §2a actor-lifecycle entry, identical to `fn main`'s: a pinned trait
+    // call settles to its coherence-selected impl method.
+    super::mono::settle_pinned_trait_calls(
+        hir,
+        &f.tree,
+        &f.src,
+        scope,
+        tables,
+        interner,
+        (&mut stamps, types),
+    );
     let floor = lower_test_floor(
         (hir, types, &stamps),
         (f, scope, resolved),

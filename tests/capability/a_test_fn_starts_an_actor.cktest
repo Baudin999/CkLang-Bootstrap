@@ -1,0 +1,54 @@
+# page: /Widget.ck
+
+mod Widget
+
+actor Widget {
+  fn spawn() -> Unit {}
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — a `test fn` reaches the actor lifecycle exactly as `fn main`
+//         does.
+//
+// CELL: `Actor::start::<Mod::Ty>()` — a turbofish-pinned qualified trait call
+//       — in a top-level `test fn` body, on the `ckc test` path.
+//
+// Law:     the turbofish is the universal pin (CLAUDE.md · "Language, in one
+//          breath"), and a pinned trait call dispatches through the ONE
+//          coherence law: the pinned type keys `impl_of(trait, ty)`, one row,
+//          no ranking, no name probe. `Actor::start()` is the niladic ROOT
+//          doorway of the §2a generated `impl Actor<T>` (docs/actors.md · "The
+//          desugar"). None of that is entry-shape-specific, so the same source
+//          in a `test fn` must mean the same thing it means in `fn main`.
+// Position: the `ckc test` entry. The `fn main` position is covered by the
+//          corpus (`tests/corpus_test_run/spawn_births`).
+//
+// WHAT MOVED. Before test-fn 3c-ii the driver settled pinned trait calls on
+// the `fn main` path (`compile/fn_main.rs`) and the cross-module path
+// (`compile/cross_module.rs`) but NOT on the test path, so a `test fn`'s
+// `Actor::start::<…>()` kept the resolver's deliberate `Unresolved` callee all
+// the way to the backend and died there as `codegen: Unsupported` — while the
+// byte-identical call in `fn main` ran. The fix is the same call the other two
+// paths already make, not a test-specific dispatch: the driver settles, the
+// pass retargets, coherence decides. A test binary is not a special binary.
+//
+// `tests: 1 passed, 0 failed` is the whole claim. It discriminates on the
+// ASSERT, not on compiling clean: `Widget` is started and the predicate that
+// has to hold is about the started ref, so a compile that produced no
+// lifecycle call could not report it passed.
+//
+// Recorded test-fn 3c-ii (2026-08-13).
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn a_test_fn_can_start_an_actor() -> Unit {
+  let w: ActorRef<Widget::Widget> = Actor::start::<Widget::Widget>();
+  Assert::check(w.id != 0::usize, "the root doorway hands back a real id");
+}
+
+# capability
+
+tests: 1 passed, 0 failed

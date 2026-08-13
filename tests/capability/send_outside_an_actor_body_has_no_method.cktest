@@ -1,0 +1,78 @@
+# page: /Sink.ck
+
+mod Sink
+
+record Ping {}
+
+actor Sink {
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: OPEN — recorded, but whether refusing is correct is an owner call
+//         the docs do not settle. `.send` is not a method on `ActorRef<T>` at
+//         all; it is a page-local REWRITE that exists only inside an actor
+//         body, so every non-actor body is refused alike. Whether a non-actor
+//         entry may send is undesigned, not decided.
+//
+// CELL: `h.send(Mod::Msg { … })` on an `ActorRef<T>` held in a body that is
+//       NOT an actor body — here the canonical one, `fn main`.
+//
+// Law:     send is enqueue, decoupled from dispatch, and `ActorRef<T> = { id }`
+//          is a plain POD identity, not a pointer (docs/actors.md · "Send is
+//          enqueue; the tick is dispatch"). Nothing in that says the sender
+//          must itself be an actor — but nothing says it may not, and no
+//          construct spells an off-page send. The rewrite
+//          (`ck_load/src/desugar/rewrite.rs`) turns `h.send(Mod::Msg{…})` into
+//          `Mod::ck_send_Msg(c.sup, h.id, …)`, reaching the registry base as
+//          `c.sup` — the RECEIVER's own field. Off an actor page there is no
+//          `c`, so there is no rewrite and no method left to find.
+// Position: `fn main` — a non-actor body holding a live `ActorRef`. The
+//          in-actor position is the corpus app
+//          `tests/corpus_test_run/send_lowers`, where the identical expression
+//          lowers and delivers.
+//
+// WHY `fn main` IS THE RIGHT POSITION TO PIN. The question this cell was
+// probed for was "can a `test fn` send?" — and the answer turned out not to be
+// about the test path at all: the same source in `fn main` is refused
+// identically, same code, same stage (probed 2026-08-13, test-fn 3c-ii). So
+// the honest cell is the general one. Pinning it at `fn main` also makes it
+// observable: on the run path a `test fn` body is inert
+// (`test_fn_body_is_inert_on_the_run_path`), so a `.send` written inside one
+// is never checked at all and the cell would have recorded a vacuous
+// `runs: 0` — the refusal would have been invisible.
+//
+// AND THE TWO OBVIOUS CLOSURES ARE BOTH BLOCKED. Giving a non-actor body a
+// `c.sup` to thread means an ambient "current actor" — adopt/evict, a
+// `CellBase`, current-actor reachability — which is REJECTED BY NAME
+// (CLAUDE.md §4; docs/actors.md · "Rejected by name"). Making `.send` dispatch
+// by coherence like `Actor::start::<T>()` does means a new `Send<T, M>` trait
+// in the surface, which is new surface, not a slice. Either way it is an owner
+// decision, which is why this cell is OPEN rather than BROKEN: a refusal whose
+// correctness the docs do not settle is exactly what OPEN is for.
+//
+// `typecheck: E0728` is the whole claim, and the code matters: E0728 is "no
+// method `send` on type `ActorRef<Sink>` — no trait implemented for it declares
+// `send`", a METHOD-RESOLUTION failure. E0301 would mean a name failed to
+// resolve, which is a different law — `Sink`, `Ping` and the ref itself all
+// resolve fine, and the `Actor::start` on the line above it settles and would
+// have run. The refusal is about `send` and nothing else.
+//
+// Recorded test-fn 3c-ii (2026-08-13).
+
+mod Main
+
+fn main() -> Int {
+  let sink: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+  sink.send(Sink::Ping {});
+  41 + 1
+}
+
+# capability
+
+typecheck: E0728
