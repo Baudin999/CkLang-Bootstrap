@@ -31,8 +31,8 @@
 //! `docs/impl/lowering/01-cranelift-emit.md`.
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
 use std::fmt;
+use std::sync::LazyLock;
 
 use cranelift_codegen::ir::{TrapCode, Type, Value};
 use cranelift_codegen::isa::OwnedTargetIsa;
