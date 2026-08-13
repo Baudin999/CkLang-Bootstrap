@@ -14,8 +14,7 @@
 use std::collections::HashMap;
 
 use cranelift_codegen::ir::{AbiParam, Type, types};
-use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{FuncId, Linkage, Module, default_libcall_names};
+use cranelift_module::{FuncId, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use ck_hir::{FnId, LocalId};
@@ -202,6 +201,14 @@ pub fn emit_tests_object_freestanding(
 
     let regions = build_regions(&mut module, pointer, shared.mock_states)?;
     let op_cx = build_op_cx(shared.mock_states, &regions);
+    // The suite's tick registration sites, filled in as the bodies emit — the
+    // SAME collector the `fn main` path uses. An actor started from a `test fn`
+    // arms its drive through `Floor::tick` inside its generated `ck_arm`, which
+    // lands here as an ordinary user fn; the ONE recurrence in the entry shell
+    // then fires it. Before this the test path passed `None` and a tick was
+    // honest `Unsupported`, so a `test fn` could start an actor with a receive
+    // set but never see it dispatch.
+    let sites = super::tick::TickSites::default();
     let user_ids = user_fn::emit_user_fns(
         &mut module,
         pointer,
@@ -213,8 +220,7 @@ pub fn emit_tests_object_freestanding(
             shared.variants,
             entry.mem_types,
             shared.reshape,
-            // The test entry drives no recurrence — see its `UnitMainBody`.
-            None,
+            Some(&sites),
         ),
         &op_cx,
         Some(entry.alloc),
@@ -243,7 +249,7 @@ pub fn emit_tests_object_freestanding(
         pointer,
         shared,
         entry,
-        (&entry_ids, alloc_target),
+        (&entry_ids, alloc_target, &sites),
     )?;
     module
         .finish()
@@ -295,23 +301,25 @@ fn emit_one_test_freestanding(
 /// per-test behavior ids resolvable, returning the summed failure count as the
 /// `i64` word the hand-asm `_start` forwards. The LC10 boundary check reports
 /// an escaped raise on stderr + exit 101 before the normal return.
+///
+/// The definition itself is [`super::freestanding::define_entry`] — the ONE
+/// entry shape. A suite that started no ticking actor gets the byte-identical
+/// single `ck_entry` it always had; one that did keeps its body as the local
+/// `ck_main_body` and gets the recurrence wrapper, exactly as a `fn main`
+/// program does. `main_returns_int = true` because the suite's failure count IS
+/// the exit code, and the install fn is `None` because the test path retargets
+/// allocations in the codegen tier (`alloc_target`) rather than through an
+/// entry prologue.
 fn define_freestanding_entry(
     module: &mut ObjectModule,
     pointer: Type,
     shared: &SharedTestArtifacts<'_>,
     entry: &FreestandingTestEntry<'_>,
-    ids: (&HashMap<FnId, FuncId>, FuncId),
+    ids: (&HashMap<FnId, FuncId>, FuncId, &super::tick::TickSites),
 ) -> Result<(), CodegenError> {
-    let (entry_ids, alloc_target) = ids;
+    let (entry_ids, alloc_target, sites) = ids;
     let mut sig = module.make_signature();
     sig.returns.push(AbiParam::new(types::I64));
-    let entry_id = module
-        .declare_function(
-            super::freestanding::FREESTANDING_ENTRY_SYMBOL,
-            Linkage::Export,
-            &sig,
-        )
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let empty_mock = super::MockStateCx::default();
     let crash = super::raise::program_sink(
         super::raise::CrashSink::FreestandingMain,
@@ -333,35 +341,13 @@ fn define_freestanding_entry(
         reshape: shared.reshape,
         pointer,
         mock: &empty_mock,
-        // The test entry drives no recurrence — a tick here is honest
-        // `Unsupported`, never a registration nothing would fire.
-        ticks: None,
+        // The suite's own registration sites — an actor started from a `test
+        // fn` arms its drive here and the ONE recurrence fires it.
+        ticks: Some(sites),
         crash,
         alloc_target: Some(alloc_target),
         // The test entry returns the exit code (one word) — never wide by-value.
         ret_area: None,
     };
-    let mut ctx = module.make_context();
-    ctx.func.signature = sig;
-    let mut fb_ctx = FunctionBuilderContext::new();
-    {
-        let mut fb = FunctionBuilder::new(&mut ctx.func, &mut fb_ctx);
-        let block = fb.create_block();
-        fb.switch_to_block(block);
-        fb.seal_block(block);
-        let mut locals = super::LocalSlots::new();
-        super::emit_cfg_body(
-            &mut fb,
-            module,
-            &inputs,
-            &mut locals,
-            super::ReturnMode::ValueWord,
-        )?;
-        fb.finalize();
-    }
-    module
-        .define_function(entry_id, &mut ctx)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    module.clear_context(&mut ctx);
-    Ok(())
+    super::freestanding::define_entry(module, sig, &inputs, (true, None, sites))
 }

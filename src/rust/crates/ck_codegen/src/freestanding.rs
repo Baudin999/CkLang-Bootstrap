@@ -185,7 +185,15 @@ fn resolve_install_id(
 /// this file emitted before the grain existed. A program that did register one
 /// keeps its body as a private `ck_main_body` and gets an exported `ck_entry`
 /// that calls it, runs the ONE recurrence, and returns the program's last value.
-fn define_entry(
+/// **Both entry shapes come through here** (test-fn tick-drain): the `ckc test`
+/// entry ([`super::test_object`]) is the same shape with `main_returns_int =
+/// true` (its body value is the suite's failure count, the exit code) and no
+/// arena-install prologue (the test path retargets allocations in the codegen
+/// tier instead, through `UnitMainBody::alloc_target`). A test binary is not a
+/// special binary: an actor started from a `test fn` registers its tick in the
+/// same `TickSites`, and the ONE recurrence drains it here — never a second,
+/// test-only drive.
+pub(super) fn define_entry(
     module: &mut ObjectModule,
     sig: cranelift_codegen::ir::Signature,
     inputs: &UnitMainBody<'_>,
