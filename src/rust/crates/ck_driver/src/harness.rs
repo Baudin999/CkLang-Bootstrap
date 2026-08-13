@@ -9,11 +9,43 @@
 //! A failed **soft** assert is non-fatal: the test still runs to completion, so
 //! a failing test's stream is a full `TestStarted … TestFailed` — its failure is
 //! *reported*, never a crash. The suite verdict is binary and blocking
-//! (`docs/decisions/decisions-assert-model.md` §8): any failing test fails the suite.
+//! (`docs/testing.md`): any failing test fails the suite.
+//!
+//! **Today every verdict is vacuous** — see [`BODIES_ARE_DISPATCHED`].
 
 use std::collections::HashMap;
 
 use ck_wire::{ActorId, MetaEvent};
+
+/// Whether the emitted test entry actually **dispatches** each `test fn` body.
+///
+/// `false` today, and it is the single most important fact about `ckc test`:
+/// `tests/corpus/stdlib/Test.ck`'s `run_one` emits `TestStarted`, reads the
+/// per-test failed flag, and emits the verdict — but the call *through* the
+/// compiled body's address handle is staged until the genuine
+/// `intrinsic.call_indirect` floor opcode lands. So no test body executes, no
+/// `Assert` is ever reached, the failed flag is always 0, and **every test
+/// reports passed no matter what it asserts**.
+///
+/// A green suite that proves nothing is worse than no suite, so this constant
+/// is not a comment: while it is `false` the report carries
+/// [`VACUOUS_BANNER`] above and below every run, the summary reads `VACUOUS`
+/// rather than `ok`, and `ckc test` refuses to exit `0`
+/// (`crate::test_cmd`). The dispatch slice flips it to `true` in the same
+/// commit that lands the opcode — and `tests/capability/` moves
+/// `a_discovered_test_verdict_is_vacuous.cktest` in that same commit.
+pub const BODIES_ARE_DISPATCHED: bool = false;
+
+/// The banner printed above and below every `ckc test` report while
+/// [`BODIES_ARE_DISPATCHED`] is `false`.
+const VACUOUS_BANNER: &str = "\
+!! THESE RESULTS ARE VACUOUS — NO TEST BODY WAS EXECUTED.
+!! The test entry starts each `test fn` and reports a verdict, but the call
+!! into the compiled body is not lowered yet (Test.ck `run_one`, awaiting the
+!! `intrinsic.call_indirect` floor opcode). Every test below reports `ok`
+!! whatever it asserts; a failing assertion CANNOT show up here. Do not read
+!! this run as evidence that anything passed.
+";
 
 /// One test's reconciled outcome: its name, whether it passed, and the rendered
 /// failure lines (predicate + hint) for any soft assert that failed.
@@ -54,12 +86,32 @@ impl TestReport {
         self.tests.iter().all(|t| t.passed)
     }
 
+    /// Whether this report's verdicts mean anything at all: `false` while
+    /// [`BODIES_ARE_DISPATCHED`] is `false`, because then no test body ran and
+    /// every verdict is the floor's default. Kept separate from
+    /// [`Self::all_passed`] — that one answers "what did the stream say", this
+    /// one answers "is the stream worth believing" — so the CLI can refuse to
+    /// exit `0` without pretending a test failed.
+    #[must_use]
+    pub const fn verdicts_are_meaningful(&self) -> bool {
+        BODIES_ARE_DISPATCHED
+    }
+
     /// A human-readable report: one line per test, then a summary. The failing
     /// tests list their failed assertions indented beneath them.
+    ///
+    /// While [`BODIES_ARE_DISPATCHED`] is `false` the whole report is wrapped
+    /// in [`VACUOUS_BANNER`] — above *and* below, because a reader who scrolls
+    /// to the summary must not be able to miss it — and the summary word is
+    /// `VACUOUS`, never `ok`.
     #[must_use]
     pub fn render(&self) -> String {
         use std::fmt::Write as _;
         let mut out = String::new();
+        if !BODIES_ARE_DISPATCHED {
+            out.push_str(VACUOUS_BANNER);
+            out.push('\n');
+        }
         for test in &self.tests {
             if test.passed {
                 let _ = writeln!(out, "test {} ... ok", test.name);
@@ -70,13 +122,21 @@ impl TestReport {
                 }
             }
         }
+        let verdict = match (BODIES_ARE_DISPATCHED, self.all_passed()) {
+            (false, _) => "VACUOUS (no body ran)",
+            (true, true) => "ok",
+            (true, false) => "FAILED",
+        };
         let _ = write!(
             out,
-            "\ntest result: {}. {} passed; {} failed\n",
-            if self.all_passed() { "ok" } else { "FAILED" },
+            "\ntest result: {verdict}. {} passed; {} failed\n",
             self.passed_count(),
             self.failed_count(),
         );
+        if !BODIES_ARE_DISPATCHED {
+            out.push('\n');
+            out.push_str(VACUOUS_BANNER);
+        }
         out
     }
 }
@@ -126,7 +186,7 @@ fn render_failure(failed: &ck_wire::FailedAssert) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::reconcile;
+    use super::{BODIES_ARE_DISPATCHED, reconcile};
     use ck_span::{BytePos, FileId, Span};
     use ck_wire::{ActorId, AssertKind, FailedAssert, MetaEvent};
 
@@ -191,5 +251,52 @@ mod tests {
             report.tests[1].failures,
             vec!["1 == 2 — differs".to_owned()]
         );
+    }
+
+    /// The vacuous-verdict guard, in three layers, all keyed off the ONE
+    /// constant: while `BODIES_ARE_DISPATCHED` is false the rendered report
+    /// must carry the banner, must not word its summary `ok`, and must report
+    /// its verdicts as untrustworthy (which is what makes `ckc test` exit
+    /// non-zero). Whoever lands the dispatch flips the constant and this test
+    /// tells them, by failing, exactly which three places move with it.
+    #[test]
+    fn an_undispatched_suite_cannot_render_or_report_as_a_pass() {
+        let report = reconcile(&[
+            MetaEvent::TestStarted {
+                actor: ActorId(1),
+                test_name: "vacuous".to_owned(),
+            },
+            MetaEvent::TestPassed {
+                actor: ActorId(1),
+                test_name: "vacuous".to_owned(),
+            },
+        ]);
+        let rendered = report.render();
+        assert!(report.all_passed(), "the stream said passed");
+        assert_eq!(
+            report.verdicts_are_meaningful(),
+            BODIES_ARE_DISPATCHED,
+            "trustworthiness is the dispatch constant, nothing else"
+        );
+        if BODIES_ARE_DISPATCHED {
+            assert!(
+                !rendered.contains("VACUOUS"),
+                "bodies dispatch now — the vacuous banner must be gone"
+            );
+            assert!(rendered.contains("test result: ok."));
+        } else {
+            assert!(
+                rendered.contains("NO TEST BODY WAS EXECUTED"),
+                "the banner must lead the report:\n{rendered}"
+            );
+            assert!(
+                rendered.contains("test result: VACUOUS"),
+                "the summary must not read `ok`:\n{rendered}"
+            );
+            assert!(
+                !rendered.contains("test result: ok."),
+                "an unexecuted suite must never render an `ok` result:\n{rendered}"
+            );
+        }
     }
 }

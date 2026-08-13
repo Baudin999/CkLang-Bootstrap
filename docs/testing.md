@@ -67,6 +67,11 @@ directions, so a cell that starts *working* fails as loudly as one that breaks.
 
 - **Variants, never prose.** A failure names the error variant, so rewording a
   diagnostic cannot move a cell.
+- **Five outcome forms**, one per line: `typecheck:` codes · `lower:` /
+  `codegen:` variants · `runs:` an exit code · `tests:` a `ckc test` tally
+  (`2 passed, 1 failed`). The declared form picks which command is asked, never
+  what the answer is — a `tests:` cell that fails to compile still reports its
+  real compile stage.
 - **Authored, never blessed.** `CK_BLESS=1` round-trips a `# capability` block
   verbatim; bless can never silently re-declare what a cell does.
 - **BROKEN is authored, never computed** — it is not derivable from the declared
@@ -148,14 +153,34 @@ architecture, to be treated like an ADR when changed.
 | `actors.rs` | R9 the killed supervisor topology stays dead · R10 no page-local scan for spawn targets |
 | `caps.rs`, `scan.rs` | shared helpers |
 
-### The test chain is not connected
+### The test chain runs, and its verdicts are vacuous
 
-`run_tests` is a stub and `Test.ck`'s staged dispatch is dead, so a `test fn`
-body does not execute on the run path; effect rows are inert free text, so
-`effect Assert` in a row is unchecked; and `Assert::soft_check` is still the
-ambient, superseded shape. The cells `test_fn_body_is_inert_on_the_run_path` and
-`test_fn_row_names_an_undeclared_effect` pin this — read them rather than this
-paragraph for the outcome.
+`ckc test <dir>` compiles again: it discovers every top-level `test fn` by
+declaration kind, lowers each body, emits ONE freestanding object whose
+`ck_entry` calls the CkLang `Test::run_one` per test, runs it in the container,
+and reconciles the meta stream into a report.
+
+**No test body executes.** `Test.ck`'s `run_one` still has its dispatch through
+the compiled body's address staged, pending a genuine `intrinsic.call_indirect`
+floor opcode. Every discovered test therefore reports passed regardless of what
+it asserts. Three layers keep that from reading as a pass, all keyed off the one
+constant `ck_driver::harness::BODIES_ARE_DISPATCHED`: the report prints a
+vacuity banner above and below every run and words its summary `VACUOUS`;
+`ckc test` refuses to exit `0`; and the cell
+`a_discovered_test_verdict_is_vacuous` pins the tally, marked BROKEN.
+
+Effect mocks are not wired: `test { }` bundling died with the Rust actor/test
+back-end, so a `test fn` naming an effect parameter dispatches to a production
+provider like any other body. Effect rows are still inert free text, so
+`effect Assert` in a row is unchecked, and `Assert::soft_check` is still the
+ambient, superseded shape.
+
+Read the cells, not this paragraph, for the outcomes:
+`a_discovered_test_verdict_is_vacuous` ·
+`test_cell_form_is_inert_off_the_test_path` ·
+`test_fn_body_is_inert_on_the_run_path` ·
+`test_fn_row_names_an_undeclared_effect`. The `ckc test` path itself is gated by
+`ck_driver/tests/test_cmd_run.rs`.
 
 ### The entry point
 

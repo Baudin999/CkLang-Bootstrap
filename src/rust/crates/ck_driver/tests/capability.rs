@@ -46,7 +46,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use ck_cktest::{Capability, parse, reconcile_capability};
+use ck_cktest::{Capability, Stage, parse, reconcile_capability};
 use ck_codegen::{BackendOpt, CodegenError};
 use ck_driver::compile::CompileError;
 use ck_driver::run::RunError;
@@ -66,7 +66,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 313;
+const CELL_COUNT: usize = 315;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -120,7 +120,14 @@ fn check_cell(path: &Path, stdlib: &Path) -> Result<(), String> {
     }
 
     let app = TempApp::materialize(path, &test)?;
-    let actual = observe(app.dir(), stdlib, app.work_key())?;
+    // The declared stage picks the ENTRY POINT — `ckc run` or `ckc test` —
+    // never the answer: both observers report the real stage the compiler
+    // stopped at, so a `tests:` cell that stops at lowering still fails loudly
+    // with its `lower:` line.
+    let actual = match declared.stage() {
+        Stage::Tests => observe_tests(app.dir(), stdlib, app.work_key())?,
+        _ => observe(app.dir(), stdlib, app.work_key())?,
+    };
     let recon = reconcile_capability(declared, &actual);
     if recon.is_clean() {
         Ok(())
@@ -143,15 +150,52 @@ fn observe(app: &Path, stdlib: &Path, work_key: &str) -> Result<Capability, Stri
     );
     match outcome {
         Ok(run) => Ok(Capability::Runs(run.exit_code)),
-        Err(RunError::Compile(CompileError::FrontEnd(rendered))) => front_end_codes(app, stdlib)
+        Err(error) => classify_failure(app, stdlib, error),
+    }
+}
+
+/// The `tests:` twin of [`observe`]: run the app's `test fn`s through the real
+/// `ckc test` path and reconcile the meta stream into the per-test tally.
+///
+/// The tally comes from [`ck_driver::harness::reconcile`] — the same function
+/// the CLI prints — so a cell pins what the *tests* did, independently of
+/// whether the runner considers its own verdicts trustworthy (that gate lives
+/// in `harness::BODIES_ARE_DISPATCHED` and is gated by `test_cmd_run.rs`).
+/// A compile failure classifies exactly as on the run path.
+fn observe_tests(app: &Path, stdlib: &Path, work_key: &str) -> Result<Capability, String> {
+    let outcome = ck_driver::run::run_tests(
+        app,
+        stdlib,
+        ck_driver::container::TEST_CONTAINER,
+        work_key,
+        BackendOpt::default(),
+    );
+    match outcome {
+        Ok(run) => {
+            let report = ck_driver::harness::reconcile(&run.events);
+            Ok(Capability::Tests {
+                passed: report.passed_count(),
+                failed: report.failed_count(),
+            })
+        }
+        Err(error) => classify_failure(app, stdlib, error),
+    }
+}
+
+/// Classify a compile-path failure into the stage it stopped at — shared by
+/// both observers, so which command was asked can never change which stage a
+/// broken cell reports.
+fn classify_failure(app: &Path, stdlib: &Path, error: RunError) -> Result<Capability, String> {
+    match error {
+        RunError::Compile(CompileError::FrontEnd(rendered)) => front_end_codes(app, stdlib)
             .ok_or_else(|| {
                 format!(
                     "the front end rejected the cell, but the check pass reported no \
                      diagnostic to name it by. Rendered failure:\n{rendered}"
                 )
             }),
-        Err(RunError::Compile(CompileError::Lowering(e))) => Ok(Capability::Lower(e.kind().into())),
-        Err(RunError::Compile(CompileError::Codegen(e))) => Ok(Capability::Codegen(
+        RunError::Compile(CompileError::Lowering(e)) => Ok(Capability::Lower(e.kind().into())),
+        RunError::Compile(CompileError::Codegen(e)) => Ok(Capability::Codegen(
             // Two variants, matched structurally: the `# capability` name is the
             // variant, never a slice of the rendered message.
             match e {
@@ -160,7 +204,7 @@ fn observe(app: &Path, stdlib: &Path, work_key: &str) -> Result<Capability, Stri
             }
             .into(),
         )),
-        Err(other) => Err(format!(
+        other => Err(format!(
             "the cell stopped somewhere the matrix has no outcome form for — it is \
              neither a front-end, lowering, codegen, nor run result. Give it its own \
              `# capability` form rather than forcing it into an existing one:\n{other:?}"
@@ -282,7 +326,7 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 /// cells. Cells predating the STATUS convention (2026-08-12) carry no marker and
 /// are invisible here regardless of whether they are broken; see
 /// `unmarked_cells` below for that migration's own ratchet.
-const BROKEN_CELL_COUNT: usize = 34;
+const BROKEN_CELL_COUNT: usize = 35;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

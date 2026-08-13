@@ -68,6 +68,10 @@ use super::{CompileError, Tables};
 pub(super) enum Surface {
     /// The run path: every function that is part of the program.
     Run,
+    /// The test path (`ckc test`): the program's functions **and** every
+    /// `test fn` body, so a type error inside a test is a rendered
+    /// diagnostic, not a codegen surprise.
+    Tests,
 }
 
 impl Surface {
@@ -82,6 +86,7 @@ impl Surface {
     fn includes(self, origin: FnOrigin) -> bool {
         match self {
             Self::Run => origin != FnOrigin::Test,
+            Self::Tests => true,
         }
     }
 }

@@ -11,7 +11,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 use super::synthetic::synthetic_base;
 use super::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, MethodImpls,
-    RaiseFacts, SeatFacts, VariantFacts,
+    RaiseFacts, SeatFacts, TestFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -88,6 +88,7 @@ pub fn lower_body_with(
         &MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
+        TestFacts::default(),
         LoopFacts::default(),
         &super::seats::SeatFacts::default(),
     )
@@ -97,7 +98,8 @@ pub fn lower_body_with(
 /// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
 /// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`)
 /// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
-/// `alloc_lower`) **plus** the MA1.2 [`LoopFacts`] (the `while<N>`
+/// `alloc_lower`) **plus** the FS-test [`TestFacts`] (the test floor's four
+/// `= intrinsic` cell forms — `test_lower`) **plus** the MA1.2 [`LoopFacts`] (the `while<N>`
 /// bound-exceeded target — `loop_lower`; unarmed, a loop errors honestly
 /// rather than lowering an unenforced bound). An inert (default) table keeps
 /// each slice out of the way: raise calls lower as plain calls, `trap` stays
@@ -124,6 +126,7 @@ pub fn lower_body_full(
     method_impls: &MethodImpls,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
+    test_facts: TestFacts,
     loop_facts: LoopFacts,
     seats: &SeatFacts,
 ) -> Result<floor_ir::Body, LowerError> {
@@ -132,7 +135,7 @@ pub fn lower_body_full(
     // A bare (non-`Block`) root is a mock `state { }` field initializer — the
     // one surface whose list literal stays transitional (LC4, consumed whole).
     let bare_root = (!matches!(hir.expr(root).kind, hir::ExprKind::Block { .. })).then_some(root);
-    let mut cx = Lowering {
+    let cx = Lowering {
         hir,
         types,
         src,
@@ -144,6 +147,7 @@ pub fn lower_body_full(
         method_impls,
         raise_facts,
         arena_facts,
+        test_facts,
         loop_facts,
         seats,
         loop_factor: 1,
@@ -160,6 +164,24 @@ pub fn lower_body_full(
         checked_call_ok: None,
         body_ty: types.types.get(&root).cloned(),
     };
+    drive(cx, well_known, root_span)
+}
+
+/// Seed the assembled [`Lowering`] and walk the body to a finished
+/// [`floor_ir::Body`] — the tail of [`lower_body_full`], split out so that
+/// entry stays under the R4 function-LoC cap as fact tables accrue (its
+/// parameter list is the cap's real occupant, one line per driver-settled
+/// table).
+fn drive(
+    mut cx: Lowering<'_>,
+    // The `(String, List)` ids the pass NAMES types with — never a repr.
+    well_known: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
+    root_span: ck_span::Span,
+) -> Result<floor_ir::Body, LowerError> {
+    // Re-borrow the body out of `cx` first: the walk below needs `&mut cx`, and
+    // the HIR reference is `Copy` and independent of that borrow.
+    let body = cx.hir;
+    let root = body.root();
     cx.builder.set_string_id(well_known.0); // to NAME a synthesized constant
     cx.builder.set_list_id(well_known.1); // so a list-typed PARAMETER can be seeded
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
@@ -171,7 +193,7 @@ pub fn lower_body_full(
     // `state { }` field initializer's root is its bare value expression. Both
     // flatten to `Return`-terminated straight-line code unless a `match` (or
     // an LC10 trap merge) splits the flow.
-    let tail = match &hir.expr(root).kind {
+    let tail = match &body.expr(root).kind {
         hir::ExprKind::Block { stmts, tail } => cx.lower_scope_block(stmts, *tail, root_span)?,
         _ => Some(cx.lower_expr(root)?),
     };

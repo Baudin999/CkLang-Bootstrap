@@ -14,7 +14,6 @@
 //! arithmetic subset the Cranelift backend supports; anything else surfaces as a
 //! codegen error. Wider language coverage rides the R-cascade, not F3.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use ck_codegen::{AssertOps, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn};
@@ -25,7 +24,7 @@ use ck_codegen::{AssertOps, IntrinsicReshape, IntrinsicTargets, OpDispatch, User
 /// outside the crate.
 pub use ck_codegen::BackendOpt;
 use ck_diag::{Diagnostic, render_file};
-use ck_hir::{Interner, ItemRef, ModuleId, Symbol, TypeId};
+use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
 use ck_lower::floor_ir;
 use ck_resolve::{
@@ -58,6 +57,8 @@ mod recursion;
 pub(crate) mod seat_resolve;
 mod sizes;
 mod sizing;
+mod test_compile;
+mod testfloor;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
@@ -65,6 +66,7 @@ use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags}
 pub use mem::actor_arena_size;
 pub use recursion::{AppRecursion, analyze_app_recursion};
 pub use sizes::{GENERATOR as SIZES_GENERATOR, app_sizes};
+pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.
 #[derive(Debug)]
@@ -90,9 +92,10 @@ pub enum CompileError {
     /// failure). Carries the backend error itself, for the same reason
     /// [`Self::Lowering`] does.
     Codegen(ck_codegen::CodegenError),
-    /// The program declares an `actor` (or is a `ckc test` run): the Rust
-    /// actor and test runtime back-end was ripped out and is being re-expressed
-    /// in CkLang, so such a program does not compile to a runnable binary yet.
+    /// A single `.ck` file declares an `actor`: the actor lifecycle is the
+    /// stdlib's CkLang floor, which a single-file compile has no closure to
+    /// resolve. (`ckc test` no longer lands here — the test path compiles
+    /// again; see [`test_compile::compile_tests_object`].)
     ActorRuntimeRemoved,
 }
 
@@ -104,7 +107,7 @@ impl std::fmt::Display for CompileError {
             Self::Codegen(e) => write!(f, "ckc: codegen failed: {e}"),
             Self::ActorRuntimeRemoved => write!(
                 f,
-                "ckc: actor/test runtime is being re-expressed in CkLang and does not run yet"
+                "ckc: the actor runtime is being re-expressed in CkLang and does not run yet"
             ),
         }
     }
@@ -113,14 +116,20 @@ impl std::fmt::Display for CompileError {
 impl std::error::Error for CompileError {}
 
 /// The driver-settled **pass fact tables the entry paths arm together** —
-/// FS5-Arena's alloc retarget and the MA1.2 loop-bound table. Armed off the
-/// loaded closure's live CkLang units; a closure missing a unit leaves its
-/// half inert, and the lowering/codegen then fails honestly at the first
-/// construct that needed it (FS8: no libc fallback exists).
+/// FS5-Arena's alloc retarget, FS-test's test-cell special forms, and the
+/// MA1.2 loop-bound table. Armed off the loaded closure's live CkLang units; a
+/// closure missing a unit leaves its half inert, and the lowering/codegen then
+/// fails honestly at the first construct that needed it (FS8: no libc fallback
+/// exists).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SeamFacts {
     /// The FS5-Arena alloc-retarget table.
     pub(crate) arena: ck_lower::ArenaFacts,
+    /// The FS-test test-cell special-form table (`docs/testing.md`). Armed
+    /// only on the `ckc test` path ([`testfloor`]); inert everywhere else, so
+    /// a `Test::head()` outside a test compile stays an ordinary `Call` that
+    /// codegen refuses honestly.
+    pub(crate) test: ck_lower::TestFacts,
     /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
     pub(crate) loops: ck_lower::LoopFacts,
 }
@@ -460,7 +469,8 @@ fn emit_app_fn_main(
     // its claimed `(TypeId, from_literal-folded bits)`, in THIS emit interner.
     // Empty when the app carries no claimed literal — then the lowering path is a
     // byte-identical no-op.
-    let typed_bits = build_typed_literal_map(loaded, app_root, matcher, claims, &mut interner);
+    let typed_bits =
+        literal_claims::build_typed_literal_map(loaded, app_root, matcher, claims, &mut interner);
 
     // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
     // provider lowering, FS3), so find the entry `fn main` file first, then emit
@@ -501,54 +511,6 @@ fn emit_app_fn_main(
         "ckc: no `actor` or `fn main` declared in the app at `{}` to run",
         app_root.display()
     )))
-}
-
-/// The exotic-literal fold map for the app-owned files (`plan_literals` §5, slice
-/// 8d-i·b): each `TypedLit` side-record's span → the `(TypeId, bits)` its claim
-/// folds to. The `bits` are the claim's `from_literal` const-fold over the matched
-/// captures (run in the harness interner via `matcher`); the `TypeId` is the
-/// claimed newtype re-resolved in THIS emit `interner` (the harness id would be
-/// foreign to the lowered body). A literal whose fold or type-resolution does not
-/// land is left out — it lowers fail-soft to `Unsupported` (never a silent zero).
-fn build_typed_literal_map(
-    loaded: &LoadedProject,
-    app_root: &Path,
-    matcher: &crate::literal_lex::ClaimMatcher<'_>,
-    claims: &literal_claims::LiteralClaimTable,
-    interner: &mut Interner,
-) -> HashMap<Span, (TypeId, i64)> {
-    let mut map = HashMap::new();
-    for f in loaded.module_files() {
-        if !f.path.starts_with(app_root) {
-            continue;
-        }
-        for tl in &f.typed_literals {
-            let Some(claim) = claims.claims().get(tl.claim as usize) else {
-                continue;
-            };
-            let lexeme = &f.src[tl.span.start.to_usize()..tl.span.end.to_usize()];
-            let (Some(bits), Some(tid)) = (
-                matcher.fold(lexeme, claim),
-                resolve_claim_type(&claim.type_key, interner),
-            ) else {
-                continue;
-            };
-            map.insert(tl.span, (tid, bits));
-        }
-    }
-    map
-}
-
-/// Re-resolve a claim's written type key (`Date`, `Money<USD>`) to its [`TypeId`]
-/// in `interner` — the claimed newtype's HEAD name (before any `<…>`), a
-/// well-known scalar or a project-global nominal. The claim carries a `TypeId`
-/// too, but from the harness interner; the lowered body needs THIS interner's id.
-fn resolve_claim_type(type_key: &str, interner: &mut Interner) -> Option<TypeId> {
-    let head = type_key.split('<').next().unwrap_or(type_key).trim();
-    let sym = interner.intern(head);
-    interner
-        .well_known_scalar(sym)
-        .or_else(|| interner.nominal_id(sym))
 }
 
 /// The first `fn main` declaration in `tree`, in source order, if any. Mirrors

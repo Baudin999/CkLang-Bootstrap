@@ -137,6 +137,11 @@ impl Lowering<'_> {
         {
             return self.lower_newtype_ctor(hid, args);
         }
+        // FS-test: the armed test-floor special forms desugar whole at their
+        // call sites ([`Self::lower_test_form`] — a test-cell word load/store).
+        if let Some(desugared) = self.lower_special_form(hid, callee, args) {
+            return desugared;
+        }
         // LC10: `Panic::raise` desugars whole (`raise_lower`); a call to a
         // may-raise fn is legal only where the statement/tail hooks placed a
         // post-call check — anywhere else is an honest error.
@@ -168,6 +173,27 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// The armed special-form intercept — one gate, one table: FS-test's
+    /// test-floor forms (`test_lower` — a test-cell word load/store).
+    /// `Some(result)` when `callee` names a registered form; `None` for every
+    /// ordinary call. Split from [`Self::lower_call_expr`] under the R4
+    /// function-LoC cap, and kept as a gate (rather than inlined) because the
+    /// genuine `intrinsic.call_indirect` slice replaces its one table wholesale.
+    fn lower_special_form(
+        &mut self,
+        hid: HirExprId,
+        callee: HirExprId,
+        args: &[HirExprId],
+    ) -> Option<Result<ExprId, LowerError>> {
+        let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(f))) =
+            self.hir.expr(callee).kind
+        else {
+            return None;
+        };
+        let form = self.test_facts.form(f)?;
+        Some(self.lower_test_form(hid, form, args))
     }
 
     /// Lower a call's arguments. One marked-call rewrite from the sanctioned

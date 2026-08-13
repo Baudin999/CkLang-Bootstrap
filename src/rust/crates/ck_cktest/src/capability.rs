@@ -13,7 +13,7 @@
 //! runs: 42
 //! ```
 //!
-//! One line, one of four forms — the four places the pipeline can stop:
+//! One line, one of five forms — the places the pipeline can stop:
 //!
 //! | line | meaning |
 //! |---|---|
@@ -21,6 +21,23 @@
 //! | `lower: WithMutTarget`    | F1 rejects it with this `ck_lower::LowerError` variant |
 //! | `codegen: Unsupported`    | F2 rejects it with this `ck_codegen::CodegenError` variant |
 //! | `runs: 42`                | it compiles, links, and exits with this code |
+//! | `tests: 1 passed, 0 failed` | `ckc test` compiles + runs its `test fn`s to this reconciled tally |
+//!
+//! **What `tests:` adds, and why it is a separate form** (added 2026-08-13 with
+//! the `ckc test` revival). `runs:` drives `ckc run`, which by design ignores
+//! `test fn` bodies entirely — so before this form the *entire* test runner was
+//! unpinnable by the matrix, and the single most important fact about it (that
+//! a discovered test's verdict is currently vacuous, because the body never
+//! executes) had nowhere machine-checked to live. A `tests:` cell asks the
+//! other entry point and reconciles the harness's per-test tally, strictly and
+//! in both directions like every other form: the day a test body actually runs,
+//! a cell declaring `1 passed, 0 failed` over a deliberately false predicate
+//! fails and must be re-declared `0 passed, 1 failed`.
+//!
+//! The declared stage picks **which command is asked**, never what the answer
+//! is: a `tests:` cell that stops before an object is assembled still reports
+//! its real `typecheck:` / `lower:` / `codegen:` stage and fails loudly. The
+//! outcome is always observed, never declared.
 //!
 //! The failure forms name the error **variant**, never a substring of the
 //! rendered message: rewording a diagnostic must not move a cell. Variants are
@@ -48,7 +65,14 @@ pub enum Stage {
     /// F2 codegen (Floor IR → Cranelift → object) rejected it.
     Codegen,
     /// It compiled, linked, and ran.
+    ///
+    /// `Runs` and `Tests` are the two *entry points*, not two depths: they sit
+    /// at the same distance through the pipeline (both assembled and executed),
+    /// and `Tests` orders last only so a cell that moved between them reports
+    /// "the same stage, with a different result" rather than a bogus direction.
     Runs,
+    /// `ckc test` compiled, linked, and ran the app's `test fn`s.
+    Tests,
 }
 
 impl Stage {
@@ -60,6 +84,7 @@ impl Stage {
             Self::Lower => "lower",
             Self::Codegen => "codegen",
             Self::Runs => "runs",
+            Self::Tests => "tests",
         }
     }
 }
@@ -77,6 +102,16 @@ pub enum Capability {
     Codegen(String),
     /// It compiled, linked, and exited with this process exit code.
     Runs(i32),
+    /// `ckc test` compiled, linked, and ran the app's `test fn`s to this
+    /// reconciled tally. The tally — not the process exit code — because the
+    /// exit code of a test suite also carries the runner's own trustworthiness
+    /// gate, and a cell must pin what the TESTS did.
+    Tests {
+        /// How many discovered tests the meta stream reported as passed.
+        passed: usize,
+        /// How many it reported as failed.
+        failed: usize,
+    },
 }
 
 impl Capability {
@@ -88,6 +123,7 @@ impl Capability {
             Self::Lower(_) => Stage::Lower,
             Self::Codegen(_) => Stage::Codegen,
             Self::Runs(_) => Stage::Runs,
+            Self::Tests { .. } => Stage::Tests,
         }
     }
 
@@ -108,6 +144,9 @@ impl fmt::Display for Capability {
             Self::Lower(kind) => write!(f, "lower: {kind}"),
             Self::Codegen(kind) => write!(f, "codegen: {kind}"),
             Self::Runs(code) => write!(f, "runs: {code}"),
+            Self::Tests { passed, failed } => {
+                write!(f, "tests: {passed} passed, {failed} failed")
+            }
         }
     }
 }
@@ -147,14 +186,38 @@ pub fn parse_capability(body: &str, lineno: usize) -> Result<Capability, ParseEr
                 format!("`runs:` needs an integer exit code, got `{payload}`"),
             )
         }),
+        "tests" => parse_tests(payload, lineno),
         other => Err(bad(
             lineno,
             format!(
                 "unknown `# capability` stage `{other}`; expected one of \
-                 typecheck / lower / codegen / runs"
+                 typecheck / lower / codegen / runs / tests"
             ),
         )),
     }
+}
+
+/// `tests: 1 passed, 0 failed` — the reconciled per-test tally of a `ckc test`
+/// run. Spelled out in words rather than as a bare pair so a cell cannot be
+/// misread the wrong way round: which number is which is the whole content of
+/// a test-suite verdict.
+fn parse_tests(payload: &str, lineno: usize) -> Result<Capability, ParseError> {
+    let malformed = || {
+        bad(
+            lineno,
+            format!("`tests:` needs `<n> passed, <n> failed`, got `{payload}`"),
+        )
+    };
+    let (left, right) = payload.split_once(',').ok_or_else(malformed)?;
+    let passed = count_labelled(left, "passed").ok_or_else(malformed)?;
+    let failed = count_labelled(right, "failed").ok_or_else(malformed)?;
+    Ok(Capability::Tests { passed, failed })
+}
+
+/// `"  2 passed "` with `label = "passed"` → `Some(2)`; anything else `None`.
+fn count_labelled(part: &str, label: &str) -> Option<usize> {
+    let rest = part.trim().strip_suffix(label)?;
+    rest.trim().parse::<usize>().ok()
 }
 
 /// `typecheck: E0706, E0708` — a non-empty, comma-separated list of `E####`
@@ -268,6 +331,26 @@ mod tests {
     use crate::{parse, render_blessed};
 
     #[test]
+    fn parses_and_renders_the_tests_tally() {
+        let parsed = parse_capability("tests: 2 passed, 1 failed\n", 1).unwrap();
+        assert_eq!(
+            parsed,
+            Capability::Tests {
+                passed: 2,
+                failed: 1
+            }
+        );
+        // Round-trips through its own rendering, so bless can never re-spell it.
+        assert_eq!(parsed.to_string(), "tests: 2 passed, 1 failed");
+        assert_eq!(parse_capability(&parsed.to_string(), 1).unwrap(), parsed);
+        // The two counts are labelled, so they cannot silently swap.
+        assert_ne!(
+            parse_capability("tests: 1 passed, 2 failed\n", 1).unwrap(),
+            parsed
+        );
+    }
+
+    #[test]
     fn parses_the_four_outcome_forms() {
         assert_eq!(
             parse_capability("runs: 42\n", 1).unwrap(),
@@ -297,6 +380,9 @@ mod tests {
             ("runs: forty\n", "integer exit code"),
             ("lower: with_mut\n", "error-variant name"),
             ("typecheck: nope\n", "E0706"),
+            ("tests: 1 passed\n", "<n> passed, <n> failed"),
+            ("tests: one passed, 0 failed\n", "<n> passed, <n> failed"),
+            ("tests: 1 ok, 0 failed\n", "<n> passed, <n> failed"),
         ] {
             let err = parse_capability(body, 7).unwrap_err();
             assert_eq!(err.line, 7);

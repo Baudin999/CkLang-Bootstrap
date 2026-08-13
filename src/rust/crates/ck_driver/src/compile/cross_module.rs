@@ -431,6 +431,7 @@ fn lower_provider_fn<'a>(
         &method_impls,
         raise_facts,
         seam.arena,
+        seam.test,
         seam.loops,
         &seats,
     )

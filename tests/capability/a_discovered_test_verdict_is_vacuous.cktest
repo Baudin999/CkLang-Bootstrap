@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a `test fn` is discovered, started, and reported PASSED
+// without a single statement of its body ever executing. The verdict is
+// vacuous. This is the most important open defect in `ckc test`.
+//
+// CELL: one top-level `test fn` whose predicate is DELIBERATELY FALSE, on the
+// `ckc test` path.
+//
+// Law:     `docs/testing.md` — a `test fn` runs in the test binary, whose
+//          entry calls `Test::run_one` per discovered test; a failing soft
+//          assert poisons the running test, and the suite reports it FAILED.
+//          `2 == 3` is false, so the ONLY correct tally here is
+//          `tests: 0 passed, 1 failed`.
+// Position: top-level `test fn`, `ckc test` path, false predicate. The false
+//          predicate is the instrument, exactly as in the sibling cell
+//          `test_fn_body_is_inert_on_the_run_path`: a tally that says `passed`
+//          can only mean the assert was never evaluated.
+//
+// WHAT IS ACTUALLY BROKEN. `tests/corpus/stdlib/Test.ck`'s `run_one` emits
+// `TestStarted`, then reads the per-test failed flag and emits the verdict —
+// but the call THROUGH `behavior` (the compiled test body's address handle)
+// is staged: it awaits a genuine `intrinsic.call_indirect` floor opcode plus a
+// `FuncAddr` producer, and `run_one`'s own comment says so at the call site.
+// So the body never runs, `Assert::soft_check` is never reached, the failed
+// flag stays 0, and every discovered test reports passed no matter what it
+// asserts.
+//
+// This cell exists so that fact cannot be lost, softened, or believed. It is
+// the machine-checked half of a three-layer guard:
+//   1. this cell (the tally the runner actually produces today);
+//   2. `ck_driver/tests/test_cmd_run.rs` (the report's wording + exit code);
+//   3. `ck_driver::harness::BODIES_ARE_DISPATCHED` (the one constant all of it
+//      keys off, which also makes `ckc test` refuse to exit 0 while it is
+//      false, and prints a banner saying the results are vacuous).
+//
+// THE MOVE, when the dispatch lands: this cell fails, and its new line is
+// `tests: 0 passed, 1 failed`. Write that, flip `BODIES_ARE_DISPATCHED` to
+// `true`, drop the STATUS marker to WORKS, and LOWER `BROKEN_CELL_COUNT`.
+// Recorded with the `ckc test` revival (2026-08-13).
+
+mod Main
+
+fn main() -> Int {
+  0
+}
+
+test fn a_false_predicate_should_fail() -> Unit {
+  Assert::check(2 == 3, "two is not three");
+}
+
+# capability
+
+tests: 1 passed, 0 failed
