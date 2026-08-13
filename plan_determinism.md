@@ -179,12 +179,44 @@ becomes *loud*.
 
 ## 3. The retirement plan: unbounded becomes a refusal
 
-**Stage U0 — inventory the fallout, then pin it.** Read-only sweep of every
-corpus app's `sizes`/`--mem` expectations for `+ unbounded` (candidate found:
-`tests/corpus/algorithms_BST_trapped/Main.ck` mentions unbounded — unverified
-whether its *expectation* does). Every legitimately-unbounded app is either
-fixed (bound it in CkLang) or explicitly marked as a refusal fixture. The pin:
-commit the current outputs, per plan_sizes Stage 0 discipline.
+**Stage U0 — inventory the fallout, then pin it. LANDED (2026-08-13).** The
+sweep ran `ckc sizes` over **all 146** corpus directories, both roots, and read
+the classification structurally off the query tree (`kind::UNBOUNDED`) rather
+than out of rendered prose. Result: **32 apps, 396 unbounded components**,
+pinned in `tests/sizes_pin/unbounded_inventory.txt`, gated shrink-only by
+`ck_driver/tests/unbounded_inventory.rs`.
+
+Two things the position of record had wrong, both corrected by the sweep:
+
+- **`ml_tictactoe` is not the sole carrier** — it is the only carrier *among
+  the 36 apps under `tests/corpus/`*, which is the only root the sizes pin
+  covers. The other **31** carriers live in `tests/corpus_test_run/`, where no
+  size gate reached them and they could drift silently. That gap is what the
+  new inventory closes.
+- **`algorithms_BST_trapped` carries none.** It is refused by the front end, so
+  it has no tree to carry one; the `unbounded` its `Main.ck` and `trap.md`
+  mention is prose about recursive `data`, not an expectation.
+
+**Nothing was bounded in CkLang, and the reason is the finding.** All four
+causes are compiler-side, so no app edit can discharge them:
+
+| n | reason | why an app author cannot fix it |
+|---|---|---|
+| 375 | `bare String content` | **Probed:** `fn say(s: String<64>)` typechecks clean and yields byte-identical `+ unbounded`. `arena_size`'s `walk_nominal` pushes `StringContent` for any `is_string` nominal **without reading the written bound `N`** (`mod.rs:659-665`) — the bound is spellable and ignored. Same debt `corpus_test_run/records_01/Main.ck` calls "owned debt #3". |
+| 12 | `un-instantiated generic parameter` | a generic `fn`'s *declaration* is priced; its instantiations never are |
+| 8 | `unresolved type` | `Ty::Unknown` reaching a frame, in the DI/mock apps |
+| 1 | `LowerError::ListLayout` | a body that does not lower, so its allocations are unmeasurable |
+
+So all 32 are pinned as refusal fixtures — which is the honest U0 outcome, not a
+deferral: U1's `E07xx` refusal now has an exact, machine-checked worklist to
+drive to zero, and the dominant 95% of it retires the moment the fold reads
+`String<N>`. **That fold change is U1's precondition, not a separate concern.**
+
+One trap the sweep found and did not take: inlining `say` into its call sites
+makes `ml_tictactoe`'s report go clean, because the identical `String` frame in
+the stdlib's `fn of_str(s: String)` is not walked (the query prices app-owned
+bodies only). That is a blind spot, not a bound — the bytes are unchanged — and
+taking it would have bought a green pin by hiding the very thing U1 must refuse.
 
 **Stage U1 — the diagnostic.** An unbounded component in any actor's footprint
 is a compile **error** with its own code at `check`/`build`/`run` — the same
