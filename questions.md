@@ -192,7 +192,7 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
-  [Answers to #25–#34 written by Claude at the owner's direction, 2026-08-13,
+  [Answers to #25–#35 written by Claude at the owner's direction, 2026-08-13,
   applying the owner's standing doctrine; the owner may veto any of them.
   #33 carries the owner's live statement verbatim.]
 
@@ -443,3 +443,44 @@ makes the single blocker.
   (b) Re-scope the door to the ANALYSIS-ROW set (any unbounded row in the app = E0760 at check): fires on 12 apps including tests/corpus/ml_othello —
   bigger corpus impact, over-refuses apps whose composed program may be fine (un-instantiated generic declarations), but is honest as "this app
   contains something unprovable" and needs no new composition work.
+
+(a) — the door must never certify what it cannot see; a gate on a lying
+composition is worse than no gate, because drive-to-0 on a false 3 locks the
+lie in as law. Read the probe correctly: the 9 false certifications are the
+emergency, not the 3 refusals — "11152 B fully bounded" while calling a
+29-row carrier is a false proof in the flagship query TODAY, U1 or no U1.
+U1-pre2 cuts in three, with different legal standing per part:
+
+(a1) The cross-module edge drop is a BUG, not a design gap — resolution
+already yields the callee FnId and the module-scoped index loses it. Fix it
+first, as its own commit, independent of U1: every pin it changes is a false
+proof being retracted, and the re-pinned outputs are the evidence. Nothing
+about this waits on anything.
+
+(a2) The actor call-stack Σ from the per-fn stack rows the analysis already
+computes is SANCTIONED as interim composition — ruled here, not deferred to
+STACK: it adds no semantics and no new law, it sums numbers the pins already
+print, and plan_call_stack inherits and replaces it. Two conditions: it
+lands condemned-on-arrival — registered in DET-4's byte-fabric inventory so
+it cannot quietly persist as a second size law in Rust — and it invents
+nothing: only Σ over existing rows, no new stack modeling; anything needing
+a flow-of-execution decision stops and waits for plan_call_stack (#5/#8
+REF: STACK stands for semantics; it does not embargo arithmetic on numbers
+that already exist).
+
+(a3) Then U1's door on the truthful composition, per #13's staging: check
+error, drive to 0, then hard.
+
+(b) is NOT the door — over-refusal misreads §1, which gates the program's
+footprint, not the project's text; an un-instantiated generic declaration is
+not memory the program can ever use. But (b)'s row set is not discarded: it
+is the drive-to-0 RATCHET LEDGER — the U0 pins already inventory the rows,
+so everything (b) sees stays counted and shrink-only while the door gates
+only what is real. Door on the composition, ledger on the rows, and neither
+one blind.
+
+  36. E0608 ratification (from the boot-entry slice, 2026-08-13): a fn-main app that declares a roster must EXPORT its entry in Main.ckh — the shell
+  calls it cross-module, so the two-file law applies to the entry like any fn. The implementor made it a checked refusal (E0608) rather than a
+  compiler-synthesized header, reading #34's "the author spells nothing" as scoped to the instance-to-effect binding. A synthesized header would be
+  public API the author never wrote — the two-file law routed around by the component it constrains. Ratify the refusal, or rule synthesis? (Rec:
+  ratify the refusal — one honest line in a header beats invisible API.)
