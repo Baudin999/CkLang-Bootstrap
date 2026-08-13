@@ -297,3 +297,24 @@ retired and no Region load survives, the slice is a no-op and the ruling
 binds the future instead. Meanwhile it binds already: no NEW partial load may
 be written, and store_load_width's gate carries the law forward. Rule once
 today, cut once after the channel's consumers settle.
+
+  From the 3b attempt (orchestrator, 2026-08-13 — the agent probed, hit three genuine design walls, edited nothing):
+
+  30. ▲ The effect graph: before 3b, or inside it? The locked row law (effect-rows.md, 2026-05-27) says rows declare DIRECT incursions only —
+  transitive effects are inferred by the effect graph and never restated. So the frames that must CARRY a provider handle (main → mid → deep) are
+  exactly the frames forbidden to declare the row, and the threading needs transitive-incursion reachability the compiler cannot supply: the effect
+  graph is not built (docs/effects.md IST says so; grep confirms every `transitive` in-tree is emission call-graph discovery, not effect inference).
+  It is buildable as a fixpoint over the existing user_callees graph — but that machinery is what the queued E0413 slice owns. Ruling needed: does
+  the effect graph land as its own slice BEFORE 3b (my recommendation — E0413 and 3b then both consume it), or inside 3b?
+
+  31. ▲ Provider VALUE injection — the binding surface. docs/effects.md resolution law selects a provider MODULE (row / sole impl / config.{env}.ck);
+  nothing names an instance, and the file's own Open list marks "provider value injection" pending. Probed: config.dev.ck naming a stateful actor
+  provider changes nothing (identical E0507 + E0503). Who starts a stateful provider actor, under which Supervisor, with what lifetime, and what
+  spells the instance-to-effect binding? (Program.ck's instances-at-startup law from your #17 answer looks like the natural home — but that is a
+  ruling, not an inference I may make.)
+
+  32. ▲ The test-body seam: Floor::call_indirect is locked at `() -> ()` — its .ck header says widening (arguments, a returned value) is LC8 closure
+  conversion, and the leaf lowers with a hardcoded empty signature. Every route into a test body crosses that seam, so 3b→3d for the ASSERT case
+  cannot land on the current floor no matter how #30/#31 rule. IndirectSig already carries params (backend-ready, no producer — only a test
+  produces one). Ruling needed: widen via LC8 (reordering LC8 ahead of 3d), or give the test path a different sanctioned route? Sequencing option
+  on the table: a 3b restricted to the general (non-test) case could land once #30/#31 rule, but it would NOT unblock 3d — decide explicitly.
