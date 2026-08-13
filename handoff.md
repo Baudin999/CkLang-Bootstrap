@@ -21,12 +21,22 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
 - plan_phaseout QUEUED (c244573f): Rust -> mechanism only; gated on register
   zero, capabilities complete+tested, grammar pipeline complete.
 
-## The test-fn chain (owner-ordered, in order)
-- SLICE 3 (next): the Assert actor — effect Assert declared for real,
-  Assert::check sends to the actor, aggregation in actor STATE (compiler-
-  sized — the sanctioned memory pattern, no os_acquire), retires the four
-  condemned Test forms (ratchet 4 -> 0), ambient->actor migration atomic
-  with the now-real runner; overturned-doc rewrite rides along.
+## The test-fn chain (owner-ordered; slice 3 RESEQUENCED 3a-3d after four
+## probed blockers — a test body cannot send/start an actor, the test entry
+## drives no tick drain, OpDispatch binds FnId not a provider instance +
+## rows aren't name-resolved, and verdict readback needs request/reply)
+- 3a (IN FLIGHT): effect Assert declared in Assert.ck (Log precedent),
+  register_builtin_assert deleted, ops located at the driver seam, row NAME
+  RESOLUTION lands. Finding: effect Assert was already a real registered
+  effect in Rust — 3a relocates it to CkLang.
+- 3b: provider-INSTANCE DI along the declared row (OpDispatch grows past
+  OpId->FnId) — this retires the ambient cell.
+- 3c: actor substrate on the test path (Supervisor root, registry, drain;
+  start/send legal from the entry).
+- 3d: the Assert actor lands; ratchet 4 -> 0; verdict flow to actor state.
+- OWNER (new): assert vocabulary drift — registered check/equal/guard,
+  implemented check/equal only, slice-5 sketch says Assert::true (exists
+  nowhere); and guard's fatal-shape re-ruling (docs/meta-stream.md).
 - SLICE 4: `effect AST` — test fns parse source and inspect the tree as
   CkLang values (§2d capture records ARE the node types); Rust parser tests
   begin retiring.
