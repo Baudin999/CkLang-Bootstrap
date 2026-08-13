@@ -1,0 +1,48 @@
+# page: /Beacon.ck
+
+mod Beacon
+
+effect Beacon {
+  fn ping() -> Unit
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law, and both commands refuse alike.
+//
+// CELL: an interface call whose effect nothing provides.
+//
+// Law:     an effect name resolves to a concrete provider, or it is a compile
+//          error when zero exist (docs/effects.md · "Resolution to a
+//          provider"). And `ckc check` and `ckc run` must agree on whether a
+//          program is well-formed — a check that says yes to what a build
+//          refuses is not a check.
+// Position: zero providers — the simplest DI failure. The sibling positions are
+//          `an_actor_handler_that_reaches_state_is_not_an_operation` (a
+//          provider exists but supplies no operation) and the two-provider tie,
+//          which has no cell yet: probe, and the probe becomes one.
+//
+// `typecheck: E0503` is the whole claim, and it is a claim about the STAGE as
+// much as the code. Until DI moved to `ckc check`, this program checked CLEAN
+// and failed only at build: the front end had nothing to say and the matrix
+// could only have recorded it as a run, which it never reaches. Declaring it as
+// a `typecheck:` outcome is the machine-checked statement that the check now
+// carries the whole answer.
+//
+// Discriminates: `Beacon` is declared, so the effect and the operation both
+// RESOLVE — E0301 would mean the name failed, which is a different law. The
+// only thing missing is a provider, and `41 + 1` keeps the exit code away from
+// any value the front end could produce by accident on the day this moves.
+//
+// Recorded T17 (2026-08-13), the commit that moved provider DI to `ckc check`.
+
+mod Main
+
+fn main() -> Int {
+  Beacon::ping();
+  41 + 1
+}
+
+# capability
+
+typecheck: E0503

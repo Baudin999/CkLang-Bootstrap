@@ -545,13 +545,9 @@ fn closure_load_impl(
 
     let mut diags = closure_diags;
     diags.extend(parse_diagnostics_under(&loaded, app_root));
-    diags.extend(resolve_app_bodies(
-        &loaded,
-        app_root,
-        &linked,
-        &effects.table,
-        &mut interner,
-    ));
+    let (body_diags, interface_ops) =
+        resolve_app_bodies(&loaded, app_root, &linked, &effects.table, &mut interner);
+    diags.extend(body_diags);
     // F5a — the `ckc check` path additionally runs the type checker, exactly as
     // the run path does (`compile::compile_project_object` → the emit path's
     // `typecheck_app_closure`), so `ckc check` and `ckc run` agree on whether a
@@ -581,6 +577,14 @@ fn closure_load_impl(
                 &effects.table,
                 &mut interner,
             ));
+            diags.extend(provider_di_diagnostics(
+                &loaded,
+                app_root,
+                &linked,
+                &effects.table,
+                interface_ops,
+                &mut interner,
+            ));
         }
     }
     let diagnostics = group_diagnostics(&loaded, &diags, |p| p.starts_with(app_root));
@@ -589,6 +593,53 @@ fn closure_load_impl(
         diagnostics,
         stdlib,
     }
+}
+
+/// Provider DI (C4) at CHECK time — the SAME decision the emit path makes, over
+/// the same provider table and the same environment config, fed from the
+/// resolved HIR instead of lowered Floor IR
+/// (`crate::dispatch::dispatch_diagnostics`).
+///
+/// It used to run on the emit path ALONE, so `ckc check` called a program clean
+/// and `ckc run` then refused it — the two commands disagreeing about whether a
+/// program is well-formed, which is precisely what the F5a type stage exists to
+/// prevent. It also made the failure **untestable**: the capability matrix
+/// declares what the front end says or what a run does, and had no form for
+/// "clean, then the build fails".
+///
+/// Both halves of the provider story are reported here: **E0502 / E0507** from
+/// building the table (an unknown effect; a provider supplying no `fn` for an
+/// operation), and **E0503 / E0504 / E0505** from binding each call site.
+///
+/// Callers gate this on the app resolving cleanly, for the same reason the type
+/// stage is gated: an op whose own name did not resolve has no `OpId` to
+/// dispatch, and reporting "no provider" over a broken parse is cascade noise.
+fn provider_di_diagnostics(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    linked: &ck_resolve::LinkedProject,
+    effects: &ck_resolve::ProjectEffectTable,
+    interface_ops: Vec<(ck_hir::OpId, ck_span::Span)>,
+    interner: &mut Interner,
+) -> Vec<Diagnostic> {
+    let actor_provides = crate::compile::build_actor_provides(loaded);
+    let providers = ck_resolve::collect_project_providers(
+        crate::compile::provider_sources(loaded, &actor_provides),
+        linked,
+        effects,
+        interner,
+    );
+    let lowered = crate::compile::compiler_lowered_ops(effects, interner);
+    let env = crate::config::load_env_config(app_root, crate::config::DEFAULT_ENV);
+    let mut diags = providers.diagnostics;
+    diags.extend(crate::dispatch::dispatch_diagnostics(
+        interface_ops,
+        &providers.table,
+        &env,
+        interner,
+        &lowered,
+    ));
+    diags
 }
 
 /// The parse diagnostics of each module file under `root`, read off the load.
@@ -667,8 +718,9 @@ fn resolve_app_bodies(
     linked: &ck_resolve::LinkedProject,
     effects: &ck_resolve::ProjectEffectTable,
     interner: &mut Interner,
-) -> Vec<Diagnostic> {
+) -> (Vec<Diagnostic>, Vec<(ck_hir::OpId, ck_span::Span)>) {
     let mut diags = Vec::new();
+    let mut ops = Vec::new();
     for f in loaded.module_files() {
         let is_impl = matches!(f.kind, LoadedKind::Module { is_header: false });
         if !is_impl || !f.path.starts_with(app_root) {
@@ -685,9 +737,32 @@ fn resolve_app_bodies(
         };
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+        ops.extend(interface_ops(&resolved));
         diags.extend(resolved.diagnostics);
     }
-    diags
+    (diags, ops)
+}
+
+/// Every `Effect::op` reference one module's resolved bodies made, with the
+/// span it was written at — the raw material the check path's provider DI
+/// decides over (`crate::dispatch::dispatch_diagnostics`).
+///
+/// Read off `ResolvedBody::resolutions`, the resolver's own span → resolution
+/// map, so this is the SAME binding the emit path later lowers; it is not a
+/// second, parallel notion of "an interface call". Field-default initializers
+/// carry bodies of their own and are included — an effect call in one is a call.
+fn interface_ops(resolved: &ck_resolve::ResolvedModule) -> Vec<(ck_hir::OpId, ck_span::Span)> {
+    resolved
+        .bodies
+        .iter()
+        .chain(resolved.field_defaults.values())
+        .flat_map(|b| {
+            b.resolutions.iter().filter_map(|(span, r)| match r {
+                ck_resolve::Resolution::Op(op) => Some((*op, *span)),
+                _ => None,
+            })
+        })
+        .collect()
 }
 
 /// Attribute each diagnostic to its source file via the span's [`FileId`], keep
