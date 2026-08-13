@@ -10,10 +10,14 @@
 //!   reachable call chain, `rec<N>` aware (a bounded cycle reserves
 //!   `frame × (N+1)`; an unbounded one is reported unbounded, not sized).
 //!
-//! The call graph is the same one the recursion-safety query builds: a fn's
-//! direct callees are the `Item(Fn)` references its resolved body holds,
-//! restricted to this module (a cross-module cycle is impossible — the linker
-//! rejects a module cycle as E0601).
+//! A fn's direct callees are the `Item(Fn)` references its resolved body holds
+//! (`recursion::callee_fn_ids`, the one reader of a body's call edges), and the
+//! graph spans the **whole closure** — see [`program_graph`]. It is therefore
+//! NOT the recursion-safety query's graph, which stays per-module because
+//! E0901 reports a cycle against one page's entry list; a deepest call chain is
+//! a program question and a per-module graph answered it by stopping early.
+//! Cycles across modules cannot arise (the linker rejects a module cycle as
+//! E0601), so widening the graph cannot introduce one.
 //!
 //! # What a frame counts — the owner's law, folded from parts that existed
 //!
@@ -65,7 +69,7 @@ use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::LoadedFile;
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, NameToken, child_nodes};
-use ck_types::{CallGraph, InternerLayout, Ty, deepest_chain_rec, frame_size};
+use ck_types::{CallGraph, InternerLayout, Ty, TypeSize, deepest_chain_rec, frame_size};
 
 use super::super::Tables;
 use super::allocs;
@@ -98,8 +102,12 @@ pub(super) struct FnPlan {
     locals: Vec<Ty>,
     /// The declared `rec<N>` depth bound, if any.
     depth: Option<u64>,
-    /// Direct same-module callees, as indices into this file's plan list.
-    callees: Vec<usize>,
+    /// This fn's own identity, so the closure-wide graph can index it.
+    fn_id: FnId,
+    /// Direct callees as resolver identities — **not** file-local indices.
+    /// A program's deepest chain does not stop at a file boundary, so the
+    /// edges are resolved against the whole closure in [`program_graph`].
+    callee_ids: Vec<FnId>,
     /// Whether the §2a desugar declared this fn rather than the author
     /// (`ck_load::Expansions::is_generated_fn`).
     generated: bool,
@@ -117,8 +125,6 @@ pub(super) fn plan(
     interner: &mut Interner,
 ) -> Vec<FnPlan> {
     let rows = collect_rows(f, scope, interner);
-    let index_of: BTreeMap<FnId, usize> =
-        rows.iter().enumerate().map(|(i, r)| (r.fn_id, i)).collect();
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
         let (locals, floor) = frame_of(f, scope, resolved, ctx, r, interner);
@@ -128,7 +134,8 @@ pub(super) fn plan(
             span: r.span,
             locals,
             depth: r.decl.recursion_depth(&f.src),
-            callees: super::super::recursion::same_module_callees(r.fn_id, resolved, &index_of),
+            fn_id: r.fn_id,
+            callee_ids: super::super::recursion::callee_fn_ids(r.fn_id, resolved),
             generated: f.expansions.is_generated_fn(r.span.start.to_usize()),
             floor,
         });
@@ -298,32 +305,17 @@ pub(super) const GENERATED_LABEL: &str =
 /// The call graph spans BOTH groups — an authored fn's chain runs through the
 /// generated lifecycle and back, and cutting the graph at the group boundary
 /// would silently shorten it.
-pub(super) fn render_all(
-    file: &FilePlan<'_>,
-    inputs: &allocs::LowerInputs,
-    layout: &InternerLayout<'_>,
-) -> Vec<Node> {
-    // A frame is its slots PLUS what its body puts in the arena — the owner's
-    // law, and two existing folds: `frame_size` over the checked locals and
-    // `ck_lower`'s body-allocation walk (loop-scaled) over the Floor IR.
-    let frames: Vec<_> = file
-        .fns
-        .iter()
-        .map(|p| {
-            let mut frame = frame_size(&p.locals, layout);
-            frame.combine(allocs::footprint(p.floor.as_ref(), inputs, layout));
-            frame
-        })
-        .collect();
-    let mut graph = CallGraph::new();
-    for (p, frame) in file.fns.iter().zip(&frames) {
-        graph.add_rec_node(frame.clone(), p.callees.clone(), p.depth);
-    }
-
+pub(super) fn render_all(file: &FilePlan<'_>, base: usize, program: &ProgramGraph) -> Vec<Node> {
     let mut authored = Vec::new();
     let mut generated = Node::new(kind::GENERATED, GENERATED_LABEL);
     for (i, p) in file.fns.iter().enumerate() {
-        let node = render_one(file, p, &deepest_chain_rec(&graph, i), &frames[i]);
+        let at = base + i;
+        let node = render_one(
+            file,
+            p,
+            &deepest_chain_rec(&program.graph, at),
+            &program.frames[at],
+        );
         if p.generated {
             generated.push(node);
         } else {
@@ -334,6 +326,64 @@ pub(super) fn render_all(
         authored.push(generated);
     }
     authored
+}
+
+/// The **whole closure's** call graph and every fn's own frame, in one flat
+/// numbering: the files in report order, each file's fns in plan order, so a
+/// file's block starts at the running total of the blocks before it.
+///
+/// This exists because a deepest call chain is a program question, not a page
+/// question. Building one graph per file silently truncated every chain at the
+/// module boundary — `ml_othello`'s `main` reported a fully bounded 11152 B
+/// while calling `Othello::apply_move`, whose own row was unbounded — so the
+/// query answered "proven" for a program it had not finished looking at.
+/// (`plan_determinism.md` §3, ruling #35 (a1): the drop is a bug, and the pins
+/// it moves are false proofs being retracted.)
+pub(super) struct ProgramGraph {
+    graph: CallGraph,
+    frames: Vec<TypeSize>,
+}
+
+/// Assemble [`ProgramGraph`] over every planned fn in every file.
+pub(super) fn program_graph(
+    files: &[FilePlan<'_>],
+    inputs: &allocs::LowerInputs,
+    layout: &InternerLayout<'_>,
+) -> ProgramGraph {
+    // One flat index per fn, in the same order the report walks them, so a
+    // file's `base` is just the count of the fns before it.
+    let mut index_of: BTreeMap<FnId, usize> = BTreeMap::new();
+    for (i, p) in files.iter().flat_map(|f| f.fns.iter()).enumerate() {
+        index_of.insert(p.fn_id, i);
+    }
+
+    // A frame is its slots PLUS what its body puts in the arena — the owner's
+    // law, and two existing folds: `frame_size` over the checked locals and
+    // `ck_lower`'s body-allocation walk (loop-scaled) over the Floor IR.
+    let frames: Vec<TypeSize> = files
+        .iter()
+        .flat_map(|f| f.fns.iter())
+        .map(|p| {
+            let mut frame = frame_size(&p.locals, layout);
+            frame.combine(allocs::footprint(p.floor.as_ref(), inputs, layout));
+            frame
+        })
+        .collect();
+
+    let mut graph = CallGraph::new();
+    for (p, frame) in files.iter().flat_map(|f| f.fns.iter()).zip(&frames) {
+        // A callee the closure's plan set does not hold is not an edge we can
+        // price — a stdlib fn this query does not report on. It is dropped
+        // here, as it always was; what changed is that a callee in ANOTHER
+        // APP MODULE is now found instead of silently discarded.
+        let callees: Vec<usize> = p
+            .callee_ids
+            .iter()
+            .filter_map(|id| index_of.get(id).copied())
+            .collect();
+        graph.add_rec_node(frame.clone(), callees, p.depth);
+    }
+    ProgramGraph { graph, frames }
 }
 
 /// One function's node: its two numbers, its declared `rec<N>` bound, and every

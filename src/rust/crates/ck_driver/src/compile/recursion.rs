@@ -286,21 +286,41 @@ fn build_fn_entries(
         .collect()
 }
 
-/// The distinct same-module `fn` callees of `fn_id` (indices into the entry
-/// list), read from the fn's resolved body's `Item(Fn)` references.
-pub(super) fn same_module_callees(
-    fn_id: FnId,
-    resolved: &ck_resolve::ResolvedModule,
-    index_of: &BTreeMap<FnId, usize>,
-) -> Vec<usize> {
+/// The distinct `fn` callees of `fn_id`, as the [`FnId`]s the resolver produced
+/// — **every** callee, including one declared in another module.
+///
+/// This is the one place a body's call edges are read. Whether an edge is then
+/// *kept* is the caller's question, and the two callers answer it differently:
+/// [`same_module_callees`] narrows to one module's own entry list, while the
+/// size query indexes against the whole closure. Reading the resolutions twice,
+/// once per policy, is how the cross-module edges came to be dropped in one
+/// place and not the other.
+pub(super) fn callee_fn_ids(fn_id: FnId, resolved: &ck_resolve::ResolvedModule) -> Vec<FnId> {
     let Some(&body_idx) = resolved.bodies_by_fn.get(&fn_id) else {
         return Vec::new();
     };
     let mut seen = std::collections::BTreeSet::new();
     for res in resolved.bodies[body_idx].resolutions.values() {
-        if let Resolution::Item(ItemRef::Fn(callee)) = res
-            && let Some(&idx) = index_of.get(callee)
-        {
+        if let Resolution::Item(ItemRef::Fn(callee)) = res {
+            seen.insert(*callee);
+        }
+    }
+    seen.into_iter().collect()
+}
+
+/// The distinct same-module `fn` callees of `fn_id` (indices into the entry
+/// list). A callee the module does not declare is dropped, which is correct
+/// HERE — the recursion graph is per-module by construction (E0901 reports a
+/// cycle against one page's entry list) — and was the defect in the size
+/// query, which is a whole-program question. See [`callee_fn_ids`].
+pub(super) fn same_module_callees(
+    fn_id: FnId,
+    resolved: &ck_resolve::ResolvedModule,
+    index_of: &BTreeMap<FnId, usize>,
+) -> Vec<usize> {
+    let mut seen = std::collections::BTreeSet::new();
+    for callee in callee_fn_ids(fn_id, resolved) {
+        if let Some(&idx) = index_of.get(&callee) {
             seen.insert(idx);
         }
     }

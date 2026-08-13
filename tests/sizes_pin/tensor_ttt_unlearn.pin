@@ -9,22 +9,22 @@
 
 tests/corpus/tensor_ttt_unlearn
   tests/corpus/tensor_ttt_unlearn/Main.ck
-    fn main                                            816 B (frame slots + body allocations)
+    fn main                                            1320 B (frame slots + body allocations)
       frame (this activation)                          816 B (frame slots + body allocations)
-      stack (deepest call chain)                       816 B (frame slots + body allocations)
+      stack (deepest call chain)                       1320 B (frame slots + body allocations)
   tests/corpus/tensor_ttt_unlearn/Probes.ck
-    test fn removed_set_is_the_games_tactical_states   104 B (frame slots + body allocations)
+    test fn removed_set_is_the_games_tactical_states   448 B (frame slots + body allocations)
       frame (this activation)                          104 B (frame slots + body allocations)
-      stack (deepest call chain)                       104 B (frame slots + body allocations)
-    test fn removed_codes_decode_to_x_tactical_states  64 B (frame slots + body allocations)
+      stack (deepest call chain)                       448 B (frame slots + body allocations)
+    test fn removed_codes_decode_to_x_tactical_states  232 B (frame slots + body allocations)
       frame (this activation)                          64 B (frame slots + body allocations)
-      stack (deepest call chain)                       64 B (frame slots + body allocations)
-    test fn w1024_prefix_reuse_is_non_tautological     344 B (frame slots + body allocations)
+      stack (deepest call chain)                       232 B (frame slots + body allocations)
+    test fn w1024_prefix_reuse_is_non_tautological     848 B (frame slots + body allocations)
       frame (this activation)                          344 B (frame slots + body allocations)
-      stack (deepest call chain)                       344 B (frame slots + body allocations)
-    test fn unlearn_replay_bit_equals_fresh_without    400 B (frame slots + body allocations)
+      stack (deepest call chain)                       848 B (frame slots + body allocations)
+    test fn unlearn_replay_bit_equals_fresh_without    904 B (frame slots + body allocations)
       frame (this activation)                          400 B (frame slots + body allocations)
-      stack (deepest call chain)                       400 B (frame slots + body allocations)
+      stack (deepest call chain)                       904 B (frame slots + body allocations)
   tests/corpus/tensor_ttt_unlearn/Tul.ck
     fn put                                             32 B (frame slots + body allocations)
       frame (this activation)                          32 B (frame slots + body allocations)

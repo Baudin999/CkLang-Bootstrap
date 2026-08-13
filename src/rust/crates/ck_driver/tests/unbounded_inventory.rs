@@ -24,7 +24,7 @@
 //! a fact that is front-end only; this gate takes the narrow slice instead: no
 //! containers, no byte counts, just *what could not be bounded, and why*.
 //!
-//! # The rule: the inventory may only SHRINK
+//! # The rule: the inventory may only SHRINK — with ONE named exception
 //!
 //! Same shape as the condemned-allocation freeze in `architecture/alloc.rs`, and
 //! for the same reason. Every row is condemned — U1 refuses it — so:
@@ -37,6 +37,20 @@
 //! There is no allow-list. The table **is** the list, and it is closed by
 //! construction: membership is directory iteration over both roots, never a
 //! hand-kept set of names.
+//!
+//! **The exception — a retraction.** The ledger counts what the analysis
+//! *cannot prove*, not what the program *cannot bound*, and those differ
+//! whenever the analysis is not yet looking everywhere. When a blind spot in
+//! the analysis is fixed, rows appear that were always true and merely unseen,
+//! and the count goes UP while the compiler gets more honest, not less. That is
+//! a **false proof being retracted**, and it is the one legitimate growth.
+//!
+//! It has happened once, and the number is the record: ruling #35 (a1) made the
+//! size call graph span the whole closure instead of stopping at each module
+//! file, and the inventory went **50 → 263 components** across the same 12 apps.
+//! Nothing regressed; `ml_othello`'s `main` had been reporting `11152 B fully
+//! bounded` while calling `Othello::apply_move`, a carrier of 29 rows it could
+//! not see. Growth for any other reason is a regression and reads as one.
 //!
 //! # What a row is
 //!
@@ -123,7 +137,10 @@ fn every_unbounded_component_in_the_corpus_is_pinned() {
          plan_determinism.md Stage U1 turns each into an E07xx refusal — so the \
          inventory may only SHRINK. A NEW row means an app gained an unprovable \
          footprint; a REMOVED row means one was discharged and the pin owes an \
-         update in the same commit. Re-pin with\n  \
+         update in the same commit. The ONE legitimate growth is a retraction — \
+         the analysis stopped being blind somewhere and rows that were always \
+         true became visible; say so explicitly in the commit if that is what \
+         this is. Re-pin with\n  \
          {BLESS}=1 cargo test -p ck_driver --test unbounded_inventory",
         first_difference(&pinned, &observed),
     );

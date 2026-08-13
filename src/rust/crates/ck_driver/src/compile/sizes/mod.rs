@@ -131,11 +131,17 @@ pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileErr
     plans.sort_by(|a, b| a.path.cmp(&b.path));
     let list_id = super::sizing::list_type_id(&interner);
 
-    // Phase B — one layout, one fold, one tree.
+    // Phase B — one layout, one fold, one tree. The call graph spans the WHOLE
+    // closure (`fns::program_graph`): a deepest chain that stopped at the file
+    // boundary reported a bounded number for a program it had not finished
+    // walking.
     let layout = InternerLayout::new(&interner, &field_types, &payload_types, list_id);
+    let program = fns::program_graph(&plans, &inputs, &layout);
     let mut root = Node::new(kind::PROJECT, project_label(app_root));
+    let mut base = 0;
     for plan in &plans {
-        root.push(render_file(plan, &inputs, &layout, &interner));
+        root.push(render_file(plan, base, &program, &layout, &interner));
+        base += plan.fns.len();
     }
     // The program-level terms come last and are NOT any file's and NOT any
     // actor's: what the actors cost is above, what the drive costs is here.
@@ -274,7 +280,8 @@ const DESUGARED_POSITIONS: &str = "note: this page declares an `actor`, so the p
 /// in source order, then its functions.
 fn render_file(
     plan: &FilePlan<'_>,
-    inputs: &allocs::LowerInputs,
+    base: usize,
+    program: &fns::ProgramGraph,
     layout: &InternerLayout<'_>,
     interner: &Interner,
 ) -> Node {
@@ -285,7 +292,7 @@ fn render_file(
     for decl in &plan.decls {
         node.push(decls::render(decl, plan, layout, interner));
     }
-    for fn_node in fns::render_all(plan, inputs, layout) {
+    for fn_node in fns::render_all(plan, base, program) {
         node.push(fn_node);
     }
     node

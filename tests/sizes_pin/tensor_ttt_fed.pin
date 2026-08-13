@@ -136,19 +136,19 @@ tests/corpus/tensor_ttt_fed
       frame (this activation)                            48 B (frame slots + body allocations)
       stack (deepest call chain)                         136 B (frame slots + body allocations)
   tests/corpus/tensor_ttt_fed/Main.ck
-    fn main                                              1120 B (frame slots + body allocations)
+    fn main                                              1624 B (frame slots + body allocations)
       frame (this activation)                            1120 B (frame slots + body allocations)
-      stack (deepest call chain)                         1120 B (frame slots + body allocations)
+      stack (deepest call chain)                         1624 B (frame slots + body allocations)
   tests/corpus/tensor_ttt_fed/Probes.ck
-    test fn shard_replay_verdicts_are_one_one_zero_zero  368 B (frame slots + body allocations)
+    test fn shard_replay_verdicts_are_one_one_zero_zero  872 B (frame slots + body allocations)
       frame (this activation)                            368 B (frame slots + body allocations)
-      stack (deepest call chain)                         368 B (frame slots + body allocations)
-    test fn statistics_accepts_what_replay_rejects       528 B (frame slots + body allocations)
+      stack (deepest call chain)                         872 B (frame slots + body allocations)
+    test fn statistics_accepts_what_replay_rejects       1032 B (frame slots + body allocations)
       frame (this activation)                            528 B (frame slots + body allocations)
-      stack (deepest call chain)                         528 B (frame slots + body allocations)
-    test fn verified_merge_differs_from_naive_merge      392 B (frame slots + body allocations)
+      stack (deepest call chain)                         1032 B (frame slots + body allocations)
+    test fn verified_merge_differs_from_naive_merge      896 B (frame slots + body allocations)
       frame (this activation)                            392 B (frame slots + body allocations)
-      stack (deepest call chain)                         392 B (frame slots + body allocations)
+      stack (deepest call chain)                         896 B (frame slots + body allocations)
 
 ## `ckc run --mem` — exit 42
 

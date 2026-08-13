@@ -25,9 +25,9 @@ tests/corpus/tensor_backprop
       frame (this activation)                          16 B (frame slots + body allocations)
       stack (deepest call chain)                       16 B (frame slots + body allocations)
   tests/corpus/tensor_backprop/Main.ck
-    fn main                                            384 B (frame slots + body allocations)
+    fn main                                            416 B (frame slots + body allocations)
       frame (this activation)                          384 B (frame slots + body allocations)
-      stack (deepest call chain)                       384 B (frame slots + body allocations)
+      stack (deepest call chain)                       416 B (frame slots + body allocations)
   tests/corpus/tensor_backprop/Probes.ck
     test fn offset_law_addresses_matmul_operands       0 B (frame slots + body allocations)
       frame (this activation)                          0 B (frame slots + body allocations)
@@ -35,18 +35,18 @@ tests/corpus/tensor_backprop
     test fn transpose_symmetry_at_matmul_geometry      0 B (frame slots + body allocations)
       frame (this activation)                          0 B (frame slots + body allocations)
       stack (deepest call chain)                       0 B (frame slots + body allocations)
-    test fn matmul_forward_reproduces_hand_C           64 B (frame slots + body allocations)
+    test fn matmul_forward_reproduces_hand_C           96 B (frame slots + body allocations)
       frame (this activation)                          64 B (frame slots + body allocations)
-      stack (deepest call chain)                       64 B (frame slots + body allocations)
-    test fn backward_is_forward_over_transposed_views  112 B (frame slots + body allocations)
+      stack (deepest call chain)                       96 B (frame slots + body allocations)
+    test fn backward_is_forward_over_transposed_views  144 B (frame slots + body allocations)
       frame (this activation)                          112 B (frame slots + body allocations)
-      stack (deepest call chain)                       112 B (frame slots + body allocations)
-    test fn matmul_all_swapped_is_C_transpose          64 B (frame slots + body allocations)
+      stack (deepest call chain)                       144 B (frame slots + body allocations)
+    test fn matmul_all_swapped_is_C_transpose          96 B (frame slots + body allocations)
       frame (this activation)                          64 B (frame slots + body allocations)
-      stack (deepest call chain)                       64 B (frame slots + body allocations)
-    test fn descent_step_decreases_loss                128 B (frame slots + body allocations)
+      stack (deepest call chain)                       96 B (frame slots + body allocations)
+    test fn descent_step_decreases_loss                160 B (frame slots + body allocations)
       frame (this activation)                          128 B (frame slots + body allocations)
-      stack (deepest call chain)                       128 B (frame slots + body allocations)
+      stack (deepest call chain)                       160 B (frame slots + body allocations)
 
 ## `ckc run --mem` — exit 42
 
