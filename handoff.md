@@ -66,6 +66,11 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   the Assert case) · docs findings (coherence key, B7, two-file carve-out,
   plan_units) · .worktrees/ parked checkouts keep-or-discard · slice 1's
   fifth `tests:` verdict (merged; veto window open)
+- ▲ NEW (formal review): the capture-record footprint — §2d's synthesized
+  AST records are mutually recursive; inline bounded lists make TypeExpr at
+  depth 14 ~8^7 slots. Parser-stack bound and capture-record size are two
+  different quantities; nothing computes the second. Representation call
+  (spans-into-source? different capture model?) is the owner's.
 - phaseout (when active): FFI shape · Lower.ck claims-vs-table · LOC ratchet
 
 ## Gates
