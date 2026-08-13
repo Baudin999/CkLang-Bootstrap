@@ -1,4 +1,5 @@
-// Grammar.ckx — the grammar the DECLARATION FORMS are written in.
+// Grammar.ckx — THE GRAMMAR OF THE LANGUAGE: its terminal alphabet, its
+// keyword and glyph vocabulary, and its declaration / statement forms.
 //
 // `LiteralDSL.ck` is the rung below: a literal is a REGULAR language, and that
 // file declares the bounded-regular DSL every `pattern` is spelled in plus the
@@ -22,12 +23,34 @@
 // "Rust holds mechanism, CkLang holds content" split the lexer has run under
 // since docs/literals.md ("Rust holds mechanism, CkLang holds content").
 //
+// ── THE VOCABULARY IS DERIVED, NOT AUTHORED (§3.1; owner, 2026-08-13) ────────
+// There is NO keyword list in this file and there is no glyph table. Under
+// plan_grammar.md §3.1 "the closed set of `Tok(…)` spellings across all
+// productions IS the keyword/punctuation list. No keyword exists that no
+// production mentions." So the vocabulary is whatever the `'…'` spellings below
+// add up to, and `ck_driver/tests/grammar_stage1.rs` reconciles that derived set
+// against the lexer's own tables in BOTH directions on every run:
+//
+//   · a keyword `ck_lex/src/keywords.rs` can emit that no production mentions
+//     FAILS — the grammar would be incomplete;
+//   · a `'…'` spelling the lexer cannot emit FAILS — the grammar would be
+//     inventing surface.
+//
+// That is the machine meaning of "an actual grammar", and it is why the
+// production set below covers the whole declaration and statement surface
+// rather than the three forms Stage 1 opened with. The glyph half reconciles
+// against the UNION of this file and `Operators.ck`, because an operator glyph
+// is `Operators.ck`'s content (docs/operators.md: "every operator symbol is
+// DECLARED here … The compiler holds NO built-in `+`") — the grammar names the
+// CLASS (`glyph`), never the members, so declaring a new operator stays a
+// one-file change.
+//
 // ── WHY `.ckx` AND NOT `.ck` (owner, 2026-08-13) ────────────────────────────
 // The module loader discovers `.ck` and `.ckh` only (`ck_load`'s L2 discovery),
 // so a `.ckx` in the stdlib directory is INERT: it is neither parsed nor linked
 // nor sized. That is deliberate for Stage 1. This file is written as the
 // LANGUAGE INTENDS IT (SOLL), not as today's compiler happens to accept it
-// (IST), and three of its constructs are measured to be unreachable today —
+// (IST), and five of its constructs are measured to be unreachable today —
 // each pinned by a capability cell rather than argued about here:
 //
 //   · `grammar_syntax_claim_impl_is_read_as_a_literal_claim` — any `impl` that
@@ -45,18 +68,24 @@
 //     depth" = unbounded. A stdlib member whose size is unbounded is a §1
 //     violation; `.ckx` is what keeps it out of the closure until Stage 2 gives
 //     the form set a declared depth.
+//   · `grammar_terminal_names_a_private_literal_dsl_class` — the `Terminal`
+//     records below NAME `LiteralDSL.ck`'s closed classes (`alpha`, `alnum`),
+//     and those consts are E0302 PRIVATE: `LiteralDSL.ck` has no header, so the
+//     very vocabulary the layering law composes is sealed inside its own module.
+//     Everything else in that program resolves — the type `CharClass`, `Size`,
+//     `Char`, the record, the list literals. Only the naming fails.
 //
 // Stage 2 (the engine) and Stage 3 (declarations move) retire the `.ckx`, in
 // the commit that makes every line here compile AND size.
 //
 // ── THE BOUNDS, AND WHERE THEIR NUMBERS COME FROM ───────────────────────────
-// Every `max N` and every `Production<depth>` below cites, on its own line or
-// the line above, the MEASURED corpus maximum it was seeded from. A bound with
-// no measurement citation is indistinguishable from a magic 64
+// Every `max N`, every `{k,m}` and every `Production<depth>` below cites, on its
+// own line or the line above, the MEASURED corpus maximum it was seeded from. A
+// bound with no measurement citation is indistinguishable from a magic 64
 // (plan_grammar.md §7). The measurement is not prose: it is recomputed on every
 // test run by `ck_driver/tests/grammar_stage1.rs`, which fails if any declared
-// bound drops below what the corpus actually contains. That harness is the
-// ratchet's floor.
+// bound drops below what the corpus actually contains, AND fails if a bound
+// appears that no measurement seeds. That harness is the ratchet's floor.
 //
 // Measured 2026-08-13 over `tests/corpus/**/*.{ck,ckh}` (197 files):
 //
@@ -70,6 +99,17 @@
 //   M8  expression nesting depth                19   tensor_ttt/Main.ck:142
 //   M9  distinct top-level declaration keywords 15   corpus-wide
 //   M10 longest keyword spelling                11   `concurrency`
+//   M11 brace-block production frames           21   stdlib/LiteralDSL.ck
+//   M12 longest identifier spelling             61   tensor_isolate/Probes.ck
+//   M13 parameters in one `fn (…)`              12   stdlib/Tensor.ck
+//   M14 members in one trait/impl/actor/effect   6   stdlib/List.ck `impl`
+//   M15 statements in one block                175   tensor_ttt_fed/Main.ck `main`
+//   M16 arms in one `match`                      4   algorithms_BST_trapped/Main.ck
+//   M17 names in one `effect`/`composes` clause  7   stdlib/Types.ck
+//   M18 predicates in one `where` clause         2   stdlib/Floor.ck
+//   M19 members of one `or`-union type          17   stdlib/Floor.ck
+//   M20 items in one list literal               14   algorithms_BFS_trapped/Main.ck
+//   M21 top-level declarations in one file     212   stdlib/Prelude.ck
 //
 // DEPTH RULE (one rule, applied uniformly, so no number is chosen by hand):
 // a production's `depth` is the maximum number of production ACTIVATIONS the
@@ -79,10 +119,16 @@
 // exactly TWICE that measurement. 100% headroom, stated once, never
 // re-negotiated per production.
 //
+// THE CORPUS HAS EXACTLY TWO MEASURED CYCLES, and each is a rung's fixpoint:
+// `type_expr` ↔ `type_args` (the TYPE rung, M1) and `block` ↔ `stmt` (the
+// STATEMENT rung, M11). Every other production is acyclic, and the two Stage-5
+// seams below terminate the rest.
+//
 // Owner decisions embodied here (2026-08-13): P1 — `Field` is a PRODUCTION,
 // not a `Literal`-style claim; P2 — bounds are PER-PRODUCTION, corpus-seeded,
-// ratcheted; D8 — `Syntax<T>` mirrors `Literal<T>` FORM A (the claimed type is
-// the trait PARAMETER; one impl syntax, `impl Syntax<T>`, no `impl … for …`).
+// ratcheted; D7 — the token vocabulary lands HERE, in this file, now; D8 —
+// `Syntax<T>` mirrors `Literal<T>` FORM A (the claimed type is the trait
+// PARAMETER; one impl syntax, `impl Syntax<T>`, no `impl … for …`).
 
 mod Grammar
 
@@ -102,10 +148,10 @@ mod Grammar
 // the engine's stack for this production is `depth × frame`, computed, never
 // grown.
 //
-// 512 bytes: the longest production SOURCE below is 61 bytes (`record_decl`
-// and `variant` tie); 512 is `LiteralDSL.ck:35`'s `Pattern = String<256>`
-// doubled, because a production carries the two added powers a pattern does
-// not.
+// 512 bytes: the longest production SOURCE below is 295 bytes (`decl`, the
+// 14-way top-level alternation); 512 is `LiteralDSL.ck:35`'s
+// `Pattern = String<256>` doubled, because a production carries the two added
+// powers a pattern does not.
 newtype Production<depth: Size> = String<512>
 
 // `Captures` is NOT one fixed type: per claim, the checker SYNTHESIZES a
@@ -151,7 +197,64 @@ data TokenClass {
    FloatLit,       // a float literal token
    StrLit,         // a string literal token
    ClaimedLit,     // a world-type literal, matched by a settled `Literal<T>` claim
+   Glyph,          // ONE operator-glyph token, whose membership `Operators.ck` declares
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  THE TERMINAL LAYER — the grammar's alphabet, and where each letter of it is
+//  declared.
+//
+//  A grammar's terminals are the LEXER's tokens, and the layering law
+//  (`LiteralDSL.ck:15-19`) says the lexical rung is REGULAR while this rung is
+//  bounded-CF. So this section does NOT re-implement the character vocabulary:
+//  every terminal below is DEFINED IN TERMS OF `LiteralDSL.ck`'s closed six
+//  classes — `digit hex alpha alnum sign ws` — naming them, never inventing a
+//  seventh, and `grammar_stage1.rs` fails on any name outside that set.
+//
+//  `extra` is the honest part. A terminal whose characters are NOT all covered
+//  by the closed classes declares the residue, and the residue is the MEASURED
+//  reason that terminal cannot move down into `LiteralDSL.ck` today:
+//
+//    · `ident` needs `_`, and no closed class carries it. It cannot simply be
+//      written `alpha | '_'` down there either, because `LiteralDSL.ck:90`'s
+//      `Alt(List<Char, 8>)` is a single-CHAR alternation with no grouping — a
+//      class alternated with a char is outside the regular rung's closed form
+//      set. So the identifier rule is still Rust (`ck_lex/src/lib.rs`'s
+//      `is_ident_continue`). That is the terminal-layer half of open debt #48,
+//      and this file RECONCILES with it rather than replacing it: the harness
+//      proves the declaration below and `is_ident_continue` describe the SAME
+//      set of characters, in both directions. Replacing the table is Stage 2+.
+//    · `int_lit` needs `x` / `b` / `o` for the `0x` / `0b` / `0o` bases.
+//    · `float_lit` needs the decimal point; `str_lit` its delimiter.
+//
+//  `owner` names the content unit that declares the terminal's MEMBERSHIP —
+//  which spellings are in the class. It is `LiteralDSL` for the characters,
+//  `Types` for `claimed_lit` (a settled `Literal<T>` claim IS the membership
+//  rule), and `Operators` for `glyph` (an `operator` declaration IS it). The
+//  grammar names the class; it never enumerates the members, which is exactly
+//  why adding an operator or a world-type literal does not edit this file.
+// ═══════════════════════════════════════════════════════════════════════════
+
+record Terminal {
+   width:   Size,                  // maximum lexeme width, corpus-measured
+   classes: List<CharClass, 4>,    // the LOWER rung's closed classes its chars come from
+   extra:   List<Char, 4>,         // the residue no closed class carries
+   owner:   String<16>,            // the content unit declaring its membership
+}
+
+// 128 = 2.1 × M12 (the longest identifier the corpus spells).
+const ident:       Terminal = Terminal { width: 128, classes: [ alpha, alnum ], extra: [ '_' ], owner: "LiteralDSL" };
+// 24 holds `18446744073709551615` (20 digits) plus a `0x` base prefix and sign.
+const int_lit:     Terminal = Terminal { width: 24,  classes: [ digit, hex ],   extra: [ 'x', 'b', 'o' ], owner: "LiteralDSL" };
+// 32 holds a 20-digit integer part, the point, and a full f64 fraction.
+const float_lit:   Terminal = Terminal { width: 32,  classes: [ digit, sign ],  extra: [ '.' ], owner: "LiteralDSL" };
+// 256 = `LiteralDSL.ck:35`'s `Pattern = String<256>`: one declared string width.
+const str_lit:     Terminal = Terminal { width: 256, classes: [ ],              extra: [ '"' ], owner: "LiteralDSL" };
+// 64: a claimed literal's payload is its claim's `pattern`, whose own width is
+// declared there; 64 is the widest marker+payload the `Types.ck` claims reach.
+const claimed_lit: Terminal = Terminal { width: 64,  classes: [ ],              extra: [ ], owner: "Types" };
+// 3: the widest glyph the lexer emits is `..=`; the SET is `Operators.ck`'s.
+const glyph:       Terminal = Terminal { width: 3,   classes: [ ],              extra: [ ], owner: "Operators" };
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The closed grammar-form set — every node of a `Production` is EXACTLY one of
@@ -161,7 +264,7 @@ data TokenClass {
 //
 //  Surface spelling (inside a backtick `Production`)        → form
 //    'record'  '{'  ':'                                     → Tok    (quoted exact token)
-//    ident  int_lit  float_lit  str_lit  claimed_lit        → Class  (bareword token class)
+//    ident  int_lit  float_lit  str_lit  claimed_lit  glyph → Class  (bareword token class)
 //    a b                                                    → Seq    (juxtaposition)
 //    a | b                                                  → Alt                    ← power #2
 //    p{k}  p{k,m}  p+ max N                                 → Rep    (every repetition carries a max)
@@ -176,16 +279,15 @@ data GForm {
    // 12 = M10 + 1, and the harness fails the day a longer token is coined.
    Tok(String<12>),                // one lexer token, by exact spelling
    Class(TokenClass),              // one token class
-   // grammar-internal: the widest `Seq` below is 5 items (`record_decl`); 16 = 3.2×.
+   // grammar-internal: the widest `Seq` below is 14 items (`decl`); 16 = 1.1×.
    Seq(List<GForm, 16>),           // juxtaposition, in order
    // M9 = 15 distinct top-level declaration keywords in the corpus — the
-   // alternation Stage 3's `decl = record_decl | data_decl | …` must carry.
-   // 32 = 2.1× M9. (plan_grammar.md §2b proposed 8; the measurement refutes it.)
+   // alternation `decl` below carries. 32 = 2.1× M9.
    Alt(List<GForm, 32>),           // finite alternation between alternatives
    Rep(GForm, u16, u16),           // p{k,m} — bounded repetition
    Opt(GForm),                     // p?
-   // grammar-internal: the longest production name below is 14
-   // (`named_tuple_ty`), the longest capture name 7 (`payload`); 32 = 2.3×.
+   // grammar-internal: the longest production name below is 18
+   // (`concurrency_clause`), the longest capture name 9 (`otherwise`); 32 = 1.8×.
    Ref(String<32>),                // reference to a named production
    Cap(String<32>, GForm),         // <name: p> — named capture → a field on the synthesized record
 }
@@ -211,17 +313,41 @@ data GForm {
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  THE PRODUCTIONS.
-//  Depth arithmetic (the rule stated in the header, measured values in ()):
-//    type_expr      = 7  frames (M1, the type_expr ↔ type_args cycle)  → 14
-//    type_args      = 6  frames (M1 − 1, one rung inside that cycle)   → 12
-//    field          = 1 + type_expr(7)  =  8                           → 16
-//    record_decl    = 1 + field(8)      =  9                           → 18
-//    named_tuple_ty = 1 + field(8)      =  9                           → 18
-//    variant        = 1 + type_expr(7)  =  8                           → 16
-//    data_decl      = 1 + variant(8)    =  9                           → 18
-//    tuple_lit      = 1 + expr(M8=19)   = 20                           → 40
+//  THE TWO STAGE-5 SEAMS.
+//
+//  `expr` and `pattern` are referenced but not declared: they are the
+//  EXPRESSION rung, which plan_grammar.md §6 gives to Stage 5. A pattern is the
+//  binder side of an expression — `ConsPattern ::= PathExpr …` is built on a
+//  path expression, and a literal pattern is `LiteralDSL`'s rung — so the two
+//  arrive together or not at all. Naming them here is what makes every OTHER
+//  dangling reference a harness failure, and their frame count is M8 (the
+//  corpus's own expression nesting) until Stage 5 declares their productions.
 // ═══════════════════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  THE PRODUCTIONS — the start symbol, the declaration forms, the type rung,
+//  the statement rung. Every keyword and every non-operator glyph of the
+//  language is mentioned by exactly the production that uses it; the harness
+//  derives the vocabulary from these `'…'` spellings and reconciles it with
+//  `ck_lex` both ways.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── the start symbol ────────────────────────────────────────────────────────
+const source_file: Production<54> =     // 27 frames measured (1 + decl)
+  // max 512 = 2.4 × M21 (212 declarations, stdlib/Prelude.ck)
+  `<header: module_header> <decls: decl+ max 512>`;
+
+// M9 = 15 distinct top-level declaration keywords; the 14 alternatives here
+// carry them (`test` opens two of the forms, `let` and `const` share `let_stmt`
+// and `const_decl`). This is the alternation `GForm::Alt`'s width is seeded from.
+const decl: Production<52> =            // 26 frames measured (1 + trait_decl)
+  `<module: module_header> | <konst: const_decl> | <func: fn_decl> | <rec: record_decl> | <sum: data_decl> | <opaque: newtype_decl> | <alias: type_alias> | <face: trait_decl> | <imp: impl_decl> | <act: actor_decl> | <fx: effect_decl> | <op: operator_decl> | <check: test_decl> | <binding: let_stmt>`;
+
+// ── module ──────────────────────────────────────────────────────────────────
+const module_header: Production<18> =   // 9 frames measured (1 + provides_clause)
+  `'mod' <name: ident> <interface: provides_clause>?`;
+const provides_clause: Production<16> = // 8 frames measured (1 + M1)
+  `'provides' <face: type_expr>`;
 
 // ── the Field primitive: a PRODUCTION, not a literal claim (P1) ─────────────
 // A field's type is a type expression — recursive — and `LiteralDSL.ck:15-19`
@@ -239,6 +365,29 @@ const type_expr: Production<14> =       // 7 frames measured (M1, stdlib/List.ck
 const type_args: Production<12> =       // 6 frames measured (M1 − 1)
   // max 8 = 2 × M2 (4 args, stdlib/List.ck:222 `impl Mappable<…, …, …, …>`)
   `'<' <items: type_expr sep ',' max 8> '>'`;
+// An `or`-union is the ONE type-position word operator (`ck_parser/src/type_expr.rs`:
+// "only `or` produces a type (a union); `and` is constraint-only").
+const union_ty: Production<16> =        // 8 frames measured (1 + M1)
+  // max 32 = 1.9 × M19 (17 members, stdlib/Floor.ck `T is i8 or … or bit`)
+  `<members: type_expr sep 'or' max 32>`;
+const fn_ty: Production<18> =           // 9 frames measured (1 + return_ty)
+  // max 16 = 1.3 × M13 (12 parameters, stdlib/Tensor.ck)
+  `'Fn' '(' <params: type_expr sep ',' max 16> ')' <ret: return_ty>`;
+// A generic ARGUMENT is a type, or the wildcard `_` a `where` bound writes
+// (`fn capacity<T>(c: T) -> Size where T is Sized<_, _>`).
+const generic_arg: Production<16> =     // 8 frames measured (1 + M1)
+  `<ty: type_expr> | <hole: '_'>`;
+const generic_param: Production<16> =   // 8 frames measured (1 + M1)
+  `<name: ident> ( ':' <kind: type_expr> )?`;
+const generic_params: Production<18> =  // 9 frames measured (1 + generic_param)
+  // max 8 = 2 × M2 (the same `<…>` the corpus measures for type arguments)
+  `'<' <params: generic_param sep ',' max 8> '>'`;
+// The turbofish — THE universal explicit pin (docs/syntax.md).
+const turbofish: Production<18> =       // 9 frames measured (1 + generic_arg)
+  // max 8 = 2 × M2
+  `'::' '<' <args: generic_arg sep ',' max 8> '>'`;
+const return_ty: Production<16> =       // 8 frames measured (1 + M1)
+  `'->' <ty: type_expr>`;
 
 // ── record ──────────────────────────────────────────────────────────────────
 const record_decl: Production<18> =     // 9 frames measured (1 + field)
@@ -246,7 +395,12 @@ const record_decl: Production<18> =     // 9 frames measured (1 + field)
   // LANGUAGE limit, 12.8× the corpus worst case — and it is the same number
   // `plan_sizes.md` §4 types `Person.fields : List<Field, 64>` with. One
   // declared constant, two jobs, ratcheted in one place.
-  `'record' <name: ident> '{' <fields: field sep ',' max 64> '}'`;
+  `'record' <name: ident> <mixins: composes_clause>? '{' <fields: field sep ',' max 64> '}'`;
+// `composes` is the trait-participation clause a record, a `data` and a
+// `newtype` all carry (docs/records.md).
+const composes_clause: Production<16> = // 8 frames measured (1 + M1)
+  // max 8 = 1.1 × M17 (7 names, stdlib/Types.ck)
+  `'composes' <traits: type_expr sep ',' max 8>`;
 
 // ── the tuple discipline (docs/values.md) — three forms, three homes ────────
 // 1. `Tuple<u8, usize>` — the unnamed tuple TYPE: just a type_expr; no production.
@@ -266,4 +420,172 @@ const variant: Production<16> =         // 8 frames measured (1 + M1)
   `<name: ident> ( '(' <payload: type_expr sep ',' max 8> ')' )?`;
 const data_decl: Production<18> =       // 9 frames measured (1 + variant)
   // max 32 = 3.6 × M6 (9 cases, stdlib/LiteralDSL.ck `data Form`)
-  `'data' <name: ident> '{' <cases: variant sep ',' max 32> '}'`;
+  `'data' <name: ident> <mixins: composes_clause>? '{' <cases: variant sep ',' max 32> '}'`;
+
+// ── the other type declarations ─────────────────────────────────────────────
+const newtype_decl: Production<20> =    // 10 frames measured (1 + generic_params)
+  `'newtype' <name: ident> <generics: generic_params>? '=' <base: type_expr> <mixins: composes_clause>?`;
+const type_alias: Production<20> =      // 10 frames measured (1 + generic_params)
+  `'type' <name: ident> <generics: generic_params>? '=' <target: type_expr>`;
+
+// ── functions ───────────────────────────────────────────────────────────────
+const const_decl: Production<40> =      // 20 frames measured (1 + M8)
+  `'const' <name: ident> ':' <ty: type_expr> '=' <value: expr>`;
+// `rec<N>` — the recursion-depth marker (owner, 2026-07-01): a function that
+// recurses declares the frames it reserves. It is the `Production<depth>` of
+// the value rung, and the same law.
+const rec_marker: Production<2> =       // 1 frame measured (no references)
+  `'rec' '<' <depth: int_lit> '>'`;
+const effect_clause: Production<16> =   // 8 frames measured (1 + M1)
+  // max 8 = 1.1 × M17 (7 names, stdlib/Types.ck)
+  `'effect' <effects: type_expr sep ',' max 8>`;
+const where_pred: Production<18> =      // 9 frames measured (1 + union_ty)
+  `<subject: type_expr> 'is' <bound: union_ty>`;
+// The predicate separator is `,` OR `and` — `where From is … and To is …`
+// (`ck_parser/src/fn_decl.rs:262`, `Floor.ck:139`). `{0,8}` = 4 × M18
+// (2 predicates, stdlib/Floor.ck).
+const where_clause: Production<20> =    // 10 frames measured (1 + where_pred)
+  `'where' <head: where_pred> <tail: ( ( ',' | 'and' ) where_pred ){0,8}>`;
+// Four body shapes, one production: a block, `= expr`, `= intrinsic` (the floor
+// seam, docs/floor.md), and none at all (an abstract signature).
+const fn_body: Production<44> =         // 22 frames measured (1 + block)
+  `<body: block> | '=' <value: expr> | '=' <floor: 'intrinsic'>`;
+const fn_decl: Production<46> =         // 23 frames measured (1 + fn_body)
+  // max 16 = 1.3 × M13 (12 parameters, stdlib/Tensor.ck)
+  `'fn' <depth: rec_marker>? <name: ident> <generics: generic_params>? '(' <params: field sep ',' max 16> ')' <ret: return_ty>? <fx: effect_clause>? <bounds: where_clause>? <body: fn_body>?`;
+
+// ── traits, impls, effects ──────────────────────────────────────────────────
+// A trait body holds method signatures AND fields — traits carry fields
+// (docs/traits.md), so a member is a `fn_decl` or a `field`, interleaved.
+const trait_member: Production<48> =    // 24 frames measured (1 + fn_decl)
+  `<sig: fn_decl> | <slot: field>`;
+const trait_decl: Production<50> =      // 25 frames measured (1 + trait_member)
+  // max 64 = 10.7 × M14 (6 members, stdlib/List.ck `impl`)
+  `'trait' <name: ident> <generics: generic_params>? <mixins: composes_clause>? '{' <members: trait_member+ max 64> '}'`;
+// One impl syntax, `impl TypePath<Args>` — no `impl … for …` anywhere
+// (docs/traits.md; the same FORM A `Literal<T>` and `Syntax<T>` use).
+const impl_decl: Production<48> =       // 24 frames measured (1 + fn_decl)
+  // max 64 = 10.7 × M14
+  `'impl' <face: type_expr> '{' <methods: fn_decl+ max 64> '}'`;
+const effect_decl: Production<48> =     // 24 frames measured (1 + fn_decl)
+  // max 64 = 10.7 × M14
+  `'effect' <name: ident> '{' <ops: fn_decl+ max 64> '}'`;
+
+// ── actors — the computational unit, and a runtime boundary (docs/actors.md) ─
+// The boundary adds exactly ONE thing: `receive`. Everything else inside is
+// ordinary — functions are functions, and state is `let mut` bindings in the
+// actor's own scope (plan_actor_state.md §1/§2).
+const concurrency_clause: Production<2> = // 1 frame measured (no references)
+  `'concurrency' <slots: int_lit>`;
+const receive_slot: Production<44> =    // 22 frames measured (1 + block)
+  `'fn'? 'receive' <msg: type_args> '(' <payload: pattern> ')' <ret: return_ty>? <fx: effect_clause>? <limit: concurrency_clause>? <body: block>`;
+const actor_member: Production<48> =    // 24 frames measured (1 + fn_decl)
+  `<slot: receive_slot> | <binding: let_stmt> | <helper: fn_decl>`;
+const actor_decl: Production<50> =      // 25 frames measured (1 + actor_member)
+  // max 64 = 10.7 × M14
+  `'actor' <name: ident> <interface: provides_clause>? '{' <members: actor_member+ max 64> '}'`;
+
+// ── tests and their mocks (docs/testing.md) ─────────────────────────────────
+const test_decl: Production<48> =       // 24 frames measured (1 + fn_decl)
+  `'test' <target: fn_decl>`;
+const seed_fn: Production<48> =         // 24 frames measured (1 + fn_decl)
+  `'seed' <target: fn_decl>`;
+const state_field: Production<40> =     // 20 frames measured (1 + M8)
+  `<name: ident> ':' <ty: type_expr> '=' <init: expr>`;
+const state_block: Production<42> =     // 21 frames measured (1 + state_field)
+  // max 64 = 12.8 × M3 (a mock's state is a field list, and shares its bound)
+  `'state' '{' <fields: state_field sep ',' max 64> '}'`;
+const test_member: Production<50> =     // 25 frames measured (1 + seed_fn)
+  `<mock: state_block> | <seeded: seed_fn> | <helper: fn_decl>`;
+const test_block: Production<52> =      // 26 frames measured (1 + test_member)
+  // max 64 = 10.7 × M14
+  `'test' '{' <members: test_member+ max 64> '}'`;
+
+// ── operators — the header is grammar, the TABLE is `Operators.ck` ──────────
+// The glyph is a `glyph` token CLASS, never an enumerated set: `Operators.ck`
+// declares which glyphs exist, so a new operator is one declaration there and
+// no edit here (docs/operators.md, plan_operators §5).
+const operator_decl: Production<18> =   // 9 frames measured (1 + field)
+  // max 64 = 12.8 × M3 (an operator's field list shares the record bound)
+  `'operator' <fixity: ident> <sym: glyph> '{' <fields: field sep ',' max 64> '}'`;
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  THE STATEMENT RUNG — `block` ↔ `stmt`, the second measured cycle (M11).
+//  Its fixpoint is the corpus's own brace nesting, exactly as the type rung's
+//  is the corpus's own angle nesting.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const block: Production<42> =           // 21 frames measured (M11, the block ↔ stmt cycle)
+  // max 256 = 1.5 × M15 (175 statements, tensor_ttt_fed/Main.ck `main`)
+  `'{' <stmts: stmt+ max 256> <value: expr>? '}'`;
+const stmt: Production<40> =            // 20 frames measured (M11 − 1, one rung inside the cycle)
+  `<binding: let_stmt> | <deferred: defer_stmt> | <returned: return_stmt> | <trapped: trap_stmt> | <looped: while_stmt> | <iterated: for_stmt> | <branch: if_expr> | <matched: match_expr> | <value: expr> ';'`;
+
+// `let` and `;` are mandatory and greppable by design (docs/syntax.md); `mut`
+// is the binding side of the ONE mutation operator.
+const let_stmt: Production<40> =        // 20 frames measured (1 + M8)
+  `'let' 'mut'? <name: ident> ( ':' <ty: type_expr> )? '=' <init: expr> ';'`;
+const defer_stmt: Production<40> =      // 20 frames measured (1 + M8)
+  `'defer' <action: expr> ';'`;
+const return_stmt: Production<40> =     // 20 frames measured (1 + M8)
+  `'return' <value: expr>? ';'`;
+// `trap`, not `catch` (owner amendment 2026-07-02, docs/errors.md): the handler
+// binds directly by type.
+const trap_stmt: Production<44> =       // 22 frames measured (1 + block)
+  `'trap' '(' <caught: pattern> ')' <body: block>`;
+// Every loop carries a declared bound (owner decision, 2026-07-02) — `while<N>`
+// is `rec<N>` for iteration, and the reason a loop's frame cost is a number.
+const while_stmt: Production<44> =      // 22 frames measured (1 + block)
+  `'while' '<' <bound: int_lit> '>' <cond: expr> <body: block>`;
+const for_stmt: Production<44> =        // 22 frames measured (1 + block)
+  `'for' <binder: pattern> 'in' <seq: expr> <body: block>`;
+
+// ── branching: `if` and `match` are the only two primitives (docs/syntax.md) ─
+// The else-if chain is a bounded REPETITION, not recursion: `if` referencing
+// itself would open a third cycle with no corpus fixpoint, and the language
+// bounds every repetition anyway. `{0,16}` = 4 × M16 (4 arms,
+// algorithms_BST_trapped/Main.ck — the same branching pressure).
+const else_if: Production<44> =         // 22 frames measured (1 + block)
+  `'else' 'if' <cond: expr> <body: block>`;
+const else_block: Production<44> =      // 22 frames measured (1 + block)
+  `'else' <body: block>`;
+const if_expr: Production<46> =         // 23 frames measured (1 + else_if)
+  `'if' <cond: expr> <then: block> <chain: else_if{0,16}> <otherwise: else_block>?`;
+const when_guard: Production<40> =      // 20 frames measured (1 + M8)
+  `'when' <cond: expr>`;
+const match_arm: Production<42> =       // 21 frames measured (1 + when_guard)
+  `<pat: pattern> <guard: when_guard>? '->' <body: expr>`;
+const match_expr: Production<44> =      // 22 frames measured (1 + match_arm)
+  // max 64 = 16 × M16 (4 arms, algorithms_BST_trapped/Main.ck)
+  `'match' <subject: expr> '{' <arms: match_arm+ max 64> '}'`;
+
+// ── the expression forms this rung owns ────────────────────────────────────
+// One mutation operator: `with` (copy) and `with mut` (in place) —
+// docs/syntax.md#mutation. There is no assignment surface.
+const with_expr: Production<40> =       // 20 frames measured (1 + M8)
+  `<target: expr> 'with' 'mut'? <update: expr>`;
+// The range SIGIL — parser mechanism, not an `Operators.ck` row
+// (`ck_parser/src/expr.rs:175-182`), which is why its two glyphs are named here.
+const range_expr: Production<40> =      // 20 frames measured (1 + M8)
+  `<lo: expr> ( '..' | '..=' ) <hi: expr>`;
+// The TYPE ALGEBRA, in value position — words, never symbols, and never mixed
+// with the value-logical or bitwise algebras (docs/syntax.md: "Three algebras,
+// lexically disjoint").
+const type_test: Production<40> =       // 20 frames measured (1 + M8)
+  `<subject: expr> 'is' 'not'? <ty: type_expr>`;
+const type_pred: Production<42> =       // 21 frames measured (1 + type_test)
+  `'not'? <lhs: type_test> ( ( 'and' | 'or' ) <rhs: type_test> )?`;
+// `true` / `false` are lexed as KEYWORDS, not as a `Literal<Bool>` claim — the
+// one literal form the claim vocabulary does not reach.
+const bool_lit: Production<2> =         // 1 frame measured (no references)
+  `<yes: 'true'> | <no: 'false'>`;
+const list_lit: Production<40> =        // 20 frames measured (1 + M8)
+  // max 32 = 2.3 × M20 (14 items, algorithms_BFS_trapped/Main.ck)
+  `'[' <items: expr sep ',' max 32> ']'`;
+// `.` reads a member's VALUE; `::` is the path / projection operator, and its
+// turbofish form is above (docs/syntax.md, "Four punctuation operators").
+const member_access: Production<40> =   // 20 frames measured (1 + M8)
+  `<target: expr> '.' <member: ident>`;
+const lambda_expr: Production<40> =     // 20 frames measured (1 + M8)
+  // max 16 = 1.3 × M13
+  `'(' <params: field sep ',' max 16> ')' '=>' <body: expr>`;

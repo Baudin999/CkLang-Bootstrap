@@ -31,7 +31,7 @@
 
 mod Main
 
-data TokenClass { Ident, IntLit, FloatLit, StrLit, ClaimedLit }
+data TokenClass { Ident, IntLit, FloatLit, StrLit, ClaimedLit, Glyph }
 
 data GForm {
    Tok(String<12>),

@@ -19,7 +19,7 @@
 //! fail naming it; removing it restores green. Same for G2 over `data Form`,
 //! `data Marker` and the `CharClass` const set in `LiteralDSL.ck`.
 
-use super::grammar_dsl::{const_names_of_type, data_variants, productions, stdlib_unit};
+use super::grammar_dsl::{const_names_of_type, data_variants, productions, stdlib_unit, terminals};
 
 // -- G1: `Grammar.ckx` ---------------------------------------------------------
 
@@ -40,21 +40,111 @@ const GFORM_FORMS: &[&str] = &[
 /// The closed token-class set — the parser's sibling of `LiteralDSL.ck`'s six
 /// character classes. A class matches ONE lexer token; there are no
 /// user-defined classes, because a user-defined class would unbound the DSL.
-const GRAMMAR_TOKEN_CLASSES: &[&str] = &["Ident", "IntLit", "FloatLit", "StrLit", "ClaimedLit"];
+///
+/// `Glyph` is the class whose MEMBERSHIP lives in another content unit
+/// (`Operators.ck`), the way `ClaimedLit`'s lives in `Types.ck`'s `Literal<T>`
+/// claims. Naming the class rather than its members is what keeps declaring an
+/// operator a one-file change.
+const GRAMMAR_TOKEN_CLASSES: &[&str] = &[
+    "Ident",
+    "IntLit",
+    "FloatLit",
+    "StrLit",
+    "ClaimedLit",
+    "Glyph",
+];
 
-/// The productions `Grammar.ckx` §2c declares. Pinned for the same reason the
-/// form set is: the Stage-1 harness measures a corpus maximum per production,
-/// and a production that appears or disappears without the harness learning
-/// about it would take its bound out of the ratchet unnoticed.
+/// The TERMINAL layer — one declaration per token class, in the class's surface
+/// spelling. Pinned beside the class set because the two are one fact read from
+/// two shapes, and a terminal that quietly disappeared would take its
+/// corpus-seeded width out of the ratchet.
+const GRAMMAR_TERMINALS: &[&str] = &[
+    "ident",
+    "int_lit",
+    "float_lit",
+    "str_lit",
+    "claimed_lit",
+    "glyph",
+];
+
+/// The productions `Grammar.ckx` declares. Pinned for the same reason the form
+/// set is: the Stage-1 harness measures a corpus maximum per production, and a
+/// production that appears or disappears without the harness learning about it
+/// would take its bound out of the ratchet unnoticed.
+///
+/// The order is the file's: start symbol, the declaration forms, the type rung,
+/// then the statement rung.
 const GRAMMAR_PRODUCTIONS: &[&str] = &[
+    // the start symbol and the top-level alternation
+    "source_file",
+    "decl",
+    "module_header",
+    "provides_clause",
+    // the type rung
     "field",
     "type_expr",
     "type_args",
+    "union_ty",
+    "fn_ty",
+    "generic_arg",
+    "generic_param",
+    "generic_params",
+    "turbofish",
+    "return_ty",
+    // the declaration forms
     "record_decl",
+    "composes_clause",
     "named_tuple_ty",
     "tuple_lit",
     "variant",
     "data_decl",
+    "newtype_decl",
+    "type_alias",
+    "const_decl",
+    "rec_marker",
+    "effect_clause",
+    "where_pred",
+    "where_clause",
+    "fn_body",
+    "fn_decl",
+    "trait_member",
+    "trait_decl",
+    "impl_decl",
+    "effect_decl",
+    "concurrency_clause",
+    "receive_slot",
+    "actor_member",
+    "actor_decl",
+    "test_decl",
+    "seed_fn",
+    "state_field",
+    "state_block",
+    "test_member",
+    "test_block",
+    "operator_decl",
+    // the statement rung
+    "block",
+    "stmt",
+    "let_stmt",
+    "defer_stmt",
+    "return_stmt",
+    "trap_stmt",
+    "while_stmt",
+    "for_stmt",
+    "else_if",
+    "else_block",
+    "if_expr",
+    "when_guard",
+    "match_arm",
+    "match_expr",
+    "with_expr",
+    "range_expr",
+    "type_test",
+    "type_pred",
+    "bool_lit",
+    "list_lit",
+    "member_access",
+    "lambda_expr",
 ];
 
 #[test]
@@ -69,6 +159,12 @@ fn g1_grammar_form_set_is_closed() {
         "Grammar.ckx `data TokenClass`",
         &data_variants(&src, "TokenClass"),
         GRAMMAR_TOKEN_CLASSES,
+    );
+    let declared: Vec<String> = terminals(&src).into_iter().map(|t| t.name).collect();
+    assert_set(
+        "Grammar.ckx `const … : Terminal`",
+        &declared,
+        GRAMMAR_TERMINALS,
     );
     let declared: Vec<String> = productions(&src).into_iter().map(|p| p.name).collect();
     assert_set(

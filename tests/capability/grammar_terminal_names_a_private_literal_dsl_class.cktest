@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: BROKEN
+//
+// CELL: the TERMINAL LAYER of `Grammar.ckx` — a grammar terminal declared as a
+//       composition of `LiteralDSL.ck`'s closed character classes.
+//
+// Law:     the two rungs compose. `LiteralDSL.ck:15-19` owns the REGULAR
+//          vocabulary (`digit hex alpha alnum sign ws`, the closed set an owner
+//          decision fixed on 2026-07-11) and `Grammar.ckx` — the bounded-CF rung
+//          above it — DEFINES its terminals in terms of that vocabulary rather
+//          than re-implementing it. `ident`'s characters are `alpha ∪ alnum ∪
+//          '_'`, and naming the classes is what makes that a composition
+//          instead of a second, drifting copy.
+// Position: the naming itself — one `record` field holding the two classes the
+//          `ident` terminal is built from, reached from another module.
+//
+// It stops at RESOLUTION: **E0302, the classes are PRIVATE.** `LiteralDSL.ck`
+// has no `LiteralDSL.ckh`, and a module's members are public only where its
+// header declares them (docs/modules.md), so `LiteralDSL::alpha` is unreachable
+// from anywhere else in the language. Unqualified it is E0301 instead — `alpha`
+// is simply not in scope — which is the same wall from the other side.
+//
+// The finding is precise, and it is why the terminal layer is `.ckx` content
+// rather than a compiled unit: everything ELSE in this program resolves. The
+// TYPE `CharClass` is reachable, `Size`, `Char` and `String<16>` are reachable,
+// the record builds, the list literals type. The only thing the language cannot
+// express today is naming a member of the very class set the layering law is
+// written over — the vocabulary is content, and the content is sealed.
+//
+// Stage 2 either gives `LiteralDSL.ck` a header that publishes the six classes,
+// or the terminal layer's `classes` field stays a `.ckx` declaration the harness
+// reads as text. Until then `grammar_stage1.rs` gates the composition by
+// READING both files, which is the same fact checked one rung out from the
+// compiler.
+
+mod Main
+
+record Terminal {
+  width:   Size,
+  classes: List<CharClass, 4>,
+  extra:   List<Char, 4>,
+  owner:   String<16>,
+}
+
+const ident: Terminal = Terminal { width: 128, classes: [ LiteralDSL::alpha, LiteralDSL::alnum ], extra: [ '_' ], owner: "LiteralDSL" };
+
+fn main() -> Int = 0
+
+# capability
+
+typecheck: E0302, E0302
