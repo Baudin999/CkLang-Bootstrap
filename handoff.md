@@ -1,60 +1,63 @@
 # handoff.md — position of record (OVERWRITE every update, never append)
 
-Updated: 2026-08-13 · branch: wip_v2 · tip: 009fb4ed+ · TWO slices in flight.
+Updated: 2026-08-13 · branch: wip_v2 · tip: 36108046+ · ONE slice in flight.
 Read first: CLAUDE.md · the ACTIVE plans (grammar, sizes, determinism,
-call_stack; phaseout QUEUED) · questions.md (all #1–23 ruled, acks inline) ·
+call_stack; phaseout QUEUED) · questions.md (#1–23 ruled; #25/#26 NEW, open) ·
 cpu_broken.md (degraded CPU core; gate ONLY via scripts/test-rotate.sh).
 
 ## Position
 - plan_grammar: Stages 1+1b+revision LANDED (de02da0e). Next: Stage 2
   (generic engine + parallel differ) — UNGATED, largest slice, runs ALONE.
-- plan_sizes: S0 pin LANDED (4e8afa03). #10 RULED (bytes law stands;
-  B-suffix reporting rides S1a; DataSize queued on units) · #11 RULED (tag
-  DERIVED). S1a IN FLIGHT (see below); S1b/1c next after it.
-- plan_determinism: U0 LANDED + merged (009fb4ed, gate green rotation #6):
-  32 apps / 396 unbounded components, 0 bounded (all four causes compiler-
-  side), refusal-pinned in tests/sizes_pin/unbounded_inventory.txt behind
-  shrink-only gate ck_driver/tests/unbounded_inventory.rs. Position
-  corrected: 31 of 32 carriers were in corpus_test_run, outside every gate;
-  BST_trapped carries none. U1 precondition NAMED: walk_nominal must read
-  String<N> (mod.rs:659-665) — else E07xx fires on 32 apps with no legal
-  fix. B7 RETIRED (#20). DET-2 door RULED: check-error → 0 → hard.
-- plan_call_stack: nine [PROPOSED] await owner. Untouched.
-- TESTING (owner priority): 1, 2, 3a, 3c-i, DI-at-check MERGED. 3c-ii IN
-  FLIGHT (see below). 3d next (roster RULED check/true/equal; `true` needs
-  the contextual-name mechanism); CONDEMNED_COMPOUNDS 4 → 0 in 3d.
+- plan_sizes: S0 pin LANDED. #10 RULED (bytes law stands; B-suffix rides
+  S1a) · #11 RULED (tag DERIVED). S1a IN FLIGHT; S1b/1c after it.
+- plan_determinism: U0 LANDED (009fb4ed): 32 apps / 396 unbounded
+  components refusal-pinned, shrink-only gate unbounded_inventory.rs; 31
+  of 32 carriers were ungated in corpus_test_run. U1 precondition:
+  walk_nominal must read String<N>. DET-2 door RULED: check → 0 → hard.
+- plan_call_stack: nine [PROPOSED] await owner.
+- TESTING (owner priority): 1, 2, 3a, 3c-i, DI-at-check, 3c-ii MERGED
+  (36108046, gate green rot#7). 3c-ii landed the ONE missing settle call —
+  Actor::start/Spawn::spawn legal from a test fn via fn_main's own channel;
+  .send proven NOT a test-path gap (E0728 everywhere, pinned OPEN); the
+  boundary cell an_actor_handler_that_reaches_state... already existed
+  (BROKEN, from DI-at-check — prior handoff line was stale). Tick drain
+  NOT landed: BLOCKED on #25 (live §1 defect: FS-test cell writes one word
+  past SIZE=16; .bss ordering hides it; gdb-confirmed corruption of
+  ck_tick_table when armed). 3d (Assert actor) is GATED on #25.
+  CONDEMNED_COMPOUNDS still 4 (retire in 3d).
 - Infra: test.sh refuses unless CK_VIA_TEST_ROTATE=1 (dd8be384).
 
-## In flight (Opus agents, MANUALLY seeded worktrees)
-- .worktrees/slice-3c-ii (branch slice-3c-ii, base dd8be384): actor
-  substrate on the test path; boundary cell
-  an_actor_handler_that_reaches_state_is_not_an_operation.
-- .worktrees/slice-sizes-s1a (branch slice-sizes-s1a, base = current tip):
+## In flight (Opus agent, MANUALLY seeded worktree)
+- .worktrees/slice-sizes-s1a (branch slice-sizes-s1a, base f645269a):
   sizes S1a — T.size/T.bits surface (§1.3) + B-suffix reporting half +
-  §1.2/A/F and tag-DERIVED marker flips. NOT 1b/1c.
-Orchestrator reviews each diff vs CLAUDE.md §1/§2, merges SEQUENTIALLY,
-runs test-rotate.sh per merge, rewrites this file.
+  §1.2/A/F and tag-DERIVED marker flips. NOT 1b/1c. At its merge:
+  capability counts WILL conflict with 334 — recount from tree.
+Orchestrator reviews diff vs CLAUDE.md §1/§2, merges, gates, rewrites this.
 
-## Next (dependency order, after in-flight merges)
-1. test-fn 3d: the Assert actor, ratchet CONDEMNED_COMPOUNDS 4 → 0.
-2. sizes S1b (T::M record half + kill silent-Unknown) · S1c (const-expr
-   attribute blocks).
-3. .ckh-headers slice (#19; owns LiteralDSL module-private BROKEN cell) ·
-   grammar Stage 2 (ALONE) · E0413 slice · effect AST (4) · Runtime (5).
+## Next (dependency order)
+1. sizes S1b (T::M record half + kill silent-Unknown) · S1c (const-expr
+   attribute blocks) — after S1a merges.
+2. test-fn 3d: GATED on #25 ruling (tick drain needs the test-cell law
+   re-cut). Roster RULED check/true/equal; `true` needs contextual-name.
+3. capability `entry:` selector slice if #26 rules (a) · .ckh-headers
+   slice (#19) · grammar Stage 2 (ALONE) · E0413 · effect AST (4) ·
+   Runtime (5).
 
 ## Open owner decisions
+- NEW #25: FS-test cell store law (widen to computed 32 vs narrow the
+  store) — gates tick drain + 3d. NEW #26: capability harness cannot pin
+  "test entry, stops at codegen" (rec: optional entry: line, own slice).
 - plan_call_stack.md: nine [PROPOSED] · effect-rows.md: two [PROPOSED].
-- Machine: install scripts/offline-core16.service (sudo) · BIOS per-core
-  disable · RMA. (#24 items deferred until phase-out activates.)
+- Machine: install scripts/offline-core16.service (sudo) · BIOS · RMA.
 
 ## Gates & invariants
-- Full gate GREEN at 009fb4ed via test-rotate.sh (rotation #6, excluded
-  core 28, exit 0). Verify online mask 0-7,10-31 before trusting any gate.
-- CELL_COUNT 331 · BROKEN 39 · UNMARKED 149 (U0 moved none) — recount from
-  tree at every merge; conflicts resolve to tree truth.
+- Full gate GREEN at 36108046 via test-rotate.sh (rot#7, excluded core 32,
+  exit 0). Verify online mask 0-7,10-31 before trusting any gate.
+- CELL_COUNT 334 · BROKEN 39 · UNMARKED 149 — recount from tree at every
+  merge; conflicts resolve to tree truth.
 - Workflow: ORCHESTRATOR delegates (prompt.md); never implements slices.
 - Hard-won laws: agents verify base vs wip_v2 FIRST · NEVER use the Agent
   tool's auto worktree isolation (seeds ~596 commits stale); create
   worktrees manually from the verified tip · one build at a time
-  (pgrep -x cargo||pgrep -x rustc; agents wait in a poll loop) · agents
-  STOP at honest boundaries and report — accept those as results.
+  (pgrep -x cargo||pgrep -x rustc; wait in a poll loop) · agents STOP at
+  honest boundaries and report — accept those as results.

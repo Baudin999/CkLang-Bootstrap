@@ -189,3 +189,21 @@ When we are done, we will work on networking and http actors. Not for now, so ke
   24. Deferred until phase-out activates (no answer needed now): the Cranelift FFI boundary shape, Lower.ck claims-vs-table, the Rust-LOC ratchet
   budgets, and unifying the two diverging copies of Operators.ck.
 I agree, deferred until phase-out
+
+  New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
+
+  25. ▲ A LIVE §1 violation in the FS-test cell law, found while threading the tick drain onto the test path. `Test.ck`'s `arm(head, entries)` passes
+  two `Region` values (two machine words each) through `test_cell_store`, which writes at offsets 0 and 8 — so the second Region's size word lands at
+  offset 16, one word PAST the cell's declared `SIZE = 16` (`ck_lower/src/test_cell.rs`, "two writable pointer words"). A slot is being written
+  outside its computed (offset, size). It is invisible today only because `ck_test_cell` is the last object in a test binary's .bss; the moment
+  anything follows it (arming tick sites places `ck_tick_table` there), the stray word corrupts it — confirmed under gdb (tick table count word reads
+  0x1000, the os_acquire(4096) region size). The implementor reverted the tick-drive rather than ship a runtime trap. The store law and the Region
+  width are yours to re-cut — it is the same one-word-leaf question E0743 already answers for `Floor::store`/`Floor::load`. Ruling needed: does the
+  cell widen to hold two 2-word Regions (SIZE = 32, computed), or does the store law narrow a Region crossing that boundary to one word? The tick
+  drain on the test path — and therefore 3d's Assert actor — is gated on this.
+
+  26. ▲ The capability harness cannot express "the `ckc test` entry, stopping at codegen". `capability.rs::check_cell` takes the declared stage as
+  BOTH the entry-point selector and the answer, so a `codegen:` declaration routes the cell to `ckc run`, where test-fn bodies are inert. Any
+  test-path capability that stops before running is currently unpinnable — a hole in the "single machine-checked store". Options: (a) an optional
+  `entry: test` line on a cell, orthogonal to the outcome form; (b) accept the hole and pin such boundaries at `fn main` where observable (what the
+  3c-ii implementor did for `.send`/E0728). The matrix contract is ADR-grade, so this is your call. Recommendation: (a), as its own small slice.
