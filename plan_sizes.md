@@ -281,10 +281,11 @@ All paths under `src/rust/crates/`.
 - `ck_lower::layout::Crossing` (ByRef / ByValue / Flat) — a calling convention,
   not a size.
 - `ck_lower::layout::ClifRepr::of_leaf` (`layout/mod.rs:75`) — **stays Rust**
-  **[PROPOSED — owner to confirm]**: selecting a Cranelift machine type is the
-  backend's 1:1 mapping (*which register class*), not a size computation. It
-  reads the same declared `bits`; the width ladder survives in exactly one
-  place, on the machine side of the line.
+  **[RULED — owner, 2026-08-13, questions.md #12: keep for now, watch it, and
+  remove it the moment it starts to bite]**: selecting a Cranelift machine type
+  is the backend's 1:1 mapping (*which register class*), not a size
+  computation. It reads the same declared `bits`; the width ladder survives in
+  exactly one place, on the machine side of the line.
 
 ---
 

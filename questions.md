@@ -192,7 +192,7 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
-  [Answers to #25–#28 written by Claude at the owner's direction, 2026-08-13,
+  [Answers to #25–#29 written by Claude at the owner's direction, 2026-08-13,
   applying the owner's standing doctrine; the owner may veto any of them.]
 
   25. ▲ A LIVE §1 violation in the FS-test cell law, found while threading the tick drain onto the test path. `Test.ck`'s `arm(head, entries)` passes
@@ -282,3 +282,18 @@ operation does not exist. Nothing truncates, anywhere, ever.
   #29 sequencing addendum (orchestrator, 2026-08-13): the 3d recon showed Test::head()/entries() — the load-side asymmetry's two carriers — are among
   the four forms 3d retires. If 3b -> 3d land first, #29 is likely MOOT rather than needing a re-cut. Recommendation updated: hold #29 until after 3d,
   then re-check whether any Region load survives to be made symmetric.
+
+Symmetric — ruled now, enforced after 3d. Store and load are ONE law with two
+doors: a slot's value moves whole in both directions, or the operation
+refuses. A one-word load of a two-word Region is the load-side spelling of a
+silent truncation, and #28 already closed that door for values — the
+store/load seam gets no carve-out ("correct today because readers only use
+the base word" is the same defense a truncation always makes). "Reading the
+field's first member" is legal only when it is SPELLED as a projection in
+source — read the member, receive the member's type — never something a load
+declared `-> Region` may quietly do. Sequencing per the addendum: hold the
+implementing slice until 3d lands, then re-check; if head()/entries() are
+retired and no Region load survives, the slice is a no-op and the ruling
+binds the future instead. Meanwhile it binds already: no NEW partial load may
+be written, and store_load_width's gate carries the law forward. Rule once
+today, cut once after the channel's consumers settle.
