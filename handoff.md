@@ -76,17 +76,17 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   fns · 39 Panic — the FLOOR itself: 25 raise sites, zero effect Panic
   rows in the whole stdlib · 3 Log · 2 TaskStore). Retires half of the
   BROKEN effect_row_is_not_checked_yet when ruled and landed.
-- grammar: P3/P4/P5 · ▲D6 TypeRef (gates S4) · sizes: trait Sized · units ·
+- grammar: P3/P4/P5 · D6 TypeRef RULED YES (owner 2026-08-13 — S4 and the
+  sizes structural Σ ungated; marker flip rides the reviser's commit) · sizes: trait Sized · units ·
   derived tag · ClifRepr · determinism: DET-2 door · DET-3 bound · E-codes ·
   DET-7 · sanctioned memory pattern for cells (slice 3's actor-state answers
   the Assert case) · docs findings (coherence key, B7, two-file carve-out,
   plan_units) · .worktrees/ parked checkouts keep-or-discard · slice 1's
   fifth `tests:` verdict (merged; veto window open)
-- ▲ NEW (formal review): the capture-record footprint — §2d's synthesized
-  AST records are mutually recursive; inline bounded lists make TypeExpr at
-  depth 14 ~8^7 slots. Parser-stack bound and capture-record size are two
-  different quantities; nothing computes the second. Representation call
-  (spans-into-source? different capture model?) is the owner's.
+- capture-record footprint RULED (owner 2026-08-13): SPANS — captured
+  nodes are spans/indices into source (the CST's span-keyed model), never
+  inline recursive records; capture-record size is a small constant per
+  production. Reviser records it and designs §2d rows against it.
 - phaseout (when active): FFI shape · Lower.ck claims-vs-table · LOC ratchet
 
 ## Gates
