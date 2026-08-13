@@ -23,54 +23,18 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
-# The known-degraded logical CPUs — the one sanctioned hardcode, documented in
-# cpu_broken.md. Delete this block together with that file after the RMA.
-BAD_CPUS=(8 9)
-for c in "${BAD_CPUS[@]}"; do
-    online_f="/sys/devices/system/cpu/cpu${c}/online"
-    if [[ -f "$online_f" ]] && [[ "$(cat "$online_f")" != "0" ]]; then
-        echo "test-rotate: REFUSING — known-degraded logical CPU ${c} is ONLINE." >&2
-        echo "  A reboot restored it. Re-offline before trusting any gate:" >&2
-        echo "  echo 0 | sudo tee /sys/devices/system/cpu/cpu8/online /sys/devices/system/cpu/cpu9/online" >&2
-        echo "  (see cpu_broken.md)" >&2
-        exit 78 # EX_CONFIG
-    fi
-done
+# The refusal, the topology walk, and the rotating mask are shared with
+# scripts/rotate-exec.sh (agent builds/probes) via the lib — one index, one
+# rotation, zero drift.
+# shellcheck source=lib/rotate-cpus.sh
+source "$REPO_ROOT/scripts/lib/rotate-cpus.sh"
 
-# Group the ONLINE logical CPUs by physical core (topology from sysfs, never
-# hardcoded — survives the RMA and any BIOS change).
-declare -A core_cpus=()
-for path in /sys/devices/system/cpu/cpu[0-9]*; do
-    cpu="${path##*/cpu}"
-    online_f="$path/online"
-    [[ -f "$online_f" && "$(cat "$online_f")" == "0" ]] && continue
-    core_id="$(cat "$path/topology/core_id" 2>/dev/null)" || continue
-    core_cpus[$core_id]+=" $cpu"
-done
-mapfile -t cores < <(printf '%s\n' "${!core_cpus[@]}" | sort -n)
-
-# Round-robin index over the online physical cores, flock-guarded so
-# concurrent agents advance it without racing.
-STATE=/tmp/ck-test-rotate.idx
-idx="$(
-    flock /tmp/ck-test-rotate.lock -c "
-        i=\$(cat $STATE 2>/dev/null || echo 0)
-        echo \$(( (i + 1) % ${#cores[@]} )) > $STATE
-        echo \$i
-    "
-)"
-excluded_core="${cores[$(( idx % ${#cores[@]} ))]}"
-
-# Build the CPU list = all online CPUs minus the excluded core's siblings.
-cpus=()
-for core in "${cores[@]}"; do
-    [[ "$core" == "$excluded_core" ]] && continue
-    for cpu in ${core_cpus[$core]}; do cpus+=("$cpu"); done
-done
-IFS=, cpu_list="${cpus[*]}"; unset IFS
+refuse_if_bad_cpus_online "test-rotate"
+compute_rotating_mask
+idx="$rotation_idx"
 
 echo "test-rotate: rotation #${idx} — excluding physical core ${excluded_core}" \
-     "(logical:${core_cpus[$excluded_core]}) — running on: ${cpu_list}"
+     "(logical:${excluded_cpus}) — running on: ${cpu_list}"
 
 if [[ "${1:-}" == "--dry-run" ]]; then
     echo "test-rotate: dry run — not invoking test.sh"
