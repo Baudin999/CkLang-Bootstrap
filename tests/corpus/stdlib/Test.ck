@@ -25,7 +25,7 @@
 // `Assert::soft_check` runs at arbitrary call sites with a fixed signature —
 // the per-test state cannot be threaded (no mutable globals in the surface,
 // the current-arena-cell situation). `run_one` therefore acquires two
-// per-test regions and arms them into the two-word test cell
+// per-test regions and arms them into the two-`Region` test cell
 // (`ck_test_cell`) via the `= intrinsic` special forms below; `Assert.ck`
 // reads them back through `head()` / `entries()`.
 //
@@ -53,7 +53,7 @@
 // The `= intrinsic` special forms (pass-desugared over `ck_test_cell`, the
 // Supervisor-form precedent — E0309-registered, no codegen target):
 //
-//   arm(head, entries)  →  store both region bases into the test cell
+//   arm(head, entries)  →  store both whole Regions into the test cell
 //   head()              →  load the head-region word
 //   entries()           →  load the entries-region word
 //   disarm()            →  zero both cell words
@@ -138,8 +138,10 @@ fn emit_failed(head: Region) -> Int {
   0
 }
 
-// Store the two per-test region bases into the test cell (pass-lowered to
-// two `ck_test_cell` word stores).
+// Store the two per-test Regions into the test cell (pass-lowered to two
+// `ck_test_cell` field stores — each field holds a WHOLE `Region`, so the
+// cell's size is the Σ over its fields, never a hand-written footprint;
+// owner ruling #25, ck_lower::test_cell).
 fn arm(head: Region, entry_region: Region) -> Unit = intrinsic
 
 // Read the running test's head region back from the cell (pass-lowered to a

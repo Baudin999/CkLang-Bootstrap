@@ -43,8 +43,12 @@ impl Lowering<'_> {
             (TestForm::Entries, &[]) => {
                 return Ok(self.test_cell_load(hid, test_cell::ENTRIES, span));
             }
-            // `disarm()` — clear both cell words (the regions are about to be
-            // released; nothing may read them after).
+            // `disarm()` — clear both fields' BASE words (the regions are about
+            // to be released; nothing may read them after). A zero base is what
+            // makes a field unusable, and the base word is the only one any
+            // reader loads, so the trailing size words are left as they lie
+            // rather than storing a `Region`-shaped zero the surface cannot
+            // spell.
             (TestForm::Disarm, &[]) => {
                 let zero_head = self.int_const(0, span);
                 self.test_cell_store(test_cell::HEAD, zero_head, span);
@@ -58,8 +62,11 @@ impl Lowering<'_> {
         Ok(dummy)
     }
 
-    /// Push `Store(test cell, offset, value)` as an effect statement — one of
-    /// the two writable words of [`crate::test_cell`].
+    /// Push `Store(test cell, offset, value)` as an effect statement — into one
+    /// of the two `Region` fields of [`crate::test_cell`]. A `Region` value
+    /// stores WHOLE (both its words), which is why the field offsets are a
+    /// `Region` apart and the cell's size is Σ over them: a store takes all of
+    /// a value or refuses it (owner ruling #25).
     fn test_cell_store(&mut self, offset: u32, value: crate::floor_ir::ExprId, span: Span) {
         let slot = self
             .builder

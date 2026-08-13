@@ -1,0 +1,88 @@
+# page: /Sink.ck
+
+mod Sink
+
+record Ping {}
+
+actor Sink {
+  let mut seen: Int = 0;
+
+  // The self-send is INSIDE the actor page, so the ordinary send rewrite
+  // applies. Nothing dispatches it until this actor's OWN tick fires — which
+  // is the whole point of the cell.
+  fn spawn() -> Unit {
+    self.send(Sink::Ping {});
+  }
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    seen with mut (seen + 1);
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — an actor with a receive set, started from a `test fn`, arms
+//         its tick and the ONE recurrence in the entry shell drives it.
+//
+// CELL: `Spawn::spawn::<Mod::Ty>(sup)` where the spawned actor HAS a receive
+//       set — so it registers a `Floor::tick` — inside a top-level `test fn`,
+//       on the `ckc test` path.
+//
+// Law:     every actor with a receive set registers exactly ONE `Floor::tick`
+//          in its own generated `ck_start` and drains its own mailboxes when
+//          that tick fires (owner decision D4 — docs/actors.md · "There is no
+//          scheduler loop"). Program exit IS the registry emptying
+//          (plan_actor_state.md §3a). Neither law mentions the entry shape, so
+//          a `test fn` that starts a ticking actor gets the same drive
+//          `fn main` gets — one recurrence, not a second test-only one.
+// Position: the `ckc test` entry, ticking (registered) child. The receive-LESS
+//          sibling is `a_test_fn_spawns_under_the_supervisor_root`; this is the
+//          first thing past it, and until this slice it was the wall.
+//
+// TERMINATION IS THE DISCRIMINATOR, and it is a strong one. Nothing in the
+// test BODY can observe the drain: the recurrence runs in the entry shell,
+// after the whole entry body (every `Test::run_one`) has returned, so an
+// assert inside the body could only ever see pre-drain state. What the cell
+// pins instead is that the suite REACHES a verdict at all. `Sink` enqueues to
+// itself in `spawn` and stops itself in the handler, so the registry empties
+// only if the tick actually fired and dispatched. Without the drive the
+// registry never empties and the program runs forever — a hang, not a wrong
+// answer. So `tests: 1 passed, 0 failed` is only reachable when the drain ran.
+//
+// THREE DISTINGUISHABLE STATES, which is why this cell is worth its runtime.
+// Before test-fn 3c-ii the test object emitted with no tick sites, and a
+// `Floor::tick` in an emitted body was honest `codegen: Unsupported`. Arming
+// the sites alone made it compile and then TRAP (SIGILL): arming is what first
+// places `ck_tick_table` immediately after `ck_test_cell` in `.bss`, and the
+// test cell was overflowing its declared footprint by one word, landing a
+// region SIZE word (4096) on the tick table's count — which then took the
+// bounded-capacity trap on the first registration, because 4096 >= 64. The
+// count word now reads the true registration count (verified under a gdb
+// watchpoint: 0 -> 1, one row for one ticking actor), and the two objects are
+// still adjacent, so this cell exercises the exact adjacency that used to be
+// lethal rather than one that happens to be safe.
+//
+// The fix was the cell's GEOMETRY, per owner ruling #25: each field holds a
+// whole `Region` — a two-word plex — because a store takes all of a value or
+// refuses it, and narrowing a `Region` to its base word was rejected outright
+// (E0743's one-word answer governs machine LEAVES; a `Region` is not a leaf).
+// The footprint is now Σ over the fields rather than a hand-written number
+// (`ck_lower/src/test_cell.rs`; DET-4 interim — it dies into computed geometry
+// at plan_sizes Stage 3).
+//
+// Recorded test-fn tick-drain (2026-08-13).
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn a_ticking_child_is_driven_to_completion() -> Unit {
+  let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
+  let sink: ActorRef<Sink::Sink> = Spawn::spawn::<Sink::Sink>(sup);
+  Assert::check(sink.id == 1::usize, "the registered child minted the first id");
+}
+
+# capability
+
+tests: 1 passed, 0 failed
