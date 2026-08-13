@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: BROKEN
+//
+// CELL: a DEPTH BOUND on a recursive `data` — the type-level twin of `fn rec<N>`.
+//
+// Law:     bounded-everything. `fn rec<N>` carries a function's recursion bound
+//          in the syntax and reserves N+1 frames (FS5.2); `while<N>` carries a
+//          loop's. A recursive TYPE has the same problem and no spelling for it,
+//          so `ckc sizes` answers "how much memory can this ever use" with
+//          `unbounded` — `UnboundedReason::Recursive`, rendered "recursive type
+//          without a declared depth" (`ck_driver/src/progress.rs:326`). The
+//          renderer already names the missing construct.
+// Position: the marker slot, spelled by analogy with `fn rec<N> name(...)`.
+//
+// It stops at PARSING: `data` expects an identifier, so `rec` is E0023, the
+// following `{` never arrives (E0024), and the leftover tokens are E0013.
+//
+// This is `plan_grammar.md` Stage 1's hardest finding and the reason
+// `Grammar.ckx` is `.ckx` rather than `.ck`. §2b's `GForm` is a recursive
+// `data`; without a declared depth its size is not computable, and a stdlib
+// member whose size is unbounded is a §1 violation — the compiler must answer
+// with a number and it cannot. The bound is not optional decoration: `Rep`,
+// `Opt` and `Cap` recur INLINE, so the size is genuinely infinite, not merely
+// unproven. (`Seq`/`Alt` recur through a `List` descriptor and are finite.)
+//
+// The cell is written with only the inline-recursive variant so nothing else
+// can be blamed for the refusal. `rec<8>` is the spelling this cell probes, not
+// a decided one — where a type's depth marker goes is an owner call.
+
+mod Main
+
+data rec<8> GForm {
+   Tok(String<12>),
+   Opt(GForm),
+}
+
+fn main() -> Int = 0
+
+# capability
+
+typecheck: E0023, E0024, E0013

@@ -38,6 +38,12 @@
 //!       is pinned file → count, asserted both directions. The slot model is
 //!       the only legal end state, so the inventory may only SHRINK: a new site
 //!       fails, and a retired one fails until the pin is lowered with it.
+//!   G1/G2: the two DSL form sets are CLOSED (`mod grammar`,
+//!       `plan_grammar.md` §2b) — `Grammar.ckx`'s bounded-CF `GForm` /
+//!       `TokenClass` / production set, and `LiteralDSL.ck`'s bounded-regular
+//!       `Form` / `Marker` / `CharClass` set. A new form is a variant in the
+//!       CkLang content AND an arm in the generic engine; neither may drift
+//!       ahead of the other.
 //!   R9: the killed inverted supervisor topology stays dead (`mod actors`,
 //!       owner 2026-07-24) — the Supervisor is an ordinary actor started by
 //!       Bootstrap; no bespoke `begin`/`finish`/free-`start` surface, no
@@ -69,6 +75,15 @@ mod alloc;
 /// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
 /// sibling module to hold this file under its own R3 cap.
 mod floor;
+/// G1/G2 (`plan_grammar.md` §2b) — the closed DSL form-set pins: `Grammar.ckx`'s
+/// bounded-CF set and `LiteralDSL.ck`'s bounded-regular one. Split to a sibling
+/// module to hold this file under its own R3 cap.
+mod grammar;
+/// The DSL content-unit readers G1/G2 share with the Stage-1 harness
+/// (`tests/grammar_stage1.rs`) — a `tests/` subdirectory module, compiled into
+/// both binaries, so the two gates read the same bytes.
+#[path = "../grammar_dsl/mod.rs"]
+mod grammar_dsl;
 mod literals; // front-end floor-drift lock (`plan_literals` §0)
 /// O1/O2 (operators B1, `plan_operators.md` §6.1) — the parser holds no
 /// hard-coded operator symbol/precedence/fixity; split to a sibling module to

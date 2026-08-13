@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// STATUS: OPEN
+//
+// CELL: reading a backtick grammar source back out of the `newtype` that holds
+//       it — `plan_grammar.md` §2a's `newtype Production<depth: Size> =
+//       String<512>`, carrying a §2c production, projected for its length.
+//
+// Law:     a `newtype` over `String<n>` is a bounded immutable POD whose
+//          underlying value is reached with `.value` (the descriptor law
+//          `descriptor_string_len` pins). `Production<depth>` adds a value
+//          parameter and one more `newtype` rung; neither is supposed to make
+//          the bytes unreachable.
+// Position: `.value.value.len` — through the `Production` rung, then the
+//          `String<512>` rung, to the descriptor's length word.
+//
+// It stops at CODEGEN with `Unsupported`. The whole DECLARATION is clean: the
+// value-parameterized `newtype` over `String<512>` type-checks, and the
+// backtick `PatternLit` body types against it — which is the half this cell
+// exists to record, because `plan_grammar.md` §2a proposed both and neither had
+// been probed.
+//
+// OPEN rather than BROKEN, and measured rather than assumed: the byte-for-byte
+// same program over `newtype Pat = String<256>` — the LOCKED `LiteralDSL.ck:35`
+// `Pattern` shape, no value parameter — lands on the same `Unsupported`. So this
+// is a property of backtick-const sources in general, not something the added
+// `depth` parameter introduced, and whether it should ever run is a design
+// question rather than a defect: a production's bytes are read by the engine at
+// COMPILE time (`ck_types::bounded_eval`, the `matcher_eval.rs` precedent), the
+// way a `pattern`'s are. Stage 2 needs the compile-time read, not this one.
+//
+// 33 is `field`'s source length, so the cell discriminates: a build that
+// returned the wrong descriptor, or the `Production` rung's own bound of 512,
+// would land on 7.
+
+mod Main
+
+newtype Production<depth: Size> = String<512>
+
+const field: Production<16> = `<name: ident> ':' <ty: type_expr>`;
+
+fn main() -> Int {
+  match field.value.value.len == 33::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+codegen: Unsupported

@@ -1,0 +1,269 @@
+// Grammar.ckx — the grammar the DECLARATION FORMS are written in.
+//
+// `LiteralDSL.ck` is the rung below: a literal is a REGULAR language, and that
+// file declares the bounded-regular DSL every `pattern` is spelled in plus the
+// claim vocabulary (`Marker`, `Pattern`, `Captures`, `trait Literal<T>`). THIS
+// file is the next rung. Its DSL is the lexer's DSL **plus exactly two powers**
+// — the two things `LiteralDSL.ck:15-19,24,71` explicitly deferred to "the
+// parser's, one rung up":
+//
+//   1. `Ref`  — a production may reference another production (recursion), and
+//   2. `Alt`  — alternation between whole alternatives, not just single chars.
+//
+// Both arrive BOUNDED. There is still no unbounded `*` anywhere: a
+// context-free grammar with declared depth bounds is formally a REGULAR
+// language — bounding the depth collapses the pushdown automaton to a finite
+// automaton whose stack is a fixed reservation of `depth × frame`. Exceeding a
+// bound is a DIAGNOSTIC, never a stack overflow (plan_grammar.md §2e).
+//
+// It is CONTENT, in CkLang. The Rust parser is to become a GENERIC,
+// content-free bounded-CF engine that reads this file and knows no keyword, no
+// production name and no declaration kind (plan_grammar.md §3.2, §5) — the same
+// "Rust holds mechanism, CkLang holds content" split the lexer has run under
+// since docs/literals.md ("Rust holds mechanism, CkLang holds content").
+//
+// ── WHY `.ckx` AND NOT `.ck` (owner, 2026-08-13) ────────────────────────────
+// The module loader discovers `.ck` and `.ckh` only (`ck_load`'s L2 discovery),
+// so a `.ckx` in the stdlib directory is INERT: it is neither parsed nor linked
+// nor sized. That is deliberate for Stage 1. This file is written as the
+// LANGUAGE INTENDS IT (SOLL), not as today's compiler happens to accept it
+// (IST), and three of its constructs are measured to be unreachable today —
+// each pinned by a capability cell rather than argued about here:
+//
+//   · `grammar_syntax_claim_impl_is_read_as_a_literal_claim` — any `impl` that
+//     fills a trait `const` is settled AS a `Literal` claim (the detector is
+//     structural, by design: `literal_claims.rs:25` — "never by matching the
+//     trait name"), so `impl Syntax<T>` is refused E0755.
+//   · `grammar_trait_const_makes_any_impl_a_literal_claim` — the same, for an
+//     ordinary non-pattern `const`; it is a property of trait fields, not of
+//     backticks.
+//   · `grammar_form_set_payload_union_does_not_lower` — the `GForm` set below
+//     builds, but constructing one does not lower (`PayloadLayout`).
+//   · `grammar_type_level_recursion_depth_is_not_spelled` — `GForm` is a
+//     RECURSIVE `data`, and CkLang has `fn rec<N>` but no TYPE-level depth
+//     marker, so `ckc sizes` reports `GForm` "recursive type without a declared
+//     depth" = unbounded. A stdlib member whose size is unbounded is a §1
+//     violation; `.ckx` is what keeps it out of the closure until Stage 2 gives
+//     the form set a declared depth.
+//
+// Stage 2 (the engine) and Stage 3 (declarations move) retire the `.ckx`, in
+// the commit that makes every line here compile AND size.
+//
+// ── THE BOUNDS, AND WHERE THEIR NUMBERS COME FROM ───────────────────────────
+// Every `max N` and every `Production<depth>` below cites, on its own line or
+// the line above, the MEASURED corpus maximum it was seeded from. A bound with
+// no measurement citation is indistinguishable from a magic 64
+// (plan_grammar.md §7). The measurement is not prose: it is recomputed on every
+// test run by `ck_driver/tests/grammar_stage1.rs`, which fails if any declared
+// bound drops below what the corpus actually contains. That harness is the
+// ratchet's floor.
+//
+// Measured 2026-08-13 over `tests/corpus/**/*.{ck,ckh}` (197 files):
+//
+//   M1  type-expression production frames        7   stdlib/List.ck:272
+//   M2  type arguments in one `<…>`              4   stdlib/List.ck:222
+//   M3  record fields                            5   stdlib/Tensor.ckh `Tensor2D`
+//   M4  named-tuple TYPE fields                  4   stdlib/Types.ck:451
+//   M5  tuple-LITERAL items                      2   calc/Calc.ck:32
+//   M6  `data` cases                             9   stdlib/LiteralDSL.ck `data Form`
+//   M7  variant payload arity                    3   algorithms_BST_trapped `Node`
+//   M8  expression nesting depth                19   tensor_ttt/Main.ck:142
+//   M9  distinct top-level declaration keywords 15   corpus-wide
+//   M10 longest keyword spelling                11   `concurrency`
+//
+// DEPTH RULE (one rule, applied uniformly, so no number is chosen by hand):
+// a production's `depth` is the maximum number of production ACTIVATIONS the
+// engine's stack ever carries while parsing an instance of it — itself plus
+// everything it transitively `Ref`s, with a recursive cycle unrolled to the
+// multiplicity the corpus actually exhibits — and the DECLARED bound is
+// exactly TWICE that measurement. 100% headroom, stated once, never
+// re-negotiated per production.
+//
+// Owner decisions embodied here (2026-08-13): P1 — `Field` is a PRODUCTION,
+// not a `Literal`-style claim; P2 — bounds are PER-PRODUCTION, corpus-seeded,
+// ratcheted; D8 — `Syntax<T>` mirrors `Literal<T>` FORM A (the claimed type is
+// the trait PARAMETER; one impl syntax, `impl Syntax<T>`, no `impl … for …`).
+
+mod Grammar
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  The claim vocabulary — a declaration form is claimed by composing
+//  `Syntax<T>`, exactly as a literal is claimed by composing `Literal<T>`
+//  (`LiteralDSL.ck:43`). FORM A: the claimed type is the trait PARAMETER.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// A bounded-CF grammar source (the backtick DSL below). The backtick is
+// PRECEDENT, not invention: `` `…` `` is the existing `PatternLit` token,
+// scanned raw with NO escape table, already the spelling of every live
+// `pattern` in `LiteralDSL.ck:135-137` and `Types.ck` — so source text ≡ DSL
+// text, one reading, no escape-bug class (plan_grammar.md §2b).
+//
+// `depth` is the production's declared recursion bound — `rec<N>` for grammars:
+// the engine's stack for this production is `depth × frame`, computed, never
+// grown.
+//
+// 512 bytes: the longest production SOURCE below is 61 bytes (`record_decl`
+// and `variant` tie); 512 is `LiteralDSL.ck:35`'s `Pattern = String<256>`
+// doubled, because a production carries the two added powers a pattern does
+// not.
+newtype Production<depth: Size> = String<512>
+
+// `Captures` is NOT one fixed type: per claim, the checker SYNTHESIZES a
+// structural record from the production's named captures (the capture-typing
+// table below) and types `from_syntax`'s parameter with it. Declared here as
+// the trait's parameter slot; the concrete field shape is per-impl. This is the
+// same placeholder `LiteralDSL.ck:41` declares for literals, one rung up.
+newtype Captures = String
+
+trait Syntax<T> {
+   const production: Production<16>       // the form being claimed
+   fn    from_syntax(caps: Captures) -> T // captures → the core declaration; foldable
+}
+
+// `from_syntax` is where sugar lives: it is the `from_literal` of declarations —
+// a foldable, compile-time body mapping the captured record onto core forms. The
+// "records + or-unions, `data` is sugar" law becomes one of these bodies rather
+// than a `ck_parser` arm:
+//
+//     impl Syntax<UnionDecl> {
+//        const production = data_decl
+//        // each case IS a record; the data IS the or-union of them.
+//        // ck_parser never learns this again.
+//        fn from_syntax(caps: Captures) -> UnionDecl =
+//           UnionDecl { name: caps.name, cases: /* fold caps.cases → RecordDecl */ }
+//     }
+//
+// It is shown, not written: `UnionDecl` / `RecordDecl` are the CORE declaration
+// forms, and they land with Stage 3 (plan_grammar.md §6), which is the stage
+// that retires the seven Rust decl parsers. Writing the impl before its core
+// types exist would be writing the desugar twice.
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Token classes — the closed built-in set, the sibling of `LiteralDSL.ck`'s
+//  closed `CharClass` set one rung down. A class matches ONE lexer token; there
+//  are NO user-defined classes (that would unbound the DSL). A new class is a
+//  variant HERE + the engine, and an arch-test pins the set closed.
+// ═══════════════════════════════════════════════════════════════════════════
+
+data TokenClass {
+   Ident,          // an identifier token
+   IntLit,         // an integer literal token
+   FloatLit,       // a float literal token
+   StrLit,         // a string literal token
+   ClaimedLit,     // a world-type literal, matched by a settled `Literal<T>` claim
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  The closed grammar-form set — every node of a `Production` is EXACTLY one of
+//  these. The Rust engine implements this set and nothing else; a new form is a
+//  variant HERE + the engine, pinned closed by an arch-test (the sibling of the
+//  closed `intrinsic.<op>` registry and the closed scalar-leaf set).
+//
+//  Surface spelling (inside a backtick `Production`)        → form
+//    'record'  '{'  ':'                                     → Tok    (quoted exact token)
+//    ident  int_lit  float_lit  str_lit  claimed_lit        → Class  (bareword token class)
+//    a b                                                    → Seq    (juxtaposition)
+//    a | b                                                  → Alt                    ← power #2
+//    p{k}  p{k,m}  p+ max N                                 → Rep    (every repetition carries a max)
+//    p?                                                     → Opt
+//    <prod>                                                 → Ref    (bareword production name) ← power #1
+//    <name: p>                                              → Cap
+//    p sep ',' max N                                        → Rep + Sep (bounded separated list)
+// ═══════════════════════════════════════════════════════════════════════════
+
+data GForm {
+   // M10 = 11 (`concurrency`, the longest keyword in the lexer's vocabulary);
+   // 12 = M10 + 1, and the harness fails the day a longer token is coined.
+   Tok(String<12>),                // one lexer token, by exact spelling
+   Class(TokenClass),              // one token class
+   // grammar-internal: the widest `Seq` below is 5 items (`record_decl`); 16 = 3.2×.
+   Seq(List<GForm, 16>),           // juxtaposition, in order
+   // M9 = 15 distinct top-level declaration keywords in the corpus — the
+   // alternation Stage 3's `decl = record_decl | data_decl | …` must carry.
+   // 32 = 2.1× M9. (plan_grammar.md §2b proposed 8; the measurement refutes it.)
+   Alt(List<GForm, 32>),           // finite alternation between alternatives
+   Rep(GForm, u16, u16),           // p{k,m} — bounded repetition
+   Opt(GForm),                     // p?
+   // grammar-internal: the longest production name below is 14
+   // (`named_tuple_ty`), the longest capture name 7 (`payload`); 32 = 2.3×.
+   Ref(String<32>),                // reference to a named production
+   Cap(String<32>, GForm),         // <name: p> — named capture → a field on the synthesized record
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  CAPTURE TYPING — the rule that gives `caps.<name>` its type so a
+//  `from_syntax` body type-checks. Each `<name: p>` becomes a field on the
+//  synthesized `Captures` record, typed by p's SHAPE. It is the closed table
+//  `LiteralDSL.ck:99-113` declares for literals, generalized one rung up:
+//
+//    p's shape                    caps.name : type
+//    ───────────────────────────  ────────────────────────────────────────
+//    Tok / Class                  TokenSpan — an (offset, len) value record
+//    Ref(p)                       p's OWN synthesized record
+//    Rep(p, k, m) / sep … max N   List<p's type, N>
+//    Opt(p)                       Option<p's type>
+//
+//  So `record_decl`'s synthesized record is
+//  `(| name: TokenSpan, fields: List<Field, 64> |)` — A RECORD'S FIELDS ARE A
+//  BOUNDED CkLang LIST, and the bound is the grammar's own `max 64`, not a
+//  magic capacity: declared language content, visible, corpus-seeded,
+//  ratchetable. That list is what `plan_sizes.md` folds over.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  THE PRODUCTIONS.
+//  Depth arithmetic (the rule stated in the header, measured values in ()):
+//    type_expr      = 7  frames (M1, the type_expr ↔ type_args cycle)  → 14
+//    type_args      = 6  frames (M1 − 1, one rung inside that cycle)   → 12
+//    field          = 1 + type_expr(7)  =  8                           → 16
+//    record_decl    = 1 + field(8)      =  9                           → 18
+//    named_tuple_ty = 1 + field(8)      =  9                           → 18
+//    variant        = 1 + type_expr(7)  =  8                           → 16
+//    data_decl      = 1 + variant(8)    =  9                           → 18
+//    tuple_lit      = 1 + expr(M8=19)   = 20                           → 40
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── the Field primitive: a PRODUCTION, not a literal claim (P1) ─────────────
+// A field's type is a type expression — recursive — and `LiteralDSL.ck:15-19`
+// forbids recursion by charter, so `Field` cannot be a `Literal`-style claim
+// without smuggling context-free structure into the regular layer. It is a
+// production; its CAPTURED VALUE is an ordinary CkLang record,
+// `(| name: TokenSpan, ty: … |)` per the table above. That record is THE
+// `Field` `plan_sizes.md` folds over.
+const field: Production<16> =           // 8 frames measured (1 + M1)
+  `<name: ident> ':' <ty: type_expr>`;
+
+// ── type expressions — the recursive heart, bound declared ──────────────────
+const type_expr: Production<14> =       // 7 frames measured (M1, stdlib/List.ck:272)
+  `<head: ident> <args: type_args>?`;
+const type_args: Production<12> =       // 6 frames measured (M1 − 1)
+  // max 8 = 2 × M2 (4 args, stdlib/List.ck:222 `impl Mappable<…, …, …, …>`)
+  `'<' <items: type_expr sep ',' max 8> '>'`;
+
+// ── record ──────────────────────────────────────────────────────────────────
+const record_decl: Production<18> =     // 9 frames measured (1 + field)
+  // max 64: M3 = 5 fields (stdlib/Tensor.ckh `Tensor2D`). 64 is the declared
+  // LANGUAGE limit, 12.8× the corpus worst case — and it is the same number
+  // `plan_sizes.md` §4 types `Person.fields : List<Field, 64>` with. One
+  // declared constant, two jobs, ratcheted in one place.
+  `'record' <name: ident> '{' <fields: field sep ',' max 64> '}'`;
+
+// ── the tuple discipline (docs/values.md) — three forms, three homes ────────
+// 1. `Tuple<u8, usize>` — the unnamed tuple TYPE: just a type_expr; no production.
+// 2. the named tuple TYPE — record-like, but SEALED (never usable in a trait):
+const named_tuple_ty: Production<18> =  // 9 frames measured (1 + field)
+  // max 16 = 4 × M4 (4 fields, stdlib/Types.ck:451 `(| lat, latd, lon, lond |)`)
+  `'(|' <fields: field sep ',' max 16> '|)'`;
+// 3. the tuple LITERAL — expression position. `expr` is Stage 5's production
+//    (plan_grammar.md §6); this `Ref` is the forward declaration of the seam.
+const tuple_lit: Production<40> =       // 20 frames measured (1 + M8, tensor_ttt/Main.ck:142)
+  // max 16 = 8 × M5 (2 items, calc/Calc.ck:32)
+  `'(|' <items: expr sep ',' max 16> '|)'`;
+
+// ── data: a union of records, and the sugar is SPELLED HERE ─────────────────
+const variant: Production<16> =         // 8 frames measured (1 + M1)
+  // max 8 = 2.7 × M7 (3, algorithms_BST_trapped `Node(Tree, Int, Tree)`)
+  `<name: ident> ( '(' <payload: type_expr sep ',' max 8> ')' )?`;
+const data_decl: Production<18> =       // 9 frames measured (1 + variant)
+  // max 32 = 3.6 × M6 (9 cases, stdlib/LiteralDSL.ck `data Form`)
+  `'data' <name: ident> '{' <cases: variant sep ',' max 32> '}'`;

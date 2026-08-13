@@ -1,0 +1,58 @@
+# page: /Main.ck
+
+// STATUS: BROKEN
+//
+// CELL: the closed grammar-form set of `plan_grammar.md` §2b — `data GForm`,
+//       the eight-variant recursive union the bounded-CF engine is written
+//       over — CONSTRUCTED.
+//
+// Law:     `data` is a union of records, and a variant with a positional
+//          payload is an ordinary value. `GForm::Tok("record")` is a value of
+//          `GForm` the way `Form::Char('x')` is a value of `LiteralDSL`'s
+//          `Form`, and the engine reads a compiled table of these.
+// Position: the SIMPLEST variant of the set — `Tok(String<12>)`, a single
+//          monomorphic `String` payload, matched back out immediately.
+//
+// It stops at LOWERING with `PayloadLayout`. The whole set DECLARES clean —
+// `ckc check` is silent on the eight variants, including the three that recur
+// directly (`Opt(GForm)`, `Rep(GForm, u16, u16)`, `Cap(String<32>, GForm)`) and
+// the two that recur through a descriptor (`Seq`, `Alt`). It is building one
+// that has no expressible tagged-record frame.
+//
+// So the §2b form set is real as a DECLARATION and not yet real as a VALUE,
+// which is exactly the boundary Stage 2 has to cross: the engine cannot hold a
+// compiled `GForm` table until a payload union lowers. Note which half is
+// missing — the front end is not the blocker here, LC5 is.
+//
+// `String<12>` is reached through a `let` rather than written inline because a
+// string literal's type is `String<len>`: `GForm::Tok("record")` is `String<8>`
+// against a `String<12>` parameter and stops one stage earlier, at E0702, which
+// would pin the literal-width law instead of this one.
+
+mod Main
+
+data TokenClass { Ident, IntLit, FloatLit, StrLit, ClaimedLit }
+
+data GForm {
+   Tok(String<12>),
+   Class(TokenClass),
+   Seq(List<GForm, 16>),
+   Alt(List<GForm, 32>),
+   Rep(GForm, u16, u16),
+   Opt(GForm),
+   Ref(String<32>),
+   Cap(String<32>, GForm),
+}
+
+fn main() -> Int {
+  let t: String<12> = "record";
+  let f: GForm = GForm::Tok(t);
+  match f {
+    GForm::Tok(s) -> 42,
+    _ -> 7
+  }
+}
+
+# capability
+
+lower: PayloadLayout
