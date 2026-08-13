@@ -28,9 +28,9 @@ use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
 use ck_lower::floor_ir;
 use ck_resolve::{
-    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderSource,
-    ProviderTable, ResolvedBody, ResolvedModule, collect_project_effects,
-    collect_project_providers, link_project, lower_body, resolve_module_bodies,
+    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderTable,
+    ResolvedBody, ResolvedModule, collect_project_effects, collect_project_providers, link_project,
+    lower_body, resolve_module_bodies,
 };
 use ck_span::{FileId, Span};
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
@@ -61,10 +61,8 @@ mod test_compile;
 mod testfloor;
 pub(crate) mod typecheck;
 
-use maps::{
-    assert_ops, build_actor_provides, build_intrinsic_reshape, build_intrinsic_targets,
-    build_variant_tags,
-};
+pub(crate) use maps::{assert_ops, build_actor_provides, compiler_lowered_ops, provider_sources};
+use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
 
 pub use mem::actor_arena_size;
 pub use recursion::{AppRecursion, analyze_app_recursion};
@@ -317,6 +315,20 @@ struct ClosureAnalysis {
     providers: ProviderTable,
     /// The ambient `Assert` built-in op handles, for lowering `Assert::*` (P2.1).
     asserts: AssertOps,
+    /// Every operation the COMPILER lowers rather than dispatching to a
+    /// provider (`maps::compiler_lowered_ops`) — the set provider DI skips, on
+    /// both the emit path and the check path.
+    lowered: std::collections::HashSet<ck_hir::OpId>,
+    /// The provider TABLE's own diagnostics (E0502 unknown effect, E0507
+    /// unsupplied operation).
+    ///
+    /// Kept rather than dropped so the emit path reports exactly what
+    /// `ckc check` does. `ckc check` gained provider DI in the same commit that
+    /// added E0507; had these stayed dropped here, the two commands would have
+    /// disagreed AGAIN — the check reporting a provider's missing operation and
+    /// the build mentioning only the call site that tripped over it — which is
+    /// the divergence this whole slice exists to remove.
+    provider_diags: Vec<Diagnostic>,
     /// The closure-global may-raise fn set (LC10, closed cross-module at
     /// `MA3a`): unioned into every per-module [`ck_lower::RaiseFacts`] so a
     /// cross-module call to a raising fn (`Mailbox::enqueue`) gets its
@@ -348,6 +360,7 @@ fn analyze_closure(
         interner,
     );
     let asserts = assert_ops(&effects.table, interner);
+    let lowered = compiler_lowered_ops(&effects.table, interner);
     let linked = link_project(
         loaded.module_files().map(|f| ModuleFile {
             tree: &f.tree,
@@ -362,16 +375,7 @@ fn analyze_closure(
     // because a `ProviderSource` borrows its slice, one per page.
     let actor_provides = build_actor_provides(loaded);
     let providers = collect_project_providers(
-        loaded
-            .module_files()
-            .zip(actor_provides.iter())
-            .map(|(f, rows)| ProviderSource {
-                module: ModuleSource {
-                    tree: &f.tree,
-                    src: &f.src,
-                },
-                actor_provides: rows,
-            }),
+        provider_sources(loaded, &actor_provides),
         &linked,
         &effects.table,
         interner,
@@ -382,8 +386,10 @@ fn analyze_closure(
         linked,
         intrinsics,
         reshape,
+        provider_diags: providers.diagnostics,
         providers: providers.table,
         asserts,
+        lowered,
         may_raise,
         opt,
     }
@@ -428,15 +434,20 @@ fn resolve_dispatch(
     interner: &Interner,
     label: &str,
     src: &str,
-    asserts: AssertOps,
+    lowered: &std::collections::HashSet<ck_hir::OpId>,
+    provider_diags: &[Diagnostic],
 ) -> Result<OpDispatch, CompileError> {
     let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + cross_fns.len() + 1);
     bodies.push(entry);
     bodies.extend(user_fns.iter().map(|u| &u.body));
     bodies.extend(cross_fns.iter().map(|u| &u.body));
     let no_mocks = std::collections::HashMap::new();
-    let (dispatch, diags) =
-        build_op_dispatch(&bodies, providers, config, interner, asserts, &no_mocks);
+    let (dispatch, call_diags) =
+        build_op_dispatch(&bodies, providers, config, interner, lowered, &no_mocks);
+    // The provider TABLE's diagnostics first: E0507 says what a provider is
+    // missing, E0503 says which call fell over it, and the fix is at the former.
+    let mut diags = provider_diags.to_vec();
+    diags.extend(call_diags);
     if !diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&diags, label, src)));
     }

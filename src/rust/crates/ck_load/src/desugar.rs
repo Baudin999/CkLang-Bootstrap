@@ -491,11 +491,9 @@ fn expand_actor(
 
     let record_span = emit_record(&name, &bindings, out);
     if let Some(effect) = provides {
-        marks.actor_provides.push(ActorProvides {
-            actor: name.clone(),
-            effect,
-            record_span,
-        });
+        marks
+            .actor_provides
+            .push(provides::row(&name, effect, record_span, &helpers, &cx));
     }
     let body = slot_body(src, spawn.as_ref(), &cx, diags, marks);
     emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);

@@ -46,4 +46,40 @@ pub struct ActorProvides {
     /// its own desugar-native code — worth doing when the unsupplied-operation
     /// diagnostic lands, not before.
     pub record_span: (usize, usize),
+    /// The names of this actor's handlers that reach actor state, and so were
+    /// emitted as `<Name>Ops` trait methods rather than module-level `fn`s.
+    ///
+    /// Recorded because it is the difference between an honest diagnostic and a
+    /// misleading one. Without it, a provider table that cannot find `add` can
+    /// only say "you did not implement `add`" — to an author who wrote
+    /// `fn add` and can see it on the page. With it, the report can say what is
+    /// actually true: the handler exists, it reaches actor state, and a
+    /// stateful handler is not yet dispatchable.
+    pub stateful_handlers: Vec<String>,
+}
+
+/// Record one `actor Name provides Effect` head's binding.
+///
+/// The receiver analysis is the whole story here: a handler that reaches actor
+/// state becomes a `<Name>Ops` method (see `super::emit_helper_trait`) and is
+/// therefore NOT a module-scope operation. Both halves are captured at the one
+/// place that knows them, so the provider table can explain a missing
+/// operation instead of merely reporting it.
+pub(super) fn row(
+    actor: &str,
+    effect: String,
+    record_span: (usize, usize),
+    helpers: &[(super::FnParts<'_>, &ck_syntax::SyntaxNode)],
+    cx: &super::TouchCx,
+) -> ActorProvides {
+    ActorProvides {
+        actor: actor.to_owned(),
+        effect,
+        record_span,
+        stateful_handlers: helpers
+            .iter()
+            .map(|(parts, _)| parts.name.clone())
+            .filter(|n| cx.takes_c(n))
+            .collect(),
+    }
 }

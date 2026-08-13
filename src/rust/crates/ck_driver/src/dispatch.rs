@@ -5,7 +5,7 @@
 //! driver's, since it holds the C2 provider table (`ck_lower` must not depend on
 //! `ck_resolve`).
 
-use ck_codegen::{AssertOps, OpDispatch};
+use ck_codegen::OpDispatch;
 use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, Symbol};
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
@@ -42,81 +42,143 @@ pub(crate) fn build_op_dispatch(
     providers: &ProviderTable,
     config: &EnvConfig,
     interner: &Interner,
-    asserts: AssertOps,
+    lowered: &std::collections::HashSet<ck_hir::OpId>,
+    mock_bindings: &std::collections::HashMap<ck_hir::OpId, FnId>,
+) -> (OpDispatch, Vec<Diagnostic>) {
+    let ops = bodies.iter().flat_map(|body| {
+        body.iter().filter_map(|expr| match expr.kind {
+            ExprKind::Ref(Resolution::Op(op_id)) => Some((op_id, expr.span)),
+            _ => None,
+        })
+    });
+    resolve_ops(ops, providers, config, interner, lowered, mock_bindings)
+}
+
+/// The **shared DI decision**, over any source of `(OpId, call span)` pairs.
+///
+/// Two callers feed it, and the whole point is that they cannot disagree:
+///
+/// - the **emit** path ([`build_op_dispatch`]) walks lowered Floor IR, because
+///   that is what it has and it needs the resulting [`OpDispatch`] to emit;
+/// - the **check** path ([`crate::load`]) walks the RESOLVED HIR of the app's
+///   own bodies, because `ckc check` never lowers anything — and it needs only
+///   the diagnostics.
+///
+/// The decision needs neither IR: an interface call is an [`OpId`] and a span,
+/// and everything else is the provider table plus config. Splitting the walk
+/// from the decision is what let DI move to `ckc check` without duplicating —
+/// or weakening — the locked resolution algorithm. Before it, `ckc check`
+/// reported a program clean that `ckc run` refused, which made the failure
+/// untestable: the capability matrix has a form for what the front end says and
+/// one for what a run does, and nothing for "clean, then the build fails".
+///
+/// Each distinct op is decided ONCE across all bodies (the shared `seen` set),
+/// so an op called from ten places is one diagnostic, not ten.
+fn resolve_ops(
+    ops: impl IntoIterator<Item = (ck_hir::OpId, Span)>,
+    providers: &ProviderTable,
+    config: &EnvConfig,
+    interner: &Interner,
+    lowered: &std::collections::HashSet<ck_hir::OpId>,
     mock_bindings: &std::collections::HashMap<ck_hir::OpId, FnId>,
 ) -> (OpDispatch, Vec<Diagnostic>) {
     let mut dispatch = OpDispatch::new();
     let mut diagnostics = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    for body in bodies {
-        for expr in body.iter() {
-            let ExprKind::Ref(Resolution::Op(op_id)) = expr.kind else {
-                continue;
-            };
-            // Ambient `Assert::*` carries no provider — it lowers directly to the
-            // floor soft-assert leaf (P2.1), so it is never provider-dispatched.
-            if is_assert_op(op_id, asserts) {
-                continue;
-            }
-            if !seen.insert(op_id) {
-                continue;
-            }
-            // E2: an op bound to a bundled `test { }` mock dispatches straight to
-            // the mock fn, ahead of any provider search — a mocked effect has no
-            // production provider to find.
-            if let Some(&fn_id) = mock_bindings.get(&op_id) {
-                dispatch.insert(op_id, fn_id);
-                continue;
-            }
-            let op_data = interner.op_data(op_id);
-            let effect = op_data.effect;
-            let op_name = op_data.name;
-            let candidates = providers.providers(effect);
-            let effect_name = interner.resolve(interner.effect_data(effect).name);
-            match candidates {
-                [] => diagnostics.push(no_provider(effect_name, op_name, expr.span, interner)),
-                [only] => match only.op(op_name) {
-                    Some(fn_id) => dispatch.insert(op_id, fn_id),
-                    None => {
-                        diagnostics.push(no_provider(effect_name, op_name, expr.span, interner));
-                    }
-                },
-                many => match resolve_via_config(
-                    config,
-                    effect_name,
-                    op_name,
-                    many,
-                    expr.span,
-                    interner,
-                ) {
-                    Ok(fn_id) => dispatch.insert(op_id, fn_id),
-                    Err(diag) => diagnostics.push(diag),
-                },
-            }
+    for (op_id, span) in ops {
+        // A compiler-lowered operation (`Assert::*`, `Panic::raise`) carries no
+        // provider by design — the compiler implements it — so it is never
+        // provider-dispatched (`super::compile::maps::compiler_lowered_ops`).
+        if lowered.contains(&op_id) {
+            continue;
+        }
+        if !seen.insert(op_id) {
+            continue;
+        }
+        // E2: an op bound to a bundled `test { }` mock dispatches straight to
+        // the mock fn, ahead of any provider search — a mocked effect has no
+        // production provider to find.
+        if let Some(&fn_id) = mock_bindings.get(&op_id) {
+            dispatch.insert(op_id, fn_id);
+            continue;
+        }
+        let op_data = interner.op_data(op_id);
+        let effect = op_data.effect;
+        let op_name = op_data.name;
+        let candidates = providers.providers(effect);
+        let effect_name = interner.resolve(interner.effect_data(effect).name);
+        match candidates {
+            [] => diagnostics.push(no_provider(effect_name, op_name, span, interner)),
+            [only] => match only.op(op_name) {
+                Some(fn_id) => dispatch.insert(op_id, fn_id),
+                None => {
+                    diagnostics.push(unimplemented_op(effect_name, op_name, only, span, interner));
+                }
+            },
+            many => match resolve_via_config(config, effect_name, op_name, many, span, interner) {
+                Ok(fn_id) => dispatch.insert(op_id, fn_id),
+                Err(diag) => diagnostics.push(diag),
+            },
         }
     }
 
     (dispatch, diagnostics)
 }
 
-/// Whether `op` is one of the ambient `Assert::*` soft-ops. Those carry no
-/// provider (they lower to the floor soft-assert leaf, P2.1), so dispatch skips
-/// them. Factored out so [`build_op_dispatch`] keeps a single decision point.
-fn is_assert_op(op: ck_hir::OpId, asserts: AssertOps) -> bool {
-    Some(op) == asserts.check || Some(op) == asserts.equal
+/// The **check-path** half of DI: the same decision, diagnostics only.
+///
+/// `ckc check` does not lower, so it has no `OpDispatch` to keep — but the
+/// resolution can still fail, and the author is entitled to hear it from the
+/// command whose whole job is to say whether the program is well-formed.
+pub(crate) fn dispatch_diagnostics(
+    ops: impl IntoIterator<Item = (ck_hir::OpId, Span)>,
+    providers: &ProviderTable,
+    config: &EnvConfig,
+    interner: &Interner,
+    lowered: &std::collections::HashSet<ck_hir::OpId>,
+) -> Vec<Diagnostic> {
+    let no_mocks = std::collections::HashMap::new();
+    resolve_ops(ops, providers, config, interner, lowered, &no_mocks).1
 }
 
-/// Build **E0503**: an interface op (`Effect::op`) whose effect has no provider in
-/// the build closure (no `mod … provides Effect`, or its sole provider does not
-/// implement the op). The interface has no implementation to dispatch to.
+/// Build **E0503** for an effect NOTHING provides: there is no
+/// `mod … provides E` and no `actor … provides E` anywhere in the closure.
 fn no_provider(effect: &str, op: Symbol, span: Span, interner: &Interner) -> Diagnostic {
     let op = interner.resolve(op);
     Diagnostic::error(
         "E0503",
         format!(
             "effect `{effect}` has no provider — calling `{effect}::{op}` cannot \
-             resolve; add a `mod … provides {effect}` that implements `{op}`"
+             resolve; add a `mod … provides {effect}` (or an \
+             `actor … provides {effect}`, if it needs state) that implements `{op}`"
+        ),
+        span,
+    )
+}
+
+/// Build **E0503** for an effect that IS provided, by a provider that does not
+/// supply this operation.
+///
+/// This used to share the "has no provider" message, which told an author who
+/// had written a provider to go and write one. It names the provider instead,
+/// because that is where the fix goes. The provider-side half of the same fact
+/// is **E0507**, reported at the `provides` clause; this is the call site's.
+fn unimplemented_op(
+    effect: &str,
+    op: Symbol,
+    provider: &ProviderEntry,
+    span: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let op = interner.resolve(op);
+    let provider = interner.resolve(provider.name);
+    Diagnostic::error(
+        "E0503",
+        format!(
+            "`{provider}` provides effect `{effect}` but does not implement `{op}`, \
+             so calling `{effect}::{op}` cannot resolve — see the E0507 reported \
+             for `{provider}` for what it is missing and why"
         ),
         span,
     )

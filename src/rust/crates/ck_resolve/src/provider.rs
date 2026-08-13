@@ -21,16 +21,22 @@
 //!   silently pick among several; this pass records *all* providers of an
 //!   effect, the multi-impl tie-break is C4's (config) concern;
 //! - **check signature coherence** of a provider `fn` against the effect's op
-//!   contract — deferred to a later "make it awesome" slice. At C2 the match is
-//!   by op **name** only: a provider missing an op simply does not record that
-//!   op (its `ops` map omits the name), never an error here.
+//!   contract — deferred to a later "make it awesome" slice. The match is by op
+//!   **name** only; whether the shapes agree is nobody's job yet.
 //!
-//! The one diagnostic it owns is **E0502**: a `provides` clause naming an
-//! effect that no `effect` declaration in the closure defines — without that
-//! the table cannot be built (there is no [`EffectId`] to key the provider
-//! under), so detecting it is intrinsic to the pass.
+//! Two diagnostics are its own:
+//!
+//! - **E0502** — a `provides` clause naming an effect no `effect` declaration
+//!   in the closure defines. Without it the table cannot be built (there is no
+//!   [`EffectId`] to key the provider under), so detecting it is intrinsic.
+//! - **E0507** — a provider supplying no `fn` for one or more of the effect's
+//!   operations, reported AT THE CLAUSE. The table still records only the ops
+//!   it found (a partial provider stays usable for those); the diagnostic is
+//!   the provider-side half of what the call site reports as E0503, and it is
+//!   the half that names the fix's location.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use ck_diag::Diagnostic;
 use ck_hir::{EffectId, FnId, Interner, ItemRef, ModuleId, Symbol};
@@ -107,6 +113,10 @@ pub struct ProjectProviders {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// The empty stateful-handler list a MODULE-form `provides` carries: a module
+/// has no handlers at all, so nothing of its can be "declared but stateful".
+const NO_HANDLERS: &[String] = &[];
+
 /// One page handed to the provider-table pass: its module source, plus the
 /// **actor-borne** `provides` clauses the §2a desugar recorded for it.
 ///
@@ -128,9 +138,11 @@ pub struct ProjectProviders {
 pub struct ProviderSource<'a> {
     /// The page's desugared tree and text.
     pub module: ModuleSource<'a>,
-    /// `(provided effect name, anchor span)` per `actor … provides …` on this
-    /// page. The span is in DESUGARED coordinates — see `ActorProvides`.
-    pub actor_provides: &'a [(String, Span)],
+    /// `(provided effect name, anchor span, stateful handler names)` per
+    /// `actor … provides …` on this page. The span is in DESUGARED coordinates
+    /// — see `ActorProvides`. The handler names are what let **E0507** explain
+    /// a missing operation the author can plainly see they wrote.
+    pub actor_provides: &'a [(String, Span, Vec<String>)],
 }
 
 /// Run the project-global provider-table pass over `pages` (the whole build
@@ -178,12 +190,12 @@ pub fn collect_project_providers<'a>(
         // path, fed by two syntaxes.
         let module_form = header
             .provides()
-            .map(|tok| (tok.text(module.src), tok.span));
+            .map(|tok| (tok.text(module.src), tok.span, NO_HANDLERS));
         let actor_forms = page
             .actor_provides
             .iter()
-            .map(|(name, span)| (name.as_str(), *span));
-        for (effect_text, span) in module_form.into_iter().chain(actor_forms) {
+            .map(|(name, span, stateful)| (name.as_str(), *span, stateful.as_slice()));
+        for (effect_text, span, stateful) in module_form.into_iter().chain(actor_forms) {
             let effect_sym = interner.intern(effect_text);
             let Some(effect) = effects.effect(effect_sym) else {
                 diagnostics.push(unknown_effect(effect_sym, provider_sym, span, interner));
@@ -192,6 +204,11 @@ pub fn collect_project_providers<'a>(
             if let Some(entry) =
                 build_provider_entry(provider_sym, effect, linked, effects, interner)
             {
+                if let Some(diag) =
+                    unsupplied_ops(&entry, effect, stateful, span, effects, interner)
+                {
+                    diagnostics.push(diag);
+                }
                 table.by_effect.entry(effect).or_default().push(entry);
             }
         }
@@ -230,6 +247,80 @@ fn build_provider_entry(
         name: provider,
         ops,
     })
+}
+
+/// Build **E0507**: a `provides` clause whose provider supplies no `fn` for one
+/// or more of the effect's operations — reported at the CLAUSE, which is where
+/// the claim was made, rather than at whatever call site later fails to
+/// resolve (that one is E0503's).
+///
+/// The message distinguishes the two ways an operation goes missing, because
+/// the fixes are nothing alike:
+///
+/// - **not written** — the ordinary case. Write the `fn`.
+/// - **written, but it reaches actor state** — the actor-provider case. The
+///   author can see `fn add` on the page; telling them to write it would be
+///   false. The §2a desugar emitted it as a `<Actor>Ops` trait method with a
+///   trailing receiver, so it is not a module-scope operation, and there is
+///   nothing to fix in the source: dispatching a stateful handler needs an
+///   addressable provider instance, which the actor substrate does not offer
+///   yet. Saying so is the whole reason `stateful_handlers` is recorded.
+fn unsupplied_ops(
+    entry: &ProviderEntry,
+    effect: EffectId,
+    stateful: &[String],
+    span: Span,
+    effects: &ProjectEffectTable,
+    interner: &Interner,
+) -> Option<Diagnostic> {
+    let mut written = Vec::new();
+    let mut absent = Vec::new();
+    for &op_id in effects.operations(effect) {
+        let name = interner.op_data(op_id).name;
+        if entry.op(name).is_some() {
+            continue;
+        }
+        let name = interner.resolve(name).to_owned();
+        if stateful.contains(&name) {
+            written.push(name);
+        } else {
+            absent.push(name);
+        }
+    }
+    if written.is_empty() && absent.is_empty() {
+        return None;
+    }
+    let provider = interner.resolve(entry.name);
+    let effect_name = interner.resolve(interner.effect_data(effect).name);
+    let mut msg = format!("`{provider}` provides effect `{effect_name}` but supplies no ");
+    if !absent.is_empty() {
+        let _ = write!(msg, "`fn` for {}", quoted(&absent));
+        if !written.is_empty() {
+            msg.push_str("; and ");
+        }
+    }
+    if !written.is_empty() {
+        let _ = write!(
+            msg,
+            "operation for {} — declared here, but reaching actor state, so the \
+             actor desugar emits each as a `{provider}Ops` method taking the \
+             receiver rather than as a module-level `fn`. A stateful handler is \
+             not dispatchable yet: an operation call has no provider instance to \
+             pass it. Nothing in this file is written wrong",
+            quoted(&written)
+        );
+    }
+    Some(Diagnostic::error("E0507", msg, span))
+}
+
+/// `a`, `b` and `c` — the op-name list E0507 reads out.
+fn quoted(names: &[String]) -> String {
+    let quoted: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+    match quoted.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, head)) => format!("{} and {last}", head.join(", ")),
+    }
 }
 
 /// Build the **E0502** diagnostic: a `mod X provides E` whose `E` names no
@@ -470,7 +561,19 @@ mod tests {
             &mut interner,
         );
 
-        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        // MOVED (DI-at-check): the missing op is now **E0507**, reported at the
+        // `provides` clause. What did NOT change is the TABLE — it still records
+        // exactly the ops it found, so a partial provider is still usable for
+        // the ops it does implement, and only the call to the missing one fails
+        // (E0503). Diagnosing and registering are separate, and this test pins
+        // both halves precisely because it used to pin "never an error here".
+        assert_eq!(out.diagnostics.len(), 1);
+        assert_eq!(out.diagnostics[0].code, "E0507");
+        assert!(
+            out.diagnostics[0].message.contains("`warn`"),
+            "E0507 names the missing op: {}",
+            out.diagnostics[0].message,
+        );
         let log_eid = effects
             .table
             .effect(interner.intern("Log"))
@@ -532,6 +635,7 @@ mod tests {
         let rows = [(
             "Log".to_owned(),
             ck_span::Span::new(FileId(1), ck_span::BytePos(0), ck_span::BytePos(0)),
+            Vec::new(),
         )];
         let out = collect_project_providers(
             [
@@ -585,6 +689,7 @@ mod tests {
         let rows = [(
             "Nope".to_owned(),
             ck_span::Span::new(FileId(0), ck_span::BytePos(0), ck_span::BytePos(4)),
+            Vec::new(),
         )];
         let out = collect_project_providers(
             [ProviderSource {

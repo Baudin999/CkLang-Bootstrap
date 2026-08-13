@@ -103,6 +103,40 @@ message-triggered — there is no assignment-triggered side effect.
 `src/rust/crates/ck_resolve/src/effects.rs` carries the annotation flow; the
 provider table is `ck_resolve`'s C2 surface.
 
+### Provider DI runs at `ckc check`, not only at build
+
+The resolution algorithm is one function over `(OpId, call span)` pairs
+(`ck_driver::dispatch::resolve_ops`), fed from two places: the emit path walks
+lowered Floor IR because that is what it has, and the check path walks the
+resolved HIR because `ckc check` never lowers. Same provider table, same
+config, same diagnostics — two callers of one law, never two laws.
+
+It used to run on the emit path alone, so `ckc check` called a program clean and
+`ckc run` then refused it. That is a defect twice over: the two commands
+disagreed about whether a program is well-formed, and the failure was
+**untestable** — the capability matrix declares what the front end says or what
+a run does, and had no form for "clean, then the build fails".
+
+Two effects are excluded, and the set is stated once
+(`ck_driver::compile::maps::compiler_lowered_ops`): `Assert::*` and
+`Panic::raise` are lowered by the compiler, so there is no provider to find. The
+emit path never had to name `Panic::raise` because LC10 has already rewritten it
+by the time Floor IR exists; the check path sees it, which is exactly why the
+fact needs stating rather than being implicit in an IR's shape.
+
+| code | where | what |
+|---|---|---|
+| `E0502` | the `provides` clause | the clause names an effect nothing declares |
+| `E0507` | the `provides` clause | the provider supplies no `fn` for an operation |
+| `E0503` | the call site | the call cannot resolve (no provider, or none supplying it) |
+| `E0504` / `E0505` | the call site | a two-or-more-provider tie config does not break |
+
+`E0507` and `E0503` are two halves of one fact, reported at both ends: what is
+missing, and which call fell over it. `E0507` also distinguishes an operation
+that was never written from one that IS written but reaches actor state — those
+have nothing in common but the symptom, and telling an author to write a
+function they can see on the page is worse than saying nothing.
+
 ### Rows denote; they are not yet checked
 
 `collect_project_effects` walks the closure twice: once to build the table, once
@@ -134,12 +168,12 @@ A handler that reaches state becomes a `<X>Ops` trait method with a trailing
 receiver — not a module item, so not an operation — and even registered, a call
 site has no instance to pass it. That is the actor-substrate work, and it is
 the same wall the `Assert` chain meets. Read the cells:
-`an_actor_provides_an_effect` · `a_provider_module_cannot_hold_state`.
+`an_actor_provides_an_effect` · `a_provider_module_cannot_hold_state` ·
+`an_actor_handler_that_reaches_state_is_not_an_operation` ·
+`check_and_run_agree_on_a_missing_provider`.
 
-`ckc check` does not run provider DI at all (it is on the emit path), so a
-provider that cannot resolve is clean at check and fails at build. That
-divergence is a defect in its own right, and it is why the capability matrix
-currently has no form for this cell's sibling.
+`ckc check` runs provider DI, so a provider that cannot resolve is refused
+there and not only at build — see below.
 
 ### `Assert` is declared in the stdlib, not in the compiler
 
@@ -169,7 +203,9 @@ mandatory-`test`-block law at the declaration.
 `test_fn_row_names_an_undeclared_effect` ·
 `test_fn_row_names_the_assert_effect` ·
 `an_app_cannot_redeclare_the_assert_effect` pin the denotation half and the
-`Assert` declaration. There are no provider-resolution cells: probe before
+`Assert` declaration. `check_and_run_agree_on_a_missing_provider` and
+`an_actor_handler_that_reaches_state_is_not_an_operation` pin provider
+resolution at the check stage. There are no provider-resolution cells: probe before
 asserting, and the probe becomes a cell.
 
 There is a **deliberate planted defect** in `tests/corpus/greeter/Main.ck`: a

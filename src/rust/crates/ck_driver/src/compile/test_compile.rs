@@ -390,7 +390,7 @@ pub(super) fn merged_dispatch(
         &analysis.providers,
         &crate::config::EnvConfig::default(),
         interner,
-        analysis.asserts,
+        &analysis.lowered,
         &no_mocks,
     );
     if !diags.is_empty() {

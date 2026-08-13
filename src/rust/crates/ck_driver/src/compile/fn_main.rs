@@ -217,7 +217,8 @@ fn lower_support_fns<'a>(
         interner,
         &crate::load::display_path(&f.path),
         &f.src,
-        analysis.asserts,
+        &analysis.lowered,
+        &analysis.provider_diags,
     )?;
     // FS3: lower each dispatched CkLang provider, skipping any already lowered as a
     // direct callee (a fn both directly called and dispatched-to lowers once).

@@ -23,7 +23,7 @@ use ck_load::LoadedProject;
 use ck_lower::layout::{Crossing, FieldSlot, RecordLayout, RecordLayouts, ValueRepr, WORD_BYTES};
 use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
-use ck_resolve::ProjectEffectTable;
+use ck_resolve::{ModuleSource, ProjectEffectTable, ProviderSource};
 use ck_span::{BytePos, Span};
 use ck_syntax::{DeclHead, MemberExpr, SyntaxNode, child_nodes};
 use ck_types::{FieldTypeTable, PayloadTypeTable, Ty};
@@ -403,7 +403,9 @@ fn payload_repr(ty: &Ty, interner: &Interner, field_types: &FieldTypeTable) -> O
 /// coordinates — the coordinate system the provider table's diagnostics render
 /// in (see `ck_load::desugar::ActorProvides`).
 #[must_use]
-pub(crate) fn build_actor_provides(loaded: &LoadedProject) -> Vec<Vec<(String, Span)>> {
+pub(crate) fn build_actor_provides(
+    loaded: &LoadedProject,
+) -> Vec<Vec<(String, Span, Vec<String>)>> {
     loaded
         .module_files()
         .map(|f| {
@@ -415,6 +417,7 @@ pub(crate) fn build_actor_provides(loaded: &LoadedProject) -> Vec<Vec<(String, S
                     (
                         p.effect.clone(),
                         Span::new(f.file, BytePos(lo), BytePos(hi)),
+                        p.stateful_handlers.clone(),
                     )
                 })
                 .collect()
@@ -460,4 +463,80 @@ pub(crate) fn assert_ops(effects: &ProjectEffectTable, interner: &mut Interner) 
         equal: op("equal"),
         target: None, // only the freestanding test path arms the retarget (FS-test)
     }
+}
+
+/// The provider pass's input for the whole closure: each page paired with its
+/// `actor … provides …` rows.
+///
+/// Built here so the CHECK path and the EMIT path feed
+/// `ck_resolve::collect_project_providers` from one place. They used to differ
+/// by the emit path being the only one that called it at all; now they differ
+/// in nothing, which is the point — two callers of one law, never two laws.
+///
+/// `rows` is [`build_actor_provides`]'s output and must outlive the returned
+/// iterator: a `ProviderSource` borrows its slice.
+pub(crate) fn provider_sources<'a>(
+    loaded: &'a LoadedProject,
+    rows: &'a [Vec<(String, Span, Vec<String>)>],
+) -> impl Iterator<Item = ProviderSource<'a>> {
+    loaded
+        .module_files()
+        .zip(rows.iter())
+        .map(|(f, actor_provides)| ProviderSource {
+            module: ModuleSource {
+                tree: &f.tree,
+                src: &f.src,
+            },
+            actor_provides,
+        })
+}
+
+/// The **compiler-lowered operation set**: every effect operation the compiler
+/// implements itself, so provider DI must not look for a provider for it.
+///
+/// Two effects are in it, and both say so in their own source:
+///
+/// - **`Assert`** — `check` / `equal` / `guard` are lowered by codegen's assert
+///   tier, which materializes the predicate's own source text (nothing in the
+///   CkLang surface can spell that).
+/// - **`Panic`** — `raise` is the LC10 error-return transform. `Panic.ck`:
+///   *"There is no provider: `raise` is compiler-lowered … not dispatched."*
+///   Both overloads are included; overloads share a name and get distinct
+///   `OpId`s, and every one of them is lowered.
+///
+/// **Why this exists as a set rather than as `AssertOps`.** The emit path walks
+/// Floor IR, by which point LC10 has already rewritten `Panic::raise` into the
+/// raise transform — there is no operation reference left to dispatch, so it
+/// never needed naming. The CHECK path walks the resolved HIR, where the
+/// reference is still there, so the two paths disagree about what they see
+/// unless the fact "this op is lowered, not provided" is stated once, here,
+/// and handed to both. It is a driver seam like [`assert_ops`]: found by name
+/// exactly once, and neither `ck_lower` nor `ck_codegen` spells either name.
+#[must_use]
+pub(crate) fn compiler_lowered_ops(
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+) -> std::collections::HashSet<ck_hir::OpId> {
+    let mut lowered = std::collections::HashSet::new();
+    for (effect_name, op_name) in [
+        ("Assert", "check"),
+        ("Assert", "equal"),
+        ("Assert", "guard"),
+        ("Panic", "raise"),
+    ] {
+        let Some(effect) = effects.effect(interner.intern(effect_name)) else {
+            continue;
+        };
+        let op = interner.intern(op_name);
+        // Every overload, not just the first: `Panic::raise` has two, and a
+        // reference to either is a lowered call.
+        lowered.extend(
+            effects
+                .operations(effect)
+                .iter()
+                .copied()
+                .filter(|id| interner.op_data(*id).name == op),
+        );
+    }
+    lowered
 }
