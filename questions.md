@@ -364,3 +364,20 @@ non-test case MAY land once #30/#31 are consumed — provided it contains zero
 test-path shims, no temporary seam "until LC8" — and it does NOT unblock 3d;
 3d waits for LC8 and says so in its gate line. A subset that ships honestly
 beats a whole that ships a carve-out.
+
+  From the 3b-general attempt (orchestrator, 2026-08-13 — probed, stopped at the mandated precondition, edited nothing):
+
+  33. ▲ Program.ck is ruled but UNIMPLEMENTED — and it is not a corner of 3b. Probed: a valid Program.ck in a project changes zero diagnostics
+  (byte-identical with/without); no Program.ck exists anywhere in the tree; the only manifest the loader knows is project.ck (name/deps/
+  tickInterval scalars). What #31 depends on needs: (1) a per-actor instance-count declaration form + loader path, (2) boot-time instantiation
+  under the root Supervisor with refs reachable for threading (Bootstrap.ck today hard-codes spawning Main::Main only), (3) DI resolution from
+  config's Effect <- Provider to the DECLARED INSTANCE, (4) the zero/more-than-one E0504/E0505 refusal. Items 1+2 are the irreducible core, and 2
+  is entangled with the memory-at-startup law and sizes' program footprint. Recommendation (the #30 reasoning verbatim): a Program.ck slice of its
+  own — it already has three named consumers waiting (memory-at-startup determinism, sizes' program Σ, 3b's provider instances).
+
+  34. ▲ Where does "boot" happen for a free `fn main` app? compile/mod.rs: the app's own fn main always WINS; Bootstrap.ck (Supervisor, spawns)
+  runs only when an actor app declares no fn main. So the canonical 3b-general shape has no boot phase to hang a declared instance on, and the fork
+  is walled on both sides: a compiler-synthesised Supervisor+instances prologue is a driver-synthesized body (hard stop, and silently changes every
+  existing fn main program's startup); author-written startup needs a way to hand the instance to the effect, which is new syntax (#31: "adds NO
+  new syntax"). Ruling needed: does a fn main app get a defined boot semantics (and if so, whose law is it), or are provider ACTORS an
+  actor-app-topology feature that a free fn main simply cannot bind (3b-general then re-scopes to actor apps)?
