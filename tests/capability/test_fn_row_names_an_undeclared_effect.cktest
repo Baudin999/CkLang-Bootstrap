@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — an effect row is not NAME-RESOLVED; a row naming an effect
+// that is declared nowhere raises nothing.
+//
+// CELL: a `test fn` whose row names `Assert` — an effect that does not exist.
+//
+// Law:     `docs/effect-rows.md` locks the row as naming exactly the effects a
+//          body incurs directly. Whatever the checking direction, a row entry
+//          must at minimum DENOTE something: `Log` and `Panic` are the only
+//          `effect` declarations the stdlib carries. `Assert` is deliberately
+//          NOT among them — `docs/assert.md` ("Ambient and signature-invisible")
+//          locks `Assert::*` as ambient builtin ops that add NOTHING to a row,
+//          and says in as many words: "You never write `effect Assert`." So this
+//          row is wrong twice over — it names a non-effect, and it names the one
+//          effect the design forbids writing.
+// Position: a `test fn`'s row, naming an UNDECLARED effect. This is the SIDEWAYS
+//          position to `effect_row_is_not_checked_yet`, which writes rows over
+//          the genuinely-declared `Log` and so can only ever exercise the
+//          under/over-declaration axis. This cell drops below that axis: the
+//          name in the row resolves to nothing at all, and still nothing fires.
+//
+// `runs: 0` is the whole claim. The row is accepted, the app links, and the
+// entry actor stops — the row contributed exactly nothing. Probed T17
+// (2026-08-13) while designing `test fn` execution: the identical file with
+// `effect Nonsense` substituted for `effect Assert` is ALSO clean, which is what
+// establishes this as a name-resolution hole rather than an `Assert` carve-out.
+//
+// WHY THIS CELL EXISTS. The owner's `test fn` sketch writes `-> Unit effect
+// Assert` on the test and expects the row to be what routes asserts to the
+// Assert sink. Today the row is inert decoration, and `Assert::check` reaches
+// its sink as an AMBIENT op with no row involvement whatsoever. This cell is the
+// machine-checked record of that gap, so the day the effect graph lands — or the
+// day the ambient/row question is settled either way — the fixture forces the
+// decision to be written down rather than discovered.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    stop()
+  }
+}
+
+test fn myFunction() -> Unit effect Assert {
+  Assert::check(2 == 3, "oh my, that's a mistake");
+}
+
+# capability
+
+runs: 0
