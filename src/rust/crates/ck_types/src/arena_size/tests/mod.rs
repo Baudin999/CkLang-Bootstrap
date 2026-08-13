@@ -164,11 +164,20 @@ fn nom(id: u32, args: Vec<Ty>) -> Ty {
 fn rec(id: u32) -> Ty {
     nom(id, vec![])
 }
-/// A `String<N>` value — the well-known nominal the fake layout recognizes as
-/// the two-word handle (the `size` arg is irrelevant to sizing, which keys on
-/// the id). `String_ty` avoids the `str_` prefix clash with std.
+/// A `String<8>` value — the well-known nominal the fake layout recognizes as
+/// the two-word handle, carrying its written bound. The `size` arg is NOT
+/// decoration: it is the content's maximum in bytes, so this type sizes to
+/// `16 + 8`. `String_ty` avoids the `str_` prefix clash with std.
 fn string_ty() -> Ty {
     nom(STRING, vec![size_arg(8)])
+}
+/// A `String` whose bound is NOT a written constant — the only String shape
+/// that is still unbounded. Real source cannot spell it (bare `String` is
+/// `String<64>` by the locked same-name alias), but a `size` parameter that is
+/// still generic at the walk reaches the fold this way, and the unbounded path
+/// has to keep its coverage.
+fn unbounded_string_ty() -> Ty {
+    nom(STRING, vec![])
 }
 /// The `EmptyString` nominal (no generic).
 fn empty_string_ty() -> Ty {
@@ -255,9 +264,25 @@ fn nothing_is_zero() {
 }
 
 #[test]
-fn string_is_a_fixed_handle_with_unbounded_content() {
+fn string_is_its_fixed_handle_plus_its_written_bound() {
+    // `newtype String<size: Size>` composes `Sized<String, size>`, so `size` IS
+    // the content's maximum in bytes: handle (16) + content (8).
     let s = type_size(&string_ty(), &FakeLayout::new());
-    assert_eq!(s.bounded_bytes, 16, "the (ptr, len) handle is fixed");
+    assert_eq!(s.bounded_bytes, 16 + 8, "the (ptr, len) handle + 8 content");
+    assert!(
+        s.unbounded.is_empty(),
+        "a written bound leaves nothing unproven: {:?}",
+        s.unbounded
+    );
+    assert!(s.is_bounded());
+}
+
+#[test]
+fn a_string_bound_that_is_not_written_stays_unbounded() {
+    // The residue, and the reason the reason-code survives: no written
+    // constant, so no number is invented for the content.
+    let s = type_size(&unbounded_string_ty(), &FakeLayout::new());
+    assert_eq!(s.bounded_bytes, 16, "the handle is still fixed");
     assert_eq!(s.unbounded.len(), 1);
     assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
     assert_eq!(s.unbounded[0].ty, "String");
@@ -373,16 +398,18 @@ fn field_order_does_not_change_total() {
         type_size(&rec(1), &a).bounded_bytes,
         type_size(&rec(1), &b).bounded_bytes,
     );
-    assert_eq!(type_size(&rec(1), &a).bounded_bytes, 24);
+    assert_eq!(type_size(&rec(1), &a).bounded_bytes, 8 + 16 + 8);
 }
 #[test]
-fn record_with_string_field_reports_bounded_part_and_unbounded() {
+fn record_with_string_field_is_bounded_by_the_field_s_written_bound() {
     let l = FakeLayout::new().record(1, &[("id", int()), ("name", string_ty())]);
     let s = type_size(&rec(1), &l);
-    assert_eq!(s.bounded_bytes, 24, "8 (Int) + 16 (String handle)");
-    assert_eq!(s.unbounded.len(), 1);
-    assert_eq!(s.unbounded[0].path, "name");
-    assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
+    assert_eq!(
+        s.bounded_bytes,
+        8 + 16 + 8,
+        "8 (Int) + 16 (String handle) + 8 (its written content bound)"
+    );
+    assert!(s.is_bounded(), "a String-bearing record now has a number");
 }
 #[test]
 fn record_of_all_scalars() {
@@ -465,15 +492,18 @@ fn standalone_payload_variant_is_tag_plus_payload() {
     assert_eq!(bounded(&rec(1), &l), 16);
 }
 #[test]
-fn variant_with_string_payload_is_unbounded() {
+fn variant_with_string_payload_is_bounded_by_the_payload_s_bound() {
     let l = FakeLayout::new()
         .variant(1, 1, &[string_ty()])
         .variant(2, 0, &[]);
     let u = Ty::union([rec(1), rec(2)]);
     let s = type_size(&u, &l);
-    assert_eq!(s.bounded_bytes, 24, "tag + max(16 String handle, 0)");
-    assert_eq!(s.unbounded.len(), 1);
-    assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
+    assert_eq!(
+        s.bounded_bytes,
+        8 + 24,
+        "tag + max(16 String handle + 8 content, 0)"
+    );
+    assert!(s.is_bounded());
 }
 #[test]
 fn named_payload_variant_is_reported_unbounded() {
@@ -512,8 +542,9 @@ fn list_of_int_n0_is_descriptor_only() {
     assert_eq!(bounded(&list(int(), 0), &l), 16);
     assert_eq!(
         bounded(&list(int(), 0), &l),
-        type_size(&string_ty(), &l).bounded_bytes,
-        "`List` and `String` declare the IDENTICAL representation in Types.ck"
+        type_size(&nom(STRING, vec![size_arg(0)]), &l).bounded_bytes,
+        "`List` and `String` declare the IDENTICAL representation in Types.ck \
+         — compared at the same bound, both are the descriptor alone"
     );
 }
 #[test]
@@ -533,16 +564,17 @@ fn list_of_records_uses_record_stride() {
     assert_eq!(bounded(&list(rec(1), 3), &l), 16 + 3 * 16);
 }
 #[test]
-fn list_of_strings_bounded_handles_unbounded_content() {
+fn list_of_strings_composes_both_written_bounds() {
+    // Bounds compose (CLAUDE.md §1.4): the list's N multiplies the element's
+    // FULL footprint, and a String's full footprint now includes its content.
     let l = FakeLayout::new();
     let s = type_size(&list(string_ty(), 4), &l);
     assert_eq!(
         s.bounded_bytes,
-        16 + 4 * 16,
-        "the list's own descriptor + 4 String descriptors"
+        16 + 4 * (16 + 8),
+        "the list's own descriptor + 4 × (String descriptor + its 8 content)"
     );
-    assert_eq!(s.unbounded.len(), 1, "the element content is unbounded");
-    assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
+    assert!(s.is_bounded());
 }
 #[test]
 fn list_without_bound_is_unbounded() {
@@ -581,12 +613,12 @@ fn record_with_list_field() {
 }
 #[test]
 fn list_of_records_with_string_field() {
-    // List<{id:Int, name:String}, 2> = 16 + 2 * 24, content unbounded.
+    // List<{id:Int, name:String<8>}, 2> = 16 + 2 × (8 + 16 + 8): three written
+    // bounds composing through record, String and list in one walk.
     let l = FakeLayout::new().record(1, &[("id", int()), ("name", string_ty())]);
     let s = type_size(&list(rec(1), 2), &l);
-    assert_eq!(s.bounded_bytes, 16 + 2 * 24);
-    assert_eq!(s.unbounded.len(), 1);
-    assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
+    assert_eq!(s.bounded_bytes, 16 + 2 * 32);
+    assert!(s.is_bounded());
 }
 #[test]
 fn variant_with_record_payload() {
@@ -611,7 +643,7 @@ fn deeply_nested_three_levels() {
 fn nested_unbounded_reports_full_path() {
     // outer.inner.name : String — path composes through the nesting.
     let l = FakeLayout::new()
-        .record(2, &[("name", string_ty())])
+        .record(2, &[("name", unbounded_string_ty())])
         .record(1, &[("inner", rec(2))]);
     let s = type_size(&rec(1), &l);
     assert_eq!(s.unbounded.len(), 1);
@@ -620,7 +652,7 @@ fn nested_unbounded_reports_full_path() {
 #[test]
 fn list_element_unbounded_reports_element_path() {
     let l = FakeLayout::new().named(LIST, "List");
-    let s = type_size(&list(string_ty(), 2), &l);
+    let s = type_size(&list(unbounded_string_ty(), 2), &l);
     assert_eq!(s.unbounded[0].path, "[]");
 }
 #[test]
@@ -686,8 +718,14 @@ fn frame_sums_its_locals() {
     assert!(f.is_bounded());
 }
 #[test]
-fn frame_with_string_local_is_unbounded() {
+fn frame_with_string_local_is_bounded() {
     let f = frame_size(&[int(), string_ty()], &FakeLayout::new());
+    assert_eq!(f.bounded_bytes, 8 + 16 + 8);
+    assert!(f.is_bounded(), "a String local no longer poisons the frame");
+}
+#[test]
+fn frame_with_an_unbounded_string_local_reports_its_slot() {
+    let f = frame_size(&[int(), unbounded_string_ty()], &FakeLayout::new());
     assert_eq!(f.bounded_bytes, 24);
     assert_eq!(f.unbounded.len(), 1);
     assert_eq!(f.unbounded[0].path, "1", "the second local");
@@ -758,15 +796,25 @@ fn arena_bounded_bytes_sums_all_three_regions() {
     assert!(a.is_bounded());
 }
 #[test]
-fn arena_size_is_unbounded_with_a_string_state_field() {
+fn arena_size_is_bounded_with_a_string_state_field() {
     let a = arena_size(&[string_ty()], &[], &FakeLayout::new());
+    assert!(a.is_bounded(), "a String state field now sizes");
+    assert_eq!(a.state_bytes, 16 + 8);
+}
+#[test]
+fn arena_size_is_unbounded_with_an_unbounded_string_state_field() {
+    let a = arena_size(&[unbounded_string_ty()], &[], &FakeLayout::new());
     assert!(!a.is_bounded());
     assert_eq!(a.state_bytes, 16);
     assert_eq!(a.unbounded[0].path, "state.0");
 }
 #[test]
 fn arena_size_prefixes_state_and_stack_unbounded() {
-    let a = arena_size(&[string_ty()], &[vec![string_ty()]], &FakeLayout::new());
+    let a = arena_size(
+        &[unbounded_string_ty()],
+        &[vec![unbounded_string_ty()]],
+        &FakeLayout::new(),
+    );
     assert_eq!(a.unbounded.len(), 2);
     assert!(a.unbounded.iter().any(|c| c.path == "state.0"));
     assert!(a.unbounded.iter().any(|c| c.path == "stack.0.0"));

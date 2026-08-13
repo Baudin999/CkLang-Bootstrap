@@ -18,9 +18,11 @@ is the acceptance baseline all of that is measured against: after it, **a line
 that moves in a `.pin` is a size the compiler computes differently than it did.**
 
 Nothing here asserts a number is *right*. `+ unbounded` markers are pinned
-exactly as they appear (`ml_tictactoe` is the only app under `../corpus/` that
-carries them) — turning an unbounded report into a refusal is
-`plan_determinism.md` DET-2's work, not this gate's.
+exactly as they appear — and as of `plan_determinism.md` Stage U1-pre **no app
+under `../corpus/` carries one**: `ml_tictactoe` was the last, and its String
+frames now price by the bound `type String = String<64>` denotes (`fn say`,
+`16 B + unbounded` → `80 B`). Turning a *remaining* unbounded report into a
+refusal is still DET-2's work, not this gate's.
 
 ## The unbounded inventory — a second, narrower pin
 
@@ -31,7 +33,8 @@ this gate's `../corpus/` scope is too narrow for DET-2: the Stage U0 sweep found
 `../corpus_test_run/`, which no size gate covered. It pins every
 `(app, fn, component)` the size analysis cannot bound, over **both** corpus
 roots — front-end only, no containers, no byte counts — and the inventory may
-only **shrink**. That file's gate carries the full reasoning; re-pin it with
+only **shrink**. It already has: U1-pre retired the whole `bare String content`
+family in one step (375 → 0), taking it from 396 components to **21**. That file's gate carries the full reasoning; re-pin it with
 `CK_UNBOUNDED_PIN_BLESS=1`, not with this gate's variable.
 
 ## Re-pinning

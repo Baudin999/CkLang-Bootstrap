@@ -218,6 +218,33 @@ the stdlib's `fn of_str(s: String)` is not walked (the query prices app-owned
 bodies only). That is a blind spot, not a bound — the bytes are unchanged — and
 taking it would have bought a green pin by hiding the very thing U1 must refuse.
 
+**Stage U1-pre — the fold reads the written String bound. LANDED (2026-08-13).**
+The precondition above, discharged. `arena_size`'s `walk_nominal` pushed
+`StringContent` for every `is_string` nominal without ever looking at `args` —
+while the resolver was *already handing it* the bound: `Types.ck` declares
+`newtype String<size: Size> … composes Sized<String, size>` and
+`type String = String<64>`, the LOCKED same-name alias, so a probe shows even a
+bare `String` arrives as `Value{ Int(64) }`. It now reads that argument through
+the same [`written_bound`] `List<T, N>` uses — one law, one reader, no new name
+probe — and prices the content by it. A String whose bound is *not* a written
+constant still reports `StringContent`; no default is substituted.
+
+**The whole `bare String content` family retired: 375 → 0.** The inventory fell
+from **396 components / 32 apps to 21 / 11**, and what remains is exactly the
+three families U0 named (12 un-instantiated generic, 8 unresolved type, 1
+`LowerError::ListLayout`) — every one of them compiler-side and none of them a
+String. So U1's refusal now faces 21 rows instead of 396, and no corpus app has
+to be rewritten to comply.
+
+Two consequences worth recording. **(a)** The numbers moved: `ml_tictactoe`'s
+`fn say` went `16 B + unbounded` → `80 B` (16-byte `(position, len)` descriptor
++ its 64-byte content), and it is the only `.pin` under `tests/corpus/` that
+moved, because it was the only String carrier there. **(b)** A program-observable
+capability moved with it: `sizeof::<T>()` on a String-bearing record was
+REFUSED at build ("has no static size — is unbounded") and now folds to a
+number — probed both ways on the same source, pinned as the
+`sizeof_a_string_bearing_record` cell.
+
 **Stage U1 — the diagnostic.** An unbounded component in any actor's footprint
 is a compile **error** with its own code at `check`/`build`/`run` — the same
 door `fn_main.rs:469` already guards for `sizeof`, generalized from "the query

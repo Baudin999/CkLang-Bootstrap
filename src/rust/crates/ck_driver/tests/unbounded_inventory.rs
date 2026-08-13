@@ -58,24 +58,26 @@
 //! app is already frozen by `corpus.rs` (diagnostics) and, for the
 //! `tests/corpus/` half, by `sizes_pin.rs` (an empty tree and its exit code).
 //!
-//! # U0's finding, recorded here because the file is the evidence
+//! # What the inventory has already bought (U0 → U1-pre)
 //!
-//! 375 of the 396 rows are `bare String content`, and **none of them is
-//! fixable in CkLang today**. Probed 2026-08-13: `fn say(s: String<64>)`
-//! typechecks clean and produces byte-identical `+ unbounded` output, because
-//! `ck_types::arena_size`'s `walk_nominal` pushes `StringContent` for any
-//! `is_string` nominal without ever reading the written bound `N`. The bound is
-//! spellable in the surface and ignored by the fold — the same debt
-//! `tests/corpus_test_run/records_01/Main.ck` names as "owned debt #3". So U0
-//! pins these as refusal fixtures; discharging them is a fold change, not an
-//! app change.
+//! U0 froze **396 components across 32 apps**, and 375 of them — 95% — were
+//! `bare String content`: `ck_types::arena_size`'s `walk_nominal` pushed
+//! `StringContent` for any `is_string` nominal without ever reading the written
+//! bound, the debt `tests/corpus_test_run/records_01/Main.ck` calls "owned debt
+//! #3". U1-pre made the fold read it (`written_bound`, the same reader
+//! `List<T, N>` uses), and **that entire family retired at once: 375 → 0**,
+//! taking the inventory to **21 components across 11 apps**.
 //!
-//! The other three reasons are compiler-side too, so U0 bounds **nothing** and
-//! pins **everything**: 12 `un-instantiated generic parameter` rows (a generic
+//! That is what this file is for. The 375 were invisible before U0 pinned them
+//! — 31 of the 32 carrier apps live in `tests/corpus_test_run/`, which no size
+//! gate covered — and once pinned, a single fold change retired them in one
+//! measured step instead of an app-by-app rewrite.
+//!
+//! The residue is the three compiler-side families, all of which an app author
+//! cannot spell away: 12 `un-instantiated generic parameter` rows (a generic
 //! `fn`'s declaration is priced, never its instantiations), 8 `unresolved type`
 //! rows (`Ty::Unknown` reaching a frame, in the DI/mock apps), and 1
-//! `LowerError::ListLayout` body that does not lower. An app author cannot
-//! spell any of them away.
+//! `LowerError::ListLayout` body that does not lower. They are U1's target.
 //!
 //! # Re-pinning
 //!

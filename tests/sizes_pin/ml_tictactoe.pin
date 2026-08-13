@@ -9,18 +9,15 @@
 
 tests/corpus/ml_tictactoe
   tests/corpus/ml_tictactoe/Main.ck
-    fn say                        16 B + unbounded (frame slots + body allocations)
-      frame (this activation)     16 B + unbounded (frame slots + body allocations)
-      stack (deepest call chain)  16 B + unbounded (frame slots + body allocations)
-      call.0.0: String — bare String content
-    fn say_when                   24 B + unbounded (frame slots + body allocations)
-      frame (this activation)     24 B + unbounded (frame slots + body allocations)
-      stack (deepest call chain)  24 B + unbounded (frame slots + body allocations)
-      call.1.0: String — bare String content
-    fn say_move                   40 B + unbounded (frame slots + body allocations)
+    fn say                        80 B (frame slots + body allocations)
+      frame (this activation)     80 B (frame slots + body allocations)
+      stack (deepest call chain)  80 B (frame slots + body allocations)
+    fn say_when                   88 B (frame slots + body allocations)
+      frame (this activation)     88 B (frame slots + body allocations)
+      stack (deepest call chain)  88 B (frame slots + body allocations)
+    fn say_move                   104 B (frame slots + body allocations)
       frame (this activation)     24 B (frame slots + body allocations)
-      stack (deepest call chain)  40 B + unbounded (frame slots + body allocations)
-      call.0.0: String — bare String content
+      stack (deepest call chain)  104 B (frame slots + body allocations)
     fn mark_char                  8 B (frame slots + body allocations)
       frame (this activation)     8 B (frame slots + body allocations)
       stack (deepest call chain)  8 B (frame slots + body allocations)
@@ -45,23 +42,18 @@ tests/corpus/ml_tictactoe
     fn terminal_after             56 B (frame slots + body allocations)
       frame (this activation)     56 B (frame slots + body allocations)
       stack (deepest call chain)  56 B (frame slots + body allocations)
-    fn human_phase                288 B + unbounded (frame slots + body allocations)
+    fn human_phase                288 B (frame slots + body allocations)
       frame (this activation)     136 B (frame slots + body allocations)
-      stack (deepest call chain)  288 B + unbounded (frame slots + body allocations)
-      call.0.0: String — bare String content
-    fn ai_phase                   248 B + unbounded (frame slots + body allocations)
+      stack (deepest call chain)  288 B (frame slots + body allocations)
+    fn ai_phase                   248 B (frame slots + body allocations)
       frame (this activation)     128 B (frame slots + body allocations)
-      stack (deepest call chain)  248 B + unbounded (frame slots + body allocations)
-      call.0.0: String — bare String content
-    fn announce                   32 B + unbounded (frame slots + body allocations)
+      stack (deepest call chain)  248 B (frame slots + body allocations)
+    fn announce                   96 B (frame slots + body allocations)
       frame (this activation)     8 B (frame slots + body allocations)
-      stack (deepest call chain)  32 B + unbounded (frame slots + body allocations)
-      call.1.0: String — bare String content
-    fn main                       528 B + unbounded (frame slots + body allocations)
+      stack (deepest call chain)  96 B (frame slots + body allocations)
+    fn main                       528 B (frame slots + body allocations)
       frame (this activation)     240 B (frame slots + body allocations)
-      stack (deepest call chain)  528 B + unbounded (frame slots + body allocations)
-      call.0.0: String — bare String content
-      call.1.0: String — bare String content
+      stack (deepest call chain)  528 B (frame slots + body allocations)
   tests/corpus/ml_tictactoe/Ttt.ck
     fn put                        32 B (frame slots + body allocations)
       frame (this activation)     32 B (frame slots + body allocations)

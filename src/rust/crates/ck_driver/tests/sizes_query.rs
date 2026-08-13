@@ -10,9 +10,12 @@
 //!    number.
 //! 2. **Determinism.** Identical input ⇒ byte-identical output, the commitment
 //!    the emit path already carries (`reproducible_emit.rs`).
-//! 3. **Honesty.** A bare `String` is reported AS unbounded, with a reason and
-//!    no fabricated byte count — and a `fn`'s numbers say what they measured,
-//!    so "uses nothing" is never confusable with "we did not look".
+//! 3. **Honesty.** Every reported number is composed from written bounds — a
+//!    bare `String` is priced by the `String<64>` its locked alias denotes, not
+//!    given a fabricated count and not shrugged off as unbounded — and a `fn`'s
+//!    numbers say what they measured, so "uses nothing" is never confusable
+//!    with "we did not look". What genuinely has no written bound still reports
+//!    a reason and no byte count.
 //! 4. **The front-end precondition.** A project whose names do not resolve gets
 //!    the diagnostics and a non-zero exit, never a partial tree.
 
@@ -308,25 +311,27 @@ fn a_recursive_fn_is_sized_through_its_declared_rec_bound() {
 }
 
 #[test]
-fn a_bare_string_is_reported_as_unbounded_never_given_a_number() {
+fn a_bare_string_is_priced_by_the_bound_its_alias_carries() {
+    // `type String = String<64>` is the LOCKED same-name alias (docs/values.md),
+    // so a bare `String` is not an unbounded type — it is a 16-byte
+    // `(position, len)` descriptor plus a written 64-byte content maximum, and
+    // the query reports the composed number. This used to read
+    // `41 B + unbounded` with a `bare String content` child; U1-pre made the
+    // fold read the bound it was already being handed (plan_determinism §3).
     let tree = app_sizes(&corpus("counter"), &stdlib_root()).expect("counter is clean");
     let announce = find(&tree, "fn CounterOps::announce").expect("`announce` is reported");
+    assert_eq!(
+        announce.value.as_deref(),
+        Some("105 B (frame slots + body allocations)"),
+        "41 B of non-String frame + the String's own 64 B content bound"
+    );
     assert!(
         announce
-            .value
-            .as_deref()
-            .is_some_and(|v| v.starts_with("41 B + unbounded")),
-        "the value refuses to pass its bounded part off as the whole: {:?}",
-        announce.value
-    );
-    let reported = announce
-        .children
-        .iter()
-        .find(|c| c.label.contains("bare String content"))
-        .expect("the unbounded component is named with its reason");
-    assert!(
-        reported.value.is_none(),
-        "an unbounded component carries NO byte count"
+            .children
+            .iter()
+            .all(|c| !c.label.contains("bare String content")),
+        "nothing is left unproven: {:?}",
+        announce.children
     );
 }
 

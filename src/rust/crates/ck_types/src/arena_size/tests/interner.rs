@@ -97,7 +97,7 @@ fn interner_layout_sizes_a_record() {
     assert_eq!(type_size(&nom(rid.0, vec![]), &layout).bounded_bytes, 16);
 }
 #[test]
-fn interner_layout_string_field_is_unbounded() {
+fn interner_layout_string_field_is_bounded_by_its_written_bound() {
     let mut interner = Interner::new();
     let mut fields = FieldTypeTable::new();
     let payloads = PayloadTypeTable::new();
@@ -110,9 +110,16 @@ fn interner_layout_string_field_is_unbounded() {
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, None);
     let s = type_size(&nom(rid.0, vec![]), &layout);
-    assert_eq!(s.bounded_bytes, 24);
-    assert_eq!(s.unbounded[0].path, "name");
-    assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
+    assert_eq!(
+        s.bounded_bytes,
+        8 + 16 + 8,
+        "Int + String handle + the String's written 8-byte content bound"
+    );
+    assert!(
+        s.unbounded.is_empty(),
+        "the real interner layout reads the bound too: {:?}",
+        s.unbounded
+    );
 }
 #[test]
 fn interner_layout_missing_field_type_reads_unknown() {
@@ -185,7 +192,12 @@ fn interner_layout_string_and_list_descriptors_are_identical() {
     let list_ty = nom(list_id.0, vec![int_in(&mut interner), size_arg(0)]);
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, Some(list_id));
-    let string_bytes = type_size(&string, &layout).bounded_bytes;
+    // Compare the two at the SAME bound (zero), so what is being asserted is
+    // the shared descriptor and not the content term either one adds on top.
+    let Ty::Nominal { id: string_id, .. } = string else {
+        panic!("`string_in` builds a nominal");
+    };
+    let string_bytes = type_size(&nom(string_id.0, vec![size_arg(0)]), &layout).bounded_bytes;
     let list_bytes = type_size(&list_ty, &layout).bounded_bytes;
     assert_eq!(string_bytes, 16);
     assert_eq!(list_bytes, string_bytes);

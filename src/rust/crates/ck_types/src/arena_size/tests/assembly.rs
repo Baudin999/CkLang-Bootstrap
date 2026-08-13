@@ -4,7 +4,7 @@
 //! line-count cap; the shared fixtures (`FakeLayout`, `int`, `rec`) live in
 //! `super`.
 
-use super::{FakeLayout, int, rec, string_ty};
+use super::{FakeLayout, int, rec, string_ty, unbounded_string_ty};
 use crate::arena_size::{
     CallGraph, Mailbox, TypeSize, UnboundedComponent, UnboundedReason, assemble_arena,
     capture_size, deepest_chain, deepest_chain_rec,
@@ -72,9 +72,15 @@ fn capture_size_sums_captured_vars() {
     assert!(c.is_bounded());
 }
 #[test]
-fn capture_size_string_capture_is_unbounded_with_path() {
-    // SYNTHETIC: capturing a `String` free var — handle counted, content unbounded.
+fn capture_size_string_capture_is_bounded_by_its_written_bound() {
+    // SYNTHETIC: capturing a `String<8>` free var — handle AND content counted.
     let c = capture_size(&[int(), string_ty()], &FakeLayout::new());
+    assert_eq!(c.bounded_bytes, 8 + 16 + 8);
+    assert!(c.is_bounded());
+}
+#[test]
+fn capture_size_unbounded_string_capture_reports_its_path() {
+    let c = capture_size(&[int(), unbounded_string_ty()], &FakeLayout::new());
     assert_eq!(c.bounded_bytes, 24);
     assert_eq!(c.unbounded.len(), 1);
     assert_eq!(c.unbounded[0].path, "capture.1", "the second captured var");
