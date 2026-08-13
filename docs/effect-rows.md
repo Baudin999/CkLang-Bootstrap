@@ -1,7 +1,9 @@
 # Effect rows — the law
 
-> DRAFT for owner ratification (drafted 2026-08-13 on the owner's model;
-> [PROPOSED] marks the two points the owner has not yet ruled).
+> Core law RATIFIED (owner, 2026-08-13, questions.md #3): "Every effect
+> needs to be declared on the fn. You cannot use Log without the Log
+> effect. Every declared row must be used in the function." [PROPOSED]
+> still marks the two unruled points.
 
 **The row law — LOCKED (2026-05-27).** A function's `effect` row equals the
 set of effects it incurs **directly**. Transitive effects are inferred by the
@@ -32,6 +34,12 @@ things may cross the shield inward:
 
 Everything else is outbound only. A provider can observe what the program
 sends it; it cannot reach back in.
+
+**The trap law (owner, 2026-08-13).** Not trapping a possible effect error
+compiles perfectly fine — and becomes a **runtime exception**. There is no
+"catch-all" at the root of the app. When an application breaks, the
+call-stack is known and reported correctly. (Correct reporting is
+[plan_call_stack.md](../plan_call_stack.md)'s deliverable — REF: STACK.)
 
 **[PROPOSED — trap does not discharge the row.]** Trapping an effect's error
 governs control flow; it does not un-touch the outside. A fn that raises and

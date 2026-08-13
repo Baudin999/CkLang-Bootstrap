@@ -226,14 +226,22 @@ prose about it being "threaded functionally" instead of a proven bound.
    (Alloc.ck's sole end-state caller; the Arena terminology law). Enforcement
    until S3 deletes the mechanism: the Alloc/Arena call-site freeze ratchet
    (error-level arch rule, inventory may only shrink, allow-list empty).
-2. **DET-2 refusal door:** refuse at `check` (earliest, most disruptive) or at
-   link (matches `fn_main.rs:469`'s current door)? Recommendation: link first
-   (U1), tighten to `check` as a ratchet step.
-3. **DET-3's bound:** derive the tick-table capacity from the program's
-   statically-enumerable registration sites, or make it a declared actor-level
-   bound (`concurrency(R)`-style)? Either is derivable; hardcoded 64 is neither.
-4. **The diagnostic code family** for U1 (new `E07xx`, or extend the existing
-   unbounded-`sizeof` error's code).
-5. **DET-7:** require a written proven-dead justification at every sanctioned
-   trap site (one-line comment naming the proof), as rule 3's documentation
-   discipline — yes/no.
+2. **DET-2 door — RULED (owner, 2026-08-13):** unbounded is a **check
+   error** first, not a compile error: `ckc check` errors on it (visible,
+   counted, ratcheted), the build still links during the migration; drive
+   the count to 0, THEN it becomes a hard compile error everywhere.
+3. **DET-3 — RULED derive (owner, 2026-08-13):** the tick-table capacity
+   derives from the statically-enumerable registration sites.
+4. **Code family — RULED (owner, 2026-08-13): new E07xx — the PROOF
+   family.** AST proofs and other mathematical proofs join it later.
+5. **DET-7 — RULED yes (owner, 2026-08-13)**, read with the trap law
+   (docs/effect-rows.md): an UNTRAPPED effect error is legal at compile
+   time and becomes a runtime exception with the call stack reported —
+   sanctioned proven-dead traps must stay distinguishable from that lawful
+   crash path.
+6. **Memory-at-startup — RULED (owner, 2026-08-13):** ALL memory is
+   allocated at startup; nothing allocates while running. If an actor CAN
+   start, its memory already exists: `Program.ck` declares how many
+   instances of each actor the program may run, so the whole footprint is
+   deterministic and pre-allocated at boot. The slot model's program-level
+   face, and the sanctioned pattern for future capability cells.

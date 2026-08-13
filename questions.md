@@ -34,7 +34,17 @@ There is one last thing, an effect can provide data which is "injected" into the
   discharge the row, (b) generated fns carry computed rows, never authored.
   The 268-pair migration debt and the planted greeter defect are recorded.
   E0413 enforcement does NOT land until you ratify.
-  
+
+Every effect needs to be declared on the `fn`. You cannot use `Log` without the log effect. 
+Every declared row must be used in the function. 
+Not trapping a possible error from an effect compiles perfectly fine but will result in a runtime exception. No "catch all" at the root of the app. 
+When an application breaks, we know the call-stack and report it correctly. 
+
+  -> RATIFIED + RECORDED: two-sided row law is law in docs/effect-rows.md;
+  the trap law added (untrapped = legal, runtime exception, no root
+  catch-all, correct call-stack report -- REF: STACK). E0413 enforcement
+  lands as its own slice now that the law is ratified.
+
   4. The assert roster. Declared today: check/equal/guard. Implemented: check/equal. Your Slice-5 sketch used Assert::true, which is in neither set.
   What is the canonical vocabulary? (E.g.: check+equal+true as alias-of-check, guard dropped? Or all four?)
 
@@ -42,12 +52,22 @@ We will extend that during our development. For me:
 * check, evaluates a condition
 * true, checks a boolean value
 * equal, takes 3 parameters: a:T, b:T, message:String<N> and checks if a and b are equal (always value equal, we do not have ref equal)
-  
+
+  -> RECORDED as the roster: check / true / equal (value equality only).
+  Heads-up: `true` is a hard keyword today; Assert::true needs the
+  contextual-keyword-in-name-position mechanism (Not/Receive precedent).
+  Noted for the 3d implementor. guard: see #5 -> STACK.
+
   5. guard's fatal shape under the actor model. Narrowing needs a result at the call site and a send has none. Does guard survive (as a synchronous
   compiler-lowered narrow, separate from the actor path), change shape, or die?
 
 We do not have a "stack trace" yet. I think that must land before we can talk about a call-site. We do not even have the idea of a "stack" and
 the flow of execution. Land that first in a slice. Write plan_call_stack.md most should be in CkLang. REF: STACK
+
+  -> IN FLIGHT: a design agent is drafting plan_call_stack.md for your
+  review (frames as plexes, the flow of execution, crash reporting per your
+  #3 trap law, plan_sizes §1.4's function/call-stack Σ; guard's call-site
+  question parked on it). P5/P8 recorded as STACK-gated.
 
   Standing confirmations (one word each):
 
@@ -65,15 +85,47 @@ open to a rename.
 
   10. Sizes — units law: leaves declare bits, .size is always bytes, Σ runs in bits and rounds at storage boundaries. Also: are addressable sub-byte
   fields ever in scope? (Rec: confirm the law; sub-byte addressing out of scope.)
+When thinking about "renaming" which I stated in 9. maybe we rename `.size` to `.bits` and ALWAYS report in bits. That is uniform and very visible.
+It is also not what people expect. It is why we have literals like `1B` or `1Kb` or `1b`. Maybe we can use those literals.
+
+  -> NEED A FIRM RULING before the sizes slices land: is the "maybe" a
+  ruling (rename .size -> .bits, ALWAYS bits, unit literals as the human
+  surface -- I then rewrite plan_sizes §1.2 and decisions A/F) or parked
+  (the bytes law stands)? Recorded as owner direction in plan_sizes
+  meanwhile.
+
   11. Sizes — sum tag is derived (sizeof<usize>), not per-data adorned. (Rec: confirm.)
+Not sure what this means.
+
+  -> EXPLAINED, please rule: a `data` value stores a hidden discriminant
+  ("tag") next to its payload so the program knows which case is live; the
+  tag needs a width. DERIVED = every data type's tag is one machine word
+  (sizeof<usize>, 8 bytes today): uniform, zero new surface, slightly fat.
+  ADORNED = each data declaration may specify its own tag width (1 byte
+  suffices for 3 cases): compresses, but adds per-type surface and a second
+  thing to prove. Recommendation: DERIVED now; compression only when a real
+  program needs it.
+
   12. Sizes — ClifRepr::of_leaf stays Rust (register-class selection is backend 1:1, not a size). (Rec: confirm.)
+Ok, but this will hurt us later. Keep it for now, be careful and remove it once it starts to bite.
+
   13. Determinism — DET-2 refusal door: refuse unbounded at link first then ratchet to check, or at check immediately. (Rec: link first.)
+Unbound is a "check error" for now and not a "compile error" we need to drive it to 0 check errors before turning it into a compile error.
+
   14. Determinism — DET-3 tick-table bound: derive capacity from statically enumerable registration sites, or a declared actor-level bound. (Rec:
   derive.)
+confimed
+
   15. Determinism — diagnostic code family for the unbounded refusal: new E07xx family or extend the existing unbounded-sizeof code. (Rec: new family.)
+New familly, confimed. This will be the "proof familly". We will add AST proofs and other mathematical proofs later. 
+
   16. Determinism — DET-7: require a one-line written proven-dead justification at every sanctioned trap site. (Rec: yes.)
+Sure, but read my trap explenation also.
+
   17. Sanctioned memory pattern for future capability cells — the freeze correctly blocks new os_acquire sites, but future memory-touching cells need
   some legal pattern. (Rec: actor state / compiler-sized records only; revisit after sizes S3.)
+memory is allocated at startup. We do not allocate while running, if there "is the potential for an actor to start", that actor's memory is already allocated.
+In our Program.ck we list how many instances of each actor we want so that it's deterministic and ready when starting. 
 
   Housekeeping / vetoes:
 

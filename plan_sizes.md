@@ -279,17 +279,17 @@ still lands; only the structural Σ waits.
 
 **Open decisions (owner):**
 
-1. **`trait Sized`** (`Types.ck:40`, `trait Sized<T, size: Size>`, composed
-   onto `String`:62 directly and `List`:94 / `Map`:95 / `Set`:96 via
-   `Collection`). Under G, `sizeof` does **not** route through it. Options:
-   **(a)** delete it and re-plumb `Collection`; **(b)** keep it as stdlib API
-   whose `size_of` reconciles with `T.size`. Recommendation: **(b)**
-   **[PROPOSED — owner to confirm]**.
-2. **Confirm §1.2** — `bits` declared / `.size` bytes / Σ in bits with rounding
-   at storage boundaries; and whether *addressable* sub-byte fields are ever in
-   scope (the size law does not depend on the answer).
+1. **`trait Sized` — RULED (owner, 2026-08-13):** `Sized` is the
+   ELEMENT-COUNT API (a `String<N>`/`List<M>`'s N counts elements), a
+   different quantity from the memory-size property on types and functions.
+   Both live; never conflate them. A trait rename is open.
+2. **§1.2 — OWNER DIRECTION (2026-08-13, tentative; firm ruling requested
+   in questions.md):** possibly rename `.size` → `.bits`, ALWAYS report in
+   bits (uniform, very visible), with the unit literals (`1B`, `1Kb`, `1b`)
+   as the human surface. The bytes law stands until ruled.
 3. **Confirm the derived tag** (§1.1) over `data`-adorned tags.
-4. **Confirm `ClifRepr::of_leaf` stays Rust** (§4).
+4. **`ClifRepr::of_leaf` — RULED keep-with-sunset (owner, 2026-08-13):**
+   keep for now, be careful, remove it once it starts to bite.
 5. **Stage 1b as its own slice?** The `T::M` record half plus the
    silent-`Unknown` fix is self-contained debt; it can land before this plan's
    banner, not inside it.

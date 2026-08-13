@@ -820,11 +820,15 @@ Confirmations of proposals adopted above, plus the genuinely open:
    type, corpus-seeded, ratcheted (§2e). Alternative: one global grammar depth.
    **[CONFIRMED — owner, 2026-08-13]**, by ordering §2 written; the seeding rule
    and its gate are in §2e.
-3. **P3 — the engine stays Rust** (content-free); self-hosting deferred to the
-   named seam (§5).
-4. **P4 — sizes fold post-resolution**, never during parse (§3.6).
-5. **P5 — Stage 5 is required** for function/call-stack sizes; interim generic
-   HIR fold sanctioned until it lands (§6).
+3. **P3 — CONFIRMED (owner, 2026-08-13):** the engine stays Rust
+   (content-free); self-hosting deferred to the named seam (§5).
+4. **P4 — AMENDED (owner, 2026-08-13):** sizes fold post-resolution (§3.6),
+   EXCEPT literals and literal expressions MAY size-resolve during parsing
+   — "the more we can do in a single parse the less runs we need, the
+   faster our compiler will be."
+5. **P5 — GATED ON STACK (owner, 2026-08-13):** the call-stack model lands
+   first — [plan_call_stack.md](plan_call_stack.md). Interim generic HIR
+   fold stays sanctioned meanwhile (§6).
 6. **D6 — `TypeRef` admissibility** (§4).
    **[RULED — owner, 2026-08-13: YES.]** `TypeRef` is admitted as a **const-only
    type-denoting value**, inhabited exclusively at compile time by the const
