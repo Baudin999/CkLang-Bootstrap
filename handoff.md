@@ -53,8 +53,9 @@ acks go inline there) · cpu_broken.md (this machine has a degraded CPU core).
   verifying /sys/devices/system/cpu/online == 0-7,10-31).
 - CELL_COUNT 331 · BROKEN 39 · UNMARKED 149 — recount from tree at every
   merge; count conflicts resolve to tree truth, never to either side.
-- Orchestration law: one implementor slice at a time per build slot
-  (pgrep -x cargo || pgrep -x rustc); worktree agents verify their base
-  against wip_v2 FIRST (stale seeding recurred all day); review diffs
-  against CLAUDE.md §1/§2 before merging; gate every merge; rewrite this
-  file after; agents STOP at honest boundaries and report — accept those.
+- Workflow: you are the ORCHESTRATOR (prompt.md is the role) — delegate each
+  slice to ONE Opus worktree agent, review its diff vs CLAUDE.md §1/§2,
+  merge, gate, rewrite this file; you never implement slices yourself.
+- Hard-won laws: agents verify their base vs wip_v2 FIRST (stale seeding
+  recurred all day) · one build at a time (pgrep -x cargo||pgrep -x rustc)
+  · agents STOP at honest boundaries and report — accept those as results.
