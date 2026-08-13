@@ -192,7 +192,7 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
-  [Answers to #25–#36 written by Claude at the owner's direction, 2026-08-13,
+  [Answers to #25–#39 written by Claude at the owner's direction, 2026-08-13,
   applying the owner's standing doctrine; the owner may veto any of them.
   #33 carries the owner's live statement verbatim.]
 
@@ -509,9 +509,35 @@ untouched, per #34's opt-in-by-declaration.
   handler lowers to a Supervisor::must_base lookup by roster-position id — non-ambient, deterministic, uses only landed mechanisms; a free fn main
   simply cannot call stateful provider ops). (Rec: (b) now, revisit (a) only if a real program needs it.)
 
+(b) — and the agent's lowering shape is ratified with it: `Tally::note(n)` in
+a handler resolving through the receiver's supervisor by roster-position id
+is non-ambient, deterministic, and built from landed mechanisms only. (a) is
+refused as it stands: a context parameter the author never wrote makes the
+E0608-ratified header a lie three commits after it became law — the same
+invisible-API sin E0608 exists to refuse. Revisit (a) only when a real
+program needs it, and then as its own ruled law, never as a shim. And the
+#34 reconciliation, stated so no agent reads a contradiction: #34 ruled the
+BOOT — declaration, startup, footprint — app-shape-agnostic, and that
+stands; #37 rules the CALL SURFACE — a stateful provider operation needs an
+instance receiver, and receiver context exists inside the actor substrate by
+construction. That is not a retreat to actor-apps-only; it is §4's law
+finishing the thought: state is reached through the topology, and a free fn
+main asking for stateful DI from outside the topology is asking for ambient
+state, which is rejected by name. A free fn main keeps everything stateless:
+module providers resolve exactly as today. Stateful reach from a bare entry,
+if ever needed, arrives via (a) as a ruled law — not by weakening (b).
+
   38. Boot must CAPTURE instance refs: boot.rs discards ck_start's returned ActorId, and OpDispatch is still HashMap<OpId, FnId> — even with #37
   ruled there is nothing for DI to bind to. Roster position is a natural static key (boot starts in roster order; the mint counter only grows), so
   a compile-time id per declared instance is derivable. Mostly mechanical once #37 rules; listed for completeness.
+
+Confirmed, with the key's legal status made explicit: roster position is the
+right id BECAUSE it derives from the program's own text — the declaration
+order in Program.ck — not from anything minted at run time. Boot starts in
+roster order, so the mapping is a compile-time fact, which is what makes the
+#37(b) lowering deterministic. The discarded ActorId and the instance-less
+OpDispatch are the mechanical halves; they follow #37's shape. No separate
+ruling needed beyond this confirmation.
 
   39. ▲ Provider lifetime vs program termination — the pincer, and it bites 3d's Assert actor squarely. Probed: a receive-ful booted instance never
   lets the program exit (registry-empty is the exit law; exit 124 hang); a receive-less one is TRANSIENT below a supervisor (state freed at spawn's
@@ -519,3 +545,18 @@ untouched, per #34's opt-in-by-declaration.
   the three explicit kills" — which suggests the law already exists: whoever owns the run kills its providers when done (Test::run kills the Assert
   instance after reporting; a server author kills providers at shutdown or runs forever, which is correct server behavior). Ruling needed: is
   explicit-kill-by-the-run-owner the sanctioned termination shape (3d's harness then does exactly that), or does provider lifecycle need new law?
+
+Explicit-kill-by-the-run-owner is the sanctioned shape, and provider
+lifecycle needs NO new law — the observation is correct: #31's "ends only by
+the three explicit kills" was already the whole answer, and the three kills
+already name the owner (self, spawner via ActorRef, supervisor). The run
+owner owns its providers' lifetimes: Test::run kills the Assert instance
+after reporting — 3d's harness does exactly that; a server author kills
+providers at shutdown or runs forever, which is correct server behavior, not
+a hang. The pincer's two jaws are both features: registry-empty-is-exit
+stays the exit law, and no-idle-quiescence stays the actor law. The tell to
+hold, so this ruling is not eroded sideways: any future proposal of a daemon
+flag, an auto-stop-on-idle, a refcounted provider, or a "background"
+instance class is idle-quiescence returning under a new name — actors.md
+rejected it by name, and a lifetime nobody spelled is unaccounted state.
+Lifetime is owned, spelled, and killed in source, like everything else.
