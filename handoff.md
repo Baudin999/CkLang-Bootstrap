@@ -19,7 +19,13 @@ Updated: 2026-08-13 · branch: wip_v2 · tip: b8095003 (full gate green)
 - Assert model RULED: actor architecture leads; ambient decision OVERTURNED.
 - Docs: 24 IST/SOLL subjects (a4b32492), root cleared. Salvage: 10d56b6c.
 
-## In flight
+## In flight (grammar pipeline, owner-ordered 2026-08-13: after terminals
+## land -> adversarial reviews -> revision; goal = grammar so complete that
+## nothing remains in Rust but the engine — full lex/parse/check from CkLang)
+- grammar-terminals agent: Stage 1b — keywords/identifier/glyph vocabularies
+  DERIVED from productions (D7 RULED by conduct: in-plan, now), completeness
+  gate both ways vs ck_lex tables. THEN: 3 adversarial reviewers (corpus /
+  Rust-internals / formal lenses), THEN a reviser applies verified findings.
 - test-fn agent: SLICE 2 — intrinsic.call_indirect + FuncAddr producer; real
   dispatch retires the four condemned Test forms (ratchet tightens by 4),
   flips harness::BODIES_ARE_DISPATCHED, moves the vacuity cell. Then SLICE 3:
