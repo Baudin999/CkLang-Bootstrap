@@ -56,7 +56,7 @@ use ck_cktest::{ExitExpect, RunExpect, parse_run_md};
 
 mod common;
 
-use common::ck_binary;
+use common::{ck_binary, exit_code};
 
 /// Symbols whose presence proves the binary is not freestanding.
 const FORBIDDEN_SYMBOLS: [&str; 4] = ["ck_rt", "printf", "malloc", "__libc"];
@@ -281,7 +281,7 @@ fn run_ck(work: &str, app: &Path, socket: &Path) -> (i32, String, String) {
         .output()
         .expect("spawn the `ckc` binary");
     (
-        output.status.code().unwrap_or(-1),
+        exit_code(output.status, &format!("ckc run {}", app.display())),
         String::from_utf8_lossy(&output.stdout).into_owned(),
         String::from_utf8_lossy(&output.stderr).into_owned(),
     )
