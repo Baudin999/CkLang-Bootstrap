@@ -1,0 +1,47 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_roster_actor_is_unqualified"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: a roster line naming an actor by a bare, unqualified path.
+//
+// STATUS: WORKS — E0607 fires with its own message, naming the fix.
+//
+// Law:     E0607 — a roster line names an actor the same way every other site
+//          does: module-qualified, as the turbofish pin `Spawn::spawn::<Mod::
+//          Ty>` names it (Supervisor.ck, "the ONE spawn law"). The path's HEAD
+//          segment is the module whose generated `ck_start` free fn starts the
+//          instance, so a path with no module names no `ck_start` at all.
+// Position: the instance manifest's actor path.
+//
+// Its own message rather than the absent-actor one: `Main` alone is not a
+// misspelling of a missing actor, it is a correctly-spelled actor written in
+// the wrong shape, and the fix is to qualify it (`Main::Main`), not to go
+// looking for a module that does not exist.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Main, 1 |)
+];
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# capability
+
+typecheck: E0607

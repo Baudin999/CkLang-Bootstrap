@@ -1,0 +1,50 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_empty_roster_declares_no_boot"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: a `Program.ck` that declares no instances.
+//
+// STATUS: WORKS — the opt-in law holds; all 37 committed sizes pins are
+// unmoved by the boot's arrival.
+//
+// Law:     the boot is OPT-IN BY DECLARATION, never ambient — "a program whose
+//          Program.ck declares no instances has no boot phase and is
+//          byte-identical to today" (owner ruling #34, 2026-08-13). Absence of
+//          the file and an empty roster are deliberately the SAME state
+//          (`ck_load::program::Roster` carries no `present` flag), so this cell
+//          and an app with no `Program.ck` at all pin one law from two sides.
+// Position: an actor app shipping the file with an empty list.
+//
+// The mechanism that makes this true is a deletion, not a branch: the entry
+// shell's written `Program::boot(sup.id)` statement — its indentation, its call
+// and its `;` — is REMOVED from the regenerated page, so the text compiled is
+// the text as written minus one line. That is why "no declaration ⇒ nothing
+// changed" is a property of the source rather than a claim about the backend,
+// and it is what the 37 committed sizes pins check: every one of them is a
+// declaration-free app, and not one moved when the boot landed.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [];
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# capability
+
+runs: 0

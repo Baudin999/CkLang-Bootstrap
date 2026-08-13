@@ -1,0 +1,266 @@
+//! The instance manifest — `Program.ck`, parsed as CkLang (owner rulings #33 /
+//! #34, 2026-08-13: "Program.ck is the root of our DI and our configuration").
+//!
+//! `project.ck` names the project; `config.{env}.ck` picks a provider;
+//! `Program.ck` declares **how many instances of each actor the program may
+//! run**. All three are CkLang data read shallowly by the loader, never modules
+//! in the closure — configuration is the language, not a second config format
+//! (`docs/modules.md`, `ck_driver::config`).
+//!
+//! ```text
+//! mod Program
+//!
+//! const instances: List<Tuple<TypeRef, Int>> = [
+//!   (| Worker::Worker, 2 |),
+//!   (| Logger::Logger, 1 |)
+//! ];
+//! ```
+//!
+//! # Why this form
+//!
+//! Nothing here is new surface. The pieces are all already spelled:
+//!
+//! - a **named `const`** read out of a manifest module is the `project.ck`
+//!   precedent this file's sibling [`crate::manifest`] already implements;
+//! - the **tuple literal** `(| a, b |)` is one of the three locked tuple forms
+//!   (`CLAUDE.md` §4, `docs/values.md`) and is written throughout the stdlib
+//!   (`List.ck:181`, `Bytes.ck:54`);
+//! - **`TypeRef`** — "a const-only value denoting a type" — is the owner-ruled
+//!   D6 admission (`questions.md` #1, RULED yes 2026-08-13; `plan_grammar.md`
+//!   :622,628,832-833). A const-only instance table is exactly the position D6
+//!   admits it for.
+//!
+//! The actor is named by a **path**, never a string. A string would force the
+//! compiler to match a declared name against a resolved type — the name-probe
+//! shape `CLAUDE.md` §2 names as a stop tell. A path is what every other
+//! actor-naming site writes (`Spawn::spawn::<Main::Main>`, the turbofish as the
+//! universal pin), so the roster reads the same way the boot it drives does.
+//!
+//! # The extraction is shallow, and deliberately so
+//!
+//! Like [`crate::manifest`], this does not evaluate the file. It takes the
+//! `instances` constant's **initializer** ([`ConstDecl::value`]) — never the
+//! whole declaration, because the annotation `List<Tuple<TypeRef, Int>>` does
+//! carry `Ident` tokens and would otherwise be read as data — and reads one
+//! row per `TupleExpr` under it: the `Ident`/`::` run is the actor's path, the
+//! `IntLit` is its instance count.
+
+use ck_lex::{SyntaxKind, Token};
+use ck_span::Span;
+use ck_syntax::{DeclHead, SyntaxChild, SyntaxNode, child_nodes};
+
+/// The instance manifest's filename. One name, in one place: the loader reads
+/// it and `loader::discovery` excludes it from the module closure by it.
+pub(crate) const FILE: &str = "Program.ck";
+
+/// The constant the roster is read from. One name, in one place.
+const INSTANCES: &str = "instances";
+
+/// One declared instance line: `(| Worker::Worker, 2 |)`.
+///
+/// `actor` is the path **as written** — resolution is the consumer's job, not
+/// the loader's. `count` is how many instances of it the program may run;
+/// `count_span` anchors the refusal at the number the author wrote, exactly as
+/// [`crate::manifest::Manifest::tick_interval`] anchors **E0605**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Instance {
+    pub actor: String,
+    pub count: u32,
+    pub actor_span: Span,
+    pub count_span: Span,
+}
+
+/// A parsed `Program.ck` — the program's declared instance roster.
+///
+/// **Empty is the opt-in boundary** (owner ruling #34): a program that declares
+/// no instances has no boot phase and is byte-identical to one with no
+/// `Program.ck` at all. Absence and emptiness are therefore the same state on
+/// purpose, and this type carries no `present` flag to tell them apart.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Roster {
+    pub instances: Vec<Instance>,
+}
+
+impl Roster {
+    /// Whether the program declares any instance at all — the one question the
+    /// boot expansion asks (`crate::desugar::boot`).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.instances.is_empty()
+    }
+
+    /// Every declared instance, flattened to one entry per *instance* rather
+    /// than one per declared line: `(| W::W, 2 |)` yields the path twice.
+    ///
+    /// This is the boot's own order and the footprint's own count — the two
+    /// consumers that must never disagree about how many regions exist
+    /// (`plan_determinism.md` §6: if an actor CAN start, its memory already
+    /// exists).
+    pub fn started(&self) -> impl Iterator<Item = &str> {
+        self.instances
+            .iter()
+            .flat_map(|i| std::iter::repeat_n(i.actor.as_str(), i.count as usize))
+    }
+}
+
+/// Read the `instances` roster out of a parsed `Program.ck` tree.
+///
+/// Unknown constants and any other declaration are ignored — forward-compatible
+/// exactly as [`crate::manifest::extract`] is, so a later schema may add fields
+/// without breaking older readers.
+pub(crate) fn extract(tree: &SyntaxNode, src: &str) -> Roster {
+    let mut roster = Roster::default();
+    for node in child_nodes(tree) {
+        let Some(DeclHead::Const(decl)) = DeclHead::from_node(node) else {
+            continue;
+        };
+        if decl.name().is_none_or(|n| n.text(src) != INSTANCES) {
+            continue;
+        }
+        let Some(value) = decl.value() else { continue };
+        collect_rows(value, src, &mut roster.instances);
+    }
+    roster
+}
+
+/// One [`Instance`] per `TupleExpr` under the initializer, in source order.
+fn collect_rows(node: &SyntaxNode, src: &str, out: &mut Vec<Instance>) {
+    if node.kind == SyntaxKind::TupleExpr {
+        if let Some(row) = read_row(node, src) {
+            out.push(row);
+        }
+        return; // a row is a leaf: never recurse into one and re-read its parts.
+    }
+    for child in &node.children {
+        if let SyntaxChild::Node(inner) = child {
+            collect_rows(inner, src, out);
+        }
+    }
+}
+
+/// Read one `(| Path::To::Actor, N |)` row.
+///
+/// The `Ident`/`::` run before the number is the path; the first `IntLit` is
+/// the count. A row missing either half is not a row — it is dropped here and
+/// the parser's own diagnostic is the report, the same tolerance
+/// [`crate::manifest`] applies to a malformed manifest constant.
+fn read_row(node: &SyntaxNode, src: &str) -> Option<Instance> {
+    let mut segments: Vec<&str> = Vec::new();
+    let mut actor_span: Option<Span> = None;
+    let mut tokens = Vec::new();
+    flatten(node, &mut tokens);
+    for tok in tokens {
+        match tok.kind {
+            SyntaxKind::Ident => {
+                segments.push(&src[tok.span.start.to_usize()..tok.span.end.to_usize()]);
+                actor_span = Some(match actor_span {
+                    None => tok.span,
+                    Some(s) => Span::new(s.file, s.start, tok.span.end),
+                });
+            }
+            SyntaxKind::IntLit if !segments.is_empty() => {
+                let raw = &src[tok.span.start.to_usize()..tok.span.end.to_usize()];
+                let count = raw.replace('_', "").parse::<u32>().ok()?;
+                return Some(Instance {
+                    actor: segments.join("::"),
+                    count,
+                    actor_span: actor_span?,
+                    count_span: tok.span,
+                });
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Every token under `node`, in source order.
+fn flatten(node: &SyntaxNode, out: &mut Vec<Token>) {
+    for child in &node.children {
+        match child {
+            SyntaxChild::Token(tok) => out.push(*tok),
+            SyntaxChild::Node(inner) => flatten(inner, out),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_lex::lex;
+    use ck_parser::parse;
+    use ck_span::FileId;
+
+    fn roster_of(src: &str) -> Roster {
+        let file = FileId(0);
+        let tree = parse(file, lex(file, src)).tree;
+        extract(&tree, src)
+    }
+
+    const HEAD: &str = "mod Program\n\n";
+
+    #[test]
+    fn reads_qualified_actor_paths_and_counts() {
+        let r = roster_of(&format!(
+            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [\n  \
+             (| Worker::Worker, 2 |),\n  (| Logger::Logger, 1 |)\n];\n"
+        ));
+        let rows: Vec<(&str, u32)> = r
+            .instances
+            .iter()
+            .map(|i| (i.actor.as_str(), i.count))
+            .collect();
+        assert_eq!(rows, [("Worker::Worker", 2), ("Logger::Logger", 1)]);
+    }
+
+    #[test]
+    fn the_annotation_is_never_read_as_data() {
+        // `List<Tuple<TypeRef, Int>>` carries four `Ident`s; reading the whole
+        // `const` instead of its initializer would mine them as a row.
+        let r = roster_of(&format!(
+            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| A::B, 3 |)];\n"
+        ));
+        assert_eq!(r.instances.len(), 1);
+        assert_eq!(r.instances[0].actor, "A::B");
+    }
+
+    #[test]
+    fn an_empty_list_declares_no_instances() {
+        let r = roster_of(&format!(
+            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [];\n"
+        ));
+        assert!(r.is_empty(), "an empty roster is the opt-in boundary");
+    }
+
+    #[test]
+    fn other_constants_are_ignored() {
+        let r = roster_of(&format!("{HEAD}const name: String = \"p\";\n"));
+        assert!(r.is_empty());
+    }
+
+    #[test]
+    fn started_flattens_a_count_into_one_entry_per_instance() {
+        let r = roster_of(&format!(
+            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| W::W, 3 |), (| L::L, 1 |)];\n"
+        ));
+        let started: Vec<&str> = r.started().collect();
+        assert_eq!(started, ["W::W", "W::W", "W::W", "L::L"]);
+    }
+
+    #[test]
+    fn the_count_span_covers_the_number_the_author_wrote() {
+        // The E0606 anchor must be the count, not the whole row.
+        let src = format!("{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| W::W, 0 |)];\n");
+        let r = roster_of(&src);
+        let s = r.instances[0].count_span;
+        assert_eq!(&src[s.start.to_usize()..s.end.to_usize()], "0");
+    }
+
+    #[test]
+    fn the_actor_span_covers_the_whole_path() {
+        let src = format!("{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| W::W, 1 |)];\n");
+        let r = roster_of(&src);
+        let s = r.instances[0].actor_span;
+        assert_eq!(&src[s.start.to_usize()..s.end.to_usize()], "W::W");
+    }
+}

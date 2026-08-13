@@ -25,6 +25,9 @@ pub use disk::DiskFs;
 mod manifest;
 pub use manifest::{Dependency, Manifest};
 
+mod program;
+pub use program::{Instance, Roster};
+
 mod desugar;
 pub use desugar::{
     DEFAULT_TICK_INTERVAL_NS, DesugaredModule, Expansions, MIN_TICK_INTERVAL_NS, MailboxSpec,

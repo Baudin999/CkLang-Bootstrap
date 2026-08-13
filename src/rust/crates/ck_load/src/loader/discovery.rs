@@ -64,8 +64,16 @@ fn module_source_paths(fs: &dyn FileSystem, dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether `path` is a discoverable module file: a `.ck`/`.ckh` that is neither
-/// the `project.ck` manifest nor a `config*.ck` configuration file.
+/// Whether `path` is a discoverable module file: a `.ck`/`.ckh` that is none of
+/// the three configuration files — the `project.ck` manifest, a `config*.ck`
+/// resolution config, or the `Program.ck` instance manifest.
+///
+/// `Program.ck` joins the list for the same reason the other two are on it: it
+/// is CkLang **data** the loader reads shallowly (`crate::program`), not a
+/// module. Before this it was discovered as an ordinary `mod Program` page and
+/// its instance paths were name-resolved, which is why a valid `Program.ck`
+/// used to change nothing about a build — it was compiled as an unused module
+/// rather than read as a declaration (owner ruling #33's probe, 2026-08-13).
 fn is_module_source(path: &Path) -> bool {
     if !(has_extension(path, "ck") || has_extension(path, "ckh")) {
         return false;
@@ -73,7 +81,7 @@ fn is_module_source(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    name != "project.ck" && !name.starts_with("config.")
+    name != "project.ck" && name != crate::program::FILE && !name.starts_with("config.")
 }
 
 fn has_extension(path: &Path, ext: &str) -> bool {

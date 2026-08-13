@@ -71,6 +71,31 @@ build without being declared a dependency.
 `project.ck` carries the project's `name`, `deps` and the optional
 `tickInterval` (owner ruling, 2026-08-12).
 
+`Program.ck` carries the program's **instance roster** — how many instances of
+each actor the program may run (owner rulings #33/#34, 2026-08-13: "Program.ck
+is the root of our DI and our configuration"). It is the third configuration
+file, on the same line as the other two: CkLang data read shallowly by the
+loader, excluded from the module closure, never a module.
+
+```
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Worker::Worker, 2 |)
+];
+```
+
+The actor is named by a **path**, never a string — a string would make the
+compiler match a declared name against a resolved type, the name-probe shape
+`CLAUDE.md` §2 refuses. `TypeRef` is the owner-ruled D6 admission (a const-only
+value denoting a type), and a const-only instance table is exactly the position
+it was admitted for.
+
+The roster's meaning is the memory-at-startup law
+([plan_determinism.md](../plan_determinism.md) §6): if an actor CAN start, its
+memory already exists. Its instances start under the root Supervisor **before**
+the entry — see [actors.md](actors.md).
+
 ---
 
 ## IST
