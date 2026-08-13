@@ -95,9 +95,39 @@ fn emit_call_indirect(
     for &arg in args {
         emit_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
     }
+    Ok(emit_declared_call(
+        fb, module, inputs, callee, &arg_vals, sig,
+    ))
+}
+
+/// **The one `call_indirect` emit.** Import the signature `sig` DECLARES and
+/// issue exactly one Cranelift `call_indirect` against it, returning the
+/// instruction's results (empty for a `Unit` callee).
+///
+/// Both producers come through here (owner ruling #32, 2026-08-13):
+///
+/// - the **`Floor::call_indirect` leaf**, declaring [`IndirectSig::unit`] — its
+///   own CkLang signature, no operand past the callee word;
+/// - the **[`ExprKind::CallIndirect`] node**, declaring whatever signature the
+///   producing pass fixed at that site.
+///
+/// So the leaf is no longer a second mechanism with a hardcoded shape: it is
+/// the same emit at the narrowest declaration. A pass that needs a wider callee
+/// declares a wider `IndirectSig` and changes nothing here — which is what
+/// makes this "producer-side work only". Still exactly one machine
+/// instruction, still zero translation: the 1:1 floor law is untouched, because
+/// a signature is a declaration about the call, not an operation added to it.
+pub(super) fn emit_declared_call(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    callee: Value,
+    args: &[Value],
+    sig: &IndirectSig,
+) -> Vec<Value> {
     let sig_ref = fb.import_signature(declared_signature(module, inputs, sig));
-    let call = fb.ins().call_indirect(sig_ref, callee, &arg_vals);
-    Ok(fb.inst_results(call).to_vec())
+    let call = fb.ins().call_indirect(sig_ref, callee, args);
+    fb.inst_results(call).to_vec()
 }
 
 /// Build the Cranelift [`Signature`] an [`IndirectSig`] declares: each param /

@@ -29,7 +29,7 @@ use cranelift_object::ObjectModule;
 
 use ck_hir::{FnId, ItemRef};
 
-use ck_lower::floor_ir::{ExprId, ExprKind, Resolution};
+use ck_lower::floor_ir::{ExprId, ExprKind, IndirectSig, Resolution};
 
 use super::resolution::{self, Marshal};
 use super::value::emit_scalar_value;
@@ -344,16 +344,24 @@ fn emit_named_leaf(
                 return Err(CodegenError::Unsupported(callee_span));
             };
             let callee = emit_scalar_value(fb, module, inputs, locals, *f)?;
-            // One `call_indirect`, verbatim. A function pointer carries no
+            // One `call_indirect`, verbatim, under a DECLARED signature (owner
+            // ruling #32, 2026-08-13 — LC8). A function pointer carries no
             // signature at run time, so the leaf's OWN CkLang declaration is
-            // the contract — `Floor::call_indirect(f: Address) -> Unit` has no
-            // operand past the callee word and no result, so the imported
-            // signature is the empty `() -> ()`. Reading a WIDER callee shape
-            // off a call site is LC8 closure conversion's job, through the
-            // pass-declared `IndirectSig` the LC7 tier
-            // (`super::indirect`) already emits; nothing is guessed here.
-            let sig_ref = fb.import_signature(module.make_signature());
-            fb.ins().call_indirect(sig_ref, callee, &[]);
+            // the contract: `Floor::call_indirect(f: Address) -> Unit` has no
+            // operand past the callee word and no result, which is exactly
+            // `IndirectSig::unit()`. That declaration goes through the same
+            // `super::indirect` emit the `CallIndirect` node uses — the leaf is
+            // no longer a second mechanism carrying a hardcoded empty
+            // signature. A pass needing a wider callee declares a wider
+            // `IndirectSig` and never touches this arm.
+            let _ = super::indirect::emit_declared_call(
+                fb,
+                module,
+                inputs,
+                callee,
+                &[],
+                &IndirectSig::unit(),
+            );
             Ok(None)
         }
         _ => Err(CodegenError::Unsupported(callee_span)),

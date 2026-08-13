@@ -116,12 +116,27 @@ fn store<T>(at: Address, value: T) -> Unit            = intrinsic.store(at, valu
 
 // ── Control machine-op — the indirect call (one `call_indirect`, verbatim) ──
 // `f` is a function-pointer WORD: the address of an emitted function. A pointer
-// carries no signature at run time, so the leaf DECLARES the callee's shape —
-// and the declaration is this leaf's OWN signature, read off exactly as
+// carries no signature at run time, so the callee's shape is DECLARED at the
+// call site, and the declaration is the whole contract.
+//
+// THE LAW (owner ruling #32, 2026-08-13 — LC8): one instruction, signature
+// declared per call site by the producing pass, still zero translation. A
+// signature is a declaration ABOUT the call, not an operation added to it, so
+// a real signature is still exactly one machine instruction and the 1:1 floor
+// law holds untouched.
+//
+// This leaf declares the narrowest one, read off its OWN signature exactly as
 // `load<T>` reads its width off `T`: no operand past the callee word, `Unit`
-// result, hence a `() -> ()` callee. Widening it (arguments, a returned value)
-// is LC8 closure conversion, where the pass declares an `IndirectSig` per call
-// site; this leaf guesses nothing and reshapes nothing.
+// result, hence a `() -> ()` callee. Codegen used to conjure that empty
+// signature at the emit site instead — the value was right and the mechanism
+// was dishonest (a byte-constant in signature clothing, DET-4's family), and a
+// producer wanting a wider callee had nowhere to say so. It now goes through
+// the same declared emit the `CallIndirect` node uses.
+//
+// Widening is therefore producer-side only: a pass that needs arguments or a
+// returned value emits `CallIndirect` carrying its own `IndirectSig` and does
+// not touch this leaf. The CkLang SURFACE for function values is still LC8's
+// closure conversion, and is not this declaration.
 fn call_indirect(f: Address) -> Unit = intrinsic.call_indirect(f)
 
 // ── Syscalls — the per-OS NUMBER stays in ck_codegen::resolution::syscall_spec ──
