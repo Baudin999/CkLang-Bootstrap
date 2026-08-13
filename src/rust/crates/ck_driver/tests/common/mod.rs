@@ -62,6 +62,49 @@ pub fn ck_binary() -> PathBuf {
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }
 
+/// The exit code of a finished child — and a hard stop if it never exited.
+///
+/// On Unix [`ExitStatus::code`](std::process::ExitStatus::code) is `None` in
+/// exactly one situation: the child was **killed by a signal**. A harness that
+/// folds that to a sentinel (`unwrap_or(-1)`) turns "the compiler crashed" into
+/// "the compiler returned a number", and the two harnesses that did so —
+/// `sizes_pin` and `corpus_run` — both feed that number into a *committed
+/// contract*. A `SIGSEGV` therefore surfaced as a pin drift telling the reader
+/// "a number moved … re-pin with `CK_SIZES_PIN_BLESS=1`", and as a run-gate
+/// mismatch telling the reader "to accept the new behavior, write `exit: -1` in
+/// `<app>/run.md`". Following either instruction would have blessed a crash
+/// into the baseline. (Observed 2026-08-13: a degraded CPU core signal-killed
+/// `ckc` mid-gate and the drift report is what the agents saw.)
+///
+/// A signal death is never a measurement — nothing was observed — so it can
+/// never be a value. It stops the gate, loudly, naming the signal.
+///
+/// # Panics
+/// If the child was terminated by a signal rather than exiting.
+#[allow(
+    dead_code,
+    reason = "`tests/common/mod.rs` is compiled INTO each test binary that says \
+              `mod common;` (workspace `dead_code = \"deny\"` therefore applies \
+              per binary), so a helper used by a subset of them is genuinely \
+              dead in the rest — two of fourteen call this one. `expect` cannot \
+              stand in: it would be *unfulfilled* in those two, trading one \
+              error for another. The exemption is the module's inclusion model, \
+              not this function."
+)]
+pub fn exit_code(status: std::process::ExitStatus, what: &str) -> i32 {
+    status.code().unwrap_or_else(|| {
+        panic!(
+            "`{what}` was KILLED BY A SIGNAL ({status}) — it never exited, so \
+             this run measured NOTHING.\n\
+             This is not a drift and not a contract change: do not re-pin, do \
+             not edit a `run.md`. A crashed toolchain is the defect.\n\
+             Look at the crash before re-running: `coredumpctl list` and \
+             `journalctl -k | grep -E 'segfault|trap invalid opcode'` (the \
+             kernel line names the CPU the fault landed on)."
+        )
+    })
+}
+
 /// Search the test executable's ancestor directories for a sibling file `name`.
 fn find_near_exe(name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;

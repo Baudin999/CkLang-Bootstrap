@@ -74,7 +74,7 @@ use std::process::Command;
 
 mod common;
 
-use common::ck_binary;
+use common::{ck_binary, exit_code};
 
 /// Set to rewrite every `.pin` from what the compiler does now. Never set in a
 /// gate run: blessing is the deliberate act of accepting a moved number.
@@ -167,7 +167,7 @@ fn run_sizes(ckc: &Path, root: &Path, app: &str) -> (i32, String) {
         .output()
         .expect("spawn the `ckc` binary");
     (
-        out.status.code().unwrap_or(-1),
+        exit_code(out.status, &format!("ckc sizes tests/corpus/{app}")),
         String::from_utf8_lossy(&out.stdout).into_owned(),
     )
 }
@@ -193,7 +193,10 @@ fn run_mem(ckc: &Path, root: &Path, app: &str) -> (i32, String) {
         .output()
         .expect("spawn the `ckc` binary");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-    (out.status.code().unwrap_or(-1), arena_report(&stderr, root))
+    (
+        exit_code(out.status, &format!("ckc run tests/corpus/{app} --mem")),
+        arena_report(&stderr, root),
+    )
 }
 
 /// Slice the `--mem` arena report out of the run's stderr.
