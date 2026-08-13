@@ -1,68 +1,61 @@
 # handoff.md — position of record (OVERWRITE every update, never append)
 
-Updated: 2026-08-13 · branch: wip_v2 · tip: 1bb0abb7 · ONE slice in flight.
-Read first: CLAUDE.md · ACTIVE plans · questions.md (#1–34 RULED; #35 OPEN —
-the determinism blocker) · cpu_broken.md. Owner directive: close the
-DETERMINISM and TESTING milestones; grammar Stage 2 + sizes 2–5 TOMORROW.
+Updated: 2026-08-13 end of day · branch: wip_v2 · NOTHING in flight.
+Read first: CLAUDE.md · ACTIVE plans · questions.md (#1–39 RULED, acks
+inline; #40–41 OPEN — the two morning calls) · cpu_broken.md.
+Owner plan: TOMORROW finish testing (3b commit 2 → 3d), rule #40/#41 to
+close determinism, then grammar Stage 2 (ALONE) and sizes S1b/1c + 2–5.
 
 ## Position
-- plan_determinism: U0 + U1-pre LANDED (652efbc7): fold reads String<N>;
-  inventory 396 → 50 components / 12 apps (bare String IS String<64> by
-  the locked alias — no String residue). U1 STOPPED HONEST on #35: the
-  door's composed footprint under-reports — actor call-stack region is
-  hardcoded 0 (mem.rs empty frames slice) and cross-module call edges are
-  DROPPED (recursion.rs same_module_callees) — a door today certifies
-  blind spots as proven. #35 fork awaits owner: (a) U1-pre2 truthful
-  composition first (REC), or (b) rescope door to analysis rows. E0760
-  plumbing confirmed ready. U2 (arch rule) after U1.
-- TESTING: 1..3a, 3c-i, DI-at-check, 3c-ii, tick-drain, effect graph
-  (ck_effects, 02853188), LC8 (29cdfc36: call_indirect carries declared
-  IndirectSig, one emit site, zero observables moved), Program.ck
-  (cc7db4ed: roster const instances: List<Tuple<TypeRef, Int>>, boot as
-  load-time desugar in Bootstrap.ck, opt-in proven 37 pins unmoved,
-  E0606/E0607) ALL MERGED. IN FLIGHT: boot-entry unification (#34's
-  remainder: fn-main apps boot the roster; BROKEN cell
-  program_boot_does_not_reach_a_fn_main_entry flips). THEN: 3b-general
-  (#33 items 3+4: config->instance DI + E0504/E0505 + threading via
-  carries_only) → 3d (Assert actor, roster check/true/equal, `true` via
-  name_slot.rs one-liner, CONDEMNED_COMPOUNDS 4 → 0). #29 re-check at 3d.
-- plan_sizes: S0+S1a LANDED. S1b/1c queued (TOMORROW with 2–5).
-- plan_grammar: M20=64/list_lit=128 + M23 site follow (1bb0abb7). Stage 2
-  TOMORROW, ALONE.
-- plan_call_stack: nine [PROPOSED] — #35(a) composition work is adjacent;
-  owner flagged, not blocking the interim summation if (a) is ruled.
-- Known live §1 items: Supervisor registry capacity = runtime raise
-  (derive from Supervisor.ck's 64 declared rows — own slice, in
-  docs/actors.md Open) · #35's two composition gaps.
-
-## In flight
-- .worktrees/slice-boot-entry (base cc7db4ed, agent live): entry shell
-  calls fn main; opt-in law is the guard (pins must not move); may delete
-  Bootstrap's Main::Main spawn if in reach.
-Counts at merge → tree truth (now 357 cells / 43 BROKEN / 149 UNMARKED).
-
-## Next
-1. #35 ruling → U1-pre2 (cross-module edges + composed call-stack) → U1
-   door (E0760, check, shrink-only carrier ratchet) → U2. Closes
-   DETERMINISM.
-2. boot-entry merge → 3b-general → 3d. Closes TESTING.
-3. TOMORROW: grammar Stage 2 (ALONE) · sizes S1b/1c then 2–5 · E0413 ·
-   .ckh-headers (#19) · Coerce design pass · effect AST/Runtime.
+- DETERMINISM: U0 · U1-pre (String<N> fold; 396→21) · (a1) cross-module
+  edges (166447fb: 16 pins retracted false proofs — stacks grew, frames
+  unmoved; ledger 50→263, documented legitimate) ALL LANDED. (a2) STOPPED
+  at ruling condition (ii) — needs receive↔mailbox join + arena-root
+  marker, STACK-embargoed (#40); measured NOT load-bearing for the door
+  on today's corpus. (a3) door specced, E0760 plumbing ready, firing set
+  MEASURED: 5 fn-main apps incl corpus/ml_othello → #41 (rec: per-app
+  shrink-only carrier ratchet, the #13 staging as written). U2 arch rule
+  queued after the door.
+- TESTING: chain landed thru 3b COMMIT 1 (5f147f04: roster-position id
+  law — registered-only, transient starts consume NO id, else silent
+  wrong-instance DI). LANDED before it: effect graph (ck_effects — first
+  consumer is E0413, NOT 3b) · LC8 (declared IndirectSig, one emit site)
+  · Program.ck roster+boot (opt-in proven) · boot-entry (#34 closed,
+  E0608 ratified #36, BROKEN 43→42) · entry: axis (#26). TOMORROW:
+  3b COMMIT 2 = call surface (forwarders via the RegionSeat unlock —
+  seats.rs arg-0 constraint AVOIDED, ck_step precedent; receiver_fns
+  side-table per ActorProvides pattern; lowering-time c.sup insertion;
+  E0504/E0505 + receive-less-provider refusals; boundary cell SPLITS by
+  caller position, free-fn side becomes WORKS-refusal per #37b). Named
+  unknowns: params_text name extraction · decoy sup value ("0::usize").
+  THEN 3d: Assert actor (roster check/true/equal #4; `true` = one line in
+  ck_parser name_slot.rs is_contextual_name_kw; Test::run kills the
+  instance after reporting per #39), CONDEMNED_COMPOUNDS 4 → 0. #29
+  re-check at 3d (likely moot).
+- Sizes S0+S1a landed · grammar Stages 1+1b landed, M-table current.
+- Live §1 debts (tracked): Supervisor registry capacity runtime raise
+  (docs/actors.md Open) · E0901 recursion still per-page (cross-module
+  cycles undetected — a1 scoped out, open) · receive-ful booted provider
+  blocks exit BY LAW (#39: run owner kills; not a defect).
 
 ## Open owner decisions
-- #35 (determinism door fork — REC (a)) · plan_call_stack nine [PROPOSED]
-  · effect-rows two [PROPOSED] · machine items (offline-core16 install,
-  BIOS, RMA; C10: containerd+docker+claude pinned E-cores, kcryptd
-  workqueue mask offered).
+- #40 (a2 gaps → plan_call_stack? rec yes) · #41 (door's corpus
+  collision; rec (ii) per-app ratchet) · plan_call_stack nine [PROPOSED]
+  · effect-rows two [PROPOSED] · machine: offline-core16 install · BIOS ·
+  RMA · kcryptd workqueue mask (offered, un-run).
 
 ## Gates & invariants
-- Full BATCH gate GREEN at 1bb0abb7 (rot#21, excluded core 46, exit 0).
-- TESTING POLICY (owner, core-wear): agents run TARGETED bins only, never
-  --workspace; orchestrator runs ONE full test-rotate gate per merge
-  batch; container sweeps only when pins move.
-- CELL_COUNT 357 · BROKEN 43 · UNMARKED 149 — tree truth at every merge.
-- Hard-won laws: verify base FIRST · manual worktrees only · one build at
-  a time (pgrep loop) · rotate-exec.sh everywhere (--serial for serial) ·
-  never pipe a gate through tail · a stdlib comment edit can move the
-  grammar M-table (site+value reconciled — expect it) · agents STOP at
-  honest boundaries — accept as results.
+- Night batch gate GREEN at 186d0df6 (test-rotate rotation #13, excluded
+  core 38, exit 0) — boot-entry + 3b-commit-1 + (a1) verified together.
+- CELL_COUNT 358 · BROKEN 42 · UNMARKED 149 — tree truth at every merge.
+- TESTING POLICY (owner, core-wear): agents run TARGETED bins only;
+  orchestrator runs ONE full test-rotate gate per merge batch; container
+  sweeps only when pins move.
+- Machine: gate ONLY via test-rotate.sh · everything else via
+  rotate-exec.sh (--serial for single-threaded) · containerd/docker/
+  claude sessions pinned to E-cores · one build at a time (pgrep loop).
+- Hard-won laws: verify base FIRST · manual worktrees only (Agent-tool
+  auto isolation seeds ~596 stale) · never pipe a gate through tail ·
+  stdlib comment edits move the grammar M-table (site+value) · counts
+  resolve to tree truth · agents STOP at honest boundaries — accept and
+  convert to owner questions; every wall today became a same-day ruling.
