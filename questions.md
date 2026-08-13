@@ -192,7 +192,7 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
-  [Answers to #25–#35 written by Claude at the owner's direction, 2026-08-13,
+  [Answers to #25–#36 written by Claude at the owner's direction, 2026-08-13,
   applying the owner's standing doctrine; the owner may veto any of them.
   #33 carries the owner's live statement verbatim.]
 
@@ -484,3 +484,38 @@ one blind.
   compiler-synthesized header, reading #34's "the author spells nothing" as scoped to the instance-to-effect binding. A synthesized header would be
   public API the author never wrote — the two-file law routed around by the component it constrains. Ratify the refusal, or rule synthesis? (Rec:
   ratify the refusal — one honest line in a header beats invisible API.)
+
+RATIFIED — the refusal, and the implementor's scoping of #34 is correct and
+now the recorded reading: "the author spells nothing" covered the
+instance-to-effect binding (no new syntax for handing instances around),
+never an exemption from standing laws. A roster-declaring app has opted into
+the boot topology by declaration (#34); its entry thereby becomes
+cross-module public API, and public API is spelled in the header — that IS
+the two-file law, which got no carve-out even for the four root stdlib units
+(#19: "Exceptions are what kill projects"), so it certainly gets none for
+app entries. A synthesized header is invisible API in driver-synthesized
+clothing — the forbidden family. One condition on the diagnostic: E0608's
+body carries the exact header line to write, matrix-style — a refusal whose
+fix is one honest line should hand the author that line. Non-roster apps are
+untouched, per #34's opt-in-by-declaration.
+
+  From the 3b-general attempt (orchestrator, 2026-08-13 — three independent blockers, probe-proven, nothing edited):
+
+  37. ▲ How does the provider handle cross the entry? BootEntry's `sup` is a LOCAL of BootEntry::main, and Program::entry() expands to a no-argument
+  `Mod::main();`. Injecting a parameter into the app's fn main makes the E0608-required header a lie (the entry is public declared surface — landed
+  three commits ago); a written parameter is new syntax (#31); an ambient cell is rejected by name (§4). All routes closed. Candidate rulings:
+  (a) the entry's signature grows a defined context under a NEW ruled law (against E0608's contract as written); (b) provider operations are legal
+  only from callers that already hold a receiver — actor-body callers, where c.sup exists (the agent's coherent subset: `Tally::note(n)` in a
+  handler lowers to a Supervisor::must_base lookup by roster-position id — non-ambient, deterministic, uses only landed mechanisms; a free fn main
+  simply cannot call stateful provider ops). (Rec: (b) now, revisit (a) only if a real program needs it.)
+
+  38. Boot must CAPTURE instance refs: boot.rs discards ck_start's returned ActorId, and OpDispatch is still HashMap<OpId, FnId> — even with #37
+  ruled there is nothing for DI to bind to. Roster position is a natural static key (boot starts in roster order; the mint counter only grows), so
+  a compile-time id per declared instance is derivable. Mostly mechanical once #37 rules; listed for completeness.
+
+  39. ▲ Provider lifetime vs program termination — the pincer, and it bites 3d's Assert actor squarely. Probed: a receive-ful booted instance never
+  lets the program exit (registry-empty is the exit law; exit 124 hang); a receive-less one is TRANSIENT below a supervisor (state freed at spawn's
+  end). No shape today both persists across operations AND lets the program exit. Observation from your own #31 answer: a provider "ends only by
+  the three explicit kills" — which suggests the law already exists: whoever owns the run kills its providers when done (Test::run kills the Assert
+  instance after reporting; a server author kills providers at shutdown or runs forever, which is correct server behavior). Ruling needed: is
+  explicit-kill-by-the-run-owner the sanctioned termination shape (3d's harness then does exactly that), or does provider lifecycle need new law?
