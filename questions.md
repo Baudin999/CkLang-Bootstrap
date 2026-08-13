@@ -425,3 +425,21 @@ author spells nothing. So provider actors are NOT an actor-app-only feature;
 the actor is the computational unit everywhere, per "there are only actors."
 3b-general does not re-scope — it waits on #33's slice, which this ruling
 makes the single blocker.
+
+  From the U1 attempt (orchestrator, 2026-08-13 — hard stop BEFORE implementation, probe-proven, nothing edited):
+
+  35. ▲ The U1 door cannot be honest on today's composition — two gaps make "an unbounded component in any actor's footprint" an EMPTY set by
+  construction: (1) compile/mem.rs actor_arena_size passes an EMPTY frames slice ("the call-stack region is 0 this slice"), so no frame/stack row —
+  and ALL 50 inventory rows are frame/stack rows — can ever enter an actor's footprint (probed: an actor whose spawn calls an unbounded generic
+  composes to "24 B proven"); (2) compile/recursion.rs same_module_callees silently DROPS cross-module call edges (probed: ml_othello main = "11152 B
+  fully bounded" while calling the 29-row carrier Othello::apply_move). A door on this composition fires on 3 apps, certifies the other 9 carriers
+  as proven, and the drive-to-0-then-hard ratchet would lock the blind spots in as law — the exact §1 failure mode. E0760 plumbing is confirmed
+  ready and free. The fork:
+  (a) U1-pre2 FIRST — make the composition truthful: cross-module edges (resolution already yields the callee FnId; the module-scoped index drops
+  it — bug-shaped) and the actor call-stack region composed from the per-fn stack rows the analysis ALREADY computes (the pins print them; this is
+  summation of existing numbers, not new analysis — but flag: adjacent to the STACK-gated territory of plan_call_stack/#5/#8, so your call whether
+  the interim composition is sanctioned before those rulings). Then U1's door on a truthful composition. My recommendation — §1 says the door must
+  never certify what it cannot see.
+  (b) Re-scope the door to the ANALYSIS-ROW set (any unbounded row in the app = E0760 at check): fires on 12 apps including tests/corpus/ml_othello —
+  bigger corpus impact, over-refuses apps whose composed program may be fine (un-instantiated generic declarations), but is honest as "this app
+  contains something unprovable" and needs no new composition work.
