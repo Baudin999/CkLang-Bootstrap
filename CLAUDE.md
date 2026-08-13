@@ -192,6 +192,8 @@ If a measurement genuinely needs contention, stop and ask the owner.
   architecture rules; treat changes to them like ADRs.
 - **ACTIVE plans:** [plan_grammar.md](plan_grammar.md) ·
   [plan_sizes.md](plan_sizes.md) · [plan_determinism.md](plan_determinism.md).
+  **QUEUED:** [plan_phaseout.md](plan_phaseout.md) (owner, 2026-08-13 — Rust
+  shrinks to mechanism; gated on its §1 preconditions).
   Every other `plan_*` / `slice_*` file is **historical** — do not treat one
   as current design without confirming against `docs/` or the owner.
 

@@ -45,6 +45,13 @@ Updated: 2026-08-13 · branch: wip_v2 · tip: b8095003 (full gate green)
 2. plan_sizes S1a (T.size/T.bits) · S1b (T::M record half, own slice) · S1c.
 3. plan_grammar Stage 2 (engine + differ) — needs the D8 discriminator design.
 
+## The macro roadmap (owner, 2026-08-13 — plan_phaseout.md, QUEUED)
+Rust phases out to mechanism-only. Phase 1: sizes in CkLang + arena/arms die
+(rides plan_sizes + determinism). Phase 2: the bridge dies — Floor.ck ->
+Lower.ck -> Cranelift over a narrow FFI-ish shim. Gated: register at zero
+LIVE, capabilities complete+tested (test fn/Assert/effect AST live), grammar
+pipeline complete. Rust-LOC ratchet lands when Phase 2 starts.
+
 ## Open owner decisions (blocking marked ▲)
 - grammar: P3/P4/P5 · ▲D6 TypeRef (gates S4 Σ-in-CkLang) · D7 token-vocab
 - sizes: trait Sized (rec: keep) · units §1.2 · derived tag · ClifRepr Rust
