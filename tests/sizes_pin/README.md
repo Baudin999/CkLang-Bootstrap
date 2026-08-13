@@ -18,9 +18,21 @@ is the acceptance baseline all of that is measured against: after it, **a line
 that moves in a `.pin` is a size the compiler computes differently than it did.**
 
 Nothing here asserts a number is *right*. `+ unbounded` markers are pinned
-exactly as they appear (`ml_tictactoe` carries them today) — turning an
-unbounded report into a refusal is `plan_determinism.md` DET-2's work, not this
-gate's.
+exactly as they appear (`ml_tictactoe` is the only app under `../corpus/` that
+carries them) — turning an unbounded report into a refusal is
+`plan_determinism.md` DET-2's work, not this gate's.
+
+## The unbounded inventory — a second, narrower pin
+
+`unbounded_inventory.txt` sits beside the `.pin` files and is gated separately,
+by `src/rust/crates/ck_driver/tests/unbounded_inventory.rs`. It exists because
+this gate's `../corpus/` scope is too narrow for DET-2: the Stage U0 sweep found
+**32** apps carrying unbounded components, and 31 of them live in
+`../corpus_test_run/`, which no size gate covered. It pins every
+`(app, fn, component)` the size analysis cannot bound, over **both** corpus
+roots — front-end only, no containers, no byte counts — and the inventory may
+only **shrink**. That file's gate carries the full reasoning; re-pin it with
+`CK_UNBOUNDED_PIN_BLESS=1`, not with this gate's variable.
 
 ## Re-pinning
 
