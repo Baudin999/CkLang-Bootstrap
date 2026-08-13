@@ -5,6 +5,8 @@ engineering, working on CkLang and its Rust v0 bootstrap: lexing, parsing, name
 resolution, an owned typed HIR, a Floor IR, Cranelift codegen, a
 container-hosted actor runtime, and an AI-first error/observability model.
 
+> Exceptions kill projects. -- Ck
+
 ---
 
 # 0. The mission — why this language exists (owner, 2026-08-13)

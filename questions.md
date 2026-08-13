@@ -94,6 +94,18 @@ It is also not what people expect. It is why we have literals like `1B` or `1Kb`
   (the bytes law stands)? Recorded as owner direction in plan_sizes
   meanwhile.
 
+the §1.2 law stands as written — leaves declare bits, .size is always bytes, Σ runs in bits and rounds at storage boundaries,
+sub-byte addressing out of scope (the Σ-in-bits already handles packing like List<bit, 8> → 1 byte). Then get your uniformity-and-visibility win a
+better way, and it's a way you already ruled in #22 ("units are what make arithmetic correct instead of ok"): when units land, .size returns DataSize
+(base unit: bytes, per docs/units.md:23), not a bare integer — so every size in the language carries its dimension, prints as 8 B / 1 KiB, and
+refuses to add to a Distance. Immediately (before units land), adopt the reporting half: diagnostics and queries always print sizes with an explicit
+B suffix, never a bare number. That is the "uniform and very visible" you asked for, with zero renames and no /8 at the backend.
+
+  -> RECORDED, RULED: the §1.2 bytes law stands as written; no rename. The
+  B-suffix reporting half rides the first sizes slice; .size -> DataSize is
+  queued on units. Sizes S1a/1b/1c are UNGATED. plan_sizes §1.2/A/F marker
+  flips ride the S1a commit.
+
   11. Sizes — sum tag is derived (sizeof<usize>), not per-data adorned. (Rec: confirm.)
 Not sure what this means.
 
@@ -105,6 +117,12 @@ Not sure what this means.
   suffices for 3 cases): compresses, but adds per-type surface and a second
   thing to prove. Recommendation: DERIVED now; compression only when a real
   program needs it.
+
+recommendation confirmed
+
+  -> RECORDED, RULED: tag width DERIVED (sizeof<usize>); per-data adornment
+  only when a real program needs compression. Marker flip rides the first
+  sizes slice that prices a data tag.
 
   12. Sizes — ClifRepr::of_leaf stays Rust (register-class selection is backend 1:1, not a size). (Rec: confirm.)
 Ok, but this will hurt us later. Keep it for now, be careful and remove it once it starts to bite.
@@ -130,13 +148,44 @@ In our Program.ck we list how many instances of each actor we want so that it's 
   Housekeeping / vetoes:
 
   18. The fifth .cktest verdict tests: <n> passed, <n> failed is merged — veto or keep? (Rec: keep; it's the machine form of your own goal.)
+Keep
+
+  -> RECORDED: the tests: verdict stands.
+  
   19. The four root units without .ckh headers (Types.ck, Floor.ck, Operators.ck, LiteralDSL.ck) — grant a recorded carve-out from the two-file law, or
   queue a slice to add headers? (Related: LiteralDSL's classes being module-private is a BROKEN cell the grammar needs fixed either way.)
+Of course a slice to add the headers. Exceptions are what kill projects.
+
+  -> RECORDED: no carve-out; a .ckh-headers slice for the four root units is
+  QUEUED (it also owns the LiteralDSL module-private BROKEN cell).
+
   20. Backend lock B7 (per-dispatch watermark reset) — formally retire it as superseded by your slot-model ruling? (Rec: yes.)
+yes
+
+  -> DONE: B7 marked RETIRED in docs/decisions/decisions-backend-locks.md,
+  pointing at the DET-6 slot-model ruling.
+
   21. The coherence-key contradiction — your 2026-07-10 TypeArity[≤6] ruling vs an older (TraitId, TypeId) impl-doc; the cells are cited as the live
   answer. Anything to correct, or accept the cells as truth?
+nothing to correct in substance — TypeArity[≤6] stands, cells are the answer
+
+  -> RECORDED: cells are truth; the stale (TraitId, TypeId) impl-doc line is
+  stale-pending-doc-sweep, no code action.
+
   22. plan_units.md content — preserved in docs/units.md as a marked proposal; is units work still wanted someday, or archive it?
+Units are really important. It is what make arithmatic correct instead of ok.
+
+  -> RECORDED: docs/units.md stays a live queued proposal (plan_units work
+  wanted; DataSize is its first consumer per your #10 ruling).
+
   23. The parked .worktrees/ checkouts (rejected networking branch with the HTTP/JSON/epoll work, the proofs experiment, error-tooling's editor script)
   — keep parked for reference or delete? The salvage already took everything that passed the contract.
+When we are done, we will work on networking and http actors. Not for now, so keep it on hold as a reference later. 
+
+  -> RECORDED: .worktrees/actor-networking and .worktrees/proofs stay parked
+  as reference. (New: .worktrees/slice-3c-ii and .worktrees/det-u0 are LIVE
+  agent worktrees this session, not parked — they retire at merge.)
+
   24. Deferred until phase-out activates (no answer needed now): the Cranelift FFI boundary shape, Lower.ck claims-vs-table, the Rust-LOC ratchet
   budgets, and unifying the two diverging copies of Operators.ck.
+I agree, deferred until phase-out
