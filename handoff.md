@@ -30,10 +30,14 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
 ## probed blockers — a test body cannot send/start an actor, the test entry
 ## drives no tick drain, OpDispatch binds FnId not a provider instance +
 ## rows aren't name-resolved, and verdict readback needs request/reply)
-- 3a (IN FLIGHT): effect Assert declared in Assert.ck (Log precedent),
-  register_builtin_assert deleted, ops located at the driver seam, row NAME
-  RESOLUTION lands. Finding: effect Assert was already a real registered
-  effect in Rust — 3a relocates it to CkLang.
+- 3a MERGED (a8863a98): effect Assert IS CkLang source; rows DENOTE (E0506,
+  one generic walk over all row positions); builtin registration deleted (an
+  empty closure has zero effects); ops at the driver seam (Panic precedent —
+  the tier materializes predicate source text). By-name recognizers'
+  soundness re-grounded on N2/E0501.
+- 3b (IN FLIGHT, same agent): provider-instance DI on the declared row —
+  OpDispatch grows past OpId->FnId; generic, no name keys; Log as witness
+  provider if needed.
 - 3b: provider-INSTANCE DI along the declared row (OpDispatch grows past
   OpId->FnId) — this retires the ambient cell.
 - 3c: actor substrate on the test path (Supervisor root, registry, drain;
@@ -54,10 +58,11 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
 ## In flight
 - test-fn 3a agent: effect Assert into Assert.ck + row name resolution.
 - 3 grammar adversarial reviewers (report-only, no commits).
-- QUEUED SLICE (new): gate-flake investigation — one capability-binary
-  SIGSEGV in the 1b agent's first full run (not reproduced in 4 reruns),
-  plus the container-contention class. A flaky gate is a quality defect;
-  needs a dedicated slice.
+- QUEUED SLICE (PROMOTED — next merge window): gate-flake investigation.
+  THREE observations now: capability-binary SIGSEGV in the 1b agent's run,
+  a SECOND SIGSEGV with distinct signature in the 3a agent's run 2, and
+  repeated first-run-after-rebuild gate 101s at merges (all green on
+  re-run). A flaky gate is a quality defect and it is getting worse.
 
 ## Open owner decisions (blocking marked ▲)
 - grammar: P3/P4/P5 · ▲D6 TypeRef (gates S4) · sizes: trait Sized · units ·
