@@ -99,6 +99,9 @@ pub use scalar::{ConstVal, ScalarBinOp};
 mod stmt;
 pub use stmt::{LetBinding, Stmt, StmtKind};
 
+mod indirect_sig;
+pub use indirect_sig::IndirectSig;
+
 /// A node in one Floor IR body's expression arena. Scoped to that [`Body`];
 /// never compared across bodies. Distinct from [`ck_hir::ExprId`] — the two
 /// arenas are independent, so a Floor IR id is keyed only against Floor IR
@@ -367,21 +370,6 @@ pub enum ListMethod {
     Clear,
 }
 
-/// The **declared signature** of an [`ExprKind::CallIndirect`] (LC7): the
-/// callee's parameter and return word shapes in the [`ValueRepr`] value law,
-/// fixed at the call site (a pointer carries no signature at runtime — the
-/// declaration IS the contract, exactly Cranelift's `call_indirect` shape).
-/// Codegen maps each repr to its Cranelift type list mechanically; nothing is
-/// re-derived. `ret: None` is a `Unit` callee (no return value).
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct IndirectSig {
-    /// The parameter word shapes, in order (a multi-word repr — a `String`
-    /// pair, a closure pair — occupies its word count in the flat ABI list).
-    pub params: Vec<ValueRepr>,
-    /// The return word shape, or `None` for a `Unit` callee.
-    pub ret: Option<ValueRepr>,
-}
-
 /// One `name: value` field initializer inside an [`ExprKind::Record`] literal —
 /// the interned field name and its value expression's [`ExprId`].
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -537,3 +525,6 @@ impl Body {
         )
     }
 }
+
+#[cfg(test)]
+mod lc8_tests;
