@@ -1,6 +1,6 @@
 # handoff.md — position of record (OVERWRITE every update, never append)
 
-Updated: 2026-08-13 · branch: wip_v2 · tip: c3486614 (full gate green)
+Updated: 2026-08-13 · branch: wip_v2 · tip: b8095003 (full gate green)
 
 ## Position
 - plan_grammar: **Stage 1 LANDED** (29c151d5): Grammar.ckx (full §2 surface,
@@ -20,16 +20,18 @@ Updated: 2026-08-13 · branch: wip_v2 · tip: c3486614 (full gate green)
 - Docs: 24 IST/SOLL subjects (a4b32492), root cleared. Salvage: 10d56b6c.
 
 ## In flight
-- test-fn agent: SLICE 1 — revive driver test path (run_tests + minimal test
-  object, mechanism only); then call_indirect retiring the four condemned
-  Test forms; then the Assert actor WITH an observable runner.
+- test-fn agent: SLICE 2 — intrinsic.call_indirect + FuncAddr producer; real
+  dispatch retires the four condemned Test forms (ratchet tightens by 4),
+  flips harness::BODIES_ARE_DISPATCHED, moves the vacuity cell. Then SLICE 3:
+  the Assert actor. Slice 1 MERGED (b8095003): ckc test runs end-to-end,
+  VACUOUS-not-pass safeguard, fifth `tests:` capability verdict (ADR — owner
+  may veto), effect mocks unwired (queue before slice 3).
 
 ## Next (dependency order)
-1. Review/merge test-fn slice 1 (gate; recount cells from tree).
-2. plan_determinism U0: sweep `+ unbounded` (ml_tictactoe; note Grammar probe
+1. plan_determinism U0: sweep `+ unbounded` (ml_tictactoe; note Grammar probe
    found a second class: recursive data with no declared depth).
-3. plan_sizes S1a (T.size/T.bits) · S1b (T::M record half, own slice) · S1c.
-4. plan_grammar Stage 2 (engine + differ) — needs the D8 discriminator design.
+2. plan_sizes S1a (T.size/T.bits) · S1b (T::M record half, own slice) · S1c.
+3. plan_grammar Stage 2 (engine + differ) — needs the D8 discriminator design.
 
 ## Open owner decisions (blocking marked ▲)
 - grammar: P3/P4/P5 · ▲D6 TypeRef (gates S4 Σ-in-CkLang) · D7 token-vocab
@@ -44,6 +46,6 @@ Updated: 2026-08-13 · branch: wip_v2 · tip: c3486614 (full gate green)
   keep-for-review or discard — M1 deliberately skips them.
 
 ## Gates
-- Full ./scripts/test.sh green (exit 0) at c3486614. CELL_COUNT 318 ·
-  BROKEN 38 · UNMARKED 149. Architecture 32 rules. Known flake: sizes_pin
+- Full ./scripts/test.sh green (exit 0) at b8095003. CELL_COUNT 320 ·
+  BROKEN 39 · UNMARKED 149. Architecture 32 rules. Known flake: sizes_pin
   primes apps under container contention; green in isolation.
