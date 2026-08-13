@@ -271,3 +271,10 @@ operation does not exist. Nothing truncates, anywhere, ever.
   resolution, the Coerce/Convert boundary). #27's one-code answer stands for
   the failed fit; the undeclared-pair code is part of that design pass. #28
   is unchanged by the refinement.
+
+  29. The Region load-side asymmetry (from the tick-drain slice, 2026-08-13). Ruling #25 made the STORE side honest: each test-cell field holds a
+  whole two-word Region. But `head()`/`entries()` are declared `-> Region` and load only the BASE word — correct today (the base word is all any
+  reader uses; address_at consumes it), and widening the load would change what crosses into Assert.ck. Recorded in test_cell.rs comments. Do you
+  want the load side made symmetric (a load takes all of a value or refuses, mirroring the store law), or is the one-word load legal as "reading the
+  field's first member"? (Rec: symmetric, as its own small slice — asymmetry between store and load laws is the kind of exception that compounds;
+  but it should ride AFTER 3d so the channel's consumers are settled.)
