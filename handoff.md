@@ -44,18 +44,11 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   divergence = provider DI runs on emit only; NEXT COMMIT (in flight, same
   agent): move provider DI to check — makes the diagnostic and the
   inexpressible cell honest. Then 3c-ii (actor substrate on test path), 3d.
-- FLAKE SOLVED — IT IS HARDWARE (merged): i9-14900KS Vmin Shift
-  Instability; physical core 16 (logical CPUs 8/9) mis-executes control
-  transfers — 79/79 impossible-IP faults on that core over 4 days
-  (p ~ 1e-59). The "container contention" class was the same defect:
-  unwrap_or(-1) rendered signal-killed children as exit numbers, and both
-  harnesses invited BLESSING the crash — fixed (common::exit_code panics
-  naming the signal). CORE OFFLINED by owner (2026-08-13,
-  verified: online = 0-7,10-31) — gates are trustworthy again this boot.
-  NOT boot-persistent: after any reboot, verify /sys/devices/system/cpu/
-  online shows 0-7,10-31 before trusting a gate (systemd unit offered,
-  owner installs). Still pending: RMA (Intel 5-yr extended warranty),
-  BIOS Intel Defaults check.
+- FLAKE SOLVED — a degraded CPU core, offlined 2026-08-13; the full
+  record, evidence, verification ritual, and RMA path live in
+  [cpu_broken.md](cpu_broken.md). AFTER ANY REBOOT: verify
+  /sys/devices/system/cpu/online reads 0-7,10-31 before trusting a gate.
+  The signal-kill-as-number repo defect is fixed (common::exit_code).
 - plan_call_stack.md MERGED for owner review (611 L, nine [PROPOSED]
   decisions). Probed IST: an untrapped raise reports ONE line, no frames,
   no span (span words loaded then discarded); an actor crash logs as a
