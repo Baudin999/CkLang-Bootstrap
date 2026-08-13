@@ -30,19 +30,19 @@ These names and signatures are placeholders. The locked decision is **that `Asyn
 
 ## What is locked
 
-- **`Async` exists as a standard effect.** Decision recorded in [open questions](../open-questions.md).
+- **`Async` exists as a standard effect.** Decision recorded in [open questions](../README.md).
 - **Role.** Yield, delay, tick, async iteration — operations the actor model doesn't subsume.
 - **`Async::delay` is distinct from `Time::sleep`.** See [effect_time.md#time-vs-async](effect_time.md#time-vs-async).
 
 ## What is pending design
 
-Five sub-questions, all open per [open questions](../open-questions.md):
+Five sub-questions, all open per [open questions](../README.md):
 
 1. **Operation set.** At minimum `delay(d: Duration)`, `yield()`, a periodic-tick shape, and an async-iterator shape. The full signatures need locking.
 2. **Implicit on every actor, or explicit?** Every actor's runtime is async; does that mean `effect Async` is implicit on every actor (no declaration needed when calling `Async::*`), or must it be declared like any other effect? Implicit is ergonomic; explicit matches the rest of the effects discipline.
 3. **`receive` ↔ `Async::yield`.** Actor `receive` is already an await point. Is `receive` a special form, or sugar over an `Async` primitive? If the latter, every `receive` is an `effect Async` site.
 4. **Async iterators.** Shape unknown — `Iter<T, Async>` as a row, generator syntax, a dedicated `AsyncIter<T>` type, or something else.
-5. **Meta-substrate interaction.** Does every `await` / `yield` / `delay` emit a `Meta` event? Almost certainly yes in `debug` mode; the boundary for `dev` and `release` modes is pending alongside the [meta-substrate emission table](../meta-substrate.md#mode-based-emission).
+5. **Meta-substrate interaction.** Does every `await` / `yield` / `delay` emit a `Meta` event? Almost certainly yes in `debug` mode; the boundary for `dev` and `release` modes is pending alongside the [meta-substrate emission table](../meta-stream.md).
 
 ## Why this is intentionally not yet specified
 
@@ -50,7 +50,7 @@ Each of the open sub-questions has knock-on effects on actor semantics, message-
 
 ## See also
 
-- [open questions](../open-questions.md) — the canonical open-question record.
+- [open questions](../README.md) — the canonical open-question record.
 - [effect_time.md](effect_time.md) — `Time::sleep` vs `Async::delay`.
 - [../actors.md](../actors.md) — `receive` is the existing await point; `Async` will integrate with it.
-- [../meta-substrate.md](../meta-substrate.md) — emission table that `Async` operations will populate.
+- [../meta-stream.md](../meta-stream.md) — emission table that `Async` operations will populate.

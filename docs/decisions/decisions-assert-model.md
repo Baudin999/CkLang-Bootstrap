@@ -1,5 +1,24 @@
 # Decisions — `assert` as meta-substrate observation (2026-05-26)
 
+> ## ⚠ OVERTURNED — owner ruling, 2026-08-13
+>
+> **The ambient, signature-invisible model recorded below is superseded.** The
+> owner's architecture leads: **`Assert` IS an actor.** A `test fn` carries
+> `effect Assert` in its row; `Assert::check(cond, msg)` is the effect
+> operation, and it **sends** to the Assert actor; results aggregate in that
+> actor's state across a run and are reported at the end.
+>
+> Everything below that depends on assert being ambient — "never `effect
+> Assert`", "adds nothing to a function's row", the signature-invisibility
+> argument and the "drive raises to zero" gate that leaned on it — is the
+> superseded reasoning, not the law.
+>
+> The successor model is [`../meta-stream.md`](../meta-stream.md) and
+> [`../testing.md`](../testing.md).
+>
+> **This file is kept unchanged below this banner**, as the record of what was
+> superseded and why. Nothing in it has been rewritten or deleted.
+
 **Purpose.** Authoritative record of the new `assert` model, decided in the
 2026-05-26 design session. Sibling to
 [`decisions-error-and-type-model.md`](decisions-error-and-type-model.md). Where
@@ -44,7 +63,7 @@ result. The taxonomy becomes:
 
 This **supersedes** the placement of "invalid state" as a fourth *program-substrate
 failure primitive* in [`principles.md`](../principles.md) (four-failure-modes)
-and [`assert.md`](../assert.md). Invalid-state checking does not produce a
+and [`assert.md`](../meta-stream.md). Invalid-state checking does not produce a
 program value; it produces an observation.
 
 ## 2. Two shapes: soft observation + fatal guard — LOCKED
@@ -113,7 +132,7 @@ effect Assert {
   op means the compiler recognizes the single operation `Assert::guard(<type
   predicate>)` for flow narrowing. Accepted cost; named here so it is not a
   surprise. The recognized predicate set (`x is T`, `x is not T`, …) carries over
-  from [`assert.md`](../assert.md) unchanged — only the spelling moves to
+  from [`assert.md`](../meta-stream.md) unchanged — only the spelling moves to
   `guard`.
 
 ## 4. Ambient and signature-invisible — LOCKED
@@ -177,7 +196,7 @@ effect Assert {
 - On a recognized type predicate, a *successful* `guard(x is T)` narrows `x` to
   `T` in the continuation; `guard(x is not T)` narrows to the residual. Same
   recognized set and narrowing rules as the old `assert`
-  ([`assert.md`](../assert.md)) — only the spelling changed.
+  ([`assert.md`](../meta-stream.md)) — only the spelling changed.
 - On failure, `guard` **raises** a value through the one Panic transport. It is
   **catchable by type** — `catch(e: AssertViolation)` — which is exactly how the
   **test runner traps it** and how an **actor supervisor** sees it. It is *not* a
@@ -218,8 +237,8 @@ model.
   default production provider is OTEL (asserts stay **live**, because `guard`
   validating untrusted data is load-bearing for correctness and must not vanish).
   This **supersedes** the "asserts are stripped entirely in release / three
-  lifetimes" rule in [`assert.md`](../assert.md) and
-  [`meta-substrate.md`](../meta-substrate.md) (the `AssertEvaluated`
+  lifetimes" rule in [`assert.md`](../meta-stream.md) and
+  [`meta-substrate.md`](../meta-stream.md) (the `AssertEvaluated`
   release-mode `—` rows).
 
 ## 8. Quality: non-fatal is not non-blocking — LOCKED (orchestration OPEN)
@@ -227,13 +246,13 @@ model.
 - **Suite verdict stays binary and blocking.** Non-fatal means "collect all
   observations within a run," not "tolerate failures." Any soft assert that fails
   and was **not** expected (not `trap`ped — see
-  [`compiler-level-testing.md`](../compiler-level-testing.md)) **fails the
+  [`compiler-level-testing.md`](../testing.md)) **fails the
   suite**. CkLang has [no warnings, only errors] by default; a pile of recorded
   failures nobody must fix would be a warnings-forever debt pile, which is
   forbidden.
 - **The stress-test metric.** Under mutation, fuzz, and **boundary** testing
   (the framework's generators —
-  [`compiler-level-testing.md`](../compiler-level-testing.md)), a healthy
+  [`compiler-level-testing.md`](../testing.md)), a healthy
   system **fires many soft asserts** (informative observations at the edges —
   collectable precisely *because* they are non-fatal) and **raises zero panics /
   `guard` violations** (defects). Panic-count-under-stress is a quality score.

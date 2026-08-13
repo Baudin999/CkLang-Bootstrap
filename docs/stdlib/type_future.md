@@ -1,12 +1,12 @@
 # `Future<T>` — handle for non-`Unit`-returning ephemeral actors
 
-**Status: Pending.** Return-type-per-lifetime mapping is open per [actor lifetime](../actors.md#actor-lifetime).
+**Status: Pending.** Return-type-per-lifetime mapping is open per [actor lifetime](../actors.md).
 
 ## Role
 
 `Future<T>` is the handle returned by spawning an `Ephemeral` actor that returns a non-`Unit` value. It is the language's Task / Promise shape — a way for the spawner to retrieve the actor's eventual return value.
 
-Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types) at the role level.
+Locked in [../types.md#standard-stdlib-types](../values.md) at the role level.
 
 ## What is currently locked
 
@@ -16,7 +16,7 @@ Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types)
 
 ## What is pending design
 
-Per [actor lifetime](../actors.md#actor-lifetime), three related sub-questions block locking:
+Per [actor lifetime](../actors.md), three related sub-questions block locking:
 
 1. **`Type::spawn(args)` return type per lifetime.**
    - `Bound` actor → `Actor<Self>`. (Locked.)
@@ -31,7 +31,7 @@ Per [actor lifetime](../actors.md#actor-lifetime), three related sub-questions b
 
    The exact names and the error/cancellation payload shape are pending.
 
-3. **`Future<T>` and `Async`.** `await` is naturally an `Async`-yielding point — it suspends the current actor until the future resolves. The integration with `effect Async` is part of [open question #3 (Async-as-effect design)](../open-questions.md) and [async-as-effect design](effect_async.md).
+3. **`Future<T>` and `Async`.** `await` is naturally an `Async`-yielding point — it suspends the current actor until the future resolves. The integration with `effect Async` is part of [open question #3 (Async-as-effect design)](../README.md) and [async-as-effect design](effect_async.md).
 
 ## What `Future<T>` is *not*
 
@@ -43,7 +43,7 @@ Per [actor lifetime](../actors.md#actor-lifetime), three related sub-questions b
 
 The `Future<T>` API depends on:
 
-- The full `Ephemeral` lifetime model ([actor lifetime](../actors.md#actor-lifetime)).
+- The full `Ephemeral` lifetime model ([actor lifetime](../actors.md)).
 - The `Async` operation surface ([async-as-effect design](effect_async.md)), specifically whether `await` is part of `Async` or its own primitive.
 - The supervisor-failure propagation policy (how does `await` see a supervisor-killed ephemeral?).
 
@@ -52,6 +52,6 @@ All three are open. Locking `Future<T>` before they're answered risks needing to
 ## See also
 
 - [../actors.md](../actors.md) — actor lifetimes, `Ephemeral` / `Singleton` / `Bound`.
-- [actor lifetime](../actors.md#actor-lifetime) — the open record on actor-lifetime sub-questions.
+- [actor lifetime](../actors.md) — the open record on actor-lifetime sub-questions.
 - [effect_async.md](effect_async.md) — `await` is an async-yielding point.
-- [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types) — canonical role declaration.
+- [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.

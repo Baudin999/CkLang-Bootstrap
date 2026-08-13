@@ -1,0 +1,38 @@
+# page: /Helper.ckh
+
+// STATUS: WORKS — the rejection IS the law (a header and an impl are one
+//         module in two files; half of one is not a module)
+// CELL: the two-file module law, at the missing-impl half.
+//
+// Law:     every regular module is `Name.ckh` (the public header, no bodies)
+//          plus `Name.ck` (the implementation, private declarations and all
+//          bodies). Visibility is structural — in the header means public,
+//          impl-only means private, and there is no `pub` keyword because
+//          "location is the marker." A header without an impl, or an impl
+//          without a header, is a compile error.
+// Position: a header declaring one function, with no `.ck` sibling anywhere in
+//          the unit.
+//
+// Discriminates: `Main.ck` never mentions `Helper`, so nothing here is about
+// name resolution at a use site or about linking a call — the header is
+// refused for existing incompletely, on its own. A compiler that only noticed
+// the gap when someone CALLED `Helper::helped` would leave this cell green
+// while the law had quietly become "unused headers need no body", which is a
+// different and much weaker rule.
+//
+// The mirror position — an impl with no header — is not this cell and has no
+// cell yet.
+
+mod Helper
+
+fn helped(n: Int) -> Int
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0404

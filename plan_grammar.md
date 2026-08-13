@@ -5,7 +5,7 @@
 > register; its one owned work item, the unbounded gate, does not wait on this plan). Per CLAUDEv2 §6 all other plans are
 > historical unless stated otherwise.
 
-The principle, inherited from `plan_literals` §0: **"Rust holds mechanism,
+The principle, inherited from the literals plan (now [docs/literals.md](docs/literals.md)): **"Rust holds mechanism,
 CkLang holds content."** The lexer already lives by it; this plan brings the
 parser — the context-free half — under the same law.
 
@@ -174,7 +174,7 @@ const type_args: Production<16> = `'<' <items: type_expr sep ',' max 8> '>'`
 const record_decl: Production<4> =
   `'record' <name: ident> '{' <fields: field sep ',' max 64> '}'`
 
-// ── the tuple discipline (plan_values_02.md §2a) — three forms, three homes ─
+// ── the tuple discipline ([docs/values.md](docs/values.md)) — three forms, three homes ─
 // 1. `Tuple<u8, usize>`  — the unnamed tuple TYPE: just a type_expr; no production.
 // 2. named tuple TYPE — record-like, sealed (never usable in a trait):
 const named_tuple_ty: Production<4> = `'(|' <fields: field sep ',' max 16> '|)'`
@@ -260,13 +260,13 @@ The engine reads `Grammar.ck`, compiles the productions to tables **once per
 stdlib fingerprint** (the `matcher_eval.rs` memo is the precedent — the grammar
 is not walked per token), and parses with the fixed `depth × frame` stack of
 §2e. It contains **no keyword, no production name, no declaration kind** — the
-same three-word job description `plan_literals` gave the lexer: match, fold,
+same three-word job description the literals plan gave the lexer: match, fold,
 report.
 
 - The CST it produces is span-keyed and unchanged in shape — Stage 2's differ
   depends on that.
 - Expressions keep the Pratt/precedence-climbing engine whose table is already
-  `Operators.ck` content (`plan.md:246`; `ck_parser/src/operator_table.rs`) —
+  `Operators.ck` content (`ck_parser/src/operator_table.rs`; [docs/operators.md](docs/operators.md)) —
   the expression half of "grammar as content" has been running for weeks.
 - Diagnostics, positions, recovery stay Rust: mechanism.
 
@@ -292,7 +292,7 @@ The checks that make the bounds real, all compile-time, all diagnostics:
   runtime event;
 - **closed-set membership** — grammar forms (§2b), char classes, the
   `intrinsic.<op>` registry, the leaf set: each pinned by an arch-test;
-- **the tuple discipline** — the three forms of `plan_values_02.md` §2a never
+- **the tuple discipline** — the three forms of [docs/values.md](docs/values.md) never
   conflated (named tuple type refused in trait position, etc.);
 - exhaustiveness, E-coded refusals, capability cells for each `(law, position)`.
 

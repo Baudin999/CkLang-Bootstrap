@@ -160,7 +160,7 @@ Every allow-list entry carries a written justification.
 - **Arena (owner, 2026-08-13):** a compile-time-bounded plex memory boundary
   around one computational unit (actor / freestanding `main`) — sized by the
   compiler, never grows, removed as one thing. Bump allocation is not an Arena.
-- **Three tuple forms, never confused** (`plan_values_02.md` §2a):
+- **Three tuple forms, never confused** ([docs/values.md](docs/values.md)):
   `Tuple<u8, usize>` — the unnamed tuple type; `(| a: u8, b: usize |)` in type
   position — the named tuple type, record-like but **sealed** (never usable in
   a trait); `(| 2, 3 |)` in expression position — the tuple literal.

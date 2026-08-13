@@ -79,7 +79,7 @@ standard split ([syntax.md](../syntax.md)).
 
 `freeze` returns a plain `List<T>`, which *includes* the empty list — `List<T>`
 is not split into empty / non-empty (the deliberate non-uniformity in
-[../types.md](../types.md#the-rule-does-not-generalize-to-other-collections)).
+[../values.md](../values.md)).
 
 ## `StringBuf` — builds a `String`
 
@@ -195,7 +195,7 @@ constructors. `with_capacity` lets a caller front-load that allocation.
 
 If a `push` cannot obtain memory, that is the catastrophic out-of-memory path,
 not a returned error: it raises through the OOM upcall
-([../impl/runtime/R11-oom-panic-upcall.md](../impl/runtime/R11-oom-panic-upcall.md)),
+([../impl/runtime/R11-oom-panic-upcall.md](../sizes.md)),
 because there is no useful `or OutOfMemory` a caller could handle locally. `push`
 and `freeze` therefore have clean signatures with no error arm.
 
@@ -239,5 +239,5 @@ payload — `freeze` it to the immutable type at the boundary.
 - [effect_alloc.md](effect_alloc.md) — why building carries `Alloc<Ctx>`.
 - [../principles.md](../principles.md) — no GC; the ownership/move model `freeze`
   rides.
-- [../types.md](../types.md#the-rule-does-not-generalize-to-other-collections) —
+- [../values.md](../values.md) —
   why `List<T>` has no empty-type but `String` does.
