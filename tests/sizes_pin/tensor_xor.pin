@@ -9,9 +9,9 @@
 
 tests/corpus/tensor_xor
   tests/corpus/tensor_xor/Main.ck
-    fn main                                                   944 B (frame slots + body allocations)
+    fn main                                                   1136 B (frame slots + body allocations)
       frame (this activation)                                 944 B (frame slots + body allocations)
-      stack (deepest call chain)                              944 B (frame slots + body allocations)
+      stack (deepest call chain)                              1136 B (frame slots + body allocations)
   tests/corpus/tensor_xor/Probes.ck
     test fn relu_mask_of_is_non_strict_ge_zero                0 B (frame slots + body allocations)
       frame (this activation)                                 0 B (frame slots + body allocations)
@@ -22,18 +22,18 @@ tests/corpus/tensor_xor
     test fn composed_relu_is_max_x_zero                       0 B (frame slots + body allocations)
       frame (this activation)                                 0 B (frame slots + body allocations)
       stack (deepest call chain)                              0 B (frame slots + body allocations)
-    test fn relu_grid_stores_mask_and_masked_grid_applies_it  64 B (frame slots + body allocations)
+    test fn relu_grid_stores_mask_and_masked_grid_applies_it  96 B (frame slots + body allocations)
       frame (this activation)                                 64 B (frame slots + body allocations)
-      stack (deepest call chain)                              64 B (frame slots + body allocations)
-    test fn forward_reproduces_step0_hand_mlp                 128 B (frame slots + body allocations)
+      stack (deepest call chain)                              96 B (frame slots + body allocations)
+    test fn forward_reproduces_step0_hand_mlp                 240 B (frame slots + body allocations)
       frame (this activation)                                 128 B (frame slots + body allocations)
-      stack (deepest call chain)                              128 B (frame slots + body allocations)
-    test fn mlp_step_decreases_loss_through_the_nonlinearity  240 B (frame slots + body allocations)
-      frame (this activation)                                 240 B (frame slots + body allocations)
       stack (deepest call chain)                              240 B (frame slots + body allocations)
-    test fn linear_control_stagnates_at_the_floor             112 B (frame slots + body allocations)
+    test fn mlp_step_decreases_loss_through_the_nonlinearity  432 B (frame slots + body allocations)
+      frame (this activation)                                 240 B (frame slots + body allocations)
+      stack (deepest call chain)                              432 B (frame slots + body allocations)
+    test fn linear_control_stagnates_at_the_floor             208 B (frame slots + body allocations)
       frame (this activation)                                 112 B (frame slots + body allocations)
-      stack (deepest call chain)                              112 B (frame slots + body allocations)
+      stack (deepest call chain)                              208 B (frame slots + body allocations)
   tests/corpus/tensor_xor/Xor.ck
     fn put                                                    32 B (frame slots + body allocations)
       frame (this activation)                                 32 B (frame slots + body allocations)
