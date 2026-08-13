@@ -10,7 +10,7 @@ Three files own parts of this subject and are **not** restated here:
 - [plan_sizes.md](../plan_sizes.md) — ACTIVE. The `sizeof` law, `T.size`, the
   adorned/structural split, the death list, the staging.
 - [plan_determinism.md](../plan_determinism.md) — ACTIVE. The live-violation
-  register (DET-1 … DET-8) and its retirement.
+  register (DET-1 onward) and its retirement.
 
 This file holds the memory *model* those three operate on.
 
