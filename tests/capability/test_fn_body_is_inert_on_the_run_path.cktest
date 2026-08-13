@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — `ckc run` runs the ENTRY ACTOR; `ckc test` is the only
+// thing that runs a `test fn`. The run path ignoring test bodies is correct.
+//
+// CELL: a top-level `test fn` carrying a soft assert that WOULD fail, sitting
+// beside the entry actor, on the `ckc run` path.
+//
+// Law:     `docs/compiler-level-testing.md` + `docs/effects.md` ("Writing
+//          tests") give `test fn` one runner: the test binary, whose emitted
+//          entry calls `Test::run_one` per discovered test (`Test.ck`'s header
+//          states the protocol). A normal run has no test floor armed, so a
+//          `test fn` must contribute NOTHING to it — not a call, not a symbol,
+//          not an exit code.
+// Position: top-level `test fn`, `ckc run` path, with a DELIBERATELY FALSE
+//          predicate (`2 == 3`). The false predicate is the instrument: if the
+//          body were ever emitted onto the run path, `Assert::soft_check` would
+//          set the test cell's failed flag against a cell no `run_one` armed —
+//          and the cell would not read `runs: 0`.
+//
+// `runs: 0` is therefore two claims at once: the app runs to a clean stop, AND
+// the failing assert beside it never evaluated.
+//
+// WHY THIS CELL EXISTS, and what it is FOR. `ckc test` does not run today — the
+// driver's `run_tests` returns `CompileError::ActorRuntimeRemoved`, and the
+// CkLang floor's `Test::run_one` says in its own comment that the body dispatch
+// is STAGED pending the closure slice. So the interesting half of `test fn` has
+// no cell yet, because the `# capability` block has no verdict that spells
+// "`ckc test` refuses" (`runs:` drives `ckc run`).
+//
+// This cell pins the half that IS expressible, and it is the half most likely to
+// regress SILENTLY when the other half lands: the slice that finally emits test
+// bodies must emit them into the TEST object only. A test body that leaks into
+// the run path would still exit 0 here on a passing predicate — which is exactly
+// why this cell writes a failing one. Recorded T17 (2026-08-13).
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    stop()
+  }
+}
+
+test fn failing_test() -> Unit {
+  Assert::check(2 == 3, "oh my, that's a mistake");
+}
+
+# capability
+
+runs: 0
