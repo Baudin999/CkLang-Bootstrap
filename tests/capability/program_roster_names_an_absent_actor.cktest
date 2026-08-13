@@ -1,0 +1,52 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_roster_names_an_absent_actor"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: a roster line naming an actor no page in the closure declares.
+//
+// STATUS: WORKS — E0607 fires at check, replacing an opaque codegen failure
+// against a span in generated text.
+//
+// Law:     E0607 — every roster line must name an actor that exists. This is a
+//          §1 obligation, not a nicety: the roster's promise is that a declared
+//          instance's memory exists before anything runs, so an instance whose
+//          actor does not exist has no size to compose into the program's
+//          footprint — and "a bound the compiler cannot discharge is a compile
+//          ERROR" (CLAUDE.md §1).
+// Position: the instance manifest's actor path.
+//
+// Checked once the WHOLE closure has loaded (`ck_load::loader::finish`), which
+// is the first point every page's `actor` set is known — the same place the
+// cross-file unhandled-send check (E0736) runs. Without it the mistake survived
+// to codegen, where the expanded `Ghost::ck_start(…)` landed as an unresolved
+// call and reported itself as `unsupported Floor IR form` against a span in
+// GENERATED text: a diagnostic about the compiler's own output, pointing at a
+// line the author never wrote.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Ghost::Ghost, 1 |)
+];
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# capability
+
+typecheck: E0607

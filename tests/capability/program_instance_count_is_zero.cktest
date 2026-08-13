@@ -1,0 +1,49 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_instance_count_is_zero"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: a roster line declaring zero instances.
+//
+// STATUS: WORKS — E0606 fires, anchored at the number the author wrote.
+//
+// Law:     E0606 — a count of zero is a contradiction, not a declaration. The
+//          roster's whole meaning is the memory-at-startup law (owner ruling
+//          #17, `plan_determinism.md` §6): "ALL memory is allocated at startup
+//          … if an actor CAN start, its memory already exists". A line means
+//          "this actor may run, so its memory exists before anything starts";
+//          zero of them means it can never run, and the two halves contradict.
+//          An actor that can never run is spelled by omitting the line.
+// Position: the instance manifest's count field.
+//
+// Refused rather than silently skipped: a skipped line is a declaration the
+// author wrote and the compiler ignored, which is exactly the class of silence
+// this language refuses. The diagnostic is anchored at the NUMBER, not the row
+// — the same discipline E0605 applies to `tickInterval`.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Main::Main, 0 |)
+];
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# capability
+
+typecheck: E0606

@@ -89,6 +89,28 @@ dispatches. The older "per-dispatch reset to the post-state watermark" (lock B7)
 described the cursor-era mechanism and is superseded. See
 [sizes.md](sizes.md).
 
+### Boot is declared, and executed by CkLang
+
+> Boot is neither a compiler-synthesised prologue (Rust magic) nor author
+> `fn main` code (new syntax): it is the DECLARED semantics of `Program.ck`,
+> executed by `Bootstrap.ck` — CkLang running CkLang. — owner ruling #34,
+> 2026-08-13
+
+`Program.ck` declares the instances ([modules.md](modules.md)); `Bootstrap.ck`
+starts them under the root Supervisor before the entry. Entry — `fn main` or an
+actor topology — is an entry, **not a topology class**.
+
+The mechanism adds no surface and no grain: `Bootstrap.ck` writes one ordinary
+call, `Program::boot(sup.id)`, and the loader replaces it with one
+`Mod::ck_start(sup.id)` per declared instance — the same call the child-start
+rewrite already makes inside an actor body. The roster is known at load time, so
+the iteration is discharged before the program runs: nothing dispatches on a
+runtime tag, and no widened `Floor::call_indirect` is involved.
+
+The boot is **opt-in by declaration, never ambient**: a program declaring no
+instances has the statement *deleted*, so its binary is byte-identical to one
+built before the boot existed.
+
 ### Ending
 
 An actor ends only through one of three explicit hard kills — self, spawner via
@@ -179,6 +201,11 @@ Lifecycle and the tick — `stop_inside_spawn` · `despawn_slot` ·
 `timer_table_full_traps` · `project_tick_interval_default` ·
 `project_tick_interval_override` · `project_tick_interval_too_small`.
 
+The declared roster and its boot — `program_declares_actor_instances` ·
+`program_empty_roster_declares_no_boot` · `program_instance_count_is_zero` ·
+`program_roster_names_an_absent_actor` · `program_roster_actor_is_unqualified` ·
+`program_boot_does_not_reach_a_fn_main_entry`.
+
 Spawning — `spawn_binder_named_c_shadows_the_receiver` ·
 `spawn_let_destructuring_binder` · `sender_reply_in_receive` ·
 `fn_type_param_names_a_handler`.
@@ -201,6 +228,17 @@ Spawning — `spawn_binder_named_c_shadows_the_receiver` ·
   invariant is stated, the enforcement mechanism is open.
   `docs/impl/memory-model/arenas.md:177-180`
 - Per-actor meta-mode override and dynamic subscription are v2.
+- Boot does not yet reach a free `fn main` entry, though ruling #34 says it
+  must ("for EVERY app shape"). The boot expands into the entry SHELL, and the
+  driver selects that shell only when the app declares no `fn main` of its own.
+  Closing it is an entry-selection change — the app's `fn main` becomes
+  something the shell calls rather than something that replaces it. Pinned by
+  `program_boot_does_not_reach_a_fn_main_entry`.
+- A roster larger than the Supervisor's 64 declared registry rows is still a
+  runtime `Registry::Full` raise rather than a compile refusal. The roster is
+  statically known and the bound is declared, so §1 says this should be a
+  diagnostic; deriving the bound from `Supervisor.ck`'s own row declarations
+  (never a second hardcoded 64) is its own slice.
 - Undesigned, future direction: custom supervisor logic · dynamically or
   AI-spawned actors · message interception.
 - Actor `uses` inheritance was **dropped** (2026-05-24); the provider-selection

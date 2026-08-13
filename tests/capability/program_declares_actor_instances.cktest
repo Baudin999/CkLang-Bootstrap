@@ -1,0 +1,78 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_declares_actor_instances"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: `Program.ck` — the instance manifest, and the boot it drives.
+//
+// STATUS: WORKS — the declaration form parses, the loader reads it, and the
+// declared instances start under the root Supervisor before the entry.
+//
+// Law:     `Program.ck` declares how many instances of each actor the program
+//          may run, and those instances start under the root Supervisor
+//          BEFORE the entry (owner rulings #33/#34, 2026-08-13: "Program.ck is
+//          the root of our DI and our configuration"; "boot is the DECLARED
+//          semantics of Program.ck, executed by Bootstrap.ck — CkLang running
+//          CkLang"). Nothing here is new surface: a named `const` read out of a
+//          manifest module is the `project.ck` precedent, the tuple literal
+//          `(| a, b |)` is one of the three locked tuple forms (CLAUDE.md §4),
+//          and `TypeRef` — "a const-only value denoting a type" — is the
+//          owner-ruled D6 admission. The actor is named by a PATH, never a
+//          string: a string would make the compiler match a declared name
+//          against a resolved type, which is the name-probe shape CLAUDE.md §2
+//          names as a stop tell.
+// Position: an actor app declaring two instances of a non-entry actor.
+//
+// `Program.ck` is CkLang DATA, not a module — the loader reads it shallowly
+// and `loader::discovery::is_module_source` excludes it from the closure, the
+// same standing `project.ck` and `config.{env}.ck` have. Before this it was
+// discovered as an ordinary `mod Program` page, which is why a valid
+// `Program.ck` used to change nothing about a build: it was compiled as an
+// unused module rather than read as a declaration.
+//
+// What `runs: 0` pins here is that the declared instances actually START and
+// the program still terminates: `Worker::ck_start` runs twice under the root
+// Supervisor, each registering into its registry, and the program exits when
+// that registry empties (§3a). The ORDER — boot before entry — is the ruling's
+// substance and is not observable through an exit code; it is gated unit-side
+// in `ck_load::desugar::boot`.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Worker::Worker, 2 |)
+];
+
+# page: /Worker.ck
+
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# capability
+
+runs: 0

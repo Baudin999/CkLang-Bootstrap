@@ -183,6 +183,14 @@ pub struct LoadedProject {
     /// ([`load_project_resumed`]) instead of re-reading, re-lexing and
     /// re-parsing every stdlib file a second time.
     pub visited: BTreeSet<PathBuf>,
+    /// The entry project's declared instance roster (`Program.ck`) — the
+    /// program's boot-time actor instances. Empty when the app declares none.
+    ///
+    /// Carried out of the loader so the footprint query can price what boot
+    /// starts (`plan_determinism.md` §6: if an actor CAN start, its memory
+    /// already exists) and so a later slice can resolve a config's
+    /// `Effect <- Provider` to the DECLARED INSTANCE (owner ruling #31).
+    pub roster: crate::program::Roster,
 }
 
 impl LoadedProject {
@@ -263,6 +271,7 @@ fn load_closure(
     stdlib: Option<&Path>,
     mut ctx: Ctx<'_>,
 ) -> LoadedProject {
+    read_roster(fs, &normalize(root), &mut ctx);
     if let Some(stdlib_root) = stdlib {
         load_unit(fs, &normalize(stdlib_root), &mut ctx, false);
     }
@@ -286,10 +295,16 @@ pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
             ctx.diagnostics.push(d);
         }
     }
+    for d in check_roster_actors(&ctx.roster, &ctx.files) {
+        if !ctx.diagnostics.contains(&d) {
+            ctx.diagnostics.push(d);
+        }
+    }
     LoadedProject {
         files: ctx.files,
         diagnostics: ctx.diagnostics,
         visited: ctx.visited,
+        roster: ctx.roster,
     }
 }
 
@@ -340,6 +355,21 @@ pub(crate) struct Ctx<'a> {
     /// setting anyway — declares only receive-less actors (the Supervisor),
     /// which register no tick at all.
     pub(crate) tick_ns: Option<u64>,
+    /// The ENTRY project's declared instance roster (`Program.ck`) — how many
+    /// instances of each actor the program may run (owner rulings #33/#34,
+    /// 2026-08-13).
+    ///
+    /// Read in [`load_closure`] BEFORE the closure walk, not in
+    /// [`load_unit`] beside the manifest, and that ordering is the whole
+    /// mechanism: the boot it drives is expanded into the ENTRY SHELL, which
+    /// lives in the injected stdlib (`Bootstrap.ck`) and is therefore ingested
+    /// *before* the app unit. `tick_ns` can be read late because it only ever
+    /// configures the app's own actor pages; the roster cannot, because the
+    /// page it configures is loaded first.
+    ///
+    /// Empty is the opt-in boundary: absent `Program.ck` and one declaring no
+    /// instances are deliberately the same state (`crate::program::Roster`).
+    pub(crate) roster: crate::program::Roster,
 }
 
 impl Ctx<'_> {
@@ -386,6 +416,21 @@ impl Ctx<'_> {
         // cascaded into downstream. A page whose written text does not parse
         // is now treated exactly like a non-actor page with a parse error:
         // its diagnostics survive on `parse_diagnostics`, unexpanded.
+        // The boot expansion (`crate::desugar::boot`, owner ruling #34): the
+        // entry shell's written `Program::boot(cell)` becomes one `ck_start`
+        // per DECLARED instance, or nothing at all when the program declares
+        // none. It runs BEFORE the actor desugar because the shell it rewrites
+        // (`Bootstrap.ck`) declares no actor, and because a page that declares
+        // both would want its boot site expanded in the text the actor desugar
+        // then walks.
+        if parsed.diagnostics.is_empty()
+            && let Some(booted) = crate::desugar::boot::expand(&src, &parsed.tree, &self.roster)
+        {
+            let (new_src, lexed) = self.lex_file(file, &path, booted);
+            src = new_src;
+            typed_literals.clone_from(&lexed.typed_literals);
+            parsed = parse(file, lexed);
+        }
         if parsed.diagnostics.is_empty()
             && let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree, tick_ns)
         {
@@ -445,6 +490,120 @@ impl Ctx<'_> {
         };
         (src, lexed)
     }
+}
+
+impl Ctx<'_> {
+    /// Re-expand the boot site in files ingested BEFORE the roster was known.
+    ///
+    /// [`load_closure`] reads `Program.ck` first, so its pages are expanded
+    /// correctly the first time. The **resumed** load
+    /// ([`crate::load_project_resumed`]) cannot: its stdlib — the entry shell
+    /// included — was ingested during an earlier, app-less pass, where the
+    /// roster was necessarily empty and the boot site therefore deleted.
+    /// Re-running the expansion over those files with the real roster in hand
+    /// is what makes a resumed load produce the same program a fresh one does,
+    /// which is the property [`crate::load_project_resumed`] exists to
+    /// preserve.
+    ///
+    /// Only pages that carry a boot site are touched, and a page that declares
+    /// an actor is left alone: its text is already the actor desugar's OUTPUT,
+    /// which this pass must not rewrite. Entry shells declare no actor, so the
+    /// exclusion costs nothing today and keeps the two expansions from
+    /// composing in an order neither was written for.
+    pub(crate) fn re_expand_boot(&mut self) {
+        if self.roster.is_empty() {
+            return; // nothing to re-expand INTO: the empty roster already ran.
+        }
+        for i in 0..self.files.len() {
+            if !self.files[i].actors.is_empty() {
+                continue;
+            }
+            // Re-expand from the WRITTEN text, never from `src`: the earlier
+            // pass already expanded this page against an empty roster, which
+            // DELETED the boot site — there is nothing left in `src` to find.
+            // The written text is the only copy that still carries it.
+            let written = self.files[i].written_src.clone();
+            let (file, path) = (self.files[i].file, self.files[i].path.clone());
+            let tree = parse(file, self.lex_file(file, &path, written.clone()).1).tree;
+            let Some(booted) = crate::desugar::boot::expand(&written, &tree, &self.roster) else {
+                continue;
+            };
+            let (new_src, lexed) = self.lex_file(file, &path, booted);
+            let typed_literals = lexed.typed_literals.clone();
+            let parsed = parse(file, lexed);
+            let f = &mut self.files[i];
+            f.src = new_src;
+            f.tree = Arc::new(parsed.tree);
+            f.typed_literals = typed_literals;
+            f.parse_diagnostics = parsed.diagnostics;
+        }
+    }
+}
+
+/// **E0607** — every `Program.ck` roster line must name an actor the closure
+/// actually declares.
+///
+/// This is a §1 obligation, not a nicety. The roster's promise is that a
+/// declared instance's memory exists before anything runs; an instance whose
+/// actor does not exist has no size to compose into the program's footprint, so
+/// the bound cannot be discharged — and "a bound the compiler cannot discharge
+/// is a compile ERROR" (`CLAUDE.md` §1).
+///
+/// Without it the mistake survives all the way to codegen, where the expanded
+/// `Ghost::ck_start(…)` lands as an unresolved call and reports itself as
+/// `unsupported Floor IR form` against a span in GENERATED text — a diagnostic
+/// about the compiler's own output, pointing at a line the author never wrote.
+/// Checked here, in [`finish`], because this is the first point where the whole
+/// closure is loaded and every page's `actor` set is known.
+fn check_roster_actors(roster: &crate::program::Roster, files: &[LoadedFile]) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for instance in &roster.instances {
+        let Some((module, actor)) = instance.actor.split_once("::") else {
+            out.push(roster_actor_unqualified(
+                &instance.actor,
+                instance.actor_span,
+            ));
+            continue;
+        };
+        let declared = files.iter().any(|f| {
+            matches!(f.kind, LoadedKind::Module { is_header: false })
+                && f.module_name() == Some(module)
+                && f.actors.iter().any(|a| a == actor)
+        });
+        if !declared {
+            out.push(roster_actor_absent(&instance.actor, instance.actor_span));
+        }
+    }
+    out
+}
+
+/// **E0607** — the roster names an actor no page in the closure declares.
+fn roster_actor_absent(actor: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0607",
+        format!(
+            "`Program.ck` declares instances of `{actor}`, but no `actor {tail}` is declared \
+             in module `{head}` anywhere in this build's closure. A roster line reserves an \
+             actor's memory before the program starts, so an actor that does not exist has no \
+             size to reserve. Check the spelling, or add the module to `deps`",
+            head = actor.split("::").next().unwrap_or(actor),
+            tail = actor.rsplit("::").next().unwrap_or(actor),
+        ),
+        span,
+    )
+}
+
+/// **E0607** — a roster line naming an actor by a bare, unqualified path.
+fn roster_actor_unqualified(actor: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0607",
+        format!(
+            "`Program.ck` names `{actor}` with no module. A roster line names an actor the \
+             same way every other site does — module-qualified, as `Spawn::spawn::<Mod::Ty>` \
+             pins it. Write `{actor}::{actor}` if `{actor}` is both the module and the actor"
+        ),
+        span,
+    )
 }
 
 /// Load one unit (project or dependency) and recurse into its dependencies.
@@ -515,6 +674,52 @@ fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) -> Manifes
     let file = ctx.ingest(path, src, LoadedKind::Manifest);
     let stored = &ctx.files[file.0 as usize];
     manifest::extract(&stored.tree, &stored.src)
+}
+
+/// Read and validate `<root>/Program.ck` — the entry project's instance
+/// manifest (owner rulings #33/#34, 2026-08-13) — into [`Ctx::roster`].
+///
+/// A missing file yields an empty roster: declaring nothing and declaring no
+/// file are the same state, which is exactly what makes the boot opt-in
+/// (`crate::program::Roster`). The file is CkLang data, ingested as a
+/// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
+/// standing `project.ck` has, and the reason
+/// [`discovery::is_module_source`](super::loader::discovery) excludes it.
+pub(crate) fn read_roster(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
+    let path = root.join(crate::program::FILE);
+    let Ok(src) = fs.read(&path) else { return };
+    let file = ctx.ingest(path, src, LoadedKind::Manifest);
+    let stored = &ctx.files[file.0 as usize];
+    let roster = crate::program::extract(&stored.tree, &stored.src);
+    for instance in &roster.instances {
+        if instance.count == 0 {
+            ctx.diagnostics
+                .push(instance_count_is_zero(&instance.actor, instance.count_span));
+        }
+    }
+    ctx.roster = roster;
+}
+
+/// **E0606** — a `Program.ck` instance line declaring a count of zero.
+///
+/// The roster's whole meaning is "this many instances of this actor may run, so
+/// this much memory exists before anything starts" (`plan_determinism.md` §6).
+/// A count of zero declares an actor that can never start while still naming it
+/// as bootable — the two halves contradict, and a contradiction the compiler
+/// can see is a compile error, never a line silently skipped. Declaring nothing
+/// is spelled by writing no line.
+fn instance_count_is_zero(actor: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0606",
+        format!(
+            "`{actor}` is declared with 0 instances — that is a contradiction, not a \
+             declaration. A roster line means `this actor may run, so its memory already \
+             exists before anything starts`; zero of them means it can never run, and an \
+             actor that can never run is spelled by omitting the line. Declare 1 or more, or \
+             delete the line"
+        ),
+        span,
+    )
 }
 
 /// **E0604** — a declared dependency's source is not present (no `project.ck`

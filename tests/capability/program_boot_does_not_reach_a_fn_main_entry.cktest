@@ -1,0 +1,68 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_boot_does_not_reach_a_fn_main_entry"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: an app whose entry is a free `fn main`, with instances declared.
+//
+// STATUS: BROKEN — owner ruling #34 (2026-08-13) is explicit that boot is not a
+// topology class: "Bootstrap.ck starts them under the root Supervisor before
+// entry, for EVERY app shape; entry (fn main or actor topology) is an entry,
+// not a topology class." Today the declared instance does NOT start when the
+// app declares its own `fn main`, and this cell pins that gap rather than
+// hiding it.
+//
+// Law:     Program.ck's declared instances start under the root Supervisor
+//          before the entry, whatever shape the entry has.
+// Position: a `fn main` app declaring one instance of another actor.
+//
+// WHY it does not hold yet, precisely: the boot is expanded into the entry
+// SHELL — `Bootstrap.ck`'s written `Program::boot(sup.id)` — and the driver
+// selects that shell only when the app declares no `fn main` of its own
+// (`ck_driver::compile::emit_app_fn_main`: "The app's OWN `fn main` always
+// wins"). So for this shape the shell never runs, and with it neither the root
+// Supervisor nor the boot. Closing it is an ENTRY-SELECTION change — the app's
+// `fn main` becomes something the shell calls rather than something that
+// replaces it — which is a different law from this slice's (declaring the
+// instances and starting them), and it moves the entry for every `fn main`
+// program that declares an instance. Recorded, not attempted.
+//
+// `runs: 0` is honest and is exactly the defect: the program links, runs and
+// exits cleanly while silently doing none of what the roster declared. That is
+// why this cell is BROKEN rather than absent — the exit code cannot tell the
+// two apart, so the matrix has to say so in words.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Worker::Worker, 1 |)
+];
+
+# page: /Worker.ck
+
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Unit {
+  Meta::arena_reclaimed(1);
+}
+
+# capability
+
+runs: 0

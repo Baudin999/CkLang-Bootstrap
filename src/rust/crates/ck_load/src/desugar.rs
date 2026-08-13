@@ -799,6 +799,12 @@ fn join_trailing_receiver(receiver: &str, params: &str) -> String {
     }
 }
 
+/// The boot expansion — `Program::boot(cell)` becomes the declared instance
+/// roster (owner ruling #34). Keyed on the written call, never on a module
+/// name; see the module docs for the opt-in deletion law.
+#[path = "desugar/boot.rs"]
+pub(crate) mod boot;
+
 #[path = "desugar/cst.rs"]
 mod cst;
 // Re-exported at the parent so `rewrite.rs` and `lifecycle.rs` keep reaching for

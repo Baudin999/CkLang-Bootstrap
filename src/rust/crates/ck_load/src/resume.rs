@@ -11,7 +11,7 @@ use std::path::Path;
 use ck_lex::LiteralMatcher;
 
 use crate::FileSystem;
-use crate::loader::{Ctx, LoadedProject, finish, load_unit, normalize};
+use crate::loader::{Ctx, LoadedProject, finish, load_unit, normalize, read_roster};
 
 /// Resume a closure walk into `root`, reusing every file `prior` already read,
 /// lexed and parsed. `prior` must have been produced by a load of the injected
@@ -45,7 +45,13 @@ pub fn load_project_resumed(
         // so its own manifest supplies the setting — read by `load_unit`
         // before it discovers a single module.
         tick_ns: None,
+        // Read below, once `root` is normalized — and then applied BACKWARD
+        // over `prior`'s files, which were ingested when no roster existed.
+        roster: crate::program::Roster::default(),
     };
-    load_unit(fs, &normalize(root), &mut ctx, true);
+    let root = normalize(root);
+    read_roster(fs, &root, &mut ctx);
+    ctx.re_expand_boot();
+    load_unit(fs, &root, &mut ctx, true);
     finish(ctx)
 }
