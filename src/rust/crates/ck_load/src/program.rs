@@ -101,6 +101,65 @@ impl Roster {
             .iter()
             .flat_map(|i| std::iter::repeat_n(i.actor.as_str(), i.count as usize))
     }
+
+    /// The **compile-time instance id** each declared start receives, in boot
+    /// order — the key provider DI binds through (owner ruling #38).
+    ///
+    /// Roster position is the right id *because it derives from the program's
+    /// own text*: [`started`](Self::started) is the boot's own order, boot
+    /// starts in that order, and the Supervisor's mint counter only ever grows
+    /// and never recycles (`Supervisor.ck`). So the mapping is fixed before the
+    /// program runs, which is what makes the #37(b) lowering deterministic
+    /// rather than a runtime search.
+    ///
+    /// `registered` answers "does this actor declare a receive set", which the
+    /// caller knows and this module does not — the abstract-input shape
+    /// `ck_effects` and `dispatch::resolve_ops` both use, and the reason no
+    /// desugar knowledge has to reach the loader. It matters because **only a
+    /// registered actor consumes an id**: a receive-less actor started below a
+    /// supervisor is TRANSIENT (never registered, region freed at `spawn`'s
+    /// end, id 0 — `desugar::lifecycle`'s `ck_settle`), so it must not advance
+    /// the counter or every id after it would be wrong by one.
+    ///
+    /// A transient start is still yielded, carrying `None`: dropping it would
+    /// lose the boot-order correspondence a caller checking "which start is
+    /// this" depends on, and `None` is the honest id for a row that never
+    /// enters the registry.
+    pub fn instance_ids(&self, registered: impl Fn(&str) -> bool) -> Vec<(&str, Option<u32>)> {
+        let mut next = 0u32;
+        self.started()
+            .map(|actor| {
+                if registered(actor) {
+                    next += 1;
+                    (actor, Some(next))
+                } else {
+                    (actor, None)
+                }
+            })
+            .collect()
+    }
+
+    /// The compile-time id of `actor`'s instance, when the roster declares
+    /// EXACTLY ONE registered instance of it.
+    ///
+    /// `None` for zero or for more than one — the refusal the E0504/E0505
+    /// family reports for an effect bound to that provider (owner ruling #31:
+    /// one effect, one provider, one instance). Returning `None` for both
+    /// directions keeps this function a lookup; which of the two it was, and
+    /// what to say about it, is the diagnostic's job.
+    pub fn sole_instance_id(&self, actor: &str, registered: impl Fn(&str) -> bool) -> Option<u32> {
+        let ids = self.instance_ids(registered);
+        let mut mine = ids.iter().filter(|(name, _)| *name == actor);
+        match (mine.next(), mine.next()) {
+            // Exactly one declared start. Its id is the binding — or `None`
+            // when that start is transient (receive-less), which holds no
+            // state to provide from and never enters the registry.
+            (Some((_, id)), None) => *id,
+            // Zero starts, or a second one: not a binding either way. Which of
+            // them it was, and what to say about it, is the diagnostic's job.
+            _ => None,
+        }
+    }
 }
 
 /// Read the `instances` roster out of a parsed `Program.ck` tree.
@@ -262,5 +321,116 @@ mod tests {
         let r = roster_of(&src);
         let s = r.instances[0].actor_span;
         assert_eq!(&src[s.start.to_usize()..s.end.to_usize()], "W::W");
+    }
+}
+
+#[cfg(test)]
+mod instance_id_tests {
+    //! The compile-time instance id (owner ruling #38) — roster position as the
+    //! DI key, and the transient rule that makes it correct.
+
+    use super::*;
+    use ck_lex::lex;
+    use ck_parser::parse;
+    use ck_span::FileId;
+
+    fn roster_of(src: &str) -> Roster {
+        let file = FileId(0);
+        let tree = parse(file, lex(file, src)).tree;
+        extract(&tree, src)
+    }
+
+    fn roster(rows: &str) -> Roster {
+        roster_of(&format!(
+            "mod Program\n\nconst instances: List<Tuple<TypeRef, Int>> = [\n{rows}\n];\n"
+        ))
+    }
+
+    /// Everything registered: ids are 1..N in declaration order, which is boot
+    /// order, which is mint order.
+    #[test]
+    fn ids_follow_declaration_order() {
+        let r = roster("  (| A::A, 1 |),\n  (| B::B, 1 |),\n  (| C::C, 1 |)");
+        assert_eq!(
+            r.instance_ids(|_| true),
+            vec![("A::A", Some(1)), ("B::B", Some(2)), ("C::C", Some(3))]
+        );
+    }
+
+    /// A count > 1 is that many starts, each taking its own id — `started`'s
+    /// flattening is the boot's own order.
+    #[test]
+    fn a_count_yields_one_id_per_instance() {
+        let r = roster("  (| W::W, 3 |),\n  (| L::L, 1 |)");
+        assert_eq!(
+            r.instance_ids(|_| true),
+            vec![
+                ("W::W", Some(1)),
+                ("W::W", Some(2)),
+                ("W::W", Some(3)),
+                ("L::L", Some(4))
+            ]
+        );
+    }
+
+    /// THE CORRECTNESS POINT: a receive-less actor is transient and never
+    /// registers, so it must not consume an id — otherwise every id after it
+    /// is off by one and DI resolves to the wrong instance.
+    #[test]
+    fn a_transient_start_does_not_consume_an_id() {
+        let r = roster("  (| T::T, 1 |),\n  (| K::K, 1 |)");
+        let ids = r.instance_ids(|a| a == "K::K");
+        assert_eq!(ids, vec![("T::T", None), ("K::K", Some(1))]);
+    }
+
+    /// The boot-order correspondence survives: a transient row is still
+    /// yielded, so a caller can say which start it is looking at.
+    #[test]
+    fn a_transient_start_is_still_reported() {
+        let r = roster("  (| T::T, 2 |)");
+        assert_eq!(
+            r.instance_ids(|_| false),
+            vec![("T::T", None), ("T::T", None)]
+        );
+    }
+
+    /// The provider lookup: exactly one registered instance resolves.
+    #[test]
+    fn a_sole_registered_instance_resolves() {
+        let r = roster("  (| A::A, 1 |),\n  (| P::P, 1 |)");
+        assert_eq!(r.sole_instance_id("P::P", |_| true), Some(2));
+    }
+
+    /// Zero declared instances — nothing to bind to.
+    #[test]
+    fn an_undeclared_provider_has_no_instance() {
+        let r = roster("  (| A::A, 1 |)");
+        assert_eq!(r.sole_instance_id("P::P", |_| true), None);
+    }
+
+    /// More than one — a tie the config cannot break (E0504/E0505 family).
+    #[test]
+    fn more_than_one_instance_is_not_a_binding() {
+        let r = roster("  (| P::P, 2 |)");
+        assert_eq!(r.sole_instance_id("P::P", |_| true), None);
+        let split = roster("  (| P::P, 1 |),\n  (| P::P, 1 |)");
+        assert_eq!(split.sole_instance_id("P::P", |_| true), None);
+    }
+
+    /// A declared but RECEIVE-LESS provider is transient: it holds no state to
+    /// provide from, and `must_base` on its unregistered row would raise
+    /// `Registry::Gone`. Not a binding — the refusal belongs at check.
+    #[test]
+    fn a_transient_provider_is_not_a_binding() {
+        let r = roster("  (| P::P, 1 |)");
+        assert_eq!(r.sole_instance_id("P::P", |_| false), None);
+    }
+
+    /// An empty roster answers without panicking — the opt-in boundary.
+    #[test]
+    fn an_empty_roster_binds_nothing() {
+        let r = Roster::default();
+        assert!(r.instance_ids(|_| true).is_empty());
+        assert_eq!(r.sole_instance_id("P::P", |_| true), None);
     }
 }
