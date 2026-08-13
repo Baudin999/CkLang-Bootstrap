@@ -192,6 +192,9 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
+  [Answers to #25–#28 written by Claude at the owner's direction, 2026-08-13,
+  applying the owner's standing doctrine; the owner may veto any of them.]
+
   25. ▲ A LIVE §1 violation in the FS-test cell law, found while threading the tick drain onto the test path. `Test.ck`'s `arm(head, entries)` passes
   two `Region` values (two machine words each) through `test_cell_store`, which writes at offsets 0 and 8 — so the second Region's size word lands at
   offset 16, one word PAST the cell's declared `SIZE = 16` (`ck_lower/src/test_cell.rs`, "two writable pointer words"). A slot is being written
@@ -202,17 +205,69 @@ I agree, deferred until phase-out
   cell widen to hold two 2-word Regions (SIZE = 32, computed), or does the store law narrow a Region crossing that boundary to one word? The tick
   drain on the test path — and therefore 3d's Assert actor — is gated on this.
 
+The cell widens — and never to another asserted constant. The cell holds two
+Regions, so its size is COMPUTED from what it stores: Σ of the field sizes,
+2 × sizeof(Region) = 32 today, the same Σ law as every record. `SIZE = 16` was
+wrong twice over: wrong in value, and hand-asserted in Rust (DET-4's family —
+the constant dies into computed geometry when the sizes slices reach it; until
+then the Rust derives the number from the fields it writes, it does not assert
+it). Narrowing a Region crossing to one word is rejected outright: that is a
+silent truncation, and the fit-or-error ruling (docs/values.md, 2026-08-13)
+gets no store-law carve-out — a Region is a two-word plex, and a store takes
+all of it or refuses. E0743's one-word-leaf answer stands for leaves; a Region
+is not a leaf. This unblocks the tick drain on the test path and 3d.
+
   26. ▲ The capability harness cannot express "the `ckc test` entry, stopping at codegen". `capability.rs::check_cell` takes the declared stage as
   BOTH the entry-point selector and the answer, so a `codegen:` declaration routes the cell to `ckc run`, where test-fn bodies are inert. Any
   test-path capability that stops before running is currently unpinnable — a hole in the "single machine-checked store". Options: (a) an optional
   `entry: test` line on a cell, orthogonal to the outcome form; (b) accept the hole and pin such boundaries at `fn main` where observable (what the
   3c-ii implementor did for `.send`/E0728). The matrix contract is ADR-grade, so this is your call. Recommendation: (a), as its own small slice.
 
+(a), as its own small slice. The matrix is the single machine-checked store; a
+fact it cannot express gets stored as prose, and prose is exactly what the
+matrix exists to kill — the hole is the unacceptable option. `entry:` is
+orthogonal to the outcome form; admitted value is `test` only for now (`run`
+stays the implicit default), extended only when a real entry point needs it,
+never speculatively. The 3c-ii workaround cells pinned at `fn main` stay valid
+as the facts they are — do not rewrite them; new test-path boundaries use
+`entry: test` from the slice onward.
+
   27. Values — fit-or-error (your 2026-08-13 ruling in docs/values.md, recorded): the scalar-misfit diagnostic code — share E0715 with the container
   narrow (one law, one code — my recommendation: the ruling's own text says "scalars now join it") or a new code? The implementing slice is gated on
   this one choice; everything else in the ruling is closed.
+
+Share E0715. The ruling's text is literal: scalars JOIN the container law —
+one law, one code. A second code would be the scalar carve-out re-entering
+through the diagnostics table. The diagnostic body carries the fit facts in
+both shapes (a scalar's value against the target's range; a container's
+measure against the bound), so the shared code loses nothing in the report.
 
   28. Values — the explicit narrowing turbofish on a fit unprovable at compile time (`y::u8` where y: Int arrives from IO): (a) also refused — the
   programmer spells the masking honestly ((y band 0xFF)::u8), no lossy operation exists anywhere; or (b) defined truncation, because explicit. Your
   ruling covers the implicit surface only; docs/values.md records both candidates. (Rec: (a) — one law, no carve-outs, matches "exceptions kill
   projects.")
+
+(a). Refused. No lossy operation exists in the language — implicit or
+explicit; "because the programmer wrote it" is exactly the trust the
+2026-08-13 ruling withdrew. The narrow is earned by proving it in source:
+`(y band 0xFF)::u8` is legal because the mask makes the fit provable — and
+that sentence is the implementation note: the checker derives the value range
+of a `band`/`mod` result from the mask, at which point the coercion is total
+under the one fit-or-error law with zero exempt surfaces. Fit proven, or the
+operation does not exist. Nothing truncates, anywhere, ever.
+
+  Owner refinement (2026-08-13, live, on #27/#28): "scalars join the container
+  law" is too weak — the law is one GENERAL question, "does this fit?", asked
+  of every coercion; never a scalar-specific rule. And lawful coercions are
+  declared, not compiler-known: a `Coerce<From, To>` trait (beside
+  Prelude.ck's `Convert<T, U>`, which stays the explicit, never-implicit
+  conversion per its own header) — a coercion is allowed only where an impl
+  declares the From -> To pair and the fit is proven; else error.
+
+  → RECORDED in docs/values.md: the ruling block carries the refinement, rule
+  4 is restated as the general trait-declared law, and the Coerce design pass
+  is queued in Open (pair roster, where the fit predicate lives, whether an
+  undeclared pair shares E0715 with a failed fit or reports as trait
+  resolution, the Coerce/Convert boundary). #27's one-code answer stands for
+  the failed fit; the undeclared-pair code is part of that design pass. #28
+  is unchanged by the refinement.

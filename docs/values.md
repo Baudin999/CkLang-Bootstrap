@@ -55,24 +55,35 @@ Rules 1–3, unchanged from `plan_values_02.md:20-69`:
 3. `let x: T = e` and the coercion turbofish `e::T` are the *same* one
    coercion operation on two surfaces.
 
-> **Owner ruling, 2026-08-13 — coercion is fit-or-error, one law for scalars
-> and containers. `let x: u8 = 258` must NOT compile.** `258` self-types to
-> `Int` (rule 1) and does not fit `u8`, so the coercion is not total and
-> therefore does not exist — an error, never a silent truncation. There is no
-> implicit lossy conversion anywhere. The container rule was already this law
-> — `let s: String<64> = "hi"` is legal because the fit is proven
-> (measure ≤ bound), and `E0715` refuses the container that does not fit —
-> scalars now join it. This is not a new exception; it deletes one: the old
-> scalar carve-out was the only value-losing "total" operation in the
-> language.
+> **Owner ruling, 2026-08-13 — coercion is fit-or-error. `let x: u8 = 258`
+> must NOT compile.** `258` self-types to `Int` (rule 1) and does not fit
+> `u8`, so the coercion does not exist — an error, never a silent
+> truncation. There is no implicit lossy conversion anywhere.
+> `let s: String<64> = "hi"` is legal because the fit is proven
+> (measure ≤ bound) — the shape `E0715` already enforces for containers.
+>
+> **Refinement (owner, same day): "scalars join the container law" is too
+> weak a framing.** The law is one **general** question asked at every
+> coercion site — **"does this fit?"** — never a scalar rule beside a
+> container rule; scalars, containers, and every future type answer the same
+> question, and none is a special case. And the lawful coercions are
+> **declared, not compiler-known**: the direction is a `Coerce<From, To>`
+> trait — beside `Prelude.ck`'s existing `Convert<T, U>`, which stays the
+> explicit, never-implicit conversion (its own header: "NOT a coercion") —
+> so a coercion is allowed only where an impl declares the `From -> To` pair
+> AND the instance's fit is proven; an undeclared pair or an unproven fit is
+> an error. This moves the coercion table out of the compiler and into
+> CkLang source — the same law as `Literal`, `Operators.ck`, and the sizes
+> plan: Rust holds mechanism, CkLang holds content.
 
 Rules 4–6 as they now stand:
 
-4. Coercion is fit-or-error: widening and same-representation coercions are
-   total; a narrow — scalar or container — is total only when the fit is
-   proven at compile time (a compile-time-known scalar value within the
-   target's range; a container's measure ≤ bound, else `E0715`). An unproven
-   or failing fit is the absence of an operation, not a range check.
+4. Coercion is fit-or-error, one general law: a coercion `From -> To` exists
+   only where a `Coerce` impl declares the pair and the instance's fit is
+   proven at compile time (a known scalar value within the target's range; a
+   container's measure ≤ bound; every future type by the same question). An
+   undeclared pair or an unproven fit is the absence of an operation, not a
+   range check.
 5. **A total operation never guards, never raises, never range-errors** — a
    coercion either exists (fit proven) or is refused at compile time.
    Nothing truncates silently. *(Supersedes `plan_values_02.md:20-69` rules
@@ -82,6 +93,17 @@ Rules 4–6 as they now stand:
    from the target's declared width or bound: `bit` obeys the same law as
    `u8` and `String<n>`. There is still no per-type domain check — the
    `architecture/values.rs::v1_no_bit_domain_gate` gate keeps its meaning.
+
+> **Follow-up rulings, 2026-08-13 (recorded via `questions.md` #27/#28,
+> answered at the owner's direction).** (a) The scalar misfit **shares
+> `E0715`** with the container narrow — one law, one code; the diagnostic
+> body carries the fit facts in both shapes (value vs. range, measure vs.
+> bound). (b) The explicit narrowing turbofish on a fit unprovable at
+> compile time is **also refused** — no lossy operation exists in the
+> language, implicit or explicit. The narrow is earned by proving it in
+> source: `(y band 0xFF)::u8` is legal because the checker derives the value
+> range of the masked result, making the coercion total under the same
+> fit-or-error law. Zero exempt surfaces.
 
 The `fn` boundary is **never** a coercion site in either direction. Argument and
 return types already match, or the caller writes an explicit turbofish.
@@ -231,15 +253,12 @@ Functions — `fn_type_as_record_field` · `fn_type_param_names_a_handler`.
 
 ## Open (owner)
 
-- The explicit narrowing turbofish on a value whose fit cannot be proven at
-  compile time (`y::u8` where `y: Int` arrives from IO). Two candidate
-  rulings, recorded 2026-08-13, not resolved: (a) also refused — the
-  programmer spells the masking honestly (`(y band 0xFF)::u8`), so no lossy
-  operation exists anywhere, implicit or explicit; or (b) defined truncation,
-  because explicit. The fit-or-error ruling above covers the implicit surface
-  only.
-- The diagnostic code for the scalar misfit — whether it shares `E0715` with
-  the container narrow (one law, one code) or takes its own.
+- The `Coerce<From, To>` trait (owner direction, 2026-08-13) needs its design
+  pass: the roster of declared pairs in `Prelude.ck`; where the fit predicate
+  lives (candidate: a const-foldable CkLang body, the `from_literal`
+  precedent); whether an *undeclared pair* shares `E0715` with a *failed fit*
+  or reports as trait resolution; and the `Coerce`/`Convert` boundary stated
+  in one place (`Convert` stays explicit and never implicit).
 - Arithmetic in a result-type parameter (`String<sa+sb>`) is gated on the
   `from_literal` const-eval fork. `plan_parameters.md:103-130`
 - Whether raw-memory doorways (`Handle<R>`, `Alloc::read<R>`/`write<R>`) are
