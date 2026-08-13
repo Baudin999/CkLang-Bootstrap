@@ -4,7 +4,7 @@
 
 ## Role
 
-`Path` is the type for file-system paths. Used by `effect File` operations (see [effect_file.md](effect_file.md)) and by any function that handles path values. Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types).
+`Path` is the type for file-system paths. Used by `effect File` operations (see [effect_file.md](effect_file.md)) and by any function that handles path values. Locked in [../types.md#standard-stdlib-types](../values.md).
 
 `Path` is *not* a `String`. The conversion is deliberate and explicit: paths have platform-specific separator rules, allowed-character rules, normalization rules, and case-sensitivity rules that `String` operations would not respect.
 
@@ -47,7 +47,7 @@ Three reasons:
 
 ## See also
 
-- [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types) — canonical role declaration.
+- [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.
 - [effect_file.md](effect_file.md) — primary consumer.
 - [../actors.md](../actors.md) — `http` slot uses path patterns.
-- [../http-routing.md](../http-routing.md) — language-level routing built on `Path::matches`.
+- [../http-routing.md](../networking.md) — language-level routing built on `Path::matches`.

@@ -4,9 +4,9 @@
 value types, and the capability-budget mechanism are settled here. Exact
 operation contracts (full parameter binding, streaming result sets,
 transactions) evolve in the standard-library design pass — see
-[open questions](../open-questions.md) and the "What is pending design" section below.
+[open questions](../README.md) and the "What is pending design" section below.
 
-This effect closes the long-open sub-question of [open-questions.md #9](../open-questions.md#9-standard-library-scope): **databases are a stdlib
+This effect closes the long-open sub-question of [open-questions.md #9](../README.md): **databases are a stdlib
 capability, and the capability is named `Sql`, not `Db`.** `Db` implied an
 ORM-shaped data-access abstraction; `Sql` is the honest capability — *speak SQL
 to a relational engine*. Anything richer (query builders, migrations, an ORM)
@@ -142,7 +142,7 @@ data SqlErr composes Error {
 ```
 
 `ConnectionFailed`, `StatementFailed`, and `ConstraintViolation` are **bare**
-([../types.md](../types.md#error-variant-shape-bare-by-default-structured-data-as-payload)):
+([../types.md](../values.md)):
 the engine's own message is not a payload — it goes into the mandatory `hint`
 (the constructor's trailing argument), so a separate `String` would only
 duplicate it. `TypeMismatch` keeps `column` and `expected` because those are
@@ -259,7 +259,7 @@ that exists today.
 A pure-CkLang client for a server database (e.g. the Postgres wire protocol) is
 the **composed provider**, and the one the budget actually constrains. It needs
 its own connection state, so it is an `actor … provides Sql`, holding the
-socket as an [actor-bounded resource](../types.md#actor-bounded-resources):
+socket as an [actor-bounded resource](../values.md):
 
 ```
 // File: src/Providers/PgClient.ck
@@ -348,7 +348,7 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
 
 - **Existence and name.** `Sql` is a standard effect; the capability is named
   `Sql` (not `Db`). This closes the `Db` sub-question of
-  [open-questions.md #9](../open-questions.md#9-standard-library-scope).
+  [open-questions.md #9](../README.md).
 - **Composed effect / encapsulation.** Contract operations are rowless;
   providers carry the lower-effect rows; callers see only `effect Sql`.
 - **The `permits` capability budget** and its enforcement as a compile error.
@@ -373,11 +373,11 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
 - **Connection configuration.** Provider *selection* is settled (config's
   `Sql <- PgClient` — see [../effects.md](../effects.md#resolving-an-effect-to-a-provider)),
   and *where* the DSN/credentials live is now settled too: the
-  [`.env` values layer](../configuration.md), not `config.{env}.ck`. What
+  [`.env` values layer](../effects.md), not `config.{env}.ck`. What
   remains open is the *injection mechanism* — a `Sql` provider's budget excludes
   `Proc`, so it cannot read `DATABASE_URL` itself; the runtime must inject the
   value into the provider's `spawn` args. That wiring is the cross-cutting gap
-  tracked in [../configuration.md](../configuration.md#what-is-pending-design).
+  tracked in [../configuration.md](../effects.md).
 - **`Async` dependency for server providers.** The composed-provider shape
   above depends on `Async`, still `Pending` ([effect_async.md](effect_async.md)).
   The embedded floor provider does not, which is why it ships first.
@@ -389,4 +389,4 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
 - [effect_async.md](effect_async.md) — blocks the server-provider and streaming shapes.
 - [type_collections.md](type_collections.md) — `Map`/`List`; `Map` lookup return-shape is pending.
 - [type_strings.md](type_strings.md) — why `SqlValue::Text` carries `String or EmptyString`.
-- [../types.md#actor-bounded-resources](../types.md#actor-bounded-resources) — the socket-in-the-actor discipline the `PgClient` provider relies on.
+- [../types.md#actor-bounded-resources](../values.md) — the socket-in-the-actor discipline the `PgClient` provider relies on.

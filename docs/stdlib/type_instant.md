@@ -60,7 +60,7 @@ there is no ordering *between* an `Instant` and a `MonoInstant`.
 - **`Show`:** an `Instant` renders to a human-readable timestamp (exact format
   tracked with the calendar layer).
 - Carried by the meta-substrate: every `MetaEvent` stamps an `Instant` (see
-  [../meta-substrate.md](../meta-substrate.md)) and `File`'s
+  [../meta-substrate.md](../meta-stream.md)) and `File`'s
   [`Metadata.modified`](effect_file.md#value-types) is an `Instant`.
 
 ## `MonoInstant` — the monotonic clock
@@ -105,4 +105,4 @@ it is a larger design than the clock itself and is intentionally deferred.
 - [effect_time.md](effect_time.md) — `Time::now()` / `Time::mono()` produce these.
 - [type_duration.md](type_duration.md) — the interval type and the arithmetic.
 - [type_traceid.md](type_traceid.md) — every meta event carries an `Instant` and a `TraceId`.
-- [../meta-substrate.md](../meta-substrate.md) — where `Instant` stamps events.
+- [../meta-substrate.md](../meta-stream.md) — where `Instant` stamps events.

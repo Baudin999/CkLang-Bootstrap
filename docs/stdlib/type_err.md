@@ -1,6 +1,6 @@
 # Error values and their supporting types
 
-**Status: Locked.** Canonical references: [../errors.md](../errors.md) and [../types.md#errors-are-data](../types.md#errors-are-data).
+**Status: Locked.** Canonical references: [../errors.md](../errors.md) and [../types.md#errors-are-data](../values.md).
 
 An error in CkLang is **just data** — an ordinary `data` value, returned in an `or` union or raised with `Panic::raise`. There is **no `Err<T>` wrapper type**. This file specifies what every error value carries and the small set of supporting types that travel with errors:
 
@@ -83,7 +83,7 @@ record Frame {
 }
 ```
 
-Stacktraces stop at actor boundaries. A `send` from actor *A* to actor *B* is not a function call on the call stack — it is a message. An error created inside *B* does not carry frames from *A*; instead, the meta-substrate's `MessageSent` / `MessageReceived` events with a shared `TraceId` reconstruct the cross-actor causal chain. See [../meta-substrate.md](../meta-substrate.md).
+Stacktraces stop at actor boundaries. A `send` from actor *A* to actor *B* is not a function call on the call stack — it is a message. An error created inside *B* does not carry frames from *A*; instead, the meta-substrate's `MessageSent` / `MessageReceived` events with a shared `TraceId` reconstruct the cross-actor causal chain. See [../meta-substrate.md](../meta-stream.md).
 
 ## `SourceLoc`
 
@@ -103,9 +103,9 @@ The compile-time-injected `file:line:col` on every error value and every meta ev
 record AssertViolation composes Error { }   // bare: the failed predicate → hint
 ```
 
-The payload `Assert::guard` raises on failure (see [../assert.md](../assert.md) and [effect_assert.md](effect_assert.md)). It is an ordinary `Error` value — `composes Error` contributes `hint`/`site`/`stacktrace`/`cause` — and it is **bare**: the predicate and explanation live in the `hint`, not in a duplicated field. It is **never returned** and never appears in any function's `or` surface; it is caught by naming it in a `catch` (`catch(e: AssertViolation)`) — which is how the test runner traps it — or by the wildcard `catch(e: _)`, otherwise it escalates to the supervisor.
+The payload `Assert::guard` raises on failure (see [../assert.md](../meta-stream.md) and [effect_assert.md](effect_assert.md)). It is an ordinary `Error` value — `composes Error` contributes `hint`/`site`/`stacktrace`/`cause` — and it is **bare**: the predicate and explanation live in the `hint`, not in a duplicated field. It is **never returned** and never appears in any function's `or` surface; it is caught by naming it in a `catch` (`catch(e: AssertViolation)`) — which is how the test runner traps it — or by the wildcard `catch(e: _)`, otherwise it escalates to the supervisor.
 
-Only the fatal `Assert::guard` raises an `AssertViolation`. Soft asserts (`Assert::check`, `Assert::equal`, …) raise nothing — they emit a `MetaEvent` observation and continue. Neither shape contributes `effect Panic` (the signature-invisible carve-out, [../assert.md](../assert.md#ambient-and-signature-invisible)).
+Only the fatal `Assert::guard` raises an `AssertViolation`. Soft asserts (`Assert::check`, `Assert::equal`, …) raise nothing — they emit a `MetaEvent` observation and continue. Neither shape contributes `effect Panic` (the signature-invisible carve-out, [../assert.md](../meta-stream.md)).
 
 ## Catastrophic-condition errors
 
@@ -150,9 +150,9 @@ A program that touches one of these touches the others; grouping them matches ho
 
 ## See also
 
-- [../types.md#errors-are-data](../types.md#errors-are-data) — the error value's fields.
+- [../types.md#errors-are-data](../values.md) — the error value's fields.
 - [../errors.md](../errors.md) — the two transports, `match`, `catch`, and how asserts sit off the `or` surface.
-- [../assert.md](../assert.md) — `assert` as observation; `Assert::guard` and `AssertViolation`.
+- [../assert.md](../meta-stream.md) — `assert` as observation; `Assert::guard` and `AssertViolation`.
 - [effect_assert.md](effect_assert.md) — the `Assert` effect surface (soft ops + `guard`).
 - [../principles.md#failure-modes-and-the-observation-axis](../principles.md#failure-modes-and-the-observation-axis) — the program-outcome / observation taxonomy.
 - [effect_panic.md](effect_panic.md) — the `Panic::raise` transport.

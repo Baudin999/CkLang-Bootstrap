@@ -128,7 +128,7 @@ data FileErr composes Error {
 
 Every variant carries the offending `Path` as a typed payload — structured data
 a handler or the meta-substrate **reads as a field**, never parses back out of a
-string ([../types.md](../types.md#error-variant-shape-bare-by-default-structured-data-as-payload)).
+string ([../types.md](../values.md)).
 The human-readable *explanation* is the ambient `hint` (the trailing constructor
 argument); `Io` additionally keeps the OS's own non-empty `message`. So a
 `FileErr` reaching a `match` arm — or the meta-substrate — names *which* path
@@ -243,7 +243,7 @@ A sandboxed/rooted `File` provider that needs a configured root directory hits
 the same provider value-injection gap as `Sql`'s DSN — it cannot read the
 environment itself (no `Proc` in a leaf budget), so the root must be injected at
 `spawn`. That mechanism is the cross-cutting Pending item in
-[../configuration.md](../configuration.md#what-is-pending-design).
+[../configuration.md](../effects.md).
 
 ## What is locked
 
@@ -264,7 +264,7 @@ environment itself (no `Proc` in a leaf budget), so the root must be injected at
   streaming read (open → `read_chunk` → close) needs an actor-bounded `File`
   handle resource and likely `Async` — undesigned, the same blocker as
   [`Sql` streaming](effect_sql.md#what-is-pending-design). See
-  [../types.md#actor-bounded-resources](../types.md#actor-bounded-resources).
+  [../types.md#actor-bounded-resources](../values.md).
 - **Permissions & ownership.** `chmod`/`chown` equivalents and a permissions
   field on `Metadata` — platform-divergent, deferred.
 - **Symlinks & hard links.** `symlink`, `read_link`, `hard_link`. `FileKind`
@@ -283,5 +283,5 @@ environment itself (no `Proc` in a leaf budget), so the root must be injected at
 - [type_instant.md](type_instant.md) — `Instant`, carried by `Metadata`.
 - [effect_sql.md](effect_sql.md) — the other floor-provided effect; the DSN
   injection gap `File`'s sandboxed-root case shares.
-- [../types.md#actor-bounded-resources](../types.md#actor-bounded-resources) —
+- [../types.md#actor-bounded-resources](../values.md) —
   the discipline a future streaming `File` handle will follow.

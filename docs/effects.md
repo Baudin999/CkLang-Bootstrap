@@ -60,6 +60,12 @@ Composed effects declare a `permits` capability budget bounding which effects
 their providers may use beyond the always-permitted set (`Alloc<_>`, `Meta`,
 `Panic`).
 
+`Assert` is an ordinary effect on this machinery, not an exception to it: a
+`test fn` names `effect Assert` in its row and `Assert::check(cond, msg)` sends
+to the Assert actor (owner ruling, 2026-08-13). The earlier
+"ambient and signature-invisible" carve-out is overturned — see
+[meta-stream.md](meta-stream.md).
+
 Effect names are project-globally unique across the build target and all
 dependencies, enforced before type checking, `E0501` on collision.
 

@@ -9,7 +9,7 @@ conversion-method names remain pending.
 
 `Duration` is the type for a length of time — the *interval between two
 `Instant`s* (or two `MonoInstant`s), the *amount you pass to a sleep*, the
-*period of a tick*. Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types).
+*period of a tick*. Locked in [../types.md#standard-stdlib-types](../values.md).
 
 A `Duration` is *not* a `Number`. Multiplying a `Duration` by a scalar gives a
 `Duration`; multiplying two `Duration`s is a **compile error**. That unit-safety
@@ -48,7 +48,7 @@ grammar admits.
 
 **Overflow traps.** A `Duration` is `i64` nanoseconds; arithmetic that exceeds
 that range raises a `DurationOverflow` — an ordinary
-[`data DurationOverflow composes Error`](../types.md#standard-stdlib-types)
+[`data DurationOverflow composes Error`](../values.md)
 (the *panic* failure mode: the runtime surfaces it by raise rather than return,
 crashes the actor, reaches the supervisor). It does
 **not** silently saturate — a silently-wrong duration is exactly the kind of
@@ -97,4 +97,4 @@ compile error.
 - [type_instant.md](type_instant.md) — `Instant` / `MonoInstant`, the points these measure between.
 - [effect_time.md](effect_time.md) — `Time::sleep(d: Duration)`.
 - [effect_async.md](effect_async.md) — `Async::delay(d: Duration)`.
-- [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types) — canonical role declaration.
+- [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.

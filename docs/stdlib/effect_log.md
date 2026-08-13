@@ -4,7 +4,7 @@
 `LogLevel`/`LogLine` types, the test-mock shape, the standard provider set, and
 the filtering model are settled here. What remains open is *provider* tuning
 (a custom sink's own value injection), which is the cross-cutting gap tracked
-in [../configuration.md](../configuration.md#what-is-pending-design).
+in [../configuration.md](../effects.md).
 
 ## Role
 
@@ -125,7 +125,7 @@ are deterministic and independent of deployment tuning. A test can assert on a
 ## Filtering via `LOG_LEVEL`
 
 The minimum level is a **runtime value**, read from the
-[`.env` layer](../configuration.md#reserved-keys) under the reserved key
+[`.env` layer](../effects.md) under the reserved key
 `LOG_LEVEL` (`trace`/`debug`/`info`/`warn`/`error`/`fatal`, or `off` to silence
 everything). It is **not** in `config.{env}.ck` — that file is for resolution
 (which sink), not values (how loud).
@@ -146,7 +146,7 @@ on the filter.
 
 Because `LOG_LEVEL` is a runtime value, verbosity changes per environment with
 no recompile — a deployment exports `LOG_LEVEL=debug` to override the file
-(precedence in [../configuration.md](../configuration.md#precedence)). This is
+(precedence in [../configuration.md](../effects.md)). This is
 why filtering is *not* compile-time elision and *not* gated by the run-mode
 system: run-modes gate `Meta`, `LOG_LEVEL` gates `Log`, and the two are
 independent knobs.
@@ -170,7 +170,7 @@ All three are **leaf providers** — they render a `LogLine` to text and write i
 to their sink via the native floor, with the leaf-only effect budget
 (`Alloc`/`Meta`/`Panic` and nothing else). A leaf `Log` provider therefore
 **cannot** call `Proc::env` to read its own configuration — which is the
-deliberate security property in [../configuration.md](../configuration.md#why-this-split-is-a-security-boundary-not-just-tidiness),
+deliberate security property in [../configuration.md](../effects.md),
 and the reason `LOG_LEVEL` is a runtime-applied reserved key rather than
 something `FileLog` reads itself.
 
@@ -235,7 +235,7 @@ weaker telemetry path.
 
 - **Custom-sink tuning.** A user `provides Log` sink that needs its own values
   (a file path, a rotation size) hits the cross-cutting provider value-injection
-  gap — see [../configuration.md](../configuration.md#what-is-pending-design).
+  gap — see [../configuration.md](../effects.md).
   `LOG_LEVEL` is settled because it is a reserved runtime key; a sink's *own*
   parameters are not.
 - **Log line metadata.** Whether the runtime stamps each `LogLine` with a
@@ -245,7 +245,7 @@ weaker telemetry path.
 
 ## See also
 
-- [../configuration.md](../configuration.md) — the `.env` layer and the `LOG_LEVEL` reserved key.
+- [../configuration.md](../effects.md) — the `.env` layer and the `LOG_LEVEL` reserved key.
 - [../effects.md](../effects.md) — effect mechanics, the `test` block, resolution.
 - [effect_meta.md](effect_meta.md) — the structured-events sibling channel.
 - [effect_panic.md](effect_panic.md) — failure transport; why `fatal` is not it.

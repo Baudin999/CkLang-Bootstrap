@@ -2,7 +2,7 @@
 
 **Status: Locked existence; exact ranges and operation surface tentative.**
 
-The built-in scalar primitives. Their existence is committed; the exact names and operation surfaces are explicitly marked tentative in [../types.md](../types.md#built-in-primitives-tentative).
+The built-in scalar primitives. Their existence is committed; the exact names and operation surfaces are explicitly marked tentative in [../types.md](../values.md).
 
 ## The set
 
@@ -30,7 +30,7 @@ When you have a reason — interop, memory-layout control, a specific protocol �
 - **`Char` is a Unicode scalar value**, not a byte. There is no path by which a `Char` represents an invalid UTF-8 surrogate.
 - **No null.** None of these types has a sentinel "missing" value. Optionality is expressed by `or None` or by a user-defined sum.
 - **No implicit coercion between widths.** `i32` to `i64` is explicit. The cast spelling is pending design.
-- **Integer overflow traps** (locked 2026-05-27). Arithmetic that exceeds a type's range raises an `IntegerOverflow` — an ordinary `data IntegerOverflow composes Error` — never wraps, never saturates. This is uniform with [`Duration`](type_duration.md#arithmetic-and-overflow) and follows from [errors-at-core](../principles.md#errors-as-a-first-class-concern): no silent corruption. The trap rides the raise transport (`Panic::raise`); the runtime surfaces it that way by convention, not by any type-level rule (locked 2026-05-28 — no `Exception::*` family). The rare intentional wrap is an explicit operation (`wrapping_add`, …, exact set pending). The trap is *semantic* — always present; the runtime as-if optimizer may elide a check it can prove cannot overflow. Overflow is detected at **eval time** (the `E08xx` runtime block), not by the type checker, which only assigns arithmetic result types — see [impl/type-system/type-representation.md](../impl/type-system/type-representation.md#numeric-types-and-literals).
+- **Integer overflow traps** (locked 2026-05-27). Arithmetic that exceeds a type's range raises an `IntegerOverflow` — an ordinary `data IntegerOverflow composes Error` — never wraps, never saturates. This is uniform with [`Duration`](type_duration.md#arithmetic-and-overflow) and follows from [errors-at-core](../principles.md#errors-as-a-first-class-concern): no silent corruption. The trap rides the raise transport (`Panic::raise`); the runtime surfaces it that way by convention, not by any type-level rule (locked 2026-05-28 — no `Exception::*` family). The rare intentional wrap is an explicit operation (`wrapping_add`, …, exact set pending). The trap is *semantic* — always present; the runtime as-if optimizer may elide a check it can prove cannot overflow. Overflow is detected at **eval time** (the `E08xx` runtime block), not by the type checker, which only assigns arithmetic result types — see [impl/type-system/type-representation.md](../values.md).
 
 ## What is pending design
 
@@ -59,7 +59,7 @@ Exact literal-suffix syntax is pending.
 
 ## See also
 
-- [../types.md#built-in-primitives](../types.md#built-in-primitives-tentative) — canonical reference (also tentative).
+- [../types.md#built-in-primitives](../values.md) — canonical reference (also tentative).
 - [type_strings.md](type_strings.md) — `String`, `EmptyString`, `Bytes`.
 - [type_collections.md](type_collections.md) — `List`, `Map`, `Set`, `Tuple`.
 - [Catastrophic-condition errors](type_err.md#catastrophic-condition-errors) — `IntegerOverflow`, `OutOfMemory`, `Unreachable`, `HardwareFault`, and friends (each an ordinary `data X composes Error`).

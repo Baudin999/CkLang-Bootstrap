@@ -86,9 +86,11 @@ Catastrophic conditions (`OutOfMemory`, `Unreachable`, `HardwareFault`) are
 ordinary `data X composes Error`. Whether the runtime surfaces one by raise is a
 per-call-site transport choice, not a type rule.
 
-`AssertViolation` rides the meta/assert axis, never appears in an `or` surface,
-and even `Assert::guard`'s raise contributes **no `effect Panic`** — see
-[meta-stream.md](meta-stream.md).
+Asserting is **not** on either transport: `Assert::check` sends to the Assert
+actor (owner ruling, 2026-08-13), so it is neither a returned error nor a
+raise. The older claim that assert is ambient and contributes no `effect Panic`
+belonged to the superseded model — an assert now carries `effect Assert` like
+any other effect. See [meta-stream.md](meta-stream.md).
 
 ### Diagnostics are a language surface
 

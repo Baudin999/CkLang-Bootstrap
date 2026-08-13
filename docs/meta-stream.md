@@ -7,54 +7,51 @@ The second substrate. A CkLang program runs on two: the **program substrate**
 **IST** — what the compiler does today; the [capability matrix](../tests/capability/)
 is the store, this section is the index into it.
 
-The locked record is
-[decisions/decisions-assert-model.md](decisions/decisions-assert-model.md).
+[decisions/decisions-assert-model.md](decisions/decisions-assert-model.md) is
+the record of the **superseded** assert model, and carries an OVERTURNED banner
+saying so. Read this file for the law.
 
 ---
 
 ## SOLL
 
-### An assert is neither an error nor a panic
+### Assert is an actor
 
-> An `assert` is neither a returned error nor a raised panic. It is information
-> about the running process — an observation emitted to the meta substrate.
-> — `decisions-assert-model.md:17-22` (the third category, LOCKED)
+> **Owner ruling, 2026-08-13.** `Assert` **is an actor.** A `test fn` carries
+> `effect Assert` in its row. `Assert::check(cond, msg)` is the effect
+> operation, and it **sends** to the Assert actor. Results aggregate in that
+> actor's state across a run and are reported at the end.
+
+Everything follows from that and nothing needs a new mechanism:
+
+- An assert is a **message**, so it obeys the actor laws already in
+  [actors.md](actors.md) — a typed copy into a bounded mailbox, dispatched by
+  the tick, with a computable size like every other message.
+- Aggregation is **actor state** — actor-scope `let mut`, the only mutable
+  persistent state there is (lock B16). A run's results are that state; the
+  end-of-run report is a read of it.
+- `effect Assert` is an **ordinary row entry**. Asserting is visible in a
+  signature, like every other effect, and resolves to a provider like every
+  other effect ([effects.md](effects.md)).
+
+This overturns the ambient, signature-invisible model: there is no
+"signature-invisible" effect, and the "drive raises to zero" gate no longer
+leans on one.
+
+### An assert is still neither an error nor a panic
 
 It does not change what the program computes or returns. Type systems verify
 code; asserts verify data — we will not have a type for every value.
-
-The taxonomy, complete:
 
 | substrate | category | mechanism |
 |---|---|---|
 | program | the happy path | ordinary return |
 | program | an accountable failure | a returned error ([errors.md](errors.md)) |
 | program | an unaccounted failure | a raised panic |
-| meta | an invariant observation | `assert`, emitting a `MetaEvent` |
+| meta | an invariant observation | `Assert::check`, a send to the Assert actor |
 
-### Two shapes, told apart by op name and never by case
-
-- **soft asserts** — non-fatal: emit and continue.
-- **`Assert::guard`** — fatal: narrows the type on success, raises
-  `AssertViolation` on failure.
-
-`guard` narrows through a fixed recognised predicate set: type-level (`is`,
-`is not`, `or`) and value-level (`==`, `!=`, `||`). `not` is type-level only.
-
-`AssertViolation` is `record AssertViolation composes Error {}` — bare,
-catchable by type, and it contributes **no `effect Panic`**. `Assert` is
-ambient and signature-invisible: never `effect Assert`, never a row entry. That
-is load-bearing for the "drive raises to zero" gate.
-
-Non-fatal is not non-blocking: an unexpected untrapped soft-assert failure fails
-the suite. The commit gate is a local poison-flag check, not a meta-stream
-consumer — detection is not recovery.
-
-`Assert::*` is legal anywhere a statement is legal.
-
-The provider seam is what keeps asserts live in release: the test provider does
-the heavy lifting, and the production default provider is OTEL. There is no
-hardcoded strip.
+Non-fatal is not non-blocking: an unexpected, untrapped assert failure fails the
+suite. Detection is not recovery.
 
 ### The `Meta` effect
 
@@ -107,6 +104,20 @@ nondeterministic result. The row in
 
 ## IST
 
+### The assert chain is not connected
+
+Stated plainly, because the SOLL above is a destination and not a description:
+
+- effect rows are **inert free text** today — nothing checks them, which is the
+  same gap `effect_row_is_not_checked_yet` pins from the effects side;
+- `Assert::soft_check` is **ambient** — the superseded model, still in the code;
+- the test chain is **dead** at `run_tests` (a stub) and at `Test.ck`'s staged
+  dispatch.
+
+The cells `test_fn_row_names_an_undeclared_effect` and
+`test_fn_body_is_inert_on_the_run_path` pin this. Read them; do not restate
+them here.
+
 ### Gates
 
 | what | gate |
@@ -121,26 +132,26 @@ app runs.
 
 ### Cells
 
-`tests/capability/` has no meta-stream cells. Any claim about which events are
-emitted today must be probed, and the probe becomes a cell.
+`test_fn_row_names_an_undeclared_effect` · `test_fn_body_is_inert_on_the_run_path`.
+There are no cells for which `MetaEvent`s are emitted; probe, and the probe
+becomes a cell.
 
 ---
 
 ## Open (owner)
 
-- The exact field shapes of `AssertEvaluated` and `TestFailed` — intent locked,
-  fields open. `decisions-assert-model.md:262-281`
-- The name of the failure payload (`AssertViolation` vs `AssertFailed`) is
-  recorded as open in the decisions file while `assert.md` had already settled
-  on `AssertViolation`. `decisions-assert-model.md:195-201`
+- The Assert actor's own shape: the message type, its `concurrency(R)`, and
+  what the aggregate state records. The 2026-08-13 ruling settles the model,
+  not the declaration.
+- The exact field shapes of `AssertEvaluated` and `TestFailed` — intent
+  settled, fields open.
+- Whether `Assert::guard`'s narrowing survives the move to an actor. Narrowing
+  needs a *result* at the call site, and a send has none, so the fatal shape
+  and the narrowing predicate set both need re-ruling. Recorded, not resolved.
+- Whether tests report through the main `Meta` or through the Assert actor
+  alone.
 - Active test orchestration — test-provider-driven mutations, `seed fn`, stack
-  snapshots — is a stubbed, undesigned surface; and whether tests emit to the
-  main `Meta` or to a dedicated test-meta layer is open.
-  `decisions-assert-model.md:225-247`
-- Transaction granularity beyond message-handler-as-transaction. The scope
-  itself is decided (deferred-transaction form, 2026-05-26): the unit over which
-  asserts aggregate is the entire call chain from the actor's trigger. The
-  machinery is deferred. `decisions-assert-model.md:160-173`
+  snapshots — is a stubbed, undesigned surface.
 - Not in v1, by decision: the wire format, AI-client integration protocols,
   live-patching hints, per-actor mode override, mid-flight mode switching, event
   schema versioning, backpressure beyond bounded mailboxes, persistent event

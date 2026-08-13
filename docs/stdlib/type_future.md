@@ -6,7 +6,7 @@
 
 `Future<T>` is the handle returned by spawning an `Ephemeral` actor that returns a non-`Unit` value. It is the language's Task / Promise shape — a way for the spawner to retrieve the actor's eventual return value.
 
-Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types) at the role level.
+Locked in [../types.md#standard-stdlib-types](../values.md) at the role level.
 
 ## What is currently locked
 
@@ -31,7 +31,7 @@ Per [actor lifetime](../actors.md#actor-lifetime), three related sub-questions b
 
    The exact names and the error/cancellation payload shape are pending.
 
-3. **`Future<T>` and `Async`.** `await` is naturally an `Async`-yielding point — it suspends the current actor until the future resolves. The integration with `effect Async` is part of [open question #3 (Async-as-effect design)](../open-questions.md) and [async-as-effect design](effect_async.md).
+3. **`Future<T>` and `Async`.** `await` is naturally an `Async`-yielding point — it suspends the current actor until the future resolves. The integration with `effect Async` is part of [open question #3 (Async-as-effect design)](../README.md) and [async-as-effect design](effect_async.md).
 
 ## What `Future<T>` is *not*
 
@@ -54,4 +54,4 @@ All three are open. Locking `Future<T>` before they're answered risks needing to
 - [../actors.md](../actors.md) — actor lifetimes, `Ephemeral` / `Singleton` / `Bound`.
 - [actor lifetime](../actors.md#actor-lifetime) — the open record on actor-lifetime sub-questions.
 - [effect_async.md](effect_async.md) — `await` is an async-yielding point.
-- [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types) — canonical role declaration.
+- [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.

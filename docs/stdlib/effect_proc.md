@@ -33,7 +33,7 @@ Exact surface lands in the stdlib design pass.
 
 ## `Proc::exit` returns `Nothing`
 
-Like `Panic::raise`, `Proc::exit` does not return — the bottom type `Nothing` (see [../types.md](../types.md#the-nothing-type)) is correct here. Calling `exit` does not unwind through `defer` or `catch`; it terminates the process immediately. For graceful shutdown, prefer actor `stop()` plus letting `Main` complete; reserve `exit` for "abandon ship now."
+Like `Panic::raise`, `Proc::exit` does not return — the bottom type `Nothing` (see [../types.md](../values.md)) is correct here. Calling `exit` does not unwind through `defer` or `catch`; it terminates the process immediately. For graceful shutdown, prefer actor `stop()` plus letting `Main` complete; reserve `exit` for "abandon ship now."
 
 ## `env` return shape
 
@@ -43,7 +43,7 @@ The exact shape (sum type form, sentinel naming) is pending design.
 
 ## Subprocesses and the actor model
 
-A `ChildProc` is conceptually an actor-bounded resource — the OS child belongs to the actor that spawned it. The actor's death cleans up the child (kill on `despawn`, by default). The exact `ChildProc` shape — whether it is a record, an opaque handle, or itself surfaces as an `actor` — is pending. See [../types.md](../types.md#actor-bounded-resources) for the discipline.
+A `ChildProc` is conceptually an actor-bounded resource — the OS child belongs to the actor that spawned it. The actor's death cleans up the child (kill on `despawn`, by default). The exact `ChildProc` shape — whether it is a record, an opaque handle, or itself surfaces as an `actor` — is pending. See [../types.md](../values.md) for the discipline.
 
 A subprocess's stdout / stderr stream into the parent via `Bytes`, never via shared handles. Output handles do not cross the actor boundary; bytes do.
 
@@ -65,5 +65,5 @@ A subprocess's stdout / stderr stream into the parent via `Bytes`, never via sha
 
 - [../effects.md](../effects.md) — effect mechanics.
 - [../actors.md](../actors.md) — actor lifecycle, including `Main`.
-- [../types.md#actor-bounded-resources](../types.md#actor-bounded-resources) — resource discipline for child processes.
+- [../types.md#actor-bounded-resources](../values.md) — resource discipline for child processes.
 - [type_strings.md](type_strings.md) — the `String` / `EmptyString` split that `env` uses.

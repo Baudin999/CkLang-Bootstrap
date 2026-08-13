@@ -2,13 +2,13 @@
 
 **Status: Locked existence; operation surface pending the stdlib design pass.**
 
-The built-in generic containers. Their existence is committed (see [../types.md#built-in-primitives](../types.md#built-in-primitives-tentative)); the exact methods and traits are not yet locked.
+The built-in generic containers. Their existence is committed (see [../types.md#built-in-primitives](../values.md)); the exact methods and traits are not yet locked.
 
 ## `List<T>`
 
 An ordered, indexable sequence of `T` values.
 
-The empty case **is not its own type** — `List<T>` includes the empty list. The pattern-match form `[]` distinguishes empty from non-empty at the call site. See [../types.md#the-rule-does-not-generalize-to-other-collections](../types.md#the-rule-does-not-generalize-to-other-collections) for why this differs from `String` / `EmptyString`.
+The empty case **is not its own type** — `List<T>` includes the empty list. The pattern-match form `[]` distinguishes empty from non-empty at the call site. See [../types.md#the-rule-does-not-generalize-to-other-collections](../values.md) for why this differs from `String` / `EmptyString`.
 
 Expected surface (sketched):
 
@@ -50,12 +50,12 @@ Element type `T` must satisfy structural equality and (likely) `Hash`.
 
 Heterogeneously-typed fixed-arity product.
 
-**Tuple literal syntax is open** per [../types.md#built-in-primitives](../types.md#built-in-primitives-tentative). Candidates: `(a, b)`, `{a, b}`, `Tuple { a, b }`. The decision affects:
+**Tuple literal syntax is open** per [../types.md#built-in-primitives](../values.md). Candidates: `(a, b)`, `{a, b}`, `Tuple { a, b }`. The decision affects:
 
 - Pattern matching syntax for tuples.
 - Whether tuples are visually distinct from grouping parentheses and from record literals.
 
-Until locked, prefer named records over tuples for anything with more than two components. The `Tuple<…>` type appears in some signatures (`List<Tuple<String, String>>` in [../types.md](../types.md#data-declarations)); those will be revised when tuple syntax lands.
+Until locked, prefer named records over tuples for anything with more than two components. The `Tuple<…>` type appears in some signatures (`List<Tuple<String, String>>` in [../types.md](../values.md)); those will be revised when tuple syntax lands.
 
 ## What is locked across all four
 
@@ -76,7 +76,7 @@ Until locked, prefer named records over tuples for anything with more than two c
 
 ## See also
 
-- [../types.md](../types.md) — declarations, generics, pattern matching.
+- [../types.md](../values.md) — declarations, generics, pattern matching.
 - [../syntax.md](../syntax.md) — list-pattern syntax.
 - [type_strings.md](type_strings.md) — `String` is *not* a collection; the non-empty rule is deliberately non-uniform with `List<T>`.
 - [effect_alloc.md](effect_alloc.md) — every collection construction is an `Alloc<Ctx>` site.

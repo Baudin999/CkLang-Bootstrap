@@ -1,6 +1,6 @@
 # `effect Net` — network access
 
-**Status: Sketched.** Operation contracts are pending the standard-library design pass (see [../effects.md](../effects.md#standard-effect-set) and [open questions](../open-questions.md)). What's locked is the role and the rough TCP-shaped operation surface.
+**Status: Sketched.** Operation contracts are pending the standard-library design pass (see [../effects.md](../effects.md#standard-effect-set) and [open questions](../README.md)). What's locked is the role and the rough TCP-shaped operation surface.
 
 ## Role
 
@@ -38,7 +38,7 @@ The error payload type. Expected variants include `ConnectionRefused`, `Connecti
 
 `Net` is the **transport-layer** capability — TCP/UDP/TLS, raw sockets, byte-level I/O.
 
-The `http` **slot** on actors (see [../actors.md](../actors.md) and [../http-routing.md](../http-routing.md)) is a **higher-level** receiver: any actor with an `http` slot and a `const path` becomes an HTTP endpoint, with routes parsed from the path pattern and request dispatch handled by the runtime. The HTTP layer is built on `Net` internally, but actor authors writing HTTP endpoints declare the `http` slot, not `effect Net`.
+The `http` **slot** on actors (see [../actors.md](../actors.md) and [../http-routing.md](../networking.md)) is a **higher-level** receiver: any actor with an `http` slot and a `const path` becomes an HTTP endpoint, with routes parsed from the path pattern and request dispatch handled by the runtime. The HTTP layer is built on `Net` internally, but actor authors writing HTTP endpoints declare the `http` slot, not `effect Net`.
 
 A function that *manually* speaks HTTP over a raw socket (e.g., an HTTP client to a third-party API) does declare `effect Net` — and likely uses a stdlib HTTP-client API layered on top of `Net`. The HTTP-client shape is pending design.
 
@@ -51,7 +51,7 @@ The `{id}`-style placeholders inside `http`-slot paths are a `Path::matches` lib
 - **Existence.** `Net` is in the standard effect set ([../effects.md](../effects.md#standard-effect-set)).
 - **Role.** Network transport; distinct from the HTTP-routing slot.
 - **Operation *names*.** `connect`, `recv`, `send`, `close` — minimum surface.
-- **Resource discipline.** Sockets are actor-bounded resources. Handles never cross actor boundaries; bytes do. See [../types.md](../types.md#actor-bounded-resources).
+- **Resource discipline.** Sockets are actor-bounded resources. Handles never cross actor boundaries; bytes do. See [../types.md](../values.md).
 
 ## What is pending design
 
@@ -70,6 +70,6 @@ The `{id}`-style placeholders inside `http`-slot paths are a `Path::matches` lib
 
 - [../effects.md](../effects.md) — effect mechanics, standard effect set.
 - [../actors.md](../actors.md) — the `http` slot, which builds on `Net`.
-- [../http-routing.md](../http-routing.md) — language-level HTTP routing.
-- [../types.md#actor-bounded-resources](../types.md#actor-bounded-resources) — socket lifetime discipline.
+- [../http-routing.md](../networking.md) — language-level HTTP routing.
+- [../types.md#actor-bounded-resources](../values.md) — socket lifetime discipline.
 - [type_strings.md#bytes](type_strings.md#bytes) — `Bytes` value type.

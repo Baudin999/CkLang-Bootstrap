@@ -2,7 +2,7 @@
 
 **Status: `String` and `EmptyString` semantics are locked. `Bytes` is sketched. Mutable buffer (`StringBuf`) is pending.**
 
-The canonical reference is [../types.md#the-string-and-emptystring-types](../types.md#the-string-and-emptystring-types). This file is the stdlib-reference view: what you have, what it does, why the split exists.
+The canonical reference is [../types.md#the-string-and-emptystring-types](../values.md). This file is the stdlib-reference view: what you have, what it does, why the split exists.
 
 ## `String` is structurally non-empty
 
@@ -63,7 +63,7 @@ The match is exhaustive: every value of `String or EmptyString` is covered.
 
 ## Why this is non-uniform with `List<T>`
 
-`List<T>` is not split into a non-empty type and an `EmptyList` type. The reasoning is in [../types.md](../types.md#the-rule-does-not-generalize-to-other-collections): text is not a collection, the empty-string failure mode is real-world frequent in ways the empty-list failure mode is not, and the type system can fix it cheaply. For lists, the empty case is handled at the pattern-match site using `[]` (see [../syntax.md](../syntax.md#list-patterns)).
+`List<T>` is not split into a non-empty type and an `EmptyList` type. The reasoning is in [../types.md](../values.md): text is not a collection, the empty-string failure mode is real-world frequent in ways the empty-list failure mode is not, and the type system can fix it cheaply. For lists, the empty case is handled at the pattern-match site using `[]` (see [../syntax.md](../syntax.md#list-patterns)).
 
 This is a deliberate non-uniformity. Uniformity is a strong aesthetic in the language; here it loses to the practical history of string-related bugs.
 
@@ -94,16 +94,16 @@ Conversion between `String` and `Bytes`:
 
 ## `StringBuf`
 
-**Status: Pending.** Sketched in [../types.md](../types.md#built-in-primitives-tentative): "There is only one `String` type. Mutable buffers are `StringBuf` (sketch)."
+**Status: Pending.** Sketched in [../types.md](../values.md): "There is only one `String` type. Mutable buffers are `StringBuf` (sketch)."
 
 The expected role: a mutable scratch buffer for building strings, with a final `freeze()` (or similar) producing an immutable `String` or `EmptyString`. The exact API is pending. Until designed, build strings by concatenation or by collecting into a list and joining.
 
 ## Tuple-literal syntax
 
-The shape of tuple literals — `(a, b)`, `{a, b}`, or something else — is open per [../types.md](../types.md#built-in-primitives-tentative). Irrelevant to `String` semantics directly, mentioned here only because the same "tentative" tag applies to several string-adjacent items.
+The shape of tuple literals — `(a, b)`, `{a, b}`, or something else — is open per [../types.md](../values.md). Irrelevant to `String` semantics directly, mentioned here only because the same "tentative" tag applies to several string-adjacent items.
 
 ## See also
 
-- [../types.md#the-string-and-emptystring-types](../types.md#the-string-and-emptystring-types) — canonical reference.
+- [../types.md#the-string-and-emptystring-types](../values.md) — canonical reference.
 - [effect_panic.md](effect_panic.md) — why `hint: String` matters.
 - [effect_file.md](effect_file.md), [effect_net.md](effect_net.md) — primary `Bytes` consumers.

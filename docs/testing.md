@@ -18,6 +18,17 @@ IST section is a directory listing rather than a cell index, because the gates
 
 Both share auto-DI and "the mock is the contract."
 
+### A `test fn` asserts through the Assert actor
+
+> **Owner ruling, 2026-08-13.** A `test fn` carries **`effect Assert`** in its
+> row. `Assert::check(cond, msg)` is the effect operation and it **sends** to
+> the Assert actor; results aggregate in that actor's state across the run and
+> are reported at the end.
+
+Asserting is therefore an ordinary effect in an ordinary row — visible in the
+signature, resolved to a provider like any other. The ambient,
+signature-invisible model is overturned; see [meta-stream.md](meta-stream.md).
+
 ### The commitments
 
 > **Every language feature ships with the test fixture that exercises it.**
@@ -136,6 +147,15 @@ architecture, to be treated like an ADR when changed.
 | `literals.rs` | no name-keyed literal-type branch in the front end |
 | `actors.rs` | R9 the killed supervisor topology stays dead · R10 no page-local scan for spawn targets |
 | `caps.rs`, `scan.rs` | shared helpers |
+
+### The test chain is not connected
+
+`run_tests` is a stub and `Test.ck`'s staged dispatch is dead, so a `test fn`
+body does not execute on the run path; effect rows are inert free text, so
+`effect Assert` in a row is unchecked; and `Assert::soft_check` is still the
+ambient, superseded shape. The cells `test_fn_body_is_inert_on_the_run_path` and
+`test_fn_row_names_an_undeclared_effect` pin this — read them rather than this
+paragraph for the outcome.
 
 ### The entry point
 

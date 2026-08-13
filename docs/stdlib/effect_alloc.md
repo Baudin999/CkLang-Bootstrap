@@ -31,7 +31,7 @@ The compiler treats `Alloc<Ctx>` as a tag the type system propagates through cal
 - The full shape of `Ctx` — likely a type-level identifier for an arena, but the encoding (phantom marker, kind, structural) is part of the stdlib design pass.
 - Whether `with arena { … }`-style scoping syntax materializes as a separate language construct, or as ordinary actor / function nesting with the effect row carrying the change.
 - Interaction with `Async` — does yielding across an `Async` point carry the `Alloc<Ctx>` context with it? Almost certainly yes; not yet written down.
-- Interaction with the meta-substrate `AllocationOccurred` event — the variant exists (see [../meta-substrate.md](../meta-substrate.md)), but the binding from `Alloc<Ctx>` site to event payload is part of the stdlib design pass.
+- Interaction with the meta-substrate `AllocationOccurred` event — the variant exists (see [../meta-substrate.md](../meta-stream.md)), but the binding from `Alloc<Ctx>` site to event payload is part of the stdlib design pass.
 
 These are deferred to the stdlib design phase. The marker effect exists; its operational details follow once arenas are fully written up.
 
