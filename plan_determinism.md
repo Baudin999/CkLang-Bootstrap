@@ -1,0 +1,218 @@
+# plan_determinism.md — the live-violation register, and the retirement of every entry
+
+> STATUS: ACTIVE — drives current work (2026-08-13).
+
+**Why this file exists (owner, 2026-08-13):** CkLang's target is software where
+failure is not an option — satellites, aviation systems, COBOL-class financial
+cores, high-frequency trading. This is not a toy and determinism is not a
+nice-to-have: a satellite gets no restart, an autopilot gets no GC pause, and
+planes crash if the proof is wrong. Every row below is judged against that bar —
+"would I fly this?" — not against "does the test corpus pass."
+
+This file is the register `CLAUDE.md`'s "100% deterministic" section promises:
+**every place the current toolchain violates the determinism law, with evidence,
+severity, and the plan that retires it.** It is a register first — most
+retirements ride [plan_sizes.md](plan_sizes.md) and
+[plan_grammar.md](plan_grammar.md) and are only *pointed at* here. Exactly one
+piece of work is this plan's own: **flipping unbounded from report to refusal**
+(§3). The law referenced throughout is CLAUDE.md's four rules: (1) no allocation
+decided at run time, (2) an undischargeable bound is a compile ERROR, (3) a
+runtime memory check is legal only as a proven-dead backstop, (4) magic
+capacities are banned.
+
+All paths below are relative to `src/rust/crates/` for Rust and
+`tests/corpus/stdlib/` for CkLang. Every claim was verified read-only on
+2026-08-13; nothing here is asserted from memory.
+
+---
+
+## 1. The register
+
+| ID | what · where | breaks | status | retired by |
+|---|---|---|---|---|
+| DET-1 | the live bump allocator — `Arena.ck` (`install`/`alloc`/`bump`), wired by `ck_driver/src/compile/arena.rs` | rules 1, 3, 4 | **LIVE** | plan_sizes S3, then delete whole |
+| DET-2 | unbounded footprints reported, not refused — `ck_driver/src/compile/sizes/mod.rs:303`, `ck_driver/src/lib.rs:139-140, 540` | rule 2 | **LIVE** | **this plan, §3** |
+| DET-3 | tick table: `CAPACITY = 64` + runtime `trapnz` — `ck_codegen/src/tick.rs:79, 164-168` | rules 3, 4 | **LIVE** | plan_sizes S3 (geometry) + decision §5.3 (the bound) |
+| DET-4 | the byte-constant fabric — hand-asserted geometry across 10+ sites (list below) | proof-by-constant | **LIVE** | plan_sizes S3–S4 |
+| DET-5 | `sizeof` answers the wrong question — inline crossing width, not totality | the query lies | **LIVE** | plan_sizes S2–S3 |
+| DET-6 | `Alloc.ck`'s successor arena — threaded cursor, promised "ring-fence pass" backstop has **zero Rust behind it** | rule 1 (tension), rule 3 | **SUSPECT / BACKSTOP-ABSENT** | plan_sizes S3 + decision §5.1 |
+| DET-7 | `EXHAUSTIVE_FALLTHROUGH` trap — `ck_codegen/src/lib.rs:412` | — | **BACKSTOP-UNPROVEN** | doc note (decision §5.5) |
+| DET-8 | `emit_now_ns` clock read in tick registration — `ck_codegen/src/tick.rs:171` | — | **DERIVED-OK** | none — the sanctioned tick grain |
+
+### DET-1 — the headline. This is "the live violation" CLAUDE.md links.
+
+`Arena.ck` is a running bump allocator, and the compiler routes real programs
+through it: the freestanding entry seam (`ck_driver/src/compile/arena.rs`,
+FS5-Arena) locates `Arena::{alloc, install}` by module name, and value-temporary
+lowering emits ordinary `Call`s on `Arena::alloc`
+(`ck_lower/src/floor_ir.rs:235`, `ck_lower/src/arena_cell.rs`). Three clauses of
+the law, one function:
+
+- **Rule 1** — `alloc` loads a cursor word, advances it (`bump`, cursor stored
+  back at offset 0), and hands out the carved address. A cursor advanced by a
+  running program is the named forbidden thing.
+- **Rule 4** — `install` acquires `65536::usize` (`Arena.ck:29`, four
+  occurrences of the constant in the file). CLAUDE.md rule 4's text bans "a
+  hardcoded `65536`" — this is not an example *like* the violation, it **is**
+  the sentence's referent.
+- **Rule 3** — `Arena.ck:42`: `Panic::raise(OutOfMemory::Exhausted, "the bump
+  arena's fixed 65536-byte region is exhausted; the allocation does not fit")`.
+  The raise fires for a *correct* program whose transients pass 64 KiB. No bound
+  was proven, so this is not a backstop — the OOM raise **is** the memory model,
+  which is rule 3's verbatim description of the failure mode.
+
+Severity: a correct program can crash at runtime, and its footprint claim is a
+constant nobody derived. `Arena.ck`'s own header is honest about it ("the
+honest bootstrap shape — growth/chaining is a later slice") — but the doctrine
+does not permit the later slice to be *growth*; it must be the slot model.
+Retirement: plan_sizes Stage 3 makes every temporary's `(offset, size)`
+compiler-computed, at which point `Arena::alloc` has no caller and `Arena.ck`
+deletes whole. **The tell to hold until then: this cannot be fixed by a bigger
+constant.**
+
+### DET-2 — the law enforced at one door, waved through at the other.
+
+`sizes/mod.rs:303` renders `"{} B + unbounded"` (its own doc at `:297`: "an
+explicit `+ unbounded` marker"); `lib.rs:540`: "an unbounded calculated size is
+printed AS unbounded **and is not gated**"; the `--mem` help at `lib.rs:139-140`
+says the same. The binary links anyway. CLAUDE.md rule 2 names exactly this —
+"reporting the number in a query and letting the binary link anyway is the
+failure mode, not the safeguard." The asymmetry that proves it's a defect and
+not a design: `ck_driver/src/compile/fn_main.rs:469` already makes
+`sizeof::<T>()` on an unbounded type a **hard error** ("has no static size — is
+unbounded"). Same fact, two doors, opposite verdicts. Retirement: §3, this
+plan's own work.
+
+### DET-3 — a runtime capacity trap in generated code.
+
+`tick.rs:164-168`: every `Floor.tick` registration loads the table count,
+compares against `iconst CAPACITY` (= 64, hand-picked), and `trapnz(full,
+TABLE_FULL)`. A correct program registering a 65th timer traps at runtime —
+rule 3 — and 64 derives from nothing in the program — rule 4. The sibling
+constants (`HEADER_BYTES = 16` at `:68`, `ROW_BYTES = 56` at `:73` — a
+hand-summed `Clock.ck` record — `TABLE_BYTES` at `:82`) die in plan_sizes
+Stage 3; the *bound itself* needs an owner decision (§5.3): registration sites
+are statically enumerable, so the table capacity is derivable from the program.
+
+### DET-4 — the byte-constant fabric (proof by constant).
+
+Not runtime nondeterminism — worse in a quieter way: bounds asserted by hand in
+Rust instead of derived from source, so the "proof" is a transcription nobody
+checks. The inventory (verified 2026-08-13): `ck_lower/src/raise_cell.rs:42-60`
+(the nine-field offset ladder), `ck_lower/src/arena_cell.rs:34` (`SIZE = 16`),
+`ck_codegen/src/mock_state.rs:247` (`LIST_HEADER_WORDS = 2`),
+`ck_driver/src/compile/seat_resolve.rs:85` (`div_ceil(8) * 8`),
+`ck_types/src/arena_size/mod.rs:103,107,288,294` (`WORD = 8`, `TAG_BYTES`,
+`Mailbox::HEADER_BYTES = 16`, `STAMP_BYTES`),
+`ck_lower/src/layout/mod.rs:44` (`WORD_BYTES = 8`),
+`ck_driver/src/compile/maps.rs:265-287` (a second, independent `max+tag`),
+`ck_hir/src/leaf.rs:99` (`byte_width`'s rounding ladder). Retirement is the
+whole point of plan_sizes Stages 3–4; this register does not restate it.
+
+### DET-5 — `sizeof` is the inline crossing width, not the totality.
+
+Probed 2026-08-12: `sizeof::<List<Int,4>>()` and `sizeof::<List<u8,100>>()`
+both fold to **16**. A size query that ignores the bound `N` answers "how wide
+is the handle," not "how much memory can this ever use" — the question the law
+requires answering. `Supervisor.ck:188` sizes a live `Region` with it today.
+Retirement: plan_sizes Stages 2–3 redefine it against the CkLang law.
+
+### DET-6 — the successor arena's backstop does not exist.
+
+`Alloc.ck` (the region library, "give me a region, I cut it up myself") is the
+designed replacement: per-actor region sized at compile time, cursor threaded
+functionally, reset per dispatch. Its comments assert, three times, that
+overflow "is a DEFENSIVE backstop **inserted by the ring-fence pass**, firing
+only on a bound-computation bug." A repo-wide grep for that pass returns
+**zero Rust hits** — the proven-dead backstop is cited but unbuilt. Two
+consequences: (a) if `Alloc`'s arena goes live before plan_sizes lands its
+bounds, it is DET-1 again with better prose; (b) doctrinally, CLAUDEv2 §1 bans
+"an arena with a moving watermark, and a reset-per-frame allocator" *by name*,
+while `Alloc.ck` is a reset-per-dispatch cursor defended as compile-time
+bounded. Whether a proven-bounded threaded cursor is doctrinal or must become
+pure compiler-computed slots is an **owner decision** (§5.1) — this register
+refuses to resolve it silently. Probe that settles the live/dormant half:
+does any lowering path target `Alloc::alloc` (the driver seam targets module
+`"Arena"` only, `arena.rs:51`)? Not run — registered SUSPECT.
+
+### DET-7 / DET-8 — the legal residue, named so it stays legal.
+
+`EXHAUSTIVE_FALLTHROUGH` (`ck_codegen/src/lib.rs:412`) traps on falling out of
+a match the type stage proved exhaustive — the shape rule 3 sanctions, but the
+proven-dead claim should be *written at the trap site* so the next reader can
+distinguish it from DET-3's trap (decision §5.5). `emit_now_ns` reads the clock
+inside the one sanctioned non-1:1 grain (`Floor.tick`); it schedules, it does
+not size — DERIVED-OK.
+
+---
+
+## 2. Why DET-2 is the work and DET-1 is the headline
+
+DET-1 dies as a *consequence* of plan_sizes (delete the caller, delete the
+allocator); doing it here would duplicate that plan. DET-2 dies **only** here:
+no sizes stage flips the gate, because gating is policy, not arithmetic. And
+DET-2 is the violation that makes every other one invisible — as long as
+"unbounded" is a printable answer, every wrong constant and every runtime raise
+hides behind a query that shrugs. Flip the gate and the rest of the register
+becomes *loud*.
+
+## 3. The retirement plan: unbounded becomes a refusal
+
+**Stage U0 — inventory the fallout, then pin it.** Read-only sweep of every
+corpus app's `sizes`/`--mem` expectations for `+ unbounded` (candidate found:
+`tests/corpus/algorithms_BST_trapped/Main.ck` mentions unbounded — unverified
+whether its *expectation* does). Every legitimately-unbounded app is either
+fixed (bound it in CkLang) or explicitly marked as a refusal fixture. The pin:
+commit the current outputs, per plan_sizes Stage 0 discipline.
+
+**Stage U1 — the diagnostic.** An unbounded component in any actor's footprint
+is a compile **error** with its own code at `check`/`build`/`run` — the same
+door `fn_main.rs:469` already guards for `sizeof`, generalized from "the query
+you asked" to "the program you compiled." The query commands may still *print*
+the analysis (a diagnostic needs a body), but nothing links. Capability cells
+for every moved cell in the same commit — the moves are refusal→refusal-earlier
+and report→refusal, exactly what the matrix's reconciled-strict gate exists to
+force.
+
+**Stage U2 — the ratchet.** New error-level rule in
+`ck_driver/tests/architecture/`: **no report-only bound path** — any size
+analysis that can print `unbounded` without a corresponding refusal at the
+build entry points fails the suite; allow-list empty. The byte-literal ratchet
+("zero integer byte-literals in size-bearing crates") is plan_sizes Stage 5's —
+shared contract, one owner, pointed at rather than duplicated. Both rules land
+in all three layers (unit test, pre-commit, CI), per the global quality rules:
+warnings are a migration state, and this file is the migration's ledger.
+
+**Exit criterion for this whole file:** the register above reaches zero LIVE
+rows, DET-6 resolves to a decision, and the section of CLAUDE.md that links
+here shrinks to "the register is empty; the ratchet holds."
+
+## 4. The tells (carried from CLAUDE.md, extended by this sweep)
+
+Any one → stop: I am adding a runtime cursor, size, or capacity check to make
+something "fit" · my fix is a bigger constant · I describe an OOM raise as the
+safety mechanism rather than as unreachable · my footprint analysis produces a
+report instead of a diagnostic · I write "bounded at run time" — **plus, new
+from this register:** the backstop I am citing has no Rust behind it (DET-6's
+"ring-fence pass") · my capacity is a count the compiler could derive from the
+program's own sites (DET-3's 64) · I am about to defend a moving cursor with
+prose about it being "threaded functionally" instead of a proven bound.
+
+## 5. Open decisions (owner)
+
+1. **DET-6, the doctrine call:** is a compile-time-proven, per-dispatch
+   threaded cursor (`Alloc.ck`'s arena) a legal mechanism, or does CLAUDEv2 §1's
+   ban on reset-per-frame allocators mean the slot model
+   (compiler-computed `(offset, size)` for every transient) is the only legal
+   end state? Everything about `Alloc.ck`'s future hangs on this.
+2. **DET-2 refusal door:** refuse at `check` (earliest, most disruptive) or at
+   link (matches `fn_main.rs:469`'s current door)? Recommendation: link first
+   (U1), tighten to `check` as a ratchet step.
+3. **DET-3's bound:** derive the tick-table capacity from the program's
+   statically-enumerable registration sites, or make it a declared actor-level
+   bound (`concurrency(R)`-style)? Either is derivable; hardcoded 64 is neither.
+4. **The diagnostic code family** for U1 (new `E07xx`, or extend the existing
+   unbounded-`sizeof` error's code).
+5. **DET-7:** require a written proven-dead justification at every sanctioned
+   trap site (one-line comment naming the proof), as rule 3's documentation
+   discipline — yes/no.

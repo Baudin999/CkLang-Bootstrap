@@ -1,0 +1,496 @@
+# plan_grammar.md — the grammar is CkLang; the front end is a generic engine over it
+
+> **STATUS: ACTIVE — drives current work (2026-08-13).** Siblings: [plan_sizes.md](plan_sizes.md) (consumer — resumes on §6/Stage 4)
+> and [plan_determinism.md](plan_determinism.md) (sibling — the live-violation
+> register; its one owned work item, the unbounded gate, does not wait on this plan). Per CLAUDEv2 §6 all other plans are
+> historical unless stated otherwise.
+
+The principle, inherited from `plan_literals` §0: **"Rust holds mechanism,
+CkLang holds content."** The lexer already lives by it; this plan brings the
+parser — the context-free half — under the same law.
+
+**Owner framing (2026-08-12):** *"The root of the `record` and `data` problem is
+that we have no syntax for it in CkLang. Our record is parsed purely in Rust
+which is why we are not able to iterate over the fields. Just like our world
+types and just like our newtypes we need a pure CkLang syntax to define records
+and data. I even think we need an actual EBNF parser and that EBNF literally IS
+CkLang. The reason we need that is because of the manifest typing and size
+calculations."*
+
+**Owner scope addition (2026-08-13):** the plan covers the whole front end in
+pipeline order — the grammar DSL itself, lexing, parsing, type checking,
+validation, resolution — ending at the size calculation. Full size information is
+the goal: types, world types, sums, products, tuples, **functions (frame + full
+call-stack)**, modules. That last item sets Stage 5's status (§8, P5).
+
+---
+
+## 1. The gap, measured
+
+Everything the language is made of is CkLang content read by a generic engine —
+**except the shape of a declaration itself**:
+
+| construct | defined in |
+|---|---|
+| the literal grammar | `LiteralDSL.ck` + `impl Literal<T>` claims in `Types.ck` |
+| the ISA | `Floor.ck` |
+| the operators | `Operators.ck` |
+| the world types | `Types.ck` |
+| **the declaration forms** | **`src/rust/crates/ck_parser/src/*.rs` — Rust only** |
+
+```
+fn_decl.rs 606 · type_expr.rs 378 · trait_decl.rs 227 · test_decl.rs 226
+impl_decl.rs 200 · type_decl.rs 153 · operator_decl.rs 139     = 1,929 L
+```
+
+and **zero** `.ck` source defining what a `record`, a `data`, a field, or a tuple
+*is*. A record has no CkLang-level existence: its fields live in the Rust CST and
+the interner and nowhere else. That is why
+
+```
+Person.size == Person::Name.size + Person::Age.size
+```
+
+cannot be written at any price — no construct enumerates `Person`'s components —
+and why `plan_sizes.md` is blocked on this plan, not a peer of it.
+
+**The payoff chain, and it only runs in this order:**
+
+```
+grammar is CkLang  →  a declaration is CkLang data  →  its components are
+enumerable  →  Σ / max+tag are ordinary CkLang  →  sizes are CkLang  →
+every footprint is provable from source
+```
+
+---
+
+## 2. The DSL — `Grammar.ck`, one rung above `LiteralDSL.ck`
+
+**[PROPOSED — owner to confirm]** — the whole surface in this section is a
+proposal; the *relationship* (content in a root `.ck` unit, generic engine in
+Rust, closed form set pinned by an arch-test) is the locked `LiteralDSL` pattern.
+
+`LiteralDSL.ck:15-19` draws THE LINE: a literal is a **regular** language — "no
+recursion, no nesting, linear scan"; "anything context-free is the PARSER's, a
+separate phase" — and forbids recursion twice more (`:24`, `:71`: "NO recursion,
+NO unbounded `*` — those are the parser's, one rung up"). `Grammar.ck` is that
+rung. Its DSL is the lexer's DSL **plus exactly two powers** — the two things
+`LiteralDSL` explicitly deferred — and nothing else:
+
+1. **`Ref`** — a production may reference another production (recursion), and
+2. **`Alt` over forms** — alternation between whole alternatives, not just
+   single chars.
+
+Both arrive **bounded**. There is still no unbounded `*` anywhere.
+
+### 2a. The claim vocabulary — `Syntax<T>` mirrors `Literal<T>`
+
+`LiteralDSL.ck:43` claims a literal with `trait Literal<T> { markers, pattern,
+from_literal }`. A declaration form is claimed the same way:
+
+```
+mod Grammar
+
+// A bounded-CF grammar source (the backtick DSL below). `depth` is the
+// production's declared recursion bound — rec<N> for grammars: the engine's
+// stack for this production is depth × frame, computed, never grown.
+newtype Production<depth: Size> = String<512>
+
+// Per claim, the checker SYNTHESIZES a structural record from the pattern's
+// named captures (§2d) and types `from_syntax`'s parameter with it — the same
+// capture-synthesis law LiteralDSL.ck:39-41 declares for `Captures`.
+trait Syntax<T> {
+   const production: Production<16>       // the form being claimed
+   fn    from_syntax(caps: Captures) -> T // captures → the core declaration; foldable
+}
+```
+
+`from_syntax` is where sugar lives: it is the `from_literal` of declarations —
+a foldable, compile-time body mapping the captured record onto core forms. The
+`data`-is-sugar law becomes one of these bodies (§2c), not a `ck_parser` arm.
+
+### 2b. The closed grammar-form set
+
+Every node of a `Production` is exactly one of these; the Rust engine implements
+this set and nothing else, and **an arch-test pins it closed**. (IST: no such
+pin exists yet for either DSL — `architecture/literals.rs` holds one unrelated
+test. Stage 1 builds both: this one and `LiteralDSL`'s.)
+
+```
+data GForm {
+   Tok(String<12>),               // one lexer token, by exact spelling: 'record' '{' ':'
+   Class(TokenClass),             // a token class: ident, int_lit, float_lit, str_lit, claimed_lit
+   Seq(List<GForm, 16>),          // juxtaposition, in order
+   Alt(List<GForm, 8>),           // finite alternation between alternatives  ← new power #2
+   Rep(GForm, u16, u16),          // p{k,m} — bounded repetition; surface `+ max N`, `sep max N`
+   Opt(GForm),                    // p?
+   Ref(String<32>),               // reference to a named production            ← new power #1
+   Cap(String<32>, GForm),        // <name: p> — named capture → a field on the synthesized record
+}
+```
+
+Surface spelling (inside a backtick `Production`), echoing `LiteralDSL.ck:73-83`:
+
+```
+'record'  '{'  ':'                → Tok      (quoted exact token)
+ident  int_lit  str_lit           → Class    (bareword token class)
+a b                               → Seq      (juxtaposition)
+a | b                             → Alt
+p{k}  p{k,m}  p+ max N            → Rep      (every repetition carries a max)
+p?                                → Opt
+<prod>                            → Ref      (bareword production name)
+<name: p>                         → Cap
+p sep ',' max N                   → Rep+Sep  (bounded separated list)
+```
+
+### 2c. The productions — record, the tuple discipline, `data` desugared
+
+```
+// ── the Field primitive: a PRODUCTION, not a literal claim ──────────────────
+// [PROPOSED — owner to confirm, P1] A field's type is a type expression —
+// recursive — and LiteralDSL.ck:15-19 forbids recursion by charter, so Field
+// cannot be a Literal-style claim without smuggling CF structure into the
+// regular layer. It is a production; its CAPTURED VALUE is an ordinary CkLang
+// record (§2d): (| name: String<32>, ty: TypeRef |). That record is THE Field
+// plan_sizes.md folds over.
+const field: Production<2> = `<name: ident> ':' <ty: type_expr>`
+
+// ── type expressions — the recursive heart, bound declared ──────────────────
+const type_expr: Production<16> = `<head: ident> <args: type_args>?`
+const type_args: Production<16> = `'<' <items: type_expr sep ',' max 8> '>'`
+
+// ── record ──────────────────────────────────────────────────────────────────
+const record_decl: Production<4> =
+  `'record' <name: ident> '{' <fields: field sep ',' max 64> '}'`
+
+// ── the tuple discipline (plan_values_02.md §2a) — three forms, three homes ─
+// 1. `Tuple<u8, usize>`  — the unnamed tuple TYPE: just a type_expr; no production.
+// 2. named tuple TYPE — record-like, sealed (never usable in a trait):
+const named_tuple_ty: Production<4> = `'(|' <fields: field sep ',' max 16> '|)'`
+// 3. tuple LITERAL — expression position (Stage 5 owns expressions):
+const tuple_lit: Production<8> = `'(|' <items: expr sep ',' max 16> '|)'`
+
+// ── data: a union of records, and the sugar is SPELLED HERE ─────────────────
+const variant:   Production<8> = `<name: ident> ( '(' <payload: type_expr sep ',' max 8> ')' )?`
+const data_decl: Production<8> =
+  `'data' <name: ident> '{' <cases: variant sep ',' max 32> '}'`
+```
+
+and the desugar — the "records + or-unions (`data` is sugar)" law, today known
+only to Rust, written as a `from_syntax` body:
+
+```
+impl Syntax<UnionDecl> {
+  const production: Production<8> = data_decl
+  // each case IS a record; the data IS the or-union of them. ck_parser never
+  // learns this again.
+  fn from_syntax(caps: Captures) -> UnionDecl =
+    UnionDecl { name: caps.name, cases: /* fold caps.cases → RecordDecl list */ }
+}
+```
+
+### 2d. Capture typing — the synthesis table, one rung up
+
+`LiteralDSL.ck:99-113` types literal captures by shape. Productions generalize
+the same closed table:
+
+| capture's shape | `caps.name` : type |
+|---|---|
+| `Tok` / `Class` | `TokenSpan` (an `(offset, len)` value record) |
+| `Ref(p)` | **p's own synthesized record** |
+| `Rep(p, k, m)` / `sep … max N` | `List<p's type, N>` |
+| `Opt(p)` | `Option<p's type>` |
+
+So `record_decl`'s synthesized record is
+`(| name: TokenSpan, fields: List<Field, 64> |)` — **a record's fields are a
+bounded CkLang list**, and the bound is the grammar's own `max 64`, not a magic
+capacity: it is declared language content, visible, corpus-seeded, ratchetable.
+
+### 2e. The bound, and what it buys — the formal insight
+
+**[PROPOSED — owner to confirm, P2]** Bounds are **per-production**,
+`rec<N>`-style, written in the type (`Production<16>`), seeded empirically from
+the corpus maximum nesting depth and ratcheted like every other threshold.
+
+State it plainly: **a context-free grammar with declared depth bounds is
+formally a REGULAR language.** Bounding the depth collapses the pushdown
+automaton to a finite automaton whose stack is a fixed reservation of
+`depth × frame_size`. Exceeding the bound is a **diagnostic** (the parser's
+`IterationBound::Exceeded` sibling), never a stack overflow. The parser's own
+memory footprint is therefore a *number computed from the grammar* — bounded-
+everything applied to parsing itself, the exact property `LiteralDSL.ck:19`
+claims for lexing and the exact property the language demands of every program.
+
+---
+
+## 3. The pipeline, stage by stage
+
+The front end in execution order, what each stage does under this plan, and
+what moves.
+
+### 3.1 Lexing — already content-driven; the token vocabulary joins it
+
+The lexer stays the generic bounded-regular engine over `LiteralDSL.ck`: world-
+type literals are claims, the matcher is CkLang (`LiteralDSL.ck:140-511`,
+interpreted by `ck_types::bounded_eval`), memoized per stdlib fingerprint
+(`src/rust/crates/ck_driver/src/matcher_eval.rs`, `MEMO_CAPACITY = 2`).
+
+What changes: **the keyword and punctuation vocabulary becomes derived
+content.** Today the glyph table is Rust (`LiteralDSL.ck:124-126` names it: "the
+lexer glyph table — the novel-glyph lexer is open debt #48"). Under this plan
+the token set is *derived from `Grammar.ck`*: the closed set of `Tok(…)`
+spellings across all productions IS the keyword/punctuation list. No keyword
+exists that no production mentions. (Engine internals unverified — probe before
+relying on how the current lexer stores keywords.)
+
+### 3.2 Parsing — a generic bounded-CF engine over compiled tables
+
+The engine reads `Grammar.ck`, compiles the productions to tables **once per
+stdlib fingerprint** (the `matcher_eval.rs` memo is the precedent — the grammar
+is not walked per token), and parses with the fixed `depth × frame` stack of
+§2e. It contains **no keyword, no production name, no declaration kind** — the
+same three-word job description `plan_literals` gave the lexer: match, fold,
+report.
+
+- The CST it produces is span-keyed and unchanged in shape — Stage 2's differ
+  depends on that.
+- Expressions keep the Pratt/precedence-climbing engine whose table is already
+  `Operators.ck` content (`plan.md:246`; `ck_parser/src/operator_table.rs`) —
+  the expression half of "grammar as content" has been running for weeks.
+- Diagnostics, positions, recovery stay Rust: mechanism.
+
+### 3.3 Type checking — synthesis-only; the checker compares, it does not search
+
+Manifest typing means every type is visible in the syntax. Checking is
+therefore **synthesis + comparison**, never inference: synthesize a type
+bottom-up from each expression (literals bucket by the widening law, calls take
+their declared signature, turbofish is the universal pin where a type parameter
+cannot be synthesized), then compare against the declared type at every binder.
+There is no unification variable anywhere — nothing is "solved for."
+
+New checker surface from this plan: the **capture-record synthesis** of §2d
+(the `Captures` law `LiteralDSL.ck:39-41` already declares for literals,
+generalized to productions), and typing `from_syntax` bodies against it.
+
+### 3.4 Validation — discharging what the grammar declared
+
+The checks that make the bounds real, all compile-time, all diagnostics:
+
+- **bound discharge** — every `Rep` max, every `Production<depth>`, every
+  `while<N>`/`rec<N>` in `from_syntax` bodies: exceeded ⇒ diagnostic, never a
+  runtime event;
+- **closed-set membership** — grammar forms (§2b), char classes, the
+  `intrinsic.<op>` registry, the leaf set: each pinned by an arch-test;
+- **the tuple discipline** — the three forms of `plan_values_02.md` §2a never
+  conflated (named tuple type refused in trait position, etc.);
+- exhaustiveness, E-coded refusals, capability cells for each `(law, position)`.
+
+### 3.5 Resolution — THE THESIS: manifest typing leaves almost nothing to resolve
+
+In an inference language, resolution and typing are entangled: what a name means
+can depend on a type discovered three constraints later. **In a manifest-typed
+language resolution degenerates to name→declaration binding.** Every binder is
+annotated; every call names its target; every generic is pinned at the use site
+or synthesized locally. Nothing global, nothing iterative, no constraint store.
+
+What actually remains, measured against `ck_resolve` today (5,937 lines total,
+wc 2026-08-13):
+
+| job | where today | nature |
+|---|---|---|
+| module-qualified path lookup | `paths.rs` (578 L) | table lookup |
+| shadowing order (local → module → ambient) | `bodies/mod.rs` (761 L; the ambient-`sizeof` fallback :674-684 is the worked example) | ordered probes |
+| trait-impl coherence selection | `trait_call.rs` — **77 lines** | keyed lookup |
+| same-name aliasing | `same_name_alias.rs` (296 L) | table |
+| decl graph / linking | `graph.rs` (428 L), `link.rs` (584 L) | bookkeeping |
+| effects | `effects.rs` (422 L) | annotation flow |
+
+The kernel that deserves the name "resolution" — binding a name to a
+declaration — is a few hundred lines, and `trait_call.rs` at 77 lines is the
+proof-by-existence: coherence selection in a manifest language is a lookup, not
+a search. The rest of the crate is lowering (`lower/`) and bookkeeping. This
+plan shrinks the kernel further: when the *production* is content, the CST
+arrives already knowing its declaration kind, so classification code in
+resolution retires with the Rust decl parsers.
+
+One live hazard this section inherits: **`T::M` is half-built.** The
+sum-variant half works (`src/rust/crates/ck_types/src/lift.rs:171-186`,
+`resolve_variant_type_path`, called from :217); the record-field half does not
+exist, and the parser accepts `Person::Name` then lifts it **silently to
+`Ty::Unknown`** (lift.rs:224-231). A capability cell pinning that behavior lands
+in Stage 0, before anything moves.
+
+### 3.6 Size calculation — the handoff
+
+**[PROPOSED — owner to confirm, P4] Sizes are NOT computed during parsing.**
+The parser's contribution is the *enumerable structure*; the Σ is const-folded
+**post-resolution**. The reason is layering: `String<12>.size` needs `Char`'s
+width and a fold of `sizeof::<Char>() * 12` — resolved names, selected impls.
+Computing that mid-parse would force name resolution into the parser, growing
+the engine, which is the exact drift this plan exists to kill. The pipeline is:
+
+```
+parse (fields enumerable, §4)  →  resolve (names bound)  →  const-eval folds Σ
+```
+
+The fold itself, the adorned/structural split, the `bits`/`size` law, and the
+death list are **[plan_sizes.md](plan_sizes.md)**'s — not restated here. Its
+Stage 0–2 run in parallel today; only its structural Σ waits on this plan's
+Stage 4.
+
+---
+
+## 4. Stage 4 designed: the component construct
+
+**[PROPOSED — owner to confirm]** — the deliverable `plan_sizes.md` resumes on.
+
+**Where the fields live:** on the type's **attribute record** — the same record
+`plan_sizes.md` §1.3 reads `u64.size` from. A record/data/tuple type gains one
+synthesized member:
+
+```
+Person.fields   : List<Field, 64>        // 64 = record_decl's own `max 64` (§2c)
+Field           = (| name: String<32>, ty: TypeRef |)
+```
+
+- The **bound is the grammar's bound** — the `max 64` in `record_decl` is the
+  same number that types the list. One declared constant, two jobs, ratcheted in
+  one place. No magic capacity: it is language content, not a runtime limit.
+- `TypeRef` is a **const-only value denoting a type** — inhabited exclusively at
+  compile time by the const evaluator, the way `Region` is "an ordinary record
+  Value" to `bounded_eval` (`Floor.ck`'s `address_at` precedent). `.` on it
+  reaches the type's attribute record, so `f.ty.size` reads the referenced
+  type's size — the `plan_sizes.md` §1.3 surface, unchanged.
+
+**The enumeration surface** is an ordinary bounded fold, and the structural size
+law is written **once**, not per record:
+
+```
+// the ONE structural law — a product is the Σ of its components:
+fn record_size(fields: List<Field, 64>) -> usize {
+  let mut acc: usize = 0::usize;
+  // [..rest] aliasing per docs/stdlib.md; N is a maximum
+  ...fold: acc with mut acc + f.ty.size...
+  acc
+}
+```
+
+A sum's `max(cases) + tag` is the same shape over `UnionDecl.cases`. Nobody
+hand-writes a per-type size; the compiler synthesizes nothing; the law is `.ck`
+source folding over `.ck` data.
+
+**The open point inside this proposal** (§8, D6): whether `TypeRef` is
+admissible as a const-only value type, or whether the structural Σ stays the one
+generic Rust fold until it is. Either answer keeps `plan_sizes.md` unblocked —
+the fields are enumerable both ways — but the first makes the law CkLang on day
+one.
+
+---
+
+## 5. What Rust keeps — and why that is not a violation
+
+**[PROPOSED — owner to confirm, P3] The generic engine stays Rust,** exactly as
+the lexer's engine did: **match, fold, report.** A bounded-CF table walker, the
+span-keyed CST, diagnostics, recovery. No keyword, no production name, no
+declaration kind, no per-form arm keyed by name.
+
+Say it explicitly, because "pure CkLang for our parsing" can be misread: **"the
+compiler compiles; CkLang runs itself."** The floor-drift lock has never
+demanded that the *compiler* be CkLang — it demands that no Rust runs *in the
+binary* and that Rust holds mechanism while CkLang holds content. A self-hosted
+parser (a CkLang program parsing CkLang, compiled by itself) is a real future —
+`LiteralDSL.ck:148` already names its own "self-host seam" — but reaching for it
+now is premature: it adds a bootstrap problem to the largest slice ever
+attempted while delivering nothing the content/mechanism split doesn't. Named
+and rejected for this plan. The self-host seam stays a seam.
+
+---
+
+## 6. Staging
+
+Deliberately not a big-bang rewrite. Every stage lands capability cells
+(`tests/capability/`, 149 cells today) — the matrix is how the next agent learns
+what parses without re-probing.
+
+**Stage 0 — the pin.** The corpus is the grammar's specification. Dump and
+commit the CST for every corpus file; byte-identical reproduction is the
+acceptance test for every stage. The 306 `.cktest` files (lex 24 · parser 104 ·
+resolve 21 · types 157) stay green throughout. Plus: the capability cell for the
+`T::M` silent-`Unknown` hazard (§3.5), pinned before anything moves.
+
+**Stage 1 — the DSL and BOTH closed-set pins.** `Grammar.ck` written (§2): the
+form set, the claim vocabulary, the productions, the per-production bounds
+seeded from measured corpus depth. Two arch-tests built: the `GForm` set pinned
+closed, and the `LiteralDSL` class/form pin (§2b). No engine yet; the file is
+validated against the corpus by a harness.
+
+**Stage 2 — the engine, in parallel.** The generic bounded-CF engine compiles
+`Grammar.ck` to tables (fingerprint-memoized, §3.2) and runs **alongside** the
+Rust parser over the whole corpus; a differ compares CSTs. Neither replaces the
+other until the differ is clean. This is the reversibility mechanism: up to
+Stage 3, backing out is deleting the new engine.
+
+**Stage 3 — declarations move.** `record` / tuple / `data` / the rest of the
+declaration forms parse from `Grammar.ck`; `data` desugars via `from_syntax`
+(§2c). The seven Rust decl parsers (1,929 L, §1) retire. The differ gate from
+Stage 2 is the acceptance test.
+
+**Stage 4 — the component construct (§4).** `T.fields` lands; the record-field
+half of `T::M` lands as a production-backed projection, closing the
+silent-`Unknown` hazard. **This is the deliverable `plan_sizes.md` resumes on.**
+
+**Stage 5 — expressions.** The expression grammar joins `Grammar.ck` (the Pratt
+table already lives in `Operators.ck`; this stage moves the remaining expression
+*forms*). **[PROPOSED — owner to confirm, P5] Stage 5 is REQUIRED for the
+end-state, not optional:** the owner's goal includes function frame and full
+call-stack sizes, and a function's locals and call graph are enumerable only
+when its *body* is grammar data. Interim rule until then: function/call-stack Σ
+is **one generic Rust fold over HIR** — legal under the one-generic-law clause,
+no per-name arms — replaced by CkLang when Stage 5 lands. Type/module sizes do
+not wait: they are whole at Stage 4.
+
+---
+
+## 7. Risks, named
+
+- **Largest slice discussed.** It touches the entire front end. Stage 2's
+  parallel-differ is the containment: reversible at every point before Stage 3.
+- **Capture-record synthesis is new checker surface** (§2d/§3.3). It
+  generalizes a law `LiteralDSL.ck:39-41` declares for literals; how much of
+  that law is implemented vs declared is (unverified — probe before relying).
+  Budget Stage 1 time for the probe and its cells.
+- **Performance.** The parser runs on every file of every compile. Tables are
+  compiled once per stdlib fingerprint (`matcher_eval.rs` precedent) — never
+  interpreted per token. Measure at Stage 2 with the differ already running.
+- **The grammar's `max N` bounds look like magic numbers.** They are not
+  runtime capacities — they are declared language limits, in content, visible,
+  corpus-seeded and ratcheted (the same standing as `String<256>` in `Pattern`).
+  But the *seeding* discipline is the defense: every bound cites the measured
+  corpus maximum it started from, or it is indistinguishable from a magic 64.
+- **Bootstrap temptation.** §5 names and rejects premature self-hosting. The
+  tell: any proposal in which the parser must exist to build the parser.
+
+---
+
+## 8. Decisions needed (owner)
+
+Confirmations of proposals adopted above, plus the genuinely open:
+
+1. **P1 — the Field primitive is a production** (§2c), captured as an ordinary
+   record; NOT a `Literal`-style claim (recursion charter).
+2. **P2 — per-production `rec<N>`-style depth bounds** in the `Production<depth>`
+   type, corpus-seeded, ratcheted (§2e). Alternative: one global grammar depth.
+3. **P3 — the engine stays Rust** (content-free); self-hosting deferred to the
+   named seam (§5).
+4. **P4 — sizes fold post-resolution**, never during parse (§3.6).
+5. **P5 — Stage 5 is required** for function/call-stack sizes; interim generic
+   HIR fold sanctioned until it lands (§6).
+6. **D6 — `TypeRef` admissibility** (§4): a const-only type-denoting value the
+   structural Σ folds over, or the generic Rust fold until something better?
+   This is the one place the design touches new type-system ground.
+7. **D7 — token-vocabulary migration timing** (§3.1): does the keyword/glyph
+   table become `Grammar.ck`-derived inside this plan (it interacts with open
+   debt #48, the novel-glyph lexer), or in a follow-up slice?
+8. **D8 — the `Syntax<T>` trait shape** (§2a): is `impl Syntax<UnionDecl>` the
+   right claim form (mirroring `Literal<T>` FORM A), and is `from_syntax`'s
+   foldable sublanguage the same one `from_literal` uses?
