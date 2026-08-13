@@ -560,3 +560,20 @@ flag, an auto-stop-on-idle, a refcounted provider, or a "background"
 instance class is idle-quiescence returning under a new name — actors.md
 rejected it by name, and a lifetime nobody spelled is unaccounted state.
 Lifetime is owned, spelled, and killed in source, like everything else.
+
+  End of day (orchestrator, 2026-08-13 — the two calls that finish the determinism milestone tomorrow morning):
+
+  40. (a2)'s two gaps are the embargoed class, per your own condition (ii): the actor call-stack Σ needs (1) the receive↔mailbox join (today five
+  receives hold five rows all labelled "fn Receive::receive"; concurrency(R) exists only in seat width terms, so Σ concurrency(R) × chain(R) cannot
+  be instantiated) and (2) an arena-root marker (FnPlan.kind knows only FN/TEST). Both are flow-of-execution modeling — plan_call_stack's territory.
+  Measured: a2 would not change the door's firing set on today's corpus (zero actor entry chains carry unbounded), so it is correctness debt for
+  future programs, not a blocker for the door. Options: fold both into plan_call_stack's nine [PROPOSED] (rec — rule that plan and a2 rides its
+  first slice), or sanction the offered sound subset (unbounded-union, no multiplier, no bytes) which still needs gap (2) ruled.
+
+  41. ▲ The door's corpus collision, measured post-a1: E0760 at check fires on 5 freestanding fn-main apps — generic_id, generic_thread,
+  turbofish_two_surface, generic_cross_module (all corpus_test_run) and ml_othello (tests/corpus, POSITIVE-ONLY; its main's chain reaches the 29
+  body-did-not-lower components, which only retire when the WithMutTarget/MixedArmValues lower gaps close). 8 more apps carry unbounded only under
+  test-fn entries (door scope question: does the check door price test entries too?). The corpus contract says every app loads cleanly — a check
+  error breaks it. Options: (i) park ml_othello until the lower gaps close (loses the owner's newest app from the gate); (ii) the door lands
+  check-DOWNGRADED for corpus carriers via the shrink-only carrier ratchet (the #13 staging applied per-app: counted, shrink-only, hard when 0) —
+  rec: (ii), it is your drive-to-0 law applied exactly as written; (iii) hold the door until lower gaps close (leaves DET-2 open indefinitely).
