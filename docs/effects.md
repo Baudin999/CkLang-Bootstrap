@@ -64,7 +64,11 @@ their providers may use beyond the always-permitted set (`Alloc<_>`, `Meta`,
 `test fn` names `effect Assert` in its row and `Assert::check(cond, msg)` sends
 to the Assert actor (owner ruling, 2026-08-13). The earlier
 "ambient and signature-invisible" carve-out is overturned — see
-[meta-stream.md](meta-stream.md).
+[meta-stream.md](meta-stream.md). Its operations carry **no provider**, on the
+`Panic::raise` precedent: they are compiler-lowered, because the assert tier
+materializes the predicate's own source text, which no CkLang surface can
+spell. That is a lowering fact, not a resolution carve-out — the declaration,
+the name, and the uniqueness rule are all ordinary.
 
 Effect names are project-globally unique across the build target and all
 dependencies, enforced before type checking, `E0501` on collision.
@@ -84,6 +88,31 @@ message-triggered — there is no assignment-triggered side effect.
 `src/rust/crates/ck_resolve/src/effects.rs` carries the annotation flow; the
 provider table is `ck_resolve`'s C2 surface.
 
+### Rows denote; they are not yet checked
+
+`collect_project_effects` walks the closure twice: once to build the table, once
+to resolve every written row against it — **E0506** for an entry that names no
+declared effect. One generic walk over `SyntaxKind::EffectClause`, so all four
+row positions (`fn`, actor slot, trait method, effect operation) are covered by
+construction rather than by a visitor per form.
+
+That is *denotation only*. Whether a row matches the effects a body actually
+incurs is the effect graph's job and the graph is not built; do not read E0506
+as "rows are checked". The cells hold the two apart —
+`test_fn_row_names_an_undeclared_effect` (denotation, WORKS) versus
+`effect_row_is_not_checked_yet` (under/over-declaration, still BROKEN).
+
+### `Assert` is declared in the stdlib, not in the compiler
+
+`tests/corpus/stdlib/Assert.ck` declares `effect Assert` as ordinary source.
+`ck_resolve` used to pre-register it as a built-in ahead of every closure, so
+`Assert::*` resolved in a program that declared nothing and an app `effect
+Assert` collided with a *carve-out*; that machinery is deleted (slice 3a,
+2026-08-13) and the collision is now the plain E0501 uniqueness rule. The
+compiler finds the operations by name exactly once, at the driver seam
+(`ck_driver::compile::assert_ops`) — the `arena.rs` / `testfloor.rs` idiom;
+neither `ck_lower` nor `ck_codegen` spells `"Assert"`.
+
 ### Gates
 
 | what | gate |
@@ -97,9 +126,12 @@ provider table is `ck_resolve`'s C2 surface.
 
 `effect_row_is_not_checked_yet` is the marker cell for the unbuilt
 over-declaration check. `effect_declaration_without_a_test_block` pins the
-mandatory-`test`-block law at the declaration. There are no
-provider-resolution cells: probe before asserting, and the probe becomes a
-cell.
+mandatory-`test`-block law at the declaration.
+`test_fn_row_names_an_undeclared_effect` ·
+`test_fn_row_names_the_assert_effect` ·
+`an_app_cannot_redeclare_the_assert_effect` pin the denotation half and the
+`Assert` declaration. There are no provider-resolution cells: probe before
+asserting, and the probe becomes a cell.
 
 There is a **deliberate planted defect** in `tests/corpus/greeter/Main.ck`: a
 `spawn` that over-declares `effect Log`, left there specifically to trip the

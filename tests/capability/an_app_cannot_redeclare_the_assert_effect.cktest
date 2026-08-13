@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the second declaration collides. Refusing IS the law.
+//
+// CELL: an app declaring `effect Assert` beside the stdlib's declaration.
+//
+// Law:     effect names are project-globally unique across the build target and
+//          all dependencies, enforced before type checking — E0501 on collision
+//          (docs/effects.md). `Assert` is subject to that rule like every other
+//          effect name; the stdlib's `Assert.ck` holds the name, so an app that
+//          declares it again is the duplicate.
+// Position: an app-module `effect` declaration colliding with a STDLIB one.
+//          The sibling position — two app modules colliding — is the ordinary
+//          shape `ck_resolve`'s own unit tests cover; this cell is the one that
+//          crosses the app/stdlib boundary, which is the boundary that matters
+//          for `Assert` specifically.
+//
+// Discriminates: the app is otherwise empty (`fn main` returns a constant), so
+// E0501 is the only thing it can raise, and it can only come from the second
+// declaration. The `41 + 1` body keeps the exit code away from any value the
+// front end produces by accident, for the day this cell moves.
+//
+// WHY THIS CELL EXISTS. Until test-fn slice 3a (2026-08-13) `Assert` was a Rust
+// BUILT-IN: `ck_resolve::ProjectEffectTable::register_builtin_assert` allocated
+// its `EffectId` and its `check`/`equal`/`guard` `OpId`s before the user closure
+// was read, precisely so that a user `effect Assert` would collide under this
+// same E0501 and the user could not redefine it. That machinery is deleted and
+// the declaration is ordinary CkLang in `tests/corpus/stdlib/Assert.ck` — so
+// this cell is the record that the protection SURVIVED the move, and that it
+// now comes from the ordinary uniqueness rule rather than from a carve-out.
+//
+// It is also the cell that will notice if the stdlib's declaration is ever
+// dropped: without it there is no first declaration, nothing collides, and this
+// cell goes green-to-clean and fails.
+
+mod Main
+
+effect Assert {
+  fn check(cond: Bool, hint: String) -> Unit
+}
+
+fn main() -> Int = 41 + 1
+
+# capability
+
+typecheck: E0501

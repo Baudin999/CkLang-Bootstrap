@@ -104,19 +104,27 @@ nondeterministic result. The row in
 
 ## IST
 
-### The assert chain is not connected
+### The assert chain is connected at the ends, not in the middle
 
 Stated plainly, because the SOLL above is a destination and not a description:
 
-- effect rows are **inert free text** today — nothing checks them, which is the
-  same gap `effect_row_is_not_checked_yet` pins from the effects side;
-- `Assert::soft_check` is **ambient** — the superseded model, still in the code;
-- the test chain is **dead** at `run_tests` (a stub) and at `Test.ck`'s staged
-  dispatch.
+- the test chain **runs** — `ckc test` compiles a freestanding binary whose
+  `ck_entry` calls the CkLang `Test::run_one` per test and dispatches each body
+  through `intrinsic.call_indirect`, so a false predicate fails the suite
+  (slices 1–2);
+- effect rows **denote** — `Assert` is an ordinary source effect in the stdlib
+  and a row entry naming nothing is E0506 (slice 3a);
+- the row is **not the channel** — it carries no provider instance, so
+  `Assert::soft_check` is still reached through `Test.ck`'s ambient cell. That
+  is the superseded model, still in the code, and it is what slices 3b/3c
+  replace (see [testing.md](testing.md) for the four-slice order);
+- **there is no Assert actor.** The `ckc test` entry starts no actor and drives
+  no recurrence, and `Actor::start` / `.send` are actor-body rewrites that a
+  `test fn` body cannot reach — probed, 2026-08-13.
 
-The cells `test_fn_row_names_an_undeclared_effect` and
-`test_fn_body_is_inert_on_the_run_path` pin this. Read them; do not restate
-them here.
+The cells `test_fn_row_names_an_undeclared_effect`,
+`test_fn_row_names_the_assert_effect` and `test_fn_body_is_inert_on_the_run_path`
+pin this. Read them; do not restate them here.
 
 ### Gates
 
@@ -132,7 +140,8 @@ app runs.
 
 ### Cells
 
-`test_fn_row_names_an_undeclared_effect` · `test_fn_body_is_inert_on_the_run_path`.
+`test_fn_row_names_an_undeclared_effect` · `test_fn_row_names_the_assert_effect`
+· `test_fn_body_is_inert_on_the_run_path`.
 There are no cells for which `MetaEvent`s are emitted; probe, and the probe
 becomes a cell.
 
@@ -142,7 +151,12 @@ becomes a cell.
 
 - The Assert actor's own shape: the message type, its `concurrency(R)`, and
   what the aggregate state records. The 2026-08-13 ruling settles the model,
-  not the declaration.
+  not the declaration. Blocked on 3b/3c ([testing.md](testing.md)), not merely
+  unwritten.
+- The `Assert` operation roster. `Assert.ck` declares `check` / `equal` /
+  `guard`; codegen's assert tier lowers `check` and `equal` only, so `guard` is
+  declared-not-implemented. The owner's slice-5 sketch writes `Assert::true`,
+  which is in neither set. Which names the roster carries is unruled.
 - The exact field shapes of `AssertEvaluated` and `TestFailed` — intent
   settled, fields open.
 - Whether `Assert::guard`'s narrowing survives the move to an actor. Narrowing

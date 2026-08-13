@@ -1,4 +1,5 @@
-//! Slice N2 — the project-global effect-uniqueness pass.
+//! Slice N2 — the project-global effect-uniqueness pass, and the effect-row
+//! **name-resolution** half.
 //!
 //! [`collect_project_effects`] walks every module in the build closure,
 //! collects every `effect Name { … }` declaration into a [`ProjectEffectTable`]
@@ -6,6 +7,21 @@
 //! **E0501** for any effect name declared in two places. This is *pure*
 //! duplicate detection — independent of provider / capability binding, which is
 //! a separate, later concern (`docs/impl/resolution/README.md`).
+//!
+//! It then walks the same closure a second time and resolves every written
+//! **effect row** — the `effect A, B` clause on a `fn`, an actor slot, a trait
+//! method or an effect operation — against the table it just built, emitting
+//! **E0506** for a row entry that denotes nothing (slice 3a, 2026-08-13). This
+//! is *only* denotation: whether a row is under- or over-declared against the
+//! effects a body actually incurs is the effect GRAPH's job (`E0413` and a
+//! reserved `E05xx`), which does not exist. A row is the author's claim; this
+//! pass makes the claim be *about something*, and nothing more. Before it, an
+//! `effect Nonsense` row compiled and ran clean — the row was inert free text.
+//!
+//! The check is one generic walk for `SyntaxKind::EffectClause`, never a
+//! per-position visitor: rows appear on four declaration forms and the CST node
+//! is the same in all four, so the pass has no notion of *where* a row was
+//! written. A new row position therefore inherits the check for free.
 //!
 //! The pass is front-loaded — it runs before any per-module body resolution —
 //! on supply-chain-security grounds (`docs/effects.md`): a malicious dependency
@@ -22,45 +38,11 @@
 
 use ck_diag::Diagnostic;
 use ck_hir::{EffectData, EffectId, Interner, OpData, OpId, Symbol};
-use ck_span::{BytePos, FileId, Span};
-use ck_syntax::{EffectDecl, SyntaxNode};
+use ck_span::Span;
+use ck_syntax::{EffectDecl, SyntaxChild, SyntaxKind, SyntaxNode};
 use std::collections::HashMap;
 
 use crate::child_nodes;
-
-/// Sentinel `FileId` for built-in declarations the user did not write — the
-/// ambient `Assert` effect, primitive types, etc. `FileId(u32::MAX)` never
-/// collides with a real page index (pages are numbered from 0 up), and the
-/// diagnostic renderer never reads a file at this id because built-ins do not
-/// produce diagnostics on themselves (they are registered once at startup, not
-/// during a per-source pass).
-const BUILTIN_FILE: FileId = FileId(u32::MAX);
-
-/// A synthetic, zero-width [`Span`] anchored on the built-in source. Carried by
-/// every `EffectData` / `OpData` allocated for a language-provided ambient
-/// (`Assert`, eventually `Meta` and `Alloc`).
-fn builtin_span() -> Span {
-    Span::new(BUILTIN_FILE, BytePos(0), BytePos(0))
-}
-
-/// Handles for the ambient `Assert` built-in. The resolver allocates these
-/// once via [`ProjectEffectTable::register_builtin_assert`], and downstream
-/// consumers (the interpreter, the test harness) match operation ids against
-/// `check` / `equal` / `guard` to recognize an assert call site without paying
-/// the cost of stringly-typed dispatch.
-///
-/// `Assert` is **ambient and signature-invisible** per `docs/assert.md`:
-/// `Assert::*` is callable everywhere with no `effect Assert` in the row and no
-/// per-call DI. Registering it as a built-in effect (rather than a separate
-/// resolution channel) lets the existing qualified-path resolver reach it
-/// uniformly — same `Resolution::Op(OpId)` shape user effects already use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BuiltinAssert {
-    pub effect: EffectId,
-    pub check: OpId,
-    pub equal: OpId,
-    pub guard: OpId,
-}
 
 /// One module handed to the effect-uniqueness pass: its parse tree plus the
 /// source text its spans index into (needed to read declaration names). A
@@ -111,75 +93,57 @@ impl ProjectEffectTable {
         self.by_name.is_empty()
     }
 
-    /// Register the ambient `Assert` built-in effect with its three operations
-    /// (`check`, `equal`, `guard`) and return their handles. The effect carries
-    /// a synthetic [`BUILTIN_FILE`] span — built-ins are not source-declared,
-    /// so they have no real position to point at.
+    /// The first operation of `effect` named `name`, if any — the same
+    /// first-match law [`crate::paths`] resolves `Effect::op` by (overloads
+    /// share a name; selecting among them is a type-stage job).
     ///
-    /// Call this **before** [`collect_project_effects`] runs the user closure,
-    /// so that a user attempting to redeclare `effect Assert` collides under
-    /// the existing E0501 rule (declared in two places). The first-declared
-    /// label points at the built-in's synthetic span — the diagnostic renderer
-    /// should treat that as "built-in" rather than a real file. (Polishing
-    /// that diagnostic shape — and possibly a dedicated "cannot redeclare
-    /// built-in" code — is a follow-up; the runtime branch's R1 corpus does
-    /// not exercise that path.)
-    pub fn register_builtin_assert(&mut self, interner: &mut Interner) -> BuiltinAssert {
-        let span = builtin_span();
-        let assert_sym = interner.intern("Assert");
-        let effect = interner.alloc_effect(EffectData {
-            name: assert_sym,
-            span,
-        });
-        let mut alloc_op = |name: &str| {
-            let name = interner.intern(name);
-            interner.alloc_op(OpData { name, span, effect })
-        };
-        let check = alloc_op("check");
-        let equal = alloc_op("equal");
-        let guard = alloc_op("guard");
-        self.by_name.insert(assert_sym, effect);
-        self.ops.insert(effect, vec![check, equal, guard]);
-        BuiltinAssert {
-            effect,
-            check,
-            equal,
-            guard,
-        }
+    /// This is what lets a caller that knows an operation by NAME reach its
+    /// `OpId` — the sanctioned **driver seam** for a compiler-lowered operation
+    /// surface (`ck_driver::compile::assert_ops`). It is deliberately not a
+    /// lowering or codegen surface: those recognize an op by its `OpId`, never
+    /// by its spelling.
+    #[must_use]
+    pub fn operation_named(
+        &self,
+        effect: EffectId,
+        name: Symbol,
+        interner: &Interner,
+    ) -> Option<OpId> {
+        self.operations(effect)
+            .iter()
+            .copied()
+            .find(|op| interner.op_data(*op).name == name)
     }
 }
 
-/// The result of the effect-uniqueness pass: the table plus every E0501 raised
-/// while building it, plus the handles for the ambient `Assert` built-in (always
-/// present — see [`ProjectEffectTable::register_builtin_assert`]).
+/// The result of the effect-uniqueness pass: the table plus every E0501 /
+/// E0506 raised while building and then row-checking it.
 #[derive(Debug)]
 pub struct ProjectEffects {
     pub table: ProjectEffectTable,
     pub diagnostics: Vec<Diagnostic>,
-    /// Handles for the ambient `Assert` built-in. The runtime (the codegen path)
-    /// reads these to recognize `Assert::*` call sites without paying for
-    /// stringly-typed dispatch.
-    pub builtin_assert: BuiltinAssert,
 }
 
 /// Run the project-global effect-uniqueness pass over `modules` (the whole
 /// build closure). Interns every effect and operation name through `interner`,
 /// allocating an [`EffectId`] per distinct effect and an `OpId` per operation,
 /// and emits **E0501** for each effect name that recurs across the closure.
+/// Then resolves every written effect ROW against the finished table, emitting
+/// **E0506** for an entry that denotes no declared effect.
+///
+/// The closure is materialized because the pass walks it **twice**: rows are
+/// checked against the whole table, so a row may lawfully precede — in file
+/// order — the declaration it names.
 #[must_use]
 pub fn collect_project_effects<'a>(
     modules: impl IntoIterator<Item = ModuleSource<'a>>,
     interner: &mut Interner,
 ) -> ProjectEffects {
+    let modules: Vec<ModuleSource<'a>> = modules.into_iter().collect();
     let mut table = ProjectEffectTable::default();
-    // Register ambient built-ins **before** the user closure. A user
-    // `effect Assert { … }` therefore collides under the existing E0501 rule
-    // (the user is the duplicate, the built-in is the first declaration —
-    // the desired semantics: the user cannot redefine `Assert`).
-    let builtin_assert = table.register_builtin_assert(interner);
     let mut diagnostics = Vec::new();
 
-    for module in modules {
+    for module in &modules {
         for node in child_nodes(module.tree) {
             let Some(decl) = EffectDecl::from_node(node) else {
                 continue;
@@ -211,11 +175,71 @@ pub fn collect_project_effects<'a>(
         }
     }
 
-    ProjectEffects {
-        table,
-        diagnostics,
-        builtin_assert,
+    for module in &modules {
+        check_effect_rows(*module, &table, interner, &mut diagnostics);
     }
+
+    ProjectEffects { table, diagnostics }
+}
+
+/// Resolve every effect row in one module against `table`, pushing **E0506**
+/// per entry that names no declared effect.
+///
+/// One generic walk for [`SyntaxKind::EffectClause`] over the whole tree: the
+/// four declaration forms that can carry a row (`fn`, an actor slot, a trait
+/// method, an effect operation) all wrap it in the same node, so this pass
+/// never asks *where* a row was written.
+fn check_effect_rows(
+    module: ModuleSource<'_>,
+    table: &ProjectEffectTable,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut stack = vec![module.tree];
+    while let Some(node) = stack.pop() {
+        if node.kind == SyntaxKind::EffectClause {
+            for child in &node.children {
+                let SyntaxChild::Token(tok) = child else {
+                    continue;
+                };
+                if tok.kind != SyntaxKind::Ident {
+                    continue;
+                }
+                let Some(text) = module
+                    .src
+                    .get(tok.span.start.0 as usize..tok.span.end.0 as usize)
+                else {
+                    continue;
+                };
+                let sym = interner.intern(text);
+                if table.effect(sym).is_none() {
+                    diagnostics.push(undeclared_effect_in_row(text, tok.span));
+                }
+            }
+        }
+        for child in child_nodes(node) {
+            stack.push(child);
+        }
+    }
+}
+
+/// Build the E0506 diagnostic: an `effect` row names something no `effect`
+/// declaration in the closure defines.
+///
+/// It says only that the name denotes nothing. It deliberately does NOT say
+/// the body does or does not incur the effect — that two-sided invariant
+/// (`E0413` under-declaring, a reserved `E05xx` over-declaring) is the effect
+/// graph's, and the graph is not built.
+fn undeclared_effect_in_row(name: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0506",
+        format!(
+            "effect `{name}` is named in an `effect` row but is declared nowhere in the build \
+             closure. A row names the effects a body incurs directly, so every entry must \
+             denote an `effect` declaration — check the spelling, or declare `effect {name}`"
+        ),
+        span,
+    )
 }
 
 /// Intern and allocate every operation of `decl` under `effect`. Operation
@@ -280,8 +304,9 @@ mod tests {
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         let log = interner.intern("Log");
         let eid = out.table.effect(log).expect("Log registered");
-        // The user closure registered Log alongside the always-on Assert built-in.
-        assert_eq!(out.table.len(), 2);
+        // Log is the ONLY effect: nothing is registered ahead of the closure
+        // (the `Assert` built-in died in slice 3a — it is source now).
+        assert_eq!(out.table.len(), 1);
         assert_eq!(
             out.table.operations(eid).len(),
             2,
@@ -290,51 +315,131 @@ mod tests {
     }
 
     #[test]
-    fn assert_builtin_is_registered_with_three_operations() {
-        // Empty closure: only the built-in survives. The handles in the result
-        // are how the runtime (the codegen path) recognizes `Assert::*` call
-        // sites (`docs/assert.md` — ambient, signature-invisible).
+    fn an_empty_closure_registers_no_effect_at_all() {
+        // The slice-3a inversion: `Assert` used to be pre-registered here, so
+        // an empty closure still carried one effect. Nothing is ambient now —
+        // a closure declares exactly what it declares.
         let mut interner = Interner::new();
         let modules: [ModuleSource; 0] = [];
         let out = collect_project_effects(modules, &mut interner);
 
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        assert_eq!(out.table.len(), 1, "only the built-in is present");
-        let assert_eid = out
-            .table
-            .effect(interner.intern("Assert"))
-            .expect("Assert is built-in");
-        assert_eq!(assert_eid, out.builtin_assert.effect);
-        let ops = out.table.operations(assert_eid);
-        assert_eq!(ops.len(), 3);
-        assert_eq!(
-            (ops[0], ops[1], ops[2]),
-            (
-                out.builtin_assert.check,
-                out.builtin_assert.equal,
-                out.builtin_assert.guard,
-            ),
-            "check / equal / guard in declaration order",
-        );
+        assert!(out.table.is_empty(), "no built-in effect survives");
+        assert!(out.table.effect(interner.intern("Assert")).is_none());
     }
 
     #[test]
-    fn user_cannot_redeclare_the_assert_builtin() {
-        // The built-in is registered first, so a user `effect Assert` is the
-        // duplicate under the existing E0501 rule.
-        let src = "mod M\n\neffect Assert {\n  fn check(c: Bool) -> Unit\n}\n";
+    fn a_source_declared_assert_registers_its_three_operations() {
+        // The stdlib's `Assert.ck` shape: an ordinary declaration, resolved by
+        // the ordinary machinery. `operation_named` is the driver seam's hop
+        // from spelling to `OpId` (`ck_driver::compile::assert_ops`).
+        let src = "mod Assert\n\neffect Assert {\n  fn check(cond: Bool, hint: String) -> Unit\n  \
+                   fn equal<T>(a: T, b: T, hint: String) -> Unit\n  \
+                   fn guard(cond: Bool, hint: String) -> Unit\n}\n";
         let tree = tree_of(FileId(0), src);
         let mut interner = Interner::new();
         let out = collect_project_effects([ModuleSource { tree: &tree, src }], &mut interner);
 
-        assert_eq!(out.diagnostics.len(), 1);
-        assert_eq!(out.diagnostics[0].code, "E0501");
-        // The built-in still owns the name — only its OpIds are visible.
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         let eid = out
             .table
             .effect(interner.intern("Assert"))
-            .expect("Assert still registered");
-        assert_eq!(eid, out.builtin_assert.effect);
+            .expect("Assert registered from source");
+        let ops = out.table.operations(eid);
+        assert_eq!(ops.len(), 3);
+        let check = interner.intern("check");
+        assert_eq!(
+            out.table.operation_named(eid, check, &interner),
+            Some(ops[0]),
+            "the seam finds `check` by name, in declaration order",
+        );
+    }
+
+    #[test]
+    fn a_second_assert_declaration_is_the_ordinary_duplicate() {
+        // No carve-out survives: `Assert` collides under E0501 exactly as two
+        // `Log`s do, and the FIRST declaration keeps the name.
+        let src0 = "mod Assert\n\neffect Assert {\n  fn check(c: Bool) -> Unit\n}\n";
+        let src1 = "mod M\n\neffect Assert {\n  fn check(c: Bool) -> Unit\n}\n";
+        let tree0 = tree_of(FileId(0), src0);
+        let tree1 = tree_of(FileId(1), src1);
+        let mut interner = Interner::new();
+        let out = collect_project_effects(
+            [
+                ModuleSource {
+                    tree: &tree0,
+                    src: src0,
+                },
+                ModuleSource {
+                    tree: &tree1,
+                    src: src1,
+                },
+            ],
+            &mut interner,
+        );
+
+        assert_eq!(out.diagnostics.len(), 1);
+        assert_eq!(out.diagnostics[0].code, "E0501");
+        assert_eq!(
+            out.diagnostics[0].span.file,
+            FileId(1),
+            "the SECOND declaration is the duplicate — the stdlib's is first",
+        );
+    }
+
+    #[test]
+    fn a_row_naming_an_undeclared_effect_is_e0506() {
+        let src = "mod M\n\nfn f() -> Unit effect Nonsense {\n}\n";
+        let tree = tree_of(FileId(0), src);
+        let mut interner = Interner::new();
+        let out = collect_project_effects([ModuleSource { tree: &tree, src }], &mut interner);
+
+        assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
+        assert_eq!(out.diagnostics[0].code, "E0506");
+        // The span is the ENTRY, not the whole clause — the author fixes a name.
+        let span = out.diagnostics[0].span;
+        assert_eq!(&src[span.start.0 as usize..span.end.0 as usize], "Nonsense");
+    }
+
+    #[test]
+    fn a_row_may_precede_the_declaration_it_names() {
+        // Rows are checked against the FINISHED table, so file order is not a
+        // dependency order — the same reason the uniqueness half needs no
+        // topological loader.
+        let src0 = "mod A\n\nfn f() -> Unit effect Log {\n}\n";
+        let src1 = "mod B\n\neffect Log {\n  fn info() -> Unit\n}\n";
+        let tree0 = tree_of(FileId(0), src0);
+        let tree1 = tree_of(FileId(1), src1);
+        let mut interner = Interner::new();
+        let out = collect_project_effects(
+            [
+                ModuleSource {
+                    tree: &tree0,
+                    src: src0,
+                },
+                ModuleSource {
+                    tree: &tree1,
+                    src: src1,
+                },
+            ],
+            &mut interner,
+        );
+
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    }
+
+    #[test]
+    fn every_entry_of_a_multi_name_row_is_checked() {
+        // The clause is a comma list; the walk reads each `Ident` token, so a
+        // good name never masks a bad one beside it.
+        let src = "mod M\n\neffect Log {\n  fn info() -> Unit\n}\n\n\
+                   fn f() -> Unit effect Log, Nope, Log {\n}\n";
+        let tree = tree_of(FileId(0), src);
+        let mut interner = Interner::new();
+        let out = collect_project_effects([ModuleSource { tree: &tree, src }], &mut interner);
+
+        assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
+        assert_eq!(out.diagnostics[0].code, "E0506");
     }
 
     #[test]
@@ -369,10 +474,10 @@ mod tests {
         assert_eq!(diag.span.file, FileId(1));
         assert_eq!(diag.labels.len(), 1);
         assert_eq!(diag.labels[0].span.file, FileId(0));
-        // Only the first registration survives — alongside the built-in.
+        // Only the first registration survives, and it is the only effect.
         let log = interner.intern("Log");
         assert!(out.table.effect(log).is_some());
-        assert_eq!(out.table.len(), 2);
+        assert_eq!(out.table.len(), 1);
     }
 
     #[test]
@@ -397,8 +502,8 @@ mod tests {
         );
 
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        // Both user effects plus the built-in Assert.
-        assert_eq!(out.table.len(), 3);
+        // The two user effects, and nothing else.
+        assert_eq!(out.table.len(), 2);
         assert!(out.table.effect(interner.intern("Log")).is_some());
         assert!(out.table.effect(interner.intern("Clock")).is_some());
     }

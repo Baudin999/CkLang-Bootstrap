@@ -31,6 +31,10 @@ actor Counter {
   }
 }
 
+# trap
+
+E0506: 8, 41
+
 # expected: cst
 
 /src/Counter.ck:
@@ -355,4 +359,12 @@ SourceFile [0..469]
 
 # expected: diagnostics
 
-(none)
+error[E0506]: effect `Time` is named in an `effect` row but is declared nowhere in the build closure. A row names the effects a body incurs directly, so every entry must denote an `effect` declaration — check the spelling, or declare `effect Time`
+  --> /src/Counter.ck:8:41
+   |
+ 6 |   let mut count: Int = 0;
+ 7 |
+ 8 |   fn spawn(initial: Int) -> Unit effect Time {
+   |                                         ^^^^ E0506
+ 9 |     bump(initial)
+10 |   }

@@ -344,11 +344,7 @@ fn analyze_closure(
         }),
         interner,
     );
-    let asserts = AssertOps {
-        check: Some(effects.builtin_assert.check),
-        equal: Some(effects.builtin_assert.equal),
-        target: None, // only the freestanding test path arms the retarget (FS-test)
-    };
+    let asserts = assert_ops(&effects.table, interner);
     let linked = link_project(
         loaded.module_files().map(|f| ModuleFile {
             tree: &f.tree,
@@ -378,6 +374,46 @@ fn analyze_closure(
         asserts,
         may_raise,
         opt,
+    }
+}
+
+/// Locate the closure's compiler-lowered `Assert` operations — **the driver
+/// seam for the assert tier** (slice 3a, 2026-08-13).
+///
+/// `Assert` used to be a Rust built-in: `ck_resolve` allocated its `EffectId`
+/// and `OpId`s before any source loaded, so the handles were simply handed
+/// over. It is now an ordinary source `effect` in the stdlib's `Assert.ck`, so
+/// the compiler has to *find* it — by name, once, here.
+///
+/// Here is the only place that is allowed. `Assert::check` / `Assert::equal`
+/// carry no provider (the `Panic::raise` precedent — they are compiler-lowered
+/// by codegen's assert tier, which materializes the predicate's own source
+/// text, a thing no CkLang surface can spell), so there is nothing for the
+/// ordinary provider tree-search to bind and the tier must recognize the call
+/// some other way. It recognizes it by [`ck_hir::OpId`]; this fn is the single
+/// hop from spelling to id, and it sits at the **driver** seam — the same
+/// idiom as [`arena::arena_wiring`] and [`testfloor::test_wiring`]. Neither
+/// `ck_lower` nor `ck_codegen` ever spells `"Assert"`.
+///
+/// A closure without `Assert.ck` (a single-file compile, a stdlib-less test
+/// harness) yields `None` handles and an unarmed tier: `Assert::*` then fails
+/// at name resolution like any other undeclared path, which is the honest
+/// answer rather than a built-in that exists whether or not a stdlib does.
+///
+/// `guard` is deliberately not located: it is declared in `Assert.ck` and has
+/// no sink in the tier, so arming it would only move the failure.
+fn assert_ops(effects: &ProjectEffectTable, interner: &mut Interner) -> AssertOps {
+    let Some(effect) = effects.effect(interner.intern("Assert")) else {
+        return AssertOps::default();
+    };
+    let mut op = |name: &str| {
+        let sym = interner.intern(name);
+        effects.operation_named(effect, sym, interner)
+    };
+    AssertOps {
+        check: op("check"),
+        equal: op("equal"),
+        target: None, // only the freestanding test path arms the retarget (FS-test)
     }
 }
 

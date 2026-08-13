@@ -7,16 +7,27 @@ config {
 
 # page: /Main.ck
 
-// CELL: a written `effect` row is not enforced in EITHER direction today.
+// CELL: a written `effect` row that DENOTES is still not enforced in either
+//       direction.
 //
-// Law:     `docs/effect-rows.md` locks the row's meaning — it names exactly the
-//          effects a body incurs DIRECTLY, and transitive effects are inferred
-//          by the effect graph, never restated. Both halves of that invariant
-//          have a diagnostic reserved (`E0413` for under-declaring, an
-//          unassigned `E05xx` for over-declaring) and NEITHER exists: the
-//          effect-graph stage is not scaffolded ("no checker code exists yet").
+// Law:     the row names exactly the effects a body incurs DIRECTLY, and
+//          transitive effects are inferred by the effect graph, never restated.
+//          Both halves of that invariant have a diagnostic reserved (`E0413`
+//          for under-declaring, an unassigned `E05xx` for over-declaring) and
+//          NEITHER exists: the effect-graph stage is not scaffolded.
 // Position: both directions on one page, so the cell moves the day either
-//          check lands rather than the day both do.
+//          check lands rather than the day both do. Every row here names `Log`,
+//          which the stdlib DOES declare — that is deliberate, and it is what
+//          confines this cell to the under/over axis.
+//
+// THE GROUND UNDER THIS CELL MOVED (T17, 2026-08-13, test-fn slice 3a) without
+// moving the cell. Rows are now NAME-RESOLVED: an entry that denotes nothing is
+// E0506 (`test_fn_row_names_an_undeclared_effect`). That is a strictly weaker
+// check than either half of the law above — it asks whether the name refers to
+// an effect, never whether the body incurs it — so this cell still declares
+// `runs: 0` and is still BROKEN. The two are easy to confuse, and the confusion
+// would be expensive: "rows are checked now" is false, and this cell is the
+// reason the claim cannot be made.
 //
 //   `shout`   calls `Log::info` and declares NOTHING  — under-declared.
 //   `quiet`   declares `effect Log` and performs no Log operation at all

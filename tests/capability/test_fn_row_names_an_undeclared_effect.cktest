@@ -1,38 +1,44 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — an effect row is not NAME-RESOLVED; a row naming an effect
-// that is declared nowhere raises nothing.
+// STATUS: WORKS — a row entry that denotes nothing is refused. Refusing IS the
+//         law here, so the rejection is the working answer.
 //
-// CELL: a `test fn` whose row names `Assert` — an effect that does not exist.
+// CELL: a `test fn` whose row names `Nonsense` — an effect declared nowhere.
 //
-// Law:     `docs/effect-rows.md` locks the row as naming exactly the effects a
-//          body incurs directly. Whatever the checking direction, a row entry
-//          must at minimum DENOTE something: `Log` and `Panic` are the only
-//          `effect` declarations the stdlib carries. `Assert` is deliberately
-//          NOT among them — `docs/assert.md` ("Ambient and signature-invisible")
-//          locks `Assert::*` as ambient builtin ops that add NOTHING to a row,
-//          and says in as many words: "You never write `effect Assert`." So this
-//          row is wrong twice over — it names a non-effect, and it names the one
-//          effect the design forbids writing.
+// Law:     an `effect` row names exactly the effects a body incurs directly.
+//          Whatever the CHECKING direction turns out to be, a row entry must at
+//          minimum DENOTE something: it is a reference, and an unresolvable
+//          reference is an error like any other unresolvable name. E0506.
 // Position: a `test fn`'s row, naming an UNDECLARED effect. This is the SIDEWAYS
 //          position to `effect_row_is_not_checked_yet`, which writes rows over
 //          the genuinely-declared `Log` and so can only ever exercise the
 //          under/over-declaration axis. This cell drops below that axis: the
-//          name in the row resolves to nothing at all, and still nothing fires.
+//          name in the row resolves to nothing at all.
 //
-// `runs: 0` is the whole claim. The row is accepted, the app links, and the
-// entry actor stops — the row contributed exactly nothing. Probed T17
-// (2026-08-13) while designing `test fn` execution: the identical file with
-// `effect Nonsense` substituted for `effect Assert` is ALSO clean, which is what
-// establishes this as a name-resolution hole rather than an `Assert` carve-out.
+// `typecheck: E0506` is the whole claim, and it discriminates: the app is
+// otherwise clean (the entry actor stops, the test body asserts a true
+// predicate), so E0506 is the ONLY thing this program can fail on, and it can
+// only come from the row.
 //
-// WHY THIS CELL EXISTS. The owner's `test fn` sketch writes `-> Unit effect
-// Assert` on the test and expects the row to be what routes asserts to the
-// Assert sink. Today the row is inert decoration, and `Assert::check` reaches
-// its sink as an AMBIENT op with no row involvement whatsoever. This cell is the
-// machine-checked record of that gap, so the day the effect graph lands — or the
-// day the ambient/row question is settled either way — the fixture forces the
-// decision to be written down rather than discovered.
+// MOVED T17 (2026-08-13, test-fn slice 3a). This cell used to declare
+// `runs: 0` under a STATUS: BROKEN banner, and its row named `Assert`. BOTH
+// halves of that changed in one slice:
+//
+//   1. Rows are now NAME-RESOLVED (`ck_resolve::effects::check_effect_rows`) —
+//      one generic walk over every `EffectClause` in the closure, so the four
+//      declaration forms that can carry a row are covered by construction. The
+//      old cell's finding — that the identical file with `effect Nonsense`
+//      substituted was ALSO clean — is what this cell now pins from the other
+//      side, which is why `Nonsense` is the name it writes.
+//   2. `Assert` is no longer a built-in the resolver registers ahead of every
+//      closure; it is an ordinary source `effect` in the stdlib's `Assert.ck`.
+//      So `effect Assert` in a row is no longer the forbidden spelling the old
+//      cell described — it denotes, like `effect Log`. That half is its own
+//      cell: `test_fn_row_names_the_assert_effect`.
+//
+// What did NOT move: the row still contributes nothing to how `Assert::check`
+// reaches its sink. Naming and CHANNELLING are different jobs; the second is
+// slices 3b/3c. Do not read this cell as saying the row is wired.
 
 mod Main
 
@@ -43,10 +49,10 @@ actor Main {
   }
 }
 
-test fn myFunction() -> Unit effect Assert {
-  Assert::check(2 == 3, "oh my, that's a mistake");
+test fn myFunction() -> Unit effect Nonsense {
+  Assert::check(2 == 2, "two is two");
 }
 
 # capability
 
-runs: 0
+typecheck: E0506

@@ -9,9 +9,11 @@
 //! arms that produce a value — no special case at the surface
 //! (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`, goal 4).
 //!
-//! **Recognition is by name** — effect `Panic`, operation `raise` — mirroring
-//! the way the resolver pre-registers the `Assert::*` ops
-//! ([`ck_resolve::BuiltinAssert`]). Effect-operation *signatures* are not lifted
+//! **Recognition is by name** — effect `Panic`, operation `raise` — the same
+//! shape [`crate::narrow`] recognizes `Assert::guard` with, and sound for the
+//! same reason: N2 makes effect names project-globally unique (E0501), so at
+//! most one effect in a closure is named `Panic`.
+//! Effect-operation *signatures* are not lifted
 //! yet (the [signature pass](crate::signature) defers `OpId`), so the walker
 //! cannot route a `Panic::raise` call through the ordinary `Fn`-typed call path;
 //! this thin recognizer supplies the one property TY8 needs (the `Nothing`
