@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — values.md rule 3 says the two coercion surfaces are one
+//         operation; the turbofish does not narrow a computed collection bound
+//         and the annotated `let` does.
+// CELL: the `take ++ [v] ++ drop` cell-write, bound through the COERCION
+//       TURBOFISH.
+//
+// Law:     `docs/values.md` · "Self-typing and coercion" rule 3 — `let x: T = e`
+//          and `e::T` are "the SAME one coercion operation on two surfaces".
+// Position: the turbofish surface — the concatenation is pinned `::List<Int, 4>`
+//          in RETURN position, with no intervening `let`.
+//
+// `E0722: returning List<i64, 10> is outside the declared surface List<i64, 4>`.
+// Ten is the computed bound `4 + bucket(1) + 4` for the four-element case; the
+// pin is simply not consulted. The same expression through
+// `let joined: List<Int, 4> = ...` typechecks
+// (`list_concat_bound_narrows_through_a_let_slot`), so the two surfaces are NOT
+// one operation, and rule 3 is either wrong or unimplemented.
+//
+// OWNER CALL, and it is not cosmetic: `List` has no `set`, so this expression is
+// the only spelling of a list write there is, and which of the two surfaces
+// closes it decides how every bounded-collection update in the language is
+// written. `tests/corpus/ml_othello` leans on the `let` form in every board
+// write and every weight update.
+//
+// Discriminates: `main` reads index 2 back, so a compiler that started accepting
+// the turbofish must also produce 42 rather than a truncated list.
+
+mod Main
+
+fn set_at(xs: List<Int, 4>, i: Int, v: Int) -> List<Int, 4> =
+  ((xs.take(i::usize) ++ [v]) ++ xs.drop((i + 1)::usize))::List<Int, 4>
+
+fn main() -> Int = set_at([1, 2, 3, 4]::List<Int, 4>, 2, 42)[2]
+
+# capability
+
+typecheck: E0722

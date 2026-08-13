@@ -278,3 +278,7 @@ operation does not exist. Nothing truncates, anywhere, ever.
   want the load side made symmetric (a load takes all of a value or refuses, mirroring the store law), or is the one-word load legal as "reading the
   field's first member"? (Rec: symmetric, as its own small slice — asymmetry between store and load laws is the kind of exception that compounds;
   but it should ride AFTER 3d so the channel's consumers are settled.)
+
+  #29 sequencing addendum (orchestrator, 2026-08-13): the 3d recon showed Test::head()/entries() — the load-side asymmetry's two carriers — are among
+  the four forms 3d retires. If 3b -> 3d land first, #29 is likely MOOT rather than needing a re-cut. Recommendation updated: hold #29 until after 3d,
+  then re-check whether any Region load survives to be made symmetric.

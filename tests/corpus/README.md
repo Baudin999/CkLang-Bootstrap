@@ -26,7 +26,7 @@ never `config.{env}.ck` (docs/configuration.md). A multi-file app lives in its
 own folder. Module files are PascalCase to match their `mod Name` (modules.md);
 `config.*.ck` and `.env.*` files are not modules, so they stay lowercase.
 
-Current contents — **36 directories, one of which is not an app.**
+Current contents — **37 directories, one of which is not an app.**
 
 `stdlib/` is not a corpus app. It is the **injected standard library** every app
 and every runtime test compiles against (`--stdlib tests/corpus/stdlib`): the
@@ -101,9 +101,10 @@ CkLang buys by writing the word.
 
 The `plan_ai.md` capability path: training as an **auditable, bisectable,
 provable artifact** — the set of capabilities that exist only because the
-substrate is bit-deterministic, bounded and integer-native. Every stone is
-integer/fixed-point over `Tensor.ck` + `Alloc`; **zero float**, and no softmax,
-exp, or division anywhere.
+substrate is bit-deterministic, bounded and integer-native. Every stone but one
+is integer/fixed-point over `Tensor.ck` + `Alloc` (the exception is the last
+bullet, and it is the point of that entry); **zero float**, and no softmax, exp,
+or division anywhere.
 
 - **The substrate** — `tensor_matvec` (tensor as a geometric view: dot, strided
   matvec, the FREE TRANSPOSE by stride swap), `tensor_backprop` ("backward IS
@@ -123,6 +124,11 @@ exp, or division anywhere.
   proved to glue back together exactly), `tensor_unlearn` / `tensor_ttt_unlearn`
   (exact unlearning by replay — open research in float-land, mechanical here),
   `tensor_ttt` / `tensor_ttt_fed` (the tic-tac-toe perfect-play pipeline).
+- **Without the floor** — `ml_othello` (the only ML entry with no `Alloc`, no
+  `Floor` and no `Region`: Othello's rules, an integer square-value learner and
+  a diagonal-block TRANSFER experiment written entirely in records, `data` sums
+  and bounded lists, proving the integer-native capabilities do not depend on
+  the carved-region substrate).
 
 ### The capstones
 
