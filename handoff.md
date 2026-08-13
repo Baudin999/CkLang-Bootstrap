@@ -34,6 +34,12 @@ Updated: 2026-08-13 · branch: wip_v2 · tip: b8095003 (full gate green)
   may veto), effect mocks unwired (queue before slice 3).
 
 ## Next (dependency order)
+0. OWNER-ORDERED (2026-08-13) test-fn slice 4, after tests fully run:
+   `effect AST` — the effect through which a `test fn` parses source and
+   inspects the resulting AST as CkLang values (the §2d capture records ARE
+   the node types), making parsing testable from CkLang and retiring Rust
+   parser tests. Chain: slice 2 (dispatch) -> slice 3 (Assert actor +
+   effect mocks) -> slice 4 (effect AST).
 1. plan_determinism U0: sweep `+ unbounded` (ml_tictactoe; note Grammar probe
    found a second class: recursive data with no declared depth).
 2. plan_sizes S1a (T.size/T.bits) · S1b (T::M record half, own slice) · S1c.
