@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `sizeof::<T>()` where `T` carries a `String` field.
+//
+// Law:     `Types.ck:62-63` — `newtype String<size: Size> = (| position, len |)
+//          composes Sized<String, size>`, with `type String = String<64>` the
+//          LOCKED same-name alias. `Sized`'s contract is "size_of = size, by
+//          construction", so a String's `size` IS its content maximum in bytes
+//          and a String-bearing record has a fully composed footprint:
+//          CLAUDE.md §1.4, bounds compose, leaf to program.
+// Position: the `sizeof` query — the door that already REFUSED an unbounded
+//          type (`ck_driver/src/compile/fn_main.rs`, "has no static size").
+//          A record is the composing position: the String's bound has to
+//          travel through the record's Σ to reach the query.
+//
+// Discriminates: the exit code IS the folded number, so this cell cannot pass
+// on a clean compile. `Addr` = `street: String` (16-byte `(position, len)`
+// descriptor + its written 64-byte content) + `num: Int` (8) = 88. A fold that
+// counted only the descriptor would exit 24; one that ignored the field would
+// exit 8; one that still called the type unbounded would not link at all.
+//
+// MOVED by plan_determinism.md U1-pre (2026-08-13), and this is the cell that
+// records the move. Before it, `arena_size`'s `walk_nominal` pushed
+// `StringContent` for every String without ever reading the written bound, so
+// `Addr` was unbounded and this exact program was REFUSED at build with
+// "`sizeof::<Addr>()` has no static size — `Addr` is unbounded (a bare
+// `String` or un-`N`'d collection)". Probed both ways on the same source.
+
+mod Main
+
+record Addr { street: String, num: Int }
+
+fn main() -> Int = sizeof::<Addr>()::Int
+
+# capability
+
+runs: 88

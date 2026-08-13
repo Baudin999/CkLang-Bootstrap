@@ -651,17 +651,38 @@ impl<L: TypeLayout> Calc<'_, L> {
             return self.walk_record(path, id);
         }
         if let Some(mut descriptor) = self.descriptor_size(path, id) {
-            // The one fact the declaration cannot spell: a non-empty `String`'s
-            // BYTES live elsewhere in the region, so the descriptor bounds the
-            // handle and the content stays unbounded. `EmptyString` spells the
-            // same two words and has no content, so it needs no such row — and
-            // no longer needs to be recognised here at all.
+            // A non-empty `String`'s BYTES live elsewhere in the region, so the
+            // descriptor bounds only the `(position, len)` handle — but the
+            // declaration DOES spell the content's extent, and this is where it
+            // is read. `Types.ck`: `newtype String<size: Size> = (| position,
+            // len |) composes Sized<String, size>`, and `Sized`'s contract is
+            // "size_of = size, by construction". `size` is therefore the
+            // content's maximum in bytes, exactly as `N` is `List<T, N>`'s
+            // element count — the same written-bound shape, read by the same
+            // [`written_bound`].
+            //
+            // Bare `String` carries the bound too: `type String = String<64>`
+            // is a LOCKED same-name alias (docs/values.md, owner 2026-07-11),
+            // so the resolver hands this walk `Int(64)` for an unadorned
+            // `String`. There is no "unparameterized String" case to special-
+            // case — only a String whose bound is not a written constant.
+            //
+            // `EmptyString` spells the same two words and has no content, so it
+            // needs no such row and is not recognised here at all.
             if self.layout.is_string(id) {
-                descriptor.unbounded.push(component(
-                    path,
-                    "String",
-                    UnboundedReason::StringContent,
-                ));
+                match written_bound(args) {
+                    Some(n) => {
+                        descriptor.bounded_bytes = descriptor.bounded_bytes.saturating_add(n);
+                    }
+                    // The bound is not a written constant — a `size` parameter
+                    // still generic at this walk. Honest over a number: no
+                    // arithmetic is invented for it.
+                    None => descriptor.unbounded.push(component(
+                        path,
+                        "String",
+                        UnboundedReason::StringContent,
+                    )),
+                }
             }
             return descriptor;
         }
@@ -767,18 +788,8 @@ impl<L: TypeLayout> Calc<'_, L> {
     /// (or with no element) is reported unbounded (its descriptor stays
     /// counted).
     fn walk_list(&mut self, path: &str, id: TypeId, args: &[Ty]) -> TypeSize {
-        let mut elem: Option<&Ty> = None;
-        let mut bound: Option<u64> = None;
-        for a in args {
-            match a {
-                Ty::Value {
-                    value: ConstValue::Int(n),
-                    ..
-                } => bound = Some(*n),
-                other if elem.is_none() => elem = Some(other),
-                _ => {}
-            }
-        }
+        let elem = args.iter().find(|a| !matches!(a, Ty::Value { .. }));
+        let bound = written_bound(args);
         let label = self.layout.type_name(id);
         let Some(elem) = elem else {
             return unsizable(path, &label, UnboundedReason::ListWithoutBound);
@@ -803,6 +814,24 @@ impl<L: TypeLayout> Calc<'_, L> {
         out.unbounded.extend(stride.unbounded);
         out
     }
+}
+
+/// The **written bound** of a parameterized value type — the one shape a
+/// declared maximum takes in a type argument list: a `Ty::Value` holding an
+/// `Int`. `List<T, N>` and `String<N>` both spell their maximum this way
+/// (`Types.ck`), so both read it here rather than each knowing the shape.
+///
+/// `None` means the bound is not a written constant at this walk (a `size`
+/// parameter still generic), which is a reason to report unbounded — never a
+/// reason to substitute a default.
+fn written_bound(args: &[Ty]) -> Option<u64> {
+    args.iter().find_map(|a| match a {
+        Ty::Value {
+            value: ConstValue::Int(n),
+            ..
+        } => Some(*n),
+        _ => None,
+    })
 }
 
 /// A zero-bounded result carrying a single unbounded component.
