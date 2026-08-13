@@ -44,9 +44,26 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   divergence = provider DI runs on emit only; NEXT COMMIT (in flight, same
   agent): move provider DI to check — makes the diagnostic and the
   inexpressible cell honest. Then 3c-ii (actor substrate on test path), 3d.
-- FLAKE INVESTIGATION (in flight): SIGSEGVs in harness PROCESSES across 3+
-  binaries (capability x2, corpus, resident_equivalence child) + recurring
-  first-run-after-rebuild gate 101s + sizes_pin container contention.
+- FLAKE SOLVED — IT IS HARDWARE (merged): i9-14900KS Vmin Shift
+  Instability; physical core 16 (logical CPUs 8/9) mis-executes control
+  transfers — 79/79 impossible-IP faults on that core over 4 days
+  (p ~ 1e-59). The "container contention" class was the same defect:
+  unwrap_or(-1) rendered signal-killed children as exit numbers, and both
+  harnesses invited BLESSING the crash — fixed (common::exit_code panics
+  naming the signal). UNTIL THE CORE IS OFFLINED: run every gate under
+  `taskset -c 0-7,10-31`. Owner actions pending: offline cpu8/9 (sudo),
+  RMA (Intel 5-yr extended warranty covers this), BIOS Intel Defaults
+  check, optional taskset stopgap inside scripts/test.sh (owner call —
+  hardcodes this machine's topology).
+- plan_call_stack.md MERGED for owner review (611 L, nine [PROPOSED]
+  decisions). Probed IST: an untrapped raise reports ONE line, no frames,
+  no span (span words loaded then discarded); an actor crash logs as a
+  NORMAL despawn in the meta stream; corpus pins say call stack 0 B while
+  the spawn chain needs 409 B; check/run/query are a three-door asymmetry.
+  Design hinge: raise is an error-return transform, so the trail writes on
+  the propagation check's TAKEN branch — zero happy-path cost, no new
+  floor leaf. Stages 0-6; E0760+ proposed for the proof family (E0701-55
+  taken); guard returns as a synchronous narrow.
 - 3b: provider-INSTANCE DI along the declared row (OpDispatch grows past
   OpId->FnId) — this retires the ambient cell.
 - 3c: actor substrate on the test path (Supervisor root, registry, drain;
