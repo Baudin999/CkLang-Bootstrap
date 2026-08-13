@@ -121,6 +121,9 @@ Temporal — `date_literal_folds_to_epoch_days` · `date_show_is_iso_civil` ·
 
 `Geo` — `geo_literal_does_not_lex`.
 
+`String` — `bare_string_parameter_takes_a_string_64` · `string_char_surface` ·
+`descriptor_string_len` · `empty_string_descriptor_len`.
+
 App-declared types get the same treatment — `equals_and_ord_on_an_app_record` ·
 `equals_and_ord_on_an_app_newtype` · `show_on_an_app_record_and_newtype` ·
 `newtype_rep_in_record_field` · `descriptor_newtype_float_pair`.

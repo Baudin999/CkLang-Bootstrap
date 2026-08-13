@@ -89,9 +89,11 @@ provider table is `ck_resolve`'s C2 surface.
 
 ### Cells
 
-`tests/capability/` has no effect-row cells. The one behavioural fact it does
-record is `effect_row_is_not_checked_yet` — the marker cell for the
-unbuilt over-declaration check.
+`effect_row_is_not_checked_yet` is the marker cell for the unbuilt
+over-declaration check. `effect_declaration_without_a_test_block` pins the
+mandatory-`test`-block law at the declaration. There are no
+provider-resolution cells: probe before asserting, and the probe becomes a
+cell.
 
 There is a **deliberate planted defect** in `tests/corpus/greeter/Main.ck`: a
 `spawn` that over-declares `effect Log`, left there specifically to trip the

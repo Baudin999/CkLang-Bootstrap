@@ -176,7 +176,8 @@ Lists — `list_bound_is_a_maximum` · `list_size_field` · `list_param_index` �
 `find` `index_of` `contains` `any` `all` `min` `max` `sum` `reverse` `concat`
 `is_empty` `type_spelling` `drop_past_the_length`).
 
-Strings — `string_char_surface` · `empty_string_descriptor_len` ·
+Strings — `bare_string_parameter_takes_a_string_64` · `string_char_surface` ·
+`empty_string_descriptor_len` ·
 `empty_string_in_record_field` · `descriptor_string_len` ·
 `descriptor_list_len` · `descriptor_list_len_empty` ·
 `descriptor_list_len_in_record_field` · `descriptor_list_len_across_fn` ·

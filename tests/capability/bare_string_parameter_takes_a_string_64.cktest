@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the same-name alias law for `String`, at a fn parameter.
+//
+// Law:     `Types.ck:124-129` — "bare `String` ≡ `String<64>` — LOCKED RULE
+//          (owner, 2026-07-11): this same-name alias is MANDATORY … The
+//          resolver MUST carry a same-name alias + parameterized newtype
+//          together; that IS the rule, not a fixup to work around."
+//          So `hint: String`, `Show -> String` and every other bare-`String`
+//          surface in the stdlib denote the parameterised `String<64>`.
+// Position: a bare-`String` PARAMETER receiving a value whose slot was
+//          annotated `String<64>` — the crossing where the alias either holds
+//          or the two spellings are two types.
+//
+// Discriminates: the annotated `let` is the widening (the literal buckets
+// smaller than 64), and the call then has to accept it at the bare spelling.
+// If `String` and `String<64>` were distinct types the call would not
+// typecheck, so a clean compile alone would already be evidence — but a clean
+// compile is weak evidence in this matrix, so the arithmetic carries it:
+// `widen` returns a value the exit code depends on, and the program cannot
+// reach 42 without actually calling through the parameter.
+//
+// This is the front half of the pair; the back half — whether the DESCRIPTOR
+// crosses intact — is `descriptor_string_len`.
+
+mod Main
+
+fn widen(s: String) -> Int = 7
+
+fn main() -> Int {
+  let a: String<64> = "hi";
+  widen(a) + 35
+}
+
+# capability
+
+runs: 42

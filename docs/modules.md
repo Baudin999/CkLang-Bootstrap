@@ -94,6 +94,11 @@ Module-graph rules are gated by `architecture/main.rs::r1_manifests_match_expect
 and `r2_expected_graph_is_acyclic`; file and function size ceilings by
 `r3_no_file_exceeds_loc_cap` and `r4_no_function_exceeds_loc_cap`.
 
+Cells — `header_without_an_implementation` (the two-file law at the missing-impl
+half) · `actor_shared_protocol_page` · `plain_newtype_operator_across_a_module_boundary` ·
+`tag_newtype_operator_across_a_module_boundary` · `money_crosses_a_fn_boundary`.
+The mirror position, an impl with no header, has no cell yet.
+
 ---
 
 ## Open (owner)
