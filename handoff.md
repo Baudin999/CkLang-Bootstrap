@@ -35,13 +35,18 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   empty closure has zero effects); ops at the driver seam (Panic precedent —
   the tier materializes predicate source text). By-name recognizers'
   soundness re-grounded on N2/E0501.
-- 3b DISSOLVED into 3c after probes: a provider instance has no referent —
-  an actor is the ONLY stateful unit and an actor cannot implement an
-  effect op (provides accepted silently, then E0503 at the call site on
-  the emit path only; check and run disagree). 3c-i (IN FLIGHT, same
-  agent): the actor-backed provider — provides may name an actor, ops
-  dispatch to its handlers, unsupplied-op diagnosed AT the provides clause.
-  3c-ii next: actor substrate on the test path. 3d unchanged.
+- 3c-i MERGED (ffaad5dd): actor X provides E parses/binds/dispatches
+  (stateless helpers are ops; clause rides the desugar side-table). Probed:
+  actor-provided op runs 42. todo_effect 2 traps -> 0 as predicted.
+  Boundary found: a STATEFUL helper becomes an Ops trait method (not a
+  module item) — unregistrable AND uninstantiable; the unsupplied-op
+  diagnostic was deliberately NOT landed (it would lie). Check/run
+  divergence = provider DI runs on emit only; NEXT COMMIT (in flight, same
+  agent): move provider DI to check — makes the diagnostic and the
+  inexpressible cell honest. Then 3c-ii (actor substrate on test path), 3d.
+- FLAKE INVESTIGATION (in flight): SIGSEGVs in harness PROCESSES across 3+
+  binaries (capability x2, corpus, resident_equivalence child) + recurring
+  first-run-after-rebuild gate 101s + sizes_pin container contention.
 - 3b: provider-INSTANCE DI along the declared row (OpDispatch grows past
   OpId->FnId) — this retires the ambient cell.
 - 3c: actor substrate on the test path (Supervisor root, registry, drain;
