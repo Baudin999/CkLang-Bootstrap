@@ -192,8 +192,9 @@ I agree, deferred until phase-out
 
   New this session (orchestrator, 2026-08-13 — from the 3c-ii slice):
 
-  [Answers to #25–#32 written by Claude at the owner's direction, 2026-08-13,
-  applying the owner's standing doctrine; the owner may veto any of them.]
+  [Answers to #25–#34 written by Claude at the owner's direction, 2026-08-13,
+  applying the owner's standing doctrine; the owner may veto any of them.
+  #33 carries the owner's live statement verbatim.]
 
   25. ▲ A LIVE §1 violation in the FS-test cell law, found while threading the tick drain onto the test path. `Test.ck`'s `arm(head, entries)` passes
   two `Region` values (two machine words each) through `test_cell_store`, which writes at offsets 0 and 8 — so the second Region's size word lands at
@@ -375,9 +376,52 @@ beats a whole that ships a carve-out.
   is entangled with the memory-at-startup law and sizes' program footprint. Recommendation (the #30 reasoning verbatim): a Program.ck slice of its
   own — it already has three named consumers waiting (memory-at-startup determinism, sizes' program Σ, 3b's provider instances).
 
+Owner statement (live, 2026-08-13): "Program.ck is the root of our DI and our
+configuration. It's a must. Even if we do it quick and dirty, the Program.ck
+is very important."
+
+Ruled accordingly: its own slice, before 3b-general — the recommendation is
+confirmed by the owner's own words, and Program.ck is not a corner of
+anything; it is the ROOT of DI and configuration, with three consumers
+already waiting (memory-at-startup, sizes' program Σ, provider instances).
+Scope of the first slice: items 1+2, the irreducible core — the per-actor
+instance-count declaration form + loader path, and boot-time instantiation
+under the root Supervisor with refs reachable for threading. Items 3+4 (DI
+resolution to the declared instance, the zero/more-than-one refusal) ride the
+3b slice that consumes them. On "quick and dirty," recorded with its honest
+reading: QUICK means the minimal declaration roster (instance counts and
+nothing speculative — no lifecycle policies, no per-env instance overrides,
+nothing a consumer has not asked for), DIRTY never means a law broken — no
+hand-asserted capacity, no runtime check, no name probe; a small lawful slice
+now beats a large one later, and the small one is what the three consumers
+need. Cells for the declaration form and the loader refusals in the same
+commit.
+
   34. ▲ Where does "boot" happen for a free `fn main` app? compile/mod.rs: the app's own fn main always WINS; Bootstrap.ck (Supervisor, spawns)
   runs only when an actor app declares no fn main. So the canonical 3b-general shape has no boot phase to hang a declared instance on, and the fork
   is walled on both sides: a compiler-synthesised Supervisor+instances prologue is a driver-synthesized body (hard stop, and silently changes every
   existing fn main program's startup); author-written startup needs a way to hand the instance to the effect, which is new syntax (#31: "adds NO
   new syntax"). Ruling needed: does a fn main app get a defined boot semantics (and if so, whose law is it), or are provider ACTORS an
   actor-app-topology feature that a free fn main simply cannot bind (3b-general then re-scopes to actor apps)?
+
+A fn main app gets defined boot semantics, and the law is Program.ck's — the
+fork is walled on both sides only because it offers the wrong two owners.
+Boot is neither a compiler-synthesised prologue (Rust magic) nor author
+fn-main code (new syntax): it is the DECLARED semantics of Program.ck,
+executed by Bootstrap.ck — CkLang running CkLang, the sanctioned pattern.
+Program.ck declares the instances; Bootstrap.ck starts them under the root
+Supervisor before entry, for EVERY app shape; entry (fn main or actor
+topology) is an entry, not a topology class. Note this slice DELETES a
+special case rather than adding one: Bootstrap.ck's hard-coded
+`spawn Main::Main only` is a name-shaped carve-out, and Program.ck-driven
+boot is its generalization — shrink is the only legal direction. The
+"silently changes every fn main program" wall does not hold: a program whose
+Program.ck declares no instances has no boot phase and is byte-identical to
+today — the boot is opt-in by declaration, never ambient. The "hand the
+instance to the effect" wall does not hold either: #31 already ruled the
+binding (config's Effect <- Provider + the declared instance IS the
+instance) and #30's graph threads the handle from the entry frame — the
+author spells nothing. So provider actors are NOT an actor-app-only feature;
+the actor is the computational unit everywhere, per "there are only actors."
+3b-general does not re-scope — it waits on #33's slice, which this ruling
+makes the single blocker.
