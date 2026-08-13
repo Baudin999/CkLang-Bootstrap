@@ -50,4 +50,4 @@ Three reasons:
 - [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.
 - [effect_file.md](effect_file.md) — primary consumer.
 - [../actors.md](../actors.md) — `http` slot uses path patterns.
-- [../http-routing.md](../networking.md) — language-level routing built on `Path::matches`.
+- [../networking.md](../networking.md) — language-level routing built on `Path::matches`.

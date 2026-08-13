@@ -6,7 +6,7 @@
 
 `TaggedValue` is the runtime-tagged value type used in `MetaEvent` payloads that need to carry **arbitrary** values — values whose type the meta-substrate consumer is not expected to know statically at the point of dispatch.
 
-Per [../meta-substrate.md](../meta-stream.md): "`TaggedValue` is the runtime-tagged-value type defined by the stdlib (a closed sum type over the language's primitives plus user-defined records and variants — its exact shape lives in [../types.md](../values.md) once finalized)."
+Per [../meta-stream.md](../meta-stream.md): "`TaggedValue` is the runtime-tagged-value type defined by the stdlib (a closed sum type over the language's primitives plus user-defined records and variants — its exact shape lives in [../values.md](../values.md) once finalized)."
 
 ## Why this type exists
 
@@ -22,7 +22,7 @@ Without `TaggedValue`, the substrate would need either a `String`-typed "render 
 - **Existence as a stdlib closed sum type.**
 - **Range: language primitives plus user-defined records and variants.** Bool, ints, floats, `Char`, `String`, `EmptyString`, `Bytes`, `Unit`, every user `record` and every user `data` variant — all have a `TaggedValue` representation.
 - **Used by `MetaEvent` variants** that need to carry arbitrary values.
-- **It is closed.** Per [../principles.md#closed-modules](../principles.md#closed-modules), no third-party extension. The set of variants is the language's set.
+- **It is closed.** Per [../principles.md#closed-modules](../principles.md), no third-party extension. The set of variants is the language's set.
 
 ## What is pending design
 
@@ -37,13 +37,13 @@ Per [open question #5](../README.md):
 
 ## Why this is *intentionally* not yet specified
 
-`TaggedValue` is referenced from many `MetaEvent` variants ([../meta-substrate.md](../meta-stream.md)) but is itself the most expensive single design decision in the stdlib — it interacts with reflection, with serialization, with the meta-substrate wire format ([open question #13](../README.md)), and with the cost model of `debug` mode (every `StateMutated` event encodes a `TaggedValue`). Premature shape-locking risks needing to revisit it in v2.
+`TaggedValue` is referenced from many `MetaEvent` variants ([../meta-stream.md](../meta-stream.md)) but is itself the most expensive single design decision in the stdlib — it interacts with reflection, with serialization, with the meta-substrate wire format ([open question #13](../README.md)), and with the cost model of `debug` mode (every `StateMutated` event encodes a `TaggedValue`). Premature shape-locking risks needing to revisit it in v2.
 
 The shape lands when [open question #5](../README.md) is closed, alongside the stdlib design pass.
 
 ## See also
 
 - [../open-questions.md#5-taggedvalue-shape](../README.md) — canonical open-question record.
-- [../meta-substrate.md](../meta-stream.md) — primary consumer.
+- [../meta-stream.md](../meta-stream.md) — primary consumer.
 - [effect_meta.md](effect_meta.md) — the substrate effect.
 - [type_primitives.md](type_primitives.md), [type_strings.md](type_strings.md), [type_collections.md](type_collections.md) — what `TaggedValue` ranges over on the primitive side.

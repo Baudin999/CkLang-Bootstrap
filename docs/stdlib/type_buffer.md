@@ -79,7 +79,7 @@ standard split ([syntax.md](../syntax.md)).
 
 `freeze` returns a plain `List<T>`, which *includes* the empty list — `List<T>`
 is not split into empty / non-empty (the deliberate non-uniformity in
-[../types.md](../values.md)).
+[../values.md](../values.md)).
 
 ## `StringBuf` — builds a `String`
 
@@ -239,5 +239,5 @@ payload — `freeze` it to the immutable type at the boundary.
 - [effect_alloc.md](effect_alloc.md) — why building carries `Alloc<Ctx>`.
 - [../principles.md](../principles.md) — no GC; the ownership/move model `freeze`
   rides.
-- [../types.md](../values.md) —
+- [../values.md](../values.md) —
   why `List<T>` has no empty-type but `String` does.

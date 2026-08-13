@@ -17,7 +17,7 @@ Expected surface (sketched):
 - Iteration via the `Iter` trait.
 - `map`, `filter`, `fold`, `collect`, `concat`.
 - Construction: `List::new()`, `[a, b, c]` literal, comprehension syntax (pending).
-- Pattern matching with `[]`, `[head, ..tail]`, `[a, b, c]` — see [../syntax.md](../syntax.md#list-patterns).
+- Pattern matching with `[]`, `[head, ..tail]`, `[a, b, c]` — see [../syntax.md](../syntax.md).
 
 `List<T>` is **immutable**; transformations produce new lists. Mutable list-style storage lives inside actor state (mutable shared memory within an actor; see [../actors.md](../actors.md)).
 
@@ -55,7 +55,7 @@ Heterogeneously-typed fixed-arity product.
 - Pattern matching syntax for tuples.
 - Whether tuples are visually distinct from grouping parentheses and from record literals.
 
-Until locked, prefer named records over tuples for anything with more than two components. The `Tuple<…>` type appears in some signatures (`List<Tuple<String, String>>` in [../types.md](../values.md)); those will be revised when tuple syntax lands.
+Until locked, prefer named records over tuples for anything with more than two components. The `Tuple<…>` type appears in some signatures (`List<Tuple<String, String>>` in [../values.md](../values.md)); those will be revised when tuple syntax lands.
 
 ## What is locked across all four
 
@@ -76,7 +76,7 @@ Until locked, prefer named records over tuples for anything with more than two c
 
 ## See also
 
-- [../types.md](../values.md) — declarations, generics, pattern matching.
+- [../values.md](../values.md) — declarations, generics, pattern matching.
 - [../syntax.md](../syntax.md) — list-pattern syntax.
 - [type_strings.md](type_strings.md) — `String` is *not* a collection; the non-empty rule is deliberately non-uniform with `List<T>`.
 - [effect_alloc.md](effect_alloc.md) — every collection construction is an `Alloc<Ctx>` site.

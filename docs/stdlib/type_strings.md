@@ -63,7 +63,7 @@ The match is exhaustive: every value of `String or EmptyString` is covered.
 
 ## Why this is non-uniform with `List<T>`
 
-`List<T>` is not split into a non-empty type and an `EmptyList` type. The reasoning is in [../types.md](../values.md): text is not a collection, the empty-string failure mode is real-world frequent in ways the empty-list failure mode is not, and the type system can fix it cheaply. For lists, the empty case is handled at the pattern-match site using `[]` (see [../syntax.md](../syntax.md#list-patterns)).
+`List<T>` is not split into a non-empty type and an `EmptyList` type. The reasoning is in [../values.md](../values.md): text is not a collection, the empty-string failure mode is real-world frequent in ways the empty-list failure mode is not, and the type system can fix it cheaply. For lists, the empty case is handled at the pattern-match site using `[]` (see [../syntax.md](../syntax.md)).
 
 This is a deliberate non-uniformity. Uniformity is a strong aesthetic in the language; here it loses to the practical history of string-related bugs.
 
@@ -94,13 +94,13 @@ Conversion between `String` and `Bytes`:
 
 ## `StringBuf`
 
-**Status: Pending.** Sketched in [../types.md](../values.md): "There is only one `String` type. Mutable buffers are `StringBuf` (sketch)."
+**Status: Pending.** Sketched in [../values.md](../values.md): "There is only one `String` type. Mutable buffers are `StringBuf` (sketch)."
 
 The expected role: a mutable scratch buffer for building strings, with a final `freeze()` (or similar) producing an immutable `String` or `EmptyString`. The exact API is pending. Until designed, build strings by concatenation or by collecting into a list and joining.
 
 ## Tuple-literal syntax
 
-The shape of tuple literals — `(a, b)`, `{a, b}`, or something else — is open per [../types.md](../values.md). Irrelevant to `String` semantics directly, mentioned here only because the same "tentative" tag applies to several string-adjacent items.
+The shape of tuple literals — `(a, b)`, `{a, b}`, or something else — is open per [../values.md](../values.md). Irrelevant to `String` semantics directly, mentioned here only because the same "tentative" tag applies to several string-adjacent items.
 
 ## See also
 

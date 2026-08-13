@@ -142,7 +142,7 @@ data SqlErr composes Error {
 ```
 
 `ConnectionFailed`, `StatementFailed`, and `ConstraintViolation` are **bare**
-([../types.md](../values.md)):
+([../values.md](../values.md)):
 the engine's own message is not a payload — it goes into the mandatory `hint`
 (the constructor's trailing argument), so a separate `String` would only
 duplicate it. `TypeMismatch` keeps `column` and `expected` because those are
@@ -156,7 +156,7 @@ this is the same bet as everywhere else in the language.
 ## Composition and encapsulation
 
 This is the design rule the database case exists to pin down. It is stated in
-full in [../effects.md](../effects.md#effects-that-compose--encapsulation); the
+full in [../effects.md](../effects.md); the
 short version, applied to `Sql`:
 
 1. **Contract operations are rowless.** The `fn query` / `fn execute`
@@ -194,11 +194,11 @@ use syscalls without anyone declaring `effect Syscall`.
 **capability budget**: the set of effects a provider of `Sql` is *permitted* to
 use in its implementing functions. A provider whose effect rows reach outside
 this set is a compile error (`E0511` — see
-[../effects.md](../effects.md#the-capability-budget)).
+[../effects.md](../effects.md)).
 
 The budget is a security boundary, not an ergonomic one. It extends the
 supply-chain rationale that already makes effect names project-globally unique
-(see [../effects.md](../effects.md#name-uniqueness)): a third-party `Sql`
+(see [../effects.md](../effects.md)): a third-party `Sql`
 provider you pull in **cannot** secretly `Proc::spawn` a subprocess, read
 arbitrary files outside its declared `File` use, or open unrelated network
 connections — because `Proc` is not in `Sql`'s budget and the compiler refuses
@@ -228,7 +228,7 @@ budget) and never touches `Net` or `Async`.
 ## Providers — two shapes
 
 `Sql` has the same provider-form split as every effect (see
-[../effects.md](../effects.md#module-providers-vs-actor-providers)), and the
+[../effects.md](../effects.md)), and the
 database case shows both forms doing real work.
 
 ### Embedded SQLite — a floor provider
@@ -371,20 +371,20 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
 - **`Row` accessor ergonomics.** Decoding via `match row.cells[...]` is verbose;
   a typed-accessor or row-to-record derivation is a candidate for the design pass.
 - **Connection configuration.** Provider *selection* is settled (config's
-  `Sql <- PgClient` — see [../effects.md](../effects.md#resolving-an-effect-to-a-provider)),
+  `Sql <- PgClient` — see [../effects.md](../effects.md)),
   and *where* the DSN/credentials live is now settled too: the
   [`.env` values layer](../effects.md), not `config.{env}.ck`. What
   remains open is the *injection mechanism* — a `Sql` provider's budget excludes
   `Proc`, so it cannot read `DATABASE_URL` itself; the runtime must inject the
   value into the provider's `spawn` args. That wiring is the cross-cutting gap
-  tracked in [../configuration.md](../effects.md).
+  tracked in [../effects.md](../effects.md).
 - **`Async` dependency for server providers.** The composed-provider shape
   above depends on `Async`, still `Pending` ([effect_async.md](effect_async.md)).
   The embedded floor provider does not, which is why it ships first.
 
 ## See also
 
-- [../effects.md#effects-that-compose--encapsulation](../effects.md#effects-that-compose--encapsulation) — the composition rule and the `permits` budget, in full.
+- [../effects.md#effects-that-compose--encapsulation](../effects.md) — the composition rule and the `permits` budget, in full.
 - [effect_net.md](effect_net.md), [effect_file.md](effect_file.md) — the leaf effects `Sql` providers build on.
 - [effect_async.md](effect_async.md) — blocks the server-provider and streaming shapes.
 - [type_collections.md](type_collections.md) — `Map`/`List`; `Map` lookup return-shape is pending.

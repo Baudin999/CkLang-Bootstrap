@@ -4,7 +4,7 @@
 `LogLevel`/`LogLine` types, the test-mock shape, the standard provider set, and
 the filtering model are settled here. What remains open is *provider* tuning
 (a custom sink's own value injection), which is the cross-cutting gap tracked
-in [../configuration.md](../effects.md).
+in [../effects.md](../effects.md).
 
 ## Role
 
@@ -49,13 +49,13 @@ effect Log {
 Six levels, one parameter each. `msg` is `String` (structurally non-empty — see
 [type_strings.md](type_strings.md)), so `Log::info("")` is a compile error: a
 log line with no text is never useful. Operations are rowless — the capability
-*is* the effect ([../effects.md](../effects.md#effects-that-compose--encapsulation));
+*is* the effect ([../effects.md](../effects.md));
 the sink lives in the provider.
 
 ### Why six levels — and what `fatal` does *not* mean
 
 `trace` and `fatal` extend the locked-minimum `debug`/`info`/`warn`/`error`
-([../effects.md](../effects.md#standard-effect-set)) to the conventional six, so
+([../effects.md](../effects.md)) to the conventional six, so
 code ported from other logging libraries lands on familiar names. Two of those
 names sit next to other language mechanisms, and the boundaries are explicit:
 
@@ -70,14 +70,14 @@ names sit next to other language mechanisms, and the boundaries are explicit:
   [`Proc::exit`](effect_proc.md). `fatal` exists for the human-readable line a
   program emits *right before* it raises or the supervisor kills the actor — the
   text companion to the structured `PanicRaised` meta event. Keeping `fatal`
-  inert preserves the [failure-and-observation](../principles.md#failure-modes-and-the-observation-axis)
+  inert preserves the [failure-and-observation](../principles.md)
   rule that one mechanism (`Panic`) owns failure: logging never doubles as
   control flow.
 
 ## The test mock
 
 Every effect ships a mandatory in-memory `test` block
-([../effects.md](../effects.md#the-test-block)). `Log`'s mock records every line
+([../effects.md](../effects.md)). `Log`'s mock records every line
 — level and message — into one ordered list:
 
 ```
@@ -99,7 +99,7 @@ test {
 
 A test names `(l: Log)` to get a fresh mock and reads `l.entries` directly —
 inspection is a plain state read, never a getter
-([../effects.md](../effects.md#mocks-as-parameters)):
+([../effects.md](../effects.md)):
 
 ```
 fn say_hello(name: String) -> Unit effect Log {
@@ -146,7 +146,7 @@ on the filter.
 
 Because `LOG_LEVEL` is a runtime value, verbosity changes per environment with
 no recompile — a deployment exports `LOG_LEVEL=debug` to override the file
-(precedence in [../configuration.md](../effects.md)). This is
+(precedence in [../effects.md](../effects.md)). This is
 why filtering is *not* compile-time elision and *not* gated by the run-mode
 system: run-modes gate `Meta`, `LOG_LEVEL` gates `Log`, and the two are
 independent knobs.
@@ -158,7 +158,7 @@ independent knobs.
 [the todo config](../../tests/corpus_parked/todo/config.dev.ck) describe `Log` as
 "having several sinks" and select one with `Log <- StdoutLog`. With more than
 one implementation, resolution requires the environment's config to pick one
-([../effects.md](../effects.md#resolving-an-effect-to-a-provider)):
+([../effects.md](../effects.md)):
 
 | Provider | Sink |
 |---|---|
@@ -170,19 +170,19 @@ All three are **leaf providers** — they render a `LogLine` to text and write i
 to their sink via the native floor, with the leaf-only effect budget
 (`Alloc`/`Meta`/`Panic` and nothing else). A leaf `Log` provider therefore
 **cannot** call `Proc::env` to read its own configuration — which is the
-deliberate security property in [../configuration.md](../effects.md),
+deliberate security property in [../effects.md](../effects.md),
 and the reason `LOG_LEVEL` is a runtime-applied reserved key rather than
 something `FileLog` reads itself.
 
 Each provider writes its own `test fn`s proving it reaches its sink; for
 *consumers*, all three inherit `Log`'s `test {}` mock — testing routes through
 the interface, with no `config.test.ck`
-([../effects.md](../effects.md#resolving-an-effect-to-a-provider)).
+([../effects.md](../effects.md)).
 
 ### Customizing the mock without a provider
 
 To give a test different mock behavior, do **not** redefine `Log` (a second
-`effect Log` is an [E0501 name collision](../effects.md#name-uniqueness)) and do
+`effect Log` is an [E0501 name collision](../effects.md)) and do
 not bind a provider. Derive a test-only effect with `with`, which reuses `Log`'s
 interface and replaces only the mock:
 
@@ -194,7 +194,7 @@ test fn f(l: ExtraTestLog) { ... }   // names the derived effect
 
 `ExtraTestLog` is a new, unique name, so it does not collide with `Log`. Same
 `with` semantics as records: replace the named members, keep the rest
-([../actors.md](../actors.md#test), [../effects.md](../effects.md#custom-mocks)).
+([../actors.md](../actors.md), [../effects.md](../effects.md)).
 
 ## `Log` vs `Meta`
 
@@ -235,7 +235,7 @@ weaker telemetry path.
 
 - **Custom-sink tuning.** A user `provides Log` sink that needs its own values
   (a file path, a rotation size) hits the cross-cutting provider value-injection
-  gap — see [../configuration.md](../effects.md).
+  gap — see [../effects.md](../effects.md).
   `LOG_LEVEL` is settled because it is a reserved runtime key; a sink's *own*
   parameters are not.
 - **Log line metadata.** Whether the runtime stamps each `LogLine` with a
@@ -245,7 +245,7 @@ weaker telemetry path.
 
 ## See also
 
-- [../configuration.md](../effects.md) — the `.env` layer and the `LOG_LEVEL` reserved key.
+- [../effects.md](../effects.md) — the `.env` layer and the `LOG_LEVEL` reserved key.
 - [../effects.md](../effects.md) — effect mechanics, the `test` block, resolution.
 - [effect_meta.md](effect_meta.md) — the structured-events sibling channel.
 - [effect_panic.md](effect_panic.md) — failure transport; why `fatal` is not it.

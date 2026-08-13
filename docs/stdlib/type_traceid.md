@@ -4,7 +4,7 @@
 
 ## Role
 
-`TraceId` is the correlation identifier used in `MetaEvent` envelopes (see [../meta-substrate.md](../meta-stream.md)). Every event the meta substrate emits carries a `TraceId`. Subscribers reconstruct causality across the program by grouping events that share an ID.
+`TraceId` is the correlation identifier used in `MetaEvent` envelopes (see [../meta-stream.md](../meta-stream.md)). Every event the meta substrate emits carries a `TraceId`. Subscribers reconstruct causality across the program by grouping events that share an ID.
 
 Locked in [../types.md#standard-stdlib-types](../values.md).
 
@@ -27,16 +27,16 @@ Expected operations:
 
 Tentatively:
 
-- A `MetaEvent` emitted in actor *A* during the handling of a message from actor *B* inherits *B*'s `TraceId` for the originating message. This is what makes `MessageSent` / `MessageReceived` correlation useful (see [../meta-substrate.md](../meta-stream.md)).
+- A `MetaEvent` emitted in actor *A* during the handling of a message from actor *B* inherits *B*'s `TraceId` for the originating message. This is what makes `MessageSent` / `MessageReceived` correlation useful (see [../meta-stream.md](../meta-stream.md)).
 - An HTTP request entering through the `http` slot starts a fresh `TraceId` (or adopts a propagated one if the incoming request carries trace headers).
 - `Main`'s entry starts a `TraceId` for the program's lifetime trace.
 
-The exact propagation rules are part of the meta-substrate design and will be finalized in [../meta-substrate.md](../meta-stream.md).
+The exact propagation rules are part of the meta-substrate design and will be finalized in [../meta-stream.md](../meta-stream.md).
 
 ## What is locked
 
 - **Existence and role** ([../types.md#standard-stdlib-types](../values.md)).
-- **Present on every `MetaEvent`** envelope (see [../meta-substrate.md](../meta-stream.md)).
+- **Present on every `MetaEvent`** envelope (see [../meta-stream.md](../meta-stream.md)).
 - **Opaque to user code.** The token is not parsed or manipulated structurally; equality and display are the user-facing operations.
 
 ## What is pending design
@@ -48,6 +48,6 @@ The exact propagation rules are part of the meta-substrate design and will be fi
 
 ## See also
 
-- [../meta-substrate.md](../meta-stream.md) — primary consumer; trace correlation across the event stream.
+- [../meta-stream.md](../meta-stream.md) — primary consumer; trace correlation across the event stream.
 - [effect_meta.md](effect_meta.md) — the substrate effect.
 - [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.

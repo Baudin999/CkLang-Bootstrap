@@ -12,7 +12,7 @@
 `Assert::*` records **observations about the running program** onto the
 [meta substrate](../meta-stream.md). An assert is **not** a returned error and
 **not** a raised panic — it is the third category, on a different axis (see
-[../assert.md](../meta-stream.md)). It does not change what the program computes.
+[../meta-stream.md](../meta-stream.md)). It does not change what the program computes.
 
 There are two shapes:
 
@@ -24,7 +24,7 @@ There are two shapes:
   through the Panic transport and poisons the transaction.
 
 Both emit; both block commit on failure. The difference is **continue vs.
-abandon-now**. The model rationale is in [../assert.md](../meta-stream.md); this file is
+abandon-now**. The model rationale is in [../meta-stream.md](../meta-stream.md); this file is
 the operation contract.
 
 ## Contract
@@ -59,15 +59,17 @@ effect Assert {
 
 ### Key properties
 
-- **Ambient — no binding, no effect row.** `Assert::*` is always callable with no
-  import or per-call-site provider wiring, the way [`Meta`](effect_meta.md) is
-  implicitly bound in every actor. You never write `effect Assert`.
-- **Signature-invisible — even `guard`'s raise.** Calling any `Assert::*` adds
-  **nothing** to a function's effect row. `guard` reuses the Panic *transport* but
-  contributes **no `effect Panic`**. This is load-bearing: it is what lets the
-  "drive raises to zero" gate ([../errors.md](../errors.md#effect-panic-is-a-smell-in-application-code))
-  actually reach zero, so `effect Panic` keeps meaning *exactly* "an explicit,
-  non-assert `Panic::raise` lives here."
+- ~~**Ambient — no binding, no effect row.**~~ **SUPERSEDED (owner ruling,
+  2026-08-13):** `Assert` is an actor and `effect Assert` is an ordinary row
+  entry. A `test fn` names it; `Assert::check(cond, msg)` sends to the actor.
+  See [`../meta-stream.md`](../meta-stream.md).
+- ~~**Signature-invisible — even `guard`'s raise.**~~ **SUPERSEDED** by the same
+  ruling. Asserting is visible in the signature like every other effect, and the
+  "drive raises to zero" gate ([../errors.md](../errors.md)) no longer leans on
+  an invisible one. Whether `guard`'s fatal, narrowing shape survives the move
+  to an actor is an open question, recorded in
+  [`../meta-stream.md`](../meta-stream.md) — narrowing needs a result at the
+  call site and a send has none.
 - **`guard` is the only fatal op; the soft op set grows.** `guard` is fixed — the
   single narrowing, abandon-on-failure operation. The soft comparators expand as
   the compiler-test framework's needs drive them; the surface above is the initial
@@ -86,7 +88,7 @@ effect Assert {
 |---|---|---|
 | On pass | emit observation, continue | emit, **narrow** types, continue |
 | On fail | emit observation, **continue** | emit, **raise `AssertViolation`**, abandon handler |
-| Effect row | adds nothing | adds nothing (no `effect Panic`) |
+| Effect row | `effect Assert` (2026-08-13) | `effect Assert` (2026-08-13) |
 | Transaction | poisons on fail | poisons on fail |
 | Caught by | n/a (no raise) | `catch(e: AssertViolation)` / supervisor / test runner |
 | GoogleTest analogue | `EXPECT_*` | `ASSERT_*` |
@@ -96,7 +98,7 @@ effect Assert {
 Every assert emits a `MetaEvent` — `AssertEvaluated` — carrying the common header
 plus the predicate text, `passed`, and (for comparators) the operands as
 `TaggedValue` for a reconstructable diff (see
-[../meta-substrate.md](../meta-stream.md)). That
+[../meta-stream.md](../meta-stream.md)). That
 emission is **observation** — it is *not* what gates the commit.
 
 A message handler is a transaction. A failed assert (soft or `guard`) is **poison**:
@@ -113,12 +115,12 @@ This keeps two decisions at two layers — the `detection ≠ recovery` split:
   transaction — destroy, restart, retry, alert — is a separate supervision policy
   decided by the meta layer, the consumer that reads the stream. The assert never
   decides this, and the commit gate never reaches for it. See
-  [../assert.md](../meta-stream.md).
+  [../meta-stream.md](../meta-stream.md).
 
 ## The provider seam: test vs. production
 
 `Assert::*` are the same call sites everywhere; the **bound provider** differs by
-environment (see [modules.md](../modules.md#provider-modules-mod-name-provides-effect)):
+environment (see [modules.md](../modules.md)):
 
 - **Test provider** — emits to the meta test layer, can snapshot the stack, and
   (OPEN) drive mutations / `seed fn`s. In tests, `assert` *is* the instrumentation.
@@ -131,11 +133,11 @@ environment (see [modules.md](../modules.md#provider-modules-mod-name-provides-e
 - **`AssertViolation` runtime detail.** The payload `guard` raises is a bare
   [`Error`](type_err.md#assertviolation); only its meta reconciliation (operand
   capture, soft-vs-`guard` mark on `AssertEvaluated`) is still being finalized in
-  [../meta-substrate.md](../meta-stream.md).
+  [../meta-stream.md](../meta-stream.md).
 - **Soft op-set growth.** Driven by the compiler-test comparators; additions are
   upstream (closed-modules).
 - **Active test orchestration** and **test-meta-layer vs. main `Meta`** — its own
-  design pass; see [../assert.md](../meta-stream.md).
+  design pass; see [../meta-stream.md](../meta-stream.md).
 - **Assert scope (decided) + transactions (deferred).** Asserts aggregate over the
   **entire call chain from the actor's trigger** — the HTTP handler or the message
   handler, root to return, within the triggered actor (an outgoing message that
@@ -146,7 +148,7 @@ environment (see [modules.md](../modules.md#provider-modules-mod-name-provides-e
 
 ## See also
 
-- [../assert.md](../meta-stream.md) — the model: meta-substrate observation, soft vs.
+- [../meta-stream.md](../meta-stream.md) — the model: meta-substrate observation, soft vs.
   `guard`, the commit gate, the provider seam.
 - [type_err.md](type_err.md#assertviolation) — `AssertViolation`, the bare `Error`
   that `guard` raises.

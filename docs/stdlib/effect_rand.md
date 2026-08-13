@@ -8,7 +8,7 @@
 
 ## Operation surface (sketched)
 
-Per [../effects.md](../effects.md#standard-effect-set):
+Per [../effects.md](../effects.md):
 
 ```
 effect Rand {

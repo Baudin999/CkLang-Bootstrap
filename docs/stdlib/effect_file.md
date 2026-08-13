@@ -69,7 +69,7 @@ effect File {
 ### Three read/write/append variants — byte, text, lines
 
 `read`/`write`/`append` are the **byte-level primitives** (the locked names from
-[../effects.md](../effects.md#standard-effect-set)). The C#-style `_text` and
+[../effects.md](../effects.md)). The C#-style `_text` and
 `_lines` variants are convenience over them:
 
 - **`read`** returns `Bytes` and cannot fail with `Utf8Err` — bytes don't decode.
@@ -128,7 +128,7 @@ data FileErr composes Error {
 
 Every variant carries the offending `Path` as a typed payload — structured data
 a handler or the meta-substrate **reads as a field**, never parses back out of a
-string ([../types.md](../values.md)).
+string ([../values.md](../values.md)).
 The human-readable *explanation* is the ambient `hint` (the trailing constructor
 argument); `Io` additionally keeps the OS's own non-empty `message`. So a
 `FileErr` reaching a `match` arm — or the meta-substrate — names *which* path
@@ -143,7 +143,7 @@ invalid-UTF-8 bytes is a decode failure, not a file failure.
 ## The test mock
 
 Every effect ships a mandatory in-memory `test {}` block
-([../effects.md](../effects.md#the-test-block)). `File`'s mock is a real
+([../effects.md](../effects.md)). `File`'s mock is a real
 in-memory file system: a map of file contents and a set of directories. Tests
 get a fresh instance per invocation, so they are isolated by construction.
 
@@ -220,7 +220,7 @@ test {
 }
 ```
 
-A test names `(f: File)` to get a fresh in-memory FS; any `seed fn`s declared on the `File` mock run automatically before the test body to populate `f.files` / `f.dirs` (the precedence-marker rule — see [../effects.md · the test block](../effects.md#the-test-block)). The test then exercises the code and inspects by reading `f.files` / `f.dirs` directly — there is no inspection accessor ([../effects.md](../effects.md#mocks-as-parameters)). **The test never calls a `seed fn` itself** — setup is automatic; there is no `mock.seed.X` access pattern (removed 2026-05-28; `seed` is a hard keyword reserved for the modifier on declarations).
+A test names `(f: File)` to get a fresh in-memory FS; any `seed fn`s declared on the `File` mock run automatically before the test body to populate `f.files` / `f.dirs` (the precedence-marker rule — see [../effects.md · the test block](../effects.md)). The test then exercises the code and inspects by reading `f.files` / `f.dirs` directly — there is no inspection accessor ([../effects.md](../effects.md)). **The test never calls a `seed fn` itself** — setup is automatic; there is no `mock.seed.X` access pattern (removed 2026-05-28; `seed` is a hard keyword reserved for the modifier on declarations).
 
 ## Providers and resolution
 
@@ -233,7 +233,7 @@ by `permits`.
 Because a build normally contains **exactly one** `File` provider (the
 platform's — a Windows build links a `WindowsFile` instead of `PosixFile`, never
 both), `File` **resolves with no config**: the sole-implementation rule applies
-([../effects.md](../effects.md#resolving-an-effect-to-a-provider)). This is the
+([../effects.md](../effects.md)). This is the
 deliberate contrast with [`Log`](effect_log.md#standard-providers), which ships
 three sinks and therefore *needs* a `config.{env}.ck` tie-break. Adding a second
 `File` provider in one build — an in-memory or sandboxed variant alongside the
@@ -243,7 +243,7 @@ A sandboxed/rooted `File` provider that needs a configured root directory hits
 the same provider value-injection gap as `Sql`'s DSN — it cannot read the
 environment itself (no `Proc` in a leaf budget), so the root must be injected at
 `spawn`. That mechanism is the cross-cutting Pending item in
-[../configuration.md](../effects.md).
+[../effects.md](../effects.md).
 
 ## What is locked
 

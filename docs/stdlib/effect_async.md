@@ -53,4 +53,4 @@ Each of the open sub-questions has knock-on effects on actor semantics, message-
 - [open questions](../README.md) — the canonical open-question record.
 - [effect_time.md](effect_time.md) — `Time::sleep` vs `Async::delay`.
 - [../actors.md](../actors.md) — `receive` is the existing await point; `Async` will integrate with it.
-- [../meta-substrate.md](../meta-stream.md) — emission table that `Async` operations will populate.
+- [../meta-stream.md](../meta-stream.md) — emission table that `Async` operations will populate.
