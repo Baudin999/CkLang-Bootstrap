@@ -136,7 +136,7 @@ asserting, and the probe becomes a cell.
 There is a **deliberate planted defect** in `tests/corpus/greeter/Main.ck`: a
 `spawn` that over-declares `effect Log`, left there specifically to trip the
 over-declaration check when it lands. Do not clean it up.
-— `docs/effect-rows.md:42-52`
+— `docs/effect-rows.md:49-63`
 
 ---
 
@@ -144,7 +144,7 @@ over-declaration check when it lands. Do not clean it up.
 
 - Higher-order effect polymorphism — a callee's row being generic over its
   callback's effects — is unsolved and deferred to the effect-graph stage.
-  `docs/effect-rows.md:38-40`
+  `docs/effect-rows.md:44-47`
 - Full operation contracts for `Net`, `Rand` and `Proc` are part of the pending
   stdlib design pass; `Async`'s design is open entirely.
 - Provider-versus-contract signature coherence checking is designed and
