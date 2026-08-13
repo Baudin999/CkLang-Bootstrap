@@ -1,0 +1,64 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a construct that does not lower is an honest F1 diagnostic
+//         wherever it is emitted, and `ckc test` emits `test fn` bodies.
+//
+// CELL: `w with mut bump(w)` — a record-valued `with mut` source, the
+//       `lower: WithMutTarget` construct — written INSIDE a top-level
+//       `test fn`, observed on the `ckc test` entry.
+//
+// Law:     a leaf with no lowering is a compile error, never a guessed
+//          emission (FS8); nothing in that law mentions the entry shape, so a
+//          body the test binary emits is held to it exactly as `fn main`'s is
+//          (`docs/testing.md` — `ckc test` emits one call to `Test::run_one`
+//          per discovered test, over the real body).
+// Position: the `ckc test` entry, stopping in F1 — before an object exists,
+//          before the container, before any verdict.
+//
+// WHY THIS CELL COULD NOT BE WRITTEN BEFORE (owner ruling #26, 2026-08-13).
+// The harness took the declared outcome form as BOTH the entry selector and
+// the answer, so `lower:` meant "ask `ckc run`" — and on the run path this
+// body is INERT, so the cell would have recorded a vacuous `runs: 42` and
+// pinned nothing about the test path at all. `entry: test` splits the two
+// axes: it says only WHERE the observation is taken, and the observer still
+// reports the real stage the compiler stopped at. This cell is that mechanism's
+// proof — it is the first fact in the matrix that the old selector could not
+// express.
+//
+// THE PAIR IS THE DISCRIMINATOR, and it is exact. Its twin
+// `a_test_body_that_does_not_lower_is_inert_on_the_run_path` carries the
+// BYTE-IDENTICAL page and declares `runs: 42`. Same source, two entries, two
+// outcomes: the run path never lowers the body (so the app runs to 42), the
+// test path does (so it stops at `WithMutTarget`). Neither cell alone shows
+// that; together they pin the emission boundary from both sides, and a slice
+// that started emitting test bodies onto the run path would break the twin
+// while this one stayed green.
+//
+// The construct is deliberately the one already pinned at `fn main` by
+// `with_mut_record_valued_expr` (same `lower: WithMutTarget`), so this cell
+// adds exactly one variable — the entry — and retires WITH it: when the M4
+// ownership checker lands and record-valued `with mut` lowers, both cells move
+// in the same commit.
+//
+// Recorded with the `entry:` selector slice (2026-08-13).
+
+mod Main
+
+record W { a: Int, b: Int }
+
+fn bump(w: W) -> W {
+  W { a: w.a + 1, b: w.b }
+}
+
+fn main() -> Int { 42 }
+
+test fn a_body_local_with_mut_target() -> Unit {
+  let mut w: W = W { a: 1, b: 2 };
+  w with mut bump(w);
+  Assert::check(w.a == 2, "the bump landed");
+}
+
+# capability
+
+entry: test
+lower: WithMutTarget

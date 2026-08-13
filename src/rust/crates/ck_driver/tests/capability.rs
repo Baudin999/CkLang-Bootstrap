@@ -38,6 +38,17 @@
 //! observe. A red cell that turns green therefore reports its *exact* new
 //! `runs: <n>` line in the failure message.
 //!
+//! **Two axes, not one** (owner ruling #26, 2026-08-13). WHERE a cell is
+//! observed and WHAT was observed are separate questions, and the outcome form
+//! answers only the second. The optional `entry: test` line answers the first:
+//! it routes the cell through [`observe_tests`] whatever its outcome form is,
+//! so "the `ckc test` entry, stopping before running" — the whole class of
+//! test-path boundaries, previously expressible only as prose — is now a cell.
+//! Nothing about strictness changes: the observer reports the REAL stage the
+//! compiler stopped at, and reconciliation stays exhaustive in both directions.
+//! `run` is the implicit default and is never written; `test` is the only
+//! admitted value.
+//!
 //! ONE test binary walks the whole tree — deliberately. `ck_driver` already links
 //! a hundred-odd integration binaries; the matrix is data, and data does not need
 //! a binary per row.
@@ -46,7 +57,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use ck_cktest::{Capability, Stage, parse, reconcile_capability};
+use ck_cktest::{Capability, CapabilityCell, Entry, parse, reconcile_capability};
 use ck_codegen::{BackendOpt, CodegenError};
 use ck_driver::compile::CompileError;
 use ck_driver::run::RunError;
@@ -66,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 348;
+const CELL_COUNT: usize = 350;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -120,14 +131,17 @@ fn check_cell(path: &Path, stdlib: &Path) -> Result<(), String> {
     }
 
     let app = TempApp::materialize(path, &test)?;
-    // The declared stage picks the ENTRY POINT — `ckc run` or `ckc test` —
-    // never the answer: both observers report the real stage the compiler
-    // stopped at, so a `tests:` cell that stops at lowering still fails loudly
-    // with its `lower:` line.
-    let actual = match declared.stage() {
-        Stage::Tests => observe_tests(app.dir(), stdlib, app.work_key())?,
-        _ => observe(app.dir(), stdlib, app.work_key())?,
+    // The cell's ENTRY picks which command is asked — `ckc run` or `ckc test`
+    // — and nothing else: both observers report the real stage the compiler
+    // stopped at, so a test-entry cell that stops at lowering still fails
+    // loudly with its `lower:` line. The observed outcome is paired back with
+    // the entry it was taken through, so the failure report prints the whole
+    // block to write rather than half of it.
+    let outcome = match declared.entry() {
+        Entry::Test => observe_tests(app.dir(), stdlib, app.work_key())?,
+        Entry::Run => observe(app.dir(), stdlib, app.work_key())?,
     };
+    let actual = CapabilityCell::new(declared.entry(), outcome);
     let recon = reconcile_capability(declared, &actual);
     if recon.is_clean() {
         Ok(())
@@ -154,8 +168,8 @@ fn observe(app: &Path, stdlib: &Path, work_key: &str) -> Result<Capability, Stri
     }
 }
 
-/// The `tests:` twin of [`observe`]: run the app's `test fn`s through the real
-/// `ckc test` path and reconcile the meta stream into the per-test tally.
+/// The test-entry twin of [`observe`]: run the app's `test fn`s through the
+/// real `ckc test` path and reconcile the meta stream into the per-test tally.
 ///
 /// The tally comes from [`ck_driver::harness::reconcile`] — the same function
 /// the CLI prints — so a cell pins what the *tests* did, independently of how

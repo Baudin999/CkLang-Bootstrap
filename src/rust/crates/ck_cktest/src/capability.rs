@@ -13,7 +13,8 @@
 //! runs: 42
 //! ```
 //!
-//! One line, one of five forms — the places the pipeline can stop:
+//! One outcome line, one of five forms — the places the pipeline can stop —
+//! optionally preceded by the `entry:` line documented below:
 //!
 //! | line | meaning |
 //! |---|---|
@@ -34,10 +35,39 @@
 //! dispatched, and failed — demanding `0 passed, 1 failed` — the moment the
 //! `Floor::call_indirect` dispatch landed.
 //!
-//! The declared stage picks **which command is asked**, never what the answer
-//! is: a `tests:` cell that stops before an object is assembled still reports
-//! its real `typecheck:` / `lower:` / `codegen:` stage and fails loudly. The
-//! outcome is always observed, never declared.
+//! # The `entry:` selector — WHERE a cell is observed (owner ruling #26)
+//!
+//! The outcome form used to be *both* the entry-point selector and the answer,
+//! and the two are not the same question. "The `ckc test` entry, stopping at
+//! codegen" had no expressible form: a `codegen:` declaration routed the cell
+//! to `ckc run`, where `test fn` bodies are inert — so every test-path boundary
+//! that stops before running was unpinnable, and the fact lived in prose, which
+//! is exactly what the matrix exists to kill.
+//!
+//! `entry:` splits the axes. It is an optional FIRST line of the block, and it
+//! chooses only **which command is asked**:
+//!
+//! ```text
+//! # capability
+//!
+//! entry: test
+//! lower: WithMutTarget
+//! ```
+//!
+//! - The admitted value is **`test`, and nothing else**. `run` is the implicit
+//!   default and is not writable — writing it is a fixture parse error, as is
+//!   any other value. Values are added when a real entry point needs one, never
+//!   speculatively.
+//! - It is **orthogonal to the outcome form**: it changes nothing about what an
+//!   outcome MEANS, only where it is observed. All five outcome forms keep their
+//!   meaning under either entry, and the observer still reports the REAL stage
+//!   the compiler stopped at — a test-entry cell that dies in F1 reports its
+//!   `lower:` line and fails loudly, in both directions, like every other cell.
+//! - A `tests:` outcome **implies** `entry: test` — a per-test tally is only
+//!   observable there — so the line is redundant on one and refused, keeping one
+//!   spelling per fact.
+//!
+//! The outcome is always observed, never declared.
 //!
 //! The failure forms name the error **variant**, never a substring of the
 //! rendered message: rewording a diagnostic must not move a cell. Variants are
@@ -86,6 +116,68 @@ impl Stage {
             Self::Runs => "runs",
             Self::Tests => "tests",
         }
+    }
+}
+
+/// Which compiler entry point a cell is observed through — the `entry:` line's
+/// value. Orthogonal to [`Capability`]: it selects the command that is asked,
+/// never what the answer means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Entry {
+    /// `ckc run` — the implicit default, never written in a fixture.
+    #[default]
+    Run,
+    /// `ckc test` — written as `entry: test`, or implied by a `tests:` outcome.
+    Test,
+}
+
+/// A whole `# capability` block: the entry point it is observed through, and
+/// the outcome observed there. The two axes are independent by construction —
+/// every [`Capability`] form is reachable under either [`Entry`].
+///
+/// The one dependency runs the other way and is normalized in [`Self::new`]: a
+/// `tests:` outcome is only *observable* on the test entry, so it pins the
+/// entry rather than the entry pinning it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapabilityCell {
+    entry: Entry,
+    outcome: Capability,
+}
+
+impl CapabilityCell {
+    /// Pair an entry with an outcome, normalizing the one combination that
+    /// cannot exist: a `tests:` tally is always a test-entry observation.
+    #[must_use]
+    pub fn new(entry: Entry, outcome: Capability) -> Self {
+        let entry = if matches!(outcome, Capability::Tests { .. }) {
+            Entry::Test
+        } else {
+            entry
+        };
+        Self { entry, outcome }
+    }
+
+    /// The entry point this cell is observed through.
+    #[must_use]
+    pub const fn entry(&self) -> Entry {
+        self.entry
+    }
+
+    /// The outcome observed there.
+    #[must_use]
+    pub const fn outcome(&self) -> &Capability {
+        &self.outcome
+    }
+}
+
+impl fmt::Display for CapabilityCell {
+    /// The canonical block body: the `entry:` line only when it carries
+    /// information — never beside a `tests:` outcome, which already implies it.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.entry == Entry::Test && !matches!(self.outcome, Capability::Tests { .. }) {
+            writeln!(f, "entry: test")?;
+        }
+        write!(f, "{}", self.outcome)
     }
 }
 
@@ -151,24 +243,73 @@ impl fmt::Display for Capability {
     }
 }
 
-/// Parse the body of a `# capability` block — exactly one non-blank line in one
-/// of the four forms documented on this module.
+/// Parse the body of a `# capability` block — an optional `entry:` line
+/// followed by exactly one outcome line, in one of the five forms documented on
+/// this module.
 ///
 /// # Errors
 /// Returns a [`ParseError`] (located at `lineno`, the block's first content
-/// line) when the block is empty, holds more than one line, names an unknown
-/// keyword, or carries an unreadable payload.
-pub fn parse_capability(body: &str, lineno: usize) -> Result<Capability, ParseError> {
+/// line) when the block is empty, holds more than one outcome line, carries an
+/// `entry:` line anywhere but first or with an inadmissible value, names an
+/// unknown keyword, or carries an unreadable payload.
+pub fn parse_capability(body: &str, lineno: usize) -> Result<CapabilityCell, ParseError> {
     let mut lines = body.lines().map(str::trim).filter(|l| !l.is_empty());
-    let Some(line) = lines.next() else {
+    let Some(first) = lines.next() else {
         return Err(bad(lineno, "`# capability` block is empty".to_owned()));
     };
-    if lines.next().is_some() {
+    let (entry, outcome_line) = match first.strip_prefix("entry:") {
+        Some(value) => {
+            let entry = parse_entry(value.trim(), lineno)?;
+            let outcome = lines.next().ok_or_else(|| {
+                bad(
+                    lineno,
+                    "`# capability` block declares an `entry:` but no outcome line".to_owned(),
+                )
+            })?;
+            (entry, outcome)
+        }
+        None => (Entry::Run, first),
+    };
+    if let Some(extra) = lines.next() {
+        let message = if extra.starts_with("entry:") {
+            "`entry:` must be the FIRST line of a `# capability` block".to_owned()
+        } else {
+            "`# capability` block must hold exactly one outcome line".to_owned()
+        };
+        return Err(bad(lineno, message));
+    }
+    let outcome = parse_outcome(outcome_line, lineno)?;
+    if entry == Entry::Test && matches!(outcome, Capability::Tests { .. }) {
         return Err(bad(
             lineno,
-            "`# capability` block must hold exactly one outcome line".to_owned(),
+            "`entry: test` is redundant on a `tests:` outcome — a per-test tally is \
+             only observable on the test entry. Drop the `entry:` line."
+                .to_owned(),
         ));
     }
+    Ok(CapabilityCell::new(entry, outcome))
+}
+
+/// `entry: test` — the sole admitted value. `run` is the implicit default and
+/// is deliberately NOT writable: one spelling per fact, and the value set grows
+/// only when a real entry point needs it (owner ruling #26).
+fn parse_entry(value: &str, lineno: usize) -> Result<Entry, ParseError> {
+    match value {
+        "test" => Ok(Entry::Test),
+        "run" => Err(bad(
+            lineno,
+            "`entry: run` is not written — `run` is the implicit default. Drop the line."
+                .to_owned(),
+        )),
+        other => Err(bad(
+            lineno,
+            format!("unknown `entry:` value `{other}`; the only admitted value is `test`"),
+        )),
+    }
+}
+
+/// One outcome line — `<stage>: <detail>`.
+fn parse_outcome(line: &str, lineno: usize) -> Result<Capability, ParseError> {
     let (keyword, payload) = line.split_once(':').ok_or_else(|| {
         bad(
             lineno,
@@ -279,9 +420,11 @@ fn bad(line: usize, message: String) -> ParseError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilityReconciliation {
     /// What the fixture declared.
-    pub declared: Capability,
-    /// What the compiler actually did.
-    pub actual: Capability,
+    pub declared: CapabilityCell,
+    /// What the compiler actually did — observed through the entry the fixture
+    /// selected, so a mismatch is always about the outcome, never about where
+    /// the observation was taken.
+    pub actual: CapabilityCell,
 }
 
 impl CapabilityReconciliation {
@@ -296,7 +439,7 @@ impl CapabilityReconciliation {
     #[must_use]
     pub fn report(&self) -> String {
         let (declared, actual) = (&self.declared, &self.actual);
-        let direction = match actual.stage().cmp(&declared.stage()) {
+        let direction = match actual.outcome().stage().cmp(&declared.outcome().stage()) {
             std::cmp::Ordering::Greater => {
                 "the cell moved FORWARD — it now gets further through the pipeline"
             }
@@ -306,18 +449,30 @@ impl CapabilityReconciliation {
             }
         };
         format!(
-            "capability mismatch: {direction}.\n  declared: {declared}\n  actual:   {actual}\n\
-             Update the `# capability` block to `{actual}` in the same commit as the change \
-             that moved it (ratchets only ratchet)."
+            "capability mismatch: {direction}.\n  declared:\n{d}\n  actual:\n{a}\n\
+             Write the `# capability` block as exactly:\n\n{actual}\n\n\
+             in the same commit as the change that moved it (ratchets only ratchet).",
+            d = indent(declared),
+            a = indent(actual),
         )
     }
+}
+
+/// Every line of a block body indented four spaces, for the report's two
+/// side-by-side quotes (a cell body can be two lines).
+fn indent(cell: &CapabilityCell) -> String {
+    cell.to_string()
+        .lines()
+        .map(|l| format!("    {l}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Reconcile a declared `# capability` against the observed outcome.
 #[must_use]
 pub fn reconcile_capability(
-    declared: &Capability,
-    actual: &Capability,
+    declared: &CapabilityCell,
+    actual: &CapabilityCell,
 ) -> CapabilityReconciliation {
     CapabilityReconciliation {
         declared: declared.clone(),
@@ -330,16 +485,25 @@ mod tests {
     use super::*;
     use crate::{parse, render_blessed};
 
+    /// The run-entry cell for an outcome — what every fixture without an
+    /// `entry:` line parses to.
+    fn on_run(outcome: Capability) -> CapabilityCell {
+        CapabilityCell::new(Entry::Run, outcome)
+    }
+
     #[test]
     fn parses_and_renders_the_tests_tally() {
         let parsed = parse_capability("tests: 2 passed, 1 failed\n", 1).unwrap();
         assert_eq!(
             parsed,
-            Capability::Tests {
+            on_run(Capability::Tests {
                 passed: 2,
                 failed: 1
-            }
+            })
         );
+        // A `tests:` outcome IMPLIES the test entry — the tally is observable
+        // nowhere else — so it carries that entry without writing the line.
+        assert_eq!(parsed.entry(), Entry::Test);
         // Round-trips through its own rendering, so bless can never re-spell it.
         assert_eq!(parsed.to_string(), "tests: 2 passed, 1 failed");
         assert_eq!(parse_capability(&parsed.to_string(), 1).unwrap(), parsed);
@@ -354,20 +518,45 @@ mod tests {
     fn parses_the_four_outcome_forms() {
         assert_eq!(
             parse_capability("runs: 42\n", 1).unwrap(),
-            Capability::Runs(42)
+            on_run(Capability::Runs(42))
         );
         assert_eq!(
             parse_capability("lower: WithMutTarget\n", 1).unwrap(),
-            Capability::Lower("WithMutTarget".into())
+            on_run(Capability::Lower("WithMutTarget".into()))
         );
         assert_eq!(
             parse_capability("codegen: Unsupported\n", 1).unwrap(),
-            Capability::Codegen("Unsupported".into())
+            on_run(Capability::Codegen("Unsupported".into()))
         );
         assert_eq!(
             parse_capability("typecheck: E0708, E0706\n", 1).unwrap(),
-            Capability::Typecheck(vec!["E0706".into(), "E0708".into()])
+            on_run(Capability::Typecheck(vec!["E0706".into(), "E0708".into()]))
         );
+    }
+
+    /// The `entry:` axis is ORTHOGONAL: every outcome form keeps its identity
+    /// under `entry: test`, and only the entry differs.
+    #[test]
+    fn the_entry_line_is_orthogonal_to_every_outcome_form() {
+        for outcome in [
+            Capability::Runs(42),
+            Capability::Lower("WithMutTarget".into()),
+            Capability::Codegen("Unsupported".into()),
+            Capability::typecheck(["E0728".to_owned()]),
+        ] {
+            let text = format!("entry: test\n{outcome}\n");
+            let cell = parse_capability(&text, 1).unwrap();
+            assert_eq!(cell.entry(), Entry::Test);
+            assert_eq!(
+                cell.outcome(),
+                &outcome,
+                "the outcome is unchanged by entry"
+            );
+            assert_ne!(cell, on_run(outcome), "the two entries do not collapse");
+            // Canonical, so bless round-trips a two-line block byte-for-byte.
+            assert_eq!(cell.to_string(), text.trim_end());
+            assert_eq!(parse_capability(&cell.to_string(), 1).unwrap(), cell);
+        }
     }
 
     #[test]
@@ -383,6 +572,12 @@ mod tests {
             ("tests: 1 passed\n", "<n> passed, <n> failed"),
             ("tests: one passed, 0 failed\n", "<n> passed, <n> failed"),
             ("tests: 1 ok, 0 failed\n", "<n> passed, <n> failed"),
+            // The `entry:` axis: one admitted value, one position, one spelling.
+            ("entry: run\nruns: 0\n", "implicit default"),
+            ("entry: check\nruns: 0\n", "only admitted value is `test`"),
+            ("entry: test\n", "no outcome line"),
+            ("runs: 0\nentry: test\n", "FIRST line"),
+            ("entry: test\ntests: 1 passed, 0 failed\n", "redundant"),
         ] {
             let err = parse_capability(body, 7).unwrap_err();
             assert_eq!(err.line, 7);
@@ -404,8 +599,8 @@ mod tests {
 
     #[test]
     fn reconcile_is_strict_in_both_directions() {
-        let runs = Capability::Runs(42);
-        let lower = Capability::Lower("WithMutTarget".into());
+        let runs = on_run(Capability::Runs(42));
+        let lower = on_run(Capability::Lower("WithMutTarget".into()));
         assert!(reconcile_capability(&runs, &runs).is_clean());
 
         let forward = reconcile_capability(&lower, &runs);
@@ -416,18 +611,40 @@ mod tests {
         assert!(!backward.is_clean());
         assert!(backward.report().contains("REGRESSED"));
 
-        let sideways = reconcile_capability(&runs, &Capability::Runs(7));
+        let sideways = reconcile_capability(&runs, &on_run(Capability::Runs(7)));
         assert!(!sideways.is_clean());
         assert!(sideways.report().contains("same stage"));
+    }
+
+    /// A test-entry cell that moves reports the WHOLE block to write, entry
+    /// line included — otherwise the fix instruction would silently re-home the
+    /// cell onto the run path.
+    #[test]
+    fn a_moved_test_entry_cell_reports_its_entry_line() {
+        let declared = CapabilityCell::new(Entry::Test, Capability::Lower("WithMutTarget".into()));
+        let actual = CapabilityCell::new(Entry::Test, Capability::Codegen("Unsupported".into()));
+        let report = reconcile_capability(&declared, &actual).report();
+        assert!(report.contains("FORWARD"));
+        assert!(report.contains("entry: test\ncodegen: Unsupported"));
     }
 
     #[test]
     fn capability_block_round_trips_through_bless() {
         let src = "# page: /Main.ck\n\nmod Main\n\n# capability\n\nruns: 42\n";
         let test = parse(src).unwrap();
-        assert_eq!(test.capability, Some(Capability::Runs(42)));
+        assert_eq!(test.capability, Some(on_run(Capability::Runs(42))));
         let blessed = render_blessed(&test, "capability");
         assert!(blessed.contains("# capability\n\nruns: 42\n"));
+        assert_eq!(parse(&blessed).unwrap().capability, test.capability);
+    }
+
+    #[test]
+    fn a_test_entry_block_round_trips_through_bless() {
+        let src =
+            "# page: /Main.ck\n\nmod Main\n\n# capability\n\nentry: test\nlower: WithMutTarget\n";
+        let test = parse(src).unwrap();
+        let blessed = render_blessed(&test, "capability");
+        assert!(blessed.contains("# capability\n\nentry: test\nlower: WithMutTarget\n"));
         assert_eq!(parse(&blessed).unwrap().capability, test.capability);
     }
 
