@@ -52,7 +52,7 @@ fn main() -> Int {
 runs: 42
 ```
 
-The block holds exactly one line, in one of five forms — the places the
+The block holds one outcome line, in one of five forms — the places the
 pipeline can stop:
 
 | line | meaning |
@@ -63,13 +63,42 @@ pipeline can stop:
 | `runs: 42` | it compiles, links, and exits with this code |
 | `tests: 2 passed, 1 failed` | `ckc test` compiles, links, and runs the app's `test fn`s to this reconciled tally |
 
+and, optionally, one `entry:` line **before** it, choosing which command is
+asked:
+
+```
+# capability
+
+entry: test
+lower: WithMutTarget
+```
+
 Rules:
 
-- **The form picks the COMMAND, never the answer.** `runs:` asks `ckc run`,
-  which by design ignores `test fn` bodies entirely; `tests:` asks `ckc test`.
-  Both observers report the real stage the compiler stopped at, so a `tests:`
-  cell that fails to compile still fails with its own `lower:` / `codegen:` /
-  `typecheck:` line. The outcome is always observed, never declared.
+- **Two axes: WHERE it is observed, and WHAT was observed.** `entry:` answers
+  the first, the outcome form answers the second, and neither leaks into the
+  other (owner ruling #26). Both observers report the real stage the compiler
+  stopped at, so a test-entry cell that fails to compile fails with its own
+  `lower:` / `codegen:` / `typecheck:` line. The outcome is always observed,
+  never declared.
+
+- **`entry: test` is the only admitted value.** `run` is the implicit default
+  and is *not writable* — `entry: run`, or any other value, is a fixture parse
+  error. Values are added when a real entry point needs one, never
+  speculatively. A `tests:` outcome already implies the test entry (a per-test
+  tally is observable nowhere else), so writing the line beside it is redundant
+  and refused: one spelling per fact.
+
+- **What the line is FOR.** `ckc run` ignores `test fn` bodies entirely, so
+  before the selector existed every test-path boundary that stops *before*
+  running was unpinnable — a `lower:` or `codegen:` declaration routed the cell
+  to `ckc run`, where the body is inert and the cell would have recorded a
+  vacuous `runs:`. The pair
+  `a_test_body_that_does_not_lower_stops_the_test_entry` (`entry: test` →
+  `lower: WithMutTarget`) and
+  `a_test_body_that_does_not_lower_is_inert_on_the_run_path` (`runs: 42`)
+  carries the byte-identical page and is the mechanism's proof: same source,
+  two entries, two outcomes.
 
 - **Variants, never prose.** A failure form names the error *variant*, so
   rewording a diagnostic cannot move a cell.

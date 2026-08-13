@@ -10,6 +10,27 @@ loudly as one that breaks — the record cannot drift from the compiler.
 Fixture format: [`../README.md`](../README.md). The gate and its ratchets:
 `src/rust/crates/ck_driver/tests/capability.rs`. Not restated here.
 
+## A cell has two axes
+
+**WHERE it is observed** — the optional `entry:` line — and **WHAT was
+observed** — the outcome line. They are orthogonal (owner ruling #26,
+2026-08-13): the entry chooses which command is asked, never what an outcome
+means, and the observer always reports the real stage the compiler stopped at.
+
+```
+# capability
+
+entry: test
+lower: WithMutTarget
+```
+
+`entry: test` is the only admitted value; `run` is the implicit default and is
+not writable, and a `tests:` outcome already implies the test entry. Without
+it, "the `ckc test` entry, stopping before it runs" had no expressible form —
+`ckc run` leaves `test fn` bodies inert, so such a cell recorded a vacuous
+`runs:` — and the fact lived in prose, which is what this directory exists to
+kill.
+
 ## STATUS
 
 Every cell's first comment line:

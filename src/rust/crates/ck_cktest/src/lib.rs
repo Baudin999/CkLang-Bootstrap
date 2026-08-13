@@ -26,7 +26,8 @@ mod diag_trap;
 mod pipeline;
 mod run_expect;
 pub use capability::{
-    Capability, CapabilityReconciliation, Stage, parse_capability, reconcile_capability,
+    Capability, CapabilityCell, CapabilityReconciliation, Entry, Stage, parse_capability,
+    reconcile_capability,
 };
 pub use diag_trap::{TrapLine, TrapReconciliation, parse_trap_lines, reconcile_diagnostic_traps};
 use diag_trap::{line_col, parse_trap_line};
@@ -124,12 +125,13 @@ pub struct CkTest {
     /// Verbatim contents of a `# tests` block, preserved for forward
     /// compatibility. The v0 harness does not evaluate them.
     pub tests_block: Option<String>,
-    /// The declared back-half outcome from a `# capability` block — `None` for
-    /// every fixture that does not carry one, which is every fixture outside
+    /// The declared back-half cell from a `# capability` block — the entry it
+    /// is observed through and the outcome observed there. `None` for every
+    /// fixture that does not carry one, which is every fixture outside
     /// `tests/capability/`. Consumed ONLY by the capability harness
     /// (`ck_driver/tests/capability.rs`); the four front-end harnesses ignore
-    /// it. See [`Capability`].
-    pub capability: Option<Capability>,
+    /// it. See [`CapabilityCell`].
+    pub capability: Option<CapabilityCell>,
 }
 
 /// Error raised by `parse` when a `.cktest` file violates the format.
