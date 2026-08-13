@@ -62,6 +62,19 @@ the law, one function:
   was proven, so this is not a backstop — the OOM raise **is** the memory model,
   which is rule 3's verbatim description of the failure mode.
 
+**Freeze landed + dormancy probe answered (2026-08-13, merge f15c291c):** the
+condemned-allocation inventory is pinned shrink-only by
+`architecture/alloc.rs` (M1/M2) — **392 CkLang call sites across 91 files**,
+plus the one Rust name seam (`arena.rs`), no allow-list. Probe: `Alloc::alloc`
+is NOT a lowering target (dormant); `Arena::{alloc, install}` have zero
+hand-written sites — they exist only as the seam's emission. The retirement
+workload concentrates in `primes_actor_garage*` (98 sites) and `tensor_*`
+(136); three site classes this register had not named: 15 capability cells,
+the repo-root `Prelude.ck` (12 — must retire with its stdlib twin), and 2
+driver mem fixtures. Open consequence needing an owner call: the freeze
+blocks NEW memory-touching capability cells from using `Alloc::os_acquire` —
+future cells need a sanctioned pattern.
+
 Severity: a correct program can crash at runtime, and its footprint claim is a
 constant nobody derived. `Arena.ck`'s own header is honest about it ("the
 honest bootstrap shape — growth/chaining is a later slice") — but the doctrine
