@@ -129,6 +129,17 @@ data GForm {
 }
 ```
 
+**The backtick is precedent, not invention** (probed 2026-08-13): `` `…` `` is
+the existing `PatternLit` token (`ck_lex/src/syntax_kind.rs:157`, scanned raw by
+`scan_pattern_lit`, **no escape table**), already the spelling of every live
+`pattern` in `LiteralDSL.ck:135-137` and `Types.ck`, and it types against a
+`String<N>` newtype exactly as `Production` needs. A double-quoted `String` does
+carry most production bodies verbatim — but `"` closes the string, and the escape
+table refuses glyphs the grammar may legitimately use (`"<d: \d+>"` → **E0004**),
+which under §3.1 (the token vocabulary IS the set of `Tok(…)` spellings) would put
+a filter in front of the DSL. Raw keeps source text ≡ DSL text: one reading, no
+escape-bug class.
+
 Surface spelling (inside a backtick `Production`), echoing `LiteralDSL.ck:73-83`:
 
 ```
