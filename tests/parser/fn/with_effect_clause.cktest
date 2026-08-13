@@ -10,6 +10,8 @@ fn save(line: String) -> Unit effect File, Time {
 
 E0301: 4, 3
 E0728: 4, 40
+E0506: 3, 38
+E0506: 3, 44
 
 # expected: cst
 
@@ -82,12 +84,17 @@ SourceFile [0..112]
 
 # expected: diagnostics
 
+error[E0506]: effect `File` is named in an `effect` row but is declared nowhere in the build closure. A row names the effects a body incurs directly, so every entry must denote an `effect` declaration — check the spelling, or declare `effect File`
+error[E0506]: effect `Time` is named in an `effect` row but is declared nowhere in the build closure. A row names the effects a body incurs directly, so every entry must denote an `effect` declaration — check the spelling, or declare `effect Time`
 error[E0301]: cannot find module or effect `File`
 error[E0728]: no method `bytes` on type `String<64>` — no trait implemented for it declares `bytes`
- --> /src/Logger.ck:4:3
+ --> /src/Logger.ck:3:38
   |
+1 | mod Logger
 2 |
 3 | fn save(line: String) -> Unit effect File, Time {
+  |                                      ^^^^ E0506
+  |                                            ^^^^ E0506
 4 |   File::write("/var/log/app.log", line.bytes())
   |   ^^^^ E0301
   |                                        ^^^^^ E0728

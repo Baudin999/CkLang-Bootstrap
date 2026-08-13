@@ -6,6 +6,10 @@ trait Sink<T> {
   fn write(t: T) -> Unit effect File
 }
 
+# trap
+
+E0506: 4, 33
+
 # expected: cst
 
 /src/Sink.ck:
@@ -60,4 +64,11 @@ SourceFile [0..65]
 
 # expected: diagnostics
 
-(none)
+error[E0506]: effect `File` is named in an `effect` row but is declared nowhere in the build closure. A row names the effects a body incurs directly, so every entry must denote an `effect` declaration — check the spelling, or declare `effect File`
+ --> /src/Sink.ck:4:33
+  |
+2 |
+3 | trait Sink<T> {
+4 |   fn write(t: T) -> Unit effect File
+  |                                 ^^^^ E0506
+5 | }

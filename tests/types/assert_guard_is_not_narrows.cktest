@@ -1,3 +1,21 @@
+# page: /src/Assert.ck
+
+// `Assert` is an ordinary source-declared effect (slice 3a, 2026-08-13): it
+// used to be a Rust built-in registered ahead of every closure, so `Assert::*`
+// resolved in a fixture that declared nothing. It does not any more. A fixture
+// that calls `Assert::guard` therefore carries the declaration, exactly as one
+// that calls `Log::info` carries `effect Log` — this page is the miniature of
+// the stdlib's `Assert.ck`, and the point of the fixture is the NARROWING
+// below, not the declaration.
+
+mod Assert
+
+effect Assert {
+  fn check(cond: Bool, hint: String) -> Unit
+  fn equal<T>(a: T, b: T, hint: String) -> Unit
+  fn guard(cond: Bool, hint: String) -> Unit
+}
+
 # page: /src/AssertGuardIsNotNarrows.ck
 
 mod AssertGuardIsNotNarrows

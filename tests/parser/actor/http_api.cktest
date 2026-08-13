@@ -17,6 +17,11 @@ actor UsersApi {
   test { fn spawn() {} }
 }
 
+# trap
+
+E0506: 8, 58
+E0506: 12, 45
+
 # expected: cst
 
 /src/UsersApi.ck:
@@ -209,4 +214,18 @@ SourceFile [0..288]
 
 # expected: diagnostics
 
-(none)
+error[E0506]: effect `Db` is named in an `effect` row but is declared nowhere in the build closure. A row names the effects a body incurs directly, so every entry must denote an `effect` declaration — check the spelling, or declare `effect Db`
+error[E0506]: effect `Db` is named in an `effect` row but is declared nowhere in the build closure. A row names the effects a body incurs directly, so every entry must denote an `effect` declaration — check the spelling, or declare `effect Db`
+  --> /src/UsersApi.ck:8:58
+   |
+ 6 |   fn spawn() -> Unit {}
+ 7 |
+ 8 |   fn http(path: String, req: Request) -> Response effect Db {
+   |                                                          ^^ E0506
+ 9 |     get_user(path)
+10 |   }
+11 |
+12 |   fn get_user(p: String) -> Response effect Db { lookup(p) }
+   |                                             ^^ E0506
+13 |
+14 |   fn despawn() -> Unit {}

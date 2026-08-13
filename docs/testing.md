@@ -29,6 +29,21 @@ Asserting is therefore an ordinary effect in an ordinary row — visible in the
 signature, resolved to a provider like any other. The ambient,
 signature-invisible model is overturned; see [meta-stream.md](meta-stream.md).
 
+The ruling lands in four slices, because the pieces it needs do not exist in one
+place (the boundary was probed, not assumed — 2026-08-13):
+
+| slice | what it lands |
+|---|---|
+| **3a** | `effect Assert` declared in the stdlib, not the compiler; effect rows NAME-RESOLVE (E0506) |
+| **3b** | a declared row threads a provider **instance** — today's DI binds `OpId → FnId`, so no provider value crosses a call |
+| **3c** | actors on the `ckc test` path — the test entry starts none and drives no recurrence, and `Actor::start` / `.send` are actor-body rewrites |
+| **3d** | the Assert actor; verdicts aggregate in its state; the four `Test` cell forms retire |
+
+The channel is the thing being built, and it is 3b's row-borne handle: that is
+what lets an `Assert::check` ten frames deep reach the aggregator without an
+ambient cell. Until it exists the four condemned `Test` forms stay
+load-bearing — see the IST section below.
+
 ### The commitments
 
 > **Every language feature ships with the test fixture that exercises it.**
@@ -174,15 +189,21 @@ guards nothing.
 
 Effect mocks are not wired: `test { }` bundling died with the Rust actor/test
 back-end, so a `test fn` naming an effect parameter dispatches to a production
-provider like any other body. Effect rows are still inert free text, so
-`effect Assert` in a row is unchecked, and `Assert::soft_check` is still the
-ambient, superseded shape.
+provider like any other body.
+
+`effect Assert` in a row now DENOTES (slice 3a): `Assert` is an ordinary source
+effect in the stdlib's `Assert.ck`, and a row entry naming no declared effect is
+E0506. It still carries nothing — `Assert::soft_check` remains the ambient,
+superseded shape, because naming an effect and being handed its provider are
+different jobs and only the first is built. Read the cells for the outcomes.
 
 The four `= intrinsic` test-cell forms (`Test::arm`/`head`/`entries`/`disarm`)
 did NOT retire with the dispatch — it made them load-bearing. They are the only
 channel from an `Assert::check` at arbitrary depth inside a running body back to
 that test's regions; retiring them means giving `Assert` a non-ambient channel,
-which is the actor-state slice.
+which is slices 3b + 3c above. Slice 3a deliberately did not touch them: a row
+that denotes is still not a row that carries, and an interim second ambient
+shape would only have to be deleted again.
 
 Read the cells, not this paragraph, for the outcomes:
 `a_false_test_predicate_fails_the_suite` ·
@@ -191,7 +212,8 @@ Read the cells, not this paragraph, for the outcomes:
 `call_indirect_refuses_a_bare_integer` ·
 `test_cell_form_is_inert_off_the_test_path` ·
 `test_fn_body_is_inert_on_the_run_path` ·
-`test_fn_row_names_an_undeclared_effect`. The `ckc test` path itself is gated by
+`test_fn_row_names_an_undeclared_effect` ·
+`test_fn_row_names_the_assert_effect`. The `ckc test` path itself is gated by
 `ck_driver/tests/test_cmd_run.rs`.
 
 ### The entry point

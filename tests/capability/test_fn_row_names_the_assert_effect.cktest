@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: WORKS — `effect Assert` in a row denotes the stdlib's declaration,
+//         and the suite still runs.
+//
+// CELL: a `test fn` whose row names `Assert` — the effect the stdlib declares.
+//
+// Law:     `Assert` is an ORDINARY effect (owner ruling, 2026-08-13,
+//          docs/effects.md): a `test fn` names `effect Assert` in its row, and
+//          the row resolves to a provider like any other. The earlier "ambient
+//          and signature-invisible" carve-out — under which `effect Assert` was
+//          the one row entry a program was told never to write — is overturned.
+// Position: the POSITIVE sibling of `test_fn_row_names_an_undeclared_effect`.
+//          Same row, same declaration form; that cell's entry denotes nothing
+//          and this one's denotes the stdlib's `effect Assert`.
+//
+// Discriminates on BOTH halves, which is why it declares a `tests:` tally and
+// not a bare exit code:
+//
+//   - if the row did not resolve, the cell would stop at `typecheck: E0506`
+//     (its sibling's outcome) and never reach a tally at all;
+//   - if the assert tier had come unhooked when `Assert` stopped being a Rust
+//     built-in, the false predicate in `fails` could not fail the suite and the
+//     tally would read `2 passed, 0 failed`.
+//
+// So `1 passed, 1 failed` is reachable only when the row denotes AND the ops
+// still lower. The two tests differ ONLY in their predicate.
+//
+// Recorded T17 (2026-08-13, test-fn slice 3a) — the slice that deleted
+// `ck_resolve`'s `register_builtin_assert` and moved the declaration into
+// `tests/corpus/stdlib/Assert.ck`. Before it, this row named a built-in that
+// existed whether or not any stdlib was on the path.
+//
+// WHAT THIS CELL DOES NOT SAY. The row is not the CHANNEL. `Assert::check`
+// still reaches the running test's state through `Test.ck`'s ambient cell, not
+// through anything the row carries — threading a provider instance along a
+// declared row is slice 3b, and the Assert actor that would be that provider is
+// slice 3c. A row that denotes is a reference that resolves, nothing more.
+
+mod Main
+
+test fn passes() -> Unit effect Assert {
+  Assert::check(2 == 2, "two is two");
+}
+
+test fn fails() -> Unit effect Assert {
+  Assert::check(2 == 3, "two is not three");
+}
+
+# capability
+
+tests: 1 passed, 1 failed

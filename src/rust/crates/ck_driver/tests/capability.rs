@@ -66,7 +66,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 323;
+const CELL_COUNT: usize = 325;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -325,7 +325,7 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 /// cells. Cells predating the STATUS convention (2026-08-12) carry no marker and
 /// are invisible here regardless of whether they are broken; see
 /// `unmarked_cells` below for that migration's own ratchet.
-const BROKEN_CELL_COUNT: usize = 38;
+const BROKEN_CELL_COUNT: usize = 37;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

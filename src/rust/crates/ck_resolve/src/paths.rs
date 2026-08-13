@@ -32,9 +32,7 @@
 //!   value-position paths; the type-position axis arrives with the type walk.
 
 use ck_diag::Diagnostic;
-use ck_hir::{
-    EffectId, Interner, ItemRef, ModuleId, ModuleScope, OpId, Symbol, TypeId, Visibility,
-};
+use ck_hir::{EffectId, Interner, ItemRef, ModuleId, ModuleScope, Symbol, TypeId, Visibility};
 use ck_span::Span;
 use ck_syntax::{NameToken, PathExpr};
 
@@ -466,7 +464,7 @@ fn narrow_in_effect(
         return Resolution::Unresolved;
     };
     let op_sym = interner.intern(op_seg.text(cx.src));
-    let found = first_op_named(cx.effects, effect, op_sym, interner);
+    let found = cx.effects.operation_named(effect, op_sym, interner);
     let Some(op) = found else {
         let effect_name = interner
             .resolve(interner.effect_data(effect).name)
@@ -486,20 +484,6 @@ fn narrow_in_effect(
         return Resolution::Unresolved;
     }
     Resolution::Op(op)
-}
-
-/// The first operation of `effect` named `name`, if any.
-fn first_op_named(
-    effects: &ProjectEffectTable,
-    effect: EffectId,
-    name: Symbol,
-    interner: &Interner,
-) -> Option<OpId> {
-    effects
-        .operations(effect)
-        .iter()
-        .copied()
-        .find(|&op| interner.op_data(op).name == name)
 }
 
 /// In value position a function or const is the resolution; a type (or module)

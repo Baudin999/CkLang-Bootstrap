@@ -50,10 +50,26 @@ use crate::lift::lift_required_type_ref;
 use crate::value_turbofish::find_node_with_span;
 
 /// If `stmt_expr` is an `Assert::guard(pred)` call, return its single predicate
-/// argument; `None` for any other expression. `Assert` is the ambient built-in
-/// effect (users cannot redeclare it — it collides), so recognizing it by
-/// effect-name + op-name off the interner is sound and needs no extra handle
-/// threaded into the walker.
+/// argument; `None` for any other expression.
+///
+/// Recognition is by effect-name + op-name off the interner, and what makes
+/// that sound is **N2's uniqueness rule**, not any special status of `Assert`:
+/// effect names are project-globally unique (E0501 on collision), so at most
+/// one effect in a closure is named `Assert` and the probe cannot be ambiguous.
+/// It used to be justified differently — `Assert` was a Rust built-in
+/// pre-registered ahead of every closure, so it was the *only* effect that
+/// could carry the name — and that justification died with the built-in
+/// (slice 3a, 2026-08-13): `Assert` is now an ordinary source `effect` in the
+/// stdlib, and a closure carrying no `Assert.ck` has no `Assert` at all, which
+/// this fn reports honestly as "not a guard".
+///
+/// The probe is still a probe. The end state is the `OpId` threaded in from
+/// the driver seam that already locates `check`/`equal`
+/// (`ck_driver::compile::assert_ops`), which needs a handle on the walker; it
+/// is deliberately not done here, because `Assert::guard`'s whole shape is
+/// pending an owner re-ruling — narrowing needs a *result* at the call site and
+/// a send has none (`docs/meta-stream.md`, Open). Threading a handle for an
+/// operation whose semantics are about to change would be work done twice.
 pub(crate) fn assert_guard_arg(cx: &Walker<'_>, stmt_expr: ExprId) -> Option<ExprId> {
     let ExprKind::Call { callee, args } = &cx.body.expr(stmt_expr).kind else {
         return None;
