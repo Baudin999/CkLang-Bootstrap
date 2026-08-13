@@ -50,11 +50,12 @@ Updated: 2026-08-13 · branch: wip_v2 · merging slice 2 (gate pending)
   (p ~ 1e-59). The "container contention" class was the same defect:
   unwrap_or(-1) rendered signal-killed children as exit numbers, and both
   harnesses invited BLESSING the crash — fixed (common::exit_code panics
-  naming the signal). UNTIL THE CORE IS OFFLINED: run every gate under
-  `taskset -c 0-7,10-31`. Owner actions pending: offline cpu8/9 (sudo),
-  RMA (Intel 5-yr extended warranty covers this), BIOS Intel Defaults
-  check, optional taskset stopgap inside scripts/test.sh (owner call —
-  hardcodes this machine's topology).
+  naming the signal). CORE OFFLINED by owner (2026-08-13,
+  verified: online = 0-7,10-31) — gates are trustworthy again this boot.
+  NOT boot-persistent: after any reboot, verify /sys/devices/system/cpu/
+  online shows 0-7,10-31 before trusting a gate (systemd unit offered,
+  owner installs). Still pending: RMA (Intel 5-yr extended warranty),
+  BIOS Intel Defaults check.
 - plan_call_stack.md MERGED for owner review (611 L, nine [PROPOSED]
   decisions). Probed IST: an untrapped raise reports ONE line, no frames,
   no span (span words loaded then discarded); an actor crash logs as a
