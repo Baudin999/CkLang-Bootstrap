@@ -62,6 +62,12 @@ The four rules:
 4. **Bounds compose.** `N` is a *maximum*, not a size. Sizes add up the tree,
    leaf to program, with no step that says "and then it depends."
 
+**The bootstrap's scaffolding is not the language** (owner, 2026-08-14, #43): a
+declared instance's location is a **compile-time fact** — when a design blocks
+on a runtime value (an address to thread, a handle to pass), first ask whether
+the finished language makes it a constant; build toward that, never ceremony
+around the scaffolding.
+
 **Tells — any one → STOP:** a runtime cursor/size/capacity check to make
 something "fit" · a bigger constant as the fix · an OOM raise described as the
 safety mechanism · a footprint *report* instead of a *diagnostic* · the words
