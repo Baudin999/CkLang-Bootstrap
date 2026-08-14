@@ -54,6 +54,7 @@ pub mod literal_claims;
 pub(crate) mod maps;
 mod mem;
 pub(crate) mod mono;
+pub(crate) mod placement;
 pub(crate) mod raise;
 pub(crate) mod record_abi;
 mod recursion;
@@ -173,6 +174,16 @@ pub(crate) struct Tables {
     /// block sizing, and a provider instance's roster position for the
     /// forwarders (owner ruling #38).
     pub(crate) seat_consts: std::collections::HashMap<Span, u32>,
+    /// The PLACEMENT seats resolved to their fields (span → the declared
+    /// instance's `(offset, plex bytes)`, settled by `placement`): merged into
+    /// each body's `ck_lower::SeatFacts` so the boot's generated `0::usize`
+    /// placeholder lowers to the address of that instance's field in the
+    /// program plex (owner ruling #43).
+    pub(crate) plex_seats: std::collections::HashMap<Span, ck_lower::PlexField>,
+    /// The program plex the placement folded — one row per placed instance,
+    /// the footprint report's input (`sizes::program`). Empty for every
+    /// program that declares no registered instance.
+    pub(crate) plex: placement::ProgramPlex,
     /// The interface operations whose provider `fn` is an instance FORWARDER
     /// (owner ruling #37(b)): each takes the caller's own actor receiver as its
     /// leading argument, threaded in by the lowering.
@@ -688,6 +699,8 @@ fn build_tables(
         // routing seats are a loader-path (project) concern.
         type_seats: ck_types::SeatTypes::new(),
         seat_consts: std::collections::HashMap::new(),
+        plex_seats: std::collections::HashMap::new(),
+        plex: placement::ProgramPlex::default(),
         cell_ops: std::collections::HashSet::new(),
     }
 }

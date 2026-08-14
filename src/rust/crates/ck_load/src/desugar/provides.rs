@@ -67,6 +67,24 @@ pub struct ActorProvides {
     /// ranges into the DESUGARED source, all taking this actor's ONE roster
     /// position (owner ruling #38), which the driver settles as a const seat.
     pub instance_seats: Vec<(usize, usize)>,
+    /// Every forwarder's `base` PLACEMENT placeholder — byte ranges into the
+    /// DESUGARED source, all taking this actor's ONE declared instance's field
+    /// address in the program plex (owner ruling #43). Un-settled (the actor is
+    /// not placed) each stays the registry-base alias it is written as, which
+    /// is the pre-placement lowering exactly.
+    pub placement_seats: Vec<(usize, usize)>,
+}
+
+/// The two placeholder lists one provider actor's forwarders write, paired:
+/// the instance-id const seats (owner ruling #38) and the address PLACEMENT
+/// seats (#43). They are one value because they are written together, one of
+/// each per forwarder, and settled against the same roster row.
+#[derive(Debug, Default)]
+pub(super) struct ForwarderSeats {
+    /// The `0::usize` instance-id placeholders (`.0` at the write sites).
+    pub(super) instance: Vec<(usize, usize)>,
+    /// The `base` address placeholders (`.1` at the write sites).
+    pub(super) placement: Vec<(usize, usize)>,
 }
 
 /// One provided operation reached through a generated forwarder: the operation
@@ -91,7 +109,7 @@ pub(super) fn row(
     record_span: (usize, usize),
     registered: bool,
     receiver_ops: Vec<ReceiverOp>,
-    instance_seats: Vec<(usize, usize)>,
+    seats: ForwarderSeats,
 ) -> ActorProvides {
     ActorProvides {
         actor: actor.to_owned(),
@@ -99,6 +117,7 @@ pub(super) fn row(
         registered,
         record_span,
         receiver_ops,
-        instance_seats,
+        instance_seats: seats.instance,
+        placement_seats: seats.placement,
     }
 }

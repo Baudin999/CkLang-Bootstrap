@@ -734,8 +734,12 @@ fn lower_main_floor(
         seam.arena,
         seam.test,
         seam.loops,
-        // `fn main` is never a generated `impl Actor<T>` body — no seats.
-        &ck_lower::SeatFacts::default(),
+        // `fn main` is never a generated `impl Actor<T>` body, so it carries
+        // no region/release/receiver seat — but an ENTRY SHELL's `fn main` IS
+        // where the boot expansion writes its PLACEMENT placeholders (owner
+        // ruling #43), and those are seats. The one lookup serves both: a page
+        // with neither returns the empty table, byte-identical to before.
+        &super::seat_resolve::seat_facts_for(f, resolved_body, tables),
     )
     .map_err(CompileError::Lowering)?;
     Ok((floor, pending))

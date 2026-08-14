@@ -10,7 +10,8 @@ fn desugar(src: &str) -> DesugaredModule {
     let file = ck_span::FileId(0);
     let parsed = ck_parser::parse(file, ck_lex::lex(file, src));
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS).expect("page declares an actor")
+    desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS, &[])
+        .expect("page declares an actor")
 }
 
 /// A provider actor whose handler reaches state, with one `receive` so it
@@ -59,12 +60,17 @@ fn a_stateful_handler_gets_a_forwarder_pair() {
 /// (`ck_sup(host)` — `c.sup` spelled for a receiver whose type this page does
 /// not know), and the id is a placeholder the driver settles. Nothing ambient,
 /// nothing searched at run time.
+///
+/// The registry read is the LIVENESS truth and stays exactly where it was; the
+/// ADDRESS is the alias below it, placement-seated to a compile-time constant
+/// when the roster declares the instance (owner ruling #43) and the registry
+/// base itself when it does not.
 #[test]
 fn the_forwarder_resolves_the_instance_through_the_callers_supervisor() {
     let out = desugar(COUNTER);
     assert!(
         out.src
-            .contains("let base = Supervisor::must_base(ck_sup(host), 0::usize)"),
+            .contains("let live = Supervisor::must_base(ck_sup(host), 0::usize)"),
         "{}",
         out.src
     );
@@ -73,9 +79,24 @@ fn the_forwarder_resolves_the_instance_through_the_callers_supervisor() {
     // The may-raise `must_base` sits in a `let` initializer — LC10's shape.
     let at = out.src.find("Supervisor::must_base").expect("the lookup");
     assert!(
-        out.src[..at].ends_with("let base = "),
+        out.src[..at].ends_with("let live = "),
         "the may-raise probe must be `let`-bound (LC10)"
     );
+}
+
+/// THE ADDRESS SEAT (owner ruling #43): every forwarder's `base` is a marked
+/// alias, so a DECLARED instance's address settles to its field in the program
+/// plex — and un-seated the text says exactly what it did before placement,
+/// which is what makes the change fail-safe rather than a second lowering.
+#[test]
+fn every_forwarder_address_is_recorded_as_a_placement_seat() {
+    let out = desugar(COUNTER);
+    let row = &out.actor_provides[0];
+    assert_eq!(row.placement_seats.len(), row.instance_seats.len());
+    for &(lo, hi) in &row.placement_seats {
+        assert_eq!(&out.src[lo..hi], "live");
+        assert!(out.src[..lo].ends_with("let base = "));
+    }
 }
 
 /// THE ID SEAT: every `0::usize` id placeholder this actor's forwarders wrote
@@ -128,9 +149,9 @@ fn the_decoy_receiver_is_release_seated_to_the_resolved_base() {
     assert_eq!(
         &out.src[call.receiver_binder.0..call.receiver_binder.1],
         "base",
-        "the seat's binder is the local `must_base` bound"
+        "the seat's binder is the local the address `let` bound"
     );
-    // The binder is the `let` this fn opened with, not some other `base`.
+    // The binder is the address `let`, not some other `base`.
     assert!(out.src[..call.receiver_binder.0].ends_with("  let "));
     // No REGION seat was written for it: a seated literal would store the
     // field defaults into the instance's live region.

@@ -246,6 +246,19 @@ here.** Corpus binaries must run byte-identically.
 **Stage 4 — the queries die.** Everything in §4's table reachable only through
 the substitution Stage 3 removed.
 
+**Placement is Stage 3's forerunner, and it landed first** (owner ruling #43,
+2026-08-14 — `ck_driver::compile::placement`, `ck_lower::program_plex`). A
+declared roster instance's region is a FIELD of the program plex, at an offset
+the ordinary record law computed: the roster is a record, the instances are its
+fields, `offset(k) = Σ over j < k`, and the plex's size is §4's
+`program_size = Σ actors`. It composes over exactly the per-actor Σ this plan's
+queries already report — no second size law — and every number is derived, none
+asserted (#25). What Stage 3 changes for it is only WHERE the Σ comes from
+(CkLang instead of `ck_types::type_size`); the offset law and the emission do
+not move. The acquisition it retires is the boot's per-instance `Floor::mmap`
+in generated text, not a `CONDEMNED_ALLOC_SITES` row — those are hand-written
+`.ck` call sites and the inventory is unmoved by this.
+
 **Stage 5 — the ratchet.** New error-level rule in
 `ck_driver/tests/architecture/main.rs`: **zero integer byte-literals in the
 size-bearing crates**, allow-list empty, every future entry justified.

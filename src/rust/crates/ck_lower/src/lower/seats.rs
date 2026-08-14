@@ -21,6 +21,13 @@
 //!   record's ABI byte width (`sizeof` is the arena fold and refuses a
 //!   String-bearing record) and a provider instance's roster position (owner
 //!   ruling #38 — a fact of `Program.ck`, not of this page);
+//! - a **placement seat** — the const seat's twin for the one number that is
+//!   an ADDRESS rather than a count: a generated `0::usize` placeholder
+//!   standing for one declared roster instance's field address inside the
+//!   [`crate::program_plex`] (owner ruling #43). Same channel, same
+//!   discipline: the desugar writes the placeholder and says WHICH declared
+//!   instance it is; the driver folds the record-offset law over the roster
+//!   and settles the field's `(offset, plex bytes)` here;
 //! - the **provider cell** — which local of THIS body is the actor receiver,
 //!   and which operations need it threaded in as the leading argument of their
 //!   forwarder (owner ruling #37(b), `ck_load::desugar::forward`).
@@ -55,6 +62,9 @@ pub struct SeatFacts {
     /// driver settled for it (a message record's ABI byte width; a provider
     /// instance's roster position).
     consts: BTreeMap<Span, u32>,
+    /// Placement seat: a generated `0::usize` placeholder's span → the
+    /// declared roster instance's field inside the program plex.
+    plexes: BTreeMap<Span, PlexField>,
     /// This body's actor RECEIVER local, when the desugar marked one — the
     /// `c` a `spawn` / `receive` / `Ops` / `despawn` body runs with in scope.
     ///
@@ -89,6 +99,12 @@ impl SeatFacts {
     /// Record that the placeholder at `span` lowers to the constant `value`.
     pub fn insert_const(&mut self, span: Span, value: u32) {
         self.consts.insert(span, value);
+    }
+
+    /// Record that the placeholder at `span` lowers to `field`'s address
+    /// inside the program plex.
+    pub fn insert_plex(&mut self, span: Span, field: PlexField) {
+        self.plexes.insert(span, field);
     }
 
     /// Record this body's actor receiver local.
@@ -136,6 +152,13 @@ impl SeatFacts {
         Self::end_anchored(&self.consts, span)
     }
 
+    /// The program-plex field the placeholder at `span` addresses, if marked.
+    /// End-anchored like [`Self::seated`].
+    #[must_use]
+    pub fn plex_at(&self, span: Span) -> Option<PlexField> {
+        Self::end_anchored(&self.plexes, span)
+    }
+
     fn end_anchored<V: Copy>(map: &BTreeMap<Span, V>, span: Span) -> Option<V> {
         if let Some(&local) = map.get(&span) {
             return Some(local);
@@ -151,7 +174,27 @@ impl SeatFacts {
         self.seated.is_empty()
             && self.releases.is_empty()
             && self.consts.is_empty()
+            && self.plexes.is_empty()
             && self.cell.is_none()
             && self.cell_ops.is_empty()
     }
+}
+
+/// One declared roster instance AS A FIELD of the program plex
+/// ([`crate::program_plex`]) — the two numbers the record-offset law hands the
+/// placeholder that stands for its address.
+///
+/// Both are DERIVED, never asserted: the driver folds the same per-actor Σ
+/// `ckc sizes` composes over `Roster::started`'s order, and the running total
+/// is [`offset`](Self::offset) while the final total is
+/// [`plex_bytes`](Self::plex_bytes) (owner ruling #25 — a hand-written capacity
+/// is DET-4's family).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PlexField {
+    /// This field's byte offset in the plex: Σ of the sizes of every instance
+    /// declared before it.
+    pub offset: u32,
+    /// The whole plex's byte size: Σ over every declared instance — the
+    /// `(symbol, size)` pair's size half for the emitted region.
+    pub plex_bytes: u32,
 }

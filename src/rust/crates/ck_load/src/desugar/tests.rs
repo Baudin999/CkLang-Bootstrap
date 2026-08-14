@@ -12,7 +12,8 @@ fn pump_probe() -> String {
 fn desugar(src: &str) -> DesugaredModule {
     let parsed = ck_parser::parse(ck_span::FileId(0), ck_lex::lex(ck_span::FileId(0), src));
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS).expect("page declares an actor")
+    desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS, &[])
+        .expect("page declares an actor")
 }
 
 #[test]

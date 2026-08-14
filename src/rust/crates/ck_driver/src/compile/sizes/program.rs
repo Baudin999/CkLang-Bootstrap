@@ -1,9 +1,18 @@
 //! The **program-level** half of `ckc sizes`: bytes the program reserves that
 //! belong to no actor's region.
 //!
-//! Today there is exactly one such term, the **timer table** — the single
-//! zero-initialized program cell `ck_codegen`'s tick module appends a row to on
-//! every `Floor::tick` registration.
+//! Two such terms exist: the **timer table** — the single zero-initialized
+//! program cell `ck_codegen`'s tick module appends a row to on every
+//! `Floor::tick` registration — and the **program plex**, the composed region
+//! every DECLARED roster instance is a field of (owner ruling #43).
+//!
+//! The plex is program-level for the same reason the table is: it belongs to no
+//! one actor. But it is not an overhead term — it IS the actors, placed. The
+//! rows below it are the same per-actor Σ this query reports beside each
+//! `actor` declaration, in the roster's own order, with each field's offset
+//! read off the running total (`compile::placement`); the plex's value is their
+//! sum, which is `CLAUDE.md` §4's `program_size = Σ actors`. Nothing here
+//! computes a byte: it renders what the placement already folded.
 //!
 //! # Why it is program-level and not per-actor
 //!
@@ -41,11 +50,15 @@ use ck_codegen::{IntrinsicTargets, tick};
 use ck_hir::{ItemRef, Resolution};
 use ck_resolve::ResolvedModule;
 
+use crate::compile::placement::ProgramPlex;
 use crate::query::{Node, kind};
 
 /// The program-level line's label — named so a reader can tell it from any
 /// actor's region at a glance.
 const TIMER_TABLE: &str = "timer table (program-wide)";
+
+/// The placed-roster line's label.
+const PROGRAM_PLEX: &str = "program plex (declared instances)";
 
 /// Whether any body in this module registers the recurring tick.
 ///
@@ -85,6 +98,43 @@ pub(super) fn node(registers_tick: bool) -> Option<Node> {
              the {}th traps rather than overwrite a live row",
             rows + 1
         ),
+    ));
+    Some(node)
+}
+
+/// The program plex's node — one child per declared instance, in roster order,
+/// each stating the field's offset and its own Σ. `None` when the program
+/// declares no registered instance: there is then no plex, no symbol and no
+/// bytes (owner ruling #34's opt-in law).
+///
+/// The parent's value is Σ over the rows, which is the whole point of the
+/// report: a reader can add the children up and get the number the compiler
+/// reserved (owner ruling #25 — computed, never asserted).
+pub(super) fn plex_node(plex: &ProgramPlex) -> Option<Node> {
+    if plex.is_empty() {
+        return None;
+    }
+    let mut node =
+        Node::new(kind::REGION, PROGRAM_PLEX).with_value(super::bytes_value(plex.plex_bytes()));
+    for instance in &plex.instances {
+        node.push(
+            Node::new(
+                kind::REGION,
+                format!(
+                    "{path} #{id} @ {offset} B",
+                    path = instance.path,
+                    id = instance.id,
+                    offset = instance.offset
+                ),
+            )
+            .with_value(super::bytes_value(instance.bytes)),
+        );
+    }
+    node.push(Node::new(
+        kind::NOTE,
+        "the roster is a record and these are its fields: each address is the sum of the \
+         sizes declared before it, computed at compile time (owner ruling #43). The slots \
+         exist for the program's life — a kill deregisters, it does not release",
     ));
     Some(node)
 }
