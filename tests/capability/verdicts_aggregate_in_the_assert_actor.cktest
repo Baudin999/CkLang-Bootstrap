@@ -1,0 +1,69 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the run's verdicts aggregate in ONE actor's state.
+//
+// CELL: three `test fn`s in one binary, two holding and one failing, on the
+//       `ckc test` path.
+//
+// Law:     `docs/testing.md` — "a `test fn` carries `effect Assert`;
+//          `Assert::check` sends to the Assert actor; results aggregate in that
+//          actor's state across the run and are reported at the end" (owner
+//          ruling, 2026-08-13). Slice 3d is where that becomes true: the
+//          aggregator is `AssertActor.ck`, an ordinary actor rostered by
+//          `TestProgram.ck` and started by `TestBootstrap.ck`, and the sink
+//          reaches it because a declared instance's location is a compile-time
+//          fact (owner ruling #43).
+// Position: several tests in ONE run — the position that can only be answered
+//          by state that outlives a single test. The single-test outcomes are
+//          `a_true_test_predicate_passes_the_suite` /
+//          `a_false_test_predicate_fails_the_suite`; the control flow through
+//          one failure is `a_failed_soft_assert_does_not_stop_the_body`.
+//
+// WHY THE TALLY DISCRIMINATES. `2 passed, 1 failed` is reconciled from the
+// `TestPassed` / `TestFailed` events, and every one of those events is emitted
+// by a handler of the AGGREGATOR, off ITS OWN `count` field — the number of
+// failed asserts observed since that test was `opened`. So the line can only
+// read `2 passed, 1 failed` if:
+//
+//   * the aggregator was booted before the first body ran (otherwise the first
+//     observation raises `Registry::Gone` — an unregistered instance has no
+//     state to reach — and the run reports nothing at all);
+//   * all three tests reached the SAME instance, at three different depths:
+//     directly, through a helper `fn`, and through two frames of helper;
+//   * the per-test counters were reset between tests (a leaked count would
+//     make the third test fail too — `1 passed, 2 failed`, a distinct line);
+//   * the run ENDED, which needs the explicit kill (owner ruling #39) that
+//     `TestBootstrap::finish` performs after reading the tally.
+//
+// Every one of those is the slice's claim, and each wrong answer is a
+// different line. Recorded with slice 3d (2026-08-14), which deleted the
+// ambient `ck_test_cell` the verdicts used to live in — the whole
+// condemned-compound allow-list.
+
+mod Main
+
+fn main() -> Int { 0 }
+
+fn one_frame_down(a: Int, b: Int) -> Unit {
+  Assert::check(a == b, "observed one frame below the test body");
+}
+
+fn two_frames_down(a: Int, b: Int) -> Unit {
+  one_frame_down(a, b);
+}
+
+test fn observes_at_the_body() -> Unit {
+  Assert::check(1 == 1, "observed in the test body itself");
+}
+
+test fn observes_one_frame_down() -> Unit {
+  one_frame_down(2, 3);
+}
+
+test fn observes_two_frames_down() -> Unit {
+  two_frames_down(4, 4);
+}
+
+# capability
+
+tests: 2 passed, 1 failed

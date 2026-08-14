@@ -45,9 +45,15 @@
 //! row per `TupleExpr` under it: the `Ident`/`::` run is the actor's path, the
 //! `IntLit` is its instance count.
 
+use std::path::Path;
+
+use ck_diag::Diagnostic;
 use ck_lex::{SyntaxKind, Token};
 use ck_span::Span;
 use ck_syntax::{DeclHead, SyntaxChild, SyntaxNode, child_nodes};
+
+use crate::FileSystem;
+use crate::loader::{Ctx, LoadedKind};
 
 /// The instance manifest's filename. One name, in one place: the loader reads
 /// it and `loader::discovery` excludes it from the module closure by it.
@@ -510,4 +516,85 @@ mod instance_id_tests {
             InstanceBinding::Undeclared
         );
     }
+}
+
+/// Read and validate `<root>/Program.ck` — the entry project's instance
+/// manifest (owner rulings #33/#34, 2026-08-13) — into [`Ctx::roster`].
+///
+/// A missing file yields an empty roster: declaring nothing and declaring no
+/// file are the same state, which is exactly what makes the boot opt-in
+/// (`crate::program::Roster`). The file is CkLang data, ingested as a
+/// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
+/// standing `project.ck` has, and the reason
+/// [`discovery::is_module_source`](super::loader::discovery) excludes it.
+pub(crate) fn read_roster(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
+    read_manifest_roster(fs, &root.join(crate::program::FILE), ctx);
+}
+
+/// Read the injected stdlib's OWN `Program.ck` into [`Ctx::roster`], AHEAD of
+/// the app's own rows — the roster a TEST binary boots (owner rulings #41/#43).
+///
+/// A test binary is a program, so the actors its run needs are declared the way
+/// every program declares them: `Program.ck`, in CkLang, read by the same
+/// shallow extractor at the same one place. The stdlib's copy declares the
+/// run's verdict aggregator, because the aggregator is the stdlib's and not the
+/// app's — and reading it FIRST is what makes it roster position 1, booted
+/// before anything the app under test declares can assert.
+///
+/// The stdlib is an ordinary unit here, not a special one: its `Program.ck` is
+/// exactly the manifest it declares when the stdlib is compiled as its own app,
+/// which is why `ckc check <stdlib>` sees the same roster this does.
+///
+/// It is read only when a test binary is being built. On the run path the
+/// injected stdlib's manifest is never opened — `read_roster` reads the APP
+/// root's — so every non-test program keeps the byte-identical binary ruling
+/// #34's opt-in law promises.
+pub(crate) fn read_test_roster(fs: &dyn FileSystem, stdlib: &Path, ctx: &mut Ctx<'_>) {
+    ctx.tests = true;
+    read_manifest_roster(fs, &stdlib.join(crate::program::FILE), ctx);
+}
+
+/// Ingest one `Program.ck`-shaped manifest at `path` and APPEND its rows to
+/// [`Ctx::roster`].
+///
+/// A missing file yields no rows: declaring nothing and declaring no file are
+/// the same state, which is exactly what makes the boot opt-in
+/// (`crate::program::Roster`). The file is CkLang data, ingested as a
+/// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
+/// standing `project.ck` has, and the reason
+/// [`discovery::is_module_source`](super::loader::discovery) excludes it.
+fn read_manifest_roster(fs: &dyn FileSystem, path: &Path, ctx: &mut Ctx<'_>) {
+    let Ok(src) = fs.read(path) else { return };
+    let file = ctx.ingest(path.to_path_buf(), src, LoadedKind::Manifest);
+    let stored = &ctx.files[file.0 as usize];
+    let roster = crate::program::extract(&stored.tree, &stored.src);
+    for instance in &roster.instances {
+        if instance.count == 0 {
+            ctx.diagnostics
+                .push(instance_count_is_zero(&instance.actor, instance.count_span));
+        }
+    }
+    ctx.roster.instances.extend(roster.instances);
+}
+
+/// **E0606** — a `Program.ck` instance line declaring a count of zero.
+///
+/// The roster's whole meaning is "this many instances of this actor may run, so
+/// this much memory exists before anything starts" (`plan_determinism.md` §6).
+/// A count of zero declares an actor that can never start while still naming it
+/// as bootable — the two halves contradict, and a contradiction the compiler
+/// can see is a compile error, never a line silently skipped. Declaring nothing
+/// is spelled by writing no line.
+fn instance_count_is_zero(actor: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0606",
+        format!(
+            "`{actor}` is declared with 0 instances — that is a contradiction, not a \
+             declaration. A roster line means `this actor may run, so its memory already \
+             exists before anything starts`; zero of them means it can never run, and an \
+             actor that can never run is spelled by omitting the line. Declare 1 or more, or \
+             delete the line"
+        ),
+        span,
+    )
 }

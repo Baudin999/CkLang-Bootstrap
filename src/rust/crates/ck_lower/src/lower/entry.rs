@@ -11,7 +11,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 use super::synthetic::synthetic_base;
 use super::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, MethodImpls,
-    RaiseFacts, SeatFacts, TestFacts, VariantFacts,
+    RaiseFacts, SeatFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -88,7 +88,6 @@ pub fn lower_body_with(
         &MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        TestFacts::default(),
         LoopFacts::default(),
         &super::seats::SeatFacts::default(),
     )
@@ -98,8 +97,7 @@ pub fn lower_body_with(
 /// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
 /// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`)
 /// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
-/// `alloc_lower`) **plus** the FS-test [`TestFacts`] (the test floor's four
-/// `= intrinsic` cell forms — `test_lower`) **plus** the MA1.2 [`LoopFacts`] (the `while<N>`
+/// `alloc_lower`) **plus** the MA1.2 [`LoopFacts`] (the `while<N>`
 /// bound-exceeded target — `loop_lower`; unarmed, a loop errors honestly
 /// rather than lowering an unenforced bound). An inert (default) table keeps
 /// each slice out of the way: raise calls lower as plain calls, `trap` stays
@@ -126,7 +124,6 @@ pub fn lower_body_full(
     method_impls: &MethodImpls,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
-    test_facts: TestFacts,
     loop_facts: LoopFacts,
     seats: &SeatFacts,
 ) -> Result<floor_ir::Body, LowerError> {
@@ -147,7 +144,6 @@ pub fn lower_body_full(
         method_impls,
         raise_facts,
         arena_facts,
-        test_facts,
         loop_facts,
         seats,
         loop_factor: 1,

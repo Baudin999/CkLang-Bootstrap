@@ -51,7 +51,10 @@ pub(super) fn try_emit(
     let ExprKind::Ref(Resolution::Op(op_id)) = inputs.body.expr(callee).kind else {
         return None;
     };
-    if Some(op_id) == inputs.asserts.check {
+    if Some(op_id) == inputs.asserts.check || Some(op_id) == inputs.asserts.is_true {
+        // `is_true` is `check` under the name that says the operand IS the
+        // truth being claimed (owner rulings #4/#44) — one lowering, because
+        // there is one operation: evaluate the boolean, ship the observation.
         return Some(emit_check(fb, module, inputs, locals, args, site));
     }
     if Some(op_id) == inputs.asserts.equal {

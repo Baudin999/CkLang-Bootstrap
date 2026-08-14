@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS — `Assert::is_true` is an operation of the roster, lowered by
+//         the same tier as `check`.
+//
+// CELL: `Assert::is_true(cond, hint)` in a `test fn` body, on the `ckc test`
+//       path.
+//
+// Law:     owner ruling #4 (the roster is check / is_true / equal) as re-cut by
+//          #44: the operation was named `true` and the owner VETOED it —
+//          "a `true` fn violates one-name-one-meaning; the literal owns the
+//          name". `is_true` is an ordinary snake_case identifier, so the rename
+//          costs ZERO parser edits: no path-segment widening, no contextual
+//          keyword, no new surface. The grammar never bends for a wanted name;
+//          the new thing renames.
+// Position: the boolean assert. The `check` sibling is
+//          `a_true_test_predicate_passes_the_suite`; the equality sibling's
+//          predicate-text synthesis is codegen's `emit_equal`.
+//
+// WHY THE PREDICATE IS FALSE. `tests: 0 passed, 1 failed` discriminates at both
+// ends. An `is_true` the assert tier did not recognize is not an assert at all:
+// it is an interface operation with no provider, and the compile stops at
+// `E0503` rather than reporting a tally. An `is_true` that reached the tier but
+// not the sink would report `1 passed, 0 failed` — the body ran and nothing was
+// observed. Only the operation reaching the tier AND the tier's observation
+// reaching the run's aggregator produces this line, and the reported failure
+// carries the predicate's own materialized source text.
+//
+// Recorded with slice 3d (2026-08-14), the slice that added the operation.
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn is_true_reaches_the_aggregator() -> Unit {
+  Assert::is_true(1 == 2, "the boolean assert is observed like check");
+}
+
+# capability
+
+tests: 0 passed, 1 failed

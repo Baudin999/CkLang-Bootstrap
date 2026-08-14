@@ -28,7 +28,6 @@ pub(super) fn seam_facts(
         // The run path is not a test compile: the test cell never exists in a
         // `ckc run` binary, so its forms stay inert here (`compile::testfloor`
         // is the one site that arms them).
-        test: ck_lower::TestFacts::new(),
         loops: bounds_wiring(analysis, interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
     }

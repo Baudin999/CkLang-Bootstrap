@@ -340,6 +340,7 @@ pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Checke
         false,
         Some(&matcher),
         (Some(stdlib_files), None),
+        false,
     );
     CheckedClosure {
         app_file_count: app_file_count(&load.loaded, app_root),
@@ -391,6 +392,7 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
         true,
         Some(&matcher),
         (Some(stdlib_files), Some(&*harness)),
+        false,
     );
     let app_file_count = app_file_count(&load.loaded, app_root);
     let mut checked = CheckedClosure {
@@ -424,7 +426,7 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
 /// reconcile both consume this form; the type stage is folded in only through
 /// [`closure_check_diagnostics`] (the `ckc check` command).
 pub(crate) fn closure_load(app_root: &Path, stdlib_root: &Path) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false, None, (None, None))
+    closure_load_impl(app_root, stdlib_root, false, None, (None, None), false)
 }
 
 /// Load the closure's files, **resuming** into `prior` when the caller already
@@ -443,11 +445,16 @@ fn closure_files(
     stdlib_root: &Path,
     matcher: Option<&dyn LiteralMatcher>,
     prior: Option<LoadedProject>,
+    tests: bool,
 ) -> LoadedProject {
     match prior {
-        Some(prior) if app_root != stdlib_root => {
-            ck_load::load_project_resumed(&fs, prior, app_root, matcher)
-        }
+        Some(prior) if app_root != stdlib_root => ck_load::load_project_resumed(
+            &fs,
+            prior,
+            app_root,
+            matcher,
+            tests.then_some(stdlib_root),
+        ),
         _ => match matcher {
             Some(m) => load_project_with_matcher(&fs, app_root, Some(stdlib_root), m),
             None => load_project(&fs, app_root, Some(stdlib_root)),
@@ -466,26 +473,35 @@ pub(crate) fn closure_load_matched(
     stdlib_root: &Path,
     matcher: &dyn LiteralMatcher,
 ) -> ClosureLoad {
-    closure_load_impl(app_root, stdlib_root, false, Some(matcher), (None, None))
+    closure_load_impl(
+        app_root,
+        stdlib_root,
+        false,
+        Some(matcher),
+        (None, None),
+        false,
+    )
 }
 
 /// [`closure_load_matched`], resuming into the `prior` load the matcher harness
 /// already performed over the injected stdlib — so the run path reads, lexes and
 /// parses the stdlib once, not once per pass. See [`closure_files`] for the
 /// `app_root == stdlib_root` fallback.
+///
+/// `tests` says the closure is being loaded to build a TEST binary, which
+/// additionally reads the run's own instance manifest
+/// (`<stdlib>/TestProgram.ck`, owner rulings #41/#43) so `TestBootstrap.ck`'s
+/// boot site expands to the starts that make the run's verdict aggregator a
+/// live, PLACED instance. `false` on the run path leaves the file unopened.
 pub(crate) fn closure_load_resumed(
     app_root: &Path,
     stdlib_root: &Path,
     matcher: &dyn LiteralMatcher,
     prior: LoadedProject,
+    tests: bool,
 ) -> ClosureLoad {
-    closure_load_impl(
-        app_root,
-        stdlib_root,
-        false,
-        Some(matcher),
-        (Some(prior), None),
-    )
+    let stdlib = (Some(prior), None);
+    closure_load_impl(app_root, stdlib_root, false, Some(matcher), stdlib, tests)
 }
 
 /// The shared body of [`closure_load`] (resolution-only) and
@@ -505,10 +521,11 @@ fn closure_load_impl(
     typecheck: bool,
     matcher: Option<&dyn LiteralMatcher>,
     stdlib: (Option<LoadedProject>, Option<&MatcherHarness>),
+    tests: bool,
 ) -> ClosureLoad {
     let (prior, harness) = stdlib;
     let fs = DiskFs::new();
-    let loaded = closure_files(fs, app_root, stdlib_root, matcher, prior);
+    let loaded = closure_files(fs, app_root, stdlib_root, matcher, prior, tests);
     let mut interner = Interner::new();
 
     // N2 + link over the *whole* closure: what lets an app-owned ref bind a stdlib symbol.

@@ -1,27 +1,31 @@
-# page: /src/Test.ck
+# page: /src/Bare.ck
 
-mod Test
+mod Bare
 
-fn arm() -> Int = intrinsic
+fn one() -> Int = intrinsic
 
 fn bar() -> Int {
   1
 }
 
+# trap
+
+E0309: 3, 19
+
 # expected: cst
 
-/src/Test.ck:
+/src/Bare.ck:
 SourceFile [0..63]
   ModuleHeader [0..8]
     [0..3]   Mod           "mod"
     [3..4]   Whitespace    " "
-    [4..8]   Ident         "Test"
+    [4..8]   Ident         "Bare"
   [8..9]   Newline       "\n"
   [9..10]   Newline       "\n"
   FnDecl [10..37]
     [10..12]   Fn            "fn"
     [12..13]   Whitespace    " "
-    [13..16]   Ident         "arm"
+    [13..16]   Ident         "one"
     ParamList [16..18]
       [16..17]   LParen        "("
       [17..18]   RParen        ")"
@@ -66,4 +70,12 @@ SourceFile [0..63]
 
 # expected: diagnostics
 
-(none)
+error[E0309]: `Bare::one` is not a known floor intrinsic; only a registered floor operation may use an `= intrinsic` body
+ --> /src/Bare.ck:3:19
+  |
+1 | mod Bare
+2 |
+3 | fn one() -> Int = intrinsic
+  |                   ^^^^^^^^^ E0309
+4 |
+5 | fn bar() -> Int {

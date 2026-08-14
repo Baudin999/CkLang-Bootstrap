@@ -28,11 +28,10 @@ pub mod floor_ir;
 pub mod layout;
 pub mod program_plex;
 pub mod raise_cell;
-pub mod test_cell;
 
 mod lower;
 pub use lower::{
     ArenaFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LoopFacts, LowerError,
-    MethodImpls, PayloadSlot, PlexField, RaiseFacts, SeatFacts, TestFacts, TestForm, VariantFacts,
-    VariantLayout, lower_body, lower_body_full, lower_body_with,
+    MethodImpls, PayloadSlot, PlexField, RaiseFacts, SeatFacts, VariantFacts, VariantLayout,
+    lower_body, lower_body_full, lower_body_with,
 };

@@ -1,0 +1,77 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "a_provider_operation_in_a_test_fn_dispatches"
+const deps: List<String> = []
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Int
+}
+
+# page: /Counter.ckh
+
+mod Counter
+
+fn bump(n: Int) -> Int
+
+# page: /Counter.ck
+
+mod Counter provides Tally
+
+fn bump(n: Int) -> Int {
+  n + 1
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the wall this cell used to pin is gone.
+//
+// CELL: an interface effect operation called from a `test fn` body.
+//
+// Law:     docs/effects.md — an interface call resolves to its provider by the
+//          locked tree-search, and the resolution is the same one every entry
+//          shape gets (owner ruling #34: "entry is an entry, not a topology
+//          class"; ruling #41: a test binary IS a program).
+// Position: the `ckc test` entry. The run-path siblings both work:
+//          `an_actor_provides_an_effect` (stateless, free `fn main`) and
+//          `a_stateful_provider_operation_dispatches_from_a_free_fn`.
+//
+// WHAT MOVED, AND WHY IT WAS NEVER A LAW. This cell was BROKEN — `codegen:
+// Unsupported`, "valid CkLang the compiler cannot emit yet". The cause was one
+// path's scan being narrower than the other's: `fn main` builds its DI dispatch
+// AFTER lowering its cross-module callees and then lowers whatever the decision
+// bound (`compile::fn_main::lower_support_fns`), while the test path decided
+// first and lowered second, so an `Op` ref reached codegen with nothing bound
+// to it. Slice 3d gave the test path `fn main`'s order — it had to, because the
+// run's own verdict sink is a stdlib page calling a provider operation — and
+// the refusal here went with it. Nothing about the LAW changed; a scan did.
+//
+// THE `entry:` LINE IS GONE with the refusal, and not by choice: a `tests:`
+// tally is only observable on the test entry, so the selector is redundant on
+// it and the parser says so. It was load-bearing only while this cell's outcome
+// was a COMPILE-stage answer that the run entry would have given differently
+// (`test_fn_body_is_inert_on_the_run_path` still pins that half).
+//
+// WHAT `1 passed, 0 failed` DISCRIMINATES. The two outcomes here are a TALLY
+// and NO TALLY: an operation that binds to no provider `fn` is refused at
+// codegen and the run never happens, so there is no line to read. The assert
+// after the call is what makes the tally a statement about the BODY reaching
+// its end past a dispatched interface call, rather than about a file compiling.
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn a_provider_operation_from_a_test() -> Unit {
+  Tally::bump(3);
+  Assert::check(1 == 1, "reached only if the interface call dispatched");
+}
+
+# capability
+
+tests: 1 passed, 0 failed

@@ -210,18 +210,18 @@ fn const_initializer_is_a_resolved_body() {
 }
 
 #[test]
-fn registered_intrinsic_body_resolves_clean() {
-    // `Test::arm` is an allow-listed condemned compound (the test floor's
-    // cell store): the bare `= intrinsic` body resolves with no diagnostic
-    // (the body is skipped, as for a bodyless abstract fn). The old
-    // Supervisor/Scheduler rows died with the routing slice — the ratchet
-    // tightened (plan_actor_state.md §8).
+fn no_module_outside_the_floor_may_write_a_bare_intrinsic_body() {
+    // THE ALLOW-LIST IS EMPTY (slice 3d, 2026-08-14). `Test::arm` was the last
+    // shape this test asserted CLEAN — one of the four ambient test-cell forms
+    // that were the whole condemned-compound allow-list — and it is deleted,
+    // re-expressed as an ordinary actor's state (`AssertActor.ck`). So the
+    // answer for every module but `Floor` is now E0309, with no exemption to
+    // be on: the old Supervisor/Scheduler rows died with the routing slice,
+    // these four with this one, and the ratchet has reached zero
+    // (`ck_driver::tests::architecture::floor::f2_no_condemned_compound_survives`).
     let (out, _) = resolve("mod Test\nfn arm() -> Int = intrinsic\n");
-    assert!(
-        out.diagnostics.is_empty(),
-        "registered intrinsic should resolve clean: {:?}",
-        out.diagnostics
-    );
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0309"), "codes={codes:?}");
 }
 
 #[test]

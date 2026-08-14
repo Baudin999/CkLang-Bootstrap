@@ -136,7 +136,7 @@
 //   M11 = 10 @ tests/corpus/stdlib/LiteralDSL.ck:453 · the STATEMENT rung's brace nesting
 //   M12 = 61 @ tests/corpus/tensor_isolate/Probes.ck:140 · longest identifier spelling
 //   M13 = 12 @ tests/corpus/stdlib/Tensor.ck:94 fn(…) · parameters in one `fn (…)`
-//   M14 = 6 @ tests/corpus/stdlib/List.ck:228 impl body · members in one declaration body
+//   M14 = 12 @ tests/corpus/stdlib/AssertActor.ck:70 actor body · members in one declaration body
 //   M15 = 175 @ tests/corpus/tensor_ttt_fed/Main.ck:53 fn body · statements in one block
 //   M16 = 4 @ tests/corpus/algorithms_BST_trapped/Main.ck:88 match · arms in one `match`
 //   M17 = 7 @ tests/corpus/stdlib/Types.ck:369 `composes` clause · names in one `effect`/`composes` clause

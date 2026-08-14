@@ -37,12 +37,14 @@ place (the boundary was probed, not assumed — 2026-08-13):
 | **3a** | `effect Assert` declared in the stdlib, not the compiler; effect rows NAME-RESOLVE (E0506) |
 | **3b** | a declared row threads a provider **instance** — today's DI binds `OpId → FnId`, so no provider value crosses a call |
 | **3c** | actors on the `ckc test` path — the test entry starts none and drives no recurrence, and `Actor::start` / `.send` are actor-body rewrites |
-| **3d** | the Assert actor; verdicts aggregate in its state; the four `Test` cell forms retire |
+| **3d** | the Assert actor; verdicts aggregate in its state; the four `Test` cell forms retire — **LANDED** (2026-08-14) |
 
-The channel is the thing being built, and it is 3b's row-borne handle: that is
-what lets an `Assert::check` ten frames deep reach the aggregator without an
-ambient cell. Until it exists the four condemned `Test` forms stay
-load-bearing — see the IST section below.
+The channel is the thing being built, and it turned out not to be a handle at
+all. Owner ruling #43 re-cut it: a declared instance's location is a
+**compile-time fact**, so an `Assert::check` ten frames deep reaches the
+aggregator by a constant the compiler computed — never a cell, and never a
+receiver threaded down the frames. What 3b landed is the roster-position id
+that constant is keyed by.
 
 ### The commitments
 
@@ -171,9 +173,13 @@ architecture, to be treated like an ADR when changed.
 ### The test chain runs, and the bodies decide the verdicts
 
 `ckc test <dir>` discovers every top-level `test fn` by declaration kind, lowers
-each body, emits ONE freestanding object whose `ck_entry` calls the CkLang
-`Test::run_one` per test, runs it in the container, and reconciles the meta
-stream into a report.
+each body, emits ONE freestanding object whose `ck_entry` calls
+`TestBootstrap::begin()`, then the CkLang `Test::run_one` per test, then returns
+`TestBootstrap::finish()` — runs it in the container, and reconciles the meta
+stream into a report. The exit code is the tally the aggregator holds, not a sum
+the entry computes. Everything in that entry except the `FuncAddr` nodes is a
+call into CkLang: the one thing the driver still constructs is the one thing no
+CkLang surface can spell.
 
 **The bodies execute.** `Test.ck`'s `run_one` calls each compiled body through
 `Floor::call_indirect(behavior)` — the floor's control machine-op, one Cranelift
@@ -191,26 +197,49 @@ Effect mocks are not wired: `test { }` bundling died with the Rust actor/test
 back-end, so a `test fn` naming an effect parameter dispatches to a production
 provider like any other body.
 
-`effect Assert` in a row now DENOTES (slice 3a): `Assert` is an ordinary source
+`effect Assert` in a row DENOTES (slice 3a): `Assert` is an ordinary source
 effect in the stdlib's `Assert.ck`, and a row entry naming no declared effect is
-E0506. It still carries nothing — `Assert::soft_check` remains the ambient,
-superseded shape, because naming an effect and being handed its provider are
-different jobs and only the first is built. Read the cells for the outcomes.
+E0506. Its operations — `check` / `is_true` / `equal`, with `guard` declared and
+pending — are compiler-lowered by codegen's assert tier, because the tier
+materializes the predicate's own SOURCE TEXT and no CkLang surface can spell
+that.
 
-The four `= intrinsic` test-cell forms (`Test::arm`/`head`/`entries`/`disarm`)
-did NOT retire with the dispatch — it made them load-bearing. They are the only
-channel from an `Assert::check` at arbitrary depth inside a running body back to
-that test's regions; retiring them means giving `Assert` a non-ambient channel,
-which is slices 3b + 3c above. Slice 3a deliberately did not touch them: a row
-that denotes is still not a row that carries, and an interim second ambient
-shape would only have to be deleted again.
+### The test binary boots, and the verdicts live in an actor
+
+A test binary is a program (owner ruling #41), so it boots like one.
+`TestBootstrap.ck` is `Bootstrap.ck` written for the other entry shape: it
+starts the root Supervisor, executes the declared semantics of `Program.ck`, and
+after the last test reads the run's tally and KILLS what it started (owner
+ruling #39 — explicit-kill-by-the-run-owner). The roster it boots is the
+stdlib's own `Program.ck`, read only when a test binary is built, and it
+declares one instance: `AssertActor`.
+
+`AssertActor.ck` is an ordinary actor — `actor AssertActor provides Verdict`,
+five `let mut` state fields, handlers that mutate them. **The name is
+`AssertActor`, never `Assert`**: one name, one meaning, and the effect owns
+`Assert`. The run's verdicts aggregate in its state, and the assert sink
+(`Assert::soft_check`) reaches it by ordinary provider dispatch — the placed
+root Supervisor's cell, this instance's placed field in the program plex, and
+its roster position, all three settled by the compiler (owner rulings
+#37(b)/#43/#47).
+
+That is what retired the four `= intrinsic` test-cell forms
+(`Test::arm`/`head`/`entries`/`disarm`) and the ambient two-`Region`
+`ck_test_cell` they addressed — which were the ENTIRE condemned-compound
+allow-list. `CONDEMNED_COMPOUNDS` is now empty, and
+`architecture/floor.rs`'s `f2_no_condemned_compound_survives` is what keeps it
+empty. They were not re-homed between crates; they were deleted and
+re-expressed as CkLang.
 
 Read the cells, not this paragraph, for the outcomes:
 `a_false_test_predicate_fails_the_suite` ·
 `a_true_test_predicate_passes_the_suite` ·
 `a_failed_soft_assert_does_not_stop_the_body` ·
+`verdicts_aggregate_in_the_assert_actor` ·
+`a_test_run_boots_and_kills_its_aggregator` ·
+`assert_is_true_is_observed` ·
+`a_provider_operation_in_a_test_fn_dispatches` ·
 `call_indirect_refuses_a_bare_integer` ·
-`test_cell_form_is_inert_off_the_test_path` ·
 `test_fn_body_is_inert_on_the_run_path` ·
 `test_fn_row_names_an_undeclared_effect` ·
 `test_fn_row_names_the_assert_effect`. The `ckc test` path itself is gated by

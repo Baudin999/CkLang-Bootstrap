@@ -169,6 +169,20 @@ pub(crate) struct Expanded {
     pub root: Option<String>,
 }
 
+/// Whether `src` is an entry SHELL — a page that WROTE one of this pass's
+/// sites.
+///
+/// It is the same question [`expand`] asks and it is answered off the same
+/// text, because a shell is not a page the compiler knows: it is whichever page
+/// wrote `Program::boot` / `Program::entry`. Callers use it to tell a shell's
+/// own `fn main` (the boot's) from the APP's — the two are indistinguishable by
+/// declaration kind, and a shell that handed off to itself is the degenerate
+/// the E0608 obligation must not read as an app forgetting to export its entry.
+#[must_use]
+pub(crate) fn is_shell(src: &str) -> bool {
+    src.contains(BOOT_SITE) || src.contains(ENTRY_SITE)
+}
+
 /// Expand an entry shell's sites in `src`, returning the regenerated page — or
 /// `None` if the page carries none of them, which is every page but a shell.
 ///

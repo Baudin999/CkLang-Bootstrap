@@ -732,7 +732,6 @@ fn lower_main_floor(
         &method_impls,
         &raise_facts,
         seam.arena,
-        seam.test,
         seam.loops,
         // `fn main` is never a generated `impl Actor<T>` body, so it carries
         // no region/release/receiver seat — but an ENTRY SHELL's `fn main` IS

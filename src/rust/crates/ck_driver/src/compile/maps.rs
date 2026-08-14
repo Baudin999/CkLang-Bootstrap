@@ -435,7 +435,8 @@ pub(crate) fn build_actor_provides(loaded: &LoadedProject) -> Vec<Vec<ActorProvi
 /// over. It is now an ordinary source `effect` in the stdlib's `Assert.ck`, so
 /// the compiler has to *find* it — by name, once, here.
 ///
-/// Here is the only place that is allowed. `Assert::check` / `Assert::equal`
+/// Here is the only place that is allowed. `Assert::check` / `Assert::is_true` /
+/// `Assert::equal`
 /// carry no provider (the `Panic::raise` precedent — they are compiler-lowered
 /// by codegen's assert tier, which materializes the predicate's own source
 /// text, a thing no CkLang surface can spell), so there is nothing for the
@@ -462,6 +463,7 @@ pub(crate) fn assert_ops(effects: &ProjectEffectTable, interner: &mut Interner) 
     };
     AssertOps {
         check: op("check"),
+        is_true: op("is_true"),
         equal: op("equal"),
         target: None, // only the freestanding test path arms the retarget (FS-test)
     }
@@ -498,7 +500,7 @@ pub(crate) fn provider_sources<'a>(
 ///
 /// Two effects are in it, and both say so in their own source:
 ///
-/// - **`Assert`** — `check` / `equal` / `guard` are lowered by codegen's assert
+/// - **`Assert`** — `check` / `is_true` / `equal` / `guard` are lowered by codegen's assert
 ///   tier, which materializes the predicate's own source text (nothing in the
 ///   CkLang surface can spell that).
 /// - **`Panic`** — `raise` is the LC10 error-return transform. `Panic.ck`:
@@ -522,6 +524,7 @@ pub(crate) fn compiler_lowered_ops(
     let mut lowered = std::collections::HashSet::new();
     for (effect_name, op_name) in [
         ("Assert", "check"),
+        ("Assert", "is_true"),
         ("Assert", "equal"),
         ("Assert", "guard"),
         ("Panic", "raise"),
