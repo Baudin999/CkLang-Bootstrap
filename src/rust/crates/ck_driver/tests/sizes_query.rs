@@ -460,7 +460,14 @@ fn the_desugars_own_functions_are_grouped_apart_from_the_authors() {
             "fn Actor::start",
             "fn Actor::stop",
             "fn Spawn::spawn",
+            // The start's three parts (owner ruling #47): the ACQUISITION
+            // alone, the doorway that takes one and runs the lifecycle over
+            // it, and the lifecycle itself — split uniformly across the
+            // receive set, because the root Supervisor is receive-less and is
+            // the one instance the boot places.
+            "fn ck_region",
             "fn ck_start",
+            "fn ck_start_at",
             "fn ck_settle",
             "fn ck_release",
         ],
@@ -671,9 +678,12 @@ fn the_cli_emits_the_envelope_and_exits_zero_on_a_clean_app() {
 /// 1. every field's own size is the SAME number this query reports beside that
 ///    actor's own declaration (no second size law — `CLAUDE.md` §4's
 ///    `actor_size = header + sizeof(state) + Σ concurrency(R) × block_size(R)`);
-/// 2. the offsets are the running Σ over those sizes, in the roster's own
-///    declaration order (so no two instances alias, and none is padded to a
-///    stride the sizes do not justify);
+/// 2. the offsets are the running Σ over those sizes, in DECLARATION ORDER —
+///    which begins with the ROOT (owner ruling #47): `Bootstrap.ck` writes
+///    `Actor::start::<Supervisor::Supervisor>()` on the line above
+///    `Program::boot`, and that text is as declared as any roster line, so the
+///    Supervisor is field 0 and every roster row shifts by its own Σ. Nothing
+///    aliases, and nothing is padded to a stride the sizes do not justify;
 /// 3. the plex's total is Σ over the fields — §4's `program_size = Σ actors`,
 ///    computed, never asserted (owner ruling #25).
 #[test]
@@ -697,21 +707,46 @@ fn the_program_plex_places_every_declared_instance_by_the_record_offset_law() {
         .iter()
         .filter_map(|c| Some((c.label.as_str(), c.value.as_deref()?)))
         .collect();
+    // The ROOT leads, at position 0 — `Bootstrap.ck` starts it before it boots
+    // the roster. Its own Σ is a stdlib declaration this app-scoped report does
+    // not print, so every offset below is RE-FOLDED from the fields' own sizes:
+    // the claim is the record-offset law, not a list of remembered numbers.
+    let bytes = |v: &str| -> u64 { v.trim_end_matches(" B").parse().expect("a byte count") };
+    let (root, rows) = fields.split_first().expect("the plex has fields");
+    assert!(
+        root.0.starts_with("Supervisor::Supervisor #0 @ 0 B"),
+        "the root is field 0 at offset 0 (owner ruling #47): {:?}",
+        root.0
+    );
+    let mut running = 0u64;
+    for (label, value) in &fields {
+        assert!(
+            label.ends_with(&format!("@ {running} B")),
+            "field k sits at Σ over j < k, the root's own Σ included: {label:?}"
+        );
+        running += bytes(value);
+    }
+    // The declared rows keep their own roster positions (#38) and their own
+    // sizes; only their offsets moved, by the root's field.
+    let declared: Vec<(&str, &str)> = rows
+        .iter()
+        .map(|(label, value)| (&label[..label.find(" @").expect("a field label")], *value))
+        .collect();
     assert_eq!(
-        fields,
+        declared,
         [
-            ("Worker::Worker #1 @ 0 B", worker.as_str()),
-            ("Worker::Worker #2 @ 112 B", worker.as_str()),
-            ("Logger::Logger #3 @ 224 B", logger.as_str()),
+            ("Worker::Worker #1", worker.as_str()),
+            ("Worker::Worker #2", worker.as_str()),
+            ("Logger::Logger #3", logger.as_str()),
         ],
-        "field k sits at Σ over j < k; the id is the roster position (#38), \
-         never a second numbering"
+        "one numbering, extended at its beginning by the root — never a second"
     );
 
     // (3) the total is Σ over the fields.
     assert_eq!(
-        value_of(&tree, "program plex (declared instances)"),
-        "320 B"
+        bytes(&value_of(&tree, "program plex (declared instances)")),
+        running,
+        "the plex's total is the fold, never a stored constant (owner ruling #25)"
     );
 }
 

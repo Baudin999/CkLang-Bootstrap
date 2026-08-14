@@ -65,18 +65,6 @@ pub struct SeatFacts {
     /// Placement seat: a generated `0::usize` placeholder's span → the
     /// declared roster instance's field inside the program plex.
     plexes: BTreeMap<Span, PlexField>,
-    /// This body's actor RECEIVER local, when the desugar marked one — the
-    /// `c` a `spawn` / `receive` / `Ops` / `despawn` body runs with in scope.
-    ///
-    /// It is the cell a stateful provider operation resolves its instance
-    /// through: the forwarder takes the caller's own record base and reads the
-    /// Supervisor out of its `sup` header word. `None` is a body with no
-    /// receiver context, where such a call is refused (**E0508**) before it
-    /// ever reaches lowering.
-    cell: Option<LocalId>,
-    /// The operations whose provider `fn` is an instance FORWARDER, and which
-    /// therefore take [`cell`](Self::cell) as their leading argument.
-    cell_ops: std::collections::HashSet<ck_hir::OpId>,
 }
 
 impl SeatFacts {
@@ -105,28 +93,6 @@ impl SeatFacts {
     /// inside the program plex.
     pub fn insert_plex(&mut self, span: Span, field: PlexField) {
         self.plexes.insert(span, field);
-    }
-
-    /// Record this body's actor receiver local.
-    pub fn set_cell(&mut self, local: LocalId) {
-        self.cell = Some(local);
-    }
-
-    /// Record that `op` dispatches to an instance forwarder.
-    pub fn insert_cell_op(&mut self, op: ck_hir::OpId) {
-        self.cell_ops.insert(op);
-    }
-
-    /// This body's actor receiver local, if the desugar marked one.
-    #[must_use]
-    pub fn cell(&self) -> Option<LocalId> {
-        self.cell
-    }
-
-    /// Whether `op` needs the receiver threaded in as its leading argument.
-    #[must_use]
-    pub fn needs_cell(&self, op: ck_hir::OpId) -> bool {
-        self.cell_ops.contains(&op)
     }
 
     /// The region local the literal at `span` seats over, if marked. Matched
@@ -175,8 +141,6 @@ impl SeatFacts {
             && self.releases.is_empty()
             && self.consts.is_empty()
             && self.plexes.is_empty()
-            && self.cell.is_none()
-            && self.cell_ops.is_empty()
     }
 }
 

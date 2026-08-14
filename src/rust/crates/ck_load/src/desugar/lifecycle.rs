@@ -654,9 +654,9 @@ pub(super) fn emit_actor_impl(
 /// (`sup = 0` — the Supervisor seat) it persists for the program's life and
 /// its id IS its region address.
 ///
-/// # ACQUIRING is one line; INITIALIZING is the body (owner ruling #43)
+/// # ACQUIRING is one line; INITIALIZING is the body (owner rulings #43/#47)
 ///
-/// A registered actor's start is emitted as TWO fns, split exactly where the
+/// EVERY actor's start is emitted as TWO fns, split exactly where the
 /// scaffolding ends:
 ///
 /// ```text
@@ -665,10 +665,17 @@ pub(super) fn emit_actor_impl(
 /// ```
 ///
 /// `ck_start_at` is the whole lifecycle and knows nothing about where its
-/// region came from — which is exactly the point: a DECLARED roster instance's
-/// region is a FIELD of the program plex, addressed by the compiler
-/// (`super::boot`), while a dynamically spawned one is still `Floor::mmap`'s.
-/// Nothing is duplicated — `ck_start` is one acquisition and one call.
+/// region came from — which is exactly the point: a PLACED instance's region is
+/// a FIELD of the program plex, addressed by the compiler (`super::boot`),
+/// while a dynamically spawned one is still `Floor::mmap`'s. Nothing is
+/// duplicated — `ck_start` is one acquisition and one call.
+///
+/// The split is UNIFORM across the receive set (owner ruling #47 — "the
+/// Supervisor is an actor and NOTHING IS SPECIAL"). The root Supervisor is
+/// receive-less, and it is the one instance the boot places FIRST; a shape that
+/// only registered actors could take would have made the root the exception it
+/// is not. The two branches below differ in exactly one term — the mailbox Σ a
+/// receive-less actor does not have — and in nothing else.
 fn emit_ck_start(
     name: &str,
     bindings: &[Binding],
@@ -677,33 +684,39 @@ fn emit_ck_start(
     marks: &mut Marks,
 ) {
     let registered = !concurrencies.is_empty();
+    // The ACQUISITION, alone and named: one region for the record and every
+    // mailbox behind it. It is a fn of its own because the SHELL's un-placed
+    // root start calls it (owner ruling #47) — the same fail-safe idiom the
+    // forwarder's `base` alias uses: un-seated, the placeholder IS the
+    // acquisition, i.e. byte-for-byte the pre-placement lowering.
     if registered {
-        // The ACQUIRING doorway, for a start no roster declared (a
-        // `Spawn::spawn`, a child-start rewrite): take a region, then run the
-        // one lifecycle body over it. The may-raise `ck_start_at` sits in a
-        // `let` initializer — LC10's shape.
         let _ = writeln!(
             out,
-            "fn ck_start(sup: usize) -> ActorId {{\n  \
+            "fn ck_region() -> usize {{\n  \
              let ckrb = ck_mbbytes();\n  \
-             let region = Floor::mmap(sizeof::<{name}>() + ckrb::usize);\n  \
-             let ckid = ck_start_at(sup, region);\n  \
-             ckid\n}}\n"
+             Floor::mmap(sizeof::<{name}>() + ckrb::usize)\n}}\n"
         );
-        out.push_str("fn ck_start_at(sup: usize, ");
-        let rb_start = out.len();
-        out.push_str("region");
-        let region_binder = (rb_start, out.len());
-        out.push_str(": usize) -> ActorId {\n");
-        emit_start_body(name, bindings, concurrencies, region_binder, out, marks);
-        return;
+    } else {
+        let _ = writeln!(
+            out,
+            "fn ck_region() -> usize {{\n  Floor::mmap(sizeof::<{name}>())\n}}\n"
+        );
     }
-    let _ = writeln!(out, "fn ck_start(sup: usize) -> ActorId {{");
-    out.push_str("  let ");
+    // The ACQUIRING doorway, for a start no placement covers (a `Spawn::spawn`,
+    // a child-start rewrite, a root the boot did not place): take a region,
+    // then run the one lifecycle body over it. The may-raise `ck_start_at` sits
+    // in a `let` initializer — LC10's shape.
+    out.push_str(
+        "fn ck_start(sup: usize) -> ActorId {\n  \
+         let region = ck_region();\n  \
+         let ckid = ck_start_at(sup, region);\n  \
+         ckid\n}\n\n",
+    );
+    out.push_str("fn ck_start_at(sup: usize, ");
     let rb_start = out.len();
     out.push_str("region");
     let region_binder = (rb_start, out.len());
-    let _ = writeln!(out, " = Floor::mmap(sizeof::<{name}>());");
+    out.push_str(": usize) -> ActorId {\n");
     emit_start_body(name, bindings, concurrencies, region_binder, out, marks);
 }
 

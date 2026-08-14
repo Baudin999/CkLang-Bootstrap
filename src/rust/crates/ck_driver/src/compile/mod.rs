@@ -184,10 +184,6 @@ pub(crate) struct Tables {
     /// the footprint report's input (`sizes::program`). Empty for every
     /// program that declares no registered instance.
     pub(crate) plex: placement::ProgramPlex,
-    /// The interface operations whose provider `fn` is an instance FORWARDER
-    /// (owner ruling #37(b)): each takes the caller's own actor receiver as its
-    /// leading argument, threaded in by the lowering.
-    pub(crate) cell_ops: std::collections::HashSet<ck_hir::OpId>,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -459,7 +455,7 @@ fn emit_app_fn_main(
     // The run path injects the default stdlib and app-filters stdlib-internal
     // diagnostics, so a stdlib `Literal`-claim reconciliation is never surfaced
     // here — `None` skips the (heavy) capture-synthesis harness on every run.
-    let mut tables = typecheck::typecheck_app_closure(
+    let tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
         None,
@@ -468,11 +464,6 @@ fn emit_app_fn_main(
         typecheck::Surface::Run,
         &mut interner,
     )?;
-    // The forwarder-backed operations (owner ruling #37(b)): known only once
-    // the provider table has decided which `fn` services which op, so it is set
-    // on the tables here rather than built inside the type stage.
-    tables.cell_ops = maps::cell_ops(&analysis.providers, &analysis.effects, &interner);
-
     // The exotic-literal fold map (slice 8d-i·b): each app-owned `TypedLit` span →
     // its claimed `(TypeId, from_literal-folded bits)`, in THIS emit interner.
     // Empty when the app carries no claimed literal — then the lowering path is a
@@ -701,7 +692,6 @@ fn build_tables(
         seat_consts: std::collections::HashMap::new(),
         plex_seats: std::collections::HashMap::new(),
         plex: placement::ProgramPlex::default(),
-        cell_ops: std::collections::HashSet::new(),
     }
 }
 

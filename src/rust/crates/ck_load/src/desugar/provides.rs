@@ -69,22 +69,33 @@ pub struct ActorProvides {
     pub instance_seats: Vec<(usize, usize)>,
     /// Every forwarder's `base` PLACEMENT placeholder — byte ranges into the
     /// DESUGARED source, all taking this actor's ONE declared instance's field
-    /// address in the program plex (owner ruling #43). Un-settled (the actor is
-    /// not placed) each stays the registry-base alias it is written as, which
-    /// is the pre-placement lowering exactly.
+    /// address in the program plex (owner ruling #43).
     pub placement_seats: Vec<(usize, usize)>,
+    /// Every forwarder's SUPERVISOR-cell PLACEMENT placeholder — byte ranges
+    /// into the DESUGARED source, all taking the ROOT's field address (owner
+    /// ruling #47: the Supervisor is an actor, so the boot places it like every
+    /// declared instance and the liveness probe's cell is a constant too).
+    ///
+    /// Un-settled there is nothing safe to read — a cell nobody passed cannot
+    /// be recovered — so a call whose placement does not reach is refused
+    /// (**E0508**) rather than fallen back on. That refusal carries what the
+    /// pre-placement `ck_sup(host)` fallback used to.
+    pub sup_seats: Vec<(usize, usize)>,
 }
 
-/// The two placeholder lists one provider actor's forwarders write, paired:
-/// the instance-id const seats (owner ruling #38) and the address PLACEMENT
-/// seats (#43). They are one value because they are written together, one of
-/// each per forwarder, and settled against the same roster row.
+/// The three placeholder lists one provider actor's forwarders write, grouped:
+/// the instance-id const seats (owner ruling #38), the instance address
+/// PLACEMENT seats (#43) and the root Supervisor's cell PLACEMENT seats (#47).
+/// They are one value because they are written together, one of each per
+/// forwarder, and settled against the same fold.
 #[derive(Debug, Default)]
 pub(super) struct ForwarderSeats {
-    /// The `0::usize` instance-id placeholders (`.0` at the write sites).
+    /// The `0::usize` instance-id placeholders.
     pub(super) instance: Vec<(usize, usize)>,
-    /// The `base` address placeholders (`.1` at the write sites).
+    /// The `base` address placeholders.
     pub(super) placement: Vec<(usize, usize)>,
+    /// The `must_base` cell placeholders — the root Supervisor's field.
+    pub(super) sup: Vec<(usize, usize)>,
 }
 
 /// One provided operation reached through a generated forwarder: the operation
@@ -119,5 +130,6 @@ pub(super) fn row(
         receiver_ops,
         instance_seats: seats.instance,
         placement_seats: seats.placement,
+        sup_seats: seats.sup,
     }
 }

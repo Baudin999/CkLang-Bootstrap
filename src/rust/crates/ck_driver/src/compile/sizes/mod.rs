@@ -135,7 +135,7 @@ fn app_sizes_and_faults(
     // The project-global type-check cascade. A `fn`'s frame is the slots its
     // body binds, and those types exist only here — so this query now answers
     // about a program that TYPE-CHECKS, not merely one that resolves.
-    let mut tables = super::typecheck::typecheck_app_closure(
+    let tables = super::typecheck::typecheck_app_closure(
         &loaded,
         app_root,
         None,
@@ -144,7 +144,6 @@ fn app_sizes_and_faults(
         super::typecheck::Surface::Run,
         &mut interner,
     )?;
-    tables.cell_ops = super::maps::cell_ops(&analysis.providers, &analysis.effects, &interner);
 
     // Phase A — everything that needs to intern (name lookups, body resolution,
     // body checking, lowering) happens first and reduces each declaration to

@@ -295,6 +295,26 @@ doc — design lives in docs/. Full deliberations live in git history
   E0508 retires — it must not linger as a zombie code. Cells flip as
   listed; E0504/E0505 untouched.
 
+  -> #47 LANDED (slice-sup-placement) — the Supervisor is placed at plex
+  field 0, folded by the same per-actor Σ; the forwarder takes the
+  operation's own parameters and nothing else. Derivation, per the owner's
+  live guidance: **Bootstrap.ck is the text** — its written
+  `Actor::start::<Supervisor::Supervisor>()` sits above `Program::boot`, so
+  the root is the field declared before every declared one. No implicit
+  roster row, no pseudo-roster, no new surface.
+  **MEASURED, and it needs a ruling: E0508's firing set is EMPTY.** Every
+  position that raised it now answers something else — free `fn` + sole
+  declared instance DISPATCHES (`runs: 132`), zero/undeclared/transient are
+  E0505, >1 is E0504, and a `test fn` caller falls onto the pre-existing
+  provider-op test-path wall (`codegen: Unsupported`, which its STATELESS
+  twin already hit). The code is kept as a fail-CLOSED guard — un-seated,
+  the forwarder's cell placeholder is a zero address, so deleting the check
+  trades a refusal for a wild read — but it is UNREACHABLE with the
+  standard stdlib: a non-empty roster always expands a shell, and a shell
+  always places the root. The ruling's named trajectory ("retires when S3
+  places everything") has therefore arrived early; whether it retires now or
+  stands as the guard is the owner's call, surfaced rather than taken.
+
   -> #48 RULED (i) (watcher, same authority) — refuse the mix at check.
   A silent accept of a shape whose semantics are known-wrong is the exact
   failure mode the doors exist for, and refusal is the standing prior:

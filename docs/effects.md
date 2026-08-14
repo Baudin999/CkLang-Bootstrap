@@ -130,7 +130,7 @@ fact needs stating rather than being implicit in an IR's shape.
 | `E0507` | the `provides` clause | the provider supplies no `fn` for an operation |
 | `E0503` | the call site | the call cannot resolve (no provider, or none supplying it) |
 | `E0504` / `E0505` | the call site | a two-or-more-provider tie config does not break; or a stateful provider's declared instances do not resolve to exactly one |
-| `E0508` | the call site | a stateful provider operation called where no receiver is in scope |
+| `E0508` | the call site | a stateful provider operation whose provider PLACEMENT does not reach the call |
 
 `E0507` and `E0503` are two halves of one fact, reported at both ends: what is
 missing, and which call fell over it.
@@ -141,8 +141,13 @@ binding does not resolve to exactly one thing" — a provider tie for the module
 form, an INSTANCE tie for a stateful actor provider (`E0504` for more than one
 declared, `E0505` for a provider that cannot service the call at all: none
 declared, or one that is transient). `E0508` is the third law and gets its own
-code because its fix is nowhere near the other two — it is about WHERE the call
-is written, not about what is declared.
+code because its fix is nowhere near the other two — it is about what the
+compiler could PLACE, not about what was declared. It meant "wrong caller
+position" until owner ruling #47 (2026-08-14) placed the root Supervisor and
+took the caller out of the decision; one code, one fact, restated at the builder
+(`ck_driver::dispatch::unreachable_placement`). Its retirement is named: when
+sizes S3 places everything a program can start, the state it guards becomes
+unwritable and the code retires with its cell.
 
 ### Rows denote; they are not yet checked
 
@@ -175,17 +180,22 @@ fn. A handler that reaches state becomes a `<X>Ops` trait method with a trailing
 receiver — not a module item — so the desugar also emits a module-scope
 FORWARDER for it (`ck_load::desugar::forward`), and the operation binds to that.
 The forwarder resolves the provider instance before calling the handler, from
-two compile-time facts and no runtime search (owner rulings #37(b) / #38,
-2026-08-13): the Supervisor cell comes from the CALLER's own receiver, and the
-instance id is the actor's position in `Program.ck`'s roster.
+THREE compile-time facts and no runtime search (owner rulings #37(b) / #38 /
+#43 / #47): the root Supervisor's registry cell (a field of the program plex —
+the Supervisor is an actor, so the boot places it like every declared
+instance), the instance's own field in that plex, and the actor's position in
+`Program.ck`'s roster. The registry read stays where it was and for what it is
+— the LIVENESS truth, so a send after a kill still raises `Registry::Gone`;
+what stopped being a runtime question is only WHERE.
 
-That is why the call surface is narrower than a module provider's: an operation
-reached through an instance needs a receiver to reach it through, so it is legal
-only from inside the actor substrate — a free `fn` (`fn main` included) keeps
-every stateless operation and is refused (`E0508`) for a stateful one. Read the
-cells: `an_actor_provides_an_effect` · `a_provider_module_cannot_hold_state` ·
+So the call surface is NOT narrower than a module provider's. The forwarder
+takes the operation's own parameters and nothing else, and a free `fn` (`fn
+main` included) calls a stateful operation exactly as an actor body does — not
+because ambient state returned, but because it sends to a declared instance
+whose location derives from the program's own text. Read the cells:
+`an_actor_provides_an_effect` · `a_provider_module_cannot_hold_state` ·
 `a_stateful_provider_operation_dispatches_from_an_actor` ·
-`a_stateful_provider_operation_needs_a_receiver` ·
+`a_stateful_provider_operation_dispatches_from_a_free_fn` ·
 `check_and_run_agree_on_a_missing_provider`.
 
 `ckc check` runs provider DI, so a provider that cannot resolve is refused

@@ -15,25 +15,17 @@ use ck_syntax::SyntaxNode;
 
 use super::{FnParts, Marks, TouchCx};
 
-/// Write one generated fn's RECEIVER parameter (`c: Foo`) and record where its
-/// binder token landed ([`Marks::receiver_binders`]).
+/// Write one generated fn's RECEIVER parameter (`c: Foo`) — the `c` an
+/// author's own code reads its state through, in every body the §2a rewrite
+/// produces (`spawn`, each `receive`, each `Ops` method, `despawn`).
 ///
-/// The name is written *here* rather than marked afterwards for the same
-/// reason [`Marks::authored_fn`] writes its own: the mark and the bytes are one
-/// statement, so the range cannot drift from the text.
-///
-/// The mark is what makes a stateful PROVIDER operation callable (owner ruling
-/// #37(b)): the call `Tally::bump(3)` lowers with the caller's own receiver
-/// threaded in as the forwarder's `host` argument, and "which local is the
-/// receiver" is a fact only the expansion that wrote the binder holds. The
-/// driver resolves the range against each body's own local table, so a mark
-/// belonging to another body simply misses — the same per-body scoping the
-/// region/release seats get for free (`ck_driver::compile::seat_resolve`).
-pub(super) fn receiver_param(out: &mut String, marks: &mut Marks, ty: &str) {
-    let start = out.len();
-    out.push('c');
-    marks.receiver_binders.push((start, out.len()));
-    let _ = write!(out, ": {ty}");
+/// It carried a span MARK until owner ruling #47: the caller's receiver was
+/// what a stateful provider operation reached the Supervisor through, so the
+/// lowering had to know which local it was. The Supervisor is placed now, the
+/// forwarder takes no caller context, and the mark channel died with its one
+/// consumer — the parameter is just a parameter again.
+pub(super) fn receiver_param(out: &mut String, _marks: &mut Marks, ty: &str) {
+    let _ = write!(out, "c: {ty}");
 }
 
 /// The user spawn → `impl ActorSpawn<Foo>` (an empty one is generated for a

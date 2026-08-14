@@ -276,14 +276,14 @@ corpus_test_run/generic_thread
   fn wrap  call.1.0: ? — un-instantiated generic parameter
 
 corpus_test_run/greeter
-  test fn greet_uses_the_name  call.11.0: _ — unresolved type
+  test fn greet_uses_the_name  call.13.0: _ — unresolved type
 
 corpus_test_run/greeter_two_tests
-  test fn greet_uses_the_name  call.11.0: _ — unresolved type
-  test fn greet_uses_the_name2  call.12.0: _ — unresolved type
+  test fn greet_uses_the_name  call.13.0: _ — unresolved type
+  test fn greet_uses_the_name2  call.14.0: _ — unresolved type
 
 corpus_test_run/lists
-  test fn list_of_records_projects  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn list_of_records_projects  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
 
 corpus_test_run/mock_dispatch
   test fn ping_dispatches  call.1.0: _ — unresolved type
