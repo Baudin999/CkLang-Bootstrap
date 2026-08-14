@@ -1,44 +1,47 @@
 # frame reconciliation — tests/corpus/fibonacci
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-   89  copy                              declared      73  emitted      48  delta     +25
-   90  of_str                            declared      80  emitted      48  delta     +32
-   91  str_len                           declared      80  emitted      16  delta     +64
-   92  as_str                            declared      24  emitted      32  delta      -8
-  270  spawned_root                      declared      24  emitted      64  delta     -40
-  271  spawned                           declared      40  emitted      96  delta     -56
-  272  despawned                         declared      40  emitted      96  delta     -56
-  273  arena_high_water                  declared      40  emitted      96  delta     -56
-  274  arena_reclaimed                   declared      32  emitted      80  delta     -48
-  292  show_i64                          declared     208  emitted     128  delta     +80
-  531  concat                            declared     200  emitted     144  delta     +56
-  537  show                              declared       8  emitted      16  delta      -8
-  594  info                              declared      80  emitted      64  delta     +16
-  604  spawn                             declared     560  emitted       0  delta    +560
-  608  start                             declared       8  emitted      16  delta      -8
-  611  ck_region                         declared       0  emitted      16  delta     -16
-  612  ck_start                          declared      24  emitted      16  delta      +8
-  613  ck_start_at                       declared     576  emitted      16  delta    +560
-  614  ck_settle                         declared      16  emitted       0  delta     +16
-  615  ck_release                        declared       8  emitted      32  delta     -24
-  665  now                               declared      40  emitted      64  delta     -24
-  769  fib                               declared       8  emitted      16  delta      -8
-  770  fib_linear                        declared       8  emitted       0  delta      +8
-  771  fib_acc                           declared      24  emitted       0  delta     +24
-  772  spawn                             declared      24  emitted      16  delta      +8
-  778  spawn                             declared      16  emitted      16  delta      +0
-  779  ck_region                         declared       0  emitted      16  delta     -16
-  780  ck_start                          declared      24  emitted      16  delta      +8
-  781  ck_start_at                       declared      40  emitted      16  delta     +24
-  782  ck_settle                         declared      16  emitted       0  delta     +16
-  783  ck_release                        declared       8  emitted      32  delta     -24
-  787  sizeof                            declared       0  emitted       0  delta      +0
-  788  sizeof                            declared       0  emitted       0  delta      +0
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Bytes::as_str                                             declared      24  emitted      32  delta      -8
+  Bytes::copy                                               declared      73  emitted      48  delta     +25
+  Bytes::of_str                                             declared      80  emitted      48  delta     +32
+  Bytes::str_len                                            declared      80  emitted      16  delta     +64
+  Fib::fib                                                  declared       8  emitted      16  delta      -8
+  Fib::fib_acc                                              declared      24  emitted       0  delta     +24
+  Fib::fib_linear                                           declared       8  emitted       0  delta      +8
+  Main::ActorSpawn@Main::spawn                              declared      24  emitted      16  delta      +8
+  Main::Spawn@Main::spawn                                   declared      16  emitted      16  delta      +0
+  Main::ck_region                                           declared       0  emitted      16  delta     -16
+  Main::ck_release                                          declared       8  emitted      32  delta     -24
+  Main::ck_settle                                           declared      16  emitted       0  delta     +16
+  Main::ck_start                                            declared      24  emitted      16  delta      +8
+  Main::ck_start_at                                         declared      40  emitted      16  delta     +24
+  Meta::arena_high_water                                    declared      40  emitted      96  delta     -56
+  Meta::arena_reclaimed                                     declared      32  emitted      80  delta     -48
+  Meta::despawned                                           declared      40  emitted      96  delta     -56
+  Meta::spawned                                             declared      40  emitted      96  delta     -56
+  Meta::spawned_root                                        declared      24  emitted      64  delta     -40
+  Prelude::Concat@String::concat                            declared     200  emitted     144  delta     +56
+  Prelude::Show@i64::show                                   declared       8  emitted      16  delta      -8
+  Prelude::show_i64                                         declared     208  emitted     128  delta     +80
+  Prelude::sizeof<Main>                                     declared       0  emitted       0  delta      +0
+  Prelude::sizeof<Supervisor>                               declared       0  emitted       0  delta      +0
+  StdoutLog::info                                           declared      80  emitted      64  delta     +16
+  Supervisor::Actor@Supervisor::start                       declared       8  emitted      16  delta      -8
+  Supervisor::ActorSpawn@Supervisor::spawn                  declared     560  emitted       0  delta    +560
+  Supervisor::ck_region                                     declared       0  emitted      16  delta     -16
+  Supervisor::ck_release                                    declared       8  emitted      32  delta     -24
+  Supervisor::ck_settle                                     declared      16  emitted       0  delta     +16
+  Supervisor::ck_start                                      declared      24  emitted      16  delta      +8
+  Supervisor::ck_start_at                                   declared     576  emitted      16  delta    +560
+  Time::now                                                 declared      40  emitted      64  delta     -24
 #
 # functions 37  declared 2385 B  emitted 1296 B  short 15  worst -56 B

@@ -443,7 +443,7 @@ fn lower_provider_fn<'a>(
         src: &f.src,
         param_base: 0,
         frame_slots: types.frame_slots(),
-        label: crate::user_fns::fn_label(fn_decl, &f.src, emit_id),
+        label: crate::user_fns::fn_label(fn_decl, f, stamp_args.as_deref(), interner, emit_id),
     }))
 }
 

@@ -233,7 +233,13 @@ pub(crate) fn collect_user_fns<'src>(
             src: cx.src,
             param_base: 0,
             frame_slots,
-            label: fn_label(fn_decl, cx.src, emitted_id),
+            label: fn_label(
+                fn_decl,
+                cx.file,
+                stamp_args.as_deref(),
+                interner,
+                emitted_id,
+            ),
         });
     }
 
@@ -429,14 +435,71 @@ fn lower_callee_body(
     Ok((body, frame_slots))
 }
 
-/// How a frame-reconciliation row names a function: its declared name, or its
-/// emitted symbol when the declaration is nameless (already diagnosed upstream —
-/// a row with no name is still a row that must not go missing).
-pub(crate) fn fn_label(decl: FnDecl<'_>, src: &str, id: FnId) -> String {
-    decl.name().map_or_else(
-        || format!("ck_user_fn_{}", id.0),
-        |n| n.text(src).to_owned(),
+/// How a frame-reconciliation row names a function: its **page-qualified**
+/// label, `<Page>::[<Trait>@<Type>::]<name>[<A, B>]` — the key
+/// `tests/frame_pin/*.pin` stores rows under. Every part is a source fact: the
+/// page the declaration lives on, the `(Trait, Type)` coherence key of the
+/// `impl` block when it is a method (two same-named methods on one page are two
+/// different functions), the declared name, and — for an LC6 stamp — the
+/// concrete type arguments that make one template's copies distinct
+/// activations. **No [`FnId`] enters**, so adding an unrelated stdlib page
+/// moves no pin.
+///
+/// The `ck_user_fn_<id>` form is the one exception, for a nameless declaration
+/// (already diagnosed upstream — a row with no name is still a row that must
+/// not go missing). No corpus pin holds one.
+pub(crate) fn fn_label(
+    decl: FnDecl<'_>,
+    f: &LoadedFile,
+    stamp_args: Option<&[Ty]>,
+    interner: &Interner,
+    id: FnId,
+) -> String {
+    let page = f.module_name().unwrap_or("?");
+    let Some(name) = decl.name() else {
+        return format!("{page}::ck_user_fn_{}", id.0);
+    };
+    format!(
+        "{page}::{}{}{}",
+        impl_prefix(&f.tree, &f.src, name.span),
+        name.text(&f.src),
+        stamp_suffix(stamp_args, interner)
     )
+}
+
+/// The `Trait@Type::` infix a method's label carries: the `(Trait, Type)`
+/// coherence key of the `impl` block declaring the method whose name spans
+/// `name`. Unique on the page by the strict-orphan rule, and unmoved when the
+/// page's declarations are reordered. Empty for a top-level `fn`.
+fn impl_prefix(tree: &SyntaxNode, src: &str, name: ck_span::Span) -> String {
+    child_nodes(tree)
+        .filter_map(|n| match DeclHead::from_node(n) {
+            Some(DeclHead::Impl(i)) => Some(i),
+            _ => None,
+        })
+        .find(|i| i.methods().any(|m| m.name().is_some_and(|n| n.span == name)))
+        .map_or_else(String::new, |i| {
+            let head = |t: Option<ck_syntax::NameToken>| t.map_or("?", |n| n.text(src));
+            format!("{}@{}::", head(i.trait_name()), head(i.self_type_name()))
+        })
+}
+
+/// The `<A, B>` suffix an LC6 stamp's label carries — the concrete type
+/// arguments its copy was minted for, in the template's declaration order.
+/// Empty for a plain monomorphic fn: `Prelude::sizeof<usize>` and
+/// `Prelude::sizeof<Int>` are two activations with two frames, and one label
+/// cannot name both.
+fn stamp_suffix(args: Option<&[Ty]>, interner: &Interner) -> String {
+    match args {
+        Some(args) if !args.is_empty() => {
+            let rendered: Vec<String> = args
+                .iter()
+                .map(|t| ck_types::display(t, interner).to_string())
+                .collect();
+            format!("<{}>", rendered.join(", "))
+        }
+        _ => String::new(),
+    }
 }
 
 /// The non-intrinsic `fn` callees a body references: every `Ref` to an

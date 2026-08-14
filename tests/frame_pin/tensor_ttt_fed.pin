@@ -1,51 +1,54 @@
 # frame reconciliation — tests/corpus/tensor_ttt_fed
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-  769  put                               declared      32  emitted       0  delta     +32
-  770  lane                              declared      24  emitted       0  delta     +24
-  771  bad                               declared      24  emitted       0  delta     +24
-  773  first                             declared      16  emitted       0  delta     +16
-  774  iget                              declared      24  emitted       0  delta     +24
-  775  iput                              declared      32  emitted       0  delta     +32
-  776  fill_pow3                         declared      16  emitted      32  delta     -16
-  777  fill_lines                        declared      16  emitted      96  delta     -80
-  778  decode                            declared      80  emitted      64  delta     +16
-  780  count_of                          declared      48  emitted      48  delta      +0
-  781  has_line                          declared      88  emitted      80  delta      +8
-  782  two_empty                         declared     128  emitted      96  delta     +32
-  783  to_move                           declared      32  emitted      16  delta     +16
-  784  is_legal                          declared      96  emitted      32  delta     +64
-  785  is_terminal                       declared      56  emitted      32  delta     +24
-  786  sweep                             declared     296  emitted     192  delta    +104
-  787  fill_units                        declared     112  emitted     128  delta     -16
-  788  hidden_into                       declared     120  emitted      96  delta     +24
-  789  build_examples                    declared     208  emitted     160  delta     +48
-  790  scores_into                       declared      80  emitted      96  delta     -16
-  791  margin_grad_into                  declared     120  emitted     112  delta      +8
-  792  policy_correct                    declared     136  emitted     128  delta      +8
-  793  train_range                       declared     192  emitted     192  delta      +0
-  794  snap_if                           declared      56  emitted      48  delta      +8
-  795  copy_head                         declared      40  emitted      32  delta      +8
-  796  zero_head                         declared      24  emitted      32  delta      -8
-  797  first_firing_col                  declared      48  emitted      64  delta     -16
-  798  make_wrong_weights                declared      40  emitted      32  delta      +8
-  799  wsum                              declared      32  emitted      32  delta      +0
-  800  fnv_region                        declared      56  emitted      64  delta      -8
-  801  whash                             declared      16  emitted       0  delta     +16
-  802  regions_differ                    declared      56  emitted      64  delta      -8
-  803  verdict_of                        declared      32  emitted       0  delta     +32
-  804  add_masked                        declared      48  emitted      64  delta     -16
-  805  shr_into                          declared      48  emitted      64  delta     -16
-  806  ilog2                             declared      24  emitted       0  delta     +24
-  807  colsum_zero                       declared      48  emitted      64  delta     -16
-  808  wmin                              declared      40  emitted      32  delta      +8
-  809  wmax                              declared      40  emitted      32  delta      +8
-  810  in_range                          declared      48  emitted      32  delta     +16
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Fed::add_masked                                           declared      48  emitted      64  delta     -16
+  Fed::bad                                                  declared      24  emitted       0  delta     +24
+  Fed::build_examples                                       declared     208  emitted     160  delta     +48
+  Fed::colsum_zero                                          declared      48  emitted      64  delta     -16
+  Fed::copy_head                                            declared      40  emitted      32  delta      +8
+  Fed::count_of                                             declared      48  emitted      48  delta      +0
+  Fed::decode                                               declared      80  emitted      64  delta     +16
+  Fed::fill_lines                                           declared      16  emitted      96  delta     -80
+  Fed::fill_pow3                                            declared      16  emitted      32  delta     -16
+  Fed::fill_units                                           declared     112  emitted     128  delta     -16
+  Fed::first                                                declared      16  emitted       0  delta     +16
+  Fed::first_firing_col                                     declared      48  emitted      64  delta     -16
+  Fed::fnv_region                                           declared      56  emitted      64  delta      -8
+  Fed::has_line                                             declared      88  emitted      80  delta      +8
+  Fed::hidden_into                                          declared     120  emitted      96  delta     +24
+  Fed::iget                                                 declared      24  emitted       0  delta     +24
+  Fed::ilog2                                                declared      24  emitted       0  delta     +24
+  Fed::in_range                                             declared      48  emitted      32  delta     +16
+  Fed::iput                                                 declared      32  emitted       0  delta     +32
+  Fed::is_legal                                             declared      96  emitted      32  delta     +64
+  Fed::is_terminal                                          declared      56  emitted      32  delta     +24
+  Fed::lane                                                 declared      24  emitted       0  delta     +24
+  Fed::make_wrong_weights                                   declared      40  emitted      32  delta      +8
+  Fed::margin_grad_into                                     declared     120  emitted     112  delta      +8
+  Fed::policy_correct                                       declared     136  emitted     128  delta      +8
+  Fed::put                                                  declared      32  emitted       0  delta     +32
+  Fed::regions_differ                                       declared      56  emitted      64  delta      -8
+  Fed::scores_into                                          declared      80  emitted      96  delta     -16
+  Fed::shr_into                                             declared      48  emitted      64  delta     -16
+  Fed::snap_if                                              declared      56  emitted      48  delta      +8
+  Fed::sweep                                                declared     296  emitted     192  delta    +104
+  Fed::to_move                                              declared      32  emitted      16  delta     +16
+  Fed::train_range                                          declared     192  emitted     192  delta      +0
+  Fed::two_empty                                            declared     128  emitted      96  delta     +32
+  Fed::verdict_of                                           declared      32  emitted       0  delta     +32
+  Fed::whash                                                declared      16  emitted       0  delta     +16
+  Fed::wmax                                                 declared      40  emitted      32  delta      +8
+  Fed::wmin                                                 declared      40  emitted      32  delta      +8
+  Fed::wsum                                                 declared      32  emitted      32  delta      +0
+  Fed::zero_head                                            declared      24  emitted      32  delta      -8
 #
 # functions 44  declared 2728 B  emitted 2336 B  short 12  worst -80 B

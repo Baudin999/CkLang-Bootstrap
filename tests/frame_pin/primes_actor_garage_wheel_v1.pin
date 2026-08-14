@@ -1,45 +1,48 @@
 # frame reconciliation — tests/corpus/primes_actor_garage_wheel_v1
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-   88  exceeded                          declared       0  emitted       0  delta      +0
-   90  of_str                            declared      80  emitted      48  delta     +32
-   91  str_len                           declared      80  emitted      16  delta     +64
-  270  spawned_root                      declared      24  emitted      64  delta     -40
-  271  spawned                           declared      40  emitted      96  delta     -56
-  272  despawned                         declared      40  emitted      96  delta     -56
-  273  arena_high_water                  declared      40  emitted      96  delta     -56
-  274  arena_reclaimed                   declared      32  emitted      80  delta     -48
-  604  spawn                             declared     560  emitted       0  delta    +560
-  608  start                             declared       8  emitted      16  delta      -8
-  611  ck_region                         declared       0  emitted      16  delta     -16
-  612  ck_start                          declared      24  emitted      16  delta      +8
-  613  ck_start_at                       declared     576  emitted      16  delta    +560
-  614  ck_settle                         declared      16  emitted       0  delta     +16
-  615  ck_release                        declared       8  emitted      32  delta     -24
-  665  now                               declared      40  emitted      64  delta     -24
-  769  strike_wheel                      declared     863  emitted     208  delta    +655
-  771  clear                             declared      48  emitted       0  delta     +48
-  772  run_pass                          declared     276  emitted      48  delta    +228
-  773  want_count                        declared       8  emitted       0  delta      +8
-  774  fill_wheel                        declared      16  emitted       0  delta     +16
-  775  fill_powers                       declared      16  emitted       0  delta     +16
-  776  fill_glyphs                       declared      16  emitted       0  delta     +16
-  777  digit_at                          declared      72  emitted       0  delta     +72
-  778  put_glyph                         declared      73  emitted       0  delta     +73
-  779  emit_int                          declared     120  emitted      64  delta     +56
-  780  emit_seconds                      declared     144  emitted      64  delta     +80
-  781  spawn                             declared     208  emitted     272  delta     -64
-  787  spawn                             declared      16  emitted      16  delta      +0
-  788  ck_region                         declared       0  emitted      16  delta     -16
-  789  ck_start                          declared      24  emitted      16  delta      +8
-  790  ck_start_at                       declared      40  emitted      16  delta     +24
-  791  ck_settle                         declared      16  emitted       0  delta     +16
-  792  ck_release                        declared       8  emitted      32  delta     -24
-  793  sizeof                            declared       0  emitted       0  delta      +0
-  794  sizeof                            declared       0  emitted       0  delta      +0
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Bytes::of_str                                             declared      80  emitted      48  delta     +32
+  Bytes::str_len                                            declared      80  emitted      16  delta     +64
+  Main::ActorSpawn@Main::spawn                              declared     208  emitted     272  delta     -64
+  Main::Spawn@Main::spawn                                   declared      16  emitted      16  delta      +0
+  Main::ck_region                                           declared       0  emitted      16  delta     -16
+  Main::ck_release                                          declared       8  emitted      32  delta     -24
+  Main::ck_settle                                           declared      16  emitted       0  delta     +16
+  Main::ck_start                                            declared      24  emitted      16  delta      +8
+  Main::ck_start_at                                         declared      40  emitted      16  delta     +24
+  Main::clear                                               declared      48  emitted       0  delta     +48
+  Main::digit_at                                            declared      72  emitted       0  delta     +72
+  Main::emit_int                                            declared     120  emitted      64  delta     +56
+  Main::emit_seconds                                        declared     144  emitted      64  delta     +80
+  Main::fill_glyphs                                         declared      16  emitted       0  delta     +16
+  Main::fill_powers                                         declared      16  emitted       0  delta     +16
+  Main::fill_wheel                                          declared      16  emitted       0  delta     +16
+  Main::put_glyph                                           declared      73  emitted       0  delta     +73
+  Main::run_pass                                            declared     276  emitted      48  delta    +228
+  Main::strike_wheel                                        declared     863  emitted     208  delta    +655
+  Main::want_count                                          declared       8  emitted       0  delta      +8
+  Meta::arena_high_water                                    declared      40  emitted      96  delta     -56
+  Meta::arena_reclaimed                                     declared      32  emitted      80  delta     -48
+  Meta::despawned                                           declared      40  emitted      96  delta     -56
+  Meta::spawned                                             declared      40  emitted      96  delta     -56
+  Meta::spawned_root                                        declared      24  emitted      64  delta     -40
+  Prelude::sizeof<Main>                                     declared       0  emitted       0  delta      +0
+  Prelude::sizeof<Supervisor>                               declared       0  emitted       0  delta      +0
+  Supervisor::Actor@Supervisor::start                       declared       8  emitted      16  delta      -8
+  Supervisor::ActorSpawn@Supervisor::spawn                  declared     560  emitted       0  delta    +560
+  Supervisor::ck_region                                     declared       0  emitted      16  delta     -16
+  Supervisor::ck_release                                    declared       8  emitted      32  delta     -24
+  Supervisor::ck_settle                                     declared      16  emitted       0  delta     +16
+  Supervisor::ck_start                                      declared      24  emitted      16  delta      +8
+  Supervisor::ck_start_at                                   declared     576  emitted      16  delta    +560
+  Time::now                                                 declared      40  emitted      64  delta     -24
 #
 # functions 38  declared 3556 B  emitted 1472 B  short 13  worst -64 B

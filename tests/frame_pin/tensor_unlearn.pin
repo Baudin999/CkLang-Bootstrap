@@ -1,30 +1,33 @@
 # frame reconciliation — tests/corpus/tensor_unlearn
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-  638  err_of                            declared      16  emitted       0  delta     +16
-  640  dloss                             declared       8  emitted       0  delta      +8
-  641  grad_w                            declared      16  emitted       0  delta     +16
-  643  sgd_step                          declared      24  emitted       0  delta     +24
-  781  put                               declared      32  emitted       0  delta     +32
-  782  lane                              declared      24  emitted       0  delta     +24
-  783  bad                               declared      24  emitted       0  delta     +24
-  784  bad_ne                            declared      24  emitted       0  delta     +24
-  785  first                             declared      16  emitted       0  delta     +16
-  786  resume_step                       declared      16  emitted       0  delta     +16
-  787  resume_cp                         declared      16  emitted       0  delta     +16
-  788  is_boundary                       declared      16  emitted       0  delta     +16
-  789  influence                         declared      16  emitted       0  delta     +16
-  790  step1                             declared      64  emitted      32  delta     +32
-  791  load_dataset                      declared      16  emitted      16  delta      +0
-  792  run_schedule                      declared     177  emitted     128  delta     +49
-  793  replay_from_cp                    declared     112  emitted      80  delta     +32
-  794  unlearn                           declared     161  emitted      96  delta     +65
-  795  bisect_cp                         declared     177  emitted     144  delta     +33
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Tensor::dloss                                             declared       8  emitted       0  delta      +8
+  Tensor::err_of                                            declared      16  emitted       0  delta     +16
+  Tensor::grad_w                                            declared      16  emitted       0  delta     +16
+  Tensor::sgd_step                                          declared      24  emitted       0  delta     +24
+  Unl::bad                                                  declared      24  emitted       0  delta     +24
+  Unl::bad_ne                                               declared      24  emitted       0  delta     +24
+  Unl::bisect_cp                                            declared     177  emitted     144  delta     +33
+  Unl::first                                                declared      16  emitted       0  delta     +16
+  Unl::influence                                            declared      16  emitted       0  delta     +16
+  Unl::is_boundary                                          declared      16  emitted       0  delta     +16
+  Unl::lane                                                 declared      24  emitted       0  delta     +24
+  Unl::load_dataset                                         declared      16  emitted      16  delta      +0
+  Unl::put                                                  declared      32  emitted       0  delta     +32
+  Unl::replay_from_cp                                       declared     112  emitted      80  delta     +32
+  Unl::resume_cp                                            declared      16  emitted       0  delta     +16
+  Unl::resume_step                                          declared      16  emitted       0  delta     +16
+  Unl::run_schedule                                         declared     177  emitted     128  delta     +49
+  Unl::step1                                                declared      64  emitted      32  delta     +32
+  Unl::unlearn                                              declared     161  emitted      96  delta     +65
 #
 # functions 23  declared 1011 B  emitted 576 B  short 1  worst -40 B
