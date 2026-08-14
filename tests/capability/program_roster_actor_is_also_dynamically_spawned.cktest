@@ -1,0 +1,106 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_roster_actor_is_also_dynamically_spawned"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// CELL: an actor type that is BOTH declared in the roster and spawned
+// dynamically.
+//
+// STATUS: WORKS — E0762 refuses the mix at check.
+//
+// Law:     owner ruling #48, 2026-08-14. Placement (#43) made a declared
+//          instance's region a FIELD of the program plex, and the kill
+//          followed: a PLACED actor's generated `Actor::stop` deregisters and
+//          releases nothing, because the compiler placed those bytes and they
+//          exist for the program's life. That `stop` is generated ONCE PER
+//          ACTOR TYPE — so a dynamically spawned instance of a rostered actor
+//          takes the placed kill for a region its `spawn` ACQUIRED, and those
+//          bytes are never released. "A silent accept of a shape whose
+//          semantics are known-wrong is the exact failure mode the doors exist
+//          for, and refusal is the standing prior: wrong refusals cost a
+//          re-present, wrong tolerances compound."
+// Position: one roster line and one `Actor::start::<…>` pin naming the same
+//          actor, in the same closure.
+//
+// THE CODE is E07xx — the PROOF family (E0760 the footprint door, E0761 the
+// unplaceable instance) — because the fact is a proof fact: the program's
+// composed footprint is a maximum only while every instance's region has
+// exactly one origin. Mix the origins and one actor type owes two kills with
+// one emitted, so the acquired bytes fall outside every declared bound.
+//
+// WHAT MAKES THIS CELL DISCRIMINATE. `Worker` REGISTERS (it declares a
+// `receive` set), which is what gives it a field in the plex at all. Its
+// receive-less sibling `Chore` is rostered AND started dynamically by the very
+// same `Main` body and is NOT refused: a transient row holds no field, keeps
+// the acquiring start and the releasing kill, and therefore cannot mix. Delete
+// `Worker`'s `receive` slot and this cell goes clean — the refusal is keyed on
+// placement, never on "appears in the roster".
+//
+// TRAJECTORY (the ruling's own condition): sizes S3 inherits this refusal. It
+// is a door around an INTERIM, not a law — it exists only because some actors
+// are placed and the rest still acquire. When S3 places everything there is no
+// acquiring path left to mix with, and S3 retires E0762 outright or generalizes
+// it to whatever residual two-kill shape survives.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Chore::Chore, 1 |),
+  (| Worker::Worker, 2 |)
+];
+
+# page: /Chore.ck
+
+mod Chore
+
+// No `receive`: never registers, so it is TRANSIENT — no field, no placed kill,
+// and the dynamic start below is lawful.
+actor Chore {
+  let mut n: Int = 0;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1);
+  }
+}
+
+# page: /Worker.ck
+
+mod Worker
+
+record Ping {
+  n: Int,
+}
+
+// A `receive` set: this actor registers, so its roster rows are PLACED — and a
+// dynamic instance of it would take the placed kill.
+actor Worker {
+  let mut n: Int = 0;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1);
+    stop();
+  }
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    n with mut (n + m.n);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let c: ActorRef<Chore::Chore> = Actor::start::<Chore::Chore>();
+    let w: ActorRef<Worker::Worker> = Actor::start::<Worker::Worker>();
+  }
+}
+
+# capability
+
+typecheck: E0762

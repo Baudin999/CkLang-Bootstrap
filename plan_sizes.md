@@ -259,6 +259,15 @@ not move. The acquisition it retires is the boot's per-instance `Floor::mmap`
 in generated text, not a `CONDEMNED_ALLOC_SITES` row — those are hand-written
 `.ck` call sites and the inventory is unmoved by this.
 
+**Stage 3 also inherits one door: E0762** (owner ruling #48, 2026-08-14 —
+`ck_load::roster`). A placed actor's `stop` deregisters and releases nothing,
+and that `stop` is generated once per actor TYPE, so an actor that is both
+rostered and dynamically spawned would hand its acquired regions the placed
+kill and never release them. Refused at check while only SOME actors are
+placed; when Stage 3 places everything there is no acquiring path left to mix
+with, and Stage 3 retires the code outright or generalizes it to whatever
+residual two-kill shape survives. It must not linger as a zombie code.
+
 **Stage 5 — the ratchet.** New error-level rule in
 `ck_driver/tests/architecture/main.rs`: **zero integer byte-literals in the
 size-bearing crates**, allow-list empty, every future entry justified.
