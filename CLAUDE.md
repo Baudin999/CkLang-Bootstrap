@@ -157,6 +157,11 @@ Every allow-list entry carries a written justification.
 
 # 4. Invariants — the lookup
 
+- **One name, one meaning, project-wide** (docs/principles.md §5 — the
+  GOVERNING rule, owner 2026-08-14): a name is never overloaded across
+  meanings — the literal owns `true` (#44), a module item must not shadow a
+  same-named effect op, contextual-keyword status is earned by NECESSITY only.
+  When a wanted name collides, the NEW thing renames; the grammar never bends.
 - **The actor is the computational unit, and a runtime boundary — nothing
   more.** Inside it, functions are just functions and state is just state:
   `state { }` **is** a module-level `let mut state: State` record (a plex),
