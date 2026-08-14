@@ -18,9 +18,10 @@ effect Beacon {
 //          program is well-formed — a check that says yes to what a build
 //          refuses is not a check.
 // Position: zero providers — the simplest DI failure. The sibling positions are
-//          `an_actor_handler_that_reaches_state_is_not_an_operation` (a
-//          provider exists but supplies no operation) and the two-provider tie,
-//          which has no cell yet: probe, and the probe becomes one.
+//          `a_stateful_provider_needs_a_declared_instance` (a provider exists
+//          and supplies the operation, but has no INSTANCE to service it from)
+//          and the two-provider tie, which has no cell yet: probe, and the
+//          probe becomes one.
 //
 // `typecheck: E0503` is the whole claim, and it is a claim about the STAGE as
 // much as the code. Until DI moved to `ckc check`, this program checked CLEAN

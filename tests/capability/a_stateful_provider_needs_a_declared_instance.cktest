@@ -1,0 +1,73 @@
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Unit
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  // The receive slot is what makes a boot-started instance REGISTER, rather
+  // than settle as a transient below the Supervisor.
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + m.n);
+  }
+
+  // Reaches actor state, so the desugar emits it as a `CounterOps` method plus
+  // the module-scope forwarder that resolves the instance and calls it.
+  fn bump(n: Int) -> Unit { hits with mut (hits + n); }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal is the law (owner ruling #31).
+//
+// CELL: a stateful actor-provider operation whose provider has NO declared
+//       instance.
+//
+// Law:     owner ruling #31, 2026-08-13 — "an effect bound to an actor provider
+//          with zero or more-than-one declared instance is a refusal in the
+//          E0504/E0505 family". A stateful provider is an ordinary actor in
+//          every clause: its instance count is declared in `Program.ck` (#17 —
+//          if it CAN be used, its memory already exists), so a provider nothing
+//          declares has nothing to resolve to.
+// Position: ZERO declared instances — this app ships no `Program.ck` at all.
+//          The siblings are `a_stateful_provider_with_two_instances_is_a_tie`
+//          (E0504) and `a_transient_stateful_provider_cannot_service` (E0505,
+//          declared but receive-less).
+//
+// The caller DOES hold a receiver, deliberately: that is what makes this cell
+// about the ROSTER rather than about the caller's position (which is
+// `a_stateful_provider_operation_needs_a_receiver`, E0508, and is decided
+// FIRST — a caller with no receiver cannot be helped by any roster line).
+//
+// E0505's body carries the exact fix, matrix-style (#36's condition): the
+// roster line `(| Counter::Counter, 1 |)` to write into `Program.ck`'s
+// `instances`. A refusal whose fix is one honest line hands the author that
+// line.
+
+mod Main
+
+actor Main {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {
+    Tally::bump(3);
+  }
+}
+
+# capability
+
+typecheck: E0505

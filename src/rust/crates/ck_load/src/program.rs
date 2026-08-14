@@ -145,21 +145,63 @@ impl Roster {
     /// `None` for zero or for more than one — the refusal the E0504/E0505
     /// family reports for an effect bound to that provider (owner ruling #31:
     /// one effect, one provider, one instance). Returning `None` for both
-    /// directions keeps this function a lookup; which of the two it was, and
-    /// what to say about it, is the diagnostic's job.
+    /// directions keeps this function a lookup; WHICH of them it was is
+    /// [`instance_binding`](Self::instance_binding)'s answer, and the
+    /// diagnostic's raw material.
     pub fn sole_instance_id(&self, actor: &str, registered: impl Fn(&str) -> bool) -> Option<u32> {
-        let ids = self.instance_ids(registered);
-        let mut mine = ids.iter().filter(|(name, _)| *name == actor);
-        match (mine.next(), mine.next()) {
-            // Exactly one declared start. Its id is the binding — or `None`
-            // when that start is transient (receive-less), which holds no
-            // state to provide from and never enters the registry.
-            (Some((_, id)), None) => *id,
-            // Zero starts, or a second one: not a binding either way. Which of
-            // them it was, and what to say about it, is the diagnostic's job.
+        match self.instance_binding(actor, registered) {
+            InstanceBinding::Bound(id) => Some(id),
             _ => None,
         }
     }
+
+    /// WHICH of the four states `actor`'s roster declaration is in — the honest
+    /// inspection [`sole_instance_id`](Self::sole_instance_id) collapses to
+    /// `Option`.
+    ///
+    /// Commit 1 left this to "the diagnostic's job"; this is that job's lookup,
+    /// living here rather than being re-derived from `instance_ids` at each
+    /// diagnostic site, so there is exactly one place that knows what a roster
+    /// row means.
+    pub fn instance_binding(
+        &self,
+        actor: &str,
+        registered: impl Fn(&str) -> bool,
+    ) -> InstanceBinding {
+        let ids = self.instance_ids(registered);
+        let mine: Vec<Option<u32>> = ids
+            .iter()
+            .filter(|(name, _)| *name == actor)
+            .map(|(_, id)| *id)
+            .collect();
+        match mine.as_slice() {
+            [] => InstanceBinding::Undeclared,
+            // Exactly one declared start. Its id is the binding — or, when that
+            // start is transient (receive-less), no binding at all: it holds no
+            // state to provide from and never enters the registry, so
+            // `must_base` on its row would raise `Registry::Gone`.
+            [Some(id)] => InstanceBinding::Bound(*id),
+            [None] => InstanceBinding::Transient,
+            many => InstanceBinding::Many(many.len()),
+        }
+    }
+}
+
+/// What the roster says about one actor's instances — the four states a
+/// provider binding can be in (owner ruling #31: "one effect, one provider,
+/// one instance"), each with its own fix and therefore its own diagnostic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstanceBinding {
+    /// Exactly one declared start, and it registers: its compile-time id.
+    Bound(u32),
+    /// The roster declares no instance of this actor at all.
+    Undeclared,
+    /// Exactly one declared start, but the actor declares no `receive` — it is
+    /// TRANSIENT (never registered, region freed at `spawn`'s end), so it holds
+    /// no state to provide from.
+    Transient,
+    /// More than one declared start: a tie the config cannot break.
+    Many(usize),
 }
 
 /// Read the `instances` roster out of a parsed `Program.ck` tree.
@@ -432,5 +474,40 @@ mod instance_id_tests {
         let r = Roster::default();
         assert!(r.instance_ids(|_| true).is_empty());
         assert_eq!(r.sole_instance_id("P::P", |_| true), None);
+    }
+
+    /// THE REFUSAL TRIPLE (owner ruling #42's mapping): the three not-a-binding
+    /// states are told apart HERE, once, rather than re-derived at each
+    /// diagnostic site — zero declared, more than one, and sole-but-transient
+    /// have nothing in common but the symptom.
+    #[test]
+    fn the_binding_states_are_distinguished() {
+        let one = roster("  (| P::P, 1 |)");
+        assert_eq!(
+            one.instance_binding("P::P", |_| true),
+            InstanceBinding::Bound(1)
+        );
+        assert_eq!(
+            one.instance_binding("P::P", |_| false),
+            InstanceBinding::Transient
+        );
+        assert_eq!(
+            one.instance_binding("Q::Q", |_| true),
+            InstanceBinding::Undeclared
+        );
+        let two = roster("  (| P::P, 2 |)");
+        assert_eq!(
+            two.instance_binding("P::P", |_| true),
+            InstanceBinding::Many(2)
+        );
+        let split = roster("  (| P::P, 1 |),\n  (| A::A, 1 |),\n  (| P::P, 1 |)");
+        assert_eq!(
+            split.instance_binding("P::P", |_| true),
+            InstanceBinding::Many(2)
+        );
+        assert_eq!(
+            Roster::default().instance_binding("P::P", |_| true),
+            InstanceBinding::Undeclared
+        );
     }
 }

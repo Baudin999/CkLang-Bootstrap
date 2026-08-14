@@ -1,0 +1,82 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "a_transient_stateful_provider_cannot_service"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Counter::Counter, 1 |)
+];
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Unit
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  // Reaches actor state, so the desugar emits it as a `CounterOps` method plus
+  // the module-scope forwarder that resolves the instance and calls it.
+  fn bump(n: Int) -> Unit { hits with mut (hits + n); }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal is the law (the transient rule, owner ruling
+//         #38's correctness point).
+//
+// CELL: a stateful actor-provider operation whose sole declared instance is
+//       TRANSIENT.
+//
+// Law:     a receive-less actor started below a supervisor never registers: its
+//          region is freed at the end of its own `spawn` and its id is 0
+//          (`ck_load::desugar::lifecycle`'s `ck_settle`; probed in the 3b
+//          investigation). It therefore holds no state to provide from — the
+//          `let mut` bindings a stateful handler reaches do not outlive the
+//          start — and it consumes no roster id, which is why `Roster::
+//          instance_ids` must skip it or every later id is off by one.
+// Position: ONE declared instance, of an actor with NO `receive` slot. The
+//          siblings are `a_stateful_provider_needs_a_declared_instance` (zero)
+//          and `a_stateful_provider_with_two_instances_is_a_tie` (two).
+//
+// THIS IS THE CASE THAT WOULD OTHERWISE MISCOMPILE, and that is why it is a
+// refusal rather than a runtime surprise: the roster line looks exactly like
+// the one in `a_stateful_provider_operation_dispatches_from_an_actor`, and
+// nothing in the declaration says the instance evaporates. Dispatching to it
+// would reach `Supervisor::must_base` on a row that was never written, raising
+// `Registry::Gone` at run time — a proof failure discovered by running the
+// program, which is precisely what §1 forbids. E0505's body names the fix in
+// both directions: give the actor a `receive` slot so its instance persists, or
+// make the operation stateless, in which case it needs no instance at all.
+mod Main
+
+actor Main {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {
+    Tally::bump(3);
+  }
+}
+
+# capability
+
+typecheck: E0505

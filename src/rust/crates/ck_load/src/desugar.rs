@@ -110,6 +110,20 @@ pub struct DesugaredModule {
     /// the only record that the binding was ever written, exactly as
     /// [`Self::actor_names`] is for the keyword itself.
     pub actor_provides: Vec<ActorProvides>,
+    /// The generated RECEIVER binders — the `c` token of every fn an author's
+    /// own code runs inside (`spawn`, each `receive`, each `Ops` method,
+    /// `despawn`). Byte ranges into [`src`](Self::src).
+    ///
+    /// This is what makes a stateful provider operation callable (owner ruling
+    /// #37(b)): `Tally::bump(3)` lowers with the caller's own receiver threaded
+    /// in, and "which local is the receiver" is a fact only the expansion that
+    /// WROTE the binder holds. A body with no mark here has no receiver
+    /// context, which is E0508 at any such call.
+    pub receiver_binders: Vec<(usize, usize)>,
+    /// The actors on this page that declare a `receive` set, and therefore
+    /// REGISTER when they start — the fact `crate::program::Roster` takes as
+    /// its `registered` input (a transient start consumes no instance id).
+    pub registered_actors: Vec<String>,
 }
 
 /// One seated record literal in a generated `Actor::start` body — byte ranges
@@ -213,6 +227,8 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode, tick_ns: u64) -> Option<Desu
         expansions: marks.expansions,
         send_sites: marks.send_sites,
         actor_provides: marks.actor_provides,
+        receiver_binders: marks.receiver_binders,
+        registered_actors: marks.registered_actors,
     })
 }
 
@@ -229,6 +245,8 @@ pub(crate) struct Marks {
     pub(crate) expansions: Expansions,
     pub(crate) send_sites: Vec<SendSite>,
     pub(crate) actor_provides: Vec<ActorProvides>,
+    pub(crate) receiver_binders: Vec<(usize, usize)>,
+    pub(crate) registered_actors: Vec<String>,
 }
 
 impl Marks {
@@ -489,41 +507,30 @@ fn expand_actor(
         r.tier = tier::receive_tier(&cx, src, r);
     }
 
-    let record_span = emit_record(&name, &bindings, out);
-    if let Some(effect) = provides {
-        marks
-            .actor_provides
-            .push(provides::row(&name, effect, record_span, &helpers, &cx));
+    let registered = !receives.is_empty();
+    if registered {
+        marks.registered_actors.push(name.clone());
     }
+    let record_span = emit_record(&name, &bindings, out);
     let body = slot_body(src, spawn.as_ref(), &cx, diags, marks);
-    emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);
+    members::emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);
     let despawn_body = slot_body(src, despawn.as_ref(), &cx, diags, marks);
     lifecycle::emit_despawn_fn(&name, despawn.as_ref().zip(despawn_body), out, marks);
-    emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
-    for r in &receives {
-        let body = cx.rewrite_body(
-            src,
-            r.body,
-            "",
-            r.binder_name.as_deref(),
-            diags,
-            &mut marks.send_sites,
-        );
-        let _ = write!(
+    members::emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
+    // The provider CALL SURFACE (owner ruling #37(b)): a state-reaching handler
+    // of a provider actor gets a module-scope forwarder that resolves the
+    // instance and calls it, so the provider table has an operation to bind.
+    if let Some(effect) = provides {
+        forward::provide(
+            (&name, effect, record_span, registered),
+            &bindings,
+            &helpers,
+            &cx,
             out,
-            "impl Receive<{name}, {msg}> {{\n  fn ",
-            msg = r.msg_text
+            marks,
         );
-        marks.authored_fn(out, "receive");
-        let _ = write!(
-            out,
-            "(c: {name}, {binder}) {tail} ",
-            binder = r.binder_text,
-            tail = r.tail_text,
-        );
-        out.push_str(&body);
-        out.push_str("\n}\n\n");
     }
+    members::emit_receive_impls(src, &name, &receives, &cx, out, diags, marks);
     lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
     drive::emit_drive_fns(&name, !receives.is_empty(), tick_ns, out);
     let concurrencies: Vec<u64> = receives.iter().map(|r| r.concurrency).collect();
@@ -668,137 +675,6 @@ fn slot_body(
     ))
 }
 
-/// The user spawn → `impl ActorSpawn<Foo>` (an empty one is generated for a
-/// spawn-less actor so `Actor::start`'s `ActorSpawn::spawn(c)` resolves).
-fn emit_spawn_impl(
-    name: &str,
-    spawn: Option<(&FnParts<'_>, String)>,
-    out: &mut String,
-    marks: &mut Marks,
-) {
-    let _ = writeln!(out, "impl ActorSpawn<{name}> {{");
-    match spawn {
-        Some((parts, body)) => {
-            let params = join_receiver(&format!("c: {name}"), parts.params_text);
-            out.push_str("  fn ");
-            marks.authored_fn(out, "spawn");
-            let _ = write!(out, "({params}) {} ", parts.tail_text);
-            out.push_str(&body);
-            out.push('\n');
-        }
-        None => {
-            let _ = writeln!(out, "  fn spawn(c: {name}) -> Unit {{}}");
-        }
-    }
-    out.push_str("}\n\n");
-}
-
-/// Helpers → the per-actor `FooOps` trait + its sole impl (§2a: CkLang has no
-/// overloads and no inherent impls, so a per-actor trait is how a type gets
-/// its own functions; the strict orphan rule makes it sole). The receiver
-/// rides LAST — the machine-enforced trailing-`T` law (E0730, data-last
-/// receiver binding): a sole-`T`-input trait method must carry its subject as
-/// the final parameter. (§2a's prose spells the receiver first; the landed
-/// trait law is data-last, and the desugar follows the law the compiler
-/// enforces.)
-///
-/// **A helper that takes no receiver is not a method — it is a fn.** The
-/// receiver analysis (`takes_c`) says exactly which is which: a helper reaches
-/// the actor or it does not. One that does not has no `T` anywhere in its
-/// signature, so the trait row it used to land in was *unselectable* — coherence
-/// had nothing to key on, the call never settled, and lowering emitted
-/// `Unsupported` for it, which codegen then refused (`unsupported Floor IR
-/// form`, from clean-checking source). Giving it a receiver it never reads would
-/// have hidden that by making every helper touch the actor, which is the wrong
-/// direction: the same analysis is the purity tier test. So it is emitted as
-/// what it is — a plain module-level `fn`, called by its bare name, exactly as
-/// the author wrote it (`CLAUDE.md` · the actor model: "inside the actor,
-/// functions are just functions").
-fn emit_helper_trait(
-    src: &str,
-    name: &str,
-    helpers: &[(FnParts<'_>, &SyntaxNode)],
-    cx: &TouchCx,
-    out: &mut String,
-    diags: &mut Vec<Diagnostic>,
-    marks: &mut Marks,
-) {
-    let (methods, frees): (Vec<_>, Vec<_>) = helpers
-        .iter()
-        .partition(|(parts, _)| cx.takes_c(&parts.name));
-    for (parts, _) in &frees {
-        let body = cx.rewrite_body(
-            src,
-            parts.body,
-            parts.params_text,
-            None,
-            diags,
-            &mut marks.send_sites,
-        );
-        out.push_str("fn ");
-        marks.authored_fn(out, &parts.name);
-        let _ = write!(
-            out,
-            "({params}) {tail} ",
-            params = parts.params_text.trim(),
-            tail = parts.tail_text
-        );
-        out.push_str(&body);
-        out.push_str("\n\n");
-    }
-    if methods.is_empty() {
-        return;
-    }
-    let _ = writeln!(out, "trait {name}Ops<T> {{");
-    for (parts, _) in &methods {
-        let params = join_trailing_receiver("c: T", parts.params_text);
-        let _ = writeln!(out, "  fn {}({params}) {}", parts.name, parts.ret_text);
-    }
-    let _ = writeln!(out, "}}\n\nimpl {name}Ops<{name}> {{");
-    for (parts, _) in &methods {
-        let params = join_trailing_receiver(&format!("c: {name}"), parts.params_text);
-        let body = cx.rewrite_body(
-            src,
-            parts.body,
-            parts.params_text,
-            None,
-            diags,
-            &mut marks.send_sites,
-        );
-        out.push_str("  fn ");
-        marks.authored_fn(out, &parts.name);
-        let _ = write!(out, "({params}) {} ", parts.tail_text);
-        out.push_str(&body);
-        out.push('\n');
-    }
-    out.push_str("}\n\n");
-}
-
-/// Join the injected receiver with the declared parameter text, receiver
-/// FIRST — the shared-trait shape (`Actor.ck`'s `spawn(c: T)` /
-/// `receive(c: T, m: M)`, legal under E0730 by arity or the two-input
-/// exemption).
-fn join_receiver(receiver: &str, params: &str) -> String {
-    let params = params.trim();
-    if params.is_empty() {
-        receiver.to_owned()
-    } else {
-        format!("{receiver}, {params}")
-    }
-}
-
-/// Join the injected receiver with the declared parameter text, receiver
-/// LAST — the trailing-`T` law (E0730) a sole-`T`-input per-actor Ops method
-/// must satisfy.
-fn join_trailing_receiver(receiver: &str, params: &str) -> String {
-    let params = params.trim();
-    if params.is_empty() {
-        receiver.to_owned()
-    } else {
-        format!("{params}, {receiver}")
-    }
-}
-
 /// The boot expansion — `Program::boot(cell)` becomes the declared instance
 /// roster (owner ruling #34). Keyed on the written call, never on a module
 /// name; see the module docs for the opt-in deletion law.
@@ -829,7 +705,19 @@ mod expansions;
 /// out for the R3 file-LoC cap, exactly as `expansions` is.
 mod provides;
 pub use expansions::Expansions;
-pub use provides::ActorProvides;
+pub use provides::{ActorProvides, ReceiverOp};
+
+/// The fn-shaped members' expansion (`spawn`, the helpers) — split out for the
+/// R3 file-LoC cap this file sat exactly at.
+mod members;
+
+/// The provider call surface — a forwarder per state-reaching handler of a
+/// provider actor (owner ruling #37(b)).
+mod forward;
+
+/// Reading parameter NAMES out of written parameter text — the forwarders'
+/// one need that raw `params_text` does not answer.
+mod params;
 
 #[path = "desugar/msg_name.rs"]
 pub(crate) mod msg_name;
@@ -858,3 +746,7 @@ use checks::check_duplicate_receives;
 #[cfg(test)]
 #[path = "desugar/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "desugar/forward_tests.rs"]
+mod forward_tests;

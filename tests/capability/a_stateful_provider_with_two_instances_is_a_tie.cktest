@@ -1,0 +1,85 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "a_stateful_provider_with_two_instances_is_a_tie"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Counter::Counter, 2 |)
+];
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Unit
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  // The receive slot is what makes a boot-started instance REGISTER, rather
+  // than settle as a transient below the Supervisor.
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + m.n);
+  }
+
+  // Reaches actor state, so the desugar emits it as a `CounterOps` method plus
+  // the module-scope forwarder that resolves the instance and calls it.
+  fn bump(n: Int) -> Unit { hits with mut (hits + n); }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal is the law (owner ruling #31).
+//
+// CELL: a stateful actor-provider operation whose provider declares MORE THAN
+//       ONE instance.
+//
+// Law:     owner ruling #31, 2026-08-13 — "one effect, one provider, one
+//          instance, resolved at startup, deterministic"; two or more is "a tie
+//          the config cannot break". It cannot, literally: `config.{env}.ck`
+//          selects a PROVIDER MODULE (docs/effects.md · resolution), and both
+//          candidates here are the same module. There is no surface that could
+//          name one of two instances, and none is invented — "instance fan-out
+//          waits for the round-robin multiplicity decision already parked in
+//          actors.md, not before a real program needs it."
+// Position: TWO declared instances of one provider actor. The siblings are
+//          `a_stateful_provider_needs_a_declared_instance` (zero) and
+//          `a_transient_stateful_provider_cannot_service` (one, receive-less).
+//
+// WHY THIS IS NOT A SILENT PICK, which is the whole point of pinning it: the
+// roster's second instance is a real region with real state, started at boot
+// like the first. Resolving to "the first one" would be a coin flip baked into
+// the binary, and the program's behaviour would depend on a choice nobody
+// wrote. E0504 refuses instead, and its body carries the exact roster line that
+// resolves it.
+mod Main
+
+actor Main {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {
+    Tally::bump(3);
+  }
+}
+
+# capability
+
+typecheck: E0504

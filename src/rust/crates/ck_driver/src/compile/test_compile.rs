@@ -409,6 +409,7 @@ pub(super) fn merged_dispatch(
     let (dispatch, diags) = crate::dispatch::build_op_dispatch(
         &bodies,
         &analysis.providers,
+        &analysis.instances,
         &crate::config::EnvConfig::default(),
         interner,
         &analysis.lowered,

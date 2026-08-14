@@ -68,7 +68,8 @@ mod paths;
 
 mod provider;
 pub use provider::{
-    ProjectProviders, ProviderEntry, ProviderSource, ProviderTable, collect_project_providers,
+    ActorProviderRow, ProjectProviders, ProviderEntry, ProviderSource, ProviderTable,
+    collect_project_providers,
 };
 
 mod same_name_alias;

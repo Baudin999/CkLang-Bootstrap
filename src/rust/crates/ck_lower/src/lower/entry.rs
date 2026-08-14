@@ -184,6 +184,8 @@ fn drive(
     let root = body.root();
     cx.builder.set_string_id(well_known.0); // to NAME a synthesized constant
     cx.builder.set_list_id(well_known.1); // so a list-typed PARAMETER can be seeded
+    // The one fact the emit path's provider DI reads back off the body (#37(b)).
+    cx.builder.set_has_receiver(cx.seats.cell().is_some());
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
     cx.seed_records();
     // The list twin, same gap one law over: a list PARAMETER carries no

@@ -129,13 +129,20 @@ fact needs stating rather than being implicit in an IR's shape.
 | `E0502` | the `provides` clause | the clause names an effect nothing declares |
 | `E0507` | the `provides` clause | the provider supplies no `fn` for an operation |
 | `E0503` | the call site | the call cannot resolve (no provider, or none supplying it) |
-| `E0504` / `E0505` | the call site | a two-or-more-provider tie config does not break |
+| `E0504` / `E0505` | the call site | a two-or-more-provider tie config does not break; or a stateful provider's declared instances do not resolve to exactly one |
+| `E0508` | the call site | a stateful provider operation called where no receiver is in scope |
 
 `E0507` and `E0503` are two halves of one fact, reported at both ends: what is
-missing, and which call fell over it. `E0507` also distinguishes an operation
-that was never written from one that IS written but reaches actor state — those
-have nothing in common but the symptom, and telling an author to write a
-function they can see on the page is worse than saying nothing.
+missing, and which call fell over it.
+
+`E0504` / `E0505` carry two laws under one code each, and the pairing is the
+owner's mapping (2026-08-13), not an overload of convenience: both are "the
+binding does not resolve to exactly one thing" — a provider tie for the module
+form, an INSTANCE tie for a stateful actor provider (`E0504` for more than one
+declared, `E0505` for a provider that cannot service the call at all: none
+declared, or one that is transient). `E0508` is the third law and gets its own
+code because its fix is nowhere near the other two — it is about WHERE the call
+is written, not about what is declared.
 
 ### Rows denote; they are not yet checked
 
@@ -151,7 +158,7 @@ as "rows are checked". The cells hold the two apart —
 `test_fn_row_names_an_undeclared_effect` (denotation, WORKS) versus
 `effect_row_is_not_checked_yet` (under/over-declaration, still BROKEN).
 
-### The actor provider form parses and binds; its motivating case does not
+### The actor provider form binds, and a stateful handler now dispatches
 
 `actor X provides E { … }` parses and registers a provider (slice 3c-i,
 2026-08-13) — before it, the parser knew `provides` only on a `mod` header and
@@ -162,14 +169,23 @@ desugared tree keeps no trace of the `actor` keyword; `ck_resolve`'s
 `ProviderSource` carries those rows into the provider table, where both forms
 meet one binding path.
 
-What binds is a handler that reaches **no** actor state: the receiver analysis
-emits it as a plain module-level `fn`, which is what the provider table reads.
-A handler that reaches state becomes a `<X>Ops` trait method with a trailing
-receiver — not a module item, so not an operation — and even registered, a call
-site has no instance to pass it. That is the actor-substrate work, and it is
-the same wall the `Assert` chain meets. Read the cells:
-`an_actor_provides_an_effect` · `a_provider_module_cannot_hold_state` ·
-`an_actor_handler_that_reaches_state_is_not_an_operation` ·
+A handler that reaches **no** actor state is emitted as a plain module-level
+`fn` by the receiver analysis, and the provider table reads it like any provider
+fn. A handler that reaches state becomes a `<X>Ops` trait method with a trailing
+receiver — not a module item — so the desugar also emits a module-scope
+FORWARDER for it (`ck_load::desugar::forward`), and the operation binds to that.
+The forwarder resolves the provider instance before calling the handler, from
+two compile-time facts and no runtime search (owner rulings #37(b) / #38,
+2026-08-13): the Supervisor cell comes from the CALLER's own receiver, and the
+instance id is the actor's position in `Program.ck`'s roster.
+
+That is why the call surface is narrower than a module provider's: an operation
+reached through an instance needs a receiver to reach it through, so it is legal
+only from inside the actor substrate — a free `fn` (`fn main` included) keeps
+every stateless operation and is refused (`E0508`) for a stateful one. Read the
+cells: `an_actor_provides_an_effect` · `a_provider_module_cannot_hold_state` ·
+`a_stateful_provider_operation_dispatches_from_an_actor` ·
+`a_stateful_provider_operation_needs_a_receiver` ·
 `check_and_run_agree_on_a_missing_provider`.
 
 `ckc check` runs provider DI, so a provider that cannot resolve is refused
@@ -203,10 +219,14 @@ mandatory-`test`-block law at the declaration.
 `test_fn_row_names_an_undeclared_effect` ·
 `test_fn_row_names_the_assert_effect` ·
 `an_app_cannot_redeclare_the_assert_effect` pin the denotation half and the
-`Assert` declaration. `check_and_run_agree_on_a_missing_provider` and
-`an_actor_handler_that_reaches_state_is_not_an_operation` pin provider
-resolution at the check stage. There are no provider-resolution cells: probe before
-asserting, and the probe becomes a cell.
+`Assert` declaration. `check_and_run_agree_on_a_missing_provider` pins provider
+resolution at the check stage, and the stateful-provider call surface is pinned
+by `a_stateful_provider_operation_dispatches_from_an_actor` plus its four
+refusals (`a_stateful_provider_operation_needs_a_receiver` ·
+`a_stateful_provider_needs_a_declared_instance` ·
+`a_stateful_provider_with_two_instances_is_a_tie` ·
+`a_transient_stateful_provider_cannot_service`). Probe before asserting, and the
+probe becomes a cell.
 
 There is a **deliberate planted defect** in `tests/corpus/greeter/Main.ck`: a
 `spawn` that over-declares `effect Log`, left there specifically to trip the

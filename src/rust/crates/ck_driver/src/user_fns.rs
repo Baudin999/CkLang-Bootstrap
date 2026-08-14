@@ -396,7 +396,7 @@ fn lower_callee_body(
     let seats = crate::compile::seat_resolve::seat_facts_for(
         cx.file,
         &cx.resolved.bodies[body_idx],
-        &cx.tables.seat_widths,
+        cx.tables,
     );
     ck_lower::lower_body_full(
         &hir,

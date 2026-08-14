@@ -1,0 +1,80 @@
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Unit
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + m.n);
+  }
+
+  // This handler READS AND WRITES actor state, which is the entire reason the
+  // actor provider form exists. It IS an operation now — the desugar emits a
+  // module-scope forwarder that resolves the instance and calls it — but the
+  // forwarder needs a cell to resolve THROUGH, and that comes from the
+  // caller's own receiver.
+  fn bump(n: Int) -> Unit { hits with mut (hits + n); }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law here, not a gap. This cell replaces
+//         `an_actor_handler_that_reaches_state_is_not_an_operation`, which
+//         pinned this same position while a stateful handler was not an
+//         operation at all (E0507 + E0503). It is one now; what this position
+//         still cannot do is CALL it, and that is ruled, not missing.
+//
+// CELL: a stateful provider operation called from a caller with NO receiver.
+//
+// Law:     owner ruling #37(b), 2026-08-13 — "provider operations [that reach
+//          state] are legal only from callers that already hold a receiver …
+//          a stateful provider operation needs an instance receiver, and
+//          receiver context exists inside the actor substrate by construction."
+//          Reaching for stateful DI from outside the topology is asking for
+//          ambient state, which §4 rejects by name.
+// Position: the CALLER — a free `fn main`, which holds no receiver. The sibling
+//          position, a caller that does hold one, is
+//          `a_stateful_provider_operation_dispatches_from_an_actor`.
+//
+// WHY THE REFUSAL IS THE ONLY HONEST ANSWER HERE. An instance is reached
+// through `Supervisor::must_base(cell, id)`. The `id` is a compile-time fact
+// (the roster position, ruling #38). The `cell` is the Supervisor the instance
+// registered under, and the only non-ambient way to name it is the caller's own
+// `c.sup`. A free `fn` has no `c`. The rejected alternatives are both named in
+// the ruling: growing the entry's signature makes the E0608-required header a
+// lie (ruling #36 made that header law three commits earlier), and a "current
+// supervisor" cell is the ambient-state shape §4 rejects by name.
+//
+// Note what the refusal does NOT touch: a free `fn main` keeps every STATELESS
+// provider operation — `an_actor_provides_an_effect` is exactly that, and it
+// still runs 42. Only reaching for STATE from outside the topology is refused.
+//
+// `typecheck: E0508` alone is the point. No E0507 and no E0503 accompany it:
+// the provider supplies the operation and the call site resolves to it. The one
+// thing wrong is where the call is written.
+
+mod Main
+
+fn main() -> Int {
+  Tally::bump(3);
+  0
+}
+
+# capability
+
+typecheck: E0508
