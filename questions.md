@@ -16,9 +16,9 @@ doc — design lives in docs/. Full deliberations live in git history
    effect declared on the `fn`; every declared row used; an untrapped effect
    error is a lawful runtime exception — no root catch-all; crash reports the
    call stack correctly (REF: STACK). E0413 enforcement is its own slice.
-4. **Assert roster** — check (condition) · true (boolean) · equal(a: T, b: T,
-   message) — value equality only. `true` needs the contextual-keyword
-   mechanism (see #44). guard → #5.
+4. **Assert roster** — check (condition) · is_true (boolean; renamed from
+   `true` by the owner, 2026-08-14 — see #44) · equal(a: T, b: T, message) —
+   value equality only. guard → #5.
 5. **guard** — gated on plan_call_stack (no stack/call-site model yet; that
    lands first). REF: STACK.
 6. **Grammar P3** — CONFIRMED: parse engine stays Rust, content-free.
@@ -159,19 +159,19 @@ doc — design lives in docs/. Full deliberations live in git history
     mock-parameter carriers name the effect-mock wiring slice, not 3d/LC8;
     text-only, count stays 12. LANDED (d1faa73e).
 
-44. **`Assert::true` path segments** (ruled by the watcher at the owner's
-    direction, 2026-08-14; owner may veto) — WIDEN, with one precision cut:
-    a NON-HEAD path segment (after `::`) IS a name position and routes
-    through expect_name; SyntaxKind::True joins is_contextual_name_kw. Path
-    HEADS stay closed for the ENTIRE contextual set — that is itself the
-    uniform law, not a carve-out: the head is where paths meet expressions,
-    and `true::Bool` must stay the literal with a coercion turbofish (#28's
-    surface), never a path — one grammar seam, keywords keep keyword
-    meaning at it, names begin after `::`. Re-spelling the op is REFUSED:
-    the ratified roster (#4: check/true/equal) does not bend to a parser
-    slot. Cells in the implementing commit: `Assert::true` parses and runs,
-    plus one non-`true` contextual keyword as a segment, plus the
-    head-position refusal pinned so the seam cannot drift open.
+44. **`Assert::true` → `Assert::is_true`** — OWNER VETO of the watcher's
+    widening ruling (2026-08-14): a `true` fn violates one-name-one-meaning
+    (docs/principles.md) — the literal owns the name. `not`/`receive`
+    earned contextual status by NECESSITY (the trait/desugar fn IS the
+    operation); Assert's op has no such necessity, and `is_true` is an
+    ordinary snake_case identifier. The op is RENAMED; the roster (#4) is
+    check / is_true / equal. The path-segment widening is WITHDRAWN as
+    speculative — its only consumer was the colliding name, and surface is
+    admitted only when a real consumer needs it (#26). Zero parser edits;
+    3d's planned name_slot.rs line is dropped. Preserved as grammar
+    doctrine for whenever a real segment-widening consumer arrives: heads
+    stay closed for the contextual set (`true::Bool` is the literal with a
+    coercion turbofish, never a path); names begin after `::`.
 
 46. **plan_call_stack's nine decisions** (ruled by the watcher at the owner's
     direction, 2026-08-14; owner may veto; markers flip on implementing
