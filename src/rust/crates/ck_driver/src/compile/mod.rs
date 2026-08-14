@@ -124,8 +124,7 @@ impl std::fmt::Display for CompileError {
 impl std::error::Error for CompileError {}
 
 /// The driver-settled **pass fact tables the entry paths arm together** —
-/// FS5-Arena's alloc retarget, FS-test's test-cell special forms, and the
-/// MA1.2 loop-bound table. Armed off the loaded closure's live CkLang units; a
+/// FS5-Arena's alloc retarget and the MA1.2 loop-bound table. Armed off the loaded closure's live CkLang units; a
 /// closure missing a unit leaves its half inert, and the lowering/codegen then
 /// fails honestly at the first construct that needed it (FS8: no libc fallback
 /// exists).
@@ -133,11 +132,6 @@ impl std::error::Error for CompileError {}
 pub(crate) struct SeamFacts {
     /// The FS5-Arena alloc-retarget table.
     pub(crate) arena: ck_lower::ArenaFacts,
-    /// The FS-test test-cell special-form table (`docs/testing.md`). Armed
-    /// only on the `ckc test` path ([`testfloor`]); inert everywhere else, so
-    /// a `Test::head()` outside a test compile stays an ordinary `Call` that
-    /// codegen refuses honestly.
-    pub(crate) test: ck_lower::TestFacts,
     /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
     pub(crate) loops: ck_lower::LoopFacts,
 }
@@ -316,7 +310,8 @@ pub fn compile_project_program(
     let (harness, claims, stdlib_files) =
         crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
-    let load = crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files);
+    let load =
+        crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files, false);
     if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }

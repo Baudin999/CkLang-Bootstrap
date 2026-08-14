@@ -386,6 +386,10 @@ impl OpDispatch {
 pub struct AssertOps {
     /// The `Assert::check(pred, hint)` soft-op, if the effect table registered it.
     pub check: Option<OpId>,
+    /// The `Assert::is_true(cond, hint)` soft-op — `check` under the roster's
+    /// other name (owner rulings #4/#44: renamed from `true`, because the
+    /// literal owns that name). One lowering serves both.
+    pub is_true: Option<OpId>,
     /// The `Assert::equal(a, b, hint)` soft-op, if the effect table registered it.
     pub equal: Option<OpId>,
     /// The CkLang assert floor's `Assert::soft_check` fn (FS-test), when the

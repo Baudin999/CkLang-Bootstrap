@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a test binary has a BOOT PHASE, and the run owner kills what
+//         it booted.
+//
+// CELL: a `ckc test` binary whose app declares no `Program.ck` of its own —
+//       the run's boot is entirely the stdlib's.
+//
+// Law:     owner ruling #43 — "this unblocks 3d: the test binary gets a boot
+//          phase, the Assert instance is rostered at a computed location" — and
+//          owner ruling #39: "explicit-kill-by-the-run-owner IS the sanctioned
+//          shape; `Test::run` kills the Assert instance after reporting. …
+//          any daemon flag / auto-stop-on-idle / refcount / 'background' class
+//          is idle-quiescence under a new name — rejected by name."
+//          The boot is `TestBootstrap.ck`, which is `Bootstrap.ck` written for
+//          the other entry shape: the root Supervisor start above
+//          `Program::boot`, so the root is plex field 0 and the run's declared
+//          instances follow it by the one running Σ (#47).
+// Position: an app with NO roster of its own. The run's aggregator is still
+//          booted, because the roster a test binary boots is
+//          `<stdlib>/TestProgram.ck` — the run's own instance manifest, read
+//          only when a test binary is built (a test binary is a program,
+//          ruling #41). The app-roster position is the ordinary
+//          `program_declares_actor_instances`.
+//
+// WHAT `1 passed, 0 failed` DISCRIMINATES, and it is the whole slice:
+//
+//   * WITHOUT the boot, the aggregator is a placed but unstarted region: it
+//     never registered, so the sink's first `Verdict::observe` takes
+//     `Registry::Gone` out of `Supervisor::must_base` and the binary dies
+//     before any verdict is written. No tally, not a different tally.
+//   * WITHOUT the kill, the run has a live registered instance when the entry
+//     returns — and program exit IS the registry emptying (§3a). The tally
+//     line only exists because the harness got a terminated process back.
+//
+// So this cell is the regression guard for both halves of the run's lifecycle,
+// and the reason it is written with a single trivially-true assert is that the
+// assert is not what is being tested — reaching the point of reporting at all
+// is. Recorded with slice 3d (2026-08-14).
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn the_run_reaches_its_report() -> Unit {
+  Assert::check(1 == 1, "the run booted its aggregator and lived to report");
+}
+
+# capability
+
+tests: 1 passed, 0 failed

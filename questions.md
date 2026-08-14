@@ -18,7 +18,9 @@ doc — design lives in docs/. Full deliberations live in git history
    call stack correctly (REF: STACK). E0413 enforcement is its own slice.
 4. **Assert roster** — check (condition) · is_true (boolean; renamed from
    `true` by the owner, 2026-08-14 — see #44) · equal(a: T, b: T, message) —
-   value equality only. guard → #5.
+   value equality only. guard → #5. LANDED (slice 3d): `is_true` is declared in
+   `Assert.ck` and lowered by the assert tier as `check` — one operation, one
+   lowering, zero parser edits.
 5. **guard** — gated on plan_call_stack (no stack/call-site model yet; that
    lands first). REF: STACK.
 6. **Grammar P3** — CONFIRMED: parse engine stays Rust, content-free.
@@ -73,8 +75,12 @@ doc — design lives in docs/. Full deliberations live in git history
 29. **Region store/load symmetry** — SYMMETRIC, ruled now, enforced after 3d:
     one law, two doors — a slot's value moves whole in both directions or the
     operation refuses. Projection must be SPELLED in source. No new partial
-    load meanwhile. (3d recheck 2026-08-14: the forms did not retire — the
-    two `-> Region` one-word loads still live; the ruling still binds.)
+    load meanwhile. (3d recheck 2026-08-14, AT LANDING: **MOOT for the named
+    survivors** — `Test::head()` / `Test::entries()`, the two `-> Region`
+    one-word loads over a whole-`Region` store, were DELETED with the test
+    cell. No partial load survives in `ck_lower`: `arena_cell` moves the whole
+    two-word `Region` in both directions, `raise_cell` is one word in both.
+    The ruling still binds for whatever asks next.)
 30. **Effect graph** — its own slice BEFORE 3b, in ck_effects (machinery with
     two consumers never lands inside one consumer's slice). LANDED.
 31. **Provider value injection** — Program.ck is the home; a provider actor
@@ -118,7 +124,9 @@ doc — design lives in docs/. Full deliberations live in git history
     shape; no new law. Test::run kills the Assert instance after reporting; a
     server kills at shutdown or runs forever (correct). Standing tell: any
     daemon flag / auto-stop-on-idle / refcount / "background" class is
-    idle-quiescence under a new name — rejected by name.
+    idle-quiescence under a new name — rejected by name. LANDED (slice 3d):
+    `TestBootstrap::finish` reads the tally and then calls `Verdict::halt`,
+    an ordinary operation whose body is `stop()`.
 40. **a2 (actor call-stack Σ)** — fold into plan_call_stack (receive↔mailbox
     join + arena-root marker are flow-of-execution modeling, the embargoed
     class); rides its first slice. Sound subset REFUSED. Until then the actor
@@ -137,7 +145,11 @@ doc — design lives in docs/. Full deliberations live in git history
     means "no provider", E0508 means "wrong caller position" — one code
     never carries two facts). All four shapes are cells in the implementing
     commit (rider r2). LANDED (3b commit 2).
-43. **Declared-instance location is a compile-time fact** — RULED YES (owner,
+43. **Declared-instance location is a compile-time fact** — LANDED for the
+    test binary (slice 3d, 2026-08-14): the run's aggregator is rostered by the
+    stdlib's own `Program.ck`, placed by the one Σ, started by
+    `TestBootstrap.ck`, and reached from any depth by the generated forwarder's
+    three settled constants. RULED YES (owner,
     2026-08-14). Plainly: to send to an actor you must know where its
     mailbox is; in the finished language the compiler placed every slot, so
     a declared roster instance's location is a NUMBER THE COMPILER KNOWS —

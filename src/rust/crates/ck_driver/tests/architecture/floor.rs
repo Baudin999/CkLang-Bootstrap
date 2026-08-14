@@ -97,52 +97,29 @@ const SANCTIONED_OPCODES: &[&str] = &[
     "tick",
 ];
 
-/// The ratcheting **condemned-compound allow-list** (`plan_intrinsics.md` §3):
-/// every bare `= intrinsic` body the 1:1 criterion condemns, keyed
-/// `(module, fn)`, each with its owning-slice justification. The owning slice
-/// re-expresses the entry as CkLang and DELETES it here in the same commit
-/// (`plan_execution.md` §2). An entry without a justification is forbidden;
-/// a stale entry (no matching source) fails the hygiene check. Kept in
-/// lockstep with `ck_resolve::intrinsics::is_condemned_compound`.
-const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[
-    // The routing slice deleted the Supervisor special forms
-    // (dispatch/adopt/evict/raise_word) and the Scheduler kernel-cycle with
-    // the design that owned them (plan_actor_state.md §4/§8) — the ratchet
-    // tightened by five rows; only the test floor's cell forms remain.
-    //
-    // The `intrinsic.call_indirect` dispatch slice (2026-08-13) was planned to
-    // retire these four and did NOT, on evidence: landing the real body
-    // dispatch made them load-bearing rather than removable. Before it,
-    // `Assert::soft_check` never ran and the cell was dead; after it, the cell
-    // is the ONLY channel from an `Assert::check` at arbitrary depth inside a
-    // dispatched body back to the running test's two regions — `Assert.ck`
-    // reads `head()` / `entries()` to set the failed flag and append the wire
-    // entry that `Test::run_one` then ships. Retiring them is therefore not a
-    // consequence of dispatch; it is giving `Assert` a non-ambient channel,
-    // which is exactly the owning slice named below (CLAUDE.md §4 — per-actor
-    // state replaces the ambient cell; an interim second ambient shape would
-    // only have to be deleted again).
-    (
-        "Test",
-        "arm",
-        "owning slice: actors — pass-desugared test-cell store (the test floor is not special)",
-    ),
-    (
-        "Test",
-        "head",
-        "owning slice: actors — pass-desugared test-cell word load",
-    ),
-    (
-        "Test",
-        "entries",
-        "owning slice: actors — pass-desugared test-cell word load",
-    ),
-    (
-        "Test",
-        "disarm",
-        "owning slice: actors — pass-desugared test-cell zero-store",
-    ),
-];
+/// The **condemned-compound allow-list** (`plan_intrinsics.md` §3), and it is
+/// **EMPTY** (slice 3d, 2026-08-14).
+///
+/// Every bare `= intrinsic` body the 1:1 criterion condemned used to be keyed
+/// here `(module, fn)` with its owning-slice justification; the owning slice
+/// re-expressed the entry as CkLang and deleted the row in the same commit
+/// (`plan_execution.md` §2). The routing slice took five rows
+/// (`dispatch`/`adopt`/`evict`/`raise_word` + the Scheduler kernel-cycle). The
+/// last four — `Test::arm`/`head`/`entries`/`disarm`, the two-`Region` ambient
+/// test cell — went with THIS slice: the run's verdicts aggregate in an
+/// ordinary actor's state (`AssertActor.ck`), reached by the ordinary provider
+/// dispatch every declared instance is reached by, because a declared
+/// instance's location is a compile-time fact (owner ruling #43). They were not
+/// re-homed between crates; they were deleted and re-expressed as CkLang, which
+/// is the only legal direction.
+///
+/// **Zero is now the gate, loudly.** [`f2_no_condemned_compound_survives`]
+/// asserts the emptiness on its own, so a re-opened allow-list fails the suite
+/// with a message about the ratchet rather than quietly widening it. Admission
+/// is closed: a compound is CkLang over the leaves, never a registry entry.
+/// Kept in lockstep with `ck_resolve::intrinsics::is_condemned_compound`, which
+/// is now a constant `false`.
+const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[];
 
 /// The repo root: two levels above the workspace root (`<repo>/src/rust`).
 pub(crate) fn repo_root() -> PathBuf {
@@ -226,6 +203,33 @@ fn f1_intrinsic_opcodes_confined_to_floor_ck() {
     );
 }
 
+/// **THE RATCHET, AT ZERO.** The condemned-compound allow-list is empty, and
+/// this test is what keeps it empty.
+///
+/// A ratchet that never ratchets is a ceiling. This one reached its floor with
+/// slice 3d, so the assertion stops being "no more than N" and becomes "none":
+/// every `= intrinsic` body outside `Floor.ck` is E0309, with no exemption to
+/// add a row to. Re-opening the list is a deliberate act that fails here first,
+/// which is the whole point — admission is CLOSED (owner ruling #41's shape:
+/// a ledger you can still add to is not a ledger).
+#[test]
+fn f2_no_condemned_compound_survives() {
+    assert!(
+        CONDEMNED_COMPOUNDS.is_empty(),
+        "the condemned-compound allow-list is EMPTY and stays empty (slice 3d, \
+         2026-08-14): the last four entries — the test floor's ambient cell \
+         forms — were deleted and re-expressed as CkLang, not re-homed. \
+         {} entr(y/ies) reappeared: {:?}. A compound is CkLang over the leaves, \
+         never a registry entry; if a new one is genuinely unavoidable it is an \
+         owner decision, not an allow-list edit.",
+        CONDEMNED_COMPOUNDS.len(),
+        CONDEMNED_COMPOUNDS
+            .iter()
+            .map(|(m, f, _)| format!("{m}::{f}"))
+            .collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn f2_floor_registry_is_closed_and_one_to_one() {
     let sanctioned: BTreeSet<&str> = SANCTIONED_OPCODES.iter().copied().collect();
@@ -284,7 +288,8 @@ fn f2_floor_registry_is_closed_and_one_to_one() {
     }
 
     // Allow-list hygiene: a stale entry protects nothing and hides a ratchet
-    // that should have tightened.
+    // that should have tightened. (Vacuous while the list is empty — and the
+    // emptiness itself is gated by `f2_no_condemned_compound_survives`.)
     for (m, f, _) in CONDEMNED_COMPOUNDS {
         if !seen.contains(&((*m).to_owned(), (*f).to_owned())) {
             violations.push(format!(

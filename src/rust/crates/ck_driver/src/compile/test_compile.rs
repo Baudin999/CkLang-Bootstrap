@@ -69,7 +69,10 @@ pub fn compile_tests_object(
     let (harness, claims, stdlib_files) =
         crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
-    let load = crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files);
+    // `true`: a test binary boots the run's own declared instances
+    // (`TestProgram.ck`, owner rulings #41/#43) through `TestBootstrap.ck`.
+    let load =
+        crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files, true);
     if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
@@ -364,7 +367,6 @@ fn lower_test_floor(
         &method_impls,
         &raise_facts,
         seam.arena,
-        seam.test,
         seam.loops,
         // A `test fn` is never a §2a-generated `impl Actor<T>` body — no seats.
         &ck_lower::SeatFacts::default(),
@@ -389,23 +391,36 @@ pub(super) fn union_user_fns<'a>(lowered: &'a [LoweredTest<'a>]) -> Vec<UserFn<'
     out
 }
 
-/// Build the compile-time DI dispatch **once** over every test body plus every
-/// deduped user-fn body. One merged dispatch is correct because the bindings
-/// are consistent across bodies: an interface op resolves to its sole provider
-/// `fn` for every test alike. There are no mocks in this slice, so the
-/// pre-binding map is empty and DI runs with an empty config — a test's
-/// interface op dispatches exactly as a program body's does.
+/// Build the compile-time DI dispatch **once** over every test body, every
+/// deduped user-fn body, and every cross-module FLOOR body. One merged dispatch
+/// is correct because the bindings are consistent across bodies: an interface
+/// op resolves to its sole provider `fn` for every test alike. There are no
+/// mocks in this slice, so the pre-binding map is empty and DI runs with an
+/// empty config — a test's interface op dispatches exactly as a program body's
+/// does.
+///
+/// The floor bodies are the third input for the reason `fn_main` already scans
+/// its cross-module direct callees (`compile::fn_main::lower_support_fns`):
+/// lowering PRESERVES `Op` refs, so an interface call written in a stdlib page
+/// — `Assert.ck`'s sink reaching the run's verdict aggregator — is exactly as
+/// much a dispatch site as one written in a test body. Scanning only the test
+/// bodies left those refs unresolved and codegen refused them
+/// (`unsupported Floor IR form`), which is not a law: it was one path's scan
+/// being narrower than the other's.
 pub(super) fn merged_dispatch(
     lowered: &[LoweredTest<'_>],
-    user_fns: &[UserFn<'_>],
+    user_fns: (&[UserFn<'_>], &[UserFn<'_>]),
     analysis: &ClosureAnalysis,
     loaded: &LoadedProject,
     interner: &Interner,
 ) -> Result<OpDispatch, CompileError> {
+    let (user_fns, floor_fns) = user_fns;
     let no_mocks = std::collections::HashMap::new();
-    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(lowered.len() + user_fns.len());
+    let mut bodies: Vec<&floor_ir::Body> =
+        Vec::with_capacity(lowered.len() + user_fns.len() + floor_fns.len());
     bodies.extend(lowered.iter().map(|lt| &lt.floor));
     bodies.extend(user_fns.iter().map(|u| u.body));
+    bodies.extend(floor_fns.iter().map(|u| u.body));
     let (dispatch, diags) = crate::dispatch::build_op_dispatch(
         &bodies,
         &analysis.providers,

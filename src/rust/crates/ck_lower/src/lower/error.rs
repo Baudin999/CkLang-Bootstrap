@@ -171,14 +171,6 @@ pub enum LowerError {
     /// `String`s, payload unions) land with MA4's codec. Carries the field's
     /// declared-type span.
     StateWidth(Span),
-    /// An armed FS-test special form called at an arity its declaration does
-    /// not spell (`Test::head()` with an argument, `Test::arm` with one).
-    /// **Defensive**: the signature was type-checked before lowering, so this
-    /// is a backstop against a stdlib whose `Test.ck` and the pass's
-    /// [`super::TestForm`] table have drifted apart — refusing beats desugaring
-    /// a cell access whose operands do not match the law. Carries the call's
-    /// source span.
-    TestFormShape(Span),
     /// An actor `state` field default outside the `MA3c-2a` bootstrap: the
     /// spawn-side init evaluates an `Int`-literal default into the field's
     /// word; richer default expressions land with MA4's state codec. Carries
@@ -226,7 +218,6 @@ impl LowerError {
             Self::MutLocalShape(_) => "MutLocalShape",
             Self::StateWidth(_) => "StateWidth",
             Self::StateDefault(_) => "StateDefault",
-            Self::TestFormShape(_) => "TestFormShape",
         }
     }
 }
@@ -332,7 +323,6 @@ impl std::fmt::Display for LowerError {
             Self::MutLocalShape(span) => write_mut_local_shape(f, *span),
             Self::StateWidth(span) => write_state_width(f, *span),
             Self::StateDefault(span) => write_state_default(f, *span),
-            Self::TestFormShape(span) => write_test_form_shape(f, *span),
         }
     }
 }
@@ -444,17 +434,6 @@ fn write_state_default(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt:
          yet: the MA3c-2a spawn-side init stores an `Int`-literal \
          default into the field's word — richer default expressions \
          land with MA4's state codec"
-    )
-}
-
-/// [`LowerError::TestFormShape`]'s rendering.
-fn write_test_form_shape(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
-    write!(
-        f,
-        "the test-floor special form called at {span:?} does not match \
-         its declared shape: `arm(head, entries)` takes two regions and \
-         `head()` / `entries()` / `disarm()` take none — the stdlib's \
-         `Test.ck` and the pass's test-cell law have drifted apart"
     )
 }
 

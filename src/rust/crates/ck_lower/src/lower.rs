@@ -113,10 +113,6 @@ struct Lowering<'a> {
     /// main` path, where an arena allocation becomes an ordinary `Call` on
     /// the CkLang `Arena::alloc` ([`ArenaFacts`]).
     arena_facts: ArenaFacts,
-    /// The FS-test special-form table: armed on the freestanding test path
-    /// whose closure ships the live test floor, its four `= intrinsic` fns
-    /// desugaring at the call site ([`TestFacts`], `docs/testing.md`).
-    test_facts: TestFacts,
     /// The MA1.2 loop-bound facts (the `Bounds::exceeded` target).
     loop_facts: LoopFacts,
     /// The product of the enclosing loops' declared bounds — the worst-case
@@ -527,8 +523,6 @@ mod short_circuit;
 mod stamps;
 mod state_lower;
 mod synthetic;
-mod test_facts;
-mod test_lower;
 
 pub use arena_facts::ArenaFacts;
 pub use entry::{lower_body, lower_body_full, lower_body_with};
@@ -540,4 +534,3 @@ pub use method_impls::MethodImpls;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use seats::{PlexField, SeatFacts};
 pub use stamps::GenericStamps;
-pub use test_facts::{TestFacts, TestForm};

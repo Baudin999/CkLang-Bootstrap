@@ -2,12 +2,14 @@
 //! behind every [`ck_lower::floor_ir::ExprKind::CellBase`] node.
 //!
 //! A cell is a named, writable, zero-initialized `Linkage::Local` data object,
-//! one per symbol, defined on first touch. The three cell laws — LC10's raise
-//! cell ([`ck_lower::raise_cell`]), FS5-Arena's current-arena cell
-//! ([`ck_lower::arena_cell`]), and FS-test's test cell
-//! ([`ck_lower::test_cell`]) — all materialize through this one function; the
-//! node carries the cell's `(symbol, size)` as data, so nothing here switches
-//! on which cell it is. A program that never touches a given cell never
+//! one per symbol, defined on first touch. The cell laws — LC10's raise cell
+//! ([`ck_lower::raise_cell`]), FS5-Arena's current-arena cell
+//! ([`ck_lower::arena_cell`]), and #43's program plex
+//! ([`ck_lower::program_plex`]) — all materialize through this one function;
+//! the node carries the cell's `(symbol, size)` as data, so nothing here
+//! switches on which cell it is. (FS-test's ambient two-`Region` test cell was
+//! the fourth, and slice 3d deleted it: the run's verdicts live in an actor's
+//! own state, and an actor is not a cell.) A program that never touches a given cell never
 //! declares one (bit-for-bit unchanged binaries).
 
 use cranelift_codegen::ir::{InstBuilder, Type, Value};

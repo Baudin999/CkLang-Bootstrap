@@ -35,11 +35,10 @@
 use std::collections::HashSet;
 
 use ck_codegen::{AssertOps, MemTypes, UserFn};
-use ck_hir::{FnData, FnId, FnKind, Interner, ItemRef, LocalId, Resolution};
+use ck_hir::{FnData, FnId, FnKind, Interner, ItemRef, Resolution};
 use ck_load::LoadedProject;
 use ck_lower::floor_ir::{
-    Body, BodyBuilder, ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, Stmt, StmtKind,
-    Terminator,
+    Body, BodyBuilder, ConstVal, ExprId, ExprKind, Stmt, StmtKind, Terminator,
 };
 use ck_span::Span;
 
@@ -49,34 +48,36 @@ use super::cross_module::lower_cross_module_fns;
 use super::test_compile::{LoweredTest, lower_all_tests, merged_dispatch};
 use super::{ClosureAnalysis, CompileError, SeamFacts, analyze_closure, typecheck, user_fn_refs};
 
-/// The located CkLang test-floor unit: the entry-called `run_one` and the
-/// codegen-retargeted `soft_check` (real CkLang bodies), plus the four
-/// pass-desugared cell forms ([`ck_lower::TestForm`]).
+/// The located CkLang test-floor unit — every one of them a real CkLang body:
+/// the run's two boot halves, the entry-called `run_one`, and the
+/// codegen-retargeted `soft_check`.
+///
+/// There is nothing else. The four pass-desugared cell forms
+/// (`Test::arm`/`head`/`entries`/`disarm`) that used to sit here are DELETED
+/// with the ambient cell they addressed (slice 3d, 2026-08-14): the verdicts
+/// aggregate in the run's `AssertActor` instance, which the sink reaches by the
+/// ordinary provider dispatch every declared instance is reached by.
 #[derive(Clone, Copy, Debug)]
 struct TestWiring {
+    /// `TestBootstrap::begin()` — start the root Supervisor and boot the run's
+    /// declared instances (the verdict aggregator among them).
+    begin: FnId,
+    /// `TestBootstrap::finish()` — read the aggregated tally, kill the
+    /// aggregator (owner ruling #39), yield the suite exit code.
+    finish: FnId,
     /// `Test::run_one(actor_id, name, behavior)` — the per-test supervised run.
     run_one: FnId,
-    /// `Test::arm(head, entries)` — `= intrinsic`, pass-desugared.
-    arm: FnId,
-    /// `Test::head()` — `= intrinsic`, pass-desugared.
-    head: FnId,
-    /// `Test::entries()` — `= intrinsic`, pass-desugared.
-    entries: FnId,
-    /// `Test::disarm()` — `= intrinsic`, pass-desugared.
-    disarm: FnId,
     /// `Assert::soft_check(...)` — the codegen assert tier's retarget sink.
     soft_check: FnId,
 }
 
-/// Locate one module's fn `name`, filtered on whether it must be
-/// intrinsic-marked (a cell special form) or CkLang-bodied (a real floor fn).
-/// The floor-unit seam, identical in shape to [`super::arena::arena_wiring`].
+/// Locate one module's CkLang-bodied fn `name` — the floor-unit seam, identical
+/// in shape to [`super::arena::arena_wiring`].
 fn module_fn(
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
     module: &str,
     name: &str,
-    intrinsic: bool,
 ) -> Option<FnId> {
     let module_sym = interner.intern(module);
     let module_id = analysis.linked.modules.module(module_sym)?;
@@ -85,19 +86,17 @@ fn module_fn(
     let ItemRef::Fn(fn_id) = scope.lookup(sym).map(|e| e.item)? else {
         return None;
     };
-    (analysis.intrinsics.contains(fn_id) == intrinsic).then_some(fn_id)
+    (!analysis.intrinsics.contains(fn_id)).then_some(fn_id)
 }
 
 /// Locate the closure's test-floor unit, if it declares the surface
-/// [`TestWiring`] names — each form carrying the right body kind.
+/// [`TestWiring`] names — each of them a CkLang body.
 fn test_wiring(analysis: &ClosureAnalysis, interner: &mut Interner) -> Option<TestWiring> {
     Some(TestWiring {
-        run_one: module_fn(analysis, interner, "Test", "run_one", false)?,
-        arm: module_fn(analysis, interner, "Test", "arm", true)?,
-        head: module_fn(analysis, interner, "Test", "head", true)?,
-        entries: module_fn(analysis, interner, "Test", "entries", true)?,
-        disarm: module_fn(analysis, interner, "Test", "disarm", true)?,
-        soft_check: module_fn(analysis, interner, "Assert", "soft_check", false)?,
+        begin: module_fn(analysis, interner, "TestBootstrap", "begin")?,
+        finish: module_fn(analysis, interner, "TestBootstrap", "finish")?,
+        run_one: module_fn(analysis, interner, "Test", "run_one")?,
+        soft_check: module_fn(analysis, interner, "Assert", "soft_check")?,
     })
 }
 
@@ -126,14 +125,15 @@ pub(super) fn compile_tests_freestanding(
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner, opt);
     let Some(wiring) = test_wiring(&analysis, &mut interner) else {
-        return Err(missing_floor("Test.ck/Assert.ck (the CkLang test floor)"));
+        return Err(missing_floor(
+            "TestBootstrap.ck/Test.ck/Assert.ck (the CkLang test floor)",
+        ));
     };
     let Some(arena) = super::arena::arena_wiring(&analysis, &mut interner) else {
         return Err(missing_floor("Arena.ck"));
     };
     let seam = SeamFacts {
         arena: ck_lower::ArenaFacts::armed(arena.alloc),
-        test: ck_lower::TestFacts::armed((wiring.arm, wiring.head, wiring.entries, wiring.disarm)),
         loops: super::arena::bounds_wiring(&analysis, &mut interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
     };
@@ -194,8 +194,6 @@ fn emit_freestanding_tests(
     let (analysis, tables) = analysis_tables;
     let (wiring, arena) = wiring;
     let union = super::test_compile::union_user_fns(lowered);
-    let dispatch = merged_dispatch(lowered, &union, analysis, loaded, interner)?;
-
     let targets = floor_targets(lowered, &union, (wiring, arena), analysis);
     let mut mem_types = MemTypes::new();
     // The SHARED LC6 registry (threaded from `lower_all_tests`): a `test fn`'s
@@ -203,7 +201,7 @@ fn emit_freestanding_tests(
     // by `floor_targets`, and is lowered here via `stamp_origin` — the template
     // body with its type arguments substituted, under the SAME table that
     // minted it. A floor body's own concrete generic call still stamps here too.
-    let floor_fns = lower_cross_module_fns(
+    let mut floor_fns = lower_cross_module_fns(
         targets,
         loaded,
         analysis,
@@ -213,6 +211,31 @@ fn emit_freestanding_tests(
         &mut mem_types,
         mono,
     )?;
+    // THE DISPATCH ORDER IS `fn_main`'s (owner rulings #34/#41 — a test binary
+    // is a program): scan the floor bodies BEFORE deciding, then lower whatever
+    // the decision bound. `Assert.ck`'s sink calls the verdict aggregator's
+    // operation, and that call is only a dispatch site if the scan can see it.
+    let dispatch = {
+        let floor_refs = user_fn_refs(&floor_fns);
+        merged_dispatch(lowered, (&union, &floor_refs), analysis, loaded, interner)?
+    };
+    let already: HashSet<FnId> = floor_fns
+        .iter()
+        .map(|u| u.fn_id)
+        .chain(union.iter().map(|u| u.fn_id))
+        .collect();
+    let mut provider_fns = super::fn_main::lower_dispatched_providers(
+        &dispatch,
+        &already,
+        loaded,
+        analysis,
+        tables,
+        interner,
+        seam,
+        &mut mem_types,
+        mono,
+    )?;
+    floor_fns.append(&mut provider_fns);
 
     // Hoist each test body as a behavior fn under a driver-minted FnId (no
     // params, `Unit` return); the emitter pairs each with the entry's
@@ -222,7 +245,7 @@ fn emit_freestanding_tests(
     let mut shared_fns: Vec<UserFn> = union;
     shared_fns.extend(user_fn_refs(&floor_fns));
 
-    let entry = entry_body(&behaviors, wiring.run_one, span);
+    let entry = entry_body(&behaviors, wiring, span);
     emit_object(
         lowered,
         (&entry, &behaviors, &shared_fns, &dispatch, &mem_types),
@@ -244,10 +267,15 @@ fn floor_targets(
 ) -> std::collections::BTreeSet<FnId> {
     let (wiring, arena) = wiring;
     let already: HashSet<FnId> = union.iter().map(|u| u.fn_id).collect();
-    let mut targets: std::collections::BTreeSet<FnId> =
-        [wiring.run_one, wiring.soft_check, arena.alloc]
-            .into_iter()
-            .collect();
+    let mut targets: std::collections::BTreeSet<FnId> = [
+        wiring.begin,
+        wiring.finish,
+        wiring.run_one,
+        wiring.soft_check,
+        arena.alloc,
+    ]
+    .into_iter()
+    .collect();
     for body in lowered
         .iter()
         .map(|lt| &lt.floor)
@@ -358,43 +386,61 @@ fn entry_span(lowered: &[LoweredTest<'_>]) -> Span {
 }
 
 /// The synthetic `ck_entry` Floor body — the whole freestanding test entry:
-/// `let f_i = Test::run_one(i + 1, "<name>", FuncAddr(behavior_i));` per test
-/// (sequential actor ids from 1, the meta stream's per-test ids), then
-/// `return f_0 + f_1 + …` — the failed-test count, the suite exit code.
-/// Constructed at the driver level exactly as the `fn main` entry is.
-fn entry_body(behaviors: &[(String, FnId)], run_one: FnId, span: Span) -> Body {
+///
+/// ```text
+/// TestBootstrap::begin();
+/// Test::run_one(1, "<name>", FuncAddr(behavior_0));
+/// Test::run_one(2, "<name>", FuncAddr(behavior_1));
+/// return TestBootstrap::finish();
+/// ```
+///
+/// Everything except the middle is CkLang, in `TestBootstrap.ck`: the boot, the
+/// report and the kill. What is left here is the ONE node no CkLang surface can
+/// spell — `FuncAddr`, a compiled test body's address — and the sequence of
+/// calls that consume it. Constructed at the driver level exactly as the
+/// `fn main` entry is.
+///
+/// The exit code comes from `finish()`, not from summing what `run_one`
+/// returns, and that is deliberate: the suite tally is the AGGREGATOR'S state.
+/// Reading it out of the actor is what makes a `tests: 2 passed, 1 failed`
+/// report a statement about aggregation rather than about the entry's own
+/// arithmetic.
+fn entry_body(behaviors: &[(String, FnId)], wiring: TestWiring, span: Span) -> Body {
     let mut b = BodyBuilder::new(span);
     let entry = b.entry();
-    let mut sum: Option<ExprId> = None;
+    let begin = niladic_call(&mut b, wiring.begin, span);
+    b.push_stmt(
+        entry,
+        Stmt {
+            kind: StmtKind::Expr(begin),
+            span,
+        },
+    );
     for (i, (name, behavior)) in behaviors.iter().enumerate() {
-        let call = run_one_call(&mut b, (i, name, *behavior), run_one, span);
-        let local = LocalId(u32::try_from(i).unwrap_or(u32::MAX));
+        let call = run_one_call(&mut b, (i, name, *behavior), wiring.run_one, span);
         b.push_stmt(
             entry,
             Stmt {
-                kind: StmtKind::Let {
-                    binding: LetBinding::Simple(Some(local)),
-                    value: call,
-                },
+                kind: StmtKind::Expr(call),
                 span,
             },
         );
-        let read = b.alloc(ExprKind::Ref(Resolution::Local(local)), span);
-        sum = Some(match sum {
-            None => read,
-            Some(acc) => b.alloc(
-                ExprKind::ScalarOp {
-                    op: ScalarBinOp::Add,
-                    ty: ck_hir::LeafRepr::word_int(),
-                    a: acc,
-                    b: read,
-                },
-                span,
-            ),
-        });
     }
-    b.terminate(entry, Terminator::Return(sum));
+    let finish = niladic_call(&mut b, wiring.finish, span);
+    b.terminate(entry, Terminator::Return(Some(finish)));
     b.finish()
+}
+
+/// One `Mod::f()` call node — the two `TestBootstrap` halves of [`entry_body`].
+fn niladic_call(b: &mut BodyBuilder, func: FnId, span: Span) -> ExprId {
+    let callee = b.alloc(ExprKind::Ref(Resolution::Item(ItemRef::Fn(func))), span);
+    b.alloc(
+        ExprKind::Call {
+            callee,
+            args: Vec::new(),
+        },
+        span,
+    )
 }
 
 /// One `Test::run_one(index + 1, "<name>", FuncAddr(behavior))` call node —

@@ -177,6 +177,16 @@ pub struct LoadedFile {
     /// end of (`CLAUDE.md` · probe-before-assert; T7). This field is what
     /// such a diagnostic renders against.
     pub written_src: String,
+    /// Whether this page is an entry SHELL — it wrote a `Program::` boot site
+    /// (`crate::desugar::boot::is_shell`), settled in `Ctx::expand_shells`.
+    ///
+    /// A shell declares a `fn main` that is the BOOT's, not the app's, and the
+    /// two are indistinguishable by declaration kind. The entry lookup
+    /// (`Ctx::app_entry`) skips shells for that reason: when the stdlib is
+    /// compiled as its own app, its shells are the only `fn main`s in the
+    /// closure, and reading one of them as "the app's entry" would have the
+    /// boot hand off to itself.
+    pub entry_shell: bool,
 }
 
 impl LoadedFile {
@@ -295,7 +305,7 @@ fn load_closure(
     // root is recorded on EVERY path, not just the matcher-aware one (where it
     // additionally gates content-aware lexing).
     ctx.app_root.get_or_insert_with(|| root.clone());
-    read_roster(fs, &root, &mut ctx);
+    crate::program::read_roster(fs, &root, &mut ctx);
     if let Some(stdlib_root) = stdlib {
         load_unit(fs, &normalize(stdlib_root), &mut ctx, false);
     }
@@ -399,6 +409,15 @@ pub(crate) struct Ctx<'a> {
     /// Empty is the opt-in boundary: absent `Program.ck` and one declaring no
     /// instances are deliberately the same state (`crate::program::Roster`).
     pub(crate) roster: crate::program::Roster,
+    /// Whether this closure is being loaded to build a **test binary**
+    /// (`ckc test`) — set by [`read_test_roster`].
+    ///
+    /// It buys exactly one thing beyond the extra manifest: the entry shell of
+    /// a test run is `TestBootstrap.ck`, which never hands off to the app's own
+    /// `fn main`, so the E0608 export obligation
+    /// ([`Ctx::check_entry_is_exported`]) — whose whole premise is "the shell
+    /// must CALL your entry" — does not arise.
+    pub(crate) tests: bool,
 }
 
 impl Ctx<'_> {
@@ -413,7 +432,7 @@ impl Ctx<'_> {
     /// must read them for the injected stdlib as well as for the app. The
     /// parsed `tree` is handed on intact for the linker and the driver to
     /// consume.
-    fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
+    pub(crate) fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
         let tick_ns = self.tick_ns.unwrap_or(crate::DEFAULT_TICK_INTERVAL_NS);
         // What the program DECLARES (read before the closure walk — see the
         // `roster` field): an actor named here is PLACED, so its kill releases
@@ -488,6 +507,7 @@ impl Ctx<'_> {
             path,
             src,
             written_src,
+            entry_shell: false,
             parse_diagnostics: parsed.diagnostics,
             tree: Arc::new(parsed.tree),
             kind,
@@ -545,6 +565,12 @@ impl Ctx<'_> {
     /// no actor, so the exclusion costs nothing and keeps the two expansions
     /// from composing in an order neither was written for.
     fn expand_shells(&mut self) {
+        // Mark the shells FIRST: the entry lookup below has to be able to tell
+        // a shell's own `fn main` from the app's, and a shell is whichever page
+        // wrote the site (never a page the compiler knows by name).
+        for f in &mut self.files {
+            f.entry_shell = crate::desugar::boot::is_shell(&f.written_src);
+        }
         let roster = self.roster.clone();
         let entry_module = self.app_entry_module();
         // Which `Module::Actor` paths REGISTER when they start — the fact
@@ -612,6 +638,7 @@ impl Ctx<'_> {
             .filter(|f| {
                 matches!(f.kind, LoadedKind::Module { is_header: false })
                     && f.path.starts_with(root)
+                    && !f.entry_shell
             })
             .find_map(|f| Some((f.module_name()?.to_owned(), fn_main_span(&f.tree, &f.src)?)))
     }
@@ -631,6 +658,9 @@ impl Ctx<'_> {
     /// reached codegen and reported `unsupported Floor IR form` against a span
     /// in the SHELL — a diagnostic naming neither the app nor the fix.
     fn check_entry_is_exported(&self) -> Option<Diagnostic> {
+        if self.tests {
+            return None; // the TEST shell calls no app `fn main` — nothing to export to.
+        }
         if self.roster.is_empty() {
             return None; // no boot phase, so nothing calls the entry.
         }
@@ -736,52 +766,6 @@ fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) -> Manifes
     let file = ctx.ingest(path, src, LoadedKind::Manifest);
     let stored = &ctx.files[file.0 as usize];
     manifest::extract(&stored.tree, &stored.src)
-}
-
-/// Read and validate `<root>/Program.ck` — the entry project's instance
-/// manifest (owner rulings #33/#34, 2026-08-13) — into [`Ctx::roster`].
-///
-/// A missing file yields an empty roster: declaring nothing and declaring no
-/// file are the same state, which is exactly what makes the boot opt-in
-/// (`crate::program::Roster`). The file is CkLang data, ingested as a
-/// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
-/// standing `project.ck` has, and the reason
-/// [`discovery::is_module_source`](super::loader::discovery) excludes it.
-pub(crate) fn read_roster(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
-    let path = root.join(crate::program::FILE);
-    let Ok(src) = fs.read(&path) else { return };
-    let file = ctx.ingest(path, src, LoadedKind::Manifest);
-    let stored = &ctx.files[file.0 as usize];
-    let roster = crate::program::extract(&stored.tree, &stored.src);
-    for instance in &roster.instances {
-        if instance.count == 0 {
-            ctx.diagnostics
-                .push(instance_count_is_zero(&instance.actor, instance.count_span));
-        }
-    }
-    ctx.roster = roster;
-}
-
-/// **E0606** — a `Program.ck` instance line declaring a count of zero.
-///
-/// The roster's whole meaning is "this many instances of this actor may run, so
-/// this much memory exists before anything starts" (`plan_determinism.md` §6).
-/// A count of zero declares an actor that can never start while still naming it
-/// as bootable — the two halves contradict, and a contradiction the compiler
-/// can see is a compile error, never a line silently skipped. Declaring nothing
-/// is spelled by writing no line.
-fn instance_count_is_zero(actor: &str, span: Span) -> Diagnostic {
-    Diagnostic::error(
-        "E0606",
-        format!(
-            "`{actor}` is declared with 0 instances — that is a contradiction, not a \
-             declaration. A roster line means `this actor may run, so its memory already \
-             exists before anything starts`; zero of them means it can never run, and an \
-             actor that can never run is spelled by omitting the line. Declare 1 or more, or \
-             delete the line"
-        ),
-        span,
-    )
 }
 
 /// **E0604** — a declared dependency's source is not present (no `project.ck`

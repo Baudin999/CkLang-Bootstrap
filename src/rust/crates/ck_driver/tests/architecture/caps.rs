@@ -363,8 +363,20 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// reading of the same text; both now read `FnParts::param_names`, off the
 /// CST. Both rows are the measured post-F1 values: `ck_load/src` 9204 → 9142,
 /// `ck_load/src/desugar` 5296 → 5218.
+///
+/// 3d (2026-08-14) — the first RAISE, and it is carried, not waved through
+/// (orchestrator, owner-visible, veto = revert the merge): the `AssertActor`
+/// slice's whole-tree net is −161, but its `ck_load` additions (the test-binary
+/// roster read, the entry-shell facts, `is_true`) land here while its
+/// deletions (`test_cell.rs`, `test_lower.rs`, `test_facts.rs`) land in
+/// `ck_lower` — per-directory rows do not offset across crates, which is the
+/// rule seeing precisely. 9142 → 9243 / 5218 → 5232, with the reduction
+/// already queued and NAMED: audit finding F3 (Program.ck expands to a real
+/// module; boot.rs's eight site-finding fns and the whole-closure re-parse
+/// die, −160..−250) brings both rows back below their F1 values. This
+/// comment dies when F3's lowering of the rows lands.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 9142), ("ck_load/src/desugar", 5218)];
+    &[("ck_load/src", 9243), ("ck_load/src/desugar", 5232)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {
