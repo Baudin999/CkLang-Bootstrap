@@ -1,0 +1,42 @@
+# frame reconciliation — tests/corpus/tensor_ttt
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  713  put                               declared      32  emitted       0  delta     +32
+  714  lane                              declared      24  emitted       0  delta     +24
+  715  bad                               declared      24  emitted       0  delta     +24
+  716  first                             declared      16  emitted       0  delta     +16
+  717  fill_pow3                         declared      16  emitted      32  delta     -16
+  718  fill_lines                        declared      16  emitted      96  delta     -80
+  719  decode                            declared      80  emitted      64  delta     +16
+  720  count_of                          declared      48  emitted      48  delta      +0
+  721  has_line                          declared      88  emitted      80  delta      +8
+  722  two_empty                         declared     128  emitted      96  delta     +32
+  723  to_move                           declared      32  emitted      16  delta     +16
+  724  is_legal                          declared      96  emitted      32  delta     +64
+  725  is_terminal                       declared      56  emitted      32  delta     +24
+  726  sweep                             declared     296  emitted     192  delta    +104
+  727  count_dataset                     declared     200  emitted     144  delta     +56
+  728  iget                              declared      24  emitted       0  delta     +24
+  729  iput                              declared      32  emitted       0  delta     +32
+  730  fill_units                        declared     112  emitted     128  delta     -16
+  731  hidden_into                       declared     120  emitted      96  delta     +24
+  732  build_examples                    declared     208  emitted     160  delta     +48
+  733  scores_into                       declared      80  emitted      96  delta     -16
+  734  margin_grad_into                  declared     120  emitted     112  delta      +8
+  735  update_pass                       declared     128  emitted     128  delta      +0
+  736  total_loss                        declared     136  emitted     128  delta      +8
+  737  train                             declared     160  emitted     112  delta     +48
+  738  policy_correct                    declared     136  emitted     128  delta      +8
+  739  wsum                              declared      32  emitted      32  delta      +0
+  740  fnv_region                        declared      56  emitted      64  delta      -8
+  741  whash                             declared      16  emitted       0  delta     +16
+  742  nonzero_in                        declared      40  emitted      48  delta      -8
+  743  regions_differ                    declared      56  emitted      64  delta      -8
+#
+# functions 35  declared 2664 B  emitted 2208 B  short 8  worst -80 B

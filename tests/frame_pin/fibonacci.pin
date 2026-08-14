@@ -1,0 +1,44 @@
+# frame reconciliation — tests/corpus/fibonacci
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+   18  copy                              declared      73  emitted      48  delta     +25
+   19  of_str                            declared      80  emitted      48  delta     +32
+   20  str_len                           declared      80  emitted      16  delta     +64
+   21  as_str                            declared      24  emitted      32  delta      -8
+  199  spawned_root                      declared      24  emitted      64  delta     -40
+  200  spawned                           declared      40  emitted      96  delta     -56
+  201  despawned                         declared      40  emitted      96  delta     -56
+  202  arena_high_water                  declared      40  emitted      96  delta     -56
+  203  arena_reclaimed                   declared      32  emitted      80  delta     -48
+  221  show_i64                          declared     208  emitted     128  delta     +80
+  460  concat                            declared     200  emitted     144  delta     +56
+  466  show                              declared       8  emitted      16  delta      -8
+  523  info                              declared      80  emitted      64  delta     +16
+  533  spawn                             declared     560  emitted       0  delta    +560
+  537  start                             declared       8  emitted      16  delta      -8
+  540  ck_region                         declared       0  emitted      16  delta     -16
+  541  ck_start                          declared      24  emitted      16  delta      +8
+  542  ck_start_at                       declared     576  emitted      16  delta    +560
+  543  ck_settle                         declared      16  emitted       0  delta     +16
+  544  ck_release                        declared       8  emitted      32  delta     -24
+  599  now                               declared      40  emitted      64  delta     -24
+  703  fib                               declared       8  emitted      16  delta      -8
+  704  fib_linear                        declared       8  emitted       0  delta      +8
+  705  fib_acc                           declared      24  emitted       0  delta     +24
+  706  spawn                             declared      24  emitted      16  delta      +8
+  712  spawn                             declared      16  emitted      16  delta      +0
+  713  ck_region                         declared       0  emitted      16  delta     -16
+  714  ck_start                          declared      24  emitted      16  delta      +8
+  715  ck_start_at                       declared      40  emitted      16  delta     +24
+  716  ck_settle                         declared      16  emitted       0  delta     +16
+  717  ck_release                        declared       8  emitted      32  delta     -24
+  721  sizeof                            declared       0  emitted       0  delta      +0
+  722  sizeof                            declared       0  emitted       0  delta      +0
+#
+# functions 37  declared 2385 B  emitted 1296 B  short 15  worst -56 B

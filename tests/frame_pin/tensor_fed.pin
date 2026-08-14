@@ -1,0 +1,34 @@
+# frame reconciliation — tests/corpus/tensor_fed
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  563  dot                               declared      72  emitted       0  delta     +72
+  567  err_of                            declared      16  emitted       0  delta     +16
+  568  loss                              declared       8  emitted       0  delta      +8
+  569  dloss                             declared       8  emitted       0  delta      +8
+  570  grad_w                            declared      16  emitted       0  delta     +16
+  571  grad_x                            declared      16  emitted       0  delta     +16
+  572  sgd_step                          declared      24  emitted       0  delta     +24
+  574  backward_dot                      declared     104  emitted      96  delta      +8
+  575  sgd_update                        declared      72  emitted      64  delta      +8
+  703  k_shards                          declared       0  emitted       0  delta      +0
+  704  merge2                            declared      16  emitted       0  delta     +16
+  706  union_step                        declared      80  emitted      48  delta     +32
+  707  total_loss                        declared      56  emitted      32  delta     +24
+  708  req                               declared       9  emitted       0  delta      +9
+  709  first                             declared      16  emitted       0  delta     +16
+  710  differ                            declared      24  emitted       0  delta     +24
+  711  put                               declared      32  emitted       0  delta     +32
+  712  get                               declared      24  emitted       0  delta     +24
+  713  shard_slice                       declared      24  emitted      32  delta      -8
+  714  init_shard                        declared      32  emitted      32  delta      +0
+  715  local_step                        declared     112  emitted     128  delta     -16
+  716  run_pipeline                      declared      48  emitted      80  delta     -32
+  717  word_eq                           declared      56  emitted      32  delta     +24
+#
+# functions 27  declared 921 B  emitted 624 B  short 4  worst -40 B

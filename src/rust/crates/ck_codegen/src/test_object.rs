@@ -191,7 +191,7 @@ pub fn emit_tests_object_freestanding(
     shared: &SharedTestArtifacts<'_>,
     entry: &FreestandingTestEntry<'_>,
     opt: BackendOpt,
-) -> Result<Vec<u8>, CodegenError> {
+) -> Result<super::EmittedObject, CodegenError> {
     // Non-PIC: linked `-no-pie -static` (the FS1 decision).
     let isa = super::host_isa_with(false, opt)?;
     let pointer = isa.pointer_type();
@@ -209,7 +209,7 @@ pub fn emit_tests_object_freestanding(
     // honest `Unsupported`, so a `test fn` could start an actor with a receive
     // set but never see it dispatch.
     let sites = super::tick::TickSites::default();
-    let user_ids = user_fn::emit_user_fns(
+    let (user_ids, frames) = user_fn::emit_user_fns(
         &mut module,
         pointer,
         shared.user_fns,
@@ -251,10 +251,11 @@ pub fn emit_tests_object_freestanding(
         entry,
         (&entry_ids, alloc_target, &sites),
     )?;
-    module
+    let bytes = module
         .finish()
         .emit()
-        .map_err(|e| CodegenError::Backend(e.to_string()))
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    Ok(super::EmittedObject { bytes, frames })
 }
 
 /// Lower one `test fn`'s behavior fn — mock region init + seeds + the body,

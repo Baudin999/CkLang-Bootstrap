@@ -252,7 +252,7 @@ fn emit_and_link(name: &str) -> PathBuf {
     let crt = find_crt().expect("ck_start.o next to the test executable (build ck_driver)");
     let out_dir = work_dir_for(name);
     std::fs::create_dir_all(&out_dir).expect("create the per-run work dir");
-    link_executable_freestanding_at(&object, &crt, &out_dir, "call_indirect")
+    link_executable_freestanding_at(&object.bytes, &crt, &out_dir, "call_indirect")
         .expect("freestanding link")
 }
 

@@ -1,0 +1,35 @@
+# frame reconciliation — tests/corpus/tensor_xor
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  562  offset_of                         declared      32  emitted       0  delta     +32
+  565  matmul                            declared     168  emitted     176  delta      -8
+  567  err_of                            declared      16  emitted       0  delta     +16
+  568  loss                              declared       8  emitted       0  delta      +8
+  569  dloss                             declared       8  emitted       0  delta      +8
+  572  sgd_step                          declared      24  emitted       0  delta     +24
+  573  sse                               declared      72  emitted      64  delta      +8
+  575  sgd_update                        declared      72  emitted      64  delta      +8
+  576  backward_a                        declared     120  emitted      80  delta     +40
+  577  backward_b                        declared     120  emitted      80  delta     +40
+  578  backward_loss                     declared      80  emitted      64  delta     +16
+  585  relu_mask_of                      declared       8  emitted       0  delta      +8
+  586  masked_of                         declared      16  emitted       0  delta     +16
+  587  relu_mask_grid                    declared     104  emitted     128  delta     -24
+  588  masked_grid                       declared     144  emitted     160  delta     -16
+  711  put                               declared      32  emitted       0  delta     +32
+  712  lane                              declared      24  emitted       0  delta     +24
+  713  bad                               declared      24  emitted       0  delta     +24
+  714  bad_ne                            declared      24  emitted       0  delta     +24
+  715  first                             declared      16  emitted       0  delta     +16
+  716  forward                           declared     112  emitted     128  delta     -16
+  717  mlp_bwd_update                    declared     192  emitted     176  delta     +16
+  718  linear_forward                    declared      48  emitted      48  delta      +0
+  719  linear_step                       declared      96  emitted     144  delta     -48
+#
+# functions 28  declared 1616 B  emitted 1392 B  short 6  worst -48 B

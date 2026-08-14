@@ -1,0 +1,32 @@
+# frame reconciliation — tests/corpus/tensor_attention
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  562  offset_of                         declared      32  emitted       0  delta     +32
+  565  matmul                            declared     168  emitted     176  delta      -8
+  567  err_of                            declared      16  emitted       0  delta     +16
+  568  loss                              declared       8  emitted       0  delta      +8
+  569  dloss                             declared       8  emitted       0  delta      +8
+  572  sgd_step                          declared      24  emitted       0  delta     +24
+  573  sse                               declared      72  emitted      64  delta      +8
+  575  sgd_update                        declared      72  emitted      64  delta      +8
+  578  backward_loss                     declared      80  emitted      64  delta     +16
+  579  max2                              declared      16  emitted       0  delta     +16
+  580  fill                              declared      40  emitted       0  delta     +40
+  581  argmax_row                        declared      81  emitted      96  delta     -15
+  582  argmax_rows                       declared      80  emitted      80  delta      +0
+  583  gather_rows                       declared     128  emitted     144  delta     -16
+  584  scatter_add_rows                  declared     136  emitted     144  delta      -8
+  703  put                               declared      32  emitted       0  delta     +32
+  704  lane                              declared      24  emitted       0  delta     +24
+  705  bad                               declared      24  emitted       0  delta     +24
+  706  bad_gt                            declared      24  emitted       0  delta     +24
+  707  first                             declared      16  emitted       0  delta     +16
+  708  train_step                        declared     128  emitted     144  delta     -16
+#
+# functions 25  declared 1265 B  emitted 1056 B  short 6  worst -40 B

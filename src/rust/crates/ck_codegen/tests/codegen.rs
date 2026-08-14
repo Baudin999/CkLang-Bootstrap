@@ -103,7 +103,8 @@ fn build_link_run(src: &str, hir: &Body, types: &TypeckResults) -> i32 {
     let out_dir =
         std::env::temp_dir().join(format!("ck-codegen-golden-{}-{seq}", std::process::id()));
     std::fs::create_dir_all(&out_dir).expect("create temp out dir");
-    let binary = link_executable_freestanding_at(&object, &crt, &out_dir, "program").expect("link");
+    let binary =
+        link_executable_freestanding_at(&object.bytes, &crt, &out_dir, "program").expect("link");
     let status = Command::new(&binary).status().expect("run linked binary");
     status.code().expect("binary exited with a status code")
 }

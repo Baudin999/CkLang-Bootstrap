@@ -55,6 +55,7 @@ mod call;
 mod cell;
 mod cfg;
 mod format;
+mod frames;
 mod freestanding;
 mod indirect;
 mod leaf;
@@ -72,6 +73,7 @@ mod user_fn;
 mod value;
 
 pub use actor::ActorBehavior;
+pub use frames::{EmittedFrames, EmittedObject};
 pub use freestanding::emit_fn_main_object_freestanding;
 pub use mock_layout::{ElemField, ElemLayout};
 pub use mock_state::{MockField, MockStateInput};

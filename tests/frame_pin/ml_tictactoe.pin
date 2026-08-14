@@ -1,0 +1,46 @@
+# frame reconciliation — tests/corpus/ml_tictactoe
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+   19  of_str                            declared      80  emitted      48  delta     +32
+   20  str_len                           declared      80  emitted      16  delta     +64
+  703  say                               declared      80  emitted      64  delta     +16
+  704  say_when                          declared      88  emitted      64  delta     +24
+  705  say_move                          declared      24  emitted      48  delta     -24
+  706  mark_char                         declared       8  emitted       0  delta      +8
+  707  template_byte                     declared      16  emitted       0  delta     +16
+  708  fill_template                     declared      48  emitted      64  delta     -16
+  709  fill_cellpos                      declared      16  emitted      32  delta     -16
+  710  render_board_into                 declared      56  emitted      64  delta      -8
+  711  render_legend_into                declared      40  emitted      32  delta      +8
+  712  next_move_cell                    declared     152  emitted     112  delta     +40
+  713  terminal_after                    declared      56  emitted      32  delta     +24
+  714  human_phase                       declared     136  emitted      80  delta     +56
+  715  ai_phase                          declared     128  emitted      80  delta     +48
+  716  announce                          declared       8  emitted      16  delta      -8
+  718  iget                              declared      24  emitted       0  delta     +24
+  719  iput                              declared      32  emitted       0  delta     +32
+  720  fill_pow3                         declared      16  emitted      32  delta     -16
+  721  fill_lines                        declared      16  emitted      96  delta     -80
+  722  encode                            declared      48  emitted      64  delta     -16
+  723  count_of                          declared      48  emitted      48  delta      +0
+  724  has_line                          declared      88  emitted      80  delta      +8
+  725  to_move                           declared      32  emitted      16  delta     +16
+  726  greedy_move                       declared     104  emitted      80  delta     +24
+  727  train_sweep                       declared     184  emitted     160  delta     +24
+  728  put                               declared      32  emitted       0  delta     +32
+  729  lane                              declared      24  emitted       0  delta     +24
+  730  decode                            declared      80  emitted      64  delta     +16
+  731  is_legal                          declared      96  emitted      32  delta     +64
+  732  is_terminal                       declared      56  emitted      32  delta     +24
+  733  negamax_target                    declared     112  emitted      80  delta     +32
+  734  play_and_update                   declared     328  emitted     176  delta    +152
+  735  write                             declared      25  emitted       0  delta     +25
+  736  read                              declared      24  emitted       0  delta     +24
+#
+# functions 39  declared 2441 B  emitted 1792 B  short 9  worst -80 B

@@ -31,8 +31,9 @@ use super::{
 };
 
 /// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
-/// means this file has no `fn main`; `Ok(Some((bytes, mode)))` is the emitted
-/// object + its link mode; `Err` is a real failure (an un-bodied `main`, a
+/// means this file has no `fn main`; `Ok(Some(program))` is the emitted object
+/// plus the per-fn frame reconciliation measured while emitting it
+/// ([`super::frames`]); `Err` is a real failure (an un-bodied `main`, a
 /// resolution error, a codegen error).
 ///
 /// Resolves `main`'s body to Floor IR, discovers its same-module user-fn callees,
@@ -48,7 +49,7 @@ pub(super) fn try_emit_fn_main<'a>(
     tables: &Tables,
     typed_literals: &HashMap<Span, (TypeId, i64)>,
     interner: &mut Interner,
-) -> Result<Option<Vec<u8>>, CompileError> {
+) -> Result<Option<super::frames::EmittedProgram>, CompileError> {
     // FS5-Arena: arm the alloc retarget + loop-bound table.
     let wiring = super::arena::arena_wiring(analysis, interner);
     let seam = super::arena::seam_facts(analysis, wiring, interner);
@@ -99,15 +100,35 @@ pub(super) fn try_emit_fn_main<'a>(
     // FS4: an `Int` return makes `main`'s body value the exit code.
     let main_returns_int = main_returns_int(scope, tables, interner);
 
-    emit_freestanding_entry(
+    let emitted = emit_freestanding_entry(
         &floor,
         &f.src,
         analysis,
         (&dispatch, &all_user_fns, &variants, &mem_types),
         main_returns_int,
         install,
-    )
-    .map(Some)
+    )?;
+    // The declared half of the reconciliation, folded over the SAME checked
+    // slots each body lowered with, under the closure-wide type layout the
+    // size queries read (`compile::sizing::list_type_id` — one law, one home).
+    let layout = ck_types::InternerLayout::new(
+        interner,
+        &tables.field_types,
+        &tables.payload_types,
+        super::sizing::list_type_id(interner),
+    );
+    let frames = super::frames::FrameReport::join(
+        main_user_fns
+            .iter()
+            .chain(provider_fns.iter())
+            .chain(arena_fns.iter()),
+        &emitted.frames,
+        &layout,
+    );
+    Ok(Some(super::frames::EmittedProgram {
+        object: emitted.bytes,
+        frames,
+    }))
 }
 
 /// The one entry emit (FS8) — freestanding. A body reaching a leaf with no
@@ -120,7 +141,7 @@ fn emit_freestanding_entry(
     parts: (&OpDispatch, &[UserFn<'_>], &VariantTags, &MemTypes),
     main_returns_int: bool,
     install: Option<FnId>,
-) -> Result<Vec<u8>, CompileError> {
+) -> Result<ck_codegen::EmittedObject, CompileError> {
     let (dispatch, user_fns, variants, mem_types) = parts;
     ck_codegen::emit_fn_main_object_freestanding(
         floor,

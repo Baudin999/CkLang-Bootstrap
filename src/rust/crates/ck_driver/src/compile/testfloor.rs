@@ -342,7 +342,11 @@ fn emit_object(
     };
     // The `--opt` level rides the closure analysis (one chokepoint,
     // `analyze_closure`); a backend setting, not a lowering fact.
+    // Stage 1 reconciles the RUN path's frames (`compile_project_program`); the
+    // test binary's own emit measures the same numbers and its gate rides the
+    // stage that gives `ckc test` a footprint door of its own.
     ck_codegen::emit_tests_object_freestanding(&test_fns, &shared, &fs_entry, analysis.opt)
+        .map(|emitted| emitted.bytes)
         .map_err(CompileError::Codegen)
 }
 

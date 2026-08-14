@@ -1,0 +1,55 @@
+# frame reconciliation — tests/corpus/primes_actor_garage_wheel_v2
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+   17  exceeded                          declared       0  emitted       0  delta      +0
+   19  of_str                            declared      80  emitted      48  delta     +32
+   20  str_len                           declared      80  emitted      16  delta     +64
+  199  spawned_root                      declared      24  emitted      64  delta     -40
+  200  spawned                           declared      40  emitted      96  delta     -56
+  201  despawned                         declared      40  emitted      96  delta     -56
+  202  arena_high_water                  declared      40  emitted      96  delta     -56
+  203  arena_reclaimed                   declared      32  emitted      80  delta     -48
+  533  spawn                             declared     560  emitted       0  delta    +560
+  537  start                             declared       8  emitted      16  delta      -8
+  540  ck_region                         declared       0  emitted      16  delta     -16
+  541  ck_start                          declared      24  emitted      16  delta      +8
+  542  ck_start_at                       declared     576  emitted      16  delta    +560
+  543  ck_settle                         declared      16  emitted       0  delta     +16
+  544  ck_release                        declared       8  emitted      32  delta     -24
+  599  now                               declared      40  emitted      64  delta     -24
+  703  wheel_byte                        declared       8  emitted       0  delta      +8
+  704  slot_of                           declared      24  emitted      48  delta     -24
+  705  gap_after                         declared      25  emitted       0  delta     +25
+  706  next_slot                         declared       8  emitted       0  delta      +8
+  707  mask_of                           declared      33  emitted       0  delta     +33
+  708  limit_of                          declared      24  emitted      16  delta      +8
+  709  strike_byte                       declared      41  emitted       0  delta     +41
+  710  drain                             declared      72  emitted      64  delta      +8
+  711  strike_wheel                      declared     744  emitted     544  delta    +200
+  712  pop_bits                          declared      80  emitted       0  delta     +80
+  713  clear                             declared      48  emitted       0  delta     +48
+  714  probe                             declared      83  emitted      48  delta     +35
+  715  run_pass                          declared     144  emitted      80  delta     +64
+  716  want_count                        declared       8  emitted       0  delta      +8
+  717  fill_wheel                        declared      16  emitted       0  delta     +16
+  718  fill_powers                       declared      16  emitted       0  delta     +16
+  719  fill_glyphs                       declared      16  emitted       0  delta     +16
+  720  digit_at                          declared      72  emitted       0  delta     +72
+  721  put_glyph                         declared      73  emitted       0  delta     +73
+  722  emit_int                          declared     120  emitted      64  delta     +56
+  723  emit_seconds                      declared     144  emitted      64  delta     +80
+  724  spawn                             declared     208  emitted     272  delta     -64
+  730  spawn                             declared      16  emitted      16  delta      +0
+  731  ck_region                         declared       0  emitted      16  delta     -16
+  732  ck_start                          declared      24  emitted      16  delta      +8
+  733  ck_start_at                       declared      40  emitted      16  delta     +24
+  734  ck_settle                         declared      16  emitted       0  delta     +16
+  735  ck_release                        declared       8  emitted      32  delta     -24
+  736  sizeof                            declared       0  emitted       0  delta      +0
+  737  sizeof                            declared       0  emitted       0  delta      +0
+#
+# functions 48  declared 3703 B  emitted 2016 B  short 14  worst -64 B
