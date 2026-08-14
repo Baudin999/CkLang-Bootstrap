@@ -172,16 +172,28 @@ doc — design lives in docs/. Full deliberations live in git history
 46. **plan_call_stack's nine decisions** (ruled by the watcher at the owner's
     direction, 2026-08-14; owner may veto; markers flip on implementing
     commits):
-    (1) STACK TERM: `max_R stack_size(R)`. Not an optimization — the EXACT
-    bound under locked run-to-completion dispatch (docs/actors.md:81-82: one
-    handler at a time, no stack switching, no continuation capture); the
-    Σ×concurrency reading reserves for a concurrency model the language
-    rejected. COUPLED RULING: max is lawful iff run-to-completion is law —
-    any future concurrent-in-flight-calls proposal re-cuts this term in the
-    same slice, re-presented, never silently. docs/sizes.md:72-74 ("call
-    slots ... concurrent in-flight ... free list") describes the retired
-    model and is corrected in the implementing slice — docs never carry two
-    dispatch models.
+    (1) STACK TERM — RE-CUT BY OWNER (2026-08-14, vetoing the watcher's
+    max_R): the SEAT model. Compilation decides every stack size — each
+    fn's frame and its call depth are compile-time facts, so a receive's
+    whole worst-case chain is ONE PLEX (activation records at prefix-sum
+    offsets; there is no runtime stack, only the record law applied to
+    execution). Concurrency DUPLICATES that plex at a concurrency offset:
+    seat k of receive R = block_size(R) + stack_size(R) at k × seat_size.
+    actor_size = header + sizeof(state)
+               + Σ_R concurrency(R) × (block_size(R) + stack_size(R)).
+    Run-to-completion stays the per-seat EXECUTION law (no stack switching
+    within a seat) — it was never a license to share stack memory across
+    seats: sharing makes a seat's memory depend on other seats ("and then
+    it depends", rule 4). All seats are priced now, so future parallel
+    dispatch is a scheduler change with zero memory-law change.
+    docs/sizes.md:72-74 ("call slots ... identically shaped frames") was
+    NEVER stale — it describes this model; the watcher's correction of it
+    is WITHDRAWN. The program is one nested record, three levels of one Σ
+    law: instances at placed offsets (#43) ⊃ seats at concurrency offsets
+    ⊃ frames at prefix-sum offsets. Everything falls out of compilation.
+    Forward note for the parallel-dispatch day: the raise cell and the
+    trail (ruling 2) are per-unit today; when seats run concurrently they
+    become per-seat fields of the seat plex — re-present then.
     (2) TRAIL: option (c) CONFIRMED — written in the propagation check's
     already-emitted taken branch; zero happy-path instructions; no new floor
     leaf (Floor::store at address_at); the trail is a Ring whose capacity =
