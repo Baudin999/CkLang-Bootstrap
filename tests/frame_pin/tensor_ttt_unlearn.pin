@@ -1,0 +1,49 @@
+# frame reconciliation — tests/corpus/tensor_ttt_unlearn
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  708  put                               declared      32  emitted       0  delta     +32
+  709  lane                              declared      24  emitted       0  delta     +24
+  710  bad                               declared      24  emitted       0  delta     +24
+  711  bad_ne                            declared      24  emitted       0  delta     +24
+  712  first                             declared      16  emitted       0  delta     +16
+  713  iget                              declared      24  emitted       0  delta     +24
+  714  iput                              declared      32  emitted       0  delta     +32
+  715  fill_pow3                         declared      16  emitted      32  delta     -16
+  716  fill_lines                        declared      16  emitted      96  delta     -80
+  717  fill_game                         declared      16  emitted      80  delta     -64
+  718  decode                            declared      80  emitted      64  delta     +16
+  719  encode                            declared      48  emitted      64  delta     -16
+  720  count_of                          declared      48  emitted      48  delta      +0
+  721  has_line                          declared      88  emitted      80  delta      +8
+  722  two_empty                         declared     128  emitted      96  delta     +32
+  723  to_move                           declared      32  emitted      16  delta     +16
+  724  is_legal                          declared      96  emitted      32  delta     +64
+  725  is_terminal                       declared      56  emitted      32  delta     +24
+  726  sweep                             declared     296  emitted     192  delta    +104
+  727  fill_units                        declared     112  emitted     128  delta     -16
+  728  hidden_into                       declared     120  emitted      96  delta     +24
+  729  build_examples                    declared     208  emitted     160  delta     +48
+  730  game_codes                        declared     176  emitted     112  delta     +64
+  731  filter_examples                   declared     128  emitted     128  delta      +0
+  732  find_index                        declared      56  emitted      64  delta      -8
+  733  scores_into                       declared      80  emitted      96  delta     -16
+  734  margin_grad_into                  declared     120  emitted     112  delta      +8
+  735  total_loss                        declared     136  emitted     128  delta      +8
+  736  snapshot_if                       declared      56  emitted      48  delta      +8
+  737  copy_head                         declared      40  emitted      32  delta      +8
+  738  train_fixed                       declared     208  emitted     208  delta      +0
+  739  wsum                              declared      32  emitted      32  delta      +0
+  740  fnv_region                        declared      56  emitted      64  delta      -8
+  741  whash                             declared      16  emitted       0  delta     +16
+  742  regions_differ                    declared      56  emitted      64  delta      -8
+  743  wdiff_into                        declared      64  emitted      64  delta      +0
+  744  count_nonzero                     declared      40  emitted      48  delta      -8
+  745  abs_sum                           declared      48  emitted      48  delta      +0
+#
+# functions 42  declared 2904 B  emitted 2544 B  short 11  worst -80 B

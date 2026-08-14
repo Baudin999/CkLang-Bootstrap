@@ -235,6 +235,19 @@ doc — design lives in docs/. Full deliberations live in git history
     #43's shape — the compiler owns the layout, Cranelift keeps only its
     spills. Rider: the gate also REPORTS the per-fn delta, so padding is
     measured, never invisible.
+    LANDED 2026-08-14 (plan_call_stack Stage 1): the plex is
+    `ck_types::frame_layout`, the readback is Cranelift's own
+    `frame_to_fp_offset`, the gate is `ck_driver/tests/frame_reconcile.rs`
+    over `tests/frame_pin/`. The measurement the rider asked for: over 785
+    emitted fns, 193 declare a frame SMALLER than the machine's, worst 80 B.
+    So `declared >= emitted` is NOT green today; the gate ships as a
+    byte-pinned per-fn table plus a shrink-only shortfall ratchet, because
+    the two missing terms — the ABI region (callee-saves + outgoing args) and
+    spilled temporaries — are not closable by any source-level fold Stage 1
+    can defend (a one-word-per-Floor-node proxy closes them with a MINIMUM
+    MARGIN OF ZERO, i.e. by coincidence, and was measured then rejected).
+    The ratchet reaches zero under (ii). OWNER: (ii) is now schedulable with
+    the numbers in hand; plan_call_stack §2.4 carries them.
     (7) PROOF RANGE: E0761+ for stack proofs (E0760 became the door since
     the plan was probed); the proof family is the contiguous block from
     E0760 up.

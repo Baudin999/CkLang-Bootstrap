@@ -90,6 +90,9 @@ use crate::{ConstValue, Ty};
 #[cfg(test)]
 mod tests;
 
+mod frame;
+pub use frame::{FrameLayout, FrameSlot, frame_layout};
+
 mod assembly;
 pub use assembly::{
     CallGraph, CallNode, assemble_arena, capture_size, deepest_chain, deepest_chain_rec,
@@ -436,15 +439,13 @@ pub fn type_size(ty: &Ty, layout: &impl TypeLayout) -> TypeSize {
 /// Compute a function **frame**'s size: Σ of its locals' sizes. A frame's slots
 /// are freed on return (`docs/impl/memory-model/arenas.md` — "return is the
 /// free"); this is the transient layout of one in-flight call.
+///
+/// The **total of [`frame_layout`]**, and nothing else: the size and the offsets
+/// are one running Σ, so a caller that wants only the number cannot get a
+/// different answer than a caller that wants the placement.
 #[must_use]
 pub fn frame_size(locals: &[Ty], layout: &impl TypeLayout) -> TypeSize {
-    let mut out = TypeSize::default();
-    for (i, ty) in locals.iter().enumerate() {
-        let mut sub = type_size(ty, layout);
-        prefix_paths(&mut sub.unbounded, &i.to_string());
-        out.combine(sub);
-    }
-    out
+    frame::frame_layout(locals, layout).size
 }
 
 /// [`arena_size`] with the mailbox region set to a caller-supplied

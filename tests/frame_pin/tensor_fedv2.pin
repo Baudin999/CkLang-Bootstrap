@@ -1,0 +1,39 @@
+# frame reconciliation — tests/corpus/tensor_fedv2
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  567  err_of                            declared      16  emitted       0  delta     +16
+  568  loss                              declared       8  emitted       0  delta      +8
+  569  dloss                             declared       8  emitted       0  delta      +8
+  570  grad_w                            declared      16  emitted       0  delta     +16
+  572  sgd_step                          declared      24  emitted       0  delta     +24
+  703  put                               declared      32  emitted       0  delta     +32
+  704  lane                              declared      24  emitted       0  delta     +24
+  705  bad                               declared      24  emitted       0  delta     +24
+  706  first                             declared      16  emitted       0  delta     +16
+  707  differ                            declared      24  emitted       0  delta     +24
+  708  step1                             declared      64  emitted      32  delta     +32
+  709  train_n                           declared      56  emitted      64  delta      -8
+  710  verdict                           declared      16  emitted       0  delta     +16
+  712  merge4                            declared      32  emitted       0  delta     +32
+  713  union_step                        declared      80  emitted      48  delta     +32
+  714  total_loss                        declared      56  emitted      32  delta     +24
+  715  min2                              declared      16  emitted       0  delta     +16
+  716  max2                              declared      16  emitted       0  delta     +16
+  717  sorted_0                          declared      32  emitted      32  delta      +0
+  718  sorted_1                          declared      48  emitted      48  delta      +0
+  719  sorted_2                          declared      48  emitted      48  delta      +0
+  720  sorted_3                          declared      32  emitted      32  delta      +0
+  721  trimmed_mean                      declared      32  emitted      32  delta      +0
+  722  median4                           declared      32  emitted      32  delta      +0
+  723  interior                          declared      24  emitted       0  delta     +24
+  724  trim_accepted_vsum                declared     112  emitted      96  delta     +16
+  725  trim_rejected_vsum                declared     112  emitted      96  delta     +16
+  726  run_federation                    declared     152  emitted     112  delta     +40
+#
+# functions 32  declared 1208 B  emitted 784 B  short 2  worst -40 B

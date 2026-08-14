@@ -1,0 +1,19 @@
+# frame reconciliation — tests/corpus/tensor_matvec
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  562  offset_of                         declared      32  emitted       0  delta     +32
+  563  dot                               declared      72  emitted       0  delta     +72
+  564  matvec                            declared     120  emitted     112  delta      +8
+  566  relu                              declared       8  emitted       0  delta      +8
+  703  put                               declared      32  emitted       0  delta     +32
+  704  lane                              declared      24  emitted       0  delta     +24
+  705  bad                               declared      24  emitted       0  delta     +24
+  706  first                             declared      16  emitted       0  delta     +16
+  707  fill_matrix                       declared      16  emitted      32  delta     -16
+#
+# functions 12  declared 384 B  emitted 208 B  short 2  worst -40 B

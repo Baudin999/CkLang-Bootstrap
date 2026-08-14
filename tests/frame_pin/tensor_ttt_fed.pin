@@ -1,0 +1,51 @@
+# frame reconciliation — tests/corpus/tensor_ttt_fed
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  703  put                               declared      32  emitted       0  delta     +32
+  704  lane                              declared      24  emitted       0  delta     +24
+  705  bad                               declared      24  emitted       0  delta     +24
+  707  first                             declared      16  emitted       0  delta     +16
+  708  iget                              declared      24  emitted       0  delta     +24
+  709  iput                              declared      32  emitted       0  delta     +32
+  710  fill_pow3                         declared      16  emitted      32  delta     -16
+  711  fill_lines                        declared      16  emitted      96  delta     -80
+  712  decode                            declared      80  emitted      64  delta     +16
+  714  count_of                          declared      48  emitted      48  delta      +0
+  715  has_line                          declared      88  emitted      80  delta      +8
+  716  two_empty                         declared     128  emitted      96  delta     +32
+  717  to_move                           declared      32  emitted      16  delta     +16
+  718  is_legal                          declared      96  emitted      32  delta     +64
+  719  is_terminal                       declared      56  emitted      32  delta     +24
+  720  sweep                             declared     296  emitted     192  delta    +104
+  721  fill_units                        declared     112  emitted     128  delta     -16
+  722  hidden_into                       declared     120  emitted      96  delta     +24
+  723  build_examples                    declared     208  emitted     160  delta     +48
+  724  scores_into                       declared      80  emitted      96  delta     -16
+  725  margin_grad_into                  declared     120  emitted     112  delta      +8
+  726  policy_correct                    declared     136  emitted     128  delta      +8
+  727  train_range                       declared     192  emitted     192  delta      +0
+  728  snap_if                           declared      56  emitted      48  delta      +8
+  729  copy_head                         declared      40  emitted      32  delta      +8
+  730  zero_head                         declared      24  emitted      32  delta      -8
+  731  first_firing_col                  declared      48  emitted      64  delta     -16
+  732  make_wrong_weights                declared      40  emitted      32  delta      +8
+  733  wsum                              declared      32  emitted      32  delta      +0
+  734  fnv_region                        declared      56  emitted      64  delta      -8
+  735  whash                             declared      16  emitted       0  delta     +16
+  736  regions_differ                    declared      56  emitted      64  delta      -8
+  737  verdict_of                        declared      32  emitted       0  delta     +32
+  738  add_masked                        declared      48  emitted      64  delta     -16
+  739  shr_into                          declared      48  emitted      64  delta     -16
+  740  ilog2                             declared      24  emitted       0  delta     +24
+  741  colsum_zero                       declared      48  emitted      64  delta     -16
+  742  wmin                              declared      40  emitted      32  delta      +8
+  743  wmax                              declared      40  emitted      32  delta      +8
+  744  in_range                          declared      48  emitted      32  delta     +16
+#
+# functions 44  declared 2728 B  emitted 2336 B  short 12  worst -80 B

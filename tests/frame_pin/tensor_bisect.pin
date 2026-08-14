@@ -1,0 +1,27 @@
+# frame reconciliation — tests/corpus/tensor_bisect
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  567  err_of                            declared      16  emitted       0  delta     +16
+  569  dloss                             declared       8  emitted       0  delta      +8
+  570  grad_w                            declared      16  emitted       0  delta     +16
+  572  sgd_step                          declared      24  emitted       0  delta     +24
+  703  put                               declared      32  emitted       0  delta     +32
+  704  lane                              declared      24  emitted       0  delta     +24
+  705  bad                               declared      24  emitted       0  delta     +24
+  706  bad_ne                            declared      24  emitted       0  delta     +24
+  707  first                             declared      16  emitted       0  delta     +16
+  708  mid                               declared      16  emitted       0  delta     +16
+  709  step1                             declared      64  emitted      32  delta     +32
+  710  keep_first_diff                   declared      25  emitted       0  delta     +25
+  711  run_schedule                      declared     104  emitted      96  delta      +8
+  712  scan_diff                         declared      81  emitted      80  delta      +1
+  713  probe_diff                        declared     104  emitted      48  delta     +56
+  714  bisect                            declared     145  emitted     144  delta      +1
+#
+# functions 20  declared 779 B  emitted 480 B  short 1  worst -40 B

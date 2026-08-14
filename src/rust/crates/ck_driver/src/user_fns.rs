@@ -59,6 +59,14 @@ pub(crate) struct LoweredUserFn<'a> {
     /// callee; a bundled mock op fn is resolved with the effect's `test { }`
     /// items bound as an outer frame first, so its parameters start above them.
     pub param_base: u32,
+    /// This fn's **frame slots** — `TypeckResults::frame_slots` over the very
+    /// results this body lowered with, so the frame the compiler declares and
+    /// the frame the backend emits are two measurements of ONE activation
+    /// (`plan_call_stack.md` §2.4 option (i)).
+    pub frame_slots: Vec<Ty>,
+    /// The fn's declared name, so a frame-reconciliation row names a function
+    /// rather than an id.
+    pub label: String,
 }
 
 /// The inputs the walk needs beyond the entry body: the entry module's CST,
@@ -202,7 +210,7 @@ pub(crate) fn collect_user_fns<'src>(
         visited.insert(emitted_id);
 
         let stamp_args = stamp.map(|s| s.args.clone());
-        let body = lower_callee_body(
+        let (body, frame_slots) = lower_callee_body(
             (fn_decl, body_node, fn_id, body_idx),
             cx,
             interner,
@@ -224,6 +232,8 @@ pub(crate) fn collect_user_fns<'src>(
             ret,
             src: cx.src,
             param_base: 0,
+            frame_slots,
+            label: fn_label(fn_decl, cx.src, emitted_id),
         });
     }
 
@@ -332,7 +342,7 @@ fn lower_callee_body(
     mono_wl: (&mut MonoTable, &mut Vec<Work>),
     stamp: Option<StampSubst<'_>>,
     abi: (&ck_lower::RaiseFacts, &ck_lower::layout::RecordLayouts),
-) -> Result<floor_ir::Body, CompileError> {
+) -> Result<(floor_ir::Body, Vec<Ty>), CompileError> {
     let (raise_facts, record_layouts) = abi;
     let (fn_decl, body_node, fn_id, body_idx) = decl;
     let (mono, worklist) = mono_wl;
@@ -398,7 +408,8 @@ fn lower_callee_body(
         &cx.resolved.bodies[body_idx],
         cx.tables,
     );
-    ck_lower::lower_body_full(
+    let frame_slots = types.frame_slots();
+    let body = ck_lower::lower_body_full(
         &hir,
         &types,
         cx.src,
@@ -415,7 +426,18 @@ fn lower_callee_body(
         cx.seam.loops,
         &seats,
     )
-    .map_err(CompileError::Lowering)
+    .map_err(CompileError::Lowering)?;
+    Ok((body, frame_slots))
+}
+
+/// How a frame-reconciliation row names a function: its declared name, or its
+/// emitted symbol when the declaration is nameless (already diagnosed upstream —
+/// a row with no name is still a row that must not go missing).
+pub(crate) fn fn_label(decl: FnDecl<'_>, src: &str, id: FnId) -> String {
+    decl.name().map_or_else(
+        || format!("ck_user_fn_{}", id.0),
+        |n| n.text(src).to_owned(),
+    )
 }
 
 /// The non-intrinsic `fn` callees a body references: every `Ref` to an

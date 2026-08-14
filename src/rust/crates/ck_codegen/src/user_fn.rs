@@ -41,8 +41,8 @@ use ck_lower::floor_ir::{self, ExprId};
 use ck_lower::layout::{ClifRepr, RecordLayouts, ValueRepr};
 
 use super::{
-    AssertOps, CodegenError, IntrinsicReshape, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx,
-    OpDispatch, ReturnMode, UnitMainBody, VariantTags,
+    AssertOps, CodegenError, EmittedFrames, IntrinsicReshape, IntrinsicTargets, LocalSlots,
+    MemTypes, MockStateCx, OpDispatch, ReturnMode, UnitMainBody, VariantTags,
 };
 
 /// The six compile-time resolution maps every user-fn body lowers through — the
@@ -266,7 +266,7 @@ pub(super) fn emit_user_fns(
     maps: BodyMaps<'_>,
     op_cx: &HashMap<FnId, MockStateCx>,
     alloc: Option<FnId>,
-) -> Result<HashMap<FnId, FuncId>, CodegenError> {
+) -> Result<(HashMap<FnId, FuncId>, EmittedFrames), CodegenError> {
     // A fn reachable through more than one discovery source — e.g. `Arena::alloc`
     // reached BOTH from the entry body (a list literal's allocation) and from the
     // arena unit — appears in the merged `user_fns` list more than once. Emit each
@@ -290,14 +290,16 @@ pub(super) fn emit_user_fns(
         None => None,
     };
     let empty = MockStateCx::default();
+    let mut frames = EmittedFrames::new();
     for uf in &unique {
         // A mock op fn (E3) reads its effect's state fields as bare siblings, so
         // its body lowers with that effect's field access cx; any other user fn
         // touches no mock state (the empty default).
         let cx = op_cx.get(&uf.fn_id).unwrap_or(&empty);
-        emit_user_fn_body(module, pointer, uf, &ids, maps, (cx, alloc_target))?;
+        let frame = emit_user_fn_body(module, pointer, uf, &ids, maps, (cx, alloc_target))?;
+        frames.insert(uf.fn_id, frame);
     }
-    Ok(ids)
+    Ok((ids, frames))
 }
 
 /// The private local symbol a user function lowers to. `Linkage::Local`, so the
@@ -317,7 +319,7 @@ fn emit_user_fn_body(
     user_fns: &HashMap<FnId, FuncId>,
     maps: BodyMaps<'_>,
     cx: (&MockStateCx, Option<FuncId>),
-) -> Result<(), CodegenError> {
+) -> Result<u32, CodegenError> {
     let (mock, alloc_target) = cx;
     let (intrinsics, dispatch, asserts, variants, mem_types, reshape, ticks) = maps;
     let sig = user_fn_signature(module, pointer, uf);
@@ -373,8 +375,27 @@ fn emit_user_fn_body(
     module
         .define_function(func_id, &mut ctx)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let frame = measured_frame(&ctx, uf.fn_id)?;
     module.clear_context(&mut ctx);
-    Ok(())
+    Ok(frame)
+}
+
+/// The machine frame Cranelift laid down for the function `ctx` has just
+/// compiled — the ONLY honest source for it (see [`super::frames`]).
+///
+/// Absent is an ERROR, never a zero: a missing measurement is not a measurement
+/// of nothing, and a fabricated `0` would make every reconciliation that reads
+/// it agree by construction.
+fn measured_frame(ctx: &cranelift_codegen::Context, fn_id: FnId) -> Result<u32, CodegenError> {
+    ctx.compiled_code()
+        .and_then(|c| c.buffer.frame_layout())
+        .map(|l| l.frame_to_fp_offset)
+        .ok_or_else(|| {
+            CodegenError::Backend(format!(
+                "no frame layout after compiling ck_user_fn_{}",
+                fn_id.0
+            ))
+        })
 }
 
 /// Bind each parameter to the block-param values it occupies: parameter `i` is

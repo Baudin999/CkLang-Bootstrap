@@ -1,0 +1,6 @@
+# frame reconciliation — tests/corpus/snake
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+(no frames — the front end refuses this directory)

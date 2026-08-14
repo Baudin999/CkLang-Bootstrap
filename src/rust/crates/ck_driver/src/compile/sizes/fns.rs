@@ -203,12 +203,9 @@ pub(super) fn plan(
     out
 }
 
-/// One fn's **frame slots**: every local the type checker bound in its body,
-/// parameters included (a parameter IS a local — `check_fn_body` seeds the
-/// binder set with the signature, which the `algorithms_DFS` probe confirms:
-/// `fn colour(w: Walk, n: Int)` reports exactly `[Walk, i64]`, and a niladic
-/// `fn fresh()` reports none). Ordered by [`ck_hir::LocalId`], because
-/// `TypeckResults::locals` is a hash map and this report is byte-reproducible.
+/// One fn's **frame slots** ([`ck_types::TypeckResults::frame_slots`] — the one
+/// home of the ordering, shared with the emit path's frame reconciliation) plus
+/// its lowered Floor IR.
 ///
 /// Empty when the fn has no resolved body or no lifted signature — both already
 /// diagnosed upstream, and both cases where inventing a slot list would be a
@@ -247,9 +244,7 @@ fn frame_of(
         ctx,
         interner,
     );
-    let mut slots: Vec<(ck_hir::LocalId, Ty)> = types.locals.into_iter().collect();
-    slots.sort_by_key(|(id, _)| id.0);
-    (slots.into_iter().map(|(_, ty)| ty).collect(), floor)
+    (types.frame_slots(), floor)
 }
 
 /// One declared function, before its signature and callees are attached.

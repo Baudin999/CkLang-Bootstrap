@@ -66,7 +66,7 @@ pub fn emit_fn_main_object_freestanding(
     main_returns_int: bool,
     arena_install: Option<ck_hir::FnId>,
     opt: BackendOpt,
-) -> Result<Vec<u8>, CodegenError> {
+) -> Result<super::EmittedObject, CodegenError> {
     let (mut module, pointer) = new_program_module(opt)?;
 
     // The program's tick registration sites, filled in as the bodies emit —
@@ -82,7 +82,7 @@ pub fn emit_fn_main_object_freestanding(
         reshape,
         Some(&sites),
     );
-    let user_ids = emit_program_user_fns(&mut module, pointer, user_fns, maps)?;
+    let (user_ids, frames) = emit_program_user_fns(&mut module, pointer, user_fns, maps)?;
 
     let mut sig = module.make_signature();
     sig.returns.push(AbiParam::new(types::I64));
@@ -120,10 +120,9 @@ pub fn emit_fn_main_object_freestanding(
         (main_returns_int, install, &sites),
     )?;
 
-    module
-        .finish()
-        .emit()
-        .map_err(|e| CodegenError::Backend(e.to_string()))
+    let emitted = module.finish().emit();
+    let bytes = emitted.map_err(|e| CodegenError::Backend(e.to_string()))?;
+    Ok(super::EmittedObject { bytes, frames })
 }
 
 /// Emit the dispatched CkLang provider fns (and their transitive callees)
@@ -135,7 +134,13 @@ fn emit_program_user_fns(
     pointer: cranelift_codegen::ir::Type,
     user_fns: &[UserFn<'_>],
     maps: super::user_fn::BodyMaps<'_>,
-) -> Result<HashMap<ck_hir::FnId, cranelift_module::FuncId>, CodegenError> {
+) -> Result<
+    (
+        HashMap<ck_hir::FnId, cranelift_module::FuncId>,
+        super::EmittedFrames,
+    ),
+    CodegenError,
+> {
     super::user_fn::emit_user_fns(
         module,
         pointer,

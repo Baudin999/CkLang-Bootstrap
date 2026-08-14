@@ -1,7 +1,10 @@
 # plan_call_stack — the stack, the flow of execution, and the crash report
 
-> **STATUS: DRAFT FOR OWNER REVIEW (2026-08-13).** Design only; nothing here is
-> built. Every `[PROPOSED — owner to confirm]` is a decision requested. Ordered
+> **STATUS: RULED (questions.md #46, 2026-08-14) · STAGE 1 LANDED
+> (2026-08-14).** §5's nine decisions are answered in questions.md #46 — read
+> the ruling, not the `[PROPOSED — owner to confirm]` markers below, which are
+> left in place as the question each ruling answers. Stage 1 (§3) is built; see
+> its entry for what landed and what it measured. Ordered
 > by the owner (questions.md #5): *"We do not have a 'stack trace' yet … We do
 > not even have the idea of a 'stack' and the flow of execution. Land that first
 > in a slice. Write plan_call_stack.md most should be in CkLang. REF: STACK."*
@@ -71,6 +74,13 @@ A local is `LocalSlots = HashMap<LocalId, Vec<Value>>` (`ck_codegen/src/lib.rs:1
 layout structure anywhere in the compiler**; `ck_lower/src/layout/mod.rs` is the
 per-*type* record law, not a per-*function* one. So the number `ckc sizes`
 prints is not the number of bytes `%rsp` moves, and nothing reconciles them.
+
+> **RETIRED IN PART by Stage 1 (2026-08-14).** The structure exists —
+> `ck_types::frame_layout` (`ck_types/src/arena_size/frame.rs`), the plex — and
+> the two frames now meet: `ck_driver::compile::frames` joins the declared plex
+> with Cranelift's own post-regalloc frame per `FnId`, gated by
+> `ck_driver/tests/frame_reconcile.rs`. What is NOT retired is the disagreement
+> itself, which is now a measured number rather than an unknown: see §2.4.
 
 ### 1.3 The call-chain Σ is already built, already correct — and consumed only by a report
 
@@ -493,6 +503,38 @@ numbers disagree the suite fails and we learn by how much, per function, across
 the whole corpus. (ii) is the real answer but is Stage-3-shaped blast radius and
 should be bought with (i)'s measurements in hand.
 
+**RULED (#46 (6)) and MEASURED (Stage 1, 2026-08-14).** The measurement, over
+the 25 corpus apps whose run entry compiles — 785 emitted functions:
+
+| | |
+|---|---|
+| declared total (Σ frame plexes) | 48 408 B |
+| emitted total (Σ machine frames) | 29 168 B |
+| functions where `declared < emitted` | **193** (53 distinct declarations) |
+| deepest shortfall | **80 B** |
+
+So `declared >= emitted` does **not** hold today, and the two terms the plex
+does not model are named:
+
+- **the ABI region** — the callee-saved registers an activation preserves and
+  the outgoing-argument area reserved at its call sites. `Alloc::os_acquire` is
+  the pure case: 8 declared bytes (one parameter) against a 48-byte machine
+  frame holding no CkLang value at all. No source-level fold produces it,
+  because it is not the program's memory — it is the machine's.
+- **spilled temporaries** — §2.1 names temporaries as frame fields and the fold
+  enumerates only parameters and body locals. A proxy fold (one word per Floor
+  IR node) closes every shortfall in the corpus with a *minimum margin of zero*
+  — which is arithmetic coincidence, not a bound, and "it works on the corpus"
+  is not a proof (`CLAUDE.md` §1). It was measured and NOT landed.
+
+Stage 1 therefore lands the reconciliation as a **byte-pinned per-fn table plus
+a shrink-only shortfall ratchet** (`tests/frame_pin/`,
+`ck_driver/tests/frame_reconcile.rs`), which is error-level, reports every
+delta per #46 (6)'s rider, and cannot drift in either direction. The ratchet
+reaches zero under (ii), where the compiler places the slots and Cranelift is
+left only its spills — and (ii) is now the thing to schedule, with these
+numbers in hand, exactly as the option was argued.
+
 ### 2.5 What this unblocks (owner ask 5)
 
 - **`guard`'s call-site semantics** (questions.md #5 — the question that ordered
@@ -540,10 +582,30 @@ are added by this design slice** — these are the candidates:
 The last four are **BROKEN markers** — cells that record a defect so it cannot
 regress silently and so the ratchet has a count to drive down.
 
-**Stage 1 — the frame is real.** The per-function frame layout (§2.1) plus the
-reconciliation gate (§2.4 option (i)): `declared_frame ≥ emitted_frame`, error
-level, unit test + pre-commit + CI. Byte-identical corpus binaries; the
-`tests/sizes_pin` numbers may move, and every move is a reviewed re-pin.
+**Stage 1 — the frame is real. LANDED 2026-08-14.** The per-function frame
+layout (§2.1) plus the reconciliation gate (§2.4 option (i)). What landed:
+
+- **the plex** — `ck_types::{FrameLayout, FrameSlot, frame_layout}`
+  (`arena_size/frame.rs`): a frame's slots at offsets the running Σ placed
+  them at, and `frame_size` is now exactly that layout's total, so the size and
+  the placement can never be two different answers. An offset behind an
+  unbounded slot is `None`, never guessed. The slot ORDER has one home,
+  `TypeckResults::frame_slots`, read by both the `ckc sizes` fold and the emit
+  path — two readers, one law.
+- **the readback** — `ck_codegen::frames`: Cranelift's own
+  `MachBufferFrameLayout::frame_to_fp_offset` per emitted `ck_user_fn_<id>`,
+  read from the context `Module::define_function` just compiled. It excludes
+  the setup area (return address + chained `%rbp`), which is the *call*'s cost
+  and belongs to the chain Σ, not to a frame. A missing measurement is a
+  codegen ERROR, never a zero.
+- **the join and the gate** — `ck_driver::compile::frames` (reached by
+  `compile_project_program`, the same one compile the `run` path performs) and
+  `ck_driver/tests/frame_reconcile.rs` + `tests/frame_pin/*.pin`.
+
+Byte-identical corpus binaries — confirmed by disassembling `fibonacci`,
+`tensor_matvec` and `primes_actor_garage` before and after; `reproducible_emit`
+green. **No `tests/sizes_pin` number moved**: the plex reports what the fold
+already reported, so there was nothing to re-pin.
 
 **Stage 2 — the trail.** The raise cell grows a `Ring` of `Frame`s sized by the
 derived max depth; the propagation branch appends (§2.2). `List<Frame, 64>`'s

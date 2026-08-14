@@ -50,6 +50,8 @@ mod cross_module;
 /// this file for the R3 cap when the provider call surface widened it.
 mod di;
 mod fn_main;
+/// The per-fn frame reconciliation the emit path measures (`plan_call_stack`).
+pub mod frames;
 pub mod literal_claims;
 pub(crate) mod maps;
 mod mem;
@@ -288,6 +290,21 @@ pub fn compile_project_object(
     stdlib_root: &Path,
     opt: BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
+    compile_project_program(app_root, stdlib_root, opt).map(|p| p.object)
+}
+
+/// [`compile_project_object`] plus the per-fn frame reconciliation measured
+/// while emitting it — the same one compile, so the object and the frames that
+/// price it can never be two different programs. The `declared >= emitted`
+/// gate reads this ([`frames`], questions.md #46 ruling (6)).
+///
+/// # Errors
+/// As [`compile_project_object`].
+pub fn compile_project_program(
+    app_root: &Path,
+    stdlib_root: &Path,
+    opt: BackendOpt,
+) -> Result<frames::EmittedProgram, CompileError> {
     // Build the exotic-literal matcher ONCE (the unified builder, debt #72): the
     // harness + settled claims share one interner, so a claimed literal both lexes
     // to a `TypedLit` token AND const-folds to its representation word. The whole
@@ -448,7 +465,7 @@ fn emit_app_fn_main(
     opt: BackendOpt,
     matcher: &crate::literal_lex::ClaimMatcher<'_>,
     claims: &literal_claims::LiteralClaimTable,
-) -> Result<Vec<u8>, CompileError> {
+) -> Result<frames::EmittedProgram, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner, opt);
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
@@ -818,6 +835,7 @@ fn emit_single_file_entry(
     returns_int: bool,
     opt: BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
+    // A single file declares no user fns, so the emit measures no frames.
     ck_codegen::emit_fn_main_object_freestanding(
         floor,
         src,
@@ -832,6 +850,7 @@ fn emit_single_file_entry(
         None,
         opt,
     )
+    .map(|emitted| emitted.bytes)
     .map_err(CompileError::Codegen)
 }
 

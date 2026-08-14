@@ -10,7 +10,8 @@ use std::collections::HashMap;
 use ck_hir::{Symbol, TypeId};
 
 use super::{
-    ArenaSize, CallStack, Mailbox, TypeLayout, UnboundedReason, arena_size, frame_size, type_size,
+    ArenaSize, CallStack, Mailbox, TypeLayout, UnboundedReason, arena_size, frame_layout,
+    frame_size, type_size,
 };
 use ck_hir::LeafRepr;
 
@@ -734,6 +735,35 @@ fn frame_with_an_unbounded_string_local_reports_its_slot() {
 fn frame_with_list_local() {
     let f = frame_size(&[list(int(), 5)], &FakeLayout::new());
     assert_eq!(f.bounded_bytes, 16 + 5 * 8);
+}
+
+// ---- the frame PLEX: slots at offsets, by the one running Σ ---------------
+
+#[test]
+fn frame_slots_sit_at_the_running_sum() {
+    let l = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
+    let plex = frame_layout(&[int(), rec(1), int()], &l);
+    let offsets: Vec<Option<u64>> = plex.slots.iter().map(|s| s.offset).collect();
+    assert_eq!(offsets, vec![Some(0), Some(8), Some(24)]);
+    assert_eq!(plex.size.bounded_bytes, 32);
+}
+
+#[test]
+fn a_frame_size_is_exactly_its_plex_total() {
+    let l = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
+    let locals = [int(), rec(1), string_ty()];
+    assert_eq!(frame_size(&locals, &l), frame_layout(&locals, &l).size);
+}
+
+#[test]
+fn an_offset_behind_an_unbounded_slot_is_not_claimed() {
+    let plex = frame_layout(&[int(), unbounded_string_ty(), int()], &FakeLayout::new());
+    let offsets: Vec<Option<u64>> = plex.slots.iter().map(|s| s.offset).collect();
+    assert_eq!(
+        offsets,
+        vec![Some(0), Some(8), None],
+        "a slot placed after an unprovable width has no provable offset"
+    );
 }
 
 // ---- per-actor assembly + named factors ----------------------------------

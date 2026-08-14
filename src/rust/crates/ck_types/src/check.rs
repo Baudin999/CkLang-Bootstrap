@@ -128,6 +128,21 @@ impl TypeckResults {
         self.locals.get(&id)
     }
 
+    /// This body's **frame slots**, in [`LocalId`] order: every local the walk
+    /// bound, parameters included (a parameter IS a local — `check_fn_body`
+    /// seeds the binder set from the signature, so one list covers both terms).
+    ///
+    /// The input to [`crate::frame_layout`], and the ONE place the ordering is
+    /// decided: [`Self::locals`] is a hash map, and both readers — the `ckc
+    /// sizes` fold and the emit path's frame reconciliation — must place slot
+    /// `i` at the same offset or they are not talking about the same frame.
+    #[must_use]
+    pub fn frame_slots(&self) -> Vec<Ty> {
+        let mut slots: Vec<(LocalId, &Ty)> = self.locals.iter().map(|(i, t)| (*i, t)).collect();
+        slots.sort_by_key(|(id, _)| id.0);
+        slots.into_iter().map(|(_, ty)| ty.clone()).collect()
+    }
+
     /// LC6 — a **substituted view** of these results: every recorded type
     /// (expressions, locals, and the type arguments of nested
     /// [`GenericInst`]s) with `subst`'s `Var`s rewritten to their pinned

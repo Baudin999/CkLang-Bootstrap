@@ -1,0 +1,30 @@
+# frame reconciliation — tests/corpus/tensor_unlearn
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+    2  slice                             declared      32  emitted      16  delta     +16
+   17  exceeded                          declared       0  emitted       0  delta      +0
+  567  err_of                            declared      16  emitted       0  delta     +16
+  569  dloss                             declared       8  emitted       0  delta      +8
+  570  grad_w                            declared      16  emitted       0  delta     +16
+  572  sgd_step                          declared      24  emitted       0  delta     +24
+  715  put                               declared      32  emitted       0  delta     +32
+  716  lane                              declared      24  emitted       0  delta     +24
+  717  bad                               declared      24  emitted       0  delta     +24
+  718  bad_ne                            declared      24  emitted       0  delta     +24
+  719  first                             declared      16  emitted       0  delta     +16
+  720  resume_step                       declared      16  emitted       0  delta     +16
+  721  resume_cp                         declared      16  emitted       0  delta     +16
+  722  is_boundary                       declared      16  emitted       0  delta     +16
+  723  influence                         declared      16  emitted       0  delta     +16
+  724  step1                             declared      64  emitted      32  delta     +32
+  725  load_dataset                      declared      16  emitted      16  delta      +0
+  726  run_schedule                      declared     177  emitted     128  delta     +49
+  727  replay_from_cp                    declared     112  emitted      80  delta     +32
+  728  unlearn                           declared     161  emitted      96  delta     +65
+  729  bisect_cp                         declared     177  emitted     144  delta     +33
+#
+# functions 23  declared 1011 B  emitted 576 B  short 1  worst -40 B

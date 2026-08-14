@@ -1,0 +1,51 @@
+# frame reconciliation — tests/corpus/primes_actor_garage_wheel_v3
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+    0  os_acquire                        declared       8  emitted      48  delta     -40
+    1  os_release                        declared      16  emitted      16  delta      +0
+   17  exceeded                          declared       0  emitted       0  delta      +0
+   19  of_str                            declared      80  emitted      48  delta     +32
+   20  str_len                           declared      80  emitted      16  delta     +64
+  199  spawned_root                      declared      24  emitted      64  delta     -40
+  200  spawned                           declared      40  emitted      96  delta     -56
+  201  despawned                         declared      40  emitted      96  delta     -56
+  202  arena_high_water                  declared      40  emitted      96  delta     -56
+  203  arena_reclaimed                   declared      32  emitted      80  delta     -48
+  533  spawn                             declared     560  emitted       0  delta    +560
+  537  start                             declared       8  emitted      16  delta      -8
+  540  ck_region                         declared       0  emitted      16  delta     -16
+  541  ck_start                          declared      24  emitted      16  delta      +8
+  542  ck_start_at                       declared     576  emitted      16  delta    +560
+  543  ck_settle                         declared      16  emitted       0  delta     +16
+  544  ck_release                        declared       8  emitted      32  delta     -24
+  599  now                               declared      40  emitted      64  delta     -24
+  703  mark_composites                   declared      56  emitted       0  delta     +56
+  704  fill_steps                        declared      89  emitted      16  delta     +73
+  705  double_steps                      declared      33  emitted       0  delta     +33
+  706  fill_s4                           declared     115  emitted       0  delta    +115
+  707  count_tail                        declared      49  emitted       0  delta     +49
+  708  want_wheel                        declared       8  emitted       0  delta      +8
+  709  drain_5760                        declared     114  emitted      32  delta     +82
+  710  strike_5760                       declared     379  emitted      80  delta    +299
+  711  clear                             declared      48  emitted       0  delta     +48
+  712  run_pass                          declared     284  emitted      64  delta    +220
+  713  want_count                        declared       8  emitted       0  delta      +8
+  714  fill_powers                       declared      16  emitted       0  delta     +16
+  715  fill_glyphs                       declared      16  emitted       0  delta     +16
+  716  digit_at                          declared      72  emitted       0  delta     +72
+  717  put_glyph                         declared      73  emitted       0  delta     +73
+  718  emit_int                          declared     120  emitted      64  delta     +56
+  719  emit_seconds                      declared     144  emitted      64  delta     +80
+  720  spawn                             declared     272  emitted     304  delta     -32
+  726  spawn                             declared      16  emitted      16  delta      +0
+  727  ck_region                         declared       0  emitted      16  delta     -16
+  728  ck_start                          declared      24  emitted      16  delta      +8
+  729  ck_start_at                       declared      40  emitted      16  delta     +24
+  730  ck_settle                         declared      16  emitted       0  delta     +16
+  731  ck_release                        declared       8  emitted      32  delta     -24
+  732  sizeof                            declared       0  emitted       0  delta      +0
+  733  sizeof                            declared       0  emitted       0  delta      +0
+#
+# functions 44  declared 3592 B  emitted 1440 B  short 13  worst -56 B
