@@ -6,32 +6,32 @@
     0  os_acquire                        declared       8  emitted      48  delta     -40
     1  os_release                        declared      16  emitted      16  delta      +0
     2  slice                             declared      32  emitted      16  delta     +16
-   17  exceeded                          declared       0  emitted       0  delta      +0
-  563  dot                               declared      72  emitted       0  delta     +72
-  567  err_of                            declared      16  emitted       0  delta     +16
-  568  loss                              declared       8  emitted       0  delta      +8
-  569  dloss                             declared       8  emitted       0  delta      +8
-  570  grad_w                            declared      16  emitted       0  delta     +16
-  571  grad_x                            declared      16  emitted       0  delta     +16
-  572  sgd_step                          declared      24  emitted       0  delta     +24
-  573  sse                               declared      72  emitted      64  delta      +8
-  574  backward_dot                      declared     104  emitted      96  delta      +8
-  575  sgd_update                        declared      72  emitted      64  delta      +8
-  599  now                               declared      40  emitted      64  delta     -24
-  703  replica_slice                     declared      24  emitted      32  delta      -8
-  704  train_step                        declared     160  emitted     176  delta     -16
-  705  run_replica                       declared     136  emitted     128  delta      +8
-  706  word_eq                           declared      56  emitted       0  delta     +56
-  707  replica_matches                   declared      80  emitted      80  delta      +0
-  708  dv_check                          declared      40  emitted      32  delta      +8
-  709  sample_resident                   declared     137  emitted      96  delta     +41
-  710  msr_run                           declared     152  emitted      96  delta     +56
-  719  replicas_c                        declared       0  emitted       0  delta      +0
-  720  iters_c                           declared       0  emitted       0  delta      +0
-  721  ops_per_step                      declared       0  emitted       0  delta      +0
-  722  derived_ops                       declared       0  emitted      16  delta     -16
-  723  req                               declared       9  emitted       0  delta      +9
-  724  first                             declared      16  emitted       0  delta     +16
-  725  accum_digit                       declared      16  emitted       0  delta     +16
+   88  exceeded                          declared       0  emitted       0  delta      +0
+  634  dot                               declared      72  emitted       0  delta     +72
+  638  err_of                            declared      16  emitted       0  delta     +16
+  639  loss                              declared       8  emitted       0  delta      +8
+  640  dloss                             declared       8  emitted       0  delta      +8
+  641  grad_w                            declared      16  emitted       0  delta     +16
+  642  grad_x                            declared      16  emitted       0  delta     +16
+  643  sgd_step                          declared      24  emitted       0  delta     +24
+  644  sse                               declared      72  emitted      64  delta      +8
+  645  backward_dot                      declared     104  emitted      96  delta      +8
+  646  sgd_update                        declared      72  emitted      64  delta      +8
+  665  now                               declared      40  emitted      64  delta     -24
+  769  replica_slice                     declared      24  emitted      32  delta      -8
+  770  train_step                        declared     160  emitted     176  delta     -16
+  771  run_replica                       declared     136  emitted     128  delta      +8
+  772  word_eq                           declared      56  emitted       0  delta     +56
+  773  replica_matches                   declared      80  emitted      80  delta      +0
+  774  dv_check                          declared      40  emitted      32  delta      +8
+  775  sample_resident                   declared     137  emitted      96  delta     +41
+  776  msr_run                           declared     152  emitted      96  delta     +56
+  785  replicas_c                        declared       0  emitted       0  delta      +0
+  786  iters_c                           declared       0  emitted       0  delta      +0
+  787  ops_per_step                      declared       0  emitted       0  delta      +0
+  788  derived_ops                       declared       0  emitted      16  delta     -16
+  789  req                               declared       9  emitted       0  delta      +9
+  790  first                             declared      16  emitted       0  delta     +16
+  791  accum_digit                       declared      16  emitted       0  delta     +16
 #
 # functions 30  declared 1330 B  emitted 1024 B  short 5  worst -40 B

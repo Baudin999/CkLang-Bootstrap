@@ -6,21 +6,21 @@
     0  os_acquire                        declared       8  emitted      48  delta     -40
     1  os_release                        declared      16  emitted      16  delta      +0
     2  slice                             declared      32  emitted      16  delta     +16
-   17  exceeded                          declared       0  emitted       0  delta      +0
-  567  err_of                            declared      16  emitted       0  delta     +16
-  568  loss                              declared       8  emitted       0  delta      +8
-  569  dloss                             declared       8  emitted       0  delta      +8
-  570  grad_w                            declared      16  emitted       0  delta     +16
-  572  sgd_step                          declared      24  emitted       0  delta     +24
-  703  put                               declared      32  emitted       0  delta     +32
-  704  lane                              declared      24  emitted       0  delta     +24
-  705  bad                               declared      24  emitted       0  delta     +24
-  706  first                             declared      16  emitted       0  delta     +16
-  707  route_base                        declared      24  emitted       0  delta     +24
-  708  route_truth                       declared      24  emitted       0  delta     +24
-  709  is_class_a                        declared       8  emitted       0  delta      +8
-  710  step1                             declared      64  emitted      32  delta     +32
-  711  fill_tags                         declared      40  emitted      48  delta      -8
-  712  run_schedule                      declared     192  emitted     160  delta     +32
+   88  exceeded                          declared       0  emitted       0  delta      +0
+  638  err_of                            declared      16  emitted       0  delta     +16
+  639  loss                              declared       8  emitted       0  delta      +8
+  640  dloss                             declared       8  emitted       0  delta      +8
+  641  grad_w                            declared      16  emitted       0  delta     +16
+  643  sgd_step                          declared      24  emitted       0  delta     +24
+  769  put                               declared      32  emitted       0  delta     +32
+  770  lane                              declared      24  emitted       0  delta     +24
+  771  bad                               declared      24  emitted       0  delta     +24
+  772  first                             declared      16  emitted       0  delta     +16
+  773  route_base                        declared      24  emitted       0  delta     +24
+  774  route_truth                       declared      24  emitted       0  delta     +24
+  775  is_class_a                        declared       8  emitted       0  delta      +8
+  776  step1                             declared      64  emitted      32  delta     +32
+  777  fill_tags                         declared      40  emitted      48  delta      -8
+  778  run_schedule                      declared     192  emitted     160  delta     +32
 #
 # functions 19  declared 576 B  emitted 320 B  short 2  worst -40 B
