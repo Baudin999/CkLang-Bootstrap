@@ -1,0 +1,57 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `trait Error` declares four fields and `composes Error`
+//         delivers none of them. This is valid, intended CkLang the compiler
+//         does not deliver; it retires at `plan_call_stack` Stage 3, which
+//         gives `stacktrace` its first producer.
+//
+// CELL: reading a trait-PROVIDED field off a type that composes the trait.
+//
+// Law:     traits carry FIELDS, not only methods (CLAUDE.md §0 — "traits carry
+//          fields"), and `Types.ck`'s `trait Error` is the canonical mixin:
+//          `hint` required of the author, `site` / `stacktrace` / `cause`
+//          provided by the compiler and runtime. A `record X composes Error`
+//          is therefore an X WITH those four fields, and `e.stacktrace` is an
+//          ordinary field projection.
+// Position: the PROJECTION (`e.stacktrace`). The sibling position — supplying
+//           the required field at CONSTRUCTION — is
+//           `composes_error_does_not_accept_its_required_hint`, and it fails
+//           with the same code, which is the pair's point: the clause delivers
+//           nothing in either direction.
+//
+// `typecheck: E0718` — "no field `stacktrace` on type `MyFail`". The type is
+// declared, the clause is accepted silently, and the field simply is not
+// there. Probed identically for the `data` sum form
+// (`data MyFail composes Error { Broken }` → `no field `stacktrace` on type
+// `MyFail::Broken``), so the gap is the composes clause, not `data` sugar.
+//
+// Why this belongs to the stack plan rather than the traits plan: `stacktrace:
+// List<Frame, 64>` is the only declared consumer of a call trail anywhere in
+// the language, and its literal `64` is a magic capacity CLAUDE.md §1 rule 3
+// bans — `plan_call_stack` §2.2 proposes deleting it in favour of the derived
+// maximum call depth. The field cannot gain a producer before the trail
+// exists, and the trail cannot be sized before the depth Σ is composed. This
+// cell is the near end of that chain.
+//
+// Discriminates: the sibling cells `composed_trait_without_an_impl` and
+// `data_sum_composes_equals_has_no_equals_method` pin the METHOD half of a
+// composes clause and both land on E0728 ("no method"). E0718 ("no field") is
+// a different code for a different half, so a fix to either one cannot make
+// this cell green by accident. `42` keeps the exit code away from 0 for the
+// day the program compiles.
+//
+// Recorded plan_call_stack Stage 0 (2026-08-14), re-probing §1.8.
+
+mod Main
+
+record MyFail composes Error {}
+
+fn main() -> Int {
+  let e = MyFail {};
+  let t = e.stacktrace;
+  42
+}
+
+# capability
+
+typecheck: E0718

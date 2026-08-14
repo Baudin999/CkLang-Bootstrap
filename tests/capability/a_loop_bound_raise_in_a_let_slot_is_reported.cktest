@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the entry boundary observes the pending raise and the
+//         process dies with the crash code. This is the law, and this cell is
+//         what makes its neighbour's failure legible.
+//
+// CELL: a `while<N>` iteration-bound raise reaching `fn main` through a `let`
+//       initializer.
+//
+// Law:     the same one `a_loop_bound_raise_in_the_entry_tail_is_swallowed`
+//          cites — questions.md #3 / `docs/effect-rows.md`: an untrapped
+//          effect error terminates the program at the entry boundary, and
+//          LC10's post-call tag check is what observes it. A `let` initializer
+//          is one of the three sanctioned may-raise slots.
+// Position: the `let` slot of the ENTRY. Its twin moves the identical call to
+//           the block's tail — also a sanctioned slot — and the program then
+//           exits 0.
+//
+// THE PAIR IS THE CELL. The two pages differ in exactly one respect:
+//
+//     fn main() -> Int { let n = overrun(); n }   →  runs: 101   (here)
+//     fn main() -> Int { overrun() }              →  runs: 0     (the twin)
+//
+// Same fn, same bound, same raise, same entry, two sanctioned slots, opposite
+// outcomes. Recorded as a pair because either cell alone reads as a fact about
+// `while<N>`, and only together do they localise the defect in the SLOT — the
+// shape `plan_call_stack` §2.2 needs to be true everywhere before it can hang
+// a frame trail off the propagation branch.
+//
+// Discriminates: 101 is `CRASH_EXIT` and is not a value this program could
+// return — the only `-> Int` it can produce is `i`, which the `while<2>` bound
+// caps far below it. A run that reached 10 would mean the bound was not
+// enforced; a run that reached 0 would mean it was enforced and unobserved.
+//
+// Recorded plan_call_stack Stage 0 (2026-08-14).
+
+mod Main
+
+fn overrun() -> Int {
+  let mut i: Int = 0;
+  while<2> i < 10 {
+    i with mut i + 1;
+  }
+  i
+}
+
+fn main() -> Int {
+  let n = overrun();
+  n
+}
+
+# capability
+
+runs: 101

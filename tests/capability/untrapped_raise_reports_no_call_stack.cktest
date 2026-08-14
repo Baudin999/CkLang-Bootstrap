@@ -1,0 +1,79 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the crash IS observed and the process dies with the crash
+//         code. What the REPORT contains is a different question, and one this
+//         matrix cannot ask (see "what 101 does not say" below).
+//
+// CELL: an untrapped `Panic::raise` THREE plain-fn frames below the entry.
+//
+// Law:     the trap law's crashing half (questions.md #3, ratified into
+//          `docs/effect-rows.md`): an untrapped effect error is a lawful
+//          runtime exception, there is no root catch-all, and the process
+//          terminates at the entry boundary. LC10 implements it as an
+//          error-return transform: the raise stores into the raise cell, each
+//          frame returns normally through its `defer`s with a dummy value, and
+//          the entry wrapper's boundary check reads the CELL — never a stack.
+// Position: DEPTH. `main → top → mid → deep`, every hop a `let` initializer —
+//           one of LC10's three sanctioned may-raise slots. The depth-1
+//           position is `ring_empty_read_raises`; the actor-side depth pair is
+//           `receive_handler_raise_is_reported` /
+//           `receive_handler_raise_from_helper_is_reported`. This is the
+//           freestanding chain, and it is the anchor `plan_call_stack` Stage 0
+//           pins: whatever a call stack becomes, THIS program is the one that
+//           has three frames to report.
+//
+// Discriminates. Three outcomes are reachable and only one is 101:
+//   * 101 — the raise propagated all three hops and the boundary observed it;
+//   * 42  — `deep` returned instead of raising (`n < 1` false), `top(2)`
+//           threads 2 → 1 → 0 and the tail arithmetic makes the difference
+//           visible rather than aliasing onto 0;
+//   * 0   — the raise propagated and NOBODY checked. That is not hypothetical:
+//           it is exactly what `a_loop_bound_raise_in_the_entry_tail_is_swallowed`
+//           records one position over.
+//
+// WHAT 101 DOES NOT SAY, and why it is written here rather than left implied.
+// Probed at this tip, the ENTIRE program output on stderr is one line:
+//
+//     Sunk::Bottom: bottom of the chain
+//
+// No frames, no file, no line, no span — though the raise cell holds the raise
+// site's `(file, start, end)` at offsets 40/48/56 and `emit_crash_report`
+// destructures them into `_`. The exit code is the whole of what a capability
+// cell can observe, so the missing trail and the discarded span have no
+// machine-checked home anywhere in the tree today; `plan_call_stack` Stage 3
+// is where the report gains them, and this cell is what it will be written
+// against.
+//
+// Recorded plan_call_stack Stage 0 (2026-08-14).
+
+mod Main
+
+data Sunk composes Error {
+   Bottom,
+}
+
+fn deep(n: Int) -> Int {
+  match n < 1 {
+    true  -> Panic::raise(Sunk::Bottom, "bottom of the chain")
+    false -> n
+  }
+}
+
+fn mid(n: Int) -> Int {
+  let r = deep(n - 1);
+  r
+}
+
+fn top(n: Int) -> Int {
+  let r = mid(n - 1);
+  r
+}
+
+fn main() -> Int {
+  let r = top(2);
+  r + 42
+}
+
+# capability
+
+runs: 101
