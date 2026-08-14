@@ -121,13 +121,21 @@ pub(crate) fn resolve(
         })
         .flat_map(|(m, actors)| actors.iter().map(move |a| format!("{m}::{a}")))
         .collect();
-    let declared: Vec<(&str, u32)> = loaded
-        .roster
-        .instance_ids(|a| registered.contains(a))
+    // The ROOT the shell's own text starts (owner ruling #47), before the
+    // roster and therefore before every declared row — roster position 0.
+    let root: Option<&str> = loaded.files.iter().find_map(|f| f.root_start.as_deref());
+    let declared: Vec<(&str, u32)> = root
         .into_iter()
-        .filter_map(|(a, id)| id.map(|id| (a, id)))
+        .map(|p| (p, ck_load::PlexSeat::ROOT))
+        .chain(
+            loaded
+                .roster
+                .instance_ids(|a| registered.contains(a))
+                .into_iter()
+                .filter_map(|(a, id)| id.map(|id| (a, id))),
+        )
         .collect();
-    let sizes = actor_sizes(loaded, linked, tables, seat_widths, interner);
+    let sizes = actor_sizes(loaded, linked, tables, seat_widths, interner, root);
 
     let mut plex = ProgramPlex::default();
     let mut offset = 0u64;
@@ -196,12 +204,12 @@ fn settle(
             };
             fields.insert(span(seat.expr), PlexField { offset, plex_bytes });
         }
-        // The provider FORWARDERS' addresses (owner rulings #37(b)/#43): a
-        // stateful provider operation resolves to the actor's ONE declared
-        // instance, so the `base` alias becomes that instance's field address.
-        // An actor with no placement is left alone: the alias is then the
-        // registry base it is written as — the pre-placement lowering exactly —
-        // and the program's own refusal (E0504/E0505/E0761) is the report.
+        // The provider FORWARDERS' two addresses (owner rulings #37(b)/#43/#47):
+        // a stateful provider operation resolves to the actor's ONE declared
+        // instance, through the ROOT Supervisor's registry — and both are
+        // fields of this same plex, so both placeholders settle here. An actor
+        // with no placement is left alone; the program's own refusal
+        // (E0504/E0505/E0508/E0761) is the report.
         let Some(module) = f.module_name() else {
             continue;
         };
@@ -218,12 +226,36 @@ fn settle(
             for seat in &p.placement_seats {
                 fields.insert(span(*seat), PlexField { offset, plex_bytes });
             }
+            // The root's own field — position 0, so its offset is the Σ of
+            // nothing. It is looked up rather than written as a zero: the
+            // number is the fold's, not this pass's.
+            let Some(root) = plex
+                .instances
+                .iter()
+                .find(|i| i.id == ck_load::PlexSeat::ROOT)
+                .map(|i| u32::try_from(i.offset).unwrap_or(u32::MAX))
+            else {
+                continue;
+            };
+            for seat in &p.sup_seats {
+                fields.insert(
+                    span(*seat),
+                    PlexField {
+                        offset: root,
+                        plex_bytes,
+                    },
+                );
+            }
         }
     }
 }
 
-/// Every registered actor's own Σ, keyed by its roster path — the per-actor
-/// fold `ckc sizes` composes, run once per closure actor.
+/// Every PLACEABLE actor's own Σ, keyed by the path that named it — the
+/// per-actor fold `ckc sizes` composes, run once per closure actor.
+///
+/// Two kinds of path name one: a `Program.ck` roster line, and the shell's own
+/// root turbofish (owner ruling #47 — the root is an actor and nothing is
+/// special, so it is folded by exactly this Σ and not by a second one).
 ///
 /// A path whose fold carries an unbounded component is ABSENT rather than
 /// approximated; the caller turns that absence into **E0761**.
@@ -233,9 +265,10 @@ fn actor_sizes<'a>(
     tables: &Tables,
     seat_widths: &HashMap<Span, u32>,
     interner: &mut Interner,
+    root: Option<&'a str>,
 ) -> HashMap<&'a str, u64> {
-    // Phase 1 — everything that interns: each registered actor's record id and
-    // its mailbox fold, keyed by roster path.
+    // Phase 1 — everything that interns: each placeable actor's record id and
+    // its mailbox fold, keyed by the path that named it.
     let mut rows: Vec<(&str, ck_hir::TypeId, ck_types::Mailbox, bool)> = Vec::new();
     for f in loaded.module_files() {
         let Some(module) = f.module_name() else {
@@ -246,18 +279,24 @@ fn actor_sizes<'a>(
             .module(interner.intern(module))
             .and_then(|id| linked.modules.scope(id));
         let Some(scope) = scope else { continue };
-        for actor in &f.registered_actors {
+        // Each of this page's registered actors under the path `Program.ck`
+        // spells it, plus the ROOT when this page declares it — one loop, one
+        // fold, the paths borrowed from the text that wrote them.
+        let named = f
+            .registered_actors
+            .iter()
+            .filter_map(|a| Some((a.as_str(), roster_path(loaded, module, a)?)))
+            .chain(
+                root.filter(|p| p.split("::").next() == Some(module))
+                    .and_then(|p| Some((p.split("::").nth(1)?, p))),
+            );
+        for (actor, path) in named {
             let Some(ItemRef::Type(record_id)) =
                 scope.lookup(interner.intern(actor)).map(|e| e.item)
             else {
                 continue;
             };
             let mb = super::seat_resolve::actor_mailbox(f, seat_widths);
-            // The path as `Program.ck` spells it, borrowed from the file's own
-            // source so the key outlives this loop.
-            let Some(path) = roster_path(loaded, module, actor) else {
-                continue;
-            };
             rows.push((path, record_id, mb.mailbox, mb.unbounded.is_empty()));
         }
     }

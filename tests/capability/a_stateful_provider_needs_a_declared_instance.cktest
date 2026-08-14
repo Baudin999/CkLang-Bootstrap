@@ -48,10 +48,11 @@ actor Counter provides Tally {
 //          (E0504) and `a_transient_stateful_provider_cannot_service` (E0505,
 //          declared but receive-less).
 //
-// The caller DOES hold a receiver, deliberately: that is what makes this cell
-// about the ROSTER rather than about the caller's position (which is
-// `a_stateful_provider_operation_needs_a_receiver`, E0508, and is decided
-// FIRST — a caller with no receiver cannot be helped by any roster line).
+// The caller's POSITION is not a fact of this cell, and since owner ruling #47
+// it is not a fact of the decision either: with the root Supervisor placed, a
+// free `fn` reaches a declared instance exactly as an actor body does
+// (`a_stateful_provider_operation_dispatches_from_a_free_fn`). What is left to
+// decide is the ROSTER — and this app declares nothing.
 //
 // E0505's body carries the exact fix, matrix-style (#36's condition): the
 // roster line `(| Counter::Counter, 1 |)` to write into `Program.ck`'s

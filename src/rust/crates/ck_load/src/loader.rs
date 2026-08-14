@@ -116,9 +116,6 @@ pub struct LoadedFile {
     /// reads it to bind an ACTOR provider exactly as a `mod … provides E`
     /// header binds a module one.
     pub actor_provides: Vec<crate::desugar::ActorProvides>,
-    /// The generated RECEIVER binders (`crate::desugar::DesugaredModule::
-    /// receiver_binders`) — byte ranges into this file's (desugared) `src`.
-    pub receiver_binders: Vec<(usize, usize)>,
     /// The actors this file declared that REGISTER when they start (they
     /// declare a `receive` set) — the roster's `registered` input.
     pub registered_actors: Vec<String>,
@@ -128,6 +125,10 @@ pub struct LoadedFile {
     /// field address the driver settles there. Empty for every page but an
     /// entry shell placing a declared instance.
     pub plex_seats: Vec<crate::desugar::PlexSeat>,
+    /// The ROOT actor this page's shell starts, when the boot placed it (owner
+    /// ruling #47) — as the page's own turbofish spells it. Roster position 0:
+    /// the shell starts the root before it boots the roster.
+    pub root_start: Option<String>,
     /// Which of [`src`](Self::src) the §2a expansion wrote, and which of that
     /// the author had written (`crate::desugar::Expansions`). Empty for a page
     /// the desugar left alone.
@@ -429,7 +430,6 @@ impl Ctx<'_> {
         let mut mailboxes = Vec::new();
         let mut send_sites = Vec::new();
         let mut actor_provides = Vec::new();
-        let mut receiver_binders = Vec::new();
         let mut registered_actors = Vec::new();
         let mut expansions = crate::desugar::Expansions::default();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
@@ -459,7 +459,6 @@ impl Ctx<'_> {
             mailboxes = d.mailboxes;
             send_sites = d.send_sites;
             actor_provides = d.actor_provides;
-            receiver_binders = d.receiver_binders;
             registered_actors = d.registered_actors;
             expansions = d.expansions;
             self.diagnostics.extend(d.diagnostics);
@@ -490,9 +489,9 @@ impl Ctx<'_> {
             mailboxes,
             send_sites,
             actor_provides,
-            receiver_binders,
             registered_actors,
             plex_seats: Vec::new(),
+            root_start: None,
             expansions,
         });
         file
@@ -560,14 +559,14 @@ impl Ctx<'_> {
             let written = self.files[i].written_src.clone();
             let (file, path) = (self.files[i].file, self.files[i].path.clone());
             let tree = parse(file, self.lex_file(file, &path, written.clone()).1).tree;
-            let Some((expanded, plex_seats)) = crate::desugar::boot::expand(&written, &tree, shell)
-            else {
+            let Some(expanded) = crate::desugar::boot::expand(&written, &tree, shell) else {
                 continue;
             };
-            if expanded == self.files[i].src {
+            if expanded.src == self.files[i].src {
                 continue; // nothing moved — leave the page (and its Arc) alone.
             }
-            let (new_src, lexed) = self.lex_file(file, &path, expanded);
+            let (plex_seats, root) = (expanded.plex_seats, expanded.root);
+            let (new_src, lexed) = self.lex_file(file, &path, expanded.src);
             let typed_literals = lexed.typed_literals.clone();
             let parsed = parse(file, lexed);
             let f = &mut self.files[i];
@@ -576,6 +575,7 @@ impl Ctx<'_> {
             f.typed_literals = typed_literals;
             f.parse_diagnostics = parsed.diagnostics;
             f.plex_seats = plex_seats;
+            f.root_start = root;
         }
     }
 

@@ -206,24 +206,12 @@ impl Lowering<'_> {
     /// `Actor::stop`'s munmap, and the drain's dispatch receiver is the
     /// instance's registry base — never the FE-placeholder the text carries.
     ///
-    /// **The provider-cell insertion** (owner ruling #37(b)): an interface
-    /// operation whose provider `fn` is an instance FORWARDER takes the
-    /// CALLER's own receiver as its leading argument, so the receiver local the
-    /// desugar marked for this body is threaded in ahead of the written
-    /// arguments. Nothing ambient and no runtime search: the word is a local
-    /// this body already holds, and the instance id inside the forwarder is a
-    /// const seat off the roster.
-    ///
-    /// A body with NO marked receiver inserts nothing and lowers the call
-    /// verbatim — because the refusal is the front end's, not this pass's. The
-    /// call site is **E0508** on both the check and the emit path, from one
-    /// decision (`ck_driver::dispatch::resolve_ops`) reading the SAME fact this
-    /// pass reads: `Body::has_receiver`. So the arity-short call this leaves
-    /// behind can never reach codegen — the two cannot disagree, because they
-    /// are one condition.
-    ///
-    /// (The Supervisor registry base needs no rewrite of its own: it travels as
-    /// an ordinary `sup` / `c.sup` value — no global cell.)
+    /// An interface operation served by an instance FORWARDER once took the
+    /// caller's own receiver as a leading argument (owner ruling #37(b)). It
+    /// does not any more (#47): the Supervisor is placed, so the forwarder
+    /// reaches the registry through a constant and its signature is the
+    /// operation's own. Nothing is inserted here — a call's arguments are the
+    /// arguments it was written with.
     fn lower_call_args(
         &mut self,
         hid: HirExprId,
@@ -232,13 +220,7 @@ impl Lowering<'_> {
     ) -> Result<Vec<ExprId>, LowerError> {
         let call_span = self.hir.expr(hid).span;
         let release_recv = self.seats.release(call_span);
-        let mut lowered = Vec::with_capacity(args.len() + 1);
-        if let Some(op) = op_callee
-            && self.seats.needs_cell(op)
-            && let Some(cell) = self.seats.cell()
-        {
-            lowered.push(self.local_ref(cell, call_span));
-        }
+        let mut lowered = Vec::with_capacity(args.len());
         for (i, &arg) in args.iter().enumerate() {
             if op_callee.is_some() {
                 self.reject_payload_value(arg)?;

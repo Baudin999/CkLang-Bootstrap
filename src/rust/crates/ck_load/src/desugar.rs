@@ -110,16 +110,6 @@ pub struct DesugaredModule {
     /// the only record that the binding was ever written, exactly as
     /// [`Self::actor_names`] is for the keyword itself.
     pub actor_provides: Vec<ActorProvides>,
-    /// The generated RECEIVER binders — the `c` token of every fn an author's
-    /// own code runs inside (`spawn`, each `receive`, each `Ops` method,
-    /// `despawn`). Byte ranges into [`src`](Self::src).
-    ///
-    /// This is what makes a stateful provider operation callable (owner ruling
-    /// #37(b)): `Tally::bump(3)` lowers with the caller's own receiver threaded
-    /// in, and "which local is the receiver" is a fact only the expansion that
-    /// WROTE the binder holds. A body with no mark here has no receiver
-    /// context, which is E0508 at any such call.
-    pub receiver_binders: Vec<(usize, usize)>,
     /// The actors on this page that declare a `receive` set, and therefore
     /// REGISTER when they start — the fact `crate::program::Roster` takes as
     /// its `registered` input (a transient start consumes no instance id).
@@ -243,7 +233,6 @@ pub fn desugar_actors(
         expansions: marks.expansions,
         send_sites: marks.send_sites,
         actor_provides: marks.actor_provides,
-        receiver_binders: marks.receiver_binders,
         registered_actors: marks.registered_actors,
     })
 }
@@ -261,7 +250,6 @@ pub(crate) struct Marks {
     pub(crate) expansions: Expansions,
     pub(crate) send_sites: Vec<SendSite>,
     pub(crate) actor_provides: Vec<ActorProvides>,
-    pub(crate) receiver_binders: Vec<(usize, usize)>,
     pub(crate) registered_actors: Vec<String>,
 }
 

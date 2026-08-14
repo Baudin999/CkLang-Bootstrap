@@ -115,13 +115,6 @@ impl ProviderTable {
         self.by_effect.get(&effect).map_or(&[], Vec::as_slice)
     }
 
-    /// Every `(effect, providers)` row, for a caller that needs the whole
-    /// table rather than one effect's — the driver's forwarder-op scan
-    /// (`ck_driver::compile::maps::cell_ops`).
-    pub fn iter(&self) -> impl Iterator<Item = (EffectId, &[ProviderEntry])> {
-        self.by_effect.iter().map(|(&e, v)| (e, v.as_slice()))
-    }
-
     /// Number of distinct effects that have at least one provider.
     #[must_use]
     pub fn len(&self) -> usize {

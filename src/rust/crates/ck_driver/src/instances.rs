@@ -37,6 +37,13 @@ pub(crate) struct InstanceRow {
 /// Every provider actor in the closure, with its roster verdict.
 pub(crate) struct ProviderInstances {
     rows: Vec<InstanceRow>,
+    /// Whether this closure's boot PLACES a root Supervisor (owner ruling #47).
+    /// A declared instance's field address is only half of "can this call reach
+    /// it": the liveness probe reads the registry, and the registry IS the
+    /// root's own placed region. No placed root, no cell — and nothing left to
+    /// fall back on now that the forwarder takes no caller context, which is
+    /// what **E0508** refuses.
+    rooted: bool,
 }
 
 impl ProviderInstances {
@@ -72,7 +79,17 @@ impl ProviderInstances {
                 });
             }
         }
-        Self { rows }
+        Self {
+            rows,
+            rooted: loaded.files.iter().any(|f| f.root_start.is_some()),
+        }
+    }
+
+    /// Whether this closure's boot places a root Supervisor — see
+    /// [`rooted`](Self::rooted).
+    #[must_use]
+    pub(crate) const fn rooted(&self) -> bool {
+        self.rooted
     }
 
     /// The row for the provider module `name`, if it is an actor provider.

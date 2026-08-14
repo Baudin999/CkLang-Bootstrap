@@ -332,7 +332,6 @@ fn build_closure_tables(
         seat_consts: std::collections::HashMap::new(),
         plex_seats: std::collections::HashMap::new(),
         plex: super::placement::ProgramPlex::default(),
-        cell_ops: std::collections::HashSet::new(),
     }
 }
 

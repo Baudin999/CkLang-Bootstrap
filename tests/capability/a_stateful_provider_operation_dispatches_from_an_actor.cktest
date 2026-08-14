@@ -21,7 +21,9 @@ const deps: List<String> = []
 //          grows). No runtime search, nothing ambient.
 // Position: the caller HOLDS a receiver — `Main`'s own `spawn` body. The
 //          sibling position, a caller that does not, is
-//          `a_stateful_provider_operation_needs_a_receiver` (E0508).
+//          `a_stateful_provider_operation_dispatches_from_a_free_fn`, which
+//          since owner ruling #47 reaches the same instance by the same three
+//          compiler-placed constants.
 //
 // WHAT `runs: 132` PROVES, and why a clean compile would prove nothing. 132 is
 // the SIGFPE of an integer division by zero (`integer_division_by_zero_traps`

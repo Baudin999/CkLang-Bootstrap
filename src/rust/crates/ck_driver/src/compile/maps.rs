@@ -427,32 +427,6 @@ pub(crate) fn build_actor_provides(loaded: &LoadedProject) -> Vec<Vec<ActorProvi
         .collect()
 }
 
-/// The interface operations whose provider `fn` is an instance FORWARDER
-/// (owner ruling #37(b)) — the set the lowering threads the caller's receiver
-/// into, and the one the call-site gate refuses without one.
-///
-/// Read off the built provider table rather than off the desugar's rows,
-/// because "which fn services this op" is the table's decision: an effect with
-/// two providers resolves by config, and only the entry that WON says whether
-/// what it won with is a forwarder.
-#[must_use]
-pub(crate) fn cell_ops(
-    providers: &ck_resolve::ProviderTable,
-    effects: &ProjectEffectTable,
-    interner: &Interner,
-) -> std::collections::HashSet<ck_hir::OpId> {
-    providers
-        .iter()
-        .flat_map(|(effect, entries)| {
-            entries.iter().flat_map(move |e| {
-                e.receiver_ops
-                    .iter()
-                    .filter_map(move |&n| effects.operation_named(effect, n, interner))
-            })
-        })
-        .collect()
-}
-
 /// Locate the closure's compiler-lowered `Assert` operations — **the driver
 /// seam for the assert tier** (slice 3a, 2026-08-13).
 ///

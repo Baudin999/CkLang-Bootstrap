@@ -225,29 +225,13 @@ pub(crate) fn seat_facts_for(
     let placements = file.plex_seats.iter().map(|s| s.expr).chain(
         file.actor_provides
             .iter()
-            .flat_map(|p| p.placement_seats.iter().copied()),
+            .flat_map(|p| p.placement_seats.iter().chain(&p.sup_seats).copied()),
     );
     for range in placements {
         let s = span(range);
         if let Some(&field) = tables.plex_seats.get(&s) {
             out.insert_plex(s, field);
         }
-    }
-    // The PROVIDER CELL (owner ruling #37(b)): which local of this body is the
-    // actor receiver a stateful provider operation resolves its instance
-    // through, and which operations need it. The receiver marks are the
-    // desugar's own (`ck_load::desugar::members::receiver_param`) and scope
-    // themselves per body exactly as the binder seats above do — a mark that
-    // belongs to another fn resolves to no local here.
-    if let Some(cell) = file
-        .receiver_binders
-        .iter()
-        .find_map(|b| local_at(span(*b)))
-    {
-        out.set_cell(cell);
-    }
-    for &op in &tables.cell_ops {
-        out.insert_cell_op(op);
     }
     out
 }

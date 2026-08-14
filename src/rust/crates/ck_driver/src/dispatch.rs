@@ -18,17 +18,15 @@ use crate::instances::ProviderInstances;
 
 /// One interface-operation call, as either walk hands it to the decision.
 ///
-/// `has_receiver` is the #37(b) fact: whether an actor receiver is in scope at
-/// this call, which is what a STATEFUL provider operation resolves its instance
-/// through. The two walks read it from the two forms of the same body — the
-/// check path from the resolved body's locals against the desugar's receiver
-/// marks, the emit path from `floor_ir::Body::has_receiver`, which the lowering
-/// set from those same marks.
+/// A call is an operation and a span, and nothing about where it was written:
+/// owner ruling #47 took the caller's position out of the decision entirely —
+/// a stateful provider operation resolves its instance from the PROGRAM's text
+/// (the placed Supervisor, the placed instance, the roster position), so a free
+/// `fn` and a `receive` handler ask exactly the same question.
 #[derive(Clone, Copy)]
 pub(crate) struct OpCall {
     pub(crate) op: ck_hir::OpId,
     pub(crate) span: Span,
-    pub(crate) has_receiver: bool,
 }
 
 /// Build the **compile-time DI** dispatch across a set of bodies: every interface
@@ -64,12 +62,10 @@ pub(crate) fn build_op_dispatch(
     mock_bindings: &std::collections::HashMap<ck_hir::OpId, FnId>,
 ) -> (OpDispatch, Vec<Diagnostic>) {
     let ops = bodies.iter().flat_map(|body| {
-        let has_receiver = body.has_receiver();
-        body.iter().filter_map(move |expr| match expr.kind {
+        body.iter().filter_map(|expr| match expr.kind {
             ExprKind::Ref(Resolution::Op(op)) => Some(OpCall {
                 op,
                 span: expr.span,
-                has_receiver,
             }),
             _ => None,
         })
@@ -127,11 +123,10 @@ fn resolve_ops(
         if lowered.contains(&op_id) {
             continue;
         }
-        // Decided ONCE per (op, caller position): an op called from ten places
-        // is one diagnostic — but a caller WITH a receiver and one without are
-        // two different questions about the same op (#37(b)), so both are
-        // asked, and the receiver-less one gets its own honest refusal.
-        if !seen.insert((op_id, call.has_receiver)) {
+        // Decided ONCE per op: the decision reads the program's roster and the
+        // provider table, never the call's position (#47), so an op called from
+        // ten places is one question and one diagnostic.
+        if !seen.insert(op_id) {
             continue;
         }
         // E2: an op bound to a bundled `test { }` mock dispatches straight to
@@ -161,9 +156,9 @@ fn resolve_ops(
                 continue;
             }
         };
-        // The STATEFUL provider gate (#37(b) / #42's mapping): an operation
-        // served by an instance forwarder needs a receiver to resolve through
-        // and exactly one registered instance to resolve to.
+        // The STATEFUL provider gate (#37(b) / #42's mapping, re-cut by #47):
+        // an operation served by an instance forwarder needs exactly one
+        // registered instance to resolve to, and a placement to reach it by.
         if entry.needs_instance(op_name)
             && let Err(diag) =
                 instance_gate((effect_name, op_name), entry, &call, instances, interner)
@@ -180,8 +175,8 @@ fn resolve_ops(
 }
 
 /// The refusals a STATEFUL actor-provider operation can hit, all four of them
-/// at the CALL SITE because that is where the two facts meet: the caller's
-/// position, and what `Program.ck` declares.
+/// at the CALL SITE because that is where the facts meet: what `Program.ck`
+/// declares, and whether the compiler could PLACE what it declared.
 ///
 /// Each body hands the author the exact line to write (the #36 precedent — "a
 /// refusal whose fix is one honest line should hand the author that line").
@@ -194,24 +189,6 @@ fn instance_gate(
 ) -> Result<(), Diagnostic> {
     let (effect, op) = (names.0, interner.resolve(names.1));
     let provider = interner.resolve(entry.name);
-    // The caller's position first (#37(b)): without a receiver there is no cell
-    // to resolve through, and no roster line can supply one.
-    if !call.has_receiver {
-        return Err(Diagnostic::error(
-            "E0508",
-            format!(
-                "`{effect}::{op}` is a STATEFUL provider operation — `{provider}`'s \
-                 handler reaches actor state, so the call needs a provider \
-                 INSTANCE, and an instance is reached through the caller's own \
-                 actor receiver. This caller has none. Receiver context exists \
-                 inside the actor substrate: move the call into an `actor`'s \
-                 `spawn`, a `receive` handler, or a helper of one. (A free `fn` \
-                 — `fn main` included — keeps every STATELESS provider \
-                 operation: those resolve exactly as before.)"
-            ),
-            call.span,
-        ));
-    }
     let Some(row) = instances.by_provider(provider) else {
         return Err(missing_instance(
             (effect, op, provider),
@@ -221,7 +198,12 @@ fn instance_gate(
         ));
     };
     match row.binding {
-        InstanceBinding::Bound(_) => Ok(()),
+        InstanceBinding::Bound(_) if instances.rooted() => Ok(()),
+        InstanceBinding::Bound(_) => Err(unreachable_placement(
+            (effect, op, provider),
+            &row.path,
+            call.span,
+        )),
         InstanceBinding::Undeclared => Err(missing_instance(
             (effect, op, provider),
             &row.path,
@@ -259,6 +241,51 @@ fn instance_gate(
             call.span,
         )),
     }
+}
+
+/// **E0508** — a stateful operation whose provider PLACEMENT does not reach
+/// this call (owner ruling #47's re-cut of #37(b), 2026-08-14).
+///
+/// # The one fact this code carries, restated (owner ruling #42, rider r1)
+///
+/// > A stateful provider operation reaches its instance through two compiler-
+/// > placed addresses — the ROOT Supervisor's registry cell and the instance's
+/// > own field in the program plex. E0508 is the refusal that says the program
+/// > has a declared instance but no placement to reach it through.
+///
+/// It used to mean "wrong caller position" — a free `fn` had no receiver to
+/// read `c.sup` out of, so the forwarder had no cell. #47 removed that
+/// question: the Supervisor is an actor and nothing is special, so the boot
+/// places it and every caller reaches the same constant. What survives is the
+/// other half of the same sentence — a call whose provider was declared but
+/// whose placement the compiler did not fold cannot resolve to an address, and
+/// there is nothing left to fall back on. One code, one fact.
+///
+/// # Its retirement is named, not open-ended (owner ruling #47, rider 2)
+///
+/// This code exists because placement is still PARTIAL: the boot places the
+/// root and the roster's registered rows, and nothing else. When sizes **S3**
+/// places everything a program can start, every declared instance has a field
+/// by construction, the condition above becomes unwritable, and **E0508
+/// retires with its cell** — it must not linger as a zombie code guarding a
+/// state the compiler can no longer be in.
+fn unreachable_placement(names: (&str, &str, &str), path: &str, span: Span) -> Diagnostic {
+    let (effect, op, provider) = names;
+    Diagnostic::error(
+        "E0508",
+        format!(
+            "`{provider}` cannot service `{effect}::{op}` here: its handler reaches \
+             actor state, so the call resolves to a PLACED address — the declared \
+             instance's field in the program plex, reached through the root \
+             Supervisor's placed registry cell. `Program.ck` declares \
+             `(| {path}, 1 |)`, but this program's boot places no root, so there \
+             is no cell to resolve through and no caller can supply one (an \
+             instance's location is a compile-time fact, owner ruling #43 — never \
+             a handle threaded through frames). Build this program through an \
+             entry that boots its roster"
+        ),
+        span,
+    )
 }
 
 /// **E0505** for a provider whose roster line is missing — the INSTANCE shape of

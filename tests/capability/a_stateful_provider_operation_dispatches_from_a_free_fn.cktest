@@ -1,0 +1,149 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "a_stateful_provider_operation_dispatches_from_a_free_fn"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// STATUS: WORKS — the position that used to be refused, and the ruling that
+//         turned the refusal into a dispatch.
+//
+// CELL: a stateful actor-provider operation called from a FREE `fn` — the
+//       app's own `fn main`, which holds no actor receiver — against a roster
+//       declaring exactly one instance.
+//
+// Law:     owner ruling #47, 2026-08-14 (the re-cut #37's own note queued).
+//          "The Supervisor is an actor and NOTHING IS SPECIAL: rostered,
+//          therefore placed BY THE SAME record law. `must_base(<placed sup>,
+//          id)` then needs no caller context; the forwarder drops host/ck_sup
+//          whole. The free-fn caller is NOT ambient state returning: it SENDS
+//          to a declared instance whose location derives from the program's own
+//          text — declared in Program.ck, resolved at compile time, nothing
+//          hidden."
+// Position: the CALLER holds NO receiver. The sibling position, a caller that
+//          does, is `a_stateful_provider_operation_dispatches_from_an_actor`,
+//          and the two now reach the SAME instance by the same three constants.
+//
+// WHAT THIS CELL REPLACES. It occupies the slot of
+// `a_stateful_provider_operation_needs_a_receiver`, which pinned `typecheck:
+// E0508` at this exact position while an instance was reached through the
+// caller's own `c.sup`. That was true of the SCAFFOLDING, not of the language:
+// with the root Supervisor placed, the registry cell is a compile-time constant
+// like every other placed address, so the caller's position stopped being a
+// fact the decision reads at all (`ck_driver::dispatch::OpCall` no longer
+// carries one). The cell is rewritten rather than kept beside a new one because
+// "a caller without a receiver" is no longer a POSITION the matrix can
+// distinguish — one cell per (law, position), and this is that cell.
+//
+// WHAT `runs: 132` PROVES, and why a clean compile would prove nothing. 132 is
+// the SIGFPE of an integer division by zero (`integer_division_by_zero_traps`
+// pins that leaf independently). The divisor is `hits - 7`, computed inside the
+// provider's OWN handler over its OWN state. It is zero — and the program
+// therefore dies at exactly this point — if and only if:
+//
+//   * `Tally::bump(3)` reached a live registered `Counter` instance from a free
+//     `fn` (otherwise `Supervisor::must_base` raises `Registry::Gone` and the
+//     exit code is the crash's, not this one) — which is the whole claim;
+//   * `Tally::bump(4)` reached THE SAME instance, and the 3 was still there —
+//     the state PERSISTED across two separate operation calls;
+//   * `Tally::probe(7)` reached that same instance a third time and read 7.
+//
+// If any of those were wrong the divisor is non-zero, the division succeeds,
+// `Tally::halt()` stops the provider, and the program exits **0**. So the two
+// outcomes are 132 (correct) and 0 (any mis-dispatch) — both terminating, which
+// is why the cell cannot hang the gate in either direction.
+//
+// WHY NO RESULT IS BOUND. `let a = Tally::bump(3)` would give `fn main` a frame
+// slot whose type the size walk leaves unresolved (a gap of the SIZE WALK, not
+// of this law: it is what a free `fn` binding ANY effect operation's result
+// hits, stateless providers included), and a `fn main` entry with an unbounded
+// footprint is refused by the E0760 door. Discarding the results keeps this
+// cell about DISPATCH; the provider's own handler holds the discriminator.
+//
+// WHY `halt` EXISTS: program exit is the registry emptying (§3a), and a
+// registered provider drives its own tick forever. Ruling #39 names the shape —
+// "explicit-kill-by-the-run-owner": whoever owns the run kills its providers
+// when done. `Tally::halt()` is that kill, spelled as an ordinary operation.
+//
+// WHY `Main.ckh` EXPORTS `main`: an app that declares instances boots through
+// the entry shell, which CALLS this `fn main` (owner rulings #34/#36), and a
+// cross-module call reaches only what the header declares — E0608 otherwise.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Counter::Counter, 1 |)
+];
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Int
+  fn probe(expected: Int) -> Int
+  fn halt() -> Unit
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+// A provider that needs its own state: every handler below reaches `hits`, so
+// the receiver analysis emits each as a `CounterOps` method, and the desugar
+// emits the `ck_op_*` forwarder that makes it an operation. The forwarder takes
+// the operation's OWN parameters and nothing else (#47).
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  // The receive slot is what makes this instance REGISTER rather than settle as
+  // a transient below the Supervisor — see
+  // `a_transient_stateful_provider_cannot_service`.
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + m.n);
+  }
+
+  fn bump(n: Int) -> Int {
+    hits with mut (hits + n);
+    hits
+  }
+
+  fn probe(expected: Int) -> Int {
+    let d = 1 / (hits - expected);
+    d
+  }
+
+  fn halt() -> Unit {
+    stop();
+  }
+}
+
+# page: /Main.ckh
+
+mod Main
+
+fn main() -> Int
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+  Tally::bump(3);
+  Tally::bump(4);
+  Tally::probe(7);
+  Tally::halt();
+  0
+}
+
+# capability
+
+runs: 132

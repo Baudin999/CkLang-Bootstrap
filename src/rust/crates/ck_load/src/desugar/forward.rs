@@ -17,8 +17,8 @@
 //! # The two fns, and why there are two
 //!
 //! ```text
-//! fn ck_op_bump(host: usize, n: Int) -> Unit {
-//!   let live = Supervisor::must_base(ck_sup(host), 0::usize);
+//! fn ck_op_bump(n: Int) -> Unit {
+//!   let live = Supervisor::must_base(0::usize, 0::usize); // both PLACEMENT/const-seated
 //!   let base = live;                // PLACEMENT-seated (#43) to a constant
 //!   ck_ins_bump(Counter { … }, n)   // arg 0 release-seated to `base`
 //! }
@@ -43,14 +43,22 @@
 //! decoy literal below is never evaluated at all: the seat replaces arg 0
 //! before any of it is lowered.
 //!
-//! # Where the two words come from — both compile-time facts
+//! # Where the three words come from — all compile-time facts (owner ruling #47)
 //!
-//! - **the cell** (`host`): the CALLER's own receiver, threaded in at lowering
-//!   from the receiver-binder mark [`super::members::receiver_param`] wrote
-//!   ("a stateful provider operation needs an instance receiver; receiver
-//!   context exists inside the actor substrate" — #37(b), refused as **E0508**
-//!   where there is none). `ck_sup` reads its `sup` header word: nothing
-//!   ambient, nothing global, no runtime search.
+//! There is **no caller context left**. The forwarder took a `host` parameter
+//! for exactly one reason — reading the caller's `c.sup` to reach the
+//! Supervisor — and #47 removed the reason: the Supervisor is an actor and
+//! nothing is special, so the boot PLACES it like every declared instance and
+//! its cell is a constant too. The `host` parameter, the `ck_sup` reader and
+//! the two header offsets it spelled are gone with it, and a free `fn` calls a
+//! placed provider's stateful operation exactly as an actor body does — not
+//! because ambient state came back, but because it SENDS to a declared instance
+//! whose location derives from the program's own text.
+//!
+//! - **the cell** (arg 0 of `must_base`): a PLACEMENT seat on the ROOT's field
+//!   — the Supervisor the boot started before the roster, at plex offset 0
+//!   (`ck_load::desugar::boot`). It is the same word `c.sup` used to carry,
+//!   read off the compiler's own placement instead of out of a running frame.
 //! - **the address** (`base`): once the instance is DECLARED, where it lives
 //!   is a compile-time fact (owner ruling #43) — a field of the program plex,
 //!   at an offset the record law computed. So `base` carries a PLACEMENT seat
@@ -58,13 +66,18 @@
 //!   where it was, for exactly what it is: the LIVENESS truth. A kill
 //!   deregisters, so `must_base` still raises `Registry::Gone` for a stopped
 //!   instance and the trap law is untouched — what stops being a runtime
-//!   question is only WHERE, never WHETHER. Un-seated (no roster placement)
-//!   the alias is the registry base, i.e. byte-for-byte the old lowering.
+//!   question is only WHERE, never WHETHER.
 //! - **the id** (`0::usize`): a const seat the driver settles to the actor's
 //!   **roster position** (#38 — `crate::program::Roster::instance_binding`).
-//!   The placeholder never survives into a program that is allowed to link: a
-//!   roster that does not bind exactly one registered instance is E0504/E0505
-//!   at the call site, and an operation nothing calls is never reached.
+//!
+//! None of the three placeholders survives into a program that is allowed to
+//! link. A roster that does not bind exactly one registered instance is
+//! E0504/E0505 at the call site; a bound instance the compiler cannot place is
+//! E0761 at its roster line; and a stateful operation whose provider placement
+//! does not reach the call is **E0508** (`ck_driver::dispatch`). The
+//! pre-placement fail-safe — "un-seated, the alias is the registry base" — has
+//! RETIRED with `host`: there is no un-seated reading of a cell nobody passed,
+//! so the refusal carries what the fallback used to.
 
 use std::fmt::Write as _;
 
@@ -104,9 +117,8 @@ pub(super) fn provide(
     ));
 }
 
-/// Emit the forwarder pair for every stateful handler of a PROVIDER actor,
-/// plus the one `sup` reader they share, and report which operations they
-/// serve.
+/// Emit the forwarder pair for every stateful handler of a PROVIDER actor, and
+/// report which operations they serve.
 ///
 /// `instance_seats` collects the `0::usize` id placeholders — all of this
 /// actor's, because they all take the same roster id.
@@ -129,7 +141,13 @@ fn emit_forwarders(
     if readable.is_empty() {
         return Vec::new();
     }
-    emit_sup_reader(out);
+    out.push_str(
+        "// ck-generated provider forwarders (owner rulings #37(b)/#47): a stateful\n\
+         // provider operation resolves its instance from the PROGRAM'S OWN TEXT — the\n\
+         // Supervisor's placed cell, the actor's placed field and its roster position,\n\
+         // all three settled by the compiler. No caller context, no ambient cell, no\n\
+         // runtime search.\n",
+    );
     let mut rows = Vec::with_capacity(readable.len());
     for (parts, args) in readable {
         emit_one(name, bindings, parts, &args, out, marks, seats);
@@ -139,30 +157,6 @@ fn emit_forwarders(
         });
     }
     rows
-}
-
-/// The caller's Supervisor cell, read off its record's `sup` header word.
-///
-/// Every actor's record carries the compiler-appended header in one fixed order
-/// (§6: `id`, `sup`, `tick`, then the actor's own bindings) — the same layout
-/// `Supervisor.ck` addresses its own registry state by and `drive.rs` reads the
-/// tick handle out of (`ck_hoff`). `host` is the CALLER's record base, whose
-/// type this page does not know, so `c.sup` is spelled at the word level
-/// exactly as those two do. The two offsets are written ONCE each, here.
-fn emit_sup_reader(out: &mut String) {
-    out.push_str(
-        "// ck-generated provider forwarders (owner ruling #37(b)): a stateful provider\n\
-         // operation resolves its instance through the CALLER's receiver — no ambient\n\
-         // cell, no runtime search. These two offsets are the compiler-appended actor\n\
-         // header, per the record layout law (§6: id, sup, tick, then the bindings) —\n\
-         // the same layout `Supervisor.ck` and the drive's `ck_hoff` address by.\n\
-         fn ck_soff() -> usize = 8::usize\n\n\
-         fn ck_hdrz() -> usize = 24::usize\n\n\
-         // `c.sup`, spelled for a receiver whose type this page does not know.\n\
-         fn ck_sup(host: usize) -> usize {\n  \
-         Floor::load::<usize>(Floor::address_at(Region { offset: host, size: ck_hdrz() }, ck_soff()))\n\
-         }\n\n",
-    );
 }
 
 /// One handler's forwarder pair.
@@ -182,17 +176,22 @@ fn emit_one(
     let comma = if declared.is_empty() { "" } else { ", " };
     let passed = args.join(", ");
 
-    // The entry point the provider table binds the operation to. `must_base`
-    // may raise (`Registry::Gone` for a stopped instance), so it sits in a
-    // `let` initializer — LC10's shape, the same one `ck_send_*` uses.
+    // The entry point the provider table binds the operation to — the operation's
+    // OWN signature, nothing prepended (#47: the forwarder takes no caller
+    // context). `must_base` may raise (`Registry::Gone` for a stopped instance),
+    // so it sits in a `let` initializer — LC10's shape, as `ck_send_*` uses.
     let _ = write!(
         out,
-        "fn ck_op_{op}(host: usize{comma}{declared}) {ret} {{\n  let live = Supervisor::must_base(ck_sup(host), "
+        "fn ck_op_{op}({declared}) {ret} {{\n  let live = Supervisor::must_base("
     );
+    let sup_start = out.len();
+    out.push_str("0::usize");
+    seats.sup.push((sup_start, out.len()));
+    out.push_str(", ");
     let seat_start = out.len();
     out.push_str("0::usize");
     seats.instance.push((seat_start, out.len()));
-    out.push_str("); // id const-seated to this actor's roster position (#38)\n  let ");
+    out.push_str("); // cell PLACEMENT-seated to the root Supervisor's field (#47); id const-seated to this actor's roster position (#38)\n  let ");
     let b_start = out.len();
     out.push_str("base");
     let binder = (b_start, out.len());
@@ -200,7 +199,7 @@ fn emit_one(
     let place_start = out.len();
     out.push_str("live");
     seats.placement.push((place_start, out.len()));
-    out.push_str("; // PLACEMENT-seated to this instance's field in the program plex (#43); un-seated it is the registry base, unchanged\n  ");
+    out.push_str("; // PLACEMENT-seated to this instance's field in the program plex (#43)\n  ");
     let call_start = out.len();
     let _ = write!(
         out,

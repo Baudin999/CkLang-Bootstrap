@@ -1,0 +1,76 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "a_provider_operation_in_a_test_fn_does_not_lower"
+const deps: List<String> = []
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Int
+}
+
+# page: /Counter.ckh
+
+mod Counter
+
+fn bump(n: Int) -> Int
+
+# page: /Counter.ck
+
+mod Counter provides Tally
+
+fn bump(n: Int) -> Int {
+  n + 1
+}
+
+# page: /Main.ck
+
+// STATUS: BROKEN — valid CkLang the compiler cannot emit yet. A `test fn` is an
+//         entry like any other (one law, no shadow language), so calling a
+//         provider operation from one is ordinary code; the test path's own
+//         lowering does not reach the DI dispatch, and codegen refuses the call
+//         it was handed. `Unsupported`, not a diagnostic.
+//
+// CELL: an interface effect operation called from a `test fn` body.
+//
+// Law:     docs/effects.md — an interface call resolves to its provider by the
+//          locked tree-search, and the resolution is the same one every entry
+//          shape gets (owner ruling #34: "entry is an entry, not a topology
+//          class"; ruling #41: a test binary IS a program).
+// Position: the `ckc test` entry. The run-path siblings both work:
+//          `an_actor_provides_an_effect` (stateless, free `fn main`) and
+//          `a_stateful_provider_operation_dispatches_from_a_free_fn`.
+//
+// THE PROVIDER HERE IS STATELESS ON PURPOSE. This wall is not about state: a
+// module provider's plain `fn` hits it exactly as a stateful actor provider's
+// forwarder does, which is what makes it the TEST PATH's gap and not the
+// provider form's. It is recorded here because owner ruling #47's firing-set
+// measurement walked this position: it used to answer `typecheck: E0508` for a
+// STATEFUL operation only ("a caller with no receiver"), and with that fact
+// retired it falls onto the same wall its stateless twin was already on. The
+// refusal did not move; the masking did.
+//
+// `entry: test` is load-bearing: the same page under `entry: run` compiles and
+// exits 0, because a `test fn` body is inert on the run path
+// (`test_fn_body_is_inert_on_the_run_path`). Two entries, two outcomes, one
+// source — the `entry:` selector's own precedent.
+//
+// Retires with the test-path lowering that threads the provider dispatch (the
+// same slice #43 names as "the test binary gets a boot phase" territory).
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn a_provider_operation_from_a_test() -> Unit {
+  Tally::bump(3);
+}
+
+# capability
+
+entry: test
+codegen: Unsupported
