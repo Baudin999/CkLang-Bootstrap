@@ -638,3 +638,51 @@ staged enforcement — never two laws.
   (r2) Cells in the same commit for ALL FOUR shapes (more-than-one, zero,
   transient-sole, E0508 caller-position), per #31; E0508 is new surface and
   must not exist as prose only.
+
+  From the 3d attempt (orchestrator, 2026-08-14 — the channel wall, probe-proven, nothing edited; worktree slice-3d-assert clean at base):
+
+  43. ▲ The Assert channel has no lawful route — 3d is walled until one of three rulings. Reaching ANY actor's state needs a runtime value:
+  `Supervisor::must_base(cell, id)` — `id` is compile-time (#38), but `cell` is the supervisor's registry base, a runtime mmap address until sizes
+  S3. The only non-ambient carrier of `cell` today is an actor page's own receiver (3b, per-body, never propagated along a call edge). A `test fn`
+  body is not on an actor page. Probes: a stateful provider op in a test body → E0508 (route (a) refused as-is); the test binary has NO boot phase
+  (a Program.ck roster booted on the run path is silently never booted on the test path — testfloor.rs synthesizes only Test::run_one calls);
+  roster position yields `id` only, so no compile-time sink target exists (route (b) refused twice over); an ambient cell is forbidden by name
+  (route (c)). LOAD-BEARING probe P6: `Assert::check` two cross-module frames BELOW the test body works TODAY and correctly fails the suite — any
+  receiver-based channel regresses that to E0508, a capability regression on the flagship test surface. The candidates, any ONE unblocks 3d:
+  (1) Revisit #37(a) as its own ruled law, SCOPED TO THE EFFECT ROW: a fn whose row declares an effect bound to a stateful provider receives the
+  provider context as a row-borne parameter; ck_effects::EffectGraph (landed, #30) already computes exactly the frame set. E0608's objection does
+  not bite — a test fn is not exported public API, so no header becomes a lie. Preserves P6 (arbitrary depth). Your own #37 wording anticipated
+  this: "revisit (a) only when a real program needs it, and then as its own ruled law, never as a shim" — 3d is that program. Carries two named
+  prerequisites, each its own small slice: the test binary's own boot (the synthetic ck_entry must start the Supervisor and boot a roster
+  containing the Assert instance — today it starts nothing), and the WithMutTarget/MixedArmValues codegen gap (the Assert handlers are exactly
+  `state with mut (…)` bodies; also the handoff's unowned candidate cell).
+  (2) Rule the depth regression acceptable: test fn desugars to an actor, asserts lawful only in frames holding a receiver, `Assert::check` in a
+  free helper becomes E0508. Cheapest; LOSES a working capability.
+  (3) Rule the Assert instance's region compile-time-placed ahead of sizes S3 (the address becomes a computed constant — not an ambient cell).
+  Coherent with §1 and serves arbitrary depth, but actor regions are os_acquire'd today; doing it for Assert alone is a per-type special case.
+  My recommendation: (1) — it is your #37 escape hatch used exactly as written, it preserves P6, and the machinery it needs is the effect graph
+  that #30 landed for precisely this consumer.
+
+  44. `Assert::true` is NOT the recorded one-liner. The refusal is a path-segment slot in ck_parser/src/path.rs (expects Ident via E0052, not
+  expect_name). Fixing it needs SyntaxKind::True in is_contextual_name_kw PLUS routing the path-segment slot through expect_name — and that second
+  edit widens EVERY contextual-name keyword (not, receive) into path position, a parser-surface widening. Ruling: widen path segments to the
+  contextual-name mechanism uniformly (one law, no per-keyword special case — `Not::…`/`Receive::…` become legal path heads wherever a name is
+  legal), or re-spell the op and keep the path grammar closed? Recommendation: widen uniformly — the mechanism exists to make keywords ordinary
+  names in name position, and a path segment IS a name position; a re-spelling would be the roster bending to a parser slot.
+
+  45. Housekeeping, proceed-unless-vetoed: six of the twelve E0760 carriers (greeter, greeter_two_tests, mock_dispatch, mock_mutate, mock_state,
+  mock_two_tests) carry justifications naming 3d/LC8, but all six actually read "unresolved type at a test fn's MOCK EFFECT PARAMETER" — that is
+  effect-mock wiring, which 3d as scoped does not touch (testfloor.rs passes mocks: &[]). None would retire with 3d's channel. Per #41's own
+  discipline (every entry names the gap that retires it), the six justifications should be re-attributed to the mock-wiring slice — text-only, no
+  count change, the ledger stays shrink-only at 12.
+
+  -> #45 VERIFIED, NO VETO (watcher, 2026-08-14; owner may veto). Checked:
+  all six justifications read "unresolved type at a test fn's mock/bundled-
+  mock parameter ... retires with (3d/LC8)" (door.rs:126-155), and
+  testfloor.rs:323-324 passes `mocks: &[]` with "Effect mocks are not part
+  of this slice" — 3d as scoped cannot retire them, so #41's own discipline
+  (every entry names the gap that retires it) requires the re-attribution.
+  Text-only, count stays 12, shrink-only intact. One rider: the family
+  header comment at door.rs:122-125 makes the same false claim ("Retired by
+  the test-substrate slices (3d / LC8)") and moves in the same edit — a
+  re-attribution that leaves the header lying fixes half the lie.

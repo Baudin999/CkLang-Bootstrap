@@ -121,37 +121,39 @@ pub const CARRIERS: &[Carrier] = &[
     },
     // -- the test-substrate gap: a `test fn` that takes a mock effect parameter
     //    binds it at a type the checker leaves `Unknown`, so the test entry's
-    //    frame carries an unresolved slot. Retired by the test-substrate slices
-    //    (3d / LC8) that give a mock parameter its resolved type.
+    //    frame carries an unresolved slot. Retired by the EFFECT-MOCK WIRING
+    //    slice that gives a mock parameter its resolved type (re-attributed per
+    //    questions.md #45 — 3d as scoped passes `mocks: &[]` and cannot retire
+    //    these; 3d/LC8 was the wrong owner).
     Carrier {
         app: "greeter",
         why: "unresolved type at a `test fn`'s mock effect parameter (`l: Log`); \
-              retires with the test-substrate slices (3d/LC8)",
+              retires with the effect-mock wiring slice (#45)",
     },
     Carrier {
         app: "greeter_two_tests",
         why: "unresolved type at a `test fn`'s mock effect parameter, twice; \
-              retires with the test-substrate slices (3d/LC8)",
+              retires with the effect-mock wiring slice (#45)",
     },
     Carrier {
         app: "mock_dispatch",
-        why: "unresolved type at a `test fn`'s bundled-mock parameter; retires with \
-              the test-substrate slices (3d/LC8)",
+        why: "unresolved type at a `test fn`'s bundled-mock parameter; retires \
+              with the effect-mock wiring slice (#45)",
     },
     Carrier {
         app: "mock_mutate",
-        why: "unresolved type at a `test fn`'s bundled-mock parameter; retires with \
-              the test-substrate slices (3d/LC8)",
+        why: "unresolved type at a `test fn`'s bundled-mock parameter; retires \
+              with the effect-mock wiring slice (#45)",
     },
     Carrier {
         app: "mock_state",
-        why: "unresolved type at a `test fn`'s bundled-mock parameter; retires with \
-              the test-substrate slices (3d/LC8)",
+        why: "unresolved type at a `test fn`'s bundled-mock parameter; retires \
+              with the effect-mock wiring slice (#45)",
     },
     Carrier {
         app: "mock_two_tests",
         why: "unresolved type at a `test fn`'s bundled-mock parameter, twice; \
-              retires with the test-substrate slices (3d/LC8)",
+              retires with the effect-mock wiring slice (#45)",
     },
 ];
 
