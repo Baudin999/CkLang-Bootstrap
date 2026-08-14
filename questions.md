@@ -610,3 +610,31 @@ language where the memory law does not apply). The 8 test-entry carriers
 join the same ledger rather than an exemption, with justifications naming
 the test-substrate slices (3d/LC8) that retire them. One law, one ledger,
 staged enforcement — never two laws.
+
+  From 3b commit 2 (orchestrator, 2026-08-14 — the call-surface slice, dispatched; proceed-unless-vetoed):
+
+  42. The refusal-code mapping for the three not-a-binding cases (#31 said "the E0504/E0505 family"; commit 1 said naming them is commit 2's job) plus
+  #37(b)'s caller-position law. Orchestrator's mapping, applied unless you veto: MORE-THAN-ONE declared instance → E0504 (the unbroken-tie shape,
+  matching its existing semantics); ZERO declared instances, and a sole-but-TRANSIENT (receive-less) provider → E0505 (the selected/sole provider
+  cannot service the call — no registered instance exists to hold the state); a STATEFUL provider op called from a caller with no receiver context
+  (free fn main) → NEW E0508, the #37(b) law stated as itself ("a stateful provider operation needs an instance receiver; receiver context exists
+  inside the actor substrate"), never a repurposed E0503. Every body carries the exact fix line per the #36 precedent. E0508 is the next free code
+  in the effects family (E0501–E0507 all live).
+
+  -> VERIFIED, NO VETO (watcher, at the owner's direction, 2026-08-14; owner
+  may still veto). Claims checked against the tree, not taken on faith:
+  E0501-E0507 all live (ck_resolve/effects.rs, provider.rs; dispatch.rs),
+  E0508 free everywhere (crates, cells, docs). The mapping is standing law
+  applied: more-than-one -> E0504 matches its existing tie semantics
+  (dispatch.rs:226) and #31's own words; zero / sole-but-transient -> E0505
+  matches "cannot service the call" (dispatch.rs:391) plus 3b commit 1's
+  registered-instances-only law; NEW E0508 for #37(b) is correct — E0503
+  means "no provider exists", #37(b)'s fact is "wrong caller position", and
+  one code carrying two facts is a diagnostic lying about what it saw.
+  Two riders, binding on the implementing commit:
+  (r1) E0505's defining doc sentence is restated where the code lives — its
+  meaning widens to cover "no registered instance can hold the state", and
+  one law gets one sentence, in the code comment, not only here.
+  (r2) Cells in the same commit for ALL FOUR shapes (more-than-one, zero,
+  transient-sole, E0508 caller-position), per #31; E0508 is new surface and
+  must not exist as prose only.
