@@ -1,70 +1,70 @@
 # handoff.md — position of record (OVERWRITE every update, never append)
 
-Updated: 2026-08-14 · branch: wip_v2 · tip: see log (placement merged at
-ba1529e9 + questions/docs commits after) · full test-rotate gate RUNNING for
-the batch (Stage 0 + placement). Read first: CLAUDE.md (two NEW load-bearing
-additions today: "the bootstrap's scaffolding is not the language" §1;
-"one name, one meaning, project-wide" leads §4) · ACTIVE plans ·
-questions.md (COMPRESSED to the ruling record; #1–#46 RULED, #47–#48 OPEN).
+Updated: 2026-08-14 afternoon · branch: wip_v2 · tip: 27acad79 (+docs) ·
+full gate GREEN at the #47/#48 batch close (exit 0). F1 slice IN FLIGHT.
+Read first: CLAUDE.md (three load-bearing additions today: scaffolding-is-
+not-the-language §1 · linker-vocabulary tell §2 · one-name-one-meaning
+leads §4) · ACTIVE plans · questions.md (ruling record, #1–#48 ALL RULED).
 
-## TODAY'S LANDINGS
-- 3b COMPLETE (call surface, 3522a603): stateful actor providers dispatch;
-  E0504/E0505/E0508 refusals per #42; forwarders via ReleaseSeat+hop.
-- #45 carrier re-attribution (d1faa73e).
-- PLACEMENT (#43, 6c89d808/ba1529e9): the roster is a RECORD — instances at
-  computed offsets (running Σ of the numbers sizes already reports, keyed by
-  roster-position id); ck_program_plex via the generic CellBase path; boot
-  splits ck_start_at/ck_start at the scaffolding line; placed stop =
-  deregister (no munmap, #17∘#43); E0761 landed (unreachable today).
-- STACK Stage 0 (56b644da/3b6d5be6): six cells pin today's truth. THE FIND:
-  a loop-bound raise in the ENTRY TAIL exits 0 — a crash indistinguishable
-  from success (BROKEN-pinned beside its control). E0760 already refuses
-  unbounded recursion at check (plan Stage 5 half-done). composes-Error
-  delivers neither stacktrace nor hint (2 BROKEN pins).
+## TODAY'S LANDINGS (chronological)
+3b commit 2 (call surface, E0504/E0505/E0508) · #45 carrier re-attribution
+· PLACEMENT #43 (roster is a RECORD; ck_program_plex) · STACK Stage 0 (six
+cells; THE FIND: entry-tail raise exits 0 — crash = success, BROKEN-pinned)
+· #48 door E0762 (rostered+dynamic mix refused; keyed on placement) · #47
+(Supervisor placed — root is plex field 0 read from Bootstrap.ck; forwarder
+caller-context-free; the receiver-fact Rust channel DELETED; E0508 firing
+set measured EMPTY → kept as fail-closed proven-dead guard, retires S3 —
+owner may veto the keep).
 
-## RULINGS TODAY (questions.md, all committed)
-#43 placement (the realization → CLAUDE.md §1) · #44 Assert::true RENAMED
-is_true, widening withdrawn (one-name-one-meaning → CLAUDE.md §4) · #45
-carriers · #46 plan_call_stack all nine — (1) RE-CUT BY OWNER to the SEAT
-model: actor_size = header + state + Σ_R concurrency(R) × (block_size(R) +
-stack_size(R)); program = instances ⊃ seats ⊃ frames, one Σ law, three
-levels; (2) trail in the propagation branch (NO capacity until
-call_indirect priced from IndirectSig or refused on raising paths);
-(3) span-only types; (4) report is CkLang + Bootstrap reason-0 defect fix
-MANDATORY; (6) reconcile-gate reports per-fn delta; (7) proofs E0761+.
+## THE DOCTRINE CORRECTION (owner, live)
+"Reducing Rust's footprint is almost always the best option." Today's
+slices added ~+1,200 net Rust that passed every gate because NO GATE
+MEASURES TOTAL RUST. Audit (read-only, findings in the session record)
+found ≈ −530..−620 recoverable: F1 params.rs second parser (−177,
+IN FLIGHT with the new shrink-only total-LOC ratchet over ck_load +
+desugar/**) · F3 Program.ck expands to a real module, boot splice dies
+(−160..−250; variant (b) avoids re-presenting #34) · F2 actor header
+layout into Actor.ck (−40; spelled 4× today) · F4 E0762 scan's name table
+· F5 registered-set fold copied 4× · F6 magic numbers in generated text
+(while<64> is a §1 r3 violation).
 
-## NEXT (owner order; 3d path fully ruled)
-1. Close the batch: full test-rotate gate result → handoff update.
-2. #47/#48 rulings (E0508 re-cut via placed Supervisor · rostered+dynamic
-   interim door) — OPEN, watcher/owner.
-3. Test-binary boot slice (testfloor gains the boot phase — #43 prereq).
-4. WithMutTarget/MixedArmValues codegen slice (Assert handlers are
-   `state with mut` bodies; also retires ml_othello's carrier).
-5. 3d proper: Assert actor (check/is_true/equal per #44 — ZERO parser
-   edits), sends to the PLACED instance, Test::run kills after reporting
-   (#39); the four condemned Test forms retire (CONDEMNED_COMPOUNDS 4 → 0);
-   #29 re-check.
-6. STACK Stages 1–6 per #46 (Stage 5 half-done already) — can interleave.
-THEN: grammar Stage 2 (ALONE) · sizes S1b/1c + 2–5.
+## NEXT (owner-approved order)
+1. F1 lands (in flight) → merge + gate.
+2. F3(b) — the boot expansion cleanup (BEFORE test-binary boot, which
+   builds on it).
+3. Test-binary boot (testfloor reaches boot through Bootstrap.ck/
+   Program.ck — the existing CkLang, NOT new Rust boot logic).
+4. WithMutTarget/MixedArmValues codegen slice (retires ml_othello carrier;
+   Assert handlers are `state with mut` bodies).
+5. 3d PROPER: Assert actor (check/is_true/equal per #44, zero parser
+   edits) sends to the PLACED instance; Test::run kills after report
+   (#39); CONDEMNED_COMPOUNDS 4 → 0; #29 re-check (two Region loads
+   still live at Stage 0's probe).
+6. Effect-mock wiring (retires the six re-attributed carriers).
+STACK Stages 1–6 interleave (Stage 5 half-done — E0760 already refuses at
+check; seat model #46(1) is the arena term). THEN grammar Stage 2 · sizes.
 
 ## Live §1 debts (tracked, loud)
-Entry-tail swallowed crash (BROKEN cell, retired by STACK Stage 2/3) ·
-rostered+dynamic stop-leak interim (#48 pending) · supervisor registry
-capacity raise · E0901 cross-module cycles (STACK) · a2 actor stacks NOT
-COMPOSED (→ plan_call_stack; placement is the level-1 prerequisite) · 392
-condemned alloc sites (S3) · 12 door carriers (6 re-attributed to
-effect-mock wiring) · composes-Error undelivered fields (2 BROKEN cells).
+Entry-tail swallowed crash (BROKEN cell; STACK report stage) · crashing
+actor despawns as Normal (STACK report stage, fix MANDATORY per #46(4)) ·
+`let x = Effect::op()` unresolved frame slot (any provider; E0760
+consequence) · test fn cannot call ANY provider op (BROKEN cell,
+entry:test) · a2 actor stacks NOT COMPOSED (seat model, STACK Stage 4) ·
+dynamic spawns still mmap (S3) · 392 condemned alloc sites (S3) · 12 door
+carriers · composes-Error delivers neither field (2 BROKEN cells) ·
+while<64> magic capacity in generated text (F6).
 
 ## Gates & invariants
-- CELL_COUNT 370 · BROKEN 44 (authored defect pins, named) · UNMARKED 149.
-- TESTING POLICY: agents TARGETED bins only; ONE full test-rotate per merge
-  batch; container sweeps only when pins move.
+- CELL_COUNT 372 · BROKEN 45 (authored defect pins) · UNMARKED 149.
+- Total-LOC ratchet arrives with F1 (shrink-only, error-level).
+- TESTING POLICY: agents TARGETED bins only; ONE full test-rotate per
+  merge batch; container sweeps only when pins move.
 - Machine: gate ONLY via test-rotate.sh · all else via rotate-exec.sh ·
   one build at a time (pgrep loop) · no synthetic load.
 - Hard-won laws: verify base FIRST · manual worktrees only · never pipe a
   gate through tail · counts to tree truth · agents STOP at honest
-  boundaries · a record literal seated over a LIVE region re-runs field
-  initializers (state wipe) — seats for fresh regions, release-marks for
-  live ones · linker/OS vocabulary in a design decision = you are writing
-  C (the record law over the program plex is the answer) · "ck_program" is
-  the ObjectBuilder's own symbol — taken.
+  boundaries · seats for fresh regions, release-marks for live ones ·
+  linker/OS vocabulary in design = writing C · "ck_program" is the
+  ObjectBuilder's symbol — taken · rerere can auto-resolve a count
+  conflict to a STALE value — re-check CELL_COUNT against tree truth at
+  every merge.
