@@ -131,14 +131,15 @@ impl TouchCx {
     /// `h.send(Mod::Msg { … })` → `Mod::ck_send_Msg(c.sup, h.id)` and a child
     /// `Actor::start::<Mod::Ty>()` → `Mod::ck_start(c.sup)`. The Supervisor
     /// registry base rides in through the receiver as `c.sup` (the compiler-
-    /// appended field), never a global cell. `params_text` + `extra_binder`
-    /// seed the shadow scope (a param shadows a binding of the same name,
-    /// exactly as the lexical rule reads).
+    /// appended field), never a global cell. `params` ([`super::FnParts::
+    /// param_names`], off the CST) + `extra_binder` seed the shadow scope (a
+    /// param shadows a binding of the same name, exactly as the lexical rule
+    /// reads).
     pub(super) fn rewrite_body(
         &self,
         src: &str,
         body: Option<&SyntaxNode>,
-        params_text: &str,
+        params: &[&str],
         extra_binder: Option<&str>,
         diags: &mut Vec<Diagnostic>,
         send_sites: &mut Vec<super::SendSite>,
@@ -146,14 +147,7 @@ impl TouchCx {
         let Some(body) = body else {
             return "{}".to_owned();
         };
-        let mut top = HashSet::new();
-        for p in params_text.split(',') {
-            if let Some(name) = p.split(':').next().map(str::trim)
-                && !name.is_empty()
-            {
-                top.insert(name.to_owned());
-            }
-        }
+        let mut top: HashSet<String> = params.iter().map(|p| (*p).to_owned()).collect();
         if let Some(b) = extra_binder {
             top.insert(b.to_owned());
         }

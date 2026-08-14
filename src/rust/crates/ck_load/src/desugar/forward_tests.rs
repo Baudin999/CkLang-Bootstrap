@@ -1,10 +1,13 @@
 //! The PROVIDER CALL SURFACE unit tests (`super::forward`, owner ruling
-//! #37(b)) — the generated forwarder's shape, its two seats, and the receiver
-//! marks the call-site insertion rides on.
+//! #37(b)) — the generated forwarder's shape, its two seats, the receiver
+//! marks the call-site insertion rides on, and the parameter-name extraction
+//! the forwarder passes on by name.
 //!
 //! Split from `tests.rs` for the R3 file-LoC cap, the `tier_tests` precedent.
 
-use crate::desugar::{DEFAULT_TICK_INTERVAL_NS, DesugaredModule, desugar_actors};
+use crate::desugar::{
+    DEFAULT_TICK_INTERVAL_NS, DesugaredModule, child_nodes, desugar_actors, fn_parts,
+};
 
 fn desugar(src: &str) -> DesugaredModule {
     let file = ck_span::FileId(0);
@@ -12,6 +15,82 @@ fn desugar(src: &str) -> DesugaredModule {
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
     desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS, &[])
         .expect("page declares an actor")
+}
+
+// -- The parameter-name extraction -------------------------------------------
+//
+// These pins came from a second, hand-rolled parameter parser
+// (`desugar/params.rs` — a bracket-depth splitter over the raw `params_text`).
+// The inputs are kept; the answer comes off the `Param` nodes `ck_parser` had
+// already produced, so what WERE the splitter's named unknowns — the comma
+// inside `Tuple<u8, usize>`, the colon inside `(| a: u8, b: usize |)` — are
+// not decisions this code makes at all.
+
+/// One page holding `decl`, parsed.
+fn page(decl: &str) -> (String, ck_parser::ParseOutput) {
+    let src = format!("mod P\n\n{decl}\n");
+    let file = ck_span::FileId(0);
+    let parsed = ck_parser::parse(file, ck_lex::lex(file, &src));
+    (src, parsed)
+}
+
+/// The names `fn_parts` reads out of one written `fn`, space-joined.
+fn param_names(decl: &str) -> String {
+    let (src, parsed) = page(decl);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let node = child_nodes(&parsed.tree)
+        .find(|n| n.kind == ck_lex::SyntaxKind::FnDecl)
+        .expect("the page declares a fn");
+    fn_parts(&src, node)
+        .expect("a named fn")
+        .param_names
+        .join(" ")
+}
+
+/// ONE `Param` NODE IS ONE NAME — through a generic argument's own commas, a
+/// named tuple's own colons, nested generics, spacing, and the empty list.
+#[test]
+fn a_param_node_is_a_name() {
+    for (decl, names) in [
+        ("fn f() -> Unit {}", ""),
+        ("fn f(n: Int) -> Unit {}", "n"),
+        ("fn f(a: Int, b: String<8>) -> Unit {}", "a b"),
+        (
+            "fn f(n: Int, m: Tuple<u8, usize>, z: List<Int, 4>) -> Unit {}",
+            "n m z",
+        ),
+        ("fn f(x: List<Tuple<Int, Int>, 4>) -> Unit {}", "x"),
+        ("fn f(p: (| a: u8, b: usize |), q: Int) -> Unit {}", "p q"),
+        ("fn f(  a : Int ,  b : Int  ) -> Unit {}", "a b"),
+        // A trailing comma CLOSES its slot (`ck_parser::parse_param` consumes
+        // it), so it opens no nameless second one — the splitter's reading.
+        ("fn f(n: Int,) -> Unit {}", "n"),
+        ("fn f(a: Int, b: Int,) -> Unit {}", "a b"),
+    ] {
+        assert_eq!(param_names(decl), names, "`{decl}`");
+    }
+}
+
+/// THE REFUSAL MOVED, it did not vanish. Every list the deleted splitter
+/// answered `None` for is a list `ck_parser` REFUSES — and the desugar runs
+/// only over a cleanly parsed page (`loader.rs`), so no malformed parameter
+/// list ever reaches the extraction to be guessed at. Each row is the
+/// diagnostic the AUTHOR reads instead.
+#[test]
+fn a_list_the_extraction_could_not_read_is_a_parse_error_first() {
+    for (decl, code) in [
+        // No type — manifest typing is the grammar, not a desugar convention.
+        ("fn f(n) -> Unit {}", "E0032"),
+        ("fn f(a: Int, b) -> Unit {}", "E0032"),
+        // An unbalanced type-argument list.
+        ("fn f(n: Tuple<u8, usize) -> Unit {}", "E0020"),
+        // A binder that is not one plain name.
+        ("fn f({ a, b }: Pair) -> Unit {}", "E0031"),
+        ("fn f(: Int) -> Unit {}", "E0031"),
+    ] {
+        let d = page(decl).1.diagnostics;
+        assert_eq!(d.first().map(|d| d.code), Some(code), "`{decl}` -> {d:?}");
+    }
 }
 
 /// A provider actor whose handler reaches state, with one `receive` so it
@@ -244,6 +323,35 @@ fn a_generic_parameter_forwards_by_name() {
         out.src
     );
     assert!(out.src.contains("BoxOps::put(k, v, c)"), "{}", out.src);
+}
+
+/// THE ONE BEHAVIOUR THAT MOVED. A trailing comma is grammar, but the deleted
+/// splitter read past it as a second, nameless parameter and refused the whole
+/// list, so the handler silently lost its forwarder. One slot is one name now,
+/// and the pair emits correctly.
+///
+/// The PAGE still does not parse for this shape, for a reason that is not
+/// here: the verbatim splice `join_trailing_receiver("c: T", "n: Int,")`
+/// writes `n: Int,, c: T` onto the `Ops` method and its trait header — a
+/// pre-existing defect of the splicing path (probed on the pre-slice `ckc`),
+/// untouched by this slice. So this asserts only the text this module emits,
+/// and needs no revisiting when that splice is fixed.
+#[test]
+fn a_trailing_comma_handler_forwards() {
+    let out = desugar(&COUNTER.replace("fn bump(n: Int)", "fn bump(n: Int,)"));
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(
+        out.src.contains("fn ck_op_bump(n: Int,) -> Int {"),
+        "{}",
+        out.src
+    );
+    assert!(
+        out.src
+            .contains("fn ck_ins_bump(c: Counter, n: Int,) -> Int {"),
+        "{}",
+        out.src
+    );
+    assert!(out.src.contains("CounterOps::bump(n, c)"), "{}", out.src);
 }
 
 /// THE RECEIVER PARAMETER: every body an author's own code runs inside takes

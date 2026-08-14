@@ -99,7 +99,7 @@ pub(super) fn emit_helper_trait(
         let body = cx.rewrite_body(
             src,
             parts.body,
-            parts.params_text,
+            &parts.param_names,
             None,
             diags,
             &mut marks.send_sites,
@@ -128,7 +128,7 @@ pub(super) fn emit_helper_trait(
         let body = cx.rewrite_body(
             src,
             parts.body,
-            parts.params_text,
+            &parts.param_names,
             None,
             diags,
             &mut marks.send_sites,
@@ -166,7 +166,7 @@ pub(super) fn emit_receive_impls(
         let body = cx.rewrite_body(
             src,
             r.body,
-            "",
+            &[],
             r.binder_name.as_deref(),
             diags,
             &mut marks.send_sites,
