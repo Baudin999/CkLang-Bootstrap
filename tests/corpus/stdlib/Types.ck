@@ -108,20 +108,33 @@ data Option<T> {
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The Error tier — an error is DATA, never a wrapper. `Error` is a TRAIT that
-//  CONTRIBUTES four fields (mixin): a concrete error is `data X composes Error {…}`.
+//  CONTRIBUTES three fields (mixin): a concrete error is `data X composes Error {…}`.
 //  The author supplies `hint`; the compiler/runtime supply the rest.
+//
+//  A LOCATION IS A SPAN (ruling #46 (3), plan_call_stack §2.3). `SourceLoc` is
+//  `(file, start, end)` — the same triple the raise cell and the meta wire
+//  already carry — and never a file NAME, a line or a column: the reader holds
+//  the source and derives all three. No strings in the binary; a name table is
+//  bytes in every shipped binary serving a path that must never run.
+//
+//  THE TRACE IS NOT A FIELD HERE. `stacktrace: List<Frame, 64>` was deleted in
+//  the same ruling: a fixed stdlib page cannot spell a PER-PROGRAM derived
+//  bound, so its `64` was a magic capacity (CLAUDE.md §1 rule 3) — it proved
+//  nothing and moved the crash. The trail lives in the raise cell, as a Ring
+//  whose capacity IS the program's maximum call depth in frames, computed once
+//  by the compiler (`ck_lower::raise_cell`). `Frame` stays: it is the shape of
+//  one block of that Ring, and the shape the report reads back.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Error {
    hint:       String                 // required — the non-empty trailing arg at construction
-   site:       SourceLoc              // provided — compiler-injected file:line:col
-   stacktrace: List<Frame, 64>        // provided — runtime snapshot AT CREATION (bound: 64 frames)
+   site:       SourceLoc              // provided — compiler-injected raise-site span
    cause:      Error or NoCause       // provided — the in-scope handled error, else NoCause
 }
 
-record NoCause {}                                        // zero-field sentinel for `cause`
-record Frame      { fn_name: String, site: SourceLoc }   // one element of a stacktrace
-record SourceLoc  { file: String, line: u32, col: u32 }  // compiler-injected creation site
+record NoCause {}                                            // zero-field sentinel for `cause`
+record Frame      { fn_site: SourceLoc, call_site: SourceLoc } // one block of the crash trail
+record SourceLoc  { file: u32, start: u32, end: u32 }          // a SPAN, resolved by the reader
 
 record AssertViolation composes Error {}                 // raised on a failed predicate
 

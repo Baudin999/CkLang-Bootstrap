@@ -125,7 +125,7 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
                                      // this same-name alias is MANDATORY. The name `String` resolves BY
                                      // ARITY — bare `String` → this default `String<64>`; `String<N>` →
                                      // the parameterized newtype. So `hint: String`, `Show -> String`,
-                                     // `Frame.fn_name` are all `String<64>`. The resolver MUST carry a
+                                     // and `Error.hint` are all `String<64>`. The resolver MUST carry a
                                      // same-name alias + parameterized newtype together; that IS the rule,
                                      // not a fixup to work around. Bounded-everything holds: 64 is a bound.
 // The empty case carries the SAME descriptor, spelled again — a two-word
@@ -167,24 +167,37 @@ data Option<T> {
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The Error tier — an error is DATA, never a wrapper (decisions-error-and-type-
-//  model.md). `Error` is a TRAIT that CONTRIBUTES four fields (mixin, not
+//  model.md). `Error` is a TRAIT that CONTRIBUTES three fields (mixin, not
 //  inheritance): a concrete error is `data X composes Error { … }`. The author
 //  supplies `hint` (meaning); the compiler/runtime supply the rest (navigation).
+//
+//  A LOCATION IS A SPAN, and THE TRACE IS NOT A FIELD (ruling #46 (3),
+//  plan_call_stack §2.3, landed 2026-08-14):
+//
+//   • `SourceLoc` is `(file, start, end)` — the triple the raise cell and the
+//     meta wire already carry. Not a file NAME, not a line, not a column: the
+//     reader holds the source and derives all three. No strings in the binary
+//     — a name table is bytes in every shipped binary serving a path that must
+//     never run, and span-only is what keeps the emit reproducible.
+//   • `stacktrace: List<Frame, 64>` is DELETED. Its `64` was a magic capacity
+//     (CLAUDE.md §1 rule 3): a fixed stdlib page cannot spell a PER-PROGRAM
+//     derived bound, so the field could not be repaired where it stood. The
+//     trail now lives in the raise cell as a Ring whose capacity IS the unit's
+//     maximum call depth in frames, computed once by the compiler
+//     (`ck_lower::raise_cell`). `Frame` stays: it is the shape of one block of
+//     that Ring, and the shape the crash report reads back.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Error {
    hint:       String                 // required — the non-empty trailing arg at construction
-   site:       SourceLoc              // provided — compiler-injected file:line:col
-   stacktrace: List<Frame, 64>        // provided — runtime snapshot AT CREATION (bound: 64 frames)
+   site:       SourceLoc              // provided — compiler-injected raise-site span
    cause:      Error or NoCause       // provided — the in-scope handled error, else NoCause
 }
 
-// Supporting types (roster per docs/stdlib/type_err.md; the full field shapes of
-// `Frame`/`SourceLoc` settle with the stdlib design phase — declared here so the
-// `Error` header type-checks, refined there).
+// Supporting types (roster per docs/stdlib/type_err.md).
 record NoCause {}                                    // zero-field sentinel for `cause`
-record Frame      { fn_name: String, site: SourceLoc }   // one element of a stacktrace
-record SourceLoc  { file: String, line: u32, col: u32 }  // compiler-injected creation site
+record Frame      { fn_site: SourceLoc, call_site: SourceLoc } // one block of the crash trail
+record SourceLoc  { file: u32, start: u32, end: u32 }          // a SPAN, resolved by the reader
 
 // The bare `Error` `Assert::guard` raises on a failed predicate — never in any
 // function's `or` surface (docs/stdlib/type_err.md).

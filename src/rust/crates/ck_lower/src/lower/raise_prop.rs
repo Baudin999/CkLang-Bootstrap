@@ -9,7 +9,7 @@ use ck_hir::{self as hir, ExprId as HirExprId};
 use ck_span::Span;
 use ck_types::Ty;
 
-use crate::floor_ir::{ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
+use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
 use crate::layout::{RecordLayout, ValueRepr};
 use crate::raise_cell;
 
@@ -71,9 +71,17 @@ impl Lowering<'_> {
         self.cell_store(raise_cell::SPAN_START, start, span);
         let end = self.int_const(i64::from(span.end.0), span);
         self.cell_store(raise_cell::SPAN_END, end, span);
+        // The trail starts here: a raise CLEARS whatever an earlier raise left
+        // and records its own innermost frame, so the defer-teardown
+        // over-write ("last raise wins", `raise_lower`'s header) covers the
+        // trail for free. Written before the tag, which stays the commit.
+        self.trail_open(span);
         let tag = self.int_const(facts.tag, span);
         self.cell_store(raise_cell::TAG, tag, span);
-        self.emit_propagation(span)?;
+        // `None`: this frame is already recorded above. The fall-off append
+        // belongs to the frames the raise climbs THROUGH, not to the one it
+        // starts in — appending here too would double the innermost frame.
+        self.emit_propagation(span, None)?;
         // The dead continuation: the enclosing walk keeps appending here; the
         // scope end terminates it (unreachable, well-formed).
         self.current = self.builder.create_block(span);
@@ -152,7 +160,9 @@ impl Lowering<'_> {
             },
         );
         self.current = walk;
-        self.emit_propagation(span)?;
+        // `span` is the checked CALL's span: this frame is returning through
+        // it, which is exactly the `call_site` half of its trail frame.
+        self.emit_propagation(span, Some(span))?;
         self.current = fall_through;
         Ok(())
     }
@@ -162,7 +172,17 @@ impl Lowering<'_> {
     /// a tag match; a wildcard matches unconditionally), and fall off the
     /// frame with the dummy return when nothing intercepts — the caller's
     /// check propagates from there.
-    pub(super) fn emit_propagation(&mut self, span: Span) -> Result<(), LowerError> {
+    ///
+    /// `frame` is the crash trail's **zero-happy-path** seam (ruling #46 (2)):
+    /// `Some(call_site)` appends this activation to the trail in the branch
+    /// that was already emitted and is about to return anyway. Nothing is
+    /// emitted outside it, and a trap that intercepts jumps to its handler
+    /// before reaching it — a handled raise leaves no frame behind.
+    pub(super) fn emit_propagation(
+        &mut self,
+        span: Span,
+        frame: Option<Span>,
+    ) -> Result<(), LowerError> {
         let steps: Vec<PropStep> = self
             .scopes
             .iter()
@@ -193,40 +213,187 @@ impl Lowering<'_> {
                 PropStep::Trap {
                     entry,
                     tags: Some(tags),
-                } => {
-                    for tag in tags {
-                        let t = self.cell_load(raise_cell::TAG, span);
-                        let k = self.int_const(tag, span);
-                        let cond = self.builder.alloc(
-                            ExprKind::ScalarOp {
-                                op: ScalarBinOp::Eq,
-                                ty: ck_hir::LeafRepr::word_int(),
-                                a: t,
-                                b: k,
-                            },
-                            span,
-                        );
-                        let bool_ty = self.builder.bool_ty();
-                        self.builder.record_type(cond, bool_ty);
-                        let next = self.builder.create_block(span);
-                        let cur = self.current;
-                        self.builder.terminate(
-                            cur,
-                            Terminator::Branch {
-                                cond,
-                                then_block: entry,
-                                else_block: next,
-                            },
-                        );
-                        self.current = next;
-                    }
-                }
+                } => self.emit_trap_tests(entry, &tags, span),
             }
         }
+        self.trail_append(frame, span);
         let term = self.dummy_return(span);
         let cur = self.current;
         self.builder.terminate(cur, term);
         Ok(())
+    }
+
+    /// One installed `trap`'s tag tests: for each tag it intercepts, jump into
+    /// the handler when the cell's tag matches and fall through to the next
+    /// test otherwise. The walk continues in the last fall-through block, so a
+    /// trap that matches nothing costs the propagation nothing but the tests.
+    fn emit_trap_tests(&mut self, entry: BlockId, tags: &[i64], span: Span) {
+        for &tag in tags {
+            let t = self.cell_load(raise_cell::TAG, span);
+            let k = self.int_const(tag, span);
+            let cond = self.builder.alloc(
+                ExprKind::ScalarOp {
+                    op: ScalarBinOp::Eq,
+                    ty: ck_hir::LeafRepr::word_int(),
+                    a: t,
+                    b: k,
+                },
+                span,
+            );
+            let bool_ty = self.builder.bool_ty();
+            self.builder.record_type(cond, bool_ty);
+            let next = self.builder.create_block(span);
+            let cur = self.current;
+            self.builder.terminate(
+                cur,
+                Terminator::Branch {
+                    cond,
+                    then_block: entry,
+                    else_block: next,
+                },
+            );
+            self.current = next;
+        }
+    }
+
+    /// Open the trail at a raise site: clear the live-frame count and write
+    /// frame `0` — this activation, and the raise's own span as its call site.
+    ///
+    /// No guard is emitted: the count was just set to `0`, so the write lands
+    /// in block `0` of a `Ring` whose capacity the compiler derived. A
+    /// capacity of `0` emits nothing at all (an honest empty trail).
+    fn trail_open(&mut self, span: Span) {
+        if self.trail_capacity == 0 {
+            return;
+        }
+        self.store_frame(false, span, span);
+        let one = self.int_const(1, span);
+        self.cell_store(raise_cell::TRAIL_DEPTH, one, span);
+    }
+
+    /// Append this activation to the trail as it falls off the frame.
+    ///
+    /// PROVEN-DEAD BACKSTOP (`CLAUDE.md` §1 rule 2; the one-line justification
+    /// questions.md #16 requires): over the graph the capacity was folded from,
+    /// `depth < capacity` cannot fail. The capacity IS that graph's maximum
+    /// call depth in frames, exactly one append happens per activation the
+    /// raise passes through, and a chain cannot be longer than its own longest
+    /// path — so the else-arm is unreachable arithmetic, kept against a bug in
+    /// the compiler's own depth fold.
+    ///
+    /// **What it is NOT proven against, stated rather than implied:** the fold
+    /// is over the APP's modules (`sizes::app_module_files`), so a chain that
+    /// leaves them — a raise inside a stdlib fn, or an app frame reached only
+    /// through one — is not counted. There the test can fail, and what it does
+    /// then is DROP the frame: a short trail is a wrong REPORT, never wrong
+    /// memory, and never a crash. Closing that gap is the same widening
+    /// `plan_call_stack` Stage 4 owes the actor roots.
+    fn trail_append(&mut self, call_site: Option<Span>, span: Span) {
+        let Some(call_site) = call_site.filter(|_| self.trail_capacity > 0) else {
+            return;
+        };
+        let depth = self.cell_load(raise_cell::TRAIL_DEPTH, span);
+        let limit = self.int_const(i64::from(self.trail_capacity), span);
+        let cond = self.builder.alloc(
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Lt,
+                ty: ck_hir::LeafRepr::word_int(),
+                a: depth,
+                b: limit,
+            },
+            span,
+        );
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(cond, bool_ty);
+        let append = self.builder.create_block(span);
+        let after = self.builder.create_block(span);
+        let cur = self.current;
+        self.builder.terminate(
+            cur,
+            Terminator::Branch {
+                cond,
+                then_block: append,
+                else_block: after,
+            },
+        );
+        self.current = append;
+        self.store_frame(true, call_site, span);
+        let next = self.cell_load(raise_cell::TRAIL_DEPTH, span);
+        let one = self.int_const(1, span);
+        let bumped = self.builder.alloc(
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Add,
+                ty: ck_hir::LeafRepr::word_int(),
+                a: next,
+                b: one,
+            },
+            span,
+        );
+        let int_ty = self.builder.int_ty();
+        self.builder.record_type(bumped, int_ty);
+        self.cell_store(raise_cell::TRAIL_DEPTH, bumped, span);
+        let cur = self.current;
+        self.builder.terminate(
+            cur,
+            Terminator::Jump {
+                block: after,
+                args: vec![],
+            },
+        );
+        self.current = after;
+    }
+
+    /// Write one trail frame's six words: this body's declaration span, then
+    /// the site it is returning through. Spans only — ruling #46 (3) keeps
+    /// every name out of the binary.
+    ///
+    /// `indexed` selects the `Ring`'s addressing: `false` writes block `0`
+    /// directly off the cell (the raise site, which just cleared the count),
+    /// `true` writes the block the live count names
+    /// (`cell + TRAIL_DEPTH × FRAME_BYTES`, the one strided-element node the
+    /// Floor IR already has). Each word re-materializes its own address node,
+    /// the same law [`Self::cell_store`] follows.
+    fn store_frame(&mut self, indexed: bool, call_site: Span, span: Span) {
+        let fn_site = self.fn_site;
+        let words = [
+            (raise_cell::FRAME_FN_FILE, i64::from(fn_site.file.0)),
+            (raise_cell::FRAME_FN_START, i64::from(fn_site.start.0)),
+            (raise_cell::FRAME_FN_END, i64::from(fn_site.end.0)),
+            (raise_cell::FRAME_CALL_FILE, i64::from(call_site.file.0)),
+            (raise_cell::FRAME_CALL_START, i64::from(call_site.start.0)),
+            (raise_cell::FRAME_CALL_END, i64::from(call_site.end.0)),
+        ];
+        for (offset, value) in words {
+            let addr = self.frame_slot(indexed, span);
+            let v = self.int_const(value, span);
+            let store = self.builder.alloc(
+                ExprKind::Store {
+                    addr,
+                    offset: raise_cell::FRAMES + offset,
+                    value: v,
+                },
+                span,
+            );
+            self.push_stmt(StmtKind::Expr(store), span);
+        }
+    }
+
+    /// The base address one trail-frame word is stored off — see
+    /// [`Self::store_frame`] for what `indexed` selects.
+    fn frame_slot(&mut self, indexed: bool, span: Span) -> ExprId {
+        let cell = self.raise_slot(span);
+        if !indexed {
+            return cell;
+        }
+        let index = self.cell_load(raise_cell::TRAIL_DEPTH, span);
+        self.builder.alloc(
+            ExprKind::Offset {
+                base: cell,
+                index,
+                stride: raise_cell::FRAME_BYTES,
+            },
+            span,
+        )
     }
 
     /// Emit one registered defer's expression for effect. A defer whose root
@@ -309,10 +476,12 @@ impl Lowering<'_> {
         id
     }
 
-    /// A fresh reference to the raise cell's base address.
+    /// A fresh reference to the raise cell's base address. The cell's SIZE is
+    /// the header plus the derived trail (`plan_call_stack` §2.2) — one
+    /// program-global number, so every node names the same object.
     pub(super) fn raise_slot(&mut self, span: Span) -> ExprId {
-        self.builder
-            .cell_base(raise_cell::SYMBOL, raise_cell::SIZE, span)
+        let size = raise_cell::size_for(self.trail_capacity);
+        self.builder.cell_base(raise_cell::SYMBOL, size, span)
     }
 
     /// Push `Store(raise cell, offset, value)` as an effect statement (a

@@ -88,6 +88,42 @@ pub struct ErrTypeFacts {
     pub shape: ErrValueShape,
 }
 
+/// The **crash-trail** facts one body lowers with (`plan_call_stack.md` §2.2,
+/// ruling #46 (2)) — the driver-settled half of the trail, exactly as
+/// [`RaiseFacts`] is the driver-settled half of the raise.
+///
+/// Two facts, because the pass can derive neither:
+///
+/// - `capacity` is a **program** fact — the unit's maximum call depth in
+///   frames, folded by `ck_types::trail_depth` over the closure-wide call
+///   graph. It sizes the cell ([`crate::raise_cell::size_for`]) and bounds
+///   every append. `0` disables the trail entirely (see the field).
+/// - `fn_site` is a **per-body** fact — where the function being lowered is
+///   declared. `ck_lower` is handed one HIR body and no declaration, so the
+///   span comes in from the driver, which holds the CST. A **span**, never a
+///   name: ruling #46 (3) keeps strings out of the binary.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TrailFacts {
+    /// The trail's derived `Ring` capacity in frames. `0` is the honest
+    /// answer for a unit whose depth is not provable and for an actor unit
+    /// (whose handler roots arrive with `plan_call_stack` Stage 4) — every
+    /// append then compiles to nothing at all.
+    pub capacity: u32,
+    /// The declaration-name span of the function this body belongs to.
+    /// `None` for a lowered body with no user declaration (an entry shell, a
+    /// synthesized wrapper); the body's root span stands in.
+    pub fn_site: Option<Span>,
+}
+
+impl TrailFacts {
+    /// The facts for one body: the unit's capacity and where this function is
+    /// declared (`None` for a body with no user declaration).
+    #[must_use]
+    pub const fn for_body(capacity: u32, fn_site: Option<Span>) -> Self {
+        Self { capacity, fn_site }
+    }
+}
+
 /// How an error value of one type crosses the raise cell (driver-decided,
 /// from the declaration).
 #[derive(Debug, Clone)]

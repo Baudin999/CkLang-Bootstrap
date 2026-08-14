@@ -370,6 +370,9 @@ fn lower_test_floor(
         seam.loops,
         // A `test fn` is never a §2a-generated `impl Actor<T>` body — no seats.
         &ck_lower::SeatFacts::default(),
+        // The hoisted test entry has no user declaration of its own, so the
+        // body's root span stands in for `fn_site` (`TrailFacts::fn_site`).
+        ck_lower::TrailFacts::for_body(seam.trail_capacity, None),
     )
     .map_err(CompileError::Lowering)
 }

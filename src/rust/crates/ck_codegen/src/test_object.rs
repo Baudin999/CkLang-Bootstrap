@@ -322,11 +322,7 @@ fn define_freestanding_entry(
     let mut sig = module.make_signature();
     sig.returns.push(AbiParam::new(types::I64));
     let empty_mock = super::MockStateCx::default();
-    let crash = super::raise::program_sink(
-        super::raise::CrashSink::FreestandingMain,
-        entry.entry,
-        shared.user_fns,
-    );
+    let crash = super::raise::program_sink(entry.entry, shared.user_fns);
     let inputs = super::UnitMainBody {
         body: entry.entry,
         src: entry.src,

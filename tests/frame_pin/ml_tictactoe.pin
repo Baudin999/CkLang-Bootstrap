@@ -17,10 +17,10 @@
   Main::ai_phase                                            declared     128  emitted      80  delta     +48
   Main::announce                                            declared       8  emitted      16  delta      -8
   Main::fill_cellpos                                        declared      16  emitted      32  delta     -16
-  Main::fill_template                                       declared      48  emitted      64  delta     -16
+  Main::fill_template                                       declared      48  emitted      80  delta     -32
   Main::human_phase                                         declared     136  emitted      80  delta     +56
   Main::mark_char                                           declared       8  emitted       0  delta      +8
-  Main::next_move_cell                                      declared     152  emitted     112  delta     +40
+  Main::next_move_cell                                      declared     152  emitted     128  delta     +24
   Main::render_board_into                                   declared      56  emitted      64  delta      -8
   Main::render_legend_into                                  declared      40  emitted      32  delta      +8
   Main::say                                                 declared      80  emitted      64  delta     +16
@@ -34,7 +34,7 @@
   Ttt::fill_lines                                           declared      16  emitted      96  delta     -80
   Ttt::fill_pow3                                            declared      16  emitted      32  delta     -16
   Ttt::greedy_move                                          declared     104  emitted      80  delta     +24
-  Ttt::has_line                                             declared      88  emitted      80  delta      +8
+  Ttt::has_line                                             declared      88  emitted      96  delta      -8
   Ttt::iget                                                 declared      24  emitted       0  delta     +24
   Ttt::iput                                                 declared      32  emitted       0  delta     +32
   Ttt::is_legal                                             declared      96  emitted      32  delta     +64
@@ -46,4 +46,4 @@
   Ttt::to_move                                              declared      32  emitted      16  delta     +16
   Ttt::train_sweep                                          declared     184  emitted     160  delta     +24
 #
-# functions 39  declared 2441 B  emitted 1792 B  short 9  worst -80 B
+# functions 39  declared 2441 B  emitted 1840 B  short 10  worst -80 B

@@ -339,6 +339,11 @@ impl Lowering<'_> {
             }
             let zero = self.int_const(0, site.span);
             self.cell_store(raise_cell::TAG, zero, site.span);
+            // A handled raise leaves NO trail: the frames the walk recorded on
+            // the way here describe a crash that is not happening, and a stale
+            // count would make the next raise's report a splice of two.
+            let empty = self.int_const(0, site.span);
+            self.cell_store(raise_cell::TRAIL_DEPTH, empty, site.span);
             let hval = self.lower_expr(site.body)?;
             let prior: Vec<(HirExprId, Span)> = scope.events[..idx]
                 .iter()

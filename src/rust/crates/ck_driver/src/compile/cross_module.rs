@@ -433,6 +433,7 @@ fn lower_provider_fn<'a>(
         seam.arena,
         seam.loops,
         &seats,
+        ck_lower::TrailFacts::for_body(seam.trail_capacity, fn_decl.name().map(|n| n.span)),
     )
     .map_err(CompileError::Lowering)?;
     Ok(Some(LoweredUserFn {

@@ -67,6 +67,7 @@ mod test_compile;
 mod testfloor;
 pub(crate) mod typecheck;
 
+pub(crate) use arena::SeamFacts;
 pub(crate) use maps::{assert_ops, build_actor_provides, compiler_lowered_ops, provider_sources};
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
 
@@ -125,19 +126,6 @@ impl std::fmt::Display for CompileError {
 }
 
 impl std::error::Error for CompileError {}
-
-/// The driver-settled **pass fact tables the entry paths arm together** —
-/// FS5-Arena's alloc retarget and the MA1.2 loop-bound table. Armed off the loaded closure's live CkLang units; a
-/// closure missing a unit leaves its half inert, and the lowering/codegen then
-/// fails honestly at the first construct that needed it (FS8: no libc fallback
-/// exists).
-#[derive(Clone, Copy, Default)]
-pub(crate) struct SeamFacts {
-    /// The FS5-Arena alloc-retarget table.
-    pub(crate) arena: ck_lower::ArenaFacts,
-    /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
-    pub(crate) loops: ck_lower::LoopFacts,
-}
 
 /// The project-global type-check tables `check_fn_body` consults, owned together
 /// so they outlive the per-fn borrow of the interner. `pub(crate)` (LC1): the
@@ -518,7 +506,7 @@ fn emit_app_fn_main(
     if let Some(f) = entry
         && let Some(emitted) = fn_main::try_emit_fn_main(
             f,
-            loaded,
+            (loaded, app_root),
             &analysis,
             &env_config,
             &tables,

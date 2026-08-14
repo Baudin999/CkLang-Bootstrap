@@ -210,7 +210,16 @@ doc — design lives in docs/. Full deliberations live in git history
     Forward note for the parallel-dispatch day: the raise cell and the
     trail (ruling 2) are per-unit today; when seats run concurrently they
     become per-seat fields of the seat plex — re-present then.
-    (2) TRAIL: option (c) CONFIRMED — written in the propagation check's
+    (2) TRAIL: option (c) CONFIRMED — LANDED 2026-08-14 (plan_call_stack
+    Stage 2c). The cell carries TRAIL_DEPTH + capacity x 48 B of frames; the
+    appends are ordinary cell stores in the branch the post-call check already
+    emitted; the capacity is 2b's `trail_depth` read through
+    `sizes::loaded_trail_capacity` — one fold, two callers. Actor units and
+    unprovable chains get 0 (every append compiled away), which is Stage 4's
+    to raise. The guard is proven dead over the graph the capacity was folded
+    from and says so at the emission site — over the APP's modules only, so a
+    chain through a stdlib raise can still truncate the REPORT (never the
+    memory), and that widening rides Stage 4 with the actor roots. — written in the propagation check's
     already-emitted taken branch; zero happy-path instructions; no new floor
     leaf (Floor::store at address_at); the trail is a Ring whose capacity =
     derived max depth = the stack's own number, computed once; Ring's
@@ -221,7 +230,14 @@ doc — design lives in docs/. Full deliberations live in git history
     so the graph either prices indirect edges from it or indirect calls are
     refused on raising paths. A capacity over a graph with invisible edges
     is a magic number wearing a derivation.
-    (3) SPAN-ONLY: CONFIRMED — SourceLoc {file, start, end: u32}, Frame
+    (3) SPAN-ONLY: CONFIRMED — LANDED 2026-08-14 (plan_call_stack Stage 2c).
+    OWNER-VETOABLE POINT: `trait Error`'s `stacktrace` field DIED BY DELETION
+    rather than gaining a derived capacity — a fixed stdlib page cannot spell
+    a per-program bound, and the trail now lives in the raise cell. A veto
+    restores the field with a derived-capacity design instead. The docs that
+    still narrate four fields (docs/errors.md, docs/stdlib/type_err.md,
+    docs/decisions/decisions-error-and-type-model.md — LOCKED) were NOT
+    amended by the slice: amending a locked decision is the owner's. — SourceLoc {file, start, end: u32}, Frame
     {fn_site, call_site}; String fields deleted; the reader derives
     names/lines (it holds the source); no strings in the binary — a name
     table is bytes serving a path that must never run, and span-only is

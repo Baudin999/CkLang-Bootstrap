@@ -90,8 +90,7 @@ pub fn emit_fn_main_object_freestanding(
     let empty_mock = MockStateCx::default();
     // LC10: a may-raise freestanding `fn main` reports an unhandled raise on
     // stderr and exits `CRASH_EXIT`; a raise-free program keeps `None`.
-    let crash =
-        super::raise::program_sink(super::raise::CrashSink::FreestandingMain, body, user_fns);
+    let crash = super::raise::program_sink(body, user_fns);
     let inputs = UnitMainBody {
         body,
         src,

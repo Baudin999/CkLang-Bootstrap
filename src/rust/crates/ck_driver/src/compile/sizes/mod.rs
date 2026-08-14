@@ -145,16 +145,54 @@ fn app_sizes_and_faults(
     stdlib_root: &Path,
 ) -> Result<SizesOutcome, CompileError> {
     let loaded = crate::query::clean_closure(app_root, stdlib_root)?;
+    loaded_sizes(&loaded, app_root)
+}
 
+/// The **crash trail's `Ring` capacity** for a closure the caller has already
+/// loaded — the emit path's reader of the one fold `ckc sizes` reads
+/// (`plan_call_stack.md` §2.2, ruling #46 (2)).
+///
+/// The emit path needs the number BEFORE lowering (it sizes the raise cell and
+/// bounds every append), and it holds the closure already, so it enters here
+/// rather than through [`app_trail_capacity`]'s second load. **One law, two
+/// callers** — never a second graph: a capacity folded by different arithmetic
+/// than the one `ckc sizes` reports would be exactly the disagreement the
+/// single-pass shape exists to prevent.
+///
+/// `0` — an honest empty trail, every append compiled away — whenever the
+/// number is not proven:
+///
+/// - the closure does not size (the query's own front-end refusal),
+/// - the reachable chain carries an unbounded component (the E0760 carriers),
+/// - a planned body holds an indirect-call site the producer did not enumerate
+///   (ruling #46 (2) refuses a capacity over a graph with invisible edges),
+/// - **an ACTOR unit**, whose `receive` handlers are not reachable from any
+///   root the app-only graph has (see [`fns::trail_capacity`]). Their roots are
+///   `spawn` and each `receive`, per seat, and enumerating them is
+///   `plan_call_stack` Stage 4's `EntryKind` work. Until then `0` is the honest
+///   answer and NOT a Ring capacity — which is what this seam returns, because
+///   an actor page declares no entry and the fold reports depth `0`.
+pub(in crate::compile) fn loaded_trail_capacity(loaded: &LoadedProject, app_root: &Path) -> u32 {
+    let Ok(out) = loaded_sizes(loaded, app_root) else {
+        return 0;
+    };
+    if !out.trail.depth.unbounded.is_empty() || out.trail.unpriced_indirect != 0 {
+        return 0;
+    }
+    u32::try_from(out.trail.depth.bounded_bytes).unwrap_or(0)
+}
+
+/// The one pass over an **already-loaded** closure — see [`app_sizes_and_faults`].
+fn loaded_sizes(loaded: &LoadedProject, app_root: &Path) -> Result<SizesOutcome, CompileError> {
     let mut interner = Interner::new();
     // The size query emits no object, so the backend level is inert — the
     // validated default keeps it out of the query's signature (as `--mem` does).
-    let analysis = analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
+    let analysis = analyze_closure(loaded, &mut interner, ck_codegen::BackendOpt::default());
 
     // The type-layout facts the size walk reads, built over the WHOLE closure:
     // an app record's field may name a stdlib record, so a per-file table would
     // read that field `Unknown` and report it unbounded for the wrong reason.
-    let pages: Vec<ParsedModule<'_>> = closure_pages(&loaded, &analysis, &mut interner);
+    let pages: Vec<ParsedModule<'_>> = closure_pages(loaded, &analysis, &mut interner);
     let field_types = build_field_types(
         pages.iter().copied(),
         &analysis.linked.modules,
@@ -170,7 +208,7 @@ fn app_sizes_and_faults(
     // body binds, and those types exist only here — so this query now answers
     // about a program that TYPE-CHECKS, not merely one that resolves.
     let tables = super::typecheck::typecheck_app_closure(
-        &loaded,
+        loaded,
         app_root,
         None,
         &analysis.linked,
@@ -184,7 +222,7 @@ fn app_sizes_and_faults(
     // owned `Ty`s / Floor IR, because the layout below takes the interner
     // immutably.
     let inputs = allocs::LowerInputs::new(&analysis, &tables, &mut interner);
-    let mut plans: Vec<FilePlan<'_>> = app_module_files(&loaded, app_root)
+    let mut plans: Vec<FilePlan<'_>> = app_module_files(loaded, app_root)
         .filter_map(|f| plan_file(f, &analysis, (&inputs, &tables), &mut interner))
         .collect();
     plans.sort_by(|a, b| a.path.cmp(&b.path));

@@ -11,17 +11,42 @@
 
 use ck_hir::{FnId, Interner, ItemRef};
 
-use super::{ClosureAnalysis, SeamFacts};
+use super::ClosureAnalysis;
+
+/// The driver-settled **pass fact tables the entry paths arm together** —
+/// FS5-Arena's alloc retarget, the MA1.2 loop-bound table, and the
+/// `plan_call_stack` §2.2 crash-trail capacity. Armed off the loaded closure's
+/// live CkLang units; a closure missing a unit leaves its half inert, and the
+/// lowering/codegen then fails honestly at the first construct that needed it
+/// (FS8: no libc fallback exists).
+///
+/// It lives here rather than in `compile`'s root because this is where it is
+/// built ([`seam_facts`]); every other module reaches it as
+/// `crate::compile::SeamFacts`, which the root re-exports.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SeamFacts {
+    /// The FS5-Arena alloc-retarget table.
+    pub(crate) arena: ck_lower::ArenaFacts,
+    /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
+    pub(crate) loops: ck_lower::LoopFacts,
+    /// The crash trail's derived `Ring` capacity in frames (ruling #46 (2),
+    /// `sizes::loaded_trail_capacity`): it sizes the raise cell and bounds
+    /// every trail append. `0` — the default, and the honest answer for an
+    /// actor unit or an unprovable chain — compiles the trail away entirely.
+    pub(crate) trail_capacity: u32,
+}
 
 /// The [`SeamFacts`] for one closure: the FS5-Arena alloc retarget (from the
-/// already-located `wiring`) and the MA1.2 loop-bound table. Inert halves stay
-/// inert.
+/// already-located `wiring`), the MA1.2 loop-bound table, and the crash-trail
+/// capacity the caller folded. Inert halves stay inert.
 pub(super) fn seam_facts(
     analysis: &ClosureAnalysis,
     wiring: Option<ArenaWiring>,
     interner: &mut Interner,
+    trail_capacity: u32,
 ) -> SeamFacts {
     SeamFacts {
+        trail_capacity,
         arena: wiring.map_or_else(ck_lower::ArenaFacts::new, |w| {
             ck_lower::ArenaFacts::armed(w.alloc)
         }),

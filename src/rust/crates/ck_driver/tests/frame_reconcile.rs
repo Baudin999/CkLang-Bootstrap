@@ -92,7 +92,24 @@ const BLESS: &str = "CK_FRAME_PIN_BLESS";
 /// How many emitted functions declare a frame SMALLER than the one the machine
 /// laid down. **Ratchet — this number goes down, never up.** It reaches zero
 /// when the compiler owns the frame (`plan_call_stack.md` §2.4 option (ii)).
-const SHORTFALL_FNS: usize = 193;
+///
+/// RAISED 193 -> 200 by `plan_call_stack` Stage 2c (the crash trail,
+/// 2026-08-14), deliberately and with the payback named. The trail's appends
+/// land in the propagation branch of every fn that can raise or checks a
+/// may-raise call; each one needs a machine slot the DECLARED fold does not
+/// model, because it is not the program's memory — it is the same ABI /
+/// spilled-temporary term §2.4 measured and refused to close by coincidence.
+/// Seven activations crossed from covered to short across five corpus apps
+/// (`ml_tictactoe` +1, `tensor_ttt` +3, `tensor_ttt_fed` +1,
+/// `tensor_ttt_unlearn` +2; `fibonacci`'s machine frame SHRANK by 16 B).
+/// The worst shortfall did not move.
+///
+/// This is the R11 first-raise precedent: a slice that adds emitted work pays
+/// for it in this number and says so, rather than lowering the measurement.
+/// The payback is **own-the-frame** (§2.4 option (ii)), where the compiler
+/// places every slot and Cranelift keeps only its spills — that is what drives
+/// this to zero, and the trail's own slots are placed by it like any other.
+const SHORTFALL_FNS: usize = 200;
 
 /// The deepest single shortfall in the corpus, in bytes (`emitted - declared`
 /// at its worst). **Ratchet — down only.**

@@ -31,7 +31,7 @@
   Meta::spawned_root                                        declared      24  emitted      64  delta     -40
   Prelude::Concat@String::concat                            declared     200  emitted     144  delta     +56
   Prelude::Show@i64::show                                   declared       8  emitted      16  delta      -8
-  Prelude::show_i64                                         declared     208  emitted     128  delta     +80
+  Prelude::show_i64                                         declared     208  emitted     112  delta     +96
   Prelude::sizeof<Main>                                     declared       0  emitted       0  delta      +0
   Prelude::sizeof<Supervisor>                               declared       0  emitted       0  delta      +0
   StdoutLog::info                                           declared      80  emitted      64  delta     +16
@@ -44,4 +44,4 @@
   Supervisor::ck_start_at                                   declared     576  emitted      16  delta    +560
   Time::now                                                 declared      40  emitted      64  delta     -24
 #
-# functions 37  declared 2385 B  emitted 1296 B  short 15  worst -56 B
+# functions 37  declared 2385 B  emitted 1280 B  short 15  worst -56 B

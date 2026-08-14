@@ -9,6 +9,7 @@
 //! link died with the `ck_rt` crate.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use ck_codegen::{MemTypes, OpDispatch, UserFn, VariantTags};
 use ck_diag::Diagnostic;
@@ -43,16 +44,22 @@ use super::{
 #[allow(clippy::too_many_arguments)] // the FS3 entry-emit context plus the slice-8d·i·b exotic-literal fold map, threaded to `main`'s body lowering.
 pub(super) fn try_emit_fn_main<'a>(
     f: &'a LoadedFile,
-    loaded: &'a LoadedProject,
+    unit: (&'a LoadedProject, &Path),
     analysis: &'a ClosureAnalysis,
     config: &EnvConfig,
     tables: &Tables,
     typed_literals: &HashMap<Span, (TypeId, i64)>,
     interner: &mut Interner,
 ) -> Result<Option<super::frames::EmittedProgram>, CompileError> {
-    // FS5-Arena: arm the alloc retarget + loop-bound table.
+    let (loaded, app_root) = unit;
+    // FS5-Arena: arm the alloc retarget + loop-bound table. The crash trail's
+    // capacity joins them (ruling #46 (2)): the emit path must know how deep
+    // the chain can run BEFORE it lowers, because the number sizes the raise
+    // cell and bounds every append. It comes off the ONE fold `ckc sizes`
+    // reports, over the closure already in hand — never a second graph.
     let wiring = super::arena::arena_wiring(analysis, interner);
-    let seam = super::arena::seam_facts(analysis, wiring, interner);
+    let trail = super::sizes::loaded_trail_capacity(loaded, app_root);
+    let seam = super::arena::seam_facts(analysis, wiring, interner, trail);
     let mut mono = super::mono::MonoTable::new();
     let resolved_main = resolve_fn_main(
         f,
@@ -760,6 +767,8 @@ fn lower_main_floor(
         // ruling #43), and those are seats. The one lookup serves both: a page
         // with neither returns the empty table, byte-identical to before.
         &super::seat_resolve::seat_facts_for(f, resolved_body, tables),
+        // The crash trail: the unit's capacity + this fn's DECLARATION span.
+        ck_lower::TrailFacts::for_body(seam.trail_capacity, fn_decl.name().map(|n| n.span)),
     )
     .map_err(CompileError::Lowering)?;
     Ok((floor, pending))

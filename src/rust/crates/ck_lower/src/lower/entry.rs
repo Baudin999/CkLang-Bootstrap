@@ -11,7 +11,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 use super::synthetic::synthetic_base;
 use super::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, MethodImpls,
-    RaiseFacts, SeatFacts, VariantFacts,
+    RaiseFacts, SeatFacts, TrailFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -90,6 +90,7 @@ pub fn lower_body_with(
         ArenaFacts::default(),
         LoopFacts::default(),
         &super::seats::SeatFacts::default(),
+        TrailFacts::default(),
     )
 }
 
@@ -126,6 +127,7 @@ pub fn lower_body_full(
     arena_facts: ArenaFacts,
     loop_facts: LoopFacts,
     seats: &SeatFacts,
+    trail: TrailFacts,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_span = hir.expr(root).span;
@@ -146,6 +148,10 @@ pub fn lower_body_full(
         arena_facts,
         loop_facts,
         seats,
+        trail_capacity: trail.capacity,
+        // A body with no user declaration (an entry shell, a synthesized
+        // wrapper) reports its own root — an honest span, never a zero.
+        fn_site: trail.fn_site.unwrap_or(root_span),
         loop_factor: 1,
         builder: settled_builder(root_span, types),
         current: BlockId(0),

@@ -339,7 +339,10 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 /// cells. Cells predating the STATUS convention (2026-08-12) carry no marker and
 /// are invisible here regardless of whether they are broken; see
 /// `unmarked_cells` below for that migration's own ratchet.
-const BROKEN_CELL_COUNT: usize = 44;
+// stack(2c), 2026-08-14: 44 -> 43. `composes_error_does_not_deliver_stacktrace`
+// flipped BROKEN -> WORKS — ruling #46 (3) deleted the `stacktrace` field, so
+// refusing the projection is the law and not a defect.
+const BROKEN_CELL_COUNT: usize = 43;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

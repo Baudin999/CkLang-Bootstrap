@@ -11,16 +11,16 @@
   Alloc::slice                                              declared      32  emitted      16  delta     +16
   Bounds::exceeded                                          declared       0  emitted       0  delta      +0
   Ttt::bad                                                  declared      24  emitted       0  delta     +24
-  Ttt::build_examples                                       declared     208  emitted     160  delta     +48
+  Ttt::build_examples                                       declared     208  emitted     176  delta     +32
   Ttt::count_dataset                                        declared     200  emitted     144  delta     +56
   Ttt::count_of                                             declared      48  emitted      48  delta      +0
   Ttt::decode                                               declared      80  emitted      64  delta     +16
   Ttt::fill_lines                                           declared      16  emitted      96  delta     -80
   Ttt::fill_pow3                                            declared      16  emitted      32  delta     -16
-  Ttt::fill_units                                           declared     112  emitted     128  delta     -16
+  Ttt::fill_units                                           declared     112  emitted     144  delta     -32
   Ttt::first                                                declared      16  emitted       0  delta     +16
   Ttt::fnv_region                                           declared      56  emitted      64  delta      -8
-  Ttt::has_line                                             declared      88  emitted      80  delta      +8
+  Ttt::has_line                                             declared      88  emitted      96  delta      -8
   Ttt::hidden_into                                          declared     120  emitted      96  delta     +24
   Ttt::iget                                                 declared      24  emitted       0  delta     +24
   Ttt::iput                                                 declared      32  emitted       0  delta     +32
@@ -29,7 +29,7 @@
   Ttt::lane                                                 declared      24  emitted       0  delta     +24
   Ttt::margin_grad_into                                     declared     120  emitted     112  delta      +8
   Ttt::nonzero_in                                           declared      40  emitted      48  delta      -8
-  Ttt::policy_correct                                       declared     136  emitted     128  delta      +8
+  Ttt::policy_correct                                       declared     136  emitted     144  delta      -8
   Ttt::put                                                  declared      32  emitted       0  delta     +32
   Ttt::regions_differ                                       declared      56  emitted      64  delta      -8
   Ttt::scores_into                                          declared      80  emitted      96  delta     -16
@@ -38,8 +38,8 @@
   Ttt::total_loss                                           declared     136  emitted     128  delta      +8
   Ttt::train                                                declared     160  emitted     112  delta     +48
   Ttt::two_empty                                            declared     128  emitted      96  delta     +32
-  Ttt::update_pass                                          declared     128  emitted     128  delta      +0
+  Ttt::update_pass                                          declared     128  emitted     144  delta     -16
   Ttt::whash                                                declared      16  emitted       0  delta     +16
   Ttt::wsum                                                 declared      32  emitted      32  delta      +0
 #
-# functions 35  declared 2664 B  emitted 2208 B  short 8  worst -80 B
+# functions 35  declared 2664 B  emitted 2288 B  short 11  worst -80 B

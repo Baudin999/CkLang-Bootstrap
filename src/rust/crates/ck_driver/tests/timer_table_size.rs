@@ -28,6 +28,9 @@
 
 use std::path::PathBuf;
 
+mod common;
+use common::symbol_size;
+
 /// `<repo>/`, four parents up from this crate's `CARGO_MANIFEST_DIR`.
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -84,59 +87,3 @@ const TABLE_SYMBOL: &str = "ck_tick_table";
 /// The freestanding program entry every emitted object exports — the reader's
 /// positive control.
 const ENTRY_SYMBOL: &str = "ck_entry";
-
-// -- a minimal ELF64 symbol-table reader --------------------------------------
-//
-// Enough of the format to answer one question — "how big is this symbol?" —
-// without taking an object-parsing dependency for a two-assertion gate. Every
-// offset below is the ELF64 spec's.
-
-/// `SHT_SYMTAB`.
-const SHT_SYMTAB: u32 = 2;
-/// Bytes per `Elf64_Shdr`.
-const SHDR_BYTES: usize = 64;
-/// Bytes per `Elf64_Sym`.
-const SYM_BYTES: usize = 24;
-
-/// The `st_size` of the symbol named `name`, or `None` when the object declares
-/// no such symbol.
-fn symbol_size(object: &[u8], name: &str) -> Option<u64> {
-    let shoff = usize::try_from(u64_at(object, 0x28)?).ok()?;
-    let shnum = usize::from(u16_at(object, 0x3c)?);
-    for i in 0..shnum {
-        let sh = shoff.checked_add(i.checked_mul(SHDR_BYTES)?)?;
-        if u32_at(object, sh + 4)? != SHT_SYMTAB {
-            continue;
-        }
-        let strtab = usize::try_from(u32_at(object, sh + 40)?).ok()?;
-        let str_off = usize::try_from(u64_at(object, shoff + strtab * SHDR_BYTES + 24)?).ok()?;
-        let off = usize::try_from(u64_at(object, sh + 24)?).ok()?;
-        let size = usize::try_from(u64_at(object, sh + 32)?).ok()?;
-        for s in (off..off.checked_add(size)?).step_by(SYM_BYTES) {
-            let st_name = usize::try_from(u32_at(object, s)?).ok()?;
-            if cstr_at(object, str_off.checked_add(st_name)?) == Some(name) {
-                return u64_at(object, s + 16);
-            }
-        }
-    }
-    None
-}
-
-fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
-}
-
-fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
-}
-
-fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
-    Some(u64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?))
-}
-
-/// The NUL-terminated string starting at `at`.
-fn cstr_at(bytes: &[u8], at: usize) -> Option<&str> {
-    let rest = bytes.get(at..)?;
-    let end = rest.iter().position(|&b| b == 0)?;
-    std::str::from_utf8(&rest[..end]).ok()
-}
