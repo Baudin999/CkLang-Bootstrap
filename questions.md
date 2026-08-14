@@ -257,3 +257,21 @@ doc — design lives in docs/. Full deliberations live in git history
 ## Open
 
 (none — owner veto window open on #44 and #46)
+
+  From the placement slice (orchestrator, 2026-08-14 — landed at ba1529e9; two follow-on rulings wanted):
+
+47. **The E0508 re-cut (#37's queued consequence, now concrete).** With placement, a rostered provider's ADDRESS is a constant; the forwarder's
+    `host` parameter survives for exactly one reason — `ck_sup(host)` reaches the Supervisor cell for the `must_base` LIVENESS probe. Candidates:
+    (a) the Supervisor is itself rostered and therefore PLACED — the cell is a constant too, `must_base(<placed sup>, id)` needs no caller context
+    at all; E0508 narrows to providers without placement; a free fn may call a placed provider's stateful op; the forwarder drops `host`/`ck_sup`
+    entirely. Recommendation: (a) — it is #43 applied one level up, needs no new law, and restores P6-style arbitrary-depth reach for 3d.
+    (b) liveness moves into the plex as a per-field word — rejects itself (a second liveness store beside the registry truth).
+    (c) E0508 stands and 3d threads a receiver — the #37(a) ceremony #43 already refused.
+    Cells that flip under (a): `a_stateful_provider_operation_needs_a_receiver` (E0508 → runs) + a free-fn-caller dispatch sibling; the E0504/E0505
+    roster-shape refusals are unaffected.
+
+48. **The rostered+dynamic interim (stated in the slice, needs a door or a debt entry).** A placed actor type's `stop` no longer munmaps; an actor
+    that is BOTH rostered AND dynamically spawned would leak the dynamic instance's mapping on stop. No such program exists today and S3 outlaws
+    the shape — but today the compiler ACCEPTS it silently. Options: (i) refuse the mix at check now (a rostered type may not also be dynamically
+    spawned until S3 places everything) — my recommendation, it is the honest door and costs no existing program; (ii) record it as a tracked §1
+    debt in handoff and let S3 retire it. 

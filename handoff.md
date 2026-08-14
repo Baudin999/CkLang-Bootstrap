@@ -1,70 +1,70 @@
 # handoff.md — position of record (OVERWRITE every update, never append)
 
-Updated: 2026-08-14 · branch: wip_v2 · tip: b460d3aa · NOTHING in flight.
-Full gate GREEN at tip (test-rotate rot#18, excluded core 43, exit 0).
-Read first: CLAUDE.md · ACTIVE plans · questions.md (#1–42 ALL RULED, acks
-inline) · cpu_broken.md.
+Updated: 2026-08-14 · branch: wip_v2 · tip: see log (placement merged at
+ba1529e9 + questions/docs commits after) · full test-rotate gate RUNNING for
+the batch (Stage 0 + placement). Read first: CLAUDE.md (two NEW load-bearing
+additions today: "the bootstrap's scaffolding is not the language" §1;
+"one name, one meaning, project-wide" leads §4) · ACTIVE plans ·
+questions.md (COMPRESSED to the ruling record; #1–#46 RULED, #47–#48 OPEN).
 
-## TESTING — 3b COMPLETE (the day's milestone)
-Commit 2 landed (3522a603, merge 0c3d0884): a stateful actor provider
-DISPATCHES. Forwarder pairs desugar-emitted per state-reaching handler —
-ReleaseSeat + arg-0 hop, NOT the recorded RegionSeat (seating re-runs field
-initializers = silent state wipe over a live region; deviation reviewed,
-accepted, unit-pinned). receiver_ops side-table registers receiver-backed
-ops (E0507's stateful branch DELETED with its wall); roster-position id is
-a driver-settled CONST SEAT + c.sup receiver-binder mark at lowering
-(#37b/#38; minted-id↔roster-position verified in code). Refusals per #42
-(no-veto, riders folded): E0504 two-instance tie · E0505 zero + transient
-(defining sentence widened at the builder, r1) · E0508 NEW,
-caller-without-receiver. Boundary cell split by caller position; positive
-cell discriminates via runs:132 (SIGFPE over the provider's own state).
-All four refusal shapes are cells (r2). Refusal and insertion are ONE
-condition (floor_ir Body::has_receiver) — an arity-short call cannot reach
-codegen. Test path untouched per #32; params_text splitter is depth-aware
-and refuses rather than guesses (no forwarder → honest E0507).
+## TODAY'S LANDINGS
+- 3b COMPLETE (call surface, 3522a603): stateful actor providers dispatch;
+  E0504/E0505/E0508 refusals per #42; forwarders via ReleaseSeat+hop.
+- #45 carrier re-attribution (d1faa73e).
+- PLACEMENT (#43, 6c89d808/ba1529e9): the roster is a RECORD — instances at
+  computed offsets (running Σ of the numbers sizes already reports, keyed by
+  roster-position id); ck_program_plex via the generic CellBase path; boot
+  splits ck_start_at/ck_start at the scaffolding line; placed stop =
+  deregister (no munmap, #17∘#43); E0761 landed (unreachable today).
+- STACK Stage 0 (56b644da/3b6d5be6): six cells pin today's truth. THE FIND:
+  a loop-bound raise in the ENTRY TAIL exits 0 — a crash indistinguishable
+  from success (BROKEN-pinned beside its control). E0760 already refuses
+  unbounded recursion at check (plan Stage 5 half-done). composes-Error
+  delivers neither stacktrace nor hint (2 BROKEN pins).
 
-## NEXT: 3d (unblocked — LC8 landed as a 3b foundation)
-Assert actor (check/true/equal; `true` = one line in name_slot.rs
-is_contextual_name_kw; Test::run KILLS the instance after reporting per
-#39, the sanctioned explicit-kill shape) · the four Test cell forms +
-CONDEMNED_COMPOUNDS 4 → 0 · #29 re-check (likely MOOT — if head()/entries()
-retire with no surviving Region load, the symmetric-load slice is a no-op
-and the ruling binds the future).
+## RULINGS TODAY (questions.md, all committed)
+#43 placement (the realization → CLAUDE.md §1) · #44 Assert::true RENAMED
+is_true, widening withdrawn (one-name-one-meaning → CLAUDE.md §4) · #45
+carriers · #46 plan_call_stack all nine — (1) RE-CUT BY OWNER to the SEAT
+model: actor_size = header + state + Σ_R concurrency(R) × (block_size(R) +
+stack_size(R)); program = instances ⊃ seats ⊃ frames, one Σ law, three
+levels; (2) trail in the propagation branch (NO capacity until
+call_indirect priced from IndirectSig or refused on raising paths);
+(3) span-only types; (4) report is CkLang + Bootstrap reason-0 defect fix
+MANDATORY; (6) reconcile-gate reports per-fn delta; (7) proofs E0761+.
 
-## THEN (owner order): grammar Stage 2 (ALONE) · sizes S1b/1c + 2–5.
-Determinism remainder: U2 arch rule only · a2 rides plan_call_stack (#40).
+## NEXT (owner order; 3d path fully ruled)
+1. Close the batch: full test-rotate gate result → handoff update.
+2. #47/#48 rulings (E0508 re-cut via placed Supervisor · rostered+dynamic
+   interim door) — OPEN, watcher/owner.
+3. Test-binary boot slice (testfloor gains the boot phase — #43 prereq).
+4. WithMutTarget/MixedArmValues codegen slice (Assert handlers are
+   `state with mut` bodies; also retires ml_othello's carrier).
+5. 3d proper: Assert actor (check/is_true/equal per #44 — ZERO parser
+   edits), sends to the PLACED instance, Test::run kills after reporting
+   (#39); the four condemned Test forms retire (CONDEMNED_COMPOUNDS 4 → 0);
+   #29 re-check.
+6. STACK Stages 1–6 per #46 (Stage 5 half-done already) — can interleave.
+THEN: grammar Stage 2 (ALONE) · sizes S1b/1c + 2–5.
 
 ## Live §1 debts (tracked, loud)
-Supervisor registry capacity runtime raise (docs/actors.md Open) · E0901
-recursion per-page (cross-module cycles undetected) · a2 actor call-stack
-(NOT COMPOSED until plan_call_stack) · 392 condemned alloc sites (die at
-sizes S3) · 12 door carriers (shrink to 0, then hard).
-
-## Candidate cell (found in 3b-commit-2, unowned)
-`with mut` arithmetic and `Panic::raise` inside an actor `spawn` body fail
-codegen (`unsupported Floor IR form` — the WithMutTarget/MixedArmValues
-lower family, the same gaps that carry ml_othello's door entry). Probe →
-cell when that family's owner picks it up. Also noted: driver::instances::
-instance_gate is cell-pinned end-to-end, not in-crate (needs a
-LoadedProject); a test-only constructor is on offer if wanted.
-
-## Open owner decisions
-plan_call_stack nine [PROPOSED] (gates a2 + E0901 fix) · effect-rows two
-[PROPOSED] · machine: offline-core16 install · BIOS · RMA · kcryptd
-workqueue mask (offered, un-run).
+Entry-tail swallowed crash (BROKEN cell, retired by STACK Stage 2/3) ·
+rostered+dynamic stop-leak interim (#48 pending) · supervisor registry
+capacity raise · E0901 cross-module cycles (STACK) · a2 actor stacks NOT
+COMPOSED (→ plan_call_stack; placement is the level-1 prerequisite) · 392
+condemned alloc sites (S3) · 12 door carriers (6 re-attributed to
+effect-mock wiring) · composes-Error undelivered fields (2 BROKEN cells).
 
 ## Gates & invariants
-- CELL_COUNT 362 · BROKEN 41 · UNMARKED 149 — tree truth at every merge.
-- TESTING POLICY (owner, core-wear): agents TARGETED bins only; ONE full
-  test-rotate gate per merge batch; container sweeps only when pins move.
-- Machine: gate ONLY via test-rotate.sh · all else via rotate-exec.sh
-  (--serial for single-threaded) · containerd/docker/claude on E-cores ·
-  one build at a time (pgrep loop).
-- Hard-won laws: verify base FIRST · manual worktrees only (auto
-  isolation seeds ~596 stale) · never pipe a gate through tail · stdlib
-  comment edits move the grammar M-table · a ruled rendering change hits
-  in-crate LIB tests the targeted bins miss (bitten once) · counts to
-  tree truth · agents STOP at honest boundaries — every wall today became
-  a same-day ruling; that is the pace-setter · a record literal seated
-  over a LIVE region re-runs its field initializers (state wipe) — seats
-  are for fresh regions, release-marks for live ones.
+- CELL_COUNT 370 · BROKEN 44 (authored defect pins, named) · UNMARKED 149.
+- TESTING POLICY: agents TARGETED bins only; ONE full test-rotate per merge
+  batch; container sweeps only when pins move.
+- Machine: gate ONLY via test-rotate.sh · all else via rotate-exec.sh ·
+  one build at a time (pgrep loop) · no synthetic load.
+- Hard-won laws: verify base FIRST · manual worktrees only · never pipe a
+  gate through tail · counts to tree truth · agents STOP at honest
+  boundaries · a record literal seated over a LIVE region re-runs field
+  initializers (state wipe) — seats for fresh regions, release-marks for
+  live ones · linker/OS vocabulary in a design decision = you are writing
+  C (the record law over the program plex is the answer) · "ck_program" is
+  the ObjectBuilder's own symbol — taken.
