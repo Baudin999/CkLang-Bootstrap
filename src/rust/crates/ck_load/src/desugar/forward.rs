@@ -82,7 +82,7 @@
 use std::fmt::Write as _;
 
 use super::provides::{ForwarderSeats, ReceiverOp};
-use super::{Binding, FnParts, Marks, ReleaseSeat, params};
+use super::{Binding, FnParts, Marks, ReleaseSeat};
 
 /// Record one `actor Name provides Effect` head AND emit the call surface it
 /// needs: a forwarder pair per state-reaching handler, then the side-table row
@@ -123,9 +123,10 @@ pub(super) fn provide(
 /// `instance_seats` collects the `0::usize` id placeholders — all of this
 /// actor's, because they all take the same roster id.
 ///
-/// A handler whose parameter list cannot be read by name ([`params::names`])
-/// gets NO forwarder, and therefore keeps the honest E0507/E0503 refusal it
-/// has today rather than a forwarder spliced from a guessed name.
+/// Every stateful handler gets one. The names the forwarder passes on come off
+/// the handler's own `Param` nodes ([`FnParts::param_names`]) — the structure
+/// `ck_parser` already produced — so there is no list this can fail to read and
+/// no "refuse rather than guess" branch left to take.
 fn emit_forwarders(
     name: &str,
     bindings: &[Binding],
@@ -134,11 +135,7 @@ fn emit_forwarders(
     marks: &mut Marks,
     seats: &mut ForwarderSeats,
 ) -> Vec<ReceiverOp> {
-    let readable: Vec<(&FnParts<'_>, Vec<&str>)> = stateful
-        .iter()
-        .filter_map(|p| params::names(p.params_text).map(|args| (*p, args)))
-        .collect();
-    if readable.is_empty() {
+    if stateful.is_empty() {
         return Vec::new();
     }
     out.push_str(
@@ -148,9 +145,9 @@ fn emit_forwarders(
          // all three settled by the compiler. No caller context, no ambient cell, no\n\
          // runtime search.\n",
     );
-    let mut rows = Vec::with_capacity(readable.len());
-    for (parts, args) in readable {
-        emit_one(name, bindings, parts, &args, out, marks, seats);
+    let mut rows = Vec::with_capacity(stateful.len());
+    for parts in stateful {
+        emit_one(name, bindings, parts, out, marks, seats);
         rows.push(ReceiverOp {
             op: parts.name.clone(),
             forwarder: format!("ck_op_{}", parts.name),
@@ -164,7 +161,6 @@ fn emit_one(
     name: &str,
     bindings: &[Binding],
     parts: &FnParts<'_>,
-    args: &[&str],
     out: &mut String,
     marks: &mut Marks,
     seats: &mut ForwarderSeats,
@@ -174,7 +170,7 @@ fn emit_one(
     let unit = ret == "-> Unit";
     let declared = parts.params_text.trim();
     let comma = if declared.is_empty() { "" } else { ", " };
-    let passed = args.join(", ");
+    let passed = parts.param_names.join(", ");
 
     // The entry point the provider table binds the operation to — the operation's
     // OWN signature, nothing prepended (#47: the forwarder takes no caller

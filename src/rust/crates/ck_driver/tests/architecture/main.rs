@@ -17,6 +17,12 @@
 //!   R4: no function body in those files exceeds `MAX_FN_LOC` lines.
 //!       `R4_ALLOWLIST` carries the small set of exemptions, each with a
 //!       one-line justification per the project's allow-list policy.
+//!   R11: every directory in `TOTAL_LOC_RATCHETS` matches its pinned TOTAL
+//!       line count EXACTLY (`mod caps`). R3 caps the worst FILE, which a
+//!       split satisfies while the tree grows; this is the number that
+//!       measures the growth. Asserted both directions, the `CELL_COUNT` /
+//!       M1-M2 pattern: over is growth, under is a shrink the commit failed
+//!       to lock in. Rows move DOWN only.
 //!   R7: no Rust name-keyed primitive-trait table survives (traits T-2,
 //!       debt #4) — `PRIMITIVE_TRAITS` is deleted; primitive trait-satisfaction
 //!       flows only through registered coherence rows (`plan_traits §0`).

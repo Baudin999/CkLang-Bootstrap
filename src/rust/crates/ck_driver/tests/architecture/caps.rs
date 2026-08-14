@@ -1,6 +1,7 @@
 //! The **R3 / R4 size caps** and their ratchet history — the per-file and
 //! per-function line-count ceilings, their per-crate overrides, and the R4
-//! allow-list.
+//! allow-list — plus **R11**, the shrink-only TOTAL-LoC ratchet the per-file
+//! caps cannot see.
 //!
 //! Split from `main.rs` (which holds the rules that READ these numbers) so the
 //! ratchet log can keep growing without pushing the test file itself over the
@@ -323,3 +324,102 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
         "non_primary_type_parameter_binds_from_the_impl_arguments",
     ),
 ];
+
+// -- R11: the total-LoC ratchet ----------------------------------------------
+
+/// R11 — the **shrink-only TOTAL-LoC ratchet**, the number the per-file caps
+/// cannot see (owner doctrine: reducing Rust's footprint is almost always the
+/// best option; `CLAUDE.md` §2, "shrink is the only legal direction").
+///
+/// R3 caps the WORST FILE, and a worst file is satisfied by RELOCATION: split
+/// it, both halves pass, the crate is larger than before. That is not
+/// hypothetical — several files in this tree exist explicitly to dodge R3 and
+/// say so in their own headers ("split … for the R3 file-LoC cap") — and on
+/// 2026-08-14 an audit found the tree had taken **+1,200 net Rust lines**
+/// through gates that were all green, because no gate measured a total.
+///
+/// This one does. Each row is `(path under `crates/`, total lines)`, measured
+/// exactly as R3 measures a file — `text.lines().count()` over every `.rs`
+/// file beneath the directory, the same helper, so the two rules can never
+/// disagree about what a line is. Consistency beats precision here: the number
+/// is a ratchet, not a metric.
+///
+/// **A row is asserted EXACTLY, in both directions** — the `CELL_COUNT` /
+/// M1-M2 pattern, because a ratchet that never ratchets is a ceiling, and a
+/// ceiling is debt. Over the row is growth and fails. UNDER the row also
+/// fails: a shrink that passes silently is a win nobody locked in, and the
+/// next feature spends it without anyone deciding to. Lowering the row belongs
+/// to the commit that earned it; RAISING one is a conscious, owner-visible
+/// edit that adds a justified entry to the log below — never a routine part of
+/// landing a feature. The two rows overlap on purpose: the crate total catches
+/// growth anywhere in `ck_load`, the `desugar` total keeps that growth from
+/// being paid for by shrinking somewhere else in the same crate.
+///
+/// F1 (2026-08-14) — the seed, and the shrink that paid for it:
+/// `ck_load/src/desugar/params.rs` was a SECOND parameter parser (a
+/// bracket-depth splitter over the raw `params_text`) standing beside
+/// `ck_parser`, which had already parsed the same text into `Param` nodes. It
+/// is deleted whole — 176 lines — along with `rewrite.rs`'s third, sloppier
+/// reading of the same text; both now read `FnParts::param_names`, off the
+/// CST. Both rows are the measured post-F1 values: `ck_load/src` 9204 → 9142,
+/// `ck_load/src/desugar` 5296 → 5218.
+pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
+    &[("ck_load/src", 9142), ("ck_load/src/desugar", 5218)];
+
+#[test]
+fn r11_every_directory_total_equals_its_ratchet() {
+    let root = super::workspace_root().join("crates");
+    let mut grew = Vec::new();
+    let mut shrank = Vec::new();
+    for &(dir, ratchet) in TOTAL_LOC_RATCHETS {
+        let mut files = Vec::new();
+        super::collect_rs_files(&root.join(dir), &mut files);
+        assert!(
+            !files.is_empty(),
+            "R11 row `{dir}` matches no `.rs` file — a renamed or moved \
+             directory silently disables its ratchet. Fix the row."
+        );
+        let total: usize = files
+            .iter()
+            .map(|p| {
+                std::fs::read_to_string(p)
+                    .unwrap_or_else(|e| panic!("failed to read {p:?}: {e}"))
+                    .lines()
+                    .count()
+            })
+            .sum();
+        match total.cmp(&ratchet) {
+            std::cmp::Ordering::Greater => grew.push(format!(
+                "{dir}: {total} lines, ratchet {ratchet} (+{})",
+                total - ratchet
+            )),
+            std::cmp::Ordering::Less => shrank.push(format!(
+                "{dir}: {total} lines, ratchet {ratchet} (-{}) — the tree \
+                 shrank: lower the row to {total} in this commit so the win \
+                 is locked in",
+                ratchet - total
+            )),
+            std::cmp::Ordering::Equal => {}
+        }
+    }
+    assert!(
+        grew.is_empty(),
+        "architectural-rule R11 violated (total LoC GREW):\n  - {}\n\n\
+         This is the gate the per-file R3 cap cannot be: splitting the file \
+         does NOT resolve it. Resolve by: (a) deleting Rust — a second parser, \
+         a per-type special case, a name probe — or re-expressing it as CkLang \
+         (CLAUDE.md §2), or (b) raising the row in TOTAL_LOC_RATCHETS with a \
+         written justification in its doc log, which is an owner-visible \
+         architectural decision and never a routine part of landing a feature.",
+        grew.join("\n  - ")
+    );
+    assert!(
+        shrank.is_empty(),
+        "architectural-rule R11 violated (the ratchet did not ratchet):\n  - \
+         {}\n\n\
+         A shrink that passes silently is a win nobody locked in — the next \
+         feature spends it without anyone deciding to. Edit the row, in the \
+         commit that earned it.",
+        shrank.join("\n  - ")
+    );
+}

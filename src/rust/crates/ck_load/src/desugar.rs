@@ -287,7 +287,16 @@ struct Binding {
 struct FnParts<'a> {
     name: String,
     /// The parameter list's inner text (between the parens), e.g. `line: String`.
+    /// Spliced VERBATIM into generated signatures — never read into.
     params_text: &'a str,
+    /// The parameter list's bound NAMES, in order — a forwarder declares the
+    /// op's own parameters and then passes them on, and a body's shadow scope
+    /// is seeded from them. Read off the `Param` nodes `ck_parser` already
+    /// produced, which is the whole point: `Tuple<u8, usize>`'s comma and
+    /// `(| a: u8, b: usize |)`'s colon are boundaries the parser settled before
+    /// this text existed, so nothing re-decides them and there is no second,
+    /// weaker grammar to keep in step with the first.
+    param_names: Vec<&'a str>,
     /// The `-> Ret` text, or `-> Unit` when omitted.
     ret_text: String,
     /// Everything between the param list and the body (`-> Ret effect E`),
@@ -311,6 +320,16 @@ fn fn_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<FnParts<'a>> {
             .and_then(|t| t.strip_suffix(')'))
             .unwrap_or("")
     });
+    // One `Param` node per written slot, its first direct `Ident` token the
+    // bound name (`ck_parser::parse_param` starts the node ON it). A slot the
+    // parser could not read is a parse ERROR, and the desugar runs only over a
+    // cleanly parsed page (`loader.rs`), so nothing malformed arrives here.
+    let param_names = params
+        .into_iter()
+        .flat_map(child_nodes)
+        .filter(|n| n.kind == SyntaxKind::Param)
+        .filter_map(|p| first_ident(src, p))
+        .collect();
     let ret_text = child_node_of(node, SyntaxKind::ReturnType)
         .map_or_else(|| "-> Unit".to_owned(), |r| node_text(src, r).to_owned());
     let tail_text = match (params, body) {
@@ -322,6 +341,7 @@ fn fn_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<FnParts<'a>> {
     Some(FnParts {
         name,
         params_text,
+        param_names,
         ret_text,
         tail_text,
         declares_effect: child_node_of(node, SyntaxKind::EffectClause).is_some(),
@@ -681,7 +701,7 @@ fn slot_body(
     Some(cx.rewrite_body(
         src,
         parts.body,
-        parts.params_text,
+        &parts.param_names,
         None,
         diags,
         &mut marks.send_sites,
@@ -733,10 +753,6 @@ mod members;
 /// The provider call surface — a forwarder per state-reaching handler of a
 /// provider actor (owner ruling #37(b)).
 mod forward;
-
-/// Reading parameter NAMES out of written parameter text — the forwarders'
-/// one need that raw `params_text` does not answer.
-mod params;
 
 #[path = "desugar/msg_name.rs"]
 pub(crate) mod msg_name;
