@@ -159,15 +159,19 @@ doc — design lives in docs/. Full deliberations live in git history
     mock-parameter carriers name the effect-mock wiring slice, not 3d/LC8;
     text-only, count stays 12. LANDED (d1faa73e).
 
-## Open
-
-44. **`Assert::true` needs a path-segment widening.** The refusal is a
-    path-segment slot in ck_parser/src/path.rs (expects Ident, E0052).
-    Fix = SyntaxKind::True in is_contextual_name_kw PLUS routing the
-    path-segment slot through expect_name — which widens EVERY
-    contextual-name keyword (not, receive) into path position. Ruling
-    wanted: widen uniformly (one law — a path segment IS a name position;
-    recommendation), or re-spell the op and keep the path grammar closed?
+44. **`Assert::true` path segments** (ruled by the watcher at the owner's
+    direction, 2026-08-14; owner may veto) — WIDEN, with one precision cut:
+    a NON-HEAD path segment (after `::`) IS a name position and routes
+    through expect_name; SyntaxKind::True joins is_contextual_name_kw. Path
+    HEADS stay closed for the ENTIRE contextual set — that is itself the
+    uniform law, not a carve-out: the head is where paths meet expressions,
+    and `true::Bool` must stay the literal with a coercion turbofish (#28's
+    surface), never a path — one grammar seam, keywords keep keyword
+    meaning at it, names begin after `::`. Re-spelling the op is REFUSED:
+    the ratified roster (#4: check/true/equal) does not bend to a parser
+    slot. Cells in the implementing commit: `Assert::true` parses and runs,
+    plus one non-`true` contextual keyword as a segment, plus the
+    head-position refusal pinned so the seam cannot drift open.
 
 46. **plan_call_stack's nine decisions** (ruled by the watcher at the owner's
     direction, 2026-08-14; owner may veto; markers flip on implementing
@@ -249,3 +253,7 @@ doc — design lives in docs/. Full deliberations live in git history
     it is written — a cell pinning a stale probe is a false fact in the
     single machine-checked store, the exact thing the matrix exists to
     kill.
+
+## Open
+
+(none — owner veto window open on #44 and #46)
