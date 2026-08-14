@@ -1,26 +1,29 @@
 # frame reconciliation — tests/corpus/tensor_isolate
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-  638  err_of                            declared      16  emitted       0  delta     +16
-  639  loss                              declared       8  emitted       0  delta      +8
-  640  dloss                             declared       8  emitted       0  delta      +8
-  641  grad_w                            declared      16  emitted       0  delta     +16
-  643  sgd_step                          declared      24  emitted       0  delta     +24
-  769  put                               declared      32  emitted       0  delta     +32
-  770  lane                              declared      24  emitted       0  delta     +24
-  771  bad                               declared      24  emitted       0  delta     +24
-  772  first                             declared      16  emitted       0  delta     +16
-  773  route_base                        declared      24  emitted       0  delta     +24
-  774  route_truth                       declared      24  emitted       0  delta     +24
-  775  is_class_a                        declared       8  emitted       0  delta      +8
-  776  step1                             declared      64  emitted      32  delta     +32
-  777  fill_tags                         declared      40  emitted      48  delta      -8
-  778  run_schedule                      declared     192  emitted     160  delta     +32
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Iso::bad                                                  declared      24  emitted       0  delta     +24
+  Iso::fill_tags                                            declared      40  emitted      48  delta      -8
+  Iso::first                                                declared      16  emitted       0  delta     +16
+  Iso::is_class_a                                           declared       8  emitted       0  delta      +8
+  Iso::lane                                                 declared      24  emitted       0  delta     +24
+  Iso::put                                                  declared      32  emitted       0  delta     +32
+  Iso::route_base                                           declared      24  emitted       0  delta     +24
+  Iso::route_truth                                          declared      24  emitted       0  delta     +24
+  Iso::run_schedule                                         declared     192  emitted     160  delta     +32
+  Iso::step1                                                declared      64  emitted      32  delta     +32
+  Tensor::dloss                                             declared       8  emitted       0  delta      +8
+  Tensor::err_of                                            declared      16  emitted       0  delta     +16
+  Tensor::grad_w                                            declared      16  emitted       0  delta     +16
+  Tensor::loss                                              declared       8  emitted       0  delta      +8
+  Tensor::sgd_step                                          declared      24  emitted       0  delta     +24
 #
 # functions 19  declared 576 B  emitted 320 B  short 2  worst -40 B

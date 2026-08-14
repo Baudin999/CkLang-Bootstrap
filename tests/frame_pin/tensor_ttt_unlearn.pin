@@ -1,49 +1,52 @@
 # frame reconciliation — tests/corpus/tensor_ttt_unlearn
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-  774  put                               declared      32  emitted       0  delta     +32
-  775  lane                              declared      24  emitted       0  delta     +24
-  776  bad                               declared      24  emitted       0  delta     +24
-  777  bad_ne                            declared      24  emitted       0  delta     +24
-  778  first                             declared      16  emitted       0  delta     +16
-  779  iget                              declared      24  emitted       0  delta     +24
-  780  iput                              declared      32  emitted       0  delta     +32
-  781  fill_pow3                         declared      16  emitted      32  delta     -16
-  782  fill_lines                        declared      16  emitted      96  delta     -80
-  783  fill_game                         declared      16  emitted      80  delta     -64
-  784  decode                            declared      80  emitted      64  delta     +16
-  785  encode                            declared      48  emitted      64  delta     -16
-  786  count_of                          declared      48  emitted      48  delta      +0
-  787  has_line                          declared      88  emitted      80  delta      +8
-  788  two_empty                         declared     128  emitted      96  delta     +32
-  789  to_move                           declared      32  emitted      16  delta     +16
-  790  is_legal                          declared      96  emitted      32  delta     +64
-  791  is_terminal                       declared      56  emitted      32  delta     +24
-  792  sweep                             declared     296  emitted     192  delta    +104
-  793  fill_units                        declared     112  emitted     128  delta     -16
-  794  hidden_into                       declared     120  emitted      96  delta     +24
-  795  build_examples                    declared     208  emitted     160  delta     +48
-  796  game_codes                        declared     176  emitted     112  delta     +64
-  797  filter_examples                   declared     128  emitted     128  delta      +0
-  798  find_index                        declared      56  emitted      64  delta      -8
-  799  scores_into                       declared      80  emitted      96  delta     -16
-  800  margin_grad_into                  declared     120  emitted     112  delta      +8
-  801  total_loss                        declared     136  emitted     128  delta      +8
-  802  snapshot_if                       declared      56  emitted      48  delta      +8
-  803  copy_head                         declared      40  emitted      32  delta      +8
-  804  train_fixed                       declared     208  emitted     208  delta      +0
-  805  wsum                              declared      32  emitted      32  delta      +0
-  806  fnv_region                        declared      56  emitted      64  delta      -8
-  807  whash                             declared      16  emitted       0  delta     +16
-  808  regions_differ                    declared      56  emitted      64  delta      -8
-  809  wdiff_into                        declared      64  emitted      64  delta      +0
-  810  count_nonzero                     declared      40  emitted      48  delta      -8
-  811  abs_sum                           declared      48  emitted      48  delta      +0
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Tul::abs_sum                                              declared      48  emitted      48  delta      +0
+  Tul::bad                                                  declared      24  emitted       0  delta     +24
+  Tul::bad_ne                                               declared      24  emitted       0  delta     +24
+  Tul::build_examples                                       declared     208  emitted     160  delta     +48
+  Tul::copy_head                                            declared      40  emitted      32  delta      +8
+  Tul::count_nonzero                                        declared      40  emitted      48  delta      -8
+  Tul::count_of                                             declared      48  emitted      48  delta      +0
+  Tul::decode                                               declared      80  emitted      64  delta     +16
+  Tul::encode                                               declared      48  emitted      64  delta     -16
+  Tul::fill_game                                            declared      16  emitted      80  delta     -64
+  Tul::fill_lines                                           declared      16  emitted      96  delta     -80
+  Tul::fill_pow3                                            declared      16  emitted      32  delta     -16
+  Tul::fill_units                                           declared     112  emitted     128  delta     -16
+  Tul::filter_examples                                      declared     128  emitted     128  delta      +0
+  Tul::find_index                                           declared      56  emitted      64  delta      -8
+  Tul::first                                                declared      16  emitted       0  delta     +16
+  Tul::fnv_region                                           declared      56  emitted      64  delta      -8
+  Tul::game_codes                                           declared     176  emitted     112  delta     +64
+  Tul::has_line                                             declared      88  emitted      80  delta      +8
+  Tul::hidden_into                                          declared     120  emitted      96  delta     +24
+  Tul::iget                                                 declared      24  emitted       0  delta     +24
+  Tul::iput                                                 declared      32  emitted       0  delta     +32
+  Tul::is_legal                                             declared      96  emitted      32  delta     +64
+  Tul::is_terminal                                          declared      56  emitted      32  delta     +24
+  Tul::lane                                                 declared      24  emitted       0  delta     +24
+  Tul::margin_grad_into                                     declared     120  emitted     112  delta      +8
+  Tul::put                                                  declared      32  emitted       0  delta     +32
+  Tul::regions_differ                                       declared      56  emitted      64  delta      -8
+  Tul::scores_into                                          declared      80  emitted      96  delta     -16
+  Tul::snapshot_if                                          declared      56  emitted      48  delta      +8
+  Tul::sweep                                                declared     296  emitted     192  delta    +104
+  Tul::to_move                                              declared      32  emitted      16  delta     +16
+  Tul::total_loss                                           declared     136  emitted     128  delta      +8
+  Tul::train_fixed                                          declared     208  emitted     208  delta      +0
+  Tul::two_empty                                            declared     128  emitted      96  delta     +32
+  Tul::wdiff_into                                           declared      64  emitted      64  delta      +0
+  Tul::whash                                                declared      16  emitted       0  delta     +16
+  Tul::wsum                                                 declared      32  emitted      32  delta      +0
 #
 # functions 42  declared 2904 B  emitted 2544 B  short 11  worst -80 B

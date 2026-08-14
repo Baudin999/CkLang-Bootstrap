@@ -1,46 +1,49 @@
 # frame reconciliation — tests/corpus/ml_tictactoe
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-   90  of_str                            declared      80  emitted      48  delta     +32
-   91  str_len                           declared      80  emitted      16  delta     +64
-  769  say                               declared      80  emitted      64  delta     +16
-  770  say_when                          declared      88  emitted      64  delta     +24
-  771  say_move                          declared      24  emitted      48  delta     -24
-  772  mark_char                         declared       8  emitted       0  delta      +8
-  773  template_byte                     declared      16  emitted       0  delta     +16
-  774  fill_template                     declared      48  emitted      64  delta     -16
-  775  fill_cellpos                      declared      16  emitted      32  delta     -16
-  776  render_board_into                 declared      56  emitted      64  delta      -8
-  777  render_legend_into                declared      40  emitted      32  delta      +8
-  778  next_move_cell                    declared     152  emitted     112  delta     +40
-  779  terminal_after                    declared      56  emitted      32  delta     +24
-  780  human_phase                       declared     136  emitted      80  delta     +56
-  781  ai_phase                          declared     128  emitted      80  delta     +48
-  782  announce                          declared       8  emitted      16  delta      -8
-  784  iget                              declared      24  emitted       0  delta     +24
-  785  iput                              declared      32  emitted       0  delta     +32
-  786  fill_pow3                         declared      16  emitted      32  delta     -16
-  787  fill_lines                        declared      16  emitted      96  delta     -80
-  788  encode                            declared      48  emitted      64  delta     -16
-  789  count_of                          declared      48  emitted      48  delta      +0
-  790  has_line                          declared      88  emitted      80  delta      +8
-  791  to_move                           declared      32  emitted      16  delta     +16
-  792  greedy_move                       declared     104  emitted      80  delta     +24
-  793  train_sweep                       declared     184  emitted     160  delta     +24
-  794  put                               declared      32  emitted       0  delta     +32
-  795  lane                              declared      24  emitted       0  delta     +24
-  796  decode                            declared      80  emitted      64  delta     +16
-  797  is_legal                          declared      96  emitted      32  delta     +64
-  798  is_terminal                       declared      56  emitted      32  delta     +24
-  799  negamax_target                    declared     112  emitted      80  delta     +32
-  800  play_and_update                   declared     328  emitted     176  delta    +152
-  801  write                             declared      25  emitted       0  delta     +25
-  802  read                              declared      24  emitted       0  delta     +24
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::read<u8>                                           declared      24  emitted       0  delta     +24
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Alloc::write<u8>                                          declared      25  emitted       0  delta     +25
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Bytes::of_str                                             declared      80  emitted      48  delta     +32
+  Bytes::str_len                                            declared      80  emitted      16  delta     +64
+  Main::ai_phase                                            declared     128  emitted      80  delta     +48
+  Main::announce                                            declared       8  emitted      16  delta      -8
+  Main::fill_cellpos                                        declared      16  emitted      32  delta     -16
+  Main::fill_template                                       declared      48  emitted      64  delta     -16
+  Main::human_phase                                         declared     136  emitted      80  delta     +56
+  Main::mark_char                                           declared       8  emitted       0  delta      +8
+  Main::next_move_cell                                      declared     152  emitted     112  delta     +40
+  Main::render_board_into                                   declared      56  emitted      64  delta      -8
+  Main::render_legend_into                                  declared      40  emitted      32  delta      +8
+  Main::say                                                 declared      80  emitted      64  delta     +16
+  Main::say_move                                            declared      24  emitted      48  delta     -24
+  Main::say_when                                            declared      88  emitted      64  delta     +24
+  Main::template_byte                                       declared      16  emitted       0  delta     +16
+  Main::terminal_after                                      declared      56  emitted      32  delta     +24
+  Ttt::count_of                                             declared      48  emitted      48  delta      +0
+  Ttt::decode                                               declared      80  emitted      64  delta     +16
+  Ttt::encode                                               declared      48  emitted      64  delta     -16
+  Ttt::fill_lines                                           declared      16  emitted      96  delta     -80
+  Ttt::fill_pow3                                            declared      16  emitted      32  delta     -16
+  Ttt::greedy_move                                          declared     104  emitted      80  delta     +24
+  Ttt::has_line                                             declared      88  emitted      80  delta      +8
+  Ttt::iget                                                 declared      24  emitted       0  delta     +24
+  Ttt::iput                                                 declared      32  emitted       0  delta     +32
+  Ttt::is_legal                                             declared      96  emitted      32  delta     +64
+  Ttt::is_terminal                                          declared      56  emitted      32  delta     +24
+  Ttt::lane                                                 declared      24  emitted       0  delta     +24
+  Ttt::negamax_target                                       declared     112  emitted      80  delta     +32
+  Ttt::play_and_update                                      declared     328  emitted     176  delta    +152
+  Ttt::put                                                  declared      32  emitted       0  delta     +32
+  Ttt::to_move                                              declared      32  emitted      16  delta     +16
+  Ttt::train_sweep                                          declared     184  emitted     160  delta     +24
 #
 # functions 39  declared 2441 B  emitted 1792 B  short 9  worst -80 B

@@ -32,7 +32,12 @@ use crate::user_fns::LoweredUserFn;
 pub struct FrameFinding {
     /// The emitted identity — this fn's `ck_user_fn_<id>` symbol.
     pub fn_id: FnId,
-    /// The fn's declared name, so a delta row names a function.
+    /// The fn's **page-qualified label** (`user_fns::fn_label`) — the
+    /// key `tests/frame_pin/*.pin` stores this row under. The join below is
+    /// keyed by [`FnId`] because within ONE run that is the identity both sides
+    /// carry; what is *written down* may not be, because an `FnId` shifts when
+    /// an unrelated stdlib page is added and a pin that churns is a pin nobody
+    /// reads.
     pub label: String,
     /// The frame the compiler declares: the plex over this fn's checked slots.
     pub declared: FrameLayout,

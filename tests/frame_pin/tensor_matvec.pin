@@ -1,19 +1,22 @@
 # frame reconciliation — tests/corpus/tensor_matvec
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-  633  offset_of                         declared      32  emitted       0  delta     +32
-  634  dot                               declared      72  emitted       0  delta     +72
-  635  matvec                            declared     120  emitted     112  delta      +8
-  637  relu                              declared       8  emitted       0  delta      +8
-  769  put                               declared      32  emitted       0  delta     +32
-  770  lane                              declared      24  emitted       0  delta     +24
-  771  bad                               declared      24  emitted       0  delta     +24
-  772  first                             declared      16  emitted       0  delta     +16
-  773  fill_matrix                       declared      16  emitted      32  delta     -16
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Main::bad                                                 declared      24  emitted       0  delta     +24
+  Main::fill_matrix                                         declared      16  emitted      32  delta     -16
+  Main::first                                               declared      16  emitted       0  delta     +16
+  Main::lane                                                declared      24  emitted       0  delta     +24
+  Main::put                                                 declared      32  emitted       0  delta     +32
+  Tensor::dot                                               declared      72  emitted       0  delta     +72
+  Tensor::matvec                                            declared     120  emitted     112  delta      +8
+  Tensor::offset_of                                         declared      32  emitted       0  delta     +32
+  Tensor::relu                                              declared       8  emitted       0  delta      +8
 #
 # functions 12  declared 384 B  emitted 208 B  short 2  worst -40 B

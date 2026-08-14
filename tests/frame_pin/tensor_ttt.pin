@@ -1,42 +1,45 @@
 # frame reconciliation — tests/corpus/tensor_ttt
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-  779  put                               declared      32  emitted       0  delta     +32
-  780  lane                              declared      24  emitted       0  delta     +24
-  781  bad                               declared      24  emitted       0  delta     +24
-  782  first                             declared      16  emitted       0  delta     +16
-  783  fill_pow3                         declared      16  emitted      32  delta     -16
-  784  fill_lines                        declared      16  emitted      96  delta     -80
-  785  decode                            declared      80  emitted      64  delta     +16
-  786  count_of                          declared      48  emitted      48  delta      +0
-  787  has_line                          declared      88  emitted      80  delta      +8
-  788  two_empty                         declared     128  emitted      96  delta     +32
-  789  to_move                           declared      32  emitted      16  delta     +16
-  790  is_legal                          declared      96  emitted      32  delta     +64
-  791  is_terminal                       declared      56  emitted      32  delta     +24
-  792  sweep                             declared     296  emitted     192  delta    +104
-  793  count_dataset                     declared     200  emitted     144  delta     +56
-  794  iget                              declared      24  emitted       0  delta     +24
-  795  iput                              declared      32  emitted       0  delta     +32
-  796  fill_units                        declared     112  emitted     128  delta     -16
-  797  hidden_into                       declared     120  emitted      96  delta     +24
-  798  build_examples                    declared     208  emitted     160  delta     +48
-  799  scores_into                       declared      80  emitted      96  delta     -16
-  800  margin_grad_into                  declared     120  emitted     112  delta      +8
-  801  update_pass                       declared     128  emitted     128  delta      +0
-  802  total_loss                        declared     136  emitted     128  delta      +8
-  803  train                             declared     160  emitted     112  delta     +48
-  804  policy_correct                    declared     136  emitted     128  delta      +8
-  805  wsum                              declared      32  emitted      32  delta      +0
-  806  fnv_region                        declared      56  emitted      64  delta      -8
-  807  whash                             declared      16  emitted       0  delta     +16
-  808  nonzero_in                        declared      40  emitted      48  delta      -8
-  809  regions_differ                    declared      56  emitted      64  delta      -8
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Ttt::bad                                                  declared      24  emitted       0  delta     +24
+  Ttt::build_examples                                       declared     208  emitted     160  delta     +48
+  Ttt::count_dataset                                        declared     200  emitted     144  delta     +56
+  Ttt::count_of                                             declared      48  emitted      48  delta      +0
+  Ttt::decode                                               declared      80  emitted      64  delta     +16
+  Ttt::fill_lines                                           declared      16  emitted      96  delta     -80
+  Ttt::fill_pow3                                            declared      16  emitted      32  delta     -16
+  Ttt::fill_units                                           declared     112  emitted     128  delta     -16
+  Ttt::first                                                declared      16  emitted       0  delta     +16
+  Ttt::fnv_region                                           declared      56  emitted      64  delta      -8
+  Ttt::has_line                                             declared      88  emitted      80  delta      +8
+  Ttt::hidden_into                                          declared     120  emitted      96  delta     +24
+  Ttt::iget                                                 declared      24  emitted       0  delta     +24
+  Ttt::iput                                                 declared      32  emitted       0  delta     +32
+  Ttt::is_legal                                             declared      96  emitted      32  delta     +64
+  Ttt::is_terminal                                          declared      56  emitted      32  delta     +24
+  Ttt::lane                                                 declared      24  emitted       0  delta     +24
+  Ttt::margin_grad_into                                     declared     120  emitted     112  delta      +8
+  Ttt::nonzero_in                                           declared      40  emitted      48  delta      -8
+  Ttt::policy_correct                                       declared     136  emitted     128  delta      +8
+  Ttt::put                                                  declared      32  emitted       0  delta     +32
+  Ttt::regions_differ                                       declared      56  emitted      64  delta      -8
+  Ttt::scores_into                                          declared      80  emitted      96  delta     -16
+  Ttt::sweep                                                declared     296  emitted     192  delta    +104
+  Ttt::to_move                                              declared      32  emitted      16  delta     +16
+  Ttt::total_loss                                           declared     136  emitted     128  delta      +8
+  Ttt::train                                                declared     160  emitted     112  delta     +48
+  Ttt::two_empty                                            declared     128  emitted      96  delta     +32
+  Ttt::update_pass                                          declared     128  emitted     128  delta      +0
+  Ttt::whash                                                declared      16  emitted       0  delta     +16
+  Ttt::wsum                                                 declared      32  emitted      32  delta      +0
 #
 # functions 35  declared 2664 B  emitted 2208 B  short 8  worst -80 B

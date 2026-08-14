@@ -41,6 +41,18 @@
 //!    "measured, never invisible" made mechanical. The pin file set is asserted
 //!    equal to the corpus app set in both directions, so nothing can be left
 //!    out by omission.
+//!
+//!    **Rows are keyed by qualified fn label; adding an unrelated stdlib page
+//!    must move no pin.** The key is
+//!    `<Page>::[<Trait>@<Type>::]<name>[<type args>]`
+//!    (`ck_driver::user_fns::fn_label`), and rows sort by it. The join in
+//!    `compile::frames` stays `FnId`-keyed — within one run that is the
+//!    identity both sides carry — but an `FnId` is a *position in a numbering*
+//!    that every added stdlib page shifts, so writing one down made 25 pins
+//!    churn on edits that moved no frame (commit `24443a7`). The label is a
+//!    source fact instead: page, coherence key, name, instantiation.
+//!    [`assert_labels_unique`] makes the key's uniqueness error-level, so a
+//!    collision is a naming defect to fix, never a silently merged row.
 //! 2. **The shortfall inventory RATCHETS** ([`SHORTFALL_FNS`],
 //!    [`WORST_SHORTFALL_BYTES`]), asserted at exact equality in both
 //!    directions: a new shortfall fails, a deeper one fails, and a fixed one
@@ -217,11 +229,15 @@ fn shortfall(f: &ck_driver::compile::frames::FrameFinding) -> Option<u64> {
     }
 }
 
-/// One app's pin text: a header naming both numbers, one row per emitted fn in
-/// `FnId` order, then the app's own totals.
+/// One app's pin text: a header naming both numbers and the keying law, one row
+/// per emitted fn **keyed by its qualified label** and sorted by it, then the
+/// app's own totals.
 fn render(app: &str, report: Option<&FrameReport>) -> String {
     let mut out = format!(
         "# frame reconciliation — tests/corpus/{app}\n\
+         # key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,\n\
+         #           rows sorted by it — no FnId is written down, so adding an unrelated\n\
+         #           stdlib page must move no pin\n\
          # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)\n\
          # emitted:  the machine frame after regalloc (%rsp below %rbp)\n\
          # delta:    declared - emitted; NEGATIVE is a shortfall\n\
@@ -232,6 +248,7 @@ fn render(app: &str, report: Option<&FrameReport>) -> String {
         return out;
     };
     let (mut declared_total, mut emitted_total, mut short, mut worst) = (0u64, 0u64, 0usize, 0u64);
+    let mut rows: Vec<(&str, String)> = Vec::with_capacity(report.findings.len());
     for f in &report.findings {
         let declared = f
             .declared_bytes()
@@ -239,17 +256,24 @@ fn render(app: &str, report: Option<&FrameReport>) -> String {
         let delta = f
             .delta()
             .map_or_else(|| "n/a".to_owned(), |d| format!("{d:+}"));
-        let _ = writeln!(
-            out,
-            "{:>5}  {:<32}  declared {:>7}  emitted {:>7}  delta {:>7}",
-            f.fn_id.0, f.label, declared, f.emitted, delta
-        );
+        rows.push((
+            f.label.as_str(),
+            format!(
+                "  {:<56}  declared {:>7}  emitted {:>7}  delta {:>7}",
+                f.label, declared, f.emitted, delta
+            ),
+        ));
         declared_total = declared_total.saturating_add(f.declared_bytes().unwrap_or(0));
         emitted_total = emitted_total.saturating_add(u64::from(f.emitted));
         if let Some(s) = shortfall(f) {
             short += 1;
             worst = worst.max(s);
         }
+    }
+    rows.sort_by(|a, b| a.0.cmp(b.0));
+    assert_labels_unique(app, &rows);
+    for (_, row) in &rows {
+        let _ = writeln!(out, "{row}");
     }
     let _ = writeln!(
         out,
@@ -258,6 +282,29 @@ fn render(app: &str, report: Option<&FrameReport>) -> String {
         report.findings.len()
     );
     out
+}
+
+/// The label IS the key, so two findings under one label are two rows the pin
+/// cannot tell apart — and merging them, or falling back to the `FnId` the pin
+/// exists to be rid of, would hide a frame instead of measuring it. A collision
+/// is a naming defect in `ck_driver::user_fns::fn_label` and fails here,
+/// naming both rows. `rows` is sorted, so adjacency finds every collision.
+fn assert_labels_unique(app: &str, rows: &[(&str, String)]) {
+    for pair in rows.windows(2) {
+        assert!(
+            pair[0].0 != pair[1].0,
+            "{app}: two emitted functions share the qualified label \
+             `{}`:\n  {}\n  {}\n\nThe frame pin is keyed by that label, so the \
+             two rows are indistinguishable. Qualify further in \
+             `ck_driver::user_fns::fn_label` — the impl's (Trait, Type) \
+             coherence key and an LC6 stamp's type arguments are what make \
+             same-named functions distinct names. Never merge the rows, and \
+             never key on FnId.",
+            pair[0].0,
+            pair[0].1.trim(),
+            pair[1].1.trim()
+        );
+    }
 }
 
 /// The first differing line of a moved pin, with its neighbourhood — the same

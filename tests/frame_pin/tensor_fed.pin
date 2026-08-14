@@ -1,34 +1,37 @@
 # frame reconciliation — tests/corpus/tensor_fed
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
 # declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
 # emitted:  the machine frame after regalloc (%rsp below %rbp)
 # delta:    declared - emitted; NEGATIVE is a shortfall
 #
-    0  os_acquire                        declared       8  emitted      48  delta     -40
-    1  os_release                        declared      16  emitted      16  delta      +0
-    2  slice                             declared      32  emitted      16  delta     +16
-   88  exceeded                          declared       0  emitted       0  delta      +0
-  634  dot                               declared      72  emitted       0  delta     +72
-  638  err_of                            declared      16  emitted       0  delta     +16
-  639  loss                              declared       8  emitted       0  delta      +8
-  640  dloss                             declared       8  emitted       0  delta      +8
-  641  grad_w                            declared      16  emitted       0  delta     +16
-  642  grad_x                            declared      16  emitted       0  delta     +16
-  643  sgd_step                          declared      24  emitted       0  delta     +24
-  645  backward_dot                      declared     104  emitted      96  delta      +8
-  646  sgd_update                        declared      72  emitted      64  delta      +8
-  769  k_shards                          declared       0  emitted       0  delta      +0
-  770  merge2                            declared      16  emitted       0  delta     +16
-  772  union_step                        declared      80  emitted      48  delta     +32
-  773  total_loss                        declared      56  emitted      32  delta     +24
-  774  req                               declared       9  emitted       0  delta      +9
-  775  first                             declared      16  emitted       0  delta     +16
-  776  differ                            declared      24  emitted       0  delta     +24
-  777  put                               declared      32  emitted       0  delta     +32
-  778  get                               declared      24  emitted       0  delta     +24
-  779  shard_slice                       declared      24  emitted      32  delta      -8
-  780  init_shard                        declared      32  emitted      32  delta      +0
-  781  local_step                        declared     112  emitted     128  delta     -16
-  782  run_pipeline                      declared      48  emitted      80  delta     -32
-  783  word_eq                           declared      56  emitted      32  delta     +24
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Fed::differ                                               declared      24  emitted       0  delta     +24
+  Fed::first                                                declared      16  emitted       0  delta     +16
+  Fed::k_shards                                             declared       0  emitted       0  delta      +0
+  Fed::merge2                                               declared      16  emitted       0  delta     +16
+  Fed::req                                                  declared       9  emitted       0  delta      +9
+  Fed::total_loss                                           declared      56  emitted      32  delta     +24
+  Fed::union_step                                           declared      80  emitted      48  delta     +32
+  Main::get                                                 declared      24  emitted       0  delta     +24
+  Main::init_shard                                          declared      32  emitted      32  delta      +0
+  Main::local_step                                          declared     112  emitted     128  delta     -16
+  Main::put                                                 declared      32  emitted       0  delta     +32
+  Main::run_pipeline                                        declared      48  emitted      80  delta     -32
+  Main::shard_slice                                         declared      24  emitted      32  delta      -8
+  Main::word_eq                                             declared      56  emitted      32  delta     +24
+  Tensor::backward_dot                                      declared     104  emitted      96  delta      +8
+  Tensor::dloss                                             declared       8  emitted       0  delta      +8
+  Tensor::dot                                               declared      72  emitted       0  delta     +72
+  Tensor::err_of                                            declared      16  emitted       0  delta     +16
+  Tensor::grad_w                                            declared      16  emitted       0  delta     +16
+  Tensor::grad_x                                            declared      16  emitted       0  delta     +16
+  Tensor::loss                                              declared       8  emitted       0  delta      +8
+  Tensor::sgd_step                                          declared      24  emitted       0  delta     +24
+  Tensor::sgd_update                                        declared      72  emitted      64  delta      +8
 #
 # functions 27  declared 921 B  emitted 624 B  short 4  worst -40 B
