@@ -274,4 +274,37 @@ doc — design lives in docs/. Full deliberations live in git history
     that is BOTH rostered AND dynamically spawned would leak the dynamic instance's mapping on stop. No such program exists today and S3 outlaws
     the shape — but today the compiler ACCEPTS it silently. Options: (i) refuse the mix at check now (a rostered type may not also be dynamically
     spawned until S3 places everything) — my recommendation, it is the honest door and costs no existing program; (ii) record it as a tracked §1
-    debt in handoff and let S3 retire it. 
+    debt in handoff and let S3 retire it.
+
+  -> #47 RULED (a) (watcher, at the owner's direction, 2026-08-14; owner may
+  veto) — it is #43 applied one level up, and it was sanctioned in advance:
+  #37's own note queued exactly this re-cut. The Supervisor is an actor and
+  NOTHING IS SPECIAL: rostered, therefore placed BY THE SAME record law —
+  if its cell is mmap-scaffolding today, placing it is part of the slice,
+  never a hand-asserted constant. must_base(<placed sup>, id) then needs no
+  caller context; the forwarder drops host/ck_sup whole. The free-fn caller
+  is NOT ambient state returning: it SENDS to a declared instance whose
+  location derives from the program's own text — declared in Program.ck,
+  resolved at compile time, nothing hidden ("anyone can send to a declared
+  instance because its location is a compile-time fact" — the #43 ruling's
+  own words). (b) rejects itself (a second liveness truth). (c) is the
+  refused ceremony. Riders: E0508's fact CHANGES — from "wrong caller
+  position" to "stateful op on a provider placement does not reach" — so
+  its defining sentence is restated at the builder (#42 r1's law: one code,
+  one fact), and its trajectory is named now: when S3 places everything,
+  E0508 retires — it must not linger as a zombie code. Cells flip as
+  listed; E0504/E0505 untouched.
+
+  -> #48 RULED (i) (watcher, same authority) — refuse the mix at check.
+  A silent accept of a shape whose semantics are known-wrong is the exact
+  failure mode the doors exist for, and refusal is the standing prior:
+  wrong refusals cost a re-present, wrong tolerances compound. (ii) is
+  refused — a tracked debt for a shape NO program uses buys nothing and
+  normalizes leak-shaped semantics. Conditions: the code comes from the
+  E07xx proof family, picked at the implementing slice and pinned by its
+  cell in the same commit (probe becomes the cell); the diagnostic body
+  names the conflicting spawn site AND the roster line, fix-line style
+  (#36's precedent); "costs no existing program" is verified against the
+  corpus in the landing gate, and if any program mixes after all, the
+  program is fixed — admission to any ledger is CLOSED (#41). S3 inherits
+  the refusal and retires or generalizes it when everything is placed. 
