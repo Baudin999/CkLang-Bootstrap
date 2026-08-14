@@ -113,7 +113,10 @@ Rust holds mechanism, CkLang holds content.)
 new keyword or surface form to close a gap · a compound intrinsic · a codegen
 `match` on a stdlib name · reasoning about lifetimes or ownership · a
 "constructor" that exists only in Rust · escalating a "blocker" without having
-read the design doc.
+read the design doc · linker/OS vocabulary (".bss", "symbol", "static
+allocation", "mmap") in a DESIGN decision — the CkLang answer is the record
+law over the program plex (the program is a record, instances are fields, the
+one Σ-offset law computes every address); emission details never lead design.
 
 ---
 
