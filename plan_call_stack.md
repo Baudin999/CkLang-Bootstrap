@@ -607,10 +607,47 @@ Byte-identical corpus binaries — confirmed by disassembling `fibonacci`,
 green. **No `tests/sizes_pin` number moved**: the plex reports what the fold
 already reported, so there was nothing to re-pin.
 
-**Stage 2 — the trail.** The raise cell grows a `Ring` of `Frame`s sized by the
-derived max depth; the propagation branch appends (§2.2). `List<Frame, 64>`'s
+**Stage 2 — the trail. LANDED 2026-08-14** (2a pins by name, 2b folds the
+depth, 2c writes the trail). The raise cell grows a `Ring` of `Frame`s sized by
+the derived max depth; the propagation branch appends (§2.2). `List<Frame, 64>`'s
 magic 64 dies. Still no report change — the trail is written and not yet read,
 which makes this stage independently verifiable by inspection of the cell.
+What 2c landed:
+
+- **the cell** — `ck_lower::raise_cell` gains `TRAIL_DEPTH` at 96 and the
+  frames at 104, so its size is `size_for(capacity) = 104 + capacity × 48`
+  rather than a constant. Codegen reads that size off the pass's own
+  `CellBase` node (`raise::raise_cell_size`) instead of keeping a copy, so the
+  boundary check and the lowered bodies cannot declare two different cells. A
+  raise-free program still declares none at all.
+- **the three writes**, all ordinary cell stores through existing plumbing —
+  no new floor leaf, no new intrinsic. At the raise: clear the count, write
+  frame 0. At each propagation fall-off: a guarded append of
+  `(this fn's declaration span, the checked call's span)`, emitted INSIDE the
+  branch the post-call check already had — zero happy-path instructions. At
+  trap interception: clear the count, because a handled raise leaves no trail.
+- **the capacity** — `sizes::loaded_trail_capacity`, the emit path's reader of
+  the SAME fold `ckc sizes` reports (2b's `trail_depth`), over the closure it
+  already holds. `0` — every append compiled away, an honest empty trail —
+  for an actor unit (no roots until Stage 4), an unbounded chain, or an
+  unpriced indirect edge.
+- **`Types.ck`** (ruling #46 (3)): `SourceLoc` is `(file, start, end)`,
+  `Frame` is `(fn_site, call_site)`, and `trait Error`'s
+  `stacktrace: List<Frame, 64>` is DELETED — a fixed stdlib page cannot spell
+  a per-program derived bound, so the magic 64 died by field deletion rather
+  than by repair in place.
+- **measured**: the gate is `ck_driver/tests/raise_cell_size.rs` — the probe
+  `main → top → mid → deep` folds to 4 frames and its object's `ck_raise_cell`
+  is exactly 296 B; a raise-free twin declares no such symbol. The appends
+  cost 7 more frame shortfalls across 5 corpus apps
+  (`frame_reconcile::SHORTFALL_FNS` 193 → 200, worst unmoved at 80 B), which
+  own-the-frame (§2.4 (ii)) is what pays back.
+
+**Known gap the guard states rather than hides.** The capacity is folded over
+the APP's modules, so a chain that leaves them — a raise inside a stdlib fn —
+is not counted, and there the `depth < capacity` guard can fire. It DROPS the
+frame: a short trail is a wrong report, never wrong memory. The widening is the
+same one Stage 4 owes the actor roots.
 
 **Stage 3 — the report.** The format moves to CkLang (§2.3); `ActorCrashed` +
 `CrashFrame` + `ActorDespawned { Crashed }` are emitted on the real crash path;

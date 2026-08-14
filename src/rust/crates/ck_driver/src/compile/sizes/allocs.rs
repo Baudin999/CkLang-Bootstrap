@@ -58,7 +58,10 @@ impl LowerInputs {
         let wiring = super::super::arena::arena_wiring(analysis, interner);
         Self {
             layouts: super::super::record_abi::build_abi_layouts(interner, tables),
-            seam: super::super::arena::seam_facts(analysis, wiring, interner),
+            // The SIZE query lowers to see what a body allocates; it emits no
+            // object and reads no trail, so the capacity stays `0` — the
+            // number this very pass is folding cannot also be its own input.
+            seam: super::super::arena::seam_facts(analysis, wiring, interner, 0),
             arena_alloc: wiring.map(|w| w.alloc),
         }
     }
@@ -141,6 +144,10 @@ pub(super) fn lower(
             inputs.seam.arena,
             inputs.seam.loops,
             &seats,
+            ck_lower::TrailFacts::for_body(
+                inputs.seam.trail_capacity,
+                decl.name().map(|n| n.span),
+            ),
         ) {
             Ok(floor) => LoweredBody::Floor(Box::new(floor)),
             Err(e) => LoweredBody::Unlowerable(lower_error_label(&e)),

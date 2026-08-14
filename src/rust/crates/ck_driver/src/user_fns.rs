@@ -430,6 +430,9 @@ fn lower_callee_body(
         cx.seam.arena,
         cx.seam.loops,
         &seats,
+        // The crash trail: the unit's capacity + this fn's DECLARATION span —
+        // a span, never a name (ruling #46 (3): no strings in the binary).
+        ck_lower::TrailFacts::for_body(cx.seam.trail_capacity, fn_decl.name().map(|n| n.span)),
     )
     .map_err(CompileError::Lowering)?;
     Ok((body, frame_slots))

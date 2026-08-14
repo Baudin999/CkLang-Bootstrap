@@ -8,9 +8,12 @@
 //!
 //! 1. the raise cell's data object — materialized generically by
 //!    [`super::cell::cell_addr`] from a [`floor_ir::ExprKind::CellBase`] node
-//!    carrying [`raise_cell::SYMBOL`]/[`raise_cell::SIZE`]; the writable
+//!    carrying [`raise_cell::SYMBOL`] and the cell's size; the writable
 //!    zero-initialized object is defined on first touch, so a program that
-//!    never raises never carries one (bit-for-bit unchanged binaries).
+//!    never raises never carries one (bit-for-bit unchanged binaries). The
+//!    size is a PROGRAM fact since the crash trail landed
+//!    (`ck_lower::raise_cell::size_for`), so codegen reads it off the node
+//!    the pass already emitted rather than keeping a second copy of it.
 //! 2. [`emit_crash_check`] — the boundary check an entry wrapper's `Return`
 //!    runs when the program may raise: a pending tag means the raise
 //!    propagated past every `trap`, and per the §0 lock that is a **crash to
@@ -55,33 +58,45 @@ pub(crate) enum CrashSink {
     /// word. (On the actor/test paths the lowered CkLang `Supervisor.ck` has
     /// already emitted the `ActorCrashed` meta pair by the time this boundary
     /// reports — `FS7b`.)
-    FreestandingMain,
+    FreestandingMain {
+        /// The raise cell's byte size, read off the pass's own
+        /// [`ExprKind::CellBase`] node ([`raise_cell_size`]). The boundary
+        /// must declare the cell at the SAME size the lowered bodies do: the
+        /// cell is defined on first touch, and whichever of them the emit
+        /// order reaches first wins.
+        cell: u32,
+    },
 }
 
-/// Whether any lowered body touches the raise cell — the trigger for both the
-/// cell's definition and the entry wrapper's boundary check. Isolates THE
-/// raise cell among the generic [`ExprKind::CellBase`] nodes by its own
-/// [`raise_cell::SYMBOL`] identity (the compiler's internal LC10 error-model
-/// cell — never a CkLang stdlib name), not the arena/test cells.
-pub(crate) fn body_uses_raise(body: &floor_ir::Body) -> bool {
-    body.iter().any(
-        |e| matches!(&e.kind, ExprKind::CellBase { symbol, .. } if *symbol == raise_cell::SYMBOL),
-    )
+/// The raise cell's byte size as a lowered body names it, or `None` when the
+/// body never touches the cell — the trigger for both the cell's definition
+/// and the entry wrapper's boundary check. Isolates THE raise cell among the
+/// generic [`ExprKind::CellBase`] nodes by its own [`raise_cell::SYMBOL`]
+/// identity (the compiler's internal LC10 error-model cell — never a CkLang
+/// stdlib name), not the arena/test cells.
+///
+/// The **maximum** over the body's nodes, not the first: every node carries the
+/// one program-global size, so the fold is a no-op today and cannot silently
+/// under-declare the cell if that ever stops being true.
+pub(crate) fn raise_cell_size(body: &floor_ir::Body) -> Option<u32> {
+    body.iter()
+        .filter_map(|e| match &e.kind {
+            ExprKind::CellBase { symbol, size } if *symbol == raise_cell::SYMBOL => Some(*size),
+            _ => None,
+        })
+        .max()
 }
 
-/// The entry wrapper's crash sink: `sink` when the program (the entry body or
-/// any reachable user fn) touches the raise cell, [`CrashSink::None`]
-/// otherwise — a raise-free program keeps byte-identical returns.
-pub(crate) fn program_sink(
-    sink: CrashSink,
-    body: &floor_ir::Body,
-    user_fns: &[super::UserFn<'_>],
-) -> CrashSink {
-    if body_uses_raise(body) || user_fns.iter().any(|uf| body_uses_raise(uf.body)) {
-        sink
-    } else {
-        CrashSink::None
-    }
+/// The entry wrapper's crash sink: [`CrashSink::FreestandingMain`] carrying the
+/// cell's size when the program (the entry body or any reachable user fn)
+/// touches the raise cell, [`CrashSink::None`] otherwise — a raise-free program
+/// keeps byte-identical returns.
+pub(crate) fn program_sink(body: &floor_ir::Body, user_fns: &[super::UserFn<'_>]) -> CrashSink {
+    let cell = std::iter::once(body)
+        .chain(user_fns.iter().map(|uf| uf.body))
+        .filter_map(raise_cell_size)
+        .max();
+    cell.map_or(CrashSink::None, |cell| CrashSink::FreestandingMain { cell })
 }
 
 /// Emit the boundary check ahead of an entry wrapper's normal return: load
@@ -94,10 +109,10 @@ pub(crate) fn emit_crash_check(
     pointer: Type,
     sink: CrashSink,
 ) -> Result<(), CodegenError> {
-    if sink == CrashSink::None {
+    let CrashSink::FreestandingMain { cell } = sink else {
         return Ok(());
-    }
-    let addr = super::cell::cell_addr(fb, module, pointer, raise_cell::SYMBOL, raise_cell::SIZE)?;
+    };
+    let addr = super::cell::cell_addr(fb, module, pointer, raise_cell::SYMBOL, cell)?;
     let tag = fb.ins().load(
         types::I64,
         MemFlagsData::trusted(),
@@ -127,16 +142,10 @@ pub(crate) fn emit_pending_tag(
     module: &mut ObjectModule,
     inputs: &super::UnitMainBody<'_>,
 ) -> Result<Option<Value>, CodegenError> {
-    if inputs.crash == CrashSink::None {
+    let CrashSink::FreestandingMain { cell } = inputs.crash else {
         return Ok(None);
-    }
-    let addr = super::cell::cell_addr(
-        fb,
-        module,
-        inputs.pointer,
-        raise_cell::SYMBOL,
-        raise_cell::SIZE,
-    )?;
+    };
+    let addr = super::cell::cell_addr(fb, module, inputs.pointer, raise_cell::SYMBOL, cell)?;
     Ok(Some(fb.ins().load(
         types::I64,
         MemFlagsData::trusted(),
@@ -178,7 +187,7 @@ fn emit_crash_report(
     let report = load_report_words(fb, addr);
     match sink {
         CrashSink::None => Ok(()),
-        CrashSink::FreestandingMain => {
+        CrashSink::FreestandingMain { .. } => {
             // `<error>: <hint>\n` to stderr, then the crash exit word (the
             // supervisor/test floors have already put the crash on the meta
             // stream by this point — FS7b).

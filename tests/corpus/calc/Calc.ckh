@@ -66,7 +66,7 @@ data Expr composes Equals {
 }
 
 /// <summary>The ways evaluation can fail, both surfaced to the caller as a returned error.</summary>
-// `composes Error` contributes the `hint`/`site`/`stacktrace`/`cause` header to
+// `composes Error` contributes the `hint`/`site`/`cause` header to
 // every variant, so both variants are bare and the detail lives in the mandatory
 // non-empty `hint` (docs/types.md · "Error variant shape: bare by default";
 // docs/stdlib/type_err.md). `DivByZero` is produced by `evaluate` itself, in the

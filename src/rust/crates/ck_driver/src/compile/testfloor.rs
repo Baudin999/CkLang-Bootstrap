@@ -136,6 +136,10 @@ pub(super) fn compile_tests_freestanding(
         arena: ck_lower::ArenaFacts::armed(arena.alloc),
         loops: super::arena::bounds_wiring(&analysis, &mut interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
+        // The `ckc test` unit's roots are its `test fn`s, and the fold prices
+        // the indirect dispatch `Test::run_one` reaches them through (2b) —
+        // so this unit gets a real capacity, off the same one fold.
+        trail_capacity: super::sizes::loaded_trail_capacity(loaded, app_root),
     };
     let tables = typecheck::typecheck_app_closure(
         loaded,

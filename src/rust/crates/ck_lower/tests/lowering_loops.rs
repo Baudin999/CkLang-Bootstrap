@@ -114,6 +114,7 @@ fn lower(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
         ArenaFacts::default(),
         facts,
         &ck_lower::SeatFacts::default(),
+        ck_lower::TrailFacts::default(),
     )
 }
 
@@ -264,6 +265,7 @@ fn lower_for(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
         ArenaFacts::default(),
         facts,
         &ck_lower::SeatFacts::default(),
+        ck_lower::TrailFacts::default(),
     )
 }
 
@@ -377,6 +379,7 @@ fn for_over_a_dynamic_iterable_is_an_honest_error() {
         ArenaFacts::default(),
         LoopFacts::default(),
         &ck_lower::SeatFacts::default(),
+        ck_lower::TrailFacts::default(),
     )
     .expect_err("a dynamic iterable must not lower");
     assert!(matches!(err, LowerError::ForIterable(_)), "got {err:?}");

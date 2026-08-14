@@ -12,18 +12,18 @@
   Bounds::exceeded                                          declared       0  emitted       0  delta      +0
   Fed::add_masked                                           declared      48  emitted      64  delta     -16
   Fed::bad                                                  declared      24  emitted       0  delta     +24
-  Fed::build_examples                                       declared     208  emitted     160  delta     +48
+  Fed::build_examples                                       declared     208  emitted     176  delta     +32
   Fed::colsum_zero                                          declared      48  emitted      64  delta     -16
   Fed::copy_head                                            declared      40  emitted      32  delta      +8
   Fed::count_of                                             declared      48  emitted      48  delta      +0
   Fed::decode                                               declared      80  emitted      64  delta     +16
   Fed::fill_lines                                           declared      16  emitted      96  delta     -80
   Fed::fill_pow3                                            declared      16  emitted      32  delta     -16
-  Fed::fill_units                                           declared     112  emitted     128  delta     -16
+  Fed::fill_units                                           declared     112  emitted     144  delta     -32
   Fed::first                                                declared      16  emitted       0  delta     +16
   Fed::first_firing_col                                     declared      48  emitted      64  delta     -16
   Fed::fnv_region                                           declared      56  emitted      64  delta      -8
-  Fed::has_line                                             declared      88  emitted      80  delta      +8
+  Fed::has_line                                             declared      88  emitted      96  delta      -8
   Fed::hidden_into                                          declared     120  emitted      96  delta     +24
   Fed::iget                                                 declared      24  emitted       0  delta     +24
   Fed::ilog2                                                declared      24  emitted       0  delta     +24
@@ -34,11 +34,11 @@
   Fed::lane                                                 declared      24  emitted       0  delta     +24
   Fed::make_wrong_weights                                   declared      40  emitted      32  delta      +8
   Fed::margin_grad_into                                     declared     120  emitted     112  delta      +8
-  Fed::policy_correct                                       declared     136  emitted     128  delta      +8
+  Fed::policy_correct                                       declared     136  emitted     144  delta      -8
   Fed::put                                                  declared      32  emitted       0  delta     +32
   Fed::regions_differ                                       declared      56  emitted      64  delta      -8
   Fed::scores_into                                          declared      80  emitted      96  delta     -16
-  Fed::shr_into                                             declared      48  emitted      64  delta     -16
+  Fed::shr_into                                             declared      48  emitted      48  delta      +0
   Fed::snap_if                                              declared      56  emitted      48  delta      +8
   Fed::sweep                                                declared     296  emitted     192  delta    +104
   Fed::to_move                                              declared      32  emitted      16  delta     +16
@@ -51,4 +51,4 @@
   Fed::wsum                                                 declared      32  emitted      32  delta      +0
   Fed::zero_head                                            declared      24  emitted      32  delta      -8
 #
-# functions 44  declared 2728 B  emitted 2336 B  short 12  worst -80 B
+# functions 44  declared 2728 B  emitted 2384 B  short 13  worst -80 B

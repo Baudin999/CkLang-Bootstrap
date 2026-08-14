@@ -13,7 +13,7 @@
   Tul::abs_sum                                              declared      48  emitted      48  delta      +0
   Tul::bad                                                  declared      24  emitted       0  delta     +24
   Tul::bad_ne                                               declared      24  emitted       0  delta     +24
-  Tul::build_examples                                       declared     208  emitted     160  delta     +48
+  Tul::build_examples                                       declared     208  emitted     176  delta     +32
   Tul::copy_head                                            declared      40  emitted      32  delta      +8
   Tul::count_nonzero                                        declared      40  emitted      48  delta      -8
   Tul::count_of                                             declared      48  emitted      48  delta      +0
@@ -22,13 +22,13 @@
   Tul::fill_game                                            declared      16  emitted      80  delta     -64
   Tul::fill_lines                                           declared      16  emitted      96  delta     -80
   Tul::fill_pow3                                            declared      16  emitted      32  delta     -16
-  Tul::fill_units                                           declared     112  emitted     128  delta     -16
-  Tul::filter_examples                                      declared     128  emitted     128  delta      +0
+  Tul::fill_units                                           declared     112  emitted     144  delta     -32
+  Tul::filter_examples                                      declared     128  emitted     144  delta     -16
   Tul::find_index                                           declared      56  emitted      64  delta      -8
   Tul::first                                                declared      16  emitted       0  delta     +16
   Tul::fnv_region                                           declared      56  emitted      64  delta      -8
-  Tul::game_codes                                           declared     176  emitted     112  delta     +64
-  Tul::has_line                                             declared      88  emitted      80  delta      +8
+  Tul::game_codes                                           declared     176  emitted     128  delta     +48
+  Tul::has_line                                             declared      88  emitted      96  delta      -8
   Tul::hidden_into                                          declared     120  emitted      96  delta     +24
   Tul::iget                                                 declared      24  emitted       0  delta     +24
   Tul::iput                                                 declared      32  emitted       0  delta     +32
@@ -49,4 +49,4 @@
   Tul::whash                                                declared      16  emitted       0  delta     +16
   Tul::wsum                                                 declared      32  emitted      32  delta      +0
 #
-# functions 42  declared 2904 B  emitted 2544 B  short 11  worst -80 B
+# functions 42  declared 2904 B  emitted 2624 B  short 13  worst -80 B

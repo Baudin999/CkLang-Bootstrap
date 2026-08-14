@@ -109,6 +109,10 @@ struct Lowering<'a> {
     /// ([`MethodImpls`]). A hit rewrites the call to a direct data-last `Call`.
     method_impls: &'a MethodImpls,
     raise_facts: &'a RaiseFacts,
+    /// [`TrailFacts::capacity`] — sizes the raise cell, bounds every append.
+    trail_capacity: u32,
+    /// [`TrailFacts::fn_site`], resolved: every trail frame's first half.
+    fn_site: ck_span::Span,
     /// The FS5-Arena alloc-retarget table: armed on the freestanding `fn
     /// main` path, where an arena allocation becomes an ordinary `Call` on
     /// the CkLang `Arena::alloc` ([`ArenaFacts`]).
@@ -531,6 +535,6 @@ pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_str};
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
-pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
+pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts, TrailFacts};
 pub use seats::{PlexField, SeatFacts};
 pub use stamps::GenericStamps;
