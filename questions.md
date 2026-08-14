@@ -168,3 +168,72 @@ doc — design lives in docs/. Full deliberations live in git history
     contextual-name keyword (not, receive) into path position. Ruling
     wanted: widen uniformly (one law — a path segment IS a name position;
     recommendation), or re-spell the op and keep the path grammar closed?
+
+46. **plan_call_stack's nine decisions** (ruled by the watcher at the owner's
+    direction, 2026-08-14; owner may veto; markers flip on implementing
+    commits):
+    (1) STACK TERM: `max_R stack_size(R)`. Not an optimization — the EXACT
+    bound under locked run-to-completion dispatch (docs/actors.md:81-82: one
+    handler at a time, no stack switching, no continuation capture); the
+    Σ×concurrency reading reserves for a concurrency model the language
+    rejected. COUPLED RULING: max is lawful iff run-to-completion is law —
+    any future concurrent-in-flight-calls proposal re-cuts this term in the
+    same slice, re-presented, never silently. docs/sizes.md:72-74 ("call
+    slots ... concurrent in-flight ... free list") describes the retired
+    model and is corrected in the implementing slice — docs never carry two
+    dispatch models.
+    (2) TRAIL: option (c) CONFIRMED — written in the propagation check's
+    already-emitted taken branch; zero happy-path instructions; no new floor
+    leaf (Floor::store at address_at); the trail is a Ring whose capacity =
+    derived max depth = the stack's own number, computed once; Ring's
+    full-raise becomes a proven-dead backstop carrying #16's one-line
+    justification; List<Frame, 64>'s magic 64 dies in the same slice.
+    BINDING CONDITION: Stage 2 commits NO capacity until the call_indirect
+    edge is probed at tip — post-LC8 the declared IndirectSig names targets,
+    so the graph either prices indirect edges from it or indirect calls are
+    refused on raising paths. A capacity over a graph with invisible edges
+    is a magic number wearing a derivation.
+    (3) SPAN-ONLY: CONFIRMED — SourceLoc {file, start, end: u32}, Frame
+    {fn_site, call_site}; String fields deleted; the reader derives
+    names/lines (it holds the source); no strings in the binary — a name
+    table is bytes serving a path that must never run, and span-only is
+    what keeps reproducible binaries honest. Types.ck's headers and the
+    E0718 BROKEN cell move with it (two-file law, #19).
+    (4) REPORT: CONFIRMED — format is CkLang content (Rust keeps the
+    walker/append: lowering = mechanism); frames emit as repeated
+    fixed-offset CrashFrame records (Meta.ck's own encoding law), then
+    ActorDespawned{Crashed}. NOT PROPOSED, MANDATORY IN THE SAME SLICE:
+    Bootstrap.ck:46's unconditional reason-0 despawn is a defect (the
+    observable substrate reports the opposite of what happened), and
+    raise.rs:18-21's false "Supervisor.ck has already recorded" comment
+    dies with it.
+    (5) ORDERING: CONFIRMED — STACK lands model/law/report and wires the
+    existing Rust fold; P5 later re-expresses the LAWS (frame composition,
+    cycle pricing) in CkLang with numbers unmoved, Stage-1 gate as the
+    acceptance test; graph algorithms (Tarjan, longest path) stay Rust —
+    content-free mechanism. The #30 shape: machinery with two consumers
+    lands owned by neither.
+    (6) FRAME HONESTY: CONFIRMED — (i) reconcile-and-gate now
+    (declared_frame >= emitted_frame, error level, three layers), (ii)
+    own-the-frame as end state; (ii) is the record law arriving for frames,
+    #43's shape — the compiler owns the layout, Cranelift keeps only its
+    spills. Rider: the gate also REPORTS the per-fn delta, so padding is
+    measured, never invisible.
+    (7) PROOF RANGE: E0761+ for stack proofs (E0760 became the door since
+    the plan was probed); the proof family is the contiguous block from
+    E0760 up.
+    (8) GUARD: direction CONFIRMED — a synchronous compiler-lowered narrow
+    whose failure raises with a complete trail (check-and-raise is the trap
+    law's shape, not a lossy coercion — #28 untouched); ruled finally in
+    the assert slice.
+    (9) PROGRAM.CK: MOOT — landed (#33/#34); Stage 4 reads the real roster,
+    and with the placement slice it is what retires #40's NOT COMPOSED for
+    composed actors.
+    STAGE 0 CONDITION (binding, before dispatch): the plan's §1 was probed
+    five landings ago at 1e66d974 and at least two IST claims are stale
+    (§1.9 "Program.ck does not exist" is now false; §1.3's "check is clean
+    on unbounded recursion" predates the E0760 door and may now be false
+    for entry-reachable chains). EVERY Stage-0 cell re-probes at tip before
+    it is written — a cell pinning a stale probe is a false fact in the
+    single machine-checked store, the exact thing the matrix exists to
+    kill.
