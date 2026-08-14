@@ -122,6 +122,12 @@ pub struct LoadedFile {
     /// The actors this file declared that REGISTER when they start (they
     /// declare a `receive` set) — the roster's `registered` input.
     pub registered_actors: Vec<String>,
+    /// Every DYNAMIC spawn this page's author wrote (`crate::roster::
+    /// SpawnSite`) — **E0762**'s raw material, checked against the roster once
+    /// the whole closure has loaded (`crate::roster::check`). Read from the
+    /// WRITTEN tree, because the §2a desugar rewrites the child-start surface
+    /// away.
+    pub spawn_sites: Vec<crate::roster::SpawnSite>,
     /// The PLACEMENT placeholders this page's boot expansion wrote
     /// (`crate::desugar::PlexSeat`, owner ruling #43) — byte ranges into this
     /// file's expanded `src`, each naming the roster-position id whose plex
@@ -297,8 +303,9 @@ fn load_closure(
 }
 
 /// Build the final [`LoadedProject`] from an exhausted [`Ctx`], running the
-/// checks that need EVERY file of the closure loaded first — today just
-/// [`check_unhandled_sends`] (**E0736**). Shared by [`load_closure`] and
+/// checks that need EVERY file of the closure loaded first —
+/// [`check_unhandled_sends`] (**E0736**) and the roster's own obligations
+/// (`crate::roster` — **E0607**, **E0762**). Shared by [`load_closure`] and
 /// [`crate::resume::load_project_resumed`] so a resumed (app-after-stdlib)
 /// load gets the same cross-file check a single-pass load does.
 pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
@@ -316,7 +323,7 @@ pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
             ctx.diagnostics.push(d);
         }
     }
-    for d in check_roster_actors(&ctx.roster, &ctx.files) {
+    for d in crate::roster::check(&ctx.roster, &ctx.files) {
         if !ctx.diagnostics.contains(&d) {
             ctx.diagnostics.push(d);
         }
@@ -421,6 +428,10 @@ impl Ctx<'_> {
         let mut typed_literals = lexed.typed_literals.clone();
         let mut parsed = parse(file, lexed);
         let mut src = written_src.clone();
+        // The dynamic spawn surfaces, read off the tree parsed from the text
+        // the AUTHOR wrote — the §2a desugar below rewrites the child start
+        // away (`crate::roster`, **E0762**).
+        let spawn_sites = crate::roster::collect_spawn_sites(&written_src, &parsed.tree);
         let mut actors = Vec::new();
         let mut seats = Vec::new();
         let mut releases = Vec::new();
@@ -492,6 +503,7 @@ impl Ctx<'_> {
             actor_provides,
             receiver_binders,
             registered_actors,
+            spawn_sites,
             plex_seats: Vec::new(),
             expansions,
         });
@@ -651,72 +663,6 @@ fn entry_not_exported(module: &str, span: Span) -> Diagnostic {
              only what the callee's header declares, so the entry is public surface now. \
              Declare it in `{module}.ckh`:\n\n    mod {module}\n\n    fn main() -> Unit\n\n\
              Or declare no instances, and this app keeps its `fn main` as the entry outright"
-        ),
-        span,
-    )
-}
-
-/// **E0607** — every `Program.ck` roster line must name an actor the closure
-/// actually declares.
-///
-/// This is a §1 obligation, not a nicety. The roster's promise is that a
-/// declared instance's memory exists before anything runs; an instance whose
-/// actor does not exist has no size to compose into the program's footprint, so
-/// the bound cannot be discharged — and "a bound the compiler cannot discharge
-/// is a compile ERROR" (`CLAUDE.md` §1).
-///
-/// Without it the mistake survives all the way to codegen, where the expanded
-/// `Ghost::ck_start(…)` lands as an unresolved call and reports itself as
-/// `unsupported Floor IR form` against a span in GENERATED text — a diagnostic
-/// about the compiler's own output, pointing at a line the author never wrote.
-/// Checked here, in [`finish`], because this is the first point where the whole
-/// closure is loaded and every page's `actor` set is known.
-fn check_roster_actors(roster: &crate::program::Roster, files: &[LoadedFile]) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    for instance in &roster.instances {
-        let Some((module, actor)) = instance.actor.split_once("::") else {
-            out.push(roster_actor_unqualified(
-                &instance.actor,
-                instance.actor_span,
-            ));
-            continue;
-        };
-        let declared = files.iter().any(|f| {
-            matches!(f.kind, LoadedKind::Module { is_header: false })
-                && f.module_name() == Some(module)
-                && f.actors.iter().any(|a| a == actor)
-        });
-        if !declared {
-            out.push(roster_actor_absent(&instance.actor, instance.actor_span));
-        }
-    }
-    out
-}
-
-/// **E0607** — the roster names an actor no page in the closure declares.
-fn roster_actor_absent(actor: &str, span: Span) -> Diagnostic {
-    Diagnostic::error(
-        "E0607",
-        format!(
-            "`Program.ck` declares instances of `{actor}`, but no `actor {tail}` is declared \
-             in module `{head}` anywhere in this build's closure. A roster line reserves an \
-             actor's memory before the program starts, so an actor that does not exist has no \
-             size to reserve. Check the spelling, or add the module to `deps`",
-            head = actor.split("::").next().unwrap_or(actor),
-            tail = actor.rsplit("::").next().unwrap_or(actor),
-        ),
-        span,
-    )
-}
-
-/// **E0607** — a roster line naming an actor by a bare, unqualified path.
-fn roster_actor_unqualified(actor: &str, span: Span) -> Diagnostic {
-    Diagnostic::error(
-        "E0607",
-        format!(
-            "`Program.ck` names `{actor}` with no module. A roster line names an actor the \
-             same way every other site does — module-qualified, as `Spawn::spawn::<Mod::Ty>` \
-             pins it. Write `{actor}::{actor}` if `{actor}` is both the module and the actor"
         ),
         span,
     )

@@ -28,6 +28,11 @@ pub use manifest::{Dependency, Manifest};
 mod program;
 pub use program::{Instance, InstanceBinding, Roster};
 
+/// The roster's closure-wide obligations — E0607 (the actor exists) and E0762
+/// (owner ruling #48: it is not ALSO dynamically spawned).
+mod roster;
+pub use roster::SpawnSite;
+
 mod desugar;
 pub use desugar::{
     DEFAULT_TICK_INTERVAL_NS, DesugaredModule, Expansions, MIN_TICK_INTERVAL_NS, MailboxSpec,
