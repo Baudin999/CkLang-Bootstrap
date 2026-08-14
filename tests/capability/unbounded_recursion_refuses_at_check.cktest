@@ -1,0 +1,57 @@
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law, and it is refused at the FIRST door.
+//
+// CELL: a self-recursive `fn` with no `rec<N>`, reached by the entry.
+//
+// Law:     CLAUDE.md §1 rule 1 — "a bound the compiler cannot discharge is a
+//          compile ERROR, not a runtime check", and rule 1's named failure
+//          mode: reporting the number in a query and letting the binary link
+//          anyway. An undeclared call cycle has no deepest chain, so the
+//          entry's composed footprint has no bound, so the program does not
+//          check. Owner ruling #13 fixes WHICH door: check error first, drive
+//          the carriers to 0, then hard.
+// Position: `ckc check` — the check entry, on an app that is NOT a listed
+//           carrier (`ck_driver/src/door.rs`; admission is CLOSED, so no app
+//           written from here on can ever be one).
+//
+// WHAT MOVED, and why the cell is worth its line. plan_call_stack §1.3 probed
+// this exact shape on 2026-08-13 and found three doors telling three stories:
+// `ckc check` CLEAN and exit 0 · `ckc sizes` printing `0 B + unbounded` ·
+// `ckc run` refusing with E0901 at compile. That was DET-2's shape applied to
+// the stack, and it sat on the wrong side of #13. The E0760 door landed since
+// (`plan_determinism.md` U1), and re-probed at this tip the check no longer
+// passes: it refuses, naming the composed chain. So `plan_call_stack`'s
+// Stage 5 — "an unbounded call chain becomes a check error" — is already true
+// for the DOOR's half; what is left there is the E0901/E0760 spelling, which
+// this cell will report the moment it changes.
+//
+// The cell declares E0760 and NOT E0901, and that is the observation, not a
+// preference: the recursion analysis lives on the compile path
+// (`ck_driver/src/compile/recursion.rs`, before codegen) and the check cascade
+// does not run it, so the check's whole answer here is the footprint door's.
+// One shape, two codes, two doors — recorded so the next slice that unifies
+// them has to come through this file.
+//
+// Discriminates: `countdown` is CALLED by the entry, so ruling #35(b)'s
+// "entries, not declarations" is exercised rather than dodged — an unbounded
+// `fn` nothing reaches would stay in the ledger and never fire the door. And
+// `countdown(3)` terminates at run time, so a program that got past the door
+// would exit 0 rather than hang, keeping both outcomes observable.
+//
+// Recorded plan_call_stack Stage 0 (2026-08-14).
+
+mod Main
+
+fn countdown(n: Int) -> Int {
+  match n < 1 {
+    true  -> { 0 }
+    false -> { countdown(n - 1) }
+  }
+}
+
+fn main() -> Int = countdown(3)
+
+# capability
+
+typecheck: E0760

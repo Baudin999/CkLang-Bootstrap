@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the one field `trait Error` requires the AUTHOR to supply
+//         cannot be supplied. Valid, intended CkLang the compiler does not
+//         deliver; retires with its projection twin at `plan_call_stack`
+//         Stage 3.
+//
+// CELL: supplying a trait-REQUIRED field in the composing type's literal.
+//
+// Law:     `Types.ck`'s `trait Error` marks exactly one of its four fields
+//          "required — the non-empty trailing arg at construction": `hint`.
+//          `Panic.ck` states the same obligation from the other side — "the
+//          payload must compose `Error`; the hint is mandatory and non-empty".
+//          A `record X composes Error` therefore HAS a `hint` field, and
+//          writing it in the record literal is the ordinary way to fill it.
+// Position: CONSTRUCTION. The projection position — reading a compiler-
+//           provided field back off the value — is
+//           `composes_error_does_not_deliver_stacktrace`.
+//
+// `typecheck: E0718` — "no field `hint` on type `MyFail`". The two cells
+// together are the whole finding, and they are worth two lines rather than one
+// because they are two different claims about the mixin: the compiler delivers
+// neither what it promised to provide nor what it demanded the author provide.
+// A composes clause that obliged nothing and delivered nothing would still
+// pass the projection cell if `stacktrace` alone were special-cased; it cannot
+// pass this one.
+//
+// The live consequence is visible in the corpus stdlib: every `Panic::raise`
+// in `Ring.ck`, `Slots.ck` and friends passes its hint as a SEPARATE argument
+// to `raise`, never as a field of the payload — the surface `Types.ck`
+// documents has no working spelling, so the raise transport carries the hint
+// beside the value instead of inside it. That is why the raise cell has its
+// own hint `(ptr, len)` pair at offsets 24/32 rather than reading one out of
+// the payload.
+//
+// Discriminates: the record is declared and the literal is otherwise
+// well-formed, so E0301 (unresolved name) or a parse code would mean something
+// else broke; E0718 is specifically "the type exists, the field does not".
+// `42` keeps the exit code off 0 for the day this compiles.
+//
+// Recorded plan_call_stack Stage 0 (2026-08-14), re-probing §1.8.
+
+mod Main
+
+record MyFail composes Error {}
+
+fn main() -> Int {
+  let e = MyFail { hint: "the hint the trait requires" };
+  42
+}
+
+# capability
+
+typecheck: E0718
