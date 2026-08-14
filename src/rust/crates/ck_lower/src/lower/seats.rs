@@ -15,13 +15,21 @@
 //! - a **release call** — `stop`'s `Floor::munmap(0::usize, sizeof::<Foo>())`
 //!   whose FIRST argument is rewritten to the receiver's base word (`c` IS the
 //!   region), so the hard kill frees the memory `ck_start` acquired — never the
-//!   `0` placeholder (which exists only to keep the emitted text FE-clean).
+//!   `0` placeholder (which exists only to keep the emitted text FE-clean);
+//! - a **const seat** — a generated `0::usize` placeholder standing for a
+//!   number the driver settles and surface text cannot spell: a message
+//!   record's ABI byte width (`sizeof` is the arena fold and refuses a
+//!   String-bearing record) and a provider instance's roster position (owner
+//!   ruling #38 — a fact of `Program.ck`, not of this page);
+//! - the **provider cell** — which local of THIS body is the actor receiver,
+//!   and which operations need it threaded in as the leading argument of their
+//!   forwarder (owner ruling #37(b), `ck_load::desugar::forward`).
 //!
 //! Only the load-time desugar writes these facts, and only for the generated
-//! lifecycle bodies (`ck_start` / `stop` / `ck_step`); an empty table is every
-//! ordinary body, byte-identical to the pre-seat path. (The Supervisor registry
-//! base needs no seat: it travels as an ordinary value — `sup` / `c.sup` — no
-//! global cell.)
+//! lifecycle bodies (`ck_start` / `stop` / `ck_step`) and the bodies an
+//! author's own actor code runs inside; an empty table is every ordinary body,
+//! byte-identical to the pre-seat path. (The Supervisor registry base needs no
+//! seat: it travels as an ordinary value — `sup` / `c.sup` — no global cell.)
 
 use std::collections::BTreeMap;
 
@@ -36,18 +44,29 @@ use ck_span::Span;
 /// end anchor to the source-earliest span, the same one on every run. Under a
 /// `HashMap` the winner followed `RandomState`'s per-process seed, and the value
 /// it picks is emitted: a seated region local, a rewritten receiver, or (in
-/// `widths`) a message-block sizing CONSTANT baked into the object.
+/// `consts`) a NUMBER baked into the object.
 #[derive(Debug, Default, Clone)]
 pub struct SeatFacts {
     /// Seated record literal: the literal's span → the region binder's local.
     seated: BTreeMap<Span, LocalId>,
     /// Release call: the call's span → the receiver's local (arg 0 rewrites).
     releases: BTreeMap<Span, LocalId>,
-    /// Width seat: a generated `0::usize` placeholder's span → the message
-    /// record's ABI byte width (driver-resolved off the shared layout row) —
-    /// the routing text's block sizing, the one number surface text cannot
-    /// spell (`sizeof` is the arena fold and refuses String-bearing records).
-    widths: BTreeMap<Span, u32>,
+    /// Const seat: a generated `0::usize` placeholder's span → the number the
+    /// driver settled for it (a message record's ABI byte width; a provider
+    /// instance's roster position).
+    consts: BTreeMap<Span, u32>,
+    /// This body's actor RECEIVER local, when the desugar marked one — the
+    /// `c` a `spawn` / `receive` / `Ops` / `despawn` body runs with in scope.
+    ///
+    /// It is the cell a stateful provider operation resolves its instance
+    /// through: the forwarder takes the caller's own record base and reads the
+    /// Supervisor out of its `sup` header word. `None` is a body with no
+    /// receiver context, where such a call is refused (**E0508**) before it
+    /// ever reaches lowering.
+    cell: Option<LocalId>,
+    /// The operations whose provider `fn` is an instance FORWARDER, and which
+    /// therefore take [`cell`](Self::cell) as their leading argument.
+    cell_ops: std::collections::HashSet<ck_hir::OpId>,
 }
 
 impl SeatFacts {
@@ -67,9 +86,31 @@ impl SeatFacts {
         self.releases.insert(span, local);
     }
 
-    /// Record that the placeholder at `span` lowers to the constant `width`.
-    pub fn insert_width(&mut self, span: Span, width: u32) {
-        self.widths.insert(span, width);
+    /// Record that the placeholder at `span` lowers to the constant `value`.
+    pub fn insert_const(&mut self, span: Span, value: u32) {
+        self.consts.insert(span, value);
+    }
+
+    /// Record this body's actor receiver local.
+    pub fn set_cell(&mut self, local: LocalId) {
+        self.cell = Some(local);
+    }
+
+    /// Record that `op` dispatches to an instance forwarder.
+    pub fn insert_cell_op(&mut self, op: ck_hir::OpId) {
+        self.cell_ops.insert(op);
+    }
+
+    /// This body's actor receiver local, if the desugar marked one.
+    #[must_use]
+    pub fn cell(&self) -> Option<LocalId> {
+        self.cell
+    }
+
+    /// Whether `op` needs the receiver threaded in as its leading argument.
+    #[must_use]
+    pub fn needs_cell(&self, op: ck_hir::OpId) -> bool {
+        self.cell_ops.contains(&op)
     }
 
     /// The region local the literal at `span` seats over, if marked. Matched
@@ -88,11 +129,11 @@ impl SeatFacts {
         Self::end_anchored(&self.releases, span)
     }
 
-    /// The constant width the placeholder at `span` lowers to, if marked.
+    /// The constant the placeholder at `span` lowers to, if marked.
     /// End-anchored like [`Self::seated`].
     #[must_use]
-    pub fn width(&self, span: Span) -> Option<u32> {
-        Self::end_anchored(&self.widths, span)
+    pub fn const_at(&self, span: Span) -> Option<u32> {
+        Self::end_anchored(&self.consts, span)
     }
 
     fn end_anchored<V: Copy>(map: &BTreeMap<Span, V>, span: Span) -> Option<V> {
@@ -107,6 +148,10 @@ impl SeatFacts {
     /// Whether the table holds no facts.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.seated.is_empty() && self.releases.is_empty() && self.widths.is_empty()
+        self.seated.is_empty()
+            && self.releases.is_empty()
+            && self.consts.is_empty()
+            && self.cell.is_none()
+            && self.cell_ops.is_empty()
     }
 }

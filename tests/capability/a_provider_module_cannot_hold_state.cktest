@@ -43,9 +43,9 @@ fn bump(n: Int) -> Unit { hits with mut (hits + n) }
 // Recorded T17 (2026-08-13, slice 3c-i), probed while establishing what a
 // "provider instance" could be. The answer this cell pins is: not a module.
 // Together with `an_actor_provides_an_effect` and
-// `an_actor_handler_that_reaches_state_is_not_an_operation` it fixes the whole
-// shape — state needs an actor, an actor may provide, and the stateful case is
-// still unreachable.
+// `a_stateful_provider_operation_dispatches_from_an_actor` it fixes the whole
+// shape — state needs an actor, an actor may provide, and the stateful case
+// dispatches through the instance the roster declares.
 
 mod Main
 

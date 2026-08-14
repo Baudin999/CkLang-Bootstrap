@@ -46,6 +46,9 @@ mod disassemble;
 mod dispatch;
 pub mod door;
 pub mod harness;
+/// The roster ↔ provider-actor join (owner rulings #31/#38): which declared
+/// instance a stateful provider's operations resolve to.
+mod instances;
 pub mod link;
 /// The driver's exotic-literal matcher — the `ck_lex` capability that turns an
 /// app's `#12121200` into a `TypedLit` token (`plan_literals` §5, slice 8d-i).

@@ -23,7 +23,7 @@ use ck_load::LoadedProject;
 use ck_lower::layout::{Crossing, FieldSlot, RecordLayout, RecordLayouts, ValueRepr, WORD_BYTES};
 use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
-use ck_resolve::{ModuleSource, ProjectEffectTable, ProviderSource};
+use ck_resolve::{ActorProviderRow, ModuleSource, ProjectEffectTable, ProviderSource};
 use ck_span::{BytePos, Span};
 use ck_syntax::{DeclHead, MemberExpr, SyntaxNode, child_nodes};
 use ck_types::{FieldTypeTable, PayloadTypeTable, Ty};
@@ -403,9 +403,7 @@ fn payload_repr(ty: &Ty, interner: &Interner, field_types: &FieldTypeTable) -> O
 /// coordinates — the coordinate system the provider table's diagnostics render
 /// in (see `ck_load::desugar::ActorProvides`).
 #[must_use]
-pub(crate) fn build_actor_provides(
-    loaded: &LoadedProject,
-) -> Vec<Vec<(String, Span, Vec<String>)>> {
+pub(crate) fn build_actor_provides(loaded: &LoadedProject) -> Vec<Vec<ActorProviderRow>> {
     loaded
         .module_files()
         .map(|f| {
@@ -414,13 +412,43 @@ pub(crate) fn build_actor_provides(
                 .map(|p| {
                     let lo = u32::try_from(p.record_span.0).unwrap_or(u32::MAX);
                     let hi = u32::try_from(p.record_span.1).unwrap_or(u32::MAX);
-                    (
-                        p.effect.clone(),
-                        Span::new(f.file, BytePos(lo), BytePos(hi)),
-                        p.stateful_handlers.clone(),
-                    )
+                    ActorProviderRow {
+                        effect: p.effect.clone(),
+                        span: Span::new(f.file, BytePos(lo), BytePos(hi)),
+                        receiver_ops: p
+                            .receiver_ops
+                            .iter()
+                            .map(|r| (r.op.clone(), r.forwarder.clone()))
+                            .collect(),
+                    }
                 })
                 .collect()
+        })
+        .collect()
+}
+
+/// The interface operations whose provider `fn` is an instance FORWARDER
+/// (owner ruling #37(b)) — the set the lowering threads the caller's receiver
+/// into, and the one the call-site gate refuses without one.
+///
+/// Read off the built provider table rather than off the desugar's rows,
+/// because "which fn services this op" is the table's decision: an effect with
+/// two providers resolves by config, and only the entry that WON says whether
+/// what it won with is a forwarder.
+#[must_use]
+pub(crate) fn cell_ops(
+    providers: &ck_resolve::ProviderTable,
+    effects: &ProjectEffectTable,
+    interner: &Interner,
+) -> std::collections::HashSet<ck_hir::OpId> {
+    providers
+        .iter()
+        .flat_map(|(effect, entries)| {
+            entries.iter().flat_map(move |e| {
+                e.receiver_ops
+                    .iter()
+                    .filter_map(move |&n| effects.operation_named(effect, n, interner))
+            })
         })
         .collect()
 }
@@ -477,7 +505,7 @@ pub(crate) fn assert_ops(effects: &ProjectEffectTable, interner: &mut Interner) 
 /// iterator: a `ProviderSource` borrows its slice.
 pub(crate) fn provider_sources<'a>(
     loaded: &'a LoadedProject,
-    rows: &'a [Vec<(String, Span, Vec<String>)>],
+    rows: &'a [Vec<ActorProviderRow>],
 ) -> impl Iterator<Item = ProviderSource<'a>> {
     loaded
         .module_files()

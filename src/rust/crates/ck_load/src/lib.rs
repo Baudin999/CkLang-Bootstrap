@@ -26,12 +26,13 @@ mod manifest;
 pub use manifest::{Dependency, Manifest};
 
 mod program;
-pub use program::{Instance, Roster};
+pub use program::{Instance, InstanceBinding, Roster};
 
 mod desugar;
 pub use desugar::{
     DEFAULT_TICK_INTERVAL_NS, DesugaredModule, Expansions, MIN_TICK_INTERVAL_NS, MailboxSpec,
-    ReceiveTier, RegionSeat, ReleaseSeat, SendSite, TypeSeat, WidthSeat, desugar_actors,
+    ReceiveTier, ReceiverOp, RegionSeat, ReleaseSeat, SendSite, TypeSeat, WidthSeat,
+    desugar_actors,
 };
 
 mod fingerprint;

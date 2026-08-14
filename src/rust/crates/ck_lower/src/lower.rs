@@ -186,7 +186,7 @@ impl Lowering<'_> {
     fn lower_expr(&mut self, hid: HirExprId) -> Result<ExprId, LowerError> {
         let node = self.hir.expr(hid);
         let span = node.span;
-        if let Some(id) = self.width_seat_const(hid, span) {
+        if let Some(id) = self.const_seat(hid, span) {
             return Ok(id);
         }
         let kind = match &node.kind {

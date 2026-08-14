@@ -80,7 +80,7 @@ use super::{Binding, FnParts, Marks, ReceiveParts, RegionSeat, ReleaseSeat, Type
 /// `sup` is the compiler-appended field mirroring `id`: the Supervisor's
 /// address rides in every actor's own region, reached as `c.sup` (0 = nothing
 /// above — the root).
-fn record_literal(name: &str, sup_text: &str, bindings: &[Binding]) -> String {
+pub(super) fn record_literal(name: &str, sup_text: &str, bindings: &[Binding]) -> String {
     let mut s = format!("{name} {{ id: 0::usize, sup: {sup_text}, tick: TickHandle(0::usize)");
     for b in bindings {
         let _ = write!(s, ", {}: {}", b.name, b.init_text);
@@ -818,13 +818,18 @@ pub(super) fn emit_despawn_fn(
 ) {
     match despawn {
         Some((parts, body)) => {
-            let params = super::join_receiver(&format!("c: {name}"), parts.params_text);
             out.push_str("fn ");
             // The whole name token is marked, so a diagnostic inside this body
             // is carried back to the source the AUTHOR wrote (`Expansions`
             // keys on the token's first byte).
             marks.authored_fn(out, "ck_despawn");
-            let _ = write!(out, "({params}) {} ", parts.tail_text);
+            out.push('(');
+            super::members::receiver_param(out, marks, name);
+            let rest = parts.params_text.trim();
+            if !rest.is_empty() {
+                let _ = write!(out, ", {rest}");
+            }
+            let _ = write!(out, ") {} ", parts.tail_text);
             out.push_str(&body);
             out.push_str("\n\n");
         }

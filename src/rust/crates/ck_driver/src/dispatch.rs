@@ -8,11 +8,28 @@
 use ck_codegen::OpDispatch;
 use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, Symbol};
+use ck_load::InstanceBinding;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{ProviderEntry, ProviderTable};
 use ck_span::Span;
 
 use crate::config::EnvConfig;
+use crate::instances::ProviderInstances;
+
+/// One interface-operation call, as either walk hands it to the decision.
+///
+/// `has_receiver` is the #37(b) fact: whether an actor receiver is in scope at
+/// this call, which is what a STATEFUL provider operation resolves its instance
+/// through. The two walks read it from the two forms of the same body — the
+/// check path from the resolved body's locals against the desugar's receiver
+/// marks, the emit path from `floor_ir::Body::has_receiver`, which the lowering
+/// set from those same marks.
+#[derive(Clone, Copy)]
+pub(crate) struct OpCall {
+    pub(crate) op: ck_hir::OpId,
+    pub(crate) span: Span,
+    pub(crate) has_receiver: bool,
+}
 
 /// Build the **compile-time DI** dispatch across a set of bodies: every interface
 /// effect operation any of them calls (`Log::info` → [`Resolution::Op`]) bound to
@@ -40,18 +57,32 @@ use crate::config::EnvConfig;
 pub(crate) fn build_op_dispatch(
     bodies: &[&floor_ir::Body],
     providers: &ProviderTable,
+    instances: &ProviderInstances,
     config: &EnvConfig,
     interner: &Interner,
     lowered: &std::collections::HashSet<ck_hir::OpId>,
     mock_bindings: &std::collections::HashMap<ck_hir::OpId, FnId>,
 ) -> (OpDispatch, Vec<Diagnostic>) {
     let ops = bodies.iter().flat_map(|body| {
-        body.iter().filter_map(|expr| match expr.kind {
-            ExprKind::Ref(Resolution::Op(op_id)) => Some((op_id, expr.span)),
+        let has_receiver = body.has_receiver();
+        body.iter().filter_map(move |expr| match expr.kind {
+            ExprKind::Ref(Resolution::Op(op)) => Some(OpCall {
+                op,
+                span: expr.span,
+                has_receiver,
+            }),
             _ => None,
         })
     });
-    resolve_ops(ops, providers, config, interner, lowered, mock_bindings)
+    resolve_ops(
+        ops,
+        providers,
+        instances,
+        config,
+        interner,
+        lowered,
+        mock_bindings,
+    )
 }
 
 /// The **shared DI decision**, over any source of `(OpId, call span)` pairs.
@@ -74,9 +105,11 @@ pub(crate) fn build_op_dispatch(
 ///
 /// Each distinct op is decided ONCE across all bodies (the shared `seen` set),
 /// so an op called from ten places is one diagnostic, not ten.
+#[allow(clippy::too_many_arguments)] // Reason: the DI decision's inputs are irreducible — the calls, the provider table, the roster join, the config, the interner, and the two pre-empting sets (compiler-lowered ops, test mocks).
 fn resolve_ops(
-    ops: impl IntoIterator<Item = (ck_hir::OpId, Span)>,
+    ops: impl IntoIterator<Item = OpCall>,
     providers: &ProviderTable,
+    instances: &ProviderInstances,
     config: &EnvConfig,
     interner: &Interner,
     lowered: &std::collections::HashSet<ck_hir::OpId>,
@@ -86,14 +119,19 @@ fn resolve_ops(
     let mut diagnostics = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    for (op_id, span) in ops {
+    for call in ops {
+        let (op_id, span) = (call.op, call.span);
         // A compiler-lowered operation (`Assert::*`, `Panic::raise`) carries no
         // provider by design — the compiler implements it — so it is never
         // provider-dispatched (`super::compile::maps::compiler_lowered_ops`).
         if lowered.contains(&op_id) {
             continue;
         }
-        if !seen.insert(op_id) {
+        // Decided ONCE per (op, caller position): an op called from ten places
+        // is one diagnostic — but a caller WITH a receiver and one without are
+        // two different questions about the same op (#37(b)), so both are
+        // asked, and the receiver-less one gets its own honest refusal.
+        if !seen.insert((op_id, call.has_receiver)) {
             continue;
         }
         // E2: an op bound to a bundled `test { }` mock dispatches straight to
@@ -108,22 +146,139 @@ fn resolve_ops(
         let op_name = op_data.name;
         let candidates = providers.providers(effect);
         let effect_name = interner.resolve(interner.effect_data(effect).name);
-        match candidates {
-            [] => diagnostics.push(no_provider(effect_name, op_name, span, interner)),
+        let chosen = match candidates {
+            [] => Err(no_provider(effect_name, op_name, span, interner)),
             [only] => match only.op(op_name) {
-                Some(fn_id) => dispatch.insert(op_id, fn_id),
-                None => {
-                    diagnostics.push(unimplemented_op(effect_name, op_name, only, span, interner));
-                }
+                Some(_) => Ok(only),
+                None => Err(unimplemented_op(effect_name, op_name, only, span, interner)),
             },
-            many => match resolve_via_config(config, effect_name, op_name, many, span, interner) {
-                Ok(fn_id) => dispatch.insert(op_id, fn_id),
-                Err(diag) => diagnostics.push(diag),
-            },
+            many => resolve_via_config(config, effect_name, op_name, many, span, interner),
+        };
+        let entry = match chosen {
+            Ok(entry) => entry,
+            Err(diag) => {
+                diagnostics.push(diag);
+                continue;
+            }
+        };
+        // The STATEFUL provider gate (#37(b) / #42's mapping): an operation
+        // served by an instance forwarder needs a receiver to resolve through
+        // and exactly one registered instance to resolve to.
+        if entry.needs_instance(op_name)
+            && let Err(diag) =
+                instance_gate((effect_name, op_name), entry, &call, instances, interner)
+        {
+            diagnostics.push(diag);
+            continue;
+        }
+        if let Some(fn_id) = entry.op(op_name) {
+            dispatch.insert(op_id, fn_id);
         }
     }
 
     (dispatch, diagnostics)
+}
+
+/// The refusals a STATEFUL actor-provider operation can hit, all four of them
+/// at the CALL SITE because that is where the two facts meet: the caller's
+/// position, and what `Program.ck` declares.
+///
+/// Each body hands the author the exact line to write (the #36 precedent — "a
+/// refusal whose fix is one honest line should hand the author that line").
+fn instance_gate(
+    names: (&str, Symbol),
+    entry: &ProviderEntry,
+    call: &OpCall,
+    instances: &ProviderInstances,
+    interner: &Interner,
+) -> Result<(), Diagnostic> {
+    let (effect, op) = (names.0, interner.resolve(names.1));
+    let provider = interner.resolve(entry.name);
+    // The caller's position first (#37(b)): without a receiver there is no cell
+    // to resolve through, and no roster line can supply one.
+    if !call.has_receiver {
+        return Err(Diagnostic::error(
+            "E0508",
+            format!(
+                "`{effect}::{op}` is a STATEFUL provider operation — `{provider}`'s \
+                 handler reaches actor state, so the call needs a provider \
+                 INSTANCE, and an instance is reached through the caller's own \
+                 actor receiver. This caller has none. Receiver context exists \
+                 inside the actor substrate: move the call into an `actor`'s \
+                 `spawn`, a `receive` handler, or a helper of one. (A free `fn` \
+                 — `fn main` included — keeps every STATELESS provider \
+                 operation: those resolve exactly as before.)"
+            ),
+            call.span,
+        ));
+    }
+    let Some(row) = instances.by_provider(provider) else {
+        return Err(missing_instance(
+            (effect, op, provider),
+            &format!("{provider}::{provider}"),
+            "declares no instance of it",
+            call.span,
+        ));
+    };
+    match row.binding {
+        InstanceBinding::Bound(_) => Ok(()),
+        InstanceBinding::Undeclared => Err(missing_instance(
+            (effect, op, provider),
+            &row.path,
+            "declares no instance of it",
+            call.span,
+        )),
+        InstanceBinding::Transient => Err(Diagnostic::error(
+            "E0505",
+            format!(
+                "`{provider}` cannot service `{effect}::{op}`: `Program.ck` declares \
+                 one instance of `{path}`, but `{actor}` declares no `receive` \
+                 slot, so it is TRANSIENT — it never registers and its region is \
+                 freed at the end of its own `spawn`, leaving no state to \
+                 provide from. Give `actor {actor}` a `receive` slot so the \
+                 instance persists, or make the operation stateless (a handler \
+                 that reaches no `let mut` binding is an ordinary module-level \
+                 `fn` and needs no instance at all)",
+                path = row.path,
+                actor = row.actor,
+            ),
+            call.span,
+        )),
+        InstanceBinding::Many(n) => Err(Diagnostic::error(
+            "E0504",
+            format!(
+                "`Program.ck` declares {n} instances of `{path}`, so `{effect}::{op}` \
+                 cannot resolve: one effect, one provider, ONE instance — a tie \
+                 the config cannot break, because `config.{{env}}.ck` selects a \
+                 PROVIDER and both candidates are the same one. Declare exactly \
+                 one: `(| {path}, 1 |)` in `Program.ck`'s `instances`. (Instance \
+                 fan-out waits for the round-robin multiplicity decision parked \
+                 in docs/actors.md.)",
+                path = row.path,
+            ),
+            call.span,
+        )),
+    }
+}
+
+/// **E0505** for a provider whose roster line is missing — the INSTANCE shape of
+/// the one law [`config_selects_non_candidate`] states in full: the selected
+/// provider cannot service this call, because no registered instance can hold
+/// the state. The one refusal whose fix is literally one line of `Program.ck`.
+fn missing_instance(names: (&str, &str, &str), path: &str, what: &str, span: Span) -> Diagnostic {
+    let (effect, op, provider) = names;
+    Diagnostic::error(
+        "E0505",
+        format!(
+            "`{provider}` cannot service `{effect}::{op}`: its handler reaches \
+             actor state, so the call needs a declared INSTANCE to resolve to, \
+             and `Program.ck` {what}. Write the roster line: \
+             `(| {path}, 1 |)` in `Program.ck`'s `instances` (owner ruling #31 \
+             — a stateful provider is an ordinary actor in every clause, and \
+             its instance count is declared like any other's)"
+        ),
+        span,
+    )
 }
 
 /// The **check-path** half of DI: the same decision, diagnostics only.
@@ -132,14 +287,18 @@ fn resolve_ops(
 /// resolution can still fail, and the author is entitled to hear it from the
 /// command whose whole job is to say whether the program is well-formed.
 pub(crate) fn dispatch_diagnostics(
-    ops: impl IntoIterator<Item = (ck_hir::OpId, Span)>,
+    ops: impl IntoIterator<Item = OpCall>,
     providers: &ProviderTable,
+    instances: &ProviderInstances,
     config: &EnvConfig,
     interner: &Interner,
     lowered: &std::collections::HashSet<ck_hir::OpId>,
 ) -> Vec<Diagnostic> {
     let no_mocks = std::collections::HashMap::new();
-    resolve_ops(ops, providers, config, interner, lowered, &no_mocks).1
+    resolve_ops(
+        ops, providers, instances, config, interner, lowered, &no_mocks,
+    )
+    .1
 }
 
 /// Build **E0503** for an effect NOTHING provides: there is no
@@ -192,14 +351,14 @@ fn unimplemented_op(
 /// - config absent, or present but silent on this effect → **E0504**;
 /// - config binds the effect to a **non-candidate** provider (unknown, or one
 ///   that does not provide this effect / this op) → **E0505**.
-fn resolve_via_config(
+fn resolve_via_config<'a>(
     config: &EnvConfig,
     effect: &str,
     op: Symbol,
-    candidates: &[ProviderEntry],
+    candidates: &'a [ProviderEntry],
     span: Span,
     interner: &Interner,
-) -> Result<FnId, Diagnostic> {
+) -> Result<&'a ProviderEntry, Diagnostic> {
     let Some(selected) = config.provider_for(effect) else {
         return Err(ambiguous_providers(
             effect,
@@ -218,9 +377,12 @@ fn resolve_via_config(
             effect, op, selected, candidates, span, interner,
         ));
     };
-    entry.op(op).ok_or_else(|| {
-        config_selects_non_candidate(effect, op, selected, candidates, span, interner)
-    })
+    if entry.op(op).is_none() {
+        return Err(config_selects_non_candidate(
+            effect, op, selected, candidates, span, interner,
+        ));
+    }
+    Ok(entry)
 }
 
 /// Build **E0504**: an interface op whose effect has two-or-more providers, and
@@ -255,10 +417,28 @@ fn ambiguous_providers(
     )
 }
 
-/// Build **E0505**: the active environment's config selects a provider for
-/// `effect` that is not among its candidates — the named provider is unknown, or
-/// does not `provide` this effect (or this operation). The binding cannot resolve
-/// the tie, so it is a clear config error rather than a silent fallback.
+/// Build **E0505** for the CONFIG shape of its one law.
+///
+/// **E0505 is: the selected provider cannot service this call.** That is the
+/// whole code, stated once, and it now covers two ways a provider fails to
+/// (owner ruling #42, VERIFIED 2026-08-13 — the widening is deliberate, and one
+/// law gets one sentence):
+///
+/// - **the config shape**, here: the active environment's config selects a
+///   provider for `effect` that is not among its candidates — the named
+///   provider is unknown, or does not `provide` this effect (or this
+///   operation). The binding cannot resolve the tie, so it is a clear config
+///   error rather than a silent fallback;
+/// - **the instance shape** ([`missing_instance`] and [`instance_gate`]'s
+///   transient arm): the provider IS selected and DOES supply the operation,
+///   but the operation is stateful and **no registered instance can hold the
+///   state** — `Program.ck` declares none, or declares one that is transient
+///   (receive-less: never registered, region freed at the end of its own
+///   `spawn`). A provider with no live state to provide from cannot service the
+///   call any more than one that never implemented it.
+///
+/// The two-or-more direction is **E0504** in both shapes for the same reason:
+/// an unbroken tie, whether between providers or between declared instances.
 fn config_selects_non_candidate(
     effect: &str,
     op: Symbol,
@@ -314,6 +494,7 @@ mod tests {
             module: ModuleId(0),
             name: interner.intern(name),
             ops,
+            receiver_ops: std::collections::HashSet::new(),
         }
     }
 
@@ -332,7 +513,11 @@ mod tests {
 
         let resolved = resolve_via_config(&config, "Log", op, &candidates, span(), &interner)
             .expect("config `Log <- FileLog` resolves the tie");
-        assert_eq!(resolved, FnId(2), "config `Log <- FileLog` picks FileLog");
+        assert_eq!(
+            resolved.op(op),
+            Some(FnId(2)),
+            "config `Log <- FileLog` picks FileLog"
+        );
     }
 
     /// No `config.{env}.ck` at all → the two-provider tie is unbroken: **E0504**,

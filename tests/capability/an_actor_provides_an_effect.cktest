@@ -36,10 +36,12 @@ actor Counter provides Tally {
 //          (`a_provider_module_cannot_hold_state`), and an actor's `let mut`
 //          bindings ARE its state — docs/effects.md · "Module providers vs
 //          actor providers".
-// Position: an actor provider whose handler reaches NO actor state. The
-//          SIBLING position — a handler that DOES reach state — is
-//          `an_actor_handler_that_reaches_state_is_not_an_operation`, and it
-//          is where the form still stops.
+// Position: an actor provider whose handler reaches NO actor state — so it is
+//          a module-scope `fn`, needs no instance, and is callable from a free
+//          `fn main` like any module provider's. The SIBLING position — a
+//          handler that DOES reach state, and therefore needs a declared
+//          instance and a caller holding a receiver — is
+//          `a_stateful_provider_operation_dispatches_from_an_actor`.
 //
 // `runs: 42` is the whole claim, and it discriminates at both ends: `Main`
 // never names `Counter`, so 42 can only arrive by the interface call resolving

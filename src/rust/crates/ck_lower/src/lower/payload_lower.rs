@@ -161,10 +161,10 @@ impl Lowering<'_> {
         // (`Ref(Op)` — `Assert::equal`, interface ops) keeps the honest
         // rejection: ops are not user fns and `equal` would word-compare the
         // frame pointer.
-        let op_callee = matches!(
-            self.hir.expr(callee).kind,
-            hir::ExprKind::Ref(hir::Resolution::Op(_))
-        );
+        let op_callee = match self.hir.expr(callee).kind {
+            hir::ExprKind::Ref(hir::Resolution::Op(op)) => Some(op),
+            _ => None,
+        };
         let lowered_args = self.lower_call_args(hid, args, op_callee)?;
         let kind = ExprKind::Call {
             callee: self.lower_callee(callee)?,
@@ -198,25 +198,49 @@ impl Lowering<'_> {
         Some(self.lower_test_form(hid, form, args))
     }
 
-    /// Lower a call's arguments. One marked-call rewrite from the sanctioned
-    /// desugar synthesis channel (`lower::seats`): a RELEASE / receiver-base
-    /// call (the region law) whose arg 0 is a marked local's base word — `c` IS
-    /// the region (§3/§6) in `Actor::stop`'s munmap, and the drain's dispatch
-    /// receiver is the instance's registry base — never the FE-placeholder the
-    /// text carries. (The Supervisor registry base needs no rewrite: it travels
-    /// as an ordinary `sup` / `c.sup` value — no global cell.) Every other call
-    /// lowers verbatim.
+    /// Lower a call's arguments. Two marked rewrites from the sanctioned desugar
+    /// synthesis channel (`lower::seats`), and everything else verbatim.
+    ///
+    /// **The release rewrite**: a RELEASE / receiver-base call (the region law)
+    /// whose arg 0 is a marked local's base word — `c` IS the region (§3/§6) in
+    /// `Actor::stop`'s munmap, and the drain's dispatch receiver is the
+    /// instance's registry base — never the FE-placeholder the text carries.
+    ///
+    /// **The provider-cell insertion** (owner ruling #37(b)): an interface
+    /// operation whose provider `fn` is an instance FORWARDER takes the
+    /// CALLER's own receiver as its leading argument, so the receiver local the
+    /// desugar marked for this body is threaded in ahead of the written
+    /// arguments. Nothing ambient and no runtime search: the word is a local
+    /// this body already holds, and the instance id inside the forwarder is a
+    /// const seat off the roster.
+    ///
+    /// A body with NO marked receiver inserts nothing and lowers the call
+    /// verbatim — because the refusal is the front end's, not this pass's. The
+    /// call site is **E0508** on both the check and the emit path, from one
+    /// decision (`ck_driver::dispatch::resolve_ops`) reading the SAME fact this
+    /// pass reads: `Body::has_receiver`. So the arity-short call this leaves
+    /// behind can never reach codegen — the two cannot disagree, because they
+    /// are one condition.
+    ///
+    /// (The Supervisor registry base needs no rewrite of its own: it travels as
+    /// an ordinary `sup` / `c.sup` value — no global cell.)
     fn lower_call_args(
         &mut self,
         hid: HirExprId,
         args: &[HirExprId],
-        op_callee: bool,
+        op_callee: Option<hir::OpId>,
     ) -> Result<Vec<ExprId>, LowerError> {
         let call_span = self.hir.expr(hid).span;
         let release_recv = self.seats.release(call_span);
-        let mut lowered = Vec::with_capacity(args.len());
+        let mut lowered = Vec::with_capacity(args.len() + 1);
+        if let Some(op) = op_callee
+            && self.seats.needs_cell(op)
+            && let Some(cell) = self.seats.cell()
+        {
+            lowered.push(self.local_ref(cell, call_span));
+        }
         for (i, &arg) in args.iter().enumerate() {
-            if op_callee {
+            if op_callee.is_some() {
                 self.reject_payload_value(arg)?;
             }
             if i == 0

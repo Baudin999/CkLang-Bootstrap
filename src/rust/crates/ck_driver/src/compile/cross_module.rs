@@ -417,7 +417,7 @@ fn lower_provider_fn<'a>(
     // FnId` `Call` as `main` / same-module fns do, else it lowers `Unsupported`.
     let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner, tables);
     // The §2a-generated `impl Actor<T>` region seats (`compile::seat_facts_for`).
-    let seats = crate::compile::seat_resolve::seat_facts_for(f, resolved_body, &tables.seat_widths);
+    let seats = crate::compile::seat_resolve::seat_facts_for(f, resolved_body, tables);
     let body = ck_lower::lower_body_full(
         &hir,
         &types,

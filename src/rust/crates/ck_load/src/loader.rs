@@ -116,6 +116,12 @@ pub struct LoadedFile {
     /// reads it to bind an ACTOR provider exactly as a `mod … provides E`
     /// header binds a module one.
     pub actor_provides: Vec<crate::desugar::ActorProvides>,
+    /// The generated RECEIVER binders (`crate::desugar::DesugaredModule::
+    /// receiver_binders`) — byte ranges into this file's (desugared) `src`.
+    pub receiver_binders: Vec<(usize, usize)>,
+    /// The actors this file declared that REGISTER when they start (they
+    /// declare a `receive` set) — the roster's `registered` input.
+    pub registered_actors: Vec<String>,
     /// Which of [`src`](Self::src) the §2a expansion wrote, and which of that
     /// the author had written (`crate::desugar::Expansions`). Empty for a page
     /// the desugar left alone.
@@ -408,6 +414,8 @@ impl Ctx<'_> {
         let mut mailboxes = Vec::new();
         let mut send_sites = Vec::new();
         let mut actor_provides = Vec::new();
+        let mut receiver_binders = Vec::new();
+        let mut registered_actors = Vec::new();
         let mut expansions = crate::desugar::Expansions::default();
         // The §2a actor desugar (`crate::desugar_actors`): an `actor`-declaring
         // page is regenerated as its record + trait-impl expansion and re-parsed,
@@ -436,6 +444,8 @@ impl Ctx<'_> {
             mailboxes = d.mailboxes;
             send_sites = d.send_sites;
             actor_provides = d.actor_provides;
+            receiver_binders = d.receiver_binders;
+            registered_actors = d.registered_actors;
             expansions = d.expansions;
             self.diagnostics.extend(d.diagnostics);
             let (new_src, lexed) = self.lex_file(file, &path, d.src);
@@ -465,6 +475,8 @@ impl Ctx<'_> {
             mailboxes,
             send_sites,
             actor_provides,
+            receiver_binders,
+            registered_actors,
             expansions,
         });
         file

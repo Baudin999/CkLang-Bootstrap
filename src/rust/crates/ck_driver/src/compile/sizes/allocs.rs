@@ -124,7 +124,7 @@ pub(super) fn lower(
         &tables.field_types,
     );
     let method_impls = super::super::mono::method_impls_for_body(hir, types, interner, tables);
-    let seats = super::super::seat_resolve::seat_facts_for(f, resolved_body, &tables.seat_widths);
+    let seats = super::super::seat_resolve::seat_facts_for(f, resolved_body, tables);
     Some(
         match ck_lower::lower_body_full(
             hir,

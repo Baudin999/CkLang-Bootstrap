@@ -35,8 +35,7 @@ use ck_resolve::{
 use ck_span::{FileId, Span};
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
-use crate::config::{self, EnvConfig};
-use crate::dispatch::build_op_dispatch;
+use crate::config;
 use crate::user_fns::LoweredUserFn;
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
@@ -47,6 +46,9 @@ use ck_types::{
 mod arena;
 mod const_fold;
 mod cross_module;
+/// The compile-time DI dispatch over an entry's lowered bodies — split from
+/// this file for the R3 cap when the provider call surface widened it.
+mod di;
 mod fn_main;
 pub mod literal_claims;
 pub(crate) mod maps;
@@ -164,11 +166,17 @@ pub(crate) struct Tables {
     /// record IS its base word". Empty on the single-file path and for every
     /// actor-free closure.
     pub(crate) type_seats: ck_types::SeatTypes,
-    /// The WIDTH seats resolved to ABI byte widths (span → width, settled by
-    /// `seat_resolve` off the shared layout rows): merged into each body's
-    /// `ck_lower::SeatFacts` so the routing text's block sizing lowers to the
-    /// message record's real value width.
-    pub(crate) seat_widths: std::collections::HashMap<Span, u32>,
+    /// The CONST seats resolved to their numbers (span → value, settled by
+    /// `seat_resolve`): merged into each body's `ck_lower::SeatFacts` so a
+    /// generated `0::usize` placeholder lowers to the number the driver
+    /// settled — a message record's ABI byte width for the routing text's
+    /// block sizing, and a provider instance's roster position for the
+    /// forwarders (owner ruling #38).
+    pub(crate) seat_consts: std::collections::HashMap<Span, u32>,
+    /// The interface operations whose provider `fn` is an instance FORWARDER
+    /// (owner ruling #37(b)): each takes the caller's own actor receiver as its
+    /// leading argument, threaded in by the lowering.
+    pub(crate) cell_ops: std::collections::HashSet<ck_hir::OpId>,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -336,6 +344,11 @@ struct ClosureAnalysis {
     /// cross-module call to a raising fn (`Mailbox::enqueue`) gets its
     /// post-call cell check.
     may_raise: std::collections::HashSet<ck_hir::FnId>,
+    /// The roster ↔ provider-actor join (owner rulings #31/#38): which declared
+    /// instance a stateful provider's operations resolve to. Built here because
+    /// this is the one chokepoint every emit path funnels through, exactly as
+    /// the provider table itself is.
+    instances: crate::instances::ProviderInstances,
     /// The `ckc --opt <none|speed>` backend level chosen for THIS compile
     /// ([`BackendOpt`]). Carried alongside the closure analysis because
     /// [`analyze_closure`] is the one chokepoint every freestanding emit path
@@ -383,7 +396,9 @@ fn analyze_closure(
         interner,
     );
     let may_raise = raise::closure_may_raise(loaded, &linked, &effects.table, interner);
+    let instances = crate::instances::ProviderInstances::build(loaded);
     ClosureAnalysis {
+        instances,
         effects: effects.table,
         linked,
         intrinsics,
@@ -413,49 +428,6 @@ fn user_fn_refs<'a>(fns: &'a [LoweredUserFn<'a>]) -> Vec<UserFn<'a>> {
         .collect()
 }
 
-/// Build the compile-time DI dispatch over the entry body plus every user-fn body
-/// (one seen-set across all), rendering any resolution diagnostics against
-/// `label`. A concrete provider call needs no entry; an interface op resolves to
-/// its sole provider `fn`, and a 0 / 2+ provider count is a resolution error. The
-/// production paths carry no test mocks, so the pre-binding map is empty; the
-/// test path builds its own mock-aware dispatch (E2, [`test_compile`]).
-///
-/// `user_fns` is the entry's same-module callees; `cross_fns` is its cross-module
-/// **direct** callees — the meta/supervisor floor AND (the slot-fn law) the app
-/// actor's `spawn` slot body, which Bootstrap calls directly (`Main::Main::spawn()`).
-/// Both are dispatch-independent bodies (lowering preserves `Op` refs), so an
-/// interface op in a slot body dispatches to its provider exactly like one in
-/// `fn main` — the fifth spine slots join.
-#[allow(clippy::too_many_arguments)] // Reason: the dispatch inputs are irreducible — bodies, DI tables, config, interner, plus the render label + source the diagnostics blame.
-fn resolve_dispatch(
-    entry: &floor_ir::Body,
-    user_fns: &[LoweredUserFn<'_>],
-    cross_fns: &[LoweredUserFn<'_>],
-    providers: &ProviderTable,
-    config: &EnvConfig,
-    interner: &Interner,
-    label: &str,
-    src: &str,
-    lowered: &std::collections::HashSet<ck_hir::OpId>,
-    provider_diags: &[Diagnostic],
-) -> Result<OpDispatch, CompileError> {
-    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + cross_fns.len() + 1);
-    bodies.push(entry);
-    bodies.extend(user_fns.iter().map(|u| &u.body));
-    bodies.extend(cross_fns.iter().map(|u| &u.body));
-    let no_mocks = std::collections::HashMap::new();
-    let (dispatch, call_diags) =
-        build_op_dispatch(&bodies, providers, config, interner, lowered, &no_mocks);
-    // The provider TABLE's diagnostics first: E0507 says what a provider is
-    // missing, E0503 says which call fell over it, and the fix is at the former.
-    let mut diags = provider_diags.to_vec();
-    diags.extend(call_diags);
-    if !diags.is_empty() {
-        return Err(CompileError::FrontEnd(render_all(&diags, label, src)));
-    }
-    Ok(dispatch)
-}
-
 /// Re-link the loaded closure, find the app's `fn main`, resolve + lower its
 /// body, and emit it via [`ck_codegen::emit_fn_main_object`]. The closure
 /// was already front-end-gated by [`crate::load::closure_load`]; this re-runs the
@@ -476,7 +448,7 @@ fn emit_app_fn_main(
     // The run path injects the default stdlib and app-filters stdlib-internal
     // diagnostics, so a stdlib `Literal`-claim reconciliation is never surfaced
     // here — `None` skips the (heavy) capture-synthesis harness on every run.
-    let tables = typecheck::typecheck_app_closure(
+    let mut tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
         None,
@@ -485,6 +457,10 @@ fn emit_app_fn_main(
         typecheck::Surface::Run,
         &mut interner,
     )?;
+    // The forwarder-backed operations (owner ruling #37(b)): known only once
+    // the provider table has decided which `fn` services which op, so it is set
+    // on the tables here rather than built inside the type stage.
+    tables.cell_ops = maps::cell_ops(&analysis.providers, &analysis.effects, &interner);
 
     // The exotic-literal fold map (slice 8d-i·b): each app-owned `TypedLit` span →
     // its claimed `(TypeId, from_literal-folded bits)`, in THIS emit interner.
@@ -711,7 +687,8 @@ fn build_tables(
         // The single-file path compiles no desugared multi-actor closure; the
         // routing seats are a loader-path (project) concern.
         type_seats: ck_types::SeatTypes::new(),
-        seat_widths: std::collections::HashMap::new(),
+        seat_consts: std::collections::HashMap::new(),
+        cell_ops: std::collections::HashSet::new(),
     }
 }
 
@@ -857,6 +834,6 @@ fn emit_single_file_entry(
 
 /// Render one file's diagnostics against `path` and its source text `src`
 /// (every span must index into `src`), in the driver's stderr style.
-fn render_all(diags: &[Diagnostic], path: &str, src: &str) -> String {
+pub(super) fn render_all(diags: &[Diagnostic], path: &str, src: &str) -> String {
     render_file(diags, path, src, crate::load::stderr_style())
 }

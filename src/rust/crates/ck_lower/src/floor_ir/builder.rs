@@ -30,6 +30,8 @@ pub struct BodyBuilder {
     /// [`BodyBuilder::set_record_layouts`]). Empty until set — an empty table
     /// resolves no record layout, the honest degradation of an unsettled build.
     record_layouts: RecordLayouts,
+    /// Whether an actor receiver was in scope (`crate::floor_ir::Body`).
+    has_receiver: bool,
     /// The well-known `String` id — used ONLY to NAME the type of a value the
     /// pass synthesizes with no source node to read a type from (the raise
     /// error-name constant). It decides no representation: that comes from the
@@ -61,6 +63,7 @@ impl BodyBuilder {
             alloc_factors: HashMap::new(),
             leafs: LeafReprs::default(),
             record_layouts: RecordLayouts::default(),
+            has_receiver: false,
             string_id: None,
             list_id: None,
         };
@@ -132,6 +135,12 @@ impl BodyBuilder {
     /// codegen reads each record's flattened crossing shape by `TypeId`.
     pub fn set_record_layouts(&mut self, record_layouts: RecordLayouts) {
         self.record_layouts = record_layouts;
+    }
+
+    /// Record that this body had an actor receiver in scope
+    /// (`crate::floor_ir::Body::has_receiver`).
+    pub fn set_has_receiver(&mut self, yes: bool) {
+        self.has_receiver = yes;
     }
 
     /// The record value-type ABI snapshot (empty until
@@ -284,6 +293,7 @@ impl BodyBuilder {
             leafs: self.leafs,
             record_layouts: self.record_layouts,
             list_id: self.list_id,
+            has_receiver: self.has_receiver,
         }
     }
 

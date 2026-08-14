@@ -445,6 +445,12 @@ pub struct Body {
     /// The record value-type ABI snapshot (FC-a), keyed by `TypeId`.
     record_layouts: crate::layout::RecordLayouts,
     list_id: Option<ck_hir::TypeId>, // the well-known `List` id; see list_id()
+    /// Whether this body had an actor RECEIVER in scope (`lower::seats`) —
+    /// carried here because the emit path's provider DI must ask the question
+    /// the lowering already answered ("can a stateful provider operation
+    /// resolve its instance from here?", owner ruling #37(b)), and ONE fact is
+    /// what keeps E0508 and the argument insertion from disagreeing.
+    has_receiver: bool,
 }
 
 impl Body {
@@ -455,6 +461,12 @@ impl Body {
     #[must_use]
     pub fn expr(&self, id: ExprId) -> &Expr {
         &self.exprs[id.0 as usize]
+    }
+
+    /// Whether an actor receiver was in scope while this body was lowered.
+    #[must_use]
+    pub const fn has_receiver(&self) -> bool {
+        self.has_receiver
     }
 
     /// The body's entry block — always the first block.

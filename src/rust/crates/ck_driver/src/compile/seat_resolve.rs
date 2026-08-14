@@ -10,13 +10,20 @@
 //! - a **type seat** becomes a `ck_types::SeatTypes` row (expr span → `Ty`)
 //!   the checker records at synthesis — the enqueue's `m` seated `usize`, the
 //!   delivery's `mp` seated at the receive row's message type;
-//! - a **width seat** becomes a `ck_lower::SeatFacts` width row (expr span →
+//! - a **width seat** becomes a `ck_lower::SeatFacts` const row (expr span →
 //!   the message's ABI byte width off the shared layout table,
 //!   `record_abi::build_abi_layouts`) — the block sizing surface text cannot
 //!   spell (`sizeof` is the arena fold and refuses String-bearing records).
 //!
 //! A message type with no layout row is a real, spanned diagnostic — never a
 //! silent zero-width copy.
+//!
+//! The provider forwarders' **instance seats** settle here too, into the same
+//! const table: each `0::usize` id placeholder becomes the actor's roster
+//! position (owner ruling #38), which is a fact of `Program.ck` and therefore
+//! unspellable on the page the placeholder is written on. A placeholder whose
+//! roster does not bind exactly one registered instance is left alone — that
+//! program is refused at the call site (E0504/E0505) and never links.
 
 use std::collections::HashMap;
 
@@ -44,7 +51,29 @@ pub(crate) fn resolve_desugar_seats(
     let mut widths: HashMap<Span, u32> = HashMap::new();
     let mut diags = Vec::new();
     let mut layouts = None;
+    let instances = crate::instances::ProviderInstances::build(loaded);
     for f in loaded.module_files() {
+        // The provider forwarders' instance ids — one roster position per
+        // provider actor, written into every placeholder its forwarders carry.
+        if !f.actor_provides.is_empty()
+            && let Some(module) = f.module_name()
+        {
+            for p in &f.actor_provides {
+                let Some(ck_load::InstanceBinding::Bound(id)) =
+                    instances.by_actor(module, &p.actor).map(|r| r.binding)
+                else {
+                    continue;
+                };
+                for seat in &p.instance_seats {
+                    let lo = u32::try_from(seat.0).unwrap_or(u32::MAX);
+                    let hi = u32::try_from(seat.1).unwrap_or(u32::MAX);
+                    widths.insert(
+                        Span::new(f.file, ck_span::BytePos(lo), ck_span::BytePos(hi)),
+                        id,
+                    );
+                }
+            }
+        }
         if f.type_seats.is_empty() && f.width_seats.is_empty() {
             continue;
         }
@@ -148,8 +177,9 @@ fn find_type_node(node: &SyntaxNode, target: Span) -> Option<&SyntaxNode> {
 pub(crate) fn seat_facts_for(
     file: &ck_load::LoadedFile,
     resolved_body: &ck_resolve::ResolvedBody,
-    seat_widths: &std::collections::HashMap<Span, u32>,
+    tables: &Tables,
 ) -> ck_lower::SeatFacts {
+    let seat_widths = &tables.seat_consts;
     let mut out = ck_lower::SeatFacts::new();
     let span = |r: (usize, usize)| {
         Span::new(
@@ -175,14 +205,35 @@ pub(crate) fn seat_facts_for(
             out.insert_release(span(rel.call), recv);
         }
     }
-    // The width seats are span-global (driver-resolved once per closure,
-    // `seat_resolve`); a fact belonging to another body simply misses, the
-    // same per-body scoping the binder facts above get for free.
-    for ws in &file.width_seats {
-        let s = span(ws.expr);
-        if let Some(&w) = seat_widths.get(&s) {
-            out.insert_width(s, w);
+    // The const seats are span-global (driver-resolved once per closure,
+    // `resolve_desugar_seats`); a fact belonging to another body simply misses,
+    // the same per-body scoping the binder facts above get for free.
+    let consts = file.width_seats.iter().map(|ws| ws.expr).chain(
+        file.actor_provides
+            .iter()
+            .flat_map(|p| p.instance_seats.iter().copied()),
+    );
+    for range in consts {
+        let s = span(range);
+        if let Some(&value) = seat_widths.get(&s) {
+            out.insert_const(s, value);
         }
+    }
+    // The PROVIDER CELL (owner ruling #37(b)): which local of this body is the
+    // actor receiver a stateful provider operation resolves its instance
+    // through, and which operations need it. The receiver marks are the
+    // desugar's own (`ck_load::desugar::members::receiver_param`) and scope
+    // themselves per body exactly as the binder seats above do — a mark that
+    // belongs to another fn resolves to no local here.
+    if let Some(cell) = file
+        .receiver_binders
+        .iter()
+        .find_map(|b| local_at(span(*b)))
+    {
+        out.set_cell(cell);
+    }
+    for &op in &tables.cell_ops {
+        out.insert_cell_op(op);
     }
     out
 }

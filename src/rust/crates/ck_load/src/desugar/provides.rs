@@ -19,19 +19,29 @@
 /// provider-table pass reads the ops out of the linked scope for both forms,
 /// through one code path.
 ///
-/// **What an actor supplies, and what it does not.** The receiver analysis
+/// **What an actor supplies, and how.** The receiver analysis
 /// (`TouchCx::takes_c`) splits an actor's helpers in two: one that reaches no
 /// actor state is emitted as a plain module-level `fn` and IS a module-scope
-/// op; one that reaches state becomes a `<Name>Ops` trait method with a
-/// trailing `c: <Name>` and is not. So a stateful handler is currently
-/// invisible to the provider table — the honest boundary, pinned by the
-/// capability cells rather than restated here.
+/// op, found by name like any provider fn; one that reaches state becomes a
+/// `<Name>Ops` trait method with a trailing `c: <Name>` and is not — it is
+/// reached through a generated FORWARDER instead (`super::forward`), and
+/// [`receiver_ops`](Self::receiver_ops) is the row that says which forwarder
+/// serves which operation.
 #[derive(Debug, Clone)]
 pub struct ActorProvides {
     /// The actor's own name — the desugared record's name.
     pub actor: String,
     /// The provided effect's name, as written in the clause.
     pub effect: String,
+    /// Whether this actor declares a `receive` set, and therefore REGISTERS
+    /// when it starts.
+    ///
+    /// The provider-instance lookup needs it and only this pass knows it: a
+    /// receive-less actor started below a supervisor is TRANSIENT — never
+    /// registered, region freed at `spawn`'s end — so it consumes no roster id
+    /// (`crate::program::Roster::instance_ids`) and holds no state to provide
+    /// from (`InstanceBinding::Transient` → E0505).
+    pub registered: bool,
     /// The generated `record <actor>` name token's byte range in the
     /// DESUGARED source — the anchor a provider-table diagnostic reports at.
     ///
@@ -46,40 +56,49 @@ pub struct ActorProvides {
     /// its own desugar-native code — worth doing when the unsupplied-operation
     /// diagnostic lands, not before.
     pub record_span: (usize, usize),
-    /// The names of this actor's handlers that reach actor state, and so were
-    /// emitted as `<Name>Ops` trait methods rather than module-level `fn`s.
+    /// Each state-reaching handler and the forwarder that serves it — the rows
+    /// the provider table registers so `E::op(…)` binds to `ck_op_<op>`
+    /// (`super::forward`).
     ///
-    /// Recorded because it is the difference between an honest diagnostic and a
-    /// misleading one. Without it, a provider table that cannot find `add` can
-    /// only say "you did not implement `add`" — to an author who wrote
-    /// `fn add` and can see it on the page. With it, the report can say what is
-    /// actually true: the handler exists, it reaches actor state, and a
-    /// stateful handler is not yet dispatchable.
-    pub stateful_handlers: Vec<String>,
+    /// A handler with no row here got no forwarder (its parameter list could
+    /// not be read by name), and keeps the honest **E0507** it has today.
+    pub receiver_ops: Vec<ReceiverOp>,
+    /// Every `0::usize` instance-id placeholder the forwarders wrote — byte
+    /// ranges into the DESUGARED source, all taking this actor's ONE roster
+    /// position (owner ruling #38), which the driver settles as a const seat.
+    pub instance_seats: Vec<(usize, usize)>,
+}
+
+/// One provided operation reached through a generated forwarder: the operation
+/// name the effect declares, and the module-scope `fn` that services it.
+#[derive(Debug, Clone)]
+pub struct ReceiverOp {
+    /// The operation's name, as the effect declares it (`bump`).
+    pub op: String,
+    /// The generated forwarder's name (`ck_op_bump`).
+    pub forwarder: String,
 }
 
 /// Record one `actor Name provides Effect` head's binding.
 ///
-/// The receiver analysis is the whole story here: a handler that reaches actor
-/// state becomes a `<Name>Ops` method (see `super::emit_helper_trait`) and is
-/// therefore NOT a module-scope operation. Both halves are captured at the one
-/// place that knows them, so the provider table can explain a missing
-/// operation instead of merely reporting it.
+/// Both halves are captured at the one place that knows them: WHICH handlers
+/// reach state (the receiver analysis) and WHAT now serves each of them (the
+/// forwarder emission), so the provider table binds an operation instead of
+/// merely reporting that it could not.
 pub(super) fn row(
     actor: &str,
     effect: String,
     record_span: (usize, usize),
-    helpers: &[(super::FnParts<'_>, &ck_syntax::SyntaxNode)],
-    cx: &super::TouchCx,
+    registered: bool,
+    receiver_ops: Vec<ReceiverOp>,
+    instance_seats: Vec<(usize, usize)>,
 ) -> ActorProvides {
     ActorProvides {
         actor: actor.to_owned(),
         effect,
+        registered,
         record_span,
-        stateful_handlers: helpers
-            .iter()
-            .map(|(parts, _)| parts.name.clone())
-            .filter(|n| cx.takes_c(n))
-            .collect(),
+        receiver_ops,
+        instance_seats,
     }
 }

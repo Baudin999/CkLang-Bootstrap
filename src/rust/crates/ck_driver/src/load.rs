@@ -622,7 +622,7 @@ fn provider_di_diagnostics(
     app_root: &Path,
     linked: &ck_resolve::LinkedProject,
     effects: &ck_resolve::ProjectEffectTable,
-    interface_ops: Vec<(ck_hir::OpId, ck_span::Span)>,
+    interface_ops: Vec<crate::dispatch::OpCall>,
     interner: &mut Interner,
 ) -> Vec<Diagnostic> {
     let actor_provides = crate::compile::build_actor_provides(loaded);
@@ -634,10 +634,12 @@ fn provider_di_diagnostics(
     );
     let lowered = crate::compile::compiler_lowered_ops(effects, interner);
     let env = crate::config::load_env_config(app_root, crate::config::DEFAULT_ENV);
+    let instances = crate::instances::ProviderInstances::build(loaded);
     let mut diags = providers.diagnostics;
     diags.extend(crate::dispatch::dispatch_diagnostics(
         interface_ops,
         &providers.table,
+        &instances,
         &env,
         interner,
         &lowered,
@@ -721,7 +723,7 @@ fn resolve_app_bodies(
     linked: &ck_resolve::LinkedProject,
     effects: &ck_resolve::ProjectEffectTable,
     interner: &mut Interner,
-) -> (Vec<Diagnostic>, Vec<(ck_hir::OpId, ck_span::Span)>) {
+) -> (Vec<Diagnostic>, Vec<crate::dispatch::OpCall>) {
     let mut diags = Vec::new();
     let mut ops = Vec::new();
     for f in loaded.module_files() {
@@ -740,7 +742,7 @@ fn resolve_app_bodies(
         };
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
-        ops.extend(interface_ops(&resolved));
+        ops.extend(interface_ops(&resolved, f));
         diags.extend(resolved.diagnostics);
     }
     (diags, ops)
@@ -754,14 +756,37 @@ fn resolve_app_bodies(
 /// map, so this is the SAME binding the emit path later lowers; it is not a
 /// second, parallel notion of "an interface call". Field-default initializers
 /// carry bodies of their own and are included — an effect call in one is a call.
-fn interface_ops(resolved: &ck_resolve::ResolvedModule) -> Vec<(ck_hir::OpId, ck_span::Span)> {
+fn interface_ops(
+    resolved: &ck_resolve::ResolvedModule,
+    file: &ck_load::LoadedFile,
+) -> Vec<crate::dispatch::OpCall> {
+    // Whether an actor RECEIVER is in scope in this body (owner ruling #37(b)):
+    // one of the §2a desugar's receiver marks resolves to one of the body's own
+    // locals. The emit path asks the same question of the lowered body
+    // (`floor_ir::Body::has_receiver`), which the lowering answered from these
+    // same marks — one fact, read at two stages, never two notions.
+    let has_receiver = |b: &ck_resolve::ResolvedBody| {
+        file.receiver_binders.iter().any(|&(lo, hi)| {
+            let span = ck_span::Span::new(
+                file.file,
+                ck_span::BytePos(u32::try_from(lo).unwrap_or(u32::MAX)),
+                ck_span::BytePos(u32::try_from(hi).unwrap_or(u32::MAX)),
+            );
+            b.locals.iter().any(|l| l.span == span)
+        })
+    };
     resolved
         .bodies
         .iter()
         .chain(resolved.field_defaults.values())
         .flat_map(|b| {
-            b.resolutions.iter().filter_map(|(span, r)| match r {
-                ck_resolve::Resolution::Op(op) => Some((*op, *span)),
+            let receiver = has_receiver(b);
+            b.resolutions.iter().filter_map(move |(span, r)| match r {
+                ck_resolve::Resolution::Op(op) => Some(crate::dispatch::OpCall {
+                    op: *op,
+                    span: *span,
+                    has_receiver: receiver,
+                }),
                 _ => None,
             })
         })

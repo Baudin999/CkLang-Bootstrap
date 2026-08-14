@@ -26,8 +26,8 @@ use crate::user_fns::LoweredUserFn;
 use super::cross_module::lower_cross_module_fns;
 use super::maps::build_variant_facts;
 use super::{
-    ClosureAnalysis, CompileError, SeamFacts, Tables, build_variant_tags, find_fn_main,
-    resolve_dispatch, typecheck, user_fn_refs,
+    ClosureAnalysis, CompileError, SeamFacts, Tables, build_variant_tags, find_fn_main, typecheck,
+    user_fn_refs,
 };
 
 /// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
@@ -208,11 +208,11 @@ fn lower_support_fns<'a>(
     )?;
     // Compile-time DI over every dispatch-independent body: entry + same-module +
     // the cross-module direct callees just lowered.
-    let dispatch = resolve_dispatch(
+    let dispatch = super::di::resolve_dispatch(
         floor,
         main_user_fns,
         &direct_fns,
-        &analysis.providers,
+        (&analysis.providers, &analysis.instances),
         config,
         interner,
         &crate::load::display_path(&f.path),

@@ -133,16 +133,19 @@ impl Lowering<'_> {
         Ok((base, layout))
     }
 
-    /// A driver-settled WIDTH SEAT (`lower::seats` — the §2a routing text's
-    /// block sizing): the marked `0::usize` placeholder lowers to the message
-    /// record's ABI byte width, the one number surface text cannot spell
-    /// (`sizeof` is the arena fold and refuses String-bearing records). `None`
-    /// for every unmarked expression — the ordinary-body identity path.
-    pub(super) fn width_seat_const(&mut self, hid: HirExprId, span: Span) -> Option<ExprId> {
-        let width = self.seats.width(span)?;
+    /// A driver-settled CONST SEAT (`lower::seats`): the marked `0::usize`
+    /// placeholder lowers to a number the driver settled and surface text
+    /// cannot spell — a message record's ABI byte width for the §2a routing
+    /// text's block sizing (`sizeof` is the arena fold and refuses
+    /// String-bearing records), or a provider instance's roster position
+    /// (owner ruling #38 — a fact of `Program.ck`, not of the page the
+    /// placeholder is written on). `None` for every unmarked expression — the
+    /// ordinary-body identity path.
+    pub(super) fn const_seat(&mut self, hid: HirExprId, span: Span) -> Option<ExprId> {
+        let value = self.seats.const_at(span)?;
         let id = self
             .builder
-            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(width))), span);
+            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(value))), span);
         self.record_type(id, hid);
         Some(id)
     }

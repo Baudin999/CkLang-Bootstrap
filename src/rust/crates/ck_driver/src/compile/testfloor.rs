@@ -137,7 +137,7 @@ pub(super) fn compile_tests_freestanding(
         loops: super::arena::bounds_wiring(&analysis, &mut interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
     };
-    let tables = typecheck::typecheck_app_closure(
+    let mut tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
         None,
@@ -146,6 +146,7 @@ pub(super) fn compile_tests_freestanding(
         typecheck::Surface::Tests,
         &mut interner,
     )?;
+    tables.cell_ops = super::maps::cell_ops(&analysis.providers, &analysis.effects, &interner);
     // The ONE LC6 stamp registry for the whole test compile, threaded from
     // lowering (`lower_all_tests` mints each `test fn`'s generic-call stamps)
     // through to the cross-module emit below — the `fn main` discipline: one
