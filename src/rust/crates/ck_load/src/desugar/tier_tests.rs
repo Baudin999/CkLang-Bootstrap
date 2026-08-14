@@ -26,7 +26,7 @@ fn tier_of(body: &str, helpers: &str) -> ReceiveTier {
         "{:?}\n{src}",
         parsed.diagnostics
     );
-    let out = desugar_actors(&src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS)
+    let out = desugar_actors(&src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS, &[])
         .expect("the page declares an actor");
     assert!(out.diagnostics.is_empty(), "{:?}\n{src}", out.diagnostics);
     let [mb] = out.mailboxes.as_slice() else {
@@ -156,7 +156,7 @@ fn a_pure_handler_is_still_emitted_with_the_receiver() {
                fn spawn() -> Unit {}\n\n  fn receive<Msg>(m: Msg) -> Unit {}\n}\n";
     let parsed = ck_parser::parse(ck_span::FileId(0), ck_lex::lex(ck_span::FileId(0), src));
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let out = desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS).expect("an actor");
+    let out = desugar_actors(src, &parsed.tree, DEFAULT_TICK_INTERVAL_NS, &[]).expect("an actor");
     assert_eq!(out.mailboxes[0].tier, ReceiveTier::Pure);
     assert!(out.src.contains("impl Receive<Probe, Msg>"));
     assert!(out.src.contains("fn receive(c: Probe, m: Msg) -> Unit"));

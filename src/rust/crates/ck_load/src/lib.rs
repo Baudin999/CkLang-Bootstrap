@@ -31,7 +31,7 @@ pub use program::{Instance, InstanceBinding, Roster};
 mod desugar;
 pub use desugar::{
     DEFAULT_TICK_INTERVAL_NS, DesugaredModule, Expansions, MIN_TICK_INTERVAL_NS, MailboxSpec,
-    ReceiveTier, ReceiverOp, RegionSeat, ReleaseSeat, SendSite, TypeSeat, WidthSeat,
+    PlexSeat, ReceiveTier, ReceiverOp, RegionSeat, ReleaseSeat, SendSite, TypeSeat, WidthSeat,
     desugar_actors,
 };
 

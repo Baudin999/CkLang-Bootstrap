@@ -122,6 +122,12 @@ pub struct LoadedFile {
     /// The actors this file declared that REGISTER when they start (they
     /// declare a `receive` set) — the roster's `registered` input.
     pub registered_actors: Vec<String>,
+    /// The PLACEMENT placeholders this page's boot expansion wrote
+    /// (`crate::desugar::PlexSeat`, owner ruling #43) — byte ranges into this
+    /// file's expanded `src`, each naming the roster-position id whose plex
+    /// field address the driver settles there. Empty for every page but an
+    /// entry shell placing a declared instance.
+    pub plex_seats: Vec<crate::desugar::PlexSeat>,
     /// Which of [`src`](Self::src) the §2a expansion wrote, and which of that
     /// the author had written (`crate::desugar::Expansions`). Empty for a page
     /// the desugar left alone.
@@ -401,6 +407,15 @@ impl Ctx<'_> {
     /// consume.
     fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
         let tick_ns = self.tick_ns.unwrap_or(crate::DEFAULT_TICK_INTERVAL_NS);
+        // What the program DECLARES (read before the closure walk — see the
+        // `roster` field): an actor named here is PLACED, so its kill releases
+        // nothing (owner rulings #17/#43).
+        let roster: Vec<String> = self
+            .roster
+            .instances
+            .iter()
+            .map(|i| i.actor.clone())
+            .collect();
         let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
         let (written_src, lexed) = self.lex_file(file, &path, src);
         let mut typed_literals = lexed.typed_literals.clone();
@@ -434,7 +449,7 @@ impl Ctx<'_> {
         // is now treated exactly like a non-actor page with a parse error:
         // its diagnostics survive on `parse_diagnostics`, unexpanded.
         if parsed.diagnostics.is_empty()
-            && let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree, tick_ns)
+            && let Some(d) = crate::desugar::desugar_actors(&src, &parsed.tree, tick_ns, &roster)
         {
             actors = d.actor_names;
             seats = d.seats;
@@ -477,6 +492,7 @@ impl Ctx<'_> {
             actor_provides,
             receiver_binders,
             registered_actors,
+            plex_seats: Vec::new(),
             expansions,
         });
         file
@@ -520,8 +536,21 @@ impl Ctx<'_> {
     fn expand_shells(&mut self) {
         let roster = self.roster.clone();
         let entry_module = self.app_entry_module();
+        // Which `Module::Actor` paths REGISTER when they start — the fact
+        // deciding which starts are PLACED (#43): a transient row holds no
+        // field. `Roster::instance_ids`'s `registered` input, one derivation.
+        let registered: Vec<String> = self
+            .files
+            .iter()
+            .filter_map(|f| {
+                f.module_name()
+                    .map(|m| (m.to_owned(), &f.registered_actors))
+            })
+            .flat_map(|(m, actors)| actors.iter().map(move |a| format!("{m}::{a}")))
+            .collect();
         let shell = crate::desugar::boot::Shell {
             roster: &roster,
+            registered: &registered,
             entry_module: entry_module.as_deref(),
         };
         for i in 0..self.files.len() {
@@ -531,7 +560,8 @@ impl Ctx<'_> {
             let written = self.files[i].written_src.clone();
             let (file, path) = (self.files[i].file, self.files[i].path.clone());
             let tree = parse(file, self.lex_file(file, &path, written.clone()).1).tree;
-            let Some(expanded) = crate::desugar::boot::expand(&written, &tree, shell) else {
+            let Some((expanded, plex_seats)) = crate::desugar::boot::expand(&written, &tree, shell)
+            else {
                 continue;
             };
             if expanded == self.files[i].src {
@@ -545,6 +575,7 @@ impl Ctx<'_> {
             f.tree = Arc::new(parsed.tree);
             f.typed_literals = typed_literals;
             f.parse_diagnostics = parsed.diagnostics;
+            f.plex_seats = plex_seats;
         }
     }
 

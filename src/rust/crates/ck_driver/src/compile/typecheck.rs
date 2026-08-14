@@ -163,6 +163,16 @@ fn run_type_cascade(
     tables.type_seats = type_seats;
     tables.seat_consts = seat_widths;
     diags.extend(seat_diags);
+    // PLACEMENT (owner ruling #43): fold the record-offset law over the
+    // declared roster, so the boot's placement placeholders lower to their
+    // instances' field addresses in the program plex. Runs after the widths
+    // because an instance's Σ INCLUDES its mailbox ring, which those widths
+    // size — one fold, one set of numbers.
+    let (plex, plex_seats, plex_diags) =
+        super::placement::resolve(loaded, linked, &tables, &tables.seat_consts, interner);
+    tables.plex = plex;
+    tables.plex_seats = plex_seats;
+    diags.extend(plex_diags);
     check_app_fn_bodies(
         loaded, app_root, linked, effects, &tables, surface, interner, &mut diags,
     );
@@ -320,6 +330,8 @@ fn build_closure_tables(
         // tables exist — the seat resolution reads the shared ABI rows.
         type_seats: ck_types::SeatTypes::new(),
         seat_consts: std::collections::HashMap::new(),
+        plex_seats: std::collections::HashMap::new(),
+        plex: super::placement::ProgramPlex::default(),
         cell_ops: std::collections::HashSet::new(),
     }
 }

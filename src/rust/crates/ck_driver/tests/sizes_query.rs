@@ -658,3 +658,68 @@ fn the_cli_emits_the_envelope_and_exits_zero_on_a_clean_app() {
     );
     assert!(stdout.ends_with("\n}\n"));
 }
+
+/// **THE PLACEMENT** (owner ruling #43): a declared roster instance's location
+/// is a compile-time fact, and this is where the compiler states it.
+///
+/// What is pinned is the RECORD-OFFSET LAW, not a placement law: the roster is
+/// a record, the declared instances are its fields, and each field's address is
+/// Σ of the sizes of everything declared before it. So the report has to satisfy
+/// three things at once, and the fixture is built so they cannot all hold by
+/// accident — two instances of one actor and one of a DIFFERENT-sized actor:
+///
+/// 1. every field's own size is the SAME number this query reports beside that
+///    actor's own declaration (no second size law — `CLAUDE.md` §4's
+///    `actor_size = header + sizeof(state) + Σ concurrency(R) × block_size(R)`);
+/// 2. the offsets are the running Σ over those sizes, in the roster's own
+///    declaration order (so no two instances alias, and none is padded to a
+///    stride the sizes do not justify);
+/// 3. the plex's total is Σ over the fields — §4's `program_size = Σ actors`,
+///    computed, never asserted (owner ruling #25).
+#[test]
+fn the_program_plex_places_every_declared_instance_by_the_record_offset_law() {
+    let tree = app_sizes(&fixture("sizes_program_plex"), &stdlib_root())
+        .expect("the plex fixture is clean");
+    let plex = find(&tree, "program plex (declared instances)").expect("the plex is reported");
+
+    // (1) each field's size IS that actor's own reported region.
+    let worker = value_of(&tree, "actor Worker");
+    let logger = value_of(&tree, "actor Logger");
+    assert_eq!(worker, "112 B", "state 32 B + mailbox 80 B");
+    assert_eq!(
+        logger, "96 B",
+        "state 32 B + mailbox 64 B — a different size"
+    );
+
+    // (2) the offsets are the running Σ, in declaration order.
+    let fields: Vec<(&str, &str)> = plex
+        .children
+        .iter()
+        .filter_map(|c| Some((c.label.as_str(), c.value.as_deref()?)))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("Worker::Worker #1 @ 0 B", worker.as_str()),
+            ("Worker::Worker #2 @ 112 B", worker.as_str()),
+            ("Logger::Logger #3 @ 224 B", logger.as_str()),
+        ],
+        "field k sits at Σ over j < k; the id is the roster position (#38), \
+         never a second numbering"
+    );
+
+    // (3) the total is Σ over the fields.
+    assert_eq!(
+        value_of(&tree, "program plex (declared instances)"),
+        "320 B"
+    );
+}
+
+/// A program that declares NO instance has no plex at all — no node, no symbol,
+/// no bytes. Owner ruling #34's opt-in law, unmoved by placement: absence and
+/// emptiness are the same state, and every pre-placement program is untouched.
+#[test]
+fn a_program_without_a_roster_has_no_plex() {
+    let tree = app_sizes(&corpus("actor_state"), &stdlib_root()).expect("actor_state is clean");
+    assert!(find(&tree, "program plex (declared instances)").is_none());
+}

@@ -141,11 +141,47 @@ impl Lowering<'_> {
     /// (owner ruling #38 — a fact of `Program.ck`, not of the page the
     /// placeholder is written on). `None` for every unmarked expression — the
     /// ordinary-body identity path.
-    pub(super) fn const_seat(&mut self, hid: HirExprId, span: Span) -> Option<ExprId> {
-        let value = self.seats.const_at(span)?;
+    /// (The PLACEMENT seat below is the same channel and the same question —
+    /// "did the driver settle this placeholder?" — so one lookup serves both
+    /// and the walk has one seat hook, not two.)
+    pub(super) fn settled_seat(&mut self, hid: HirExprId, span: Span) -> Option<ExprId> {
+        let Some(value) = self.seats.const_at(span) else {
+            return self.plex_seat(hid, span);
+        };
         let id = self
             .builder
             .alloc(ExprKind::Const(ConstVal::int_word(i64::from(value))), span);
+        self.record_type(id, hid);
+        Some(id)
+    }
+
+    /// A driver-settled PLACEMENT SEAT (`lower::seats`, owner ruling #43): the
+    /// marked `0::usize` placeholder lowers to one declared roster instance's
+    /// FIELD ADDRESS inside the program plex — the plex's base plus the
+    /// record-offset law's Σ, which is what "a declared instance's location is
+    /// a compile-time fact" means as Floor IR.
+    ///
+    /// Nothing per-instance is emitted: one [`ExprKind::CellBase`] names the
+    /// plex (`(symbol, size)` as data, the generic cell mechanism), and one
+    /// [`ExprKind::Offset`] adds the field's own byte offset. `None` for every
+    /// unmarked expression — the ordinary-body identity path.
+    pub(super) fn plex_seat(&mut self, hid: HirExprId, span: Span) -> Option<ExprId> {
+        let field = self.seats.plex_at(span)?;
+        let base = self
+            .builder
+            .cell_base(crate::program_plex::SYMBOL, field.plex_bytes, span);
+        let index = self.builder.alloc(
+            ExprKind::Const(ConstVal::int_word(i64::from(field.offset))),
+            span,
+        );
+        let id = self.builder.alloc(
+            ExprKind::Offset {
+                base,
+                index,
+                stride: 1,
+            },
+            span,
+        );
         self.record_type(id, hid);
         Some(id)
     }

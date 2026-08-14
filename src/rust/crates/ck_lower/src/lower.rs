@@ -186,7 +186,7 @@ impl Lowering<'_> {
     fn lower_expr(&mut self, hid: HirExprId) -> Result<ExprId, LowerError> {
         let node = self.hir.expr(hid);
         let span = node.span;
-        if let Some(id) = self.const_seat(hid, span) {
+        if let Some(id) = self.settled_seat(hid, span) {
             return Ok(id);
         }
         let kind = match &node.kind {
@@ -538,6 +538,6 @@ use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_st
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
-pub use seats::SeatFacts;
+pub use seats::{PlexField, SeatFacts};
 pub use stamps::GenericStamps;
 pub use test_facts::{TestFacts, TestForm};

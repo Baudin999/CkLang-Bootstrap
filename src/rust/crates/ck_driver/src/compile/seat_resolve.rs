@@ -219,6 +219,20 @@ pub(crate) fn seat_facts_for(
             out.insert_const(s, value);
         }
     }
+    // The PLACEMENT seats (owner ruling #43): span-global like the const
+    // seats, and settled by the same driver pass — a fact belonging to another
+    // body simply misses.
+    let placements = file.plex_seats.iter().map(|s| s.expr).chain(
+        file.actor_provides
+            .iter()
+            .flat_map(|p| p.placement_seats.iter().copied()),
+    );
+    for range in placements {
+        let s = span(range);
+        if let Some(&field) = tables.plex_seats.get(&s) {
+            out.insert_plex(s, field);
+        }
+    }
     // The PROVIDER CELL (owner ruling #37(b)): which local of this body is the
     // actor receiver a stateful provider operation resolves its instance
     // through, and which operations need it. The receiver marks are the

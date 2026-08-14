@@ -1,0 +1,104 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "a_killed_placed_instance_is_gone_from_the_registry"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// STATUS: WORKS — the kill semantics of a PLACED instance.
+//
+// CELL: an operation on a declared instance AFTER that instance was killed.
+//
+// Law:     owner rulings #17 / #43, 2026-08-14. A declared instance's region
+//          is a FIELD of the program plex — the compiler placed it, so it
+//          exists for the program's life ("if an actor CAN start, its memory
+//          already exists"). The hard kill is therefore the DEREGISTRATION and
+//          nothing else: there is no mapping to release, no footprint to give
+//          back (the footprint was always the maximum), and nothing is zeroed.
+// Position: the same roster and the same operation surface as
+//          `a_stateful_provider_operation_dispatches_from_an_actor`, one call
+//          later — after the run's owner has exercised its #39 explicit kill.
+//
+// WHAT `runs: 101` PROVES — and it is the one thing placement could have
+// broken. Before placement, "the instance is dead" and "its memory is gone"
+// were the SAME event: `stop` deregistered and `munmap`ed together, so a send
+// afterwards could not have landed anywhere even if the registry had lied.
+// A placed instance splits them: the bytes are still there, still readable,
+// still holding the state the killed instance left behind. If the ADDRESS were
+// the liveness truth, `Tally::bump(4)` would now quietly succeed into a dead
+// actor's live memory — an unaccounted mutation outside every declared bound,
+// and the exact miscompilation `Registry::Gone` exists to prevent.
+//
+// It does not: 101 is the uncaught-raise exit, and the raise is
+// `Registry::Gone` from `Supervisor::must_base`. THE REGISTRY REMAINS THE
+// LIVENESS TRUTH; what stopped being a runtime question is only WHERE the
+// instance lives, never WHETHER it is alive.
+//
+// The two outcomes are 101 (correct) and 0 (the registry stopped being
+// consulted) — both terminating, so the cell cannot hang the gate either way.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Counter::Counter, 1 |)
+];
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Int
+  fn halt() -> Unit
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  // The receive slot is what makes this instance REGISTER — and therefore what
+  // gives it a field in the program plex at all.
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + m.n);
+  }
+
+  fn bump(n: Int) -> Int {
+    hits with mut (hits + n);
+    hits
+  }
+
+  // The #39 explicit kill by the run's owner: deregister, and nothing else.
+  fn halt() -> Unit {
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {
+    let a = Tally::bump(3);
+    Tally::halt();
+    let b = Tally::bump(4);
+    seen with mut (b);
+  }
+}
+
+# capability
+
+runs: 101

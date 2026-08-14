@@ -171,6 +171,9 @@ fn app_sizes_and_faults(
     }
     // The program-level terms come last and are NOT any file's and NOT any
     // actor's: what the actors cost is above, what the drive costs is here.
+    if let Some(node) = program::plex_node(&tables.plex) {
+        root.push(node);
+    }
     if let Some(node) = program::node(plans.iter().any(|p| p.registers_tick)) {
         root.push(node);
     }

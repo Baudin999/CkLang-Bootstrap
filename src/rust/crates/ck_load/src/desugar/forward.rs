@@ -18,7 +18,8 @@
 //!
 //! ```text
 //! fn ck_op_bump(host: usize, n: Int) -> Unit {
-//!   let base = Supervisor::must_base(ck_sup(host), 0::usize);
+//!   let live = Supervisor::must_base(ck_sup(host), 0::usize);
+//!   let base = live;                // PLACEMENT-seated (#43) to a constant
 //!   ck_ins_bump(Counter { … }, n)   // arg 0 release-seated to `base`
 //! }
 //!
@@ -50,6 +51,15 @@
 //!   context exists inside the actor substrate" — #37(b), refused as **E0508**
 //!   where there is none). `ck_sup` reads its `sup` header word: nothing
 //!   ambient, nothing global, no runtime search.
+//! - **the address** (`base`): once the instance is DECLARED, where it lives
+//!   is a compile-time fact (owner ruling #43) — a field of the program plex,
+//!   at an offset the record law computed. So `base` carries a PLACEMENT seat
+//!   and lowers to that constant, and the registry read above it stays exactly
+//!   where it was, for exactly what it is: the LIVENESS truth. A kill
+//!   deregisters, so `must_base` still raises `Registry::Gone` for a stopped
+//!   instance and the trap law is untouched — what stops being a runtime
+//!   question is only WHERE, never WHETHER. Un-seated (no roster placement)
+//!   the alias is the registry base, i.e. byte-for-byte the old lowering.
 //! - **the id** (`0::usize`): a const seat the driver settles to the actor's
 //!   **roster position** (#38 — `crate::program::Roster::instance_binding`).
 //!   The placeholder never survives into a program that is allowed to link: a
@@ -58,7 +68,7 @@
 
 use std::fmt::Write as _;
 
-use super::provides::ReceiverOp;
+use super::provides::{ForwarderSeats, ReceiverOp};
 use super::{Binding, FnParts, Marks, ReleaseSeat, params};
 
 /// Record one `actor Name provides Effect` head AND emit the call surface it
@@ -82,15 +92,15 @@ pub(super) fn provide(
         .map(|(parts, _)| parts)
         .filter(|parts| cx.takes_c(&parts.name))
         .collect();
-    let mut instance_seats = Vec::new();
-    let ops = emit_forwarders(name, bindings, &stateful, out, marks, &mut instance_seats);
+    let mut seats = ForwarderSeats::default();
+    let ops = emit_forwarders(name, bindings, &stateful, out, marks, &mut seats);
     marks.actor_provides.push(super::provides::row(
         name,
         effect,
         record_span,
         registered,
         ops,
-        instance_seats,
+        seats,
     ));
 }
 
@@ -110,7 +120,7 @@ fn emit_forwarders(
     stateful: &[&FnParts<'_>],
     out: &mut String,
     marks: &mut Marks,
-    instance_seats: &mut Vec<(usize, usize)>,
+    seats: &mut ForwarderSeats,
 ) -> Vec<ReceiverOp> {
     let readable: Vec<(&FnParts<'_>, Vec<&str>)> = stateful
         .iter()
@@ -122,7 +132,7 @@ fn emit_forwarders(
     emit_sup_reader(out);
     let mut rows = Vec::with_capacity(readable.len());
     for (parts, args) in readable {
-        emit_one(name, bindings, parts, &args, out, marks, instance_seats);
+        emit_one(name, bindings, parts, &args, out, marks, seats);
         rows.push(ReceiverOp {
             op: parts.name.clone(),
             forwarder: format!("ck_op_{}", parts.name),
@@ -163,7 +173,7 @@ fn emit_one(
     args: &[&str],
     out: &mut String,
     marks: &mut Marks,
-    instance_seats: &mut Vec<(usize, usize)>,
+    seats: &mut ForwarderSeats,
 ) {
     let op = &parts.name;
     let ret = parts.ret_text.trim();
@@ -177,16 +187,20 @@ fn emit_one(
     // `let` initializer — LC10's shape, the same one `ck_send_*` uses.
     let _ = write!(
         out,
-        "fn ck_op_{op}(host: usize{comma}{declared}) {ret} {{\n  let "
+        "fn ck_op_{op}(host: usize{comma}{declared}) {ret} {{\n  let live = Supervisor::must_base(ck_sup(host), "
     );
+    let seat_start = out.len();
+    out.push_str("0::usize");
+    seats.instance.push((seat_start, out.len()));
+    out.push_str("); // id const-seated to this actor's roster position (#38)\n  let ");
     let b_start = out.len();
     out.push_str("base");
     let binder = (b_start, out.len());
-    out.push_str(" = Supervisor::must_base(ck_sup(host), ");
-    let seat_start = out.len();
-    out.push_str("0::usize");
-    instance_seats.push((seat_start, out.len()));
-    out.push_str("); // id const-seated to this actor's roster position (#38)\n  ");
+    out.push_str(" = ");
+    let place_start = out.len();
+    out.push_str("live");
+    seats.placement.push((place_start, out.len()));
+    out.push_str("; // PLACEMENT-seated to this instance's field in the program plex (#43); un-seated it is the registry base, unchanged\n  ");
     let call_start = out.len();
     let _ = write!(
         out,

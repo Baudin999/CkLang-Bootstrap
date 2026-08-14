@@ -1,0 +1,94 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_places_only_the_registered_instances"
+const deps: List<String> = []
+
+# page: /Program.ck
+
+// STATUS: WORKS — the boundary of placement, in one roster.
+//
+// CELL: a roster declaring BOTH a transient row and a registering one.
+//
+// Law:     owner rulings #38 / #43, 2026-08-14. A declared instance's location
+//          is a compile-time fact — but only for an instance the program keeps:
+//          a receive-less actor started below a supervisor is TRANSIENT (it
+//          never registers, and its region ends with its own `spawn`), so it
+//          consumes no roster-position id and holds no field in the program
+//          plex. Placement places the roster's PERSISTENT instances; it does
+//          not outlaw the acquiring path the rest of the language still uses.
+// Position: one of each, in one boot, in declaration order — so the two paths
+//          have to coexist in the same expansion rather than in two programs.
+//
+// WHAT `runs: 0` PROVES. `Chore` is receive-less: the boot starts it through
+// `ck_start`, which ACQUIRES a region, runs the author's `spawn`, and settles
+// it (below a supervisor, that is the transient end). `Worker` registers: the
+// boot starts it through `ck_start_at`, handed the address of its own field.
+// The two are one statement apart in the same generated boot, and if the
+// transient row had been handed a field it does not have — the placeholder's
+// un-settled `0::usize` — the very first field-default store would write
+// through a null base and the program would die instead of exiting 0.
+//
+// The roster-position id is the same numbering for both facts (#38): the
+// transient row consumes none, so `Worker` is instance #1 and not #2. The
+// offsets `ckc sizes` reports are read off that same numbering, which is what
+// keeps the DI binding and the placement from ever disagreeing about which
+// instance is which — gated with the byte numbers in
+// `ck_driver/tests/sizes_query.rs`.
+
+mod Program
+
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| Chore::Chore, 1 |),
+  (| Worker::Worker, 1 |)
+];
+
+# page: /Chore.ck
+
+mod Chore
+
+// No `receive`: this actor never registers, so it is transient below the
+// Supervisor and takes the acquiring start, unchanged.
+actor Chore {
+  let mut n: Int = 0;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1);
+  }
+}
+
+# page: /Worker.ck
+
+mod Worker
+
+record Ping {
+  n: Int,
+}
+
+// A `receive` set: this actor registers, so it is placed — and it stops itself
+// so the registry empties and the program can end (§3a).
+actor Worker {
+  let mut n: Int = 0;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1);
+    stop();
+  }
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    n with mut (n + m.n);
+  }
+}
+
+# page: /Main.ck
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {}
+}
+
+# capability
+
+runs: 0

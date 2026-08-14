@@ -180,8 +180,21 @@ pub struct WidthSeat {
 /// Expand every `actor` declaration in `tree` (parsed from `src`) to its §2a
 /// record + trait-impl network. `None` when the page declares no actor — the
 /// caller then keeps the original parse untouched (byte-identical path).
+///
+/// `roster_paths` is what `Program.ck` DECLARES — every `Module::Actor` path
+/// with at least one instance (`crate::program::Roster`). An actor named there
+/// that also registers is PLACED (owner ruling #43): its region is a field of
+/// the program plex, so it lives for the program's life and its hard kill is a
+/// deregistration with nothing to release (owner ruling #17 — "if an actor CAN
+/// start, its memory already exists"). Empty on every closure whose roster
+/// declares nothing, which is byte-identical to the pre-placement path.
 #[must_use]
-pub fn desugar_actors(src: &str, tree: &SyntaxNode, tick_ns: u64) -> Option<DesugaredModule> {
+pub fn desugar_actors(
+    src: &str,
+    tree: &SyntaxNode,
+    tick_ns: u64,
+    roster_paths: &[String],
+) -> Option<DesugaredModule> {
     let actors: Vec<&SyntaxNode> = child_nodes(tree)
         .filter(|n| n.kind == SyntaxKind::ActorDecl)
         .collect();
@@ -193,6 +206,9 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode, tick_ns: u64) -> Option<Desu
     let mut actor_names = Vec::new();
     let mut marks = Marks::default();
     let roster = variant_parents(src, tree);
+    let module = child_nodes(tree)
+        .find_map(ck_syntax::ModuleHeader::from_node)
+        .and_then(|h| h.name().map(|n| n.text(src).to_owned()));
     let mut cursor = 0usize;
     for actor in actors {
         let start = actor.span.start.to_usize();
@@ -206,7 +222,7 @@ pub fn desugar_actors(src: &str, tree: &SyntaxNode, tick_ns: u64) -> Option<Desu
             src,
             actor,
             &roster,
-            tick_ns,
+            (tick_ns, module.as_deref(), roster_paths),
             &mut out,
             &mut diagnostics,
             &mut marks,
@@ -457,11 +473,12 @@ fn expand_actor(
     src: &str,
     actor: &SyntaxNode,
     roster: &std::collections::HashMap<String, String>,
-    tick_ns: u64,
+    page: (u64, Option<&str>, &[String]),
     out: &mut String,
     diags: &mut Vec<Diagnostic>,
     marks: &mut Marks,
 ) {
+    let (tick_ns, module, roster_paths) = page;
     let Some(name) = first_ident(src, actor).map(str::to_owned) else {
         // A nameless actor was already parser-diagnosed; drop the block.
         return;
@@ -511,11 +528,19 @@ fn expand_actor(
     if registered {
         marks.registered_actors.push(name.clone());
     }
+    // PLACED (owner ruling #43): the program declares this actor, and it
+    // registers — so its region is a field of the program plex, acquired by
+    // nothing and released by nothing.
+    let placed = registered
+        && module.is_some_and(|m| {
+            let path = format!("{m}::{name}");
+            roster_paths.contains(&path)
+        });
     let record_span = emit_record(&name, &bindings, out);
     let body = slot_body(src, spawn.as_ref(), &cx, diags, marks);
     members::emit_spawn_impl(&name, spawn.as_ref().zip(body), out, marks);
     let despawn_body = slot_body(src, despawn.as_ref(), &cx, diags, marks);
-    lifecycle::emit_despawn_fn(&name, despawn.as_ref().zip(despawn_body), out, marks);
+    kill::emit_despawn_fn(&name, despawn.as_ref().zip(despawn_body), out, marks);
     members::emit_helper_trait(src, &name, &helpers, &cx, out, diags, marks);
     // The provider CALL SURFACE (owner ruling #37(b)): a state-reaching handler
     // of a provider actor gets a module-scope forwarder that resolves the
@@ -534,7 +559,7 @@ fn expand_actor(
     lifecycle::emit_runtime_fns(&name, &bindings, &receives, out, marks);
     drive::emit_drive_fns(&name, !receives.is_empty(), tick_ns, out);
     let concurrencies: Vec<u64> = receives.iter().map(|r| r.concurrency).collect();
-    lifecycle::emit_actor_impl(&name, &bindings, &concurrencies, out, marks);
+    lifecycle::emit_actor_impl(&name, &bindings, (&concurrencies, placed), out, marks);
 }
 
 /// The fn-shaped members the §2a desugar recognizes by name, split out of the
@@ -680,6 +705,12 @@ fn slot_body(
 /// name; see the module docs for the opt-in deletion law.
 #[path = "desugar/boot.rs"]
 pub(crate) mod boot;
+
+/// The kill half of the generated lifecycle — the two ways an actor ends, and
+/// why a PLACED instance has nothing to release (owner rulings #17/#43).
+#[path = "desugar/kill.rs"]
+mod kill;
+pub use boot::PlexSeat;
 
 #[path = "desugar/cst.rs"]
 mod cst;

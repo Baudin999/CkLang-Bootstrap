@@ -137,9 +137,11 @@ pub(crate) fn emit_arg(
             out.push(super::indirect::emit_func_addr(fb, module, inputs, id)?);
             Ok(())
         }
-        // A program-global cell's base in argument position (the routing
-        // slice's registry cell) — one pointer word, the generic cell law.
-        ExprKind::CellBase { .. } => {
+        // An ADDRESS in argument position — one pointer word whatever region
+        // it points into: a program-global cell's base (the routing slice's
+        // registry cell), or `base + index × stride` off one (the program
+        // plex's placed field, owner ruling #43; a list element's slot).
+        ExprKind::CellBase { .. } | ExprKind::Offset { .. } => {
             out.push(emit_scalar_value(fb, module, inputs, locals, id)?);
             Ok(())
         }
