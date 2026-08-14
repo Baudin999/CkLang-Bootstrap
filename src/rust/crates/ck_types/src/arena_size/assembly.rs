@@ -205,53 +205,146 @@ fn deepest_bounded(
 /// the bounded stack size is path-local, exactly as in [`deepest_chain`]).
 #[must_use]
 pub fn deepest_chain_rec(graph: &CallGraph, entry: usize) -> TypeSize {
-    if entry >= graph.nodes.len() {
-        return TypeSize::default();
-    }
-    let (scc_of, sccs) = scc_partition(graph);
+    chain_over(graph, &[entry], Metric::Bytes)
+}
 
-    // Per-SCC weight (bounded) + its own unbounded components.
+/// The **call DEPTH**, in FRAMES, of the deepest chain reachable from `entry` —
+/// the same walk [`deepest_chain_rec`] makes, weighing every function `1`
+/// instead of its frame bytes (a recursive SCC therefore weighs
+/// `|SCC| × (max declared N + 1)`, the activation records the cycle can stack).
+///
+/// This is the number the crash trail's `Ring` capacity is (ruling #46 (2)):
+/// the stack's size and the trace's capacity are one walk over one graph,
+/// asked for two quantities. The result is a [`TypeSize`] so the two folds
+/// share the unbounded plumbing — `bounded_bytes` here counts **frames**, and
+/// a caller that treats it as bytes is reading the wrong fold.
+///
+/// The unbounded set is deliberately NOT the byte fold's: see
+/// [`UnboundedReason::affects_depth`]. A `String` of unknown length does not
+/// make the chain one activation longer; a call edge nobody enumerated does.
+#[must_use]
+pub fn deepest_chain_depth(graph: &CallGraph, entry: usize) -> TypeSize {
+    chain_over(graph, &[entry], Metric::Frames)
+}
+
+/// The crash trail's capacity for one compiled unit: the maximum call depth in
+/// FRAMES over the subgraph reachable from **any** of `roots`.
+///
+/// Per-unit, and that is the point. A unit's trail can only ever hold the
+/// frames of a chain that unit actually runs, so folding over the whole graph
+/// would let a function no root reaches lengthen — and, if its edges are
+/// invisible, unbound — a capacity it can never occupy. Roots out of range are
+/// ignored; an empty (or wholly out-of-range) root set is `0` frames, which is
+/// the honest answer for a unit with no entry rather than a fabricated one.
+#[must_use]
+pub fn trail_depth(graph: &CallGraph, roots: &[usize]) -> TypeSize {
+    chain_over(graph, roots, Metric::Frames)
+}
+
+/// Which quantity a chain fold measures. The SCC partition, the condensation,
+/// the longest-path walk and the reachable-unbounded collection are ONE
+/// implementation shared by both: the two differ in exactly two places — a
+/// node's weight, and which of its unbounded components the fold is entitled to
+/// report — and nowhere else, so the frame answer cannot drift from the byte
+/// answer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Metric {
+    /// Bytes — a node weighs its frame's `bounded_bytes` (the call-stack
+    /// region's size).
+    Bytes,
+    /// Frames — a node weighs **1** (the call depth, counted in activation
+    /// records).
+    Frames,
+}
+
+impl Metric {
+    /// One node's contribution: its weight, and the unbounded components this
+    /// metric reports for it (path-prefixed by the node, as both folds do).
+    fn node_weight(self, node: &CallNode, idx: usize) -> (u64, Vec<UnboundedComponent>) {
+        let mut own: Vec<UnboundedComponent> = node
+            .frame
+            .unbounded
+            .iter()
+            .filter(|c| self == Self::Bytes || c.reason.affects_depth())
+            .cloned()
+            .collect();
+        prefix_paths(&mut own, &format!("call.{idx}"));
+        let weight = match self {
+            Self::Bytes => node.frame.bounded_bytes,
+            Self::Frames => 1,
+        };
+        (weight, own)
+    }
+}
+
+/// The graph condensed to its SCC DAG under one [`Metric`]: each node's SCC,
+/// the condensation's edges, and each SCC's weight. Built once per fold so a
+/// walk over several roots shares one structure (and one memo).
+struct Condensation {
+    scc_of: Vec<usize>,
+    edges: Vec<Vec<usize>>,
+    weights: Vec<SccWeight>,
+}
+
+/// Partition, weigh and condense `graph` under `metric`.
+fn condense(graph: &CallGraph, metric: Metric) -> Condensation {
+    let (scc_of, sccs) = scc_partition(graph);
     let weights: Vec<SccWeight> = sccs
         .iter()
-        .map(|members| scc_weight(graph, members))
+        .map(|members| scc_weight(graph, members, metric))
         .collect();
+    let edges = condensation_edges(graph, &scc_of, sccs.len());
+    Condensation {
+        scc_of,
+        edges,
+        weights,
+    }
+}
 
-    // Condensation edges: SCC → distinct successor SCCs (excluding self-loops).
-    let edges: Vec<Vec<usize>> = condensation_edges(graph, &scc_of, sccs.len());
-
-    // Longest bounded path over the condensation DAG from the entry's SCC.
-    let entry_scc = scc_of[entry];
-    let mut memo: Vec<Option<u64>> = vec![None; sccs.len()];
-    let bounded = longest_scc_path(entry_scc, &edges, &weights, &mut memo);
-
-    // Unbounded: every SCC reachable from the entry SCC, each collected once.
+/// The one chain fold both public entry points are instantiations of: the
+/// longest weighted path over the condensation DAG from any of `roots`, plus
+/// every unbounded component reachable from any of them (each collected once —
+/// honesty is graph-wide, the weight is path-local).
+fn chain_over(graph: &CallGraph, roots: &[usize], metric: Metric) -> TypeSize {
+    let live: Vec<usize> = roots
+        .iter()
+        .copied()
+        .filter(|&r| r < graph.nodes.len())
+        .collect();
+    if live.is_empty() {
+        return TypeSize::default();
+    }
+    let c = condense(graph, metric);
+    let mut memo: Vec<Option<u64>> = vec![None; c.weights.len()];
+    let mut seen = vec![false; c.weights.len()];
+    let mut bounded = 0u64;
     let mut collected: Vec<UnboundedComponent> = Vec::new();
-    let mut seen = vec![false; sccs.len()];
-    collect_reachable_unbounded(entry_scc, &edges, &weights, &mut seen, &mut collected);
-
+    for root in live {
+        let scc = c.scc_of[root];
+        bounded = bounded.max(longest_scc_path(scc, &c.edges, &c.weights, &mut memo));
+        collect_reachable_unbounded(scc, &c.edges, &c.weights, &mut seen, &mut collected);
+    }
     TypeSize {
         bounded_bytes: bounded,
         unbounded: collected,
     }
 }
 
-/// One SCC's contribution: its bounded byte weight (frames × recursion multiplier
-/// where recursive) and its own unbounded components (member-frame unbounded +
-/// a `Recursive` marker for an unbounded cycle).
+/// One SCC's contribution: its bounded weight (Σ of its members' weights ×
+/// the recursion multiplier where recursive) and its own unbounded components
+/// (member-frame unbounded + a `Recursive` marker for an unbounded cycle).
 struct SccWeight {
     bounded: u64,
     unbounded: Vec<UnboundedComponent>,
 }
 
-/// Compute an SCC's [`SccWeight`] per the FS5.2 rule.
-fn scc_weight(graph: &CallGraph, members: &[usize]) -> SccWeight {
+/// Compute an SCC's [`SccWeight`] per the FS5.2 rule, under `metric`.
+fn scc_weight(graph: &CallGraph, members: &[usize], metric: Metric) -> SccWeight {
     let mut frames_sum = 0u64;
     let mut unbounded: Vec<UnboundedComponent> = Vec::new();
     for &m in members {
-        let f = &graph.nodes[m].frame;
-        frames_sum = frames_sum.saturating_add(f.bounded_bytes);
-        let mut own = f.unbounded.clone();
-        prefix_paths(&mut own, &format!("call.{m}"));
+        let (weight, own) = metric.node_weight(&graph.nodes[m], m);
+        frames_sum = frames_sum.saturating_add(weight);
         unbounded.extend(own);
     }
 

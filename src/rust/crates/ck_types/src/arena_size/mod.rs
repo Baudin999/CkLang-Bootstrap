@@ -95,7 +95,8 @@ pub use frame::{FrameLayout, FrameSlot, frame_layout};
 
 mod assembly;
 pub use assembly::{
-    CallGraph, CallNode, assemble_arena, capture_size, deepest_chain, deepest_chain_rec,
+    CallGraph, CallNode, assemble_arena, capture_size, deepest_chain, deepest_chain_depth,
+    deepest_chain_rec, trail_depth,
 };
 
 mod interner_layout;
@@ -147,6 +148,33 @@ pub enum UnboundedReason {
     /// not be priced: here nothing was found, and reporting `0` would claim the
     /// body allocates nothing. The same conservative direction, one level up.
     UnlowerableBody,
+    /// A **call edge the graph cannot see**: a body holds a `FuncAddr` /
+    /// `CallIndirect` whose target set the producer did not enumerate, so the
+    /// deepest chain through it is not a chain anything walked. Ruling #46 (2)'s
+    /// binding condition — *"a capacity over a graph with invisible edges is a
+    /// magic number wearing a derivation"* — so the fold fails CLOSED here:
+    /// unbounded with this reason, never a guessed edge and never a silently
+    /// shorter chain. The one reason that defeats a frame COUNT as well as a
+    /// byte total ([`UnboundedReason::affects_depth`]).
+    IndirectTargetUnknown,
+}
+
+impl UnboundedReason {
+    /// Whether this reason defeats a **call-depth** fold, not merely a byte
+    /// fold.
+    ///
+    /// Every other reason here is about how many BYTES a value occupies, and a
+    /// value of unknown width does not make a call chain one activation longer
+    /// — [`deepest_chain_depth`](crate::deepest_chain_depth) counts frames, so
+    /// an unbounded `String` is irrelevant to it. Exactly one reason is about
+    /// the *shape of the graph* rather than the size of a value:
+    /// [`Self::IndirectTargetUnknown`], an edge the walk could not follow. A
+    /// chain fold in frames reports that one and no other, so an honest count
+    /// is never poisoned by a reason that is not about counting.
+    #[must_use]
+    pub const fn affects_depth(self) -> bool {
+        matches!(self, Self::IndirectTargetUnknown)
+    }
 }
 
 /// One component of a type that has no calculable size, with the path that

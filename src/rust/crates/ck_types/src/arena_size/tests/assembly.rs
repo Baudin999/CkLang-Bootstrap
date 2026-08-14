@@ -7,7 +7,7 @@
 use super::{FakeLayout, int, rec, string_ty, unbounded_string_ty};
 use crate::arena_size::{
     CallGraph, Mailbox, TypeSize, UnboundedComponent, UnboundedReason, assemble_arena,
-    capture_size, deepest_chain, deepest_chain_rec,
+    capture_size, deepest_chain, deepest_chain_depth, deepest_chain_rec, trail_depth,
 };
 
 // ---- T6/T8/T9: the mailbox factor — ONE TERM PER `receive` fn, wired from
@@ -374,4 +374,175 @@ fn rec_unbounded_frame_inside_a_bounded_cycle_still_propagates() {
 fn rec_out_of_range_entry_is_zero() {
     let g = CallGraph::new();
     assert_eq!(deepest_chain_rec(&g, 0).bounded_bytes, 0);
+}
+
+// ---- stack-2b: the call-DEPTH fold (`deepest_chain_depth` / `trail_depth`) --
+//
+// The same Tarjan/condensation/longest-path core as the byte fold above,
+// weighing every function 1 instead of its frame bytes. Every test below is
+// deliberately paired with a byte assertion where the two must agree in SHAPE
+// but not in unit, and `byte_fold_is_unchanged_by_the_counting_refactor` pins
+// that parameterizing the core moved no byte.
+
+/// A frame carrying the ONE reason that defeats a depth fold: a call edge the
+/// graph could not see.
+fn unpriced_indirect_frame(n: u64) -> TypeSize {
+    TypeSize {
+        bounded_bytes: n,
+        unbounded: vec![UnboundedComponent {
+            path: String::new(),
+            ty: "<indirect call>".to_owned(),
+            reason: UnboundedReason::IndirectTargetUnknown,
+        }],
+    }
+}
+
+#[test]
+fn depth_of_a_linear_chain_is_its_length() {
+    // a → b → c → d: four activations live at the leaf, whatever they weigh.
+    let mut g = CallGraph::new();
+    let a = g.add_node(frame(8), vec![1]);
+    g.add_node(frame(16), vec![2]);
+    g.add_node(frame(4), vec![3]);
+    g.add_node(frame(100), vec![]);
+    let depth = deepest_chain_depth(&g, a);
+    assert!(depth.is_bounded(), "{depth:?}");
+    assert_eq!(depth.bounded_bytes, 4, "four frames");
+    // The byte fold over the same graph is the byte sum — a different number
+    // for a different question, off one walk.
+    assert_eq!(deepest_chain_rec(&g, a).bounded_bytes, 8 + 16 + 4 + 100);
+}
+
+#[test]
+fn depth_of_a_diamond_takes_the_longest_path_not_the_node_count() {
+    // a → {b → d, c}, and d. Six nodes exist on no single chain: the deepest
+    // path a→b→d is 3 frames, and the heaviest branch by BYTES is the other one.
+    let mut g = CallGraph::new();
+    let a = g.add_node(frame(1), vec![1, 2]);
+    g.add_node(frame(1), vec![3]); // b → d
+    g.add_node(frame(1000), vec![]); // c, heavy but shallow
+    g.add_node(frame(1), vec![]); // d
+    assert_eq!(deepest_chain_depth(&g, a).bounded_bytes, 3);
+    // The byte fold disagrees about WHICH path is deepest, and must: the
+    // heaviest chain is a→c. Two questions, two answers, one graph.
+    assert_eq!(deepest_chain_rec(&g, a).bounded_bytes, 1 + 1000);
+}
+
+#[test]
+fn depth_of_a_rec_cycle_is_the_scc_size_times_n_plus_one() {
+    // entry → {a(rec<3>) ↔ b}: the cycle stacks |SCC| × (N+1) = 2 × 4 = 8
+    // activations, and the entry adds its own one.
+    let mut g = CallGraph::new();
+    let entry = g.add_node(frame(4), vec![1]);
+    g.add_rec_node(frame(8), vec![2], Some(3));
+    g.add_node(frame(16), vec![1]);
+    let depth = deepest_chain_depth(&g, entry);
+    assert!(depth.is_bounded(), "{depth:?}");
+    assert_eq!(depth.bounded_bytes, 1 + 2 * 4);
+    // The byte fold prices the SAME cycle at Σ(frames) × (N+1).
+    assert_eq!(deepest_chain_rec(&g, entry).bounded_bytes, 4 + (8 + 16) * 4);
+}
+
+#[test]
+fn depth_of_an_undeclared_cycle_is_unbounded() {
+    // No `rec<N>` anywhere in the cycle: the count cannot be discharged, and
+    // the fold reports it rather than fabricating a multiplier.
+    let mut g = CallGraph::new();
+    let a = g.add_node(frame(8), vec![1]);
+    g.add_node(frame(8), vec![0]);
+    let depth = deepest_chain_depth(&g, a);
+    assert!(!depth.is_bounded());
+    assert!(
+        depth
+            .unbounded
+            .iter()
+            .any(|c| c.reason == UnboundedReason::Recursive)
+    );
+}
+
+#[test]
+fn a_byte_only_unbounded_reason_does_not_unbound_the_frame_count() {
+    // A bare `String` in a frame makes the REGION unsizable and leaves the
+    // DEPTH a complete number: an unbounded width is not an extra activation.
+    let mut g = CallGraph::new();
+    let a = g.add_node(unbounded_frame(8), vec![1]);
+    g.add_node(frame(8), vec![]);
+    assert!(!deepest_chain_rec(&g, a).is_bounded());
+    let depth = deepest_chain_depth(&g, a);
+    assert!(depth.is_bounded(), "{depth:?}");
+    assert_eq!(depth.bounded_bytes, 2);
+}
+
+#[test]
+fn an_unpriced_indirect_edge_unbounds_the_frame_count() {
+    // The fail-closed direction of ruling #46 (2): an edge nobody enumerated
+    // defeats the count itself, so the capacity is refused, not guessed.
+    let mut g = CallGraph::new();
+    let a = g.add_node(frame(8), vec![1]);
+    g.add_node(unpriced_indirect_frame(8), vec![]);
+    let depth = deepest_chain_depth(&g, a);
+    assert!(!depth.is_bounded());
+    assert!(
+        depth
+            .unbounded
+            .iter()
+            .any(|c| c.reason == UnboundedReason::IndirectTargetUnknown)
+    );
+}
+
+#[test]
+fn trail_depth_takes_the_deepest_root_and_ignores_what_no_root_reaches() {
+    // Two roots over one graph: r0 → a → b (3 frames), r1 → a (2). The trail
+    // holds the deepest chain either root can run. Node 4 is a 40-deep
+    // unreachable chain and an unpriced indirect site — it never executes, so
+    // it must neither lengthen nor unbound the capacity.
+    let mut g = CallGraph::new();
+    let r0 = g.add_node(frame(1), vec![2]);
+    let r1 = g.add_node(frame(1), vec![2]);
+    g.add_node(frame(1), vec![3]); // a → b
+    g.add_node(frame(1), vec![]); // b
+    g.add_node(unpriced_indirect_frame(1), vec![]); // unreachable
+    let trail = g.add_node(frame(1), vec![]);
+    let depth = trail_depth(&g, &[r0, r1]);
+    assert!(depth.is_bounded(), "{depth:?}");
+    assert_eq!(depth.bounded_bytes, 3);
+    // A root set that reaches nothing else is that root's own single frame,
+    // and an empty / out-of-range root set is the honest zero.
+    assert_eq!(trail_depth(&g, &[trail]).bounded_bytes, 1);
+    assert_eq!(trail_depth(&g, &[]).bounded_bytes, 0);
+    assert_eq!(trail_depth(&g, &[99]).bounded_bytes, 0);
+}
+
+#[test]
+fn byte_fold_is_unchanged_by_the_counting_refactor() {
+    // The regression guard the stack-2b refactor owes the byte fold: over the
+    // four graph shapes the depth tests use, `deepest_chain_rec` returns the
+    // pre-refactor numbers, computed here from the byte law by hand.
+    let mut linear = CallGraph::new();
+    let l = linear.add_node(frame(8), vec![1]);
+    linear.add_node(frame(16), vec![2]);
+    linear.add_node(frame(4), vec![]);
+    assert_eq!(deepest_chain_rec(&linear, l).bounded_bytes, 28);
+
+    let mut diamond = CallGraph::new();
+    let d = diamond.add_node(frame(2), vec![1, 2]);
+    diamond.add_node(frame(3), vec![]);
+    diamond.add_node(frame(5), vec![]);
+    assert_eq!(deepest_chain_rec(&diamond, d).bounded_bytes, 7);
+
+    let mut cycle = CallGraph::new();
+    let c = cycle.add_rec_node(frame(8), vec![1], Some(2));
+    cycle.add_node(frame(16), vec![0]);
+    assert_eq!(deepest_chain_rec(&cycle, c).bounded_bytes, (8 + 16) * 3);
+
+    let mut open = CallGraph::new();
+    let o = open.add_node(frame(8), vec![0]);
+    let chain = deepest_chain_rec(&open, o);
+    assert_eq!(chain.bounded_bytes, 0);
+    assert!(
+        chain
+            .unbounded
+            .iter()
+            .any(|c| c.reason == UnboundedReason::Recursive)
+    );
 }

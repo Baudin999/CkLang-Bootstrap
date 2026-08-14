@@ -349,6 +349,9 @@ pub(crate) const fn reason_label(reason: UnboundedReason) -> &'static str {
         UnboundedReason::UnlowerableBody => {
             "the body did not lower, so its allocations are unknown"
         }
+        UnboundedReason::IndirectTargetUnknown => {
+            "an indirect call whose targets no producer enumerated"
+        }
     }
 }
 

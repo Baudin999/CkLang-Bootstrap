@@ -63,13 +63,17 @@
 //! number. The value carries [`MEASURED`] so a reader knows which terms it is
 //! composed of without opening this file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::LoadedFile;
+use ck_lower::floor_ir::ExprKind;
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, NameToken, child_nodes};
-use ck_types::{CallGraph, InternerLayout, Ty, TypeSize, deepest_chain_rec, frame_size};
+use ck_types::{
+    CallGraph, InternerLayout, Ty, TypeSize, UnboundedReason, deepest_chain_rec, frame_size,
+    trail_depth,
+};
 
 use super::super::Tables;
 use super::allocs;
@@ -397,6 +401,11 @@ pub(super) fn render_all(file: &FilePlan<'_>, base: usize, program: &ProgramGrap
 pub(super) struct ProgramGraph {
     graph: CallGraph,
     frames: Vec<TypeSize>,
+    /// How many planned fns hold an indirect-call site whose targets the one
+    /// producer did not enumerate — see [`indirect_pricing`]. Ruling #46 (2)
+    /// refuses a capacity over a graph with invisible edges, so this must be
+    /// `0` for a trail capacity to mean anything.
+    unpriced_indirect: usize,
 }
 
 /// Every entry point whose composed footprint carries an unbounded component.
@@ -431,11 +440,83 @@ pub(super) fn entry_faults(files: &[FilePlan<'_>], program: &ProgramGraph) -> Ve
     out
 }
 
-/// Assemble [`ProgramGraph`] over every planned fn in every file.
+/// The **indirect-call target set**: every [`FnId`] the compiler's one
+/// `FuncAddr` producer can name.
+///
+/// There is exactly one producer and it is not a stdlib-name probe.
+/// `compile::testfloor` synthesizes `Test::run_one(id, name, FuncAddr(body))`
+/// once per hoisted `test fn` (its module docs: *"THE `FuncAddr` PRODUCER LIVES
+/// HERE, and it is the only one"*), so the set of addresses that can ever reach
+/// a `Floor::call_indirect` **is** the app's `test fn` set. This reads that same
+/// fact structurally off the plans (`EntryKind::Test`) rather than keeping a
+/// second copy of it — the producer's data threaded outward, with no name in
+/// reach.
+///
+/// When LC8 gives the surface a function value, its producer joins this
+/// function; it does not get to bypass it. An address whose target is not
+/// enumerated here is priced [`UnboundedReason::IndirectTargetUnknown`] by
+/// [`indirect_pricing`].
+pub(super) fn indirect_targets(files: &[FilePlan<'_>]) -> BTreeSet<FnId> {
+    files
+        .iter()
+        .flat_map(|f| f.fns.iter())
+        .filter(|p| p.entry == Some(EntryKind::Test))
+        .map(|p| p.fn_id)
+        .collect()
+}
+
+/// One planned fn's indirect-call pricing: the extra callee edges its Floor IR
+/// justifies, plus the **fail-closed** component for any site the producer did
+/// not enumerate.
+///
+/// Ruling #46 (2)'s binding condition, discharged in the only direction that is
+/// honest: an enumerated target becomes a real edge (the address-taking fn is
+/// on the stack while the target runs, so the chain through it is a chain), and
+/// anything else — an address whose target no producer named, a
+/// `CallIndirect` with an empty target set — makes this node unbounded. Never a
+/// guessed edge, never a silently shorter chain, never a panic.
+fn indirect_pricing(
+    floor: Option<&allocs::LoweredBody>,
+    targets: &BTreeSet<FnId>,
+    index_of: &BTreeMap<FnId, usize>,
+) -> (Vec<usize>, TypeSize) {
+    let Some(allocs::LoweredBody::Floor(body)) = floor else {
+        return (Vec::new(), TypeSize::default());
+    };
+    let mut edges: Vec<usize> = Vec::new();
+    let mut unpriced = false;
+    for node in body.iter() {
+        match &node.kind {
+            ExprKind::FuncAddr { func } if targets.contains(func) => {
+                edges.extend(index_of.get(func).copied());
+            }
+            ExprKind::FuncAddr { .. } => unpriced = true,
+            ExprKind::CallIndirect { .. } if targets.is_empty() => unpriced = true,
+            ExprKind::CallIndirect { .. } => {
+                edges.extend(targets.iter().filter_map(|t| index_of.get(t).copied()));
+            }
+            _ => {}
+        }
+    }
+    let fault = if unpriced {
+        TypeSize::unbounded_component(
+            "<indirect>",
+            "<call target>",
+            UnboundedReason::IndirectTargetUnknown,
+        )
+    } else {
+        TypeSize::default()
+    };
+    (edges, fault)
+}
+
+/// Assemble [`ProgramGraph`] over every planned fn in every file, pricing each
+/// body's indirect-call sites against `targets` ([`indirect_targets`]).
 pub(super) fn program_graph(
     files: &[FilePlan<'_>],
     inputs: &allocs::LowerInputs,
     layout: &InternerLayout<'_>,
+    targets: &BTreeSet<FnId>,
 ) -> ProgramGraph {
     // One flat index per fn, in the same order the report walks them, so a
     // file's `base` is just the count of the fns before it.
@@ -444,33 +525,139 @@ pub(super) fn program_graph(
         index_of.insert(p.fn_id, i);
     }
 
+    let priced: Vec<(Vec<usize>, TypeSize)> = files
+        .iter()
+        .flat_map(|f| f.fns.iter())
+        .map(|p| indirect_pricing(p.floor.as_ref(), targets, &index_of))
+        .collect();
+
     // A frame is its slots PLUS what its body puts in the arena — the owner's
     // law, and two existing folds: `frame_size` over the checked locals and
-    // `ck_lower`'s body-allocation walk (loop-scaled) over the Floor IR.
+    // `ck_lower`'s body-allocation walk (loop-scaled) over the Floor IR. An
+    // unpriced indirect site rides the same frame: an edge nobody can see makes
+    // the chain through this activation unprovable in BYTES and in FRAMES.
     let frames: Vec<TypeSize> = files
         .iter()
         .flat_map(|f| f.fns.iter())
-        .map(|p| {
+        .zip(&priced)
+        .map(|(p, (_, fault))| {
             let mut frame = frame_size(&p.locals, layout);
             frame.combine(allocs::footprint(p.floor.as_ref(), inputs, layout));
+            frame.combine(fault.clone());
             frame
         })
         .collect();
 
     let mut graph = CallGraph::new();
-    for (p, frame) in files.iter().flat_map(|f| f.fns.iter()).zip(&frames) {
+    let mut unpriced_indirect = 0;
+    let plans = files.iter().flat_map(|f| f.fns.iter());
+    for ((p, frame), (indirect, fault)) in plans.zip(&frames).zip(&priced) {
         // A callee the closure's plan set does not hold is not an edge we can
         // price — a stdlib fn this query does not report on. It is dropped
         // here, as it always was; what changed is that a callee in ANOTHER
         // APP MODULE is now found instead of silently discarded.
-        let callees: Vec<usize> = p
+        // The indirect edges are APPENDED, never merged-and-sorted: Tarjan
+        // visits callees in order, so re-ordering this list would re-number the
+        // SCCs and move the order components are reported in.
+        let mut callees: Vec<usize> = p
             .callee_ids
             .iter()
             .filter_map(|id| index_of.get(id).copied())
             .collect();
+        callees.extend(indirect.iter().copied());
+        unpriced_indirect += usize::from(!fault.unbounded.is_empty());
         graph.add_rec_node(frame.clone(), callees, p.depth);
     }
-    ProgramGraph { graph, frames }
+    ProgramGraph {
+        graph,
+        frames,
+        unpriced_indirect,
+    }
+}
+
+/// The **crash trail's capacity** for one compiled unit (`plan_call_stack.md`
+/// §2.2, ruling #46 (2)): the maximum call DEPTH in frames over the subgraph
+/// the unit's entry roots reach — the Ring capacity that retires
+/// `Types.ck`'s magic `List<Frame, 64>`.
+///
+/// # The roots this seam can see today, and the ones it cannot
+///
+/// The roots are the plans the query already marks as program entries: `fn
+/// main` and each `test fn` ([`EntryKind`]). **An actor's `receive` handlers
+/// are NOT reachable from them**, and neither is any of the §2a lifecycle
+/// (`ck_start` → `ck_arm` → `ck_wind` → `ck_beat` → `ck_serve` → `ck_turn` →
+/// `ck_drain` → `ck_step` → the handler). Two independent reasons, both
+/// structural:
+///
+/// 1. **The graph is app-only.** `sizes::app_module_files` plans the app's own
+///    modules; the chain into `ck_start` is entered by the stdlib entry
+///    shell's `Program::boot(…)` expansion (`ck_load::desugar::boot`), which is
+///    not a node here. So no edge crosses into the lifecycle at all.
+/// 2. **An actor page usually declares no entry.** `counter_inc`,
+///    `receive_dispatch` and friends have no `fn main` and no `test fn`, so
+///    the root set is EMPTY and the capacity is `0` frames — the honest answer
+///    for "this unit's entry", and a useless one for an actor.
+///
+/// That is the same gap `plan`'s `main_id` comment records (DET-2 / ruling
+/// #40): an actor's roots are `spawn` and each `receive`, and enumerating them
+/// is Stage 4's `EntryKind` work, not this seam's. **The trail capacity for an
+/// actor unit must later be folded over those roots** — one per `receive`
+/// handler plus `spawn`, per seat — and until they exist, an actor unit's
+/// number here is `0` and must not be wired to a Ring.
+///
+/// (The one edge that WOULD carry the lifecycle if the graph reached it is
+/// already priced and needs nothing new: `ck_wind` passes `ck_beat` to
+/// `Floor::tick`, and `recursion::callee_fn_ids` reads call edges off name
+/// RESOLUTION, so a function named as an argument is an edge exactly as a
+/// function called is. `ck_codegen::tick` turns the row back into a direct
+/// call through a static compare chain — no `FuncAddr`, no `CallIndirect` —
+/// so nothing about the drive is an invisible edge.)
+pub(super) fn trail_capacity(files: &[FilePlan<'_>], program: &ProgramGraph) -> TrailCapacity {
+    let plans: Vec<&FnPlan> = files.iter().flat_map(|f| f.fns.iter()).collect();
+    let roots: Vec<usize> = plans
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| p.entry.is_some().then_some(i))
+        .collect();
+    let mut seen = vec![false; plans.len()];
+    let mut stack: Vec<usize> = roots.clone();
+    while let Some(n) = stack.pop() {
+        if std::mem::replace(&mut seen[n], true) {
+            continue;
+        }
+        stack.extend(program.graph.nodes[n].callees.iter().copied());
+    }
+    TrailCapacity {
+        depth: trail_depth(&program.graph, &roots),
+        roots: roots.iter().map(|&i| plans[i].label.clone()).collect(),
+        reachable: seen
+            .iter()
+            .enumerate()
+            .filter(|&(_, r)| *r)
+            .map(|(i, _)| plans[i].label.clone())
+            .collect(),
+        unpriced_indirect: program.unpriced_indirect,
+    }
+}
+
+/// One compiled unit's crash-trail capacity — the number the next sub-slice
+/// sizes `Ring<Frame, …>` with, and the evidence for what it covers.
+pub struct TrailCapacity {
+    /// The depth in **FRAMES** (`ck_types::trail_depth`: a `TypeSize` whose
+    /// `bounded_bytes` counts activation records, not bytes), or the components
+    /// that defeated it.
+    pub depth: TypeSize,
+    /// The entry roots it was folded over, as the report labels them. Empty for
+    /// a unit that declares no entry — see [`trail_capacity`]'s note on actors.
+    pub roots: Vec<String>,
+    /// Every planned fn reachable from those roots, as the report labels them:
+    /// which functions the capacity actually covers, stated rather than
+    /// assumed.
+    pub reachable: Vec<String>,
+    /// Planned fns holding an indirect-call site the producer did not
+    /// enumerate. **Must be `0`**: ruling #46 (2) refuses a capacity over a
+    /// graph with invisible edges.
+    pub unpriced_indirect: usize,
 }
 
 /// One function's node: its two numbers, its declared `rec<N>` bound, and every

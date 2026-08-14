@@ -66,6 +66,7 @@ mod allocs;
 mod decls;
 pub use decls::NOT_COMPOSED;
 mod fns;
+pub use fns::TrailCapacity;
 mod program;
 
 #[cfg(test)]
@@ -86,7 +87,7 @@ pub const GENERATOR: &str = "ckc sizes";
 /// a query answers about a program the compiler understands, or it answers with
 /// the diagnostics. It never emits a partial tree.
 pub fn app_sizes(app_root: &Path, stdlib_root: &Path) -> Result<Node, CompileError> {
-    app_sizes_and_faults(app_root, stdlib_root).map(|(tree, _)| tree)
+    app_sizes_and_faults(app_root, stdlib_root).map(|out| out.tree)
 }
 
 /// Every entry point whose composed footprint the compiler cannot bound — the
@@ -101,15 +102,48 @@ pub fn app_footprint_faults(
     app_root: &Path,
     stdlib_root: &Path,
 ) -> Result<Vec<fns::FootprintFault>, CompileError> {
-    app_sizes_and_faults(app_root, stdlib_root).map(|(_, faults)| faults)
+    app_sizes_and_faults(app_root, stdlib_root).map(|out| out.faults)
 }
 
-/// The one pass: the report tree and the door's faults, off the same plans and
-/// the same closure-wide call graph.
+/// The **crash trail's Ring capacity** for the app compiled as one unit
+/// (`plan_call_stack.md` §2.2, ruling #46 (2)): the maximum call depth in
+/// FRAMES over the subgraph its entry roots reach, folded over the same
+/// closure-wide call graph `ckc sizes` prices the bytes with — *"the stack's
+/// size and the trace's capacity are the same number, computed once."*
+///
+/// The roots are whatever the plans mark as entries, which under `ckc test`
+/// is every `test fn` and on the run path is `fn main`. Read
+/// [`fns::trail_capacity`] before wiring this to anything: an actor unit's
+/// roots do not exist yet, and its capacity is `0` until they do.
+///
+/// # Errors
+/// As [`app_sizes`]: the closure's own front-end diagnostics.
+pub fn app_trail_capacity(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Result<fns::TrailCapacity, CompileError> {
+    app_sizes_and_faults(app_root, stdlib_root).map(|out| out.trail)
+}
+
+/// What the one sizing pass produces: the report tree, the E0760 door's faults,
+/// and the unit's crash-trail capacity — all off the same plans and the same
+/// closure-wide call graph, so no two of them can disagree about one program.
+struct SizesOutcome {
+    /// The `project → file → declaration → breakdown` report tree.
+    tree: Node,
+    /// Every entry point whose composed footprint carries an unbounded
+    /// component.
+    faults: Vec<fns::FootprintFault>,
+    /// The unit's maximum call depth in frames.
+    trail: fns::TrailCapacity,
+}
+
+/// The one pass: the report tree, the door's faults and the trail capacity, off
+/// the same plans and the same closure-wide call graph.
 fn app_sizes_and_faults(
     app_root: &Path,
     stdlib_root: &Path,
-) -> Result<(Node, Vec<fns::FootprintFault>), CompileError> {
+) -> Result<SizesOutcome, CompileError> {
     let loaded = crate::query::clean_closure(app_root, stdlib_root)?;
 
     let mut interner = Interner::new();
@@ -161,7 +195,7 @@ fn app_sizes_and_faults(
     // boundary reported a bounded number for a program it had not finished
     // walking.
     let layout = InternerLayout::new(&interner, &field_types, &payload_types, list_id);
-    let program = fns::program_graph(&plans, &inputs, &layout);
+    let program = fns::program_graph(&plans, &inputs, &layout, &fns::indirect_targets(&plans));
     let mut root = Node::new(kind::PROJECT, project_label(app_root));
     let mut base = 0;
     for plan in &plans {
@@ -176,8 +210,11 @@ fn app_sizes_and_faults(
     if let Some(node) = program::node(plans.iter().any(|p| p.registers_tick)) {
         root.push(node);
     }
-    let faults = fns::entry_faults(&plans, &program);
-    Ok((root, faults))
+    Ok(SizesOutcome {
+        faults: fns::entry_faults(&plans, &program),
+        trail: fns::trail_capacity(&plans, &program),
+        tree: root,
+    })
 }
 
 /// The root node's label. `display_path` renders a path beneath the cwd
