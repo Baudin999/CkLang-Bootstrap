@@ -26,7 +26,7 @@ use common::{ck_binary, exit_code};
 /// The exact number of programs in `tests/corpus_pure/` — the capability
 /// matrix's equality discipline: adding a program fails until its test fn and
 /// this number land in the same commit; deleting one is a conscious act.
-const PROGRAM_COUNT: usize = 4;
+const PROGRAM_COUNT: usize = 5;
 
 #[test]
 fn the_corpus_is_fully_wired() {
@@ -62,6 +62,50 @@ fn the_oracle_agrees_on_exit_42() {
 #[test]
 fn the_oracle_agrees_on_exit_201() {
     oracle("exit_201.ck");
+}
+
+#[test]
+fn the_oracle_agrees_on_exit_const_42() {
+    oracle("exit_const_42.ck");
+}
+
+/// Law 1, asserted in bytes: naming the exit code (`const EXIT_CODE: u8`)
+/// changes NOTHING about the emitted program — the self-hosted compiler's
+/// image for the const program is byte-identical to the literal program's.
+/// A const is a compile-time number; it has no size to pay for.
+#[test]
+fn a_named_exit_code_costs_no_bytes() {
+    let _serial = container_lock();
+    let literal = selfhost_emit("exit_42.ck");
+    let named = selfhost_emit("exit_const_42.ck");
+    assert_eq!(
+        literal.len(),
+        named.len(),
+        "naming the exit code changed the image SIZE — a const must be free (Law 1)"
+    );
+    assert_eq!(
+        literal, named,
+        "naming the exit code changed the image BYTES — a const must fold to \
+         the same immediate its literal is (Law 1)"
+    );
+}
+
+/// The bytes `ckc.ck` emits for one corpus program — the compile half of
+/// [`selfhost_verdict`], without executing the result.
+fn selfhost_emit(name: &str) -> Vec<u8> {
+    let source_path = repo_root().join("tests").join("corpus_pure").join(name);
+    let source = std::fs::read_to_string(&source_path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", source_path.display()));
+    let work = unique_work("cp-emit");
+    let work_dir = work_dir(&work);
+    let _teardown = Teardown::new(&work, None);
+    std::fs::create_dir_all(&work_dir).expect("create self-host work dir");
+    std::fs::write(work_dir.join("input.ck"), source).expect("write input.ck");
+    let compiler = repo_root().join("src").join("cklang").join("compiler");
+    let status = ck_run(&work, &compiler);
+    let driver = exit_code(status, "self-hosted ckc.ck run");
+    assert_eq!(driver, 0, "{name}: ckc.ck refused (driver exit {driver})");
+    std::fs::read(work_dir.join("a.out")).expect("read the emitted a.out")
 }
 
 /// Run one corpus program through both compilers and assert the three-way

@@ -8,14 +8,24 @@ mod Elf
 // at run time. Emission is bytes through `Bytes::put` over a caller-carved
 // region of the program plex — no allocation here, ever.
 //
-// File image, 132 bytes total:
-//    0 ..  64   ELF header        (e_ehsize = 64)
-//   64 .. 120   one program header (e_phentsize = 56, e_phnum = 1)
-//  120 .. 132   text              (12 bytes, the three instructions)
+// File image, FILE_SIZE bytes total:
+//    0 ..  EHDR_SIZE              ELF header
+//    EHDR_SIZE .. TEXT_OFF        one program header (PHDR_SIZE bytes)
+//    TEXT_OFF  .. FILE_SIZE       text (TEXT_SIZE bytes, three instructions)
 //
-// Load law: one PT_LOAD at vaddr 0x400000 = 4194304 covering the whole
-// file; entry = 0x400000 + 120 = 4194424 (the text's file offset IS its
-// vaddr offset — one segment, no relocation).
+// Load law: one PT_LOAD at VADDR covering the whole file; ENTRY = VADDR +
+// TEXT_OFF (the text's file offset IS its vaddr offset — one segment, no
+// relocation). Every number below is a `const` the compiler folds (Law 1).
+
+const EHDR_SIZE: Int = 64;                 // sizeof(Elf64_Ehdr)
+const PHDR_SIZE: Int = 56;                 // sizeof(Elf64_Phdr)
+const TEXT_OFF: Int = EHDR_SIZE + PHDR_SIZE;
+const TEXT_SIZE: Int = 12;                 // mov edi imm32 · mov eax imm32 · syscall
+const FILE_SIZE: Int = TEXT_OFF + TEXT_SIZE;
+const VADDR: Int = 4194304;                // 0x400000, the load address
+const ENTRY: Int = VADDR + TEXT_OFF;       // 0x400078
+const PAGE: Int = 4096;                    // p_align
+const SYS_EXIT: Int = 60;                  // the Linux exit syscall number
 
 // ── little-endian field writers ───────────────────────────────────────────
 // Each byte is `(v / 256^k) % 256` — exact by construction (Law 4: the
@@ -61,33 +71,33 @@ fn emit_exit_elf(out: Region, code: Int) -> Int {
    put_u16(out, 16, 2);               // 16: e_type    = ET_EXEC
    put_u16(out, 18, 62);              // 18: e_machine = EM_X86_64
    put_u32(out, 20, 1);               // 20: e_version = EV_CURRENT
-   put_u64(out, 24, 4194424);         // 24: e_entry   = 0x400000 + 120
-   put_u64(out, 32, 64);              // 32: e_phoff   = right after this header
+   put_u64(out, 24, ENTRY);           // 24: e_entry
+   put_u64(out, 32, EHDR_SIZE);       // 32: e_phoff   = right after this header
    put_u64(out, 40, 0);               // 40: e_shoff   = 0 (no sections)
    put_u32(out, 48, 0);               // 48: e_flags
-   put_u16(out, 52, 64);              // 52: e_ehsize
-   put_u16(out, 54, 56);              // 54: e_phentsize
+   put_u16(out, 52, EHDR_SIZE);       // 52: e_ehsize
+   put_u16(out, 54, PHDR_SIZE);       // 54: e_phentsize
    put_u16(out, 56, 1);               // 56: e_phnum   = the one PT_LOAD
    put_u16(out, 58, 0);               // 58: e_shentsize (no sections)
    put_u16(out, 60, 0);               // 60: e_shnum
    put_u16(out, 62, 0);               // 62: e_shstrndx
-   // ── program header, 56 bytes at offset 64 ──
+   // ── program header, PHDR_SIZE bytes at offset EHDR_SIZE ──
    put_u32(out, 64, 1);               // 64: p_type   = PT_LOAD
    put_u32(out, 68, 5);               // 68: p_flags  = R + X
    put_u64(out, 72, 0);               // 72: p_offset = whole file from 0
-   put_u64(out, 80, 4194304);         // 80: p_vaddr  = 0x400000
-   put_u64(out, 88, 4194304);         // 88: p_paddr  = p_vaddr
-   put_u64(out, 96, 132);             // 96: p_filesz = the whole image
-   put_u64(out, 104, 132);            // 104: p_memsz  = p_filesz (no bss)
-   put_u64(out, 112, 4096);           // 112: p_align  = the page
-   // ── text, 12 bytes at offset 120 ──
+   put_u64(out, 80, VADDR);           // 80: p_vaddr
+   put_u64(out, 88, VADDR);           // 88: p_paddr  = p_vaddr
+   put_u64(out, 96, FILE_SIZE);       // 96: p_filesz = the whole image
+   put_u64(out, 104, FILE_SIZE);      // 104: p_memsz  = p_filesz (no bss)
+   put_u64(out, 112, PAGE);           // 112: p_align
+   // ── text, TEXT_SIZE bytes at offset TEXT_OFF ──
    Bytes::put(out, 120, 191::u8);     // 120: bf — mov edi, imm32
    put_u32(out, 121, code);           // 121: the exit immediate
    Bytes::put(out, 125, 184::u8);     // 125: b8 — mov eax, imm32
-   put_u32(out, 126, 60);             // 126: 60 = SYS_exit
+   put_u32(out, 126, SYS_EXIT);       // 126: mov eax, SYS_EXIT
    Bytes::put(out, 130, 15::u8);      // 130: 0f — syscall, byte one
    Bytes::put(out, 131, 5::u8);       // 131: 05 — syscall, byte two
-   132
+   FILE_SIZE
 }
 
 // ── tests — the machine's word (Law 3) ────────────────────────────────────
