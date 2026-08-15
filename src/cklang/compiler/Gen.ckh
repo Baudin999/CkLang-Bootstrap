@@ -1,0 +1,89 @@
+mod Gen
+
+"""
+The code generator of ckc.ck — the INPUT vertical's law. With the carve
+idiom in main, a program holds ONE value the compiler cannot compute: the
+bytes `Floor::read_bytes(0, …)` receives at run time. Eval's law splits
+exactly there, and nowhere else:
+
+  · everything computable from source still FOLDS — the fold is the proof
+    (Law 1), and a folded branch, a folded call, a folded operand emit
+    NOTHING but their one number;
+  · what depends on input is EMITTED as 1:1 machine code over ABSOLUTE
+    addresses the compiler computed, and emitted computation carries ZERO
+    runtime checks: every value law (exit range, overflow, divisor, index)
+    is proven at compile time over compiler-computed intervals, or the
+    program is refused. A check the compiler cannot fold does not become a
+    branch at run time — it becomes a refusal (Law 1: never a check).
+
+THE PLEX (the Σ law's fourth reading — docs/sizes.md "instances ⊃ seats ⊃
+frames", CLAUDE.md §2: the program is a record, instances are fields):
+
+  plex = carve + Σ_F 8·words(F)     over main and every EMITTED fn F
+  words(F) = params(F) + rlets(F) + temps(F)
+
+carved at prefix-sum offsets from DATA_VADDR, loaded zero-filled by the
+kernel as the image's one RW segment — the emitted program NEVER calls
+mmap; its reservation exists before its first instruction (Law 1), and the
+source's own `Floor::mmap((K)::usize)` FOLDS to that segment's base: the
+scaffolding spelling, compiled to what the finished language makes a
+constant (CLAUDE.md §1). The call graph is acyclic under the call envelope
+(a cycle is a chain past 8 — err 10 by pigeonhole), so every fn has at
+most one live activation and its frame is a FIELD, not a stack: every
+slot, temp and param lives at an address that is a number in the emitted
+bytes. rlets counts the lets whose initializers do not fold; a folded let
+occupies no memory, because a value the compiler computed does not exist
+at run time. temps is the body's exact high-water of pending left
+operands and call arguments — measured by the walk, never a cap.
+
+Intervals are the proof system, not a size: each runtime NUMBER carries a
+compiler-computed [lo, hi] — Bytes::at is [0,255], read_bytes is
+[-4095, len] (the kernel's own return law), operators combine bounds
+through the same checked word Eval folds in, and a simple branch
+`NAME cmp FOLDED` refines both arms. A law the intervals cannot prove is
+refused, never checked at run time; the refusal may be strict (a provable
+program refused for want of a sharper proof) but never lax — soundness is
+exact, precision is the ratchet.
+
+New error (the shared table's 15th row, driver code 78): a carve, read
+length or byte index outside its declared envelope — the region law, both
+directions (Law 4).
+
+The emitted image (Elf::emit_input_headers): text at TEXT_OFF2, entry =
+main's body compiled in place, its tail value in rax, then the exit
+epilogue; each emitted fn follows in declaration order, `ret`-terminated,
+called rel32. Count and write are ONE walk under a flag, so declared size
+IS emitted size — asserted by the tests, trusted by the pipeline (Law 4).
+"""
+
+/// <summary>The carve envelope: a program may reserve at most this many
+/// input bytes. One declaration; the mmap/Region/read/index laws all read
+/// it here.</summary>
+const MAX_CARVE: Int = 65536;
+
+/// <summary>The text envelope: no accepted construct emits more than
+/// C_TEXT bytes per source byte. The densest is one minimal binary node —
+/// three source bytes (`b%9`) emitting its operand load (8), the park
+/// (8), the immediate (10), the unpark (8) and the widest op (10 for the
+/// comparison set) — at most 44 bytes over 3, under 15 per byte; every
+/// other construct is sparser because its spelling is longer than its
+/// emission (parens, keywords and commas emit nothing). C_TEXT × source
+/// length plus the fixed epilogue and ret bytes bounds every image's
+/// text; the tests hold the bound against adversarially dense programs.
+/// The ELF carve follows this envelope — the carve follows the emitter
+/// (Law 4).</summary>
+const C_TEXT: Int = 16;
+const TEXT_MAX: Int = (C_TEXT * Lexer::MAX_SOURCE) + (Emit::EXIT_RAX_SIZE + (8 * Emit::RET_SIZE));
+
+/// <summary>The whole ELF field of the compiler's plex: two-segment
+/// headers plus the text envelope. The pure image (132 bytes) is the
+/// degenerate resident of the same field.</summary>
+const ELF_MAX: Int = Elf::TEXT_OFF2 + TEXT_MAX;
+
+record GenRes { err: Int, size: Int }
+
+/// <summary>Compile the recognized program in `src` into `elf`: the pure
+/// path folds to one number and emits the fixed 132-byte exit image; the
+/// carve path checks, measures and emits the input program. `err` is the
+/// shared table (0 ok); `size` the exact file size written.</summary>
+fn compile(src: Region, len: Int, elf: Region) -> GenRes

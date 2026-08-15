@@ -30,26 +30,29 @@ mod Main
 //   66  value outside its width   (3)    75  fn count > 8            (12)
 //   67  divisor is zero           (4)    76  param count > 4         (13)
 //   68  Int overflow              (5)    77  let count > 4           (14)
+//                                        78  carve/read/index past
+//                                            the envelope            (15)
 
 // The one reservation: the compiler computes it from the parts (Law 1).
-// The ELF field is Elf's own FILE_SIZE — the carve follows the emitter,
+// The ELF field is Gen's ELF_MAX — the two-segment headers plus the text
+// envelope the per-construct table proves — the carve follows the emitter,
 // exact both directions (Law 4); when the emitter grows, the plex map
-// moves WITH it, computed, never padded ahead of it.
-const PLEX_SIZE: Int = Lexer::MAX_SOURCE + Elf::FILE_SIZE;
+// moves WITH it, computed, never padded ahead of it. The pure 132-byte
+// image is the degenerate resident of the same field.
+const PLEX_SIZE: Int = Lexer::MAX_SOURCE + Gen::ELF_MAX;
 
 fn close_plex(base: usize) -> Unit = Floor::munmap(base, (PLEX_SIZE)::usize)
 
 fn compile(src_buf: Region, elf_buf: Region, n: Int) -> Int {
-   let out = Recognize::recognize(src_buf, n);
-   if !out.ok {
+   let out = Gen::compile(src_buf, n, elf_buf);
+   if out.err != 0 {
       if out.err == 1 { 62 } else if out.err == 2 { 63 } else { 63 + out.err }
    } else {
-      let size = Elf::emit_exit_elf(elf_buf, out.value);
       // O_WRONLY|O_CREAT|O_TRUNC = 1 + 64 + 512 = 577; mode 0o755 = 493.
       let ofd = Floor::openat(-100, "a.out"::String, 577, 493);
       if ofd < 0 { 61 }
       else {
-         Floor::write_bytes(ofd, elf_buf, size);
+         Floor::write_bytes(ofd, elf_buf, out.size);
          Floor::close(ofd);
          0
       }
@@ -59,7 +62,7 @@ fn compile(src_buf: Region, elf_buf: Region, n: Int) -> Int {
 fn main() -> Int {
    let base = Floor::mmap((PLEX_SIZE)::usize);
    let src_buf = Region { offset: base, size: (Lexer::MAX_SOURCE)::usize };
-   let elf_buf = Region { offset: base + (Lexer::MAX_SOURCE)::usize, size: (Elf::FILE_SIZE)::usize };
+   let elf_buf = Region { offset: base + (Lexer::MAX_SOURCE)::usize, size: (Gen::ELF_MAX)::usize };
    // AT_FDCWD = -100; O_RDONLY = 0.
    let fd = Floor::openat(-100, "input.ck"::String, 0, 0);
    if fd < 0 { close_plex(base); 65 }
