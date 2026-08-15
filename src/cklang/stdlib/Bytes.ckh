@@ -13,6 +13,10 @@ fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit
 /// <summary>Read the one byte at offset `i` of `r`.</summary>
 fn at(r: Region, i: Int) -> u8
 
+/// <summary>Write the one byte `b` at offset `i` of `r` — the mirror of
+/// `at`.</summary>
+fn put(r: Region, i: Int, b: u8) -> Unit
+
 /// <summary>The String value's content base (its rep `position` word),
 /// readable as a region.</summary>
 fn of_str(s: String) -> Region

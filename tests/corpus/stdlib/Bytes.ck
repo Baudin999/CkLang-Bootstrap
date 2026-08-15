@@ -37,6 +37,10 @@ fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
 // self-hosted lexer walks a source region through.
 fn at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::address_at(r, i::usize))
 
+// Write the one byte `b` at offset `i` of `r` — the mirror of `at`, the
+// byte-store surface the self-hosted emitter builds its image through.
+fn put(r: Region, i: Int, b: u8) -> Unit = Floor::store::<u8>(Floor::address_at(r, i::usize), b)
+
 // The String value's content base as a readable region — PURE CkLang over the
 // newtype convention (`Types.ck`, TWO CONVENTIONS). `s.value` reads the String's
 // rep — the named tuple `(| position: usize, len: usize |)` — and its two words

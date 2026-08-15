@@ -19,6 +19,8 @@ fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
 
 fn at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::address_at(r, i::usize))
 
+fn put(r: Region, i: Int, b: u8) -> Unit = Floor::store::<u8>(Floor::address_at(r, i::usize), b)
+
 fn of_str(s: String) -> Region = Region { offset: s.value.position, size: s.value.len }
 
 fn str_len(s: String) -> Int = s.value.len::Int
