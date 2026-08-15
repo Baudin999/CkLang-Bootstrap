@@ -259,3 +259,28 @@ compression's parent before that).
   #47 zombie-code law applied to an effect). If the placement design pass
   finds a real boot-time referent (the one startup reservation), that is a
   NEW question presented then, not a survival of this row.
+
+53. **The stdlib earns its home — ratify plan_stdlib.md's three edges.**
+    (Asked by the orchestrator, 2026-08-15; the owner's promotion law —
+    "a module NEVER moves with its debt; what stays IS the task list" —
+    is already binding and is the plan's center; these are its edges.)
+    (1) Promotion clause 3: does a COMPILER-SIDE interim serving a module
+    block its promotion? Concretely: List.ck's text is condemned-clean but
+    its semantics ride ck_lower's alloc interim (the element buffer is one
+    ExprKind::Alloc). Under "never moves with its debt" read honestly, the
+    debt is List's even though Rust holds it — so List.ck stays in staging
+    until the placement family retires the interim. Confirm or correct.
+    (2) The migration mechanism: a two-root load (promoted root first,
+    staging fallback), where a module existing in BOTH roots is a load
+    ERROR — scaffolding that dies whole when the staging pin list empties.
+    Sanctioned? (3) The speedup: NOT a linked stdlib.o (separate
+    compilation contradicts the whole-program proofs — Σ-offsets, per-unit
+    trail capacities, generic stamping over app types, coherence over app
+    impls); instead a serialized post-check SNAPSHOT of the stdlib's
+    app-independent front half (the load_project_resumed first step),
+    hash-keyed, with reproducible_emit extended cached-vs-fresh
+    byte-identity as the LANDING gate. Approved to plan into P2?
+    Inventory for the record (M1 register rows today): Meta 16 ·
+    Prelude 13 · Clock 7 · Bytes 4 · Test 4 · Time 4 · Types 3 ·
+    RouteParser 2 · Arena 1 · Mailbox 1 · Ring 1 — plus retirement-named
+    Alloc.ck/Arena.ck (never promote) and the List nuance above.
