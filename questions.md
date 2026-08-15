@@ -422,3 +422,85 @@ doc — design lives in docs/. Full deliberations live in git history
   shortcuts, no workarounds; memory reserved at start, no alloc at
   runtime, provable; less Rust, more CkLang — an agent reaching for a Rust
   shape or an alloc site is presumptively wrong, both directions.
+
+50. **Does the raise cell become a named field of the program plex, readable
+    from CkLang?** (Asked by the stack-phase orchestrator, 2026-08-15;
+    blocks the last Stage-3 KILL — `Bootstrap.ck:63`'s unconditional
+    `Meta::despawned(1, 0)`, the §1.7 reason-word lie.)
+    Measured (stack 3c, d5bf6a44): the 3b boundary already records
+    `ActorCrashed` + `Despawned{Crashed}` for the crashing unit itself —
+    but Bootstrap.ck records reason 0 for the instances IT despawns, and
+    it cannot do better: no CkLang surface names the raise cell
+    (`ck_lower::raise_cell::SYMBOL` is codegen-local; the reporter fns get
+    its address handed in by Rust). Every codegen-side placement probed
+    regresses something: gating on FreestandingMain breaks the
+    receive-less actor apps' streams; unconditional emit pulls Meta.ck
+    into every freestanding binary and breaks reproducible_emit; gating on
+    "the entry is Bootstrap.ck" is a per-name special case (forbidden).
+    THE REAL SOLUTION (the only one under the MANDATORY RULE): the raise
+    cell is a compile-time fact — a field of the program plex, placed by
+    the same Σ-offset record law as every declared instance (#43's own
+    words: "a declared instance's location is a NUMBER THE COMPILER
+    KNOWS"; ck_lower/src/program_plex.rs already states this law). Give it
+    a plex field and a CkLang name (e.g. `Meta::raise_reason()` reading
+    the cell's tag word) and the kill is pure .ck:
+    `Meta::despawned(1, Meta::raise_reason())` — zero Rust, Probe B's
+    stream flips to reason 2, Probe A's stays 0 (Main really finished).
+    Rider: this also frees CRASH_ACTOR from the 0 it was pinned to only to
+    dodge this collision (compile/arena.rs:122-136). Asking: (a) yes —
+    plex field + CkLang read surface, the kill lands in the same slice;
+    (b) yes but the surface spelling differs (name it); (c) no — name the
+    alternative that is not a workaround.
+
+    #50 AMENDED after testing against the MANDATORY RULE (owner directive,
+    2026-08-15): the phrase "a CkLang name (e.g. Meta::raise_reason())" is
+    struck — it admits a Rust-wired accessor (a fn that only works because
+    Rust hands it the cell's address, exactly what Meta::crash_report does
+    today), which is the same workaround one level up. The rule-compliant
+    ask, and now the ONLY ask: the raise cell IS a declared CkLang record —
+    declared in .ck text, placed in the program plex by the same Σ-offset
+    law as every roster instance, its fields read by the ordinary field
+    law, no accessor magic, no address threading. Consequence: the
+    hand-placed `ck_lower::raise_cell::SYMBOL` is DELETED and re-expressed
+    under the record law (Rust shrinks); Meta::crash_report/crash_frame
+    stop taking a handed-in `cell: usize` and read the declared record
+    (their signatures lose the scaffolding parameter). Also stated: the
+    cell today is an AMBIENT GLOBAL, which the actor-state invariant
+    rejects — its honest home is the boundary's own record in the plex,
+    which this form gives it. Options restated: (a) yes — declared record
+    in the plex, kill + symbol deletion in the same slice family;
+    (b) yes with a different declaration site/spelling (name it);
+    (c) no — name the alternative that survives the MANDATORY RULE.
+
+  -> #50 RULED (a), with the home named precisely (watcher, at the owner's
+  direction, 2026-08-15; owner may veto). The declared-record form is the
+  record law arriving for the raise boundary — #43's shape, #47's
+  precedent (the Supervisor placed by the same Σ), #49's direction (a
+  compile-time fact was hiding behind a runtime handle). It passes all
+  three principles: reserved at start, size derived from the declaration
+  (the trail capacity is #46(2)'s own number), Rust shrinks by a deleted
+  SYMBOL and two deleted scaffolding parameters. PRECISION, binding: the
+  cell's home is ITS UNIT'S record — a field of the actor's (or
+  freestanding main's) own plex at a Σ offset, NOT one global field of
+  the program record. #46(1) already measured it per-unit and named the
+  per-seat future; a single shared field would re-create the ambient
+  global this ruling exists to kill. Bootstrap's kill then reads the
+  CRASHED instance's field: the instance's location is a compile-time
+  fact (#43), the field's offset is the record law, so
+  `Meta::despawned(1, <crashed>.raise.reason)` is ordinary field law at
+  ordinary constants — anyone may READ a declared instance's boundary
+  record for exactly the reason anyone may SEND to a declared instance
+  (#47's sentence). Riders: r1 — placement follows the DECLARATION,
+  never the entry file's name; the per-name gate stays forbidden, and
+  reproducible_emit is the landing gate (a binary whose composition
+  never reaches the record must not change by a byte). r2 — the per-seat
+  trajectory stands: when parallel dispatch lands, the field moves into
+  the seat plex by the same law; re-present then (#46(1) forward note).
+  r3 — CRASH_ACTOR's dodge-pin (compile/arena.rs:122-136) is freed in
+  the same slice family, as asked. r4 — probes become cells in the same
+  commit: Probe B's stream pins reason 2, Probe A's pins 0, and
+  raise.rs's false "already recorded" comment dies with Bootstrap.ck:63
+  (#46(4) made that mandatory, not optional). r5 — L3 deltas reported:
+  the slice must land Rust-negative (SYMBOL + two parameters out).
+  (c) was examined and refused: every alternative probed in the question
+  is a workaround by its own text, and the question was right to say so.
