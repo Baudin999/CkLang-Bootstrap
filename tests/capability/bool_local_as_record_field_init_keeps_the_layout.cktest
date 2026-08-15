@@ -1,0 +1,48 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a record field initialized from a `Bool`-typed `let` local
+// keeps the record's declared layout; every later field reads its own slot.
+// CELL: `let flag = true; F { flag: flag, n: 42 }`, the record crossing a fn
+//       boundary and both fields read back.
+//
+// Law:     Law 4 — declared == actual, for the frame too. The value-shape law
+//          (`ck_lower::layout::value_repr`) classified a one-word local as a
+//          full `Int` slot even when its checked type is a SUB-WORD scalar
+//          (`Bool` — a genuine one-byte `I8`), so the record literal planned
+//          an 8-byte slot where the declared layout has 1, every later field
+//          landed at the wrong offset, and the program ran to a silently
+//          wrong answer (exit 0 here — neither arm's value). Since 2026-08-15
+//          a local classifies from its recorded type first when that type is
+//          an aggregate OR a sub-word scalar; a plain word-int local keeps
+//          the width-count law unchanged.
+// Position: `ckc check` then `ckc run` — the whole path; check was CLEAN on
+//           the broken build, which is what made this a soundness hole and
+//           not a refusal.
+//
+// Discriminates: `flag` rides a `let` (the inline `flag: true` spelling never
+// misclassified — a folded immediate carries its pinned repr), and `pick`
+// returns 42 only if BOTH the flag byte and the n slot survive the crossing;
+// the broken build exits 0.
+//
+// Probed 2026-08-15: check CLEAN; the container run exits 42 (was 0).
+
+mod Main
+
+record F { flag: Bool, n: Int }
+
+fn mk(x: Int) -> F {
+   let flag = x >= 0;
+   F { flag: flag, n: 42 }
+}
+
+fn pick(f: F) -> Int {
+   if f.flag { f.n } else { 7 }
+}
+
+fn main() -> Int {
+   pick(mk(5))
+}
+
+# capability
+
+runs: 42
