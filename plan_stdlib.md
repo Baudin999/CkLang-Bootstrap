@@ -59,10 +59,13 @@ only when ALL of:
    `src/cklang/stdlib` — that invariant is the new arch rule, error-level).
 2. **Not named for retirement** — a module whose existence is the debt
    (`Alloc.ck`, `Arena.ck`) never promotes; it dies in staging.
-3. **No compiler-side interim serving it** [#53 asks whether this clause is
-   the owner's intent]: a module whose semantics the compiler still lowers
-   through a condemned shape (`List.ck` via the alloc interim) stays until
-   the placement family retires the interim.
+3. **No compiler-side interim serving it** (#53 (1) CONFIRMED —
+   semantics-clean is the bar; text-clean is a grep artifact): a module
+   whose semantics the compiler still lowers through a condemned shape
+   (`List.ck` via the alloc interim) stays until the placement family
+   retires the interim. RIDER: an interim-blocked pin row NAMES its
+   Rust-side interim as the justification (allow-list law), and the
+   retiring slice ends with the promotion.
 4. **No open owner question against it**, and it compiles clean as part of a
    staging-free closure of its own dependency cone.
 
@@ -77,9 +80,13 @@ During migration the loader takes both roots — promoted first, staging as
 fallback. **A module may exist in exactly one root**; a duplicate is a load
 ERROR, not a shadowing rule, so the two-stdlib limbo cannot exist silently.
 Scripts, the probe recipe, and `stdlib_faults.rs` flip to the two-root form
-in the same slice that creates the promoted root. When the staging pin list
-reaches zero rows, the fallback root and the two-root code are DELETED in
-the closing slice — the mechanism is scaffolding and dies as one thing.
+in the same slice that creates the promoted root. #53 (2) SANCTIONED, and
+BINDING: the duplicate refusal, the shrink-only pin list, and the "no M1
+row under src/cklang/stdlib" invariant are all ERROR-LEVEL and land IN P1
+— never later. When the staging pin list reaches zero rows, the fallback
+root and the two-root code are DELETED in the closing slice — a two-root
+load that outlives its migration is a workaround wearing a mechanism's
+name (#53's own sentence).
 
 ### 2.3 The snapshot, not the linker (the speedup)
 
@@ -89,7 +96,7 @@ capacities, generic stamping over APP types (`List<Disc>`), coherence keyed
 over app impls. A `stdlib.o` freezes answers the program has not asked yet;
 that is separate compilation, and the language does not have it.
 
-**Ruled in** (design to ratify, #53): the stdlib's front half — load, parse,
+**Ruled in** (#53 (3) APPROVED TO PLAN): the stdlib's front half — load, parse,
 resolve, check as its own project — is app-independent and already runs as a
 distinct first step (`load_project_resumed`). Serialize THAT: a post-check
 snapshot (CST/HIR + tables), keyed by a content hash of the promoted root,
@@ -99,14 +106,18 @@ invocations. The honesty gate is absolute and mechanical:
 emitted through the snapshot and through the cold path must be
 byte-identical**; a snapshot that changes any answer is a red gate, never a
 fallback. Cache invalidation is by hash equality only — no timestamps, no
-"probably fine".
+"probably fine". #53 riders: the byte-identity check is a STANDING gate
+(reproducible_emit's extension stays, not a one-time check); the snapshot
+is DERIVED STATE, never truth — regenerable at will, living as a build
+artifact OUTSIDE both stdlib roots; P2 lands only after P1 (the hash keys
+on the promoted root).
 
 ---
 
 ## 3. Staging
 
-**P0 — ratify and inventory.** #53 ruled; the promotion criterion's clause 3
-settled; the full first-wave list produced by running the criterion over
+**P0 — ratify and inventory.** Ratification DONE (#53, all three edges).
+Remaining: the full first-wave list, produced by running the criterion over
 every module (the 11-row register + the retirement-named + the
 interim-served), recorded HERE as the initial staging pin list.
 
@@ -140,11 +151,12 @@ root, the two-root loader, and this plan's scaffolding sections.
 
 ---
 
-## 5. Open decisions (owner) — asked as questions.md #53
+## 5. Decisions — RULED (questions.md #53, 2026-08-15)
 
-1. Clause 3 of the promotion law: does a compiler-side interim serving a
-   module block its promotion (List.ck stays), or is text-clean the bar?
-2. The two-root load with duplicate-as-error — sanctioned as the migration
-   mechanism (it is scaffolding and dies with the last promotion)?
-3. The snapshot design (§2.3) — approved to plan into P2 slices, with
-   cached-vs-fresh byte-identity as the landing gate?
+1. Clause 3 CONFIRMED: semantics-clean is the bar; interim-blocked pins
+   name their Rust-side interim; the retiring slice promotes.
+2. Two-root load SANCTIONED: duplicate-as-error; all three gates
+   error-level in P1; the mechanism dies whole with the last promotion.
+3. Snapshot APPROVED TO PLAN: standing byte-identity gate, derived state
+   outside both roots, P2 strictly after P1. The stdlib.o refusal is SOLL
+   — cite it against any future "just link it" proposal.
