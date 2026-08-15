@@ -1,0 +1,57 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a file named by a String literal round-trips create → write
+// → close → reopen → read, and the program observes its own bytes.
+// CELL: `Floor::openat` with a literal path, `Floor::write_bytes`,
+//       `Floor::close`, `Floor::read_bytes` — the whole byte-IO cycle over one
+//       mmap'd reservation, on the check→run path.
+//
+// Law:     Floor.ck's `openat` leaf — "the kernel reads a NUL-terminated C
+//          string, the trailing NUL riding in the source literal". The claim
+//          is only true if every string constant's rodata carries one NUL past
+//          its content (`ck_codegen::strings::emit_bytes`); `len` excludes it,
+//          so the (ptr, len) String value is unchanged.
+// Position: `ckc check` then `ckc run` — the green path.
+//
+// Worth its own cell because before 2026-08-15 the emitted literals were NOT
+// terminated: two adjacent path literals in rodata made the kernel read
+// "out.binout.bin" — the first open landed on a garbage name and the reopen
+// failed (exit 102 here). No cell certified any file IO at all (gap_selfhost
+// T8); this is the first.
+//
+// Discriminates: the reopen-and-read arm returns the byte written at offset 0
+// (42) only if the SECOND openat finds the SAME name the first created; a
+// non-terminated literal makes the reopen fail (102) or the create fail (101),
+// and a short read exits 103.
+//
+// Probed 2026-08-15: check is CLEAN; the container run exits 42 and leaves
+// `out.bin` (2 bytes, mode 755 — `openat` mode 493 honored).
+
+mod Main
+
+fn main() -> Int {
+   let size = 4096::usize;
+   let base = Floor::mmap(size);
+   let img = Region { offset: base, size: size };
+   Floor::store::<u8>(Floor::address_at(img, 0::usize), 42::u8);
+   Floor::store::<u8>(Floor::address_at(img, 1::usize), 7::u8);
+   let fd = Floor::openat(-100, "out.bin"::String, 577, 493);
+   if fd < 0 { Floor::munmap(base, size); 101 }
+   else {
+      Floor::write_bytes(fd, img, 2);
+      Floor::close(fd);
+      let rfd = Floor::openat(-100, "out.bin"::String, 0, 0);
+      if rfd < 0 { Floor::munmap(base, size); 102 }
+      else {
+         let n = Floor::read_bytes(rfd, Region { offset: base + 16::usize, size: 16::usize }, 2);
+         Floor::close(rfd);
+         let v = Floor::load::<u8>(Floor::address_at(img, 16::usize));
+         Floor::munmap(base, size);
+         if n == 2 { v::Int } else { 103 }
+      }
+   }
+}
+
+# capability
+
+runs: 42

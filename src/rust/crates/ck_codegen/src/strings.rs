@@ -107,7 +107,14 @@ pub(super) fn emit_bytes(
         .declare_anonymous_data(false, false)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let mut data = DataDescription::new();
-    data.define(bytes.to_vec().into_boxed_slice());
+    // The trailing NUL Floor.ck's `openat` leaf documents ("the trailing NUL
+    // riding in the source literal"): every string constant's rodata carries
+    // one NUL past its content so a kernel C-string read terminates at the
+    // literal's end, never in the neighboring symbol. `len` excludes it — the
+    // (ptr, len) value is unchanged.
+    let mut terminated = bytes.to_vec();
+    terminated.push(0);
+    data.define(terminated.into_boxed_slice());
     module
         .define_data(data_id, &data)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
