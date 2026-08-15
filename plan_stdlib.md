@@ -167,11 +167,17 @@ root, the two-root loader, and this plan's scaffolding sections.
    land error-level IN P1 itself — never later. The whole mechanism is
    scaffolding: the last promotion's closing slice deletes the fallback
    root, the two-root loader, and the pin list in one motion.
-3. **The speedup is a SNAPSHOT; a linked `stdlib.o` is refused forever.**
-   Separate compilation contradicts the whole-program proofs — that
-   sentence is SOLL, cited against any future "just link it". The snapshot
-   is the stdlib's post-check front half, keyed by content hash alone (no
-   timestamps), stored OUTSIDE both roots as regenerable derived state,
-   and gated STANDING and error-level: cached-vs-fresh must emit
-   byte-identical binaries, and divergence is a red gate, never a
-   fallback. P2 lands strictly after P1.
+3. **The speedup is the PROVABLE LIBRARY ARTIFACT; a linked `stdlib.o`
+   is refused forever, and so is JIT.** (#54 ruled, owner 2026-08-15:
+   the C#-assembly SHAPE, never its runtime — "CkLang is deterministic ON
+   PURPOSE, THE COMPILER IS EVERYTHING.") The artifact is checked HIR plus
+   its proven facts (types, effect rows, bounds, size attributes, generic
+   templates), hash-identified, includable at any time — an input to
+   COMPILATION, never to execution: all codegen happens whole-program at
+   the consuming compilation; no runtime loading, no reflection, no
+   runtime codegen of any kind. P2's snapshot is v0 of this format:
+   post-check front half, keyed by content hash alone (no timestamps),
+   stored OUTSIDE both roots as regenerable derived state, gated STANDING
+   and error-level — cached-vs-fresh must emit byte-identical binaries;
+   divergence is a red gate, never a fallback. P2 lands strictly after
+   P1.

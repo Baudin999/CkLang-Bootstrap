@@ -180,7 +180,11 @@ compression's parent before that).
 
 ## Open
 
-(none — owner veto windows open on #44 doctrine, #46(3), #50)
+- **#54** — does P2's snapshot become the first-class provable library
+  artifact (the C#-assembly shape)? Unruled.
+- **#55** — the frame-shortfall: the fold covers the machine, or the
+  compiler owns the frame? Unruled; the phase does not close red.
+- Owner veto windows remain open on #44 doctrine, #46(3), #50.
 
 51. **Ordering: the stack phase has hit the placement wall — close it at its
     honest position, or hold it open?** (Asked by the stack-phase
@@ -319,3 +323,74 @@ compression's parent before that).
   artifact outside both stdlib roots; P2 lands only after P1 (the hash
   keys on the promoted root). Inventory recorded as stated; Alloc.ck /
   Arena.ck never promote — they die in staging (#49's endpoint).
+
+54. **Does P2's snapshot become the first-class provable library artifact —
+    the C#-assembly shape (checked HIR + proven facts: types, effect rows,
+    bounds, size attributes, generic templates; hash-identified; includable
+    at any time; final lowering always whole-program at the consuming
+    compilation) — with runtime loading, JIT, and reflection refused?**
+    (Owner's own direction, 2026-08-15: "the C# route — a provable DLL we
+    can include at any time." One decision; yes amends plan_stdlib.md §5
+    law 3 from internal cache to artifact format.)
+
+  -> #54 RULED (owner, 2026-08-15; recorded by the orchestrator at the
+  owner's direction): YES to the provable library artifact — the
+  C#-assembly SHAPE, never its runtime. The artifact carries checked HIR
+  plus its proven facts (types, effect rows, bounds, size attributes,
+  generic templates), hash-identified, includable at any time. **NO JIT,
+  EVER. CkLang is deterministic ON PURPOSE, and THE COMPILER IS
+  EVERYTHING**: all code generation happens at the consuming compilation,
+  whole-program — generic instantiation over app types, Σ-offsets,
+  per-unit trail capacities, coherence — nothing is decided at run time.
+  No runtime loading, no reflection, no runtime codegen of any kind: the
+  artifact is an input to COMPILATION, never to execution. Amends
+  plan_stdlib.md §5 law 3: the P2 snapshot is v0 of this artifact format;
+  the standing cached-vs-fresh byte-identity gate is unchanged and applies
+  to the artifact exactly as to the snapshot.
+
+
+55. **The frame-shortfall inventory: which REAL solution — the fold covers
+    the machine, or the compiler owns the frame?** (Rewritten by the
+    orchestrator, 2026-08-15 — the first filing offered raising the ratchet
+    with named debt; the owner rejected it on sight and was right: that
+    maintains debt, and the gate's own sentence already commands the law —
+    "make the declared fold cover what it missed, never lower the
+    measurement." No ratchet moves upward, ever.) Facts: 3b's reporter fns
+    push the measured shortfall 193→331 (ratchet 200); every row is the
+    fold's known blindness to machine costs (callee-saves, outgoing call
+    areas, spills), zero regressions in existing fns. The one decision,
+    both arms real solutions ending at shortfall ZERO and the inventory
+    DELETED: (i) the fold gains the target's call-ABI model — a
+    deterministic conservative cover (saves + outgoing area + spill bound)
+    so declared >= emitted becomes provable pre-emit; the reconcile gate
+    flips direction (declared < emitted is an ERROR, over-cover is
+    reported); or (ii) own-the-frame now (plan_call_stack §2.4's named end
+    state, pulled forward): the declared number IS the measured layout —
+    one truth, shortfall structurally impossible, the fold retires into
+    the readback. (i) keeps the number derivable from source before emit
+    (the Dijkstra bar) at the cost of over-approximation in the footprint;
+    (ii) is exact but makes the footprint number an emission artifact.
+    Whichever is ruled lands IN THIS PHASE — the phase does not close red.
+  -> #55 RULED (i-exact) (owner, 2026-08-15; drafted by the orchestrator
+  at the owner's direction). The declared fold is the LAW and the
+  measurement is its CHECK, and the contract between them is EQUALITY.
+  The fold gains the target's machine-cost model (callee saves, outgoing
+  call space, spills) not conservatively but EXACTLY: for every fn the
+  compiler emits, declared == emitted, both directions, error-level, per
+  emission. An under-cover is a wrong proof; an over-cover is ALSO a wrong
+  proof — there is no slack, no slack report, no "driven down later". A
+  mismatch means the fold does not yet understand a shape the machine
+  produced, and the ONLY exit is extending the fold in that same slice —
+  code whose frame the fold cannot derive exactly does not land. The
+  shortfall inventory, its ratchet, and the byte-pinned reconciliation
+  table are all DELETED — replaced by the standing equality gate in all
+  three layers (test, pre-commit path, rotate). A toolchain change that
+  moves machine frames goes RED by design: a frame that moves without the
+  fold knowing is precisely what this gate exists to catch. (ii) is
+  REFUSED flatly: a measured number is an observation, not a law;
+  measurement never becomes the truth source, and P5's CkLang
+  re-expression of the fold ("the numbers must not move") stays the end
+  state — equality is what makes that re-expression provable when it
+  lands. This phase ends when equality holds across the corpus: shortfall
+  zero, inventory gone, gate standing. The 331 current violations are the
+  slice's WORK-LIST, never a number to be pinned.
