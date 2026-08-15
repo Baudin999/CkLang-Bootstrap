@@ -99,7 +99,13 @@ if [ "$BUILD" = 1 ]; then
 fi
 [ -x "$WORK/compiler" ] || { echo "time-compile: REFUSED — $WORK/compiler is missing" >&2; exit 1; }
 BIN_B="$(wc -c < "$WORK/compiler")"
-PLEX="$(sed -n 's|^//   total reservation: \([0-9]*\) bytes$|\1|p' "$REPO/src/cklang/compiler/Main.ck")"
+# The plex is DERIVED in source (PLEX_SIZE = Lexer::MAX_SOURCE + ELF_CARVE);
+# read the two declared numbers and fold the same sum here.
+MAXS="$(sed -n 's|^const MAX_SOURCE: Int = \([0-9]*\);$|\1|p' "$REPO/src/cklang/compiler/Lexer.ckh")"
+ELFC="$(sed -n 's|^const ELF_CARVE: Int = \([0-9]*\);$|\1|p' "$REPO/src/cklang/compiler/Main.ck")"
+{ [ -n "$MAXS" ] && [ -n "$ELFC" ]; } \
+   || { echo "time-compile: REFUSED — MAX_SOURCE/ELF_CARVE not found; the plex derivation moved" >&2; exit 78; }
+PLEX=$((MAXS + ELFC))
 
 # ── one measured sample: $1 source, $2 cpu — sets MEAN SD MIN P50 P95 P99 MAX
 DATA="$(mktemp)"
