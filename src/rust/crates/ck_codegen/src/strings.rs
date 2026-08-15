@@ -83,6 +83,9 @@ pub(super) fn emit_int_const(fb: &mut FunctionBuilder, bits: i64, ty: LeafRepr) 
 pub(super) fn emit_float_const(fb: &mut FunctionBuilder, bits: u64, ty: LeafRepr) -> Value {
     match ClifRepr::of_leaf(ty) {
         ClifRepr::F64 => fb.ins().f64const(f64::from_bits(bits)),
+        // Reason: the f64 → f32 narrowing IS the A4b repr collapse — the
+        // f8/f16/f32 tags share the lowered f32 repr, so reduced precision is
+        // the documented semantics here, not an accident.
         #[allow(clippy::cast_possible_truncation)]
         _ => fb.ins().f32const(f64::from_bits(bits) as f32),
     }

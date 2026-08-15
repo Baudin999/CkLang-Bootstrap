@@ -67,6 +67,8 @@ pub(crate) fn resolve_decl_field_defaults(
 /// body against the module `scope`, keyed by the default value expression's span
 /// in `field_defaults`. A field with no default contributes nothing.
 #[allow(clippy::too_many_arguments)]
+// Reason: the same scope / project-table / interner handles as
+// `resolve_decl_field_defaults` above, passed straight through per field.
 fn resolve_record_field_defaults<'a>(
     fields: impl Iterator<Item = RecordField<'a>>,
     src: &str,

@@ -87,6 +87,9 @@ pub fn check_impl_conformance<'a, S: std::hash::BuildHasher>(
 /// Fail-soft: an impl whose trait head does not resolve, or a trait with no
 /// declared methods (field-only), contributes nothing.
 #[allow(clippy::too_many_arguments)]
+// Reason: the per-impl comparison threads the decl, its source/scope, the two
+// project tables (signatures, trait methods), the glyph map, the literal
+// captures, the interner, and the sink through one entry point.
 fn check_one_impl<S: std::hash::BuildHasher>(
     impl_decl: ImplDecl<'_>,
     src: &str,
@@ -183,6 +186,9 @@ fn expected_signature(
 }
 
 #[allow(clippy::too_many_arguments)]
+// Reason: a method comparison needs both sides' full identity — the impl
+// decl with its lifted signature, the trait signature with its type args and
+// synthesized captures — plus the blame span, the interner, and the sink.
 fn compare_method(
     method_name: &str,
     method: ck_syntax::FnDecl<'_>,

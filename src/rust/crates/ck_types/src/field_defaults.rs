@@ -73,6 +73,9 @@ pub fn check_field_defaults(
 /// Type-check each `record` field default against the field's declared type
 /// (read from the project-global [`FieldTypeTable`] via the field's `FieldId`).
 #[allow(clippy::too_many_arguments)]
+// Reason: a field default type-checks through the full body walker, so this
+// threads every project-global cache the fn driver does; bundling them would
+// only move the unpacking inward (same rationale as `check_field_defaults`).
 fn check_record_defaults(
     decl: RecordDecl<'_>,
     src: &str,
@@ -136,6 +139,8 @@ fn check_record_defaults(
 /// span with no resolved body (a parse-recovered default the resolver skipped)
 /// is silently dropped — the parser already diagnosed the malformed value.
 #[allow(clippy::too_many_arguments)]
+// Reason: the same project-global walker context as `check_record_defaults`,
+// passed straight through per default value.
 fn type_one_default(
     value: &SyntaxNode,
     field_ty: &Ty,

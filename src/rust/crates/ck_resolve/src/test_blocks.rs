@@ -47,6 +47,9 @@ use crate::{ProjectEffectTable, ProjectModuleTable};
 /// and appends every resolved body to `bodies` and every diagnostic to
 /// `diagnostics`.
 #[allow(clippy::too_many_arguments)]
+// Reason: the N7 entry threads the (effect, block) pair with the full
+// body-resolution context (source, scope, project tables, interner) and the
+// two output sinks; bundling them would only move the unpacking inward.
 pub(crate) fn resolve_effect_test_block(
     eff: EffectDecl<'_>,
     block: TestBlock<'_>,

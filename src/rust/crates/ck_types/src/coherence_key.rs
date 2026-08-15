@@ -133,6 +133,8 @@ impl TypeArity {
         for (slot, &key) in slots.iter_mut().zip(keys) {
             *slot = Some(key);
         }
+        // Reason: the `MAX_INPUT_ARITY` guard above caps `keys.len()` at 6,
+        // so the `u8` narrowing is provably lossless.
         #[allow(clippy::cast_possible_truncation)]
         Some(Self {
             slots,

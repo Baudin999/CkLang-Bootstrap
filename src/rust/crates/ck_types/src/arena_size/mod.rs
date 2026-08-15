@@ -555,7 +555,6 @@ fn join_path(head: &str, tail: &str) -> String {
     }
 }
 
-
 /// The **written bound** of a parameterized value type — the one shape a
 /// declared maximum takes in a type argument list: a `Ty::Value` holding an
 /// `Int`. `List<T, N>` and `String<N>` both spell their maximum this way

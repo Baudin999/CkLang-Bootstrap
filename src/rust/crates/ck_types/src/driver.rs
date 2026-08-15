@@ -162,6 +162,9 @@ fn check_fn_bodies(
 /// A function with no body (a header-only declaration), no resolved body, or no
 /// lifted signature is skipped — each was diagnosed upstream.
 #[allow(clippy::too_many_arguments)]
+// Reason: the same project-global caches `type_check_module` threads (see
+// above), plus the identifying (`FnId`, decl) pair — bundling them would only
+// move the field-by-field unpacking inward.
 fn check_fn_by_id(
     id: ck_hir::FnId,
     fn_decl: FnDecl<'_>,

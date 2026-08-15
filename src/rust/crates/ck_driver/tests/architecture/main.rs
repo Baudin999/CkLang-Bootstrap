@@ -54,6 +54,11 @@
 //!       owner 2026-07-24) — the Supervisor is an ordinary actor started by
 //!       Bootstrap; no bespoke `begin`/`finish`/free-`start` surface, no
 //!       generated child-births-its-parent call.
+//!   R12: every `#[allow]`/`#[expect]` lint suppression carries a written
+//!       justification (`mod lints`, the global allow-list policy) — a
+//!       `reason = "…"` field or an adjacent plain `//` comment; an
+//!       unjustified site fails, and a sanctioned justification form no site
+//!       uses any more fails as a stale detection arm.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
@@ -91,6 +96,10 @@ mod grammar;
 /// both binaries, so the two gates read the same bytes.
 #[path = "../grammar_dsl/mod.rs"]
 mod grammar_dsl;
+/// R12 (the global allow-list policy, CLAUDE.md §3) — every `#[allow]` /
+/// `#[expect]` suppression carries its written justification; split to a
+/// sibling module to hold this file under its own R3 cap.
+mod lints;
 mod literals; // front-end floor-drift lock (`plan_literals` §0)
 /// O1/O2 (operators B1, `plan_operators.md` §6.1) — the parser holds no
 /// hard-coded operator symbol/precedence/fixity; split to a sibling module to

@@ -408,6 +408,9 @@ fn check_one_data(
 /// phrase the same diagnostic — `slot_label` is a record/variant field name or
 /// a rendered positional-payload type.
 #[allow(clippy::too_many_arguments)]
+// Reason: the shared E0711 phrasing seam threads the slot identity (type,
+// label, span), the trait identity triple, the coherence table, the interner,
+// and the diagnostic sink; bundling them would only move the unpacking inward.
 fn emit_if_underivable(
     ty: &Ty,
     slot_label: &str,

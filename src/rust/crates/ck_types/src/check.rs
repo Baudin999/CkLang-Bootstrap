@@ -303,6 +303,10 @@ impl<'a> Walker<'a> {
     /// Construct a fresh body walker — shared by [`check_fn_body`] (fn generics
     /// as caller context) and `field_defaults` (empty caller context).
     #[allow(clippy::too_many_arguments)]
+    // Reason: the constructor is the one seam where every project-global
+    // table, the caller context, and the two mutable sinks meet; each input is
+    // stored 1:1 into a named field, so a bundle would just duplicate
+    // `Walker` itself.
     pub(crate) fn new(
         body: &'a Body,
         body_cst: Option<&'a SyntaxNode>,

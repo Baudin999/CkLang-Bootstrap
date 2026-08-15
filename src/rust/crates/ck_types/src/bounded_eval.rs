@@ -213,7 +213,6 @@ impl<'a> BoundedEvaluator<'a> {
 
     /// Interpret one expression of a prepared body over the mutable local `env`.
     /// Returns the expression's value.
-    #[allow(clippy::too_many_lines)]
     fn interpret_expr(
         &mut self,
         prep: &'a PreparedBody,

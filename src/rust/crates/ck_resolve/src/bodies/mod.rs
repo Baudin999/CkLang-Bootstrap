@@ -172,6 +172,9 @@ pub fn resolve_module_bodies(
 /// only — actor slot bodies, effect-test-block bodies, and `const` initializers
 /// have their own structural traversal paths in the runtime.
 #[allow(clippy::too_many_arguments)]
+// Reason: the per-kind dispatch split from `resolve_module_bodies` under the
+// R4 cap; it threads that caller's full body-resolution context plus the
+// `bodies_by_fn` index unbundled, one fact per input.
 fn resolve_decl_head(
     decl: DeclHead<'_>,
     src: &str,
@@ -257,6 +260,8 @@ fn resolve_decl_head(
 /// yet — the generic-impl binder scope is the deferred (d) monomorphization
 /// sub-slice.
 #[allow(clippy::too_many_arguments)]
+// Reason: the same body-resolution context as `resolve_decl_head` — the impl
+// walk is a sibling split from the same caller.
 fn resolve_impl_bodies(
     impl_decl: ck_syntax::ImplDecl<'_>,
     src: &str,

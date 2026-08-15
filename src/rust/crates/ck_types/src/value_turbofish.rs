@@ -57,6 +57,9 @@ use ck_hir::Lit;
 /// delegating here). The result fail-softs to `Ty::Unknown` when no `List`
 /// type is in scope — see [`list_literal_nominal`].
 #[allow(clippy::too_many_arguments)]
+// Reason: every §1b synthesis surface threads the same lift context — the CST
+// root, source, scope, caller generics, interner, and diagnostic sink — plus
+// its own value facts; bundling them would only move the unpacking inward.
 pub(crate) fn synth_list_literal(
     elem_tys: &[Ty],
     elem_spans: &[Span],
@@ -137,6 +140,7 @@ pub(crate) fn synth_list_literal(
 /// element count against `N` (E0715 over-capacity). A non-`List<Elem, N>` target
 /// is a stale / wrong-class coercion (E0739, `Unknown` absorbs the cascade).
 #[allow(clippy::too_many_arguments)]
+// Reason: the same shared §1b lift context as `synth_list_literal`.
 fn synth_list_coercion(
     elem_tys: &[Ty],
     elem_spans: &[Span],
@@ -212,6 +216,7 @@ fn list_turbofish_bound(turbofish: &SyntaxNode, src: &str) -> Option<u64> {
 /// pin the parent type's generic params and expand the parent into its
 /// lowered union. E0708 fires on a turbofish arity mismatch.
 #[allow(clippy::too_many_arguments)]
+// Reason: the same shared §1b lift context as `synth_list_literal`.
 pub(crate) fn synth_variant_ref(
     vid: TypeId,
     ref_span: Span,
@@ -272,6 +277,7 @@ pub(crate) fn synth_variant_ref(
 /// ([`crate::scalar::is_float_scalar`] / [`crate::scalar::is_intlike`]).
 /// E0708 fires on a turbofish arity other than one.
 #[allow(clippy::too_many_arguments)]
+// Reason: the same shared §1b lift context as `synth_list_literal`.
 pub(crate) fn synth_local_ref(
     local_ty: Ty,
     ref_span: Span,
@@ -379,6 +385,7 @@ fn coerce_scalar_into(
 /// keeps its type (the §5 container re-bound is future library code, not a
 /// compiler coercion); an `Unknown` receiver absorbs (no cascade).
 #[allow(clippy::too_many_arguments)]
+// Reason: the same shared §1b lift context as `synth_list_literal`.
 pub(crate) fn synth_coercion(
     value_ty: Ty,
     coerce_span: Span,
@@ -447,6 +454,7 @@ fn coercion_target_segment<'a>(path_node: &'a SyntaxNode, src: &'a str) -> Optio
 /// literal to the float family; cross-class int↔float has no machine op and
 /// lifts to `Unknown` so the absorbing-`Unknown` rule suppresses cascades.
 #[allow(clippy::too_many_arguments)]
+// Reason: the same shared §1b lift context as `synth_list_literal`.
 pub(crate) fn synth_numeric_literal(
     lit: Lit,
     lit_span: Span,
@@ -500,6 +508,7 @@ pub(crate) fn synth_numeric_literal(
 /// literal (`8::i32`), the list (`[1,2,3]::List<Int,12>`), and the general
 /// postfix expression ([`synth_coercion`], `(a + b)::usize`).
 #[allow(clippy::too_many_arguments)]
+// Reason: the same shared §1b lift context as `synth_list_literal`.
 pub(crate) fn synth_string_literal(
     content_bytes: u64,
     is_empty: bool,
