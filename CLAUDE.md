@@ -44,6 +44,8 @@ synthesis-only inference with turbofish as the universal pin, two-substrate
 runtime (program + observable meta stream) so an AI author can verify and
 self-correct.
 
+You may only offer real solutions: If every honest option is expensive, the question is "which real solution", never "may I keep the debt".
+
 ---
 
 # 1. The one law: everything is provable before it runs
@@ -138,6 +140,31 @@ written justification.
 
 ---
 
+# 3a. Process (owner, 2026-08-15)
+
+- **Orchestrate other agents.** The session lead delegates, verifies, and
+  merges; agents execute. The lead is the enforcer of this contract against
+  every agent it spawns.
+- **Always strive for DONE, never for a green boundary.** A pin, a carried
+  residue, a "named win for whoever holds the budget" — each is the failure
+  mode: a boundary manufacturing the next boundary. A slice ends DONE, or it
+  names the ONE ruling/prerequisite that blocks it. Nothing else stops work.
+- **Debt is NEVER OK.** A register, a pin, a DEBT flag, a retirement
+  pointer — none of these legitimize anything. A flagged violation is an
+  UNPAID BILL: paying it outranks starting new work, and a register exists
+  only as the queue it is paid from — never as the ledger that makes debt
+  lawful. The only lawful states are FIXED, or blocked on ONE named owner
+  decision that is actively being pursued.
+- **Keep tasks small so agents finish fast.** Size every agent task to
+  complete in one run; split before spawning, never after.
+- **Work in worktrees and merge to wip_v2.** The branch the owner reads is
+  never a construction site.
+- **Never meander — stay true to the mission.** Every action traces to §0
+  and an active plan. The one-question law governs: work that the mission
+  does not need is drift, however interesting. Refuse it.
+
+---
+
 # 4. Invariants
 
 - **One name, one meaning, project-wide** (docs/principles.md §5 —
@@ -187,8 +214,11 @@ contention: stop and ask the owner.
 - **ACTIVE plans:** [plan_grammar.md](plan_grammar.md) ·
   [plan_sizes.md](plan_sizes.md) ·
   [plan_determinism.md](plan_determinism.md). **QUEUED:**
-  [plan_phaseout.md](plan_phaseout.md). Every other `plan_*` / `slice_*`
-  file is historical.
+  [plan_phaseout.md](plan_phaseout.md). **RULED/RATIFIED — binding law,
+  not historical:** [plan_call_stack.md](plan_call_stack.md) (#46, Stage 1
+  landed) · [plan_stdlib.md](plan_stdlib.md) (#53). **Side track:**
+  [plan_othello.md](plan_othello.md) (owner commission, ML). Every other
+  `plan_*` / `slice_*` file is historical.
 
 ```
 CST (ck_syntax)          "what we wrote"  — editor view, span-keyed side-tables
