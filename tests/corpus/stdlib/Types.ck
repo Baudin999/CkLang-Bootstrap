@@ -12,15 +12,13 @@
 // everywhere. `usize` is a Floor scalar alias (Floor.ckh), in scope unqualified
 // here via the well-known-scalar registry, so the `String` rep resolves.
 //
-// OWNED DIVERGENCE (values V4): the `composes` clauses of the authored root spec
-// (`Sized`/`Collection`/`Equals`/`Ord`/`Show`/`Concat`) are TRIMMED here until the
-// traits slice lands those trait declarations — the Floor.ck precedent (a declared
-// surface trimmed to what the current slice can honestly resolve; an unknown
-// composed trait is silent today, tracked-debt #14, so trimming avoids faking a
-// trait body to go green). The reps and the bounds are real; only the
-// trait-composition surface waits. The rest of the root roster (the `Error` tier,
-// the world value-types + their literal pipeline) is a later slice's; nothing here
-// is deleted by it.
+// The values-V4 OWNED DIVERGENCE (composes clauses trimmed until the traits
+// slice landed) is CLOSED: the clauses below spell the authored root spec in
+// full — the `Sized`/`Collection` spine plus the behaviour traits, which bind
+// unqualified from `mod Prelude` (pinned 2026-08-15, tests/capability). The
+// reps and the bounds are real. The rest of the root roster (the `Error` tier,
+// the world value-types + their literal pipeline) is a later slice's; nothing
+// here is deleted by it.
 
 mod Types
 
@@ -54,11 +52,12 @@ trait Collection<T, size: Size> composes Sized<T, size> {
 // every POD `newtype`; there is no `resolve == "String"` arm.
 //
 // Each composes the behaviour traits it supports. The behaviour traits (`Equals`/
-// `Ord`/`Show`/`Concat`) live in `Prelude.ck` (`mod Prelude`), so an unqualified
-// `composes Equals` here does not yet resolve — the clause is SILENT (debt #14, the
-// same fail-soft the trimmed roster already relied on), a no-op until the operators
-// slice injects the root traits into unqualified scope. Authored toward the root
-// spec; nothing here fakes a row.
+// `Ord`/`Show`/`Concat`) live in `Prelude.ck` (`mod Prelude`) and bind
+// UNQUALIFIED — the composes probe is the compilation-global trait roster, not
+// per-module scope (pinned 2026-08-15:
+// composes_resolves_a_prelude_trait_unqualified,
+// an_unknown_composes_trait_name_refuses). Authored toward the root spec;
+// nothing here fakes a row.
 newtype String<size: Size> = (| position: usize, len: usize |) composes Sized<String, size>, Equals, Ord, Show, Concat
 type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKED same-name
                                      // alias (owner, 2026-07-11): the name resolves BY

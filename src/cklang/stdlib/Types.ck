@@ -12,15 +12,17 @@
 // everywhere. `usize` is a Floor scalar alias (Floor.ckh), in scope unqualified
 // here via the well-known-scalar registry, so the `String` rep resolves.
 //
-// OWNED DIVERGENCE (values V4): the `composes` clauses of the authored root spec
-// (`Sized`/`Collection`/`Equals`/`Ord`/`Show`/`Concat`) are TRIMMED here until the
-// traits slice lands those trait declarations — the Floor.ck precedent (a declared
-// surface trimmed to what the current slice can honestly resolve; an unknown
-// composed trait is silent today, tracked-debt #14 (queued: gap_selfhost.md T13), so trimming avoids faking a
-// trait body to go green). The reps and the bounds are real; only the
-// trait-composition surface waits. The rest of the root roster (the `Error` tier,
-// the world value-types + their literal pipeline) is a later slice's; nothing here
-// is deleted by it.
+// The values-V4 OWNED DIVERGENCE (composes clauses trimmed until the traits
+// slice landed) is CLOSED: the clauses below spell the authored root spec in
+// full — the `Sized`/`Collection` spine plus the behaviour traits. What made
+// them look unspellable was an ATTRIBUTION boundary, never resolution (probed
+// 2026-08-15): when this stdlib rides as a dependency, its own diagnostics are
+// dropped at the app boundary (`ck_driver/src/load.rs` — each unit reconciles
+// against its own trap.md), so no app check ever vouched for these lines. The
+// machine that reads them is the SELF-ROOT check (`app == stdlib`), gated by
+// `ck_driver/tests/stdlib_composes_silence.rs`. The reps and the bounds are
+// real. The rest of the root roster (the `Error` tier, the world value-types +
+// their literal pipeline) is a later slice's; nothing here is deleted by it.
 
 mod Types
 
@@ -53,13 +55,20 @@ trait Collection<T, size: Size> composes Sized<T, size> {
 // CAPACITY bound (`len ≤ size`). It lowers by the SAME generic value-type law as
 // every POD `newtype`; there is no `resolve == "String"` arm.
 //
-// Each composes the behaviour traits it supports. The behaviour traits (`Equals`/
-// `Ord`/`Show`/`Concat`) live in `Prelude.ck` (`mod Prelude`), so an unqualified
-// `composes Equals` here does not yet resolve — the clause is SILENT (debt #14,
-// queued: gap_selfhost.md T13; the
-// same fail-soft the trimmed roster already relied on), a no-op until the operators
-// slice injects the root traits into unqualified scope. Authored toward the root
-// spec; nothing here fakes a row.
+// Each composes the behaviour traits it supports, exactly as the root spec
+// authors them. The traits (`Equals`/`Ord`/`Show`/`Concat`) live in
+// `Prelude.ck` (`mod Prelude`) and bind UNQUALIFIED: the composes probe is the
+// compilation-global trait roster, not per-module scope (pinned:
+// composes_resolves_a_prelude_trait_unqualified,
+// composes_resolves_a_sibling_module_trait; an unknown name refuses with E0753
+// — an_unknown_composes_trait_name_refuses). A qualified `Prelude::Equals` is
+// not a spelling at all: the clause grammar takes bare identifiers only, and
+// the parser reports the `::` as E0013 "unexpected token at top level"
+// (a_qualified_composes_trait_name_is_a_grammar_gap). The caveat is pinned,
+// not silent: an app check drops this page's diagnostics at the attribution
+// boundary, so it is the SELF-ROOT check — gated in
+// `ck_driver/tests/stdlib_composes_silence.rs` — that vouches for this line.
+// Nothing here fakes a row.
 newtype String<size: Size> = (| position: usize, len: usize |) composes Sized<String, size>, Equals, Ord, Show, Concat
 type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKED same-name
                                      // alias (owner, 2026-07-11): the name resolves BY

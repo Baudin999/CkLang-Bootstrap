@@ -1,0 +1,53 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-ACCEPTANCE — and the acceptance is the defect this cell
+//         pins. A `composes` entry's type-argument list is DISCARDED: three
+//         arguments against a one-parameter trait check clean, link, and run.
+//         Probed 2026-08-15.
+//
+// CELL: the argument list of a `composes` entry — the half of the entry the
+//       name check does not read.
+//
+// Law wanted: Law 4 — exactness, both directions, everywhere; over-cover is as
+//          wrong as under-cover. `trait Marker<T>` declares exactly one type
+//          parameter, so `composes Marker<usize, usize, usize>` declares two
+//          arguments that correspond to nothing, and declared == actual is
+//          false by two. Law 1 is the reason it matters rather than being
+//          cosmetic: every size and offset is a number the compiler computes
+//          from source, and a trait's arguments are what its contributed
+//          fields are computed FROM. An argument list nothing reads is a
+//          number nothing computed.
+// Position: the composes entry's `<…>`, at an app declaration. The NAME half
+//          of the same entry is checked and refuses
+//          (`an_unknown_composes_trait_name_refuses`), which is what makes
+//          this a gap in a pass that exists rather than a pass that is absent:
+//          the checker walks the entry, reads the identifier, and stops.
+//
+// What is measured: `runs: 42`. Not a clean check — a clean check alone would
+// leave open whether the entry had been dropped whole. The program reaching an
+// exit code says the declaration survived to codegen carrying an argument list
+// no stage ever reconciled against the trait's declaration.
+//
+// This cell moves the day the composes clause is checked as a whole entry: the
+// lawful verdict then is a refusal, E-coded, on the arity — at which point this
+// page must refuse on its 3 ≠ 1, and the `runs: 42` line becomes a
+// `typecheck:` line in the same commit as the fix.
+//
+// `Marker` is declared locally so the trait's arity is visible in the same
+// page as the miscount — there is no cross-unit lookup to blame, and the
+// checker that already found this name by its project-global roster entry had
+// the parameter list in hand.
+
+mod Main
+
+trait Marker<T> {
+  fn mark(x: T) -> usize
+}
+
+newtype Wrap = (| a: usize |) composes Marker<usize, usize, usize>
+
+fn main() -> Int { 42 }
+
+# capability
+
+runs: 42

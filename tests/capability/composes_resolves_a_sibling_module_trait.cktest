@@ -1,0 +1,51 @@
+# page: /Other.ck
+
+// STATUS: WORKS — the flat trait namespace, taken at its second position.
+//         Probed 2026-08-15.
+//
+// CELL: a `composes` name that resolves to a trait declared in a SIBLING app
+//       module, spelled bare.
+//
+// Law:     the same flat namespace as
+//          `composes_resolves_a_prelude_trait_unqualified` — `docs/traits.md`
+//          strict-orphan rule, trait names project-globally unique, no
+//          shadowing, so the E0753 probe is the project-global trait roster and
+//          not the per-module scope. Law 2: one name, one meaning. If the
+//          stdlib's `Prelude` were a privileged unit the two cells would
+//          disagree; they must not, because a privileged unit is exactly the
+//          per-type carve-out Law 2 forbids, and Law 5 says the stdlib is
+//          ordinary CkLang.
+// Position: a user-declared trait in a sibling page of the SAME app. The
+//          cross-unit position is the Prelude cell; the nowhere-declared
+//          position is `an_unknown_composes_trait_name_refuses`.
+//
+// What is measured: `runs: 42` — check clean, links, runs. `Sibling` is
+// declared in `Other` and composed from `Main` with no import and no
+// qualification, and the qualified spelling that would look like the "proper"
+// one does not parse
+// (`a_qualified_composes_trait_name_is_a_grammar_gap`). The bare spelling is
+// not a shortcut here; it is the only spelling there is.
+//
+// `Sibling` is generic and has a method, so the trait being reached is a real
+// one with a body to bind, not a bare marker name that could resolve through
+// some looser path. Nothing implements it — that half is
+// `composed_trait_without_an_impl`, and this cell deliberately does not use
+// `sib`, so what it measures stays the NAME binding and nothing else.
+
+mod Other
+
+trait Sibling<T> {
+  fn sib(x: T) -> usize
+}
+
+# page: /Main.ck
+
+mod Main
+
+newtype Wrap = (| a: usize |) composes Sibling
+
+fn main() -> Int { 42 }
+
+# capability
+
+runs: 42

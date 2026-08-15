@@ -422,7 +422,7 @@ impl Shr<bit, bit, bit> { fn shr(a: bit, n: bit) -> bit = Floor::ushr::<bit>(a, 
 //  ordinary unary trait, not the branch-tier carve-out `&&`/`||` are. `!a` is
 //  `a == false`. `not` is contextual in name position (owner 2026-07-18), so
 //  `fn not` is a plain method name here while `not` stays the keyword in
-//  expression position — the T-2 omission (debt #31) is CLOSED.
+//  expression position — the T-2 omission (#31) is CLOSED.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Not<T> {

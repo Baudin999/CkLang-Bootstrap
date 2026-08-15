@@ -1,0 +1,51 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — the clause IS name-checked, and the refusal is
+//         the law. Probed 2026-08-15.
+//
+// CELL: a `composes` name that is declared as a trait NOWHERE in the closure,
+//       at an APP declaration.
+//
+// Law:     Law 2 — one name, one meaning. A `composes` list is a list of trait
+//          names, so a name in it that is not a trait is not a weaker claim,
+//          it is a different word; there is nothing for it to mean. Law 4
+//          seconds it from the other side: declared == actual, and a composed
+//          name with no declaration behind it is a declaration of nothing.
+//          `docs/traits.md` "`composes` is the only mixing mechanism" — the
+//          clause is where "a type takes a TRAIT's behaviour and fields".
+// Position: the app page's declaration site, single-entry clause. The same
+//          spelling in a STDLIB page is silent — that position has no
+//          `.cktest` spelling (the harness materializes app pages only) and is
+//          pinned in Rust by `ck_driver/tests/stdlib_composes_silence.rs`.
+//
+// What is measured: E0753, "`NoSuchTrait` in a `composes` clause does not name
+// a trait in scope — only a declared `trait` can be composed", one diagnostic,
+// on the composed token. The probe is the project-global trait roster and not
+// the per-module scope, which is why a Prelude trait spelled bare from an app
+// page binds clean (`composes_resolves_a_prelude_trait_unqualified`) while a
+// name declared nowhere fires here.
+//
+// This cell FALSIFIES a sentence still standing in `tests/corpus/stdlib`'s
+// `Types.ck` — "`composes Equals` here does not yet resolve — the clause is
+// SILENT (debt #14…)". The clause resolves and it is not silent; what is silent
+// is one POSITION, where the diagnostic is produced and then dropped as not
+// app-owned (`stdlib_composes_silence.rs` proves that with the same bytes read
+// twice). Law 3 is why this is a cell and not a corrected sentence: a
+// behavioural claim exists as something that runs, or it does not exist — and
+// that stale prose is an unpaid bill against the corpus stdlib, to be deleted
+// rather than reworded.
+//
+// It bounds `composed_trait_without_an_impl` from below. There, a REAL trait
+// with no impl behind it is accepted at the declaration and diagnosed at the
+// use; here the name is not a trait at all and never reaches a use site. Two
+// different failures of the same clause, reported in two different places.
+
+mod Main
+
+newtype Wrap = (| a: usize |) composes NoSuchTrait
+
+fn main() -> Int { 42 }
+
+# capability
+
+typecheck: E0753
