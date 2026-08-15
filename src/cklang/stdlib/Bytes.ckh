@@ -1,0 +1,28 @@
+mod Bytes
+
+"""
+Byte operations in PURE CkLang over the floor leaves and the String newtype
+rep. Impl in Bytes.ck. No unit here allocates or holds a runtime cursor:
+walks are `fn rec<N>` with declared depth bounds.
+"""
+
+/// <summary>Copy `len` bytes from the start of `src` into `dst` beginning at
+/// byte offset `at`.</summary>
+fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit
+
+/// <summary>Read the one byte at offset `i` of `r`.</summary>
+fn at(r: Region, i: Int) -> u8
+
+/// <summary>The String value's content base (its rep `position` word),
+/// readable as a region.</summary>
+fn of_str(s: String) -> Region
+
+/// <summary>The String value's byte length (its rep `len` word).</summary>
+fn str_len(s: String) -> Int
+
+/// <summary>Build a String from a content region and a byte length — the
+/// inverse of `of_str`/`str_len`.</summary>
+fn as_str(r: Region, len: Int) -> String
+
+/// <summary>Compare `len` bytes of `a` and `b` for equality.</summary>
+fn byte_eq(a: Region, b: Region, len: Int) -> Bool

@@ -1,0 +1,27 @@
+mod Token
+
+"""
+The token vocabulary of CkLang. Source of the spellings: Grammar.ckx §3.1.
+Until a machine gate reconciles this list against Grammar.ckx in both
+directions, this file claims nothing beyond what its tests exercise.
+Declarations in Token.ck; this header makes them public to the compiler's
+other stages.
+"""
+
+record Span { start: Int, end: Int }
+
+data TokenKind {
+   Ident, IntLit, FloatLit, StrLit, CharLit, PatternLit, Glyph,
+   KwMod, KwProvides, KwOr, KwFn, KwFnTy, KwRecord, KwComposes, KwData,
+   KwNewtype, KwType, KwConst, KwRec, KwEffect, KwWhere, KwIs, KwAnd, KwNot,
+   KwIntrinsic, KwTrait, KwImpl, KwActor, KwReceive, KwConcurrency, KwTest,
+   KwSeed, KwState, KwOperator, KwLet, KwMut, KwDefer, KwReturn, KwTrap,
+   KwWhile, KwFor, KwIn, KwIf, KwElse, KwMatch, KwWhen, KwTrue, KwFalse,
+   KwWith,
+   LBrace, RBrace, LParen, RParen, LBracket, RBracket, LPipeParen,
+   RPipeParen, Lt, Gt, ColonColon, Colon, Semi, Comma, Dot, DotDot,
+   DotDotEq, Arrow, FatArrow, Eq, Underscore,
+   Eof, Error,
+}
+
+record Token { kind: TokenKind, span: Span }

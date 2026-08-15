@@ -366,10 +366,14 @@ fn lift_type_assert(cx: &mut Walker<'_>, span: Span) -> Option<Ty> {
 /// `ck_lower` must not depend on `ck_resolve`, so the driver reads the head
 /// here and hands the facts down.
 ///
-/// Only the **same-module two-segment** form (`Type::Variant`) is resolved;
-/// any other shape (a cross-module path, a malformed pattern) returns `None`.
-/// `body_cst` is the body's CST root, `pattern_span` the lowered [`Pattern`]'s
-/// span (which equals the CST `ConsPattern` span by the projection invariant).
+/// The two-segment form (`Type::Variant`) is resolved by the same head law
+/// `ck_resolve::paths` applies: the current module's scope first, then the
+/// project-global nominal roster ([`Interner::nominal_id`]) — global
+/// uniqueness makes an unqualified sibling-module `data` head unambiguous.
+/// Any other shape (a `Mod::Type::Variant` path, a malformed pattern)
+/// returns `None`. `body_cst` is the body's CST root, `pattern_span` the
+/// lowered [`Pattern`]'s span (which equals the CST `ConsPattern` span by
+/// the projection invariant).
 #[must_use]
 pub fn read_variant_pattern_head(
     body_cst: &SyntaxNode,
@@ -386,8 +390,10 @@ pub fn read_variant_pattern_head(
     };
     let parent_sym = interner.intern(parent.text(src));
     let variant_sym = interner.intern(variant.text(src));
-    let ItemRef::Type(parent_id) = scope.lookup(parent_sym)?.item else {
-        return None;
+    let parent_id = match scope.lookup(parent_sym).map(|entry| entry.item) {
+        Some(ItemRef::Type(id)) => id,
+        Some(_) => return None,
+        None => interner.nominal_id(parent_sym)?,
     };
     interner
         .data_info(parent_id)?

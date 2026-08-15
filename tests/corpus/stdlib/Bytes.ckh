@@ -17,6 +17,9 @@ stdlib.md §2 (the floor-ISA table) + plan.md row 14a + plan_values_02.md §4a.
 /// `while<65536>` bound and raises `IterationBound::Exceeded`.</summary>
 fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit
 
+/// <summary>Read the one byte at offset `i` of `r`.</summary>
+fn at(r: Region, i: Int) -> u8
+
 /// <summary>The String value's content base (its rep `position` word), readable
 /// as a region — `copy(of_str(s), dst, at, str_len(s))` appends `s`'s bytes.
 /// Pure CkLang over the `s.value` newtype rep read.</summary>

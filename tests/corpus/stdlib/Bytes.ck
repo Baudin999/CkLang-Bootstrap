@@ -33,6 +33,10 @@ fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
   Alloc::os_release(cursor);
 }
 
+// Read the one byte at offset `i` of `r` — the byte-access surface the
+// self-hosted lexer walks a source region through.
+fn at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::address_at(r, i::usize))
+
 // The String value's content base as a readable region — PURE CkLang over the
 // newtype convention (`Types.ck`, TWO CONVENTIONS). `s.value` reads the String's
 // rep — the named tuple `(| position: usize, len: usize |)` — and its two words

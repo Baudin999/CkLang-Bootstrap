@@ -1,0 +1,142 @@
+// Floor.ckh — the closed floor's PUBLIC surface (Stage A live copy).
+//
+// Every pure 1:1 machine emission, named. Each `fn` here is bodyless (its body
+// — `= intrinsic.<opcode>(args)`, one machine instruction emitted verbatim —
+// lives in Floor.ck). The floor's own machine types (the scalar leaves +
+// `usize`/`Region`/`Address`/`TickHandle`) are declared here so they are PUBLIC:
+// the tiers above (Alloc, Prelude, …) reach the machine only by naming
+// `Floor.<fn>` over these types. THE FLOOR DEPENDS ON NOTHING.
+//
+// Authored spec: repo-root `Floor.ck`. This is the loader-live copy. The
+// `usize` spellings match the root: the alias is transparent (slice_primitives).
+//
+// `fn tick` — the ONE sanctioned non-1:1 grain (plan_intrinsics §2a) — is the
+// last row here. Its `handler` is typed by the FUNCTION TYPE
+// `Fn(Region, Int) -> Int`. The type `ck_types::Ty::Fn` has always existed (it
+// is what a bare function name synthesizes to in value position) and has always
+// been `unsizable(.., UnboundedReason::Opaque)` — no runtime representation, no
+// frame slot; only its SPELLING in type position was missing, and the tick slice
+// added that one production (`Fn(T, U) -> R`, `ck_parser::type_expr`).
+
+mod Floor
+
+// ── The scalar leaves — the irreducible machine types (opaque leaf newtypes) ──
+newtype i8   { size:  8, signed: true,  float: false }
+newtype i16  { size: 16, signed: true,  float: false }
+newtype i32  { size: 32, signed: true,  float: false }
+newtype i64  { size: 64, signed: true,  float: false }
+
+newtype u8   { size:  8, signed: false, float: false }
+newtype u16  { size: 16, signed: false, float: false }
+newtype u32  { size: 32, signed: false, float: false }
+newtype u64  { size: 64, signed: false, float: false }
+
+newtype f8   { size:  8, signed: false, float: true  }
+newtype f16  { size: 16, signed: false, float: true  }
+newtype f32  { size: 32, signed: false, float: true  }
+newtype f64  { size: 64, signed: false, float: true  }
+
+newtype Bool { size:  8, signed: false, float: false }
+newtype bit  { size:  1, signed: false, float: false }
+newtype byte { size:  8, signed: false, float: false }
+newtype Char { size: 32, signed: false, float: false }
+
+// ── Floor-facing types — the low-level types the floor speaks in ──
+type    usize      = u64
+record  Region     { offset: usize, size: usize }
+newtype Address     = usize
+newtype TickHandle = usize
+
+// ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
+fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+
+// ── Integer divide & remainder — signed/unsigned split ──
+fn sdiv<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
+fn udiv<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64
+fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
+fn urem<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64
+
+// ── Integer comparison — eq/ne sign-blind; ordering split. The u-family also
+// accepts Bool/bit (owner, 2026-07-23): a type-ACCEPTANCE widening of the same
+// 1:1 leaf (false < true, 0 < 1 as unsigned words), never a new opcode. ──
+fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit
+fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit
+fn slt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn sle<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn sgt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn sge<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn ult<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit
+fn ule<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit
+fn ugt<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit
+fn uge<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit
+
+// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split ──
+fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn bnot<T>(a: T)       -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn sshr<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64
+fn ushr<T>(a: T, n: T) -> T where T is u8 or byte or u16 or u32 or u64 or bit
+
+// ── Width coercion ──
+fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn uextend<From, To>(x: From) -> To where From is u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+
+// ── Float arithmetic & comparison ──
+fn fadd<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fsub<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fmul<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fdiv<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fneg<F>(a: F) -> F         where F is f8 or f16 or f32 or f64
+fn feq<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fne<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn flt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fle<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fgt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+
+// ── Cross-class conversion — signed int → float (the ruled int→float law) ──
+fn fcvt_from_sint<To, From>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is f8 or f16 or f32 or f64
+
+// ── Memory machine-ops — polymorphic over any value type (no `where`) ──
+fn address_at(base: Region, offset: usize) -> Address
+fn load<T>(at: Address) -> T
+fn store<T>(at: Address, value: T) -> Unit
+
+// ── Control machine-op — the indirect call, under this leaf's own signature ──
+// `f` is a function-pointer word; the callee's shape is what this declaration
+// says (no operand past the callee word, `Unit` result — a `() -> ()` callee).
+fn call_indirect(f: Address) -> Unit
+
+// ── Syscalls — the per-OS number stays in ck_codegen::resolution::syscall_spec ──
+fn mmap(bytes: usize) -> usize
+fn munmap(base: usize, bytes: usize) -> Unit
+fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit
+fn openat(dirfd: i64, path: String, flags: i64, mode: i64) -> i64
+fn close(fd: i64) -> i64
+fn clock_gettime(clock_id: i64, out: Region) -> i64
+fn nanosleep(req: Region, rem: i64) -> i64
+// ── IO widening (owner decision, 2026-07-19): file read + the socket family ──
+fn read_bytes(fd: i64, buf: Region, len: i64) -> i64
+fn socket(domain: i64, stype: i64, protocol: i64) -> i64
+fn bind(fd: i64, addr: Region, addrlen: i64) -> i64
+fn connect(fd: i64, addr: Region, addrlen: i64) -> i64
+fn listen(fd: i64, backlog: i64) -> i64
+fn accept4(fd: i64, addr: Region, addrlen: Region, flags: i64) -> i64
+fn getsockname(fd: i64, addr: Region, addrlen: Region) -> i64
+fn setsockopt(fd: i64, level: i64, optname: i64, optval: Region, optlen: i64) -> i64
+fn sendto(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: i64) -> i64
+fn recvfrom(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: Region) -> i64
+
+// ── The one sanctioned non-1:1 grain — the recurring tick (`setInterval`) ──
+// Registers `handler` to fire every `interval` NANOSECONDS, indefinitely, and
+// returns immediately. `handler` is inlined at the registration site (a static
+// site tag → direct call), its captures riding as ordinary args. The returned
+// `TickHandle` is the address of the registration's `active` word — `Tick::stop`
+// clears it through the ordinary memory leaves, so teardown needs no second grain.
+fn tick(handler: Fn(Region, Int) -> Int, cell: Region, id: Int, interval: i64) -> TickHandle

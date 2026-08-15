@@ -129,11 +129,16 @@ pub(super) fn compile_tests_freestanding(
             "TestBootstrap.ck/Test.ck/Assert.ck (the CkLang test floor)",
         ));
     };
-    let Some(arena) = super::arena::arena_wiring(&analysis, &mut interner) else {
-        return Err(missing_floor("Arena.ck"));
-    };
+    // The `fn_main` law (FS5) applies to a test binary too — a test binary is
+    // a program (#34/#41): a closure without `Arena.ck` stays INERT, because a
+    // suite that never allocates needs no allocator. An allocation reached
+    // with the table inert errors honestly in lowering — never a
+    // missing-file gate on a program that reserves everything.
+    let arena = super::arena::arena_wiring(&analysis, &mut interner);
     let seam = SeamFacts {
-        arena: ck_lower::ArenaFacts::armed(arena.alloc),
+        arena: arena.map_or_else(ck_lower::ArenaFacts::new, |a| {
+            ck_lower::ArenaFacts::armed(a.alloc)
+        }),
         loops: super::arena::bounds_wiring(&analysis, &mut interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
         // The `ckc test` unit's roots are its `test fn`s, and the fold prices
@@ -187,7 +192,7 @@ fn emit_freestanding_tests(
     loaded: &LoadedProject,
     lowered: &[LoweredTest<'_>],
     analysis_tables: (&ClosureAnalysis, &super::Tables),
-    wiring: (TestWiring, super::arena::ArenaWiring),
+    wiring: (TestWiring, Option<super::arena::ArenaWiring>),
     seam: SeamFacts,
     // The interner and the SHARED LC6 stamp registry the `test fn` entry bodies
     // minted into — so an entry-minted cross-module stamp (`Alloc::write::<u8>`)
@@ -266,7 +271,7 @@ fn emit_freestanding_tests(
 fn floor_targets(
     lowered: &[LoweredTest<'_>],
     union: &[UserFn<'_>],
-    wiring: (TestWiring, super::arena::ArenaWiring),
+    wiring: (TestWiring, Option<super::arena::ArenaWiring>),
     analysis: &ClosureAnalysis,
 ) -> std::collections::BTreeSet<FnId> {
     let (wiring, arena) = wiring;
@@ -276,10 +281,10 @@ fn floor_targets(
         wiring.finish,
         wiring.run_one,
         wiring.soft_check,
-        arena.alloc,
     ]
     .into_iter()
     .collect();
+    targets.extend(arena.map(|a| a.alloc));
     for body in lowered
         .iter()
         .map(|lt| &lt.floor)
@@ -333,7 +338,11 @@ type EmitParts<'a, 'b> = (
 fn emit_object(
     lowered: &[LoweredTest<'_>],
     parts: EmitParts<'_, '_>,
-    wiring: (&ClosureAnalysis, TestWiring, super::arena::ArenaWiring),
+    wiring: (
+        &ClosureAnalysis,
+        TestWiring,
+        Option<super::arena::ArenaWiring>,
+    ),
     interner: &mut Interner,
 ) -> Result<Vec<u8>, CompileError> {
     let (entry, behaviors, shared_fns, dispatch, mem_types) = parts;
@@ -369,7 +378,7 @@ fn emit_object(
         entry,
         src: lowered[0].src,
         behaviors: &behavior_ids,
-        alloc: arena.alloc,
+        alloc: arena.map(|a| a.alloc),
         mem_types,
     };
     // The `--opt` level rides the closure analysis (one chokepoint,

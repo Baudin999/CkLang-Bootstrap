@@ -9,6 +9,13 @@
 // `algorithms_BFS_trapped` uses `found.contains(v)` as its entire visited-set:
 // a FIFO's enqueue order is its dequeue order, so one list is both the answer
 // and the membership test, and no `Set` is needed. E0728 today.
+//
+// MOVED 2026-08-15: the cross-module variant-head fix
+// (`read_variant_pattern_head` now falls back to the project-global nominal
+// roster — cell `match_on_a_sibling_modules_data_lowers`) lets the body's
+// `Option` match arms resolve their tags, so the refusal advanced one honest
+// wall: from `MissingVariantTag` to the `Option` payload layout (T2's
+// `PayloadLayout`, the same wall `list_fn_at` pins).
 
 mod Main
 
@@ -20,4 +27,4 @@ fn main() -> Int {
 
 # capability
 
-lower: MissingVariantTag
+lower: PayloadLayout

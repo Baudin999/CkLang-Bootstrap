@@ -168,8 +168,10 @@ pub struct FreestandingTestEntry<'a> {
     pub src: &'a str,
     /// The per-test behavior `FnId`s, in `tests` order.
     pub behaviors: &'a [FnId],
-    /// The CkLang `Arena::alloc` (among [`SharedTestArtifacts::user_fns`]).
-    pub alloc: FnId,
+    /// The CkLang `Arena::alloc` (among [`SharedTestArtifacts::user_fns`]),
+    /// when the closure ships one — `None` for a suite that never allocates
+    /// (the `fn_main` FS5 law: no allocation, no allocator).
+    pub alloc: Option<FnId>,
     /// The FS4 turbofish width map for the floor units' `Memory` leaves.
     pub mem_types: &'a super::MemTypes,
 }
@@ -223,11 +225,9 @@ pub fn emit_tests_object_freestanding(
             Some(&sites),
         ),
         &op_cx,
-        Some(entry.alloc),
+        entry.alloc,
     )?;
-    let alloc_target = *user_ids.get(&entry.alloc).ok_or_else(|| {
-        CodegenError::Backend("arena alloc fn was not among the emitted user fns".to_owned())
-    })?;
+    let alloc_target = resolve_alloc_target(entry.alloc, &user_ids)?;
 
     // Each test's behavior fn — mock region init + seeds + the body — under
     // its driver-minted FnId, so the entry's `FuncAddr`s resolve.
@@ -258,6 +258,25 @@ pub fn emit_tests_object_freestanding(
     Ok(super::EmittedObject { bytes, frames })
 }
 
+/// Resolve the declared `Arena::alloc` [`FnId`] (if the closure ships one) to
+/// its emitted [`FuncId`] — `None` stays `None` (a suite that never allocates
+/// has no allocator to target); a declared alloc missing from the emitted user
+/// fns is a backend error.
+fn resolve_alloc_target(
+    alloc: Option<FnId>,
+    user_ids: &HashMap<FnId, FuncId>,
+) -> Result<Option<FuncId>, CodegenError> {
+    alloc
+        .map(|fn_id| {
+            user_ids.get(&fn_id).copied().ok_or_else(|| {
+                CodegenError::Backend(
+                    "arena alloc fn was not among the emitted user fns".to_owned(),
+                )
+            })
+        })
+        .transpose()
+}
+
 /// Lower one `test fn`'s behavior fn — mock region init + seeds + the body,
 /// with the codegen-tier alloc retarget armed (every allocation is CkLang). Tests
 /// assert and never raise (`mock_testing_model`); a raise that does escape a
@@ -268,7 +287,7 @@ fn emit_one_test_freestanding(
     pointer: Type,
     test: (usize, &TestFn<'_>),
     shared: &SharedTestArtifacts<'_>,
-    ids: (&HashMap<FnId, FuncId>, FuncId),
+    ids: (&HashMap<FnId, FuncId>, Option<FuncId>),
     regions: &HashMap<u32, StateRegion>,
 ) -> Result<FuncId, CodegenError> {
     let (index, test) = test;
@@ -293,7 +312,7 @@ fn emit_one_test_freestanding(
         &symbol,
         &mocks,
         super::raise::CrashSink::None,
-        Some(alloc_target),
+        alloc_target,
     )
 }
 
@@ -316,7 +335,11 @@ fn define_freestanding_entry(
     pointer: Type,
     shared: &SharedTestArtifacts<'_>,
     entry: &FreestandingTestEntry<'_>,
-    ids: (&HashMap<FnId, FuncId>, FuncId, &super::tick::TickSites),
+    ids: (
+        &HashMap<FnId, FuncId>,
+        Option<FuncId>,
+        &super::tick::TickSites,
+    ),
 ) -> Result<(), CodegenError> {
     let (entry_ids, alloc_target, sites) = ids;
     let mut sig = module.make_signature();
@@ -342,7 +365,7 @@ fn define_freestanding_entry(
         // fn` arms its drive here and the ONE recurrence fires it.
         ticks: Some(sites),
         crash,
-        alloc_target: Some(alloc_target),
+        alloc_target,
         // The test entry returns the exit code (one word) — never wide by-value.
         ret_area: None,
     };

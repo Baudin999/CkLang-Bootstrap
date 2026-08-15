@@ -1,0 +1,45 @@
+# page: /Tok.ck
+
+// STATUS: WORKS — fixed 2026-08-15. `read_variant_pattern_head` (the driver's
+//         variant-fact reader) used to resolve a match arm's head ONLY in the
+//         current module's scope; a `data` declared in a sibling module missed,
+//         the arm never got its tag, and lowering refused `MissingVariantTag`
+//         while `check` stayed clean. It now applies the resolver's own head
+//         law — current scope, then the project-global nominal roster — so the
+//         sibling-module match lowers and runs.
+// CELL: a `match` over a `data` declared in a SIBLING module (bare head), in
+//       arm-pattern position, lowered and executed.
+//
+// Law: docs/modules.md — global top-level uniqueness makes an unqualified
+//      public type name unambiguous project-wide; the match lowers exactly as
+//      the same-module match does. The self-hosted compiler's Token/Lexer
+//      split is built on this cell.
+
+mod Tok
+
+data K { A, B, C }
+
+# page: /Tok.ckh
+
+mod Tok
+
+data K { A, B, C }
+
+# page: /Main.ck
+
+mod Main
+
+fn code(k: K) -> Int =
+   match k {
+      K::A -> 1,
+      K::B -> 2,
+      _ -> 0,
+   }
+
+fn main() -> Int {
+   code(K::B)
+}
+
+# capability
+
+runs: 2
