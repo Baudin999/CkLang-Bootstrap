@@ -52,11 +52,11 @@ record Decl { kind: Int, err: Int, name: Token, after: Int }
 // this source (Law 1). Each guard fires BEFORE its walk recurses, so no
 // input can reach a rec<N> reservation. ───────────────────────────────────
 
-fn max_consts() -> Int = 8
+const MAX_CONSTS: Int = 8;
 
-fn max_fns() -> Int = 8
+const MAX_FNS: Int = 8;
 
-fn max_params() -> Int = 4
+const MAX_PARAMS: Int = 4;
 
 // ── outcomes ──────────────────────────────────────────────────────────────
 
@@ -139,7 +139,7 @@ fn const_type_of(src: Region, len: Int, pos: Int) -> Int {
 // envelope.
 fn rec<4> walk_params(src: Region, len: Int, pos: Int, n: Int) -> Step {
    if pos < 0 { shape_step() }
-   else if n >= max_params() { Step { err: 13, pos: 0 - 1 } }
+   else if n >= MAX_PARAMS { Step { err: 13, pos: 0 - 1 } }
    else {
       let t = Lexer::next_token(src, len, pos);
       if (n == 0) && (Lexer::kind_code(t.kind) == 43) { Step { err: 0, pos: pos } }
@@ -213,7 +213,7 @@ fn decl_of(kind: Int, nm: Token, s: Step) -> Decl =
 fn rec<8> walk_consts(src: Region, len: Int, pos: Int, n: Int) -> Step {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 111 { Step { err: 0, pos: pos } }
-   else if n >= max_consts() { Step { err: 7, pos: 0 - 1 } }
+   else if n >= MAX_CONSTS { Step { err: 7, pos: 0 - 1 } }
    else {
       let d = next_decl(src, len, pos);
       if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
@@ -227,7 +227,7 @@ fn rec<8> walk_consts(src: Region, len: Int, pos: Int, n: Int) -> Step {
 fn rec<8> walk_fns(src: Region, len: Int, pos: Int, n: Int) -> Step {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 104 { Step { err: 0, pos: pos } }
-   else if n >= max_fns() { Step { err: 12, pos: 0 - 1 } }
+   else if n >= MAX_FNS { Step { err: 12, pos: 0 - 1 } }
    else {
       let d = next_decl(src, len, pos);
       if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }

@@ -67,29 +67,29 @@ mod Eval
 record EvalOut { err: Int, value: Int, after: Int }
 
 // ── the declared numbers ──────────────────────────────────────────────────
-// Every named number is a fn returning its literal — the shape this module
-// standardized on while a const under a body operator was the bootstrap's
-// T4 residue. That residue is PAID (the const-ref typing fix); the fns
-// remain as the module's one spelling of a named number (Law 2), no longer
-// as a workaround.
+// Every named number is a const — the one spelling the whole compiler now
+// uses (Lexer.ckh MAX_SOURCE, Main.ck ELF_CARVE/PLEX_SIZE; Law 2). These
+// were fns while a const under a body operator was the bootstrap's T4
+// residue; that residue is PAID (the const-ref typing fix, 70ac5247), and
+// the fn spelling retired with it.
 
-fn max_int() -> Int = 9223372036854775807
+const MAX_INT: Int = 9223372036854775807;
 
-fn min_int() -> Int = (0 - 9223372036854775807) - 1
+const MIN_INT: Int = (0 - 9223372036854775807) - 1;
 
-fn max_pd() -> Int = 8
+const MAX_PD: Int = 8;
 
-fn max_chain() -> Int = 8
+const MAX_CHAIN: Int = 8;
 
-fn max_call() -> Int = 8
+const MAX_CALL: Int = 8;
 
-fn max_lets() -> Int = 4
+const MAX_LETS: Int = 4;
 
-fn max_args() -> Int = 4
+const MAX_ARGS: Int = 4;
 
 // Recognize's own caps, the pigeonhole's other half — a scan examines at
 // most this many decls and then stops.
-fn max_decls() -> Int = 8
+const MAX_DECLS: Int = 8;
 
 // ── the scalar roster — one code per declared type ────────────────────────
 // The ascription word IS the type; this table is the only place a spelling
@@ -170,7 +170,7 @@ fn scalar_code(src: Region, t: Token) -> Int {
 fn is_number(code: Int) -> Bool = ((code >= 1) && (code <= 7)) || ((code == 9) || (code == 12))
 
 fn ty_min(code: Int) -> Int {
-   if code == 1 { min_int() }             // i64  size 64 signed → -2^63
+   if code == 1 { MIN_INT }             // i64  size 64 signed → -2^63
    else if code == 2 { 0 - 128 }          // i8   size  8 signed → -2^7
    else if code == 3 { 0 - 32768 }        // i16  size 16 signed → -2^15
    else if code == 4 { 0 - 2147483648 }   // i32  size 32 signed → -2^31
@@ -178,7 +178,7 @@ fn ty_min(code: Int) -> Int {
 }
 
 fn ty_max(code: Int) -> Int {
-   if code == 1 { max_int() }             // i64  size 64 signed   → 2^63-1
+   if code == 1 { MAX_INT }             // i64  size 64 signed   → 2^63-1
    else if code == 2 { 127 }              // i8   size  8 signed   → 2^7-1
    else if code == 3 { 32767 }            // i16  size 16 signed   → 2^15-1
    else if code == 4 { 2147483647 }       // i32  size 32 signed   → 2^31-1
@@ -329,15 +329,15 @@ fn with_bind(cx: Cx, sp: Span, v: Int) -> Cx =
 
 // a + b leaves the word iff b > 0 and a > MAX - b, or b < 0 and a < MIN - b.
 fn add_ovf(a: Int, b: Int) -> Bool {
-   if b > 0 { a > max_int() - b }
-   else if b < 0 { a < min_int() - b }
+   if b > 0 { a > MAX_INT - b }
+   else if b < 0 { a < MIN_INT - b }
    else { false }
 }
 
 // a - b leaves the word iff b > 0 and a < MIN + b, or b < 0 and a > MAX + b.
 fn sub_ovf(a: Int, b: Int) -> Bool {
-   if b > 0 { a < min_int() + b }
-   else if b < 0 { a > max_int() + b }
+   if b > 0 { a < MIN_INT + b }
+   else if b < 0 { a > MAX_INT + b }
    else { false }
 }
 
@@ -348,10 +348,10 @@ fn mul_ovf(a: Int, b: Int) -> Bool {
    if a == 0 { false }
    else if b == 0 { false }
    else if a > 0 {
-      if b > 0 { a > max_int() / b } else { b < min_int() / a }
+      if b > 0 { a > MAX_INT / b } else { b < MIN_INT / a }
    }
    else {
-      if b > 0 { a < min_int() / b } else { b < max_int() / a }
+      if b > 0 { a < MIN_INT / b } else { b < MAX_INT / a }
    }
 }
 
@@ -369,7 +369,7 @@ fn apply_mul(op: Int, a: Int, b: Int, after: Int) -> EvalOut {
       if mul_ovf(a, b) { err_out(5) } else { ok_out(a * b, after) }
    }
    else if b == 0 { err_out(4) }
-   else if (a == min_int()) && (b == (0 - 1)) { err_out(5) }
+   else if (a == MIN_INT) && (b == (0 - 1)) { err_out(5) }
    else if op == 47 { ok_out(a / b, after) }
    else { ok_out(a % b, after) }
 }
@@ -417,7 +417,7 @@ fn rec<19> fold_digits(src: Region, s: Int, e: Int, acc: Int) -> Fold {
    if s >= e { Fold { err: 0, value: acc } }
    else {
       let d = Bytes::at(src, s)::Int - 48;
-      if acc > (max_int() - d) / 10 { Fold { err: 5, value: 0 } }
+      if acc > (MAX_INT - d) / 10 { Fold { err: 5, value: 0 } }
       else { fold_digits(src, s + 1, e, acc * 10 + d) }
    }
 }
@@ -504,13 +504,13 @@ fn skip_atom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
       else if k == 1 {
          let t2 = Lexer::next_token(src, len, t.span.end);
          if Lexer::kind_code(t2.kind) != 42 { t.span.end }
-         else if pd >= max_pd() { 0 - 2 }
+         else if pd >= MAX_PD { 0 - 2 }
          else { skip_args_at(src, len, t2.span.end, pd + 1) }
       }
       else if k == 42 {
          let w = skip_widen(src, len, t.span.end);
          if w >= 0 { w }
-         else if pd >= max_pd() { 0 - 2 }
+         else if pd >= MAX_PD { 0 - 2 }
          else {
             let e = skip_expr_at(src, len, t.span.end, pd + 1);
             Expect::kind(src, len, e, 43)
@@ -569,7 +569,7 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
    else {
       let t = Lexer::next_token(src, len, pos);
       if Lexer::kind_code(t.kind) != 128 { skip_expr(src, len, pos) }
-      else if nl >= max_lets() { 0 - 3 }
+      else if nl >= MAX_LETS { 0 - 3 }
       else {
          let pn = Expect::kind(src, len, t.span.end, 1);
          let pe = Expect::kind(src, len, pn, 59);
@@ -614,7 +614,7 @@ fn find_const(src: Region, len: Int, sec: Int, sp: Span) -> ConstRef =
 // truncation: a 9th decl cannot exist in an accepted program, and a scan
 // that met one still returns a value rather than crashing.
 fn rec<8> const_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> ConstRef {
-   if k >= max_decls() { no_cref() }
+   if k >= MAX_DECLS { no_cref() }
    else {
       let kw = Expect::kind(src, len, pos, 111);
       if kw < 0 { no_cref() }
@@ -643,7 +643,7 @@ fn rec<8> const_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> Const
 // The position past the whole const section — where the fn decls begin.
 // All consts precede all fns.
 fn rec<8> skip_consts(src: Region, len: Int, pos: Int, k: Int) -> Int {
-   if k >= max_decls() { pos }
+   if k >= MAX_DECLS { pos }
    else {
       let kw = Expect::kind(src, len, pos, 111);
       if kw < 0 { pos }
@@ -701,7 +701,7 @@ fn rec<4> params_from(src: Region, len: Int, pos: Int, ac: Params) -> Params {
    else {
       let t = Lexer::next_token(src, len, pos);
       if Lexer::kind_code(t.kind) == 43 { close_params(ac, t.span.end) }
-      else if ac.n >= max_args() { bad_params() }
+      else if ac.n >= MAX_ARGS { bad_params() }
       else if Lexer::kind_code(t.kind) != 1 { bad_params() }
       else {
          let pc = Expect::kind(src, len, t.span.end, 51);
@@ -732,7 +732,7 @@ fn find_fn(src: Region, len: Int, sec: Int, sp: Span) -> FnRef =
 // fns, so 8 examined decls is exact — the same pigeonhole the call envelope
 // rests on.
 fn rec<8> fn_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> FnRef {
-   if k >= max_decls() { no_fref() }
+   if k >= MAX_DECLS { no_fref() }
    else if pos < 0 { bad_fref() }
    else {
       let kw = Expect::kind(src, len, pos, 104);
@@ -928,7 +928,7 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       let t2 = Lexer::next_token(src, len, t.span.end);
       if Lexer::kind_code(t2.kind) == 42 {
          if !cx.in_fn { err_out(1) }
-         else if cx.pd >= max_pd() { err_out(8) }
+         else if cx.pd >= MAX_PD { err_out(8) }
          else {
             let fr = find_fn(src, len, cx.sec, t.span);
             if fr.bad { err_out(1) }
@@ -954,7 +954,7 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
             if r.err != 0 { r } else { ok_out(r.value, w.after) }
          }
       }
-      else if cx.pd >= max_pd() { err_out(8) }
+      else if cx.pd >= MAX_PD { err_out(8) }
       else {
          let inner = eval_expr_at(src, len, t.span.end, deeper(cx));
          if inner.err != 0 { inner }
@@ -973,7 +973,7 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
 // fits, both directions (Law 4). `after` is the caller's to set; the value
 // is the initializer's.
 fn eval_const_at(src: Region, len: Int, cx: Cx, sp: Span, mode: Int) -> EvalOut {
-   if cx.chain >= max_chain() { err_out(6) }
+   if cx.chain >= MAX_CHAIN { err_out(6) }
    else {
       let cr = find_const(src, len, cx.sec, sp);
       if cr.bad { err_out(1) }
@@ -1038,7 +1038,7 @@ fn eval_call_at(src: Region, len: Int, pos: Int, cx: Cx, fr: FnRef) -> EvalOut {
    let ac = collect_args(src, len, pos, cx);
    if ac.err != 0 { err_out(ac.err) }
    else if ac.n != fr.ps.n { err_out(11) }
-   else if cx.call >= max_call() { err_out(10) }
+   else if cx.call >= MAX_CALL { err_out(10) }
    else if params_dup(src, len, cx.sec, fr.ps) { err_out(9) }
    else {
       let r = eval_body_at(src, len, fr.body, callee_cx(cx, build_frame(fr.ps, ac)), 0);
@@ -1050,7 +1050,7 @@ fn eval_call_at(src: Region, len: Int, pos: Int, cx: Cx, fr: FnRef) -> EvalOut {
 fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 128 { eval_expr_at(src, len, pos, cx) }
-   else if nl >= max_lets() { err_out(14) }
+   else if nl >= MAX_LETS { err_out(14) }
    else {
       let nm = Lexer::next_token(src, len, t.span.end);
       if Lexer::kind_code(nm.kind) != 1 { err_out(1) }
@@ -1090,7 +1090,7 @@ fn rec<8> eval_truth_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) -
    if k == 140 { ok_out(1, t.span.end) }
    else if k == 141 { ok_out(0, t.span.end) }
    else if k != 1 { err_out(1) }
-   else if chain >= max_chain() { err_out(6) }
+   else if chain >= MAX_CHAIN { err_out(6) }
    else {
       let cr = find_const(src, len, sec, t.span);
       if cr.bad { err_out(1) }
@@ -1130,7 +1130,7 @@ fn rec<8> eval_text_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) ->
       if v < 0 { err_out(1) } else { ok_out(v, t.span.end) }
    }
    else if k != 1 { err_out(1) }
-   else if chain >= max_chain() { err_out(6) }
+   else if chain >= MAX_CHAIN { err_out(6) }
    else {
       let cr = find_const(src, len, sec, t.span);
       if cr.bad { err_out(1) }
@@ -1197,14 +1197,14 @@ fn code_of(s: String) -> Int =
 test fn addition_holds_its_boundary_both_directions() -> Unit {
    let lo = eval_str("9223372036854775807 + 0"::String);
    let hi = eval_str("9223372036854775807 + 1"::String);
-   Assert::check(lo.err == 0 && lo.value == max_int(), "MAX + 0 is exactly MAX");
+   Assert::check(lo.err == 0 && lo.value == MAX_INT, "MAX + 0 is exactly MAX");
    Assert::check(hi.err == 5, "MAX + 1 leaves the word");
 }
 
 test fn subtraction_holds_its_boundary_both_directions() -> Unit {
    let lo = eval_str("((0 - 9223372036854775807) - 1) - 0"::String);
    let hi = eval_str("((0 - 9223372036854775807) - 1) - 1"::String);
-   Assert::check(lo.err == 0 && lo.value == min_int(), "MIN - 0 is exactly MIN");
+   Assert::check(lo.err == 0 && lo.value == MIN_INT, "MIN - 0 is exactly MIN");
    Assert::check(hi.err == 5, "MIN - 1 leaves the word");
 }
 
@@ -1215,7 +1215,7 @@ test fn multiplication_holds_all_four_sign_quadrants() -> Unit {
    let np_no = eval_str("(0 - 4611686018427387905) * 2"::String);
    Assert::check(pp_ok.err == 0, "the largest square inside the word is inside it");
    Assert::check(pp_no.err == 5, "one more leaves the word");
-   Assert::check(np_ok.err == 0 && np_ok.value == min_int(), "MIN is reachable by a product");
+   Assert::check(np_ok.err == 0 && np_ok.value == MIN_INT, "MIN is reachable by a product");
    Assert::check(np_no.err == 5, "one step past MIN leaves the word");
 }
 
@@ -1254,7 +1254,7 @@ test fn division_truncates_toward_zero_and_remainder_takes_the_dividend() -> Uni
 test fn the_literal_fold_stops_exactly_at_the_word() -> Unit {
    let ok = eval_str("9223372036854775807"::String);
    let over = eval_str("9223372036854775808"::String);
-   Assert::check(ok.err == 0 && ok.value == max_int(), "the 19-digit maximum folds");
+   Assert::check(ok.err == 0 && ok.value == MAX_INT, "the 19-digit maximum folds");
    Assert::check(over.err == 5, "one more leaves the word during the fold");
 }
 
@@ -1343,8 +1343,8 @@ test fn u64_is_struck_until_the_word_can_spell_it() -> Unit {
 test fn the_int_word_holds_both_of_its_own_boundaries() -> Unit {
    let lo = eval_ty_str("(0 - 9223372036854775807) - 1"::String, 1);
    let hi = eval_ty_str("9223372036854775807"::String, 1);
-   Assert::check(lo.err == 0 && lo.value == min_int(), "i64's floor is -2^63");
-   Assert::check(hi.err == 0 && hi.value == max_int(), "i64's ceiling is 2^63-1");
+   Assert::check(lo.err == 0 && lo.value == MIN_INT, "i64's floor is -2^63");
+   Assert::check(hi.err == 0 && hi.value == MAX_INT, "i64's ceiling is 2^63-1");
 }
 
 test fn a_const_initializer_has_no_calls() -> Unit {
