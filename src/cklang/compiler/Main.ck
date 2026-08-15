@@ -13,8 +13,7 @@ mod Main
 // an allocator: no per-call acquire, no cursor, no growth.
 //
 //       0 .. MAX_SOURCE    source text  (Lexer's declared envelope, 65536)
-//   MAX_SOURCE .. PLEX_SIZE ELF image   (ELF_CARVE bytes; the emitted
-//                                        file is Elf's FILE_SIZE, 132)
+//   MAX_SOURCE .. PLEX_SIZE ELF image   (Elf's FILE_SIZE bytes, exactly)
 //
 // Exit codes of THIS driver (the compiled program's own exit is the number
 // its source folds to). Codes 61/64/65 are the driver's own I/O and
@@ -32,12 +31,11 @@ mod Main
 //   67  divisor is zero           (4)    76  param count > 4         (13)
 //   68  Int overflow              (5)    77  let count > 4           (14)
 
-// The ELF field's carve — one 512-byte field, >= Elf's 132-byte FILE_SIZE
-// with room for the image to grow inside a stable plex map.
-const ELF_CARVE: Int = 512;
-
 // The one reservation: the compiler computes it from the parts (Law 1).
-const PLEX_SIZE: Int = Lexer::MAX_SOURCE + ELF_CARVE;
+// The ELF field is Elf's own FILE_SIZE — the carve follows the emitter,
+// exact both directions (Law 4); when the emitter grows, the plex map
+// moves WITH it, computed, never padded ahead of it.
+const PLEX_SIZE: Int = Lexer::MAX_SOURCE + Elf::FILE_SIZE;
 
 fn close_plex(base: usize) -> Unit = Floor::munmap(base, (PLEX_SIZE)::usize)
 
@@ -61,7 +59,7 @@ fn compile(src_buf: Region, elf_buf: Region, n: Int) -> Int {
 fn main() -> Int {
    let base = Floor::mmap((PLEX_SIZE)::usize);
    let src_buf = Region { offset: base, size: (Lexer::MAX_SOURCE)::usize };
-   let elf_buf = Region { offset: base + (Lexer::MAX_SOURCE)::usize, size: (ELF_CARVE)::usize };
+   let elf_buf = Region { offset: base + (Lexer::MAX_SOURCE)::usize, size: (Elf::FILE_SIZE)::usize };
    // AT_FDCWD = -100; O_RDONLY = 0.
    let fd = Floor::openat(-100, "input.ck"::String, 0, 0);
    if fd < 0 { close_plex(base); 65 }

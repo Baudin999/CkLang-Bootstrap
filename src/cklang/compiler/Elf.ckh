@@ -7,7 +7,12 @@ syscall`. The image is a fixed 132-byte record at constant offsets;
 impl (and the byte-law tests) in Elf.ck.
 """
 
-/// <summary>Emit the complete "exit with `code`" image into `out` (>= 132
-/// bytes). `code` is the already-validated 0..=255 exit immediate.
-/// Returns the file size: 132.</summary>
+/// <summary>The whole image's size — header, program header, text — the
+/// one number the caller's carve is computed from (Law 1: the carve
+/// follows the emitter, never a padded guess).</summary>
+const FILE_SIZE: Int = TEXT_OFF + TEXT_SIZE;
+
+/// <summary>Emit the complete "exit with `code`" image into `out`
+/// (FILE_SIZE bytes). `code` is the already-validated 0..=255 exit
+/// immediate. Returns FILE_SIZE.</summary>
 fn emit_exit_elf(out: Region, code: Int) -> Int
