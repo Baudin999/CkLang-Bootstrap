@@ -54,11 +54,17 @@ git -C "$REPO" diff --quiet -- src/cklang \
    || { echo "time-compile: REFUSED — src/cklang is dirty; a report keyed by rev needs a committed tree" >&2; exit 78; }
 REV="$(git -C "$REPO" rev-parse --short HEAD)"
 
+# Absolute paths only: sample() works from $WORK, so a relative source
+# would stop resolving after the first cd.
+ABS=()
 for s in "${SOURCES[@]}"; do
    [ -f "$s" ] || { echo "time-compile: REFUSED — no such source: $s" >&2; exit 64; }
+   s="$(readlink -f "$s")"
    [ -n "$(sed -n '1s|^// exit: \([0-9]\{1,3\}\)$|\1|p' "$s")" ] \
       || { echo "time-compile: REFUSED — $s has no '// exit: N' header to verify against" >&2; exit 78; }
+   ABS+=("$s")
 done
+SOURCES=("${ABS[@]}")
 
 # ── core selection: first ONLINE cpu of the class, never a bad one.
 # A P-core has an SMT sibling (thread_siblings_list is a pair); an E-core
