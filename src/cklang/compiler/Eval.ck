@@ -15,16 +15,32 @@ mod Eval
 //    atom  := int_lit
 //           | NAME                             value ref
 //           | NAME '(' [expr (',' expr)*] ')'  call (fn bodies only)
-//           | '(' NAME ')' '::' 'Int'          the narrow-const widening
+//           | qcall                            qualified call   (SKIP ONLY)
+//           | NAME '{' NAME ':' atom ',' NAME ':' atom '}'
+//                                              plex literal     (SKIP ONLY)
+//           | '(' inner ')' '::' tyword        the ascription atom
 //           | '(' expr ')'
 //           | 'if' cond '{' expr '}' 'else' arm       (fn bodies only)
+//    qcall := NAME '::' NAME '(' [expr (',' expr)*] ')'
+//    inner := NAME | qcall                      the qcall inner: SKIP ONLY
+//    tyword:= 'Int' | 'usize'                   `usize`:         SKIP ONLY
 //    arm   := '{' expr '}' | 'if' cond '{' expr '}' 'else' arm
 //    cond  := cand ('||' cand)?
 //    cand  := cprim ('&&' cprim)?
 //    cprim := '!' tatom | expr cmpop expr | tatom
 //    tatom := 'true' | 'false' | NAME | '(' cond ')'
 //    cmpop := '<' | '<=' | '>' | '>=' | '==' | '!='
-//    body  := ('let' NAME '=' expr ';')* expr
+//    body  := ('let' NAME '=' expr ';')* [qcall ';'] expr
+//                                              the statement:   SKIP ONLY
+//
+// SKIP ONLY names the grammatical skip's declared SUPERSET, not this
+// module's value world: the four marked productions are the input idiom —
+// a carve, a plex over it, a read, a byte, a release — every one of them a
+// RUNTIME construct, and this module folds none of them. Each is err 1
+// here, which is the verdict pass 1's skip carried before the productions
+// grew, so no program's verdict moves: eval never runs on a program the
+// skip refused. The module that reads them is Gen, and it reads them
+// through this module's own scans.
 //
 // `!` takes a truth ATOM and never a bare comparison: the prefix binds
 // tighter than every infix, so `!1 < 2` is not a shape and `!(1 < 2)` spells
@@ -100,29 +116,18 @@ record EvalOut { err: Int, value: Int, after: Int }
 // residue; that residue is PAID (the const-ref typing fix, 70ac5247), and
 // the fn spelling retired with it.
 
-const MAX_INT: Int = 9223372036854775807;
-
-const MIN_INT: Int = (0 - 9223372036854775807) - 1;
-
-const MAX_PD: Int = 8;
-
-const MAX_CHAIN: Int = 8;
-
-const MAX_CALL: Int = 8;
-
-const MAX_LETS: Int = 4;
-
-const MAX_ARGS: Int = 4;
-
-// The shape's declaration caps — MAX_CONSTS, MAX_FNS, MAX_PARAMS — are
-// Eval.ckh's, and ONLY Eval.ckh's: Recognize's guards and this module's
-// scans and pigeonhole theorems read that one declaration (a 9th const
-// link must revisit a const because MAX_CONSTS bounds the section). No
-// copy here, because nothing would bind a copy equal (probe: a header
-// and an impl DISAGREEING on a const still check clean — two spellings
-// drift silently, so the second spelling may not exist). They live in
-// Eval.ckh, not Recognize.ckh, because module references are acyclic
-// (E0601) and Recognize already reads Eval.
+// EVERY declared number of this module is Eval.ckh's, and ONLY Eval.ckh's:
+// the fold word's two boundaries (MAX_INT, MIN_INT), the five expression
+// envelopes (MAX_PD, MAX_CHAIN, MAX_CALL, MAX_LETS, MAX_ARGS) and the three
+// declaration caps (MAX_CONSTS, MAX_FNS, MAX_PARAMS). This module's guards
+// and pigeonhole theorems, Recognize's guards, and the emitter's proofs all
+// read that ONE declaration (a 9th const link must revisit a const because
+// MAX_CONSTS bounds the section; an emitted call tree is acyclic because
+// MAX_CALL does). No copy here, because nothing would bind a copy equal
+// (probe: a header and an impl DISAGREEING on a const still check clean —
+// two spellings drift silently, so the second spelling may not exist). They
+// live in Eval.ckh, not Recognize.ckh, because module references are
+// acyclic (E0601) and Recognize already reads Eval.
 
 // ── the scalar roster — one code per declared type ────────────────────────
 // The ascription word IS the type; this table is the only place a spelling
@@ -522,11 +527,12 @@ fn eval_int_lit(src: Region, t: Token) -> EvalOut {
 
 // ── the grammatical skip ──────────────────────────────────────────────────
 // No name resolution, no values: the shape only. The skip accepts a
-// syntactic SUPERSET of what eval accepts (the widening form anywhere, a
+// syntactic SUPERSET of what eval accepts (the ascription atom anywhere, a
 // trailing comma in an argument list, the TRUTH and TEXT atoms in any
-// position), and eval decides. Refusals: -1 the shape, -2 the nesting
-// envelope, -3 (skip_body only) lets > 4. A negative position in propagates
-// as itself.
+// position, and the four input-idiom productions the header marks SKIP
+// ONLY), and eval decides. Refusals: -1 the shape, -2 the nesting envelope,
+// -3 (skip_body only) lets > 4. A negative position in propagates as
+// itself.
 
 record Step { done: Bool, pos: Int }
 
@@ -534,13 +540,16 @@ fn skip_expr(src: Region, len: Int, pos: Int) -> Int = skip_expr_at(src, len, po
 
 // The skip cycle {skip_expr_at, skip_mul_at, skip_atom_at, skip_args_at,
 // skip_arg, skip_if_at, skip_else_at, skip_cond_at, skip_cand_at,
-// skip_cprim_at, skip_tatom_at}: one activation of each per nesting level,
-// and the nesting guard makes 9 levels exact (paren depth 0..8), so the
-// cycle turns at most 8 times past its first — rec<8>. The `if` vertical
-// ADDED six members and moved no factor: an `if`, each `else if` arm and a
-// truth grouping each pass the SAME guard before they deepen, and a
-// comparison's two operands are sequential, not nested. Exactly one member
-// declares it (E0901 requires one, E0902 forbids it on the others).
+// skip_cprim_at, skip_tatom_at, qcall_tail_at, skip_widen, skip_region_at}:
+// one activation of each per nesting level, and the nesting guard makes 9
+// levels exact (paren depth 0..8), so the cycle turns at most 8 times past
+// its first — rec<8>. The `if` vertical ADDED six members and moved no
+// factor; the INPUT vertical ADDED three and moved no factor either: a
+// qualified call's parentheses ARE parentheses and a plex literal's braces
+// ARE a nesting, so each passes the SAME guard before it deepens, and the
+// 9-level bound is unchanged. A comparison's two operands are sequential,
+// not nested. Exactly one member declares it (E0901 requires one, E0902
+// forbids it on the others).
 fn rec<8> skip_expr_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    if pos < 0 { pos }
    else {
@@ -565,15 +574,78 @@ fn skip_mul_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    }
 }
 
-// `NAME ')' '::' 'Int'` after an open paren — the widening form's tail, or
-// -1 when the shape is an ordinary grouping.
-fn skip_widen(src: Region, len: Int, pos: Int) -> Int {
+// A qualified call's tail from just after its head NAME: `'::' NAME '('
+// [expr (',' expr)*] ')'`, or `pos` itself when no `::` stands there (the
+// head is a bare name). A `::` here COMMITS — no other production spells
+// `NAME '::'` where an atom stands — and a shape that fails past it is the
+// same err 1 the leftover position always earned from the caller's next
+// expectation. A qualified call's parentheses ARE parentheses: the SAME
+// guard, fired before the descent, and the same one number bounds it.
+fn qcall_tail_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) != 50 { pos }
+      else {
+         let pn = Expect::kind(src, len, t.span.end, 1);
+         let pl = Expect::kind(src, len, pn, 42);
+         if pl < 0 { 0 - 1 }
+         else if pd >= MAX_PD { 0 - 2 }
+         else { skip_args_at(src, len, pl, pd + 1) }
+      }
+   }
+}
+
+// The ascription tail's word: `Int`, the fold word's own exit width, or
+// `usize` — the Floor-facing alias of the same wide word, roster hole 10.
+// Both are the skip's; only `Int` folds.
+fn ty_tail_word(src: Region, len: Int, pos: Int) -> Int {
+   let p = Expect::word(src, len, pos, "Int"::String);
+   if p >= 0 { p } else { Expect::word(src, len, pos, "usize"::String) }
+}
+
+// `inner ')' '::' tyword` after an open paren — the ascription atom's tail,
+// or -1 when the shape is an ordinary grouping. The inner is a NAME or a
+// qualified call, told apart by its `::` alone.
+fn skip_widen(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 1 { 0 - 1 }
    else {
-      let p1 = Expect::kind(src, len, t.span.end, 43);
+      let pi = qcall_tail_at(src, len, t.span.end, pd);
+      let p1 = Expect::kind(src, len, pi, 43);
       let p2 = Expect::kind(src, len, p1, 50);
-      Expect::word(src, len, p2, "Int"::String)
+      ty_tail_word(src, len, p2)
+   }
+}
+
+// `'{' NAME ':'` — the three-token lookahead that tells a plex literal from
+// a bare name. A name followed by `{` also stands where a condition stands
+// (`if flag { … }`), so the literal is told apart by its OWN shape, exactly
+// as the ascription atom is told from a grouping: no expression of this
+// grammar spells a `:` inside a brace, so the lookahead is exact.
+fn region_head_at(src: Region, len: Int, pos: Int) -> Bool {
+   let pb = Expect::kind(src, len, pos, 40);
+   let pn = Expect::kind(src, len, pb, 1);
+   Expect::kind(src, len, pn, 51) >= 0
+}
+
+// `'{' NAME ':' atom ',' NAME ':' atom '}'` from just after the head NAME.
+// The braces ARE a nesting — the same guard, fired before the descent — so
+// the two field atoms stand one level deeper. WHICH field words a plex
+// declares is the value world's business: the skip takes any two, which is
+// the superset it is declared to be, and eval refuses the whole form.
+fn skip_region_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pd >= MAX_PD { 0 - 2 }
+   else {
+      let pb = Expect::kind(src, len, pos, 40);
+      let n1 = Expect::kind(src, len, pb, 1);
+      let c1 = Expect::kind(src, len, n1, 51);
+      let a1 = skip_atom_at(src, len, c1, pd + 1);
+      let cm = Expect::kind(src, len, a1, 53);
+      let n2 = Expect::kind(src, len, cm, 1);
+      let c2 = Expect::kind(src, len, n2, 51);
+      let a2 = skip_atom_at(src, len, c2, pd + 1);
+      Expect::kind(src, len, a2, 41)
    }
 }
 
@@ -591,12 +663,17 @@ fn skip_atom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
       if is_leaf_kind(k) { t.span.end }
       else if k == 1 {
          let t2 = Lexer::next_token(src, len, t.span.end);
-         if Lexer::kind_code(t2.kind) != 42 { t.span.end }
+         let k2 = Lexer::kind_code(t2.kind);
+         if k2 == 50 { qcall_tail_at(src, len, t.span.end, pd) }
+         else if (k2 == 40) && region_head_at(src, len, t.span.end) {
+            skip_region_at(src, len, t.span.end, pd)
+         }
+         else if k2 != 42 { t.span.end }
          else if pd >= MAX_PD { 0 - 2 }
          else { skip_args_at(src, len, t2.span.end, pd + 1) }
       }
       else if k == 42 {
-         let w = skip_widen(src, len, t.span.end);
+         let w = skip_widen(src, len, t.span.end, pd);
          if w >= 0 { w }
          else if pd >= MAX_PD { 0 - 2 }
          else {
@@ -749,15 +826,27 @@ fn skip_tatom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    }
 }
 
+// The dead-side walks, each from depth 0 — a skipped arm and a skipped
+// short-circuit operand measure their OWN envelope, exactly as an uncalled
+// fn body does. The eval cycle enters them here and so does the emitter,
+// through the ONE spelling (Law 2).
+fn skip_else(src: Region, len: Int, pos: Int) -> Int = skip_else_at(src, len, pos, 0)
+
+fn skip_cand(src: Region, len: Int, pos: Int) -> Int = skip_cand_at(src, len, pos, 0)
+
+fn skip_cprim(src: Region, len: Int, pos: Int) -> Int = skip_cprim_at(src, len, pos, 0)
+
 fn skip_body(src: Region, len: Int, pos: Int) -> Int = skip_lets(src, len, pos, 0)
 
-// let* then the tail expr. Four lets are the shape, a fifth is -3. Five
-// activations at most — rec<4>.
+// let* then the tail. Four lets are the shape, a fifth is -3. Five
+// activations at most — rec<4>: the release statement is ONE optional step
+// BETWEEN the lets and the tail expression, no member of this cycle, so the
+// let count still bounds every turn and the number is unchanged.
 fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
    if pos < 0 { pos }
    else {
       let t = Lexer::next_token(src, len, pos);
-      if Lexer::kind_code(t.kind) != 128 { skip_expr(src, len, pos) }
+      if Lexer::kind_code(t.kind) != 128 { skip_tail(src, len, pos) }
       else if nl >= MAX_LETS { 0 - 3 }
       else {
          let pn = Expect::kind(src, len, t.span.end, 1);
@@ -765,6 +854,31 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
          let px = skip_expr(src, len, pe);
          let ps = Expect::kind(src, len, px, 52);
          if ps < 0 { ps } else { skip_lets(src, len, ps, nl + 1) }
+      }
+   }
+}
+
+// The body's tail: at most ONE qualified-call statement — the release the
+// carve idiom spells last — and then the tail expression. AT MOST once, and
+// only HERE: a SECOND statement leaves its `;` where the tail expression
+// ended, and a statement BEFORE the lets leaves the `let` keyword where an
+// atom was expected. Both are the shape refusal the walk already carried,
+// so the one optional step admits exactly one release and nothing else.
+fn skip_tail(src: Region, len: Int, pos: Int) -> Int =
+   skip_expr(src, len, skip_stmt(src, len, pos))
+
+// `NAME '::' NAME '(' args ')' ';'`, or `pos` itself when no such statement
+// stands there. A statement is its OWN expression, so it starts at paren
+// depth 0 — the law a fn body and a const initializer already keep.
+fn skip_stmt(src: Region, len: Int, pos: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) != 1 { pos }
+      else {
+         let t2 = Lexer::next_token(src, len, t.span.end);
+         if Lexer::kind_code(t2.kind) != 50 { pos }
+         else { Expect::kind(src, len, qcall_tail_at(src, len, t.span.end, 0), 52) }
       }
    }
 }
@@ -992,7 +1106,7 @@ record Args { err: Int, done: Bool, n: Int, a0: Int, a1: Int, a2: Int, a3: Int, 
 
 record ArgStep { err: Int, done: Bool, has: Bool, value: Int, after: Int }
 
-record Widen { found: Bool, name: Span, after: Int }
+record Widen { found: Bool, form: Bool, name: Span, after: Int }
 
 fn no_args() -> Args =
    Args { err: 0, done: false, n: 0, a0: 0, a1: 0, a2: 0, a3: 0, after: 0 }
@@ -1029,17 +1143,29 @@ fn build_frame(ps: Params, ac: Args) -> Slots {
    if ps.n > 3 { bind(f3, param_span(ps, 3), arg_value(ac, 3)) } else { f3 }
 }
 
-// `'(' NAME ')' '::' 'Int'` — the narrow-const widening, told from a
-// grouping by lookahead alone. `pos` is just after the open paren.
+fn no_widen() -> Widen = Widen { found: false, form: false, name: nil_span(), after: 0 }
+
+// `'(' inner ')' '::' tyword` — the ascription atom, told from a grouping by
+// lookahead alone. `pos` is just after the open paren.
+//
+// `found` is the ONE member this fold computes: a bare NAME under `Int`, the
+// narrow-const widening. `form` is the WHOLE production the skip walks — a
+// qualified call as the inner, `usize` as the word — and eval refuses every
+// other member of it with err 1. That refusal moves no program's verdict:
+// the skip refused these spellings before the production grew, and eval
+// never runs on a program pass 1 refused.
 fn widen_head(src: Region, len: Int, pos: Int) -> Widen {
    let t = Lexer::next_token(src, len, pos);
-   if Lexer::kind_code(t.kind) != 1 { Widen { found: false, name: nil_span(), after: 0 } }
+   if Lexer::kind_code(t.kind) != 1 { no_widen() }
    else {
-      let p1 = Expect::kind(src, len, t.span.end, 43);
+      let pi = qcall_tail_at(src, len, t.span.end, 0);
+      let p1 = Expect::kind(src, len, pi, 43);
       let p2 = Expect::kind(src, len, p1, 50);
       let p3 = Expect::word(src, len, p2, "Int"::String);
-      if p3 < 0 { Widen { found: false, name: nil_span(), after: 0 } }
-      else { Widen { found: true, name: t.span, after: p3 } }
+      let pw = ty_tail_word(src, len, p2);
+      if pw < 0 { no_widen() }
+      else if (pi == t.span.end) && (p3 >= 0) { Widen { found: true, form: true, name: t.span, after: p3 } }
+      else { Widen { found: false, form: true, name: nil_span(), after: pw } }
    }
 }
 
@@ -1122,7 +1248,14 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    if k == 2 { eval_int_lit(src, t) }
    else if k == 1 {
       let t2 = Lexer::next_token(src, len, t.span.end);
-      if Lexer::kind_code(t2.kind) == 42 {
+      let k2 = Lexer::kind_code(t2.kind);
+      // A qualified call and a plex literal are the skip's declared
+      // superset and no value of this fold: each names a RUNTIME construct
+      // the emitter compiles, so each is err 1 here — the verdict the skip
+      // itself carried before the production grew.
+      if k2 == 50 { err_out(1) }
+      else if (k2 == 40) && region_head_at(src, len, t.span.end) { err_out(1) }
+      else if k2 == 42 {
          if !cx.in_fn { err_out(1) }
          else if cx.pd >= MAX_PD { err_out(8) }
          else {
@@ -1150,6 +1283,7 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
             if r.err != 0 { r } else { ok_out(r.value, w.after) }
          }
       }
+      else if w.form { err_out(1) }
       else if cx.pd >= MAX_PD { err_out(8) }
       else {
          let inner = eval_expr_at(src, len, t.span.end, deeper(cx));
@@ -1193,7 +1327,7 @@ fn eval_if_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
             let pl = Expect::kind(src, len, pc, 137);
             if pl < 0 { err_out(1) }
             else {
-               let d = skip_else_at(src, len, pl, 0);
+               let d = skip_else(src, len, pl);
                if d < 0 { skip_verdict(d) } else { ok_out(th.value, d) }
             }
          }
@@ -1246,7 +1380,7 @@ fn eval_cond_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       let t = Lexer::next_token(src, len, l.after);
       if !glyph2_is(src, t, 124, 124) { l }
       else if l.value == 1 {
-         let d = skip_cand_at(src, len, t.span.end, 0);
+         let d = skip_cand(src, len, t.span.end);
          if d < 0 { skip_verdict(d) } else { ok_out(1, d) }
       }
       else { eval_cand_at(src, len, t.span.end, cx) }
@@ -1260,7 +1394,7 @@ fn eval_cand_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       let t = Lexer::next_token(src, len, l.after);
       if !glyph2_is(src, t, 38, 38) { l }
       else if l.value == 0 {
-         let d = skip_cprim_at(src, len, t.span.end, 0);
+         let d = skip_cprim(src, len, t.span.end);
          if d < 0 { skip_verdict(d) } else { ok_out(0, d) }
       }
       else { eval_cprim_at(src, len, t.span.end, cx) }
@@ -1518,6 +1652,21 @@ fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, ty: Int) -> EvalOu
 fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
    eval_body_at(src, len, pos, top_cx(sec, 1, true), 0)
 
+// A fn body folded from OUTSIDE the cycle, under a frame the caller built
+// and at the caller's own call depth: the emitter folds a call it decided
+// to fold, and the verdict must be the one an in-eval call reaches — the
+// same body, the same bindings, the same envelopes (Law 2: one meaning).
+// A callee body is a NEW expression — paren depth 0, a fresh const chain,
+// the declared Int return — which is exactly `callee_cx`'s law, stated here
+// against the caller's `call` rather than derived from a caller context.
+fn eval_called_body(src: Region, len: Int, body: Int, sec: Int, fr: Slots, call: Int) -> EvalOut =
+   eval_body_at(src, len, body,
+      Cx { sec: sec, ty: 1, in_fn: true, chain: 0, call: call, pd: 0, fr: fr }, 0)
+
+// A TRUTH expression at a fresh const chain — the class's whole entry.
+fn eval_truth(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
+   eval_truth_at(src, len, pos, sec, 0)
+
 // ── tests — the machine's word (Law 3) ────────────────────────────────────
 // Byte offsets are computed, never counted: the prefix through a
 // construct's start IS its position, so `Bytes::str_len` of that prefix is
@@ -1540,6 +1689,9 @@ fn body_str256(s: String<256>) -> EvalOut =
 
 fn skip_str256(s: String<256>) -> Int =
    skip_expr(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int, 0)
+
+fn skip_body256(s: String<256>) -> Int =
+   skip_body(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int, 0)
 
 // A whole program: `sec` is the position after `mod Main`, `pos` the
 // position after the body's open brace — the length of `head`.
@@ -2140,4 +2292,108 @@ test fn the_skip_agrees_with_the_eval_on_where_an_if_ends() -> Unit {
    Assert::check(e.err == 0 && e.value == 42, "the if folds to its then-branch");
    Assert::check(skip_expr(src, n, 0) == e.after, "the skip lands where the eval landed");
    Assert::check(skip_body(src, n, 0) == e.after, "the body skip walks an if tail too");
+}
+
+// ── the input idiom: the skip's four new productions ──────────────────────
+// Each cell states the SUPERSET from both sides — the skip walks the whole
+// spelling, and the fold refuses it with err 1 — because a superset nobody
+// measured from both directions is a claim, not a law (Law 4).
+
+test fn the_skip_walks_a_qualified_call_wherever_an_atom_stands() -> Unit {
+   let carve = "Floor::mmap((K)::usize)"::String<256>;
+   let read = "Floor::read_bytes(0,buf,LEN)"::String<256>;
+   let byte = "Bytes::at(buf,0)"::String<256>;
+   Assert::check(skip_str256(carve) == carve.value.len::Int, "a qualified call with an ascribed argument is one atom");
+   Assert::check(skip_str256(read) == read.value.len::Int, "three arguments walk as a call's do");
+   Assert::check(skip_str256(byte) == byte.value.len::Int, "so does a two-argument one");
+}
+
+test fn the_fold_refuses_a_qualified_call_as_a_value() -> Unit {
+   let carve = body_str256("Floor::mmap((K)::usize)"::String<256>);
+   let byte = body_str256("Bytes::at(buf,0)"::String<256>);
+   Assert::check(carve.err == 1, "a carve is a runtime construct, never a number this fold computes");
+   Assert::check(byte.err == 1, "neither is an input byte");
+}
+
+// The head of a qualified call is an ordinary NAME, so a DECLARED name in
+// that position must refuse too: the `::` is what decides, never the
+// spelling that precedes it.
+test fn a_declared_name_does_not_become_a_qualified_call() -> Unit {
+   let prog = "mod Main\nconst A:Int=1;\nfn m()->Int{A::at(0)}"::String;
+   let head = "mod Main\nconst A:Int=1;\nfn m()->Int{"::String;
+   Assert::check(prog_out(prog, head).err == 1, "a const's name under a `::` is still the qualified call the fold refuses");
+}
+
+test fn the_ascription_atom_takes_both_words_and_both_inners() -> Unit {
+   let name_usize = "(K)::usize"::String<256>;
+   let call_int = "(Bytes::at(buf,0))::Int"::String<256>;
+   let call_usize = "(Bytes::at(buf,0))::usize"::String<256>;
+   Assert::check(skip_str256(name_usize) == name_usize.value.len::Int, "`usize` is the ascription's other word");
+   Assert::check(skip_str256(call_int) == call_int.value.len::Int, "a qualified call is the ascription's other inner");
+   Assert::check(skip_str256(call_usize) == call_usize.value.len::Int, "and the two grow independently");
+}
+
+test fn the_fold_computes_only_the_narrow_const_widening() -> Unit {
+   let narrow = "mod Main\nconst E:u8=42;\nfn m()->Int{(E)::Int}"::String;
+   let narrowh = "mod Main\nconst E:u8=42;\nfn m()->Int{"::String;
+   let wide = "mod Main\nconst E:u8=42;\nfn m()->Int{(E)::usize}"::String;
+   let wideh = "mod Main\nconst E:u8=42;\nfn m()->Int{"::String;
+   let call = body_str256("(Bytes::at(buf,0))::Int"::String<256>);
+   Assert::check(prog_out(narrow, narrowh).value == 42, "`(NAME)::Int` is the one member this fold computes");
+   Assert::check(prog_out(wide, wideh).err == 1, "the same const under `usize` is the Floor's width, not the exit's");
+   Assert::check(call.err == 1, "a qualified call inside the ascription is refused with the call itself");
+}
+
+// A name followed by `{` is also where a condition stands, so the plex
+// literal is told apart by `'{' NAME ':'` and nothing else.
+test fn the_skip_walks_a_plex_literal_and_still_walks_a_bare_condition() -> Unit {
+   let plex = "Region{offset:base,size:(K)::usize}"::String<256>;
+   let cond = "if flag{42}else{7}"::String<256>;
+   Assert::check(skip_str256(plex) == plex.value.len::Int, "two fields and their atoms are one plex literal");
+   Assert::check(skip_str256(cond) == cond.value.len::Int, "a bare name before a brace is still a condition");
+}
+
+test fn the_fold_refuses_a_plex_literal_as_a_value() -> Unit {
+   let o = body_str256("Region{offset:1,size:2}"::String<256>);
+   Assert::check(o.err == 1, "a plex over the carve is no number this fold computes");
+}
+
+// The whole idiom as one body: three lets, the release statement, the tail.
+test fn the_body_skip_walks_the_whole_input_idiom() -> Unit {
+   let b = "let base=Floor::mmap((K)::usize);let buf=Region{offset:base,size:(K)::usize};let n=Floor::read_bytes(0,buf,K);Floor::munmap(base,(K)::usize);n"::String<256>;
+   Assert::check(skip_body256(b) == b.value.len::Int, "the carve, the plex, the read, the release and the tail are one body's shape");
+   Assert::check(body_str256(b).err == 1, "and not one number of them folds");
+}
+
+// The release stands in exactly ONE position: after every let, before the
+// tail. Both neighbours of that position are the shape refusal the walk
+// already carried.
+test fn the_release_statement_stands_once_and_only_before_the_tail() -> Unit {
+   let before = "Floor::f(1);let a=1;a"::String;
+   let twice = "let a=1;Floor::f(a);Floor::g(a);a"::String;
+   let head = "let a=1;Floor::f(a);Floor::g(a)"::String;
+   Assert::check(skip_body(Bytes::of_str(before), Bytes::str_len(before), 0) == (0 - 1),
+      "a statement before the lets leaves the `let` where an atom was expected");
+   Assert::check(skip_body(Bytes::of_str(twice), Bytes::str_len(twice), 0) == Bytes::str_len(head),
+      "a second statement is the tail expression, and its `;` is left for the caller to refuse");
+}
+
+// The emitter folds a call from outside the cycle and must reach the SAME
+// verdict the cycle reaches on it: the same body, the same bindings, the
+// same envelopes (Law 2).
+test fn a_called_body_folds_the_same_from_outside_the_cycle() -> Unit {
+   let p = "mod Main\nfn s(x:Int,y:Int)->Int{x+y}\nfn m()->Int{s(10,12)}"::String;
+   let head = "mod Main\nfn s(x:Int,y:Int)->Int{x+y}\nfn m()->Int{"::String;
+   let src = Bytes::of_str(p);
+   let n = Bytes::str_len(p);
+   let sec = Bytes::str_len("mod Main"::String);
+   let nm = Lexer::next_token(src, n, Bytes::str_len("mod Main\nfn "::String));
+   let fr = find_fn(src, n, sec, nm.span);
+   let f1 = bind(empty_frame(), param_span(fr.ps, 0), 10);
+   let f2 = bind(f1, param_span(fr.ps, 1), 12);
+   let out = eval_called_body(src, n, fr.body, sec, f2, 0);
+   let inside = prog_out(p, head);
+   Assert::check(fr.found && (fr.ps.n == 2), "the scan finds the callee and its two params");
+   Assert::check(out.err == 0 && out.value == 22, "the caller-built frame folds the body");
+   Assert::check((out.err == inside.err) && (out.value == inside.value), "the in-eval call reaches the same verdict");
 }

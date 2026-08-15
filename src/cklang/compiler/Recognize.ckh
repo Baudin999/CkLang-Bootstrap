@@ -13,8 +13,30 @@ returned Outcome, never a crash. Impl and tests in Recognize.ck.
 
 record Outcome { ok: Bool, err: Int, value: Int }
 
-/// <summary>Walk the source region's tokens against the accepted shape and
-/// fold it. `ok` true carries the program's number in `value`; `ok` false
+record Prep { err: Int, sec: Int, body: Int }
+
+record Decl { kind: Int, err: Int, name: Token, after: Int }
+
+/// <summary>The ONE declaration stepper every pass shares: the declaration
+/// standing at `pos`, read in place — `kind` 1 const, 2 fn, 0 none — with
+/// its name token and `after`, the position past its last token. There is
+/// no declaration table: a pass that needs the declarations re-walks them
+/// from `sec` (Law 1), and it re-walks them through this.</summary>
+fn next_decl(src: Region, len: Int, pos: Int) -> Decl
+
+/// <summary>The whole pipeline BEFORE main's body: the module head, the
+/// const and fn declarations, Eof, the one entry point, the duplicate law,
+/// and every const initializer folded (referenced or not). `err` 0 carries
+/// `sec` — the decl section's start, where every scan begins — and `body`,
+/// the position just after main's `{`; any other `err` names the refusing
+/// law from the table below and both positions are -1. The refusal ORDER is
+/// the pipeline's: shape, then duplicates, then the const folds. Whoever
+/// walks main's body afterwards — this module's fold, the emitter's walk —
+/// may trust every declaration's shape and every const's number.</summary>
+fn prepare(src: Region, len: Int) -> Prep
+
+/// <summary>`prepare`, then main's body folded to ONE number, then the exit
+/// range. `ok` true carries the program's number in `value`; `ok` false
 /// carries the refusing law in `err`, the table Eval's EvalOut.err shares:
 /// 1 shape (incl. unknown name), 2 program value outside 0..=255, 3 value
 /// outside its declared width, 4 divisor is zero, 5 Int overflow, 6 const

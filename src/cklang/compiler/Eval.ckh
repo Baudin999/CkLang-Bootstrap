@@ -28,6 +28,15 @@ that refuses a call there. A choice folds ONE side — the condition folds,
 the SELECTED branch or operand folds, and the unselected one is judged by
 SHAPE alone, its value never computed.
 
+The grammatical skip walks a declared SUPERSET of what folds. Four of its
+productions are the input idiom — a qualified call `NAME::NAME(args)`, a
+plex literal `NAME { NAME: atom, NAME: atom }`, the ascription atom
+`(inner)::('Int'|'usize')` over either inner, and ONE qualified-call
+statement between a body's lets and its tail. Every one of them is a
+RUNTIME construct, so this module folds none of them: each is err 1 here,
+which is the verdict the skip itself carried before the productions grew.
+Gen is the module that reads them.
+
 The error table (`EvalOut.err`; 0 = ok) — 2, 7, 12 and 13 are Recognize's:
 1 shape refusal / unknown name · 3 value outside its declared width · 4
 divisor is zero · 5 Int overflow · 6 const cycle · 8 paren depth > 8 · 9
@@ -44,6 +53,28 @@ record EvalOut { err: Int, value: Int, after: Int }
 const MAX_CONSTS: Int = 8;
 const MAX_FNS: Int = 8;
 const MAX_PARAMS: Int = 4;
+
+/// <summary>The fold word's two boundaries — the checked i64's own floor
+/// and ceiling. One declaration: the arithmetic that checks against them
+/// and the emitter's intervals that prove against them read the same two
+/// numbers.</summary>
+const MAX_INT: Int = 9223372036854775807;
+const MIN_INT: Int = (0 - 9223372036854775807) - 1;
+
+/// <summary>The expression envelopes, each guard firing BEFORE the
+/// recursion it protects, so no input reaches a `rec<N>` reservation:
+/// paren depth per expression (a 9th nesting is err 8), const-reference
+/// chain (err 6), call depth (err 10), lets per body (err 14), args per
+/// call (err 1). A nesting is a paren, an argument list, an `if` with each
+/// of its arms, a truth grouping, a qualified call's parens or a plex
+/// literal's braces — ONE number bounds every descent inside one
+/// expression. The chain and call envelopes are EXACT cycle detection by
+/// pigeonhole against MAX_CONSTS and MAX_FNS, not heuristics.</summary>
+const MAX_PD: Int = 8;
+const MAX_CHAIN: Int = 8;
+const MAX_CALL: Int = 8;
+const MAX_LETS: Int = 4;
+const MAX_ARGS: Int = 4;
 
 /// <summary>The type code the ascription word `t` spells, -1 when the word
 /// is not a scalar type. Transparent aliases share their target's code —
@@ -78,3 +109,138 @@ fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, ty: Int) -> EvalOu
 /// call depth 0. err 0 carries the value and the position after the tail
 /// expr.</summary>
 fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut
+
+// ── the surface the emitter reads ─────────────────────────────────────────
+// Gen walks the SAME grammar this module folds and must reach the SAME
+// verdict on every construct it does not emit, so it reads this module's
+// own scans, its own checked arithmetic and its own dead-side skips rather
+// than spelling a second copy of any of them (Law 2: one name, one
+// meaning). Nothing below is new behaviour: each is an existing internal,
+// declared.
+
+/// <summary>Whether the type code names the NUMBER class (the widths
+/// `ty_min`/`ty_max` span). Bool, Char and every off-roster word are
+/// false.</summary>
+fn is_number(code: Int) -> Bool
+
+/// <summary>The declared floor and ceiling of NUMBER code `code`, read off
+/// its own row in stdlib/Floor.ckh. A code off the NUMBER class spans an
+/// empty range, so nothing fits it.</summary>
+fn ty_min(code: Int) -> Int
+fn ty_max(code: Int) -> Int
+
+/// <summary>Whether `v` meets code `code`'s declared width — both
+/// directions, no slack (Law 4). The DECLARATION site is where a width
+/// judges.</summary>
+fn fit_ok(code: Int, v: Int) -> Bool
+
+/// <summary>The CERT pre-checks: whether `a + b`, `a - b` or `a * b` leaves
+/// the fold word. Every op is pre-checked, so the machine op can never wrap
+/// or trap — and an interval the emitter cannot prove inside the word is a
+/// refusal, never a runtime check (Law 1).</summary>
+fn add_ovf(a: Int, b: Int) -> Bool
+fn sub_ovf(a: Int, b: Int) -> Bool
+fn mul_ovf(a: Int, b: Int) -> Bool
+
+/// <summary>The one decimal literal at `t`: err 0 carries its number and
+/// the position after it; a non-decimal token is not the shape (err 1) and
+/// a decimal past the word is err 5.</summary>
+fn eval_int_lit(src: Region, t: Token) -> EvalOut
+
+/// <summary>Whether a parameter list repeats another parameter, a const or
+/// a fn — one visibility set, no shadowing (Law 2). err 9's
+/// question.</summary>
+fn params_dup(src: Region, len: Int, sec: Int, ps: Params) -> Bool
+
+/// <summary>The checked folds, `op` being the operator's one byte: 43 `+`
+/// and 45 `-` for `apply_add`, 42 `*` 47 `/` 37 `%` for `apply_mul`. err 4
+/// is a zero divisor, err 5 the word's boundary; err 0 carries the value
+/// and `after`.</summary>
+fn apply_add(op: Int, a: Int, b: Int, after: Int) -> EvalOut
+fn apply_mul(op: Int, a: Int, b: Int, after: Int) -> EvalOut
+
+/// <summary>The operator token's one byte, 0 when no one-byte Glyph stands
+/// at `t`; and which class that byte names.</summary>
+fn op_char(src: Region, t: Token) -> Int
+fn is_add_op(op: Int) -> Bool
+fn is_mul_op(op: Int) -> Bool
+
+/// <summary>Whether `t` is the two-byte Glyph spelling bytes `b0` `b1` —
+/// the lexer's own longest match, never a byte re-scanned here.</summary>
+fn glyph2_is(src: Region, t: Token, b0: Int, b1: Int) -> Bool
+
+/// <summary>One comparison operator: `code` 0 when none stands at `pos`,
+/// else 1 `<` 2 `<=` 3 `>` 4 `>=` 5 `==` 6 `!=`, with the position after
+/// it.</summary>
+record CmpOp { code: Int, after: Int }
+fn cmp_op_at(src: Region, len: Int, pos: Int) -> CmpOp
+
+/// <summary>The comparison's truth as the two numbers 0 and 1 of the fold
+/// word. Both operands are already exact, so nothing overflows.</summary>
+fn compare(code: Int, a: Int, b: Int) -> Int
+
+/// <summary>A fn's parameter list: `bad` when the shape refuses, `n` the
+/// count (at most MAX_PARAMS), the four name spans, and `after` the
+/// position past the `)`. `param_span` reads slot `i`.</summary>
+record Params { bad: Bool, n: Int, p0: Span, p1: Span, p2: Span, p3: Span, after: Int }
+fn param_span(ps: Params, i: Int) -> Span
+
+/// <summary>The fn declaration a name spells, found by re-scanning the decl
+/// section from `sec` — the source region IS the symbol table. `found` with
+/// its params and the position just after its `{`; `bad` when a declaration
+/// in the way has no shape.</summary>
+record FnRef { found: Bool, bad: Bool, ps: Params, body: Int }
+fn find_fn(src: Region, len: Int, sec: Int, sp: Span) -> FnRef
+
+/// <summary>The const declaration a name spells, by the same scan: `code`
+/// its declared type code and `init` its initializer's position.</summary>
+record ConstRef { found: Bool, bad: Bool, code: Int, init: Int }
+fn find_const(src: Region, len: Int, sec: Int, sp: Span) -> ConstRef
+
+/// <summary>The position past the whole const section — where the fn decls
+/// begin; all consts precede all fns. `k` is the count already walked, 0 at
+/// the section start — MAX_CONSTS bounds the walk, so rec<8> is the whole
+/// envelope.</summary>
+fn rec<8> skip_consts(src: Region, len: Int, pos: Int, k: Int) -> Int
+
+/// <summary>A frame: at most 8 bindings — the params first, then the lets,
+/// in binding order — each a name span and its value. One visibility set,
+/// no shadowing (Law 2), so slot order IS binding order and the first match
+/// is the only match. Nothing allocates: `bind` returns a value the
+/// caller's frame already holds room for, `frame_index` is the slot a name
+/// spells (-1 for none) and `slot_value` reads it.</summary>
+record Slots {
+   n: Int,
+   n0: Span, v0: Int,
+   n1: Span, v1: Int,
+   n2: Span, v2: Int,
+   n3: Span, v3: Int,
+   n4: Span, v4: Int,
+   n5: Span, v5: Int,
+   n6: Span, v6: Int,
+   n7: Span, v7: Int,
+}
+fn empty_frame() -> Slots
+fn bind(f: Slots, sp: Span, v: Int) -> Slots
+fn frame_index(src: Region, f: Slots, sp: Span) -> Int
+fn slot_value(f: Slots, i: Int) -> Int
+
+/// <summary>Evaluate the fn body at `body` under the frame `fr` the CALLER
+/// built, at call depth `call`. The verdict is identical to the one an
+/// in-eval call reaches on the same body with the same bindings: a callee
+/// body is a NEW expression — paren depth 0, a fresh const chain, the
+/// declared Int return — and the call envelope still counts from
+/// `call`.</summary>
+fn eval_called_body(src: Region, len: Int, body: Int, sec: Int, fr: Slots, call: Int) -> EvalOut
+
+/// <summary>Evaluate a TRUTH expression (`true`, `false` or a Bool const's
+/// name) at a fresh const chain.</summary>
+fn eval_truth(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut
+
+/// <summary>The dead-side skips, each from depth 0 — a skipped `else` tail,
+/// a skipped `&&`/`||` operand. A dead side measures its OWN envelope,
+/// exactly as an uncalled fn body does. Returns as `skip_expr`
+/// does.</summary>
+fn skip_else(src: Region, len: Int, pos: Int) -> Int
+fn skip_cand(src: Region, len: Int, pos: Int) -> Int
+fn skip_cprim(src: Region, len: Int, pos: Int) -> Int

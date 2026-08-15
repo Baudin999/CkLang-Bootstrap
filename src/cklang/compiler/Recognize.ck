@@ -58,8 +58,6 @@ record Decl { kind: Int, err: Int, name: Token, after: Int }
 
 fn err_out(e: Int) -> Outcome = Outcome { ok: false, err: e, value: 0 }
 
-fn shape_err() -> Outcome = err_out(1)
-
 fn range_err() -> Outcome = err_out(2)
 
 fn shape_step() -> Step = Step { err: 1, pos: 0 - 1 }
@@ -280,35 +278,55 @@ fn rec<8> fold_consts(src: Region, len: Int, pos: Int, sec: Int) -> Int {
 }
 
 // ── the walk ──────────────────────────────────────────────────────────────
+// Everything BEFORE main's body is one pipeline, `prepare`, and the refusal
+// ORDER is part of it: shape (module head, declarations, Eof, an entry
+// point) before duplicates before the const folds before the body. A
+// program refused by an earlier law never reaches a later one, so a walk
+// past `prepare` may trust every declaration's shape and every const's
+// number.
 
-fn recognize(src: Region, len: Int) -> Outcome {
+// The pipeline's verdict: `err` 0 carries the decl section's start and
+// main's body position, both valid; any other `err` names the refusing law
+// and both positions are -1.
+record Prep { err: Int, sec: Int, body: Int }
+
+fn bad_prep(e: Int) -> Prep = Prep { err: e, sec: 0 - 1, body: 0 - 1 }
+
+fn prepare(src: Region, len: Int) -> Prep {
    let pm = Expect::kind(src, len, 0, 101);              // 'mod'
    let sec = Expect::word(src, len, pm, "Main"::String);
-   if sec < 0 { shape_err() } else { walk_decls(src, len, sec) }
+   if sec < 0 { bad_prep(1) } else { prep_decls(src, len, sec) }
 }
 
-fn walk_decls(src: Region, len: Int, sec: Int) -> Outcome {
+fn prep_decls(src: Region, len: Int, sec: Int) -> Prep {
    let cs = walk_consts(src, len, sec, 0);
-   if cs.err != 0 { err_out(cs.err) }
+   if cs.err != 0 { bad_prep(cs.err) }
    else {
       let fs = walk_fns(src, len, cs.pos, 0);
-      if fs.err != 0 { err_out(fs.err) }
-      else if Expect::kind(src, len, fs.pos, 98) < 0 { shape_err() }
+      if fs.err != 0 { bad_prep(fs.err) }
+      else if Expect::kind(src, len, fs.pos, 98) < 0 { bad_prep(1) }
       else {
          let body = main_body_at(src, len, sec);
-         if body < 0 { shape_err() } else { fold_program(src, len, sec, body) }
+         if body < 0 { bad_prep(1) } else { prep_folds(src, len, sec, body) }
       }
    }
 }
 
-fn fold_program(src: Region, len: Int, sec: Int, body: Int) -> Outcome {
+fn prep_folds(src: Region, len: Int, sec: Int, body: Int) -> Prep {
    let dup = check_dups(src, len, sec, sec);
-   if dup != 0 { err_out(dup) }
+   if dup != 0 { bad_prep(dup) }
    else {
       let cf = fold_consts(src, len, sec, sec);
-      if cf != 0 { err_out(cf) }
-      else { exit_value(Eval::eval_fn_body(src, len, body, sec)) }
+      if cf != 0 { bad_prep(cf) } else { Prep { err: 0, sec: sec, body: body } }
    }
+}
+
+// The whole recognizer: the pipeline, then main's body folded to ONE number
+// (Law 1), then the exit range.
+fn recognize(src: Region, len: Int) -> Outcome {
+   let p = prepare(src, len);
+   if p.err != 0 { err_out(p.err) }
+   else { exit_value(Eval::eval_fn_body(src, len, p.body, p.sec)) }
 }
 
 // The program's one number as the exit immediate — in 0..=255 or refused;
@@ -325,6 +343,9 @@ fn exit_value(out: EvalOut) -> Outcome {
 // words are read here instead, which is exactly what those two read.
 fn recognize_str(s: String<256>) -> Outcome =
    recognize(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int)
+
+fn prepare_str(s: String<256>) -> Prep =
+   prepare(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int)
 
 // ── tests — the machine's word (Law 3) ────────────────────────────────────
 
@@ -701,4 +722,50 @@ test fn a_call_chain_folds_to_the_depth_envelope() -> Unit {
 test fn a_recursive_fn_is_refused() -> Unit {
    let o = recognize_str("mod Main\nfn f() -> Int { f() }\nfn main() -> Int { f() }"::String<256>);
    Assert::check(o.err == 10, "an unbounded chain names the call-depth law");
+}
+
+// ── the pipeline before main's body ───────────────────────────────────────
+
+test fn the_pipeline_stops_at_mains_body_and_names_where_it_starts() -> Unit {
+   let p = prepare_str("mod Main\nfn main() -> Int { 42 }"::String<256>);
+   Assert::check(p.err == 0, "the canonical program passes every law before the body");
+   Assert::check(p.sec == Bytes::str_len("mod Main"::String), "the decl section starts after the module head");
+   Assert::check(p.body == Bytes::str_len("mod Main\nfn main() -> Int {"::String), "the body starts after main's open brace");
+}
+
+// The refusal ORDER is the pipeline's, and `recognize` is that pipeline plus
+// the body fold: on every program the pipeline refuses, the two agree.
+test fn the_pipeline_and_the_recognizer_name_the_same_law() -> Unit {
+   let shape = "mod Other\nfn main() -> Int { 42 }"::String<256>;
+   let dup = "mod Main\nconst A: Int = 1;\nconst A: Int = 2;\nfn main() -> Int { 1 }"::String<256>;
+   let cycle = "mod Main\nconst A: Int = B;\nconst B: Int = A;\nfn main() -> Int { 1 }"::String<256>;
+   Assert::check((prepare_str(shape).err == 1) && (recognize_str(shape).err == 1), "a wrong module head is the shape law, both ways");
+   Assert::check((prepare_str(dup).err == 9) && (recognize_str(dup).err == 9), "a repeated name is the duplicate law, both ways");
+   Assert::check((prepare_str(cycle).err == 6) && (recognize_str(cycle).err == 6), "a const cycle is the cycle law, both ways");
+   Assert::check(prepare_str(dup).body == (0 - 1), "a refused pipeline carries no position");
+}
+
+// ── the input idiom: a shape the fold refuses ─────────────────────────────
+// The two verdicts SPLIT here, and the split is the whole point: the
+// pipeline accepts the idiom's shape, and the fold refuses its runtime
+// constructs with err 1 — the law until Gen compiles them.
+
+test fn the_input_idiom_is_a_shape_whose_value_the_fold_refuses() -> Unit {
+   let s = "mod Main\nconst K: Int = 4;\nfn main() -> Int { let b = Floor::mmap((K)::usize); let r = Region { offset: b, size: (K)::usize }; let n = Floor::read_bytes(0, r, K); Floor::munmap(b, (K)::usize); n }"::String<256>;
+   Assert::check(prepare_str(s).err == 0, "the carve, the plex, the read and the release are the accepted shape");
+   Assert::check(recognize_str(s).err == 1, "and no number of them folds: the fold refuses every runtime construct");
+}
+
+test fn the_floor_width_is_not_the_exit_width() -> Unit {
+   let exit = recognize_str("mod Main\nconst K: u8 = 42;\nfn main() -> Int { (K)::Int }"::String<256>);
+   let floor = recognize_str("mod Main\nconst K: u8 = 42;\nfn main() -> Int { (K)::usize }"::String<256>);
+   Assert::check(exit.ok && (exit.value == 42), "`Int` is the ascription the fold computes");
+   Assert::check(floor.err == 1, "`usize` names the Floor's width, which no exit immediate wears");
+}
+
+test fn a_second_release_statement_is_not_the_bodys_shape() -> Unit {
+   let one = "mod Main\nfn main() -> Int { let b = 1; Floor::munmap(b, b); 42 }"::String<256>;
+   let two = "mod Main\nfn main() -> Int { let b = 1; Floor::munmap(b, b); Floor::munmap(b, b); 42 }"::String<256>;
+   Assert::check(prepare_str(one).err == 0, "one release stands between the lets and the tail");
+   Assert::check(prepare_str(two).err == 1, "a second one is not the shape: the `;` is left where the brace was expected");
 }
