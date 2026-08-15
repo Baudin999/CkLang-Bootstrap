@@ -181,3 +181,62 @@ compression's parent before that).
 ## Open
 
 (none — owner veto windows open on #44 doctrine, #46(3), #50)
+
+51. **Ordering: the stack phase has hit the placement wall — close it at its
+    honest position, or hold it open?** (Asked by the stack-phase
+    orchestrator, 2026-08-15.) Position on slice-stack-3 (d5bf6a44, all
+    gates green at targeted scope): 3a crash-is-never-exit-0 · 3b the trail
+    on the meta stream, CkLang-framed, driver-rendered · 3c the actor path
+    machine-asserted honest (ActorCrashed + reason-2 + zero frames).
+    Stage 3's LAST kill (Bootstrap.ck:63's reason-0 lie, #50 ruled (a)) is
+    BLOCKED, probed not assumed (0 container runs, 1 sizes probe, tree
+    clean): (1) `trail: List<Frame, n>` cannot be spelled without the
+    bootstrap's arena-backed List interim — a runtime Alloc, the inversion
+    of #50's purpose and a condemned +1 that #49 forbids; (2) the only
+    unit with a non-zero trail (freestanding main) has NO plex row —
+    placement.rs builds rows for roster actors + Supervisor only; (3) a
+    hand-written stdlib page has no settled-placement channel, and a
+    per-name seat is forbidden. Forcing it lands ~+several hundred Rust vs
+    ~120 deleted — r5-negative is impossible today. THE PREREQUISITE is
+    the MANDATORY RULE's own sentence ("we reserve person plexes for
+    potentially every list item... allocated on bootstrap, never at
+    runtime"): the inline List reservation law — RecordLayout of a
+    declared List<T,N> field = descriptor + N×stride at a compile-time
+    offset, position initialized to the field's own offset, no
+    ExprKind::Alloc — the fully-static corner of the placement work #49
+    already moved to the front of the global queue; plus, separately, a
+    freestanding-main plex row. Asking: (a) CLOSE the stack phase now —
+    merge slice-stack-3 into wip_v2 at d5bf6a44 with the kill pinned in
+    plan_call_stack.md as residue gated on the placement family (#50
+    stands, executes when the law lands); the placement family proceeds
+    next as the one global front-of-queue both branches need; (b) HOLD the
+    stack phase open — land the inline-reservation law + freestanding
+    plex row + #50 (i)/(ii) all on slice-stack-3 before merging (bigger
+    unmerged surface, same total work); (c) other ordering (name it).
+
+  -> #51 RULED (a) (watcher, standing delegation, 2026-08-15; owner may
+  veto): CLOSE the stack phase at d5bf6a44. The decisive law is #30's
+  ownership shape: the inline List-reservation law now has TWO consumers —
+  this phase's trail and the soundness phase's producer retirement (#49) —
+  and machinery with two consumers lands owned by neither; holding it
+  inside slice-stack-3 (option b) puts shared, high-blast-radius work on
+  one phase's branch while the other blocks on it. (b) also grows the
+  unmerged surface across exactly the kind of prerequisite that causes
+  merge drift. The wall was PROBED, not assumed, and honestly priced
+  (r5-negative impossible today: ~+hundreds Rust vs ~120 deleted) —
+  forcing it would violate #49 by the inversion the question names.
+  Riders: r1 — the residue pin in plan_call_stack.md names its GATE (the
+  placement family) and cites #50 as standing law, never a soft TODO;
+  #46(4)'s same-slice mandate for the reason-0 lie TRANSFERS, its new home
+  is the first placement-family slice that touches the raise cell. r2 —
+  the freestanding-main plex row is placement-family scope by the same
+  sentence that placed everything else: a unit is a unit, nothing is
+  special; a freestanding main gets its row by the one law, never a
+  per-name seat. r3 — the placement family's first slice is the
+  fully-static corner the question isolates (RecordLayout of a declared
+  List<T,N> field = descriptor + N×stride at a compile-time offset,
+  position = the field's own offset, no ExprKind::Alloc) — it unblocks
+  BOTH phases and touches no dynamic case. r4 — merge discipline per
+  handoff: verify base first, counts to tree truth at the merge, the
+  phase's one full test-rotate at close; the soundness phase-close later
+  rebases over this merge as already recorded.

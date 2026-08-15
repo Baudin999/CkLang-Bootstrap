@@ -154,7 +154,7 @@ written justification.
   `program_size = Σ actors`. → [docs/actors.md](docs/actors.md)
 - **Arena:** a compile-time-bounded plex boundary around one computational
   unit — sized by the compiler, never grows, removed as one thing. Bump
-  allocation is not an Arena.
+  allocation is not an Arena. Bump allocation is NEVER ALLOWED in an Arena.
 - **Three tuple forms, never confused** (docs/values.md):
   `Tuple<u8, usize>` · `(| a: u8, b: usize |)` in type position (sealed) ·
   `(| 2, 3 |)` in expression position.
@@ -177,7 +177,7 @@ contention: stop and ask the owner.
 # 6. Where truth lives
 
 - **This file** — the contract.
-- **`docs/`** — the design; locked decisions in `docs/decisions/`.
+- **`docs/`** — the design; locked decisions in `docs/decisions/`. Docs are both SOLL and IST, do not confuse!
 - **`questions.md`** — owner rulings, by number; code cites #N.
 - **`tests/capability/`** — what the compiler does today; machine-checked.
 - **`src/rust/crates/ck_driver/tests/architecture/`** — machine-readable
