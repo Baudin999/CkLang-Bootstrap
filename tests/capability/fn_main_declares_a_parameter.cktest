@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `ckc check` calls this program CLEAN and codegen then dies
+//         on it. Two stages, two answers about the same arity: the front end
+//         says a `fn main` may take a parameter, the back half says nothing can
+//         ever pass one. One of the two is wrong, and it is the front end.
+// CELL: `fn main` declaring a parameter, and referencing it.
+//
+// Law:     the entry ABI takes no arguments. `crt/ck_start.s` is the whole
+//          contract — "call ck_entry # ck_entry() -> i64 exit code in %rax" —
+//          so the program's entry is called with an empty argument list, and a
+//          parameter of `main` names a value that has no producer anywhere in
+//          the image. Law 4 (exactness, both directions): declared == actual for
+//          frames, and here the declared frame claims one word the caller never
+//          writes. The refusal is the law; WHERE it is refused is the defect.
+// Position: `fn main(x: Int) -> Int { x + 1 }` — the minimal arity-one entry,
+//          with the parameter USED so the failure is the reference itself and
+//          not an unused-binding path.
+//
+// WHAT THE MACHINE SAYS TODAY (probed 2026-08-15, both entries):
+//   `ckc check .`                 -> exit 0, "is clean"
+//   `ckc --container ck-test run` -> exit 1, "codegen failed: unsupported Floor
+//                                    IR form at Span { start: 35, end: 36 }"
+// Byte 35..36 is the `x` in the body: lowering has no Floor IR form for a read
+// of a parameter no frame supplies, so the diagnostic points at the USE and
+// names an IR form, never the declaration that made it unreachable.
+//
+// WHY THIS CELL EXISTS. It is the probe that shaped the INPUT vertical: a
+// program cannot be handed its input through `main`'s signature, which is why
+// input arrives through `Floor::read_bytes(0, …)` over a compiler-carved region
+// (`src/cklang/compiler/Gen.ckh`) and never through an entry parameter. The
+// vertical rests on this refusal, so the refusal is pinned rather than
+// remembered.
+//
+// THE FIX THIS CELL IS WAITING FOR: E-code the arity at check time, anchored at
+// the parameter list of `fn main`, naming the entry ABI. Then this cell moves
+// from `codegen: Unsupported` to that `typecheck:` line and stops being BROKEN
+// — a diagnostic that names the author's own text instead of an IR form.
+
+mod Main
+
+fn main(x: Int) -> Int { x + 1 }
+
+# capability
+
+codegen: Unsupported

@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 398;
+const CELL_COUNT: usize = 399;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -346,7 +346,11 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // WORKS — the signature pass lifts every `const`'s declared ascription, so the
 // body walker types a const ref by its declaration instead of `Unknown` and an
 // operator on one selects the same impl an operator on a literal does.
-const BROKEN_CELL_COUNT: usize = 42;
+// INPUT vertical, 2026-08-15: 42 -> 43. `fn_main_declares_a_parameter` records a
+// newly pinned bug — `ckc check` calls an arity-one `fn main` clean and codegen
+// then dies on the parameter's use, so the two stages disagree about an arity the
+// entry ABI (`crt/ck_start.s`) settles: `ck_entry()` is called with no arguments.
+const BROKEN_CELL_COUNT: usize = 43;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
