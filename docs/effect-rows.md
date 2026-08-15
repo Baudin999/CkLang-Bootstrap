@@ -76,5 +76,6 @@ Rows **denote** (E0506, slice 3a: every row entry must name a declared
 effect) but are **not yet checked** against incurrence — the cell
 `effect_row_is_not_checked_yet` is the BROKEN marker. `Assert` is declared
 in `Assert.ck`; `Log`/`Panic` are the other real effects. Stateless provider
-DI works end to end; an actor cannot yet back a provider (slice 3c-i, in
-flight, closes this).
+DI works end to end; the actor provider form (`actor X provides E`) landed at
+slice 3c-i, 2026-08-13 — [effects.md](effects.md)'s IST section is the record,
+not this line.

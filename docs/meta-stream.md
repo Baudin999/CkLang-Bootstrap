@@ -80,10 +80,14 @@ a structured meta stream by construction (`docs/00_why.md:37-41`). It is the
 substrate an AI author reads to verify and self-correct — the "observes 2030s"
 half of the language's one-line description.
 
-Allocation observability is designed but **not landed**: `ArenaHighWater`,
-`MessageAllocated`, `BufferFrozen` and `ArenaReclaimed` are proposed additions
-that would turn leaks and churn into stream patterns rather than hunted bugs.
-— `docs/impl/memory-model/determinism-and-observability.md:10,44-62`
+There is **no allocation to observe.** The `ArenaHighWater` /
+`MessageAllocated` / `BufferFrozen` / `ArenaReclaimed` proposals in
+`docs/impl/memory-model/determinism-and-observability.md:10,44-62` were written
+against the cursor-era model and are **superseded**: under DET-6's slot ruling
+memory is reserved when the application starts and nothing is acquired,
+reclaimed or leaked while it runs, so the footprint is a compile-time number
+([sizes.md](sizes.md)), not a stream pattern to hunt. Recorded here so the next
+reader does not implement them.
 
 ### Determinism makes replay real
 
@@ -94,8 +98,8 @@ copies, so no cross-actor arena reference exists; the only identity that
 crosses is a tag or `ActorId`.
 — `docs/impl/memory-model/determinism-and-observability.md:24-31,73-75`
 
-That property is currently defeated at one door: **DET-9** (owner-confirmed,
-2026-08-13, LIVE) — `Floor::mmap`'s ASLR base is program-observable through
+**IST —** that property is currently defeated at one door: **DET-9**
+(owner-confirmed, 2026-08-13, LIVE) — `Floor::mmap`'s ASLR base is program-observable through
 `Region.offset` as an ordinary `usize`, so a pure program can return a
 nondeterministic result. The row in
 [plan_determinism.md](../plan_determinism.md) is the store.
@@ -125,6 +129,22 @@ Stated plainly, because the SOLL above is a destination and not a description:
 The cells `test_fn_row_names_an_undeclared_effect`,
 `test_fn_row_names_the_assert_effect` and `test_fn_body_is_inert_on_the_run_path`
 pin this. Read them; do not restate them here.
+
+### The raise trail rides the stream, and its guard is not yet proven dead
+
+The raise trail — the frames behind a raise, spans only, no strings in the
+binary (#46(3)) — is framed in CkLang and rendered by the driver. Its capacity
+is **derived from the stack's own compiled depth**, one fold, and appends are
+cell stores in a branch the program had already taken (#46(2), landed at 2c):
+no magic capacity, zero happy-path instructions.
+
+**DEBT, flagged 2026-08-15 against the MANDATORY RULE.** The guard on that
+capacity is proven dead only over the **app's** modules: a raise chain running
+through the stdlib can still truncate the **report**. A truncatable report is
+not the design — it is a live shortfall. **Retirement:** widen the fold beyond
+app modules, or refuse unpriced raising chains (#46(2)); tracked in
+[plan_call_stack.md](../plan_call_stack.md) and gated on the placement family
+(#51 r1).
 
 ### Gates
 

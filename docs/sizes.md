@@ -54,25 +54,38 @@ This settles the question `plan_determinism.md` §5.1 raised. A threaded cursor
 defended as "compile-time bounded" is not an exception; neither is a
 reset-per-dispatch one.
 
-Consequently **`Alloc.ck`'s only legal use, once the grammar and sizes plans
-land, is acquiring the actual memory region of one actor or one freestanding
-`main`** — the single boundary acquisition. Nothing else: no scratch
-`os_acquire`, no per-call regions, no cursor threading. The scratch call sites
-that exist today (`Clock.ck`, `Bytes.ck`, `Time.ck`) are all dying.
+Consequently the language has exactly **one reservation**: the memory of one
+actor or one freestanding `main`, taken once when the application starts and
+never again. Nothing else: no scratch acquisition, no per-call region, no
+cursor threading. Every value below that boundary is a compiler-placed
+`(offset, size)` — and a declared instance's location is a compile-time fact,
+a number the compiler knows, never a runtime handle (#43).
 
-`Arena.ck` — the running bump allocator with its hardcoded `65536` and its
-`OutOfMemory` raise — is **DET-1**, the headline live violation, scheduled to
-delete whole at `plan_sizes.md` Stage 3. Its mechanism is a violation, never a
-design.
+> **IST — bootstrap scaffolding, never design.** `Alloc.ck`'s scratch call
+> sites (`Clock.ck`, `Bytes.ck`, `Time.ck`) and `Arena.ck` — the running bump
+> allocator with its hardcoded `65536` and its `OutOfMemory` raise — are the
+> cursor-era mechanism, registered as **DET-1**, the headline live violation.
+> They are a registered violation, and no reader may take either as a design.
+> **Retirement:** TEMPORARIES PLACEMENT, which #49 moved to the front of the
+> global queue — its endpoint is `Arena::alloc` with no caller, `Arena.ck`
+> deleted whole, and every condemned site retired. The condemned table NEVER
+> grows (#49). → [plan_determinism.md](../plan_determinism.md),
+> [plan_sizes.md](../plan_sizes.md)
 
-### Three nested bounded regions
+### Three levels of one Σ law — instances ⊃ seats ⊃ frames
 
-Locked 2026-06-30. Per-actor arena ⊃ call slots ⊃ frames.
+> **The seat model (owner re-cut, #46(1)).** Every stack size is compiled: a
+> receive's worst-case call chain is **one plex**, its frames sitting at
+> prefix-sum offsets, and `concurrency(R)` duplicates that plex once per seat.
+> Three levels of one Σ law — instances ⊃ seats ⊃ frames — with no new law at
+> any tier.
 
-Call slots — the per-entry concurrent in-flight calls — are a free list of
-identically shaped frames. Occupancy is a bitmap; "clean and reuse" is clearing
-a bit; **fragmentation is impossible by construction**.
-— `docs/impl/memory-model/arenas.md:171-175`
+Locked 2026-06-30 and never stale: the per-entry concurrent in-flight calls are
+a fixed set of identically shaped seats, each holding one such frame plex.
+Occupancy is a bitmap; "clean and reuse" is clearing a bit; **fragmentation is
+impossible by construction**; dispatch cycles the seats, over-written and never
+freed (`CLAUDE.md` §4). The count is declared, so the term is computed, not
+observed. — `docs/impl/memory-model/arenas.md:171-175`
 
 ### Recursion is priced by its declaration
 
@@ -88,8 +101,13 @@ otherwise, and `rec<N>` on a non-recursive `fn` is `E0902`. A cycle is priced
 | boundary | what happens |
 |---|---|
 | call stack | `Panic::raise(StackOverflow)` — a defect |
-| call slots | declared policy: scale out, or crash and supervise |
+| seats | every seat busy and one more message arrives → crash, supervised (`CLAUDE.md` §4, #46(1)) |
 | mailbox | the ring is full and `send` raises at the sender |
+
+The older wording for the middle row — "declared policy: scale out, or crash
+and supervise" — is superseded: a seat count is **declared**, and a declared
+count does not grow while the program runs (#17). There is no scale-out
+boundary policy, only the declared number and the crash past it.
 
 > **Backpressure-as-buffering is rejected.**
 > — `docs/impl/memory-model/arenas.md:199`
@@ -113,7 +131,7 @@ next reader does not implement it.
 
 ### The region's address is not a value
 
-> **DET-9 (owner-confirmed, 2026-08-13) — LIVE.** `Floor::mmap`'s ASLR base is
+> **IST — DET-9 (owner-confirmed, 2026-08-13) — LIVE.** `Floor::mmap`'s ASLR base is
 > program-observable through `Region.offset` as an ordinary `usize`, so a *pure*
 > program can return a nondeterministic result.
 
@@ -176,9 +194,15 @@ through a parser), byte *offsets*, or wire-protocol frame lengths.
 ### The composition
 
 ```
-actor_size   = header + sizeof(state) + Σ concurrency(R) × block_size(R)
+actor_size   = header + sizeof(state)
+             + Σ_R concurrency(R) × (block_size(R) + stack_size(R))
 program_size = Σ actors
 ```
+
+The seat term is #46(1)'s: a seat carries its message block **and** the
+compiled worst-case call stack of the handler that owns it, and `concurrency(R)`
+is the seat count. `stack_size(R)` is the deepest bounded chain rooted at `R` —
+a compiled number, never a run-time observation.
 
 A function's size is its frame plus the recursive size of the call stack below
 it; a module's is Σ over its declarations. All of it is Σ and max over `T.size`
@@ -204,7 +228,9 @@ boundary. — `plan_wayward.md:49-55`
 records, actors (state / call stack / mailbox), `data`, `type`/`newtype`, and
 each `fn`'s frame plus deepest call chain. `--json` emits the machine-readable
 tree. `ckc run --mem` prints **and gates** the entry actor's calculated arena
-size against the measured high-water.
+size against a measured run. The measurement is a **proven-dead backstop**
+against a bug in the compiler's own bound arithmetic (`CLAUDE.md` §1 rule 2),
+never the proof: the proof is the compiler's number.
 
 A type with no static bound is reported **as** unbounded and never given a
 number. That report-instead-of-refusal is **DET-2** on the determinism register,
@@ -273,8 +299,10 @@ Not covered there:
 
 - The call-slot overflow policy and what a full-mailbox `send` does at the
   language level. `docs/impl/memory-model/arenas.md:212-221`
-- Handle representation width; per-allocation versus per-message event sampling;
-  determinism under multi-carrier scheduling.
+- Handle representation width; per-message event sampling; determinism under
+  multi-carrier scheduling.
   `docs/impl/memory-model/determinism-and-observability.md:69-82`
+  (The "per-allocation sampling" half of that source question is **moot** under
+  the DET-6 slot ruling: there is no run-time allocation to sample.)
 - Oversized actors and out-of-line large values — pending, and never a managed
   heap. `docs/impl/memory-model/arenas.md:239-257`

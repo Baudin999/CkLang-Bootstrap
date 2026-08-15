@@ -100,6 +100,14 @@ described the cursor-era mechanism and is superseded. See
 starts them under the root Supervisor before the entry. Entry — `fn main` or an
 actor topology — is an entry, **not a topology class**.
 
+**The declared count is the law (#17).** `Program.ck` says how many instances
+of each actor exist, and that number is exactly what the startup reservation
+covers: `program_size = Σ actors` is computable because nothing joins the
+program after it starts. A rostered actor type may not **also** be spawned
+dynamically — that mix is REFUSED at check (#48), with the diagnostic naming
+both the spawn site and the roster line; placement either retires or
+generalizes the refusal.
+
 The mechanism adds no surface and no grain: an entry shell writes one ordinary
 call, `Program::boot(sup.id)`, and the loader replaces it with one
 `Mod::ck_start(sup.id)` per declared instance — the same call the child-start
@@ -131,9 +139,15 @@ program exits when the Supervisor's own registry empties.
 ### Every size is calculable
 
 ```
-actor_size   = header + sizeof(state) + Σ concurrency(R) × block_size(R)
+actor_size   = header + sizeof(state)
+             + Σ_R concurrency(R) × (block_size(R) + stack_size(R))
 program_size = Σ actors
 ```
+
+The seat model, #46(1): a receive's worst-case call chain is **one plex** with
+its frames at prefix-sum offsets, and `concurrency(R)` duplicates that plex per
+seat, so a seat costs its message block **plus** its compiled stack. Three
+levels of one Σ law — instances ⊃ seats ⊃ frames.
 
 — `CLAUDE.md` §4; the fuller form with the mailbox and transient terms is
 `plan_actor.md:93-111`. Concurrency is *declared*, so both the region and the
@@ -154,6 +168,15 @@ Ambient per-actor state reached by adopt/evict, a `CellBase`, or
 ---
 
 ## IST
+
+### The dynamic start path is scaffolding, not the reservation law
+
+A transient start exists in the bootstrap and consumes **no** roster id (#38).
+That path is bootstrap scaffolding: the law is the declared count reserved at
+startup (#17), and a rostered type that is also spawned dynamically is refused
+at check (#48). **Retirement:** the placement family, which places every unit
+by the one Σ-offset record law and then either retires or generalizes the
+refusal (#43, #47, #48, #51 r2/r3). Do not read the dynamic path as design.
 
 ### Gates
 
@@ -244,6 +267,8 @@ Spawning — `spawn_binder_named_c_shadows_the_receiver` ·
   diagnostic; deriving the bound from `Supervisor.ck`'s own row declarations
   (never a second hardcoded 64) is its own slice.
 - Undesigned, future direction: custom supervisor logic · dynamically or
-  AI-spawned actors · message interception.
+  AI-spawned actors · message interception. Any such direction lands **inside**
+  the reservation law or not at all (#17): a count the compiler can see before
+  the program starts, never a run-time acquisition.
 - Actor `uses` inheritance was **dropped** (2026-05-24); the provider-selection
   sub-question it raised was resolved and lives in [effects.md](effects.md).

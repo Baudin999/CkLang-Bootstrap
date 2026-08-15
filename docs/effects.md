@@ -257,3 +257,12 @@ over-declaration check when it lands. Do not clean it up.
 - Provider value injection, the config error-code range, the `CK_ENV` CLI
   mechanism and the value-typing surface are all pending in the configuration
   layer.
+- **The `Alloc<Ctx>` marker effect needs a ruling.** It is named above as a
+  marker effect and as a member of the always-permitted capability set, which
+  reads as "any fn may touch memory acquisition". Under the MANDATORY RULE and
+  #17 nothing acquires memory while the program runs: the single reservation is
+  taken when the application starts, at one unit boundary
+  ([floor.md](floor.md), [sizes.md](sizes.md)), so a per-fn `Alloc` row has no
+  run-time referent. Whether the effect survives as the *boot-time* reservation
+  marker, narrows to `Bootstrap.ck`, or is deleted outright is unruled —
+  recorded, not resolved.

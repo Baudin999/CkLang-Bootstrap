@@ -49,12 +49,18 @@ and two `memcpy`s.
 Everything else — records, field reads, lists, indexing, `match`, string
 concatenation — desugars into these. — `docs/lowering.md:164-191`
 
-The boundary acquisition of an actor's region is a `Call` into the CkLang floor,
-not a magic node. It is also the **only** thing `Alloc.ck` is for once the sizes
-plan lands (owner ruling, 2026-08-13): every transient below it gets a
-compiler-computed `(offset, size)`, with no runtime cursor. The lowering paths
-that still emit `Arena::alloc` calls are the cursor-era mechanism registered as
-DET-1 — see [sizes.md](sizes.md).
+The one startup reservation of a unit's region is a `Call` into the CkLang
+floor, not a magic node. It is also the **only** thing `Alloc.ck` is for once
+the sizes plan lands (owner ruling, 2026-08-13): every value below it gets a
+compiler-computed `(offset, size)`, with no runtime cursor and nothing acquired
+while the program runs.
+
+> **IST — bootstrap scaffolding, never design.** The lowering paths that still
+> emit `Arena::alloc` calls are the cursor-era mechanism, registered as
+> **DET-1**. **Retirement:** TEMPORARIES PLACEMENT — the front of the global
+> queue per #49, whose endpoint is `Arena::alloc` with no caller and `Arena.ck`
+> deleted whole; the condemned table never grows. See [sizes.md](sizes.md) and
+> [plan_determinism.md](../plan_determinism.md).
 
 Every Floor-core node keeps the source span it desugared from, so errors,
 panics and asserts still blame real source. — `docs/lowering.md:129-131`
@@ -74,9 +80,10 @@ when full (`RingFull::NoFreeBlock`); a `Wayward` over-writes the oldest way. The
 no fullness. Its operations are `current`, `rotate` (compare-and-wrap, never
 `%`) and `lookback`. — `Wayward.ck` (source is the record)
 
-A five-word `Wayward` record does not cross a `fn` boundary as one value
-(debt #50), so each operation takes a `Region` plus scalar geometry — at most
-two words.
+A five-word `Wayward` record does not cross a `fn` boundary as one value (a
+recorded debt whose old `#50` tag is dangling — it is **not** `questions.md`
+#50, the raise cell), so each operation takes a `Region` plus scalar geometry —
+at most two words.
 
 **A merge param binds the value's WORDS (owner ruling 2026-08-10):** a block
 param is a binding, so it takes exactly the word list a `let` takes — the
@@ -139,6 +146,9 @@ code). Failures are matched on the **variant**, never on rendered prose.
 - `List` composes `Collection`/`Equals`/`Ord`/`Show`/`Concat` while the
   `list_fn_*` cells are the actual record of which operations reach the binary.
   Read the cells.
-- Zero-copy send is deferred (lock B14). The one unbounded edge the locks admit
-  is the scheduler park cycle (lock B10) — and the scheduler kernel it referred
-  to has since been deleted, so whether the edge still exists is worth a probe.
+- Zero-copy send is deferred (lock B14). The one unbounded edge the locks
+  admitted is the scheduler park cycle (lock B10) — and the scheduler kernel it
+  referred to has since been deleted, so whether the edge still exists is worth
+  a probe. It is not an admitted exception either way: an unbounded edge that
+  is still alive is a registered violation under `CLAUDE.md` §1, to be bounded
+  or deleted.

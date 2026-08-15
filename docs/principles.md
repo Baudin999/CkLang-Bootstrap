@@ -33,7 +33,7 @@ Each is owned by a subject file; this is an index, not a second copy.
 | bounded collections; `N` is a maximum | [values.md](values.md), [sizes.md](sizes.md) |
 | no subtyping | [traits.md](traits.md) |
 | no special cases in lowering — one generic law | [runtime.md](runtime.md), [floor.md](floor.md) |
-| no GC, no heap, no pointers | [sizes.md](sizes.md), `CLAUDE.md` §1 |
+| no GC, no heap, no pointers; all memory reserved when the application starts, and the runtime never allocates (#17) | [sizes.md](sizes.md), `CLAUDE.md` MANDATORY RULE + §1 |
 | the two-substrate runtime | [meta-stream.md](meta-stream.md) |
 | actor isolation as the concurrency model | [actors.md](actors.md) |
 | one semantics, plural lowerings | [runtime.md](runtime.md) |
@@ -60,10 +60,12 @@ Compile speed is an aspiration, not a measurable gate: "Go's speed is Mount
 Everest." The single architecturally locked commitment on it is a **single-pass
 parser with multi-pass validation**. — `docs/principles.md:255-261`
 
-> Note the tension, recorded not resolved: `principles.md` frames feature cost
-> as a judgement call ("cut features or simplify … when threatened"), while
-> `CLAUDE.md` §1 admits **no** pragmatic exception on determinism. Where they
-> meet, `CLAUDE.md` governs.
+> The tension is recorded and **resolved in one direction**: `principles.md`
+> frames feature cost as a judgement call ("cut features or simplify … when
+> threatened"), while `CLAUDE.md`'s MANDATORY RULE and §1 admit **no**
+> pragmatic exception on determinism — no shortcut, no workaround, ever. Where
+> they meet, `CLAUDE.md` governs, and the judgement call never reaches the
+> memory model.
 
 ## Falsifiability
 

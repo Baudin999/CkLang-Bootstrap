@@ -88,31 +88,41 @@ mechanical emit with no invented libcalls, gated by an empty `nm -u`.
 
 Linux x86-64 only, by design.
 
-### The memory chain
-
-```
-mmap → os_acquire → slice → address_at → load / store → os_release
-```
-
-`Alloc.ck` implements `os_acquire`, `os_release`, `slice`, `address`, `read<T>`
-and `write<T>` over `Floor.*`, with **zero `intrinsic.*` of its own**. A
-`Region` carries its own size, so `os_release` takes one argument.
-— `Alloc.ck`, `Alloc.ckh`, `slice_alloc.md:80-84`
+### The memory law at the floor
 
 > **Owner ruling, 2026-08-13.** Once the grammar and sizes plans land,
-> `Alloc.ck`'s **only** legal use is acquiring the actual memory region of an
-> actor or a freestanding `main` — the one boundary acquisition. No scratch
-> `os_acquire`, no per-call regions, no cursor threading. Today's scratch call
-> sites in `Clock.ck`, `Bytes.ck` and `Time.ck` are all dying.
+> `Alloc.ck`'s **only** legal use is reserving the actual memory region of an
+> actor or a freestanding `main` — the one reservation, taken when the
+> application starts. No scratch `os_acquire`, no per-call regions, no cursor
+> threading.
 
-The word **Arena** names a bounded plex memory boundary that cannot grow and is
-removed as one thing — see [sizes.md](sizes.md). `Alloc.ck`'s `record Arena` and
-`Arena.ck`'s bump allocator are the cursor-era mechanism, registered as DET-1
-and scheduled for deletion; neither is language design.
+The word **Arena** names a bounded plex memory **boundary** that cannot grow
+and is removed as one thing — see [sizes.md](sizes.md). A boundary is never
+bumped, never sliced, and never merged (`CLAUDE.md` §0): below it, every value
+is at a `(offset, size)` the compiler computed, and a declared unit's location
+is a compile-time number (#43).
 
-> **DET-9 (owner-confirmed, 2026-08-13) — LIVE.** `Floor::mmap`'s ASLR base is
-> program-observable through `Region.offset` as an ordinary `usize`, so a pure
-> program can return a nondeterministic result. The register row in
+> **IST — the bootstrap's machine chain, scaffolding and not design.**
+>
+> ```
+> mmap → os_acquire → slice → address_at → load / store → os_release
+> ```
+>
+> `Alloc.ck` implements `os_acquire`, `os_release`, `slice`, `address`,
+> `read<T>` and `write<T>` over `Floor.*`, with **zero `intrinsic.*` of its
+> own**; a `Region` carries its own size, so `os_release` takes one argument
+> (`Alloc.ck`, `Alloc.ckh`, `slice_alloc.md:80-84`). Today's scratch call sites
+> in `Clock.ck`, `Bytes.ck` and `Time.ck`, `Alloc.ck`'s `record Arena`, and
+> `Arena.ck`'s bump allocator are the cursor-era mechanism, registered as
+> **DET-1**. The `slice` link is the scaffolding's sub-region carve, not a
+> language operation. **Retirement:** TEMPORARIES PLACEMENT, the front of the
+> global queue per #49 — its endpoint is `Arena::alloc` with no caller and
+> `Arena.ck` deleted whole. → [plan_determinism.md](../plan_determinism.md),
+> [plan_sizes.md](../plan_sizes.md)
+
+> **IST — DET-9 (owner-confirmed, 2026-08-13) — LIVE.** `Floor::mmap`'s ASLR
+> base is program-observable through `Region.offset` as an ordinary `usize`, so
+> a pure program can return a nondeterministic result. The register row in
 > [plan_determinism.md](../plan_determinism.md) is the store.
 
 ### The layering
