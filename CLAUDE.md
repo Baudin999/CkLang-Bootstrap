@@ -159,6 +159,8 @@ written justification.
   `Tuple<u8, usize>` · `(| a: u8, b: usize |)` in type position (sealed) ·
   `(| 2, 3 |)` in expression position.
 - **No file-based agent memory.** The docs are the sole source of truth.
+- **Dynamic memory is done in a deterministic Ring** The "ways" of a CPU
+  is our prime example of a "Ring".
 
 ---
 
