@@ -140,10 +140,7 @@ struct SizesOutcome {
 
 /// The one pass: the report tree, the door's faults and the trail capacity, off
 /// the same plans and the same closure-wide call graph.
-fn app_sizes_and_faults(
-    app_root: &Path,
-    stdlib_root: &Path,
-) -> Result<SizesOutcome, CompileError> {
+fn app_sizes_and_faults(app_root: &Path, stdlib_root: &Path) -> Result<SizesOutcome, CompileError> {
     let loaded = crate::query::clean_closure(app_root, stdlib_root)?;
     loaded_sizes(&loaded, app_root)
 }

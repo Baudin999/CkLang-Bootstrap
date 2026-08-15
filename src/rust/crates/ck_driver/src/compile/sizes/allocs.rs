@@ -144,10 +144,7 @@ pub(super) fn lower(
             inputs.seam.arena,
             inputs.seam.loops,
             &seats,
-            ck_lower::TrailFacts::for_body(
-                inputs.seam.trail_capacity,
-                decl.name().map(|n| n.span),
-            ),
+            ck_lower::TrailFacts::for_body(inputs.seam.trail_capacity, decl.name().map(|n| n.span)),
         ) {
             Ok(floor) => LoweredBody::Floor(Box::new(floor)),
             Err(e) => LoweredBody::Unlowerable(lower_error_label(&e)),

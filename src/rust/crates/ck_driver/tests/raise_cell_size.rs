@@ -150,8 +150,12 @@ fn a_raise_free_program_never_declares_the_cell() {
 
 /// Compile one app directory to its object, at the level the `run` path ships.
 fn object_of(app: &Path, stdlib: &Path) -> Vec<u8> {
-    ck_driver::compile::compile_project_object(app, stdlib, ck_driver::compile::BackendOpt::default())
-        .unwrap_or_else(|e| panic!("compile {}: {e:?}", app.display()))
+    ck_driver::compile::compile_project_object(
+        app,
+        stdlib,
+        ck_driver::compile::BackendOpt::default(),
+    )
+    .unwrap_or_else(|e| panic!("compile {}: {e:?}", app.display()))
 }
 
 /// `<repo>/`, four parents up from this crate's `CARGO_MANIFEST_DIR`.

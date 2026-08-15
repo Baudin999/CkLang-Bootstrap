@@ -126,7 +126,7 @@
 //   M1 = 3 @ tests/corpus/stdlib/List.ck:272 · the TYPE rung's angle nesting
 //   M2 = 4 @ tests/corpus/stdlib/List.ck:222 · type arguments in one `<…>`
 //   M3 = 5 @ tests/corpus/stdlib/Tensor.ckh:55 record Tensor2D · fields in one `record`
-//   M4 = 4 @ tests/corpus/stdlib/Types.ck:451 · fields in one named-tuple TYPE
+//   M4 = 4 @ tests/corpus/stdlib/Types.ck:464 · fields in one named-tuple TYPE
 //   M5 = 2 @ tests/corpus/calc/Calc.ck:38 · items in one tuple LITERAL
 //   M6 = 9 @ tests/corpus/stdlib/LiteralDSL.ck:86 data Form · cases in one `data`
 //   M7 = 3 @ tests/corpus/algorithms_BST_trapped/Main.ck:77 data Tree case Node(Tree, Int, Tree) · payload arity of one `data` case
@@ -139,7 +139,7 @@
 //   M14 = 12 @ tests/corpus/stdlib/AssertActor.ck:70 actor body · members in one declaration body
 //   M15 = 175 @ tests/corpus/tensor_ttt_fed/Main.ck:53 fn body · statements in one block
 //   M16 = 4 @ tests/corpus/algorithms_BST_trapped/Main.ck:88 match · arms in one `match`
-//   M17 = 7 @ tests/corpus/stdlib/Types.ck:369 `composes` clause · names in one `effect`/`composes` clause
+//   M17 = 7 @ tests/corpus/stdlib/Types.ck:382 `composes` clause · names in one `effect`/`composes` clause
 //   M18 = 2 @ tests/corpus/stdlib/Floor.ck:87 `where` clause · predicates in one `where` clause
 //   M19 = 17 @ tests/corpus/stdlib/Floor.ck:87 `or`-union · members of one `or`-union type
 //   M20 = 64 @ tests/corpus/ml_othello/Othello.ck:300 list literal · items in one list literal

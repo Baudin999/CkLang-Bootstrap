@@ -480,7 +480,10 @@ fn impl_prefix(tree: &SyntaxNode, src: &str, name: ck_span::Span) -> String {
             Some(DeclHead::Impl(i)) => Some(i),
             _ => None,
         })
-        .find(|i| i.methods().any(|m| m.name().is_some_and(|n| n.span == name)))
+        .find(|i| {
+            i.methods()
+                .any(|m| m.name().is_some_and(|n| n.span == name))
+        })
         .map_or_else(String::new, |i| {
             let head = |t: Option<ck_syntax::NameToken>| t.map_or("?", |n| n.text(src));
             format!("{}@{}::", head(i.trait_name()), head(i.self_type_name()))
