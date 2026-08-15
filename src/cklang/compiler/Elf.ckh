@@ -1,18 +1,39 @@
 mod Elf
 
 """
-The ELF64 emitter for the one accepted program shape: a freestanding
-x86-64 Linux executable whose text is `mov edi, imm32; mov eax, 60;
-syscall`. The image is a fixed 132-byte record at constant offsets;
-impl (and the byte-law tests) in Elf.ck.
+The ELF64 emitter for the two accepted program shapes. The FOLDED shape is
+a freestanding x86-64 Linux executable whose text is `mov edi, imm32;
+mov eax, 60; syscall` — a fixed 132-byte record at constant offsets. The
+INPUT shape adds a second segment, the program plex the kernel zero-fills,
+and its text is real instructions Emit.ck lays; this module writes only its
+headers, a fixed 176-byte record. Both are records of constant offsets, and
+every number is one the compiler folds (Law 1); impl (and the byte-law
+tests) in Elf.ck.
 """
 
-/// <summary>The whole image's size — header, program header, text — the
-/// one number the caller's carve is computed from (Law 1: the carve
+/// <summary>The whole folded image's size — header, program header, text —
+/// the one number the caller's carve is computed from (Law 1: the carve
 /// follows the emitter, never a padded guess).</summary>
 const FILE_SIZE: Int = TEXT_OFF + TEXT_SIZE;
+
+/// <summary>The input image's text offset: the header and TWO program
+/// headers. It is also the text's offset from the load address, so a text
+/// position and its virtual address differ by ENTRY2 alone.</summary>
+const TEXT_OFF2: Int = EHDR_SIZE + (2 * PHDR_SIZE);
+
+/// <summary>The load address of the program plex — the second segment,
+/// whose file size is zero and whose memory the kernel presents already
+/// zeroed. Every plex address the code generator emits is this number plus
+/// an offset the compiler computed (Law 1).</summary>
+const DATA_VADDR: Int = 6291456;
 
 /// <summary>Emit the complete "exit with `code`" image into `out`
 /// (FILE_SIZE bytes). `code` is the already-validated 0..=255 exit
 /// immediate. Returns FILE_SIZE.</summary>
 fn emit_exit_elf(out: Region, code: Int) -> Int
+
+/// <summary>Emit the input image's headers into `out` (TEXT_OFF2 bytes):
+/// the ELF header and the two program headers, for a text of `text_size`
+/// bytes and a program plex of `plex_size` bytes. The text is written after
+/// them, at TEXT_OFF2. Returns TEXT_OFF2.</summary>
+fn emit_input_headers(out: Region, text_size: Int, plex_size: Int) -> Int
