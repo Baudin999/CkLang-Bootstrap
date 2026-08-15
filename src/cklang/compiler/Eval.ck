@@ -2111,6 +2111,22 @@ test fn the_else_if_chain_envelope_is_exact_at_eight_arms() -> Unit {
    Assert::check(skip_str256(at9) == (0 - 2), "and refuses the ninth at exactly the same boundary");
 }
 
+// The dead-side law made observable: the skip measures the dead side's OWN
+// envelope from depth 0, exactly as it measures an uncalled fn body — so a
+// dead side 8 deep is accepted even where the LIVE walk already stands 5
+// deep, and a 9th dead nesting is still err 8. Both dead positions carry
+// the same law: a skipped branch and a skipped operand.
+test fn a_dead_side_measures_its_own_envelope_both_directions() -> Unit {
+   let deep_ctx = body_str("(((((if 1<2{42}else{((((((((7))))))))})))))"::String);
+   let over = body_str("if 1<2{42}else{(((((((((7)))))))))}"::String);
+   let operand = body_str("if true||((((((((true)))))))){42}else{7}"::String);
+   let operand_over = body_str("if true||(((((((((true))))))))){42}else{7}"::String);
+   Assert::check(deep_ctx.err == 0 && deep_ctx.value == 42, "a dead branch 8 deep inside a live context 5 deep is the fresh envelope");
+   Assert::check(over.err == 8, "a 9th dead nesting still names the nesting law");
+   Assert::check(operand.err == 0 && operand.value == 42, "a settled || skips a dead operand 8 deep");
+   Assert::check(operand_over.err == 8, "and its 9th is the same refusal");
+}
+
 test fn an_if_is_an_atom_of_the_number_grammar() -> Unit {
    let paren = body_str("(if 1<2{40}else{5})+2"::String);
    let bound = body_str("let x=if 1<2{40}else{5};x+2"::String);
