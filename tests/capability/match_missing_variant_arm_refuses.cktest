@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the missing arm is a compile ERROR, refused at check with E0719.
+// CELL: a `match` on a `data` union that covers all variants but one, with no
+//       `_` wildcard.
+//
+// Law:     docs/decisions/decisions-error-and-type-model.md §2/§3 (LOCKED) —
+//          "match is exhaustive": an unhandled case is a **compile error**,
+//          never a runtime fall-through; the whole returned-error transport
+//          leans on that ("if unhandled: compile error (match is exhaustive)").
+//          CLAUDE.md §1 rule 1 is the same law one level up — an undischarged
+//          obligation is a check ERROR, not a trap in the binary.
+// Position: value position, over a closed three-variant `data` union
+//           `{ Red, Green, Blue }`, arms for `Red` and `Green` only.
+//
+// This is the refusing twin of `match_bare_variant_tag_arms`, which pins that
+// the SAME shape with all three arms lowers and runs. Together the pair says:
+// the closed set is what licenses omitting `_`, and the compiler actually
+// counts the arms rather than trusting the author.
+//
+// Discriminates: the missing variant is `Blue` — the LAST tag — and the entry
+// calls `pick(Color::Blue)`, so an implementation that compiled anyway and
+// fell off the end (or defaulted to the final arm) would have produced an
+// observable exit code instead of hanging; both outcomes stay visible. There
+// is no `when` guard and no wildcard, so nothing but the arm count can be
+// blamed for the refusal.
+//
+// Probed 2026-08-15: `ckc check` refuses with exactly
+//   error[E0719]: non-exhaustive match: add an arm for `Color::Blue`
+// naming the missing variant — a diagnostic, not a report.
+
+mod Main
+
+data Color { Red, Green, Blue }
+
+fn pick(c: Color) -> Int {
+  match c {
+    Color::Red -> 1
+    Color::Green -> 2
+  }
+}
+
+fn main() -> Int = pick(Color::Blue)
+
+# capability
+
+typecheck: E0719

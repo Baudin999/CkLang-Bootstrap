@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the declared bound discharges the check, and the program runs.
+// CELL: a directly self-recursive `fn rec<8>`, reached by the entry, on the
+//       whole check→run path.
+//
+// Law:     docs/sizes.md — "`fn rec<N> name(...)` reserves `N + 1` frames —
+//          the initial call plus `N`"; every recursive cycle must have a
+//          member declaring `rec<N>` (E0901 otherwise, E0902 on a
+//          non-recursive `fn`). With the bound declared, the entry's composed
+//          stack footprint is a NUMBER, so the one law of CLAUDE.md §1 is
+//          satisfied and nothing is left to refuse.
+// Position: `ckc check` then `ckc run` — the green path through the same door
+//           whose refusal `unbounded_recursion_refuses_at_check` pins (same
+//           body shape, minus the `rec<8>`, is E0760 at check). This cell is
+//           the other half: adding the marker is exactly what turns the
+//           refusal into a running binary.
+//
+// Worth its own cell because until now `rec<N>` appeared in the matrix only on
+// refusing paths (`list_rest_binder_narrows_the_bound` stops at E0702 before
+// the marker matters; the ledger-only shapes never reach the door). No cell
+// certified that a program which PAYS the bound actually assembles, links and
+// runs — the capability the stdlib's own `rec<64>` in List.ck depends on.
+//
+// Discriminates: the base arm returns 42, not 0, so an implementation that
+// skipped the recursive arm, mis-lowered the self-call, or defaulted the
+// result would exit with something other than 42. `countdown(3)` needs depth
+// 4 ≤ the 9 reserved frames, so the run terminates and the exit code is
+// observable rather than a hang.
+//
+// Probed 2026-08-15: check is CLEAN (0 warnings, 0 errors); the container run
+// exits 42.
+
+mod Main
+
+fn rec<8> countdown(n: Int) -> Int {
+  match n < 1 {
+    true  -> { 42 }
+    false -> { countdown(n - 1) }
+  }
+}
+
+fn main() -> Int = countdown(3)
+
+# capability
+
+runs: 42

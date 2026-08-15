@@ -7,7 +7,8 @@
 //
 // CELL: supplying a trait-REQUIRED field in the composing type's literal.
 //
-// Law:     `Types.ck`'s `trait Error` marks exactly one of its four fields
+// Law:     `Types.ck`'s `trait Error` marks exactly one of its three fields
+//          (#46(3): `stacktrace` died by deletion)
 //          "required — the non-empty trailing arg at construction": `hint`.
 //          `Panic.ck` states the same obligation from the other side — "the
 //          payload must compose `Error`; the hint is mandatory and non-empty".
