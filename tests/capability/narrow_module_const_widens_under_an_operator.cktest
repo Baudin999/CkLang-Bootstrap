@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a `u8`-declared module const, widened by a value turbofish,
+// is an operand of `+` on `Int`.
+// CELL: `n + (narrow)::Int` where `const narrow: u8` and `n` is a call result —
+//       a NARROW const reference under a coercion under an operator.
+//
+// Law:     Law 4 — exactness, both directions: the const folds at its DECLARED
+//          repr (`u8`, 20), and the widening to `Int` is the same `coerce`
+//          entry `20::u8` rides. The operator then sees two `Int`s. Nothing
+//          truncates and nothing is lossy at either step.
+// Position: the use site — the coercion inside the operator's operand, on the
+//           whole check→run path.
+//
+// Discriminates: 22 + 20 = 42, and 20 is inside `u8` while the sum is not a
+// `u8` value, so a build that folded the const at word width or that kept the
+// sum at the narrow repr lands on a different number.
+//
+// Probed 2026-08-15: check CLEAN; the container run exits 42.
+
+mod Main
+
+const narrow: u8 = 20;
+
+fn total(a: Int, b: Int) -> Int {
+  a + b
+}
+
+fn main() -> Int {
+  let n = total(10, 12);
+  n + (narrow)::Int
+}
+
+# capability
+
+runs: 42

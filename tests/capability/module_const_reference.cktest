@@ -1,19 +1,25 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — an OPERATOR on a module-const reference in a fn body does
-// not lower: the checker types the const ref `Unknown` (check.rs's
-// `Resolution::Item(_) → Ty::Unknown` arm), so no `Add` impl is selected and
-// the method call lowers to the transitional `Unsupported` node.
+// STATUS: WORKS — an OPERATOR on a module-const reference in a fn body lowers
+// and runs. The residue this cell pinned is paid: the signature pass lifts
+// every `const`'s DECLARED ascription (`ck_types::signature::lift_page_const_
+// types`) and the body walker's `Item(ItemRef::Const(_))` arm synthesizes it,
+// so `Add` is selected on `Int` exactly as it is on a literal.
 // CELL: `limit + 2` — arithmetic ON a const reference, in a fn body.
 //
-// Law:     the boundary is the CHECKER (the S1/S2 family: const declarations
-//          carry no type the checker reads), NOT the T4 fold — the read
-//          itself folds since 2026-08-15 (`module_const_reference_folds_to_
-//          its_value` pins the green half; `const_initializer_arithmetic_
-//          folds` pins arithmetic INSIDE an initializer, which never meets
-//          the checker). Whoever gives const refs their declared type in
-//          `ck_types::check` moves THIS cell.
-// Position: the use site — the operator's span, at codegen.
+// Law:     Law 2 — one name, one meaning, nothing special: a folded const IS
+//          its immediate, so under an operator it behaves byte-for-byte like
+//          the literal would. The read folds by Law 1 (`module_const_
+//          reference_folds_to_its_value`); the operator selects its impl off
+//          the const's manifest type, with no carve-out for the const case.
+// Position: the use site — the operator's span, on the whole check→run path.
+//
+// Discriminates: `limit` is 40 and the tail is `limit + 2`, so a build whose
+// checker types the const ref `Unknown` selects no `Add` impl and dies at
+// codegen with the transitional `Unsupported` node; a build that guessed the
+// value exits with something other than 42.
+//
+// Probed 2026-08-15: check CLEAN; the container run exits 42.
 
 mod Main
 
@@ -25,4 +31,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 383;
+const CELL_COUNT: usize = 385;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -342,7 +342,11 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // stack(2c), 2026-08-14: 44 -> 43. `composes_error_does_not_deliver_stacktrace`
 // flipped BROKEN -> WORKS — ruling #46 (3) deleted the `stacktrace` field, so
 // refusing the projection is the law and not a defect.
-const BROKEN_CELL_COUNT: usize = 43;
+// T4 residue, 2026-08-15: 43 -> 42. `module_const_reference` flipped BROKEN ->
+// WORKS — the signature pass lifts every `const`'s declared ascription, so the
+// body walker types a const ref by its declaration instead of `Unknown` and an
+// operator on one selects the same impl an operator on a literal does.
+const BROKEN_CELL_COUNT: usize = 42;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

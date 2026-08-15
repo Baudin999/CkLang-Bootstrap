@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a module-const reference on the RIGHT of an operator lowers
+// and runs.
+// CELL: `2 + limit` — the const ref in RECEIVER position of the operator's
+//       data-last `MethodCall` desugar (`Operators.ck`: receiver = RHS,
+//       `args[0]` = LHS), the mirror of `module_const_reference`'s `limit + 2`
+//       where the ref is the argument.
+//
+// Law:     Law 2 — one name, one meaning, nothing special. Neither operand
+//          slot is special-cased: the const ref synthesizes its declared type
+//          and folds to its immediate whichever side it is written on, so the
+//          two spellings of the same sum agree.
+// Position: the use site — the operator's span, on the whole check→run path.
+//
+// Discriminates: `limit` is 40 and the tail is `2 + limit`, so a build that
+// paid the fix on the argument slot only (a per-position carve-out) dies at
+// codegen here while `module_const_reference` stays green.
+//
+// Probed 2026-08-15: check CLEAN; the container run exits 42.
+
+mod Main
+
+const limit: Int = 40;
+
+fn main() -> Int {
+  2 + limit
+}
+
+# capability
+
+runs: 42

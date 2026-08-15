@@ -630,6 +630,15 @@ impl Walker<'_> {
                 self.interner,
                 self.diagnostics,
             ),
+            // A module `const` reference synthesizes its DECLARED type (the
+            // signature pass lifted every ascription). A `const` is manifest,
+            // so the reference is typed exactly as the literal the driver folds
+            // it to would be — an operator on it selects the same impl.
+            Resolution::Item(ItemRef::Const(id)) => self
+                .signatures
+                .const_type(id)
+                .cloned()
+                .unwrap_or(Ty::Unknown),
             // N4 already rejected type/module heads at value position with
             // E0303; lift to Unknown defensively so a stray case never panics.
             Resolution::Item(_) | Resolution::Op(_) | Resolution::Unresolved => Ty::Unknown,

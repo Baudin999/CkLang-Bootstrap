@@ -9,10 +9,9 @@
 //          (`ck_driver::compile::const_fold`), and the reference lowers to the
 //          same immediate its literal would (`ck_lower::lower_const_ref`) —
 //          no storage, no load, zero footprint.
-// Position: `ckc check` then `ckc run` — the green half of the door whose
-//           residue `module_const_reference` still pins (an OPERATOR on the
-//           const in a fn body: the checker types the ref `Unknown`, so no
-//           impl is selected — the S1/S2 checker family, not the fold).
+// Position: `ckc check` then `ckc run` — the BARE read. `module_const_
+//           reference` is its operator twin (`limit + 2`), green since the
+//           signature pass gave const refs their declared type.
 //
 // Discriminates: the const is 42 and the tail is the bare reference, so a
 // build that dropped the fold refuses (the pre-T4 `codegen: Unsupported`)

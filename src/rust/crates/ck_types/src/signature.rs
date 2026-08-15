@@ -11,10 +11,16 @@
 //! positions lift to [`Ty::Unknown`] silently — N3 / N4 already diagnosed the
 //! ill-formed source.
 //!
-//! Effect operations (`OpId`) and `const` annotations are not yet lifted: the
-//! current corpus and TY2's gating fixtures do not exercise either, and the
-//! body walker treats an absent entry as `Ty::Unknown` (the fail-soft
-//! sentinel), keeping diagnostics quiet until those slices land. See
+//! Module `const` annotations lift here too: each `const`'s declared
+//! ascription becomes the `Ty` the body walker synthesizes for a reference to
+//! it (`Item(ItemRef::Const(_))`), so a const ref is typed by its declaration
+//! exactly as the literal the driver folds it to would be — Law 2, no carve-out
+//! for the const case.
+//!
+//! Effect operations (`OpId`) are not yet lifted: the current corpus and TY2's
+//! gating fixtures do not exercise them, and the body walker treats an absent
+//! entry as `Ty::Unknown` (the fail-soft sentinel), keeping diagnostics quiet
+//! until that slice lands. See
 //! [TY2's "What's open" entry on lazy vs eager signature
 //! caching](../../../../docs/impl/type-system/TY2-synthesis-core.md#whats-open).
 //!
@@ -27,9 +33,9 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{FnId, Interner, ModuleScope};
+use ck_hir::{ConstId, FnId, Interner, ItemRef, ModuleScope};
 use ck_resolve::ProjectModuleTable;
-use ck_syntax::SyntaxNode;
+use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
 
 use crate::lift::{GenericParam, lift_type_ref};
 use crate::{Ty, TypeVarId};
@@ -72,6 +78,13 @@ impl FnSignature {
 #[derive(Default, Debug)]
 pub struct SignatureTable {
     fns: HashMap<FnId, FnSignature>,
+    /// Each module `const`'s **declared** type, lifted from its ascription by
+    /// the same [`lift_type_ref`] a parameter goes through. A `const`
+    /// declaration is manifest (`docs/syntax.md`: every type visible), so the
+    /// reference's type is the declaration's — read by the body walker's
+    /// `Item(ItemRef::Const(_))` arm exactly as a fn reference reads
+    /// [`Self::fn_signature`].
+    consts: HashMap<ConstId, Ty>,
     /// The first [`TypeVarId`] not allocated by [`lift_signatures`]. The body
     /// walker forks its per-call instantiation counter from this value so
     /// fresh instantiation `Var`s do not collide with the ones in any
@@ -93,6 +106,15 @@ impl SignatureTable {
     #[must_use]
     pub fn fn_signature(&self, id: FnId) -> Option<&FnSignature> {
         self.fns.get(&id)
+    }
+
+    /// The declared type lifted for the module `const` `id`, if the
+    /// declaration carried a readable ascription. Absence reads as
+    /// [`Ty::Unknown`] at the reference — the fail-soft sentinel a missing fn
+    /// signature already uses.
+    #[must_use]
+    pub fn const_type(&self, id: ConstId) -> Option<&Ty> {
+        self.consts.get(&id)
     }
 
     /// The first [`TypeVarId`] index not allocated by the signature pass. The
@@ -152,15 +174,48 @@ pub fn lift_signatures<'a>(
         // own declared parameter / return / `where` types identically; nothing
         // here asks where a function was written.
         //
-        // A `const` annotation is not lifted here: it lifts lazily when the body
-        // walker reaches its initializer (TY2 "what's open"). A `trait`'s
-        // methods are bodyless signatures the TY4a coherence pass reads off the
-        // trait itself.
+        // A `trait`'s methods are bodyless signatures the TY4a coherence pass
+        // reads off the trait itself.
         for f in ck_resolve::module_fns(page.tree, page.src, scope, interner) {
             lift_fn_signature_for(f.id, f.decl, page.src, scope, interner, &mut table);
         }
+        // Every module `const`'s declared ascription, lifted by the same law a
+        // parameter's is: a reference to the const then synthesizes that type
+        // instead of `Unknown`, so an operator ON a const ref selects its impl
+        // exactly as one on a literal does.
+        lift_page_const_types(page, scope, interner, &mut table);
     }
     table
+}
+
+/// Lift one page's `const` declarations into `table.consts`. Nothing here asks
+/// what the initializer says — Law 4's declared side is the ascription, and the
+/// driver's fold (`ck_driver::compile::const_fold`) admits the value against
+/// that same declaration.
+fn lift_page_const_types(
+    page: ParsedModule<'_>,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    table: &mut SignatureTable,
+) {
+    for node in child_nodes(page.tree) {
+        let Some(DeclHead::Const(c)) = DeclHead::from_node(node) else {
+            continue;
+        };
+        let Some(tok) = c.name() else { continue };
+        let sym = interner.intern(tok.text(page.src));
+        let Some(ItemRef::Const(id)) = scope.lookup(sym).map(|e| e.item) else {
+            continue;
+        };
+        // First encounter wins, as the fn half does (a header + impl pair
+        // declares the same `const` twice and N5 verified the two agree).
+        if table.consts.contains_key(&id) {
+            continue;
+        }
+        let Some(ty_ref) = c.ty() else { continue };
+        let ty = crate::lift::lift_required_type_ref(ty_ref, page.src, scope, interner, &[]);
+        table.consts.insert(id, ty);
+    }
 }
 
 /// Lift one function's signature into `table` under the [`FnId`] that

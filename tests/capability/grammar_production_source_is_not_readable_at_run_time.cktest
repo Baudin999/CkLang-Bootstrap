@@ -14,20 +14,28 @@
 // Position: `.value.value.len` — through the `Production` rung, then the
 //          `String<512>` rung, to the descriptor's length word.
 //
-// It stops at CODEGEN with `Unsupported`. The whole DECLARATION is clean: the
-// value-parameterized `newtype` over `String<512>` type-checks, and the
-// backtick `PatternLit` body types against it — which is the half this cell
-// exists to record, because `plan_grammar.md` §2a proposed both and neither had
-// been probed.
+// It stops at TYPECHECK with `E0718` — `.value` is not a field of a `newtype`.
+// The whole DECLARATION is clean: the value-parameterized `newtype` over
+// `String<512>` type-checks, and the backtick `PatternLit` body types against
+// it — which is the half this cell exists to record, because
+// `plan_grammar.md` §2a proposed both and neither had been probed.
 //
-// OPEN rather than BROKEN, and measured rather than assumed: the byte-for-byte
-// same program over `newtype Pat = String<256>` — the LOCKED `LiteralDSL.ck:35`
-// `Pattern` shape, no value parameter — lands on the same `Unsupported`. So this
-// is a property of backtick-const sources in general, not something the added
-// `depth` parameter introduced, and whether it should ever run is a design
-// question rather than a defect: a production's bytes are read by the engine at
-// COMPILE time (`ck_types::bounded_eval`, the `matcher_eval.rs` precedent), the
-// way a `pattern`'s are. Stage 2 needs the compile-time read, not this one.
+// Moved 2026-08-15 (`codegen: Unsupported` → `typecheck: E0718`) by the T4
+// residue fix: the signature pass now lifts a `const`'s declared ascription, so
+// `field` synthesizes `Production<16>` instead of `Unknown` and the projection
+// is judged at the type stage instead of dying at codegen. This is the
+// divergence closing, not a new refusal — `let p: Pat = Pat("abc"); p.value`
+// over a plain `newtype Pat = String<256>` LOCAL lands on the identical E0718
+// (probed 2026-08-15), so the const ref now behaves byte-for-byte like a local
+// of the same type.
+//
+// OPEN rather than BROKEN, and measured rather than assumed: the read is not a
+// property the `depth` parameter introduced (the local probe above has no value
+// parameter and refuses identically), and whether it should ever run is a
+// design question rather than a defect: a production's bytes are read by the
+// engine at COMPILE time (`ck_types::bounded_eval`, the `matcher_eval.rs`
+// precedent), the way a `pattern`'s are. Stage 2 needs the compile-time read,
+// not this one.
 //
 // 33 is `field`'s source length, so the cell discriminates: a build that
 // returned the wrong descriptor, or the `Production` rung's own bound of 512,
@@ -48,4 +56,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+typecheck: E0718
