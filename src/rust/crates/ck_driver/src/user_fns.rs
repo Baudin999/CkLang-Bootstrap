@@ -89,6 +89,9 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
     /// discovered body lowers with — armed on the freestanding paths, inert on
     /// a pre-armed probe (codegen rejects an unarmed allocation honestly, FS8).
     pub seam: crate::compile::SeamFacts,
+    /// The T4 module-const fold — a const reference in a discovered body
+    /// lowers to its settled immediate (`lower_const_ref`).
+    pub consts: &'a ck_lower::ConstFacts,
     /// The closure-global may-raise fn set (LC10, cross-module since `MA3a`) —
     /// unioned into the per-walk raise facts so a discovered body's call to
     /// another module's raising fn gets its post-call cell check.
@@ -121,6 +124,7 @@ pub(crate) fn discover_main_user_fns<'a>(
     interner: &mut Interner,
     stamping: (&mut MonoTable, Vec<PendingStamp>),
     seam: crate::compile::SeamFacts,
+    consts: &'a ck_lower::ConstFacts,
     may_raise: &'a HashSet<FnId>,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let (mono, pending) = stamping;
@@ -132,6 +136,7 @@ pub(crate) fn discover_main_user_fns<'a>(
         intrinsics,
         tables,
         seam,
+        consts,
         may_raise,
         file: f,
     };
@@ -426,6 +431,7 @@ fn lower_callee_body(
         (interner.string_id(), interner.list_id()),
         &stamps,
         &method_impls,
+        cx.consts,
         raise_facts,
         cx.seam.arena,
         cx.seam.loops,

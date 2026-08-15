@@ -6,6 +6,12 @@
 
 use ck_span::Span;
 
+/// [`LowerError::ConstUnfoldable`]'s hint — outside `fmt` so the function
+/// line cap prices the match arms, not the prose.
+const CONST_HINT: &str = "the initializer is outside the folded frame (literals, \
+     references to other consts, parenthesized integer arithmetic), cyclic, out of the declared \
+     type's range, or overflowing";
+
 /// A construct the pass cannot lower yet — a **real compile error**, surfaced
 /// by the driver like a codegen failure (the honesty rule: never a guessed
 /// lowering, never a half-desugared node).
@@ -46,6 +52,12 @@ pub enum LowerError {
     /// `==`/`!=` operand (`equals_struct` is a later stone), or a nested
     /// variant payload.
     PayloadValue(Span),
+    /// A reference to a module `const` the driver's fold could not settle to
+    /// a compile-time value (T4): an initializer outside the folded frame
+    /// (literals, references to other consts, parenthesized integer
+    /// arithmetic), a reference cycle, or overflowing arithmetic. The pass
+    /// never guesses a value. Carries the reference's source span.
+    ConstUnfoldable(Span),
     /// An `Int` literal (or literal pattern) whose source text could not be
     /// read as a base-10 integer.
     IntLiteral(Span),
@@ -194,6 +206,7 @@ impl LowerError {
             Self::MissingVariantTag(_) => "MissingVariantTag",
             Self::PayloadLayout(_) => "PayloadLayout",
             Self::PayloadValue(_) => "PayloadValue",
+            Self::ConstUnfoldable(_) => "ConstUnfoldable",
             Self::IntLiteral(_) => "IntLiteral",
             Self::FloatLiteral(_) => "FloatLiteral",
             Self::StrLiteral(_) => "StrLiteral",
@@ -252,6 +265,7 @@ impl std::fmt::Display for LowerError {
                  nested payload) — user-fn call boundaries copy since MA2a; \
                  structural equality is `equals_struct`'s slice"
             ),
+            Self::ConstUnfoldable(s) => write!(f, "unfoldable `const` at {s:?}: {CONST_HINT}"),
             Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
             Self::FloatLiteral(span) => write!(f, "unreadable Float literal at {span:?}"),
             Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),

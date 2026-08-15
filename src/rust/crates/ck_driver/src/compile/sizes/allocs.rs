@@ -43,6 +43,9 @@ use super::super::{ClosureAnalysis, SeamFacts, Tables};
 pub(super) struct LowerInputs {
     layouts: ck_lower::layout::RecordLayouts,
     seam: SeamFacts,
+    /// The T4 module-const fold, cloned off the analysis so a measured body's
+    /// const references lower exactly as the emit path's do.
+    consts: ck_lower::ConstFacts,
     /// The located `Arena::alloc`, so a pass-retargeted allocation is priced as
     /// the `Alloc` node it desugared from.
     pub(super) arena_alloc: Option<ck_hir::FnId>,
@@ -62,6 +65,7 @@ impl LowerInputs {
             // object and reads no trail, so the capacity stays `0` — the
             // number this very pass is folding cannot also be its own input.
             seam: super::super::arena::seam_facts(analysis, wiring, interner, 0),
+            consts: analysis.consts.clone(),
             arena_alloc: wiring.map(|w| w.alloc),
         }
     }
@@ -140,6 +144,7 @@ pub(super) fn lower(
             (interner.string_id(), interner.list_id()),
             &ck_lower::GenericStamps::default(),
             &method_impls,
+            &inputs.consts,
             &file.raise,
             inputs.seam.arena,
             inputs.seam.loops,

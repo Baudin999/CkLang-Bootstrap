@@ -359,6 +359,10 @@ struct ClosureAnalysis {
     /// this is the one chokepoint every emit path funnels through, exactly as
     /// the provider table itself is.
     instances: crate::instances::ProviderInstances,
+    /// The T4 module-const fold ([`const_fold`]): every foldable `const`'s
+    /// compile-time value, threaded to every `lower_body_full` site so a
+    /// const reference lowers to its immediate on all paths alike.
+    consts: ck_lower::ConstFacts,
     /// The `ckc --opt <none|speed>` backend level chosen for THIS compile
     /// ([`BackendOpt`]). Carried alongside the closure analysis because
     /// [`analyze_closure`] is the one chokepoint every freestanding emit path
@@ -407,6 +411,9 @@ fn analyze_closure(
     );
     let may_raise = raise::closure_may_raise(loaded, &linked, &effects.table, interner);
     let instances = crate::instances::ProviderInstances::build(loaded);
+    // T4: fold every foldable module `const` once, here at the chokepoint —
+    // a reference then lowers to its immediate on every emit path alike.
+    let consts = const_fold::fold_closure_consts(loaded, &linked, &effects.table, interner);
     ClosureAnalysis {
         instances,
         effects: effects.table,
@@ -418,6 +425,7 @@ fn analyze_closure(
         asserts,
         lowered,
         may_raise,
+        consts,
         opt,
     }
 }

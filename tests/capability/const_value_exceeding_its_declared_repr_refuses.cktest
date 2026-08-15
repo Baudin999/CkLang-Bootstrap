@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a `u8`-declared const initialized to 300 does
+// not fold, and the REFERENCE refuses at lowering with a spanned error.
+// CELL: the range half of the declared-repr law, at the use site.
+//
+// Law:     Law 4, both directions — a folded value must FIT its declared
+//          ascription (`ck_driver::compile::const_fold`, `DeclaredShape::
+//          admit`); 300 does not fit u8, so the const never lands in the
+//          fact table and the reference is the honest spanned
+//          `LowerError::ConstUnfoldable` — never a truncated 44.
+// Position: the use site — the DECLARATION alone is unread and refuses
+//           nothing (an unreferenced unfoldable const emits nothing, exactly
+//           as before T4).
+//
+// Discriminates: a fold that truncated would exit 44 (300 % 256); one that
+// folded at word width regardless of ascription would exit 300 % 256 = 44
+// through the exit boundary. The refusal is the only exact outcome.
+//
+// Probed 2026-08-15: check CLEAN (the front end does not read const values);
+// the build refuses at lowering with `ConstUnfoldable`.
+
+mod Main
+
+const X: u8 = 300;
+
+fn main() -> Int {
+   (X)::Int
+}
+
+# capability
+
+lower: ConstUnfoldable

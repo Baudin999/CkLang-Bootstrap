@@ -1,21 +1,19 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — a module-level `const` read has no Floor form; codegen refuses it
-// CELL: a reference to a module-level `const` from a fn body.
+// STATUS: BROKEN — an OPERATOR on a module-const reference in a fn body does
+// not lower: the checker types the const ref `Unknown` (check.rs's
+// `Resolution::Item(_) → Ty::Unknown` arm), so no `Add` impl is selected and
+// the method call lowers to the transitional `Unsupported` node.
+// CELL: `limit + 2` — arithmetic ON a const reference, in a fn body.
 //
-// Law:     a `const` declaration binds a name at module scope; reading it is
-//          an ordinary `Ref`. Nothing lowers that reference today, so the USE
-//          SITE — not the declaration — is where codegen stops.
-// Position: the use site, with the simplest possible initializer: a bare
-//          integer literal.
-//
-// Same mis-attribution risk as `return_statement`. "A branch in a const
-// initializer" fails, and it reads like a branch capability — a merge that
-// cannot be constant-folded. It is not: the initializer below is the literal
-// `40`, there is no branch anywhere, and it fails at the same stage on the
-// same span (`limit + 2`, the READ). An initializer that is a call, or folded
-// arithmetic (`20 + 20`), fails identically too. Whoever lands module-const
-// evaluation moves THIS cell.
+// Law:     the boundary is the CHECKER (the S1/S2 family: const declarations
+//          carry no type the checker reads), NOT the T4 fold — the read
+//          itself folds since 2026-08-15 (`module_const_reference_folds_to_
+//          its_value` pins the green half; `const_initializer_arithmetic_
+//          folds` pins arithmetic INSIDE an initializer, which never meets
+//          the checker). Whoever gives const refs their declared type in
+//          `ck_types::check` moves THIS cell.
+// Position: the use site — the operator's span, at codegen.
 
 mod Main
 

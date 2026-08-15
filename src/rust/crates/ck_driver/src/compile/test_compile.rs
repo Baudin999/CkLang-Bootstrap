@@ -302,6 +302,7 @@ fn lower_test_body_and_discover<'a>(
         intrinsics: &analysis.intrinsics,
         tables,
         seam,
+        consts: &analysis.consts,
         may_raise: &analysis.may_raise,
         file: f,
     };
@@ -365,6 +366,7 @@ fn lower_test_floor(
         sids,
         stamps,
         &method_impls,
+        &analysis.consts,
         &raise_facts,
         seam.arena,
         seam.loops,

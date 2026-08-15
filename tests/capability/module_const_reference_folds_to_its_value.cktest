@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a module-level `const` read folds to its value (T4 paid).
+// CELL: a bare reference to an `Int`-declared module `const` in the entry
+//       tail, on the whole check→run path.
+//
+// Law:     Law 1 — a module `const` is a number the compiler computes from
+//          source. The driver folds every initializer it can once per compile
+//          (`ck_driver::compile::const_fold`), and the reference lowers to the
+//          same immediate its literal would (`ck_lower::lower_const_ref`) —
+//          no storage, no load, zero footprint.
+// Position: `ckc check` then `ckc run` — the green half of the door whose
+//           residue `module_const_reference` still pins (an OPERATOR on the
+//           const in a fn body: the checker types the ref `Unknown`, so no
+//           impl is selected — the S1/S2 checker family, not the fold).
+//
+// Discriminates: the const is 42 and the tail is the bare reference, so a
+// build that dropped the fold refuses (the pre-T4 `codegen: Unsupported`)
+// and a build that guessed a value exits with something other than 42.
+//
+// Probed 2026-08-15: check CLEAN; the container run exits 42.
+
+mod Main
+
+const ANSWER: Int = 42;
+
+fn main() -> Int {
+   ANSWER
+}
+
+# capability
+
+runs: 42

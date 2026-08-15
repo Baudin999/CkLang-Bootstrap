@@ -201,7 +201,7 @@ fn lower_module_targets<'a>(
             resolved,
             tables,
             scope,
-            (raise_facts, seam),
+            (raise_facts, seam, &analysis.consts),
             record_layouts,
             (&mut *mono, &analysis.intrinsics),
         );
@@ -231,7 +231,11 @@ type LowerHere<'a, 'r> = (
     &'r ck_resolve::ResolvedModule,
     &'r Tables,
     &'r ModuleScope,
-    (&'r ck_lower::RaiseFacts, SeamFacts),
+    (
+        &'r ck_lower::RaiseFacts,
+        SeamFacts,
+        &'r ck_lower::ConstFacts,
+    ),
     &'r ck_lower::layout::RecordLayouts,
     (&'r mut MonoTable, &'r IntrinsicTargets),
 );
@@ -355,11 +359,11 @@ fn lower_provider_fn<'a>(
     tables: &Tables,
     scope: &ModuleScope,
     interner: &mut Interner,
-    facts: (&ck_lower::RaiseFacts, SeamFacts),
+    facts: (&ck_lower::RaiseFacts, SeamFacts, &ck_lower::ConstFacts),
     record_layouts: &ck_lower::layout::RecordLayouts,
     mono: (&mut MonoTable, &IntrinsicTargets),
 ) -> Result<Option<LoweredUserFn<'a>>, CompileError> {
-    let (raise_facts, seam) = facts;
+    let (raise_facts, seam, const_facts) = facts;
     let (emit_id, orig) = ids;
     let (mono_table, intrinsics) = mono;
     let Some(body_node) = fn_decl.body() else {
@@ -429,6 +433,7 @@ fn lower_provider_fn<'a>(
         (interner.string_id(), interner.list_id()),
         &stamps,
         &method_impls,
+        const_facts,
         raise_facts,
         seam.arena,
         seam.loops,

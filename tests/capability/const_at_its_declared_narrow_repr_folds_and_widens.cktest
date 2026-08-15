@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a `u8`-declared const folds AT its declared repr (a genuine
+// I8 immediate, `21::<u8>`'s law) and widens through the explicit `::Int`.
+// CELL: a narrow-declared const, coerced at the use site, on the whole
+//       check→run path.
+//
+// Law:     Law 4 — declared == actual: the fold admits a value only if it
+//          FITS the declared ascription, and retags the immediate to that
+//          repr so it emits at its true machine width. The widening is the
+//          ordinary explicit `::Int` (values_02 §1b, `uextend`), spelled
+//          `(X)::Int` because a bare `X::Int` parses as a qualified PATH —
+//          the coercion needs expression position.
+// Position: `ckc check` then `ckc run`.
+//
+// Discriminates: a fold that ignored the ascription would emit a 64-bit word
+// where the coercion expects the u8 source repr; one that refused narrow
+// declarations would error here. 42 survives the I8 → I64 widening exactly.
+//
+// Probed 2026-08-15: check CLEAN; the container run exits 42.
+
+mod Main
+
+const EXIT_CODE: u8 = 42;
+
+fn main() -> Int {
+   (EXIT_CODE)::Int
+}
+
+# capability
+
+runs: 42

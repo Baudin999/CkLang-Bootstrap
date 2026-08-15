@@ -72,11 +72,16 @@ impl Lowering<'_> {
         {
             return Ok(self.lower_mut_local_read(hid, local));
         }
+        // A module-`const` reference folds to its driver-settled compile-time
+        // value — the same immediate its literal would be (Law 1, T4).
+        let span = self.hir.expr(hid).span;
+        if let hir::Resolution::Item(hir::ItemRef::Const(cid)) = res {
+            return self.lower_const_ref(hid, cid, span);
+        }
         // The coercion turbofish on a local (`a::<u8>`): the reference node was
         // checked at the target type while the local keeps its own — the `Ref`
         // (the source-repr word) rides the ONE `coerce` entry (`convert_lower`),
         // which folds a bare / same-repr reference to the 1:1 `Ref`.
-        let span = self.hir.expr(hid).span;
         if let hir::Resolution::Local(local) = res {
             let from = self.types.locals.get(&local).cloned();
             let from_repr = from.as_ref().and_then(|t| self.leaf_repr_of_ty(t));

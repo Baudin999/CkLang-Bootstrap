@@ -25,7 +25,7 @@
 //! nothing here, so a reference to either currently surfaces as E0301.
 
 use ck_diag::Diagnostic;
-use ck_hir::{FnId, Interner, LocalId, ModuleScope, Symbol};
+use ck_hir::{ConstId, FnId, Interner, ItemRef, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
     DeclHead, EffectDecl, Expr, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode, classify_expr,
@@ -66,15 +66,17 @@ pub struct ResolvedBody {
 /// `bodies` is the dense, walk-order arena of [`ResolvedBody`]s; `bodies_by_fn`
 /// maps the [`FnId`] of every top-level `fn` / `test fn` to its index in that
 /// arena, so the runtime (the codegen path) can find the resolved body for a fn
-/// it looked up by symbol. The map covers top-level fns only — actor slot
-/// bodies, effect-test-block bodies, and `const` initializers are reached via
-/// their own structural traversals; tracking those here would duplicate state
-/// the resolver already maintains.
+/// it looked up by symbol; `bodies_by_const` is its `const` twin (the driver's
+/// const fold locates each initializer's resolutions through it — T4). Actor
+/// slot bodies and effect-test-block bodies stay reachable via their own
+/// structural traversals; tracking those here would duplicate state the
+/// resolver already maintains.
 #[derive(Debug, Default)]
 pub struct ResolvedModule {
     pub bodies: Vec<ResolvedBody>,
     pub diagnostics: Vec<Diagnostic>,
     pub bodies_by_fn: HashMap<FnId, usize>,
+    pub bodies_by_const: HashMap<ConstId, usize>,
     /// Each `record` field `= default` initializer, resolved as a
     /// self-contained body (the `const`-initializer pattern: module scope, no
     /// parameters) and keyed by the **default value expression's span**. A
@@ -103,6 +105,7 @@ pub fn resolve_module_bodies(
     let mut diagnostics = Vec::new();
     let mut bodies = Vec::new();
     let mut bodies_by_fn: HashMap<FnId, usize> = HashMap::new();
+    let mut bodies_by_const: HashMap<ConstId, usize> = HashMap::new();
     let mut field_defaults: BTreeMap<Span, ResolvedBody> = BTreeMap::new();
     // The floor-intrinsic membership check (E0309) for every `= intrinsic`-bodied
     // fn in this file — a self-contained pass over the module's own name.
@@ -118,7 +121,7 @@ pub fn resolve_module_bodies(
                 interner,
                 &mut bodies,
                 &mut diagnostics,
-                &mut bodies_by_fn,
+                (&mut bodies_by_fn, &mut bodies_by_const),
             );
             // Field `= default` initializers (a record's into the side-channel;
             // a misplaced trait/data default → E0308) are span-keyed, off the
@@ -160,6 +163,7 @@ pub fn resolve_module_bodies(
         bodies,
         diagnostics,
         bodies_by_fn,
+        bodies_by_const,
         field_defaults,
     }
 }
@@ -168,13 +172,15 @@ pub fn resolve_module_bodies(
 /// out of [`resolve_module_bodies`] so the per-kind dispatch fits under the
 /// R4 function-LoC cap.
 ///
-/// `bodies_by_fn` is populated here for **top-level** `fn` / `test fn` decls
-/// only — actor slot bodies, effect-test-block bodies, and `const` initializers
-/// have their own structural traversal paths in the runtime.
+/// `indices` is the `(bodies_by_fn, bodies_by_const)` pair: the fn index is
+/// populated for **top-level** `fn` / `test fn` decls, the const index for
+/// `const` initializers (T4's fold locates them through it) — actor slot
+/// bodies and effect-test-block bodies have their own structural traversal
+/// paths in the runtime.
 #[allow(clippy::too_many_arguments)]
 // Reason: the per-kind dispatch split from `resolve_module_bodies` under the
 // R4 cap; it threads that caller's full body-resolution context plus the
-// `bodies_by_fn` index unbundled, one fact per input.
+// body-index pair, one fact per input.
 fn resolve_decl_head(
     decl: DeclHead<'_>,
     src: &str,
@@ -184,8 +190,9 @@ fn resolve_decl_head(
     interner: &mut Interner,
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
-    bodies_by_fn: &mut HashMap<FnId, usize>,
+    indices: (&mut HashMap<FnId, usize>, &mut HashMap<ConstId, usize>),
 ) {
+    let (bodies_by_fn, bodies_by_const) = indices;
     match decl {
         // A function (an `= intrinsic` body skips resolution — E0309 is separate).
         DeclHead::Fn(f) => {
@@ -211,8 +218,12 @@ fn resolve_decl_head(
             }
             bodies.push(resolver.finish(diagnostics));
         }
-        // A `const`: its initializer is a self-contained body (no parameters).
+        // A `const`: its initializer is a self-contained body (no parameters),
+        // indexed by its `ConstId` so the driver's fold can find it (T4).
         DeclHead::Const(c) => {
+            if let Some(const_id) = lookup_scoped_const(scope, src, interner, c.name()) {
+                bodies_by_const.insert(const_id, bodies.len());
+            }
             let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
             if let Some(value) = c.value() {
                 resolver.resolve_expr(value);
@@ -243,6 +254,22 @@ fn resolve_decl_head(
         | DeclHead::Newtype(_)
         | DeclHead::TypeAlias(_)
         | DeclHead::Trait(_) => {}
+    }
+}
+
+/// The [`ConstId`] `scope` binds `name` to, if any — the `const` twin of
+/// [`crate::fns::lookup_scoped_fn`].
+fn lookup_scoped_const(
+    scope: &ModuleScope,
+    src: &str,
+    interner: &mut Interner,
+    name: Option<NameToken>,
+) -> Option<ConstId> {
+    let tok = name?;
+    let sym = interner.intern(tok.text(src));
+    match scope.lookup(sym)?.item {
+        ItemRef::Const(id) => Some(id),
+        _ => None,
     }
 }
 

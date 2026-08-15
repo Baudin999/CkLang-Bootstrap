@@ -31,7 +31,8 @@ pub mod raise_cell;
 
 mod lower;
 pub use lower::{
-    ArenaFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LoopFacts, LowerError,
-    MethodImpls, PayloadSlot, PlexField, RaiseFacts, SeatFacts, TrailFacts, VariantFacts,
-    VariantLayout, lower_body, lower_body_full, lower_body_with,
+    ArenaFacts, ConstFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LoopFacts,
+    LowerError, MethodImpls, PayloadSlot, PlexField, RaiseFacts, SeatFacts, TrailFacts,
+    VariantFacts, VariantLayout, lower_body, lower_body_full, lower_body_with, read_bool_literal,
+    read_int_literal,
 };

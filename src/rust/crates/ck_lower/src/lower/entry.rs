@@ -10,8 +10,8 @@ use crate::floor_ir::{self, BlockId, Terminator};
 
 use super::synthetic::synthetic_base;
 use super::{
-    ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, MethodImpls,
-    RaiseFacts, SeatFacts, TrailFacts, VariantFacts,
+    ArenaFacts, ConstFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering,
+    MethodImpls, RaiseFacts, SeatFacts, TrailFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -86,6 +86,7 @@ pub fn lower_body_with(
         well_known,
         generic_stamps,
         &MethodImpls::default(),
+        &ConstFacts::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
         LoopFacts::default(),
@@ -123,6 +124,7 @@ pub fn lower_body_full(
     well_known: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
     generic_stamps: &GenericStamps,
     method_impls: &MethodImpls,
+    const_facts: &ConstFacts,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
     loop_facts: LoopFacts,
@@ -144,6 +146,7 @@ pub fn lower_body_full(
         record_layouts,
         generic_stamps,
         method_impls,
+        const_facts,
         raise_facts,
         arena_facts,
         loop_facts,

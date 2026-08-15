@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a `const` initializer may be parenthesized integer
+// arithmetic over other consts; the whole chain folds at compile time.
+// CELL: `const C = A + B` where A and B are consts, referenced from the
+//       entry tail, on the whole check→run path.
+//
+// Law:     Law 1 — the initializer frame the T4 fold admits: literals,
+//          references to other consts, and the integer operators `+ - * / %`
+//          (in HIR an operator is its data-last `MethodCall` desugar),
+//          evaluated with CHECKED arithmetic. An overflow, a division by
+//          zero, or a reference cycle refuses the fold — the reference then
+//          errors (`lower: ConstUnfoldable`), never guesses.
+// Position: `ckc check` then `ckc run`.
+//
+// Discriminates: 40 + 2 across THREE const declarations — a fold that
+// evaluated only literal initializers would leave CODE unfolded and refuse;
+// one that mis-ordered the operands of a non-commutative op would show on
+// the sibling cells' `-`/`/` shapes (the Elf.ck field writers exercise them).
+//
+// Probed 2026-08-15: check CLEAN; the container run exits 42.
+
+mod Main
+
+const BASE: Int = 40;
+const OFF: Int = 2;
+const CODE: Int = BASE + OFF;
+
+fn main() -> Int {
+   CODE
+}
+
+# capability
+
+runs: 42

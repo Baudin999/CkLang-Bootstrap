@@ -86,6 +86,7 @@ pub(super) fn try_emit_fn_main<'a>(
         interner,
         (&mut mono, pending),
         seam,
+        &analysis.consts,
         &analysis.may_raise,
     )?;
     let (dispatch, mem_types, provider_fns, arena_fns, install) = lower_support_fns(
@@ -758,6 +759,7 @@ fn lower_main_floor(
         (interner.string_id(), interner.list_id()),
         &stamps,
         &method_impls,
+        &analysis.consts,
         &raise_facts,
         seam.arena,
         seam.loops,

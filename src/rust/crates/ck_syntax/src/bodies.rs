@@ -184,6 +184,13 @@ impl<'a> crate::ast::ConstDecl<'a> {
     pub fn value(&self) -> Option<&'a SyntaxNode> {
         node_after_token(self.node(), SyntaxKind::Eq)
     }
+
+    /// The declared type ascription (the type node after `:`), or `None` if
+    /// the declaration is malformed. Mirrors [`Param::ty`].
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        type_ref_child(self.node())
+    }
 }
 
 impl<'a> crate::ast::ActorMethodSlot<'a> {
