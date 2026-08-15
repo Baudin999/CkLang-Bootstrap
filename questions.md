@@ -180,11 +180,8 @@ compression's parent before that).
 
 ## Open
 
-- **#54** — does P2's snapshot become the first-class provable library
-  artifact (the C#-assembly shape)? Unruled.
-- **#55** — the frame-shortfall: the fold covers the machine, or the
-  compiler owns the frame? Unruled; the phase does not close red.
-- Owner veto windows remain open on #44 doctrine, #46(3), #50.
+(none — owner veto windows remain open on #44 doctrine, #46(3), #50;
+#54 and #55 RULED 2026-08-15, see their entries)
 
 51. **Ordering: the stack phase has hit the placement wall — close it at its
     honest position, or hold it open?** (Asked by the stack-phase
@@ -394,3 +391,30 @@ compression's parent before that).
   lands. This phase ends when equality holds across the corpus: shortfall
   zero, inventory gone, gate standing. The 331 current violations are the
   slice's WORK-LIST, never a number to be pinned.
+
+56. **Does EMISSION OBEY THE FOLD — every value whose live range crosses a
+    call placed in its frame-plex slot (an explicit stack slot laid out by
+    the Σ-offset law, stored before / reloaded after the call), so the
+    machine frame becomes align16(plex) + outgoing-args — both exact
+    functions of source — and declared == emitted is STRUCTURAL?**
+    Facts (equality agent, ONE container-free probe over all 993 emitted
+    fns, frame law verified zero-residual): machine frame = callee-saves +
+    explicit slots + spills + outgoing; saves/spills are regalloc2's free
+    choices — two source-identical Meta.ck fns differ by 16 B of spill —
+    so any fold reproducing them is fitted to the allocator, i.e. the
+    measurement wearing the fold's name, which #55 refused. Under
+    "emission must not change" (the orchestrator's operational constraint,
+    NOT the ruling's), i-exact is UNREACHABLE. The true work-list under
+    exact equality is 839/993 rows (331 short + 508 over). 93 corpus fns
+    already have calls and a ZERO machine frame — the target shape exists.
+    THIS IS #49's TEMPORARIES PLACEMENT arriving at the frame: the slot
+    the compiler computes, the MANDATORY RULE's own sentence made machine
+    truth. PRICE, stated honestly: every emitted byte moves
+    (reproducible_emit + sizes_pin re-pin wholesale); locals stop living
+    in registers across calls; codegen blast radius — a staged slice of
+    its own. PREREQUISITE PROBE (CLAUDE.md §3, before any commitment):
+    force one fn's call-crossing values through stack slots and read back
+    clobber_size == 0. YES → the #55 slice becomes [probe → placement
+    lowering → structural equality gate → inventory/ratchet/pins deleted].
+    NO → name the alternative that is neither fitted-to-regalloc nor
+    measurement-as-truth.
