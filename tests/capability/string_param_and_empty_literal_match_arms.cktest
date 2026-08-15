@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `match` arms mixing a `String` PARAM and an EMPTY literal — two
+// different source regions merging into one arm value.
+//
+// Law:     each arm supplies a COMPLETE `(position, len)` descriptor
+//          (docs/values.md:147); the merge binds whichever arm ran, exactly as
+//          a `let` of either value would. Region identity is carried in the
+//          `position` word, so arms need not share a region — the `true` edge
+//          points into the caller's value, the `false` edge into the literal's,
+//          and both are lawful bindings.
+// Position: the arm RESULT, param vs `""` literal across the edges.
+//
+// The scalar-selection shape the Prelude formats use since `take_if` retired
+// (gap_selfhost T14): the empty literal is the "nothing" half of a group
+// selection. 5 through `true` and 0 through `false` — a merge that dropped the
+// `len` word, or aliased the two regions, cannot produce 42.
+
+mod Main
+
+fn pick(s: String, keep: Bool) -> String {
+   match keep {
+      true -> s
+      false -> ""::String<64>
+   }
+}
+
+fn main() -> Int {
+  let w: String = "hello"::String<64>;
+  match Bytes::str_len(pick(w, true)) == 5 {
+    true -> match Bytes::str_len(pick(w, false)) == 0 {
+      true -> 42
+      false -> 1
+    }
+    false -> 2
+  }
+}
+
+# capability
+
+runs: 42

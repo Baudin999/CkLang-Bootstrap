@@ -10,9 +10,11 @@
 // Position: a qualified trait call on a non-parameterised world type.
 //
 // The omission rule is the whole content of the format and it is decided by
-// four `take_if` calls inside `span_text`; a version that emitted every group
-// would still compile, still run, and still be wrong. Pinning the rendered
-// text is the only way to hold it.
+// four scalar-selection `match`es inside `span_text` (group when nonzero,
+// empty literal when zero — the shape `string_param_and_empty_literal_match_arms`
+// pins; the `take_if` detour retired with gap_selfhost T14); a version that
+// emitted every group would still compile, still run, and still be wrong.
+// Pinning the rendered text is the only way to hold it.
 //
 // It also records what the parked duration LITERAL owes: `2m13s` is exactly
 // the lexeme `timespan_multi_group_literal_does_not_lex` cannot read, and

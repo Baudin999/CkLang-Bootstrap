@@ -201,7 +201,7 @@ fn days_from_civil(y0: Int, m: Int, d: Int) -> Int = {
 
 // ── Show format helpers — the pure-CkLang text engines the world-type `Show`
 //    impls below share. Built on the Prelude itoa engines (`show_i64` /
-//    `show_padded` / `take_if`) + `Concat` (`++`); every body is integer
+//    `show_padded`) + `Concat` (`++`); every body is integer
 //    arithmetic — the float-rendering world types (Geo) stay PARKED on dtoa.
 //    Formats: settled ones follow the in-file notes (Color `#RRGGBBAA`,
 //    civil ISO, duration groups); the rest are marked PROPOSED at their impl. ──
@@ -297,20 +297,25 @@ fn span_text(ns0: Int) -> String {
    // `Concat<String<sa>, String<sb>, String<sa + sb>>` width fold — narrowed
    // back to the canonical `String<64>` (the newtype-ctor round-trip, `Types.ck`
    // TWO CONVENTIONS: re-present the rep words `(position, len)` in the default
-   // `String` value) before it crosses `take_if`'s `String<64>` surface. The
-   // content ("5h", "13ms") is far under 64; the fold's summed width is a
-   // conservative type-level bound, never the runtime length.
+   // `String` value) so both `match` arms carry the same width. The content
+   // ("5h", "13ms") is far under 64; the fold's summed width is a conservative
+   // type-level bound, never the runtime length. Group selection is a `match`
+   // on the magnitude with the String in the arms — the group when nonzero,
+   // the empty literal when zero (cells `string_param_as_match_arm_result` /
+   // `string_param_and_empty_literal_match_arms`; the `take_if` detour retired
+   // with gap_selfhost T14).
    let hw = Prelude::show_i64(h) ++ hu;
-   let ht = Prelude::take_if(String((| hw.value.position, hw.value.len |)), h != 0);
+   let ht = match h != 0 { true -> String((| hw.value.position, hw.value.len |)) false -> ""::String<64> };
    let mw = Prelude::show_i64(m) ++ mu;
-   let mt = Prelude::take_if(String((| mw.value.position, mw.value.len |)), m != 0);
+   let mt = match m != 0 { true -> String((| mw.value.position, mw.value.len |)) false -> ""::String<64> };
    let sw = Prelude::show_i64(s) ++ su;
-   let st = Prelude::take_if(String((| sw.value.position, sw.value.len |)), s != 0);
+   let st = match s != 0 { true -> String((| sw.value.position, sw.value.len |)) false -> ""::String<64> };
    let msw = Prelude::show_i64(ms) ++ msu;
-   let mst = Prelude::take_if(String((| msw.value.position, msw.value.len |)), ms != 0);
+   let mst = match ms != 0 { true -> String((| msw.value.position, msw.value.len |)) false -> ""::String<64> };
    let bodyw = ((ht ++ mt) ++ st) ++ mst;
    let body = String((| bodyw.value.position, bodyw.value.len |));
-   let full = body ++ Prelude::take_if(zu, Bytes::str_len(body) == 0);
+   let zt = match Bytes::str_len(body) == 0 { true -> zu false -> ""::String<64> };
+   let full = body ++ zt;
    let sbuf = Alloc::os_acquire(1::usize);
    Floor::store::<u8>(Floor::address_at(sbuf, 0::usize), 45::u8);
    let sign_len = match ns0 < 0 { true -> 1 false -> 0 };

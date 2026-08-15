@@ -1,0 +1,43 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a region-typed `String` PARAM as a `match` arm result — the caller's
+// value, not a literal, crossing the branch merge.
+//
+// Law:     a merge slot is a BINDING (`match_string_arm_result`): it takes the
+//          value's whole word list — for a `String`, the `(position, len)`
+//          descriptor into the fenced region (docs/values.md:147). Nothing in
+//          that law is literal-only: an arm may jump in with a parameter's
+//          descriptor, and `Bytes::as_str(Bytes::of_str(s), 0)` is the same
+//          region's empty tail.
+// Position: the arm RESULT, on a fn parameter.
+//
+// This is the exact shape `take_if` detoured around (the deleted register's
+// #50, gap_selfhost T14 — falsified by this cell): choosing between a group
+// and nothing IS a `match` on the Bool with the String in the arms. The taken
+// arm decides the observed len — 5 through `true`, 0 through `false` — so a
+// merge that carried one arm's pair to both edges cannot produce 42.
+
+mod Main
+
+fn pick(s: String, keep: Bool) -> String {
+   match keep {
+      true -> s
+      false -> Bytes::as_str(Bytes::of_str(s), 0)
+   }
+}
+
+fn main() -> Int {
+  let w: String = "hello"::String<64>;
+  match Bytes::str_len(pick(w, true)) == 5 {
+    true -> match Bytes::str_len(pick(w, false)) == 0 {
+      true -> 42
+      false -> 1
+    }
+    false -> 2
+  }
+}
+
+# capability
+
+runs: 42

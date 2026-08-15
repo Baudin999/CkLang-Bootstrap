@@ -168,7 +168,6 @@ Ordered by which compiler stage they unblock.
 | T10 | `trait Error` is THREE fields since #46(3) (`stacktrace` died by deletion; projection cell flipped to WORKS — refusing `e.stacktrace` is now the law). The live defect is the CONSTRUCTION side: the required `hint` cannot be supplied (E0718 "no field `hint`"); retires at plan_call_stack Stage 3 | `composes_error_does_not_accept_its_required_hint` (BROKEN) | the diagnostic model |
 | T11 | `return` does not compile (`explicit_return_statement`, codegen) — either build it or bless single-return as the idiom (LiteralDSL already is) | cell | style ruling, cheap |
 | T12 | `Assert`/test chain: 3a only; effect mocks unwired; `test {}` block unenforced | docs/testing.md:194, `effect_declaration_without_a_test_block` | testing the compiler with its own harness |
-| T14 | A `String` may not cross a `match` arm, so scalar group-selection detours through `take_if` (`len 0` tail of the same region). Retires when match arms carry region-typed values. Was the deleted register's #50; queued here 2026-08-15 (law-watchdog audit) | src/cklang/stdlib/Prelude.ck:475, Prelude.ckh:12 | Prelude formats without the idiom |
 
 Tier 3 (real, not blocking): Option combinators (match pyramids), the
 unratified numeric-promotion pairs (`u32+i32` E0728 — verbose casts, not a

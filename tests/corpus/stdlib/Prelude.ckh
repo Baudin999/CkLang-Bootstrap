@@ -19,8 +19,3 @@ fn show_i64(n: i64) -> String
 /// `width` digits (sign excluded — `show_padded(-7, 2)` is `"-07"`). The
 /// world-type formats' 2-/4-digit fields. Bound: `width` ≤ 20.</summary>
 fn show_padded(n: i64, width: usize) -> String
-
-/// <summary>`s` when `keep`, else the empty (`len 0`) tail of the same region
-/// — scalar group-selection for formats (a String may not cross a `match` arm,
-/// debt #50).</summary>
-fn take_if(s: String, keep: Bool) -> String

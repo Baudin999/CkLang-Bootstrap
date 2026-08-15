@@ -6,8 +6,3 @@ not named here). Impl in Prelude.ck. The itoa/text engines (show_u64 /
 show_i64 / show_padded) are EXCISED from this tree (owner ruling,
 2026-08-15): they acquired regions at run time.
 """
-
-/// <summary>`s` when `keep`, else the empty (`len 0`) tail of the same region
-/// — scalar group-selection for formats (a String may not cross a `match` arm,
-/// debt #50, queued: gap_selfhost.md T14).</summary>
-fn take_if(s: String, keep: Bool) -> String

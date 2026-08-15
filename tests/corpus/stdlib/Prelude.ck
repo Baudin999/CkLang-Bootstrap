@@ -662,15 +662,6 @@ fn show_padded(n: i64, width: usize) -> String {
    s
 }
 
-// Keep only `s`'s text when `keep` holds, else the EMPTY tail of the same
-// region (`len 0`) — the scalar-selection idiom that lets a format choose
-// between a group and nothing without a String crossing a `match` arm
-// (debt #50). `TimeSpan`'s zero-group omission is built on this.
-fn take_if(s: String, keep: Bool) -> String {
-   let len = match keep { true -> Bytes::str_len(s) false -> 0 };
-   Bytes::as_str(Bytes::of_str(s), len)
-}
-
 // The per-type `Show` impls — each widens its value to the `u64` the one itoa
 // engine drains (the unsigned integers ARE u64 under `uextend`; the narrow slots
 // carry no sign). Signed `show` is implemented above; float `dtoa` remains
