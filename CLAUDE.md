@@ -17,6 +17,48 @@ This is CkLang — not Rust, not C, not Java.**
 
 ---
 
+# The Five Laws (owner, 2026-08-15)
+
+The entire ruling record (the deleted `questions.md`; deliberations in git
+history) compresses to these. A `#N` citation anywhere in code or docs is a
+historical reference to that file. There is no nuance to lawyer: where a
+doc, a plan, or a comment seems to permit what a Law forbids, the Law wins
+and the text is a defect to fix.
+
+1. **Every size, offset, capacity, and location is a number the compiler
+   computes from source.** Anything runtime-shaped — allocation, growth,
+   cursor, handle, JIT, reflection — does not exist: compile error, never
+   a check, never a report.
+2. **One name, one meaning, nothing special:** no per-type carve-outs, no
+   contextual keywords, no diagnostic carrying two facts; the new thing
+   renames.
+3. **Only the machine speaks truth:** a behavioral claim exists as a
+   runnable cell or it does not exist; prose stating behavior is deleted,
+   not trusted.
+4. **Exactness, both directions, everywhere:** declared == actual for
+   types, sizes, frames, effects; over-cover is as wrong as under-cover;
+   nothing truncates, nothing is lossy, no slack.
+5. **100% CkLang:** Rust exists only to compile `ckc.ck` into existence
+   and dies the day `ckc.ck` compiles itself against the full oracle
+   (matrix + corpus + pins); actors are the only computational unit; the
+   stdlib and the compiler are ordinary CkLang under Laws 1–4.
+
+## Open decisions (owner) — the only three
+
+- **D1** — the writable bounded collection: bless the Ring shape as a
+  language surface (fixed N, fill level distinct from N, over-written
+  never freed, overrun refused)?
+- **D2** — `Bytes`: re-express over the region law now, or text-only until
+  the phase-out bridge?
+- **D3** — the source envelope: compiler declares its per-file bound and
+  refuses larger input with an ordinary error?
+
+Nothing else is open. An agent that needs a decision not listed here
+presents it to the owner as ONE question and stops that slice — it never
+decides, defers, or registers.
+
+---
+
 # 0. Mission
 
 Satellites, aviation systems, COBOL-class financial cores, HFT. Dijkstra's
@@ -44,7 +86,8 @@ synthesis-only inference with turbofish as the universal pin, two-substrate
 runtime (program + observable meta stream) so an AI author can verify and
 self-correct.
 
-You may only offer real solutions: If every honest option is expensive, the question is "which real solution", never "may I keep the debt".
+You may only offer real solutions: if every honest option is expensive, the
+question is "which real solution", never "may I keep the debt".
 
 ---
 
@@ -53,30 +96,29 @@ You may only offer real solutions: If every honest option is expensive, the ques
 Behaviour AND footprint are provable from source, before execution. The
 compiler answers "how much memory, can it fail?" with a NUMBER and NO.
 
-1. An undischarged bound is a compile ERROR — never a runtime check, never a
-   report that lets the binary link.
-2. A runtime memory check is legal ONLY as a proven-dead backstop against a
-   bug in the compiler's own bound arithmetic. If it can fire for a correct
-   program, it has become the memory model.
-3. Magic capacities are banned: every capacity derives from the program's
-   composed bounds.
-4. Bounds compose, leaf → program. No step says "and then it depends."
+- An undischarged bound is a compile ERROR — never a runtime check, never a
+  report that lets the binary link.
+- A runtime memory check does not exist. One found in the tree is an unpaid
+  bill being paid — never a mechanism, never a backstop, never sanctioned.
+- Magic capacities are banned: every capacity derives from the program's
+  composed bounds. Bounds compose, leaf → program. No step says "and then
+  it depends."
 
 A value occupies a slot whose `(offset, size)` the COMPILER computed.
 Anything heap-like under another name — a runtime cursor, an on-demand
 region, a data-dependent size, a pool, a free list, a watermark arena, a
 per-frame reset — DOES NOT EXIST.
 
-The bootstrap's scaffolding is not the language (#43): when a design blocks
-on a runtime value, ask what the finished language makes a constant; build
-to that, never ceremony around the scaffolding.
+The bootstrap's scaffolding is not the language: when a design blocks on a
+runtime value, ask what the finished language makes a constant; build to
+that, never ceremony around the scaffolding.
 
 **STOP tells:** a runtime fit/size/capacity check · a bigger constant as the
 fix · an OOM raise called the safety mechanism · a footprint report instead
 of a diagnostic · the words "bounded at run time", "allocate", "free".
 
-Live-violation register and retirement:
-[plan_determinism.md](plan_determinism.md).
+[plan_determinism.md](plan_determinism.md) is the queue of unpaid bills.
+It exists only to reach zero; an entry in it licenses nothing.
 
 ---
 
@@ -94,9 +136,9 @@ bolt on Rust.
   CkLang over the leaves. A compound intrinsic is the forbidden thing.
 - **Nothing is special.** `String` lowers by the one generic law like every
   value. A per-type arm, a name probe, a driver-synthesized body: delete it.
-- **Shrink is the only legal direction for Rust.**
-- **No Rust runs in the binary, ever.** Generic engines (lexer, parser) stay
-  Rust and content-free: Rust holds mechanism, CkLang holds content.
+- **Rust is dying (Law 5).** Shrink is its only legal direction until its
+  deletion; it holds mechanism, never content, and no Rust runs in the
+  binary, ever.
 
 **STOP tells:** "CkLang has no X" where X is a Rust/C feature · a new
 keyword to close a gap · a compound intrinsic · a codegen `match` on a
@@ -133,10 +175,11 @@ variants · `runs:` exit code), gated strict-exhaustive by `capability.rs`,
 cell → probe, and the probe BECOMES a cell in the same commit. Never copy
 capability facts into prose.
 
-Every quality gate is an ERROR, in three layers (unit test · pre-commit ·
-CI; §7 governs this repo's current layers). Warnings are a migration state,
-never a steady state. Ratchets ratchet. Every allow-list entry carries a
-written justification.
+Every quality gate is an ERROR. Warnings do not exist: a warning is an
+error that has not been fixed yet, and fixing it outranks the task that
+surfaced it. A lint suppression without a written reason fails the build;
+one with a reason is still a bill. Ratchets move in the commit that earns
+them, and only downward.
 
 ---
 
@@ -160,16 +203,16 @@ written justification.
 - **Work in worktrees and merge to wip_v2.** The branch the owner reads is
   never a construction site.
 - **Never meander — stay true to the mission.** Every action traces to §0
-  and an active plan. The one-question law governs: work that the mission
-  does not need is drift, however interesting. Refuse it.
+  and an active plan. Work the mission does not need is drift, however
+  interesting. Refuse it.
 
 ---
 
 # 4. Invariants
 
-- **One name, one meaning, project-wide** (docs/principles.md §5 —
-  GOVERNING). The literal owns `true` (#44); contextual-keyword status is
-  earned by necessity only; the NEW thing renames; the grammar never bends.
+- **One name, one meaning, project-wide** (Law 2; docs/principles.md §5 —
+  GOVERNING). The literal owns `true`; the NEW thing renames; the grammar
+  never bends.
 - **The actor is the computational unit and a runtime boundary — nothing
   more.** `state { }` IS a module-level `let mut state: State` plex, PASSED
   to functions — never ambient (adopt/evict, `CellBase`, "current-actor":
@@ -177,7 +220,7 @@ written justification.
   outside; each receiver declares `concurrency(R)`; dispatch cycles a ring
   of blocks — over-written, never freed; all busy + one more → crash.
   `actor_size = header + sizeof(state) + Σ_R concurrency(R) ×
-  (block_size(R) + stack_size(R))` (seat model, #46(1));
+  (block_size(R) + stack_size(R))` (seat model);
   `program_size = Σ actors`. → [docs/actors.md](docs/actors.md)
 - **Arena:** a compile-time-bounded plex boundary around one computational
   unit — sized by the compiler, never grows, removed as one thing. Bump
@@ -186,7 +229,7 @@ written justification.
   `Tuple<u8, usize>` · `(| a: u8, b: usize |)` in type position (sealed) ·
   `(| 2, 3 |)` in expression position.
 - **No file-based agent memory.** The docs are the sole source of truth.
-- **Dynamic memory is done in a deterministic Ring** The "ways" of a CPU
+- **Dynamic memory is done in a deterministic Ring.** The "ways" of a CPU
   is our prime example of a "Ring".
 
 ---
@@ -199,26 +242,29 @@ synthetic load. Every sustained workload goes through
 honour `src/rust/.cargo/config.toml` `[build] jobs` — never raise it. One
 workspace build at a time; prefer `cargo build/test -p <crate>`;
 whole-program test loops stay single-digit. A measurement that needs
-contention: stop and ask the owner.
+contention: stop and ask the owner. A compile error citing code that exists
+nowhere in source is a stale artifact: `cargo clean -p <crate>`.
 
 ---
 
 # 6. Where truth lives
 
-- **This file** — the contract.
-- **`docs/`** — the design; locked decisions in `docs/decisions/`. Docs are both SOLL and IST, do not confuse!
-- **`questions.md`** — owner rulings, by number; code cites #N.
+- **This file** — the contract and the Five Laws.
+- **`docs/`** — the design; locked decisions in `docs/decisions/`. Docs are
+  both SOLL and IST, do not confuse!
 - **`tests/capability/`** — what the compiler does today; machine-checked.
 - **`src/rust/crates/ck_driver/tests/architecture/`** — machine-readable
   architecture rules; changes are ADRs.
 - **ACTIVE plans:** [plan_grammar.md](plan_grammar.md) ·
   [plan_sizes.md](plan_sizes.md) ·
-  [plan_determinism.md](plan_determinism.md). **QUEUED:**
-  [plan_phaseout.md](plan_phaseout.md). **RULED/RATIFIED — binding law,
-  not historical:** [plan_call_stack.md](plan_call_stack.md) (#46, Stage 1
-  landed) · [plan_stdlib.md](plan_stdlib.md) (#53). **Side track:**
+  [plan_determinism.md](plan_determinism.md) ·
+  [gap_selfhost.md](gap_selfhost.md) (the Law-5 campaign map). **QUEUED:**
+  [plan_phaseout.md](plan_phaseout.md). **Binding, not historical:**
+  [plan_call_stack.md](plan_call_stack.md) ·
+  [plan_stdlib.md](plan_stdlib.md). **Side track:**
   [plan_othello.md](plan_othello.md) (owner commission, ML). Every other
-  `plan_*` / `slice_*` file is historical.
+  `plan_*` / `slice_*` file is historical, as is `questions.md` (deleted;
+  its content is the Five Laws, its deliberations are git history).
 
 ```
 CST (ck_syntax)          "what we wrote"  — editor view, span-keyed side-tables
@@ -227,13 +273,12 @@ owned HIR (ck_hir::expr) "how it will run" — typed, owned; the SEMANTIC REFERE
   │  HIR → Floor IR
 Floor IR (floor_ir)      desugared; lowering decisions are made here
   │  Floor IR → Cranelift IR
-object → linked binary (+ ck_rt floor lib) → runs in the `ck` container,
-emitting the meta stream
+object → linked binary → runs in the `ck` container, emitting the meta stream
 ```
 
 ---
 
 # 7. NO CI
 
-No git hooks. Run the tests manually: `./scripts/test.sh` with params as
-needed.
+No git hooks. Run the gate manually: `./scripts/test-rotate.sh`
+(wraps `scripts/test.sh`; direct invocation refuses — broken core).

@@ -33,6 +33,10 @@ apart:
 
 - `Types.ck:216` · `Floor.ck:27` · `Operators.ck:29` — a **live** file. Open it.
 - `docs/decisions/…` — a locked ledger. Open it.
+- `#N` — a ruling from the historical `questions.md` (deleted 2026-08-15).
+  The Five Laws in CLAUDE.md are the living law; the numbered deliberations
+  live only in git history. Where a `#N` citation and a Law disagree, the
+  Law wins.
 - `plan_grammar.md` · `plan_sizes.md` · `plan_determinism.md` — the **active**
   plans. Open them.
 - `plan_call_stack.md` (RULED, #46) · `plan_stdlib.md` (RATIFIED, #53) —
