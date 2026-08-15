@@ -472,7 +472,7 @@ trait Show<T> {
 // Keep only `s`'s text when `keep` holds, else the EMPTY tail of the same
 // region (`len 0`) — the scalar-selection idiom that lets a format choose
 // between a group and nothing without a String crossing a `match` arm
-// (debt #50). `TimeSpan`'s zero-group omission is built on this.
+// (debt #50, queued: gap_selfhost.md T14). `TimeSpan`'s zero-group omission is built on this.
 fn take_if(s: String, keep: Bool) -> String {
    let len = match keep { true -> Bytes::str_len(s) false -> 0 };
    Bytes::as_str(Bytes::of_str(s), len)

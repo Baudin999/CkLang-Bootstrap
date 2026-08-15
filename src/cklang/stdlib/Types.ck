@@ -16,7 +16,7 @@
 // (`Sized`/`Collection`/`Equals`/`Ord`/`Show`/`Concat`) are TRIMMED here until the
 // traits slice lands those trait declarations — the Floor.ck precedent (a declared
 // surface trimmed to what the current slice can honestly resolve; an unknown
-// composed trait is silent today, tracked-debt #14, so trimming avoids faking a
+// composed trait is silent today, tracked-debt #14 (queued: gap_selfhost.md T13), so trimming avoids faking a
 // trait body to go green). The reps and the bounds are real; only the
 // trait-composition surface waits. The rest of the root roster (the `Error` tier,
 // the world value-types + their literal pipeline) is a later slice's; nothing here
@@ -55,7 +55,8 @@ trait Collection<T, size: Size> composes Sized<T, size> {
 //
 // Each composes the behaviour traits it supports. The behaviour traits (`Equals`/
 // `Ord`/`Show`/`Concat`) live in `Prelude.ck` (`mod Prelude`), so an unqualified
-// `composes Equals` here does not yet resolve — the clause is SILENT (debt #14, the
+// `composes Equals` here does not yet resolve — the clause is SILENT (debt #14,
+// queued: gap_selfhost.md T13; the
 // same fail-soft the trimmed roster already relied on), a no-op until the operators
 // slice injects the root traits into unqualified scope. Authored toward the root
 // spec; nothing here fakes a row.
