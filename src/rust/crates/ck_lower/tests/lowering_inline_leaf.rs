@@ -96,6 +96,7 @@ fn try_lower(hir: &Body, method_impls: &MethodImpls) -> ck_lower::floor_ir::Body
         (None, None),
         &GenericStamps::default(),
         method_impls,
+        &ck_lower::ConstFacts::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
         ck_lower::LoopFacts::default(),
