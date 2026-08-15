@@ -240,3 +240,22 @@ compression's parent before that).
   handoff: verify base first, counts to tree truth at the merge, the
   phase's one full test-rotate at close; the soundness phase-close later
   rebases over this merge as already recorded.
+
+52. **The `Alloc<Ctx>` marker effect** (surfaced by the docs sweep,
+    2026-08-15): docs/effects.md:19 lists it as an implicitly-raised marker
+    effect and :75 puts `Alloc<_>` in the always-permitted capability set —
+    i.e. any fn may touch memory acquisition. Against the MANDATORY RULE
+    (+#17: reserved at startup, never while running) a per-fn Alloc row has
+    no lawful runtime referent.
+
+  -> #52 RULED (watcher, standing delegation, 2026-08-15; owner may veto):
+  **the effect follows its operations.** `Alloc<_>` is REMOVED from the
+  always-permitted set — an always-granted capability that no correct
+  program may exercise at runtime is a standing contradiction, and a row
+  that can never lawfully fire is dead surface. Until the placement family
+  lands, the marker is IST scaffolding over the condemned seam (labeled,
+  never SOLL); at #49's endpoint the alloc surface has no caller and the
+  marker dies with `Arena.ck` — it must not linger as a zombie row (the
+  #47 zombie-code law applied to an effect). If the placement design pass
+  finds a real boot-time referent (the one startup reservation), that is a
+  NEW question presented then, not a survival of this row.
