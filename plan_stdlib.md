@@ -1,8 +1,10 @@
 # plan_stdlib — the stdlib earns its home
 
-> STATUS: PROPOSED (orchestrator draft, 2026-08-15) — the promotion law is the
-> owner's (verbal, 2026-08-15); the criterion's edges and the cache design go
-> to questions.md #53 for ratification before any slice lands.
+> STATUS: RATIFIED — questions.md #53 (watcher, standing delegation,
+> 2026-08-15; owner may veto). The promotion law is the owner's (verbal,
+> 2026-08-15); clause 3 confirmed (semantics-clean is the bar), the two-root
+> migration sanctioned (duplicate = ERROR; mechanism dies whole), the
+> snapshot approved to plan into P2 (byte-identity is the standing gate).
 
 ---
 
