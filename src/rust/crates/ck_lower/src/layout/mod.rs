@@ -335,21 +335,14 @@ pub fn value_repr(
         | ExprKind::CellBase { .. } => Some(ValueRepr::Ptr),
         // A desugared field projection carries its repr on the node (LC3).
         ExprKind::Load { repr, .. } => Some(repr.clone()),
-        // A reference to a local. An AGGREGATE-typed local — a record / tuple
-        // frame base, or a `newtype`'s flat descriptor — is a word sequence the
-        // width count alone cannot recover: a frame base reads as one `Int` and
-        // DROPS its trailing words (debt #63), and a descriptor's slots carry
-        // per-slot types (`Geo`'s two are floats) a bare count erases. A
-        // SUB-WORD scalar local (a `Bool`/`u8`/`i16` binding — its register
-        // value is a genuine `I8`/`I16`/`I32`) is equally unrecoverable from a
-        // bare width count: `Some(1) → Int` read a one-byte truth word as an
-        // 8-byte slot, so a record field initialized from a `Bool` local
-        // planned the wrong layout and every later field read the wrong
-        // offset (probed 2026-08-15, cell
-        // `bool_local_as_record_field_init_keeps_the_layout`). Classify an
-        // aggregate OR sub-word scalar from its recorded type FIRST; a plain
-        // word-int local keeps the width-count law (`ty_repr` collapses a
-        // full-word int to the same `Int`), which needs no type side-table.
+        // A reference to a local. An AGGREGATE-typed local (a frame base would
+        // read as one `Int` and DROP its trailing words — debt #63) and a
+        // SUB-WORD scalar local (a `Bool` binding is a genuine `I8`;
+        // `Some(1) → Int` planned an 8-byte slot over a 1-byte field and
+        // shifted every later field — cell
+        // `bool_local_as_record_field_init_keeps_the_layout`) both classify
+        // from the recorded type FIRST; a plain word-int local keeps the
+        // width-count law (`ty_repr` collapses it to the same `Int`).
         ExprKind::Ref(Resolution::Local(local)) => {
             if let Some(repr @ (ValueRepr::Record(_) | ValueRepr::Flat(_) | ValueRepr::Scalar(_))) =
                 ty_repr(exprs, exprs.recorded_ty(id))

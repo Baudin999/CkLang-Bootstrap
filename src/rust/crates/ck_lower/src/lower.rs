@@ -108,10 +108,6 @@ struct Lowering<'a> {
     /// method-name span → the impl method [`FnId`] the operand types selected
     /// ([`MethodImpls`]). A hit rewrites the call to a direct data-last `Call`.
     method_impls: &'a MethodImpls,
-    /// The driver-settled module-const table ([`ConstFacts`]): a `Ref` to a
-    /// module `const` folds to its compile-time [`ConstVal`] — the immediate
-    /// its literal would be (Law 1) — or refuses with the honest
-    /// [`LowerError::ConstUnfoldable`] when the driver could not fold it.
     const_facts: &'a ConstFacts,
     raise_facts: &'a RaiseFacts,
     /// [`TrailFacts::capacity`] — sizes the raise cell, bounds every append.
@@ -444,42 +440,6 @@ impl Lowering<'_> {
         })
     }
 
-    /// Lower a reference to a module `const` (T4): the driver-folded
-    /// [`ConstVal`] becomes the same immediate node its literal would be,
-    /// riding the ONE `coerce` entry exactly as [`Self::lower_lit`]'s `Int`
-    /// arm does (so `X::u8` narrows by the same law as `42::u8`). A const the
-    /// driver could not fold is the honest spanned
-    /// [`LowerError::ConstUnfoldable`] — never a guessed value.
-    pub(super) fn lower_const_ref(
-        &mut self,
-        hid: HirExprId,
-        cid: ck_hir::ConstId,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        let Some(val) = self.const_facts.get(cid) else {
-            return Err(LowerError::ConstUnfoldable(span));
-        };
-        let (kind, intrinsic) = match val {
-            ConstVal::Int { bits, ty } => (
-                ExprKind::Const(ConstVal::Int {
-                    bits: *bits,
-                    ty: *ty,
-                }),
-                Some(*ty),
-            ),
-            other => (ExprKind::Const(other.clone()), None),
-        };
-        let id = self.builder.alloc(kind, span);
-        self.record_type(id, hid);
-        Ok(match intrinsic {
-            Some(from) => {
-                let to = self.types.types.get(&hid).cloned();
-                self.coerce(id, Some(from), to, span)
-            }
-            None => id,
-        })
-    }
-
     /// Lower one HIR block statement into the current Floor block. A `let`
     /// dispatches by pattern shape (`record_lower::lower_let_stmt` — the LC3
     /// record desugarings live there); `defer` / `trap` register with the
@@ -571,33 +531,13 @@ mod state_lower;
 mod synthetic;
 
 pub use arena_facts::ArenaFacts;
-pub use const_facts::ConstFacts;
+pub use const_facts::{ConstFacts, read_bool_literal, read_int_literal};
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_str};
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
-
-/// Parse an `Int` literal's source text by the ONE integer reader (LC2's
-/// fold-once discipline) — exported for the driver's const fold, so a
-/// `const` initializer's literal parses by exactly the law a body literal
-/// does.
-///
-/// # Errors
-/// [`LowerError::IntLiteral`] when the span's text is not a base-10 integer.
-pub fn read_int_literal(src: &str, span: Span) -> Result<i64, LowerError> {
-    literals::read_int(src, span)
-}
-
-/// The `Bool` twin of [`read_int_literal`] — the one boolean reader,
-/// returning the `0`/`1` word.
-///
-/// # Errors
-/// [`LowerError::BoolLiteral`] when the text is neither `true` nor `false`.
-pub fn read_bool_literal(src: &str, span: Span) -> Result<i64, LowerError> {
-    literals::read_bool(src, span)
-}
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts, TrailFacts};
 pub use seats::{PlexField, SeatFacts};
 pub use stamps::GenericStamps;

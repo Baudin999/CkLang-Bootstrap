@@ -363,8 +363,7 @@ fn lower_provider_fn<'a>(
     record_layouts: &ck_lower::layout::RecordLayouts,
     mono: (&mut MonoTable, &IntrinsicTargets),
 ) -> Result<Option<LoweredUserFn<'a>>, CompileError> {
-    let (raise_facts, seam, const_facts) = facts;
-    let (emit_id, orig) = ids;
+    let ((raise_facts, seam, const_facts), (emit_id, orig)) = (facts, ids);
     let (mono_table, intrinsics) = mono;
     let Some(body_node) = fn_decl.body() else {
         return Ok(None);
