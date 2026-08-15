@@ -15,7 +15,7 @@ This is CkLang — not Rust, not C, not Java.**
 
 ---
 
-# The Five Laws (owner, 2026-08-15)
+# The Six Laws (owner, 2026-08-15)
 
 The entire ruling record (the deleted `questions.md`; deliberations in git
 history) compresses to these. A `#N` citation anywhere is a historical
@@ -38,7 +38,16 @@ to permit what a Law forbids, the Law wins and the text is a defect to fix.
 5. **100% CkLang:** Rust exists only to compile `ckc.ck` into existence
    and dies the day `ckc.ck` compiles itself against the full oracle
    (matrix + corpus + pins); actors are the only computational unit; the
-   stdlib and the compiler are ordinary CkLang under Laws 1–4.
+   stdlib and the compiler are ordinary CkLang under the other Laws.
+6. **Every duration is a number the compiler computes from source.** Each
+   fn, receive, and program carries a worst-case STEP count — machine-
+   independent counts (instructions, memory transactions) summed by the
+   one Σ-law over the bounded call tree, waits excluded by scope, exact
+   both directions. Machine weights live in one per-machine table, never
+   in the proof; wall time is the ledger's rendering, never the program's
+   claim. A profile as the mechanism, a benchmark as the proof, a runtime
+   deadline check — none of these exist: compile error, never a
+   measurement.
 
 Nothing is open. The Laws decide; a "decision needed" is almost always a
 conclusion the Laws already force — derive it and build. Only a genuine
@@ -197,7 +206,7 @@ nowhere in source is a stale artifact: `cargo clean -p <crate>`.
 
 # 6. Where truth lives
 
-- **This file** — the contract and the Five Laws.
+- **This file** — the contract and the Six Laws.
 - **`docs/`** — the design; locked decisions in `docs/decisions/`. Docs are
   both SOLL and IST, do not confuse!
 - **`tests/capability/`** — what the compiler does today; machine-checked.
@@ -212,7 +221,7 @@ nowhere in source is a stale artifact: `cargo clean -p <crate>`.
   [plan_stdlib.md](plan_stdlib.md). **Side track:**
   [plan_othello.md](plan_othello.md) (owner commission, ML). Every other
   `plan_*` / `slice_*` file is historical, as is `questions.md` (deleted;
-  its content is the Five Laws, its deliberations are git history).
+  its content is Laws 1–5, its deliberations are git history).
 
 ```
 CST (ck_syntax)          "what we wrote"  — editor view, span-keyed side-tables
