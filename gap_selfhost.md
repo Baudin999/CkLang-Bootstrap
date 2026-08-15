@@ -209,3 +209,82 @@ claims and carry their own tip hash. Two doc tiers
 contradict each other in places (type_buffer.md, type_primitives.md are
 stale); this document follows the newer tier and says so where it matters.
 The Tier 0/1 boundaries are judgment; the cell and doc citations are not.
+
+---
+
+## 7. Floats — commissioned, queued behind the integer roster (owner, 2026-08-15)
+
+Three float families, three different value laws — none of them this
+campaign's, all recorded here so the direction is a fact and not a memory.
+
+**The one syntax law that rules all three:** there is ONE numeric literal
+surface — `IntLit` and `FloatLit` (a decimal point makes a `FloatLit`,
+Lexer.ck; the exponent form `6.02e23` is SOLL of the same token, regular,
+IST unprobed) — and the DECLARED TYPE supplies the value law, exactly as
+one `IntLit` already serves every integer width today. No literal
+suffixes (`1.0f32` does not exist — a suffix would be a second spelling
+of the manifest type, Law 2); the universal pin `::T` and the ascription
+are the only two ways a literal gets its type, as everywhere else.
+
+### 7a. IEEE — `f4 f8 f16 f32 f64` (floats like everyone expects)
+
+Ordinary Floor leaf newtypes beside the integer roster (`f4` and `f8`
+exist for ML scale-down; `f4` EXTENDS the leaf roster — `{ size: 4,
+signed: false, float: true }`, the sub-byte precedent is `bit`'s
+`{ size: 1 }`). `Float = f64` stays the transparent alias (Types.ck).
+
+```
+const rate: f32 = 3.25;
+const tiny: f4  = 0.5;
+let x = 1.5::f16;                   // the universal pin, no new form
+```
+
+The value law IS IEEE-754: a literal denotes the correctly-rounded
+nearest value of its declared width, arithmetic is round-to-nearest-even,
+software-emulated where the machine lacks the width. Law 4 holds at the
+BIT level — the rounding is the declared law, deterministic from source,
+byte-equal in both compilers — never at the decimal spelling.
+
+### 7b. COBOL-class — `Decimal<digits, scale>` (exact, for the banking cores)
+
+A bounded value `newtype` (not a Floor leaf): bounds are part of the type
+(values.md), storage is computed from `digits` at compile time (Law 1).
+`Money<currency>` (world-types.md) re-bases onto it.
+
+```
+const price:   Decimal<9, 2>  = 1234567.89;   // ≤9 digits, exactly 2 places
+const balance: Decimal<18, 4> = 0 - 50000.0001;
+```
+
+The literal law is EXACTNESS, full force: the spelling must fit
+`digits`/`scale` with nothing to round — `0.125::Decimal<9, 2>` REFUSES,
+never rounds (Law 4: nothing lossy; this is the opposite pole from 7a,
+which is why they are different types, not modes). `+ - *` are exact with
+the fit law at the declaring site, like the integer world. Bare `/` is
+exact-or-refuse; rounded division names its mode explicitly, COBOL's
+`ROUNDED` clause as an argument, never ambient state:
+
+```
+data RoundingMode { HalfEven, HalfUp, Down, ... }   // closed sum
+let per_share: Decimal<9, 2> = Decimal::div(pool, n, RoundingMode::HalfEven);
+```
+
+### 7c. Haskell-class — `BigInt<words>` / `BigRat<words>` ((almost) infinite)
+
+The "almost" is a declared envelope: precision is a `Size` parameter the
+compiler computes storage from (Law 1 — unbounded does not exist).
+Literals are the SAME tokens, always exact; no new form is needed because
+exact division already gives every rational:
+
+```
+const c:     BigInt<64>  = 340282366920938463463374607431768211456;
+const third: BigRat<8>   = 1 / 3;      // exact — that is the point of Rat
+const tenth: BigRat<8>   = 0.1;        // exactly 1/10, not the f64 neighbour
+```
+
+Exceeding the envelope is the one fit question, refused at the site.
+
+Each family is its own vertical with its own corpus rows and its own
+bootstrap growth, priced when commissioned; 7b and 7c claim no lexer
+surface beyond the existing tokens, 7a claims only the `f4` leaf. Nothing
+floats-shaped lands as a side effect of the scalar sweep.
