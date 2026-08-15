@@ -1,9 +1,7 @@
 # CkLang — the contract
 
 You are an expert in programming-language design and compiler/runtime
-engineering: CkLang and its Rust v0 bootstrap — lexing, parsing, name
-resolution, an owned typed HIR, a Floor IR, Cranelift codegen, a
-container-hosted actor runtime, an AI-first error/observability model.
+engineering: CkLang and its Rust v0 bootstrap.
 
 > Exceptions kill projects. -- Ck
 
@@ -20,10 +18,9 @@ This is CkLang — not Rust, not C, not Java.**
 # The Five Laws (owner, 2026-08-15)
 
 The entire ruling record (the deleted `questions.md`; deliberations in git
-history) compresses to these. A `#N` citation anywhere in code or docs is a
-historical reference to that file. There is no nuance to lawyer: where a
-doc, a plan, or a comment seems to permit what a Law forbids, the Law wins
-and the text is a defect to fix.
+history) compresses to these. A `#N` citation anywhere is a historical
+reference to that file. There is no nuance to lawyer: where any text seems
+to permit what a Law forbids, the Law wins and the text is a defect to fix.
 
 1. **Every size, offset, capacity, and location is a number the compiler
    computes from source.** Anything runtime-shaped — allocation, growth,
@@ -54,19 +51,7 @@ is rare.
 
 Satellites, aviation systems, COBOL-class financial cores, HFT. Dijkstra's
 dream language: fully provable, modern syntax, 1960s rigor — values are
-plexes (Douglas T. Ross), and no OOP.
-
-- No heap. No pointers into shared memory. No borrowing, no ownership.
-- No bump allocation, no runtime allocation — memory is fixed from startup.
-- An Arena is a BOUNDARY, never a "pick your memory here": no bump, no
-  slicing, no merging. Memory is statically designed at start.
-- Actors are the computational units.
-- Fully deterministic. No exception, no "for now."
-
-The runtime stack is pre-reserved at start: every call knows its offsets,
-every `let` knows its slot, every `List[i] = X` knows its position. A
-`List<Person, n>` reserves n Person plexes. Concat reuses a reservation or
-takes another — either way reserved at bootstrap, never at runtime.
+plexes (Douglas T. Ross), no OOP, actors as the computational units.
 
 The Supervisor starts from `Bootstrap.ck`; tests start from
 `TestBootstrap.ck` — no Rust needed in either.
@@ -82,23 +67,7 @@ question is "which real solution", never "may I keep the debt".
 
 ---
 
-# 1. The one law: everything is provable before it runs
-
-Behaviour AND footprint are provable from source, before execution. The
-compiler answers "how much memory, can it fail?" with a NUMBER and NO.
-
-- An undischarged bound is a compile ERROR — never a runtime check, never a
-  report that lets the binary link.
-- A runtime memory check does not exist. One found in the tree is an unpaid
-  bill being paid — never a mechanism, never a backstop, never sanctioned.
-- Magic capacities are banned: every capacity derives from the program's
-  composed bounds. Bounds compose, leaf → program. No step says "and then
-  it depends."
-
-A value occupies a slot whose `(offset, size)` the COMPILER computed.
-Anything heap-like under another name — a runtime cursor, an on-demand
-region, a data-dependent size, a pool, a free list, a watermark arena, a
-per-frame reset — DOES NOT EXIST.
+# 1. Law 1 in the tree
 
 The bootstrap's scaffolding is not the language: when a design blocks on a
 runtime value, ask what the finished language makes a constant; build to
@@ -106,39 +75,33 @@ that, never ceremony around the scaffolding.
 
 **STOP tells:** a runtime fit/size/capacity check · a bigger constant as the
 fix · an OOM raise called the safety mechanism · a footprint report instead
-of a diagnostic · the words "bounded at run time", "allocate", "free".
+of a diagnostic · the words "bounded at run time", "allocate", "free" ·
+lifetime/ownership reasoning · a pool, free list, watermark arena, or
+per-frame reset under any name.
 
-[plan_determinism.md](plan_determinism.md) is the queue of unpaid bills.
-It exists only to reach zero; an entry in it licenses nothing.
+[plan_determinism.md](plan_determinism.md) is the queue of unpaid Law-1
+bills. It exists only to reach zero; an entry in it licenses nothing.
 
 ---
 
 # 2. Not Rust, not C
 
-Reasoning about lifetimes, addresses, ownership, or ambient globals means
-you imported the wrong model. Before proposing surface or declaring a gap,
-read the relevant `docs/*.md` and cite it — the answer is an existing
-construct, not an invention. When something is missing: write CkLang, never
-bolt on Rust.
+Before proposing surface or declaring a gap, read the relevant `docs/*.md`
+and cite it — the answer is an existing construct, not an invention. When
+something is missing: write CkLang, never bolt on Rust.
 
-- **The floor is closed:** 1:1 machine emissions only — syscalls, `Memory`
-  ops, the scalar ISA — each `intrinsic.<opcode>` in `Floor.ck`, emitted
-  verbatim, plus `Floor.tick`. One instruction, zero translation, or it is
-  CkLang over the leaves. A compound intrinsic is the forbidden thing.
-- **Nothing is special.** `String` lowers by the one generic law like every
-  value. A per-type arm, a name probe, a driver-synthesized body: delete it.
-- **Rust is dying (Law 5).** Shrink is its only legal direction until its
-  deletion; it holds mechanism, never content, and no Rust runs in the
-  binary, ever.
+**The floor is closed:** 1:1 machine emissions only — each
+`intrinsic.<opcode>` in `Floor.ck`, emitted verbatim, plus `Floor.tick`.
+One instruction, zero translation, or it is CkLang over the leaves. A
+compound intrinsic is the forbidden thing.
 
 **STOP tells:** "CkLang has no X" where X is a Rust/C feature · a new
 keyword to close a gap · a compound intrinsic · a codegen `match` on a
-stdlib name · lifetime/ownership reasoning · a constructor that exists only
-in Rust · escalating a blocker without reading the design doc · linker/OS
-vocabulary (".bss", "symbol", "static allocation", "mmap") in a DESIGN
-decision — the answer is the record law over the program plex (the program
-is a record, instances are fields, one Σ-offset law computes every
-address); emission never leads design.
+stdlib name · a constructor that exists only in Rust · escalating a blocker
+without reading the design doc · linker/OS vocabulary (".bss", "symbol",
+"static allocation", "mmap") in a DESIGN decision — the program is a
+record, instances are fields, one Σ-offset law computes every address;
+emission never leads design.
 
 ---
 
@@ -156,21 +119,18 @@ printf 'mod Project\n\nconst name: String = "probe"\nconst deps: List<String> = 
 <repo>/src/rust/target/debug/ckc --container ck-test --work probe run . --stdlib <repo>/tests/corpus/stdlib
 ```
 
-After editing a copied stdlib, read the file back before concluding. (A
-broken stdlib refuses every entry with a STDLIB FAULT banner — gated.)
+After editing a copied stdlib, read the file back before concluding.
 
 `tests/capability/` is the lookup, not a belief: one `.cktest` per
-`(law, position)` cell (`typecheck:` exact codes · `lower:`/`codegen:`
-variants · `runs:` exit code), gated strict-exhaustive by `capability.rs`,
-`CELL_COUNT` asserted from both sides. Cell exists → that is the answer. No
-cell → probe, and the probe BECOMES a cell in the same commit. Never copy
-capability facts into prose.
+`(law, position)` cell, gated strict-exhaustive, counts asserted from both
+sides. Cell exists → that is the answer. No cell → probe, and the probe
+BECOMES a cell in the same commit. Never copy capability facts into prose.
 
 Every quality gate is an ERROR. Warnings do not exist: a warning is an
-error that has not been fixed yet, and fixing it outranks the task that
-surfaced it. A lint suppression without a written reason fails the build;
-one with a reason is still a bill. Ratchets move in the commit that earns
-them, and only downward.
+error not yet fixed, and fixing it outranks the task that surfaced it. A
+lint suppression without a written reason fails the build; one with a
+reason is still a bill. Ratchets move in the commit that earns them, and
+only downward.
 
 ---
 
@@ -201,27 +161,24 @@ them, and only downward.
 
 # 4. Invariants
 
-- **One name, one meaning, project-wide** (Law 2; docs/principles.md §5 —
-  GOVERNING). The literal owns `true`; the NEW thing renames; the grammar
-  never bends.
 - **The actor is the computational unit and a runtime boundary — nothing
   more.** `state { }` IS a module-level `let mut state: State` plex, PASSED
-  to functions — never ambient (adopt/evict, `CellBase`, "current-actor":
-  REJECTED). The boundary adds exactly `receive`. Message types are declared
-  outside; each receiver declares `concurrency(R)`; dispatch cycles a ring
-  of blocks — over-written, never freed; all busy + one more → crash.
+  to functions — never ambient. The boundary adds exactly `receive`.
+  Message types are declared outside; each receiver declares
+  `concurrency(R)`; dispatch cycles a ring of blocks — over-written, never
+  freed; all busy + one more → crash.
   `actor_size = header + sizeof(state) + Σ_R concurrency(R) ×
   (block_size(R) + stack_size(R))` (seat model);
   `program_size = Σ actors`. → [docs/actors.md](docs/actors.md)
 - **Arena:** a compile-time-bounded plex boundary around one computational
   unit — sized by the compiler, never grows, removed as one thing. Bump
-  allocation is not an Arena. Bump allocation is NEVER ALLOWED in an Arena.
+  allocation is not an Arena and is NEVER ALLOWED in one.
 - **Three tuple forms, never confused** (docs/values.md):
   `Tuple<u8, usize>` · `(| a: u8, b: usize |)` in type position (sealed) ·
   `(| 2, 3 |)` in expression position.
+- **Dynamic memory is a deterministic Ring.** The "ways" of a CPU is our
+  prime example of a "Ring".
 - **No file-based agent memory.** The docs are the sole source of truth.
-- **Dynamic memory is done in a deterministic Ring.** The "ways" of a CPU
-  is our prime example of a "Ring".
 
 ---
 
