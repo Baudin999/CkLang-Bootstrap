@@ -1,0 +1,16 @@
+mod Recognize
+
+"""
+The recognizer: lexer tokens → the one accepted program shape
+(`mod Main` / `fn main() -> Int { <int_lit> }`, literal 0..=255).
+Anything else is an ordinary returned Outcome, never a crash. Impl and
+tests in Recognize.ck.
+"""
+
+record Outcome { ok: Bool, err: Int, value: Int }
+
+/// <summary>Walk the source region's tokens against the accepted shape.
+/// `ok` true carries the exit literal in `value`; `ok` false carries the
+/// refusing law in `err` (1 = not the accepted shape, 2 = literal outside
+/// 0..=255).</summary>
+fn recognize(src: Region, len: Int) -> Outcome
