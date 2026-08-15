@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the rejection IS the law (prefix binds tightest)
+// CELL: `!` against a bare comparison — prefix precedence 11 over
+//       relational 6.
+//
+// Law:     Operators.ck — `!` is prefix at precedence 11, "binds tighter
+//          than any infix", so `!1 < 2` is `(!1) < 2`, never `!(1 < 2)`.
+//          `!1` desugars to `Not<Int>.not(1)`; no impl carries it, and E0728
+//          (a receiver whose type implements no trait providing the method)
+//          refuses the operand — the precedence read straight off the
+//          dispatch failure.
+// Position: the one spelling a reader raised on C's `!` would write first.
+//          The lawful spelling costs the parentheses: `!(1 > 2)` folds and
+//          runs (corpus `exit_truth_algebra_42.ck` carries `!false`; the
+//          parenthesized-comparison form is probe-pinned in ckc.ck's own
+//          Eval tests). ckc.ck's subset makes the same line structural: its
+//          `!` takes a truth ATOM (a literal, a Bool const name, a
+//          parenthesized condition), never a bare comparison.
+//
+// Probed 2026-08-15: typecheck refuses with E0728 on the `!1` operand.
+
+mod Main
+
+fn main() -> Int {
+   if !1 < 2 { 42 } else { 7 }
+}
+
+# capability
+
+typecheck: E0728

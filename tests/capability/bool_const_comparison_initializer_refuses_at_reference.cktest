@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a `Bool` const initialized to a comparison does
+// not fold, and the REFERENCE refuses at check with the PROOF-family door.
+// CELL: the folded frame's outer edge, at the initializer position.
+//
+// Law:     the const fold's frame is literals, references to other consts,
+//          and parenthesized integer arithmetic — nothing else (the
+//          `ConstUnfoldable` message's own words). A comparison is outside
+//          it, so `A` never lands in the fact table; `main`, whose `if`
+//          condition needs `A`, then has no provable footprint and E0760
+//          (the PROOF family's first code, owner ruling #15) refuses the
+//          entry — a check ERROR, never a report.
+// Position: the initializer — the same `1 < 2` in a fn BODY folds and runs
+//          (corpus `exit_if_lt_42.ck`). The line between the two positions
+//          IS the law ckc.ck carries: `if`, the comparisons and the truth
+//          algebra live in bodies; a Bool const initializer is
+//          `true | false | NAME`, nothing more.
+//
+// Probed 2026-08-15: the staged pipeline refuses at LOWERING with
+// `ConstUnfoldable` (the CLI's whole-project check renders the same fact as
+// E0760 at `main` — the proof door, staged per #13); an UNREFERENCED
+// spelling of the same const checks clean and runs (the declaration alone is
+// unread — the same shape `const_value_exceeding_its_declared_repr_refuses`
+// pins for the range half).
+
+mod Main
+
+const A: Bool = 1 < 2;
+
+fn main() -> Int {
+   if A { 42 } else { 7 }
+}
+
+# capability
+
+lower: ConstUnfoldable

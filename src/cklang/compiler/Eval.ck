@@ -17,7 +17,19 @@ mod Eval
 //           | NAME '(' [expr (',' expr)*] ')'  call (fn bodies only)
 //           | '(' NAME ')' '::' 'Int'          the narrow-const widening
 //           | '(' expr ')'
+//           | 'if' cond '{' expr '}' 'else' arm       (fn bodies only)
+//    arm   := '{' expr '}' | 'if' cond '{' expr '}' 'else' arm
+//    cond  := cand ('||' cand)?
+//    cand  := cprim ('&&' cprim)?
+//    cprim := '!' tatom | expr cmpop expr | tatom
+//    tatom := 'true' | 'false' | NAME | '(' cond ')'
+//    cmpop := '<' | '<=' | '>' | '>=' | '==' | '!='
 //    body  := ('let' NAME '=' expr ';')* expr
+//
+// `!` takes a truth ATOM and never a bare comparison: the prefix binds
+// tighter than every infix, so `!1 < 2` is not a shape and `!(1 < 2)` spells
+// the nesting. `!!` is not a shape either — one `!` per truth atom, and
+// `!(!x)` spells that nesting too.
 //
 // A declared type belongs to exactly ONE class and the class chooses the
 // initializer grammar — a class crossing is a shape refusal, never a
@@ -27,8 +39,16 @@ mod Eval
 //    TRUTH   Bool                     truth := 'true' | 'false' | NAME
 //    TEXT    Char                     text  := char_lit | NAME
 //
-// `&&`, `||`, `!` and the comparisons are NOT this slice's: they arrive with
-// the `if` vertical, over the TRUTH class the roster below already declares.
+// THE TRUTH ALGEBRA IS A FN BODY'S. `if`, the comparisons, `&&`, `||` and
+// `!` reach the grammar through `atom` and nowhere else: a Bool const
+// initializer is exactly `truth` above, and an `if` in one is err 1 by the
+// same in_fn law that refuses a call there.
+//
+// A choice folds ONE side. The condition folds; the SELECTED branch folds;
+// the UNSELECTED branch and the short-circuited operand are judged by SHAPE
+// alone — the skip walks them and their value is never computed, which is
+// the law an uncalled fn body already keeps. So a dead `1 / 0` is a number
+// nobody divided, and a dead `{ true }` is the skip's declared superset.
 //
 // ENVELOPES — each guard fires BEFORE the recursion it protects, so no
 // input can reach a `rec<N>` reservation. Exhausting one is a panic-class
@@ -40,8 +60,10 @@ mod Eval
 //    lets per body                <= 4   a 5th let is err 14
 //    args per call                <= 4   a 5th argument is err 1
 //
-// A "nesting" is a paren OR a call's argument list: the call's parentheses
-// ARE parentheses, so one number bounds every descent inside one
+// A "nesting" is a paren, a call's argument list, an `if` (its condition and
+// both of its branches stand one level deeper), each `else if` arm, or a
+// truth grouping `'(' cond ')'`. The call's parentheses ARE parentheses and
+// so are the truth grouping's, so ONE number bounds every descent inside one
 // expression. A fn body and a const initializer each start a NEW
 // expression, so each resets the paren depth to 0.
 //
@@ -60,9 +82,14 @@ mod Eval
 //    11  arity mismatch                   14  lets > 4
 //
 // Kind codes are Lexer::kind_code's published table: 1 Ident, 2 IntLit,
-// 5 CharLit, 7 Glyph, 40 '{', 41 '}', 42 '(', 43 ')', 50 '::', 51 ':',
-// 52 ';', 53 ',', 57 '->', 59 '=', 98 Eof, 101 KwMod, 104 KwFn,
-// 111 KwConst, 128 KwLet, 140 KwTrue, 141 KwFalse.
+// 5 CharLit, 7 Glyph, 40 '{', 41 '}', 42 '(', 43 ')', 48 '<', 49 '>',
+// 50 '::', 51 ':', 52 ';', 53 ',', 57 '->', 59 '=', 98 Eof, 101 KwMod,
+// 104 KwFn, 111 KwConst, 128 KwLet, 136 KwIf, 137 KwElse, 140 KwTrue,
+// 141 KwFalse.
+//
+// `<` and `>` carry kinds of their own (48, 49); `<=` `>=` `==` `!=` `&&`
+// `||` are two-byte Glyphs and `!` a one-byte one, so every comparison and
+// every truth operator is read off kind 7's bytes or off 48/49.
 
 record EvalOut { err: Int, value: Int, after: Int }
 
@@ -397,6 +424,57 @@ fn is_add_op(op: Int) -> Bool = (op == 43) || (op == 45)
 
 fn is_mul_op(op: Int) -> Bool = ((op == 42) || (op == 47)) || (op == 37)
 
+// An operator PAIR is a Glyph token of span length 2; its two bytes name it.
+// `&&` is (38,38), `||` is (124,124), `<=` (60,61), `>=` (62,61), `==`
+// (61,61), `!=` (33,61) — the lexer's own longest match, never a byte this
+// module re-scans for.
+fn glyph2_is(src: Region, t: Token, b0: Int, b1: Int) -> Bool {
+   if Lexer::kind_code(t.kind) != 7 { false }
+   else if (t.span.end - t.span.start) != 2 { false }
+   else {
+      (Bytes::at(src, t.span.start)::Int == b0) && (Bytes::at(src, t.span.start + 1)::Int == b1)
+   }
+}
+
+// ── the comparison operator ───────────────────────────────────────────────
+// One code per spelling, 0 for "no comparison stands here". `<` and `>` are
+// kinds of their own; the other four are Glyph pairs. A negative position is
+// no comparison, so a refused walk reads as the absence it is.
+
+record CmpOp { code: Int, after: Int }
+
+fn no_cmp() -> CmpOp = CmpOp { code: 0, after: 0 }
+
+fn cmp_op_at(src: Region, len: Int, pos: Int) -> CmpOp {
+   if pos < 0 { no_cmp() }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      let k = Lexer::kind_code(t.kind);
+      if k == 48 { CmpOp { code: 1, after: t.span.end } }              // <
+      else if k == 49 { CmpOp { code: 3, after: t.span.end } }         // >
+      else if glyph2_is(src, t, 60, 61) { CmpOp { code: 2, after: t.span.end } }   // <=
+      else if glyph2_is(src, t, 62, 61) { CmpOp { code: 4, after: t.span.end } }   // >=
+      else if glyph2_is(src, t, 61, 61) { CmpOp { code: 5, after: t.span.end } }   // ==
+      else if glyph2_is(src, t, 33, 61) { CmpOp { code: 6, after: t.span.end } }   // !=
+      else { no_cmp() }
+   }
+}
+
+// A truth is 0 or 1 in the fold word — the same two numbers `bit` carries,
+// under its own class's name (Law 2).
+fn truth_of(b: Bool) -> Int = if b { 1 } else { 0 }
+
+// The six comparisons over two numbers of the fold word. Both operands are
+// already exact, so no comparison can overflow or truncate.
+fn compare(code: Int, a: Int, b: Int) -> Int {
+   if code == 1 { truth_of(a < b) }
+   else if code == 2 { truth_of(a <= b) }
+   else if code == 3 { truth_of(a > b) }
+   else if code == 4 { truth_of(a >= b) }
+   else if code == 5 { truth_of(a == b) }
+   else { truth_of(a != b) }
+}
+
 // ── the integer literal ───────────────────────────────────────────────────
 
 record Fold { err: Int, value: Int }
@@ -457,10 +535,14 @@ record Step { done: Bool, pos: Int }
 fn skip_expr(src: Region, len: Int, pos: Int) -> Int = skip_expr_at(src, len, pos, 0)
 
 // The skip cycle {skip_expr_at, skip_mul_at, skip_atom_at, skip_args_at,
-// skip_arg}: one activation of each per nesting level, and the nesting
-// guard makes 9 levels exact (paren depth 0..8), so the cycle turns at most
-// 8 times past its first — rec<8>. Exactly one member declares it (E0901
-// requires one, E0902 forbids it on the others).
+// skip_arg, skip_if_at, skip_else_at, skip_cond_at, skip_cand_at,
+// skip_cprim_at, skip_tatom_at}: one activation of each per nesting level,
+// and the nesting guard makes 9 levels exact (paren depth 0..8), so the
+// cycle turns at most 8 times past its first — rec<8>. The `if` vertical
+// ADDED six members and moved no factor: an `if`, each `else if` arm and a
+// truth grouping each pass the SAME guard before they deepen, and a
+// comparison's two operands are sequential, not nested. Exactly one member
+// declares it (E0901 requires one, E0902 forbids it on the others).
 fn rec<8> skip_expr_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    if pos < 0 { pos }
    else {
@@ -524,6 +606,9 @@ fn skip_atom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
             Expect::kind(src, len, e, 43)
          }
       }
+      else if k == 136 {
+         if pd >= MAX_PD { 0 - 2 } else { skip_if_at(src, len, t.span.end, pd + 1) }
+      }
       else { 0 - 1 }
    }
 }
@@ -564,6 +649,104 @@ fn skip_args_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
             let s3 = skip_arg(src, len, s2.pos, pd);
             if s3.done { s3.pos } else { 0 - 1 }
          }
+      }
+   }
+}
+
+// `cond '{' expr '}' 'else' arm` from just after the `if` keyword. The
+// caller guarded and deepened, so the condition and both branches walk at
+// THIS level and each `else if` arm takes one more.
+fn skip_if_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   let c = skip_cond_at(src, len, pos, pd);
+   let pb = Expect::kind(src, len, c, 40);
+   let px = skip_expr_at(src, len, pb, pd);
+   let pc = Expect::kind(src, len, px, 41);
+   let pe = Expect::kind(src, len, pc, 137);
+   skip_else_at(src, len, pe, pd)
+}
+
+// The `else` tail: another arm — one nesting deeper, guarded first — or the
+// final branch. `pos` is just after the `else` keyword.
+fn skip_else_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) != 136 {
+         let pb = Expect::kind(src, len, pos, 40);
+         let px = skip_expr_at(src, len, pb, pd);
+         Expect::kind(src, len, px, 41)
+      }
+      else if pd >= MAX_PD { 0 - 2 }
+      else { skip_if_at(src, len, t.span.end, pd + 1) }
+   }
+}
+
+// The condition tiers, ONE operator per level exactly as the number tiers:
+// a second `||` or `&&` is not this grammar's and the walk simply stops,
+// leaving the position for the caller's next expectation to refuse.
+fn skip_cond_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let l = skip_cand_at(src, len, pos, pd);
+      if l < 0 { l }
+      else {
+         let t = Lexer::next_token(src, len, l);
+         if glyph2_is(src, t, 124, 124) { skip_cand_at(src, len, t.span.end, pd) } else { l }
+      }
+   }
+}
+
+fn skip_cand_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let l = skip_cprim_at(src, len, pos, pd);
+      if l < 0 { l }
+      else {
+         let t = Lexer::next_token(src, len, l);
+         if glyph2_is(src, t, 38, 38) { skip_cprim_at(src, len, t.span.end, pd) } else { l }
+      }
+   }
+}
+
+// One truth primary. The SUPERSET the skip is declared to be shows here
+// twice: a primary that walks as a number expression with no comparator
+// after it lands where that expression ended — `1` walks as readily as
+// `true` — and eval, which knows the classes, is what refuses it. A leading
+// `(` that no number expression can walk is the truth grouping.
+fn skip_cprim_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if op_char(src, t) == 33 { skip_tatom_at(src, len, t.span.end, pd) }
+      else {
+         let e = skip_expr_at(src, len, pos, pd);
+         if e >= 0 {
+            let c = cmp_op_at(src, len, e);
+            if c.code == 0 { e } else { skip_expr_at(src, len, c.after, pd) }
+         }
+         else if Lexer::kind_code(t.kind) != 42 { e }
+         else if pd >= MAX_PD { 0 - 2 }
+         else {
+            let inner = skip_cond_at(src, len, t.span.end, pd + 1);
+            Expect::kind(src, len, inner, 43)
+         }
+      }
+   }
+}
+
+// `true`, `false` and a NAME are one token each; a `(` opens a condition,
+// one nesting deeper.
+fn skip_tatom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      let k = Lexer::kind_code(t.kind);
+      if ((k == 140) || (k == 141)) || (k == 1) { t.span.end }
+      else if k != 42 { 0 - 1 }
+      else if pd >= MAX_PD { 0 - 2 }
+      else {
+         let inner = skip_cond_at(src, len, t.span.end, pd + 1);
+         Expect::kind(src, len, inner, 43)
       }
    }
 }
@@ -887,19 +1070,26 @@ fn ref_ok(code: Int, ty: Int, mode: Int) -> Bool {
 }
 
 // The eval cycle {eval_expr_at, eval_mul_at, eval_atom_at, eval_const_at,
-// eval_call_at, collect_args, eval_arg_at, eval_body_at}. Its price is
-// Σ(member frames) × (N + 1), so N + 1 is the greatest number of turns any
-// one member takes on a single path:
+// eval_call_at, collect_args, eval_arg_at, eval_body_at, eval_if_at,
+// eval_else_at, eval_cond_at, eval_cand_at, eval_cprim_at, eval_tatom_at}.
+// Its price is Σ(member frames) × (N + 1), so N + 1 is the greatest number
+// of turns any one member takes on a single path:
 //
-//    (max_pd + 1)      = 9   nesting levels inside ONE expression
-//  × (max_chain + 1)   = 9   the expression plus 8 const-init expressions
-//  × (max_call + 1)    = 9   the body plus 8 nested callee bodies
+//    (MAX_PD + 1)      = 9   nesting levels inside ONE expression
+//  × (MAX_CHAIN + 1)   = 9   the expression plus 8 const-init expressions
+//  × (MAX_CALL + 1)    = 9   the body plus 8 nested callee bodies
 //  ────────────────────────
 //    729 turns         ⇒  rec<728>
 //
 // Every guard — err 8, err 6, err 10 — fires strictly inside its factor, so
-// no input reaches the reservation. The roster widened the VALUES this
-// cycle carries, not its shape: no member was added and no factor moved.
+// no input reaches the reservation. The `if` vertical ADDED six members and
+// moved no factor. A nesting now counts an `if`, each `else if` arm and each
+// truth grouping as well as a paren and an argument list, and every one of
+// them passes the SAME paren-depth guard before it deepens, so 9 levels
+// still bound the turns each member takes. A comparison's two operands are
+// SEQUENTIAL, not nested — one turn of eval_expr_at each, on paths that do
+// not overlap — and a dead side never enters this cycle at all: it is walked
+// by the skip's, which is a cycle strictly below this one on the stack.
 fn rec<728> eval_expr_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    let l = eval_mul_at(src, len, pos, cx);
    if l.err != 0 { l }
@@ -972,7 +1162,163 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
          }
       }
    }
+   else if k == 136 {
+      if !cx.in_fn { err_out(1) }
+      else if cx.pd >= MAX_PD { err_out(8) }
+      else { eval_if_at(src, len, t.span.end, deeper(cx)) }
+   }
    else { err_out(1) }
+}
+
+// ── the choice ────────────────────────────────────────────────────────────
+// A dead side is judged by SHAPE alone: the skip walks it and its verdict —
+// never a value — is what the fold reports. The two refusals map onto the
+// error table without a new code: -2 is the nesting envelope, every other
+// negative is the shape. A dead side starts at paren depth 0 because it
+// measures its OWN envelope, exactly as an uncalled fn body does.
+fn skip_verdict(p: Int) -> EvalOut = if p == (0 - 2) { err_out(8) } else { err_out(1) }
+
+// `cond '{' expr '}' 'else' arm` from just after the `if` keyword. `cx` is
+// already one nesting deeper — the condition and both branches stand at this
+// level, and each `else if` arm takes one more.
+fn eval_if_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
+   let c = eval_cond_at(src, len, pos, cx);
+   if c.err != 0 { c }
+   else {
+      let pb = Expect::kind(src, len, c.after, 40);
+      if pb < 0 { err_out(1) }
+      else if c.value == 1 {
+         let th = eval_expr_at(src, len, pb, cx);
+         if th.err != 0 { th }
+         else {
+            let pc = Expect::kind(src, len, th.after, 41);
+            let pl = Expect::kind(src, len, pc, 137);
+            if pl < 0 { err_out(1) }
+            else {
+               let d = skip_else_at(src, len, pl, 0);
+               if d < 0 { skip_verdict(d) } else { ok_out(th.value, d) }
+            }
+         }
+      }
+      else {
+         let d = skip_expr(src, len, pb);
+         if d < 0 { skip_verdict(d) }
+         else {
+            let pc = Expect::kind(src, len, d, 41);
+            let pl = Expect::kind(src, len, pc, 137);
+            if pl < 0 { err_out(1) } else { eval_else_at(src, len, pl, cx) }
+         }
+      }
+   }
+}
+
+// The `else` tail the condition selected: another arm — one nesting deeper,
+// guarded first — or the final branch. `pos` is just after the `else`.
+fn eval_else_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) == 136 {
+      if cx.pd >= MAX_PD { err_out(8) }
+      else { eval_if_at(src, len, t.span.end, deeper(cx)) }
+   }
+   else {
+      let pb = Expect::kind(src, len, pos, 40);
+      if pb < 0 { err_out(1) }
+      else {
+         let r = eval_expr_at(src, len, pb, cx);
+         if r.err != 0 { r }
+         else {
+            let pc = Expect::kind(src, len, r.after, 41);
+            if pc < 0 { err_out(1) } else { ok_out(r.value, pc) }
+         }
+      }
+   }
+}
+
+// ── the condition tiers: 0 and 1 in the fold word ─────────────────────────
+// ONE operator per level, as everywhere in this grammar: a second `||` or
+// `&&` is not the shape and the walk stops, leaving the caller's next
+// expectation to refuse the leftover position.
+//
+// A settled left operand SKIPS its right one: the value is already known, so
+// the right side is walked for its shape and nothing else.
+fn eval_cond_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
+   let l = eval_cand_at(src, len, pos, cx);
+   if l.err != 0 { l }
+   else {
+      let t = Lexer::next_token(src, len, l.after);
+      if !glyph2_is(src, t, 124, 124) { l }
+      else if l.value == 1 {
+         let d = skip_cand_at(src, len, t.span.end, 0);
+         if d < 0 { skip_verdict(d) } else { ok_out(1, d) }
+      }
+      else { eval_cand_at(src, len, t.span.end, cx) }
+   }
+}
+
+fn eval_cand_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
+   let l = eval_cprim_at(src, len, pos, cx);
+   if l.err != 0 { l }
+   else {
+      let t = Lexer::next_token(src, len, l.after);
+      if !glyph2_is(src, t, 38, 38) { l }
+      else if l.value == 0 {
+         let d = skip_cprim_at(src, len, t.span.end, 0);
+         if d < 0 { skip_verdict(d) } else { ok_out(0, d) }
+      }
+      else { eval_cprim_at(src, len, t.span.end, cx) }
+   }
+}
+
+// One truth primary, dispatched with ONE skip and no backtracking past it:
+// `!` is the prefix, a walked number expression with a comparator after it
+// is the comparison, a walked one WITHOUT is a truth atom standing where the
+// skip's superset let it stand, and a `(` no number expression can walk is
+// the truth grouping. Both comparison operands are NUMBER — the classes
+// never mix, so `(1 < 2) == true` is no shape of this grammar and reaches no
+// arm here.
+fn eval_cprim_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
+   let t = Lexer::next_token(src, len, pos);
+   if op_char(src, t) == 33 {
+      let v = eval_tatom_at(src, len, t.span.end, cx);
+      if v.err != 0 { v } else { ok_out(1 - v.value, v.after) }
+   }
+   else {
+      let e = skip_expr(src, len, pos);
+      if e < 0 {
+         if Lexer::kind_code(t.kind) != 42 { err_out(1) }
+         else { eval_tatom_at(src, len, pos, cx) }
+      }
+      else {
+         let c = cmp_op_at(src, len, e);
+         if c.code == 0 { eval_tatom_at(src, len, pos, cx) }
+         else {
+            let l = eval_expr_at(src, len, pos, cx);
+            if l.err != 0 { l }
+            else {
+               let r = eval_expr_at(src, len, c.after, cx);
+               if r.err != 0 { r } else { ok_out(compare(c.code, l.value, r.value), r.after) }
+            }
+         }
+      }
+   }
+}
+
+// `true` | `false` | a Bool const's name | `'(' cond ')'`. The first three
+// are eval_truth_at's whole business, so they are delegated to it — a cycle
+// strictly BELOW this one on the stack, entered with a fresh const chain,
+// and the one direction between the two.
+fn eval_tatom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 42 { eval_truth_at(src, len, pos, cx.sec, 0) }
+   else if cx.pd >= MAX_PD { err_out(8) }
+   else {
+      let inner = eval_cond_at(src, len, t.span.end, deeper(cx));
+      if inner.err != 0 { inner }
+      else {
+         let pr = Expect::kind(src, len, inner.after, 43);
+         if pr < 0 { err_out(1) } else { ok_out(inner.value, pr) }
+      }
+   }
 }
 
 // A NUMBER const reference: `mode` names the law it must meet (`ref_ok`).
@@ -1080,18 +1426,21 @@ fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
 }
 
 // ── the TRUTH class ───────────────────────────────────────────────────────
-// `true` | `false` | the name of a Bool const. There is no operator algebra
-// over it this slice: `&&`, `||`, `!` and the comparisons arrive with the
-// `if` vertical, and until then a Bool is declarable, foldable and
-// unobservable in an Int exit (a bare Bool name in a body and `(B)::Int`
-// both refuse — the class never crosses).
+// `true` | `false` | the name of a Bool const — the WHOLE of a Bool const
+// initializer, unchanged by the `if` vertical. The operator algebra over the
+// class (`!`, `&&`, `||`, the comparisons) is a fn body's and only a fn
+// body's, so an initializer that reaches for one is err 1 here; a Bool
+// remains unobservable in an Int exit either way (a bare Bool name in a body
+// and `(B)::Int` both refuse — the class never crosses).
 //
-// Its own cycle, NOT the number cycle's: a truth initializer cannot contain
+// Its own cycle, NOT the number cycle's: a truth INITIALIZER cannot contain
 // an expression and an expression cannot reach a Bool const, so the two
-// never interleave. rec<8> is the const-reference chain envelope — chain
-// runs 0..8, nine activations, eight recursive calls — and the pigeonhole
-// is the same one: Recognize refuses a ninth const, so a ninth link must
-// revisit one (err 6).
+// never interleave. eval_tatom_at calls this fn — a cycle strictly below the
+// eval cycle on the stack, entered with a fresh chain — and that is the one
+// direction between them. rec<8> is the const-reference chain envelope —
+// chain runs 0..8, nine activations, eight recursive calls — and the
+// pigeonhole is the same one: Recognize refuses a ninth const, so a ninth
+// link must revisit one (err 6).
 fn rec<8> eval_truth_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
    let k = Lexer::kind_code(t.kind);
@@ -1185,6 +1534,14 @@ fn eval_str(s: String) -> EvalOut = eval_ty_str(s, 1)
 // A body with no decl section: the scans start at 0 and find none.
 fn body_str(s: String) -> EvalOut =
    eval_fn_body(Bytes::of_str(s), Bytes::str_len(s), 0, 0)
+
+// A body an `else if` chain outgrows the bare `String<64>` with: the same
+// rep-word read Recognize's `recognize_str` makes, at the wider size class.
+fn body_str256(s: String<256>) -> EvalOut =
+   eval_fn_body(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int, 0, 0)
+
+fn skip_str256(s: String<256>) -> Int =
+   skip_expr(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int, 0)
 
 // A whole program: `sec` is the position after `mod Main`, `pos` the
 // position after the body's open brace — the length of `head`.
@@ -1635,4 +1992,138 @@ test fn the_body_skip_ends_at_the_tail_not_at_the_brace() -> Unit {
    let src = Bytes::of_str(s);
    Assert::check(skip_body(src, Bytes::str_len(s), 0) == Bytes::str_len(head),
       "the closing brace is the caller's");
+}
+
+// ── the choice: comparisons, the truth algebra, the `if` atom ─────────────
+
+test fn the_ordering_comparisons_fold_and_choose_a_branch() -> Unit {
+   let lt = body_str("if 1<2{42}else{7}"::String);
+   let lt_n = body_str("if 2<1{7}else{42}"::String);
+   let le = body_str("if 2<=2{42}else{7}"::String);
+   let le_n = body_str("if 3<=2{7}else{42}"::String);
+   let gt = body_str("if 2>1{42}else{7}"::String);
+   let gt_n = body_str("if 1>2{7}else{42}"::String);
+   let ge = body_str("if 2>=2{42}else{7}"::String);
+   let ge_n = body_str("if 1>=2{7}else{42}"::String);
+   Assert::check(lt.value == 42 && lt_n.value == 42, "`<` names one branch and then the other");
+   Assert::check(le.value == 42 && le_n.value == 42, "`<=` holds its own boundary and one past it");
+   Assert::check(gt.value == 42 && gt_n.value == 42, "`>` names one branch and then the other");
+   Assert::check(ge.value == 42 && ge_n.value == 42, "`>=` holds its own boundary and one past it");
+   Assert::check(lt.err == 0 && ge_n.err == 0, "a comparison is a condition, never an error");
+}
+
+test fn the_equality_comparisons_fold_and_choose_a_branch() -> Unit {
+   let eq = body_str("if 2==2{42}else{7}"::String);
+   let eq_n = body_str("if 2==3{7}else{42}"::String);
+   let ne = body_str("if 2!=3{42}else{7}"::String);
+   let ne_n = body_str("if 2!=2{7}else{42}"::String);
+   Assert::check(eq.err == 0 && eq.value == 42, "`==` holds on equal operands");
+   Assert::check(eq_n.value == 42, "and names the else on unequal ones");
+   Assert::check(ne.err == 0 && ne.value == 42, "`!=` holds on unequal operands");
+   Assert::check(ne_n.value == 42, "and names the else on equal ones");
+}
+
+test fn an_if_over_a_bool_const_picks_the_exit() -> Unit {
+   let t = "mod Main\nconst A:Bool=true;\nfn m()->Int{if A{42}else{7}}"::String;
+   let th = "mod Main\nconst A:Bool=true;\nfn m()->Int{"::String;
+   let f = "mod Main\nconst A:Bool=false;\nfn m()->Int{if A{7}else{42}}"::String;
+   let fh = "mod Main\nconst A:Bool=false;\nfn m()->Int{"::String;
+   Assert::check(prog_out(t, th).value == 42, "a true Bool const names the then-branch");
+   Assert::check(prog_out(f, fh).value == 42, "a false one names the else");
+}
+
+test fn an_else_if_chain_selects_the_arm_its_condition_names() -> Unit {
+   let first = body_str("if 1<2{42}else if 1<2{7}else{9}"::String);
+   let middle = body_str("if 2<1{7}else if 1<2{42}else{9}"::String);
+   let last = body_str("if 2<1{7}else if 3<2{9}else{42}"::String);
+   Assert::check(first.err == 0 && first.value == 42, "the first arm whose condition holds is the value");
+   Assert::check(middle.value == 42, "a middle arm is selected the same way");
+   Assert::check(last.value == 42, "the final else is the arm no condition named");
+}
+
+test fn the_truth_algebra_folds_over_its_atoms() -> Unit {
+   let both = body_str("if (true&&false)||true{42}else{7}"::String);
+   let neg = body_str("if !false{42}else{7}"::String);
+   let negc = body_str("if !(1>2){42}else{7}"::String);
+   let prog = "mod Main\nconst A:Bool=false;\nfn m()->Int{if !A{42}else{7}}"::String;
+   let head = "mod Main\nconst A:Bool=false;\nfn m()->Int{"::String;
+   Assert::check(both.err == 0 && both.value == 42, "`&&` settles false and `||` takes the second operand");
+   Assert::check(neg.value == 42, "`!` inverts a truth literal");
+   Assert::check(negc.value == 42, "`!` inverts a parenthesised comparison");
+   Assert::check(prog_out(prog, head).value == 42, "`!` inverts a Bool const");
+}
+
+// The three probe spellings of the short-circuit law: a settled operand and
+// an unselected branch are walked for shape and never folded, so the `1 / 0`
+// in each is a division nobody performed.
+test fn a_settled_side_is_judged_by_shape_and_never_folded() -> Unit {
+   let disj = body_str("if true||(1/0<2){42}else{7}"::String);
+   let conj = body_str("if false&&(1/0<2){7}else{42}"::String);
+   let branch = body_str("if 1<2{42}else{1/0}"::String);
+   Assert::check(disj.err == 0 && disj.value == 42, "`||` never folds the operand its first settles");
+   Assert::check(conj.err == 0 && conj.value == 42, "`&&` never folds it either");
+   Assert::check(branch.err == 0 && branch.value == 42, "the unselected branch is never folded");
+}
+
+test fn the_selected_side_of_every_choice_still_folds() -> Unit {
+   let branch = body_str("if 1>2{42}else{1/0}"::String);
+   let lhs = body_str("if (1/0<2)||true{42}else{7}"::String);
+   Assert::check(branch.err == 4, "the SELECTED branch names the divisor law");
+   Assert::check(lhs.err == 4, "the left operand of `||` folds whatever follows it");
+}
+
+test fn a_dead_branch_is_a_shape_and_the_skips_superset_takes_it() -> Unit {
+   let truthy = body_str("if 1<2{42}else{true}"::String);
+   let broken = body_str("if 1<2{42}else{1+}"::String);
+   Assert::check(truthy.err == 0 && truthy.value == 42,
+      "a dead `{ true }` is the skip's declared superset — the class is never read");
+   Assert::check(broken.err == 1, "a dead branch with no shape is still refused");
+}
+
+test fn a_condition_is_a_truth_and_an_if_is_a_fn_bodys() -> Unit {
+   let num = body_str("if 1{42}else{7}"::String);
+   let init = eval_str("if 1<2{4}else{5}"::String);
+   Assert::check(num.err == 1, "a number is not a condition: the class never crosses");
+   Assert::check(init.err == 1, "an `if` is a fn body's shape, never a const initializer's");
+}
+
+test fn a_truth_chain_stops_exactly_as_every_other_chain_does() -> Unit {
+   let cmp = body_str("if 1<2<3{42}else{7}"::String);
+   let conj = body_str("if true&&true&&true{42}else{7}"::String);
+   let disj = body_str("if true||true||true{42}else{7}"::String);
+   let bang = body_str("if !!true{42}else{7}"::String);
+   Assert::check(cmp.err == 1, "a comparison does not chain");
+   Assert::check(conj.err == 1, "`&&` does not chain");
+   Assert::check(disj.err == 1, "`||` does not chain");
+   Assert::check(bang.err == 1, "one `!` per truth atom: `!(!x)` spells the nesting");
+}
+
+// Each `else if` arm is one nesting, so the paren-depth number bounds the
+// chain: the head takes depth 1 and the eighth arm takes depth 8.
+test fn the_else_if_chain_envelope_is_exact_at_eight_arms() -> Unit {
+   let at8 = "if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else {42}"::String<256>;
+   let at9 = "if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else if 1>2{0}else {42}"::String<256>;
+   let ok = body_str256(at8);
+   let over = body_str256(at9);
+   Assert::check(ok.err == 0 && ok.value == 42, "eight arms are the envelope");
+   Assert::check(over.err == 8, "a ninth arm names the nesting law");
+   Assert::check(skip_str256(at8) == ok.after, "the skip walks the eighth arm to the eval's own landing");
+   Assert::check(skip_str256(at9) == (0 - 2), "and refuses the ninth at exactly the same boundary");
+}
+
+test fn an_if_is_an_atom_of_the_number_grammar() -> Unit {
+   let paren = body_str("(if 1<2{40}else{5})+2"::String);
+   let bound = body_str("let x=if 1<2{40}else{5};x+2"::String);
+   Assert::check(paren.err == 0 && paren.value == 42, "a parenthesised `if` is an operand");
+   Assert::check(bound.err == 0 && bound.value == 42, "a `let` binds an `if`'s value");
+}
+
+test fn the_skip_agrees_with_the_eval_on_where_an_if_ends() -> Unit {
+   let s = "if 1<2{42}else{7}"::String;
+   let src = Bytes::of_str(s);
+   let n = Bytes::str_len(s);
+   let e = eval_fn_body(src, n, 0, 0);
+   Assert::check(e.err == 0 && e.value == 42, "the if folds to its then-branch");
+   Assert::check(skip_expr(src, n, 0) == e.after, "the skip lands where the eval landed");
+   Assert::check(skip_body(src, n, 0) == e.after, "the body skip walks an if tail too");
 }
