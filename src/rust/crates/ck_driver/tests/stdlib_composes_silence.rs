@@ -149,8 +149,8 @@ fn check_codes(app: &Path, stdlib: &Path) -> Vec<String> {
 /// Append `, NoSuchTrait` to `String`'s `composes` clause, refusing to proceed
 /// if the declaration is not where this test expects it.
 fn doctor_string_decl(types_ck: &Path) {
-    let src = fs::read_to_string(types_ck)
-        .unwrap_or_else(|e| panic!("read {}: {e}", types_ck.display()));
+    let src =
+        fs::read_to_string(types_ck).unwrap_or_else(|e| panic!("read {}: {e}", types_ck.display()));
     let hits = src.lines().filter(|l| l.trim_end() == STRING_DECL).count();
     assert_eq!(
         hits,
@@ -189,8 +189,7 @@ fn write_app(dir: &Path, name: &str, main: &str) {
 /// subdirectory does not silently go missing from the copy.
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap_or_else(|e| panic!("create {}: {e}", to.display()));
-    let entries =
-        fs::read_dir(from).unwrap_or_else(|e| panic!("read dir {}: {e}", from.display()));
+    let entries = fs::read_dir(from).unwrap_or_else(|e| panic!("read dir {}: {e}", from.display()));
     for entry in entries.flatten() {
         let src = entry.path();
         let dst = to.join(entry.file_name());

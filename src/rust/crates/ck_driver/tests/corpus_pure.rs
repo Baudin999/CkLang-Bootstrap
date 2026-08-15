@@ -312,7 +312,9 @@ fn pin(source: &str, name: &str) -> Pin {
 fn pinned_exit(source: &str, name: &str) -> i32 {
     let first = source.lines().next().unwrap_or_default();
     let n = first.strip_prefix("// exit: ").unwrap_or_else(|| {
-        panic!("{name}: first line must be `// exit: N` or `// io: [b1 b2 ...] -> N`, got `{first}`")
+        panic!(
+            "{name}: first line must be `// exit: N` or `// io: [b1 b2 ...] -> N`, got `{first}`"
+        )
     });
     n.trim()
         .parse()
