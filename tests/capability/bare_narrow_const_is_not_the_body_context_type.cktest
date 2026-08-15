@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal IS the capability. A bare `i16` const in an
+// `Int` body position refuses at typecheck: the BODY world is the typed
+// world, where a name's manifest type must BE the context's type and every
+// narrow integer reaches `Int` only through the explicit widening
+// `(NAME)::Int`. (The const-INITIALIZER world is different by design: the
+// fold computes over values and asks fit at the declaring site — pinned by
+// corpus exit_fit_narrow_4.ck.)
+//
+// Law:     Law 2 — one name, one meaning: `A` in a body means its declared
+//          i16, not a contextual re-reading; the widening is the one
+//          spelled crossing.
+// Position: a bare const reference as a fn body's tail.
+//
+// Discriminates: a build that silently widens exits 42; the lawful build
+// refuses at typecheck with E0722.
+//
+// Probed 2026-08-15: check refuses E0722 (also under an operator, E0728);
+// the self-hosted cell is `a_bare_narrow_const_needs_the_widening_in_a_body`.
+
+mod Main
+
+const A: i16 = 42;
+
+fn main() -> Int {
+  A
+}
+
+# capability
+
+typecheck: E0722

@@ -6,23 +6,42 @@ to ONE number the compiler computes from source (Law 1). There is no token
 buffer, no node arena and no symbol table in memory — the source region IS
 the symbol table, a name resolves by re-scanning the decl section from
 `sec`, the call stack IS the traversal, and every intermediate lives in a
-frame. Int contexts compute in the checked word; a u8 context demands
-0..=255 of every literal and every intermediate, both directions (Law 4).
-Impl, the declared envelopes and their tests in Eval.ck.
+frame.
+
+A declared type belongs to exactly ONE class and the class chooses the
+initializer's grammar; a class crossing is a shape refusal, never a
+conversion (Law 4):
+
+    NUMBER  i64/Int i8 i16 i32 u8 u16/Size u32 u64 byte bit
+    TRUTH   Bool
+    TEXT    Char
+
+A NUMBER computes in the checked i64 word and meets its declared width at
+the DECLARATION, both directions — the intermediates are numbers of the
+word, not of the type. Impl, the declared envelopes and their tests in
+Eval.ck.
 
 The error table (`EvalOut.err`; 0 = ok) — 2, 7, 12 and 13 are Recognize's:
-1 shape refusal / unknown name · 3 u8 value outside 0..=255 · 4 divisor is
-zero · 5 Int overflow · 6 const cycle · 8 paren depth > 8 · 9 duplicate
-name · 10 call chain > 8 · 11 arity mismatch · 14 lets > 4.
+1 shape refusal / unknown name · 3 value outside its declared width · 4
+divisor is zero · 5 Int overflow · 6 const cycle · 8 paren depth > 8 · 9
+duplicate name · 10 call chain > 8 · 11 arity mismatch · 14 lets > 4.
 """
 
 record EvalOut { err: Int, value: Int, after: Int }
 
+/// <summary>The type code the ascription word `t` spells, -1 when the word
+/// is not a scalar type. Transparent aliases share their target's code —
+/// `Int` IS `i64`, `Size` IS `u16` (stdlib Types.ck), one name and one
+/// meaning (Law 2). 1 i64/Int · 2 i8 · 3 i16 · 4 i32 · 5 u8 · 6 u16/Size ·
+/// 7 u32 · 8 u64 · 9 byte · 11 Bool · 12 bit · 13 Char.</summary>
+fn scalar_code(src: Region, t: Token) -> Int
+
 /// <summary>Grammatical skip of one expr: no name resolution, no values.
 /// The byte position after the expr; -1 shape refusal; -2 the paren
 /// envelope. A negative `pos` propagates as itself. The skip accepts a
-/// syntactic SUPERSET of what eval accepts — eval decides. On any source
-/// where eval succeeds, the skip returns eval's `after`.</summary>
+/// syntactic SUPERSET of what eval accepts — every class's initializer
+/// atoms in every position — and eval decides. On any source where eval
+/// succeeds, the skip returns eval's `after`.</summary>
 fn skip_expr(src: Region, len: Int, pos: Int) -> Int
 
 /// <summary>Skip `let*` and the tail expr from just after `{`: the position
@@ -30,10 +49,12 @@ fn skip_expr(src: Region, len: Int, pos: Int) -> Int
 /// for `skip_expr`; -3 when the let count exceeds 4.</summary>
 fn skip_body(src: Region, len: Int, pos: Int) -> Int
 
-/// <summary>Evaluate a const initializer at `pos`; a call is not that shape
-/// (err 1). `sec` is the byte position where the decl section starts (just
-/// after `mod Main`), where every scan begins.</summary>
-fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, u8_typed: Bool) -> EvalOut
+/// <summary>Evaluate a const initializer at `pos` against the declared type
+/// CODE `ty` (`scalar_code`'s table); a call is not that shape (err 1).
+/// `sec` is the byte position where the decl section starts (just after
+/// `mod Main`), where every scan begins. A value outside `ty`'s declared
+/// width is err 3.</summary>
+fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, ty: Int) -> EvalOut
 
 /// <summary>Evaluate a body (`let*` then the tail) with an empty frame at
 /// call depth 0. err 0 carries the value and the position after the tail

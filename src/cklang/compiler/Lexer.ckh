@@ -6,6 +6,11 @@ from a byte position, and read a kind's stable observable code. Impl (and
 the lexer's own tests) in Lexer.ck.
 """
 
+/// <summary>The source envelope: the lexer walks at most this many bytes;
+/// the plex's source field is exactly this size. One declaration, every
+/// other module reads it here.</summary>
+const MAX_SOURCE: Int = 65536;
+
 /// <summary>Pull the one token starting at or after byte `pos` of the
 /// source region (trivia skipped). At or past `len`: the Eof token.</summary>
 fn next_token(src: Region, len: Int, pos: Int) -> Token

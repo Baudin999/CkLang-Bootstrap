@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal IS the capability. A `bit` const under the
+// widening `(A)::Int` refuses at typecheck: truth-adjacent width-1 values
+// do not join integer arithmetic through a coercion; `bit` is a NUMBER in
+// the const-fold value world (0|1 by its declared width) but carries no
+// widening into the exit word.
+//
+// Law:     Law 4 — exactness both directions: a widening that exists for
+//          every integer leaf but silently minted one from `bit` would
+//          over-cover; the refusal is the boundary, pinned from both sides
+//          (the self-hosted Eval refuses the same form with its err 1).
+// Position: the coercion site in a fn body.
+//
+// Discriminates: a build that widens `bit` exits 1; the lawful build
+// refuses at typecheck with E0722.
+//
+// Probed 2026-08-15: check refuses E0722; the self-hosted recognizer's
+// cell is `the_unobservable_types_do_not_widen_to_the_exit`.
+
+mod Main
+
+const A: bit = 1;
+
+fn main() -> Int {
+  (A)::Int
+}
+
+# capability
+
+typecheck: E0722

@@ -15,9 +15,20 @@ mod Eval
 //    atom  := int_lit
 //           | NAME                             value ref
 //           | NAME '(' [expr (',' expr)*] ')'  call (fn bodies only)
-//           | '(' NAME ')' '::' 'Int'          the u8-const widening
+//           | '(' NAME ')' '::' 'Int'          the narrow-const widening
 //           | '(' expr ')'
 //    body  := ('let' NAME '=' expr ';')* expr
+//
+// A declared type belongs to exactly ONE class and the class chooses the
+// initializer grammar — a class crossing is a shape refusal, never a
+// conversion (Law 4):
+//
+//    NUMBER  i64/Int i8 i16 i32 u8 u16/Size u32 byte bit       `expr` above
+//    TRUTH   Bool                     truth := 'true' | 'false' | NAME
+//    TEXT    Char                     text  := char_lit | NAME
+//
+// `&&`, `||`, `!` and the comparisons are NOT this slice's: they arrive with
+// the `if` vertical, over the TRUTH class the roster below already declares.
 //
 // ENVELOPES — each guard fires BEFORE the recursion it protects, so no
 // input can reach a `rec<N>` reservation. Exhausting one is a panic-class
@@ -43,22 +54,24 @@ mod Eval
 // THE ERROR TABLE (EvalOut.err; 0 = ok). 2, 7, 12 and 13 are Recognize's:
 //
 //     1  shape refusal / unknown name      6  const cycle
-//     3  u8 value outside 0..=255          8  paren depth > 8
+//     3  value outside its declared width  8  paren depth > 8
 //     4  divisor is zero                   9  duplicate name
 //     5  Int overflow                     10  call chain > 8
 //    11  arity mismatch                   14  lets > 4
 //
 // Kind codes are Lexer::kind_code's published table: 1 Ident, 2 IntLit,
-// 7 Glyph, 40 '{', 41 '}', 42 '(', 43 ')', 50 '::', 51 ':', 52 ';',
-// 53 ',', 57 '->', 59 '=', 98 Eof, 101 KwMod, 104 KwFn, 111 KwConst,
-// 128 KwLet.
+// 5 CharLit, 7 Glyph, 40 '{', 41 '}', 42 '(', 43 ')', 50 '::', 51 ':',
+// 52 ';', 53 ',', 57 '->', 59 '=', 98 Eof, 101 KwMod, 104 KwFn,
+// 111 KwConst, 128 KwLet, 140 KwTrue, 141 KwFalse.
 
 record EvalOut { err: Int, value: Int, after: Int }
 
 // ── the declared numbers ──────────────────────────────────────────────────
-// Every named number is a fn returning its literal. A module const under an
-// operator in a fn body ICEs the bootstrap today; a fn is the shape that
-// folds identically without touching that residue.
+// Every named number is a fn returning its literal — the shape this module
+// standardized on while a const under a body operator was the bootstrap's
+// T4 residue. That residue is PAID (the const-ref typing fix); the fns
+// remain as the module's one spelling of a named number (Law 2), no longer
+// as a workaround.
 
 fn max_int() -> Int = 9223372036854775807
 
@@ -77,6 +90,110 @@ fn max_args() -> Int = 4
 // Recognize's own caps, the pigeonhole's other half — a scan examines at
 // most this many decls and then stops.
 fn max_decls() -> Int = 8
+
+// ── the scalar roster — one code per declared type ────────────────────────
+// The ascription word IS the type; this table is the only place a spelling
+// becomes a number. A transparent alias shares its target's code — `Int` IS
+// `i64` and `Size` IS `u16` (stdlib Types.ck lines 28 and 30): one name, one
+// meaning, and the alias is not a second type (Law 2).
+//
+//     1  i64 / Int      5  u8            9  byte
+//     2  i8             6  u16 / Size   11  Bool
+//     3  i16            7  u32          12  bit
+//     4  i32                            13  Char
+//
+// Two holes, both deliberate. 8 WAS u64, struck from the roster: the fold
+// word is the checked i64, so a shipped u64 would admit only half its
+// declared range, and under-cover is as wrong as over-cover (Law 4) — it
+// returns with the wide-word slice that folds it exactly. 10 is reserved
+// for usize, the Floor-facing alias of the same wide word, outside this
+// roster for the same reason.
+//
+// The floats (f8 f16 f32 f64) are NOT on this roster: the fold word is the
+// checked i64 and a float has no exact fold in it. They are a later slice's
+// and refuse here as any non-scalar word does, with -1.
+//
+// Grouped by spelling length, the arrangement Lexer::ident_kind uses, so
+// every `else if` chain stays inside the grammar's own {0,16} chain bound.
+
+fn ty2(src: Region, t: Token) -> Int {
+   if Token::word_is(src, t, "i8"::String) { 2 }
+   else if Token::word_is(src, t, "u8"::String) { 5 }
+   else { 0 - 1 }
+}
+
+fn ty3(src: Region, t: Token) -> Int {
+   if Token::word_is(src, t, "Int"::String) { 1 }
+   else if Token::word_is(src, t, "i64"::String) { 1 }
+   else if Token::word_is(src, t, "i16"::String) { 3 }
+   else if Token::word_is(src, t, "i32"::String) { 4 }
+   else if Token::word_is(src, t, "u16"::String) { 6 }
+   else if Token::word_is(src, t, "u32"::String) { 7 }
+   else if Token::word_is(src, t, "bit"::String) { 12 }
+   else { 0 - 1 }
+}
+
+fn ty4(src: Region, t: Token) -> Int {
+   if Token::word_is(src, t, "Size"::String) { 6 }
+   else if Token::word_is(src, t, "Bool"::String) { 11 }
+   else if Token::word_is(src, t, "byte"::String) { 9 }
+   else if Token::word_is(src, t, "Char"::String) { 13 }
+   else { 0 - 1 }
+}
+
+fn scalar_code(src: Region, t: Token) -> Int {
+   if Lexer::kind_code(t.kind) != 1 { 0 - 1 }
+   else {
+      let n = t.span.end - t.span.start;
+      if n == 2 { ty2(src, t) }
+      else if n == 3 { ty3(src, t) }
+      else if n == 4 { ty4(src, t) }
+      else { 0 - 1 }
+   }
+}
+
+// ── the declared widths ───────────────────────────────────────────────────
+// (min, max) per NUMBER code, each read off the leaf's own row in
+// stdlib/Floor.ckh (`newtype <t> { size: N, signed: S, float: false }`,
+// lines 24..42): a signed leaf spans -2^(N-1) .. 2^(N-1)-1, an unsigned leaf
+// spans 0 .. 2^N-1. Negative bounds are spelled `(0 - x)` — the house rule.
+//
+// SCAFFOLDING WITH A RETIREMENT CONDITION: this table RESTATES numbers the
+// language already declares — the compiler does not read them, because its
+// accepted language holds no newtype declarations yet. The table dies the
+// day the records/newtype vertical lets Eval read Floor.ck's own
+// `{ size, signed }` blocks and compute these spans from the declared
+// numbers (Law 1's deep form). Until then, any edit here that does not
+// match Floor.ckh byte-for-byte in meaning is a defect, not a choice.
+
+// 8 is not a number here because 8 is struck with u64 — see the roster.
+fn is_number(code: Int) -> Bool = ((code >= 1) && (code <= 7)) || ((code == 9) || (code == 12))
+
+fn ty_min(code: Int) -> Int {
+   if code == 1 { min_int() }             // i64  size 64 signed → -2^63
+   else if code == 2 { 0 - 128 }          // i8   size  8 signed → -2^7
+   else if code == 3 { 0 - 32768 }        // i16  size 16 signed → -2^15
+   else if code == 4 { 0 - 2147483648 }   // i32  size 32 signed → -2^31
+   else { 0 }                             // every unsigned leaf: u8 u16 u32 byte bit
+}
+
+fn ty_max(code: Int) -> Int {
+   if code == 1 { max_int() }             // i64  size 64 signed   → 2^63-1
+   else if code == 2 { 127 }              // i8   size  8 signed   → 2^7-1
+   else if code == 3 { 32767 }            // i16  size 16 signed   → 2^15-1
+   else if code == 4 { 2147483647 }       // i32  size 32 signed   → 2^31-1
+   else if code == 5 { 255 }              // u8   size  8 unsigned → 2^8-1
+   else if code == 6 { 65535 }            // u16  size 16 unsigned → 2^16-1
+   else if code == 7 { 4294967295 }       // u32  size 32 unsigned → 2^32-1
+   else if code == 9 { 255 }              // byte size  8 unsigned → 2^8-1; u8's NUMBERS,
+                                          //      its own identity (Law 2)
+   else if code == 12 { 1 }               // bit  size  1 unsigned → 2^1-1
+   else { 0 - 1 }                         // not a NUMBER: an empty range, nothing fits
+}
+
+// The declared width, met by the value at the DECLARATION site — both
+// directions, no slack (Law 4).
+fn fit_ok(code: Int, v: Int) -> Bool = (v >= ty_min(code)) && (v <= ty_max(code))
 
 // ── outcomes ──────────────────────────────────────────────────────────────
 
@@ -163,12 +280,14 @@ fn slot_value(f: Slots, i: Int) -> Int {
 
 // ── the evaluation context ────────────────────────────────────────────────
 // `sec` is where the decl section starts (just after `mod Main`) — every
-// scan begins there. `is_u8` selects the u8 value law. `in_fn` is whether a
-// call is in the shape at all: a const initializer refuses one (err 1).
+// scan begins there. `ty` is the type CODE of the declaration this
+// expression initializes (1 — Int — for a fn body, whose declared return is
+// Int). `in_fn` is whether a call is in the shape at all: a const
+// initializer refuses one (err 1).
 
 record Cx {
    sec: Int,
-   is_u8: Bool,
+   ty: Int,
    in_fn: Bool,
    chain: Int,
    call: Int,
@@ -176,35 +295,37 @@ record Cx {
    fr: Slots,
 }
 
-fn top_cx(sec: Int, is_u8: Bool, in_fn: Bool) -> Cx =
-   Cx { sec: sec, is_u8: is_u8, in_fn: in_fn, chain: 0, call: 0, pd: 0, fr: empty_frame() }
+fn top_cx(sec: Int, ty: Int, in_fn: Bool) -> Cx =
+   Cx { sec: sec, ty: ty, in_fn: in_fn, chain: 0, call: 0, pd: 0, fr: empty_frame() }
 
 // One nesting deeper — a paren or a call's argument list, the same number.
 fn deeper(cx: Cx) -> Cx =
-   Cx { sec: cx.sec, is_u8: cx.is_u8, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd + 1, fr: cx.fr }
+   Cx { sec: cx.sec, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd + 1, fr: cx.fr }
 
-// The u8 value law, for the widening atom's operand.
-fn u8_cx(cx: Cx) -> Cx =
-   Cx { sec: cx.sec, is_u8: true, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: cx.fr }
-
-// A const initializer is a NEW expression: paren depth 0, no frame, no
-// calls, one more link on the chain.
-fn const_cx(cx: Cx) -> Cx =
-   Cx { sec: cx.sec, is_u8: cx.is_u8, in_fn: false, chain: cx.chain + 1, call: cx.call, pd: 0, fr: empty_frame() }
+// A const initializer is a NEW expression under the REFERENCED const's own
+// declared type: paren depth 0, no frame, no calls, one more link on the
+// chain.
+fn const_cx(cx: Cx, ty: Int) -> Cx =
+   Cx { sec: cx.sec, ty: ty, in_fn: false, chain: cx.chain + 1, call: cx.call, pd: 0, fr: empty_frame() }
 
 // A callee body is a NEW expression at one more call level, with exactly
-// the param bindings. The chain resets: a const chain cannot run through a
-// fn, so its pigeonhole is per body.
+// the param bindings and the declared Int return. The chain resets: a const
+// chain cannot run through a fn, so its pigeonhole is per body.
 fn callee_cx(cx: Cx, fr: Slots) -> Cx =
-   Cx { sec: cx.sec, is_u8: false, in_fn: true, chain: 0, call: cx.call + 1, pd: 0, fr: fr }
+   Cx { sec: cx.sec, ty: 1, in_fn: true, chain: 0, call: cx.call + 1, pd: 0, fr: fr }
 
 fn with_bind(cx: Cx, sp: Span, v: Int) -> Cx =
-   Cx { sec: cx.sec, is_u8: cx.is_u8, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: bind(cx.fr, sp, v) }
+   Cx { sec: cx.sec, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: bind(cx.fr, sp, v) }
 
 // ── checked arithmetic (CERT INT32-C forms) ───────────────────────────────
 // Every op is pre-checked so the machine op can never wrap or trap. The
 // check itself never overflows: each division's divisor is non-zero and no
 // divisor is -1 with MIN as the dividend.
+//
+// An expression computes in the checked i64 word whatever the declaration's
+// width: the width is met by the VALUE, at the declaration site (probe:
+// `const X: u8 = (200 + 100) - 250;` is accepted with 50 — the intermediate
+// 300 is a number of the fold word, not of the declared type).
 
 // a + b leaves the word iff b > 0 and a > MAX - b, or b < 0 and a < MIN - b.
 fn add_ovf(a: Int, b: Int) -> Bool {
@@ -234,33 +355,23 @@ fn mul_ovf(a: Int, b: Int) -> Bool {
    }
 }
 
-// A u8 context computes the same ops in the checked word and then demands
-// the result lie in 0..=255 — every literal and every intermediate, both
-// directions (Law 4).
-fn u8_guard(v: Int, after: Int, is_u8: Bool) -> EvalOut {
-   if is_u8 {
-      if (v < 0) || (v > 255) { err_out(3) } else { ok_out(v, after) }
-   }
-   else { ok_out(v, after) }
-}
-
-fn apply_add(op: Int, a: Int, b: Int, after: Int, is_u8: Bool) -> EvalOut {
+fn apply_add(op: Int, a: Int, b: Int, after: Int) -> EvalOut {
    if op == 43 {
-      if add_ovf(a, b) { err_out(5) } else { u8_guard(a + b, after, is_u8) }
+      if add_ovf(a, b) { err_out(5) } else { ok_out(a + b, after) }
    }
    else {
-      if sub_ovf(a, b) { err_out(5) } else { u8_guard(a - b, after, is_u8) }
+      if sub_ovf(a, b) { err_out(5) } else { ok_out(a - b, after) }
    }
 }
 
-fn apply_mul(op: Int, a: Int, b: Int, after: Int, is_u8: Bool) -> EvalOut {
+fn apply_mul(op: Int, a: Int, b: Int, after: Int) -> EvalOut {
    if op == 42 {
-      if mul_ovf(a, b) { err_out(5) } else { u8_guard(a * b, after, is_u8) }
+      if mul_ovf(a, b) { err_out(5) } else { ok_out(a * b, after) }
    }
    else if b == 0 { err_out(4) }
    else if (a == min_int()) && (b == (0 - 1)) { err_out(5) }
-   else if op == 47 { u8_guard(a / b, after, is_u8) }
-   else { u8_guard(a % b, after, is_u8) }
+   else if op == 47 { ok_out(a / b, after) }
+   else { ok_out(a % b, after) }
 }
 
 // ── the operator token ────────────────────────────────────────────────────
@@ -312,22 +423,26 @@ fn rec<19> fold_digits(src: Region, s: Int, e: Int, acc: Int) -> Fold {
 }
 
 // Every 20-digit decimal exceeds the word, so the length is the first gate
-// and the fold never sees a span it cannot pre-check.
-fn eval_int_lit(src: Region, t: Token, is_u8: Bool) -> EvalOut {
+// and the fold never sees a span it cannot pre-check. The word IS the law:
+// nothing on the roster claims a range the checked i64 cannot spell — u64
+// was STRUCK for exactly that claim — so err 5 here is the fold word's own
+// boundary, never a type's half-truth.
+fn eval_int_lit(src: Region, t: Token) -> EvalOut {
    if !digits_ok(src, t.span.start, t.span.end) { err_out(1) }
    else if (t.span.end - t.span.start) > 19 { err_out(5) }
    else {
       let f = fold_digits(src, t.span.start, t.span.end, 0);
-      if f.err != 0 { err_out(f.err) } else { u8_guard(f.value, t.span.end, is_u8) }
+      if f.err != 0 { err_out(f.err) } else { ok_out(f.value, t.span.end) }
    }
 }
 
 // ── the grammatical skip ──────────────────────────────────────────────────
 // No name resolution, no values: the shape only. The skip accepts a
 // syntactic SUPERSET of what eval accepts (the widening form anywhere, a
-// trailing comma in an argument list), and eval decides. Refusals: -1 the
-// shape, -2 the nesting envelope, -3 (skip_body only) lets > 4. A negative
-// position in propagates as itself.
+// trailing comma in an argument list, the TRUTH and TEXT atoms in any
+// position), and eval decides. Refusals: -1 the shape, -2 the nesting
+// envelope, -3 (skip_body only) lets > 4. A negative position in propagates
+// as itself.
 
 record Step { done: Bool, pos: Int }
 
@@ -374,12 +489,18 @@ fn skip_widen(src: Region, len: Int, pos: Int) -> Int {
    }
 }
 
+// `true`, `false` and a char literal are one token each: the skip takes
+// them wherever an atom stands, which is the superset it is declared to be.
+// A const declaration of ANY class is one `skip_expr` to Recognize, and
+// eval — which knows the declared class — is what refuses `1 + 'x'`.
+fn is_leaf_kind(k: Int) -> Bool = ((k == 2) || (k == 5)) || ((k == 140) || (k == 141))
+
 fn skip_atom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    if pos < 0 { pos }
    else {
       let t = Lexer::next_token(src, len, pos);
       let k = Lexer::kind_code(t.kind);
-      if k == 2 { t.span.end }
+      if is_leaf_kind(k) { t.span.end }
       else if k == 1 {
          let t2 = Lexer::next_token(src, len, t.span.end);
          if Lexer::kind_code(t2.kind) != 42 { t.span.end }
@@ -461,11 +582,29 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
 
 // ── the scans: the source region IS the symbol table ──────────────────────
 
-record ConstRef { found: Bool, bad: Bool, u8_typed: Bool, init: Int }
+// The ascription word at `pos`: its type code and the position after it.
+// A word off the roster is -1 in BOTH fields, so the walk that reads it
+// refuses through its ordinary negative-position path. Recognize's pass 1
+// refuses such a declaration before any eval runs, so this is a defensive
+// refusal, never a crash and never a second diagnostic.
+record TyWord { code: Int, after: Int }
 
-fn no_cref() -> ConstRef = ConstRef { found: false, bad: false, u8_typed: false, init: 0 }
+fn bad_ty_word() -> TyWord = TyWord { code: 0 - 1, after: 0 - 1 }
 
-fn bad_cref() -> ConstRef = ConstRef { found: false, bad: true, u8_typed: false, init: 0 }
+fn ty_word_at(src: Region, len: Int, pos: Int) -> TyWord {
+   if pos < 0 { bad_ty_word() }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      let c = scalar_code(src, t);
+      if c < 0 { bad_ty_word() } else { TyWord { code: c, after: t.span.end } }
+   }
+}
+
+record ConstRef { found: Bool, bad: Bool, code: Int, init: Int }
+
+fn no_cref() -> ConstRef = ConstRef { found: false, bad: false, code: 0 - 1, init: 0 }
+
+fn bad_cref() -> ConstRef = ConstRef { found: false, bad: true, code: 0 - 1, init: 0 }
 
 fn find_const(src: Region, len: Int, sec: Int, sp: Span) -> ConstRef =
    const_scan(src, len, sec, sp, 0)
@@ -484,17 +623,15 @@ fn rec<8> const_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> Const
          if Lexer::kind_code(nt.kind) != 1 { bad_cref() }
          else {
             let pc = Expect::kind(src, len, nt.span.end, 51);
-            let ti = Expect::word(src, len, pc, "Int"::String);
-            let tu = Expect::word(src, len, pc, "u8"::String);
-            let pt = if ti >= 0 { ti } else { tu };
-            let pe = Expect::kind(src, len, pt, 59);
+            let tw = ty_word_at(src, len, pc);
+            let pe = Expect::kind(src, len, tw.after, 59);
             if pe < 0 { bad_cref() }
             else {
                let px = skip_expr(src, len, pe);
                let ps = Expect::kind(src, len, px, 52);
                if ps < 0 { bad_cref() }
                else if Token::span_eq(src, sp.start, sp.end, nt.span.start, nt.span.end) {
-                  ConstRef { found: true, bad: false, u8_typed: tu >= 0, init: pe }
+                  ConstRef { found: true, bad: false, code: tw.code, init: pe }
                }
                else { const_scan(src, len, ps, sp, k + 1) }
             }
@@ -513,10 +650,8 @@ fn rec<8> skip_consts(src: Region, len: Int, pos: Int, k: Int) -> Int {
       else {
          let pn = Expect::kind(src, len, kw, 1);
          let pc = Expect::kind(src, len, pn, 51);
-         let ti = Expect::word(src, len, pc, "Int"::String);
-         let tu = Expect::word(src, len, pc, "u8"::String);
-         let pt = if ti >= 0 { ti } else { tu };
-         let pe = Expect::kind(src, len, pt, 59);
+         let tw = ty_word_at(src, len, pc);
+         let pe = Expect::kind(src, len, tw.after, 59);
          let px = skip_expr(src, len, pe);
          let ps = Expect::kind(src, len, px, 52);
          if ps < 0 { 0 - 1 } else { skip_consts(src, len, ps, k + 1) }
@@ -557,8 +692,10 @@ fn parse_params(src: Region, len: Int, pos: Int) -> Params =
    params_from(src, len, pos, empty_params())
 
 // `[NAME ':' 'Int' (',' NAME ':' 'Int')*] ')'` from just after the open
-// paren. Four params are the shape (Recognize refuses a fifth at the decl),
-// so five activations at most — rec<4>.
+// paren. A parameter is Int and nothing else this slice — the narrower
+// roster is a const's, not a signature's. Four params are the shape
+// (Recognize refuses a fifth at the decl), so five activations at most —
+// rec<4>.
 fn rec<4> params_from(src: Region, len: Int, pos: Int, ac: Params) -> Params {
    if pos < 0 { bad_params() }
    else {
@@ -703,8 +840,8 @@ fn build_frame(ps: Params, ac: Args) -> Slots {
    if ps.n > 3 { bind(f3, param_span(ps, 3), arg_value(ac, 3)) } else { f3 }
 }
 
-// `'(' NAME ')' '::' 'Int'` — the u8-const widening, told from a grouping by
-// lookahead alone. `pos` is just after the open paren.
+// `'(' NAME ')' '::' 'Int'` — the narrow-const widening, told from a
+// grouping by lookahead alone. `pos` is just after the open paren.
 fn widen_head(src: Region, len: Int, pos: Int) -> Widen {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 1 { Widen { found: false, name: nil_span(), after: 0 } }
@@ -715,6 +852,30 @@ fn widen_head(src: Region, len: Int, pos: Int) -> Widen {
       if p3 < 0 { Widen { found: false, name: nil_span(), after: 0 } }
       else { Widen { found: true, name: t.span, after: p3 } }
    }
+}
+
+// Which law a const reference must meet, by the position it stands in:
+//
+//   0  a bare name in a const initializer — the same CLASS as the context;
+//      inside the NUMBER class every pair is legal, the width being the
+//      DECLARING site's business (probe: `const A: Int = 4; const B: u8 = A;`
+//      is 4, and `const A: Int = 300; const B: u8 = A;` refuses at B).
+//   1  a bare name in a fn body — an Int const, exactly (probe: a bare i16
+//      in a body is the bootstrap's E0722).
+//   2  the widening atom `(NAME)::Int` — a NUMBER const of a BYTE-OR-WIDER
+//      width. An Int const is already the exit width (existing law), and a
+//      `bit` does not reach Int either: the probe is the bootstrap's own
+//      E0722 on `(A)::Int` for `const A: bit = 1;`, exactly as for a Bool.
+//      A bit is a NUMBER — its literals are 0 and 1 under the same width
+//      law — and it is still unobservable in an Int exit; the two facts do
+//      not collide, they are the value world and the exit world.
+//
+// A class crossing is a refusal in every one of the three (Law 4): a Bool
+// or a Char never becomes a number, here or under the widening.
+fn ref_ok(code: Int, ty: Int, mode: Int) -> Bool {
+   if mode == 1 { code == 1 }
+   else if mode == 2 { (is_number(code) && (code != 1)) && (code != 12) }
+   else { is_number(code) && is_number(ty) }
 }
 
 // The eval cycle {eval_expr_at, eval_mul_at, eval_atom_at, eval_const_at,
@@ -729,7 +890,8 @@ fn widen_head(src: Region, len: Int, pos: Int) -> Widen {
 //    729 turns         ⇒  rec<728>
 //
 // Every guard — err 8, err 6, err 10 — fires strictly inside its factor, so
-// no input reaches the reservation.
+// no input reaches the reservation. The roster widened the VALUES this
+// cycle carries, not its shape: no member was added and no factor moved.
 fn rec<728> eval_expr_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    let l = eval_mul_at(src, len, pos, cx);
    if l.err != 0 { l }
@@ -739,7 +901,7 @@ fn rec<728> eval_expr_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       if !is_add_op(op) { l }
       else {
          let r = eval_mul_at(src, len, t.span.end, cx);
-         if r.err != 0 { r } else { apply_add(op, l.value, r.value, r.after, cx.is_u8) }
+         if r.err != 0 { r } else { apply_add(op, l.value, r.value, r.after) }
       }
    }
 }
@@ -753,7 +915,7 @@ fn eval_mul_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       if !is_mul_op(op) { l }
       else {
          let r = eval_atom_at(src, len, t.span.end, cx);
-         if r.err != 0 { r } else { apply_mul(op, l.value, r.value, r.after, cx.is_u8) }
+         if r.err != 0 { r } else { apply_mul(op, l.value, r.value, r.after) }
       }
    }
 }
@@ -761,7 +923,7 @@ fn eval_mul_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
 fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
    let k = Lexer::kind_code(t.kind);
-   if k == 2 { eval_int_lit(src, t, cx.is_u8) }
+   if k == 2 { eval_int_lit(src, t) }
    else if k == 1 {
       let t2 = Lexer::next_token(src, len, t.span.end);
       if Lexer::kind_code(t2.kind) == 42 {
@@ -778,7 +940,7 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
          let i = frame_index(src, cx.fr, t.span);
          if i >= 0 { ok_out(slot_value(cx.fr, i), t.span.end) }
          else {
-            let r = eval_const_at(src, len, cx, t.span);
+            let r = eval_const_at(src, len, cx, t.span, if cx.in_fn { 1 } else { 0 });
             if r.err != 0 { r } else { ok_out(r.value, t.span.end) }
          }
       }
@@ -786,9 +948,9 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    else if k == 42 {
       let w = widen_head(src, len, t.span.end);
       if w.found {
-         if cx.is_u8 { err_out(1) }
+         if cx.ty != 1 { err_out(1) }
          else {
-            let r = eval_const_at(src, len, u8_cx(cx), w.name);
+            let r = eval_const_at(src, len, cx, w.name, 2);
             if r.err != 0 { r } else { ok_out(r.value, w.after) }
          }
       }
@@ -805,26 +967,37 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    else { err_out(1) }
 }
 
-// A const reference. The declared type must be exactly the context's: an
-// Int const matches a bare name in an Int context, a u8 const matches the
-// widening's operand and a u8 context — over-cover is as wrong as
-// under-cover (Law 4). `after` is the caller's to set; the value is the
-// initializer's.
-fn eval_const_at(src: Region, len: Int, cx: Cx, sp: Span) -> EvalOut {
+// A NUMBER const reference: `mode` names the law it must meet (`ref_ok`).
+// The referenced initializer folds in ITS OWN declared context and meets ITS
+// OWN declared width here — the declaration site is the one place a value
+// fits, both directions (Law 4). `after` is the caller's to set; the value
+// is the initializer's.
+fn eval_const_at(src: Region, len: Int, cx: Cx, sp: Span, mode: Int) -> EvalOut {
    if cx.chain >= max_chain() { err_out(6) }
    else {
       let cr = find_const(src, len, cx.sec, sp);
       if cr.bad { err_out(1) }
       else if !cr.found { err_out(1) }
-      else if cr.u8_typed != cx.is_u8 { err_out(1) }
-      else { eval_expr_at(src, len, cr.init, const_cx(cx)) }
+      else if !ref_ok(cr.code, cx.ty, mode) { err_out(1) }
+      else {
+         let r = eval_expr_at(src, len, cr.init, const_cx(cx, cr.code));
+         if r.err != 0 { r }
+         else if !fit_ok(cr.code, r.value) { err_out(3) }
+         else { r }
+      }
    }
 }
 
 // One argument slot, evaluated in the CALLER's context.
-fn eval_arg_at(src: Region, len: Int, pos: Int, cx: Cx) -> ArgStep {
+fn eval_arg_at(src: Region, len: Int, pos: Int, cx: Cx, first: Bool) -> ArgStep {
    let t = Lexer::next_token(src, len, pos);
-   if Lexer::kind_code(t.kind) == 43 { ArgStep { err: 0, done: true, has: false, value: 0, after: t.span.end } }
+   if Lexer::kind_code(t.kind) == 43 {
+      // `)` at an argument position is the EMPTY list and nothing else:
+      // after a comma it is `f(1,)`, and a trailing comma is not the
+      // declared grammar — the skip's superset takes it, eval refuses it.
+      if first { ArgStep { err: 0, done: true, has: false, value: 0, after: t.span.end } }
+      else { ArgStep { err: 1, done: true, has: false, value: 0, after: 0 } }
+   }
    else {
       let v = eval_expr_at(src, len, pos, cx);
       if v.err != 0 { ArgStep { err: v.err, done: true, has: false, value: 0, after: 0 } }
@@ -841,16 +1014,16 @@ fn eval_arg_at(src: Region, len: Int, pos: Int, cx: Cx) -> ArgStep {
 // Arguments left to right. Four slots are the shape; a fifth is not (err 1).
 // Written out, so an argument list costs ONE frame per nesting level.
 fn collect_args(src: Region, len: Int, pos: Int, cx: Cx) -> Args {
-   let a0 = push_arg(no_args(), eval_arg_at(src, len, pos, cx));
+   let a0 = push_arg(no_args(), eval_arg_at(src, len, pos, cx, true));
    if a0.done { a0 }
    else {
-      let a1 = push_arg(a0, eval_arg_at(src, len, a0.after, cx));
+      let a1 = push_arg(a0, eval_arg_at(src, len, a0.after, cx, false));
       if a1.done { a1 }
       else {
-         let a2 = push_arg(a1, eval_arg_at(src, len, a1.after, cx));
+         let a2 = push_arg(a1, eval_arg_at(src, len, a1.after, cx, false));
          if a2.done { a2 }
          else {
-            let a3 = push_arg(a2, eval_arg_at(src, len, a2.after, cx));
+            let a3 = push_arg(a2, eval_arg_at(src, len, a2.after, cx, false));
             if a3.done { a3 }
             else { Args { err: 1, done: true, n: 0, a0: 0, a1: 0, a2: 0, a3: 0, after: 0 } }
          }
@@ -898,13 +1071,97 @@ fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
    }
 }
 
+// ── the TRUTH class ───────────────────────────────────────────────────────
+// `true` | `false` | the name of a Bool const. There is no operator algebra
+// over it this slice: `&&`, `||`, `!` and the comparisons arrive with the
+// `if` vertical, and until then a Bool is declarable, foldable and
+// unobservable in an Int exit (a bare Bool name in a body and `(B)::Int`
+// both refuse — the class never crosses).
+//
+// Its own cycle, NOT the number cycle's: a truth initializer cannot contain
+// an expression and an expression cannot reach a Bool const, so the two
+// never interleave. rec<8> is the const-reference chain envelope — chain
+// runs 0..8, nine activations, eight recursive calls — and the pigeonhole
+// is the same one: Recognize refuses a ninth const, so a ninth link must
+// revisit one (err 6).
+fn rec<8> eval_truth_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) -> EvalOut {
+   let t = Lexer::next_token(src, len, pos);
+   let k = Lexer::kind_code(t.kind);
+   if k == 140 { ok_out(1, t.span.end) }
+   else if k == 141 { ok_out(0, t.span.end) }
+   else if k != 1 { err_out(1) }
+   else if chain >= max_chain() { err_out(6) }
+   else {
+      let cr = find_const(src, len, sec, t.span);
+      if cr.bad { err_out(1) }
+      else if !cr.found { err_out(1) }
+      else if cr.code != 11 { err_out(1) }
+      else {
+         let r = eval_truth_at(src, len, cr.init, sec, chain + 1);
+         if r.err != 0 { r } else { ok_out(r.value, t.span.end) }
+      }
+   }
+}
+
+// ── the TEXT class ────────────────────────────────────────────────────────
+// An ASCII char literal | the name of a Char const. The literal's value is
+// the ONE byte between the quotes, so `'x'` is 120.
+//
+// DECLARED ENVELOPE: a CharLit that is not exactly one byte in 0..=127 —
+// every escape included, `'\t'` being four bytes wide — is err 1. The full
+// Unicode scalar `Char` carries (Floor.ckh: size 32) is a later slice's
+// work; refusing what this slice cannot fold exactly is the only lawful
+// shape of that gap, because nothing truncates and nothing is lossy
+// (Law 4). Its cycle and its rec<8> are eval_truth_at's, for the same
+// reasons.
+fn char_lit_value(src: Region, t: Token) -> Int {
+   if (t.span.end - t.span.start) != 3 { 0 - 1 }
+   else {
+      let b = Bytes::at(src, t.span.start + 1)::Int;
+      if b > 127 { 0 - 1 } else { b }
+   }
+}
+
+fn rec<8> eval_text_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) -> EvalOut {
+   let t = Lexer::next_token(src, len, pos);
+   let k = Lexer::kind_code(t.kind);
+   if k == 5 {
+      let v = char_lit_value(src, t);
+      if v < 0 { err_out(1) } else { ok_out(v, t.span.end) }
+   }
+   else if k != 1 { err_out(1) }
+   else if chain >= max_chain() { err_out(6) }
+   else {
+      let cr = find_const(src, len, sec, t.span);
+      if cr.bad { err_out(1) }
+      else if !cr.found { err_out(1) }
+      else if cr.code != 13 { err_out(1) }
+      else {
+         let r = eval_text_at(src, len, cr.init, sec, chain + 1);
+         if r.err != 0 { r } else { ok_out(r.value, t.span.end) }
+      }
+   }
+}
+
 // ── the public surface ────────────────────────────────────────────────────
 
-fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, u8_typed: Bool) -> EvalOut =
-   eval_expr_at(src, len, pos, top_cx(sec, u8_typed, false))
+// The declared type's CODE chooses the initializer's class, and the class
+// chooses its grammar. A NUMBER folds in the checked i64 word and meets its
+// declared width HERE, at the declaration — never per intermediate.
+fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, ty: Int) -> EvalOut {
+   if ty == 11 { eval_truth_at(src, len, pos, sec, 0) }
+   else if ty == 13 { eval_text_at(src, len, pos, sec, 0) }
+   else if !is_number(ty) { err_out(1) }
+   else {
+      let r = eval_expr_at(src, len, pos, top_cx(sec, ty, false));
+      if r.err != 0 { r }
+      else if !fit_ok(ty, r.value) { err_out(3) }
+      else { r }
+   }
+}
 
 fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
-   eval_body_at(src, len, pos, top_cx(sec, false, true), 0)
+   eval_body_at(src, len, pos, top_cx(sec, 1, true), 0)
 
 // ── tests — the machine's word (Law 3) ────────────────────────────────────
 // Byte offsets are computed, never counted: the prefix through a
@@ -912,11 +1169,10 @@ fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
 // the offset the cell passes in. The programs are spelled without optional
 // spacing — a string literal of the bootstrap stays inside its size class.
 
-fn eval_str(s: String) -> EvalOut =
-   eval_const_init(Bytes::of_str(s), Bytes::str_len(s), 0, 0, false)
+fn eval_ty_str(s: String, ty: Int) -> EvalOut =
+   eval_const_init(Bytes::of_str(s), Bytes::str_len(s), 0, 0, ty)
 
-fn eval_u8_str(s: String) -> EvalOut =
-   eval_const_init(Bytes::of_str(s), Bytes::str_len(s), 0, 0, true)
+fn eval_str(s: String) -> EvalOut = eval_ty_str(s, 1)
 
 // A body with no decl section: the scans start at 0 and find none.
 fn body_str(s: String) -> EvalOut =
@@ -927,6 +1183,16 @@ fn body_str(s: String) -> EvalOut =
 fn prog_out(prog: String, head: String) -> EvalOut =
    eval_fn_body(Bytes::of_str(prog), Bytes::str_len(prog), Bytes::str_len(head),
       Bytes::str_len("mod Main"::String))
+
+// One const's initializer inside a whole program: `head` is the prefix
+// through that const's `=`, so its length IS the initializer's position.
+fn const_out(prog: String, head: String, ty: Int) -> EvalOut =
+   eval_const_init(Bytes::of_str(prog), Bytes::str_len(prog), Bytes::str_len(head),
+      Bytes::str_len("mod Main"::String), ty)
+
+// The type code one ascription word spells.
+fn code_of(s: String) -> Int =
+   scalar_code(Bytes::of_str(s), Lexer::next_token(Bytes::of_str(s), Bytes::str_len(s), 0))
 
 test fn addition_holds_its_boundary_both_directions() -> Unit {
    let lo = eval_str("9223372036854775807 + 0"::String);
@@ -999,15 +1265,86 @@ test fn twenty_digits_never_fit_and_a_non_digit_is_not_the_shape() -> Unit {
    Assert::check(hex.err == 1, "an int literal is decimal digits only");
 }
 
-test fn the_u8_law_binds_every_literal_and_every_intermediate() -> Unit {
-   let ok = eval_u8_str("255"::String);
-   let over = eval_u8_str("256"::String);
-   let mid = eval_u8_str("100 * 3"::String);
-   let neg = eval_u8_str("3 - 7"::String);
-   Assert::check(ok.err == 0 && ok.value == 255, "255 is the u8 ceiling");
-   Assert::check(over.err == 3, "256 is outside the u8 range");
-   Assert::check(mid.err == 3, "an intermediate of 300 is outside it too");
-   Assert::check(neg.err == 3, "a negative intermediate is outside it as well");
+// The law this cell pins REPLACED the per-intermediate u8 law: the probe
+// `const X: u8 = (200 + 100) - 250;` is ACCEPTED with 50 by the bootstrap,
+// and `const X: i8 = 130;` is REFUSED — the declared width is met by the
+// VALUE, at the DECLARATION, and the intermediates are numbers of the fold
+// word.
+test fn a_declared_width_is_met_by_the_value_not_by_the_intermediates() -> Unit {
+   let hi = eval_ty_str("255"::String, 5);
+   let over = eval_ty_str("256"::String, 5);
+   let mid = eval_ty_str("(200 + 100) - 250"::String, 5);
+   let big = eval_ty_str("100 * 3"::String, 5);
+   let neg = eval_ty_str("2 - 5"::String, 5);
+   Assert::check(hi.err == 0 && hi.value == 255, "255 is the u8 ceiling");
+   Assert::check(over.err == 3, "256 is outside the declared u8");
+   Assert::check(mid.err == 0 && mid.value == 50, "an intermediate of 300 folds: only the value meets the width");
+   Assert::check(big.err == 3, "a VALUE of 300 does not fit the declared u8");
+   Assert::check(neg.err == 3, "a negative value does not fit it either");
+}
+
+test fn the_signed_widths_hold_both_of_their_boundaries() -> Unit {
+   let i8_lo = eval_ty_str("0 - 128"::String, 2);
+   let i8_under = eval_ty_str("0 - 129"::String, 2);
+   let i8_hi = eval_ty_str("127"::String, 2);
+   let i8_over = eval_ty_str("128"::String, 2);
+   Assert::check(i8_lo.err == 0 && i8_lo.value == (0 - 128), "-128 is i8's floor (size 8, signed)");
+   Assert::check(i8_under.err == 3, "-129 is under it");
+   Assert::check(i8_hi.err == 0 && i8_hi.value == 127, "127 is i8's ceiling");
+   Assert::check(i8_over.err == 3, "128 is over it (probe: const X: i8 = 130 refuses)");
+}
+
+test fn i16_and_i32_hold_their_boundaries_both_directions() -> Unit {
+   let a = eval_ty_str("0 - 32768"::String, 3);
+   let b = eval_ty_str("0 - 32769"::String, 3);
+   let c = eval_ty_str("32767"::String, 3);
+   let d = eval_ty_str("32768"::String, 3);
+   let e = eval_ty_str("2147483647"::String, 4);
+   let f = eval_ty_str("2147483648"::String, 4);
+   let g = eval_ty_str("0 - 2147483648"::String, 4);
+   let h = eval_ty_str("0 - 2147483649"::String, 4);
+   Assert::check(a.err == 0 && b.err == 3, "i16's floor is -2^15, one under is outside");
+   Assert::check(c.err == 0 && d.err == 3, "i16's ceiling is 2^15-1, one over is outside");
+   Assert::check(e.err == 0 && f.err == 3, "i32's ceiling is 2^31-1, one over is outside");
+   Assert::check(g.err == 0 && h.err == 3, "i32's floor is -2^31, one under is outside");
+}
+
+test fn the_unsigned_widths_hold_their_ceilings_and_their_shared_floor() -> Unit {
+   let u16_hi = eval_ty_str("65535"::String, 6);
+   let u16_over = eval_ty_str("65536"::String, 6);
+   let u32_hi = eval_ty_str("4294967295"::String, 7);
+   let u32_over = eval_ty_str("4294967296"::String, 7);
+   let byte_hi = eval_ty_str("255"::String, 9);
+   let byte_over = eval_ty_str("256"::String, 9);
+   let u16_neg = eval_ty_str("0 - 1"::String, 6);
+   Assert::check(u16_hi.err == 0 && u16_over.err == 3, "u16's ceiling is 2^16-1");
+   Assert::check(u32_hi.err == 0 && u32_over.err == 3, "u32's ceiling is 2^32-1");
+   Assert::check(byte_hi.err == 0 && byte_over.err == 3, "byte carries u8's numbers under its own name");
+   Assert::check(u16_neg.err == 3, "0 is every unsigned leaf's floor");
+}
+
+test fn bit_is_a_number_of_exactly_two_values() -> Unit {
+   let zero = eval_ty_str("0"::String, 12);
+   let one = eval_ty_str("1"::String, 12);
+   let two = eval_ty_str("2"::String, 12);
+   let truth = eval_ty_str("true"::String, 12);
+   Assert::check(zero.err == 0 && zero.value == 0, "0 is a bit");
+   Assert::check(one.err == 0 && one.value == 1, "1 is a bit (size 1, unsigned)");
+   Assert::check(two.err == 3, "2 is outside the one-bit width");
+   Assert::check(truth.err == 1, "a bit is a NUMBER: `true` is the other class");
+}
+
+test fn u64_is_struck_until_the_word_can_spell_it() -> Unit {
+   Assert::check(code_of("u64"::String) == (0 - 1), "u64 is off the roster: the fold word spells half of it, and half a type is under-cover (Law 4)");
+   let over = eval_ty_str("9223372036854775808"::String, 1);
+   Assert::check(over.err == 5, "past the word is err 5 under any roster code");
+}
+
+test fn the_int_word_holds_both_of_its_own_boundaries() -> Unit {
+   let lo = eval_ty_str("(0 - 9223372036854775807) - 1"::String, 1);
+   let hi = eval_ty_str("9223372036854775807"::String, 1);
+   Assert::check(lo.err == 0 && lo.value == min_int(), "i64's floor is -2^63");
+   Assert::check(hi.err == 0 && hi.value == max_int(), "i64's ceiling is 2^63-1");
 }
 
 test fn a_const_initializer_has_no_calls() -> Unit {
@@ -1042,26 +1379,148 @@ test fn an_unknown_name_is_a_shape_refusal() -> Unit {
    Assert::check(prog_out(prog, head).err == 1, "a name with no declaration is not the shape");
 }
 
-test fn the_widening_form_pairs_with_the_u8_declaration_exactly() -> Unit {
+// A const initializer names ACROSS the NUMBER class and the DECLARING site
+// is where the width is met (probe: `const A: Int = 4; const B: u8 = A;`
+// gives 4, and the same pair with A = 300 refuses at B).
+test fn a_number_const_names_any_other_number_const() -> Unit {
+   let fit = "mod Main\nconst A:Int=4;\nconst B:u8=A;"::String;
+   let fith = "mod Main\nconst A:Int=4;\nconst B:u8="::String;
+   let unfit = "mod Main\nconst A:Int=300;\nconst B:u8=A;"::String;
+   let unfith = "mod Main\nconst A:Int=300;\nconst B:u8="::String;
+   let up = "mod Main\nconst A:u8=42;\nconst B:i16=A;"::String;
+   let uph = "mod Main\nconst A:u8=42;\nconst B:i16="::String;
+   let a = const_out(fit, fith, 5);
+   Assert::check(a.err == 0 && a.value == 4, "an Int const reaches a u8 declaration that fits it");
+   Assert::check(const_out(unfit, unfith, 5).err == 3, "300 does not fit the DECLARING site's u8");
+   let b = const_out(up, uph, 3);
+   Assert::check(b.err == 0 && b.value == 42, "a u8 const reaches an i16 declaration");
+}
+
+test fn mixed_width_operands_fold_in_the_one_word() -> Unit {
+   let prog = "mod Main\nconst A:i16=300;\nconst B:u8=7;\nconst C:i16=A+B;"::String;
+   let head = "mod Main\nconst A:i16=300;\nconst B:u8=7;\nconst C:i16="::String;
+   let o = const_out(prog, head, 3);
+   Assert::check(o.err == 0, "an i16 and a u8 are both numbers of the fold word");
+   Assert::check(o.value == 307, "the sum meets the declaring site's i16");
+}
+
+// `Int` IS `i64` and `Size` IS `u16` (stdlib Types.ck): the alias is a
+// spelling, never a second type (Law 2).
+test fn the_transparent_aliases_are_the_same_type_both_spellings() -> Unit {
+   let fit = "mod Main\nconst A:Size=65535;\nconst B:Int=A;"::String;
+   let fith = "mod Main\nconst A:Size=65535;\nconst B:Int="::String;
+   let unfit = "mod Main\nconst A:Size=65536;\nconst B:Int=A;"::String;
+   let unfith = "mod Main\nconst A:Size=65536;\nconst B:Int="::String;
+   let o = const_out(fit, fith, 1);
+   Assert::check(code_of("Size"::String) == code_of("u16"::String), "Size and u16 are one code");
+   Assert::check(code_of("Int"::String) == code_of("i64"::String), "Int and i64 are one code");
+   Assert::check(o.err == 0 && o.value == 65535, "a Size const carries u16's ceiling");
+   Assert::check(const_out(unfit, unfith, 1).err == 3, "and u16's refusal one past it");
+}
+
+test fn the_scalar_roster_names_every_spelling_and_nothing_else() -> Unit {
+   Assert::check(code_of("Int"::String) == 1 && code_of("i64"::String) == 1, "Int and i64 are code 1");
+   Assert::check(code_of("i8"::String) == 2 && code_of("i16"::String) == 3, "i8 is 2, i16 is 3");
+   Assert::check(code_of("i32"::String) == 4 && code_of("u8"::String) == 5, "i32 is 4, u8 is 5");
+   Assert::check(code_of("u16"::String) == 6 && code_of("Size"::String) == 6, "u16 and Size are code 6");
+   Assert::check(code_of("u32"::String) == 7 && code_of("u64"::String) == (0 - 1), "u32 is 7; u64 is struck until the word can spell it");
+   Assert::check(code_of("byte"::String) == 9 && code_of("Bool"::String) == 11, "byte is 9, Bool is 11");
+   Assert::check(code_of("bit"::String) == 12 && code_of("Char"::String) == 13, "bit is 12, Char is 13");
+   Assert::check(code_of("Foo"::String) == (0 - 1), "a word off the roster is not a scalar type");
+   Assert::check(code_of("f64"::String) == (0 - 1), "a float is a later slice's, not this roster's");
+   Assert::check(code_of("42"::String) == (0 - 1), "a non-Ident token is not a type word either");
+}
+
+test fn the_widening_form_pairs_with_a_narrow_declaration_exactly() -> Unit {
    let up = "mod Main\nconst E:u8=250+5;\nfn m()->Int{(E)::Int}"::String;
    let uph = "mod Main\nconst E:u8=250+5;\nfn m()->Int{"::String;
    let bad = "mod Main\nconst C:Int=42;\nfn m()->Int{(C)::Int}"::String;
    let badh = "mod Main\nconst C:Int=42;\nfn m()->Int{"::String;
    let a = prog_out(up, uph);
-   Assert::check(a.err == 0 && a.value == 255, "the initializer folds under the u8 law");
+   Assert::check(a.err == 0 && a.value == 255, "the initializer folds and meets its u8");
    Assert::check(prog_out(bad, badh).err == 1, "an Int const is already the exit width");
 }
 
-test fn the_widening_carries_the_u8_law_into_the_initializer() -> Unit {
+test fn the_widening_carries_the_declared_width_of_what_it_names() -> Unit {
    let prog = "mod Main\nconst E:u8=250+6;\nfn m()->Int{(E)::Int}"::String;
    let head = "mod Main\nconst E:u8=250+6;\nfn m()->Int{"::String;
-   Assert::check(prog_out(prog, head).err == 3, "256 is outside the u8 range, named or not");
+   Assert::check(prog_out(prog, head).err == 3, "256 is outside E's declared u8, named or not");
 }
 
-test fn a_bare_u8_const_needs_the_widening() -> Unit {
-   let prog = "mod Main\nconst E:u8=42;\nfn m()->Int{E}"::String;
-   let head = "mod Main\nconst E:u8=42;\nfn m()->Int{"::String;
-   Assert::check(prog_out(prog, head).err == 1, "a bare u8 name is not an Int-context value");
+test fn the_widening_takes_every_narrow_number_const() -> Unit {
+   let s16 = "mod Main\nconst A:i16=300;\nfn m()->Int{(A)::Int}"::String;
+   let s16h = "mod Main\nconst A:i16=300;\nfn m()->Int{"::String;
+   let sby = "mod Main\nconst A:byte=255;\nfn m()->Int{(A)::Int}"::String;
+   let sbyh = "mod Main\nconst A:byte=255;\nfn m()->Int{"::String;
+   Assert::check(prog_out(s16, s16h).value == 300, "an i16 const widens");
+   Assert::check(prog_out(sby, sbyh).value == 255, "a byte const widens");
+}
+
+test fn a_trailing_comma_is_the_skips_superset_not_the_shape() -> Unit {
+   let good = "mod Main\nfn f(a:Int)->Int{a}\nfn m()->Int{f(7)}"::String;
+   let goodh = "mod Main\nfn f(a:Int)->Int{a}\nfn m()->Int{"::String;
+   let bad = "mod Main\nfn f(a:Int)->Int{a}\nfn m()->Int{f(7,)}"::String;
+   let badh = "mod Main\nfn f(a:Int)->Int{a}\nfn m()->Int{"::String;
+   Assert::check(prog_out(good, goodh).value == 7, "the declared list folds");
+   Assert::check(prog_out(bad, badh).err == 1, "`f(7,)` is not the declared grammar — eval decides, err 1");
+}
+
+// The three types the Int exit cannot render: two by their class, and
+// `bit` — a NUMBER in the value world — by the same probe, the bootstrap's
+// E0722 on `(A)::Int` for a `bit` const.
+test fn the_widening_refuses_what_the_int_exit_cannot_render() -> Unit {
+   let b = "mod Main\nconst A:Bool=true;\nfn m()->Int{(A)::Int}"::String;
+   let bh = "mod Main\nconst A:Bool=true;\nfn m()->Int{"::String;
+   let c = "mod Main\nconst A:Char='x';\nfn m()->Int{(A)::Int}"::String;
+   let ch = "mod Main\nconst A:Char='x';\nfn m()->Int{"::String;
+   let o = "mod Main\nconst A:bit=1;\nfn m()->Int{(A)::Int}"::String;
+   let oh = "mod Main\nconst A:bit=1;\nfn m()->Int{"::String;
+   Assert::check(prog_out(b, bh).err == 1, "a Bool does not widen to Int");
+   Assert::check(prog_out(c, ch).err == 1, "a Char does not widen to Int");
+   Assert::check(prog_out(o, oh).err == 1, "a bit does not widen to Int either");
+}
+
+test fn a_bare_narrow_const_needs_the_widening_in_a_body() -> Unit {
+   let u = "mod Main\nconst E:u8=42;\nfn m()->Int{E}"::String;
+   let uh = "mod Main\nconst E:u8=42;\nfn m()->Int{"::String;
+   let s = "mod Main\nconst E:i16=42;\nfn m()->Int{E}"::String;
+   let sh = "mod Main\nconst E:i16=42;\nfn m()->Int{"::String;
+   Assert::check(prog_out(u, uh).err == 1, "a bare u8 name is not an Int-context value");
+   Assert::check(prog_out(s, sh).err == 1, "a bare i16 name is not one either");
+}
+
+test fn the_truth_class_folds_its_two_literals_and_its_own_names() -> Unit {
+   let t = eval_ty_str("true"::String, 11);
+   let f = eval_ty_str("false"::String, 11);
+   let n = eval_ty_str("1"::String, 11);
+   let prog = "mod Main\nconst A:Bool=true;\nconst B:Bool=A;"::String;
+   let head = "mod Main\nconst A:Bool=true;\nconst B:Bool="::String;
+   let chain = const_out(prog, head, 11);
+   Assert::check(t.err == 0 && t.value == 1, "true is the TRUTH class's one literal");
+   Assert::check(f.err == 0 && f.value == 0, "false is its other");
+   Assert::check(n.err == 1, "a number is not a Bool initializer");
+   Assert::check(chain.err == 0 && chain.value == 1, "a Bool const names another Bool const");
+}
+
+test fn a_truth_never_reaches_a_number_declaration() -> Unit {
+   let prog = "mod Main\nconst B:Bool=true;\nconst C:u8=B;"::String;
+   let head = "mod Main\nconst B:Bool=true;\nconst C:u8="::String;
+   Assert::check(const_out(prog, head, 5).err == 1, "a Bool name is not a NUMBER initializer's value");
+}
+
+test fn the_text_class_folds_one_ascii_byte_and_its_own_names() -> Unit {
+   let x = eval_ty_str("'x'"::String, 13);
+   let two = eval_ty_str("'ab'"::String, 13);
+   let esc = eval_ty_str("'\\t'"::String, 13);
+   let num = eval_ty_str("65"::String, 13);
+   let prog = "mod Main\nconst A:Char='x';\nconst B:Char=A;"::String;
+   let head = "mod Main\nconst A:Char='x';\nconst B:Char="::String;
+   let chain = const_out(prog, head, 13);
+   Assert::check(x.err == 0 && x.value == 120, "'x' is the one byte 120");
+   Assert::check(two.err == 1, "two bytes between the quotes is not one char");
+   Assert::check(esc.err == 1, "an escape is outside this slice's declared envelope");
+   Assert::check(num.err == 1, "a number is not a Char initializer");
+   Assert::check(chain.err == 0 && chain.value == 120, "a Char const names another Char const");
 }
 
 test fn lets_bind_in_order_inside_a_body() -> Unit {
@@ -1122,7 +1581,7 @@ test fn the_skip_agrees_with_the_eval_on_where_an_expression_ends() -> Unit {
    let s = "1 + 2 * 3"::String;
    let src = Bytes::of_str(s);
    let n = Bytes::str_len(s);
-   let e = eval_const_init(src, n, 0, 0, false);
+   let e = eval_const_init(src, n, 0, 0, 1);
    Assert::check(e.err == 0 && e.value == 7, "one op per level: 1 + (2 * 3)");
    Assert::check(skip_expr(src, n, 0) == e.after, "the skip lands where the eval landed");
 }
@@ -1130,7 +1589,7 @@ test fn the_skip_agrees_with_the_eval_on_where_an_expression_ends() -> Unit {
 test fn a_same_precedence_chain_simply_stops() -> Unit {
    let s = "1 + 2 + 3"::String;
    let src = Bytes::of_str(s);
-   let o = eval_const_init(src, Bytes::str_len(s), 0, 0, false);
+   let o = eval_const_init(src, Bytes::str_len(s), 0, 0, 1);
    Assert::check(o.err == 0 && o.value == 3, "the second + is not this grammar's");
    Assert::check(o.after == 5, "the walk stops before it, leaving the position");
 }
@@ -1141,6 +1600,19 @@ test fn the_skip_propagates_a_negative_position_and_names_its_envelope() -> Unit
    let n = Bytes::str_len(s);
    Assert::check(skip_expr(src, n, 0 - 1) == (0 - 1), "-1 stays -1 through the skip");
    Assert::check(skip_expr(src, n, 0) == (0 - 2), "a ninth nesting is the skip's envelope");
+}
+
+// The skip is a declared SUPERSET: it takes the TRUTH and TEXT atoms
+// wherever an atom stands, so ONE `skip_expr` walks a const declaration of
+// any class for Recognize, and eval — which knows the declared class — is
+// what refuses the crossing.
+test fn the_skip_takes_every_class_of_initializer_atom() -> Unit {
+   let t = "true"::String;
+   let f = "false"::String;
+   let c = "'x'"::String;
+   Assert::check(skip_expr(Bytes::of_str(t), Bytes::str_len(t), 0) == 4, "the skip walks `true`");
+   Assert::check(skip_expr(Bytes::of_str(f), Bytes::str_len(f), 0) == 5, "the skip walks `false`");
+   Assert::check(skip_expr(Bytes::of_str(c), Bytes::str_len(c), 0) == 3, "the skip walks a char literal");
 }
 
 test fn the_body_skip_names_its_let_envelope() -> Unit {

@@ -3,11 +3,19 @@ mod Recognize
 // The recognizer: lexer tokens → the ONE accepted program shape,
 //
 //    mod Main
-//    [const NAME: Int|u8 = <expr>;]*            — all consts first
+//    [const NAME: T = <expr>;]*                 — all consts first
 //    [fn NAME(P: Int, ...) -> Int { body }]+    — one of them named main
 //
-// where a body is `let NAME = <expr>;` bindings then a tail <expr>, and
-// <expr> is the constant-expression grammar the sibling module Eval owns.
+// where T is any scalar spelling Eval's `scalar_code` names — Int/i64, i8,
+// i16, i32, u8, u16/Size, u32, byte, Bool, bit, Char — and nothing else
+// (u64 is STRUCK until the fold word can spell all of it — Law 4 forbids
+// shipping half a range under a whole name); a body is `let NAME = <expr>;`
+// bindings then a tail <expr>, and <expr> is the constant-expression
+// grammar the sibling module Eval owns. Value laws judge what folds: every
+// const initializer folds, referenced or not, and a fn body folds AT ITS
+// CALLS — an uncalled body is judged by shape alone, the bootstrap's own
+// verdict (probe: a dead `1 / 0` body runs to main's number; pinned by
+// corpus exit_dead_fn_42.ck and the test below).
 // The whole program folds to ONE number at compile time (Law 1); that
 // number is the exit immediate, so it lies in 0..=255 (Law 4: nothing
 // truncates, no slack).
@@ -17,7 +25,7 @@ mod Recognize
 //
 //     1  shape (incl. unknown name)       8  paren depth > 8
 //     2  program value outside 0..=255    9  duplicate name
-//     3  u8 value outside 0..=255        10  call chain > 8
+//     3  value outside its width         10  call chain > 8
 //     4  divisor is zero                 11  call arity mismatch
 //     5  Int overflow (checked i64)      12  fn count > 8
 //     6  const cycle                     13  param count > 4
@@ -73,16 +81,32 @@ fn step_of(p: Int) -> Step {
 // 111 KwConst, 1 Ident, 2 IntLit, 40 LBrace, 41 RBrace, 42 LParen,
 // 43 RParen, 51 Colon, 52 Semi, 53 Comma, 57 Arrow, 59 Eq, 98 Eof.
 
-// `Int` or `u8` — the two declared const widths, nothing else.
-fn const_type_after(src: Region, len: Int, pos: Int) -> Int {
-   if pos < 0 { pos }
+// The declared width of a const ascription: the code Eval's `scalar_code`
+// assigns that spelling, or -1 when no scalar wears it. Every roster
+// spelling is an ordinary Ident (kind 1) to the lexer — its keyword table
+// holds no type word, `true` and `false` (140, 141) being its only value
+// words — so kind 1 is the one kind an ascription may wear, and the code
+// alone decides. One table, read here and by Eval: one name, one meaning.
+fn const_type_code(src: Region, len: Int, pos: Int) -> Int {
+   if pos < 0 { 0 - 1 }
    else {
-      let pi = Expect::word(src, len, pos, "Int"::String);
-      if pi >= 0 { pi } else { Expect::word(src, len, pos, "u8"::String) }
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) != 1 { 0 - 1 } else { Eval::scalar_code(src, t) }
    }
 }
 
-// `NAME: Int|u8 = <expr>;` from just after the `const` keyword.
+// The position after a lawful ascription word; a spelling no scalar wears
+// is the shape refusal.
+fn const_type_after(src: Region, len: Int, pos: Int) -> Int {
+   if pos < 0 { pos }
+   else if const_type_code(src, len, pos) < 0 { 0 - 1 }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      t.span.end
+   }
+}
+
+// `NAME: T = <expr>;` from just after the `const` keyword.
 fn const_decl(src: Region, len: Int, pos: Int) -> Step {
    let nm = Expect::kind(src, len, pos, 1);
    let pc = Expect::kind(src, len, nm, 51);
@@ -101,11 +125,11 @@ fn const_init_at(src: Region, len: Int, pos: Int) -> Int {
    Expect::kind(src, len, pt, 59)
 }
 
-// Whether a walked const declaration declared the `u8` width.
-fn const_is_u8(src: Region, len: Int, pos: Int) -> Bool {
+// The width a walked const declaration declared, as Eval's scalar code.
+fn const_type_of(src: Region, len: Int, pos: Int) -> Int {
    let nm = Expect::kind(src, len, pos, 1);
    let pc = Expect::kind(src, len, nm, 51);
-   Expect::word(src, len, pc, "u8"::String) >= 0
+   const_type_code(src, len, pc)
 }
 
 // `NAME: Int` parameters, comma-separated, from just after the `(`. The
@@ -252,8 +276,8 @@ fn rec<8> fold_consts(src: Region, len: Int, pos: Int, sec: Int) -> Int {
    if d.kind != 1 { 0 }
    else {
       let ip = const_init_at(src, len, d.name.span.start);
-      let u8t = const_is_u8(src, len, d.name.span.start);
-      let out = Eval::eval_const_init(src, len, ip, sec, u8t);
+      let ty = const_type_of(src, len, d.name.span.start);
+      let out = Eval::eval_const_init(src, len, ip, sec, ty);
       if out.err != 0 { out.err }
       else { fold_consts(src, len, d.after, sec) }
    }
@@ -508,9 +532,108 @@ test fn a_u8_const_carries_its_declared_width() -> Unit {
    Assert::check(o.err == 3, "300 does not fit the declared u8");
 }
 
-test fn a_u8_initializer_is_exact_at_every_step() -> Unit {
-   let o = recognize_str("mod Main\nconst E: u8 = (200 + 100) - 50;\nfn main() -> Int { (E)::Int }"::String<256>);
-   Assert::check(o.err == 3, "an intermediate past the declared width is as wrong as a result");
+// The declaration is where a width judges: a const initializer is the value
+// world, and its intermediates are free in the i64 word (probe-pinned).
+test fn a_u8_initializer_fits_at_its_declaration_not_at_every_step() -> Unit {
+   let o = recognize_str("mod Main\nconst E: u8 = (200 + 100) - 250;\nfn main() -> Int { (E)::Int }"::String<256>);
+   Assert::check(o.ok, "an intermediate past the declared width is not the declared value");
+   Assert::check(o.value == 50, "the initializer's own number is what the width judges");
+}
+
+test fn every_roster_type_is_a_declarable_const_width() -> Unit {
+   let signed = recognize_str("mod Main\nconst A: Int = 1;\nconst B: i8 = 1;\nconst C: i16 = 1;\nconst D: i32 = 1;\nconst E: i64 = 1;\nconst F: u8 = 1;\nconst G: u16 = 1;\nconst H: u32 = 1;\nfn main() -> Int { 1 }"::String<256>);
+   let rest = recognize_str("mod Main\nconst B: byte = 1;\nconst C: Size = 1;\nconst D: bit = 1;\nconst E: Bool = true;\nconst F: Char = 'x';\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(signed.ok && (signed.value == 1), "the integer half of the roster declares");
+   Assert::check(rest.ok && (rest.value == 1), "the rest of the roster declares");
+}
+
+test fn a_declared_width_fits_both_directions() -> Unit {
+   let i8_at = recognize_str("mod Main\nconst X: i8 = 127;\nfn main() -> Int { 7 }"::String<256>);
+   let i8_past = recognize_str("mod Main\nconst X: i8 = 128;\nfn main() -> Int { 7 }"::String<256>);
+   let bit_at = recognize_str("mod Main\nconst X: bit = 1;\nfn main() -> Int { 7 }"::String<256>);
+   let bit_past = recognize_str("mod Main\nconst X: bit = 2;\nfn main() -> Int { 7 }"::String<256>);
+   let u16_at = recognize_str("mod Main\nconst X: u16 = 65535;\nfn main() -> Int { 7 }"::String<256>);
+   let u16_past = recognize_str("mod Main\nconst X: u16 = 65536;\nfn main() -> Int { 7 }"::String<256>);
+   Assert::check(i8_at.ok && (i8_past.err == 3), "127 is i8's last number, 128 is not one");
+   Assert::check(bit_at.ok && (bit_past.err == 3), "a bit is the number 0 or 1, nothing else");
+   Assert::check(u16_at.ok && (u16_past.err == 3), "65535 is u16's last number, 65536 is not one");
+}
+
+test fn the_alias_spellings_declare_the_same_width() -> Unit {
+   let both = recognize_str("mod Main\nconst A: Size = 65535;\nconst B: u16 = 65535;\nfn main() -> Int { 7 }"::String<256>);
+   let past = recognize_str("mod Main\nconst A: Size = 65536;\nfn main() -> Int { 7 }"::String<256>);
+   let wide = recognize_str("mod Main\nconst A: i64 = 42;\nfn main() -> Int { A }"::String<256>);
+   Assert::check(both.ok, "Size and u16 are two spellings of one width");
+   Assert::check(past.err == 3, "the alias carries that width's fit");
+   Assert::check(wide.ok && (wide.value == 42), "i64 is Int's spelling: the bare name is the exit width");
+}
+
+test fn a_cross_type_reference_fits_at_the_declaring_site() -> Unit {
+   let fits = recognize_str("mod Main\nconst A: Int = 4;\nconst B: u8 = A;\nfn main() -> Int { (B)::Int }"::String<256>);
+   let past = recognize_str("mod Main\nconst A: Int = 300;\nconst B: u8 = A;\nfn main() -> Int { (B)::Int }"::String<256>);
+   Assert::check(fits.ok && (fits.value == 4), "a number crosses the class and fits where it is declared");
+   Assert::check(past.err == 3, "300 is not one of the declaring u8's numbers");
+}
+
+test fn mixed_width_consts_fold_in_one_word() -> Unit {
+   let o = recognize_str("mod Main\nconst A: i16 = 40;\nconst B: u8 = 2;\nconst C: i16 = A + B;\nfn main() -> Int { (C)::Int }"::String<256>);
+   Assert::check(o.ok, "the number class is one arithmetic, not one per width");
+   Assert::check(o.value == 42, "the mixed sum folds to the program's number");
+}
+
+test fn the_widening_reads_every_number_class_const() -> Unit {
+   let narrow = recognize_str("mod Main\nconst A: i16 = 42;\nfn main() -> Int { (A)::Int }"::String<256>);
+   let small = recognize_str("mod Main\nconst A: byte = 42;\nfn main() -> Int { (A)::Int }"::String<256>);
+   let bare = recognize_str("mod Main\nconst A: i16 = 42;\nfn main() -> Int { A }"::String<256>);
+   Assert::check(narrow.ok && (narrow.value == 42), "an i16 const widens to the exit width");
+   Assert::check(small.ok && (small.value == 42), "a byte const widens to the exit width");
+   Assert::check(bare.err == 1, "a non-Int const still needs the explicit widening");
+}
+
+test fn the_unobservable_types_do_not_widen_to_the_exit() -> Unit {
+   let truth = recognize_str("mod Main\nconst A: Bool = true;\nfn main() -> Int { (A)::Int }"::String<256>);
+   let one = recognize_str("mod Main\nconst A: bit = 1;\nfn main() -> Int { (A)::Int }"::String<256>);
+   let letter = recognize_str("mod Main\nconst A: Char = 'x';\nfn main() -> Int { (A)::Int }"::String<256>);
+   Assert::check(truth.err == 1, "a Bool is not a number the exit renders");
+   Assert::check(one.err == 1, "a bit is a number of its own width, not of Int's");
+   Assert::check(letter.err == 1, "a Char is not a number the exit renders");
+}
+
+test fn the_unobservable_types_still_fold_beside_the_number() -> Unit {
+   let o = recognize_str("mod Main\nconst A: Bool = true;\nconst B: bit = 1;\nconst C: Char = 'z';\nconst D: Int = 42;\nfn main() -> Int { D }"::String<256>);
+   Assert::check(o.ok, "a folded-but-unobservable const is still a lawful declaration");
+   Assert::check(o.value == 42, "the program's number is the integer one");
+}
+
+test fn an_initializer_of_the_wrong_class_is_a_shape_error() -> Unit {
+   let bit_truth = recognize_str("mod Main\nconst X: bit = true;\nfn main() -> Int { 7 }"::String<256>);
+   let bool_number = recognize_str("mod Main\nconst X: Bool = 1;\nfn main() -> Int { 7 }"::String<256>);
+   let char_number = recognize_str("mod Main\nconst X: Char = 65;\nfn main() -> Int { 7 }"::String<256>);
+   Assert::check(bit_truth.err == 1, "a bit is a number, not a truth value");
+   Assert::check(bool_number.err == 1, "a Bool is true or false, not a number");
+   Assert::check(char_number.err == 1, "a Char is a character literal, never its code");
+}
+
+test fn a_char_holds_exactly_one_character() -> Unit {
+   let o = recognize_str("mod Main\nconst X: Char = 'ab';\nfn main() -> Int { 7 }"::String<256>);
+   Assert::check(!o.ok, "two characters are not one Char");
+   Assert::check(o.err == 1, "the refusal names the shape law");
+}
+
+test fn a_word_no_scalar_wears_is_a_shape_error() -> Unit {
+   let float = recognize_str("mod Main\nconst X: f32 = 1;\nfn main() -> Int { 7 }"::String<256>);
+   let unknown = recognize_str("mod Main\nconst X: Nope = 1;\nfn main() -> Int { 7 }"::String<256>);
+   let struck = recognize_str("mod Main\nconst X: u64 = 1;\nfn main() -> Int { 7 }"::String<256>);
+   Assert::check(float.err == 1, "the float class is no ascription of this shape");
+   Assert::check(unknown.err == 1, "a spelling no scalar wears is not a width");
+   Assert::check(struck.err == 1, "u64 is struck: half a range under a whole name is under-cover (Law 4)");
+}
+
+test fn an_uncalled_body_is_judged_by_shape_alone() -> Unit {
+   let o = recognize_str("mod Main\nfn dead() -> Int { 1 / 0 }\nfn main() -> Int { 42 }"::String<256>);
+   Assert::check(o.ok && (o.value == 42), "a fn's value laws judge at its calls; no call, no fold — the bootstrap's own verdict, probe-pinned");
+   let called = recognize_str("mod Main\nfn boom() -> Int { 1 / 0 }\nfn main() -> Int { boom() }"::String<256>);
+   Assert::check(called.err == 4, "the same body called IS folded, and its zero divisor refuses");
 }
 
 test fn a_zero_divisor_is_refused() -> Unit {
