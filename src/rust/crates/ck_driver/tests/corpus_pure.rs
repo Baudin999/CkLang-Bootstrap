@@ -6,15 +6,25 @@
 //! green under `ckc.ck` alone, the Rust dies.
 //!
 //! Each corpus program is one `Main.ck`-shaped file whose FIRST line pins its
-//! exit (`// exit: N`). The bootstrap runs it as an ordinary project; the
-//! self-hosted compiler reads it as `input.ck` in its container work dir and
-//! emits `a.out`, a freestanding ELF64 this harness then executes directly on
-//! the host. Three numbers — pin, bootstrap exit, emitted-program exit — are
-//! asserted equal, never approximated.
+//! exit (`// exit: N`). Programs are DISCOVERED, never listed: dropping a
+//! file into the directory is the whole wiring. Only an exclusion is written
+//! by hand — each [`EXCLUDED`] entry carries the one reason it may not run
+//! yet, and an entry is an unpaid bill (CLAUDE.md §3a), never a settled
+//! state.
+//!
+//! The bootstrap runs each program as an ordinary project; the self-hosted
+//! compiler reads it as `input.ck` in its container work dir and emits
+//! `a.out`, a freestanding ELF64 this harness then executes directly on the
+//! host. Three numbers — pin, bootstrap exit, emitted-program exit — are
+//! asserted equal, never approximated. Programs sharing one pin are
+//! spellings of ONE value, so their emitted images must additionally be
+//! byte-identical (Laws 1 and 4) — the groups, too, are discovered from the
+//! pins.
 //!
 //! One global lock serializes every container drive (CLAUDE.md §5: the
 //! machine is finite — one build/test at a time, never parallel suites).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,79 +33,116 @@ use std::sync::{Mutex, MutexGuard};
 mod common;
 use common::{ck_binary, exit_code};
 
-/// The exact number of programs in `tests/corpus_pure/` — the capability
-/// matrix's equality discipline: adding a program fails until its test fn and
-/// this number land in the same commit; deleting one is a conscious act.
-const PROGRAM_COUNT: usize = 5;
+/// Programs the oracle may NOT drive yet, each with the ONE reason it is
+/// excluded. The goal state is the empty list; a stale entry — naming a file
+/// that no longer exists — or an entry without a reason fails the run.
+const EXCLUDED: [(&str, &str); 0] = [];
 
-#[test]
-fn the_corpus_is_fully_wired() {
+/// Every `.ck` program in `tests/corpus_pure/`, sorted, minus [`EXCLUDED`].
+fn corpus_programs() -> Vec<String> {
     let dir = repo_root().join("tests").join("corpus_pure");
-    let found = std::fs::read_dir(&dir)
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("tests/corpus_pure exists")
         .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x == "ck"))
-        .count();
-    assert_eq!(
-        found, PROGRAM_COUNT,
-        "tests/corpus_pure holds {found} program(s) but PROGRAM_COUNT says \
-         {PROGRAM_COUNT} — every program gets its test fn and the count moves \
-         in the same commit"
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| {
+            std::path::Path::new(n)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("ck"))
+        })
+        .collect();
+    names.sort();
+    assert!(
+        !names.is_empty(),
+        "tests/corpus_pure holds no programs — the oracle has nothing to prove"
     );
+    for (excluded, reason) in EXCLUDED {
+        assert!(
+            names.iter().any(|n| n.as_str() == excluded),
+            "EXCLUDED names `{excluded}`, which is not in tests/corpus_pure — \
+             a stale exclusion is debt without a bill"
+        );
+        assert!(
+            !reason.trim().is_empty(),
+            "EXCLUDED entry `{excluded}` carries no reason — an unjustified \
+             exclusion is an invisible warning"
+        );
+    }
+    names.retain(|n| !EXCLUDED.iter().any(|(e, _)| *e == n.as_str()));
+    names
 }
 
+/// The oracle over the whole corpus: every discovered program through both
+/// compilers, every disagreement reported — never just the first.
 #[test]
-fn the_oracle_agrees_on_exit_0() {
-    oracle("exit_0.ck");
-}
-
-#[test]
-fn the_oracle_agrees_on_exit_7() {
-    oracle("exit_7.ck");
-}
-
-#[test]
-fn the_oracle_agrees_on_exit_42() {
-    oracle("exit_42.ck");
-}
-
-#[test]
-fn the_oracle_agrees_on_exit_201() {
-    oracle("exit_201.ck");
-}
-
-#[test]
-fn the_oracle_agrees_on_exit_const_42() {
-    oracle("exit_const_42.ck");
-}
-
-/// Law 1, asserted in bytes: naming the exit code (`const EXIT_CODE: u8`)
-/// changes NOTHING about the emitted program — the self-hosted compiler's
-/// image for the const program is byte-identical to the literal program's.
-/// A const is a compile-time number; it has no size to pay for.
-#[test]
-fn a_named_exit_code_costs_no_bytes() {
+fn the_oracle_agrees_on_every_corpus_program() {
     let _serial = container_lock();
-    let literal = selfhost_emit("exit_42.ck");
-    let named = selfhost_emit("exit_const_42.ck");
-    assert_eq!(
-        literal.len(),
-        named.len(),
-        "naming the exit code changed the image SIZE — a const must be free (Law 1)"
+    let mut failures = Vec::new();
+    for name in corpus_programs() {
+        if let Err(failure) = oracle(&name) {
+            failures.push(failure);
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "the oracle disagrees on {} program(s):\n  - {}",
+        failures.len(),
+        failures.join("\n  - ")
     );
-    assert_eq!(
-        literal, named,
-        "naming the exit code changed the image BYTES — a const must fold to \
-         the same immediate its literal is (Law 1)"
+}
+
+/// Law 4, asserted in bytes: EVERY spelling of one value emits the
+/// byte-identical image. Programs sharing a pinned exit ARE spellings of one
+/// value — a literal, an operator chain, a const (forward or not), a helper
+/// fn with a let — so their images may not differ in a single byte, size
+/// included: the value exists before the program does (Law 1), and the
+/// spelling has no size.
+#[test]
+fn every_spelling_of_one_value_emits_one_image() {
+    let _serial = container_lock();
+    let mut groups: BTreeMap<i32, Vec<String>> = BTreeMap::new();
+    for name in corpus_programs() {
+        let source = corpus_source(&name);
+        let pin = pinned_exit(&source, &name);
+        groups.entry(pin).or_default().push(name);
+    }
+    let mut failures = Vec::new();
+    for (pin, names) in groups.iter().filter(|(_, names)| names.len() >= 2) {
+        match selfhost_emit(&names[0]) {
+            Err(failure) => failures.push(failure),
+            Ok(reference) => {
+                for name in &names[1..] {
+                    match selfhost_emit(name) {
+                        Err(failure) => failures.push(failure),
+                        Ok(image) if image != reference => failures.push(format!(
+                            "{name}: image differs from {}'s — every spelling of \
+                             {pin} must fold to one image (Laws 1 and 4)",
+                            names[0]
+                        )),
+                        Ok(_) => {}
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} spelling(s) broke the one-image law:\n  - {}",
+        failures.len(),
+        failures.join("\n  - ")
     );
+}
+
+/// One corpus program's source text.
+fn corpus_source(name: &str) -> String {
+    let path = repo_root().join("tests").join("corpus_pure").join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
 /// The bytes `ckc.ck` emits for one corpus program — the compile half of
 /// [`selfhost_verdict`], without executing the result.
-fn selfhost_emit(name: &str) -> Vec<u8> {
-    let source_path = repo_root().join("tests").join("corpus_pure").join(name);
-    let source = std::fs::read_to_string(&source_path)
-        .unwrap_or_else(|e| panic!("read {}: {e}", source_path.display()));
+fn selfhost_emit(name: &str) -> Result<Vec<u8>, String> {
+    let source = corpus_source(name);
     let work = unique_work("cp-emit");
     let work_dir = work_dir(&work);
     let _teardown = Teardown::new(&work, None);
@@ -104,30 +151,32 @@ fn selfhost_emit(name: &str) -> Vec<u8> {
     let compiler = repo_root().join("src").join("cklang").join("compiler");
     let status = ck_run(&work, &compiler);
     let driver = exit_code(status, "self-hosted ckc.ck run");
-    assert_eq!(driver, 0, "{name}: ckc.ck refused (driver exit {driver})");
-    std::fs::read(work_dir.join("a.out")).expect("read the emitted a.out")
+    if driver != 0 {
+        return Err(format!("{name}: ckc.ck refused (driver exit {driver})"));
+    }
+    Ok(std::fs::read(work_dir.join("a.out")).expect("read the emitted a.out"))
 }
 
-/// Run one corpus program through both compilers and assert the three-way
-/// equality: pin == bootstrap verdict == self-host-emitted verdict.
-fn oracle(name: &str) {
-    let _serial = container_lock();
-    let source_path = repo_root().join("tests").join("corpus_pure").join(name);
-    let source = std::fs::read_to_string(&source_path)
-        .unwrap_or_else(|e| panic!("read {}: {e}", source_path.display()));
+/// Run one corpus program through both compilers: pin == bootstrap verdict ==
+/// self-host-emitted verdict, or the one sentence naming the disagreement.
+fn oracle(name: &str) -> Result<(), String> {
+    let source = corpus_source(name);
     let pin = pinned_exit(&source, name);
 
     let bootstrap = bootstrap_verdict(name, &source);
-    assert_eq!(
-        bootstrap, pin,
-        "{name}: the BOOTSTRAP compiler's program exited {bootstrap}, the pin says {pin}"
-    );
+    if bootstrap != pin {
+        return Err(format!(
+            "{name}: the BOOTSTRAP compiler's program exited {bootstrap}, the pin says {pin}"
+        ));
+    }
 
-    let selfhost = selfhost_verdict(name, &source);
-    assert_eq!(
-        selfhost, pin,
-        "{name}: the SELF-HOSTED compiler's program exited {selfhost}, the pin says {pin}"
-    );
+    let selfhost = selfhost_verdict(name, &source)?;
+    if selfhost != pin {
+        return Err(format!(
+            "{name}: the SELF-HOSTED compiler's program exited {selfhost}, the pin says {pin}"
+        ));
+    }
+    Ok(())
 }
 
 /// The `// exit: N` pin on the program's first line — strict, no fallback.
@@ -154,7 +203,7 @@ fn bootstrap_verdict(name: &str, source: &str) -> i32 {
 /// Compile `source` with the self-hosted `ckc.ck` (run by the bootstrap in
 /// the container, reading `input.ck` from its work dir), then execute the
 /// emitted `a.out` directly on the host.
-fn selfhost_verdict(name: &str, source: &str) -> i32 {
+fn selfhost_verdict(name: &str, source: &str) -> Result<i32, String> {
     let work = unique_work("cp-self");
     let work_dir = work_dir(&work);
     let _teardown = Teardown::new(&work, None);
@@ -164,17 +213,21 @@ fn selfhost_verdict(name: &str, source: &str) -> i32 {
     let compiler = repo_root().join("src").join("cklang").join("compiler");
     let status = ck_run(&work, &compiler);
     let driver = exit_code(status, "self-hosted ckc.ck run");
-    assert_eq!(
-        driver, 0,
-        "{name}: ckc.ck refused (driver exit {driver} — its codes: 61 output \
-         unwritable, 62 shape, 63 literal range, 64 envelope, 65 input unreadable)"
-    );
+    if driver != 0 {
+        return Err(format!(
+            "{name}: ckc.ck refused (driver exit {driver} — its codes: 61 output \
+             unwritable, 62 shape, 63 value range, 64 envelope, 65 input \
+             unreadable, 66..=77 the value laws in Recognize's err order: u8 \
+             width, zero divisor, overflow, const cycle, const envelope, paren \
+             envelope, duplicate name, call depth, arity, fn/param/let envelopes)"
+        ));
+    }
 
     let emitted = work_dir.join("a.out");
     let status = Command::new(&emitted)
         .status()
         .unwrap_or_else(|e| panic!("{name}: execute {}: {e}", emitted.display()));
-    exit_code(status, "the self-host-emitted ELF")
+    Ok(exit_code(status, "the self-host-emitted ELF"))
 }
 
 /// `ckc --container ck-test --work <work> run <dir> --stdlib <corpus stdlib>`.

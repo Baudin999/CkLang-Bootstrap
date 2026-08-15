@@ -3,274 +3,583 @@ mod Recognize
 // The recognizer: lexer tokens → the ONE accepted program shape,
 //
 //    mod Main
-//    [const NAME: Int = <int_lit>;   |   const NAME: u8 = <int_lit>;]
-//    fn main() -> Int { <tail> }
+//    [const NAME: Int|u8 = <expr>;]*            — all consts first
+//    [fn NAME(P: Int, ...) -> Int { body }]+    — one of them named main
 //
-// where <tail> is the literal itself, the bare NAME of an `Int`-declared
-// const, or `(NAME)::Int` for a `u8`-declared const (the explicit widening
-// — a bare `NAME::Int` parses as a qualified path). The exit value is in
-// 0..=255 (the exit-immediate range; larger would truncate — Law 4), and
-// the pairing is exact both directions: a bare-name tail requires the
-// `Int` declaration, the coerced tail the `u8` one. Anything else is an
-// ordinary returned error, never a crash: `Outcome.ok` false with `err`
-// naming which law refused (1 = not the accepted shape, 2 = value outside
-// the exit range). The walk holds no token buffer — each step pulls one
-// token and carries the next byte position in the frame the compiler
-// placed.
+// where a body is `let NAME = <expr>;` bindings then a tail <expr>, and
+// <expr> is the constant-expression grammar the sibling module Eval owns.
+// The whole program folds to ONE number at compile time (Law 1); that
+// number is the exit immediate, so it lies in 0..=255 (Law 4: nothing
+// truncates, no slack).
+//
+// Every refusal is an ordinary returned Outcome, never a crash. The `err`
+// table is shared verbatim with Eval's EvalOut.err:
+//
+//     1  shape (incl. unknown name)       8  paren depth > 8
+//     2  program value outside 0..=255    9  duplicate name
+//     3  u8 value outside 0..=255        10  call chain > 8
+//     4  divisor is zero                 11  call arity mismatch
+//     5  Int overflow (checked i64)      12  fn count > 8
+//     6  const cycle                     13  param count > 4
+//     7  const count > 8                 14  let count > 4
+//
+// The walk holds no token buffer and no declaration table: each step pulls
+// one token and carries the next byte position in the frame the compiler
+// placed, and every later pass re-derives what it needs by re-walking the
+// declarations from `sec` — the position just after the `Main` word. No
+// cursor, no growth, nothing runtime-shaped (Law 1).
 
 record Outcome { ok: Bool, err: Int, value: Int }
 
-// The optional const declaration's parse: `present` false means the shape
-// simply had none (`after` = the unmoved position); `after` -1 means a
-// `const` keyword began something that is not the accepted declaration.
-record ConstHead { present: Bool, u8_typed: Bool, name_s: Int, name_e: Int, value: Int, after: Int }
+// One walk step's verdict: `err` 0 carries the position after what was
+// walked; any other `err` names the refusing law and `pos` is -1.
+record Step { err: Int, pos: Int }
 
-fn shape_err() -> Outcome = Outcome { ok: false, err: 1, value: 0 }
+// One declaration as the walk reads it: `kind` 1 const, 2 fn, 0 none (the
+// position holds no declaration); `name` is its name token; `after` the
+// position past its last token.
+record Decl { kind: Int, err: Int, name: Token, after: Int }
 
-fn range_err() -> Outcome = Outcome { ok: false, err: 2, value: 0 }
+// ── the envelopes — every count the shape admits is a number read from
+// this source (Law 1). Each guard fires BEFORE its walk recurses, so no
+// input can reach a rec<N> reservation. ───────────────────────────────────
 
-// ── spelling comparison over a token's span ───────────────────────────────
+fn max_consts() -> Int = 8
 
-fn word_len(t: Token) -> Int = t.span.end - t.span.start
+fn max_fns() -> Int = 8
 
-fn word_region(src: Region, t: Token) -> Region =
-   Region { offset: src.offset + t.span.start::usize, size: word_len(t)::usize }
+fn max_params() -> Int = 4
 
-fn word_is(src: Region, t: Token, w: String) -> Bool {
-   word_len(t) == Bytes::str_len(w)
-      && Bytes::byte_eq(word_region(src, t), Bytes::of_str(w), Bytes::str_len(w))
+// ── outcomes ──────────────────────────────────────────────────────────────
+
+fn err_out(e: Int) -> Outcome = Outcome { ok: false, err: e, value: 0 }
+
+fn shape_err() -> Outcome = err_out(1)
+
+fn range_err() -> Outcome = err_out(2)
+
+fn shape_step() -> Step = Step { err: 1, pos: 0 - 1 }
+
+// A walked-to position becomes a step verdict: -2 is Eval's paren envelope
+// (err 8), any other negative is the shape (err 1).
+fn step_of(p: Int) -> Step {
+   if p == (0 - 2) { Step { err: 8, pos: 0 - 1 } }
+   else if p < 0 { shape_step() }
+   else { Step { err: 0, pos: p } }
 }
 
-// ── step expectations — each returns the next byte position, -1 on refusal;
-// a -1 in propagates unchanged, so one check at the walk's end suffices ──
-
-fn expect_kind(src: Region, len: Int, pos: Int, code: Int) -> Int {
-   if pos < 0 { 0 - 1 }
-   else {
-      let t = Lexer::next_token(src, len, pos);
-      if Lexer::kind_code(t.kind) == code { t.span.end } else { 0 - 1 }
-   }
-}
-
-fn expect_word(src: Region, len: Int, pos: Int, w: String) -> Int {
-   if pos < 0 { 0 - 1 }
-   else {
-      let t = Lexer::next_token(src, len, pos);
-      if Lexer::kind_code(t.kind) == 1 && word_is(src, t, w) { t.span.end } else { 0 - 1 }
-   }
-}
-
-// ── the literal — digits to a value, bounded by int_lit's declared width ──
-
-fn rec<24> all_digits(src: Region, s: Int, e: Int) -> Bool {
-   if s >= e { true }
-   else if Bytes::at(src, s) >= 48::u8 && Bytes::at(src, s) <= 57::u8 { all_digits(src, s + 1, e) }
-   else { false }
-}
-
-fn rec<24> digits_value(src: Region, s: Int, e: Int, acc: Int) -> Int {
-   if s >= e { acc }
-   else if acc > 255 { acc }
-   else { digits_value(src, s + 1, e, acc * 10 + (Bytes::at(src, s)::Int - 48)) }
-}
-
-// ── the walk — the accepted shape, token by token ─────────────────────────
+// ── the declaration grammar, token by token ───────────────────────────────
 // Kind codes are Lexer::kind_code's published table: 101 KwMod, 104 KwFn,
-// 111 KwConst, 1 Ident, 42 LParen, 43 RParen, 50 ColonColon, 51 Colon,
-// 52 Semi, 57 Arrow, 59 Eq, 40 LBrace, 2 IntLit, 41 RBrace, 98 Eof.
+// 111 KwConst, 1 Ident, 2 IntLit, 40 LBrace, 41 RBrace, 42 LParen,
+// 43 RParen, 51 Colon, 52 Semi, 53 Comma, 57 Arrow, 59 Eq, 98 Eof.
 
-fn no_const(pos: Int) -> ConstHead =
-   ConstHead { present: false, u8_typed: false, name_s: 0, name_e: 0, value: 0, after: pos }
-
-fn bad_const() -> ConstHead =
-   ConstHead { present: true, u8_typed: false, name_s: 0, name_e: 0, value: 0, after: 0 - 1 }
-
-// Parse the optional `const NAME: Int|u8 = <int_lit>;` after the module
-// header. No `const` keyword at `pos` — the shape simply has none.
-fn parse_const(src: Region, len: Int, pos: Int) -> ConstHead {
-   if pos < 0 { bad_const() }
+// `Int` or `u8` — the two declared const widths, nothing else.
+fn const_type_after(src: Region, len: Int, pos: Int) -> Int {
+   if pos < 0 { pos }
    else {
-      let kw = Lexer::next_token(src, len, pos);
-      if Lexer::kind_code(kw.kind) != 111 { no_const(pos) }
+      let pi = Expect::word(src, len, pos, "Int"::String);
+      if pi >= 0 { pi } else { Expect::word(src, len, pos, "u8"::String) }
+   }
+}
+
+// `NAME: Int|u8 = <expr>;` from just after the `const` keyword.
+fn const_decl(src: Region, len: Int, pos: Int) -> Step {
+   let nm = Expect::kind(src, len, pos, 1);
+   let pc = Expect::kind(src, len, nm, 51);
+   let pt = const_type_after(src, len, pc);
+   let pe = Expect::kind(src, len, pt, 59);
+   let px = Eval::skip_expr(src, len, pe);
+   step_of(Expect::kind(src, len, px, 52))
+}
+
+// The initializer position of a walked const declaration — just after its
+// `=`; the name token's start is where the re-walk begins.
+fn const_init_at(src: Region, len: Int, pos: Int) -> Int {
+   let nm = Expect::kind(src, len, pos, 1);
+   let pc = Expect::kind(src, len, nm, 51);
+   let pt = const_type_after(src, len, pc);
+   Expect::kind(src, len, pt, 59)
+}
+
+// Whether a walked const declaration declared the `u8` width.
+fn const_is_u8(src: Region, len: Int, pos: Int) -> Bool {
+   let nm = Expect::kind(src, len, pos, 1);
+   let pc = Expect::kind(src, len, nm, 51);
+   Expect::word(src, len, pc, "u8"::String) >= 0
+}
+
+// `NAME: Int` parameters, comma-separated, from just after the `(`. The
+// `)` is the caller's to expect, so a met walk stops on it unconsumed.
+// rec<4>: `max_params` refuses the fifth parameter before recursing, and
+// the walk recurses only past a comma — 4 recursive calls is the whole
+// envelope.
+fn rec<4> walk_params(src: Region, len: Int, pos: Int, n: Int) -> Step {
+   if pos < 0 { shape_step() }
+   else if n >= max_params() { Step { err: 13, pos: 0 - 1 } }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if (n == 0) && (Lexer::kind_code(t.kind) == 43) { Step { err: 0, pos: pos } }
       else {
-         let name = Lexer::next_token(src, len, kw.span.end);
-         if Lexer::kind_code(name.kind) != 1 { bad_const() }
+         let nm = Expect::kind(src, len, pos, 1);
+         let pc = Expect::kind(src, len, nm, 51);
+         let pt = Expect::word(src, len, pc, "Int"::String);
+         if pt < 0 { shape_step() }
          else {
-            let pc = expect_kind(src, len, name.span.end, 51);   // ':'
-            let is_int = expect_word(src, len, pc, "Int"::String) >= 0;
-            let is_u8 = expect_word(src, len, pc, "u8"::String) >= 0;
-            if !is_int && !is_u8 { bad_const() }
-            else {
-               let ty = Lexer::next_token(src, len, pc);
-               let pe = expect_kind(src, len, ty.span.end, 59);  // '='
-               if pe < 0 { bad_const() }
-               else {
-                  let lit = Lexer::next_token(src, len, pe);
-                  if Lexer::kind_code(lit.kind) == 2 && all_digits(src, lit.span.start, lit.span.end) {
-                     let ps = expect_kind(src, len, lit.span.end, 52);   // ';'
-                     if ps < 0 { bad_const() }
-                     else {
-                        ConstHead {
-                           present: true,
-                           u8_typed: is_u8,
-                           name_s: name.span.start,
-                           name_e: name.span.end,
-                           value: digits_value(src, lit.span.start, lit.span.end, 0),
-                           after: ps,
-                        }
-                     }
-                  } else { bad_const() }
-               }
-            }
+            let cm = Lexer::next_token(src, len, pt);
+            if Lexer::kind_code(cm.kind) == 53 { walk_params(src, len, cm.span.end, n + 1) }
+            else { Step { err: 0, pos: pt } }
          }
       }
    }
 }
 
-// Whether token `t` spells exactly the const's declared name.
-fn names_match(src: Region, t: Token, cd: ConstHead) -> Bool {
-   word_len(t) == (cd.name_e - cd.name_s)
-      && Bytes::byte_eq(word_region(src, t), Region { offset: src.offset + cd.name_s::usize, size: (cd.name_e - cd.name_s)::usize }, word_len(t))
-}
-
-// The exit value in range, or the range refusal — the one check every
-// accepted tail funnels through.
-fn accept(v: Int) -> Outcome {
-   if v > 255 { range_err() }
-   else { Outcome { ok: true, err: 0, value: v } }
-}
-
-// The tail: the literal itself, the bare NAME of an `Int` const, or
-// `(NAME)::Int` for a `u8` const — exact both directions. Returns the
-// position after the tail, -1 on refusal, with the value via `accept` at
-// the caller.
-fn tail_value(src: Region, len: Int, pos: Int, cd: ConstHead) -> Outcome {
-   let t = Lexer::next_token(src, len, pos);
-   if Lexer::kind_code(t.kind) == 2 && all_digits(src, t.span.start, t.span.end) {
-      close_shape(src, len, t.span.end, accept(digits_value(src, t.span.start, t.span.end, 0)))
-   } else if Lexer::kind_code(t.kind) == 1 {
-      if (cd.present && !cd.u8_typed) && names_match(src, t, cd) {
-         close_shape(src, len, t.span.end, accept(cd.value))
-      } else { shape_err() }
-   } else if Lexer::kind_code(t.kind) == 42 {
-      let name = Lexer::next_token(src, len, t.span.end);
-      if ((cd.present && cd.u8_typed) && Lexer::kind_code(name.kind) == 1) && names_match(src, name, cd) {
-         let pr = expect_kind(src, len, name.span.end, 43);   // ')'
-         let pcc = expect_kind(src, len, pr, 50);             // '::'
-         let pi = expect_word(src, len, pcc, "Int"::String);
-         if pi < 0 { shape_err() }
-         else { close_shape(src, len, pi, accept(cd.value)) }
-      } else { shape_err() }
-   } else { shape_err() }
-}
-
-// `}` then Eof after the tail — the shape ends exactly there.
-fn close_shape(src: Region, len: Int, pos: Int, out: Outcome) -> Outcome {
-   let p10 = expect_kind(src, len, pos, 41);   // '}'
-   let p11 = expect_kind(src, len, p10, 98);   // Eof
-   if p11 < 0 { shape_err() } else { out }
-}
-
-fn recognize(src: Region, len: Int) -> Outcome {
-   let p1 = expect_kind(src, len, 0, 101);        // 'mod'
-   let p2 = expect_word(src, len, p1, "Main"::String);
-   let cd = parse_const(src, len, p2);
-   if cd.after < 0 { shape_err() }
+// `NAME(params) -> Int { body }` from just after the `fn` keyword. The
+// body is Eval's grammar: -2 is the paren envelope (err 8), -3 is the let
+// envelope (err 14).
+fn fn_decl(src: Region, len: Int, pos: Int) -> Step {
+   let pp = fn_params(src, len, pos);
+   if pp.err != 0 { pp }
    else {
-      let p3 = expect_kind(src, len, cd.after, 104); // 'fn'
-      let p4 = expect_word(src, len, p3, "main"::String);
-      let p5 = expect_kind(src, len, p4, 42);        // '('
-      let p6 = expect_kind(src, len, p5, 43);        // ')'
-      let p7 = expect_kind(src, len, p6, 57);        // '->'
-      let p8 = expect_word(src, len, p7, "Int"::String);
-      let p9 = expect_kind(src, len, p8, 40);        // '{'
-      if p9 < 0 { shape_err() }
-      else { tail_value(src, len, p9, cd) }
+      let pb = fn_body_at(src, len, pos);
+      let pe = Eval::skip_body(src, len, pb);
+      if pe == (0 - 3) { Step { err: 14, pos: 0 - 1 } }
+      else { step_of(Expect::kind(src, len, pe, 41)) }
    }
 }
 
-// Convenience over a String value — the test surface.
-fn recognize_str(s: String) -> Outcome =
-   recognize(Bytes::of_str(s), Bytes::str_len(s))
+// `NAME(` then the parameter list, stopping on the `)` unconsumed.
+fn fn_params(src: Region, len: Int, pos: Int) -> Step {
+   let nm = Expect::kind(src, len, pos, 1);
+   let pl = Expect::kind(src, len, nm, 42);
+   walk_params(src, len, pl, 0)
+}
+
+// The body position of a fn declaration — just after its `{`; the name
+// token's start is where the re-walk begins.
+fn fn_body_at(src: Region, len: Int, pos: Int) -> Int {
+   let pp = fn_params(src, len, pos);
+   if pp.err != 0 { 0 - 1 }
+   else {
+      let pr = Expect::kind(src, len, pp.pos, 43);
+      let pa = Expect::kind(src, len, pr, 57);
+      let pi = Expect::word(src, len, pa, "Int"::String);
+      Expect::kind(src, len, pi, 40)
+   }
+}
+
+// The one declaration stepper every pass shares: read whatever declaration
+// stands at `pos`, name and end position together.
+fn next_decl(src: Region, len: Int, pos: Int) -> Decl {
+   let kw = Lexer::next_token(src, len, pos);
+   let code = Lexer::kind_code(kw.kind);
+   let nm = Lexer::next_token(src, len, kw.span.end);
+   if code == 111 { decl_of(1, nm, const_decl(src, len, kw.span.end)) }
+   else if code == 104 { decl_of(2, nm, fn_decl(src, len, kw.span.end)) }
+   else { Decl { kind: 0, err: 0, name: kw, after: pos } }
+}
+
+fn decl_of(kind: Int, nm: Token, s: Step) -> Decl =
+   Decl { kind: kind, err: s.err, name: nm, after: s.pos }
+
+// ── pass 1 — shape, counts, duplicates; no value is folded here, so the
+// later passes can trust every declaration's shape ────────────────────────
+
+// The const declarations, in source order. rec<8>: `max_consts` refuses
+// the ninth before recursing, so 8 recursive calls is the envelope.
+fn rec<8> walk_consts(src: Region, len: Int, pos: Int, n: Int) -> Step {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 111 { Step { err: 0, pos: pos } }
+   else if n >= max_consts() { Step { err: 7, pos: 0 - 1 } }
+   else {
+      let d = next_decl(src, len, pos);
+      if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
+      else { walk_consts(src, len, d.after, n + 1) }
+   }
+}
+
+// The fn declarations, in source order — they follow every const, so a
+// const past this point is left to the Eof expectation to refuse. rec<8>:
+// `max_fns` refuses the ninth before recursing.
+fn rec<8> walk_fns(src: Region, len: Int, pos: Int, n: Int) -> Step {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 104 { Step { err: 0, pos: pos } }
+   else if n >= max_fns() { Step { err: 12, pos: 0 - 1 } }
+   else {
+      let d = next_decl(src, len, pos);
+      if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
+      else { walk_fns(src, len, d.after, n + 1) }
+   }
+}
+
+// Consts and fns are ONE visibility set: a name repeats or it does not.
+// rec<16>: 8 consts + 8 fns is the whole declaration envelope, and pass 1
+// refused a ninth of either before this walk runs.
+fn rec<16> dup_before(src: Region, len: Int, pos: Int, s: Int, e: Int) -> Bool {
+   let d = next_decl(src, len, pos);
+   if d.kind == 0 { false }
+   else if d.name.span.start >= s { false }
+   else if Token::span_eq(src, d.name.span.start, d.name.span.end, s, e) { true }
+   else { dup_before(src, len, d.after, s, e) }
+}
+
+// Every declaration against every EARLIER one. rec<16>: the whole
+// declaration envelope, as above.
+fn rec<16> check_dups(src: Region, len: Int, pos: Int, sec: Int) -> Int {
+   let d = next_decl(src, len, pos);
+   if d.kind == 0 { 0 }
+   else if dup_before(src, len, sec, d.name.span.start, d.name.span.end) { 9 }
+   else { check_dups(src, len, d.after, sec) }
+}
+
+// The body position of the fn named `main`, or -1 — the shape names
+// exactly one entry point, and the duplicate law makes it exactly one.
+// rec<16>: the whole declaration envelope, as above.
+fn rec<16> main_body_at(src: Region, len: Int, pos: Int) -> Int {
+   let d = next_decl(src, len, pos);
+   if d.kind == 0 { 0 - 1 }
+   else if (d.kind == 2) && Token::word_is(src, d.name, "main"::String) {
+      fn_body_at(src, len, d.name.span.start)
+   }
+   else { main_body_at(src, len, d.after) }
+}
+
+// ── pass 2 — every const initializer folds, referenced or not: the
+// program carries no expression the compiler cannot compute (Law 1).
+// rec<8>: the const envelope, refused at 8 in pass 1. ─────────────────────
+
+fn rec<8> fold_consts(src: Region, len: Int, pos: Int, sec: Int) -> Int {
+   let d = next_decl(src, len, pos);
+   if d.kind != 1 { 0 }
+   else {
+      let ip = const_init_at(src, len, d.name.span.start);
+      let u8t = const_is_u8(src, len, d.name.span.start);
+      let out = Eval::eval_const_init(src, len, ip, sec, u8t);
+      if out.err != 0 { out.err }
+      else { fold_consts(src, len, d.after, sec) }
+   }
+}
+
+// ── the walk ──────────────────────────────────────────────────────────────
+
+fn recognize(src: Region, len: Int) -> Outcome {
+   let pm = Expect::kind(src, len, 0, 101);              // 'mod'
+   let sec = Expect::word(src, len, pm, "Main"::String);
+   if sec < 0 { shape_err() } else { walk_decls(src, len, sec) }
+}
+
+fn walk_decls(src: Region, len: Int, sec: Int) -> Outcome {
+   let cs = walk_consts(src, len, sec, 0);
+   if cs.err != 0 { err_out(cs.err) }
+   else {
+      let fs = walk_fns(src, len, cs.pos, 0);
+      if fs.err != 0 { err_out(fs.err) }
+      else if Expect::kind(src, len, fs.pos, 98) < 0 { shape_err() }
+      else {
+         let body = main_body_at(src, len, sec);
+         if body < 0 { shape_err() } else { fold_program(src, len, sec, body) }
+      }
+   }
+}
+
+fn fold_program(src: Region, len: Int, sec: Int, body: Int) -> Outcome {
+   let dup = check_dups(src, len, sec, sec);
+   if dup != 0 { err_out(dup) }
+   else {
+      let cf = fold_consts(src, len, sec, sec);
+      if cf != 0 { err_out(cf) }
+      else { exit_value(Eval::eval_fn_body(src, len, body, sec)) }
+   }
+}
+
+// The program's one number as the exit immediate — in 0..=255 or refused;
+// a larger or negative number would truncate, and nothing truncates.
+fn exit_value(out: EvalOut) -> Outcome {
+   if out.err != 0 { err_out(out.err) }
+   else if (out.value < 0) || (out.value > 255) { range_err() }
+   else { Outcome { ok: true, err: 0, value: out.value } }
+}
+
+// Convenience over a String value — the test surface. The width is pinned
+// at 256 because a program does not fit the bare `String`'s 64 bytes, and
+// `Bytes::of_str`/`str_len` are declared at that bare width; the two rep
+// words are read here instead, which is exactly what those two read.
+fn recognize_str(s: String<256>) -> Outcome =
+   recognize(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int)
 
 // ── tests — the machine's word (Law 3) ────────────────────────────────────
 
 test fn the_accepted_shape_yields_its_literal() -> Unit {
-   let o = recognize_str("mod Main\n\nfn main() -> Int {\n   42\n}\n"::String);
+   let o = recognize_str("mod Main\n\nfn main() -> Int {\n   42\n}\n"::String<256>);
    Assert::check(o.ok, "the canonical program is accepted");
    Assert::check(o.value == 42, "the literal is the outcome value");
 }
 
 test fn comments_and_spacing_are_trivia_to_the_shape() -> Unit {
-   let o = recognize_str("// c\nmod Main\nfn main() -> Int { 7 }"::String);
+   let o = recognize_str("// c\nmod Main\nfn main() -> Int { 7 }"::String<256>);
    Assert::check(o.ok, "trivia does not change the shape");
    Assert::check(o.value == 7, "the literal still reads through trivia");
 }
 
 test fn the_extremes_of_the_exit_range_are_accepted() -> Unit {
-   let lo = recognize_str("mod Main\nfn main() -> Int { 0 }"::String);
-   let hi = recognize_str("mod Main\nfn main() -> Int { 255 }"::String);
-   Assert::check(lo.ok && lo.value == 0, "0 is a lawful exit immediate");
-   Assert::check(hi.ok && hi.value == 255, "255 is a lawful exit immediate");
+   let lo = recognize_str("mod Main\nfn main() -> Int { 0 }"::String<256>);
+   let hi = recognize_str("mod Main\nfn main() -> Int { 255 }"::String<256>);
+   Assert::check(lo.ok && (lo.value == 0), "0 is a lawful exit immediate");
+   Assert::check(hi.ok && (hi.value == 255), "255 is a lawful exit immediate");
 }
 
 test fn a_literal_past_the_exit_range_is_a_range_error() -> Unit {
-   let o = recognize_str("mod Main\nfn main() -> Int { 256 }"::String);
+   let o = recognize_str("mod Main\nfn main() -> Int { 256 }"::String<256>);
    Assert::check(!o.ok, "256 cannot be an exit immediate");
    Assert::check(o.err == 2, "the refusal names the range law");
 }
 
 test fn a_wrong_module_name_is_a_shape_error() -> Unit {
-   let o = recognize_str("mod Other\nfn main() -> Int { 42 }"::String);
+   let o = recognize_str("mod Other\nfn main() -> Int { 42 }"::String<256>);
    Assert::check(!o.ok, "the shape is mod Main, nothing else");
    Assert::check(o.err == 1, "the refusal names the shape law");
 }
 
 test fn a_missing_body_is_a_shape_error() -> Unit {
-   let o = recognize_str("mod Main\nfn main() -> Int { }"::String);
-   Assert::check(!o.ok, "an empty body has no literal");
+   let o = recognize_str("mod Main\nfn main() -> Int { }"::String<256>);
+   Assert::check(!o.ok, "an empty body has no tail expression");
+   Assert::check(o.err == 1, "the refusal names the shape law");
+}
+
+test fn a_program_without_main_is_a_shape_error() -> Unit {
+   let o = recognize_str("mod Main\nfn other() -> Int { 42 }"::String<256>);
+   Assert::check(!o.ok, "the shape names exactly one entry point");
    Assert::check(o.err == 1, "the refusal names the shape law");
 }
 
 test fn trailing_tokens_past_the_shape_are_refused() -> Unit {
-   let o = recognize_str("mod Main\nfn main() -> Int { 42 } fn"::String);
-   Assert::check(!o.ok, "the shape ends at Eof, not at the brace");
-   Assert::check(o.err == 1, "the refusal names the shape law");
+   let kw = recognize_str("mod Main\nfn main() -> Int { 42 } fn"::String<256>);
+   let lit = recognize_str("mod Main\nfn main() -> Int { 42 } 7"::String<256>);
+   Assert::check(kw.err == 1, "a dangling keyword is not a declaration");
+   Assert::check(lit.err == 1, "the shape ends at Eof, not at the brace");
 }
 
 test fn a_hex_literal_is_not_the_decimal_shape() -> Unit {
-   let o = recognize_str("mod Main\nfn main() -> Int { 0x2a }"::String);
-   Assert::check(!o.ok, "the exit literal is decimal digits only");
+   let o = recognize_str("mod Main\nfn main() -> Int { 0x2a }"::String<256>);
+   Assert::check(!o.ok, "the constant grammar is decimal digits only");
    Assert::check(o.err == 1, "the refusal names the shape law");
 }
 
 test fn an_int_const_names_the_exit_code() -> Unit {
-   let o = recognize_str("mod Main\nconst C: Int = 42;\nfn main() -> Int { C }"::String);
+   let o = recognize_str("mod Main\nconst C: Int = 42;\nfn main() -> Int { C }"::String<256>);
    Assert::check(o.ok, "the Int-const shape is accepted");
    Assert::check(o.value == 42, "the exit value is the const's");
 }
 
 test fn a_u8_const_widens_through_the_coercion() -> Unit {
-   let o = recognize_str("mod Main\nconst E: u8 = 42;\nfn main() -> Int { (E)::Int }"::String);
+   let o = recognize_str("mod Main\nconst E: u8 = 42;\nfn main() -> Int { (E)::Int }"::String<256>);
    Assert::check(o.ok, "the u8-const shape is accepted");
    Assert::check(o.value == 42, "the exit value is the const's");
 }
 
-test fn the_tail_name_must_match_the_declared_const() -> Unit {
-   let o = recognize_str("mod Main\nconst C: Int = 42;\nfn main() -> Int { D }"::String);
+test fn a_name_no_declaration_carries_is_a_shape_error() -> Unit {
+   let o = recognize_str("mod Main\nconst C: Int = 42;\nfn main() -> Int { D }"::String<256>);
    Assert::check(!o.ok, "a tail naming an undeclared const refuses");
    Assert::check(o.err == 1, "the refusal names the shape law");
 }
 
 test fn the_tail_form_matches_the_declared_type_exactly() -> Unit {
-   let bare_u8 = recognize_str("mod Main\nconst C: u8 = 42;\nfn main() -> Int { C }"::String);
-   let coerced_int = recognize_str("mod Main\nconst C: Int = 42;\nfn main() -> Int { (C)::Int }"::String);
+   let bare_u8 = recognize_str("mod Main\nconst C: u8 = 42;\nfn main() -> Int { C }"::String<256>);
+   let coerced_int = recognize_str("mod Main\nconst C: Int = 42;\nfn main() -> Int { (C)::Int }"::String<256>);
    Assert::check(!bare_u8.ok, "a u8 const needs the explicit widening");
    Assert::check(!coerced_int.ok, "an Int const is already the exit width");
 }
 
 test fn a_const_past_the_exit_range_is_a_range_error() -> Unit {
-   let o = recognize_str("mod Main\nconst C: Int = 300;\nfn main() -> Int { C }"::String);
+   let o = recognize_str("mod Main\nconst C: Int = 300;\nfn main() -> Int { C }"::String<256>);
    Assert::check(!o.ok, "300 cannot be an exit immediate, named or not");
    Assert::check(o.err == 2, "the refusal names the range law");
+}
+
+test fn every_operator_folds_in_the_tail() -> Unit {
+   let add = recognize_str("mod Main\nfn main() -> Int { 40 + 2 }"::String<256>);
+   let sub = recognize_str("mod Main\nfn main() -> Int { 45 - 3 }"::String<256>);
+   let mul = recognize_str("mod Main\nfn main() -> Int { 6 * 7 }"::String<256>);
+   let div = recognize_str("mod Main\nfn main() -> Int { 85 / 4 }"::String<256>);
+   let rem = recognize_str("mod Main\nfn main() -> Int { 47 % 6 }"::String<256>);
+   Assert::check(add.value == 42, "sum folds");
+   Assert::check(sub.value == 42, "difference folds");
+   Assert::check(mul.value == 42, "product folds");
+   Assert::check(div.value == 21, "quotient folds, truncating toward zero");
+   Assert::check(rem.value == 5, "remainder folds");
+}
+
+test fn multiplication_binds_tighter_than_addition() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { 2 + 8 * 5 }"::String<256>);
+   Assert::check(o.ok, "mixed precedence needs no parentheses");
+   Assert::check(o.value == 42, "the product folds before the sum");
+}
+
+test fn a_same_precedence_chain_needs_its_parentheses() -> Unit {
+   let bare = recognize_str("mod Main\nfn main() -> Int { 2 + 3 + 4 }"::String<256>);
+   let paired = recognize_str("mod Main\nfn main() -> Int { (2 + 3) + 4 }"::String<256>);
+   Assert::check(bare.err == 1, "one operator per level, associativity never assumed");
+   Assert::check(paired.ok && (paired.value == 9), "the parenthesized pair folds");
+}
+
+test fn parenthesised_groups_nest() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { ((2 + 4) * (5 + 2)) }"::String<256>);
+   Assert::check(o.ok, "nested groups are the accepted grammar");
+   Assert::check(o.value == 42, "the groups fold inside out");
+}
+
+test fn the_paren_envelope_is_eight_deep() -> Unit {
+   let at8 = recognize_str("mod Main\nfn main() -> Int { ((((((((7)))))))) }"::String<256>);
+   let at9 = recognize_str("mod Main\nfn main() -> Int { (((((((((7))))))))) }"::String<256>);
+   Assert::check(at8.ok && (at8.value == 7), "eight levels is the envelope");
+   Assert::check(at9.err == 8, "a ninth level names the paren law");
+}
+
+test fn a_negative_program_value_is_a_range_error() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { 2 - 5 }"::String<256>);
+   Assert::check(!o.ok, "an exit immediate is never negative");
+   Assert::check(o.err == 2, "the refusal names the range law");
+}
+
+test fn an_intermediate_may_be_negative() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { (2 - 5) + 45 }"::String<256>);
+   Assert::check(o.ok, "only the program's own value carries the exit range");
+   Assert::check(o.value == 42, "the negative intermediate folds through");
+}
+
+test fn a_const_initializer_is_an_expression() -> Unit {
+   let o = recognize_str("mod Main\nconst C: Int = 40 + 2;\nfn main() -> Int { C }"::String<256>);
+   Assert::check(o.ok, "a const initializer is the same constant grammar");
+   Assert::check(o.value == 42, "the initializer folds once");
+}
+
+test fn a_const_may_name_another_const() -> Unit {
+   let o = recognize_str("mod Main\nconst A: Int = 21;\nconst B: Int = A * 2;\nfn main() -> Int { B }"::String<256>);
+   Assert::check(o.ok, "a const chain folds");
+   Assert::check(o.value == 42, "the chain's number reaches the exit");
+}
+
+test fn a_const_may_name_one_declared_later() -> Unit {
+   let o = recognize_str("mod Main\nconst A: Int = B + 2;\nconst B: Int = 40;\nfn main() -> Int { A }"::String<256>);
+   Assert::check(o.ok, "declaration order is not resolution order");
+   Assert::check(o.value == 42, "the forward reference folds");
+}
+
+test fn a_const_cycle_is_refused() -> Unit {
+   let pair = recognize_str("mod Main\nconst A: Int = B;\nconst B: Int = A;\nfn main() -> Int { 1 }"::String<256>);
+   let self_ref = recognize_str("mod Main\nconst A: Int = A;\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(pair.err == 6, "two consts naming each other name the cycle law");
+   Assert::check(self_ref.err == 6, "a const naming itself names the cycle law");
+}
+
+test fn every_const_initializer_folds_referenced_or_not() -> Unit {
+   let o = recognize_str("mod Main\nconst A: Int = 1 / 0;\nfn main() -> Int { 42 }"::String<256>);
+   Assert::check(o.err == 4, "an unreferenced initializer is still computed");
+}
+
+test fn a_repeated_declaration_name_is_refused() -> Unit {
+   let c = recognize_str("mod Main\nconst A: Int = 1;\nconst A: Int = 2;\nfn main() -> Int { 1 }"::String<256>);
+   let f = recognize_str("mod Main\nfn f() -> Int { 1 }\nfn f() -> Int { 2 }\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(c.err == 9, "two consts of one name name the duplicate law");
+   Assert::check(f.err == 9, "two fns of one name name the duplicate law");
+}
+
+test fn a_const_and_a_fn_share_one_visibility_set() -> Unit {
+   let o = recognize_str("mod Main\nconst v: Int = 1;\nfn v() -> Int { 1 }\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(o.err == 9, "one name means one meaning, whatever declares it");
+}
+
+test fn a_parameter_may_not_repeat_a_declared_name() -> Unit {
+   let o = recognize_str("mod Main\nconst v: Int = 1;\nfn f(v: Int) -> Int { v }\nfn main() -> Int { f(2) }"::String<256>);
+   Assert::check(o.err == 9, "a parameter shadowing a const names the duplicate law");
+}
+
+test fn a_let_may_not_repeat_a_parameter_name() -> Unit {
+   let o = recognize_str("mod Main\nfn f(x: Int) -> Int { let x = 1; x }\nfn main() -> Int { f(2) }"::String<256>);
+   Assert::check(o.err == 9, "a let shadowing a parameter names the duplicate law");
+}
+
+test fn the_const_envelope_is_eight_declarations() -> Unit {
+   let o = recognize_str("mod Main\nconst A: Int = 1;\nconst B: Int = 1;\nconst C: Int = 1;\nconst D: Int = 1;\nconst E: Int = 1;\nconst F: Int = 1;\nconst G: Int = 1;\nconst H: Int = 1;\nconst I: Int = 1;\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(o.err == 7, "a ninth const names the const-count law");
+}
+
+test fn a_u8_const_carries_its_declared_width() -> Unit {
+   let o = recognize_str("mod Main\nconst E: u8 = 300;\nfn main() -> Int { (E)::Int }"::String<256>);
+   Assert::check(o.err == 3, "300 does not fit the declared u8");
+}
+
+test fn a_u8_initializer_is_exact_at_every_step() -> Unit {
+   let o = recognize_str("mod Main\nconst E: u8 = (200 + 100) - 50;\nfn main() -> Int { (E)::Int }"::String<256>);
+   Assert::check(o.err == 3, "an intermediate past the declared width is as wrong as a result");
+}
+
+test fn a_zero_divisor_is_refused() -> Unit {
+   let d = recognize_str("mod Main\nfn main() -> Int { 1 / 0 }"::String<256>);
+   let m = recognize_str("mod Main\nfn main() -> Int { 1 % 0 }"::String<256>);
+   Assert::check(d.err == 4, "division by zero names the divisor law");
+   Assert::check(m.err == 4, "remainder by zero names the divisor law");
+}
+
+test fn an_int_overflow_is_refused() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { 9223372036854775807 + 1 }"::String<256>);
+   Assert::check(o.err == 5, "the sum past Int's width names the overflow law");
+}
+
+test fn a_literal_past_ints_width_is_refused() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { 99999999999999999999 }"::String<256>);
+   Assert::check(o.err == 5, "a twenty-digit literal does not fit Int");
+}
+
+test fn the_target_program_folds_to_its_one_number() -> Unit {
+   let o = recognize_str("mod Main\n\nconst EXIT_CODE: u8 = 42;\n\nfn sum(x:Int, y:Int) -> Int { x + y }\n\nfn main() -> Int {\n   let n = sum(10, 12);\n   n + (EXIT_CODE)::Int\n}\n"::String<256>);
+   Assert::check(o.ok, "the target program is the accepted shape");
+   Assert::check(o.value == 64, "consts, params, a let and a call fold to one number");
+}
+
+test fn a_fn_folds_through_its_parameters() -> Unit {
+   let o = recognize_str("mod Main\nfn twice(x: Int) -> Int { x * 2 }\nfn main() -> Int { twice(21) }"::String<256>);
+   Assert::check(o.ok, "a helper fn is the accepted shape");
+   Assert::check(o.value == 42, "the argument folds into the body");
+}
+
+test fn a_fn_may_call_one_declared_later() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { later() }\nfn later() -> Int { 42 }"::String<256>);
+   Assert::check(o.ok, "declaration order is not call order");
+   Assert::check(o.value == 42, "the forward call folds");
+}
+
+test fn a_call_matches_its_declared_arity() -> Unit {
+   let o = recognize_str("mod Main\nfn f(x: Int) -> Int { x }\nfn main() -> Int { f(1, 2) }"::String<256>);
+   Assert::check(o.err == 11, "two arguments for one parameter names the arity law");
+}
+
+test fn a_call_to_no_declaration_is_a_shape_error() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { g(1) }"::String<256>);
+   Assert::check(o.err == 1, "an unknown name is not the accepted shape");
+}
+
+test fn the_fn_envelope_is_eight_declarations() -> Unit {
+   let o = recognize_str("mod Main\nfn a() -> Int { 1 }\nfn b() -> Int { 1 }\nfn c() -> Int { 1 }\nfn d() -> Int { 1 }\nfn e() -> Int { 1 }\nfn g() -> Int { 1 }\nfn h() -> Int { 1 }\nfn i() -> Int { 1 }\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(o.err == 12, "a ninth fn names the fn-count law");
+}
+
+test fn the_parameter_envelope_is_four() -> Unit {
+   let o = recognize_str("mod Main\nfn f(a: Int, b: Int, c: Int, d: Int, e: Int) -> Int { 1 }\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(o.err == 13, "a fifth parameter names the parameter-count law");
+}
+
+test fn the_let_envelope_is_four() -> Unit {
+   let o = recognize_str("mod Main\nfn main() -> Int { let a = 1; let b = 1; let c = 1; let d = 1; let e = 1; 42 }"::String<256>);
+   Assert::check(o.err == 14, "a fifth let names the let-count law");
+}
+
+test fn a_call_chain_folds_to_the_depth_envelope() -> Unit {
+   let o = recognize_str("mod Main\nfn f7() -> Int { 42 }\nfn f6() -> Int { f7() }\nfn f5() -> Int { f6() }\nfn f4() -> Int { f5() }\nfn f3() -> Int { f4() }\nfn f2() -> Int { f3() }\nfn f1() -> Int { f2() }\nfn main() -> Int { f1() }"::String<256>);
+   Assert::check(o.ok, "eight frames is the call envelope");
+   Assert::check(o.value == 42, "the whole chain folds to one number");
+}
+
+test fn a_recursive_fn_is_refused() -> Unit {
+   let o = recognize_str("mod Main\nfn f() -> Int { f() }\nfn main() -> Int { f() }"::String<256>);
+   Assert::check(o.err == 10, "an unbounded chain names the call-depth law");
 }

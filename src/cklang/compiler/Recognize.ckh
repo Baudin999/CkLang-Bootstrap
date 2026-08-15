@@ -1,16 +1,22 @@
 mod Recognize
 
 """
-The recognizer: lexer tokens → the one accepted program shape
-(`mod Main` / `fn main() -> Int { <int_lit> }`, literal 0..=255).
-Anything else is an ordinary returned Outcome, never a crash. Impl and
-tests in Recognize.ck.
+The recognizer: lexer tokens → the one accepted program shape — `mod Main`,
+then at most 8 `const NAME: Int|u8 = <expr>;`, then at most 8
+`fn NAME(P: Int, ...) -> Int { body }` with one of them named `main`. The
+program folds to ONE number at compile time (Law 1) and that number is the
+exit immediate, so it lies in 0..=255. Anything else is an ordinary
+returned Outcome, never a crash. Impl and tests in Recognize.ck.
 """
 
 record Outcome { ok: Bool, err: Int, value: Int }
 
-/// <summary>Walk the source region's tokens against the accepted shape.
-/// `ok` true carries the exit literal in `value`; `ok` false carries the
-/// refusing law in `err` (1 = not the accepted shape, 2 = literal outside
-/// 0..=255).</summary>
+/// <summary>Walk the source region's tokens against the accepted shape and
+/// fold it. `ok` true carries the program's number in `value`; `ok` false
+/// carries the refusing law in `err`, the table Eval's EvalOut.err shares:
+/// 1 shape (incl. unknown name), 2 program value outside 0..=255, 3 u8
+/// value outside 0..=255, 4 divisor is zero, 5 Int overflow, 6 const
+/// cycle, 7 const count > 8, 8 paren depth > 8, 9 duplicate name, 10 call
+/// chain > 8, 11 call arity mismatch, 12 fn count > 8, 13 param count > 4,
+/// 14 let count > 4.</summary>
 fn recognize(src: Region, len: Int) -> Outcome

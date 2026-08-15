@@ -2,8 +2,9 @@ mod Main
 
 // ckc.ck — the self-hosted compiler's first vertical slice. Reads the one
 // module file `input.ck` from the working directory, recognizes the one
-// accepted shape (`mod Main` / `fn main() -> Int { <literal> }`), and
-// emits `a.out`: a freestanding ELF64 that exits with the literal.
+// accepted shape (`mod Main`, consts, then fns with one named `main`),
+// folds the whole program to ONE number at compile time (Law 1), and emits
+// `a.out`: a freestanding ELF64 that exits with that number.
 //
 // THE PROGRAM PLEX (Law 1): all memory is ONE reservation made when the
 // program starts, sized by the commented constants below, carved at
@@ -15,17 +16,28 @@ mod Main
 //   ─────────────────
 //   total reservation: 66048 bytes
 //
-// Exit codes of THIS driver (the compiled program's own exit is the
-// literal): 0 emitted · 61 output unwritable · 62 shape refused ·
-// 63 literal outside 0..=255 · 64 source exceeds the envelope ·
-// 65 input unreadable.
+// Exit codes of THIS driver (the compiled program's own exit is the number
+// its source folds to). Codes 61/64/65 are the driver's own I/O and
+// envelope verdicts; every other non-zero code is one Recognize err `e`
+// rendered as 62 (e = 1), 63 (e = 2), or 63 + e (e >= 3), so the refusing
+// law reads straight off the code:
+//
+//    0  emitted                          69  const cycle              (6)
+//   61  output unwritable                70  const count > 8          (7)
+//   62  shape refused             (1)    71  paren depth > 8          (8)
+//   63  program value not 0..=255 (2)    72  duplicate name           (9)
+//   64  source exceeds the envelope      73  call chain > 8          (10)
+//   65  input unreadable                 74  call arity mismatch     (11)
+//   66  u8 value not 0..=255      (3)    75  fn count > 8            (12)
+//   67  divisor is zero           (4)    76  param count > 4         (13)
+//   68  Int overflow              (5)    77  let count > 4           (14)
 
 fn close_plex(base: usize) -> Unit = Floor::munmap(base, 66048::usize)
 
 fn compile(src_buf: Region, elf_buf: Region, n: Int) -> Int {
    let out = Recognize::recognize(src_buf, n);
    if !out.ok {
-      if out.err == 2 { 63 } else { 62 }
+      if out.err == 1 { 62 } else if out.err == 2 { 63 } else { 63 + out.err }
    } else {
       let size = Elf::emit_exit_elf(elf_buf, out.value);
       // O_WRONLY|O_CREAT|O_TRUNC = 1 + 64 + 512 = 577; mode 0o755 = 493.

@@ -1,0 +1,41 @@
+mod Eval
+
+"""
+The constant-expression evaluator of ckc.ck: expressions and fn bodies fold
+to ONE number the compiler computes from source (Law 1). There is no token
+buffer, no node arena and no symbol table in memory — the source region IS
+the symbol table, a name resolves by re-scanning the decl section from
+`sec`, the call stack IS the traversal, and every intermediate lives in a
+frame. Int contexts compute in the checked word; a u8 context demands
+0..=255 of every literal and every intermediate, both directions (Law 4).
+Impl, the declared envelopes and their tests in Eval.ck.
+
+The error table (`EvalOut.err`; 0 = ok) — 2, 7, 12 and 13 are Recognize's:
+1 shape refusal / unknown name · 3 u8 value outside 0..=255 · 4 divisor is
+zero · 5 Int overflow · 6 const cycle · 8 paren depth > 8 · 9 duplicate
+name · 10 call chain > 8 · 11 arity mismatch · 14 lets > 4.
+"""
+
+record EvalOut { err: Int, value: Int, after: Int }
+
+/// <summary>Grammatical skip of one expr: no name resolution, no values.
+/// The byte position after the expr; -1 shape refusal; -2 the paren
+/// envelope. A negative `pos` propagates as itself. The skip accepts a
+/// syntactic SUPERSET of what eval accepts — eval decides. On any source
+/// where eval succeeds, the skip returns eval's `after`.</summary>
+fn skip_expr(src: Region, len: Int, pos: Int) -> Int
+
+/// <summary>Skip `let*` and the tail expr from just after `{`: the position
+/// after the tail expr, the closing brace being the caller's; -1 and -2 as
+/// for `skip_expr`; -3 when the let count exceeds 4.</summary>
+fn skip_body(src: Region, len: Int, pos: Int) -> Int
+
+/// <summary>Evaluate a const initializer at `pos`; a call is not that shape
+/// (err 1). `sec` is the byte position where the decl section starts (just
+/// after `mod Main`), where every scan begins.</summary>
+fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, u8_typed: Bool) -> EvalOut
+
+/// <summary>Evaluate a body (`let*` then the tail) with an empty frame at
+/// call depth 0. err 0 carries the value and the position after the tail
+/// expr.</summary>
+fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut
