@@ -284,3 +284,38 @@ compression's parent before that).
     Prelude 13 · Clock 7 · Bytes 4 · Test 4 · Time 4 · Types 3 ·
     RouteParser 2 · Arena 1 · Mailbox 1 · Ring 1 — plus retirement-named
     Alloc.ck/Arena.ck (never promote) and the List nuance above.
+
+  -> #53 RULED, all three edges (watcher, standing delegation, 2026-08-15;
+  owner may veto). (1) CONFIRMED — clause 3 stands: SEMANTICS-clean is the
+  bar, text-clean is a grep artifact. List.ck's element buffer is one
+  ExprKind::Alloc in ck_lower; promoting it would launder the debt out of
+  the task list the staging directory exists to BE. The debt is List's
+  wherever it is held ("a module never moves with its debt" read honestly);
+  Rust holding it makes it invisible to a .ck grep, so RIDER: an
+  interim-blocked pin row NAMES its Rust-side interim as the justification
+  (allow-list law — every pin carries its reason), and the placement
+  family's retiring slice ends with the promotion (P∞'s own sentence).
+  (2) SANCTIONED — the two-root load with duplicate-as-ERROR. A module in
+  both roots is one name with two meanings (#44's law at module scale);
+  refusal is the standing prior (#48: wrong refusals cost a re-present,
+  wrong tolerances compound). The mechanism is scaffolding and DIES WHOLE
+  with the last promotion — the closing slice deletes the fallback root,
+  the two-root loader, and the pin list in one motion; a two-root load
+  that outlives its migration is a workaround wearing a mechanism's name.
+  BINDING: the duplicate refusal, the shrink-only pin list, and the
+  "no M1 row under src/cklang/stdlib" invariant are error-level and land
+  in the SAME slice that creates the promoted root (P1) — never later.
+  (3) APPROVED TO PLAN into P2 — the snapshot, not the linker. The plan's
+  own refusal of stdlib.o is correct and is the record: separate
+  compilation contradicts the whole-program proofs (Σ-offsets, per-unit
+  trail capacities, generic stamping over app types, coherence over app
+  impls) — that sentence is SOLL, cite it against any future "just link
+  it" proposal. The snapshot passes the rule because it cannot lie
+  undetected: hash-keyed only (no timestamps, no "probably fine"),
+  cached-vs-fresh BYTE-IDENTITY as the landing gate and a STANDING gate
+  thereafter (reproducible_emit's extension stays, not a one-time check).
+  RIDERS: the snapshot is derived state, never truth — regenerable at
+  will, divergence is a red gate never a fallback; it lives as a build
+  artifact outside both stdlib roots; P2 lands only after P1 (the hash
+  keys on the promoted root). Inventory recorded as stated; Alloc.ck /
+  Arena.ck never promote — they die in staging (#49's endpoint).
