@@ -116,7 +116,7 @@ on the promoted root).
 
 ## 3. Staging
 
-**P0 — ratify and inventory.** Ratification DONE (#53, all three edges).
+**P0 — the inventory (the one unfinished item).** Ratification is DONE (#53).
 Remaining: the full first-wave list, produced by running the criterion over
 every module (the 11-row register + the retirement-named + the
 interim-served), recorded HERE as the initial staging pin list.
@@ -151,12 +151,27 @@ root, the two-root loader, and this plan's scaffolding sections.
 
 ---
 
-## 5. Decisions — RULED (questions.md #53, 2026-08-15)
+## 5. The three laws — RULED (questions.md #53, 2026-08-15). NOTHING in
+## this plan is open; the only unfinished item is P0's mechanical inventory.
 
-1. Clause 3 CONFIRMED: semantics-clean is the bar; interim-blocked pins
-   name their Rust-side interim; the retiring slice promotes.
-2. Two-root load SANCTIONED: duplicate-as-error; all three gates
-   error-level in P1; the mechanism dies whole with the last promotion.
-3. Snapshot APPROVED TO PLAN: standing byte-identity gate, derived state
-   outside both roots, P2 strictly after P1. The stdlib.o refusal is SOLL
-   — cite it against any future "just link it" proposal.
+1. **The promotion bar is SEMANTICS-clean.** A module promotes only when no
+   condemned site serves it — in its own text OR inside the compiler on its
+   behalf (`List.ck` stays until `list_lower`'s `ExprKind::Alloc` dies).
+   A pin blocked by a Rust-side interim NAMES that interim as its written
+   justification, and the slice that retires the interim ENDS with the
+   promotion. Enforced error-level by the staging pin list (shrink-only)
+   and the "no M1 row may point under `src/cklang/stdlib`" rule.
+2. **Migration is two roots, and a duplicate is an ERROR.** Promoted root
+   first, staging fallback; one module in both roots refuses to load. The
+   duplicate refusal, the shrink-only pin list, and the no-M1-row rule all
+   land error-level IN P1 itself — never later. The whole mechanism is
+   scaffolding: the last promotion's closing slice deletes the fallback
+   root, the two-root loader, and the pin list in one motion.
+3. **The speedup is a SNAPSHOT; a linked `stdlib.o` is refused forever.**
+   Separate compilation contradicts the whole-program proofs — that
+   sentence is SOLL, cited against any future "just link it". The snapshot
+   is the stdlib's post-check front half, keyed by content hash alone (no
+   timestamps), stored OUTSIDE both roots as regenerable derived state,
+   and gated STANDING and error-level: cached-vs-fresh must emit
+   byte-identical binaries, and divergence is a red gate, never a
+   fallback. P2 lands strictly after P1.
