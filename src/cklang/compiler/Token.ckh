@@ -25,3 +25,18 @@ data TokenKind {
 }
 
 record Token { kind: TokenKind, span: Span }
+
+/// <summary>The token's byte length.</summary>
+fn word_len(t: Token) -> Int
+
+/// <summary>The sub-region of `src` covering bytes `s..e`.</summary>
+fn span_region(src: Region, s: Int, e: Int) -> Region
+
+/// <summary>The sub-region of `src` the token's span covers.</summary>
+fn word_region(src: Region, t: Token) -> Region
+
+/// <summary>Whether two spans of `src` spell the same bytes.</summary>
+fn span_eq(src: Region, a_s: Int, a_e: Int, b_s: Int, b_e: Int) -> Bool
+
+/// <summary>Whether token `t` spells exactly the word `w`.</summary>
+fn word_is(src: Region, t: Token, w: String) -> Bool
