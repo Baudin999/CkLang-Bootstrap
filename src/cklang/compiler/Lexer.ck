@@ -1,9 +1,9 @@
 mod Lexer
 
 // The lexer's envelope: the compiler declares its bounds (Law 1). A module
-// file larger than MAX_SOURCE bytes, or one lexing to more than MAX_TOKENS
-// tokens, refuses with an ordinary error — never a runtime discovery.
-const MAX_SOURCE: Int = 65536;
+// file larger than MAX_SOURCE bytes (the one declaration is Lexer.ckh's),
+// or one lexing to more than MAX_TOKENS tokens, refuses with an ordinary
+// error — never a runtime discovery.
 const MAX_TOKENS: Int = 16384;
 
 // ── byte classification — single-return leaves ────────────────────────────

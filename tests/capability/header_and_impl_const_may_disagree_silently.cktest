@@ -1,0 +1,48 @@
+# page: /Widths.ckh
+
+// STATUS: WORKS-AS-ACCEPTANCE — and the acceptance is the defect this cell
+// pins. A `.ckh` and its `.ck` may DISAGREE on a const and the checker sees
+// nothing: the header's spelling folds, the impl's is dead text.
+// CELL: the header contract at its one value-bearing overlap — a const
+//       spelled in both files.
+//
+// Law wanted: declared == actual, both directions (Law 4) — a second
+//          spelling either binds equal or refuses. Today NEITHER happens:
+//          check is clean, the program exits with the HEADER's 42, and the
+//          impl's 7 is silently ignored. Probed 2026-08-15 (the probe that
+//          retired the duplicated MAX_SOURCE / MAX_CONSTS / FILE_SIZE
+//          spellings from Lexer.ck, Eval.ck and Elf.ck: a copy nothing
+//          binds is drift waiting, so the one declaration is the header's).
+// Position: a module pair with one const in both files, read by main —
+//          the smallest program where the two spellings could diverge
+//          observably.
+//
+// This cell moves the day the header contract is enforced: the lawful
+// verdicts then are a refusal (two spellings, E-coded) or a bound
+// equality (in which case this page pair must refuse on its 42 ≠ 7).
+
+mod Widths
+
+"""
+One number, two spellings — deliberately disagreeing.
+"""
+
+const W: Int = 42;
+
+# page: /Widths.ck
+
+mod Widths
+
+const W: Int = 7;
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+   Widths::W
+}
+
+# capability
+
+runs: 42

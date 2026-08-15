@@ -17,7 +17,7 @@
 //
 // OWNED DIVERGENCE from the root spec (traits T-2), each owner-gated, never faked:
 //   • The heterogeneous delegating impls (`Add<i8, f32, f32>` + mirror) NOW land
-//     (the ruled int→float law, debt #33): the narrow operand reshapes through an
+//     (the ruled int→float law, #33): the narrow operand reshapes through an
 //     EXPLICIT `Convert<i8, f32>` trait call — cross-class `::T` coercion is
 //     refused (values_02 §3) — bottoming out in the `Floor::fcvt_from_sint` leaf.
 //   • `Concat<String, String, String>` and `Equals<String>` now LAND with real

@@ -21,7 +21,6 @@ const EHDR_SIZE: Int = 64;                 // sizeof(Elf64_Ehdr)
 const PHDR_SIZE: Int = 56;                 // sizeof(Elf64_Phdr)
 const TEXT_OFF: Int = EHDR_SIZE + PHDR_SIZE;
 const TEXT_SIZE: Int = 12;                 // mov edi imm32 · mov eax imm32 · syscall
-const FILE_SIZE: Int = TEXT_OFF + TEXT_SIZE;
 const VADDR: Int = 4194304;                // 0x400000, the load address
 const ENTRY: Int = VADDR + TEXT_OFF;       // 0x400078
 const PAGE: Int = 4096;                    // p_align

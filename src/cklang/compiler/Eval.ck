@@ -114,17 +114,15 @@ const MAX_LETS: Int = 4;
 
 const MAX_ARGS: Int = 4;
 
-// The shape's declaration caps — Recognize's guards and this module's
-// scans and pigeonhole theorems read the SAME declaration (Eval.ckh):
-// a 9th const link must revisit a const because MAX_CONSTS bounds the
-// section, and that is one number, not two agreeing ones. They live here,
-// not in Recognize.ckh, because module references are acyclic (E0601) and
-// Recognize already reads Eval.
-const MAX_CONSTS: Int = 8;
-
-const MAX_FNS: Int = 8;
-
-const MAX_PARAMS: Int = 4;
+// The shape's declaration caps — MAX_CONSTS, MAX_FNS, MAX_PARAMS — are
+// Eval.ckh's, and ONLY Eval.ckh's: Recognize's guards and this module's
+// scans and pigeonhole theorems read that one declaration (a 9th const
+// link must revisit a const because MAX_CONSTS bounds the section). No
+// copy here, because nothing would bind a copy equal (probe: a header
+// and an impl DISAGREEING on a const still check clean — two spellings
+// drift silently, so the second spelling may not exist). They live in
+// Eval.ckh, not Recognize.ckh, because module references are acyclic
+// (E0601) and Recognize already reads Eval.
 
 // ── the scalar roster — one code per declared type ────────────────────────
 // The ascription word IS the type; this table is the only place a spelling
