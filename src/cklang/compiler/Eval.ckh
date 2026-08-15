@@ -29,6 +29,15 @@ duplicate name · 10 call chain > 8 · 11 arity mismatch · 14 lets > 4.
 
 record EvalOut { err: Int, value: Int, after: Int }
 
+/// <summary>The shape's declaration caps: Recognize's guards and Eval's
+/// scans and pigeonhole theorems read these SAME declarations — one number
+/// each, never two agreeing ones. Here and not in Recognize.ckh because
+/// module references are acyclic (E0601) and Recognize already reads
+/// Eval.</summary>
+const MAX_CONSTS: Int = 8;
+const MAX_FNS: Int = 8;
+const MAX_PARAMS: Int = 4;
+
 /// <summary>The type code the ascription word `t` spells, -1 when the word
 /// is not a scalar type. Transparent aliases share their target's code —
 /// `Int` IS `i64`, `Size` IS `u16` (stdlib Types.ck), one name and one

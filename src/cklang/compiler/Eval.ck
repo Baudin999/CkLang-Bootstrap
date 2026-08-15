@@ -87,9 +87,17 @@ const MAX_LETS: Int = 4;
 
 const MAX_ARGS: Int = 4;
 
-// Recognize's own caps, the pigeonhole's other half — a scan examines at
-// most this many decls and then stops.
-const MAX_DECLS: Int = 8;
+// The shape's declaration caps — Recognize's guards and this module's
+// scans and pigeonhole theorems read the SAME declaration (Eval.ckh):
+// a 9th const link must revisit a const because MAX_CONSTS bounds the
+// section, and that is one number, not two agreeing ones. They live here,
+// not in Recognize.ckh, because module references are acyclic (E0601) and
+// Recognize already reads Eval.
+const MAX_CONSTS: Int = 8;
+
+const MAX_FNS: Int = 8;
+
+const MAX_PARAMS: Int = 4;
 
 // ── the scalar roster — one code per declared type ────────────────────────
 // The ascription word IS the type; this table is the only place a spelling
@@ -614,7 +622,7 @@ fn find_const(src: Region, len: Int, sec: Int, sp: Span) -> ConstRef =
 // truncation: a 9th decl cannot exist in an accepted program, and a scan
 // that met one still returns a value rather than crashing.
 fn rec<8> const_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> ConstRef {
-   if k >= MAX_DECLS { no_cref() }
+   if k >= MAX_CONSTS { no_cref() }
    else {
       let kw = Expect::kind(src, len, pos, 111);
       if kw < 0 { no_cref() }
@@ -643,7 +651,7 @@ fn rec<8> const_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> Const
 // The position past the whole const section — where the fn decls begin.
 // All consts precede all fns.
 fn rec<8> skip_consts(src: Region, len: Int, pos: Int, k: Int) -> Int {
-   if k >= MAX_DECLS { pos }
+   if k >= MAX_CONSTS { pos }
    else {
       let kw = Expect::kind(src, len, pos, 111);
       if kw < 0 { pos }
@@ -701,7 +709,7 @@ fn rec<4> params_from(src: Region, len: Int, pos: Int, ac: Params) -> Params {
    else {
       let t = Lexer::next_token(src, len, pos);
       if Lexer::kind_code(t.kind) == 43 { close_params(ac, t.span.end) }
-      else if ac.n >= MAX_ARGS { bad_params() }
+      else if ac.n >= MAX_PARAMS { bad_params() }
       else if Lexer::kind_code(t.kind) != 1 { bad_params() }
       else {
          let pc = Expect::kind(src, len, t.span.end, 51);
@@ -732,7 +740,7 @@ fn find_fn(src: Region, len: Int, sec: Int, sp: Span) -> FnRef =
 // fns, so 8 examined decls is exact — the same pigeonhole the call envelope
 // rests on.
 fn rec<8> fn_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> FnRef {
-   if k >= MAX_DECLS { no_fref() }
+   if k >= MAX_FNS { no_fref() }
    else if pos < 0 { bad_fref() }
    else {
       let kw = Expect::kind(src, len, pos, 104);

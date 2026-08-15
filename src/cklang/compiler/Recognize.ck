@@ -49,14 +49,10 @@ record Step { err: Int, pos: Int }
 record Decl { kind: Int, err: Int, name: Token, after: Int }
 
 // ── the envelopes — every count the shape admits is a number read from
-// this source (Law 1). Each guard fires BEFORE its walk recurses, so no
-// input can reach a rec<N> reservation. ───────────────────────────────────
-
-const MAX_CONSTS: Int = 8;
-
-const MAX_FNS: Int = 8;
-
-const MAX_PARAMS: Int = 4;
+// source (Law 1), declared ONCE in Eval.ckh (shared ground: this module's
+// guards and Eval's pigeonhole theorems read the same declaration). Each
+// guard fires BEFORE its walk recurses, so no input can reach a rec<N>
+// reservation. ────────────────────────────────────────────────────────────
 
 // ── outcomes ──────────────────────────────────────────────────────────────
 
@@ -134,12 +130,12 @@ fn const_type_of(src: Region, len: Int, pos: Int) -> Int {
 
 // `NAME: Int` parameters, comma-separated, from just after the `(`. The
 // `)` is the caller's to expect, so a met walk stops on it unconsumed.
-// rec<4>: `max_params` refuses the fifth parameter before recursing, and
+// rec<4>: Eval::MAX_PARAMS refuses the fifth parameter before recursing, and
 // the walk recurses only past a comma — 4 recursive calls is the whole
 // envelope.
 fn rec<4> walk_params(src: Region, len: Int, pos: Int, n: Int) -> Step {
    if pos < 0 { shape_step() }
-   else if n >= MAX_PARAMS { Step { err: 13, pos: 0 - 1 } }
+   else if n >= Eval::MAX_PARAMS { Step { err: 13, pos: 0 - 1 } }
    else {
       let t = Lexer::next_token(src, len, pos);
       if (n == 0) && (Lexer::kind_code(t.kind) == 43) { Step { err: 0, pos: pos } }
@@ -208,12 +204,12 @@ fn decl_of(kind: Int, nm: Token, s: Step) -> Decl =
 // ── pass 1 — shape, counts, duplicates; no value is folded here, so the
 // later passes can trust every declaration's shape ────────────────────────
 
-// The const declarations, in source order. rec<8>: `max_consts` refuses
+// The const declarations, in source order. rec<8>: Eval::MAX_CONSTS refuses
 // the ninth before recursing, so 8 recursive calls is the envelope.
 fn rec<8> walk_consts(src: Region, len: Int, pos: Int, n: Int) -> Step {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 111 { Step { err: 0, pos: pos } }
-   else if n >= MAX_CONSTS { Step { err: 7, pos: 0 - 1 } }
+   else if n >= Eval::MAX_CONSTS { Step { err: 7, pos: 0 - 1 } }
    else {
       let d = next_decl(src, len, pos);
       if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
@@ -223,11 +219,11 @@ fn rec<8> walk_consts(src: Region, len: Int, pos: Int, n: Int) -> Step {
 
 // The fn declarations, in source order — they follow every const, so a
 // const past this point is left to the Eof expectation to refuse. rec<8>:
-// `max_fns` refuses the ninth before recursing.
+// Eval::MAX_FNS refuses the ninth before recursing.
 fn rec<8> walk_fns(src: Region, len: Int, pos: Int, n: Int) -> Step {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 104 { Step { err: 0, pos: pos } }
-   else if n >= MAX_FNS { Step { err: 12, pos: 0 - 1 } }
+   else if n >= Eval::MAX_FNS { Step { err: 12, pos: 0 - 1 } }
    else {
       let d = next_decl(src, len, pos);
       if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
