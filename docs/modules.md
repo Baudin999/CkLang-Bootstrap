@@ -47,10 +47,19 @@ state; see [effects.md](effects.md) · "Module providers vs actor providers".
 
 ### The root units
 
-Six units are always linked and in scope unqualified, never imported:
-`Floor.ck` · `Alloc.ck` · `Types.ck` · `LiteralDSL.ck` · `Prelude.ck` ·
-`Operators.ck`. The ordinary stdlib (`List`, `Http`, `Test`, …) lives one tier
-up, on that root. — `Types.ck:7-13`
+The root tier is always linked and in scope unqualified, never imported:
+`Floor.ck` · `Types.ck` · `LiteralDSL.ck` · `Prelude.ck` · `Operators.ck`. The
+ordinary stdlib (`List`, `Http`, `Test`, …) lives one tier up, on that root.
+— `Types.ck:7-13`
+
+**IST — a sixth unit is on the root tier today: `Alloc.ck`, the condemned
+seam.** It is linked as a root unit in the bootstrap because the compiler still
+lowers producing expressions through runtime acquisition; that is the defect
+#49 named, not a tier the language has. Its endpoint is ruled: `Arena::alloc`
+has no caller, `Arena.ck` deletes whole, and the `Alloc<Ctx>` marker dies with
+it (#52). Nothing new is built on it, and it is not counted as language surface.
+Retirement: [plan_determinism.md](../plan_determinism.md) · the placement
+family (#51 r3).
 
 The split (owner decision, 2026-07-10):
 

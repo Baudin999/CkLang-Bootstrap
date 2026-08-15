@@ -63,6 +63,13 @@ links rather than pointers. The v0 HTML tag and attribute rosters are closed,
 with a bounds table (N = 256 nodes, D = 12 depth, T = 256 B text).
 — `plan_ui_html.md:17-32,67-116,180-227`
 
+Those three numbers are **written as constants in the proposal, and constants
+are not bounds**: magic capacities are banned, and every capacity must derive
+from the program's own composed bounds (CLAUDE.md §1.3). A markup document's
+node count, depth and text size are facts of the *source* — the compiler reads
+them. Ratifying this proposal requires deriving N, D and T rather than picking
+them; until then the table is a sketch's placeholder, not a bound.
+
 The v0 CSS property roster is closed, one selector per rule, reusing the
 `Color` literal from [world-types.md](world-types.md).
 — `plan_ui_html.md:149-168`
@@ -70,8 +77,10 @@ The v0 CSS property roster is closed, one selector per rule, reusing the
 ### Reactivity is a compile-time table
 
 Write-set × read-set intersection tables (W / R / P) resolve reactivity
-entirely at compile time. Nothing is diffed or allocated per frame.
-— `plan_ui_reactivity.md:17-29`
+entirely at compile time. Nothing is diffed per frame — and nothing is allocated
+at any point, per frame or otherwise: the runtime never allocates, so every node
+and every patch occupies a slot whose `(offset, size)` the compiler computed
+(MANDATORY RULE, CLAUDE.md §1). — `plan_ui_reactivity.md:17-29`
 
 `NodePatch` is a 296-byte record over a closed patch-kind roster —
 `Text` / `Style` / `Visible`. There are **no structural patches**.
@@ -87,9 +96,13 @@ Floor delta: five new leaves would be needed — `sendmsg`, `recvmsg`,
 `memfd_create`, `ftruncate`, and an `mmap` widening. All owner-pending, none
 landed. See [floor.md](floor.md). — `plan_ui_native.md:270-292`
 
-The worked memory ledger for the IDE — roughly 34.1 MB, pool-dominated — is the
-sizes discipline of [sizes.md](sizes.md) applied to a screen.
-— `plan_ui_native.md:415-467`
+The worked memory ledger for the IDE — roughly 34.1 MB — is the sizes discipline
+of [sizes.md](sizes.md) applied to a screen. **The plan's ledger describes that
+figure as "pool-dominated"; a pool does not exist** (CLAUDE.md §1 — a pool, a
+free list, a watermark arena are heap under another name). Whatever those bytes
+are, they are reserved at startup and composed leaf → program, or the proposal
+does not ratify. Re-deriving the ledger under the composition law is part of
+ratifying this proposal. — `plan_ui_native.md:415-467`
 
 ---
 

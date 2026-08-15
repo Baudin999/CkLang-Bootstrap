@@ -41,9 +41,20 @@ settled), **pending** (named, undesigned).
 
 | effect | status |
 |---|---|
-| `Panic` `Meta` `Assert` `Alloc<Ctx>` `File` `Time` `Log` | locked |
+| `Panic` `Meta` `Assert` `File` `Time` `Log` | locked |
 | `Net` `Rand` `Proc` `Sql` | sketched |
 | `Async` | pending |
+| `Alloc<Ctx>` | **CONDEMNED** — IST scaffolding, never SOLL (#52) |
+
+`Alloc<Ctx>` is not a locked effect and never becomes one. Ruling #52 REMOVED it
+from the always-permitted capability set: memory is reserved at startup and the
+runtime never allocates (MANDATORY RULE, #17), so a per-fn `Alloc` row has no
+lawful runtime referent — an always-granted capability no correct program may
+exercise is a standing contradiction. Until the placement family lands it is a
+label over the condemned seam; at #49's endpoint the alloc surface has no caller
+and the marker dies with `Arena.ck`. It must not linger as a zombie row (the #47
+zombie-code law applied to an effect). Retirement:
+[plan_determinism.md](../plan_determinism.md) · the placement family (#49, #51 r3).
 
 ### Types
 
@@ -74,6 +85,14 @@ reads: the six root units (`Floor` `Alloc` `Types` `LiteralDSL` `Prelude`
 `Operators`) plus `Actor` `Arena` `Assert` `Bootstrap` `Bounds` `Bytes` `Clock`
 `Http` `List` `Log` `Mailbox` `Meta` `Net` `Panic` `Ring` `RouteParser` `Slots`
 `StdoutLog` `Supervisor` `Tcp` `Tensor` `Test` `Tick` `Time` `Udp` `Wayward`.
+
+Two of those units — `Alloc` and `Arena` — are the **condemned seam**, listed
+here because they are on disk today, not because they are law. They carry the
+bump cursor and the runtime acquisition the MANDATORY RULE forbids; #49 ruled
+their endpoint (`Arena::alloc` has no caller, `Arena.ck` deletes whole, all 392
+sites retire) and #52 kills the `Alloc<Ctx>` marker with them. Nothing new may
+be built on either. Retirement:
+[plan_determinism.md](../plan_determinism.md) · the placement family.
 
 The repo root holds the **authored spec** for the root units; the loader-live
 copies carry owned, documented divergences stated in their own headers.

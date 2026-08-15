@@ -30,17 +30,30 @@ return type (`T or E`, matched exhaustively), and can something be raised
 
 An error is an ordinary `data` value returned directly in an `or` union.
 
-### The `Error` trait — LOCKED
+### The `Error` trait — LOCKED, amended by #46(3)
 
 ```
 trait Error {
-   hint:       String       // author-supplied, non-empty
-   site:       SourceLoc    // the compiler fills it
-   stacktrace: List<Frame>  // snapshot at creation; no unwinding required
-   cause:      Error or NoCause
+   hint:  String            // author-supplied, non-empty
+   site:  SourceLoc         // the compiler fills it; a SPAN, never a string
+   cause: Error or NoCause
 }
 ```
-— `decisions-error-and-type-model.md:102-156`
+— `decisions-error-and-type-model.md:102-156`, amended by #46(3).
+
+**The `stacktrace` field DIED BY DELETION** (#46(3)). An error value does not
+carry a trail. The trail is **span-only** — `SourceLoc { file, start, end }`
+and `Frame { fn_site, call_site }`, indices into source, so **no strings enter
+the binary** — and it does not live in the error value at all: it lives in the
+**raise cell**, a declared CkLang record placed by the one Σ-offset record law
+in **its unit's** plex, its fields read by ordinary field law (#50). Per-unit
+today, per-seat at parallel dispatch (#46(1)); never one global program field,
+which would rebuild the ambient global that shape kills. The trail's capacity is
+the **derived stack depth** — one fold over the call graph, never a magic
+number (#46(2)).
+
+Any older text — here or in a locked ledger — narrating a four-field `Error`
+with a `stacktrace: List<Frame>` is superseded by #46(3).
 
 Variant payloads are **bare by default**; the test is prose-versus-data.
 Structured data (a `Path`, a `Duration`, an id) is a legitimate typed payload
@@ -83,8 +96,14 @@ for. Its `hint` argument is mandatory and non-empty. Every raise emits
 separately emitted in v1. There is no `Exception::*` family (locked 2026-05-28).
 
 Catastrophic conditions (`OutOfMemory`, `Unreachable`, `HardwareFault`) are
-ordinary `data X composes Error`. Whether the runtime surfaces one by raise is a
-per-call-site transport choice, not a type rule.
+ordinary `data X composes Error` — they are error *types*, and the type system
+says nothing about when one may fire. The memory law does: a memory condition is
+raisable **only as a proven-dead backstop** against a bug in the compiler's own
+bound arithmetic, each sanctioned site carrying its one-line proven-dead
+justification (#16, DET-7). An `OutOfMemory` that can fire for a correct program
+is not a safety mechanism — it *is* the memory model, and the memory model is
+the compile-time bound (CLAUDE.md §1.1–§1.2). An undischarged bound is a compile
+ERROR; it never reaches this transport.
 
 Asserting is **not** on either transport: `Assert::check` sends to the Assert
 actor (owner ruling, 2026-08-13), so it is neither a returned error nor a
@@ -141,9 +160,9 @@ Per-code explanations that exist today: `E0301`–`E0306`, `E0308`, `E0711`,
 - Typed error payloads / `ErrorWithPayload<T>`: the keyword is chosen
   (`composes`), the per-variant composition surface is not swept.
   `decisions-error-and-type-model.md:158-182`
-- `composes Error` does not deliver its four declared fields to the composing
-  type today — a trait-fields gap, not an error-model gap. Probe before
-  asserting; the probe becomes a cell.
+- `composes Error` does not deliver its declared fields (three, since #46(3))
+  to the composing type today — a trait-fields gap, not an error-model gap.
+  Probe before asserting; the probe becomes a cell.
 - One unresolved name can suppress the rest of a typecheck set, and `E0728`
   prints an internal inference-variable id rather than the source type-parameter
   name. Both are diagnostic-quality defects observed on a branch; re-probe

@@ -13,6 +13,22 @@ One file per **subject**. Each is written in two sections and nothing else:
 If a subject file and a cell disagree, **the cell is right**. If you need a fact
 no cell holds, probe it (`CLAUDE.md` §3) — and the probe becomes a cell.
 
+**Do not confuse the two** (owner, `CLAUDE.md` §6). The rules that keep them
+apart:
+
+- **SOLL is the law, and the law is the MANDATORY RULE.** No shortcuts, no
+  workarounds: all memory is reserved when the application starts, the runtime
+  never allocates, and what cannot be proved is a compile error. A SOLL passage
+  that blesses runtime allocation, a bump cursor, a magic capacity, or a "for
+  now" is not a weaker version of the design — it is not the design at all, and
+  it does not survive a sweep.
+- **An IST fact is admitted only when it is LABELLED and carries a retirement
+  pointer** — the ruling that condemned it and the plan or slice family that
+  removes it. An unlabelled IST fact reads as design, and that is the duality
+  these files exist to prevent.
+- **Bootstrap scaffolding is never language surface** (#43). It is described
+  where it helps a reader recognise it, and nowhere as a thing to build on.
+
 ### How to read a citation
 
 - `Types.ck:216` · `Floor.ck:27` · `Operators.ck:29` — a **live** file. Open it.
@@ -68,8 +84,9 @@ no cell holds, probe it (`CLAUDE.md` §3) — and the probe becomes a cell.
 
 | question | answer |
 |---|---|
-| what may I do at all? | `CLAUDE.md` — the contract |
+| what may I do at all? | `CLAUDE.md` — the contract, and its MANDATORY RULE |
 | what is the language for? | `CLAUDE.md` §0–§1, then [principles.md](principles.md) |
+| what did the owner rule, and when? | `questions.md` — the ruling record, cited as `#N` |
 | what does the compiler do **today**? | [`tests/capability/`](../tests/capability/) |
 | what is being built right now? | `plan_grammar.md` · `plan_sizes.md` · `plan_determinism.md` |
 | where is the work up to? | `handoff.md` |

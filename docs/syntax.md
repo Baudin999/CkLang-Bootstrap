@@ -81,7 +81,11 @@ for the value-logical symbols is declared in `Operators.ck` — see
 - One mutation operator: `with` (copy) and `with mut` (in place, `uniq` receiver
   only). `freeze` is the sole `uniq → imm` transition.
 - Destructuring binders exist for `let`, for actor `state`, for `receive`
-  payloads and for `spawn` results.
+  payloads and for `spawn` results. The binder is surface only: how many
+  instances of an actor can exist is the `Program.ck` roster's answer, declared
+  and reserved at startup (#17) — a `spawn` never widens that number, and a
+  rostered type that is also spawned is refused (#48). See
+  [actors.md](actors.md) · [modules.md](modules.md).
 
 ### Literals declare their own syntax
 

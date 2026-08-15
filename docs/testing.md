@@ -29,8 +29,9 @@ Asserting is therefore an ordinary effect in an ordinary row — visible in the
 signature, resolved to a provider like any other. The ambient,
 signature-invisible model is overturned; see [meta-stream.md](meta-stream.md).
 
-The ruling lands in four slices, because the pieces it needs do not exist in one
-place (the boundary was probed, not assumed — 2026-08-13):
+**IST — bootstrap staging, not law.** The ruling above is the law; the table
+below is how the bootstrap *reached* it and is retired the moment the last row
+lands (3d is landed). Nothing in it is a design statement:
 
 | slice | what it lands |
 |---|---|
@@ -74,7 +75,14 @@ structured fields · exhaustiveness strict.
 Every quality gate is an **error**, in three layers: unit test, pre-commit, CI.
 Warnings are a migration state, never a steady state. Ratchets ratchet: a
 threshold moves in the same commit as the fix. Every allow-list entry carries a
-written justification. — `CLAUDE.md` §3, `docs/impl/runtime-testing/validators.md:45-53`
+written justification. — `CLAUDE.md` §3
+
+**IST — which layers this repo actually has.** `CLAUDE.md` §7 governs: this
+repository runs **no CI and no git hooks**. The layers that exist today are the
+unit tests (`cargo test --workspace`) and `./scripts/test.sh`, run **manually**.
+Every gate is therefore written as a `#[test]` so that a single command is a
+complete gate run; a gate that lives only in a script would have no layer at
+all here.
 
 ### The capability matrix is the lookup
 
@@ -247,8 +255,8 @@ Read the cells, not this paragraph, for the outcomes:
 
 ### The entry point
 
-`./scripts/test.sh` mirrors the pre-commit hook exactly; any divergence is a
-bug. Default mode runs `cargo fmt --check`, then
+`./scripts/test.sh` is the gate run, invoked **by hand** — there is no git hook
+and no CI to mirror (`CLAUDE.md` §7). Default mode runs `cargo fmt --check`, then
 `cargo clippy --workspace --all-targets -- -D warnings`, then builds `ckc`
 once, then `cargo test --workspace`.
 

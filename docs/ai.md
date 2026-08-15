@@ -47,6 +47,12 @@ through the floor, with no Rust or Python instrumentation; a closed-form
 operation count asserted equal to a dynamic counter.
 — `plan_training.md:59-103`
 
+The flat-memory reading **corroborates**; it never proves. The proof that the
+footprint does not move is the compiler's number, discharged before the run
+(CLAUDE.md §1) — "it stayed flat over 100k steps" is the corpus argument the
+contract rejects. A run whose statm is flat but whose bound is undischarged is
+already a compile error.
+
 The reference model is deliberately hand-derivable: a length-1 weight,
 fixed-point `S=16`, integer-only, geometric loss decay reaching exactly 0 by
 iteration 6. — `plan_training.md:32-51`
