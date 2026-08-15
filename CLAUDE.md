@@ -43,19 +43,10 @@ and the text is a defect to fix.
    (matrix + corpus + pins); actors are the only computational unit; the
    stdlib and the compiler are ordinary CkLang under Laws 1–4.
 
-## Open decisions (owner) — the only three
-
-- **D1** — the writable bounded collection: bless the Ring shape as a
-  language surface (fixed N, fill level distinct from N, over-written
-  never freed, overrun refused)?
-- **D2** — `Bytes`: re-express over the region law now, or text-only until
-  the phase-out bridge?
-- **D3** — the source envelope: compiler declares its per-file bound and
-  refuses larger input with an ordinary error?
-
-Nothing else is open. An agent that needs a decision not listed here
-presents it to the owner as ONE question and stops that slice — it never
-decides, defers, or registers.
+Nothing is open. The Laws decide; a "decision needed" is almost always a
+conclusion the Laws already force — derive it and build. Only a genuine
+fork the Laws cannot decide goes to the owner, as ONE question, and that
+is rare.
 
 ---
 

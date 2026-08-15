@@ -17,18 +17,16 @@ The result is a four-tier gap register, ordered by what blocks what.
 
 ## 0. The governance fact first
 
-**Full self-hosting is currently ruled OUT.** questions.md #6 / plan_grammar.md
-P3, owner-confirmed 2026-08-13: *"the engine stays Rust (content-free);
-self-hosting deferred to the named seam."* plan_phaseout.md is NOT a
-self-hosting plan — its §4 end state keeps the generic lexer/parser engines,
-the const-eval fold, and the Cranelift shim in Rust. "Remove Rust entirely"
-supersedes a confirmed ruling and extends the queued plan's end state.
-
-Nothing below proceeds until the owner explicitly re-rules #6. If re-ruled,
-the phase-out's content/mechanism split is not wasted work — it is the
-midpoint: content moves to CkLang first (Grammar.ckx, Lower.ck), then the
-engines are rewritten in CkLang against that content. The seam was named for
-exactly this (LiteralDSL.ck:147 — "stage 2 compiles it natively").
+**Full self-hosting is ON — Law 5 (owner, 2026-08-15) re-ruled the old #6
+("engine stays Rust, content-free"): 100% CkLang; Rust dies the day
+`ckc.ck` compiles itself against the full oracle.** plan_phaseout.md's §4
+end state (engines, const-eval fold, Cranelift shim staying Rust) is
+superseded the same way — it is the MIDPOINT, not the end: content moves to
+CkLang first (Grammar.ckx, Lower.ck), then the engines are rewritten in
+CkLang against that content. The seam was named for exactly this
+(LiteralDSL.ck:147 — "stage 2 compiles it natively"). Rust is deleted by
+having no caller, never before the oracle passes under `ckc.ck` — premature
+deletion is the shortcut the MANDATORY RULE bans.
 
 Also inherited unchanged: plan_phaseout §1's own preconditions (DET register
 to zero LIVE — today 6 LIVE; matrix complete; grammar pipeline complete).
@@ -94,12 +92,12 @@ the lookup; an unmarked cell is a fact without a verdict.
 
 ---
 
-## 3. Tier 1 — design gaps (no designed answer exists; owner rulings needed)
+## 3. Tier 1 — design gaps (SETTLED 2026-08-15: the Five Laws force every
+answer; derive and build, nothing is open)
 
-Five holes where the docs have no answer, an OPEN marker, or two docs that
-contradict each other. Everything in Tier 2 is mere implementation; these are
-the only places self-hosting needs the LANGUAGE to grow — and each has a
-lawful shape already latent in the tree.
+Five holes where the docs had no answer. Each answer below is not a
+proposal awaiting blessing — it is the conclusion Law 1 forces, stated so
+the builder does not re-derive it.
 
 **D1 — The writable bounded collection.** The compiler is three accumulators:
 a token list the lexer fills, a node arena the parser fills, a symbol table
@@ -109,11 +107,12 @@ zero hits), `Map` has "formulas but no construction surface"
 (type_buffer.md, stale — cites regrowth and ownership) and "pending, not
 designed" (docs/stdlib.md:110). The lawful shape already exists at the runtime
 tier: Ring / slot arrays / the timer table — fixed capacity, over-written
-never freed, full → refuse. **The ruling needed: bless that same shape as a
-language surface** — element store into a `uniq List<T,N>` binding via `with
-mut` (or a `Buffer<T,N>` in the values.md:141 frame-local sense), fill level
-distinct from bound N, overrun refused at check where provable. This one
-ruling unblocks the token stream, the arena substance, AND the symbol table.
+never freed, full → refuse. **SETTLED by Law 1 + the Ring invariant
+(CLAUDE.md §4): that same shape IS the language surface** — element store
+into a `uniq List<T,N>` binding via `with mut` (or a `Buffer<T,N>` in the
+values.md:141 frame-local sense), fill level distinct from bound N, overrun
+refused at check where provable. No lawful alternative exists. Build it;
+it unblocks the token stream, the arena substance, AND the symbol table.
 
 **D2 — The node arena's substance.** The shape is ruled (handles + spans); the
 arena is named in plan_grammar.md:349 and never given a type, a size law, or
@@ -130,22 +129,23 @@ buffer (O(n²) is provable and fine at bounded n); (b) finish `Map<K,V,size>`
 Recommendation implicit in the tree: (a) first — it needs nothing beyond D1;
 (b) stays the stdlib's later win.
 
-**D4 — `Bytes`.** `File::read` returns it, `File::write` takes it, and it has
-no declaration — deliberately, since its word-selectors were condemned
-(docs/world-types.md:145). Until its re-expression lands, the compiler cannot
-emit a binary. Interim honest path: `read_text`/`write_text` only (text in,
-Floor-text or assembly out) — which also defers object-file emission to the
-existing Rust Cranelift shim, consistent with phase-out §3's bridge stage.
+**D4 — `Bytes`.** `File::read` returns it, `File::write` takes it, and it
+has no declaration — its word-selectors were condemned
+(docs/world-types.md:145). **SETTLED by Law 1: `Bytes` is an ordinary value
+over the region law — a compiler-computed `(offset, size)` span of bytes,
+no word-selector leaves.** A text-only interim is an interim, i.e. debt —
+refused. Build the re-expression; object emission joins it.
 
 **D5 — Source bigger than a spelled bound.** `String<n>`'s bound is a type-
 level number; "read a 200 KB file into one value" has no designed story
-(docs/sizes.md:280 lists oversized values as pending-never-heap). The lawful
-shape: the compiler DECLARES its envelope — `const MAX_SOURCE: Size = …` per
-module file, refuse larger input with an ordinary returned error. A compiler
-that says "files above N refuse cleanly" is CkLang behaving exactly as
-designed — but the const-fed bound must fold (S4 + T7 below), and `Proc`'s
-`args() -> List<String>` sketch needs its missing bound before a driver can
-be written (effect_proc.md is pre-bound-spine).
+(docs/sizes.md:280 lists oversized values as pending-never-heap).
+**SETTLED — this is Law 1 applied to the compiler's own input: the compiler
+DECLARES its envelope — `const MAX_SOURCE: Size = …` per module file — and
+refuses larger input with an ordinary returned error.** A compiler that
+says "files above N refuse cleanly" is CkLang behaving exactly as designed.
+Work, not questions: the const-fed bound must fold (S4 + T7 below), and
+`Proc`'s `args() -> List<String>` gets its bound the same way
+(effect_proc.md is pre-bound-spine).
 
 ---
 
@@ -182,9 +182,10 @@ proof is wanted, named-tuple `let mut` layout, `unit_literal_in_argument`.
 2. **Tier 0 entire** — a sound bootstrap is the tool that builds the rest.
    S1/S2 first (resolution of type positions), then S3/S4 (the sizes holes),
    S5 (exit truth), each with its cells in the same commit.
-3. **Three rulings**: D1 (the writable bounded collection — the keystone;
-   D2 and D3 are corollaries once it exists), D4 (Bytes now vs text-only
-   interim), D5 (the envelope law + Proc bound).
+3. **Three derivations — no rulings, the Laws force them**: D1 (the
+   writable bounded collection — the keystone; D2 and D3 are corollaries
+   once it exists), D4 (Bytes over the region law, no interim), D5 (the
+   envelope law + Proc bound).
 4. **Tier 2 in table order** — each is an ordinary capability slice with
    cells; T2–T4 (T1 retired green 2026-08-15) make a lexer+parser writable.
 5. **Then the compiler-subset is closed** and `ckc.ck` starts as the
