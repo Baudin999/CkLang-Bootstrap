@@ -100,6 +100,18 @@ machinery. 324f22d2 kept as the placement-era reference.
 
 ═══════════════════════════════════════════════════════════════════════════
 ## NEXT (owner's order, 2026-08-15: finish the stack, then move the stdlib)
+0. **FIRST SLICE, before anything else — the WRITE-IT-IN-CKLANG gate**
+   (owner rebuke, 2026-08-15, session close): an error-level arch rule —
+   any NEW .rs file, and any slice whose net Rust delta is positive,
+   FAILS unless a justified allow-list row names why it cannot be CkLang
+   (the floor test: mechanism the language cannot yet express, nothing
+   else qualifies). The rule exists because briefs alone did not hold.
+   AND: `ck_driver/src/crash_report.rs` + its Rust test assertions are a
+   KILL target, not an asset — the reader is the Meta.ck framing law run
+   backward; re-express reader + stream verification as a CkLang verifier
+   unit/actor (spans→file:line:col is newline counting over Bytes; the
+   fn name is a source slice). Rust keeps only "run it, forward the exit
+   code."
 1. #56 ruled → the equality slice family: probe (clobber readback) →
    frame-plex placement lowering → structural equality gate → inventory +
    ratchet + frame_pin table DELETED → wholesale honest re-pins
