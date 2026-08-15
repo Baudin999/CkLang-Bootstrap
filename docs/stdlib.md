@@ -62,15 +62,18 @@ zombie-code law applied to an effect). Retirement:
 |---|---|
 | `String` / `EmptyString` | locked |
 | `List` `Map` `Set` `Tuple` (existence) | locked |
-| `Buffer<T>` / `StringBuf` (`freeze`) | locked |
+| `Buffer<T>` / `StringBuf` | **pending, not designed** — the retired page's model was condemned ([stdlib/type_buffer.md](stdlib/type_buffer.md)) |
 | `Path` (role), `Duration`, `Instant` / `MonoInstant`, `TraceId` (role) | locked |
 | the error-supporting tier — `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, the catastrophic-condition errors | locked |
 | `Bytes` | sketched — and undeclared in `Types.ck`, deliberately not faked ahead of its re-expression (`Types.ck:152-155`) |
 | `TaggedValue`, `Future<T>` | pending |
 
 Per-item operation contracts live in [`stdlib/`](stdlib/) — one page per effect
-(`effect_*.md`) and per type (`type_*.md`). Where a page disagrees with the
-declaration in `Types.ck` or `Prelude.ck`, **the declaration is the answer**.
+(`effect_*.md`) and per type (`type_*.md`). **Tier warning:** the `stdlib/`
+pages predate the SOLL/IST sweep; where a page contradicts the declaration in
+`Types.ck` or `Prelude.ck` or a capability cell, **the declaration / the cell
+is the answer**. The tier-wide SOLL/IST rewrite is the outstanding sweep — this
+banner is IST scaffolding and retires with that sweep.
 
 ### Explicit non-members
 
@@ -81,8 +84,10 @@ system · `Tx<T>` / `Rx<T>` channel-end types · third-party-pluggable `Log` /
 ### The units on disk
 
 `tests/corpus/stdlib/` holds the loader-live closure the compiler actually
-reads: the six root units (`Floor` `Alloc` `Types` `LiteralDSL` `Prelude`
-`Operators`) plus `Actor` `Arena` `Assert` `Bootstrap` `Bounds` `Bytes` `Clock`
+reads: the root units — `Floor` `Types` `LiteralDSL` `Prelude` `Operators`,
+five in law; the loader still reads a sixth, `Alloc`, which is a condemned
+corpse awaiting #49's endpoint, not a root unit — plus `Actor` `Arena`
+`Assert` `Bootstrap` `Bounds` `Bytes` `Clock`
 `Http` `List` `Log` `Mailbox` `Meta` `Net` `Panic` `Ring` `RouteParser` `Slots`
 `StdoutLog` `Supervisor` `Tcp` `Tensor` `Test` `Tick` `Time` `Udp` `Wayward`.
 
@@ -127,5 +132,3 @@ binary; `string_char_surface`, `descriptor_string_len` and
   comparison degenerates into a match pyramid. Probe before landing this as a
   cell.
 - `StringBuf` is pending, not designed.
-- `Int`'s width is settled in code (`type Int = i64`) while the older
-  primitives doc still calls it tentative. The code is the answer.

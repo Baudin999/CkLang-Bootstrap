@@ -71,5 +71,5 @@ The `{id}`-style placeholders inside `http`-slot paths are a `Path::matches` lib
 - [../effects.md](../effects.md) — effect mechanics, standard effect set.
 - [../actors.md](../actors.md) — the `http` slot, which builds on `Net`.
 - [../networking.md](../networking.md) — language-level HTTP routing.
-- [../types.md#actor-bounded-resources](../values.md) — socket lifetime discipline.
+- [../values.md](../values.md) — socket lifetime discipline.
 - [type_strings.md#bytes](type_strings.md#bytes) — `Bytes` value type.

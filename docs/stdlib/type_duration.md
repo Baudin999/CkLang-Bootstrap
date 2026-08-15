@@ -9,7 +9,7 @@ conversion-method names remain pending.
 
 `Duration` is the type for a length of time — the *interval between two
 `Instant`s* (or two `MonoInstant`s), the *amount you pass to a sleep*, the
-*period of a tick*. Locked in [../types.md#standard-stdlib-types](../values.md).
+*period of a tick*. Locked in [../values.md](../values.md).
 
 A `Duration` is *not* a `Number`. Multiplying a `Duration` by a scalar gives a
 `Duration`; multiplying two `Duration`s is a **compile error**. That unit-safety
@@ -97,4 +97,4 @@ compile error.
 - [type_instant.md](type_instant.md) — `Instant` / `MonoInstant`, the points these measure between.
 - [effect_time.md](effect_time.md) — `Time::sleep(d: Duration)`.
 - [effect_async.md](effect_async.md) — `Async::delay(d: Duration)`.
-- [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.
+- [../values.md](../values.md) — canonical role declaration.

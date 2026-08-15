@@ -1,46 +1,30 @@
-# `effect Alloc<Ctx>` — allocation-context marker
+# `effect Alloc<Ctx>` — CONDEMNED
 
-**Status: Locked as a marker effect.** Operation contracts: none (markers have no operations).
+**STATUS: CONDEMNED — IST scaffolding over the condemned seam, never SOLL
+(#52, #49).**
 
-`Alloc<Ctx>` is the only **marker effect** in the standard effect set. It has no operations callable as `Alloc::*`. Instead, the compiler attaches `Alloc<Ctx>` to the effect row of any function whose body constructs values — capturing *where the allocation happens* in the function's signature, parameterized by the allocation context `Ctx`.
+Ruling #52 REMOVED `Alloc<_>` from the always-permitted capability set: under
+the MANDATORY RULE (+#17) memory is reserved at startup and the runtime never
+allocates, so a per-fn `Alloc` row has no lawful runtime referent — an
+always-granted capability that no correct program may exercise at runtime is a
+standing contradiction, and a row that can never lawfully fire is dead surface.
+Until the placement family lands, the marker is a label over the condemned
+seam (labeled, never SOLL); at #49's endpoint the alloc surface has no caller
+and the marker dies with `Arena.ck` — it must not linger as a zombie row (the
+#47 zombie-code law applied to an effect). Retirement:
+[plan_determinism.md](../../plan_determinism.md) · the placement family
+(#49, #51 r3).
 
-See [../effects.md](../effects.md) for the marker-effect mechanism in general.
+What replaces it: nothing at runtime, because there is no allocation event to
+mark. Placement is a **compile-time** fact by the record law — the program is a
+record, instances are fields, one Σ-offset law computes every address (#43). A
+collection's footprint is a declared `List<T, N>` field laid out as descriptor
++ N × stride at a compiler-computed offset (#51 r3); every value occupies a
+slot whose `(offset, size)` the compiler already knows
+([../sizes.md](../sizes.md)). If the placement design pass ever finds a real
+boot-time referent (the one startup reservation), that is a NEW question
+presented then, not a survival of this row (#52).
 
-## Why the context parameter `<Ctx>`
-
-CkLang has [no garbage collector](../principles.md) (locked decision). Memory is managed by **actor-local arenas with ownership transfer on send**. The `<Ctx>` parameter is how a function's signature declares *which arena* allocations land in — the calling actor's arena, a scoped arena set up by a `with` block, the message-send arena that participates in cross-actor ownership transfer, etc.
-
-This makes allocation a *visible* effect, the same way `File` and `Net` are visible. A function that allocates in arena `A` cannot be silently called from a context that allocates only in arena `B`: the effect row catches the mismatch at compile time.
-
-## Contract (sketch)
-
-```
-effect Alloc<Ctx> { }   // no operations; marker only
-```
-
-The compiler treats `Alloc<Ctx>` as a tag the type system propagates through call sites, not as an effect with user-callable operations.
-
-## What is locked
-
-- **Existence as a marker effect.** Confirmed in [../effects.md](../effects.md).
-- **Role.** Allocations are tracked through the effect system, not through a separate type discipline.
-- **The "no GC" commitment.** Actor-local arenas + ownership transfer on send is the load-bearing design that `Alloc<Ctx>` makes visible at the call-site level. See [../principles.md#no-gc](../principles.md) and [../runtime.md#the-native-floor](../floor.md).
-
-## What is *not yet* locked
-
-- The full shape of `Ctx` — likely a type-level identifier for an arena, but the encoding (phantom marker, kind, structural) is part of the stdlib design pass.
-- Whether `with arena { … }`-style scoping syntax materializes as a separate language construct, or as ordinary actor / function nesting with the effect row carrying the change.
-- Interaction with `Async` — does yielding across an `Async` point carry the `Alloc<Ctx>` context with it? Almost certainly yes; not yet written down.
-- Interaction with the meta-substrate `AllocationOccurred` event — the variant exists (see [../meta-stream.md](../meta-stream.md)), but the binding from `Alloc<Ctx>` site to event payload is part of the stdlib design pass.
-
-These are deferred to the stdlib design phase. The marker effect exists; its operational details follow once arenas are fully written up.
-
-## No `test` block?
-
-`Alloc<Ctx>` is a marker effect. The mandatory `test` block on effect declarations is for *operation* effects — there are no operations to mock. The compiler's marker-effect rule carves this out; see [../effects.md](../effects.md).
-
-## See also
-
-- [../effects.md#operation-effects-vs-marker-effects](../effects.md) — marker effects in general.
-- [../principles.md#no-gc](../principles.md) — the no-GC commitment; load-bearing for record/replay, time-travel, and the failure-and-observation model.
-- [../runtime.md](../runtime.md) — arenas as a floor primitive, ownership transfer as message transport.
+The actor-local-arena / ownership-transfer / `<Ctx>`-arena-selection model this
+page once specified was Rust imported under another name and is condemned with
+the row. Nothing else survives.

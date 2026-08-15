@@ -6,7 +6,7 @@
 
 `TraceId` is the correlation identifier used in `MetaEvent` envelopes (see [../meta-stream.md](../meta-stream.md)). Every event the meta substrate emits carries a `TraceId`. Subscribers reconstruct causality across the program by grouping events that share an ID.
 
-Locked in [../types.md#standard-stdlib-types](../values.md).
+Locked in [../values.md](../values.md).
 
 ## Why a distinct type
 
@@ -35,7 +35,7 @@ The exact propagation rules are part of the meta-substrate design and will be fi
 
 ## What is locked
 
-- **Existence and role** ([../types.md#standard-stdlib-types](../values.md)).
+- **Existence and role** ([../values.md](../values.md)).
 - **Present on every `MetaEvent`** envelope (see [../meta-stream.md](../meta-stream.md)).
 - **Opaque to user code.** The token is not parsed or manipulated structurally; equality and display are the user-facing operations.
 
@@ -50,4 +50,4 @@ The exact propagation rules are part of the meta-substrate design and will be fi
 
 - [../meta-stream.md](../meta-stream.md) — primary consumer; trace correlation across the event stream.
 - [effect_meta.md](effect_meta.md) — the substrate effect.
-- [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.
+- [../values.md](../values.md) — canonical role declaration.

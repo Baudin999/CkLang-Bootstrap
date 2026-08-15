@@ -2,13 +2,13 @@
 
 **Status: Locked existence; operation surface pending the stdlib design pass.**
 
-The built-in generic containers. Their existence is committed (see [../types.md#built-in-primitives](../values.md)); the exact methods and traits are not yet locked.
+The built-in generic containers. Their existence is committed (see [../values.md](../values.md)); the exact methods and traits are not yet locked.
 
 ## `List<T>`
 
 An ordered, indexable sequence of `T` values.
 
-The empty case **is not its own type** — `List<T>` includes the empty list. The pattern-match form `[]` distinguishes empty from non-empty at the call site. See [../types.md#the-rule-does-not-generalize-to-other-collections](../values.md) for why this differs from `String` / `EmptyString`.
+The empty case **is not its own type** — `List<T>` includes the empty list. The pattern-match form `[]` distinguishes empty from non-empty at the call site. See [../values.md](../values.md) for why this differs from `String` / `EmptyString`.
 
 Expected surface (sketched):
 
@@ -50,7 +50,7 @@ Element type `T` must satisfy structural equality and (likely) `Hash`.
 
 Heterogeneously-typed fixed-arity product.
 
-**Tuple literal syntax is open** per [../types.md#built-in-primitives](../values.md). Candidates: `(a, b)`, `{a, b}`, `Tuple { a, b }`. The decision affects:
+**Tuple literal syntax is open** per [../values.md](../values.md). Candidates: `(a, b)`, `{a, b}`, `Tuple { a, b }`. The decision affects:
 
 - Pattern matching syntax for tuples.
 - Whether tuples are visually distinct from grouping parentheses and from record literals.
@@ -62,7 +62,7 @@ Until locked, prefer named records over tuples for anything with more than two c
 - **Existence.** All four types exist as built-in generics.
 - **Immutability.** Operations produce new collections; in-place mutation only inside actor state.
 - **No null elements.** A `List<T>` does not contain "missing" entries; use `List<T or None>` if you want optional entries.
-- **No covert allocation.** Constructing a collection allocates; the function's effect row carries `Alloc<Ctx>` for the relevant context (see [effect_alloc.md](effect_alloc.md)).
+- **No allocation at all.** A collection's footprint is a compile-time fact: a declared `List<T, N>` field is laid out as descriptor + N × stride at a compiler-computed offset by the one Σ-offset record law (#51 r3). There is no allocation event to mark, and no effect row carries one — the `Alloc<Ctx>` marker is CONDEMNED (#52, [effect_alloc.md](effect_alloc.md)).
 
 ## What is pending design
 
@@ -79,4 +79,4 @@ Until locked, prefer named records over tuples for anything with more than two c
 - [../values.md](../values.md) — declarations, generics, pattern matching.
 - [../syntax.md](../syntax.md) — list-pattern syntax.
 - [type_strings.md](type_strings.md) — `String` is *not* a collection; the non-empty rule is deliberately non-uniform with `List<T>`.
-- [effect_alloc.md](effect_alloc.md) — every collection construction is an `Alloc<Ctx>` site.
+- [effect_alloc.md](effect_alloc.md) — why there is no allocation effect: `Alloc<Ctx>` is CONDEMNED (#52); a collection's memory is N × stride at a compile-time offset (#51 r3).

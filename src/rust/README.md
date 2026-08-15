@@ -84,13 +84,10 @@ until more than one developer commits ([01-front-end.md §Quality gates](../../d
    `# expected:` sections byte-for-byte. `CK_BLESS=1 cargo test` rewrites
    the expected sections in place — see
    [`../../tests/README.md`](../../tests/README.md) for the workflow.
-2. **Pre-commit hook** at [`../../.githooks/pre-commit`](../../.githooks/pre-commit).
-   Runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
-   and `cargo test`. Install once after cloning:
-
-   ```sh
-   ../../scripts/install-hooks.sh
-   ```
+2. **The manual gate** — `scripts/test.sh`, run via `scripts/test-rotate.sh`
+   (CLAUDE.md §7: no CI, no git hooks). It runs `cargo fmt --check`,
+   `cargo clippy --workspace --all-targets -- -D warnings`, and the full
+   test suite.
 
 `#![forbid(unsafe_code)]` at every crate root. `clippy::all` + `clippy::pedantic`
 deny-listed workspace-wide via `[workspace.lints]` in

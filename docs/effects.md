@@ -16,7 +16,14 @@ function that uses one must declare it in its `effect` row.
 Two kinds:
 
 - **operation effects** — callable as `EffectName::op(args)`;
-- **marker effects** — no body, raised implicitly (`Alloc<Ctx>`).
+- **marker effects** — no body, raised implicitly. The one instance the
+  standard set ever had, `Alloc<Ctx>`, is **CONDEMNED** (#52) — IST scaffolding
+  over the condemned seam, never SOLL; it dies with `Arena.ck` at #49's
+  endpoint (see [stdlib.md](stdlib.md) and
+  [plan_determinism.md](../plan_determinism.md)). The mechanism remains
+  available; no live marker occupies it. Should the placement design pass
+  find a real boot-time referent, that is a NEW question presented then
+  (#52) — never this marker revived.
 
 Overloading is allowed **only** inside effect declarations, and in the standard
 set only for `Panic::raise`.
@@ -72,8 +79,10 @@ the multi-implementation case only. It is never per-actor. Test runs ignore
 `config.*.ck` entirely and resolve to the bundled mocks.
 
 Composed effects declare a `permits` capability budget bounding which effects
-their providers may use beyond the always-permitted set (`Alloc<_>`, `Meta`,
-`Panic`).
+their providers may use beyond the always-permitted set (`Meta`, `Panic`).
+`Alloc<_>` was removed from that set by ruling #52 — memory is reserved at
+startup and the runtime never allocates, so the row has no lawful runtime
+referent.
 
 `Assert` is an ordinary effect on this machinery, not an exception to it: a
 `test fn` names `effect Assert` in its row and `Assert::check(cond, msg)` sends
@@ -257,12 +266,3 @@ over-declaration check when it lands. Do not clean it up.
 - Provider value injection, the config error-code range, the `CK_ENV` CLI
   mechanism and the value-typing surface are all pending in the configuration
   layer.
-- **The `Alloc<Ctx>` marker effect needs a ruling.** It is named above as a
-  marker effect and as a member of the always-permitted capability set, which
-  reads as "any fn may touch memory acquisition". Under the MANDATORY RULE and
-  #17 nothing acquires memory while the program runs: the single reservation is
-  taken when the application starts, at one unit boundary
-  ([floor.md](floor.md), [sizes.md](sizes.md)), so a per-fn `Alloc` row has no
-  run-time referent. Whether the effect survives as the *boot-time* reservation
-  marker, narrows to `Bootstrap.ck`, or is deleted outright is unruled —
-  recorded, not resolved.

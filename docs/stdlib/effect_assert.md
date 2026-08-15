@@ -152,7 +152,7 @@ environment (see [modules.md](../modules.md)):
   `guard`, the commit gate, the provider seam.
 - [type_err.md](type_err.md#assertviolation) — `AssertViolation`, the bare `Error`
   that `guard` raises.
-- [effect_panic.md](effect_panic.md) — the raise transport `guard` borrows;
+- [effect_panic.md](effect_panic.md) — the raise transport `guard` rides;
   contrast with the accountable-failure model.
 - [../errors.md](../errors.md) — returned errors vs. raised panics, and why
   `effect Panic` is a smell.

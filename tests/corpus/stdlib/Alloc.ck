@@ -1,3 +1,11 @@
+// CONDEMNED — IST scaffolding, never SOLL (#49, #52). The model below —
+// regions carved by a runtime CURSOR, "going out of scope" as push-and-pop —
+// is the thing CLAUDE.md §1 says DOES NOT EXIST. Placement is compile-time by
+// the record law (#51 r3); all memory is reserved at startup; the runtime
+// never allocates (MANDATORY RULE, #17). This unit never promotes — it dies
+// in staging at #49's endpoint (docs/stdlib.md, effects table). Retirement:
+// plan_determinism.md · the placement family. Do not build on it.
+//
 // Alloc.ck — the CkLang region library: "give me a region, I cut it up myself."
 //
 // This sits DIRECTLY on the OS floor (`Floor.mmap`/`munmap`/`address_at`/`load`/

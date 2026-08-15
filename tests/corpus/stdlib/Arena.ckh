@@ -1,6 +1,11 @@
 mod Arena
 
 """
+CONDEMNED — IST scaffolding, never SOLL (#49, #52): placement is compile-time
+by the record law (#51 r3); the runtime never allocates (MANDATORY RULE). This
+unit never promotes — it dies in staging at #49's endpoint. Retirement:
+plan_determinism.md · the placement family. Do not build on it.
+
 The bump arena — the public surface. Impl (real lowered CkLang over the
 Memory floor) in Arena.ck. Canonical: stdlib.md §8 (FS5-Arena) + plan.md §2.
 

@@ -91,12 +91,17 @@ reader does not implement them.
 
 ### Determinism makes replay real
 
-Handles are arena-relative `(arena-id, offset)`, never absolute pointers, so an
-arena is relocatable and snapshot-able: a `memcpy` is a valid snapshot with no
-pointer fix-up, and replay is stable. Handles are intra-arena only — `send`
-copies, so no cross-actor arena reference exists; the only identity that
-crosses is a tag or `ActorId`.
-— `docs/impl/memory-model/determinism-and-observability.md:24-31,73-75`
+Every value occupies a slot whose `(offset, size)` the **compiler** computed
+under the one Σ-offset record law ([sizes.md](sizes.md)) — there are no
+absolute pointers, no arena ids, no relocation, and no runtime identity to fix
+up. The snapshot property follows directly: a unit's plex is a byte range at a
+compile-time offset, so a `memcpy` of it is a valid snapshot with no pointer
+fix-up, and replay is stable. Nothing references across unit boundaries —
+`send` copies, so the only identity that crosses is a tag or `ActorId`.
+(The older `(arena-id, offset)` handle/relocation narration from
+`docs/impl/memory-model/determinism-and-observability.md:24-31,73-75` was
+cursor-era vocabulary; under DET-6's slot ruling the property holds without
+any runtime handle at all.)
 
 **IST —** that property is currently defeated at one door: **DET-9**
 (owner-confirmed, 2026-08-13, LIVE) — `Floor::mmap`'s ASLR base is program-observable through

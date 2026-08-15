@@ -65,5 +65,5 @@ A subprocess's stdout / stderr stream into the parent via `Bytes`, never via sha
 
 - [../effects.md](../effects.md) — effect mechanics.
 - [../actors.md](../actors.md) — actor lifecycle, including `Main`.
-- [../types.md#actor-bounded-resources](../values.md) — resource discipline for child processes.
+- [../values.md](../values.md) — resource discipline for child processes.
 - [type_strings.md](type_strings.md) — the `String` / `EmptyString` split that `env` uses.

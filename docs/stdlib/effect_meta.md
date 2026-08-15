@@ -8,7 +8,7 @@
 
 ## Why `Meta` exists
 
-Raised panics (`Panic::raise`), every `assert` observation, actor lifecycle events, supervisor decisions, message passing, HTTP request completion, and (in `debug` mode) every function entry/exit and match arm — all of this emits to `Meta`. The AI consumes this stream and self-corrects: a failing assert produces a `Meta::emit(AssertEvaluated { passed: false, … })` event that the AI sees in real time, with the full envelope including hint, stacktrace, and trace correlation.
+Raised panics (`Panic::raise`), every `assert` observation, actor lifecycle events, supervisor decisions, message passing, HTTP request completion, and (in `debug` mode) every function entry/exit and match arm — all of this emits to `Meta`. The AI consumes this stream and self-corrects: a failing assert produces a `Meta::emit(AssertEvaluated { passed: false, … })` event that the AI sees in real time, with the full envelope including hint, site span, and trace correlation — the raise trail is read from the **raise cell** (#50), span-only (#46(3)), never from a field of the error value.
 
 Without `Meta`, the AI is reduced to log-scraping. With it, the AI has typed, structured, schema-stable access to every interesting moment in the program's execution.
 

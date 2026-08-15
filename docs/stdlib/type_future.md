@@ -6,7 +6,7 @@
 
 `Future<T>` is the handle returned by spawning an `Ephemeral` actor that returns a non-`Unit` value. It is the language's Task / Promise shape — a way for the spawner to retrieve the actor's eventual return value.
 
-Locked in [../types.md#standard-stdlib-types](../values.md) at the role level.
+Locked in [../values.md](../values.md) at the role level (originally recorded in the historical `types.md`, absorbed 2026-08-13).
 
 ## What is currently locked
 
@@ -54,4 +54,4 @@ All three are open. Locking `Future<T>` before they're answered risks needing to
 - [../actors.md](../actors.md) — actor lifetimes, `Ephemeral` / `Singleton` / `Bound`.
 - [actor lifetime](../actors.md) — the open record on actor-lifetime sub-questions.
 - [effect_async.md](effect_async.md) — `await` is an async-yielding point.
-- [../types.md#standard-stdlib-types](../values.md) — canonical role declaration.
+- [../values.md](../values.md) — canonical role declaration.

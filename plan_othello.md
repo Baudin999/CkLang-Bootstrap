@@ -1,5 +1,8 @@
 # plan_othello — the Othello ML track (ACTIVE)
 
+> STATUS: ACTIVE — owner commission 2026-08-13 (ML side track; indexed in
+> CLAUDE.md §6).
+
 Owner commission, 2026-08-13. The track's question, in the owner's words:
 *can the integer ML do transferred learning — learn the game, find the
 diagonal representation by switching off neurons, and transfer that

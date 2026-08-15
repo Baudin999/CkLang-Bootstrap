@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Run the same quality gates the pre-commit hook enforces, so devs can
-# verify locally without staging. Mirrors .githooks/pre-commit by design:
-# any divergence between this and the hook is a bug.
+# The local quality-gate entrypoint. CLAUDE.md §7: NO CI, no git hooks —
+# this script, run via test-rotate.sh, IS the gate. (The former
+# .githooks/pre-commit was never installed, diverged, and was deleted
+# 2026-08-15.)
 #
 # Corpus mode (`--corpus[:NAME[:FILE]]`) skips the gates and instead runs the
 # role-aware corpus harness in inspect mode over a corpus subtree, printing

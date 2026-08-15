@@ -1,3 +1,11 @@
+// CONDEMNED — IST scaffolding, never SOLL (#49, #52). A bump allocator with a
+// runtime cursor, a 65536-byte magic capacity, "growth/chaining is a later
+// slice", and an OOM raise as the mechanism: every one of these is a §1 STOP
+// tell. Placement is compile-time by the record law (#51 r3); the runtime
+// never allocates (MANDATORY RULE, #17). This unit never promotes — it dies
+// in staging at #49's endpoint. Retirement: plan_determinism.md · the
+// placement family. Do not build on it.
+//
 // Arena — impl: the `fn main` bump allocator over the Memory floor (FS5-Arena).
 // Public surface + prose in Arena.ckh. Ordinary CkLang — records of words in an
 // mmap'd region, `Floor::{load,store,address_at}` machine ops, and a REAL LC10

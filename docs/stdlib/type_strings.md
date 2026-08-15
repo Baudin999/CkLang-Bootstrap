@@ -2,7 +2,7 @@
 
 **Status: `String` and `EmptyString` semantics are locked. `Bytes` is sketched. Mutable buffer (`StringBuf`) is pending.**
 
-The canonical reference is [../types.md#the-string-and-emptystring-types](../values.md). This file is the stdlib-reference view: what you have, what it does, why the split exists.
+The canonical reference is [../values.md](../values.md). This file is the stdlib-reference view: what you have, what it does, why the split exists.
 
 ## `String` is structurally non-empty
 
@@ -104,6 +104,6 @@ The shape of tuple literals — `(a, b)`, `{a, b}`, or something else — is ope
 
 ## See also
 
-- [../types.md#the-string-and-emptystring-types](../values.md) — canonical reference.
+- [../values.md](../values.md) — canonical reference.
 - [effect_panic.md](effect_panic.md) — why `hint: String` matters.
 - [effect_file.md](effect_file.md), [effect_net.md](effect_net.md) — primary `Bytes` consumers.

@@ -1,6 +1,11 @@
 mod Alloc
 
 """
+CONDEMNED — IST scaffolding, never SOLL (#49, #52): placement is compile-time
+by the record law (#51 r3); the runtime never allocates (MANDATORY RULE). This
+unit never promotes — it dies in staging at #49's endpoint. Retirement:
+plan_determinism.md · the placement family. Do not build on it.
+
 The CkLang region library — the whole memory model, one tier above the floor
 (the public header; bodies in `Alloc.ck`). `os_acquire`/`os_release` build and
 release the `(offset, size)` `Region` fence over the raw `Floor::mmap`/`munmap`

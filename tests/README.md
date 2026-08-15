@@ -6,18 +6,24 @@ self-hosted compiler in `../src/ck` will load the same files and must
 produce byte-identical output.
 
 The framework, fixture format, and long-term plan are documented in
-[`../docs/compiler-level-testing.md`](../docs/compiler-level-testing.md).
-This README covers the slice-1 surface — what works today.
+[`../docs/testing.md`](../docs/testing.md) (the historical
+`docs/compiler-level-testing.md` was absorbed on 2026-08-13 and lives only
+in git history). This README covers the slice-1 surface — what works today.
 
 ## Layout
 
 | Directory | Topic of the fixtures inside |
 |---|---|
 | `lex/` | Lexer behavior — token kinds, spans, error recovery. |
-| `parse/` | Parser behavior — CST/AST shape. *(empty until parser lands.)* |
-| `resolve/` | Name resolution and the effect-uniqueness pass. *(empty for now.)* |
+| `parser/` | Parser behavior — CST/AST shape, grouped by topic. |
+| `resolve/` | Name resolution and the effect-uniqueness pass. |
+| `types/` | Type-checker fixtures. |
 | `capability/` | The **capability matrix** — one cell per (law, position) of the back half (lowering / codegen / running). Not a front-end topic; see below. |
 | `sizes_pin/` | The **sizes pin** (`plan_sizes.md` Stage 0) — `ckc sizes` / `ckc run --mem` / exit codes for every `corpus/` directory, frozen byte-for-byte. Not `.cktest` fixtures; see [`sizes_pin/README.md`](sizes_pin/README.md). |
+| `corpus/` | Whole-program apps with the shared stdlib — inspected by the corpus harness (`ck_driver/tests/corpus.rs`), sized by `sizes_pin/`, frame-pinned by `frame_pin/`. |
+| `corpus_test_run/` | Whole-program apps run end-to-end for exit-code truth. |
+| `corpus_parked/` | Parked apps — each carries a reproduced parking reason pinned at a named commit; see [`corpus_parked/README.md`](corpus_parked/README.md). |
+| `frame_pin/` | Frame-layout pins, one `.pin` per corpus app, reconciled by `ck_driver/tests/frame_reconcile.rs`. |
 
 A fixture is a single `.cktest` file. Sub-directories group by topic; they
 are not a syntax convention. The conformance harness recursively walks
@@ -165,8 +171,9 @@ Sections:
 
   E0015: 5, 1
   ```
-- **`# tests`** — reserved by [`compiler-level-testing.md`](../docs/compiler-level-testing.md)
-  for CkLang `test fn` declarations using `Testing::trap`. The v0 harness
+- **`# tests`** — reserved by [`../docs/testing.md`](../docs/testing.md)
+  (recorded in the historical `compiler-level-testing.md`) for CkLang
+  `test fn` declarations using `Testing::trap`. The v0 harness
   preserves a `# tests` block verbatim but does not evaluate it. Once the
   parser, name resolver, and effect resolver land, fixtures will
   gradually migrate from `# expected:` snapshots to structural traps
@@ -212,7 +219,7 @@ in place. The result is idempotent — re-blessing a blessed file is a no-op.
 ## What slice 1 does *not* enforce yet
 
 - The full `.cktest` contract from
-  [`compiler-level-testing.md`](../docs/compiler-level-testing.md):
+  [`../docs/testing.md`](../docs/testing.md):
   `Testing::trap`, auto-DI'd compiler artifacts in `# tests` blocks,
   mutation testing, fuzz testing, static-metric validation. Each lands
   alongside the compiler stage it depends on.

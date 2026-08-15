@@ -35,6 +35,9 @@ apart:
 - `docs/decisions/…` — a locked ledger. Open it.
 - `plan_grammar.md` · `plan_sizes.md` · `plan_determinism.md` — the **active**
   plans. Open them.
+- `plan_call_stack.md` (RULED, #46) · `plan_stdlib.md` (RATIFIED, #53) —
+  **binding** plans; #46/#53 cite into them as law. Open them.
+  `plan_othello.md` — the owner's ML side track, live.
 - Any other `plan_*.md`, `slice_*.md` or `docs/impl/…` reference — the
   historical file the decision was *recorded* in. Those files were absorbed into
   this tree on 2026-08-13 and now live only in git history. **The dated owner

@@ -6,7 +6,7 @@ operation contracts (full parameter binding, streaming result sets,
 transactions) evolve in the standard-library design pass — see
 [open questions](../README.md) and the "What is pending design" section below.
 
-This effect closes the long-open sub-question of [open-questions.md #9](../README.md): **databases are a stdlib
+This effect closes the long-open sub-question recorded as #9 in the historical `open-questions.md` (absorbed 2026-08-13 into the [docs tree](../README.md); the record lives in git history): **databases are a stdlib
 capability, and the capability is named `Sql`, not `Db`.** `Db` implied an
 ORM-shaped data-access abstraction; `Sql` is the honest capability — *speak SQL
 to a relational engine*. Anything richer (query builders, migrations, an ORM)
@@ -215,11 +215,12 @@ Why these five:
 | `Rand` | Client-generated identifiers (statement names, request correlation IDs). |
 | `Log` | Slow-query and reconnect logging. |
 
-`Alloc<_>`, `Meta`, and `Panic` are **always permitted** and never listed: the
-compiler auto-attaches `Alloc<Ctx>` to any constructing scope, `Meta` is
+`Meta` and `Panic` are **always permitted** and never listed: `Meta` is
 implicitly bound in every actor, and `Panic` is the universal failure
-transport. The `permits` clause lists only the *grantable* capabilities — the
-ones a budget could meaningfully deny.
+transport. (`Alloc<_>` was formerly in this set; ruling #52 REMOVED it — there
+is no allocation event to mark, see [effect_alloc.md](effect_alloc.md).) The
+`permits` clause lists only the *grantable* capabilities — the ones a budget
+could meaningfully deny.
 
 A provider need not use every permitted effect. The budget is a **ceiling, not
 a floor**: the embedded SQLite provider below uses only `File` (well within the
@@ -347,8 +348,8 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
 ## What is locked
 
 - **Existence and name.** `Sql` is a standard effect; the capability is named
-  `Sql` (not `Db`). This closes the `Db` sub-question of
-  [open-questions.md #9](../README.md).
+  `Sql` (not `Db`). This closes the `Db` sub-question (historical
+  `open-questions.md` #9; resolved 2026-05-24, see [../stdlib.md](../stdlib.md)).
 - **Composed effect / encapsulation.** Contract operations are rowless;
   providers carry the lower-effect rows; callers see only `effect Sql`.
 - **The `permits` capability budget** and its enforcement as a compile error.
@@ -389,4 +390,4 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
 - [effect_async.md](effect_async.md) — blocks the server-provider and streaming shapes.
 - [type_collections.md](type_collections.md) — `Map`/`List`; `Map` lookup return-shape is pending.
 - [type_strings.md](type_strings.md) — why `SqlValue::Text` carries `String or EmptyString`.
-- [../types.md#actor-bounded-resources](../values.md) — the socket-in-the-actor discipline the `PgClient` provider relies on.
+- [../values.md](../values.md) — the socket-in-the-actor discipline the `PgClient` provider relies on.

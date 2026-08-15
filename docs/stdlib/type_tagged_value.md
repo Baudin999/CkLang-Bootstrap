@@ -1,6 +1,6 @@
 # `TaggedValue` — runtime-tagged value
 
-**Status: Pending.** Exact shape is open per [../open-questions.md#5-taggedvalue-shape](../README.md). What's locked is that the type *exists*, that it is a stdlib closed sum, and that it ranges over the language's primitives plus user-defined records and variants.
+**Status: Pending.** Exact shape is open (recorded as open-question #5 in the historical `open-questions.md`, absorbed 2026-08-13 into the [docs tree](../README.md); the record lives in git history). What's locked is that the type *exists*, that it is a stdlib closed sum, and that it ranges over the language's primitives plus user-defined records and variants.
 
 ## Role
 
@@ -43,7 +43,7 @@ The shape lands when [open question #5](../README.md) is closed, alongside the s
 
 ## See also
 
-- [../open-questions.md#5-taggedvalue-shape](../README.md) — canonical open-question record.
+- [../README.md](../README.md) — the docs index; the original open-question record (`open-questions.md` #5) lives in git history.
 - [../meta-stream.md](../meta-stream.md) — primary consumer.
 - [effect_meta.md](effect_meta.md) — the substrate effect.
 - [type_primitives.md](type_primitives.md), [type_strings.md](type_strings.md), [type_collections.md](type_collections.md) — what `TaggedValue` ranges over on the primitive side.

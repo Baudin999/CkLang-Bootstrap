@@ -180,9 +180,13 @@ effect Assert {
   over which asserts aggregate and poison accumulates is the **entire call chain
   from the actor's trigger** — the HTTP handler or the message handler, root to
   return. The chain is **within the triggered actor**; an outgoing message that
-  triggers another actor begins a *new* scope there (consistent with stacktraces
-  stopping at the actor boundary). There are **no finer (nested-scope) or coarser
-  (multi-message) units** for now.
+  triggers another actor begins a *new* scope there (consistent with the raise
+  trail stopping at the actor boundary — #46(3): the trail lives in the raise
+  cell, per-unit). There are **no finer (nested-scope) or coarser
+  (multi-message) units**. (**ANCHORED 2026-08-15:** the former "for now" here
+  belongs to the deferred transaction-machinery design pass named in the next
+  bullet — any finer/coarser unit is a question for that pass; the assert
+  slice (#46(8)) finalizes `guard` without reopening the scope unit.)
 - **Transaction machinery — DEFERRED.** The atomic staging + commit/rollback of
   that scope's state mutations and outgoing sends is its own later design pass.
   Until it exists, a poisoned chain has its **non-transactional** consequences
@@ -203,7 +207,10 @@ effect Assert {
   `Panic::raise` call and contributes no `effect Panic` (§4).
 - The raised payload is an **`Error`** ([`decisions-error-and-type-model.md`
   §4](decisions-error-and-type-model.md)) so it carries `hint`, `site`,
-  `stacktrace`, `cause`. It is **bare** (§5 of the error doc — bare-by-default):
+  `stacktrace`, `cause`. (**AMENDED 2026-08-15 (#46(3)):** three fields —
+  `stacktrace` died by deletion; the trail is **span-only** and lives in the
+  **raise cell**, #50, never in the payload.) It is **bare** (§5 of the error
+  doc — bare-by-default):
   the predicate/explanation lives in the `hint`, not in a duplicated payload
   field.
 

@@ -112,7 +112,33 @@ Swift-protocol-property style), not an error-only hack:
 - Trait fields **generalize**: e.g. `trait Identified { id: u64 }`,
   `trait Timestamped { at: Instant }`.
 
-**`Error` is a trait with four fields:**
+**AMENDED (owner directive 2026-08-15, MANDATORY-RULE sweep): `Error` is a
+trait with THREE fields.** The `stacktrace` field **died by deletion** (#46(3),
+SPAN-ONLY, landed 2c). Two things in the original four-field form contradict the
+MANDATORY RULE and are retired with it: a `List<Frame>` snapshot inside every
+error value is a data-dependent size in a value the compiler must place, and
+"filled by the runtime" describes the runtime doing work the compiler owns.
+Where the trail lives now: the **raise cell**, a declared CkLang record placed
+by the one Σ-offset record law in **its unit's** plex, fields read by ordinary
+field law (#50) — per-unit today, per-seat at parallel dispatch (#46(1)), never
+one global program field. Its capacity is the **derived stack depth**, one fold
+— never a magic constant — and appends are cell stores in the already-taken
+branch, so the happy path carries zero instructions (#46(2)). The live form:
+
+```
+trait Error {
+  hint:  String            // required — author-supplied at construction, non-empty
+  site:  SourceLoc         // provided — the COMPILER fills it; a SPAN, never a string
+  cause: Error or NoCause  // provided — the in-scope handled error, else NoCause
+}
+```
+
+The remaining "provided" fields are compile-time facts stored into
+compiler-placed slots by ordinary field law: `site` is a span the compiler
+knows, `cause` is a store at the raise/creation site. Nothing here is a runtime
+allocation and nothing has a size the compiler cannot compute.
+
+**SUPERSEDED — the 2026-05-26 four-field form, kept for history:**
 
 ```
 trait Error {
@@ -127,15 +153,24 @@ trait Error {
   a Scala trait `val` is inherited). This is **not** inheritance (`extends` does
   not exist — CkLang has No classes) and **not** `with` (which is value-level
   copy-override). The `traits Error` clause *is* the whole mechanism.
-- Every error value therefore exposes `e.hint`, `e.site`, `e.stacktrace`,
-  `e.cause` as plain field reads.
+- Every error value therefore exposes `e.hint`, `e.site`, `e.cause` as plain
+  field reads. (**AMENDED 2026-08-15:** `e.stacktrace` is gone — #46(3).)
 - The `hint` is mandatory and non-empty (`String` is structurally non-empty), so
   an error with an empty hint does not type-check. It is the **trailing
   constructor argument** for positional variants, or a `hint:` field for
   named-field variants.
-- The **`stacktrace` is captured at creation (a snapshot), not by unwinding** —
-  so a *returned* error carries a full stacktrace exactly as a raised one does.
-  Richness is a property of the value, independent of transport.
+- **AMENDED (owner directive 2026-08-15, MANDATORY-RULE sweep) — SUPERSEDED by
+  #46(3).** Was: "the `stacktrace` is captured at creation (a snapshot), not by
+  unwinding — so a *returned* error carries a full stacktrace exactly as a
+  raised one does. Richness is a property of the value, independent of
+  transport." No error value carries a trail. What survives of the intent is
+  the transport-independence: the trail is recorded in the **raise cell** by the
+  branch that was already taken (#46(2)), so it costs the happy path nothing and
+  is equally available whichever transport the failure used. Known DEBT, flagged
+  by #46(2) against the MANDATORY RULE: the trail guard is proven dead only over
+  the APP's modules — a stdlib raise chain can truncate the REPORT — so it is
+  **not** yet a proven-dead backstop and stays a registered §1 violation until
+  the fold widens or unpriced raising chains are refused.
 - **Monomorphization makes this cheap:** used as a *bound* on a generic
   (`fn f<E traits Error>(e: E) -> String { e.hint }`), `e.hint` is a direct
   field access per concrete type — no vtable, no envelope.
@@ -334,12 +369,25 @@ converging toward a **non-fatal meta-substrate observation that continues**
 ## Supporting types (`stdlib/type_err.md`)
 
 - `NoCause` — zero-field sentinel; `cause: Error or NoCause`.
-- `Frame` — stack-frame element in `stacktrace`.
-- `SourceLoc` — compiler-injected `file:line:col`.
+- `Frame` — **AMENDED (owner directive 2026-08-15, MANDATORY-RULE sweep):** was
+  "stack-frame element in `stacktrace`". There is no `stacktrace` field (#46(3));
+  `Frame` is a **span pair** — `{ fn_site, call_site }`, indices into source, no
+  strings in the binary — and it is an element of the **raise cell's** trail,
+  whose capacity is the derived stack depth (#46(2), #50).
+- `SourceLoc` — **AMENDED (same sweep):** compiler-injected, and **span-only**
+  (`{ file, start, end }`) per #46(3) — never a rendered `file:line:col` string
+  in the binary; line/col are computed by the reader from the span.
 - `AssertFailed`, `Exception::*` — currently "always raised, never returned/
   matched, never in an `or` surface." **`AssertFailed`'s status is subject to the
   assert rewrite (§11).** `Exception::*` (OOM, Unreachable, HardwareFault) remains
   the catastrophic raise family.
+  **AMENDED (same sweep) — `OOM` is not a memory model.** Under the MANDATORY
+  RULE all memory is reserved at startup and the runtime never allocates, so a
+  raise of `Exception::OOM` may exist ONLY as a proven-dead backstop against a
+  bug in the compiler's own bound arithmetic, carrying its one-line proven-dead
+  justification (#16 / DET-7). The moment it can fire for a correct program it
+  HAS become the memory model, and the defect is the missing compile-time bound
+  (a compile ERROR), never the raise.
 
 ---
 

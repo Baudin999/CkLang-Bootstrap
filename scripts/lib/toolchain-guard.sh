@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The toolchain the gates MUST run on — sourced by both `scripts/test.sh` and
-# `.githooks/pre-commit` so the two cannot drift.
+# The toolchain the gates MUST run on — sourced by `scripts/test.sh`.
 #
 # `src/rust/rust-toolchain.toml` pins the compiler, and that pin is load-bearing:
 # rustc 1.96.0 miscompiles the `Vec::into_iter()` drop glue, which surfaces as an
