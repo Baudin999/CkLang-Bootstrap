@@ -369,3 +369,56 @@ doc — design lives in docs/. Full deliberations live in git history
   corpus in the landing gate, and if any program mixes after all, the
   program is fixed — admission to any ledger is CLOSED (#41). S3 inherits
   the refusal and retires or generalizes it when everything is placed. 
+
+49. **M1: approve CONDEMNED_ALLOC_SITES +1 for ml_othello/Othello.ck (392→393)?**
+    (Asked by the stack-phase orchestrator, 2026-08-15; blocks the
+    slice-t0-soundness queue at its step 1 — S2 is parked green behind it.)
+    The app-local `Concat<List<Disc,…>>` impl PLACES elements, so it needs
+    `Alloc::os_acquire` — the only spelling that exists; M1's table is closed
+    by construction and a new site is an owner decision, never a table edit.
+    FOR (a): the app's `++` on a Disc board already executed os_acquire
+    through the stdlib's mis-keyed Int impl — runtime behaviour unchanged,
+    the SOURCE site merely moves to where it honestly belongs; the ratchet
+    count states the truth instead of hiding it under the coherence hole S2
+    closed. AGAINST: still +1 in a shrink-only table, and the owner's
+    standing ruling (2026-08-15) is that an agent grabbing for alloc is
+    presumptively wrong — so the +1 must be justified as attribution
+    honesty, not as new allocation. Alternatives: (b) Board.cells becomes
+    List<Int,64> — no new site, but deletes the "user element type, same one
+    law" capability the app demonstrates; (c) park ml_othello entirely.
+    The finished work awaits at `slice-s2-commit2-parked` (324f22d2):
+    ml_othello checks clean, pure CkLang, stride 8 measured twice, pins
+    re-measured (inventory 263→282: 8 re-attributed, 11 genuinely new,
+    stated not excused). Ruling (a) → cherry-pick 324f22d2, land S2
+    (aa74621d), branch goes green.
+
+  -> #49 RULED: NONE OF THE THREE — the question is refused as malformed
+  (watcher, at the owner's direction, 2026-08-15; the owner's words: "this
+  is a prime example — give me the real answer and do not work around").
+  The premises the ruling rejects: (a) grows a shrink-only table; (b)
+  launders the same runtime acquisition through the already-condemned Int
+  impl while erasing the capability the app demonstrates; (c) parks the app
+  to buy a green gate. All three are workarounds around the same defect.
+  THE REAL ANSWER: `set_cell` writes one 8-byte slot at a compiler-known
+  offset inside a 512-byte board whose layout is fully determined at
+  compile time — it never needed an allocation. It reaches os_acquire only
+  because the bootstrap lowers every producing expression by acquiring a
+  region at runtime: the compiler does not yet compute the RESULT SLOT of
+  temporaries. That is the temporaries half of the slot model, and
+  plan_determinism.md already names it as the register's retirement
+  ("Stage 3 makes every temporary's (offset, size) compiler-computed, at
+  which point Arena::alloc has no caller and Arena.ck deletes whole").
+  Consequences, executed: CONDEMNED_ALLOC_SITES never grows — not for
+  attribution honesty, not for anything; 324f22d2 is NOT cherry-picked
+  (held as a parked reference: its stride-8 measurements and Sliceable
+  views return alloc-free when placement lands; its Concat impl never
+  does); S2 landed by extraction instead (dc5c4003 — the parked commit's
+  superseded coherence half discarded, dbf71bd2 stands); the 3 ml_othello
+  ratchet reds STAY RED — they now state the truth ("the language cannot
+  yet express a placement without alloc") and are a migration state pinned
+  to an active slice, never blessed; TEMPORARIES PLACEMENT MOVES TO THE
+  FRONT OF THE QUEUE, ahead of slices Z/X/I/E. Standing law recorded the
+  same day by the owner's own hand in CLAUDE.md ("MANDATORY RULE"): no
+  shortcuts, no workarounds; memory reserved at start, no alloc at
+  runtime, provable; less Rust, more CkLang — an agent reaching for a Rust
+  shape or an alloc site is presumptively wrong, both directions.

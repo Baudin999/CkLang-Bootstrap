@@ -1,31 +1,36 @@
 # handoff.md — position of record (OVERWRITE every update, never append)
 
-Updated: 2026-08-14 night · wip_v2 tip: 6bf42c29 — the STACK agent merged
-its Stage 2 (THE TRAIL) under this session; slice-t0-soundness still forks
-from 6b8f83e2, so the phase-close merge REBASES OVER Stage 2 (verify base
-first, counts to tree truth). This session: the TIER 0 SOUNDNESS
-orchestration (gap_selfhost.md §2), on branch `slice-t0-soundness`
+Updated: 2026-08-15 · wip_v2 tip: 6bf42c29 — the STACK agent merged
+its Stage 2 (THE TRAIL) under this session; slice-t0-soundness (now at
+dc5c4003) still forks from 6b8f83e2, so the phase-close merge REBASES OVER
+Stage 2 (verify base first, counts to tree truth). This session: the TIER 0
+SOUNDNESS orchestration (gap_selfhost.md §2), on branch `slice-t0-soundness`
 (worktree .worktrees/slice-t0-soundness), UNMERGED — one full test-rotate +
 merge happen when the phase closes, not before. The STACK agent runs in
 parallel (its own session, .worktrees/slice-stack-2); S5 is THEIRS
 (retires at their Stage 3) and was excluded here. Their position
-is theirs to record. Read first: CLAUDE.md · laws.md · questions.md ·
+is theirs to record. Read first: CLAUDE.md (the owner wrote the MANDATORY
+RULE into its head 2026-08-15) · laws.md · questions.md ·
 gap_selfhost.md (STILL UNTRACKED — owner has not committed or re-ruled #6).
 
-## OPEN OWNER QUESTION — first thing tomorrow, one line
-**M1: approve CONDEMNED_ALLOC_SITES +1 for ml_othello/Othello.ck (392→393)?**
-The app-local `Concat<List<Disc,…>>` impl PLACES elements, so it needs
-`Alloc::os_acquire` — the only spelling that exists; M1's table is closed by
-construction and says a new site is an owner decision, never a table edit.
-FOR: the app's `++` on a Disc board already executed os_acquire through the
-stdlib's mis-keyed Int impl — runtime behaviour unchanged, the SOURCE site
-merely moves to where it honestly belongs. AGAINST: still +1 in a shrink-only
-table. Alternatives: (b) Board.cells becomes List<Int,64> — deletes the
-"user element type, same one law" capability the app demonstrates; (c) park
-ml_othello. The finished work sits at `slice-s2-commit2-parked` (324f22d2):
-ml_othello checks clean, pure CkLang, stride 8 measured twice, pins
-re-measured (inventory 263→282: 8 re-attributed, 11 genuinely new, stated
-not excused). Approve → cherry-pick, then land S2 (below), branch goes green.
+## M1 IS RULED — #49, and it reorders the queue
+**REFUSED AS MALFORMED (owner, 2026-08-15, via the watcher): none of
+(a)/(b)/(c) — all three were workarounds.** The real answer: `set_cell`
+writes one 8-byte slot at a compiler-known offset in a fully-determined
+512-byte board; it reaches `os_acquire` only because the bootstrap lowers
+every producing expression by acquiring a region at runtime. The defect is
+that the compiler does not yet compute the RESULT SLOT of temporaries —
+the retirement plan_determinism.md:82-84 already names. Consequences,
+all executed: the table never grows; 324f22d2 NOT cherry-picked (branch
+kept as parked reference — its measurements and alloc-free Sliceable views
+return when placement lands, its Concat impl never does); S2 landed by
+extraction (dc5c4003); the 3 ml_othello ratchet reds STAY RED, pinned to
+the placement slice — honest migration state, never blessed;
+**TEMPORARIES PLACEMENT is now the front of the queue.** Standing law in
+CLAUDE.md's head, owner's own hand: no shortcuts, no workarounds; memory
+reserved at start, runtime never allocs, provable; less Rust, more CkLang.
+Machine directive (same day): be gentle — broken core, sibling agent;
+EVERYTHING sustained goes through scripts/rotate-exec.sh, cycle the cores.
 
 ## THE SESSION — five of eight holes moved; two landed, one at the wall
 Tier 0 = the bootstrap's under-checking holes (gap_selfhost.md §2, S1–S8).
@@ -62,18 +67,18 @@ Landed on slice-t0-soundness, each verified by the orchestrator's own hand:
   E0706-family hole — pinned, deliberately not fixed). Net Rust +222.
   REJECTED on the way: prefix-wildcarding `assignable` (would make bounds
   stop being an obligation at every boundary — invariance stands).
-- **S2 BUILT AND GREEN ALONE — parked at `slice-s2-parked` (aa74621d).**
-  The let slot runs the coercion relation (plan_values_02 §1b's first
-  surface): `let b: Bool = 5` → **E0702** (reused — the registry treats it
-  position-independently; e0702_slot builder per the e0719 precedent), via
-  `coercion_exists` whose FIRST case is `assignable` itself + the two
-  written coercion clauses (scalar same-class, container bound-only, empty
-  formers, tuple bridge). Widening String<16>→String<64> preserved; E0317
-  interplay correct (one hole, one diagnostic); `let n: u8 = 300` stays
-  clean BY LAW (§1.5 ireduce is total — "they asked for the low byte").
-  BROKEN 42→41 carried in the parked commit. Lands as the branch's next
-  commit THE MOMENT M1 is ruled (it needs commit 2 first or the 3
-  ml_othello ratchet tests sit red).
+- **S2 LANDED — dc5c4003 (extracted from slice-s2-parked; that branch is
+  now deleted).** The let slot runs the coercion relation (plan_values_02
+  §1b's first surface): `let b: Bool = 5` → **E0702** (reused — the
+  registry treats it position-independently; e0702_slot builder per the
+  e0719 precedent), via `coercion_exists` whose FIRST case is `assignable`
+  itself + the two written coercion clauses (scalar same-class, container
+  bound-only, empty formers, tuple bridge). Widening String<16>→String<64>
+  preserved; E0317 interplay correct (one hole, one diagnostic);
+  `let n: u8 = 300` stays clean BY LAW (§1.5 ireduce is total — "they
+  asked for the low byte"). BROKEN 43→42 tightened in the landing commit;
+  the parked commit's superseded coherence draft was discarded (dbf71bd2
+  stands). Capability gate 2/2 green at dc5c4003.
 - **S7 is NOT a hole** — probed at tip: a missing match arm IS refused,
   E0719. The paper's gap collapses to authoring the pin cell (slice X).
 - **Probe facts at tip (re-established; findings.md is gone):** S3 —
@@ -95,9 +100,18 @@ Landed on slice-t0-soundness, each verified by the orchestrator's own hand:
   be LIGHT on the machine (one shared worktree, sequential agents, cargo
   check iteration, targeted test bins only, ONE test-rotate per phase).
 
-## NEXT (in order; the queue is tasks #3–#6)
-1. Owner rules M1 → cherry-pick 324f22d2 → land S2 (aa74621d) → branch
-   green: 574+ passed / 0 failed at targeted scope.
+## NEXT (in order — REORDERED by #49; placement leads)
+1. **TEMPORARIES PLACEMENT (the #49 slice)** — the compiler computes the
+   result slot `(offset, size)` of every producing expression; the
+   annotated `let` bound (S2's law, just landed) is the narrowing fact the
+   fold reads. Design FIRST from docs + plan_sizes §3 / plan_determinism
+   retirement — no new surface expected (`++` and the let annotation are
+   the surface; the gap is the LOWERING). Endpoint: `Arena::alloc` has no
+   caller, `Arena.ck` deletes whole, all 392 condemned sites retire, the
+   3 ml_othello reds flip green with the Disc impls returning ALLOC-FREE
+   (reference: slice-s2-commit2-parked, 324f22d2 — kept for that day).
+   High blast radius: stage it, Stage-0 byte pin in place, owner visibility
+   at each cut.
 2. **Slice Z** (S3+S4): E0715 for every element type (likely DELETING an
    Int-narrowness, not adding arms) + aliases transparent to the sizes
    fold; probes become cells.
@@ -116,11 +130,14 @@ Landed on slice-t0-soundness, each verified by the orchestrator's own hand:
    too; counts to tree truth at the merge, rerere lies).
 
 ## Gates & machinery (this branch)
-- CELL_COUNT 376 · BROKEN 43 (42 after S2 lands) · new codes: E0317 live,
-  E0702 gained the slot surface · parked branches: slice-s2-parked
-  (aa74621d), slice-s2-commit2-parked (324f22d2) — delete after landing.
+- CELL_COUNT 376 · BROKEN 42 (S2 landed, ratchet tightened) · new codes:
+  E0317 live, E0702 gained the slot surface · parked branch:
+  slice-s2-commit2-parked (324f22d2) — KEPT as the placement-era reference
+  (#49); slice-s2-parked deleted after extraction.
 - Every slice so far: fmt 0 · clippy -D warnings 0/0 · targeted suites 0
-  failed (except the 3 ml_othello ratchet tests, red PENDING M1 — honest
-  red, never blessed). No --workspace run was made by anyone (L12 held).
+  failed (except the 3 ml_othello ratchet tests, red PINNED TO the
+  placement slice per #49 — honest red, never blessed). No --workspace run
+  was made by anyone (L12 held).
 - Machine: rotate-exec.sh for everything, pgrep one-build guard, the gate
-  only via test-rotate.sh, broken core 8 excluded, no synthetic load.
+  only via test-rotate.sh, broken core 8 excluded, no synthetic load;
+  owner reminder 2026-08-15: sibling agent active, cycle cores, be gentle.
