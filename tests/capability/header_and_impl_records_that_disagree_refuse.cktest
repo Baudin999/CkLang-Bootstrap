@@ -1,0 +1,56 @@
+# page: /Shape.ckh
+
+// STATUS: WORKS — the refusal IS the law, and WHICH spelling it refuses
+//         against is the fact this cell pins.
+// CELL: the header contract at its one TYPE-bearing overlap — a record
+//       spelled in both files, disagreeing.
+//
+// Law:     a header and its impl are ONE module in two files, so a record has
+//          ONE declaration and it is the header's. An impl-side re-declaration
+//          binds nothing: the impl's own literal is judged against the
+//          HEADER's field list, so a copy that drifts is refused and a copy
+//          that agrees is dead text. One name, one meaning (Law 2).
+// Position: `Pair` declared `{ a, b }` in the header and `{ a }` in the impl,
+//          with the impl constructing it — the smallest program where the two
+//          spellings choose different verdicts.
+//
+// Discriminates: the refusal names field `b`, which is spelled ONLY in the
+// header. `Pair { a: x }` is a COMPLETE literal for the impl's own
+// declaration; it is incomplete only against the header's. A compiler that let
+// the impl copy shadow would accept this page pair, so E0716-on-`b` is the
+// binding direction stated as a number the machine produces, not as prose.
+//
+// Contrast `header_and_impl_const_may_disagree_silently`: a disagreeing CONST
+// is accepted today and the header's value wins in silence. A disagreeing
+// RECORD is not silent — it refuses. Same law, two enforcement states; that
+// cell moves when the const half is enforced, this one does not.
+//
+// Probed 2026-08-16 against the built bootstrap (the probe that deleted the
+// eleven impl-side record copies from Eval.ck, Recognize.ck and Token.ck).
+
+mod Shape
+
+record Pair { a: Int, b: Int }
+
+fn make(x: Int) -> Pair
+
+# page: /Shape.ck
+
+mod Shape
+
+record Pair { a: Int }
+
+fn make(x: Int) -> Pair = Pair { a: x }
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+   let p = Shape::make(42);
+   p.a
+}
+
+# capability
+
+typecheck: E0716

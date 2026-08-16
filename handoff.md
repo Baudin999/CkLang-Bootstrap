@@ -43,19 +43,13 @@ is the owner's, dated, and this row is the queue it is paid from — the
 watchdog verifies each payment (diff read, own scans, row retired in the
 same commit) and escalates if new work starts ahead of them.
 
-**F1 — Law 2 (the e064bca0 class): dual record spellings** (1ca2c506).
-Commit message claims internals were "moved not copied"; for records that is
-false — header copies were ADDED, impl copies remain: Eval.ck:110 EvalOut,
-:247 Slots, :447 CmpOp, :906 ConstRef, :965 Params, :1025 FnRef;
-Recognize.ck:40 Outcome, :49 Decl, :291 Prep; pre-existing Token.ck:10 Span,
-:94 Token. Probed before asserting (§3), two probes:
-(a) an impl CAN use a header-only record — `Gen.ckh:83 GenRes` already does,
-in the committed gate-green tree; (b) the impl copy is dead text — the
-checker binds the HEADER's spelling and a conflicting use refuses E0716.
-An "agreeing" copy is drift waiting — the exact reasoning that retired the
-const copies. **Fix:** delete every impl-side record copy (the GenRes style);
-land the probe as a capability cell pinning the record header law in the same
-commit.
+**F1 — PAID 2026-08-16:** all eleven impl-side record copies deleted, header
+spelling kept — Eval.ck EvalOut/Slots/CmpOp/ConstRef/Params/FnRef,
+Recognize.ck Outcome/Decl/Prep, Token.ck Span/Token (Span's impl doc comment
+merged into Token.ckh, Law 4). Two cells pin the law:
+`a_record_declared_only_in_the_header_binds_in_the_impl` (runs: 42) and
+`header_and_impl_records_that_disagree_refuse` (typecheck: E0716).
+CELL_COUNT 399→401.
 
 **F2 — Law 4 (over-cover is as wrong as under-cover): C_TEXT** (Gen.ckh:75).
 `C_TEXT = 16` while its own doc proves the densest witness at 44 bytes over

@@ -37,16 +37,9 @@ mod Recognize
 // declarations from `sec` — the position just after the `Main` word. No
 // cursor, no growth, nothing runtime-shaped (Law 1).
 
-record Outcome { ok: Bool, err: Int, value: Int }
-
 // One walk step's verdict: `err` 0 carries the position after what was
 // walked; any other `err` names the refusing law and `pos` is -1.
 record Step { err: Int, pos: Int }
-
-// One declaration as the walk reads it: `kind` 1 const, 2 fn, 0 none (the
-// position holds no declaration); `name` is its name token; `after` the
-// position past its last token.
-record Decl { kind: Int, err: Int, name: Token, after: Int }
 
 // ── the envelopes — every count the shape admits is a number read from
 // source (Law 1), declared ONCE in Eval.ckh (shared ground: this module's
@@ -284,11 +277,6 @@ fn rec<8> fold_consts(src: Region, len: Int, pos: Int, sec: Int) -> Int {
 // program refused by an earlier law never reaches a later one, so a walk
 // past `prepare` may trust every declaration's shape and every const's
 // number.
-
-// The pipeline's verdict: `err` 0 carries the decl section's start and
-// main's body position, both valid; any other `err` names the refusing law
-// and both positions are -1.
-record Prep { err: Int, sec: Int, body: Int }
 
 fn bad_prep(e: Int) -> Prep = Prep { err: e, sec: 0 - 1, body: 0 - 1 }
 

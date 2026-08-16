@@ -107,8 +107,6 @@ mod Eval
 // `||` are two-byte Glyphs and `!` a one-byte one, so every comparison and
 // every truth operator is read off kind 7's bytes or off 48/49.
 
-record EvalOut { err: Int, value: Int, after: Int }
-
 // ── the declared numbers ──────────────────────────────────────────────────
 // Every named number is a const — the one spelling the whole compiler now
 // uses (Lexer.ckh MAX_SOURCE, Main.ck ELF_CARVE/PLEX_SIZE; Law 2). These
@@ -243,18 +241,6 @@ fn err_out(e: Int) -> EvalOut = EvalOut { err: e, value: 0, after: 0 }
 // One visibility set, no shadowing (Law 2): a binding's spelling is unique
 // across the frame, the consts and the fns, so slot order IS binding order
 // and the first match is the only match.
-
-record Slots {
-   n: Int,
-   n0: Span, v0: Int,
-   n1: Span, v1: Int,
-   n2: Span, v2: Int,
-   n3: Span, v3: Int,
-   n4: Span, v4: Int,
-   n5: Span, v5: Int,
-   n6: Span, v6: Int,
-   n7: Span, v7: Int,
-}
 
 fn nil_span() -> Span = Span { start: 0, end: 0 }
 
@@ -443,8 +429,6 @@ fn glyph2_is(src: Region, t: Token, b0: Int, b1: Int) -> Bool {
 // One code per spelling, 0 for "no comparison stands here". `<` and `>` are
 // kinds of their own; the other four are Glyph pairs. A negative position is
 // no comparison, so a refused walk reads as the absence it is.
-
-record CmpOp { code: Int, after: Int }
 
 fn no_cmp() -> CmpOp = CmpOp { code: 0, after: 0 }
 
@@ -903,8 +887,6 @@ fn ty_word_at(src: Region, len: Int, pos: Int) -> TyWord {
    }
 }
 
-record ConstRef { found: Bool, bad: Bool, code: Int, init: Int }
-
 fn no_cref() -> ConstRef = ConstRef { found: false, bad: false, code: 0 - 1, init: 0 }
 
 fn bad_cref() -> ConstRef = ConstRef { found: false, bad: true, code: 0 - 1, init: 0 }
@@ -961,8 +943,6 @@ fn rec<8> skip_consts(src: Region, len: Int, pos: Int, k: Int) -> Int {
       }
    }
 }
-
-record Params { bad: Bool, n: Int, p0: Span, p1: Span, p2: Span, p3: Span, after: Int }
 
 fn bad_params() -> Params =
    Params { bad: true, n: 0, p0: nil_span(), p1: nil_span(), p2: nil_span(), p3: nil_span(), after: 0 - 1 }
@@ -1021,8 +1001,6 @@ fn rec<4> params_from(src: Region, len: Int, pos: Int, ac: Params) -> Params {
       }
    }
 }
-
-record FnRef { found: Bool, bad: Bool, ps: Params, body: Int }
 
 fn no_fref() -> FnRef = FnRef { found: false, bad: false, ps: empty_params(), body: 0 }
 

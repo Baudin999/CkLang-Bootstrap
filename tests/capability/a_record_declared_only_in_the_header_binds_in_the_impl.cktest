@@ -1,0 +1,50 @@
+# page: /Shape.ckh
+
+// STATUS: WORKS — the header IS the declaration site, and the impl reads it.
+// CELL: the two-file module law at a TYPE declaration — a record spelled once,
+//       in the header, used by bodies that live in the impl.
+//
+// Law:     a header and its impl are ONE module in two files; visibility is
+//          structural, so a declaration in the header is the module's public
+//          declaration and the impl does not restate it. One name, one
+//          meaning (Law 2): the impl needs no copy because there is nothing a
+//          copy could add. `Gen.ckh`'s `GenRes` is this style in the tree.
+// Position: a record declared ONLY in `.ckh`, constructed in `.ck` and read
+//          from a third module — the smallest program where an impl-side
+//          declaration would have been needed if the header's did not bind.
+//
+// Discriminates: BOTH fields are load-bearing. `make` sets `a` and `b` from
+// the header's field list and `main` sums them, so 42 is reachable only if the
+// header's whole record — not some narrower shape — is what the impl bound.
+// A cell reading one field would stay green against a compiler that had
+// silently invented a one-field `Pair`.
+//
+// The mirror position — an impl that re-declares the record and DISAGREES —
+// is `header_and_impl_records_that_disagree_refuse`. The two together are why
+// the impl copy is deleted rather than kept in agreement: an agreeing copy
+// binds nothing, and a drifting one is refused against the header's spelling.
+
+mod Shape
+
+record Pair { a: Int, b: Int }
+
+fn make(x: Int) -> Pair
+
+# page: /Shape.ck
+
+mod Shape
+
+fn make(x: Int) -> Pair = Pair { a: x, b: x * 2 }
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+   let p = Shape::make(14);
+   p.a + p.b
+}
+
+# capability
+
+runs: 42

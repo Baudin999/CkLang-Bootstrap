@@ -4,10 +4,15 @@ mod Token
 The token vocabulary of CkLang. Source of the spellings: Grammar.ckx §3.1.
 Until a machine gate reconciles this list against Grammar.ckx in both
 directions, this file claims nothing beyond what its tests exercise.
-Declarations in Token.ck; this header makes them public to the compiler's
-other stages.
+`Span` and `Token` are declared HERE and nowhere else — the header IS the
+declaration site and Token.ck holds only bodies (Law 2). `TokenKind` is
+still spelled in both files; that copy binds nothing (the checker reads
+this one) and is an unpaid bill, not a second declaration.
 """
 
+/// <summary>Byte offsets into the source of one module file — the lexer
+/// never copies text; every downstream reader slices the source by
+/// span.</summary>
 record Span { start: Int, end: Int }
 
 data TokenKind {

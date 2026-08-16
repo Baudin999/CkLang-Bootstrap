@@ -5,10 +5,6 @@ mod Token
 // machine gate reconciles this list against Grammar.ckx in both
 // directions, this file claims nothing beyond what its tests exercise.
 
-// A span is byte offsets into the source of one module file — the lexer
-// never copies text; every downstream reader slices the source by span.
-record Span { start: Int, end: Int }
-
 data TokenKind {
    // ── token classes (Grammar.ckx TokenClass) ──
    Ident,
@@ -90,8 +86,6 @@ data TokenKind {
    Eof,
    Error,
 }
-
-record Token { kind: TokenKind, span: Span }
 
 // ── span/text helpers — every downstream reader slices source by span ─────
 
