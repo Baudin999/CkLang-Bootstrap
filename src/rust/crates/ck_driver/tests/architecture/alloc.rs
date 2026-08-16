@@ -85,10 +85,9 @@ const CONDEMNED_CALLS: &[&str] = &[
 ///
 /// Where the sites live today, for the reader's orientation:
 /// `tests/corpus/` apps 234 · `tests/corpus_test_run/` apps 72 ·
-/// `tests/corpus/stdlib/` 56 · repo-root `Prelude.ck` 12 ·
+/// `tests/corpus/stdlib/` 56 ·
 /// `tests/capability/` cells 15 · `ck_driver` fixtures 3.
 const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
-    ("Prelude.ck", 12),
     (
         "src/rust/crates/ck_driver/tests/fixtures/mem/alloc_rw_cross_module/Main.ck",
         2,
@@ -217,7 +216,10 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
 /// The total, asserted from **both** sides (the table's own sum, and the sum
 /// the tree scan produces) so neither can drift alone. Ratchet history:
 /// 2026-08-13 — 392, the freeze.
-const CONDEMNED_ALLOC_SITES_COUNT: usize = 392;
+/// 2026-08-16 — 380: the repo-root `Prelude.ck` (12 sites) was deleted with
+/// the other authored root files (`b4bd800b`); its row retires and the
+/// ratchet moves down with it, as M1's own remedy prescribes.
+const CONDEMNED_ALLOC_SITES_COUNT: usize = 380;
 
 /// The string literals that, paired with a lookup marker, make a locate-by-name
 /// seam onto the condemned surface.

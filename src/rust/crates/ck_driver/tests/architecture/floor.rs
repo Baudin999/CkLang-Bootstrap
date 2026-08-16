@@ -241,12 +241,20 @@ fn f2_floor_registry_is_closed_and_one_to_one() {
     let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
 
     // Half A: every `intrinsic.<opcode>` in the floor (the live corpus copy
-    // AND the authored repo-root spec) is a sanctioned leaf or the tick grain.
+    // AND the authored spec) is a sanctioned leaf or the tick grain. The
+    // authored spec lived at the repo root until `b4bd800b` deleted the root
+    // files; the self-hosted stdlib's floor is its successor.
     let mut floor_files: Vec<PathBuf> = collect_corpus_ck_files()
         .into_iter()
         .filter(|p| p.file_stem().is_some_and(|s| s == "Floor"))
         .collect();
-    floor_files.push(repo_root().join("Floor.ck"));
+    floor_files.push(
+        repo_root()
+            .join("src")
+            .join("cklang")
+            .join("stdlib")
+            .join("Floor.ck"),
+    );
     for path in floor_files {
         let src = fs::read_to_string(&path).expect("read floor file");
         for op in intrinsic_opcodes(&src) {
