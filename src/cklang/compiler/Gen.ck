@@ -2256,73 +2256,78 @@ test fn the_input_path_keeps_the_shared_refusal_order() -> Unit {
 // ── the plex in the frame — the record local's own cells ──────────────────
 
 test fn a_mutable_record_local_occupies_its_rows_words_of_the_plex() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let bare = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\n7\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let bare = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\n7\n}\n"::String<512>, r, ir);
    Assert::check(bare.err == 0, "the carve alone compiles");
    Assert::check(u64_at(r, 160) == 8, "and its plex is the carve and nothing else");
-   let held = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a\n}\n"::String<512>, r);
+   let held = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a\n}\n"::String<512>, r, ir);
    Assert::check(held.err == 0, "a mutable record local compiles");
    Assert::check(u64_at(r, 160) == 24, "its two words stand in the plex though both leaves FOLD and one is never read");
-   let stored = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut 2;\nw.a\n}\n"::String<512>, r);
+   let stored = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut 2;\nw.a\n}\n"::String<512>, r, ir);
    Assert::check(stored.err == 0, "a store into one of them compiles");
    Assert::check(u64_at(r, 160) == 24, "and moves no word of the plex — the local was already memory");
-   let nested = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h.s with mut 4;\nz.h.s\n}\n"::String<512>, r);
+   let nested = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h.s with mut 4;\nz.h.s\n}\n"::String<512>, r, ir);
    Assert::check(nested.err == 0, "a nested path stores through the composed offset");
    Assert::check(u64_at(r, 160) == 24, "and the composed row is the same two words");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn a_field_path_resolves_against_the_table_and_nowhere_else() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let nofield = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.c with mut 2;\nw.a\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let nofield = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.c with mut 2;\nw.a\n}\n"::String<512>, r, ir);
    Assert::check(nofield.err == 1, "a field no row declares is no address to store at");
-   let stops = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h with mut 4;\nz.g\n}\n"::String<512>, r);
+   let stops = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h with mut 4;\nz.g\n}\n"::String<512>, r, ir);
    Assert::check(stops.err == 1, "a path that stops on a record names no word");
-   let bare = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw\n}\n"::String<512>, r);
+   let bare = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw\n}\n"::String<512>, r, ir);
    Assert::check(bare.err == 1, "a record is not one number, on the emitted path too");
-   let notrow = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: Int = 4;\nw\n}\n"::String<512>, r);
+   let notrow = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: Int = 4;\nw\n}\n"::String<512>, r, ir);
    Assert::check(notrow.err == 1, "a mutable local's declared type is a RECORD row or nothing");
-   let crossed = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = A { s: 4 };\nz.g\n}\n"::String<512>, r);
+   let crossed = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = A { s: 4 };\nz.g\n}\n"::String<512>, r, ir);
    Assert::check(crossed.err == 1, "the literal's head is the declared row, or it is no shape");
-   let short = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4 };\nw.a\n}\n"::String<512>, r);
+   let short = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4 };\nw.a\n}\n"::String<512>, r, ir);
    Assert::check(short.err == 1, "under-cover refuses at the binder — the fold's own law (Law 4)");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn the_store_envelope_is_four_and_a_fifth_names_it() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let four = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 1, b: 2 };\nw.a with mut 1;\nw.a with mut 2;\nw.a with mut 3;\nw.a with mut 4;\nw.a\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let four = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 1, b: 2 };\nw.a with mut 1;\nw.a with mut 2;\nw.a with mut 3;\nw.a with mut 4;\nw.a\n}\n"::String<512>, r, ir);
    Assert::check(four.err == 0, "four stores are the shape");
-   let five = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 1, b: 2 };\nw.a with mut 1;\nw.a with mut 2;\nw.a with mut 3;\nw.a with mut 4;\nw.a with mut 5;\nw.a\n}\n"::String<512>, r);
+   let five = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 1, b: 2 };\nw.a with mut 1;\nw.a with mut 2;\nw.a with mut 3;\nw.a with mut 4;\nw.a with mut 5;\nw.a\n}\n"::String<512>, r, ir);
    Assert::check(five.err == 18, "a fifth names the store envelope");
    Assert::check(Eval::MAX_STORES == 4, "the envelope has ONE declaration");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn a_store_widens_the_locals_interval_and_the_exit_law_reads_it() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let byte = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut (Bytes::at(q, 0))::Int % 100;\nw.a + w.b\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let byte = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut (Bytes::at(q, 0))::Int % 100;\nw.a + w.b\n}\n"::String<512>, r, ir);
    Assert::check(byte.err == 0, "0..99 joined with the leaves proves 0..199 for the exit");
-   let wide = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut (Bytes::at(q, 0))::Int;\nw.a + w.b\n}\n"::String<512>, r);
+   let wide = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut (Bytes::at(q, 0))::Int;\nw.a + w.b\n}\n"::String<512>, r, ir);
    Assert::check(wide.err == 2, "0..255 joined with 40 does not fit the exit — refused, never masked");
-   let read = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut Floor::read_bytes(0, q, K);\nw.a\n}\n"::String<512>, r);
+   let read = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut Floor::read_bytes(0, q, K);\nw.a\n}\n"::String<512>, r, ir);
    Assert::check(read.err == 2, "the kernel's -4095..len joins in whole, and does not fit either");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn the_record_local_counts_and_writes_byte_for_byte() -> Unit {
-   let base = Floor::mmap(ELF_PAIR);
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
    let a = Region { offset: base, size: ELF_SCRATCH };
    let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
-   let g = compile_twice("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h.s with mut (Bytes::at(q, 0))::Int % 100;\nz.h.s + z.g\n}\n"::String<512>, a, b);
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let g = compile_twice("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h.s with mut (Bytes::at(q, 0))::Int % 100;\nz.h.s + z.g\n}\n"::String<512>, a, b, ir);
    Assert::check(g.e1 == 0, "the nested store compiles");
    Assert::check(g.e1 == g.e2, "twice, to the same verdict");
    Assert::check(g.s1 == g.s2, "and the same declared size");
    Assert::check(g.same, "the two images are byte-equal");
    Assert::check(g.sealed, "and neither wrote past the size it declared");
-   Floor::munmap(base, ELF_PAIR);
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
