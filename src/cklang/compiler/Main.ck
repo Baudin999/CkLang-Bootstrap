@@ -12,8 +12,9 @@ mod Main
 // offsets, released as one thing at every exit. It is a fixed record, not
 // an allocator: no per-call acquire, no cursor, no growth.
 //
-//       0 .. MAX_SOURCE    source text  (Lexer's declared envelope, 65536)
-//   MAX_SOURCE .. PLEX_SIZE ELF image   (Gen's ELF_MAX bytes, exactly)
+//       0 .. MAX_SOURCE    source text        (Lexer's envelope, 65536)
+//   MAX_SOURCE .. IR_BASE    ELF image          (Gen's ELF_MAX, exactly)
+//      IR_BASE .. PLEX_SIZE  instruction stream (Ir's IR_MAX, exactly)
 //
 // Exit codes of THIS driver (the compiled program's own exit is the number
 // its source folds to). Codes 61/64/65 are the driver's own I/O and
@@ -39,12 +40,17 @@ mod Main
 // exact both directions (Law 4); when the emitter grows, the plex map
 // moves WITH it, computed, never padded ahead of it. The pure 132-byte
 // image is the degenerate resident of the same field.
-const PLEX_SIZE: Int = Lexer::MAX_SOURCE + Gen::ELF_MAX;
+// The stream field is Ir's IR_MAX — the three header words plus the
+// instruction envelope at the row stride (Ir.ckh) — and it stands where the
+// ELF field ends: IR_BASE is that prefix sum, the same Sigma-offset law the
+// emitted program's own frames are carved by, never a number spelled twice.
+const IR_BASE: Int = Lexer::MAX_SOURCE + Gen::ELF_MAX;
+const PLEX_SIZE: Int = IR_BASE + Ir::IR_MAX;
 
 fn close_plex(base: usize) -> Unit = Floor::munmap(base, (PLEX_SIZE)::usize)
 
-fn compile(src_buf: Region, elf_buf: Region, n: Int) -> Int {
-   let out = Gen::compile(src_buf, n, elf_buf);
+fn compile(src_buf: Region, elf_buf: Region, ir_buf: Region, n: Int) -> Int {
+   let out = Gen::compile(src_buf, n, elf_buf, ir_buf);
    if out.err != 0 {
       if out.err == 1 { 62 } else if out.err == 2 { 63 } else { 63 + out.err }
    } else {
@@ -63,6 +69,7 @@ fn main() -> Int {
    let base = Floor::mmap((PLEX_SIZE)::usize);
    let src_buf = Region { offset: base, size: (Lexer::MAX_SOURCE)::usize };
    let elf_buf = Region { offset: base + (Lexer::MAX_SOURCE)::usize, size: (Gen::ELF_MAX)::usize };
+   let ir_buf = Region { offset: base + (IR_BASE)::usize, size: (Ir::IR_MAX)::usize };
    // AT_FDCWD = -100; O_RDONLY = 0.
    let fd = Floor::openat(-100, "input.ck"::String, 0, 0);
    if fd < 0 { close_plex(base); 65 }
@@ -72,7 +79,7 @@ fn main() -> Int {
       if n < 0 { close_plex(base); 65 }
       else if n >= Lexer::MAX_SOURCE { close_plex(base); 64 }   // the envelope, refused exactly
       else {
-         let verdict = compile(src_buf, elf_buf, n::Int);
+         let verdict = compile(src_buf, elf_buf, ir_buf, n::Int);
          close_plex(base);
          verdict
       }

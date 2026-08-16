@@ -209,6 +209,7 @@ record GCx {
    ck: Bool,
    wr: Bool,
    out: Region,
+   ir: Region,
    fb: Int,
    ns: Int,
    fr: GSlots,
@@ -219,118 +220,115 @@ record GCx {
 }
 
 fn gdeeper(cx: GCx) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd + 1, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd + 1, q: cx.q, ly: cx.ly }
 
 fn gwith(cx: GCx, fr: GSlots) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: cx.fb, ns: cx.ns, fr: fr, call: cx.call, pd: cx.pd, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: fr, call: cx.call, pd: cx.pd, q: cx.q, ly: cx.ly }
 
 // The callee's context: a fresh expression at one more call level. Under
 // `wr` the callee frame's own base and slot count replace the caller's.
 fn gcallee(cx: GCx, fr: GSlots, fb: Int, ns: Int) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: fb, ns: ns, fr: fr, call: cx.call + 1, pd: 0, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: fb, ns: ns, fr: fr, call: cx.call + 1, pd: 0, q: cx.q, ly: cx.ly }
 
 // The same walk, silenced to a count: if-branch sizing under `wr` re-walks
 // the branch with the writes off — one nesting of walk-in-walk, never two
 // (a count walk launches no walk of its own).
 fn gcount(cx: GCx) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: false, wr: false, out: cx.out, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd, q: nil_sp(), ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: false, wr: false, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd, q: nil_sp(), ly: cx.ly }
 
 // ── emission helpers — one per op, count and write in one place ───────────
-// Text positions are text-relative; the image's text field starts at
-// Elf::TEXT_OFF2, so a writing helper adds it and hands back the relative
-// position. Slot addresses are absolute: the plex loads at Elf::DATA_VADDR.
+// Text positions are text-relative throughout: the image's text field starts
+// at Elf::TEXT_OFF2 and the ONE flush at the end of the pipeline adds it, so
+// no helper here knows where the headers end. Slot addresses are absolute:
+// the plex loads at Elf::DATA_VADDR.
 
 fn slot_addr(cx: GCx, i: Int) -> Int = (Elf::DATA_VADDR + cx.fb) + (Emit::I64_SIZE * i)
 
 fn temp_addr(cx: GCx, t: Int) -> Int = (Elf::DATA_VADDR + cx.fb) + (Emit::I64_SIZE * (cx.ns + t))
 
-fn e_load(cx: GCx, at: Int, addr: Int) -> Int {
-   if cx.wr { Emit::load_rax(cx.out, Elf::TEXT_OFF2 + at, addr) - Elf::TEXT_OFF2 } else { at + Emit::ABS_SIZE }
+// The ONE write-mode door. Both modes move `at` by the SAME number — the
+// size the row's own op declares, read through `Ir::size_of`, which reads
+// the encoder's own `*_SIZE` const (Law 2: one declaration per length).
+// What write mode adds is not a different arithmetic but a ROW: the
+// instruction stated once, kept, and laid by the single decision-free walk
+// at the end of the pipeline (plan.md §6). A counting walk pushes nothing,
+// so a sizing re-walk nested inside a write walk cannot contribute a byte.
+
+fn e_push(cx: GCx, ins: Instr) -> Int = if cx.wr { Ir::push(cx.ir, ins) } else { 0 }
+
+fn e_row(cx: GCx, at: Int, ins: Instr) -> Int {
+   e_push(cx, ins);
+   at + Ir::size_of(ins.op)
 }
 
-fn e_load2(cx: GCx, at: Int, addr: Int) -> Int {
-   if cx.wr { Emit::load_rcx(cx.out, Elf::TEXT_OFF2 + at, addr) - Elf::TEXT_OFF2 } else { at + Emit::ABS_SIZE }
-}
+fn e_load(cx: GCx, at: Int, addr: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_LOAD_RAX, a: addr, b: 0, c: 0 })
 
-fn e_loadb(cx: GCx, at: Int, addr: Int) -> Int {
-   if cx.wr { Emit::loadb_rax(cx.out, Elf::TEXT_OFF2 + at, addr) - Elf::TEXT_OFF2 } else { at + Emit::LOADB_SIZE }
-}
+fn e_load2(cx: GCx, at: Int, addr: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_LOAD_RCX, a: addr, b: 0, c: 0 })
 
-fn e_store(cx: GCx, at: Int, addr: Int) -> Int {
-   if cx.wr { Emit::store_rax(cx.out, Elf::TEXT_OFF2 + at, addr) - Elf::TEXT_OFF2 } else { at + Emit::ABS_SIZE }
-}
+fn e_loadb(cx: GCx, at: Int, addr: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_LOADB_RAX, a: addr, b: 0, c: 0 })
 
-fn e_imm(cx: GCx, at: Int, v: Int) -> Int {
-   if cx.wr { Emit::imm_rax(cx.out, Elf::TEXT_OFF2 + at, v) - Elf::TEXT_OFF2 } else { at + Emit::IMM_SIZE }
-}
+fn e_store(cx: GCx, at: Int, addr: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_STORE_RAX, a: addr, b: 0, c: 0 })
 
-fn e_imm2(cx: GCx, at: Int, v: Int) -> Int {
-   if cx.wr { Emit::imm_rcx(cx.out, Elf::TEXT_OFF2 + at, v) - Elf::TEXT_OFF2 } else { at + Emit::IMM_SIZE }
-}
+fn e_imm(cx: GCx, at: Int, v: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_IMM_RAX, a: v, b: 0, c: 0 })
 
-fn e_rcx(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::rcx_from_rax(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::ALU_SIZE }
-}
+fn e_imm2(cx: GCx, at: Int, v: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_IMM_RCX, a: v, b: 0, c: 0 })
 
-fn e_add(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::add_rcx(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::ALU_SIZE }
-}
+fn e_rcx(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_RCX_FROM_RAX, a: 0, b: 0, c: 0 })
 
-fn e_sub(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::sub_rcx(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::ALU_SIZE }
-}
+fn e_add(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_ADD_RCX, a: 0, b: 0, c: 0 })
 
-fn e_mul(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::mul_rcx(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::MUL_SIZE }
-}
+fn e_sub(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_SUB_RCX, a: 0, b: 0, c: 0 })
 
-fn e_divq(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::div_quot(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::DIV_QUOT_SIZE }
-}
+fn e_mul(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_MUL_RCX, a: 0, b: 0, c: 0 })
 
-fn e_divr(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::div_rem(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::DIV_REM_SIZE }
-}
+fn e_divq(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_DIV_QUOT, a: 0, b: 0, c: 0 })
 
-fn e_cmp(cx: GCx, at: Int, code: Int) -> Int {
-   if cx.wr { Emit::cmp_set(cx.out, Elf::TEXT_OFF2 + at, code) - Elf::TEXT_OFF2 } else { at + Emit::CMP_SET_SIZE }
-}
+fn e_divr(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_DIV_REM, a: 0, b: 0, c: 0 })
 
-fn e_not(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::not01(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::NOT01_SIZE }
-}
+fn e_cmp(cx: GCx, at: Int, code: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_CMP_SET, a: code, b: 0, c: 0 })
 
-fn e_test(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::test_rax(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::ALU_SIZE }
-}
+fn e_not(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_NOT01, a: 0, b: 0, c: 0 })
 
-fn e_jz(cx: GCx, at: Int, rel: Int) -> Int {
-   if cx.wr { Emit::jz(cx.out, Elf::TEXT_OFF2 + at, rel) - Elf::TEXT_OFF2 } else { at + Emit::JCC_SIZE }
-}
+fn e_test(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_TEST_RAX, a: 0, b: 0, c: 0 })
 
-fn e_jnz(cx: GCx, at: Int, rel: Int) -> Int {
-   if cx.wr { Emit::jnz(cx.out, Elf::TEXT_OFF2 + at, rel) - Elf::TEXT_OFF2 } else { at + Emit::JCC_SIZE }
-}
+fn e_jz(cx: GCx, at: Int, rel: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_JZ, a: rel, b: 0, c: 0 })
 
-fn e_jmp(cx: GCx, at: Int, rel: Int) -> Int {
-   if cx.wr { Emit::jmp(cx.out, Elf::TEXT_OFF2 + at, rel) - Elf::TEXT_OFF2 } else { at + Emit::JMP_SIZE }
-}
+fn e_jnz(cx: GCx, at: Int, rel: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_JNZ, a: rel, b: 0, c: 0 })
 
-fn e_call(cx: GCx, at: Int, rel: Int) -> Int {
-   if cx.wr { Emit::call(cx.out, Elf::TEXT_OFF2 + at, rel) - Elf::TEXT_OFF2 } else { at + Emit::CALL_SIZE }
-}
+fn e_jmp(cx: GCx, at: Int, rel: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_JMP, a: rel, b: 0, c: 0 })
 
-fn e_read(cx: GCx, at: Int, buf: Int, len: Int) -> Int {
-   if cx.wr { Emit::emit_read(cx.out, Elf::TEXT_OFF2 + at, 0, buf, len) - Elf::TEXT_OFF2 } else { at + Emit::READ_SIZE }
-}
+fn e_call(cx: GCx, at: Int, rel: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_CALL, a: rel, b: 0, c: 0 })
 
-fn e_exit(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::emit_exit_rax(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::EXIT_RAX_SIZE }
-}
+// The input path's one syscall sequence: fd 0 is the read's own OPERAND,
+// not a second op (Law 2) — the row carries exactly what `Emit::emit_read`
+// is handed, in the encoder's own parameter order.
+fn e_read(cx: GCx, at: Int, buf: Int, len: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_READ, a: 0, b: buf, c: len })
 
-fn e_ret(cx: GCx, at: Int) -> Int {
-   if cx.wr { Emit::ret(cx.out, Elf::TEXT_OFF2 + at) - Elf::TEXT_OFF2 } else { at + Emit::RET_SIZE }
-}
+fn e_exit(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_EXIT_RAX, a: 0, b: 0, c: 0 })
+
+fn e_ret(cx: GCx, at: Int) -> Int =
+   e_row(cx, at, Instr { op: Ir::OP_RET, a: 0, b: 0, c: 0 })
 
 // ── interval arithmetic — the checked word's bounds, refused not clamped ──
 // Each op combines the operand intervals through the same CERT pre-checks
@@ -1552,18 +1550,18 @@ fn params_frame(ps: Params) -> GSlots {
    if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0, 0) } else { f3 }
 }
 
-fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx =
-   GCx { sec: sec, tb: tb, k: k, ck: ck, wr: wr, out: out, fb: fb, ns: ns, fr: fr, call: 0, pd: 0, q: q, ly: ly }
+fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, ir: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx =
+   GCx { sec: sec, tb: tb, k: k, ck: ck, wr: wr, out: out, ir: ir, fb: fb, ns: ns, fr: fr, call: 0, pd: 0, q: q, ly: ly }
 
 record Meas { err: Int, ts: Int, ns: Int, w: Int }
 
 // One helper fn's measure: text size, slot count, frame words — the count
 // walk of its body under a params-only frame.
-fn measure_fn(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, name: Span) -> Meas {
+fn measure_fn(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, ir: Region, name: Span) -> Meas {
    let fr = Eval::fn_ref(src, len, tb, name);
    if fr.bad || !fr.found { Meas { err: 1, ts: 0, ns: 0, w: 0 } }
    else {
-      let cx = gcx_of(sec, tb, k, false, false, out, 0, 0, params_frame(fr.ps), nil_sp(), lay_zero());
+      let cx = gcx_of(sec, tb, k, false, false, out, ir, 0, 0, params_frame(fr.ps), nil_sp(), lay_zero());
       let g = gen_lets_at(src, len, fr.body, cx, 0, 0);
       if g.err != 0 { Meas { err: g.err, ts: 0, ns: 0, w: 0 } }
       else { Meas { err: 0, ts: g.at, ns: g.rl, w: g.rl + g.tmax } }
@@ -1573,33 +1571,33 @@ fn measure_fn(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, n
 // Whether fn `name` is reached by a runtime call from main — the check
 // walk with the reach query; transitive because the check walk enters
 // every emitted callee body it meets.
-fn is_emitted(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, name: Span) -> Bool {
-   let cx = gcx_of(sec, tb, k, true, false, out, 0, 0, gempty(), name, lay_zero());
+fn is_emitted(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, ir: Region, name: Span) -> Bool {
+   let cx = gcx_of(sec, tb, k, true, false, out, ir, 0, 0, gempty(), name, lay_zero());
    gen_main_walk(src, len, cx, body).hit
 }
 
-fn lay_row(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, i: Int) -> LayFn {
+fn lay_row(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, ir: Region, i: Int) -> LayFn {
    let f = nth_fn(src, len, sec, i);
    if !f.found { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
    else if is_main_fn(src, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
-   else if !is_emitted(src, len, sec, tb, body, k, out, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
+   else if !is_emitted(src, len, sec, tb, body, k, out, ir, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
    else {
-      let m = measure_fn(src, len, sec, tb, k, out, f.name);
+      let m = measure_fn(src, len, sec, tb, k, out, ir, f.name);
       LayFn { em: true, w: m.w, ns: m.ns, ts: m.ts }
    }
 }
 
-fn build_lay(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region) -> Lay {
-   let cm = gcx_of(sec, tb, k, false, false, out, 0, 0, gempty(), nil_sp(), lay_zero());
+fn build_lay(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, ir: Region) -> Lay {
+   let cm = gcx_of(sec, tb, k, false, false, out, ir, 0, 0, gempty(), nil_sp(), lay_zero());
    let gm = gen_main_walk(src, len, cm, body);
-   let r0 = lay_row(src, len, sec, tb, body, k, out, 0);
-   let r1 = lay_row(src, len, sec, tb, body, k, out, 1);
-   let r2 = lay_row(src, len, sec, tb, body, k, out, 2);
-   let r3 = lay_row(src, len, sec, tb, body, k, out, 3);
-   let r4 = lay_row(src, len, sec, tb, body, k, out, 4);
-   let r5 = lay_row(src, len, sec, tb, body, k, out, 5);
-   let r6 = lay_row(src, len, sec, tb, body, k, out, 6);
-   let r7 = lay_row(src, len, sec, tb, body, k, out, 7);
+   let r0 = lay_row(src, len, sec, tb, body, k, out, ir, 0);
+   let r1 = lay_row(src, len, sec, tb, body, k, out, ir, 1);
+   let r2 = lay_row(src, len, sec, tb, body, k, out, ir, 2);
+   let r3 = lay_row(src, len, sec, tb, body, k, out, ir, 3);
+   let r4 = lay_row(src, len, sec, tb, body, k, out, ir, 4);
+   let r5 = lay_row(src, len, sec, tb, body, k, out, ir, 5);
+   let r6 = lay_row(src, len, sec, tb, body, k, out, ir, 6);
+   let r7 = lay_row(src, len, sec, tb, body, k, out, ir, 7);
    Lay {
       tmain: gm.at, wmain: gm.rl + gm.tmax, nsm: gm.rl,
       e0: r0.em, w0: r0.w, n0: r0.ns, t0: r0.ts,
@@ -1616,18 +1614,18 @@ fn build_lay(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out:
 // Every emitted fn's body, in declaration order, ret-terminated. rec<8>:
 // the fn envelope, Table::MAX_FNS — a literal only because `rec<N>` reads
 // an integer token.
-fn rec<8> write_fns(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, ly: Lay, i: Int, at: Int) -> Int {
+fn rec<8> write_fns(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, ir: Region, ly: Lay, i: Int, at: Int) -> Int {
    if i >= Table::MAX_FNS { at }
    else {
       let f = nth_fn(src, len, sec, i);
       if !f.found { at }
-      else if !lay_em(ly, i) { write_fns(src, len, sec, tb, k, out, ly, i + 1, at) }
+      else if !lay_em(ly, i) { write_fns(src, len, sec, tb, k, out, ir, ly, i + 1, at) }
       else {
          let fr = Eval::fn_ref(src, len, tb, f.name);
-         let cx = gcx_of(sec, tb, k, false, true, out, fb_of(ly, k, i), lay_ns(ly, i), params_frame(fr.ps), nil_sp(), ly);
+         let cx = gcx_of(sec, tb, k, false, true, out, ir, fb_of(ly, k, i), lay_ns(ly, i), params_frame(fr.ps), nil_sp(), ly);
          let g = gen_lets_at(src, len, fr.body, cx, at, 0);
          let at2 = e_ret(cx, g.at);
-         write_fns(src, len, sec, tb, k, out, ly, i + 1, at2)
+         write_fns(src, len, sec, tb, k, out, ir, ly, i + 1, at2)
       }
    }
 }
@@ -1642,7 +1640,7 @@ fn exit_ok(g: GOut) -> Bool {
    else { (g.lo >= 0) && (g.hi <= 255) }
 }
 
-fn compile(src: Region, len: Int, elf: Region) -> GenRes {
+fn compile(src: Region, len: Int, elf: Region, ir: Region) -> GenRes {
    let p = Recognize::prepare(src, len);
    if p.err != 0 { gen_err(p.err) }
    else if !has_carve(src, len, p.body) {
@@ -1654,16 +1652,27 @@ fn compile(src: Region, len: Int, elf: Region) -> GenRes {
       let cv = carve_at(src, len, p.tb, p.body);
       if cv.err != 0 { gen_err(cv.err) }
       else {
-         let ckx = gcx_of(p.sec, p.tb, cv.k, true, false, elf, 0, 0, gempty(), nil_sp(), lay_zero());
+         let ckx = gcx_of(p.sec, p.tb, cv.k, true, false, elf, ir, 0, 0, gempty(), nil_sp(), lay_zero());
          let g = gen_main_walk(src, len, ckx, p.body);
          if g.err != 0 { gen_err(g.err) }
          else if !exit_ok(g) { gen_err(2) }
          else {
-            let ly = build_lay(src, len, p.sec, p.tb, p.body, cv.k, elf);
-            let wx = gcx_of(p.sec, p.tb, cv.k, false, true, elf, cv.k, ly.nsm, gempty(), nil_sp(), ly);
+            let ly = build_lay(src, len, p.sec, p.tb, p.body, cv.k, elf, ir);
+            // The write phase states the program as ROWS, then lays it as
+            // bytes ONCE (plan.md §6). The stream is born empty here — one
+            // birth per compile, so a second compile into a second region
+            // stands on the same stream and states the same totals.
+            Ir::reset(ir);
+            let wx = gcx_of(p.sec, p.tb, cv.k, false, true, elf, ir, cv.k, ly.nsm, gempty(), nil_sp(), ly);
             let w = gen_main_walk(src, len, wx, p.body);
             let at1 = e_exit(wx, w.at);
-            let text = write_fns(src, len, p.sec, p.tb, cv.k, elf, ly, 0, at1);
+            let text = write_fns(src, len, p.sec, p.tb, cv.k, elf, ir, ly, 0, at1);
+            // The ONE decision-free walk: the rows in the order the walk
+            // appended them, from the image's text field, and nothing else
+            // in this compiler writes a text byte. Its end is the text the
+            // layout declared — `text_pins_the_stream_totals` holds the two
+            // against each other, both directions (Law 4).
+            Ir::flush(ir, elf, Elf::TEXT_OFF2);
             let sealed = Elf::emit_input_headers(elf, text, plex_of(ly, cv.k));
             GenRes { err: 0, size: sealed + text }
          }
@@ -1687,9 +1696,21 @@ const ELF_SCRATCH: usize = 2097152;
 // the same program compiled into two disjoint regions.
 const ELF_PAIR: usize = 4194304;
 
+// The instruction stream's field, READ OFF Ir's own envelope rather than
+// respelled (Law 2). A cell carves it behind the image field(s) from the
+// SAME reservation the image came from, exactly as the driver's plex carves
+// it behind the ELF field. One stream serves two compilations: `compile` is
+// its one birth, so the second run stands on the stream the first one left
+// and states its own totals over it.
+// It is an `Int` cast at each carve — the two fields beside it are `usize`
+// literals, and the bootstrap folds `(K)::usize` at a use position but not
+// in a `const … : usize =` initializer (probed 2026-08-16, E0760: the test
+// body does not lower). The cast idiom is the driver's own (Main.ck).
+const IR_FIELD: Int = Ir::IR_MAX;
+
 fn gsrc(s: String<512>) -> Region = Region { offset: s.value.position, size: s.value.len }
 
-fn compile_str(s: String<512>, elf: Region) -> GenRes = compile(gsrc(s), s.value.len::Int, elf)
+fn compile_str(s: String<512>, elf: Region, ir: Region) -> GenRes = compile(gsrc(s), s.value.len::Int, elf, ir)
 
 // The carve alone, past the pipeline that hands it a decl section and a body.
 fn carve_str(s: String<512>) -> Carve {
@@ -1712,10 +1733,10 @@ fn u64_at(r: Region, at: Int) -> Int = u32_at(r, at) + (4294967296 * u32_at(r, a
 // declare (Law 4, the over-cover direction).
 record Agree { e1: Int, e2: Int, s1: Int, s2: Int, same: Bool, sealed: Bool }
 
-fn compile_twice(s: String<512>, a: Region, b: Region) -> Agree {
-   let g1 = compile_str(s, a);
+fn compile_twice(s: String<512>, a: Region, b: Region, ir: Region) -> Agree {
+   let g1 = compile_str(s, a, ir);
    Bytes::put(b, g1.size, 171::u8);          // 0xab, past what the first run declared
-   let g2 = compile_str(s, b);
+   let g2 = compile_str(s, b, ir);
    Agree {
       e1: g1.err, e2: g2.err, s1: g1.size, s2: g2.size,
       same: Bytes::byte_eq(a, b, g1.size),
@@ -1724,9 +1745,10 @@ fn compile_twice(s: String<512>, a: Region, b: Region) -> Agree {
 }
 
 test fn the_pure_path_is_still_the_fixed_exit_record() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let g = compile_str("mod Main\nfn main() -> Int { 42 }"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let g = compile_str("mod Main\nfn main() -> Int { 42 }"::String<512>, r, ir);
    Assert::check(g.err == 0, "the degenerate resident compiles");
    Assert::check(g.size == 132, "the folded image is exactly 132 bytes");
    Assert::check(g.size == Elf::FILE_SIZE, "132 is the emitter's own constant");
@@ -1739,7 +1761,7 @@ test fn the_pure_path_is_still_the_fixed_exit_record() -> Unit {
    Assert::check(Bytes::at(r, 120) == 191::u8, "text opens with mov edi");
    Assert::check(Bytes::at(r, 121) == 42::u8, "the 42 stands at byte 121");
    Assert::check(Bytes::at(r, 130) == 15::u8, "text closes with syscall 0f");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn the_carve_parses_and_its_own_laws_refuse() -> Unit {
@@ -1756,10 +1778,11 @@ test fn the_carve_parses_and_its_own_laws_refuse() -> Unit {
 }
 
 test fn a_folded_tail_still_walks_the_input_path() -> Unit {
-   let base = Floor::mmap(ELF_PAIR);
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
    let inp = Region { offset: base, size: ELF_SCRATCH };
    let pure = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
-   let g = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet r = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, r, K);\n7\n}\n"::String<512>, inp);
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let g = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet r = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, r, K);\n7\n}\n"::String<512>, inp, ir);
    Assert::check(g.err == 0, "a read with a folded tail compiles");
    Assert::check((u32_at(inp, 56) % 65536) == 2, "the input image carries two segments");
    // read (42) + n's slot store (8) + the folded tail's immediate (10) = 60,
@@ -1767,65 +1790,103 @@ test fn a_folded_tail_still_walks_the_input_path() -> Unit {
    Assert::check(g.size == 251, "the read is emitted and the tail is one immediate");
    Assert::check(g.size == (Elf::TEXT_OFF2 + 75), "the text is what the walk counted");
    Assert::check(u64_at(inp, 160) == 16, "the plex is the carve plus n's one slot");
-   let p = compile_str("mod Main\nfn main() -> Int { 7 }"::String<512>, pure);
+   let p = compile_str("mod Main\nfn main() -> Int { 7 }"::String<512>, pure, ir);
    Assert::check(p.err == 0, "the same number without a carve still folds");
    Assert::check(p.size == 132, "a pure program keeps the fixed record");
    Assert::check((u32_at(pure, 56) % 65536) == 1, "a pure program gains no segment");
-   Floor::munmap(base, ELF_PAIR);
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
 
 test fn the_exit_law_reads_the_interval_a_branch_refines() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let raw = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nn\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let raw = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nn\n}\n"::String<512>, r, ir);
    Assert::check(raw.err == 2, "the kernel's -4095..len does not fit the exit");
-   let guarded = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nif n < 1 { 0 } else { n }\n}\n"::String<512>, r);
+   let guarded = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nif n < 1 { 0 } else { n }\n}\n"::String<512>, r, ir);
    Assert::check(guarded.err == 0, "the refinement makes the exit provable");
    Assert::check((u32_at(r, 56) % 65536) == 2, "the guarded program is an input image");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn the_value_laws_refuse_what_the_intervals_cannot_prove() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let div = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet b = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { 8 / (b - 1) }\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let div = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet b = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { 8 / (b - 1) }\n}\n"::String<512>, r, ir);
    Assert::check(div.err == 4, "a divisor whose interval spans zero is refused");
-   let idx = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet b = (Bytes::at(q, 8))::Int;\nif n < 1 { 0 } else { b % 7 }\n}\n"::String<512>, r);
+   let idx = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet b = (Bytes::at(q, 8))::Int;\nif n < 1 { 0 } else { b % 7 }\n}\n"::String<512>, r, ir);
    Assert::check(idx.err == 15, "a byte index past the carve leaves its envelope");
-   let ln = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, 9);\nif n < 1 { 0 } else { 1 }\n}\n"::String<512>, r);
+   let ln = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, 9);\nif n < 1 { 0 } else { 1 }\n}\n"::String<512>, r, ir);
    Assert::check(ln.err == 15, "a read longer than the carve leaves its envelope");
-   let fd = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(1, q, K);\nif n < 1 { 0 } else { 1 }\n}\n"::String<512>, r);
+   let fd = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet a = Floor::mmap((K)::usize);\nlet q = Region { offset: a, size: (K)::usize };\nlet n = Floor::read_bytes(1, q, K);\nif n < 1 { 0 } else { 1 }\n}\n"::String<512>, r, ir);
    Assert::check(fd.err == 1, "stdin is the one readable fd of the emitted world");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn count_and_write_agree_byte_for_byte() -> Unit {
-   let base = Floor::mmap(ELF_PAIR);
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
    let a = Region { offset: base, size: ELF_SCRATCH };
    let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
-   let chain = compile_twice("mod Main\nconst K: Int = 8;\nfn g(x: Int) -> Int { x + 1 }\nfn f(x: Int) -> Int { g(x) * 2 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { f(c % 9) }\n}\n"::String<512>, a, b);
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let chain = compile_twice("mod Main\nconst K: Int = 8;\nfn g(x: Int) -> Int { x + 1 }\nfn f(x: Int) -> Int { g(x) * 2 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { f(c % 9) }\n}\n"::String<512>, a, b, ir);
    Assert::check(chain.e1 == 0, "the call chain compiles");
    Assert::check(chain.e2 == 0, "the call chain compiles the second time");
    Assert::check(chain.s1 == chain.s2, "the call chain declares one size");
    Assert::check(chain.same, "the call chain's image is byte-identical");
    Assert::check(chain.sealed, "no byte reaches past the call chain's size");
-   let branch = compile_twice("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 9 } else if c < 5 { 1 } else { 2 }\n}\n"::String<512>, a, b);
+   let branch = compile_twice("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 9 } else if c < 5 { 1 } else { 2 }\n}\n"::String<512>, a, b, ir);
    Assert::check(branch.e1 == 0, "the runtime choice compiles");
    Assert::check(branch.s1 == branch.s2, "the runtime choice declares one size");
    Assert::check(branch.same, "the runtime choice's image is byte-identical");
    Assert::check(branch.sealed, "no byte reaches past the runtime choice's size");
-   let shortc = compile_twice("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif (n > 0) && (c < 200) { 3 } else { 4 }\n}\n"::String<512>, a, b);
+   let shortc = compile_twice("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif (n > 0) && (c < 200) { 3 } else { 4 }\n}\n"::String<512>, a, b, ir);
    Assert::check(shortc.e1 == 0, "the short circuit compiles");
    Assert::check(shortc.s1 == shortc.s2, "the short circuit declares one size");
    Assert::check(shortc.same, "the short circuit's image is byte-identical");
    Assert::check(shortc.sealed, "no byte reaches past the short circuit's size");
-   Floor::munmap(base, ELF_PAIR);
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
+}
+
+// The seam's own law (plan.md §5, §6): the stream states the text size —
+// Σ `size_of` over the rows the write walk appended — and that number IS the
+// number the layout declared and the number the byte walk ends at. Three
+// spellings of one length, held against each other in both directions, over
+// a program carrying every shape the seam has to survive: an emitted fn, a
+// runtime branch, a short circuit, and the read the input path exists for.
+test fn the_stream_totals_are_the_declared_text() -> Unit {
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
+   let a = Region { offset: base, size: ELF_SCRATCH };
+   let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let g = compile_str("mod Main\nconst K: Int = 8;\nfn f(x: Int) -> Int { x + 1 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif (n > 0) && (c < 200) { f(c % 9) } else { 0 }\n}\n"::String<512>, a, ir);
+   Assert::check(g.err == 0, "the fn, the branch, the short circuit and the read compile as one program");
+   let t = Ir::totals(ir);
+   Assert::check(t.n > 0, "the write walk stood rows in the stream");
+   Assert::check(t.steps > 0, "and the same rows carry the program's STEP cost (Law 6)");
+   // The layout's declared text is exactly what stands behind the headers:
+   // `compile` returns TEXT_OFF2 + text, so the image states the layout's
+   // number and the stream states the same one.
+   Assert::check(t.text == (g.size - Elf::TEXT_OFF2), "the stream's text is the layout's text");
+   Assert::check((Elf::TEXT_OFF2 + t.text) == g.size, "and the image is that text behind the headers — the other direction");
+   // The byte walk's own end: the same rows laid again, into a second field,
+   // finish exactly where the total said they would before a byte moved.
+   let end = Ir::flush(ir, b, Elf::TEXT_OFF2);
+   Assert::check(end == (Elf::TEXT_OFF2 + t.text), "flush ends where the stream declared it would");
+   Assert::check(end == g.size, "which is the image's own size — three spellings, one length");
+   // And re-laying is re-laying: the second walk over the same rows put the
+   // same bytes down, so the pipeline's single flush is the whole image's
+   // text and nothing else wrote one (Law 3).
+   Assert::check(Bytes::at(b, Elf::TEXT_OFF2) == Bytes::at(a, Elf::TEXT_OFF2), "the text opens with the byte it opened with");
+   Assert::check(Bytes::at(b, g.size - 1) == Bytes::at(a, g.size - 1), "and closes with the byte it closed with");
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
 
 test fn the_plex_is_the_carve_and_every_emitted_frame() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let g = compile_str("mod Main\nconst K: Int = 8;\nfn scale(x: Int) -> Int { x * 2 + 1 }\nfn main() -> Int {\nlet base = Floor::mmap((K)::usize);\nlet buf = Region { offset: base, size: (K)::usize };\nlet n = Floor::read_bytes(0, buf, K);\nlet b = (Bytes::at(buf, 0))::Int;\nFloor::munmap(base, (K)::usize);\nif n < 1 { 255 } else { scale(b % 20) }\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let g = compile_str("mod Main\nconst K: Int = 8;\nfn scale(x: Int) -> Int { x * 2 + 1 }\nfn main() -> Int {\nlet base = Floor::mmap((K)::usize);\nlet buf = Region { offset: base, size: (K)::usize };\nlet n = Floor::read_bytes(0, buf, K);\nlet b = (Bytes::at(buf, 0))::Int;\nFloor::munmap(base, (K)::usize);\nif n < 1 { 255 } else { scale(b % 20) }\n}\n"::String<512>, r, ir);
    Assert::check(g.err == 0, "the smoke program compiles");
    // The derivation, by the walk's own rules (Gen.ckh: words = params +
    // rlets + temps). main: `base` and `buf` are the carve's address and its
@@ -1841,13 +1902,14 @@ test fn the_plex_is_the_carve_and_every_emitted_frame() -> Unit {
    Assert::check(u64_at(r, 136) == Elf::DATA_VADDR, "the plex loads where the code addresses");
    Assert::check(u64_at(r, 152) == 0, "the plex carries no file bytes");
    Assert::check(u64_at(r, 96) == g.size, "p_filesz is the size compile returned");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
 test fn the_densest_text_stays_inside_the_envelope() -> Unit {
-   let base = Floor::mmap(ELF_PAIR);
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
    let a = Region { offset: base, size: ELF_SCRATCH };
    let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
    let five = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { ((((c%9)%8)%7)%6)%5 }\n}\n"::String<512>;
    let six = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { (((((c%9)%8)%7)%6)%5)%4 }\n}\n"::String<512>;
    // The same chain plus the two links Gen.ckh's envelope names, each two
@@ -1857,8 +1919,8 @@ test fn the_densest_text_stays_inside_the_envelope() -> Unit {
    // at compile time, never checked at run time.
    let plus = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { ((((c%9)%8)%7)%6)%5+n }\n}\n"::String<512>;
    let rem = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { ((((c%9)%8)%7)%6)%5+n%n }\n}\n"::String<512>;
-   let g5 = compile_str(five, a);
-   let g6 = compile_str(six, b);
+   let g5 = compile_str(five, a, ir);
+   let g6 = compile_str(six, b, ir);
    Assert::check(g5.err == 0, "the dense chain compiles");
    Assert::check(g6.err == 0, "one link denser still compiles");
    let n5 = five.value.len::Int;
@@ -1870,8 +1932,8 @@ test fn the_densest_text_stays_inside_the_envelope() -> Unit {
    // park + immediate + unpark + the remainder, exactly — declared == actual
    // in both directions, so a cheaper OR a costlier encoder turns this red.
    Assert::check((g6.size - g5.size) == (((Emit::ABS_SIZE + Emit::IMM_SIZE) + Emit::ABS_SIZE) + Emit::DIV_REM_SIZE), "one folded link is park + immediate + unpark + remainder");
-   let gp = compile_str(plus, a);
-   let gr = compile_str(rem, b);
+   let gp = compile_str(plus, a, ir);
+   let gr = compile_str(rem, b, ir);
    Assert::check(gp.err == 0, "the add link over a runtime leaf compiles");
    Assert::check(gr.err == 0, "the remainder link over a runtime leaf compiles");
    let np = plus.value.len::Int;
@@ -1891,19 +1953,20 @@ test fn the_densest_text_stays_inside_the_envelope() -> Unit {
    // link. (The old reading claimed the opposite; the machine refutes it.)
    Assert::check((gr.size - gp.size) > (C_TEXT * (nr - np)), "one link may outrun C_TEXT — the envelope is amortized");
    Assert::check((gr.size - Elf::TEXT_OFF2) <= (C_TEXT * nr), "and the program that spells it still obeys the envelope");
-   Floor::munmap(base, ELF_PAIR);
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
 
 test fn the_input_path_keeps_the_shared_refusal_order() -> Unit {
-   let base = Floor::mmap(ELF_SCRATCH);
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };
-   let dup = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet n = 1;\nif n < 1 { 0 } else { 1 }\n}\n"::String<512>, r);
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let dup = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet n = 1;\nif n < 1 { 0 } else { 1 }\n}\n"::String<512>, r, ir);
    Assert::check(dup.err == 9, "a name bound twice is the duplicate law");
-   let five = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nlet d = 1;\nif n < 1 { 0 } else { c % 3 }\n}\n"::String<512>, r);
+   let five = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nlet d = 1;\nif n < 1 { 0 } else { c % 3 }\n}\n"::String<512>, r, ir);
    Assert::check(five.err == 14, "the carve's two lets count against the four");
-   let unknown = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nif n < 1 { 0 } else { z }\n}\n"::String<512>, r);
+   let unknown = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nif n < 1 { 0 } else { z }\n}\n"::String<512>, r, ir);
    Assert::check(unknown.err == 1, "a name no declaration carries is a shape error");
-   let arity = compile_str("mod Main\nconst K: Int = 8;\nfn s(x: Int) -> Int { x + 1 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { s(c, 1) }\n}\n"::String<512>, r);
+   let arity = compile_str("mod Main\nconst K: Int = 8;\nfn s(x: Int) -> Int { x + 1 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { s(c, 1) }\n}\n"::String<512>, r, ir);
    Assert::check(arity.err == 11, "an emitted call matches its declared arity");
-   Floor::munmap(base, ELF_SCRATCH);
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }

@@ -55,6 +55,16 @@ main's body compiled in place, its tail value in rax, then the exit
 epilogue; each emitted fn follows in declaration order, `ret`-terminated,
 called rel32. Count and write are ONE walk under a flag, so declared size
 IS emitted size — asserted by the tests, trusted by the pipeline (Law 4).
+
+THE WRITE ARM STATES ROWS, NOT BYTES (plan.md §6). Every `e_*` helper moves
+`at` by the size its op declares in BOTH modes — one number, read through
+`Ir::size_of` off the encoder's own const — and under `wr` it additionally
+appends the instruction to `Ir`'s stream. The bytes are laid ONCE, after
+the whole write walk, by `Ir::flush` from `Elf::TEXT_OFF2`: a walk that
+makes no decision but which encoder each op names. Every decision therefore
+lives on this side of the seam and every byte on the other, and the stream
+states the text size before a byte of it exists — `Ir::totals(ir).text` is
+the layout's own `text_of(ly)`, pinned from both sides by a cell.
 """
 
 /// <summary>The carve envelope: a program may reserve at most this many
@@ -97,8 +107,12 @@ const ELF_MAX: Int = Elf::TEXT_OFF2 + TEXT_MAX;
 
 record GenRes { err: Int, size: Int }
 
-/// <summary>Compile the recognized program in `src` into `elf`: the pure
-/// path folds to one number and emits the fixed 132-byte exit image; the
-/// carve path checks, measures and emits the input program. `err` is the
-/// shared table (0 ok); `size` the exact file size written.</summary>
-fn compile(src: Region, len: Int, elf: Region) -> GenRes
+/// <summary>Compile the recognized program in `src` into `elf`, stating
+/// its instructions in `ir` on the way: the pure path folds to one number
+/// and emits the fixed 132-byte exit image — no instruction is stated, so
+/// the stream is not touched; the carve path checks, measures, then WRITES
+/// AS ROWS and lays those rows to bytes in one decision-free flush
+/// (plan.md §6). `ir` is the caller's carve at `Ir::IR_MAX`, born empty
+/// here — the caller never resets it and never reads its bound. `err` is
+/// the shared table (0 ok); `size` the exact file size written.</summary>
+fn compile(src: Region, len: Int, elf: Region, ir: Region) -> GenRes
