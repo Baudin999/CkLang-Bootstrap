@@ -3,10 +3,10 @@ mod Eval
 """
 The constant-expression evaluator of ckc.ck: expressions and fn bodies fold
 to ONE number the compiler computes from source (Law 1). There is no token
-buffer, no node arena and no symbol table in memory — the source region IS
-the symbol table, a name resolves by re-scanning the decl section from
-`sec`, the call stack IS the traversal, and every intermediate lives in a
-frame.
+buffer and no node arena — the call stack IS the traversal and every
+intermediate lives in a frame. A name resolves in ONE registry, the
+coherence table (Table.ckh): `register` walks the declarations once and
+every lookup after that is a row, not a scan.
 
 A declared type belongs to exactly ONE class and the class chooses the
 initializer's grammar; a class crossing is a shape refusal, never a
@@ -45,21 +45,13 @@ duplicate name · 10 call chain > 8 · 11 arity mismatch · 14 lets > 4.
 
 record EvalOut { err: Int, value: Int, after: Int }
 
-/// <summary>The shape's declaration caps: Recognize's guards and Eval's
-/// scans and pigeonhole theorems read these SAME declarations — one number
-/// each, never two agreeing ones. Here and not in Recognize.ckh because
-/// module references are acyclic (E0601) and Recognize already reads
-/// Eval.</summary>
-const MAX_CONSTS: Int = 8;
-const MAX_FNS: Int = 8;
+/// <summary>The parameter cap. Its two siblings — the const and fn caps —
+/// are the coherence table's capacity and stand in Table.ckh with it
+/// (Table::MAX_CONSTS, Table::MAX_FNS); a parameter is a frame binding, not
+/// a table row, so this one stands here. The fold word's two boundaries
+/// stand there too: the fold word IS `i64`, so MAX_INT and MIN_INT are that
+/// leaf's own declared bounds (Table::MAX_INT, Table::MIN_INT).</summary>
 const MAX_PARAMS: Int = 4;
-
-/// <summary>The fold word's two boundaries — the checked i64's own floor
-/// and ceiling. One declaration: the arithmetic that checks against them
-/// and the emitter's intervals that prove against them read the same two
-/// numbers.</summary>
-const MAX_INT: Int = 9223372036854775807;
-const MIN_INT: Int = (0 - 9223372036854775807) - 1;
 
 /// <summary>The expression envelopes, each guard firing BEFORE the
 /// recursion it protects, so no input reaches a `rec<N>` reservation:
@@ -69,21 +61,13 @@ const MIN_INT: Int = (0 - 9223372036854775807) - 1;
 /// of its arms, a truth grouping, a qualified call's parens or a plex
 /// literal's braces — ONE number bounds every descent inside one
 /// expression. The chain and call envelopes are EXACT cycle detection by
-/// pigeonhole against MAX_CONSTS and MAX_FNS, not heuristics.</summary>
+/// pigeonhole against Table::MAX_CONSTS and Table::MAX_FNS, not
+/// heuristics.</summary>
 const MAX_PD: Int = 8;
 const MAX_CHAIN: Int = 8;
 const MAX_CALL: Int = 8;
 const MAX_LETS: Int = 4;
 const MAX_ARGS: Int = 4;
-
-/// <summary>The type code the ascription word `t` spells, -1 when the word
-/// is not a scalar type. Transparent aliases share their target's code —
-/// `Int` IS `i64`, `Size` IS `u16` (stdlib Types.ck), one name and one
-/// meaning (Law 2). 1 i64/Int · 2 i8 · 3 i16 · 4 i32 · 5 u8 · 6 u16/Size ·
-/// 7 u32 · 9 byte · 11 Bool · 12 bit · 13 Char. 8 and 10 are holes: u64 is
-/// STRUCK (the fold word spells half of it) and usize is reserved beside
-/// it — both return with the wide-word slice.</summary>
-fn scalar_code(src: Region, t: Token) -> Int
 
 /// <summary>Grammatical skip of one expr: no name resolution, no values.
 /// The byte position after the expr; -1 shape refusal; -2 the paren
@@ -98,41 +82,34 @@ fn skip_expr(src: Region, len: Int, pos: Int) -> Int
 /// for `skip_expr`; -3 when the let count exceeds 4.</summary>
 fn skip_body(src: Region, len: Int, pos: Int) -> Int
 
+/// <summary>Register every declaration of the program whose decl section
+/// starts at `sec` (just after `mod Main`) into ONE coherence table: the
+/// consts in source order, then the fns. It is the ONE pass that reads the
+/// declarations — the rescan idiom it retired re-walked them per lookup —
+/// and the walk IS this module's grammar, which is why it stands here and
+/// the registry stands in Table. err 9 is a second spelling of a name (a
+/// scalar leaf's seeded row included); err 1 a declaration with no shape,
+/// which Recognize's pass 1 refuses before this pass runs.</summary>
+fn register(src: Region, len: Int, sec: Int) -> Reg
+
 /// <summary>Evaluate a const initializer at `pos` against the declared type
-/// CODE `ty` (`scalar_code`'s table); a call is not that shape (err 1).
-/// `sec` is the byte position where the decl section starts (just after
-/// `mod Main`), where every scan begins. A value outside `ty`'s declared
-/// width is err 3.</summary>
-fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, ty: Int) -> EvalOut
+/// CODE `ty` (`Table::scalar_of`'s table); a call is not that shape (err 1).
+/// `tb` is the program's coherence table, where every name resolves. A value
+/// outside `ty`'s declared width is err 3.</summary>
+fn eval_const_init(src: Region, len: Int, pos: Int, tb: Table, ty: Int) -> EvalOut
 
 /// <summary>Evaluate a body (`let*` then the tail) with an empty frame at
 /// call depth 0. err 0 carries the value and the position after the tail
 /// expr.</summary>
-fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut
+fn eval_fn_body(src: Region, len: Int, pos: Int, tb: Table) -> EvalOut
 
 // ── the surface the emitter reads ─────────────────────────────────────────
 // Gen walks the SAME grammar this module folds and must reach the SAME
 // verdict on every construct it does not emit, so it reads this module's
-// own scans, its own checked arithmetic and its own dead-side skips rather
-// than spelling a second copy of any of them (Law 2: one name, one
-// meaning). Nothing below is new behaviour: each is an existing internal,
-// declared.
-
-/// <summary>Whether the type code names the NUMBER class (the widths
-/// `ty_min`/`ty_max` span). Bool, Char and every off-roster word are
-/// false.</summary>
-fn is_number(code: Int) -> Bool
-
-/// <summary>The declared floor and ceiling of NUMBER code `code`, read off
-/// its own row in stdlib/Floor.ckh. A code off the NUMBER class spans an
-/// empty range, so nothing fits it.</summary>
-fn ty_min(code: Int) -> Int
-fn ty_max(code: Int) -> Int
-
-/// <summary>Whether `v` meets code `code`'s declared width — both
-/// directions, no slack (Law 4). The DECLARATION site is where a width
-/// judges.</summary>
-fn fit_ok(code: Int, v: Int) -> Bool
+// own registry lookups, its own checked arithmetic and its own dead-side
+// skips rather than spelling a second copy of any of them (Law 2: one name,
+// one meaning). Nothing below is new behaviour: each is an existing
+// internal, declared.
 
 /// <summary>The CERT pre-checks: whether `a + b`, `a - b` or `a * b` leaves
 /// the fold word. Every op is pre-checked, so the machine op can never wrap
@@ -147,10 +124,10 @@ fn mul_ovf(a: Int, b: Int) -> Bool
 /// a decimal past the word is err 5.</summary>
 fn eval_int_lit(src: Region, t: Token) -> EvalOut
 
-/// <summary>Whether a parameter list repeats another parameter, a const or
-/// a fn — one visibility set, no shadowing (Law 2). err 9's
-/// question.</summary>
-fn params_dup(src: Region, len: Int, sec: Int, ps: Params) -> Bool
+/// <summary>Whether a parameter list repeats another parameter or any name
+/// the coherence table knows — one visibility set, no shadowing (Law 2).
+/// err 9's question.</summary>
+fn params_dup(src: Region, tb: Table, ps: Params) -> Bool
 
 /// <summary>The checked folds, `op` being the operator's one byte: 43 `+`
 /// and 45 `-` for `apply_add`, 42 `*` 47 `/` 37 `%` for `apply_mul`. err 4
@@ -185,23 +162,18 @@ fn compare(code: Int, a: Int, b: Int) -> Int
 record Params { bad: Bool, n: Int, p0: Span, p1: Span, p2: Span, p3: Span, after: Int }
 fn param_span(ps: Params, i: Int) -> Span
 
-/// <summary>The fn declaration a name spells, found by re-scanning the decl
-/// section from `sec` — the source region IS the symbol table. `found` with
-/// its params and the position just after its `{`; `bad` when a declaration
-/// in the way has no shape.</summary>
+/// <summary>The fn a name spells, read off its coherence-table row: `found`
+/// with its params and the position just after its `{`; `bad` when the
+/// declaration standing at the row has no parameter shape, which pass 1
+/// refused before the table was built. A row carries WHERE its declaration
+/// stands, never a copy of it, so the parameters are read in place — one
+/// bounded read at a known position, never a scan.
+///
+/// A CONST is its row and nothing more: `Table::lookup` with `kind` 2
+/// carries the declared type in `code` and the initializer in `at`, so no
+/// second record states it.</summary>
 record FnRef { found: Bool, bad: Bool, ps: Params, body: Int }
-fn find_fn(src: Region, len: Int, sec: Int, sp: Span) -> FnRef
-
-/// <summary>The const declaration a name spells, by the same scan: `code`
-/// its declared type code and `init` its initializer's position.</summary>
-record ConstRef { found: Bool, bad: Bool, code: Int, init: Int }
-fn find_const(src: Region, len: Int, sec: Int, sp: Span) -> ConstRef
-
-/// <summary>The position past the whole const section — where the fn decls
-/// begin; all consts precede all fns. `k` is the count already walked, 0 at
-/// the section start — MAX_CONSTS bounds the walk, so rec<8> is the whole
-/// envelope.</summary>
-fn rec<8> skip_consts(src: Region, len: Int, pos: Int, k: Int) -> Int
+fn fn_ref(src: Region, len: Int, tb: Table, sp: Span) -> FnRef
 
 /// <summary>A frame: at most 8 bindings — the params first, then the lets,
 /// in binding order — each a name span and its value. One visibility set,
@@ -231,11 +203,11 @@ fn slot_value(f: Slots, i: Int) -> Int
 /// body is a NEW expression — paren depth 0, a fresh const chain, the
 /// declared Int return — and the call envelope still counts from
 /// `call`.</summary>
-fn eval_called_body(src: Region, len: Int, body: Int, sec: Int, fr: Slots, call: Int) -> EvalOut
+fn eval_called_body(src: Region, len: Int, body: Int, tb: Table, fr: Slots, call: Int) -> EvalOut
 
 /// <summary>Evaluate a TRUTH expression (`true`, `false` or a Bool const's
 /// name) at a fresh const chain.</summary>
-fn eval_truth(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut
+fn eval_truth(src: Region, len: Int, pos: Int, tb: Table) -> EvalOut
 
 /// <summary>The dead-side skips, each from depth 0 — a skipped `else` tail,
 /// a skipped `&&`/`||` operand. A dead side measures its OWN envelope,

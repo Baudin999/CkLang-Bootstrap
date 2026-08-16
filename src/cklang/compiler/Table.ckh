@@ -1,0 +1,157 @@
+mod Table
+
+"""
+The coherence table: ONE registry for every name the compiler knows, and one
+uniqueness law over all of it. A name is a row or it is unknown — there is no
+second register, no per-kind table and no shadowing (Law 2: one name, one
+meaning).
+
+Three kinds of row today, one law over them:
+
+    1  scalar leaf   the roster below — `Int`, `i8`, `Bool`, `Char`, …
+    2  const         a `const NAME: T = <expr>;` declaration
+    3  fn            a `fn NAME(…) -> Int { … }` declaration
+
+The scalar rows are SEEDED: the roster is a number the compiler computes
+from ITS OWN source, so the table is born full — every scalar spelling
+answers a lookup before one declaration has been registered, and a program
+that declares `const Int` is a SECOND SPELLING of a name that already has a
+row (err 9, the duplicate law). A seeded row is a constant, so it is
+computed where it is asked and never stored; the registered rows are the
+sixteen the declaration envelope admits (`MAX_ROWS`). Records and data add
+their own kinds to this same table, under this same uniqueness law, and
+monomorphization later inserts instances into it — coherence in the real
+sense, which is why the row carries `size` from the first day.
+
+Every row is `(name -> kind, code, size, at)`:
+
+  · `code` names the type — a scalar row's own roster code, a const's
+    declared type code, a fn's declared return (`Int`, code 1);
+  · `size` is that type's DECLARED WIDTH IN BITS, read off the leaf's row in
+    stdlib/Floor.ckh — bits, not bytes, because `bit` is one bit wide and
+    nothing rounds, nothing truncates (Law 4);
+  · `at` is where the row's own value stands in the source — a const's
+    initializer, a fn's body — and -1 for a seeded row, whose declaration is
+    Floor.ckh's and not this program's.
+
+Impl and tests in Table.ck.
+"""
+
+/// <summary>The shape's declaration caps and the table's own capacity: the
+/// registered rows are exactly the declarations the accepted shape admits,
+/// so `MAX_ROWS` is not a second number — it is the sum of the two, and the
+/// `Table` record below carries exactly that many fields. Recognize's pass-1
+/// guards, Eval's pigeonhole theorems and this registry read these SAME
+/// declarations. They live here, the lowest module that needs them, because
+/// module references are acyclic (E0601).</summary>
+const MAX_CONSTS: Int = 8;
+const MAX_FNS: Int = 8;
+const MAX_ROWS: Int = MAX_CONSTS + MAX_FNS;
+
+/// <summary>The i64 row's own declared floor and ceiling — and so the fold
+/// word's, because the fold word IS `i64`. One declaration: `ty_min`/
+/// `ty_max` read them for code 1, Eval's checked arithmetic checks against
+/// them, and Gen's intervals prove against them. They stand here, with the
+/// row they belong to, because module references are acyclic
+/// (E0601).</summary>
+const MAX_INT: Int = 9223372036854775807;
+const MIN_INT: Int = (0 - 9223372036854775807) - 1;
+
+/// <summary>One row. `kind` 0 is the absence — the value a lookup returns
+/// for a name no row spells.</summary>
+record Entry { kind: Int, name: Span, code: Int, size: Int, at: Int }
+
+/// <summary>The registry: `n` rows filled, in registration order (the
+/// consts in source order, then the fns in source order). Sixteen fields
+/// because `MAX_ROWS` is sixteen — the record IS the capacity, and
+/// `the_table_holds_exactly_the_declaration_envelope` pins the two
+/// equal.</summary>
+record Table {
+   n: Int,
+   e0: Entry, e1: Entry, e2: Entry, e3: Entry,
+   e4: Entry, e5: Entry, e6: Entry, e7: Entry,
+   e8: Entry, e9: Entry, e10: Entry, e11: Entry,
+   e12: Entry, e13: Entry, e14: Entry, e15: Entry,
+}
+
+/// <summary>One registration step's outcome: `err` 0 carries the table with
+/// the row in it; err 9 is the duplicate law — a name that already has a
+/// row, a seeded scalar's included — and err 1 the defensive refusal of a
+/// row past `MAX_ROWS`, which pass 1 refused first with its own exact code
+/// (7 consts, 12 fns) and no accepted program can reach.</summary>
+record Reg { err: Int, tb: Table }
+
+// ── the scalar roster — one code per declared type ────────────────────────
+
+/// <summary>The type code the bytes of `sp` spell, -1 when they spell no
+/// scalar. Transparent aliases share their target's code — `Int` IS `i64`,
+/// `Size` IS `u16` (stdlib Types.ck), one name and one meaning (Law 2).
+/// 1 i64/Int · 2 i8 · 3 i16 · 4 i32 · 5 u8 · 6 u16/Size · 7 u32 · 9 byte ·
+/// 11 Bool · 12 bit · 13 Char. 8 and 10 are holes: u64 is STRUCK (the fold
+/// word spells half of it) and usize is reserved beside it — both return
+/// with the wide-word slice.</summary>
+fn scalar_of(src: Region, sp: Span) -> Int
+
+/// <summary>`scalar_of` over a token: the type word is an IDENT and nothing
+/// else, so a token of any other kind spells no scalar.</summary>
+fn scalar_code(src: Region, t: Token) -> Int
+
+/// <summary>Whether the type code names the NUMBER class (the widths
+/// `ty_min`/`ty_max` span). Bool, Char and every off-roster word are
+/// false.</summary>
+fn is_number(code: Int) -> Bool
+
+/// <summary>The declared floor and ceiling of NUMBER code `code`, read off
+/// its own row in stdlib/Floor.ckh. A code off the NUMBER class spans an
+/// empty range, so nothing fits it.</summary>
+fn ty_min(code: Int) -> Int
+fn ty_max(code: Int) -> Int
+
+/// <summary>The declared width of code `code` in BITS — the `size:` field of
+/// the leaf's own `newtype` row in stdlib/Floor.ckh, exactly, both
+/// directions. Bits and not bytes because `bit` is one bit wide: a byte
+/// count would round it up and rounding is slack (Law 4). An off-roster code
+/// has no declared width: 0.</summary>
+fn ty_size(code: Int) -> Int
+
+/// <summary>Whether `v` meets code `code`'s declared width — both
+/// directions, no slack (Law 4). The DECLARATION site is where a width
+/// judges.</summary>
+fn fit_ok(code: Int, v: Int) -> Bool
+
+// ── the rows ──────────────────────────────────────────────────────────────
+
+/// <summary>The absence: kind 0, no code, no width, nowhere.</summary>
+fn no_entry() -> Entry
+
+/// <summary>The table before any declaration is registered — sixteen
+/// absences. It is not empty: every scalar spelling already answers, because
+/// the roster is seeded, not registered.</summary>
+fn empty_table() -> Table
+
+/// <summary>Row `i`, 0-based, in registration order; `i` past `n` reads an
+/// absence.</summary>
+fn row_of(t: Table, i: Int) -> Entry
+
+/// <summary>The const row a declaration spells: its declared type code, its
+/// width, and its initializer's position.</summary>
+fn const_row(name: Span, code: Int, init: Int) -> Entry
+
+/// <summary>The fn row a declaration spells: the declared `Int` return
+/// (code 1) and the position just after its `{`. Its parameters are read at
+/// its name, in place — the row carries where, never a copy.</summary>
+fn fn_row(name: Span, body: Int) -> Entry
+
+/// <summary>Register one row. A name that already has a row — a seeded
+/// scalar's included — is err 9: the whole point of the registry is that a
+/// second spelling of a name refuses (Law 2).</summary>
+fn insert(src: Region, t: Table, e: Entry) -> Reg
+
+/// <summary>The row the bytes of `sp` spell, or the absence. The seeded
+/// scalar rows answer first — they are the rows that exist before any
+/// program does — and the registered rows follow in registration
+/// order.</summary>
+fn lookup(src: Region, t: Table, sp: Span) -> Entry
+
+/// <summary>Whether `sp` spells any name the table knows.</summary>
+fn has(src: Region, t: Table, sp: Span) -> Bool

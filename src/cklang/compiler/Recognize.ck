@@ -6,7 +6,8 @@ mod Recognize
 //    [const NAME: T = <expr>;]*                 — all consts first
 //    [fn NAME(P: Int, ...) -> Int { body }]+    — one of them named main
 //
-// where T is any scalar spelling Eval's `scalar_code` names — Int/i64, i8,
+// where T is any scalar spelling the registry's `scalar_code` names — the
+// seeded rows of Table.ckh's coherence table: Int/i64, i8,
 // i16, i32, u8, u16/Size, u32, byte, Bool, bit, Char — and nothing else
 // (u64 is STRUCK until the fold word can spell all of it — Law 4 forbids
 // shipping half a range under a whole name); a body is `let NAME = <expr>;`
@@ -31,21 +32,23 @@ mod Recognize
 //     6  const cycle                     13  param count > 4
 //     7  const count > 8                 14  let count > 4
 //
-// The walk holds no token buffer and no declaration table: each step pulls
-// one token and carries the next byte position in the frame the compiler
-// placed, and every later pass re-derives what it needs by re-walking the
-// declarations from `sec` — the position just after the `Main` word. No
-// cursor, no growth, nothing runtime-shaped (Law 1).
+// The walk holds no token buffer: each step pulls one token and carries the
+// next byte position in the frame the compiler placed. Pass 1 is shape only;
+// then ONE registration pass (Eval::register) puts every declared name in
+// the ONE coherence table, and every pass after it — the const folds, the
+// body fold, the emitter — reads rows. No cursor, no growth, nothing
+// runtime-shaped (Law 1).
 
 // One walk step's verdict: `err` 0 carries the position after what was
 // walked; any other `err` names the refusing law and `pos` is -1.
 record Step { err: Int, pos: Int }
 
 // ── the envelopes — every count the shape admits is a number read from
-// source (Law 1), declared ONCE in Eval.ckh (shared ground: this module's
-// guards and Eval's pigeonhole theorems read the same declaration). Each
-// guard fires BEFORE its walk recurses, so no input can reach a rec<N>
-// reservation. ────────────────────────────────────────────────────────────
+// source (Law 1), each declared ONCE: the const and fn caps in Table.ckh
+// (they ARE the registry's capacity), the parameter cap in Eval.ckh. This
+// module's guards and Eval's pigeonhole theorems read those same
+// declarations. Each guard fires BEFORE its walk recurses, so no input can
+// reach a rec<N> reservation. ─────────────────────────────────────────────
 
 // ── outcomes ──────────────────────────────────────────────────────────────
 
@@ -78,7 +81,7 @@ fn const_type_code(src: Region, len: Int, pos: Int) -> Int {
    if pos < 0 { 0 - 1 }
    else {
       let t = Lexer::next_token(src, len, pos);
-      if Lexer::kind_code(t.kind) != 1 { 0 - 1 } else { Eval::scalar_code(src, t) }
+      if Lexer::kind_code(t.kind) != 1 { 0 - 1 } else { Table::scalar_code(src, t) }
    }
 }
 
@@ -101,22 +104,6 @@ fn const_decl(src: Region, len: Int, pos: Int) -> Step {
    let pe = Expect::kind(src, len, pt, 59);
    let px = Eval::skip_expr(src, len, pe);
    step_of(Expect::kind(src, len, px, 52))
-}
-
-// The initializer position of a walked const declaration — just after its
-// `=`; the name token's start is where the re-walk begins.
-fn const_init_at(src: Region, len: Int, pos: Int) -> Int {
-   let nm = Expect::kind(src, len, pos, 1);
-   let pc = Expect::kind(src, len, nm, 51);
-   let pt = const_type_after(src, len, pc);
-   Expect::kind(src, len, pt, 59)
-}
-
-// The width a walked const declaration declared, as Eval's scalar code.
-fn const_type_of(src: Region, len: Int, pos: Int) -> Int {
-   let nm = Expect::kind(src, len, pos, 1);
-   let pc = Expect::kind(src, len, nm, 51);
-   const_type_code(src, len, pc)
 }
 
 // `NAME: Int` parameters, comma-separated, from just after the `(`. The
@@ -195,12 +182,12 @@ fn decl_of(kind: Int, nm: Token, s: Step) -> Decl =
 // ── pass 1 — shape, counts, duplicates; no value is folded here, so the
 // later passes can trust every declaration's shape ────────────────────────
 
-// The const declarations, in source order. rec<8>: Eval::MAX_CONSTS refuses
+// The const declarations, in source order. rec<8>: Table::MAX_CONSTS refuses
 // the ninth before recursing, so 8 recursive calls is the envelope.
 fn rec<8> walk_consts(src: Region, len: Int, pos: Int, n: Int) -> Step {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 111 { Step { err: 0, pos: pos } }
-   else if n >= Eval::MAX_CONSTS { Step { err: 7, pos: 0 - 1 } }
+   else if n >= Table::MAX_CONSTS { Step { err: 7, pos: 0 - 1 } }
    else {
       let d = next_decl(src, len, pos);
       if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
@@ -210,36 +197,16 @@ fn rec<8> walk_consts(src: Region, len: Int, pos: Int, n: Int) -> Step {
 
 // The fn declarations, in source order — they follow every const, so a
 // const past this point is left to the Eof expectation to refuse. rec<8>:
-// Eval::MAX_FNS refuses the ninth before recursing.
+// Table::MAX_FNS refuses the ninth before recursing.
 fn rec<8> walk_fns(src: Region, len: Int, pos: Int, n: Int) -> Step {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 104 { Step { err: 0, pos: pos } }
-   else if n >= Eval::MAX_FNS { Step { err: 12, pos: 0 - 1 } }
+   else if n >= Table::MAX_FNS { Step { err: 12, pos: 0 - 1 } }
    else {
       let d = next_decl(src, len, pos);
       if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
       else { walk_fns(src, len, d.after, n + 1) }
    }
-}
-
-// Consts and fns are ONE visibility set: a name repeats or it does not.
-// rec<16>: 8 consts + 8 fns is the whole declaration envelope, and pass 1
-// refused a ninth of either before this walk runs.
-fn rec<16> dup_before(src: Region, len: Int, pos: Int, s: Int, e: Int) -> Bool {
-   let d = next_decl(src, len, pos);
-   if d.kind == 0 { false }
-   else if d.name.span.start >= s { false }
-   else if Token::span_eq(src, d.name.span.start, d.name.span.end, s, e) { true }
-   else { dup_before(src, len, d.after, s, e) }
-}
-
-// Every declaration against every EARLIER one. rec<16>: the whole
-// declaration envelope, as above.
-fn rec<16> check_dups(src: Region, len: Int, pos: Int, sec: Int) -> Int {
-   let d = next_decl(src, len, pos);
-   if d.kind == 0 { 0 }
-   else if dup_before(src, len, sec, d.name.span.start, d.name.span.end) { 9 }
-   else { check_dups(src, len, d.after, sec) }
 }
 
 // The body position of the fn named `main`, or -1 — the shape names
@@ -255,18 +222,20 @@ fn rec<16> main_body_at(src: Region, len: Int, pos: Int) -> Int {
 }
 
 // ── pass 2 — every const initializer folds, referenced or not: the
-// program carries no expression the compiler cannot compute (Law 1).
-// rec<8>: the const envelope, refused at 8 in pass 1. ─────────────────────
+// program carries no expression the compiler cannot compute (Law 1). The
+// rows carry where each initializer stands and what width it must meet, so
+// this pass reads the registry and never the declarations again. rec<16>:
+// the whole declaration envelope (Table::MAX_ROWS). ───────────────────────
 
-fn rec<8> fold_consts(src: Region, len: Int, pos: Int, sec: Int) -> Int {
-   let d = next_decl(src, len, pos);
-   if d.kind != 1 { 0 }
+fn rec<16> fold_consts(src: Region, len: Int, tb: Table, i: Int) -> Int {
+   if i >= tb.n { 0 }
    else {
-      let ip = const_init_at(src, len, d.name.span.start);
-      let ty = const_type_of(src, len, d.name.span.start);
-      let out = Eval::eval_const_init(src, len, ip, sec, ty);
-      if out.err != 0 { out.err }
-      else { fold_consts(src, len, d.after, sec) }
+      let e = Table::row_of(tb, i);
+      if e.kind != 2 { fold_consts(src, len, tb, i + 1) }
+      else {
+         let out = Eval::eval_const_init(src, len, e.at, tb, e.code);
+         if out.err != 0 { out.err } else { fold_consts(src, len, tb, i + 1) }
+      }
    }
 }
 
@@ -278,7 +247,8 @@ fn rec<8> fold_consts(src: Region, len: Int, pos: Int, sec: Int) -> Int {
 // past `prepare` may trust every declaration's shape and every const's
 // number.
 
-fn bad_prep(e: Int) -> Prep = Prep { err: e, sec: 0 - 1, body: 0 - 1 }
+fn bad_prep(e: Int) -> Prep =
+   Prep { err: e, sec: 0 - 1, body: 0 - 1, tb: Table::empty_table() }
 
 fn prepare(src: Region, len: Int) -> Prep {
    let pm = Expect::kind(src, len, 0, 101);              // 'mod'
@@ -300,12 +270,17 @@ fn prep_decls(src: Region, len: Int, sec: Int) -> Prep {
    }
 }
 
+// Registration IS the duplicate law: every declaration takes one row, and a
+// name that already has a row — a scalar leaf's seeded row included — is
+// err 9. There is no second walk comparing names, because there is no second
+// registry (Law 2).
 fn prep_folds(src: Region, len: Int, sec: Int, body: Int) -> Prep {
-   let dup = check_dups(src, len, sec, sec);
-   if dup != 0 { bad_prep(dup) }
+   let r = Eval::register(src, len, sec);
+   if r.err != 0 { bad_prep(r.err) }
    else {
-      let cf = fold_consts(src, len, sec, sec);
-      if cf != 0 { bad_prep(cf) } else { Prep { err: 0, sec: sec, body: body } }
+      let cf = fold_consts(src, len, r.tb, 0);
+      if cf != 0 { bad_prep(cf) }
+      else { Prep { err: 0, sec: sec, body: body, tb: r.tb } }
    }
 }
 
@@ -314,7 +289,7 @@ fn prep_folds(src: Region, len: Int, sec: Int, body: Int) -> Prep {
 fn recognize(src: Region, len: Int) -> Outcome {
    let p = prepare(src, len);
    if p.err != 0 { err_out(p.err) }
-   else { exit_value(Eval::eval_fn_body(src, len, p.body, p.sec)) }
+   else { exit_value(Eval::eval_fn_body(src, len, p.body, p.tb)) }
 }
 
 // The program's one number as the exit immediate — in 0..=255 or refused;
@@ -525,6 +500,33 @@ test fn a_parameter_may_not_repeat_a_declared_name() -> Unit {
 test fn a_let_may_not_repeat_a_parameter_name() -> Unit {
    let o = recognize_str("mod Main\nfn f(x: Int) -> Int { let x = 1; x }\nfn main() -> Int { f(2) }"::String<256>);
    Assert::check(o.err == 9, "a let shadowing a parameter names the duplicate law");
+}
+
+// The registry is BORN holding every scalar leaf, so a declaration that
+// spells one is a second spelling of a name that already has a row — the
+// duplicate law, reached from every declaring position. Both directions:
+// each clash is paired with the neighbour spelling that only differs in not
+// being a leaf's, and that neighbour runs to its number.
+test fn a_declaration_may_not_respell_a_scalar_leaf() -> Unit {
+   let c = recognize_str("mod Main\nconst Int: Int = 1;\nfn main() -> Int { 42 }"::String<256>);
+   let ok_c = recognize_str("mod Main\nconst Ints: Int = 1;\nfn main() -> Int { 42 }"::String<256>);
+   let f = recognize_str("mod Main\nfn bit() -> Int { 1 }\nfn main() -> Int { 42 }"::String<256>);
+   let ok_f = recognize_str("mod Main\nfn bits() -> Int { 1 }\nfn main() -> Int { 42 }"::String<256>);
+   Assert::check(c.err == 9, "a const named `Int` is a second spelling of the i64 row");
+   Assert::check(ok_c.ok && (ok_c.value == 42), "`Ints` is nobody's row, so it takes one");
+   Assert::check(f.err == 9, "a fn named `bit` is a second spelling of the bit row");
+   Assert::check(ok_f.ok && (ok_f.value == 42), "`bits` is nobody's row either");
+}
+
+test fn a_binding_may_not_respell_a_scalar_leaf_either() -> Unit {
+   let l = recognize_str("mod Main\nfn main() -> Int { let Char = 42; Char }"::String<256>);
+   let ok_l = recognize_str("mod Main\nfn main() -> Int { let Chars = 42; Chars }"::String<256>);
+   let p = recognize_str("mod Main\nfn f(byte: Int) -> Int { byte }\nfn main() -> Int { f(42) }"::String<256>);
+   let ok_p = recognize_str("mod Main\nfn f(bytes: Int) -> Int { bytes }\nfn main() -> Int { f(42) }"::String<256>);
+   Assert::check(l.err == 9, "a let named `Char` is a second spelling of the Char row");
+   Assert::check(ok_l.ok && (ok_l.value == 42), "`Chars` binds and folds");
+   Assert::check(p.err == 9, "a parameter named `byte` is a second spelling of the byte row");
+   Assert::check(ok_p.ok && (ok_p.value == 42), "`bytes` binds and folds");
 }
 
 test fn the_const_envelope_is_eight_declarations() -> Unit {

@@ -88,7 +88,7 @@ const MAX_CARVE: Int = 65536;
 /// The ELF carve follows this envelope — the carve follows the emitter
 /// (Law 4).</summary>
 const C_TEXT: Int = 15;
-const TEXT_MAX: Int = (C_TEXT * Lexer::MAX_SOURCE) + (Emit::EXIT_RAX_SIZE + (Eval::MAX_FNS * Emit::RET_SIZE));
+const TEXT_MAX: Int = (C_TEXT * Lexer::MAX_SOURCE) + (Emit::EXIT_RAX_SIZE + (Table::MAX_FNS * Emit::RET_SIZE));
 
 /// <summary>The whole ELF field of the compiler's plex: two-segment
 /// headers plus the text envelope. The pure image (132 bytes) is the
