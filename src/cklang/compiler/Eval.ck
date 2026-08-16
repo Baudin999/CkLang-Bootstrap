@@ -2929,6 +2929,8 @@ test fn a_field_projection_names_the_fields_own_type() -> Unit {
       "`Address::Street` is the first field of its own record");
    Assert::check(!proj_of(src, n, tb, pers, street).found, "a field that record does not declare is the absence");
    Assert::check(!proj_of(src, n, tb, street, street).found, "a `T` that is no record row answers nothing");
+   Assert::check(!proj_of(src, n, tb, span_at(src, n, len256("mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address, Age: Int }\nfn "::String<256>)), street).found,
+      "and a `T` that is a row of another kind answers nothing either — a fn has no fields");
    Assert::check(!proj_of(src, n, tb, addr, home).found, "and neither does the other record's field word");
 }
 
