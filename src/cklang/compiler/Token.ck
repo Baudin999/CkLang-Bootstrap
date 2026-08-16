@@ -18,11 +18,16 @@ fn span_eq(src: Region, a_s: Int, a_e: Int, b_s: Int, b_e: Int) -> Bool {
       && Bytes::byte_eq(span_region(src, a_s, a_e), span_region(src, b_s, b_e), a_e - a_s)
 }
 
-// Token `t` spells exactly the word `w`.
-fn word_is(src: Region, t: Token, w: String) -> Bool {
-   word_len(t) == Bytes::str_len(w)
-      && Bytes::byte_eq(word_region(src, t), Bytes::of_str(w), Bytes::str_len(w))
+// The span `sp` of `src` spells exactly the word `w` — the one spelling
+// comparison against a literal word.
+fn span_is(src: Region, sp: Span, w: String) -> Bool {
+   (sp.end - sp.start) == Bytes::str_len(w)
+      && Bytes::byte_eq(span_region(src, sp.start, sp.end), Bytes::of_str(w), Bytes::str_len(w))
 }
+
+// Token `t` spells exactly the word `w` — `span_is` over the token's span,
+// exactly as `word_region` is `span_region` over it.
+fn word_is(src: Region, t: Token, w: String) -> Bool = span_is(src, t.span, w)
 
 // ── tests — the machine's word (Law 3) ────────────────────────────────────
 
@@ -32,6 +37,8 @@ test fn a_span_reads_back_its_own_bytes() -> Unit {
    Assert::check(word_len(t) == 1, "the span's length is its byte count");
    Assert::check(word_is(src, t, "A"::String), "the span spells its bytes");
    Assert::check(!word_is(src, t, "B"::String), "a different word does not match");
+   Assert::check(span_is(src, t.span, "A"::String), "the span form reads the same bytes");
+   Assert::check(!span_is(src, Span { start: 0, end: 5 }, "A"::String), "a longer span is not the word");
 }
 
 test fn span_equality_is_spelling_equality() -> Unit {
