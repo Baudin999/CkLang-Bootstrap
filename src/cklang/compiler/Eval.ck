@@ -435,8 +435,8 @@ fn eval_int_lit(src: Region, t: Token) -> EvalOut {
 // trailing comma in an argument list, the TRUTH and TEXT atoms in any
 // position, and the four input-idiom productions the header marks SKIP
 // ONLY), and eval decides. Refusals: -1 the shape, -2 the nesting envelope,
-// -3 (skip_body only) lets > 4. A negative position in propagates as
-// itself.
+// -3 (skip_body only) lets > 4, -4 (skip_body only) store statements > 4.
+// A negative position in propagates as itself.
 
 record Step { done: Bool, pos: Int }
 
@@ -812,7 +812,7 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
       if Lexer::kind_code(t.kind) != 128 { skip_tail(src, len, pos) }
       else if nl >= MAX_LETS { 0 - 3 }
       else {
-         let pn = Expect::kind(src, len, t.span.end, 1);
+         let pn = skip_binder(src, len, t.span.end);
          let pe = Expect::kind(src, len, pn, 59);
          let px = skip_expr(src, len, pe);
          let ps = Expect::kind(src, len, px, 52);
@@ -821,14 +821,61 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
    }
 }
 
-// The body's tail: at most ONE qualified-call statement — the release the
-// carve idiom spells last — and then the tail expression. AT MOST once, and
-// only HERE: a SECOND statement leaves its `;` where the tail expression
-// ended, and a statement BEFORE the lets leaves the `let` keyword where an
-// atom was expected. Both are the shape refusal the walk already carried,
-// so the one optional step admits exactly one release and nothing else.
+// The binder between `let` and `=`: a NAME, or the MUTABLE binder
+// `mut NAME ':' TYPE` — the bootstrap's own spelling, one spelling and no
+// second (Law 2). Its type is MANIFEST because a mutable local is memory the
+// compiler must size before the first instruction (Law 1), and a size is
+// read off a declared type's row, never inferred from a value.
+fn skip_binder(src: Region, len: Int, pos: Int) -> Int {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 129 { Expect::kind(src, len, pos, 1) }
+   else {
+      let pn = Expect::kind(src, len, t.span.end, 1);
+      Expect::kind(src, len, Expect::kind(src, len, pn, 51), 1)
+   }
+}
+
+// The body's tail: the store statements, then at most ONE qualified-call
+// statement — the release the carve idiom spells last — and then the tail
+// expression. The release is at most once, and only HERE: a SECOND one
+// leaves its `;` where the tail expression ended, and a statement BEFORE the
+// lets leaves the `let` keyword where an atom was expected. Both are the
+// shape refusal the walk already carried.
 fn skip_tail(src: Region, len: Int, pos: Int) -> Int =
-   skip_expr(src, len, skip_stmt(src, len, pos))
+   skip_expr(src, len, skip_stmt(src, len, skip_stores(src, len, pos, 0)))
+
+// `PATH 'with' 'mut' expr ';'`, zero or more. Four are the shape, a fifth is
+// -4 — the store envelope, this walk's own pigeonhole and no member of the
+// let envelope: a store is a statement, not a binding. rec<4>.
+fn rec<4> skip_stores(src: Region, len: Int, pos: Int, ns: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let ph = store_path_at(src, len, pos);
+      if ph < 0 { pos }
+      else if ns >= MAX_STORES { 0 - 4 }
+      else {
+         let pm = Expect::kind(src, len, Expect::kind(src, len, ph, 142), 129);
+         let ps = Expect::kind(src, len, skip_expr(src, len, pm), 52);
+         if ps < 0 { ps } else { skip_stores(src, len, ps, ns + 1) }
+      }
+   }
+}
+
+// `NAME ('.' NAME)+` standing before `with` — the store statement's target,
+// told from a tail expression by the keyword that follows it and by nothing
+// else, so no lookahead of this walk can mistake `w.a` the value for `w.a`
+// the target. -1 when no such path stands at `pos`.
+fn store_path_at(src: Region, len: Int, pos: Int) -> Int {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 1 { 0 - 1 }
+   else {
+      let pd = skip_dots(src, len, t.span.end, 0);
+      if pd < 0 { 0 - 1 }
+      else if pd == t.span.end { 0 - 1 }
+      else if Lexer::kind_code(Lexer::next_token(src, len, pd).kind) != 142 { 0 - 1 }
+      else { pd }
+   }
+}
 
 // `NAME '::' NAME '(' args ')' ';'`, or `pos` itself when no such statement
 // stands there. A statement is its OWN expression, so it starts at paren
@@ -1238,15 +1285,6 @@ fn proj_of(src: Region, len: Int, tb: Table, tsp: Span, fsp: Span) -> Field =
 // A literal carries its field words and WHERE each initializer stands; the
 // initializer's extent is the skip's, measured from depth 0 because it
 // measures its OWN envelope — the law a dead side and an uncalled body keep.
-
-record Lit {
-   err: Int, n: Int,
-   g0: Span, q0: Int,
-   g1: Span, q1: Int,
-   g2: Span, q2: Int,
-   g3: Span, q3: Int,
-   after: Int,
-}
 
 fn bad_lit(e: Int) -> Lit =
    Lit { err: e, n: 0, g0: nil_span(), q0: 0, g1: nil_span(), q1: 0,
@@ -1964,7 +2002,17 @@ fn eval_rec_let_at(src: Region, len: Int, cx: Cx, nl: Int, nm: Span, pe: Int, ro
 // every other initializer is one number.
 fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
-   if Lexer::kind_code(t.kind) != 128 { eval_expr_at(src, len, pos, cx) }
+   if Lexer::kind_code(t.kind) != 128 {
+      // A store statement is one of the input-idiom productions the SKIP
+      // admits and this fold computes none of (err 1). The refusal must be
+      // SPELLED: the tail expression stands on the store's own target, so a
+      // fold that merely walked on would hand back a number for a body it
+      // never read — a lax verdict, and lax is the one thing soundness is
+      // not (Law 4). The mutable BINDER needs no such line: `mut` is not the
+      // name a let expects, and that is already err 1 below.
+      if store_path_at(src, len, pos) >= 0 { err_out(1) }
+      else { eval_expr_at(src, len, pos, cx) }
+   }
    else if nl >= MAX_LETS { err_out(14) }
    else {
       let nm = Lexer::next_token(src, len, t.span.end);
@@ -2955,4 +3003,23 @@ test fn the_field_walk_reads_the_declaration_in_place() -> Unit {
    Assert::check(!fields_dup(src256(s), fs), "two different field words are not one word");
    Assert::check(parse_fields(src256(over), len256(over), 0).err == 17, "a fifth field names the field-count law");
    Assert::check(parse_fields(src256(empty), len256(empty), 0).err == 1, "an empty field list is no record");
+}
+
+// The input idiom's law over the two mutation productions: the SKIP admits
+// them — the grammatical skip walks a declared SUPERSET, and Gen is the
+// module that reads them — while this module's fold refuses both as err 1,
+// exactly as it refuses the qualified call and the ascription atom. Folding
+// a mutation is a different vertical; the refusal is what says so.
+test fn the_skip_admits_the_mutation_spellings_and_the_fold_refuses_them() -> Unit {
+   let binder = "let mut w: W = W { a: 1, b: 40 };\nw.a"::String<256>;
+   Assert::check(skip_body256(binder) == binder.value.len::Int, "the mutable binder is one let of the shape");
+   let store = "let mut w: W = W { a: 1, b: 40 };\nw.a with mut w.a + 1;\nw.a"::String<256>;
+   Assert::check(skip_body256(store) == store.value.len::Int, "a store statement stands between the lets and the tail");
+   let nested = "let mut q: Q = Q { h: A { s: 1 }, g: 2 };\nq.h.s with mut 4;\nq.g"::String<256>;
+   Assert::check(skip_body256(nested) == nested.value.len::Int, "a nested path composes in the target too");
+   let five = "let mut w: W = W { a: 1 };\nw.a with mut 1;\nw.a with mut 2;\nw.a with mut 3;\nw.a with mut 4;\nw.a with mut 5;\nw.a\n"::String<256>;
+   Assert::check(skip_body256(five) == (0 - 4), "a fifth store is the store envelope, not the let envelope");
+   Assert::check(store_path_at(Bytes::of_str("w.a with mut 1;"::String), 15, 0) == 3, "`with` is what makes a path a target");
+   Assert::check(store_path_at(Bytes::of_str("w.a + 1"::String), 7, 0) == (0 - 1), "and the same three tokens without it are a value");
+   Assert::check(store_path_at(Bytes::of_str("w with mut 1;"::String), 13, 0) == (0 - 1), "a target is a PATH — a bare name names no field");
 }

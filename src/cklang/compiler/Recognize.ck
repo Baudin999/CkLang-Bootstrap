@@ -12,12 +12,17 @@ mod Recognize
 // i16, i32, u8, u16/Size, u32, byte, Bool, bit, Char — and nothing else
 // (u64 is STRUCK until the fold word can spell all of it — Law 4 forbids
 // shipping half a range under a whole name); a body is `let NAME = <expr>;`
-// bindings then a tail <expr>, and <expr> is the constant-expression
+// or `let mut NAME: T = T { … };` bindings, then `PATH with mut <expr>;`
+// store statements, then a tail <expr>, and <expr> is the constant-expression
 // grammar the sibling module Eval owns. Value laws judge what folds: every
 // const initializer folds, referenced or not, and a fn body folds AT ITS
 // CALLS — an uncalled body is judged by shape alone, the bootstrap's own
 // verdict (probe: a dead `1 / 0` body runs to main's number; pinned by
 // corpus exit_dead_fn_42.ck and the test below).
+// The two mutation spellings are RUNTIME constructs: the shape admits them
+// so ONE grammar serves both paths, and this module's FOLD refuses both —
+// a store statement is err 1 here, and `mut` is not the name a `let`
+// expects. Gen is where they lower (Gen.ckh).
 // The whole program folds to ONE number at compile time (Law 1); that
 // number is the exit immediate, so it lies in 0..=255 (Law 4: nothing
 // truncates, no slack).
@@ -34,6 +39,7 @@ mod Recognize
 //     7  const count > 8                 14  let count > 4
 //                                        16  record count > 4
 //                                        17  field count > 4
+//                                        18  store count > 4
 //
 // The walk holds no token buffer: each step pulls one token and carries the
 // next byte position in the frame the compiler placed. Pass 1 is shape only;
@@ -153,7 +159,7 @@ fn rec<4> walk_params(src: Region, len: Int, pos: Int, n: Int) -> Step {
 
 // `NAME(params) -> Int { body }` from just after the `fn` keyword. The
 // body is Eval's grammar: -2 is the paren envelope (err 8), -3 is the let
-// envelope (err 14).
+// envelope (err 14), -4 the store envelope (err 18).
 fn fn_decl(src: Region, len: Int, pos: Int) -> Step {
    let pp = fn_params(src, len, pos);
    if pp.err != 0 { pp }
@@ -161,6 +167,7 @@ fn fn_decl(src: Region, len: Int, pos: Int) -> Step {
       let pb = fn_body_at(src, len, pos);
       let pe = Eval::skip_body(src, len, pb);
       if pe == (0 - 3) { Step { err: 14, pos: 0 - 1 } }
+      else if pe == (0 - 4) { Step { err: 18, pos: 0 - 1 } }
       else { step_of(Expect::kind(src, len, pe, 41)) }
    }
 }
@@ -886,4 +893,19 @@ test fn a_record_binding_is_a_binding_of_the_one_visibility_set() -> Unit {
    Assert::check(shadow.err == 9, "a record-valued let shadowing a const names the duplicate law");
    Assert::check(leaf.err == 9, "and one respelling a scalar leaf does too");
    Assert::check(free.ok && (free.value == 42), "an ordinary name binds and its field reads");
+}
+
+// The mutation spellings are RUNTIME constructs: the pure path folds one
+// number from source (Law 1) and a store is not a number, so both refuse
+// here with the shape verdict the skip's superset is decided against. The
+// carve path is where they lower (Gen.ck), and these are the cells that keep
+// the two paths from drifting into two grammars (Law 2).
+test fn the_pure_path_refuses_the_mutation_spellings() -> Unit {
+   let binder = recognize_str("mod Main\nrecord W { a: Int, b: Int }\nfn main() -> Int {\nlet mut w: W = W { a: 2, b: 40 };\nw.a + w.b\n}\n"::String<256>);
+   Assert::check(!binder.ok, "a mutable local is no constant this path computes");
+   Assert::check(binder.err == 1, "and its refusal is the shape verdict, one fact (Law 2)");
+   let store = recognize_str("mod Main\nrecord W { a: Int, b: Int }\nfn main() -> Int {\nlet w = W { a: 2, b: 40 };\nw.a with mut 1;\nw.a + w.b\n}\n"::String<256>);
+   Assert::check(store.err == 1, "a store statement is refused even over an immutable binding");
+   let pure = recognize_str("mod Main\nrecord W { a: Int, b: Int }\nfn main() -> Int {\nlet w = W { a: 2, b: 40 };\nw.a + w.b\n}\n"::String<256>);
+   Assert::check(pure.ok && (pure.value == 42), "and the same record without either still folds to 42");
 }

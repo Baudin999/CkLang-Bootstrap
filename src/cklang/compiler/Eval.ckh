@@ -41,14 +41,19 @@ free — and a field-access path `p.a.b` folds to the Int leaf it names. A
 record is NOT one number: a bare record name in number position is err 1,
 and so is a path that stops on a record.
 
-The grammatical skip walks a declared SUPERSET of what folds. Four of its
+The grammatical skip walks a declared SUPERSET of what folds. Six of its
 productions are the input idiom — a qualified call `NAME::NAME(args)`, a
 plex literal `NAME { NAME: atom, … }`, the ascription atom
-`(inner)::('Int'|'usize')` over either inner, and ONE qualified-call
-statement between a body's lets and its tail. Three of the four are RUNTIME
-constructs this module folds none of: each is err 1 here, which is the
-verdict the skip itself carried before the productions grew, and Gen is the
-module that reads them. The plex literal is the one that SPLIT: the literal
+`(inner)::('Int'|'usize')` over either inner, ONE qualified-call statement
+between a body's lets and its tail, the mutable binder
+`let mut NAME: T = <plex literal>;` and the store statement
+`PATH with mut <expr>;`. Five of the six are RUNTIME constructs this module
+folds none of: each is err 1 here, which is the verdict the skip itself
+carried before the productions grew, and Gen is the module that reads them.
+A store's refusal is SPELLED (`store_path_at` at the tail position) because
+the tail expression stands on the store's own target — a fold that walked
+on would hand back a number for a body it never read, and lax is the one
+thing soundness is not (Law 4). The plex literal is the one that SPLIT: the literal
 of a REGISTERED record folds here, and every other head — `Region { … }`
 above all — is no row of this table and stays err 1 exactly as it was.
 
@@ -56,7 +61,8 @@ The error table (`EvalOut.err`; 0 = ok) — 2, 7, 12, 13 and 16 are
 Recognize's: 1 shape refusal / unknown name · 3 value outside its declared
 width · 4 divisor is zero · 5 Int overflow · 6 const cycle · 8 paren depth
 > 8 · 9 duplicate name (a repeated field name included) · 10 call chain > 8
-· 11 arity mismatch · 14 lets > 4 · 17 fields > 4.
+· 11 arity mismatch · 14 lets > 4 · 17 fields > 4
+· 18 store statements > 4.
 """
 
 record EvalOut { err: Int, value: Int, after: Int }
@@ -86,6 +92,12 @@ const MAX_CALL: Int = 8;
 const MAX_LETS: Int = 4;
 const MAX_ARGS: Int = 4;
 
+/// <summary>The store envelope: a body spells at most four
+/// `PATH with mut <expr>;` statements. A store is a STATEMENT, not a
+/// binding, so it is not a member of the let envelope and carries its own
+/// number and its own refusal (err 18).</summary>
+const MAX_STORES: Int = 4;
+
 /// <summary>Grammatical skip of one expr: no name resolution, no values.
 /// The byte position after the expr; -1 shape refusal; -2 the paren
 /// envelope. A negative `pos` propagates as itself. The skip accepts a
@@ -94,10 +106,17 @@ const MAX_ARGS: Int = 4;
 /// succeeds, the skip returns eval's `after`.</summary>
 fn skip_expr(src: Region, len: Int, pos: Int) -> Int
 
-/// <summary>Skip `let*` and the tail expr from just after `{`: the position
-/// after the tail expr, the closing brace being the caller's; -1 and -2 as
-/// for `skip_expr`; -3 when the let count exceeds 4.</summary>
+/// <summary>Skip `let*`, the store statements and the tail expr from just
+/// after `{`: the position after the tail expr, the closing brace being the
+/// caller's; -1 and -2 as for `skip_expr`; -3 when the let count exceeds 4,
+/// -4 when the store count does.</summary>
 fn skip_body(src: Region, len: Int, pos: Int) -> Int
+
+/// <summary>The store statement's target: `NAME ('.' NAME)+` standing before
+/// `with`, and -1 when no such path stands at `pos`. The keyword is what
+/// tells a store's target from a tail expression — one lookahead, one
+/// spelling (Law 2), read by the skip and by the emitter alike.</summary>
+fn store_path_at(src: Region, len: Int, pos: Int) -> Int
 
 /// <summary>Register every declaration of the program whose decl section
 /// starts at `sec` (just after `mod Main`) into ONE coherence table: the
@@ -164,6 +183,46 @@ fn field_off(src: Region, tb: Table, fs: Fields, i: Int) -> Int
 /// <summary>Whether a field name is repeated inside one record — err 9's
 /// question, and what makes every `T::F` spelling unambiguous.</summary>
 fn fields_dup(src: Region, fs: Fields) -> Bool
+
+/// <summary>Field `i`'s own three questions, read off the declaration in
+/// place: its name span, whether its declared type is `Int`, and the row
+/// index of the record it names otherwise (-1 for none).</summary>
+fn field_name(fs: Fields, i: Int) -> Span
+fn field_is_int(src: Region, fs: Fields, i: Int) -> Bool
+fn field_rec(src: Region, tb: Table, fs: Fields, i: Int) -> Int
+
+/// <summary>One record literal read IN PLACE from just after its `{`: `n`
+/// field words, each a name span and WHERE its initializer stands, and
+/// `after` the position past the `}`. Field ORDER is free, so `lit_index`
+/// is how a declaration's field finds its own initializer.</summary>
+record Lit {
+   err: Int, n: Int,
+   g0: Span, q0: Int,
+   g1: Span, q1: Int,
+   g2: Span, q2: Int,
+   g3: Span, q3: Int,
+   after: Int,
+}
+fn parse_lit(src: Region, len: Int, pos: Int) -> Lit
+fn lit_index(src: Region, lt: Lit, sp: Span) -> Int
+fn lit_pos(lt: Lit, i: Int) -> Int
+
+/// <summary>The record row a literal's head spells, or -1: `NAME '{' NAME
+/// ':'` where NAME is a REGISTERED record.</summary>
+fn lit_row_at(src: Region, len: Int, tb: Table, pos: Int) -> Int
+
+/// <summary>THE literal law: the literal at `at` against record row `e`'s
+/// declaration, EXACTLY — every declared field spelled exactly once (over-
+/// cover and under-cover alike refused, Law 4), no field twice (err 9), and
+/// every Int leaf a decimal meeting its declared width (err 3). `after` is
+/// the position past the `}`. The value is not a number — a record is not
+/// one — so err is its whole verdict, and the emitter judges a literal HERE
+/// and lays it afterwards (Law 2: one law, one spelling).</summary>
+fn fold_lit_at(src: Region, len: Int, tb: Table, e: Entry, at: Int) -> EvalOut
+
+/// <summary>One Int leaf's initializer: a decimal literal meeting `Int`'s
+/// declared width.</summary>
+fn eval_leaf_at(src: Region, len: Int, pos: Int) -> EvalOut
 
 /// <summary>Evaluate a const initializer at `pos` against the declared type
 /// CODE `ty` (`Table::scalar_of`'s table); a call is not that shape (err 1).

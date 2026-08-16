@@ -6,7 +6,10 @@ then at most 4 `record NAME { f: T, ... }` of at most 4 fields each, then at
 most 8 `const NAME: T = <expr>;` where T is any scalar spelling
 Eval's `scalar_code` names (Int/i64, i8, i16, i32, u8, u16/Size, u32, u64,
 byte, Bool, bit, Char), then at most 8
-`fn NAME(P: Int, ...) -> Int { body }` with one of them named `main`. The
+`fn NAME(P: Int, ...) -> Int { body }` with one of them named `main`. A body
+is at most 4 bindings — `let NAME = <expr>;`, or the mutable
+`let mut NAME: T = T { … };` — then at most 4 `PATH with mut <expr>;` store
+statements, then the tail expression. The
 program folds to ONE number at compile time (Law 1) and that number is the
 exit immediate, so it lies in 0..=255. Anything else is an ordinary
 returned Outcome, never a crash. Impl and tests in Recognize.ck.
@@ -47,5 +50,6 @@ fn prepare(src: Region, len: Int) -> Prep
 /// outside its declared width, 4 divisor is zero, 5 Int overflow, 6 const
 /// cycle, 7 const count > 8, 8 paren depth > 8, 9 duplicate name, 10 call
 /// chain > 8, 11 call arity mismatch, 12 fn count > 8, 13 param count > 4,
-/// 14 let count > 4, 16 record count > 4, 17 field count > 4.</summary>
+/// 14 let count > 4, 16 record count > 4, 17 field count > 4, 18 store count
+/// > 4.</summary>
 fn recognize(src: Region, len: Int) -> Outcome
