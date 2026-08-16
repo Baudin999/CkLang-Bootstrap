@@ -355,7 +355,14 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // `q.Home.Street with mut …` refuses while its flat twin lowers and runs; the
 // selfhost Gen lowers the same shape at the coherence table's composed offsets,
 // so the flip belongs to the D1 lane (ck_lower mut_lower).
-const BROKEN_CELL_COUNT: usize = 46;
+// Lists vertical, 2026-08-16: 46 -> 48. Two newly pinned bootstrap bugs, both
+// sides of the same envelope: `list_index_into_an_empty_literal` — the
+// `ListLayout` carrier has no plan for a `[]` literal under an index, though
+// `[]` alone binds and runs (ck_lower list_lower lane); and
+// `list_index_below_zero` — E0756 is exact above the bound and lax below it,
+// so `xs[0 - 1]` reads one word before the reservation and runs (Law 4's
+// both-directions clause). The selfhost answers the closed law in both cells.
+const BROKEN_CELL_COUNT: usize = 48;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

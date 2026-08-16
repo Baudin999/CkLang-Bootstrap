@@ -1,5 +1,9 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the `ListLayout` carrier has no plan for a zero-element
+// literal under an index; the selfhost folds the same read to the
+// reservation's zero (ck_lower list_lower lane).
+//
 // CELL: an index-read over a list whose literal wrote NO element.
 //
 // Law:     LC4 plans a list as a buffer of one-word scalar elements, and the

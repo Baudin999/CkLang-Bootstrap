@@ -1,5 +1,9 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — E0756 covers only the upper direction; a folding index
+// below zero reads one word before the reservation and runs (Law 4
+// asymmetry; the selfhost refuses both directions, err 15).
+//
 // CELL: an index BELOW the first slot, written in source as a folding
 // expression.
 //
