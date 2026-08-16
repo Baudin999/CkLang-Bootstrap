@@ -33,56 +33,56 @@ tests/corpus/ml_othello
     fn forward                                                   2144 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    536 B (frame slots + body allocations)
       stack (deepest call chain)                                 2144 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn loss                                                      3232 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    1088 B (frame slots + body allocations)
       stack (deepest call chain)                                 3232 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn pass_once                                                 4272 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    2128 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 4272 B + unbounded (frame slots + body allocations)
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn train                                                     6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    2128 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn curve                                                     6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    2384 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
     fn extract_diag                                              832 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    824 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 832 B + unbounded (frame slots + body allocations)
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn inject_diag                                               2840 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    1736 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 2840 B + unbounded (frame slots + body allocations)
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
     fn double_block                                              440 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    440 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 440 B + unbounded (frame slots + body allocations)
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn negate_block                                              440 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    440 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 440 B + unbounded (frame slots + body allocations)
-      call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn diag_target                                               3368 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    528 B (frame slots + body allocations)
       stack (deepest call chain)                                 3368 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn block_matches                                             712 B (frame slots + body allocations)
       frame (this activation)                                    704 B (frame slots + body allocations)
       stack (deepest call chain)                                 712 B (frame slots + body allocations)
@@ -121,20 +121,20 @@ tests/corpus/ml_othello
     fn corner_board                                              5824 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    4224 B (frame slots + body allocations)
       stack (deepest call chain)                                 5824 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn main                                                      18992 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    6928 B (frame slots + body allocations)
       stack (deepest call chain)                                 18992 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
       call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
@@ -184,7 +184,7 @@ tests/corpus/ml_othello
     fn zeros                                                     1064 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    1064 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 1064 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn set_at                                                    1104 B (frame slots + body allocations)
       frame (this activation)                                    1104 B (frame slots + body allocations)
       stack (deepest call chain)                                 1104 B (frame slots + body allocations)
@@ -197,17 +197,17 @@ tests/corpus/ml_othello
     fn from_codes                                                1600 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    1592 B + unbounded (frame slots + body allocations)
       stack (deepest call chain)                                 1600 B + unbounded (frame slots + body allocations)
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn start                                                     3712 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    2112 B (frame slots + body allocations)
       stack (deepest call chain)                                 3712 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn probe                                                     1608 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    8 B (frame slots + body allocations)
       stack (deepest call chain)                                 1608 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn at                                                        544 B (frame slots + body allocations)
       frame (this activation)                                    544 B (frame slots + body allocations)
       stack (deepest call chain)                                 544 B (frame slots + body allocations)
@@ -277,218 +277,218 @@ tests/corpus/ml_othello
     fn start                                                     3712 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 3712 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn after19                                                   8800 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 8800 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn corners                                                   5824 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    4224 B (frame slots + body allocations)
       stack (deepest call chain)                                 5824 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn skew                                                      3712 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    2112 B (frame slots + body allocations)
       stack (deepest call chain)                                 3712 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn v                                                         528 B (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 528 B (frame slots + body allocations)
     fn c_a                                                       6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
     fn w_a                                                       6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn blk                                                       6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn u                                                         3368 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 3368 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn w0_s                                                      1064 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 1064 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn w0_t                                                      6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn w0_n                                                      6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn c_s                                                       6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn c_t                                                       6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
     fn c_n                                                       6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
     fn w_s                                                       6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     fn w_t                                                       6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn black_has_four_opening_moves                         7216 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 7216 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn the_four_openings_are_d3_c4_f5_e6                    6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn each_opening_flips_exactly_one_disc                  6104 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6104 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn a_move_adds_one_disc_and_turns_one                   8800 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 8800 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn white_has_three_replies_to_d3                        8800 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 8800 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn neither_side_must_pass_at_the_start                  7760 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 7760 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn the_board_conserves_its_squares                      8800 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 8800 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn the_table_prices_a_corner_at_sixty_four              5824 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 5824 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn white_prefers_c3_after_d3                            8800 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 8800 B + unbounded (frame slots + body allocations)
       call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn a_one_ply_static_table_is_not_a_strong_player        9912 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 9912 B + unbounded (frame slots + body allocations)
       call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
       call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn the_halving_ladder_lands_on_both_signs               56 B (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 56 B (frame slots + body allocations)
     test fn model_a_loss_is_the_closed_form                      6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
     test fn model_a_loss_decreases_strictly                      6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
     test fn model_a_recovers_the_table_exactly                   6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
     test fn the_diagonals_carry_every_corner_and_every_x_square  32 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 32 B + unbounded (frame slots + body allocations)
@@ -496,87 +496,87 @@ tests/corpus/ml_othello
     test fn the_extracted_block_is_bit_identical                 6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn injection_is_bit_identical                           6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn transfer_wins_at_every_checkpoint                    6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
     test fn transfer_buys_exactly_one_pass                       6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
     test fn the_quarter_law_holds_only_at_initialisation         6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
     test fn both_models_converge_one_pass_apart                  6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
     test fn off_diagonal_weights_never_move                      6400 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6400 B + unbounded (frame slots + body allocations)
       call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
     test fn the_wrong_block_is_worse_than_no_block               6656 B + unbounded (frame slots + body allocations)
       frame (this activation)                                    0 B (frame slots + body allocations)
       stack (deepest call chain)                                 6656 B + unbounded (frame slots + body allocations)
-      call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-      call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+      call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+      call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+      call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
 
 ## `ckc run --mem` — exit 1
 

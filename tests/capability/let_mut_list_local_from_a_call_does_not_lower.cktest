@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the reservation is unknowable from this initializer, so
+//         the refusal is right; what is BROKEN is that valid source has no
+//         other way to say it (a `List<T, N>`-shaped `Buffer` former).
+// CELL: a `let mut` list local whose initializer is a CALL, not a literal.
+//
+// Law:     Law 1 — the reservation is a number the compiler computes from
+//          source. A `let mut` list reserves its declared bound `N`
+//          (`list_element_store_past_the_written_length`) by writing `N` slots
+//          at the literal that binds it. A call result carries a buffer some
+//          other body sized, and the bound in the ANNOTATION is a maximum, not
+//          a claim about that buffer — so the slots below `N` this binding
+//          promises are writable are not known to exist.
+// Position: the `let mut` binder's INITIALIZER shape.
+//
+// `lower: ListLayout` — list-shaped, not plannable. The immutable twin of the
+// same program is a different question entirely: nothing can write it, so its
+// reservation is whatever it was handed. Refusing is the only lawful answer
+// here; giving valid source a spelling that HAS a computable reservation is
+// the next slice's work, not a relaxation of this refusal.
+
+mod Main
+
+fn make() -> List<Int, 4> = {
+  [1, 2, 3, 4]
+}
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = make();
+  xs[1]
+}
+
+# capability
+
+lower: ListLayout
