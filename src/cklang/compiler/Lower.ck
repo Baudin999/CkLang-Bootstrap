@@ -682,7 +682,10 @@ fn rec<8> toff_sum(ly: Lay, i: Int, j: Int) -> Int {
 fn plex_of(ly: Lay, k: Int) -> Int =
    (k + (Emit::I64_SIZE * ly.wmain)) + (Emit::I64_SIZE * fb_sum(ly, Table::MAX_FNS, 0))
 
-fn text_of(ly: Lay) -> Int = (ly.tmain + Emit::EXIT_RAX_SIZE) + toff_sum(ly, Table::MAX_FNS, 0)
+// There is no `text_of(ly)`. The image's text size is a number the STREAM
+// states — Σ `size_of` over exactly the rows the write walk stood — and the
+// pipeline reads it there (`Ir::totals(ir).text`). A layout-side Σ of the
+// same length would be a second spelling of it (Law 2).
 
 // ── the arguments of one call — values, intervals, temp seats ─────────────
 // A runtime argument is evaluated and PARKED in a caller temp before the

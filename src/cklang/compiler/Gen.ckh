@@ -85,8 +85,10 @@ appends the instruction to `Ir`'s stream. The bytes are laid ONCE, after
 the whole write walk, by `Ir::flush` from `Elf::TEXT_OFF2`: a walk that
 makes no decision but which encoder each op names. Every decision therefore
 lives on this side of the seam and every byte on the other, and the stream
-states the text size before a byte of it exists — `Ir::totals(ir).text` is
-the layout's own `text_of(ly)`, pinned from both sides by a cell.
+states the text size before a byte of it exists. That number IS the image's
+text size and the pipeline READS it there: there is no layout-side Σ of the
+same length to disagree with it, and the cell holds the stream's total, the
+image's size and the flush's end against each other (Law 4).
 
 EVERY SIZE THE STREAM STATES IS READ, NEVER RE-DERIVED. A jump's
 displacement is Σ `size_of` over the rows of the arm it clears, which is

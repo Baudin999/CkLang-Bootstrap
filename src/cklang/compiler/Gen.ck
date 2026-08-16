@@ -230,12 +230,17 @@ fn compile(src: Region, len: Int, elf: Region, ir: Region) -> GenRes {
             let wx = Lower::gcx_of(p.sec, p.tb, cv.k, false, true, elf, ir, cv.k, ly.nsm, Lower::gempty(), ly);
             let w = gen_main_walk(src, len, wx, p.body);
             let at1 = Lower::e_exit(wx, w.at);
-            let text = write_fns(src, len, p.sec, p.tb, cv.k, elf, ir, ly, 0, at1);
+            write_fns(src, len, p.sec, p.tb, cv.k, elf, ir, ly, 0, at1);
+            // The text size is the STREAM's own number — Σ `size_of` over
+            // exactly the rows the write walk stood — read here, never
+            // re-derived from the layout or from the walk's running `at`
+            // (Law 2: one declaration per length).
+            let text = Ir::totals(ir).text;
             // The ONE decision-free walk: the rows in the order the walk
             // appended them, from the image's text field, and nothing else
-            // in this compiler writes a text byte. Its end is the text the
-            // layout declared — `text_pins_the_stream_totals` holds the two
-            // against each other, both directions (Law 4).
+            // in this compiler writes a text byte. It ends exactly at
+            // TEXT_OFF2 + text — `the_stream_totals_are_the_declared_text`
+            // holds the two against each other, both directions (Law 4).
             Ir::flush(ir, elf, Elf::TEXT_OFF2);
             let sealed = Elf::emit_input_headers(elf, text, Lower::plex_of(ly, cv.k));
             GenRes { err: 0, size: sealed + text }
