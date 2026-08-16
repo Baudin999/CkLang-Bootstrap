@@ -1,0 +1,71 @@
+mod Meta
+
+"""
+The meta-stream floor — the observability substrate written in CkLang
+(FS6 + FS7b). Canonical spec: stdlib.md §8 (FS6/FS7b rows) + the wire format
+the host `ck_driver::meta` reader decodes.
+
+A CkLang program emits `MetaEvent`s as length-prefixed binary records appended
+to `meta.stream` in the run's work dir. `Meta.ck` `openat`s the file (O_APPEND
+— per-emit opens compose into one ordered stream, the FS7b fd design), frames
+each record with `Floor::store` word writes, `Floor::write_bytes` appends it,
+and the fd is `Floor::close`d (MA1.0). Bit-compatible with the host reader: a
+4-byte LE body length, an 8-byte LE emit timestamp (ns since the Unix epoch),
+then a one-byte variant tag and the variant's fields.
+
+THE STAGING REGION AND THE STAMP ARE PARAMETERS (plan_stdlib.md §2.2 — this
+root's copy diverges from the bootstrap's here). Every emit frames its record
+in a `wire` region the CALLER owns and the compiler placed, and writes the
+`at` timestamp the caller read. Nothing in this unit acquires, grows, or
+releases memory, and nothing here reads a clock: it carries no condemned site
+and no second source of truth for the time.
+
+BOOTSTRAP API SHAPE (LC5 residue). The public surface is a **per-event emit
+fn** — NOT one `emit(event: MetaEvent)` taking the union. The `MetaEvent`
+union IS the wire format (the tag byte + the per-variant field encoding), not
+the CkLang call signature: passing a mixed-union value across a call boundary
+is the documented LC5 scope-out, so the union ABI is a later slice.
+
+THE ROSTER IS THIS ROOT'S CLOSURE. Only the test triad ships:
+`TestStarted` · `AssertEvaluated` · `TestPassed`. The actor-lifecycle set has
+no caller here, and a module grows by demand, never speculatively
+(plan_stdlib.md §3) — those emits enter with the first page that emits one.
+"""
+
+/// <summary>The byte length of `s` — delegates to the pure-CkLang
+/// `Bytes::str_len` String rep read.</summary>
+fn str_len(s: String) -> Int
+
+/// <summary>Copy `s`'s bytes into `region` at byte `offset` — the pure-CkLang
+/// `Bytes::copy` over the String's content words.</summary>
+fn append_str(region: Region, offset: Int, s: String) -> Unit
+
+/// <summary>Append a `TestStarted` record (wire tag 5) carrying the REAL test
+/// name — the harness reconciles tests BY NAME.</summary>
+/// <param name="wire">The caller's placed staging region (≥ 4096 bytes).</param>
+/// <param name="actor_id">The test's meta-stream actor id.</param>
+/// <param name="name">The test's name, as written.</param>
+/// <param name="at">The emit timestamp in ns since the Unix epoch.</param>
+fn test_started(wire: Region, actor_id: Int, name: String, at: Int) -> Unit
+
+/// <summary>Append a `TestPassed` record (wire tag 6) carrying the REAL test
+/// name.</summary>
+/// <param name="wire">The caller's placed staging region (≥ 4096 bytes).</param>
+/// <param name="actor_id">The test's meta-stream actor id.</param>
+/// <param name="name">The test's name, as written.</param>
+/// <param name="at">The emit timestamp in ns since the Unix epoch.</param>
+fn test_passed(wire: Region, actor_id: Int, name: String, at: Int) -> Unit
+
+/// <summary>Append an `AssertEvaluated` record (wire tag 4): kind Soft, the
+/// REAL predicate text and hint, the evaluated `passed` word (0/1), and the
+/// assert call site's span words.</summary>
+/// <param name="wire">The caller's placed staging region (≥ 4096 bytes).</param>
+/// <param name="actor_id">The running test's meta-stream actor id.</param>
+/// <param name="passed">The evaluated predicate as a word: 0 failed, 1 held.</param>
+/// <param name="text">The predicate's own source text.</param>
+/// <param name="hint">The AI-readable explanation.</param>
+/// <param name="site_file">The call site's file id.</param>
+/// <param name="site_start">The call site's start offset.</param>
+/// <param name="site_end">The call site's end offset.</param>
+/// <param name="at">The emit timestamp in ns since the Unix epoch.</param>
+fn assert_evaluated(wire: Region, actor_id: Int, passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int, at: Int) -> Unit

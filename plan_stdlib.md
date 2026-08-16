@@ -34,20 +34,32 @@ gated by byte-identity of the emitted binaries.
   project first and RESUMES the app into it (`ck_load::load_project_resumed`);
   a root that does not itself compile refuses every entry with the
   `STDLIB FAULT` banner (`ck_driver/tests/stdlib_faults.rs`).
-- **`src/cklang/stdlib` holds:** Assert · Bounds · Bytes · Floor ·
-  Operators · Panic · Prelude · Types (`.ckh` siblings ride with their
-  modules) — zero condemned sites, scanned 2026-08-16. Its gates: it checks
-  clean as its own root (`stdlib_composes_silence.rs`), and a condemned site
-  copied into it fails M1 INDIRECTLY — a new site breaks `alloc.rs`'s
-  both-sides count (380, shrink-only). The DIRECTIONAL rule §2.1(1)/§5.1
-  names — "no M1 row may point under `src/cklang/stdlib`" — is **not
-  written**: no file under `architecture/` mentions `src/cklang` (probed
-  2026-08-16). Unpaid bill, §3.
+- **`src/cklang/stdlib` holds:** Actor · Assert · AssertActor · Bounds ·
+  Bytes · Floor · Meta · Operators · Panic · Prelude · Program · Slots ·
+  Supervisor · Test · TestBootstrap · Tick · Time · Types · Verdict (`.ckh`
+  siblings ride with their modules) — zero condemned sites, scanned
+  2026-08-16 under M1's own matching rule (`.ckh` excluded, doc blocks and
+  `//` comments stripped).
+  - **Verbatim copies of the bootstrap's file** (byte-identical, `cmp`-proved
+    at entry): Actor · Program · Slots · TestBootstrap · Tick — each already
+    carried no M1 row.
+  - **Divergent-clean rewrites** (§2.2): AssertActor · Meta · Supervisor ·
+    Test · Time · Verdict · Assert. Test (4 sites), Meta (16) and Time (4)
+    entered by rewriting the acquisition away, never by copy; Verdict and
+    Assert diverge in signature/surface only; Supervisor diverges in one
+    line.
+  - Its gates: it checks clean as its own root
+    (`stdlib_composes_silence.rs`), and a condemned site copied into it fails
+    M1 INDIRECTLY — a new site breaks `alloc.rs`'s both-sides count (380,
+    shrink-only), which this slice leaves exactly where it found it. The
+    DIRECTIONAL rule §2.1(1)/§5.1 names — "no M1 row may point under
+    `src/cklang/stdlib`" — is **not written**: no file under `architecture/`
+    mentions `src/cklang` (probed 2026-08-16). Unpaid bill, §3.
 - **The one sanctioned verification** of the standalone compiler is
   `scripts/selfhost-verify.sh` (2026-08-16): V1 `check`, V2 `test`, both
   against `src/cklang/stdlib`, and it refuses a `--stdlib` argument — the
-  flag not existing is the guard. V1 is green; V2 is red on the blocked
-  entry below.
+  flag not existing is the guard. **Both legs are green (2026-08-16):** V1
+  clean, V2 `258 passed; 0 failed`.
 - **The debt is measured per file** in the condemned-allocation register
   (`architecture/alloc.rs`, M1, frozen shrink-only per #49) — the register
   is the authoritative count, never a copy in prose.
@@ -119,22 +131,57 @@ a build artifact OUTSIDE both roots.
 - **`src/cklang/stdlib` grows exactly as the standalone compiler's closure
   needs it**, each module admitted under §2.1 — never speculatively.
   (Bounds and Panic entered this way, 2026-08-16, when `ckc.ck`'s
-  `while<N>` lowering demanded them.)
-- **BLOCKED — the test floor stays out (2026-08-16).** `ckc test
-  src/cklang/compiler --stdlib src/cklang/stdlib` refuses: the driver
-  requires `Test::run_one` as a CkLang body alongside `TestBootstrap::{begin,
-  finish}` and `Assert::soft_check` (`ck_driver/src/compile/testfloor.rs`,
-  `test_wiring`), and only `Assert.ck` is in the root. `Test.ck` FAILS
-  §2.1(1): M1 row `("tests/corpus/stdlib/Test.ck", 4)` — the two per-test
-  4096-byte regions `run_one` acquires and releases (Test.ck:48/49/59/60).
-  Copying it verbatim would add four condemned sites to a shrink-only,
-  allow-list-closed inventory; there is no lawful copy. `TestBootstrap.ck`
-  alone buys nothing (the wiring needs all four fns) and speculative entry is
-  forbidden by the bullet above. **The entry is the TAIL of the placement
-  family's retirement slice** — when `run_one`'s regions become a declared
-  instance at a compiler-computed location, the cleaned `Test.ck` enters and
-  V2 goes green. Until then `scripts/selfhost-verify.sh`'s V2 leg is red and
-  names this bill.
+  `while<N>` lowering demanded them; the eleven test-floor modules the same
+  day, when `selfhost-verify.sh`'s V2 leg demanded them — see the entry
+  below.)
+- **PAID — the test floor entered its own root clean (2026-08-16).** This
+  entry was BLOCKED: `ckc test src/cklang/compiler --stdlib
+  src/cklang/stdlib` refused, because the driver requires `Test::run_one` as
+  a CkLang body alongside `TestBootstrap::{begin, finish}` and
+  `Assert::soft_check` (`ck_driver/src/compile/testfloor.rs`, `test_wiring`)
+  and only `Assert.ck` was in the root — while `Test.ck` FAILED §2.1(1) with
+  M1 row `("tests/corpus/stdlib/Test.ck", 4)`, the two per-test 4096-byte
+  regions `run_one` acquired and released. The block named its own price:
+  "when `run_one`'s regions become a declared instance at a compiler-computed
+  location, the cleaned `Test.ck` enters and V2 goes green." That is what
+  happened, and the bill is discharged rather than deferred.
+  - **The demand.** `scripts/selfhost-verify.sh`'s V2 leg is the entry point;
+    the transitive closure it demanded is eleven modules — Actor · AssertActor
+    · Meta · Program · Slots · Supervisor · Test · TestBootstrap · Tick · Time
+    · Verdict — probed by growing a scratch root until `ckc check` fell
+    silent. `Slots` is demanded by the aggregator's `receive` slot (without it
+    the instance is TRANSIENT: E0505, probed); `Tick` by the `ck_disarm` the
+    desugar generates for EVERY actor. `Alloc.ck` is **not** demanded by any
+    generated code — only by the three pages rewritten below.
+  - **The design that retired the interim.** The verdict state was already a
+    declared instance's (owner ruling #43); its MEMORY is now the same
+    instance's declared fields. `AssertActor` declares `wire` and `entries` as
+    two 4096-byte record-typed state fields (plus a 16-byte `clock`): the size
+    is the record fold the compiler computes (docs/sizes.md · "The
+    composition", `actor_size = header + sizeof(state)`) and the location is
+    the placed field's, addressed by its record-layout offset over the
+    instance's own registry base — the Supervisor.ck word-level idiom. The
+    buffers are OVER-WRITTEN across the strictly sequential tests, never
+    freed. Nothing acquires: `Test::run_one` is three calls and a flag, and
+    `Meta`'s emits and `Time::now` take the placed region as a parameter.
+  - **Entry ledger.** Verbatim (`cmp`-proved) — Actor, Program, Slots,
+    TestBootstrap, Tick. §2.2 divergent rewrites — Test (4 sites → 0), Meta
+    (16 → 0), Time (4 → 0), AssertActor (buffers as state), Verdict
+    (region-free op signatures), Assert (gains the `soft_check` body),
+    Supervisor (one line: the root's `spawn` emits nothing — it starts before
+    any instance is rostered, so it has no placed buffer to frame into and
+    will not acquire one; the stream this root emits is exactly the triad
+    `ck_driver::harness` reconciles from). **Contributed condemned sites:
+    zero**, so M1's both-sides count (380) is unmoved.
+  - **Proved, not asserted.** `selfhost-verify.sh`: V1 clean, V2 `258 passed;
+    0 failed`. `corpus-selfhost.sh`: `ALL GREEN (64 rows, one ckc.ck
+    compile)`. And the floor is not vacuous — a deliberately false predicate
+    on this root reports `FAILED` with its real predicate text and hint, and
+    the tests after it still pass, which is what proves the reused buffer is
+    reset per test.
+  - **The one residue this leaves**, named as a bill and not as a licence:
+    the root Supervisor's `ActorSpawned` emit. It returns with the slice that
+    gives the root a placed buffer of its own; nothing depends on it today.
 - **The unwritten directional rule (§1):** "no M1 row may point under
   `src/cklang/stdlib`" is asserted by §2.1(1) and §5.1 but exists nowhere in
   `architecture/`. A Rust change, so it answers to the cargo gate — until it

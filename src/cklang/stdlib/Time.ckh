@@ -1,0 +1,23 @@
+mod Time
+
+"""
+The wall clock — the public surface. Impl (pure CkLang over the MA3b
+`Floor::clock_gettime` leaf) in Time.ck. Canonical: stdlib.md §2/§3.
+
+THE UNIT IS NANOSECONDS everywhere (MA3b decision): the meta-stream wire
+envelope is locked as ns-since-epoch, integer division does not lower yet
+(so no unit conversions can compile), and i64 ns holds until 2262. `now`
+reads CLOCK_REALTIME so every timestamp comes off one clock.
+
+THE SCRATCH IS THE CALLER'S, AND IT IS PLACED (plan_stdlib.md §2.2 — this
+root's copy diverges from the bootstrap's here, and only here). The kernel
+writes its `timespec` into a region the compiler sized and located; this
+unit never acquires memory, so it carries no condemned site.
+"""
+
+/// <summary>Nanoseconds since the Unix epoch (CLOCK_REALTIME) — the unit the
+/// meta-stream wire envelope carries. One `clock_gettime` into the caller's
+/// placed `timespec`, read back as sec * 1e9 + nsec.</summary>
+/// <param name="scratch">A 16-byte region the caller owns and the compiler
+/// placed: tv_sec at byte 0, tv_nsec at byte 8.</param>
+fn now(scratch: Region) -> Int
