@@ -242,7 +242,19 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// the new sibling `cfg.rs` — 345 + 315. The cap cannot ratchet DOWN even so:
 /// `mock_state.rs` is untouched and sits exactly at 594, which is what the
 /// number has tracked since FS-test. Tighten when `mock_state.rs` shrinks.
-pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 543)];
+/// D1, the writable bounded collection (2026-08-16): `ck_lower` 543 → 540.
+/// Three files sat at or over the cap the moment the mutable list local
+/// landed, and each split at a real seam rather than widening the number:
+/// `record_lower.rs`'s tail — the frame base, the two stores, the local ref —
+/// was never record-shaped and became `frame.rs` (every tier reaches for it);
+/// the list local's BINDING and element STORE left `list_lower.rs` for
+/// `list_store.rs`, leaving construction, the index-read, and the element
+/// addressing both halves share; and `ListMethods` moved out of the module
+/// root into `list_lower.rs`, where the rest of the list vocabulary already
+/// lives. The crate's worst file is now `lower.rs` at 540 and the cap follows
+/// it down. `ck_codegen` untouched — D1 emits no node the backend had not
+/// already been given.
+pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 540)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

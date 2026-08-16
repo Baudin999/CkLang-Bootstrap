@@ -3,10 +3,16 @@
 //! replacing the codegen arms that hand-emitted them (`ck_codegen/src/list.rs`
 //! shrinks to the mock-region residue).
 //!
+//! The list local's BINDING and its element STORE live in `list_store` (D1);
+//! this file is construction, the index-read, and the element addressing both
+//! halves are taken from.
+//!
 //! A bootstrap list stays the **growable arena-backed interim** (no static
 //! `List<T, N>` slot yet — bounded sizing is a later slice): the element
-//! buffer is one [`ExprKind::Alloc`] of `count * stride` bytes (min 1 — a
-//! valid, addressable slot for the empty list), the stride is the element
+//! buffer is one [`ExprKind::Alloc`] of `slots * stride` bytes (min 1 — a
+//! valid, addressable slot for the empty list; `slots` is the literal's
+//! element count, or the declared bound for a `let mut` binding — see
+//! [`Lowering::lower_list_buffer`]), the stride is the element
 //! type's width by the shared [`crate::layout`] frame law, and each element
 //! `Store`s at `i * stride`. The buffer's base pointer — bound to a synthetic
 //! local — **is** the list value (one word), exactly the shape codegen
@@ -41,9 +47,23 @@ use crate::layout::{Crossing, RecordLayout, ValueRepr};
 /// `newtype List<T, size: Size> = (| position: usize, len: usize |)`. Named
 /// here so the pass's local-width bookkeeping states the declaration rather
 /// than a bare `2`.
-const DESCRIPTOR_WORDS: usize = 2;
+pub(super) const DESCRIPTOR_WORDS: usize = 2;
 
 use super::{LowerError, Lowering};
+
+/// The interned names of the mock-state list-mutation methods (slice E4), so
+/// the pass can classify a [`hir::ExprKind::MethodCall`] into a
+/// [`ListMethod`](crate::floor_ir::ListMethod) without an interner. The driver
+/// interns them once and threads them into
+/// [`lower_body_with`](super::lower_body_with); a body with no method call
+/// lowers with the [`default`](ListMethods::default) empty set.
+#[derive(Clone, Copy, Default)]
+pub struct ListMethods {
+    /// The interned `append` method name, if the driver registered it.
+    pub append: Option<Symbol>,
+    /// The interned `clear` method name, if the driver registered it.
+    pub clear: Option<Symbol>,
+}
 
 /// One lowered list element: a plain value, or a record literal's per-field
 /// values (stored field-by-field so the element lays out in place).
@@ -124,7 +144,11 @@ impl Lowering<'_> {
     /// `= (| position: usize, len: usize |)` regardless. No row means the
     /// stdlib declared none; that is an honest error, never a guessed pair.
     /// `parts` is `(the element buffer's local, the element count)`.
-    fn list_descriptor(&mut self, parts: (LocalId, u32), span: Span) -> Result<ExprId, LowerError> {
+    pub(super) fn list_descriptor(
+        &mut self,
+        parts: (LocalId, u32),
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
         let (buffer, count) = parts;
         let layout = self
             .builder
@@ -202,7 +226,7 @@ impl Lowering<'_> {
     /// be written at any slot below its declared bound, so its reservation IS
     /// that bound. The element count still becomes the descriptor's `len` —
     /// the FILL LEVEL, distinct from the bound (`gap_selfhost.md` D1).
-    fn lower_list_buffer(
+    pub(super) fn lower_list_buffer(
         &mut self,
         hid: HirExprId,
         reserve: Option<u32>,
@@ -387,69 +411,6 @@ impl Lowering<'_> {
         Ok(id)
     }
 
-    /// Bind `let local = [ … ]`: materialize the list literal's buffer, bind
-    /// the local to its base-pointer word, and record the element shape on the
-    /// local (the list twin of a record local, `record_lower`) so a later
-    /// `local[i]` desugars off it. The bare-root mock `state {}` list keeps its
-    /// transitional node, but that is a body root, never a `let` initializer.
-    pub(super) fn lower_let_list_binder(
-        &mut self,
-        local: LocalId,
-        value: HirExprId,
-        span: Span,
-    ) -> Result<(), LowerError> {
-        self.bind_list_local(local, value, None, span)
-    }
-
-    /// Bind `let mut local: List<T, N> = [ … ]` — the D1 door (plan.md §1).
-    ///
-    /// Identical to the immutable binder in every respect but the two the
-    /// mutability decides: the buffer reserves the declared bound `N` (every
-    /// slot below it is writable, so every slot below it is reserved — see
-    /// [`Self::lower_list_buffer`]), and the local is recorded as a MUTABLE
-    /// list so `local[i] with mut …` may aim at it. A missing bound reserves
-    /// the literal's count, which is what an unannotated binder's synthesized
-    /// `List<T, count>` means anyway.
-    ///
-    /// This is the lowering door the wide `let mut` locals ride: a mutable
-    /// local whose value lives in MEMORY rather than in a threaded register.
-    /// Records already had their own frame path (`mut_lower`); `String` and
-    /// records-by-value join through this same shape in their own slices.
-    pub(super) fn lower_let_mut_list_binder(
-        &mut self,
-        local: LocalId,
-        value: HirExprId,
-        bound: Option<u32>,
-        span: Span,
-    ) -> Result<(), LowerError> {
-        self.bind_list_local(local, value, bound, span)
-    }
-
-    /// The one list-local binding: materialize the literal's buffer over
-    /// `reserve` slots, bind the local to the `(position, len)` descriptor, and
-    /// record the element shape so `local[i]` desugars off it.
-    fn bind_list_local(
-        &mut self,
-        local: LocalId,
-        value: HirExprId,
-        reserve: Option<u32>,
-        span: Span,
-    ) -> Result<(), LowerError> {
-        let (buffer, count, shape) = self.lower_list_buffer(value, reserve)?;
-        let descriptor = self.list_descriptor((buffer, count), span)?;
-        self.record_type(descriptor, value);
-        self.push_stmt(
-            crate::floor_ir::StmtKind::Let {
-                binding: crate::floor_ir::LetBinding::Simple(Some(local)),
-                value: descriptor,
-            },
-            span,
-        );
-        self.list_locals.insert(local, shape);
-        self.local_words.insert(local, DESCRIPTOR_WORDS);
-        Ok(())
-    }
-
     /// Emit a scalar index-read `xs[i]` off a materialized buffer local + its
     /// element shape: `Offset` (`buffer + i * stride`) + a `Load` of the
     /// element repr. A record element is read via field projection
@@ -513,50 +474,12 @@ impl Lowering<'_> {
         Ok(id)
     }
 
-    /// Lower `xs[i] with mut e` over a **`let mut` list local** (D1): the
-    /// element's strided address + one [`ExprKind::Store`] of the value's
-    /// word(s) — the exact index twin of the record field path's in-place store
-    /// (`mut_lower`), through the same one mutation operator (Law 2: no second
-    /// spelling, no new operator).
-    ///
-    /// The address is [`Self::element_address`], the same arithmetic the
-    /// index-READ takes, so a store and a read of `xs[i]` name the one
-    /// location. Scalar elements this slice: a record element would need the
-    /// per-field store the literal writer already does, which is the wide-
-    /// element slice — an honest [`LowerError::ListLayout`], never a guess.
-    /// `target` is `(the indexed receiver, the index expression)`.
-    pub(super) fn store_list_element(
-        &mut self,
-        hid: HirExprId,
-        local: LocalId,
-        target: (HirExprId, HirExprId),
-        value: HirExprId,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        let (receiver, index) = target;
-        self.reject_payload_value(value)?;
-        let shape = self
-            .list_locals
-            .get(&local)
-            .cloned()
-            .ok_or(LowerError::ListLayout(span))?;
-        if !matches!(shape, ListShape::Scalar(_)) {
-            return Err(LowerError::ListLayout(span));
-        }
-        let list = self.local_ref(local, span);
-        self.record_type(list, receiver);
-        let address = self.element_address(hid, list, index, (shape.stride(), span))?;
-        let value_id = self.lower_mut_init(value, None, span)?;
-        self.push_store_at(address, 0, value_id, span);
-        let dummy = self.int_const(0, span);
-        self.record_type(dummy, hid);
-        Ok(dummy)
-    }
-
     /// `position + index * stride` — the indexed element's base address, off
-    /// the list descriptor's address half ([`Self::descriptor_address`]).
+    /// the list descriptor's address half ([`Self::descriptor_address`]). The
+    /// one address both an element READ and an element STORE (`list_store`)
+    /// are taken from, so `xs[i]` names one location in either position.
     /// `shape` is `(the element stride, the read's span)`.
-    fn element_address(
+    pub(super) fn element_address(
         &mut self,
         hid: HirExprId,
         list: ExprId,

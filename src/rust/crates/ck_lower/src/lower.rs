@@ -69,18 +69,7 @@ use ck_types::{Ty, TypeckResults};
 use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, Stmt, StmtKind};
 use crate::layout::RecordLayout;
 
-/// The interned names of the mock-state list-mutation methods (slice E4), so
-/// the pass can classify a [`hir::ExprKind::MethodCall`] into a [`ListMethod`]
-/// without an interner. The driver interns them once and threads them into
-/// [`lower_body_with`]; a body with no method call lowers with the
-/// [`default`](ListMethods::default) empty set.
-#[derive(Clone, Copy, Default)]
-pub struct ListMethods {
-    /// The interned `append` method name, if the driver registered it.
-    pub append: Option<Symbol>,
-    /// The interned `clear` method name, if the driver registered it.
-    pub clear: Option<Symbol>,
-}
+pub use list_lower::ListMethods;
 
 /// Per-body lowering state: the source HIR body being walked, its recorded
 /// types, its source text, the driver-settled inputs, the Floor IR builder
@@ -514,7 +503,9 @@ mod convert_lower;
 mod entry;
 mod error;
 mod facts;
+mod frame;
 mod list_lower;
+mod list_store;
 mod literals;
 mod loop_facts;
 mod loop_lower;
