@@ -117,15 +117,26 @@ appends the instruction to `Ir`'s stream. The bytes are laid ONCE, after
 the whole write walk, by `Ir::flush` from `Elf::TEXT_OFF2`: a walk that
 makes no decision but which encoder each op names. Every decision therefore
 lives on this side of the seam and every byte on the other, and the stream
-states the text size before a byte of it exists — `Ir::totals(ir).text` is
-the layout's own `text_of(ly)`, pinned from both sides by a cell.
+states the text size before a byte of it exists. That number IS the image's
+text size and the pipeline READS it there: there is no layout-side Σ of the
+same length to disagree with it, and the cell holds the stream's total, the
+image's size and the flush's end against each other (Law 4).
+
+EVERY SIZE THE STREAM STATES IS READ, NEVER RE-DERIVED. A jump's
+displacement is Σ `size_of` over the rows of the arm it clears, which is
+the distance `at` moved while the stream took them: the jump row is
+RESERVED before its arm runs and COMPLETED after it (`Lower::e_mark` /
+`Lower::e_fix`). Re-walking the arm to re-derive that length would be a
+second spelling of it (Law 2), so no walk does. Count mode survives at one
+caller only — `ref_probe`, where the refinement DECISION must be reached
+before any row of either arm exists.
 
 THE FILES FOLLOW THAT SEAM (plan.md §6). This law is the vertical's whole
 law and stands here; the machine is two modules. `Lower.ck` is the WALK —
 every `gen_*`, `e_*`, `iv_*` and `ref_*` law, the frame, the field path,
 the record literal and the store, plus every law that READS a `Lay`.
 `Gen.ck` is the PIPELINE — the carve recognizer, the declaration
-enumeration, measure/reach/layout (every law that BUILDS a `Lay`), and
+enumeration, measure and layout (every law that BUILDS a `Lay`), and
 check-measure-write-seal. The arrow runs one way: Gen references Lower,
 Lower references Gen for nothing (E0601). The carve straddles for one
 reason, stated at both ends: `MAX_CARVE` is this header's published

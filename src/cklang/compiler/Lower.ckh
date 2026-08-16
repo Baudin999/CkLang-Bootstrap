@@ -9,7 +9,7 @@ the decision-free byte walk on the far side.
 Nothing here knows the pipeline. The walk is handed a `GCx` — the mode
 (`ck` / `wr`), the coherence table, the carve size, the frame base, and the
 `Lay` the pipeline computed — and returns a `GOut`: a verdict, an interval,
-a source position, a TEXT position, a temp high-water, and the reach bit.
+a source position, a TEXT position, a temp high-water, and the reached SET.
 Every `e_*` helper moves the text position by the size its op declares in
 BOTH modes, through `Ir::size_of`, and under `wr` additionally appends the
 row. The module references Gen for nothing, so the two files stand in one
@@ -17,8 +17,9 @@ direction only (E0601).
 
 The layout record `Lay` lives here because the WALK reads it: `gen_call_at`
 resolves a callee's frame base through `fb_of` and its rel32 through
-`toff_of`. Gen BUILDS the layout (measure, reach, `build_lay`) and reads
-its totals; this module states every law that reads one.
+`toff_of`. Gen BUILDS the layout — `measure_fn` and `build_lay`, over the
+reached set THIS walk hands it — and reads its totals; this module states
+every law that reads one.
 
 The carve's own recognizers stand on both sides for the same reason: `Pin`,
 `usize_pin`, `qual_at` and `munmap_at` are walked by `gen_main_lets`, so
@@ -38,6 +39,12 @@ whichever projection reaches it.
 Impl and the records' readers in Lower.ck; the cells that run this walk are
 `compile`'s, and stand with `compile` in Gen.ck.
 """
+
+// `reach` is the REACHED SET, not one query's answer: bit i stands for
+// declaration i of the fn roster (`Table::MAX_FNS` wide), and under `ck` a
+// runtime call sets its callee's bit and unions in every bit the callee's
+// own walk reached. One check walk therefore states the whole emitted set —
+// which is why the pipeline has no per-candidate reach walk to run.
 record GOut {
    err: Int,
    folded: Bool,
@@ -46,7 +53,7 @@ record GOut {
    after: Int,
    at: Int,
    tmax: Int,
-   hit: Bool,
+   reach: Int,
    rl: Int,
 }
 
@@ -86,7 +93,7 @@ record GSlots {
 
 // ── the layout — computed once in the pipeline, read by the write walk ────
 // Per fn (main included at its index): whether it is EMITTED (reached by a
-// runtime call from main — the reach the check walk computes), its frame
+// runtime call from main — the set the ONE check walk states), its frame
 // words, its slot count, its body's text size. Main's own row is all
 // zeros: its frame sits first at plex offset k and its text at offset 0,
 // both spelled by the layout formulas, never twice.
@@ -112,10 +119,9 @@ record Lay {
 // `k` is the carve size; `fb` this body's frame base as a plex offset and
 // `ns` its slot count (params + runtime lets), both meaningful under `wr`
 // only — a temp t lives at fb + I64_SIZE·(ns + t), a slot i at
-// fb + I64_SIZE·i. `q` is
-// the reach query: under `ck` a runtime call to the fn `q` names sets
-// `hit`, transitively, which is how the emitted set is computed without a
-// table (the walk IS the table).
+// fb + I64_SIZE·i. The context carries NO reach query: the emitted set is
+// an OUTPUT of the walk (`GOut.reach`), stated whole by the one check walk
+// the pipeline already runs, not a question asked once per candidate.
 
 record GCx {
    sec: Int,
@@ -130,7 +136,6 @@ record GCx {
    fr: GSlots,
    call: Int,
    pd: Int,
-   q: Span,
    ly: Lay,
 }
 
@@ -170,4 +175,5 @@ fn plex_of(ly: Lay, k: Int) -> Int
 fn gen_lets_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> GOut
 fn rec<4> gen_main_lets(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int, cv: Carve) -> GOut
 fn params_frame(ps: Params) -> GSlots
-fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, ir: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx
+fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, ir: Region, fb: Int, ns: Int, fr: GSlots, ly: Lay) -> GCx
+fn reach_has(rs: Int, i: Int) -> Bool

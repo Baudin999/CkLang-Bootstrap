@@ -166,7 +166,14 @@ const IR_MAX: Int = ROWS_OFF + (MAX_INSTRS * INSTR_SIZE);
 
 /// <summary>Store `ins` as row `i` of `ir`. Returns i + 1 — the next row's
 /// index, so the caller never adds a stride of its own, the same discipline
-/// every Emit encoder keeps over `at`.</summary>
+/// every Emit encoder keeps over `at`.
+///
+/// This is also how a RESERVED row is COMPLETED: a jump pushed before its arm
+/// ran carries the operand the arm's own rows will state, and the generator
+/// writes it back here once the stream has stated it. Completing a row moves
+/// no header word, which is exactly right — the op is the op the row was
+/// reserved with, so neither the stream's text nor its STEPs change, and only
+/// `push` is ever the producer of a row that was not there before.</summary>
 fn put(ir: Region, i: Int, ins: Instr) -> Int
 
 /// <summary>Row `i` of `ir`, read back as a value. Named for the row and not

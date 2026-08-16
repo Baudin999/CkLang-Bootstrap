@@ -1,9 +1,15 @@
 //! The **pure corpus** oracle: every program in `tests/corpus_pure/` is
-//! compiled by BOTH compilers — the Rust bootstrap `ckc` and the self-hosted
-//! `ckc.ck` (`src/cklang/compiler`, itself compiled and run by the bootstrap
-//! in the shared `ck-test` container) — and the two verdicts must equal the
-//! program's pinned exit code. Law 5's ratchet: the day the whole oracle is
-//! green under `ckc.ck` alone, the Rust dies.
+//! compiled by the self-hosted `ckc.ck` (`src/cklang/compiler`, itself
+//! compiled and run by the bootstrap in the `ck-test` container), and the
+//! program it emits must exit with the pin the row carries. Law 5's ratchet:
+//! the day the whole oracle is green under `ckc.ck`, the Rust dies.
+//!
+//! The bootstrap is NOT a party to this oracle (owner ruling, 2026-08-16):
+//! `tests/corpus_pure/` is the SELF-HOSTED compiler's oracle ONLY. There is
+//! no shared test bed — the bootstrap is held to `tests/capability/` and the
+//! matrix, where it lives. A second, bootstrap-produced verdict here proved
+//! nothing about `ckc.ck` and charged every row a second container drive for
+//! it. The pin is the truth; the self-host is the thing on trial.
 //!
 //! Each corpus program is one `Main.ck`-shaped file, and its FIRST line says
 //! which of the two kinds of program it is:
@@ -21,16 +27,13 @@
 //! — each [`EXCLUDED`] entry carries the one reason it may not run yet, and
 //! an entry is an unpaid bill (CLAUDE.md §3a), never a settled state.
 //!
-//! The bootstrap runs each program as an ordinary project; the self-hosted
-//! compiler reads it as `input.ck` in its container work dir and emits
-//! `a.out`, a freestanding ELF64 this harness then executes directly on the
-//! host. Three numbers — pin, bootstrap exit, emitted-program exit — are
-//! asserted equal, never approximated. An input row asserts those same three
-//! numbers ONCE PER CASE, with the case's bytes piped to both runs: the
-//! bootstrap's container run takes `--interactive`, which is what makes
-//! `docker exec` hand the piped bytes to the program's fd 0; the emitted ELF
-//! is spawned on the host with the same bytes on a pipe. The contract
-//! EXTENDS — a row with input is held to more, never to less.
+//! The self-hosted compiler reads each program as `input.ck` in its container
+//! work dir and emits `a.out`, a freestanding ELF64 this harness then executes
+//! directly on the host. Two numbers — pin and emitted-program exit — are
+//! asserted equal, never approximated. An input row asserts those same two
+//! numbers ONCE PER CASE, the case's bytes on a pipe at the emitted program's
+//! fd 0, closed before the wait so a program that reads to EOF sees one. The
+//! contract EXTENDS — a row with input is held to more, never to less.
 //!
 //! Programs sharing one pin are spellings of ONE value, so their emitted
 //! images must additionally be byte-identical (Laws 1 and 4) — the groups,
@@ -42,6 +45,15 @@
 //!
 //! One global lock serializes every container drive (CLAUDE.md §5: the
 //! machine is finite — one build/test at a time, never parallel suites).
+//!
+//! This target is the enforced gate for any change touching Rust (CLAUDE.md
+//! §7). A change confined to `src/cklang/` is gated by
+//! `scripts/corpus-selfhost.sh` instead (owner ruling, 2026-08-16): it needs
+//! no Rust rebuilt and asserts these same laws — pin agreement, one image per
+//! pin-group, an input row's two-compiles-one-image — through the
+//! already-built `ckc`, with ONE bootstrap compile of `ckc.ck` serving every
+//! row. An [`EXCLUDED`] entry lives here, so writing one is a Rust change and
+//! answers to this target.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -92,8 +104,8 @@ fn corpus_programs() -> Vec<String> {
     names
 }
 
-/// The oracle over the whole corpus: every discovered program through both
-/// compilers, every disagreement reported — never just the first.
+/// The oracle over the whole corpus: every discovered program through the
+/// self-hosted compiler, every disagreement reported — never just the first.
 #[test]
 fn the_oracle_agrees_on_every_corpus_program() {
     let _serial = container_lock();
@@ -212,10 +224,10 @@ fn selfhost_emit(name: &str) -> Result<Vec<u8>, String> {
     Ok(std::fs::read(&emitted.image).expect("read the emitted a.out"))
 }
 
-/// Run one corpus program through both compilers: pin == bootstrap verdict ==
+/// Run one corpus program through the self-hosted compiler: pin ==
 /// self-host-emitted verdict, or the one sentence naming the disagreement.
 /// The pin's FORM chooses which of the two oracles asks the question; both ask
-/// for the same three numbers.
+/// the same two numbers of the same one compiler.
 fn oracle(name: &str) -> Result<(), String> {
     let source = corpus_source(name);
     match pin(&source, name) {
@@ -224,15 +236,8 @@ fn oracle(name: &str) -> Result<(), String> {
     }
 }
 
-/// The pure oracle: one program, one exit, three numbers.
+/// The pure oracle: one program, one exit, two numbers.
 fn pure_oracle(name: &str, source: &str, pin: i32) -> Result<(), String> {
-    let bootstrap = bootstrap_verdict(name, source, None);
-    if bootstrap != pin {
-        return Err(format!(
-            "{name}: the BOOTSTRAP compiler's program exited {bootstrap}, the pin says {pin}"
-        ));
-    }
-
     let selfhost = selfhost_verdict(name, source)?;
     if selfhost != pin {
         return Err(format!(
@@ -243,22 +248,15 @@ fn pure_oracle(name: &str, source: &str, pin: i32) -> Result<(), String> {
 }
 
 /// The input oracle: ONE self-hosted compile, then every pinned case driven
-/// through both compilers with the case's bytes on stdin. The compile happens
-/// once because the image does not depend on the input — that is the claim
-/// [`an_input_program_compiles_to_the_same_image_twice`] proves separately, and
-/// this test is entitled to it. Every case is reported, never just the first.
+/// through the emitted image with the case's bytes on stdin. The compile
+/// happens once because the image does not depend on the input — that is the
+/// claim [`an_input_program_compiles_to_the_same_image_twice`] proves
+/// separately, and this test is entitled to it. Every case is reported, never
+/// just the first.
 fn input_oracle(name: &str, source: &str, cases: &[IoCase]) -> Result<(), String> {
     let emitted = selfhost_compile(name, source)?;
     let mut wrong = Vec::new();
     for case in cases {
-        let bootstrap = bootstrap_verdict(name, source, Some(&case.bytes));
-        if bootstrap != case.exit {
-            wrong.push(format!(
-                "on {} the BOOTSTRAP compiler's program exited {bootstrap}, the pin says {}",
-                case.spelling(),
-                case.exit
-            ));
-        }
         let selfhost = run_emitted(name, &emitted.image, &case.bytes);
         if selfhost != case.exit {
             wrong.push(format!(
@@ -275,7 +273,7 @@ fn input_oracle(name: &str, source: &str, cases: &[IoCase]) -> Result<(), String
 }
 
 /// One pinned case of an input row: the bytes fed on fd 0 and the exit they
-/// must produce, through both compilers.
+/// must produce from the self-host-emitted image.
 struct IoCase {
     bytes: Vec<u8>,
     exit: i32,
@@ -373,17 +371,6 @@ fn io_case(line: &str, name: &str) -> IoCase {
 /// The marker that makes a row an input row.
 const IO_PREFIX: &str = "// io:";
 
-/// Compile and run `source` with the Rust bootstrap as an ordinary project,
-/// feeding `input` on stdin when the row has any; the container run's exit code
-/// IS the program's.
-fn bootstrap_verdict(name: &str, source: &str, input: Option<&[u8]>) -> i32 {
-    let dir = temp_project(name, source);
-    let work = unique_work("cp-boot");
-    let _teardown = Teardown::new(&work, Some(dir.clone()));
-    let status = ck_run(&work, &dir, input);
-    exit_code(status, "bootstrap ckc run")
-}
-
 /// Compile `source` with the self-hosted `ckc.ck` (run by the bootstrap in
 /// the container, reading `input.ck` from its work dir), then execute the
 /// emitted `a.out` directly on the host.
@@ -404,22 +391,24 @@ struct Emitted {
 fn selfhost_compile(name: &str, source: &str) -> Result<Emitted, String> {
     let work = unique_work("cp-self");
     let work_dir = work_dir(&work);
-    let teardown = Teardown::new(&work, None);
+    let teardown = Teardown::new(&work);
     std::fs::create_dir_all(&work_dir).expect("create self-host work dir");
     std::fs::write(work_dir.join("input.ck"), source).expect("write input.ck");
 
     let compiler = repo_root().join("src").join("cklang").join("compiler");
-    let status = ck_run(&work, &compiler, None);
+    let status = ck_run(&work, &compiler);
     let driver = exit_code(status, "self-hosted ckc.ck run");
     if driver != 0 {
         return Err(format!(
-            "{name}: ckc.ck refused (driver exit {driver} — its codes: 61 output \
-             unwritable, 62 shape, 63 value range, 64 envelope, 65 input \
-             unreadable, 66..=77 the value laws in Recognize's err order: u8 \
-             width, zero divisor, overflow, const cycle, const envelope, paren \
-             envelope, duplicate name, call depth, arity, fn/param/let \
-             envelopes, 78 a carve, read length or byte index outside its \
-             declared envelope)"
+            "{name}: ckc.ck refused (driver exit {driver} — its codes, as \
+             `Main.ck` tables them: 61 output unwritable, 64 source past the \
+             envelope, 65 input unreadable, and 62, 63, then 66..=81 one \
+             Recognize err each, in its err order: shape, program value not \
+             0..=255, value outside its width, divisor is zero, Int overflow, \
+             const cycle, const count > 8, paren depth > 8, duplicate name, \
+             call chain > 8, call arity mismatch, fn count > 8, param count > \
+             4, let count > 4, carve/read/index past the envelope, record \
+             count > 4, field count > 4, store count > 4)"
         ));
     }
 
@@ -448,19 +437,17 @@ fn run_emitted(name: &str, image: &Path, input: &[u8]) -> i32 {
     exit_code(status, "the self-host-emitted ELF")
 }
 
-/// `ckc --container ck-test --work <work> run <dir> --stdlib <corpus stdlib>`,
-/// plus `--interactive` and a pipe at fd 0 when the caller has input to feed —
-/// that flag is what makes `docker exec` hand this harness's piped stdin to the
-/// program inside the container.
-///
-/// `Some(&[])` is NOT `None`: an io row pinning `[]` asks what the program does
-/// when it reads EOF immediately, so the pipe is created and closed at once. A
-/// pure row passes `None` and inherits whatever stdin the test runner has,
-/// which is exactly as much as a program that never reads is entitled to.
-fn ck_run(work: &str, dir: &Path, input: Option<&[u8]>) -> std::process::ExitStatus {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
-    let mut command = Command::new(ck_binary());
-    command
+/// `ckc --container ck-test --work <work> run <dir> --stdlib src/cklang/stdlib`
+/// — the one container drive this harness makes, and it drives exactly one
+/// project: the self-hosted compiler, against ITS OWN stdlib root (owner
+/// ruling, 2026-08-16: the standalone compiler takes `src/cklang/stdlib`;
+/// the bootstrap and the old corpus keep `tests/corpus/stdlib`). No stdin is
+/// piped, because the run being driven is a COMPILE: a corpus row's input
+/// reaches the program it was pinned for on the host, at the emitted ELF's
+/// fd 0 ([`run_emitted`]), and never through a container at all.
+fn ck_run(work: &str, dir: &Path) -> std::process::ExitStatus {
+    let stdlib = repo_root().join("src").join("cklang").join("stdlib");
+    Command::new(ck_binary())
         .args([
             "--container",
             ck_driver::container::TEST_CONTAINER,
@@ -470,39 +457,9 @@ fn ck_run(work: &str, dir: &Path, input: Option<&[u8]>) -> std::process::ExitSta
         .arg("run")
         .arg(dir)
         .arg("--stdlib")
-        .arg(&stdlib);
-    let Some(input) = input else {
-        return command.status().expect("spawn the `ckc` binary");
-    };
-    let mut child = command
-        .arg("--interactive")
-        .stdin(Stdio::piped())
-        .spawn()
-        .expect("spawn the `ckc` binary");
-    child
-        .stdin
-        .take()
-        .expect("the `ckc` run's stdin is piped")
-        .write_all(input)
-        .expect("feed the container run's stdin");
-    child.wait().expect("wait for the `ckc` run to finish")
-}
-
-/// A fresh per-call temp project directory holding `project.ck` + `Main.ck`.
-fn temp_project(name: &str, source: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ck-corpus-pure-{}-{name}-{}",
-        std::process::id(),
-        next_seq()
-    ));
-    std::fs::create_dir_all(&dir).expect("create project temp dir");
-    std::fs::write(
-        dir.join("project.ck"),
-        "mod Project\n\nconst name: String = \"corpus_pure\"\nconst deps: List<String> = []\n",
-    )
-    .expect("write project.ck");
-    std::fs::write(dir.join("Main.ck"), source).expect("write Main.ck");
-    dir
+        .arg(&stdlib)
+        .status()
+        .expect("spawn the `ckc` binary")
 }
 
 /// The per-run bind-mount host subdir — `ck_driver::run::work_dir_for`'s law,
@@ -542,18 +499,16 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Removes this test's work subdir (and temp project, if any) on drop — pass
-/// or fail, the machine is left clean.
+/// Removes this test's work subdir on drop — pass or fail, the machine is left
+/// clean.
 struct Teardown {
     work: String,
-    project: Option<PathBuf>,
 }
 
 impl Teardown {
-    fn new(work: &str, project: Option<PathBuf>) -> Self {
+    fn new(work: &str) -> Self {
         Self {
             work: work.to_owned(),
-            project,
         }
     }
 }
@@ -561,8 +516,5 @@ impl Teardown {
 impl Drop for Teardown {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(work_dir(&self.work));
-        if let Some(dir) = &self.project {
-            let _ = std::fs::remove_dir_all(dir);
-        }
     }
 }
