@@ -15,6 +15,10 @@ target/
 # can't be committed as accidental gitlinks again.
 .claude/worktrees/
 
+# Content-addressed self-hosted compiler binaries cached by
+# scripts/corpus-selfhost.sh — artifacts, reproducible from source by hash.
+src/cklang/bin/
+
 # Editor / IDE local state.
 .idea/
 .vscode/

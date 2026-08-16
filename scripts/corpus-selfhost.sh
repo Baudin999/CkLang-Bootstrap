@@ -20,12 +20,23 @@
 #   `src/cklang/`" and back to the cargo gate.
 #
 # HOW IT IS FAST
-#   `ckc.ck` is compiled ONCE — one `ckc run` builds and links the self-hosted
-#   compiler into the container work dir. Every row after that swaps `input.ck`
-#   and re-execs that same binary (`docker exec`, the exact exec the driver
-#   makes: `-w /work/<w>`, stdin null), then runs the emitted `a.out` on the
-#   HOST. Reuse is licensed by the laws this script asserts: the compiler's
-#   image is a function of ITS source alone, so one compile serves every row.
+#   Two amortizations, each licensed by a law this script itself asserts:
+#     · The self-hosted compiler is CONTENT-ADDRESSED (owner ruling,
+#       2026-08-16): `src/cklang/bin/ckc-<hash>` where <hash> covers the
+#       bootstrap `ckc` binary's bytes plus every file under
+#       `src/cklang/compiler` and `src/cklang/stdlib` (the stdlib is compiled
+#       INTO the binary; the compiler reads only `input.ck` at run time). The
+#       one-image law makes the binary a function of exactly those inputs, so
+#       a hash hit IS the compile — the bootstrap `ckc run` happens only on a
+#       miss, and its product is stored under its hash. `--fresh` forces the
+#       compile anyway and cmp's the result against the cached binary: a
+#       mismatch is a gate failure, not a cache refresh. The cached binaries
+#       are ordinary artifacts you can lift and run older rows against.
+#     · Every row compile happens in ONE `docker exec`: a batch script runs
+#       inside the container, and each compiler invocation in it is still the
+#       driver's exact exec — cwd `/work/<w>`, stdin null, the binary itself —
+#       only the per-row container round-trip is amortized away. Emitted
+#       programs still run on the HOST, as ever.
 #
 # SCOPE OF THE RULING
 #   The full no-args run is the gate for a `src/cklang/`-only change. A subset
@@ -36,17 +47,21 @@
 # It never builds `ckc`. Building is cargo's job, and avoiding cargo is the
 # entire point — a missing binary is a refusal, never a build.
 #
-# Usage: scripts/corpus-selfhost.sh [--ckc <path>] [<worktree-root>] [row.ck ...]
+# Usage: scripts/corpus-selfhost.sh [--ckc <path>] [--fresh] [<worktree-root>] [row.ck ...]
+#   --ckc <path>     bootstrap ckc (default: <self-repo>/src/rust/target/debug/ckc)
+#   --fresh          compile ckc.ck even on a hash hit, and cmp against the cache
 #   <worktree-root>  defaults to the repo this script lives in
 #   row.ck ...       default: every .ck in <worktree-root>/tests/corpus_pure
 set -u
 
 SELF_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 CKC=""
+FRESH=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --ckc) CKC="${2:?--ckc needs a path}"; shift 2 ;;
     --ckc=*) CKC="${1#--ckc=}"; shift ;;
+    --fresh) FRESH=1; shift ;;
     *) break ;;
   esac
 done
@@ -69,6 +84,7 @@ fi
 STDLIB="$ROOT/src/cklang/stdlib"
 COMPILER="$ROOT/src/cklang/compiler"
 CONTAINER="ck-test"
+BIN_DIR="$ROOT/src/cklang/bin"
 
 rows=("$@")
 if [ ${#rows[@]} -eq 0 ]; then rows=("$ROOT"/tests/corpus_pure/*.ck); fi
@@ -87,58 +103,134 @@ IO_RE='^// io:[[:space:]]*\[([0-9 ]*)\][[:space:]]*->[[:space:]]*(-?[0-9]+)[[:sp
 W="cs-$$"
 WD="${TMPDIR:-/tmp}/ck-work/$W"
 trap 'rm -rf "$WD"' EXIT
-mkdir -p "$WD"
+mkdir -p "$WD/rows" "$WD/img"
 
-# ---- compile ckc.ck ONCE -------------------------------------------------
-# One `ckc run` builds, links, and execs the self-hosted compiler; the linked
-# binary (`compiler`, the dir's stem) stays in the work dir for every row
-# after. The seed input is the first row; its verdict is re-asked in the loop,
-# so only the BINARY matters here — no binary means ckc.ck itself refused.
-cp "${rows[0]}" "$WD/input.ck"
-"$CKC" --container "$CONTAINER" --work "$W" run "$COMPILER" --stdlib "$STDLIB" \
-  >"$WD/build.log" 2>&1
-if [ ! -x "$WD/compiler" ]; then
-  echo "REFUSED: the bootstrap could not compile ckc.ck itself — no compiler binary emitted:" >&2
-  cat "$WD/build.log" >&2
+# ---- the compiler: one hash, one binary ----------------------------------
+# The hash covers everything the binary is a function of: the bootstrap ckc's
+# bytes (content only — no path, so worktrees agree) and every source file
+# under compiler/ and stdlib/, name and content (repo-relative paths, sorted).
+hash=$(
+  { sha256sum < "$CKC"
+    ( cd -- "$ROOT/src/cklang" && find compiler stdlib -type f -print0 \
+        | LC_ALL=C sort -z | xargs -0 sha256sum -- )
+  } | sha256sum
+)
+hash=${hash%% *}
+hash=${hash:0:16}
+BIN="$BIN_DIR/ckc-$hash"
+
+if [ -x "$BIN" ] && [ "$FRESH" -eq 0 ]; then
+  cp -- "$BIN" "$WD/compiler"
+  compile_note="ckc.ck via cache $BIN"
+else
+  # A miss (or --fresh): one `ckc run` builds, links, and execs the
+  # self-hosted compiler; the linked binary (`compiler`, the dir's stem)
+  # stays in the work dir. The seed input is the first row; its verdict is
+  # re-asked in the loop, so only the BINARY matters here — no binary means
+  # ckc.ck itself refused.
+  cp -- "${rows[0]}" "$WD/input.ck"
+  "$CKC" --container "$CONTAINER" --work "$W" run "$COMPILER" --stdlib "$STDLIB" \
+    >"$WD/build.log" 2>&1
+  if [ ! -x "$WD/compiler" ]; then
+    echo "REFUSED: the bootstrap could not compile ckc.ck itself — no compiler binary emitted:" >&2
+    cat "$WD/build.log" >&2
+    exit 2
+  fi
+  if [ -x "$BIN" ]; then
+    # --fresh over an existing entry: the fresh binary and the cached one
+    # share a hash, so the one-image law says they are the same bytes.
+    if ! cmp -s "$WD/compiler" "$BIN"; then
+      echo "FAIL ckc.ck: a fresh compile differs from cached $BIN under one hash — the image must be a function of the source alone (Laws 1 and 4)"
+      exit 1
+    fi
+    compile_note="one ckc.ck compile, cache verified"
+  else
+    mkdir -p -- "$BIN_DIR"
+    cp -- "$WD/compiler" "$BIN"
+    compile_note="one ckc.ck compile, cached as $BIN"
+  fi
+fi
+
+# ---- classify rows, stage them, plan the batch ---------------------------
+# Each row is staged into rows/ under its basename and compiled inside the
+# container by the ONE batch exec below — twice for an input row (the
+# one-source-one-image law needs both), once for a pure row. A row whose
+# first line matches neither pin form is failed on the host and never planned.
+declare -a name_of first_of
+: > "$WD/plan"
+fail=0
+i=0
+for row in "${rows[@]}"; do
+  name=${row##*/}
+  first=""
+  IFS= read -r first < "$row" || true
+  name_of[i]="$name"
+  first_of[i]="$first"
+  if [[ "$first" =~ $IO_RE ]]; then
+    printf '%s\t2\n' "$name" >> "$WD/plan"
+    cp -- "$row" "$WD/rows/$name"
+  elif [[ "$first" =~ $EXIT_RE ]]; then
+    printf '%s\t1\n' "$name" >> "$WD/plan"
+    cp -- "$row" "$WD/rows/$name"
+  fi
+  i=$((i + 1))
+done
+
+# The batch runs INSIDE the container with the driver's cwd; every compiler
+# invocation in it is byte-for-byte the driver's exec — `./compiler`, stdin
+# null, output quiet — only the per-row `docker exec` round-trip is gone.
+# Exit 0 with no a.out is recorded as 61, as the per-row form always had it.
+cat > "$WD/batch.sh" <<'BATCH'
+: > verdicts
+while IFS='	' read -r name n; do
+  k=1
+  while [ "$k" -le "$n" ]; do
+    cp "rows/$name" input.ck
+    rm -f a.out
+    ./compiler </dev/null >/dev/null 2>&1
+    s=$?
+    if [ "$s" -eq 0 ]; then
+      if [ -f a.out ]; then mv a.out "img/$name.$k"; else s=61; fi
+    fi
+    printf '%s\t%s\t%s\n' "$name" "$k" "$s" >> verdicts
+    k=$((k + 1))
+  done
+done < plan
+BATCH
+
+if ! docker exec -w "/work/$W" "$CONTAINER" /bin/sh "/work/$W/batch.sh"; then
+  echo "REFUSED: the batch exec failed — is the $CONTAINER container up?" >&2
   exit 2
 fi
 
-# ---- per-row machinery ---------------------------------------------------
-# Re-exec the once-built compiler over a fresh `input.ck` — byte-for-byte the
-# driver's own exec (`docker exec -w /work/<w>`, stdin null). Exit 0 and an
-# `a.out` is a compile; anything else is ckc.ck's refusal, its code the value.
-compile_row() { # $1 = row path -> 0 and $WD/a.out, or ckc.ck's exit
-  cp "$1" "$WD/input.ck"
-  rm -f "$WD/a.out"
-  docker exec -w "/work/$W" "$CONTAINER" "/work/$W/compiler" </dev/null >/dev/null 2>&1
-  local d=$?
-  [ "$d" -eq 0 ] || return "$d"
-  [ -f "$WD/a.out" ] || return 61 # exit 0 with no a.out: output unwritable
-  return 0
-}
+declare -A verdict
+while IFS=$'\t' read -r vn vk vs; do verdict["$vn.$vk"]=$vs; done < "$WD/verdicts"
 
 feed() { # $@ = decimal bytes -> raw bytes on stdout
-  local b out=""
-  for b in "$@"; do out+=$(printf '\\%03o' "$b"); done
+  local b chunk out=""
+  for b in "$@"; do printf -v chunk '\\%03o' "$b"; out+=$chunk; done
   printf '%b' "$out"
 }
 
-# The one-image law's reference images, one per pin: `pin-<N>.img` in $WD is
-# the FIRST spelling's image; every later spelling of that pin is cmp'd to it.
-declare -A group_ref
-fail=0
+# ---- assert the laws over the batch's images -----------------------------
+# The one-image law's reference images, one per pin: the FIRST spelling's
+# image is the group's reference; every later spelling is cmp'd to it.
+declare -A group_ref group_img
+i=0
 for row in "${rows[@]}"; do
-  name=$(basename "$row")
-  first=$(head -1 "$row")
+  name=${name_of[$i]}
+  first=${first_of[$i]}
+  i=$((i + 1))
+  img="$WD/img/$name.1"
 
   if [[ "$first" =~ $IO_RE ]]; then
     # INPUT row — one source, one image: two compiles must agree in bytes.
-    compile_row "$row"; d=$?
+    d=${verdict["$name.1"]:-}
+    if [ -z "$d" ]; then echo "FAIL $name: the batch never compiled it"; fail=1; continue; fi
     if [ "$d" -ne 0 ]; then echo "FAIL $name: ckc.ck refused (exit $d)"; fail=1; continue; fi
-    cp "$WD/a.out" "$WD/twice.img"
-    compile_row "$row"; d=$?
-    if [ "$d" -ne 0 ]; then echo "FAIL $name: ckc.ck refused the SECOND compile (exit $d)"; fail=1; continue; fi
-    if ! cmp -s "$WD/a.out" "$WD/twice.img"; then
+    d=${verdict["$name.2"]:-}
+    if [ -z "$d" ] || [ "$d" -ne 0 ]; then echo "FAIL $name: ckc.ck refused the SECOND compile (exit ${d:-none})"; fail=1; continue; fi
+    if ! cmp -s "$img" "$WD/img/$name.2"; then
       echo "FAIL $name: two compiles of one source emitted DIFFERENT images — the image is a function of the source alone"
       fail=1
     fi
@@ -156,7 +248,7 @@ for row in "${rows[@]}"; do
         echo "FAIL $name: io pin \`$line\` carries \`$bad\`, not a byte in 0..=255"; fail=1; continue
       fi
       # shellcheck disable=SC2086
-      feed $bytes | "$WD/a.out"; got=$?
+      feed $bytes | "$img"; got=$?
       if [ "$got" != "$want" ]; then echo "FAIL $name io [$bytes]: got $got, pin $want"; fail=1
       else echo "ok   $name io [$bytes] -> $got"; fi
     done < "$row"
@@ -164,18 +256,19 @@ for row in "${rows[@]}"; do
   elif [[ "$first" =~ $EXIT_RE ]]; then
     # PURE row — one exit, and one image per pin-group.
     want="${BASH_REMATCH[1]}"
-    compile_row "$row"; d=$?
+    d=${verdict["$name.1"]:-}
+    if [ -z "$d" ]; then echo "FAIL $name: the batch never compiled it"; fail=1; continue; fi
     if [ "$d" -ne 0 ]; then echo "FAIL $name: ckc.ck refused (exit $d)"; fail=1; continue; fi
-    if [ -f "$WD/pin-$want.img" ]; then
-      if ! cmp -s "$WD/a.out" "$WD/pin-$want.img"; then
+    if [ -n "${group_img[$want]:-}" ]; then
+      if ! cmp -s "$img" "${group_img[$want]}"; then
         echo "FAIL $name: image differs from ${group_ref[$want]}'s — every spelling of $want must fold to one image (Laws 1 and 4)"
         fail=1
       fi
     else
-      cp "$WD/a.out" "$WD/pin-$want.img"
+      group_img[$want]="$img"
       group_ref[$want]="$name"
     fi
-    "$WD/a.out" </dev/null; got=$?
+    "$img" </dev/null; got=$?
     if [ "$got" != "$want" ]; then echo "FAIL $name: got $got, pin $want"; fail=1
     else echo "ok   $name -> $got"; fi
 
@@ -186,6 +279,6 @@ for row in "${rows[@]}"; do
 done
 
 if [ $fail -eq 0 ]; then
-  echo "ALL GREEN (${#rows[@]} rows, one ckc.ck compile) — the gate for a src/cklang-only change; anything touching Rust answers to cargo test -p ck_driver --test corpus_pure"
+  echo "ALL GREEN (${#rows[@]} rows, $compile_note) — the gate for a src/cklang-only change; anything touching Rust answers to cargo test -p ck_driver --test corpus_pure"
 fi
 exit $fail
