@@ -20,7 +20,9 @@ allocator, because there is no runtime choice to make (Law 1).
 /// <summary>The width of a rel32 / disp32 / imm32 field.</summary>
 const I32_SIZE: Int = 4;
 
-/// <summary>The width of an imm64 field.</summary>
+/// <summary>The width of the value word: an imm64 field, and the frame
+/// slot one value occupies — ONE number, so the code generator's offsets
+/// read this declaration instead of respelling it (Law 2).</summary>
 const I64_SIZE: Int = 8;
 
 /// <summary>Lay `v` as I32_SIZE little-endian two's-complement bytes at

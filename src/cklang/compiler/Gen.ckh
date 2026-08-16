@@ -19,7 +19,8 @@ exactly there, and nowhere else:
 THE PLEX (the Σ law's fourth reading — docs/sizes.md "instances ⊃ seats ⊃
 frames", CLAUDE.md §2: the program is a record, instances are fields):
 
-  plex = carve + Σ_F 8·words(F)     over main and every EMITTED fn F
+  plex = carve + Σ_F Emit::I64_SIZE·words(F)   over main and every
+                                               EMITTED fn F
   words(F) = params(F) + rlets(F) + temps(F)
 
 carved at prefix-sum offsets from DATA_VADDR, loaded zero-filled by the
@@ -73,7 +74,7 @@ const MAX_CARVE: Int = 65536;
 /// The ELF carve follows this envelope — the carve follows the emitter
 /// (Law 4).</summary>
 const C_TEXT: Int = 16;
-const TEXT_MAX: Int = (C_TEXT * Lexer::MAX_SOURCE) + (Emit::EXIT_RAX_SIZE + (8 * Emit::RET_SIZE));
+const TEXT_MAX: Int = (C_TEXT * Lexer::MAX_SOURCE) + (Emit::EXIT_RAX_SIZE + (Eval::MAX_FNS * Emit::RET_SIZE));
 
 /// <summary>The whole ELF field of the compiler's plex: two-segment
 /// headers plus the text envelope. The pure image (132 bytes) is the

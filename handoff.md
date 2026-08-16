@@ -59,14 +59,13 @@ ELF_MAX and Main's PLEX_SIZE. The envelope test asserts only ≤, never
 least-ness — nothing holds 16 honest. **Fix:** C_TEXT = 15, or name the
 construct that needs 16, correct the witness prose, and pin it in the test.
 
-**F3 — Law 2 (one name, one meaning): the number 8 respelled** where
-declarations exist. Gen.ckh:76 `8 * Emit::RET_SIZE` — that 8 IS
-`Eval::MAX_FNS`; Gen.ck:642 `fb_sum(ly, 8, 0)` — MAX_FNS again;
-Gen.ck:237, :239, :624, :642, :1066 spell literal `8 *` as the frame word
-size (Emit::I64_SIZE exists; or ONE Gen `WORD` const reading it). Emit.ckh's
-own header states this law; Gen commits its inverse — zero names for a
-number spelled six times. **Fix:** Eval::MAX_FNS in TEXT_MAX and fb_sum's
-bound; one declaration for the word size.
+**F3 — PAID 2026-08-16:** every respelled 8 in Gen now reads its
+declaration — `Eval::MAX_FNS` in TEXT_MAX, `plex_of`, `text_of` (the
+watchdog's list missed `toff_sum`'s bound) and `write_fns`' guard;
+`Emit::I64_SIZE` in `slot_addr`, `temp_addr`, `fb_of` (twice), `plex_of`
+(twice) and `copy_args`. The only literal 8s left in Gen are the `rec<8>`
+bounds, which the grammar reads as an integer token, never a const path;
+each names Eval::MAX_FNS in its comment.
 
 **F4 — PAID 2026-08-16:** the "debt #6" label is dead — both identical
 `stdlib/Floor.ck:161` copies now cite `gap_selfhost T13`, the new Tier-2 row

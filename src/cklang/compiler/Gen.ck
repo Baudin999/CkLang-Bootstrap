@@ -192,7 +192,8 @@ fn lay_zero() -> Lay =
 // ── the walk context ──────────────────────────────────────────────────────
 // `k` is the carve size; `fb` this body's frame base as a plex offset and
 // `ns` its slot count (params + runtime lets), both meaningful under `wr`
-// only — a temp t lives at fb + 8·(ns + t), a slot i at fb + 8·i. `q` is
+// only — a temp t lives at fb + I64_SIZE·(ns + t), a slot i at
+// fb + I64_SIZE·i. `q` is
 // the reach query: under `ck` a runtime call to the fn `q` names sets
 // `hit`, transitively, which is how the emitted set is computed without a
 // table (the walk IS the table).
@@ -234,9 +235,9 @@ fn gcount(cx: GCx) -> GCx =
 // Elf::TEXT_OFF2, so a writing helper adds it and hands back the relative
 // position. Slot addresses are absolute: the plex loads at Elf::DATA_VADDR.
 
-fn slot_addr(cx: GCx, i: Int) -> Int = (Elf::DATA_VADDR + cx.fb) + (8 * i)
+fn slot_addr(cx: GCx, i: Int) -> Int = (Elf::DATA_VADDR + cx.fb) + (Emit::I64_SIZE * i)
 
-fn temp_addr(cx: GCx, t: Int) -> Int = (Elf::DATA_VADDR + cx.fb) + (8 * (cx.ns + t))
+fn temp_addr(cx: GCx, t: Int) -> Int = (Elf::DATA_VADDR + cx.fb) + (Emit::I64_SIZE * (cx.ns + t))
 
 fn e_load(cx: GCx, at: Int, addr: Int) -> Int {
    if cx.wr { Emit::load_rax(cx.out, Elf::TEXT_OFF2 + at, addr) - Elf::TEXT_OFF2 } else { at + Emit::ABS_SIZE }
@@ -558,7 +559,9 @@ record FnAt { found: Bool, name: Span }
 
 // The i-th fn declaration's name, in source order, by re-walking the
 // declarations — main is one of them. rec<16>: the declaration envelope
-// (8 consts + 8 fns), the same pigeonhole as Recognize's own walks.
+// (Eval::MAX_CONSTS + Eval::MAX_FNS), the same pigeonhole as Recognize's
+// own walks. The bound itself is a literal because `rec<N>` reads an
+// integer token, never a const path.
 fn nth_fn(src: Region, len: Int, sec: Int, i: Int) -> FnAt = nth_fn_from(src, len, sec, i, 0)
 
 fn rec<16> nth_fn_from(src: Region, len: Int, pos: Int, i: Int, seen: Int) -> FnAt {
@@ -620,8 +623,10 @@ fn lay_ts(ly: Lay, i: Int) -> Int {
 
 // The frame base of fn `i`: the carve, then main's frame, then every
 // emitted frame declared before it — the Σ-offset law, prefix sums over
-// declaration order (docs/sizes.md). rec<8>: the fn envelope.
-fn fb_of(ly: Lay, k: Int, i: Int) -> Int = (k + (8 * ly.wmain)) + (8 * fb_sum(ly, i, 0))
+// declaration order (docs/sizes.md). rec<8>: the fn envelope,
+// Eval::MAX_FNS — a literal only because `rec<N>` reads an integer token.
+fn fb_of(ly: Lay, k: Int, i: Int) -> Int =
+   (k + (Emit::I64_SIZE * ly.wmain)) + (Emit::I64_SIZE * fb_sum(ly, i, 0))
 
 fn rec<8> fb_sum(ly: Lay, i: Int, j: Int) -> Int {
    if j >= i { 0 }
@@ -639,9 +644,10 @@ fn rec<8> toff_sum(ly: Lay, i: Int, j: Int) -> Int {
    else { toff_sum(ly, i, j + 1) }
 }
 
-fn plex_of(ly: Lay, k: Int) -> Int = (k + (8 * ly.wmain)) + (8 * fb_sum(ly, 8, 0))
+fn plex_of(ly: Lay, k: Int) -> Int =
+   (k + (Emit::I64_SIZE * ly.wmain)) + (Emit::I64_SIZE * fb_sum(ly, Eval::MAX_FNS, 0))
 
-fn text_of(ly: Lay) -> Int = (ly.tmain + Emit::EXIT_RAX_SIZE) + toff_sum(ly, 8, 0)
+fn text_of(ly: Lay) -> Int = (ly.tmain + Emit::EXIT_RAX_SIZE) + toff_sum(ly, Eval::MAX_FNS, 0)
 
 // ── the arguments of one call — values, intervals, temp seats ─────────────
 // A runtime argument is evaluated and PARKED in a caller temp before the
@@ -1063,7 +1069,7 @@ fn folded_frame(ps: Params, ac: GArgs) -> Slots {
 fn rec<4> copy_args(cx: GCx, at: Int, ac: GArgs, fbc: Int, i: Int) -> Int {
    if i >= ac.n { at }
    else {
-      let pa = (Elf::DATA_VADDR + fbc) + (8 * i);
+      let pa = (Elf::DATA_VADDR + fbc) + (Emit::I64_SIZE * i);
       let at1 = if garg_folded(ac, i) { e_imm(cx, at, garg_value(ac, i)) } else { e_load(cx, at, temp_addr(cx, garg_tidx(ac, i))) };
       let at2 = e_store(cx, at1, pa);
       copy_args(cx, at2, ac, fbc, i + 1)
@@ -1604,9 +1610,10 @@ fn build_lay(src: Region, len: Int, sec: Int, body: Int, k: Int, out: Region) ->
 }
 
 // Every emitted fn's body, in declaration order, ret-terminated. rec<8>:
-// the fn envelope.
+// the fn envelope, Eval::MAX_FNS — a literal only because `rec<N>` reads
+// an integer token.
 fn rec<8> write_fns(src: Region, len: Int, sec: Int, k: Int, out: Region, ly: Lay, i: Int, at: Int) -> Int {
-   if i >= 8 { at }
+   if i >= Eval::MAX_FNS { at }
    else {
       let f = nth_fn(src, len, sec, i);
       if !f.found { at }
