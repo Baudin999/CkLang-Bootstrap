@@ -28,11 +28,23 @@ by the one Horner walk that is that law in reverse. A rel32 is negative for a
 body already laid, so the reading direction has to be signed or the stream
 would lose what the emitter meant.
 
+THE STREAM CARRIES ITS OWN FILL LEVEL. Three header words stand at the front
+of the region — rows stood, bytes those rows will lay, STEPs those rows will
+cost — and `push` is the ONE producer that moves them. The generator that
+writes this stream already threads one running value through its whole walk,
+the byte position `at`; a second running value would have to be threaded
+through every signature in it, and the fill level is not the generator's fact
+to carry. It is the STREAM's fact: data about what stands in the region,
+distinct from the region's bound, exactly as D1 separated the two. The region
+is carved once at `IR_MAX` and never grows.
+
 BOUNDS ARE THE CALLER'S, exactly as they are for `Emit`'s `at`: `put` and
 `row_at` take the row index they are given and compute the address from it.
 There is no fit check here and never will be one (Law 1) — the envelope below
 is the number the caller's own carve is computed from, and a row past it is a
-compile-time defect in the caller, not a runtime verdict.
+compile-time defect in the caller, not a runtime verdict. `push` inherits
+that discipline unchanged: it reads the fill level, lays the row, and moves
+the words; it asks no question of the bound.
 
 Impl and cells in Ir.ck.
 """
@@ -105,6 +117,23 @@ const B_OFF: Int = A_OFF + Emit::I64_SIZE;
 const C_OFF: Int = B_OFF + Emit::I64_SIZE;
 const INSTR_SIZE: Int = C_OFF + Emit::I64_SIZE;
 
+// ── the header words ──────────────────────────────────────────────────────
+
+/// <summary>The stream's own three running totals, laid as value words at the
+/// front of the region and summed off `Emit::I64_SIZE` the same way the row's
+/// fields are — one declaration per number (Law 2). `ROWS_OFF` is the sum, so
+/// a fourth header word moves the rows with it and no address is respelled.
+///
+///   N_OFF      rows stood in the stream
+///   TEXT_OFF   Σ `size_of` over exactly those rows — the bytes `flush` lays
+///   STEPS_OFF  Σ `steps_of` over exactly those rows — their Law-6 cost
+///   ROWS_OFF   row 0's first byte
+/// </summary>
+const N_OFF: Int = 0;
+const TEXT_OFF: Int = N_OFF + Emit::I64_SIZE;
+const STEPS_OFF: Int = TEXT_OFF + Emit::I64_SIZE;
+const ROWS_OFF: Int = STEPS_OFF + Emit::I64_SIZE;
+
 // ── the envelope ──────────────────────────────────────────────────────────
 
 /// <summary>The instruction envelope, the row-shaped reading of Gen's
@@ -128,9 +157,10 @@ const INSTR_SIZE: Int = C_OFF + Emit::I64_SIZE;
 const C_INSTR: Int = 3;
 const MAX_INSTRS: Int = (C_INSTR * Lexer::MAX_SOURCE) + (1 + Table::MAX_FNS);
 
-/// <summary>The stream's field in bytes: the envelope at the row stride. This
-/// is the number the program plex adds as its third field.</summary>
-const IR_MAX: Int = MAX_INSTRS * INSTR_SIZE;
+/// <summary>The stream's field in bytes: the header words, then the envelope
+/// at the row stride. This is the number the program plex adds as its third
+/// field.</summary>
+const IR_MAX: Int = ROWS_OFF + (MAX_INSTRS * INSTR_SIZE);
 
 // ── the stream ────────────────────────────────────────────────────────────
 
@@ -149,18 +179,40 @@ fn row_at(ir: Region, i: Int) -> Instr
 /// emits nothing and measures 0.</summary>
 fn size_of(op: Int) -> Int
 
-/// <summary>The stream's running totals: `n` rows stood in it, and `text` is
-/// Σ `size_of` over exactly those rows — the number of bytes `flush` will
-/// lay, stated before it lays them.</summary>
-record IrRes { n: Int, text: Int }
+/// <summary>The STEP count of the instruction `op` names, read off that
+/// encoder's own `*_STEPS` const — the same correspondence `size_of` is, over
+/// the other of Law 6's two numbers. A composed encoder states one number for
+/// its whole sequence, so this module states that number and never re-adds
+/// its parts. An op off the roster costs 0, the same nothing it measures.
+/// </summary>
+fn steps_of(op: Int) -> Int
 
-/// <summary>Append `ins` to the stream `r` describes: store it as row `r.n`
-/// and carry both totals forward. The one producer, so the totals cannot
-/// drift from the rows (Law 4).</summary>
-fn append(ir: Region, r: IrRes, ins: Instr) -> IrRes
+/// <summary>The stream's running totals, read back off the header words: `n`
+/// rows stood in it, `text` is Σ `size_of` over exactly those rows — the
+/// bytes `flush` will lay, stated before it lays them — and `steps` is Σ
+/// `steps_of` over the same rows, the program's Law-6 cost stated by the
+/// stream that will become the program.</summary>
+record IrRes { n: Int, text: Int, steps: Int }
 
-/// <summary>Walk rows 0..n of `ir` in order, hand each to the encoder its op
-/// names, and return the byte position after the last one. The walk makes no
-/// decision but that dispatch: `at + totals.text` is what it returns, and the
-/// cells hold the two against each other.</summary>
-fn flush(ir: Region, n: Int, out: Region, at: Int) -> Int
+/// <summary>Zero all three header words: the stream's one birth, called once
+/// per compile before any row is pushed. It writes nothing to the rows — a
+/// row past `n` is not in the stream, so its bytes are not a fact.</summary>
+fn reset(ir: Region) -> Int
+
+/// <summary>Push `ins` onto the stream: store it as row `n`, then move all
+/// three header words — `n` by one row, `text` by `size_of(ins.op)`, `steps`
+/// by `steps_of(ins.op)` — and return the new `n`. The ONE producer, so the
+/// totals cannot drift from the rows (Law 4).</summary>
+fn push(ir: Region, ins: Instr) -> Int
+
+/// <summary>The three header words as the record. Reading is not a second
+/// walk: it is the SAME three numbers `push` wrote, and no arithmetic stands
+/// between them and the caller.</summary>
+fn totals(ir: Region) -> IrRes
+
+/// <summary>Walk the stream's rows in order, hand each to the encoder its op
+/// names, and return the byte position after the last one. How many rows is
+/// the stream's own header word, not the caller's argument. The walk makes no
+/// decision but that dispatch: `at + totals(ir).text` is what it returns, and
+/// the cells hold the two against each other.</summary>
+fn flush(ir: Region, out: Region, at: Int) -> Int
