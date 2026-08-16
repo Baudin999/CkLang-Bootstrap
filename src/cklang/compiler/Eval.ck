@@ -880,11 +880,8 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
       if Lexer::kind_code(t.kind) != 128 { skip_tail(src, len, pos) }
       else if nl >= MAX_LETS { 0 - 3 }
       else {
-         let pn = skip_binder(src, len, t.span.end);
-         let pe = Expect::kind(src, len, pn, 59);
-         let px = skip_expr(src, len, pe);
-         let ps = Expect::kind(src, len, px, 52);
-         if ps < 0 { ps } else { skip_lets(src, len, ps, nl + 1) }
+         let la = let_at(src, len, t.span.end);
+         if la.after < 0 { la.after } else { skip_lets(src, len, la.after, nl + 1) }
       }
    }
 }
@@ -897,35 +894,60 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
 // number, and the pass above it names the law (Law 2).
 fn skip_ty_at(src: Region, len: Int, pos: Int) -> Int {
    if pos < 0 { pos }
-   else if !Token::word_is(src, Lexer::next_token(src, len, pos), "List"::String) {
-      Expect::kind(src, len, pos, 1)
-   }
+   else if !is_list_ty(src, len, pos) { Expect::kind(src, len, pos, 1) }
    else {
       let lt = list_ty_at(src, len, pos);
       if lt.err == 20 { 0 - 5 } else if lt.err != 0 { 0 - 1 } else { lt.after }
    }
 }
 
-// The binder between `let` and `=`: a NAME with its declared type optionally
-// annotated, or the MUTABLE binder `mut NAME ':' TYPE` — the bootstrap's own
-// spelling, one spelling and no second (Law 2). A MUTABLE local's type is
-// MANIFEST because it is memory the compiler must size before the first
-// instruction (Law 1), and a size is read off a declared type's row, never
-// inferred from a value; an immutable binding may wear the same annotation,
-// and ONE type walk reads both — a list type is a size before it is anything
-// else, so its binder is annotated whichever way it binds.
-fn skip_binder(src: Region, len: Int, pos: Int) -> Int {
+// The binder between `let` and `=`, ONE walk: a NAME with its declared type
+// optionally annotated, or the MUTABLE binder `mut NAME ':' TYPE` — the
+// bootstrap's own spelling, one spelling and no second (Law 2). A MUTABLE
+// local's type is MANIFEST because it is memory the compiler must size
+// before the first instruction (Law 1), and a size is read off a declared
+// type's row, never inferred from a value; an immutable binding may wear the
+// same annotation, and ONE type walk reads both — a list type is a size
+// before it is anything else, so its binder is annotated whichever way it
+// binds.
+//
+// `ty` is WHERE the declared type stands — a position, never a copy — and -1
+// when the binder wears none; `after` is the position past the binder. The
+// grammatical skip reads `after` and registration reads `ty`, so one walk
+// serves both: `parse_fields`'s own law, one axis over.
+record Binder { ty: Int, after: Int }
+
+fn binder_at(src: Region, len: Int, pos: Int) -> Binder {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) == 129 {
-      let pn = Expect::kind(src, len, t.span.end, 1);
-      skip_ty_at(src, len, Expect::kind(src, len, pn, 51))
+      let pc = Expect::kind(src, len, Expect::kind(src, len, t.span.end, 1), 51);
+      Binder { ty: pc, after: skip_ty_at(src, len, pc) }
    }
    else {
       let pn = Expect::kind(src, len, pos, 1);
-      if pn < 0 { pn }
-      else if Lexer::kind_code(Lexer::next_token(src, len, pn).kind) != 51 { pn }
-      else { skip_ty_at(src, len, Expect::kind(src, len, pn, 51)) }
+      if pn < 0 { Binder { ty: 0 - 1, after: pn } }
+      else if Lexer::kind_code(Lexer::next_token(src, len, pn).kind) != 51 {
+         Binder { ty: 0 - 1, after: pn }
+      }
+      else {
+         let pc = Expect::kind(src, len, pn, 51);
+         Binder { ty: pc, after: skip_ty_at(src, len, pc) }
+      }
    }
+}
+
+// One `let` statement read IN PLACE from just after the keyword:
+// `BINDER '=' expr ';'`. `after` is the position past the `;`, carrying every
+// refusal the parts carry; `ty` is the binder's own, passed straight through.
+// The grammatical skip walks the shape and registration reads the
+// annotation — ONE walk, two readers, so no second grammar of a binding can
+// drift from it (Law 2).
+record LetAt { ty: Int, after: Int }
+
+fn let_at(src: Region, len: Int, pos: Int) -> LetAt {
+   let b = binder_at(src, len, pos);
+   let pe = Expect::kind(src, len, b.after, 59);
+   LetAt { ty: b.ty, after: Expect::kind(src, len, skip_expr(src, len, pe), 52) }
 }
 
 // The body's tail: the store statements, then at most ONE qualified-call
@@ -1021,6 +1043,13 @@ fn skip_stmt(src: Region, len: Int, pos: Int) -> Int {
 // elements has no width, and one past the envelope has no row to stand in
 // (Law 1). A bound past the fold word is outside that range too, which is
 // why its decimal's own refusal lands on the same law and not on the shape.
+
+// Whether the declared type standing at `pos` is a LIST type spelling: its
+// head word and nothing more, the one lookahead that tells the two type
+// rosters apart. The grammatical skip and registration ask it alike, so
+// neither can decide it a second way (Law 2).
+fn is_list_ty(src: Region, len: Int, pos: Int) -> Bool =
+   Token::word_is(src, Lexer::next_token(src, len, pos), "List"::String)
 
 fn bad_list_ty(e: Int) -> ListTy = ListTy { err: e, elem: nil_span(), n: 0, after: 0 - 1 }
 
@@ -1242,11 +1271,93 @@ fn rec<4> reg_records(src: Region, len: Int, pos: Int, tb: Table, k: Int) -> Reg
    }
 }
 
+// ── registration: the instantiations become rows ──────────────────────────
+// A `List<T, N>` has no declaration of its own — the one it reads is
+// stdlib/Types.ck's — so what registers it is its USE: every let binder that
+// ANNOTATES a list type is one instantiation, and ONE row per distinct
+// `(erow, n)` is the monomorphisation law `Table::list_insert` states. What
+// forces registration at all is that a frame binding carries a ROW INDEX,
+// and a row computed where it is asked has no index to carry.
+//
+// This pass runs over the ROWS, and so it runs LAST. Every fn row already
+// carries WHERE its body stands, so the fn header's grammar is read exactly
+// once (Law 2) — `Recognize::fold_consts` reads a const's initializer off its
+// own row for that same reason — and running last IS the order rule: every
+// record row exists before any body is read, so an element's row is a row
+// this table already holds and nesting stays acyclic. An element name no
+// RECORD row spells is err 1, `field_ty_ok`'s verdict one axis over.
+//
+// A fifth DISTINCT instantiation is err 19 — `Table::MAX_LISTS` is a row cap,
+// the record and const caps' twin. The count is `tb.n - nd`, `nd` being the
+// declaration rows: this pass is the only producer of a kind-5 row, so every
+// row it appends past `nd` is one instantiation and nothing counts them a
+// second time. `nd` is at most twenty and `MAX_LISTS` is four, so the
+// twenty-fourth row is the last one either law admits — exact both
+// directions (Law 4), which is why `list_insert`'s own `MAX_ROWS` refusal
+// stays what it is: defensive, never reached.
+
+fn reg_binder_ty(src: Region, len: Int, tb: Table, nd: Int, ty: Int) -> Reg {
+   if ty < 0 { Reg { err: 0, tb: tb } }
+   else if !is_list_ty(src, len, ty) { Reg { err: 0, tb: tb } }
+   else {
+      let lt = list_ty_at(src, len, ty);
+      if lt.err != 0 { Reg { err: lt.err, tb: Table::empty_table() } }
+      else if !list_ty_ok(src, tb, lt) { bad_reg() }
+      else {
+         let er = list_erow(src, tb, lt);
+         if (Table::list_index(tb, er, lt.n) < 0) && ((tb.n - nd) >= Table::MAX_LISTS) {
+            Reg { err: 19, tb: Table::empty_table() }
+         }
+         else { Table::list_insert(tb, er, lt.n) }
+      }
+   }
+}
+
+// One body's let binders, from just after its `{`. Four lets are the shape
+// and a fifth is refused by pass 1 before this pass runs, so stopping at
+// MAX_LETS is exact, never a truncation — `reg_consts`'s own pigeonhole.
+// rec<4>: the let envelope, the guard firing before the recursion.
+fn rec<4> reg_lets(src: Region, len: Int, pos: Int, tb: Table, nd: Int, nl: Int) -> Reg {
+   if pos < 0 { bad_reg() }
+   else if nl >= MAX_LETS { Reg { err: 0, tb: tb } }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) != 128 { Reg { err: 0, tb: tb } }
+      else {
+         let la = let_at(src, len, t.span.end);
+         if la.after < 0 { bad_reg() }
+         else {
+            let r = reg_binder_ty(src, len, tb, nd, la.ty);
+            if r.err != 0 { r } else { reg_lets(src, len, la.after, r.tb, nd, nl + 1) }
+         }
+      }
+   }
+}
+
+// Every fn row's body, in registration order. rec<24>: `Table::MAX_ROWS`
+// bounds the registered rows and `n` is never past it, the same walk
+// `Recognize::fold_consts` takes over the const rows. The rows this walk
+// APPENDS are kind 5 and carry no body, so it steps over its own output.
+fn rec<24> reg_lists(src: Region, len: Int, tb: Table, nd: Int, i: Int) -> Reg {
+   if i >= tb.n { Reg { err: 0, tb: tb } }
+   else {
+      let e = Table::row_of(tb, i);
+      if e.kind != 3 { reg_lists(src, len, tb, nd, i + 1) }
+      else {
+         let r = reg_lets(src, len, e.at, tb, nd, 0);
+         if r.err != 0 { r } else { reg_lists(src, len, r.tb, nd, i + 1) }
+      }
+   }
+}
+
 // The one walk over the declarations: the records, then the consts, then the
-// fns, each name taking one row. It runs ONCE per program; every lookup
-// afterwards is a row and not a scan.
-fn register(src: Region, len: Int, sec: Int) -> Reg =
-   reg_records(src, len, sec, Table::empty_table(), 0)
+// fns, each name taking one row — and then the instantiations, which have no
+// declaration to walk and are read off the rows the first walk laid. It runs
+// ONCE per program; every lookup afterwards is a row and not a scan.
+fn register(src: Region, len: Int, sec: Int) -> Reg {
+   let r = reg_records(src, len, sec, Table::empty_table(), 0);
+   if r.err != 0 { r } else { reg_lists(src, len, r.tb, r.tb.n, 0) }
+}
 
 // ── reading a row's declaration in place ──────────────────────────────────
 // A row carries WHERE its declaration stands, never a copy of it. These two
@@ -3292,4 +3403,51 @@ test fn the_list_literal_and_the_index_are_each_their_own_envelope() -> Unit {
       "an index makes a path a target exactly as a field word does");
    Assert::check(store_path_at(Bytes::of_str("xs[0] + 1"::String), 9, 0) == (0 - 1),
       "and the same tokens without `with` are a value");
+}
+
+// ── registration: the instantiations become rows ──────────────────────────
+// A list type has no declaration of its own, so its USE is what registers
+// it, and the registry's own laws answer for it unchanged: one row per
+// DISTINCT `(erow, n)`, the element's row must already stand in the table,
+// and a fifth instantiation has no row to stand in.
+
+test fn one_instantiation_registers_once_however_many_binders_spell_it() -> Unit {
+   let p = "mod Main\nfn f() -> Int { let a: List<Int, 4> = [1]; 1 }\nfn main() -> Int { let b: List<Int, 4> = [2]; let c: List<Int, 8> = [3]; let d = 1; 1 }"::String<256>;
+   let r = tb256(p);
+   let l4 = Table::list_index(r.tb, 0 - 1, 4);
+   let l8 = Table::list_index(r.tb, 0 - 1, 8);
+   Assert::check(r.err == 0, "the two fns and the instantiations their bodies spell all register");
+   Assert::check(r.tb.n == 4,
+      "two fn rows and TWO list rows: the same spelling in two bodies is one row, and the unannotated binder names no type at all");
+   Assert::check((l4 == 2) && (l8 == 3),
+      "the instantiations follow the declarations, in the order the bodies spell them");
+   Assert::check(Table::row_of(r.tb, l4).kind == 5, "each is the structural row, kind 5");
+   Assert::check((Table::row_of(r.tb, l4).n == 4) && (Table::row_of(r.tb, l4).erow == (0 - 1)),
+      "carrying the bound it was spelled with and the leaf's own -1");
+   Assert::check(Table::list_index(r.tb, 0 - 1, 2) == (0 - 1),
+      "and an instantiation no binder spells has no row — a USE is what makes one, and nothing else does");
+}
+
+test fn the_element_registration_reads_is_a_record_row_already_standing() -> Unit {
+   let plex = tb256("mod Main\nrecord P { a: Int }\nfn main() -> Int { let xs: List<P, 2> = [1]; 1 }"::String<256>);
+   let unknown = tb256("mod Main\nfn main() -> Int { let xs: List<Nope, 4> = [1]; 1 }"::String<256>);
+   let fnrow = tb256("mod Main\nfn main() -> Int { let xs: List<main, 4> = [1]; 1 }"::String<256>);
+   let cnst = tb256("mod Main\nconst K: Int = 1;\nfn main() -> Int { let xs: List<K, 4> = [1]; 1 }"::String<256>);
+   let after = tb256("mod Main\nfn main() -> Int { let xs: List<P, 4> = [1]; 1 }\nrecord P { a: Int }"::String<256>);
+   Assert::check((plex.err == 0) && (Table::list_index(plex.tb, 0, 2) == 2),
+      "a record element names THAT record's row — row 0, the record every walk registers first");
+   Assert::check(unknown.err == 1, "a name no row spells is no element type");
+   Assert::check(fnrow.err == 1, "a fn row is not one either — it has no width to stride by");
+   Assert::check(cnst.err == 1, "and neither is a const row: the element roster is `field_ty_ok`'s, one axis over");
+   Assert::check(after.err == 1,
+      "a record standing AFTER the body that names it is no row when the body is read — the order rule, structurally (Law 1)");
+}
+
+test fn a_fifth_distinct_instantiation_is_the_row_caps_own_refusal() -> Unit {
+   let four = "mod Main\nfn f() -> Int { let a: List<Int, 1> = [1]; let b: List<Int, 2> = [1]; let c: List<Int, 3> = [1]; let d: List<Int, 4> = [1]; 1 }\nfn main() -> Int { let e: List<Int, 4> = [1]; 1 }"::String<256>;
+   let five = "mod Main\nfn f() -> Int { let a: List<Int, 1> = [1]; let b: List<Int, 2> = [1]; let c: List<Int, 3> = [1]; let d: List<Int, 4> = [1]; 1 }\nfn main() -> Int { let e: List<Int, 5> = [1]; 1 }"::String<256>;
+   Assert::check((tb256(four).err == 0) && (tb256(four).tb.n == 6),
+      "four instantiations and a fifth SPELLING of one of them: two fn rows and four list rows");
+   Assert::check(tb256(five).err == 19,
+      "a fifth DISTINCT one has no row to stand in — MAX_LISTS is a row cap, the record cap's twin (Law 1)");
 }

@@ -86,8 +86,10 @@ record FnAt { found: Bool, name: Span }
 
 // The i-th fn declaration's name, in source order, by re-walking the
 // declarations — main is one of them. rec<20>: the declaration envelope
-// (Table::MAX_ROWS), the same pigeonhole as Recognize's
-// own walks. The bound itself is a literal because `rec<N>` reads an
+// (Table::MAX_CONSTS + Table::MAX_FNS + Table::MAX_RECORDS), the same
+// pigeonhole as Recognize's own walks — NOT Table::MAX_ROWS, which counts
+// the list instantiations no declaration spells and no walk over the source
+// can reach. The bound itself is a literal because `rec<N>` reads an
 // integer token, never a const path.
 fn nth_fn(src: Region, len: Int, sec: Int, i: Int) -> FnAt = nth_fn_from(src, len, sec, i, 0)
 
@@ -599,6 +601,16 @@ test fn a_list_bound_outside_the_envelope_refuses_on_the_emitted_path_too() -> U
    let over = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 17> = [1];\n4\n}\n"::String<512>, r, ir);
    Assert::check(over.err == 20, "a bound past the envelope has no row to stand in, on this path too (Law 1)");
    Assert::check(Table::MAX_LIST_N == 16, "and the envelope has ONE declaration");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+test fn a_fifth_distinct_instantiation_refuses_on_the_emitted_path_too() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let five = compile_str("mod Main\nconst K: Int = 8;\nfn f() -> Int { let a: List<Int, 1> = [1]; let b: List<Int, 2> = [1]; let c: List<Int, 3> = [1]; let d: List<Int, 4> = [1]; 1 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut e: List<Int, 5> = [1];\n4\n}\n"::String<512>, r, ir);
+   Assert::check(five.err == 19, "a fifth DISTINCT instantiation has no row to stand in, on this path too (Law 1)");
+   Assert::check(Table::MAX_LISTS == 4, "and the row cap has ONE declaration");
    Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 

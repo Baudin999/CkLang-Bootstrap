@@ -36,6 +36,7 @@ mod Main
 //                                        79  record count > 4        (16)
 //                                        80  field count > 4         (17)
 //                                        81  store count > 4         (18)
+//                                        82  list instantiations > 4 (19)
 //                                        83  list bound outside
 //                                            1..=16                  (20)
 

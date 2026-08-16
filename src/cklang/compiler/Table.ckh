@@ -20,7 +20,8 @@ answers a lookup before one declaration has been registered, and a program
 that declares `const Int` is a SECOND SPELLING of a name that already has a
 row (err 9, the duplicate law). A seeded row is a constant, so it is
 computed where it is asked and never stored; the registered rows are the
-twenty-four the declaration envelope admits (`MAX_ROWS`). Records took kind
+twenty-four `MAX_ROWS` admits — the declaration envelope, and the
+instantiations those declarations' bodies spell. Records took kind
 4 of this same table under this same uniqueness law — their `size` is the
 Σ-layout law's own total (Eval.ckh) — and kind 5 is the monomorphization
 this paragraph predicted, arrived: one row per distinct `List<T, N>`,
@@ -121,9 +122,10 @@ record Table {
 /// <summary>One registration step's outcome: `err` 0 carries the table with
 /// the row in it; err 9 is the duplicate law — a name that already has a
 /// row, a seeded scalar's included — and err 1 the defensive refusal of a
-/// row past `MAX_ROWS`, which pass 1 refused first with its own exact code
-/// (7 consts, 12 fns, 16 records, 19 list instantiations) and no accepted
-/// program can reach.</summary>
+/// row past `MAX_ROWS`, which its own cap refused first with its own exact
+/// code — pass 1 for the declarations (7 consts, 12 fns, 16 records) and
+/// `Eval::register` for the instantiations (19) — and no accepted program
+/// can reach.</summary>
 record Reg { err: Int, tb: Table }
 
 // ── the scalar roster — one code per declared type ────────────────────────

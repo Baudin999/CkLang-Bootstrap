@@ -75,7 +75,8 @@ Recognize's: 1 shape refusal / unknown name · 3 value outside its declared
 width · 4 divisor is zero · 5 Int overflow · 6 const cycle · 8 paren depth
 > 8 · 9 duplicate name (a repeated field name included) · 10 call chain > 8
 · 11 arity mismatch · 14 lets > 4 · 17 fields > 4
-· 18 store statements > 4 · 20 a list bound outside `1..=16`.
+· 18 store statements > 4 · 19 distinct list instantiations > 4
+· 20 a list bound outside `1..=16`.
 """
 
 record EvalOut { err: Int, value: Int, after: Int }
@@ -136,15 +137,24 @@ fn store_path_at(src: Region, len: Int, pos: Int) -> Int
 
 /// <summary>Register every declaration of the program whose decl section
 /// starts at `sec` (just after `mod Main`) into ONE coherence table: the
-/// records in source order, then the consts, then the fns. It is the ONE
-/// pass that reads the declarations — the rescan idiom it retired re-walked
-/// them per lookup — and the walk IS this module's grammar, which is why it
-/// stands here and the registry stands in Table. err 9 is a second spelling
-/// of a name (a scalar leaf's seeded row included) or a field name repeated
-/// inside one record; err 1 a declaration with no shape — which Recognize's
-/// pass 1 refuses before this pass runs — or a field whose declared type is
-/// neither `Int` nor a record ALREADY registered, the order rule that makes
-/// nesting acyclic.</summary>
+/// records in source order, then the consts, then the fns, and LAST the
+/// `List<T, N>` instantiations. It is the ONE pass that reads the
+/// declarations — the rescan idiom it retired re-walked them per lookup —
+/// and the walk IS this module's grammar, which is why it stands here and
+/// the registry stands in Table. err 9 is a second spelling of a name (a
+/// scalar leaf's seeded row included) or a field name repeated inside one
+/// record; err 1 a declaration with no shape — which Recognize's pass 1
+/// refuses before this pass runs — or a field or list ELEMENT whose declared
+/// type is neither `Int` nor a record ALREADY registered, the order rule
+/// that makes nesting acyclic.
+///
+/// An instantiation has NO declaration: its use is what registers it, so the
+/// pass reads every fn row's body — the row already carries WHERE it stands —
+/// and each annotated list binder takes one row per DISTINCT `(erow, n)`
+/// (Table::list_insert's monomorphisation law). It runs last so that every
+/// record row exists before any body is read. A fifth DISTINCT instantiation
+/// is err 19: Table::MAX_LISTS is a row cap, the record and const caps'
+/// twin.</summary>
 fn register(src: Region, len: Int, sec: Int) -> Reg
 
 // ── the list type spelling: ONE walk ──────────────────────────────────────

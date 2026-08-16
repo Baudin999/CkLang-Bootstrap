@@ -258,7 +258,10 @@ fn rec<8> walk_fns(src: Region, len: Int, pos: Int, n: Int) -> Step {
 
 // The body position of the fn named `main`, or -1 — the shape names
 // exactly one entry point, and the duplicate law makes it exactly one.
-// rec<20>: the whole declaration envelope, as above.
+// rec<20>: this walks DECLARATIONS, so the declaration envelope bounds it —
+// Table::MAX_CONSTS + Table::MAX_FNS + Table::MAX_RECORDS, the sum of the
+// three walks above and NOT Table::MAX_ROWS, which counts the list
+// instantiations no declaration spells.
 fn rec<20> main_body_at(src: Region, len: Int, pos: Int) -> Int {
    let d = next_decl(src, len, pos);
    if d.kind == 0 { 0 - 1 }
@@ -271,10 +274,13 @@ fn rec<20> main_body_at(src: Region, len: Int, pos: Int) -> Int {
 // ── pass 2 — every const initializer folds, referenced or not: the
 // program carries no expression the compiler cannot compute (Law 1). The
 // rows carry where each initializer stands and what width it must meet, so
-// this pass reads the registry and never the declarations again. rec<20>:
-// the whole declaration envelope (Table::MAX_ROWS). ───────────────────────
+// this pass reads the registry and never the declarations again. rec<24>:
+// this walks the ROWS, so Table::MAX_ROWS bounds it — twenty declarations
+// and the four list instantiations they spell. The bound itself is a
+// literal because `rec<N>` reads an integer token, never a const path.
+// ─────────────────────────────────────────────────────────────────────────
 
-fn rec<20> fold_consts(src: Region, len: Int, tb: Table, i: Int) -> Int {
+fn rec<24> fold_consts(src: Region, len: Int, tb: Table, i: Int) -> Int {
    if i >= tb.n { 0 }
    else {
       let e = Table::row_of(tb, i);
