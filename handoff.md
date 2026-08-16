@@ -1,59 +1,49 @@
-# Handoff — the audit rules, the plan pivots, P3 lands (2026-08-16)
+# Handoff — the pivot is the plan; P3 is paid (2026-08-16)
 
-Previous content (IR lands, Gen splits) is superseded: the three-agent
-audit of `/src/cklang` is in, plan.md is rewritten as the pivot
-(recognizer → compiler, P1–P10, owner reviewing), and P3 is merged.
+`wip_v2` carries P3 (`7148ea22`) and the corpus-selfhost oracle merge
+(`11e7b7cb` — the CLAUDE.md §7 dev loop). Full gate GREEN on the P3 tree
+(rotation #20, 99 targets, 1,594 tests, 0 failed); selfhost cells 230;
+byte-identity 60/60. The oracle merge landed after that run — the next
+slice's gate run covers the combined tree.
 
-## State
+## Read plan.md first
 
-`wip_v2` at `7148ea22`.
+**plan.md is the campaign** — fully rewritten 2026-08-16 from a
+three-agent audit of `/src/cklang` (verdict: back half real, front half
+demo — no parser/AST, one grammar spelled three times, types a
+string-compare roster, 17 corpus-sized root caps). It is ten short
+parts, P1–P10, dependency-ordered, each with file:line evidence and its
+proof obligation. Every audit defect is absorbed into a part — there is
+no separate debt register. Owner is reviewing; the parts as written are
+the work.
 
-- **The audit (2026-08-16, static, three Opus agents)** ruled: back half
-  real (Lower's interval proofs, Σ-offset law, IR↔encoder seam, ELF64,
-  byte-identity oracle), front half demo (no parser/AST, one grammar
-  spelled three times, types a 13-int string-compare roster, 17 root
-  caps corpus-sized, 0% of own source compilable). plan.md holds the
-  full finding set with file:line; every named defect is absorbed into
-  a plan part — no separate register.
-- **plan.md P3 (Gen stops re-walking)** — MERGED (`a2e144fa..7148ea22`,
-  fast-forward): jump/cond/cand displacements are Σs the arm's rows
-  state, written into reserved rows completed via `Ir::put` (moves no
-  header word); `is_emitted`'s eight check walks replaced by
-  `GOut.reach`, the ONE check walk's output bit set; `text_of` dies —
-  the image's text size is `Ir::totals(ir).text`. `gcount` has exactly
-  one caller left: `ref_probe` (a decision that precedes row
-  production — lawful). `Ir::flush` audited decision-free after the
-  change.
+- **P3 is LANDED** (`7148ea22`): displacements and the text size are
+  read off the IR stream; `is_emitted`/`text_of` and four count walks
+  deleted; `gcount`'s one lawful caller is `ref_probe`.
+- **Open now, no prerequisites:** P1 (lexer scan guards — a live Law-4
+  overrun), P2 (delete the pure path + the `eval_*` walk it forces).
+- **P4** (bootstrap door: index into `List<RecordT,N>`, Rust) unblocks
+  P5; then P6 (parser/arena) is the load-bearing part.
 
-**Full gate: GREEN** — rotation #20, 99 targets, 1,594 tests, 0 failed
-(verified from the gate log by the lead, not the implementer's claim).
-Selfhost cells: 230 (was 228; +2 = the reserved-row and reached-set
-mechanism cells). Byte-identity oracle: 60/60 at every commit of the
-slice — pure refactor proven.
+## Unpaid bills (named, none licensed)
 
-## Unpaid bills (each named, none licensed)
+1. **Bootstrap const-fold reorder** (`fold_closure_consts` after the
+   bound-read sites, `ck_driver/src/compile/mod.rs:416`/`:314`): pays
+   the `while<196617>` respelling in `Ir::flush` AND unblocks P3's one
+   residue — `measure_fn`'s text half needs a second bounded stream
+   pass whose `while<N>` bound must read `MAX_INSTRS`, not respell it.
+   Highest-leverage Rust slice available; P9 names it prerequisite.
+2. `(K)::usize` does not fold in a `const` initializer — same family.
+3. `Emit::setcc_op`'s `else { 0 }` fallback → retires in P7.
 
-1. **`while<196617>` in `Ir::flush`** respells `MAX_INSTRS` — blocked on
-   the bootstrap const-fold reorder (`fold_closure_consts` after both
-   bound-read sites, `ck_driver/src/compile/mod.rs:416`/`:314`).
-   **Deepened by P3's residue:** `measure_fn`'s text half (`ts` — a
-   number the stream states) needs a second bounded pass over the
-   stream to complete forward call rel32s, and that pass would respell
-   `MAX_INSTRS` a second time. The implementer correctly refused to add
-   it. Bill 1's payment now retires the flush respelling AND unblocks
-   the last count walk. Its frame halves (`ns`/`w`) are not IR-stated
-   and stay lawful.
-2. **`(K)::usize` does not fold in a `const` initializer** (E0760) —
-   same fold-timing family as bill 1.
-3. **`Emit::setcc_op`'s `else { 0 }`** fallback → plan.md P7's
-   total-leaf comparison code.
+## Working rules for the next agent
 
-## Next
-
-plan.md is under owner review. Standing order of the pivot: P1 (lexer
-scan guards — independent, immediate) and P2 (delete the pure path) need
-nothing; P4 (bootstrap list-of-records door) is the Rust slice that
-unblocks P5. Bill 1's bootstrap fold reorder is P9's named prerequisite
-and now blocks two spellings — it has become the highest-leverage Rust
-slice available. The Lists agent's lane (`.worktrees/list-vertical`) is
-separate; coordinate before touching stdlib Lists.
+- Worktree per slice, merge to `wip_v2`; lead verifies gate + byte
+  identity before merge. Commits small, superseded spellings deleted in
+  the same commit.
+- Dev loop for `/src/cklang`-confined changes:
+  `./scripts/corpus-selfhost.sh` (no cargo). The GATE is still
+  `./scripts/test-rotate.sh` — corpus-selfhost never substitutes for it
+  (CLAUDE.md §7).
+- A Lists agent is active in `.worktrees/list-vertical` — do not touch
+  stdlib Lists; coordinate through the lead.
