@@ -36,7 +36,7 @@ fn word_at(ir: Region, at: Int) -> Int {
 
 // ── the stream ────────────────────────────────────────────────────────────
 
-fn row_off(i: Int) -> Int = i * INSTR_SIZE
+fn row_off(i: Int) -> Int = ROWS_OFF + (i * INSTR_SIZE)
 
 fn put(ir: Region, i: Int, ins: Instr) -> Int {
    let base = row_off(i);
@@ -57,8 +57,33 @@ fn row_at(ir: Region, i: Int) -> Instr {
    }
 }
 
-fn append(ir: Region, r: IrRes, ins: Instr) -> IrRes =
-   IrRes { n: put(ir, r.n, ins), text: r.text + size_of(ins.op) }
+// ── the header words — the stream's own fill level ────────────────────────
+// `put` and `row_at` above are the raw row law and stay exactly that: an
+// index in, an address out. Everything below is the stream ON TOP of that
+// law — the three words that say how much of it stands — and `push` is the
+// only writer of them, so the totals and the rows have one author and cannot
+// disagree (Law 4).
+
+fn reset(ir: Region) -> Int {
+   Emit::put_i64(ir, N_OFF, 0);
+   Emit::put_i64(ir, TEXT_OFF, 0);
+   Emit::put_i64(ir, STEPS_OFF, 0);
+   0
+}
+
+fn push(ir: Region, ins: Instr) -> Int {
+   let next = put(ir, word_at(ir, N_OFF), ins);
+   Emit::put_i64(ir, N_OFF, next);
+   Emit::put_i64(ir, TEXT_OFF, word_at(ir, TEXT_OFF) + size_of(ins.op));
+   Emit::put_i64(ir, STEPS_OFF, word_at(ir, STEPS_OFF) + steps_of(ins.op));
+   next
+}
+
+fn totals(ir: Region) -> IrRes = IrRes {
+   n: word_at(ir, N_OFF),
+   text: word_at(ir, TEXT_OFF),
+   steps: word_at(ir, STEPS_OFF),
+}
 
 // ── the size law — each arm is the encoder's own const ────────────────────
 
@@ -89,6 +114,44 @@ fn size_of(op: Int) -> Int {
    else if op == OP_SYSCALL2 { Emit::SYSCALL_SIZE }
    else if op == OP_READ { Emit::READ_SIZE }
    else if op == OP_EXIT_RAX { Emit::EXIT_RAX_SIZE }
+   else { 0 }
+}
+
+// ── the STEP law — each arm is the encoder's own const (Law 6) ────────────
+// The same twenty-six-arm correspondence `size_of` is, over the other number
+// an instruction carries. A composed encoder — `read`, `exit_rax`, the two
+// division sequences, `cmp_set` — states ONE `*_STEPS` const for its whole
+// sequence, already summed at its own declaration, so this module reads that
+// const and never re-adds its parts: the count a caller gets and the count
+// the encoder states are one declaration (Law 2).
+
+fn steps_of(op: Int) -> Int {
+   if op == OP_LOAD_RAX { Emit::ABS_STEPS }
+   else if op == OP_LOAD_RCX { Emit::ABS_STEPS }
+   else if op == OP_LOADB_RAX { Emit::LOADB_STEPS }
+   else if op == OP_STORE_RAX { Emit::ABS_STEPS }
+   else if op == OP_IMM_RAX { Emit::IMM_STEPS }
+   else if op == OP_IMM_RCX { Emit::IMM_STEPS }
+   else if op == OP_IMM_RDI { Emit::IMM_STEPS }
+   else if op == OP_IMM_RSI { Emit::IMM_STEPS }
+   else if op == OP_IMM_RDX { Emit::IMM_STEPS }
+   else if op == OP_RCX_FROM_RAX { Emit::ALU_STEPS }
+   else if op == OP_ADD_RCX { Emit::ALU_STEPS }
+   else if op == OP_SUB_RCX { Emit::ALU_STEPS }
+   else if op == OP_MUL_RCX { Emit::MUL_STEPS }
+   else if op == OP_DIV_QUOT { Emit::DIV_QUOT_STEPS }
+   else if op == OP_DIV_REM { Emit::DIV_REM_STEPS }
+   else if op == OP_NOT01 { Emit::NOT01_STEPS }
+   else if op == OP_CMP_SET { Emit::CMP_SET_STEPS }
+   else if op == OP_TEST_RAX { Emit::ALU_STEPS }
+   else if op == OP_JZ { Emit::JCC_STEPS }
+   else if op == OP_JNZ { Emit::JCC_STEPS }
+   else if op == OP_JMP { Emit::JMP_STEPS }
+   else if op == OP_CALL { Emit::CALL_STEPS }
+   else if op == OP_RET { Emit::RET_STEPS }
+   else if op == OP_SYSCALL2 { Emit::SYSCALL_STEPS }
+   else if op == OP_READ { Emit::READ_STEPS }
+   else if op == OP_EXIT_RAX { Emit::EXIT_RAX_STEPS }
    else { 0 }
 }
 
@@ -135,7 +198,8 @@ fn emit_one(out: Region, at: Int, ins: Instr) -> Int {
 // that number equal to `MAX_INSTRS`: the two spellings cannot drift, because
 // the cell fails the day one of them moves.
 
-fn flush(ir: Region, n: Int, out: Region, at: Int) -> Int {
+fn flush(ir: Region, out: Region, at: Int) -> Int {
+   let n = word_at(ir, N_OFF);
    let mut pos: Int = at;
    let mut i: Int = 0;
    while<196617> i < n {
@@ -154,24 +218,29 @@ const TRIPLE: usize = 12288;
 
 // The hand-built stream every byte-identity cell below uses: an immediate, a
 // store over an absolute address, a jump BACKWARDS (the negative operand the
-// signed reading exists for), and the return.
+// signed reading exists for), the return, and the exit sequence — one row
+// whose encoder is COMPOSED, so both totals are exercised over a row that is
+// more than one machine instruction.
 const CELL_ADDR: Int = 4198400;
 const CELL_REL: Int = 0 - 9;
-const CELL_ROWS: Int = 4;
+const CELL_ROWS: Int = 5;
 
 fn build_cell_stream(ir: Region) -> IrRes {
-   let r0 = IrRes { n: 0, text: 0 };
-   let r1 = append(ir, r0, Instr { op: OP_IMM_RAX, a: 7, b: 0, c: 0 });
-   let r2 = append(ir, r1, Instr { op: OP_STORE_RAX, a: CELL_ADDR, b: 0, c: 0 });
-   let r3 = append(ir, r2, Instr { op: OP_JMP, a: CELL_REL, b: 0, c: 0 });
-   append(ir, r3, Instr { op: OP_RET, a: 0, b: 0, c: 0 })
+   reset(ir);
+   push(ir, Instr { op: OP_IMM_RAX, a: 7, b: 0, c: 0 });
+   push(ir, Instr { op: OP_STORE_RAX, a: CELL_ADDR, b: 0, c: 0 });
+   push(ir, Instr { op: OP_JMP, a: CELL_REL, b: 0, c: 0 });
+   push(ir, Instr { op: OP_RET, a: 0, b: 0, c: 0 });
+   push(ir, Instr { op: OP_EXIT_RAX, a: 0, b: 0, c: 0 });
+   totals(ir)
 }
 
 fn lay_cell_stream_directly(out: Region) -> Int {
    let a1 = Emit::imm_rax(out, 0, 7);
    let a2 = Emit::store_rax(out, a1, CELL_ADDR);
    let a3 = Emit::jmp(out, a2, CELL_REL);
-   Emit::ret(out, a3)
+   let a4 = Emit::ret(out, a3);
+   Emit::emit_exit_rax(out, a4)
 }
 
 test fn a_row_reads_back_and_its_neighbours_do_not_move() -> Unit {
@@ -214,15 +283,101 @@ test fn flush_lays_exactly_what_the_encoders_lay() -> Unit {
    let direct = Region { offset: base + (SCRATCH + SCRATCH), size: SCRATCH };
 
    let built = build_cell_stream(ir);
-   Assert::check(built.n == CELL_ROWS, "four rows stood in the stream");
+   Assert::check(built.n == CELL_ROWS, "five rows stood in the stream");
    Bytes::put(walked, built.text, 171::u8);    // past what the totals declare
-   let after = flush(ir, built.n, walked, 0);
+   let after = flush(ir, walked, 0);
    let laid = lay_cell_stream_directly(direct);
 
    Assert::check(after == laid, "the walk ends where the encoders end");
    Assert::check(after == built.text, "and where the totals said it would");
    Assert::check(Bytes::byte_eq(walked, direct, after), "byte for byte, the same image");
    Assert::check(Bytes::at(walked, built.text) == 171::u8, "the walk wrote no byte past its declared length");
+   Floor::munmap(base, TRIPLE);
+}
+
+// A non-zero start for the walk: `at + text` is the claim, and a walk begun
+// at 0 could not tell that claim apart from `text` alone.
+const CELL_AT: Int = 96;
+
+test fn push_moves_all_three_header_words_and_nothing_else() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let ir = Region { offset: base, size: SCRATCH };
+   Assert::check(reset(ir) == 0, "the stream is born empty");
+   Bytes::put(ir, row_off(2), 171::u8);        // 0xab, past the two rows pushed
+
+   Assert::check(push(ir, Instr { op: OP_CMP_SET, a: 6, b: 0, c: 0 }) == 1,
+      "the first push returns the fill level it established");
+   let one = totals(ir);
+   Assert::check(one.n == 1, "one row stands in the stream");
+   Assert::check(one.text == size_of(OP_CMP_SET), "text moved by the row's own declared size");
+   Assert::check(one.steps == steps_of(OP_CMP_SET), "steps moved by the row's own declared cost");
+
+   Assert::check(push(ir, Instr { op: OP_READ, a: 0, b: CELL_ADDR, c: 64 }) == 2,
+      "the second push returns the fill level it established");
+   let two = totals(ir);
+   Assert::check(two.n == 2, "two rows stand in the stream");
+   Assert::check(two.text == (one.text + size_of(OP_READ)), "text moved by exactly the second row");
+   Assert::check(two.steps == (one.steps + steps_of(OP_READ)), "steps moved by exactly the second row");
+
+   // The rows landed where the header law says they land, and nowhere else.
+   Assert::check(word_at(ir, ROWS_OFF + OP_OFF) == OP_CMP_SET, "row 0 stands at ROWS_OFF");
+   Assert::check(word_at(ir, (ROWS_OFF + INSTR_SIZE) + C_OFF) == 64,
+      "row 1 stands one stride past it");
+   Assert::check(row_at(ir, 0).a == 6, "row 0 reads back as it was pushed");
+   Assert::check(row_at(ir, 1).b == CELL_ADDR, "row 1 reads back as it was pushed");
+   Assert::check(Bytes::at(ir, row_off(2)) == 171::u8, "push wrote no byte past the row it pushed");
+   Floor::munmap(base, SCRATCH);
+}
+
+test fn the_totals_declare_what_the_walk_lays() -> Unit {
+   let base = Floor::mmap(TRIPLE);
+   let ir = Region { offset: base, size: SCRATCH };
+   let walked = Region { offset: base + SCRATCH, size: SCRATCH };
+
+   let built = build_cell_stream(ir);
+   let after = flush(ir, walked, CELL_AT);
+   Assert::check(built.text == (after - CELL_AT),
+      "declared == actual: the header's text is the length the walk laid");
+   let read_back = totals(ir);
+   Assert::check(read_back.text == built.text, "the header still states it after the walk");
+   Assert::check(read_back.n == CELL_ROWS, "the walk is a reader — it moved no header word");
+   Assert::check(read_back.steps == built.steps, "nor the STEP word");
+   Floor::munmap(base, TRIPLE);
+}
+
+test fn the_totals_state_the_streams_law_6_cost() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let ir = Region { offset: base, size: SCRATCH };
+   let built = build_cell_stream(ir);
+   let sum = ((steps_of(OP_IMM_RAX) + steps_of(OP_STORE_RAX))
+      + (steps_of(OP_JMP) + steps_of(OP_RET))) + steps_of(OP_EXIT_RAX);
+   Assert::check(built.steps == sum, "the header's steps are Σ steps_of over exactly the rows");
+
+   // The composed row carries its encoder's own summed const, so the Σ is
+   // over INSTRUCTIONS and not over rows — the two differ here, which is why
+   // the exit sequence is in the stream at all.
+   Assert::check(steps_of(OP_EXIT_RAX) == ((Emit::ALU_STEPS + Emit::IMM_STEPS) + Emit::SYSCALL_STEPS),
+      "the exit sequence costs its three instructions");
+   Assert::check(built.steps == (CELL_ROWS + 2), "five rows, seven STEPs");
+   Floor::munmap(base, SCRATCH);
+}
+
+test fn reset_is_the_streams_one_birth() -> Unit {
+   let base = Floor::mmap(TRIPLE);
+   let ir = Region { offset: base, size: SCRATCH };
+   let walked = Region { offset: base + SCRATCH, size: SCRATCH };
+
+   let built = build_cell_stream(ir);
+   Assert::check(built.n == CELL_ROWS, "the stream stood full");
+   Assert::check(reset(ir) == 0, "reset returns the fill level it establishes");
+   let born = totals(ir);
+   Assert::check(born.n == 0, "no row stands in the stream");
+   Assert::check(born.text == 0, "no byte is declared");
+   Assert::check(born.steps == 0, "no STEP is declared");
+
+   Bytes::put(walked, CELL_AT, 171::u8);
+   Assert::check(flush(ir, walked, CELL_AT) == CELL_AT, "a flush of it lays nothing");
+   Assert::check(Bytes::at(walked, CELL_AT) == 171::u8, "not one byte");
    Floor::munmap(base, TRIPLE);
 }
 
@@ -264,10 +419,42 @@ test fn size_of_is_the_encoders_own_declared_length() -> Unit {
    let ir = Region { offset: base, size: SCRATCH };
    let walked = Region { offset: base + SCRATCH, size: SCRATCH };
    let built = build_cell_stream(ir);
-   let sum = (size_of(OP_IMM_RAX) + size_of(OP_STORE_RAX)) + (size_of(OP_JMP) + size_of(OP_RET));
+   let sum = ((size_of(OP_IMM_RAX) + size_of(OP_STORE_RAX)) + (size_of(OP_JMP) + size_of(OP_RET)))
+      + size_of(OP_EXIT_RAX);
    Assert::check(built.text == sum, "the totals are Σ size_of over the rows");
-   Assert::check(flush(ir, built.n, walked, 0) == sum, "and Σ is what the walk laid");
+   Assert::check(flush(ir, walked, 0) == sum, "and Σ is what the walk laid");
    Floor::munmap(base, TRIPLE);
+}
+
+test fn steps_of_is_the_encoders_own_declared_cost() -> Unit {
+   Assert::check(steps_of(OP_LOAD_RAX) == Emit::ABS_STEPS, "load_rax is ABS_STEPS");
+   Assert::check(steps_of(OP_LOAD_RCX) == Emit::ABS_STEPS, "load_rcx is ABS_STEPS");
+   Assert::check(steps_of(OP_LOADB_RAX) == Emit::LOADB_STEPS, "loadb_rax is LOADB_STEPS");
+   Assert::check(steps_of(OP_STORE_RAX) == Emit::ABS_STEPS, "store_rax is ABS_STEPS");
+   Assert::check(steps_of(OP_IMM_RAX) == Emit::IMM_STEPS, "imm_rax is IMM_STEPS");
+   Assert::check(steps_of(OP_IMM_RCX) == Emit::IMM_STEPS, "imm_rcx is IMM_STEPS");
+   Assert::check(steps_of(OP_IMM_RDI) == Emit::IMM_STEPS, "imm_rdi is IMM_STEPS");
+   Assert::check(steps_of(OP_IMM_RSI) == Emit::IMM_STEPS, "imm_rsi is IMM_STEPS");
+   Assert::check(steps_of(OP_IMM_RDX) == Emit::IMM_STEPS, "imm_rdx is IMM_STEPS");
+   Assert::check(steps_of(OP_RCX_FROM_RAX) == Emit::ALU_STEPS, "rcx_from_rax is ALU_STEPS");
+   Assert::check(steps_of(OP_ADD_RCX) == Emit::ALU_STEPS, "add_rcx is ALU_STEPS");
+   Assert::check(steps_of(OP_SUB_RCX) == Emit::ALU_STEPS, "sub_rcx is ALU_STEPS");
+   Assert::check(steps_of(OP_MUL_RCX) == Emit::MUL_STEPS, "mul_rcx is MUL_STEPS");
+   Assert::check(steps_of(OP_DIV_QUOT) == Emit::DIV_QUOT_STEPS, "div_quot is DIV_QUOT_STEPS");
+   Assert::check(steps_of(OP_DIV_REM) == Emit::DIV_REM_STEPS, "div_rem is DIV_REM_STEPS");
+   Assert::check(steps_of(OP_NOT01) == Emit::NOT01_STEPS, "not01 is NOT01_STEPS");
+   Assert::check(steps_of(OP_CMP_SET) == Emit::CMP_SET_STEPS, "cmp_set is CMP_SET_STEPS");
+   Assert::check(steps_of(OP_TEST_RAX) == Emit::ALU_STEPS, "test_rax is ALU_STEPS");
+   Assert::check(steps_of(OP_JZ) == Emit::JCC_STEPS, "jz is JCC_STEPS");
+   Assert::check(steps_of(OP_JNZ) == Emit::JCC_STEPS, "jnz is JCC_STEPS");
+   Assert::check(steps_of(OP_JMP) == Emit::JMP_STEPS, "jmp is JMP_STEPS");
+   Assert::check(steps_of(OP_CALL) == Emit::CALL_STEPS, "call is CALL_STEPS");
+   Assert::check(steps_of(OP_RET) == Emit::RET_STEPS, "ret is RET_STEPS");
+   Assert::check(steps_of(OP_SYSCALL2) == Emit::SYSCALL_STEPS, "syscall2 is SYSCALL_STEPS");
+   Assert::check(steps_of(OP_READ) == Emit::READ_STEPS, "read is READ_STEPS");
+   Assert::check(steps_of(OP_EXIT_RAX) == Emit::EXIT_RAX_STEPS, "exit_rax is EXIT_RAX_STEPS");
+   Assert::check(steps_of(0) == 0, "code 0 is the absence and costs nothing");
+   Assert::check(steps_of(OP_EXIT_RAX + 1) == 0, "the roster ends at exit_rax");
 }
 
 test fn the_envelope_is_the_composed_sum() -> Unit {
@@ -277,7 +464,12 @@ test fn the_envelope_is_the_composed_sum() -> Unit {
    Assert::check(MAX_INSTRS == (C_INSTR * Lexer::MAX_SOURCE) + (1 + Table::MAX_FNS),
       "the envelope is the amortized rows plus the exit and one ret per fn");
    Assert::check(MAX_INSTRS == 196617, "the literal the `while<N>` grammar demands is that same number");
-   Assert::check(IR_MAX == MAX_INSTRS * INSTR_SIZE, "the field is the envelope at the row stride");
+   Assert::check(TEXT_OFF == Emit::I64_SIZE, "the header words are value words apart");
+   Assert::check(ROWS_OFF == 3 * Emit::I64_SIZE, "three header words stand before row 0");
+   Assert::check(STEPS_OFF + Emit::I64_SIZE == ROWS_OFF, "and nothing stands between the last of them and the rows");
+   Assert::check(row_off(0) == ROWS_OFF, "row 0 begins where the header ends");
+   Assert::check(IR_MAX == ROWS_OFF + (MAX_INSTRS * INSTR_SIZE),
+      "the field is the header plus the envelope at the row stride");
 
    // The last row the envelope admits lands, and the caller owns the bound:
    // there is no fit check here and the region is carved to IR_MAX exactly.
