@@ -786,3 +786,49 @@ test fn an_annotated_binder_meets_its_declared_type_on_the_emitted_path_too() ->
    Assert::check(fits.err == 0, "an interval INSIDE the declared width is the shape — exact, both directions");
    Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
+
+// ── the owner's program, proven by the machine ────────────────────────────
+// The commissioned shape (list_plan.md §0.2): a record-element list bound at
+// four, a literal that writes ONE element, a store at index 2, and the read
+// back. It stands here twice because `compile` has two paths and the same
+// program means the same thing on both: the pure path computes the number,
+// the emitted path lays the reservation. Which path a program takes is the
+// carve's own question, never the list's.
+test fn the_owners_record_element_program_folds_where_it_carries_no_store() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let read = compile_str("mod Main\nrecord Person { Age: Int, Alive: Int }\nfn main() -> Int { let people: List<Person, 4> = [ Person { Age: 40, Alive: 1 }, Person { Age: 2, Alive: 1 } ]; people[0].Age + people[1].Age }"::String<512>, r, ir);
+   Assert::check(read.err == 0, "the owner's record elements fold to one number");
+   Assert::check(read.size == 132, "and the image is the fixed exit record — a folded program owns no plex");
+   let mutable = compile_str("mod Main\nrecord Person { Age: Int, Alive: Int }\nfn main() -> Int { let mut people: List<Person, 4> = [ Person { Age: 42, Alive: 1 } ]; people[2].Age with mut 32; people[2].Age }"::String<512>, r, ir);
+   Assert::check(mutable.err == 1, "and the store is no number this path computes — the mutation law, one axis over (Law 2)");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+// The same program where a carve makes it memory: the plex reserves the
+// BOUND over the record row's stride — 4 x 128 bits = 8 words — the literal's
+// one element notwithstanding, and index 2's field word is the one the store
+// wrote and the load reads. Exit 32 is the owner's own number, here derived
+// from the input byte because a program that folds its tail is not this path.
+test fn the_owners_record_element_program_stands_in_the_bounds_reservation() -> Unit {
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
+   let a = Region { offset: base, size: ELF_SCRATCH };
+   let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let owner = "mod Main\nrecord Person { Age: Int, Alive: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut people: List<Person, 4> = [ Person { Age: 42, Alive: 1 } ];\npeople[2].Age with mut (Bytes::at(q, 0))::Int % 100;\npeople[2].Age\n}\n"::String<512>;
+   let g = compile_str(owner, a, ir);
+   Assert::check(g.err == 0, "the owner's program compiles on the emitted path");
+   // words(main) = the bound's EIGHT element words — 4 x 128 bits over the
+   // record row's own stride — plus the ONE temp the store's value parks in;
+   // plex = 8 + 8*9 = 80. The literal writes one element and moves none of it.
+   Assert::check(u64_at(a, 160) == 80, "its plex is the carve, the bound's own reservation and the store's one temp");
+   Assert::check(u64_at(a, 160) == (8 + (8 * (8 + 1))), "the eight are 4 x 128 bits, read off the record row's stride — the sigma law, spelled");
+   let twice = compile_twice(owner, a, b, ir);
+   Assert::check(twice.e1 == 0, "and twice");
+   Assert::check(twice.e1 == twice.e2, "to the same verdict");
+   Assert::check(twice.s1 == twice.s2, "the same declared size");
+   Assert::check(twice.same, "and one image, byte for byte");
+   Assert::check(twice.sealed, "neither writing past the size it declared");
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
+}
