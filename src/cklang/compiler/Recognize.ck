@@ -3,7 +3,8 @@ mod Recognize
 // The recognizer: lexer tokens → the ONE accepted program shape,
 //
 //    mod Main
-//    [const NAME: T = <expr>;]*                 — all consts first
+//    [record NAME { f: T, ... }]*               — all records first
+//    [const NAME: T = <expr>;]*                 — then all consts
 //    [fn NAME(P: Int, ...) -> Int { body }]+    — one of them named main
 //
 // where T is any scalar spelling the registry's `scalar_code` names — the
@@ -31,6 +32,8 @@ mod Recognize
 //     5  Int overflow (checked i64)      12  fn count > 8
 //     6  const cycle                     13  param count > 4
 //     7  const count > 8                 14  let count > 4
+//                                        16  record count > 4
+//                                        17  field count > 4
 //
 // The walk holds no token buffer: each step pulls one token and carries the
 // next byte position in the frame the compiler placed. Pass 1 is shape only;
@@ -44,8 +47,9 @@ mod Recognize
 record Step { err: Int, pos: Int }
 
 // ── the envelopes — every count the shape admits is a number read from
-// source (Law 1), each declared ONCE: the const and fn caps in Table.ckh
-// (they ARE the registry's capacity), the parameter cap in Eval.ckh. This
+// source (Law 1), each declared ONCE: the record, const and fn caps and the
+// field cap in Table.ckh (the first three ARE the registry's capacity, and
+// the fourth is one row's own layout), the parameter cap in Eval.ckh. This
 // module's guards and Eval's pigeonhole theorems read those same
 // declarations. Each guard fires BEFORE its walk recurses, so no input can
 // reach a rec<N> reservation. ─────────────────────────────────────────────
@@ -68,8 +72,9 @@ fn step_of(p: Int) -> Step {
 
 // ── the declaration grammar, token by token ───────────────────────────────
 // Kind codes are Lexer::kind_code's published table: 101 KwMod, 104 KwFn,
-// 111 KwConst, 1 Ident, 2 IntLit, 40 LBrace, 41 RBrace, 42 LParen,
-// 43 RParen, 51 Colon, 52 Semi, 53 Comma, 57 Arrow, 59 Eq, 98 Eof.
+// 106 KwRecord, 111 KwConst, 1 Ident, 2 IntLit, 40 LBrace, 41 RBrace,
+// 42 LParen, 43 RParen, 51 Colon, 52 Semi, 53 Comma, 54 Dot, 57 Arrow,
+// 59 Eq, 98 Eof.
 
 // The declared width of a const ascription: the code Eval's `scalar_code`
 // assigns that spelling, or -1 when no scalar wears it. Every roster
@@ -93,6 +98,21 @@ fn const_type_after(src: Region, len: Int, pos: Int) -> Int {
    else {
       let t = Lexer::next_token(src, len, pos);
       t.span.end
+   }
+}
+
+// `NAME { f: T, … }` from just after the `record` keyword. The field
+// grammar has ONE walk — Eval's, the same one registration reads — so the
+// shape pass and the registry can never disagree about what a field list is
+// (Law 2). WHICH types the fields may wear is registration's law, because
+// it needs the table this pass has not built yet.
+fn record_decl(src: Region, len: Int, pos: Int) -> Step {
+   let nm = Expect::kind(src, len, pos, 1);
+   let pb = Expect::kind(src, len, nm, 40);
+   if pb < 0 { shape_step() }
+   else {
+      let fs = Eval::parse_fields(src, len, pb);
+      if fs.err != 0 { Step { err: fs.err, pos: 0 - 1 } } else { Step { err: 0, pos: fs.after } }
    }
 }
 
@@ -173,6 +193,7 @@ fn next_decl(src: Region, len: Int, pos: Int) -> Decl {
    let nm = Lexer::next_token(src, len, kw.span.end);
    if code == 111 { decl_of(1, nm, const_decl(src, len, kw.span.end)) }
    else if code == 104 { decl_of(2, nm, fn_decl(src, len, kw.span.end)) }
+   else if code == 106 { decl_of(3, nm, record_decl(src, len, kw.span.end)) }
    else { Decl { kind: 0, err: 0, name: kw, after: pos } }
 }
 
@@ -181,6 +202,23 @@ fn decl_of(kind: Int, nm: Token, s: Step) -> Decl =
 
 // ── pass 1 — shape, counts, duplicates; no value is folded here, so the
 // later passes can trust every declaration's shape ────────────────────────
+
+// The record declarations, at the head of the section, in source order.
+// They stand FIRST because a field's type must already be a row when its
+// declaration is read — the order rule that makes nesting acyclic — and a
+// const's ascription is a scalar leaf's, never a record's, so nothing above
+// them needs them. rec<4>: Table::MAX_RECORDS refuses the fifth before
+// recursing.
+fn rec<4> walk_records(src: Region, len: Int, pos: Int, n: Int) -> Step {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 106 { Step { err: 0, pos: pos } }
+   else if n >= Table::MAX_RECORDS { Step { err: 16, pos: 0 - 1 } }
+   else {
+      let d = next_decl(src, len, pos);
+      if d.err != 0 { Step { err: d.err, pos: 0 - 1 } }
+      else { walk_records(src, len, d.after, n + 1) }
+   }
+}
 
 // The const declarations, in source order. rec<8>: Table::MAX_CONSTS refuses
 // the ninth before recursing, so 8 recursive calls is the envelope.
@@ -211,8 +249,8 @@ fn rec<8> walk_fns(src: Region, len: Int, pos: Int, n: Int) -> Step {
 
 // The body position of the fn named `main`, or -1 — the shape names
 // exactly one entry point, and the duplicate law makes it exactly one.
-// rec<16>: the whole declaration envelope, as above.
-fn rec<16> main_body_at(src: Region, len: Int, pos: Int) -> Int {
+// rec<20>: the whole declaration envelope, as above.
+fn rec<20> main_body_at(src: Region, len: Int, pos: Int) -> Int {
    let d = next_decl(src, len, pos);
    if d.kind == 0 { 0 - 1 }
    else if (d.kind == 2) && Token::word_is(src, d.name, "main"::String) {
@@ -224,10 +262,10 @@ fn rec<16> main_body_at(src: Region, len: Int, pos: Int) -> Int {
 // ── pass 2 — every const initializer folds, referenced or not: the
 // program carries no expression the compiler cannot compute (Law 1). The
 // rows carry where each initializer stands and what width it must meet, so
-// this pass reads the registry and never the declarations again. rec<16>:
+// this pass reads the registry and never the declarations again. rec<20>:
 // the whole declaration envelope (Table::MAX_ROWS). ───────────────────────
 
-fn rec<16> fold_consts(src: Region, len: Int, tb: Table, i: Int) -> Int {
+fn rec<20> fold_consts(src: Region, len: Int, tb: Table, i: Int) -> Int {
    if i >= tb.n { 0 }
    else {
       let e = Table::row_of(tb, i);
@@ -257,7 +295,12 @@ fn prepare(src: Region, len: Int) -> Prep {
 }
 
 fn prep_decls(src: Region, len: Int, sec: Int) -> Prep {
-   let cs = walk_consts(src, len, sec, 0);
+   let rs = walk_records(src, len, sec, 0);
+   if rs.err != 0 { bad_prep(rs.err) } else { prep_consts(src, len, sec, rs.pos) }
+}
+
+fn prep_consts(src: Region, len: Int, sec: Int, at: Int) -> Prep {
+   let cs = walk_consts(src, len, at, 0);
    if cs.err != 0 { bad_prep(cs.err) }
    else {
       let fs = walk_fns(src, len, cs.pos, 0);
@@ -758,4 +801,89 @@ test fn a_second_release_statement_is_not_the_bodys_shape() -> Unit {
    let two = "mod Main\nfn main() -> Int { let b = 1; Floor::munmap(b, b); Floor::munmap(b, b); 42 }"::String<256>;
    Assert::check(prepare_str(one).err == 0, "one release stands between the lets and the tail");
    Assert::check(prepare_str(two).err == 1, "a second one is not the shape: the `;` is left where the brace was expected");
+}
+
+// ── the plex: the record declaration, its literal and its field paths ─────
+// The compiled subset learns the plex. Every cell below asserts from both
+// sides: the accepting spelling beside the neighbouring one that refuses.
+
+test fn a_record_declaration_and_its_literal_fold_to_one_number() -> Unit {
+   let o = recognize_str("mod Main\nrecord Point { x: Int, y: Int }\nfn main() -> Int { let p = Point { x: 40, y: 2 }; p.x + p.y }"::String<256>);
+   let free = recognize_str("mod Main\nrecord Point { x: Int, y: Int }\nfn main() -> Int { let p = Point { y: 2, x: 40 }; p.x + p.y }"::String<256>);
+   Assert::check(o.ok && (o.value == 42), "a record decl, its literal and two field reads fold to one number");
+   Assert::check(free.ok && (free.value == 42),
+      "field ORDER in a literal is free — a field is named, not positioned (the bootstrap's own law, probed)");
+}
+
+test fn a_record_literal_covers_its_declaration_exactly() -> Unit {
+   let under = recognize_str("mod Main\nrecord Point { x: Int, y: Int }\nfn main() -> Int { let p = Point { x: 42 }; p.x }"::String<256>);
+   let over = recognize_str("mod Main\nrecord Point { x: Int }\nfn main() -> Int { let p = Point { x: 42, y: 1 }; p.x }"::String<256>);
+   let twice = recognize_str("mod Main\nrecord Point { x: Int, y: Int }\nfn main() -> Int { let p = Point { x: 42, x: 1 }; p.x }"::String<256>);
+   let exact = recognize_str("mod Main\nrecord Point { x: Int }\nfn main() -> Int { let p = Point { x: 42 }; p.x }"::String<256>);
+   Assert::check(under.err == 1, "a field the literal does not spell is under-cover");
+   Assert::check(over.err == 1, "a field the declaration does not carry is over-cover — as wrong as under (Law 4)");
+   Assert::check(twice.err == 9, "one field spelled twice names the duplicate law");
+   Assert::check(exact.ok && (exact.value == 42), "exactly once, each, is the shape");
+}
+
+test fn a_record_is_not_one_number() -> Unit {
+   let bare = recognize_str("mod Main\nrecord Point { x: Int }\nfn main() -> Int { let p = Point { x: 42 }; p }"::String<256>);
+   let unknown = recognize_str("mod Main\nrecord Point { x: Int }\nfn main() -> Int { let p = Point { x: 42 }; p.z }"::String<256>);
+   let leaf = recognize_str("mod Main\nfn main() -> Int { let n = 42; n.x }"::String<256>);
+   Assert::check(bare.err == 1, "a bare record name stands in no number position");
+   Assert::check(unknown.err == 1, "a field the record does not declare is not a field");
+   Assert::check(leaf.err == 1, "a number has no fields either");
+}
+
+test fn nested_records_compose_the_one_layout_law() -> Unit {
+   let o = recognize_str("mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address, Age: Int }\nfn main() -> Int { let q = Person { Home: Address { Street: 40 }, Age: 2 }; q.Home.Street + q.Age }"::String<256>);
+   let stop = recognize_str("mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address }\nfn main() -> Int { let q = Person { Home: Address { Street: 42 } }; q.Home }"::String<256>);
+   let past = recognize_str("mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address }\nfn main() -> Int { let q = Person { Home: Address { Street: 42 } }; q.Home.Street.x }"::String<256>);
+   Assert::check(o.ok && (o.value == 42), "a chained path reaches the Int leaf through the nested literal");
+   Assert::check(stop.err == 1, "a path that stops on a record is no number either");
+   Assert::check(past.err == 1, "and an Int leaf has no field to descend into");
+}
+
+test fn a_field_type_is_int_or_a_record_already_registered() -> Unit {
+   let scalar = recognize_str("mod Main\nrecord Point { x: u8 }\nfn main() -> Int { 42 }"::String<256>);
+   let self_ref = recognize_str("mod Main\nrecord Point { x: Point }\nfn main() -> Int { 42 }"::String<256>);
+   let forward = recognize_str("mod Main\nrecord Person { Home: Address }\nrecord Address { Street: Int }\nfn main() -> Int { 42 }"::String<256>);
+   let ordered = recognize_str("mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address }\nfn main() -> Int { 42 }"::String<256>);
+   Assert::check(scalar.err == 1, "the field roster is `Int` and the records: every other spelling refuses");
+   Assert::check(self_ref.err == 1, "a record containing itself has no size to compute (Law 1)");
+   Assert::check(forward.err == 1, "a forward reference is refused by the same order rule");
+   Assert::check(ordered.ok && (ordered.value == 42), "declared first, used after — the order rule IS the acyclicity");
+}
+
+test fn a_record_name_is_a_row_of_the_one_registry() -> Unit {
+   let leaf = recognize_str("mod Main\nrecord Int { x: Int }\nfn main() -> Int { 42 }"::String<256>);
+   let twice = recognize_str("mod Main\nrecord P { x: Int }\nrecord P { y: Int }\nfn main() -> Int { 42 }"::String<256>);
+   let mixed = recognize_str("mod Main\nrecord P { x: Int }\nconst P: Int = 1;\nfn main() -> Int { 42 }"::String<256>);
+   let fields = recognize_str("mod Main\nrecord P { x: Int, x: Int }\nfn main() -> Int { 42 }"::String<256>);
+   Assert::check(leaf.err == 9, "a record named `Int` is a second spelling of the i64 row");
+   Assert::check(twice.err == 9, "two records of one name name the duplicate law");
+   Assert::check(mixed.err == 9, "a record and a const share the one visibility set");
+   Assert::check(fields.err == 9, "a field name is unique inside its own record");
+}
+
+test fn the_record_and_field_envelopes_are_each_four() -> Unit {
+   let four_r = recognize_str("mod Main\nrecord A { x: Int }\nrecord B { x: Int }\nrecord C { x: Int }\nrecord D { x: Int }\nfn main() -> Int { 42 }"::String<256>);
+   let five_r = recognize_str("mod Main\nrecord A { x: Int }\nrecord B { x: Int }\nrecord C { x: Int }\nrecord D { x: Int }\nrecord E { x: Int }\nfn main() -> Int { 42 }"::String<256>);
+   let four_f = recognize_str("mod Main\nrecord A { a: Int, b: Int, c: Int, d: Int }\nfn main() -> Int { 42 }"::String<256>);
+   let five_f = recognize_str("mod Main\nrecord A { a: Int, b: Int, c: Int, d: Int, e: Int }\nfn main() -> Int { 42 }"::String<256>);
+   let none = recognize_str("mod Main\nrecord A { }\nfn main() -> Int { 42 }"::String<256>);
+   Assert::check(four_r.ok && (four_r.value == 42), "four records is the envelope");
+   Assert::check(five_r.err == 16, "a fifth record names the record-count law");
+   Assert::check(four_f.ok && (four_f.value == 42), "four fields is the envelope");
+   Assert::check(five_f.err == 17, "a fifth field names the field-count law");
+   Assert::check(none.err == 1, "a plex with no field has no width, so it is no record");
+}
+
+test fn a_record_binding_is_a_binding_of_the_one_visibility_set() -> Unit {
+   let shadow = recognize_str("mod Main\nrecord P { x: Int }\nconst v: Int = 1;\nfn main() -> Int { let v = P { x: 42 }; 42 }"::String<256>);
+   let leaf = recognize_str("mod Main\nrecord P { x: Int }\nfn main() -> Int { let Char = P { x: 42 }; Char.x }"::String<256>);
+   let free = recognize_str("mod Main\nrecord P { x: Int }\nfn main() -> Int { let q = P { x: 42 }; q.x }"::String<256>);
+   Assert::check(shadow.err == 9, "a record-valued let shadowing a const names the duplicate law");
+   Assert::check(leaf.err == 9, "and one respelling a scalar leaf does too");
+   Assert::check(free.ok && (free.value == 42), "an ordinary name binds and its field reads");
 }

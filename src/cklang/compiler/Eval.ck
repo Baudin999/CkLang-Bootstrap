@@ -144,14 +144,14 @@ fn nil_span() -> Span = Span { start: 0, end: 0 }
 fn empty_frame() -> Slots =
    Slots {
       n: 0,
-      n0: nil_span(), v0: 0,
-      n1: nil_span(), v1: 0,
-      n2: nil_span(), v2: 0,
-      n3: nil_span(), v3: 0,
-      n4: nil_span(), v4: 0,
-      n5: nil_span(), v5: 0,
-      n6: nil_span(), v6: 0,
-      n7: nil_span(), v7: 0,
+      n0: nil_span(), v0: 0, r0: 0 - 1,
+      n1: nil_span(), v1: 0, r1: 0 - 1,
+      n2: nil_span(), v2: 0, r2: 0 - 1,
+      n3: nil_span(), v3: 0, r3: 0 - 1,
+      n4: nil_span(), v4: 0, r4: 0 - 1,
+      n5: nil_span(), v5: 0, r5: 0 - 1,
+      n6: nil_span(), v6: 0, r6: 0 - 1,
+      n7: nil_span(), v7: 0, r7: 0 - 1,
    }
 
 fn pick(i: Int, w: Int, nv: Int, ov: Int) -> Int = if i == w { nv } else { ov }
@@ -161,18 +161,27 @@ fn pick_span(i: Int, w: Int, nv: Span, ov: Span) -> Span = if i == w { nv } else
 // The frame with one more binding. Slot `f.n` takes it; every other slot is
 // carried unchanged. Nothing allocates: the result is a value the caller's
 // frame already holds room for.
-fn bind(f: Slots, sp: Span, v: Int) -> Slots =
+//
+// `r` is the binding's ONE fact of kind: -1 says the binding is a NUMBER
+// and `v` is that number; a row index says the binding is a value of THAT
+// record row and `v` is where its literal's field list stands. A binding
+// carries WHERE, never a copy — the same law the table's rows keep.
+fn bind_slot(f: Slots, sp: Span, v: Int, r: Int) -> Slots =
    Slots {
       n: f.n + 1,
-      n0: pick_span(f.n, 0, sp, f.n0), v0: pick(f.n, 0, v, f.v0),
-      n1: pick_span(f.n, 1, sp, f.n1), v1: pick(f.n, 1, v, f.v1),
-      n2: pick_span(f.n, 2, sp, f.n2), v2: pick(f.n, 2, v, f.v2),
-      n3: pick_span(f.n, 3, sp, f.n3), v3: pick(f.n, 3, v, f.v3),
-      n4: pick_span(f.n, 4, sp, f.n4), v4: pick(f.n, 4, v, f.v4),
-      n5: pick_span(f.n, 5, sp, f.n5), v5: pick(f.n, 5, v, f.v5),
-      n6: pick_span(f.n, 6, sp, f.n6), v6: pick(f.n, 6, v, f.v6),
-      n7: pick_span(f.n, 7, sp, f.n7), v7: pick(f.n, 7, v, f.v7),
+      n0: pick_span(f.n, 0, sp, f.n0), v0: pick(f.n, 0, v, f.v0), r0: pick(f.n, 0, r, f.r0),
+      n1: pick_span(f.n, 1, sp, f.n1), v1: pick(f.n, 1, v, f.v1), r1: pick(f.n, 1, r, f.r1),
+      n2: pick_span(f.n, 2, sp, f.n2), v2: pick(f.n, 2, v, f.v2), r2: pick(f.n, 2, r, f.r2),
+      n3: pick_span(f.n, 3, sp, f.n3), v3: pick(f.n, 3, v, f.v3), r3: pick(f.n, 3, r, f.r3),
+      n4: pick_span(f.n, 4, sp, f.n4), v4: pick(f.n, 4, v, f.v4), r4: pick(f.n, 4, r, f.r4),
+      n5: pick_span(f.n, 5, sp, f.n5), v5: pick(f.n, 5, v, f.v5), r5: pick(f.n, 5, r, f.r5),
+      n6: pick_span(f.n, 6, sp, f.n6), v6: pick(f.n, 6, v, f.v6), r6: pick(f.n, 6, r, f.r6),
+      n7: pick_span(f.n, 7, sp, f.n7), v7: pick(f.n, 7, v, f.v7), r7: pick(f.n, 7, r, f.r7),
    }
+
+fn bind(f: Slots, sp: Span, v: Int) -> Slots = bind_slot(f, sp, v, 0 - 1)
+
+fn bind_rec(f: Slots, sp: Span, at: Int, row: Int) -> Slots = bind_slot(f, sp, at, row)
 
 // The slot index a name spells, or -1. Params precede lets, in binding
 // order.
@@ -197,6 +206,17 @@ fn slot_value(f: Slots, i: Int) -> Int {
    else if i == 5 { f.v5 }
    else if i == 6 { f.v6 }
    else { f.v7 }
+}
+
+fn slot_row(f: Slots, i: Int) -> Int {
+   if i == 0 { f.r0 }
+   else if i == 1 { f.r1 }
+   else if i == 2 { f.r2 }
+   else if i == 3 { f.r3 }
+   else if i == 4 { f.r4 }
+   else if i == 5 { f.r5 }
+   else if i == 6 { f.r6 }
+   else { f.r7 }
 }
 
 // ── the evaluation context ────────────────────────────────────────────────
@@ -237,6 +257,9 @@ fn callee_cx(cx: Cx, fr: Slots) -> Cx =
 
 fn with_bind(cx: Cx, sp: Span, v: Int) -> Cx =
    Cx { tb: cx.tb, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: bind(cx.fr, sp, v) }
+
+fn with_bind_rec(cx: Cx, sp: Span, at: Int, row: Int) -> Cx =
+   Cx { tb: cx.tb, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: bind_rec(cx.fr, sp, at, row) }
 
 // ── checked arithmetic (CERT INT32-C forms) ───────────────────────────────
 // Every op is pre-checked so the machine op can never wrap or trap. The
@@ -421,14 +444,19 @@ fn skip_expr(src: Region, len: Int, pos: Int) -> Int = skip_expr_at(src, len, po
 
 // The skip cycle {skip_expr_at, skip_mul_at, skip_atom_at, skip_args_at,
 // skip_arg, skip_if_at, skip_else_at, skip_cond_at, skip_cand_at,
-// skip_cprim_at, skip_tatom_at, qcall_tail_at, skip_widen, skip_region_at}:
+// skip_cprim_at, skip_tatom_at, qcall_tail_at, skip_widen, skip_region_at,
+// skip_lit_field}:
 // one activation of each per nesting level, and the nesting guard makes 9
 // levels exact (paren depth 0..8), so the cycle turns at most 8 times past
 // its first — rec<8>. The `if` vertical ADDED six members and moved no
 // factor; the INPUT vertical ADDED three and moved no factor either: a
 // qualified call's parentheses ARE parentheses and a plex literal's braces
 // ARE a nesting, so each passes the SAME guard before it deepens, and the
-// 9-level bound is unchanged. A comparison's two operands are sequential,
+// 9-level bound is unchanged. The RECORDS vertical ADDED skip_lit_field and
+// moved no factor: a literal's four field slots are SEQUENTIAL, written out
+// exactly as an argument list's are, so they cost ONE frame per nesting
+// level. `skip_dots` is not a member — it reads tokens and calls nothing in
+// the cycle. A comparison's two operands are sequential,
 // not nested. Exactly one member declares it (E0901 requires one, E0902
 // forbids it on the others).
 fn rec<8> skip_expr_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
@@ -510,23 +538,76 @@ fn region_head_at(src: Region, len: Int, pos: Int) -> Bool {
    Expect::kind(src, len, pn, 51) >= 0
 }
 
-// `'{' NAME ':' atom ',' NAME ':' atom '}'` from just after the head NAME.
-// The braces ARE a nesting — the same guard, fired before the descent — so
-// the two field atoms stand one level deeper. WHICH field words a plex
-// declares is the value world's business: the skip takes any two, which is
-// the superset it is declared to be, and eval refuses the whole form.
+// One field slot of a plex literal: the closing brace (done), or
+// `NAME ':' atom` and a comma (continue), or that and the closing brace
+// (done). The shape mirrors `skip_arg` exactly, and for the same reason.
+fn skip_lit_field(src: Region, len: Int, pos: Int, pd: Int) -> Step {
+   if pos < 0 { Step { done: true, pos: pos } }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) == 41 { Step { done: true, pos: t.span.end } }
+      else {
+         let pn = Expect::kind(src, len, pos, 1);
+         let pc = Expect::kind(src, len, pn, 51);
+         let pa = skip_atom_at(src, len, pc, pd);
+         if pa < 0 { Step { done: true, pos: pa } }
+         else {
+            let tn = Lexer::next_token(src, len, pa);
+            let kn = Lexer::kind_code(tn.kind);
+            if kn == 53 { Step { done: false, pos: tn.span.end } }
+            else if kn == 41 { Step { done: true, pos: tn.span.end } }
+            else { Step { done: true, pos: 0 - 1 } }
+         }
+      }
+   }
+}
+
+// `'{' NAME ':' atom (',' NAME ':' atom)* '}'` from just after the head
+// NAME. The braces ARE a nesting — the same guard, fired before the descent
+// — so every field atom stands one level deeper. At most `Table::MAX_FIELDS`
+// slots are the shape; a fifth is not (-1). The four slots are written out,
+// so a literal costs ONE frame per nesting level, exactly as an argument
+// list does. WHICH field words a plex declares is the value world's
+// business: the skip takes any four, which is the superset it is declared
+// to be, and eval — which reads the record's row — decides.
 fn skip_region_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    if pd >= MAX_PD { 0 - 2 }
    else {
       let pb = Expect::kind(src, len, pos, 40);
-      let n1 = Expect::kind(src, len, pb, 1);
-      let c1 = Expect::kind(src, len, n1, 51);
-      let a1 = skip_atom_at(src, len, c1, pd + 1);
-      let cm = Expect::kind(src, len, a1, 53);
-      let n2 = Expect::kind(src, len, cm, 1);
-      let c2 = Expect::kind(src, len, n2, 51);
-      let a2 = skip_atom_at(src, len, c2, pd + 1);
-      Expect::kind(src, len, a2, 41)
+      let s0 = skip_lit_field(src, len, pb, pd + 1);
+      if s0.done { s0.pos }
+      else {
+         let s1 = skip_lit_field(src, len, s0.pos, pd + 1);
+         if s1.done { s1.pos }
+         else {
+            let s2 = skip_lit_field(src, len, s1.pos, pd + 1);
+            if s2.done { s2.pos }
+            else {
+               let s3 = skip_lit_field(src, len, s2.pos, pd + 1);
+               if s3.done { s3.pos } else { 0 - 1 }
+            }
+         }
+      }
+   }
+}
+
+// `('.' NAME)+` from just after the head NAME — the field-access path. Its
+// own cycle, entered by the skip and by nothing else: it reads tokens and
+// calls no member of the skip cycle, so it costs one frame beside it and
+// moves no factor. rec<4>: a path descends into a record-typed field, and
+// nesting is acyclic and declaration-ordered — each link names a record
+// registered strictly earlier — so `Table::MAX_RECORDS` links is the whole
+// envelope by pigeonhole, and a fifth is not the shape.
+fn rec<4> skip_dots(src: Region, len: Int, pos: Int, n: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) != 54 { pos }
+      else if n >= Table::MAX_RECORDS { 0 - 1 }
+      else {
+         let pn = Expect::kind(src, len, t.span.end, 1);
+         if pn < 0 { 0 - 1 } else { skip_dots(src, len, pn, n + 1) }
+      }
    }
 }
 
@@ -549,6 +630,7 @@ fn skip_atom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
          else if (k2 == 40) && region_head_at(src, len, t.span.end) {
             skip_region_at(src, len, t.span.end, pd)
          }
+         else if k2 == 54 { skip_dots(src, len, t.span.end, 0) }
          else if k2 != 42 { t.span.end }
          else if pd >= MAX_PD { 0 - 2 }
          else { skip_args_at(src, len, t2.span.end, pd + 1) }
@@ -908,11 +990,43 @@ fn rec<8> reg_fns(src: Region, len: Int, pos: Int, tb: Table, k: Int) -> Reg {
    }
 }
 
-// The one walk over the declarations: the consts, then the fns, each name
-// taking one row. It runs ONCE per program; every lookup afterwards is a row
-// and not a scan.
+// Register the record declarations at the head of the section, in source
+// order. The ORDER is the law, not the layout: a field's type must already
+// be a row when its declaration is read, so nesting is acyclic structurally
+// and every record's Σ-size is a number this pass computes exactly once
+// (Law 1). Recognize refuses a fifth record (err 16) before this pass runs.
+fn rec<4> reg_records(src: Region, len: Int, pos: Int, tb: Table, k: Int) -> Reg {
+   if k >= Table::MAX_RECORDS { reg_consts(src, len, pos, tb, 0) }
+   else {
+      let kw = Expect::kind(src, len, pos, 106);
+      if kw < 0 { reg_consts(src, len, pos, tb, 0) }
+      else {
+         let nt = Lexer::next_token(src, len, kw);
+         if Lexer::kind_code(nt.kind) != 1 { bad_reg() }
+         else {
+            let pb = Expect::kind(src, len, nt.span.end, 40);
+            if pb < 0 { bad_reg() }
+            else {
+               let fs = parse_fields(src, len, pb);
+               if fs.err != 0 { Reg { err: fs.err, tb: Table::empty_table() } }
+               else if fields_dup(src, fs) { Reg { err: 9, tb: Table::empty_table() } }
+               else if !fields_ty_ok(src, tb, fs) { bad_reg() }
+               else {
+                  let r = Table::insert(src, tb,
+                     Table::record_row(nt.span, fields_size(src, tb, fs), pb));
+                  if r.err != 0 { r } else { reg_records(src, len, fs.after, r.tb, k + 1) }
+               }
+            }
+         }
+      }
+   }
+}
+
+// The one walk over the declarations: the records, then the consts, then the
+// fns, each name taking one row. It runs ONCE per program; every lookup
+// afterwards is a row and not a scan.
 fn register(src: Region, len: Int, sec: Int) -> Reg =
-   reg_consts(src, len, sec, Table::empty_table(), 0)
+   reg_records(src, len, sec, Table::empty_table(), 0)
 
 // ── reading a row's declaration in place ──────────────────────────────────
 // A row carries WHERE its declaration stands, never a copy of it. These two
@@ -939,6 +1053,401 @@ fn fn_ref(src: Region, len: Int, tb: Table, sp: Span) -> FnRef {
    else {
       let ps = parse_params(src, len, Expect::kind(src, len, e.name.end, 42));
       if ps.bad { bad_fref() } else { FnRef { found: true, bad: false, ps: ps, body: e.at } }
+   }
+}
+
+// ── the plex: one declaration, one Σ-offset law ───────────────────────────
+// A record's row carries WHERE its field list stands, so the fields are read
+// IN PLACE at a known position — the `fn_ref` idiom, never a copy. ONE walk
+// spells the field grammar (`parse_fields`), read by Recognize's pass 1 and
+// by registration alike; the TYPE law is separate from the grammar, because
+// pass 1 has no table yet and registration does.
+//
+// THE LAYOUT LAW, one law, applied over rows:
+//
+//    width(f)      = 64            when f's declared type is `Int`
+//                  = size(R)       when f's declared type is the record R
+//    offset(f_i)   = Σ_{j<i} width(f_j)          bits, from the record's own
+//    size(R)       = Σ_{j<n} width(f_j)          first bit
+//
+// Bits, not bytes: nothing rounds, nothing pads, nothing is slack, and the
+// declared total is the actual total — both directions (Law 4). A field's
+// type is `Int` or a record ALREADY REGISTERED when the declaration is read;
+// every other spelling refuses (err 1). That order rule is not a
+// convenience: it makes nesting acyclic structurally, so a record containing
+// itself — directly or through any chain — has no size to compute and no way
+// to be spelled (Law 1). The wider field roster extends this same law the
+// way the scalar roster grew; nothing here is scaffolding.
+
+fn bad_fields(e: Int) -> Fields =
+   Fields { err: e, n: 0,
+      f0: nil_span(), t0: nil_span(), f1: nil_span(), t1: nil_span(),
+      f2: nil_span(), t2: nil_span(), f3: nil_span(), t3: nil_span(), after: 0 - 1 }
+
+fn empty_fields() -> Fields = Fields { err: 0, n: 0,
+   f0: nil_span(), t0: nil_span(), f1: nil_span(), t1: nil_span(),
+   f2: nil_span(), t2: nil_span(), f3: nil_span(), t3: nil_span(), after: 0 }
+
+fn add_field(fs: Fields, nm: Span, ty: Span) -> Fields =
+   Fields { err: 0, n: fs.n + 1,
+      f0: pick_span(fs.n, 0, nm, fs.f0), t0: pick_span(fs.n, 0, ty, fs.t0),
+      f1: pick_span(fs.n, 1, nm, fs.f1), t1: pick_span(fs.n, 1, ty, fs.t1),
+      f2: pick_span(fs.n, 2, nm, fs.f2), t2: pick_span(fs.n, 2, ty, fs.t2),
+      f3: pick_span(fs.n, 3, nm, fs.f3), t3: pick_span(fs.n, 3, ty, fs.t3),
+      after: fs.after }
+
+fn close_fields(fs: Fields, after: Int) -> Fields =
+   Fields { err: 0, n: fs.n, f0: fs.f0, t0: fs.t0, f1: fs.f1, t1: fs.t1,
+      f2: fs.f2, t2: fs.t2, f3: fs.f3, t3: fs.t3, after: after }
+
+fn field_name(fs: Fields, i: Int) -> Span {
+   if i == 0 { fs.f0 } else if i == 1 { fs.f1 } else if i == 2 { fs.f2 } else { fs.f3 }
+}
+
+fn field_ty_span(fs: Fields, i: Int) -> Span {
+   if i == 0 { fs.t0 } else if i == 1 { fs.t1 } else if i == 2 { fs.t2 } else { fs.t3 }
+}
+
+fn parse_fields(src: Region, len: Int, pos: Int) -> Fields =
+   fields_from(src, len, pos, empty_fields())
+
+// `NAME ':' NAME (',' NAME ':' NAME)* '}'` from just after the `{`. An
+// EMPTY list is not a record: a plex with no field has no width, and a
+// widthless value is not a value (err 1). rec<4>: `Table::MAX_FIELDS`
+// refuses the fifth field before recursing, and the walk recurses only past
+// a comma.
+fn rec<4> fields_from(src: Region, len: Int, pos: Int, ac: Fields) -> Fields {
+   if pos < 0 { bad_fields(1) }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) == 41 {
+         if ac.n == 0 { bad_fields(1) } else { close_fields(ac, t.span.end) }
+      }
+      else if ac.n >= Table::MAX_FIELDS { bad_fields(17) }
+      else if Lexer::kind_code(t.kind) != 1 { bad_fields(1) }
+      else {
+         let pc = Expect::kind(src, len, t.span.end, 51);
+         if pc < 0 { bad_fields(1) }
+         else {
+            let ty = Lexer::next_token(src, len, pc);
+            if Lexer::kind_code(ty.kind) != 1 { bad_fields(1) }
+            else {
+               let ac2 = add_field(ac, t.span, ty.span);
+               let tn = Lexer::next_token(src, len, ty.span.end);
+               let kn = Lexer::kind_code(tn.kind);
+               if kn == 53 { fields_from(src, len, tn.span.end, ac2) }
+               else if kn == 41 { close_fields(ac2, tn.span.end) }
+               else { bad_fields(1) }
+            }
+         }
+      }
+   }
+}
+
+// A field name is unique inside its own record, so every `T::F` spelling
+// names exactly one field. Six pairs is the whole envelope.
+fn field_pair_dup(src: Region, fs: Fields, i: Int, j: Int) -> Bool {
+   if fs.n <= j { false }
+   else {
+      let a = field_name(fs, i);
+      let b = field_name(fs, j);
+      Token::span_eq(src, a.start, a.end, b.start, b.end)
+   }
+}
+
+fn fields_dup(src: Region, fs: Fields) -> Bool {
+   let a = (field_pair_dup(src, fs, 0, 1) || field_pair_dup(src, fs, 0, 2)) || field_pair_dup(src, fs, 0, 3);
+   let b = (field_pair_dup(src, fs, 1, 2) || field_pair_dup(src, fs, 1, 3)) || field_pair_dup(src, fs, 2, 3);
+   a || b
+}
+
+// The TYPE law. `Int` is the leaf case; every other spelling must be a
+// record row the table ALREADY holds.
+fn field_is_int(src: Region, fs: Fields, i: Int) -> Bool =
+   Token::span_is(src, field_ty_span(fs, i), "Int"::String)
+
+fn field_rec(src: Region, tb: Table, fs: Fields, i: Int) -> Int {
+   let k = Table::index_of(src, tb, field_ty_span(fs, i));
+   if k < 0 { 0 - 1 } else if Table::row_of(tb, k).kind != 4 { 0 - 1 } else { k }
+}
+
+fn field_ty_ok(src: Region, tb: Table, fs: Fields, i: Int) -> Bool =
+   (i >= fs.n) || (field_is_int(src, fs, i) || (field_rec(src, tb, fs, i) >= 0))
+
+fn fields_ty_ok(src: Region, tb: Table, fs: Fields) -> Bool =
+   (field_ty_ok(src, tb, fs, 0) && field_ty_ok(src, tb, fs, 1))
+      && (field_ty_ok(src, tb, fs, 2) && field_ty_ok(src, tb, fs, 3))
+
+// width, offset and size — the ONE Σ-law, spelled once.
+fn field_w(src: Region, tb: Table, fs: Fields, i: Int) -> Int {
+   if i >= fs.n { 0 }
+   else if field_is_int(src, fs, i) { Table::ty_size(1) }
+   else {
+      let k = field_rec(src, tb, fs, i);
+      if k < 0 { 0 } else { Table::row_of(tb, k).size }
+   }
+}
+
+fn field_off(src: Region, tb: Table, fs: Fields, i: Int) -> Int {
+   let a = if i > 0 { field_w(src, tb, fs, 0) } else { 0 };
+   let b = if i > 1 { field_w(src, tb, fs, 1) } else { 0 };
+   let c = if i > 2 { field_w(src, tb, fs, 2) } else { 0 };
+   let d = if i > 3 { field_w(src, tb, fs, 3) } else { 0 };
+   ((a + b) + c) + d
+}
+
+fn fields_size(src: Region, tb: Table, fs: Fields) -> Int = field_off(src, tb, fs, fs.n)
+
+fn field_index(src: Region, fs: Fields, sp: Span) -> Int {
+   if (fs.n > 0) && Token::span_eq(src, sp.start, sp.end, fs.f0.start, fs.f0.end) { 0 }
+   else if (fs.n > 1) && Token::span_eq(src, sp.start, sp.end, fs.f1.start, fs.f1.end) { 1 }
+   else if (fs.n > 2) && Token::span_eq(src, sp.start, sp.end, fs.f2.start, fs.f2.end) { 2 }
+   else if (fs.n > 3) && Token::span_eq(src, sp.start, sp.end, fs.f3.start, fs.f3.end) { 3 }
+   else { 0 - 1 }
+}
+
+fn no_field() -> Field =
+   Field { found: false, index: 0 - 1, code: 0 - 1, row: 0 - 1, size: 0, offset: 0 }
+
+// THE field-resolution law — the one both the fold and the emitter read.
+// `e` is the record's row; the fields are parsed at `e.at`, in place, and
+// the answer is computed there and never stored.
+fn field_of(src: Region, len: Int, tb: Table, e: Entry, sp: Span) -> Field {
+   if e.kind != 4 { no_field() }
+   else {
+      let fs = parse_fields(src, len, e.at);
+      if fs.err != 0 { no_field() }
+      else {
+         let i = field_index(src, fs, sp);
+         if i < 0 { no_field() }
+         else {
+            Field { found: true, index: i,
+               code: if field_is_int(src, fs, i) { 1 } else { 0 },
+               row: field_rec(src, tb, fs, i),
+               size: field_w(src, tb, fs, i),
+               offset: field_off(src, tb, fs, i) }
+         }
+      }
+   }
+}
+
+fn proj_of(src: Region, len: Int, tb: Table, tsp: Span, fsp: Span) -> Field =
+   field_of(src, len, tb, Table::lookup(src, tb, tsp), fsp)
+
+// ── the plex literal, read in place ───────────────────────────────────────
+// A literal carries its field words and WHERE each initializer stands; the
+// initializer's extent is the skip's, measured from depth 0 because it
+// measures its OWN envelope — the law a dead side and an uncalled body keep.
+
+record Lit {
+   err: Int, n: Int,
+   g0: Span, q0: Int,
+   g1: Span, q1: Int,
+   g2: Span, q2: Int,
+   g3: Span, q3: Int,
+   after: Int,
+}
+
+fn bad_lit(e: Int) -> Lit =
+   Lit { err: e, n: 0, g0: nil_span(), q0: 0, g1: nil_span(), q1: 0,
+      g2: nil_span(), q2: 0, g3: nil_span(), q3: 0, after: 0 - 1 }
+
+fn empty_lit() -> Lit =
+   Lit { err: 0, n: 0, g0: nil_span(), q0: 0, g1: nil_span(), q1: 0,
+      g2: nil_span(), q2: 0, g3: nil_span(), q3: 0, after: 0 }
+
+fn add_lit(lt: Lit, nm: Span, q: Int) -> Lit =
+   Lit { err: 0, n: lt.n + 1,
+      g0: pick_span(lt.n, 0, nm, lt.g0), q0: pick(lt.n, 0, q, lt.q0),
+      g1: pick_span(lt.n, 1, nm, lt.g1), q1: pick(lt.n, 1, q, lt.q1),
+      g2: pick_span(lt.n, 2, nm, lt.g2), q2: pick(lt.n, 2, q, lt.q2),
+      g3: pick_span(lt.n, 3, nm, lt.g3), q3: pick(lt.n, 3, q, lt.q3),
+      after: lt.after }
+
+fn close_lit(lt: Lit, after: Int) -> Lit =
+   Lit { err: 0, n: lt.n, g0: lt.g0, q0: lt.q0, g1: lt.g1, q1: lt.q1,
+      g2: lt.g2, q2: lt.q2, g3: lt.g3, q3: lt.q3, after: after }
+
+fn lit_name(lt: Lit, i: Int) -> Span {
+   if i == 0 { lt.g0 } else if i == 1 { lt.g1 } else if i == 2 { lt.g2 } else { lt.g3 }
+}
+
+fn lit_pos(lt: Lit, i: Int) -> Int {
+   if i == 0 { lt.q0 } else if i == 1 { lt.q1 } else if i == 2 { lt.q2 } else { lt.q3 }
+}
+
+fn lit_index(src: Region, lt: Lit, sp: Span) -> Int {
+   if (lt.n > 0) && Token::span_eq(src, sp.start, sp.end, lt.g0.start, lt.g0.end) { 0 }
+   else if (lt.n > 1) && Token::span_eq(src, sp.start, sp.end, lt.g1.start, lt.g1.end) { 1 }
+   else if (lt.n > 2) && Token::span_eq(src, sp.start, sp.end, lt.g2.start, lt.g2.end) { 2 }
+   else if (lt.n > 3) && Token::span_eq(src, sp.start, sp.end, lt.g3.start, lt.g3.end) { 3 }
+   else { 0 - 1 }
+}
+
+fn lit_pair_dup(src: Region, lt: Lit, i: Int, j: Int) -> Bool {
+   if lt.n <= j { false }
+   else {
+      let a = lit_name(lt, i);
+      let b = lit_name(lt, j);
+      Token::span_eq(src, a.start, a.end, b.start, b.end)
+   }
+}
+
+fn lit_dup(src: Region, lt: Lit) -> Bool {
+   let a = (lit_pair_dup(src, lt, 0, 1) || lit_pair_dup(src, lt, 0, 2)) || lit_pair_dup(src, lt, 0, 3);
+   let b = (lit_pair_dup(src, lt, 1, 2) || lit_pair_dup(src, lt, 1, 3)) || lit_pair_dup(src, lt, 2, 3);
+   a || b
+}
+
+fn parse_lit(src: Region, len: Int, pos: Int) -> Lit = lit_from(src, len, pos, empty_lit())
+
+// `NAME ':' atom (',' NAME ':' atom)* '}'` from just after the `{`.
+// rec<4>: four field slots, one per turn, `Table::MAX_FIELDS` exactly.
+fn rec<4> lit_from(src: Region, len: Int, pos: Int, ac: Lit) -> Lit {
+   if pos < 0 { bad_lit(1) }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) == 41 {
+         if ac.n == 0 { bad_lit(1) } else { close_lit(ac, t.span.end) }
+      }
+      else if ac.n >= Table::MAX_FIELDS { bad_lit(1) }
+      else if Lexer::kind_code(t.kind) != 1 { bad_lit(1) }
+      else {
+         let pc = Expect::kind(src, len, t.span.end, 51);
+         if pc < 0 { bad_lit(1) }
+         else {
+            let pa = skip_atom_at(src, len, pc, 0);
+            if pa < 0 { bad_lit(1) }
+            else {
+               let ac2 = add_lit(ac, t.span, pc);
+               let tn = Lexer::next_token(src, len, pa);
+               let kn = Lexer::kind_code(tn.kind);
+               if kn == 53 { lit_from(src, len, tn.span.end, ac2) }
+               else if kn == 41 { close_lit(ac2, tn.span.end) }
+               else { bad_lit(1) }
+            }
+         }
+      }
+   }
+}
+
+// ── the record value: the literal folds, the path reads it ────────────────
+// A record is NOT one number, so it has no value in the fold word: what
+// folds is every one of its Int leaves, each at its own declaration's width.
+// Both cycles below stand STRICTLY BELOW the eval cycle — an Int leaf's
+// initializer is a decimal literal, so neither can re-enter `eval_expr_at`
+// and neither moves a factor of the 729. Widening a leaf initializer past
+// the literal is the wide-word slice's, not this one's: it would put a const
+// chain under a field access and the envelope proof would have to be redone
+// in the same commit (Law 4 forbids shipping the interim).
+
+// One Int leaf: a decimal literal meeting `Int`'s declared width.
+fn eval_leaf_at(src: Region, len: Int, pos: Int) -> EvalOut {
+   let v = eval_int_lit(src, Lexer::next_token(src, len, pos));
+   if v.err != 0 { v }
+   else if !Table::fit_ok(1, v.value) { err_out(3) }
+   else { v }
+}
+
+// The literal against its record's declaration, EXACTLY: every declared
+// field spelled exactly once (under-cover and over-cover both refuse,
+// Law 4), no field spelled twice (err 9), and every Int leaf folded at its
+// declared width. Field ORDER is free — the bootstrap's own law, probed —
+// because a field is named, not positioned; the LAYOUT's order is the
+// declaration's and nothing else.
+//
+// The cycle {fold_lit_at, fold_lit_fields, fold_field_value}: a nested
+// literal descends to a record registered strictly EARLIER, so nesting is at
+// most `Table::MAX_RECORDS` deep by pigeonhole, and each level walks at most
+// `Table::MAX_FIELDS` slots — 4 × 4 = 16 turns, rec<16>.
+fn fold_lit_at(src: Region, len: Int, tb: Table, e: Entry, at: Int) -> EvalOut {
+   let fs = parse_fields(src, len, e.at);
+   if fs.err != 0 { err_out(fs.err) }
+   else {
+      let lt = parse_lit(src, len, at);
+      if lt.err != 0 { err_out(lt.err) }
+      else if lit_dup(src, lt) { err_out(9) }
+      else if lt.n != fs.n { err_out(1) }
+      else { fold_lit_fields(src, len, tb, fs, lt, 0, lt.after) }
+   }
+}
+
+fn rec<16> fold_lit_fields(src: Region, len: Int, tb: Table, fs: Fields, lt: Lit, i: Int, after: Int) -> EvalOut {
+   if i >= fs.n { ok_out(0, after) }
+   else {
+      let j = lit_index(src, lt, field_name(fs, i));
+      if j < 0 { err_out(1) }
+      else {
+         let r = fold_field_value(src, len, tb, fs, i, lit_pos(lt, j));
+         if r.err != 0 { r } else { fold_lit_fields(src, len, tb, fs, lt, i + 1, after) }
+      }
+   }
+}
+
+// A record-typed field's initializer is THAT record's own literal, checked
+// by this same law — one law, applied over rows.
+fn fold_field_value(src: Region, len: Int, tb: Table, fs: Fields, i: Int, q: Int) -> EvalOut {
+   if field_is_int(src, fs, i) { eval_leaf_at(src, len, q) }
+   else {
+      let k = field_rec(src, tb, fs, i);
+      if k < 0 { err_out(1) }
+      else {
+         let e2 = Table::row_of(tb, k);
+         let hd = Lexer::next_token(src, len, q);
+         if Lexer::kind_code(hd.kind) != 1 { err_out(1) }
+         else if !Token::span_eq(src, hd.span.start, hd.span.end, e2.name.start, e2.name.end) { err_out(1) }
+         else {
+            let pb = Expect::kind(src, len, hd.span.end, 40);
+            if pb < 0 { err_out(1) } else { fold_lit_at(src, len, tb, e2, pb) }
+         }
+      }
+   }
+}
+
+// `('.' NAME)+` against a record binding: each link resolves in the row's
+// own field list (the ONE law, `field_of`) and reads the matching
+// initializer in the literal, in place. A record-typed link descends into
+// its own literal; an Int link is the number, and it must be the LAST link
+// — an Int has no fields, and a record is not one number, so a path that
+// stops on a record refuses too (err 1), both directions.
+//
+// rec<4>: each descent names a record registered strictly earlier, so
+// `Table::MAX_RECORDS` links is the whole envelope, exactly as `skip_dots`
+// measures it.
+fn rec<4> eval_path_at(src: Region, len: Int, tb: Table, row: Int, at: Int, pos: Int) -> EvalOut {
+   let dt = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(dt.kind) != 54 { err_out(1) }
+   else {
+      let ft = Lexer::next_token(src, len, dt.span.end);
+      if Lexer::kind_code(ft.kind) != 1 { err_out(1) }
+      else {
+         let f = field_of(src, len, tb, Table::row_of(tb, row), ft.span);
+         let lt = parse_lit(src, len, at);
+         if !f.found { err_out(1) }
+         else if lt.err != 0 { err_out(lt.err) }
+         else {
+            let j = lit_index(src, lt, ft.span);
+            if j < 0 { err_out(1) }
+            else {
+               let nx = Lexer::next_token(src, len, ft.span.end);
+               let more = Lexer::kind_code(nx.kind) == 54;
+               if f.row < 0 {
+                  if more { err_out(1) }
+                  else {
+                     let v = eval_leaf_at(src, len, lit_pos(lt, j));
+                     if v.err != 0 { v } else { ok_out(v.value, ft.span.end) }
+                  }
+               }
+               else if !more { err_out(1) }
+               else {
+                  let hd = Lexer::next_token(src, len, lit_pos(lt, j));
+                  let pb = Expect::kind(src, len, hd.span.end, 40);
+                  if pb < 0 { err_out(1) }
+                  else { eval_path_at(src, len, tb, f.row, pb, ft.span.end) }
+               }
+            }
+         }
+      }
    }
 }
 
@@ -1125,6 +1634,18 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       // itself carried before the production grew.
       if k2 == 50 { err_out(1) }
       else if (k2 == 40) && region_head_at(src, len, t.span.end) { err_out(1) }
+      else if k2 == 54 {
+         // A field-access path: its head is a RECORD binding of this frame
+         // and nothing else — a number has no fields, and no declaration of
+         // the shape carries a record but a `let`.
+         let i = frame_index(src, cx.fr, t.span);
+         if i < 0 { err_out(1) }
+         else {
+            let r = slot_row(cx.fr, i);
+            if r < 0 { err_out(1) }
+            else { eval_path_at(src, len, cx.tb, r, slot_value(cx.fr, i), t.span.end) }
+         }
+      }
       else if k2 == 42 {
          if !cx.in_fn { err_out(1) }
          else if cx.pd >= MAX_PD { err_out(8) }
@@ -1137,7 +1658,10 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       }
       else {
          let i = frame_index(src, cx.fr, t.span);
-         if i >= 0 { ok_out(slot_value(cx.fr, i), t.span.end) }
+         // A record binding is not ONE number: a bare record name in number
+         // position refuses (err 1), and only a field access reads it.
+         if (i >= 0) && (slot_row(cx.fr, i) >= 0) { err_out(1) }
+         else if i >= 0 { ok_out(slot_value(cx.fr, i), t.span.end) }
          else {
             let r = eval_const_at(src, len, cx, t.span, if cx.in_fn { 1 } else { 0 });
             if r.err != 0 { r } else { ok_out(r.value, t.span.end) }
@@ -1401,7 +1925,43 @@ fn eval_call_at(src: Region, len: Int, pos: Int, cx: Cx, fr: FnRef) -> EvalOut {
    }
 }
 
-// `('let' NAME '=' expr ';')* expr` — lets bind in order, four at most.
+// The record row a let's initializer spells, or -1: `NAME '{' NAME ':'`
+// where NAME is a REGISTERED record. Every other plex-literal head — the
+// input idiom's `Region { … }` above all — is no row of this table and
+// stays the fold's err 1, exactly as it was.
+fn lit_row_at(src: Region, len: Int, tb: Table, pos: Int) -> Int {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 1 { 0 - 1 }
+   else if !region_head_at(src, len, t.span.end) { 0 - 1 }
+   else {
+      let k = Table::index_of(src, tb, t.span);
+      if k < 0 { 0 - 1 } else if Table::row_of(tb, k).kind != 4 { 0 - 1 } else { k }
+   }
+}
+
+// A record-valued binding: the literal is checked against its row HERE, at
+// the binding — the declaration site is the one place a value fits, both
+// directions (Law 4) — and the slot carries the row and WHERE the literal's
+// field list stands, never a copy of the fields.
+fn eval_rec_let_at(src: Region, len: Int, cx: Cx, nl: Int, nm: Span, pe: Int, row: Int) -> EvalOut {
+   let hd = Lexer::next_token(src, len, pe);
+   let pb = Expect::kind(src, len, hd.span.end, 40);
+   if pb < 0 { err_out(1) }
+   else {
+      let r = fold_lit_at(src, len, cx.tb, Table::row_of(cx.tb, row), pb);
+      if r.err != 0 { r }
+      else {
+         let ps = Expect::kind(src, len, r.after, 52);
+         if ps < 0 { err_out(1) }
+         else if dup_binding(src, cx, nm) { err_out(9) }
+         else { eval_body_at(src, len, ps, with_bind_rec(cx, nm, pb, row), nl + 1) }
+      }
+   }
+}
+
+// `('let' NAME '=' expr ';')* expr` — lets bind in order, four at most. An
+// initializer that spells a registered record's literal binds a RECORD;
+// every other initializer is one number.
 fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 128 { eval_expr_at(src, len, pos, cx) }
@@ -1413,13 +1973,17 @@ fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
          let pe = Expect::kind(src, len, nm.span.end, 59);
          if pe < 0 { err_out(1) }
          else {
-            let v = eval_expr_at(src, len, pe, cx);
-            if v.err != 0 { v }
+            let row = lit_row_at(src, len, cx.tb, pe);
+            if row >= 0 { eval_rec_let_at(src, len, cx, nl, nm.span, pe, row) }
             else {
-               let ps = Expect::kind(src, len, v.after, 52);
-               if ps < 0 { err_out(1) }
-               else if dup_binding(src, cx, nm.span) { err_out(9) }
-               else { eval_body_at(src, len, ps, with_bind(cx, nm.span, v.value), nl + 1) }
+               let v = eval_expr_at(src, len, pe, cx);
+               if v.err != 0 { v }
+               else {
+                  let ps = Expect::kind(src, len, v.after, 52);
+                  if ps < 0 { err_out(1) }
+                  else if dup_binding(src, cx, nm.span) { err_out(9) }
+                  else { eval_body_at(src, len, ps, with_bind(cx, nm.span, v.value), nl + 1) }
+               }
             }
          }
       }
@@ -2311,4 +2875,82 @@ test fn a_called_body_folds_the_same_from_outside_the_cycle() -> Unit {
    Assert::check(fr.found && (fr.ps.n == 2), "the row names the callee and its two params");
    Assert::check(out.err == 0 && out.value == 22, "the caller-built frame folds the body");
    Assert::check((out.err == inside.err) && (out.value == inside.value), "the in-eval call reaches the same verdict");
+}
+
+// ── the plex: the Σ-layout law and the field projection ───────────────────
+// A whole program's table, at the wider size class: the same two rep words
+// `body_str256` reads. Byte offsets are computed from prefixes, never
+// counted.
+
+fn src256(s: String<256>) -> Region = Region { offset: s.value.position, size: s.value.len }
+
+fn len256(s: String<256>) -> Int = s.value.len::Int
+
+fn tb256(s: String<256>) -> Reg =
+   register(src256(s), len256(s), Bytes::str_len("mod Main"::String))
+
+fn span_at(src: Region, len: Int, pos: Int) -> Span = Lexer::next_token(src, len, pos).span
+
+test fn the_field_layout_law_is_the_prefix_sum_of_the_declared_widths() -> Unit {
+   let p = "mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address, Age: Int }\nfn main() -> Int { 1 }"::String<256>;
+   let src = src256(p);
+   let n = len256(p);
+   let tb = tb256(p).tb;
+   let addr = Table::lookup(src, tb, span_at(src, n, len256("mod Main\nrecord "::String<256>)));
+   let pers = Table::lookup(src, tb, span_at(src, n, len256("mod Main\nrecord Address { Street: Int }\nrecord "::String<256>)));
+   Assert::check(tb256(p).err == 0, "the two records register in declaration order");
+   Assert::check((addr.kind == 4) && (addr.size == 64), "one Int field: the record IS its field's width");
+   Assert::check((pers.kind == 4) && (pers.size == 128),
+      "a record-typed field contributes THAT row's size — the Σ-law composes over rows");
+   Assert::check(pers.code == 0, "no scalar spelling names a record's type");
+}
+
+test fn a_field_projection_names_the_fields_own_type() -> Unit {
+   let p = "mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address, Age: Int }\nfn main() -> Int { 1 }"::String<256>;
+   let src = src256(p);
+   let n = len256(p);
+   let tb = tb256(p).tb;
+   let addr = span_at(src, n, len256("mod Main\nrecord "::String<256>));
+   let street = span_at(src, n, len256("mod Main\nrecord Address { "::String<256>));
+   let pers = span_at(src, n, len256("mod Main\nrecord Address { Street: Int }\nrecord "::String<256>));
+   let home = span_at(src, n, len256("mod Main\nrecord Address { Street: Int }\nrecord Person { "::String<256>));
+   let age = span_at(src, n, len256("mod Main\nrecord Address { Street: Int }\nrecord Person { Home: Address, "::String<256>));
+   let f_home = proj_of(src, n, tb, pers, home);
+   let f_age = proj_of(src, n, tb, pers, age);
+   let f_street = proj_of(src, n, tb, addr, street);
+   Assert::check(((f_home.found && (f_home.code == 0)) && (f_home.size == 64)) && (f_home.offset == 0),
+      "`Person::Home` is the Address type, 64 bits wide, at the record's first bit");
+   Assert::check(f_home.row == Table::index_of(src, tb, addr),
+      "and it names the row that type IS — a projection is almost that row's alias");
+   Assert::check(((f_age.found && (f_age.code == 1)) && (f_age.size == 64)) && (f_age.offset == 64),
+      "`Person::Age` is Int, and its offset is the prefix sum of what stands before it");
+   Assert::check(f_age.row == (0 - 1), "an Int field names no record row");
+   Assert::check((f_street.found && (f_street.index == 0)) && (f_street.offset == 0),
+      "`Address::Street` is the first field of its own record");
+   Assert::check(!proj_of(src, n, tb, pers, street).found, "a field that record does not declare is the absence");
+   Assert::check(!proj_of(src, n, tb, street, street).found, "a `T` that is no record row answers nothing");
+   Assert::check(!proj_of(src, n, tb, addr, home).found, "and neither does the other record's field word");
+}
+
+test fn a_field_type_off_the_roster_leaves_the_table_empty() -> Unit {
+   let scalar = tb256("mod Main\nrecord P { x: u8 }\nfn main() -> Int { 1 }"::String<256>);
+   let cyclic = tb256("mod Main\nrecord P { x: P }\nfn main() -> Int { 1 }"::String<256>);
+   let dup = tb256("mod Main\nrecord P { x: Int, x: Int }\nfn main() -> Int { 1 }"::String<256>);
+   let ok = tb256("mod Main\nrecord P { x: Int }\nfn main() -> Int { 1 }"::String<256>);
+   Assert::check(scalar.err == 1, "a scalar other than Int is not a field type this vertical carries");
+   Assert::check(cyclic.err == 1, "a record naming itself is refused before any size is computed");
+   Assert::check(dup.err == 9, "a repeated field name is the duplicate law");
+   Assert::check((ok.err == 0) && (ok.tb.n == 2), "the record and the fn each take one row");
+}
+
+test fn the_field_walk_reads_the_declaration_in_place() -> Unit {
+   let s = "x: Int, y: Int }"::String<256>;
+   let fs = parse_fields(src256(s), len256(s), 0);
+   let over = "a: Int, b: Int, c: Int, d: Int, e: Int }"::String<256>;
+   let empty = "}"::String<256>;
+   Assert::check((fs.err == 0) && (fs.n == 2), "two fields, read where they stand");
+   Assert::check(fs.after == len256(s), "the walk ends past the closing brace");
+   Assert::check(!fields_dup(src256(s), fs), "two different field words are not one word");
+   Assert::check(parse_fields(src256(over), len256(over), 0).err == 17, "a fifth field names the field-count law");
+   Assert::check(parse_fields(src256(empty), len256(empty), 0).err == 1, "an empty field list is no record");
 }

@@ -561,14 +561,14 @@ fn munmap_at(src: Region, len: Int, tb: Table, pos: Int, base: Span, kname: Span
 record FnAt { found: Bool, name: Span }
 
 // The i-th fn declaration's name, in source order, by re-walking the
-// declarations — main is one of them. rec<16>: the declaration envelope
-// (Table::MAX_CONSTS + Table::MAX_FNS), the same pigeonhole as Recognize's
+// declarations — main is one of them. rec<20>: the declaration envelope
+// (Table::MAX_ROWS), the same pigeonhole as Recognize's
 // own walks. The bound itself is a literal because `rec<N>` reads an
 // integer token, never a const path.
 fn nth_fn(src: Region, len: Int, sec: Int, i: Int) -> FnAt = nth_fn_from(src, len, sec, i, 0)
 
-fn rec<16> nth_fn_from(src: Region, len: Int, pos: Int, i: Int, seen: Int) -> FnAt {
-   if seen > 16 { FnAt { found: false, name: nil_sp() } }
+fn rec<20> nth_fn_from(src: Region, len: Int, pos: Int, i: Int, seen: Int) -> FnAt {
+   if seen > 20 { FnAt { found: false, name: nil_sp() } }
    else {
       let d = Recognize::next_decl(src, len, pos);
       if d.kind == 0 { FnAt { found: false, name: nil_sp() } }
@@ -581,8 +581,8 @@ fn rec<16> nth_fn_from(src: Region, len: Int, pos: Int, i: Int, seen: Int) -> Fn
 // The fn index a name span carries, or -1 — the inverse of nth_fn.
 fn fn_index(src: Region, len: Int, sec: Int, sp: Span) -> Int = fn_index_from(src, len, sec, sp, 0, 0)
 
-fn rec<16> fn_index_from(src: Region, len: Int, pos: Int, sp: Span, i: Int, seen: Int) -> Int {
-   if seen > 16 { 0 - 1 }
+fn rec<20> fn_index_from(src: Region, len: Int, pos: Int, sp: Span, i: Int, seen: Int) -> Int {
+   if seen > 20 { 0 - 1 }
    else {
       let d = Recognize::next_decl(src, len, pos);
       if d.kind == 0 { 0 - 1 }

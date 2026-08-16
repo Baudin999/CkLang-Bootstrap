@@ -6,11 +6,12 @@ uniqueness law over all of it. A name is a row or it is unknown — there is no
 second register, no per-kind table and no shadowing (Law 2: one name, one
 meaning).
 
-Three kinds of row today, one law over them:
+Four kinds of row today, one law over them:
 
     1  scalar leaf   the roster below — `Int`, `i8`, `Bool`, `Char`, …
     2  const         a `const NAME: T = <expr>;` declaration
     3  fn            a `fn NAME(…) -> Int { … }` declaration
+    4  record        a `record NAME { f: Int, … }` declaration
 
 The scalar rows are SEEDED: the roster is a number the compiler computes
 from ITS OWN source, so the table is born full — every scalar spelling
@@ -18,35 +19,46 @@ answers a lookup before one declaration has been registered, and a program
 that declares `const Int` is a SECOND SPELLING of a name that already has a
 row (err 9, the duplicate law). A seeded row is a constant, so it is
 computed where it is asked and never stored; the registered rows are the
-sixteen the declaration envelope admits (`MAX_ROWS`). Records and data add
-their own kinds to this same table, under this same uniqueness law, and
-monomorphization later inserts instances into it — coherence in the real
-sense, which is why the row carries `size` from the first day.
+twenty the declaration envelope admits (`MAX_ROWS`). Records took kind 4 of
+this same table under this same uniqueness law — their `size` is the
+Σ-layout law's own total (Eval.ckh) — and data will take the next kind,
+exactly as monomorphization later inserts instances here: coherence in the
+real sense, which is why the row carries `size` from the first day.
 
 Every row is `(name -> kind, code, size, at)`:
 
   · `code` names the type — a scalar row's own roster code, a const's
-    declared type code, a fn's declared return (`Int`, code 1);
+    declared type code, a fn's declared return (`Int`, code 1), and 0 for a
+    record, whose type IS the row itself and which no scalar names;
   · `size` is that type's DECLARED WIDTH IN BITS, read off the leaf's row in
     stdlib/Floor.ckh — bits, not bytes, because `bit` is one bit wide and
-    nothing rounds, nothing truncates (Law 4);
+    nothing rounds, nothing truncates (Law 4). A record's width is the
+    Σ-layout law's total: the sum of its fields' declared widths, no
+    padding and no slack, exact both directions;
   · `at` is where the row's own value stands in the source — a const's
-    initializer, a fn's body — and -1 for a seeded row, whose declaration is
-    Floor.ckh's and not this program's.
+    initializer, a fn's body, a record's field list — and -1 for a seeded
+    row, whose declaration is Floor.ckh's and not this program's.
 
 Impl and tests in Table.ck.
 """
 
 /// <summary>The shape's declaration caps and the table's own capacity: the
 /// registered rows are exactly the declarations the accepted shape admits,
-/// so `MAX_ROWS` is not a second number — it is the sum of the two, and the
-/// `Table` record below carries exactly that many fields. Recognize's pass-1
-/// guards, Eval's pigeonhole theorems and this registry read these SAME
-/// declarations. They live here, the lowest module that needs them, because
-/// module references are acyclic (E0601).</summary>
+/// so `MAX_ROWS` is not a second number — it is the sum of the three, and
+/// the `Table` record below carries exactly that many fields. Recognize's
+/// pass-1 guards, Eval's pigeonhole theorems and this registry read these
+/// SAME declarations. They live here, the lowest module that needs them,
+/// because module references are acyclic (E0601).
+///
+/// `MAX_FIELDS` is not a row cap: a field is not a name of the program's
+/// one visibility set, it is a position inside ONE row's layout, and the
+/// row carries where its field list stands, never a copy of it. It stands
+/// here beside the record cap because the Σ-layout law reads both.</summary>
 const MAX_CONSTS: Int = 8;
 const MAX_FNS: Int = 8;
-const MAX_ROWS: Int = MAX_CONSTS + MAX_FNS;
+const MAX_RECORDS: Int = 4;
+const MAX_FIELDS: Int = 4;
+const MAX_ROWS: Int = (MAX_CONSTS + MAX_FNS) + MAX_RECORDS;
 
 /// <summary>The i64 row's own declared floor and ceiling — and so the fold
 /// word's, because the fold word IS `i64`. One declaration: `ty_min`/
@@ -62,8 +74,8 @@ const MIN_INT: Int = (0 - 9223372036854775807) - 1;
 record Entry { kind: Int, name: Span, code: Int, size: Int, at: Int }
 
 /// <summary>The registry: `n` rows filled, in registration order (the
-/// consts in source order, then the fns in source order). Sixteen fields
-/// because `MAX_ROWS` is sixteen — the record IS the capacity, and
+/// records in source order, then the consts, then the fns). Twenty fields
+/// because `MAX_ROWS` is twenty — the record IS the capacity, and
 /// `the_table_holds_exactly_the_declaration_envelope` pins the two
 /// equal.</summary>
 record Table {
@@ -72,13 +84,14 @@ record Table {
    e4: Entry, e5: Entry, e6: Entry, e7: Entry,
    e8: Entry, e9: Entry, e10: Entry, e11: Entry,
    e12: Entry, e13: Entry, e14: Entry, e15: Entry,
+   e16: Entry, e17: Entry, e18: Entry, e19: Entry,
 }
 
 /// <summary>One registration step's outcome: `err` 0 carries the table with
 /// the row in it; err 9 is the duplicate law — a name that already has a
 /// row, a seeded scalar's included — and err 1 the defensive refusal of a
 /// row past `MAX_ROWS`, which pass 1 refused first with its own exact code
-/// (7 consts, 12 fns) and no accepted program can reach.</summary>
+/// (7 consts, 12 fns, 16 records) and no accepted program can reach.</summary>
 record Reg { err: Int, tb: Table }
 
 // ── the scalar roster — one code per declared type ────────────────────────
@@ -124,7 +137,7 @@ fn fit_ok(code: Int, v: Int) -> Bool
 /// <summary>The absence: kind 0, no code, no width, nowhere.</summary>
 fn no_entry() -> Entry
 
-/// <summary>The table before any declaration is registered — sixteen
+/// <summary>The table before any declaration is registered — twenty
 /// absences. It is not empty: every scalar spelling already answers, because
 /// the roster is seeded, not registered.</summary>
 fn empty_table() -> Table
@@ -142,6 +155,14 @@ fn const_row(name: Span, code: Int, init: Int) -> Entry
 /// its name, in place — the row carries where, never a copy.</summary>
 fn fn_row(name: Span, body: Int) -> Entry
 
+/// <summary>The record row a declaration spells: `code` 0 — the type IS the
+/// row, and no scalar spelling names it — `size` the Σ-layout law's total
+/// (the sum of the declared field widths, in bits) and `at` the position
+/// just after its `{`. Its fields are read there, in place: the row carries
+/// where, never a copy, exactly as a fn row carries its parameters
+/// (Eval::field_of is the ONE law that reads them).</summary>
+fn record_row(name: Span, size: Int, fields: Int) -> Entry
+
 /// <summary>Register one row. A name that already has a row — a seeded
 /// scalar's included — is err 9: the whole point of the registry is that a
 /// second spelling of a name refuses (Law 2).</summary>
@@ -155,3 +176,9 @@ fn lookup(src: Region, t: Table, sp: Span) -> Entry
 
 /// <summary>Whether `sp` spells any name the table knows.</summary>
 fn has(src: Region, t: Table, sp: Span) -> Bool
+
+/// <summary>The REGISTERED row index the bytes of `sp` spell, or -1. A
+/// seeded scalar row has no index — it is computed, never stored — so this
+/// answers for the registered rows alone. It is what a frame binding
+/// carries when its value is a record: the row, never a copy of it.</summary>
+fn index_of(src: Region, t: Table, sp: Span) -> Int

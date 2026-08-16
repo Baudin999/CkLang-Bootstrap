@@ -141,6 +141,7 @@ fn empty_table() -> Table =
       e4: no_entry(), e5: no_entry(), e6: no_entry(), e7: no_entry(),
       e8: no_entry(), e9: no_entry(), e10: no_entry(), e11: no_entry(),
       e12: no_entry(), e13: no_entry(), e14: no_entry(), e15: no_entry(),
+      e16: no_entry(), e17: no_entry(), e18: no_entry(), e19: no_entry(),
    }
 
 fn const_row(name: Span, code: Int, init: Int) -> Entry =
@@ -150,6 +151,13 @@ fn const_row(name: Span, code: Int, init: Int) -> Entry =
 // its row's code is 1 and its width the fold word's own.
 fn fn_row(name: Span, body: Int) -> Entry =
    Entry { kind: 3, name: name, code: 1, size: ty_size(1), at: body }
+
+// A record's own type is the row: no roster spelling names it, so its code
+// is 0 — the one number `scalar_of` never returns and `no_entry` never
+// carries. Its width is the Σ-layout law's total, computed by the caller
+// that read the field list, and `at` is where that list stands.
+fn record_row(name: Span, size: Int, fields: Int) -> Entry =
+   Entry { kind: 4, name: name, code: 0, size: size, at: fields }
 
 // A seeded scalar row is a CONSTANT: computed where it is asked, never
 // stored, because the roster is a number the compiler computes from its own
@@ -175,6 +183,8 @@ fn add_row(t: Table, e: Entry) -> Table =
       e10: pick_entry(t.n, 10, e, t.e10), e11: pick_entry(t.n, 11, e, t.e11),
       e12: pick_entry(t.n, 12, e, t.e12), e13: pick_entry(t.n, 13, e, t.e13),
       e14: pick_entry(t.n, 14, e, t.e14), e15: pick_entry(t.n, 15, e, t.e15),
+      e16: pick_entry(t.n, 16, e, t.e16), e17: pick_entry(t.n, 17, e, t.e17),
+      e18: pick_entry(t.n, 18, e, t.e18), e19: pick_entry(t.n, 19, e, t.e19),
    }
 
 fn row_of(t: Table, i: Int) -> Entry {
@@ -194,7 +204,11 @@ fn row_of(t: Table, i: Int) -> Entry {
    else if i == 12 { t.e12 }
    else if i == 13 { t.e13 }
    else if i == 14 { t.e14 }
-   else { t.e15 }
+   else if i == 15 { t.e15 }
+   else if i == 16 { t.e16 }
+   else if i == 17 { t.e17 }
+   else if i == 18 { t.e18 }
+   else { t.e19 }
 }
 
 // ── the one lookup ────────────────────────────────────────────────────────
@@ -202,15 +216,22 @@ fn row_of(t: Table, i: Int) -> Entry {
 // and the duplicate law makes a registered row that spells one impossible,
 // so the order is an order of EXISTENCE, never a precedence rule.
 //
-// rec<16>: MAX_ROWS bounds the registered rows, and `n` is never past it —
-// `insert` refuses a seventeenth before `add_row` runs.
-fn rec<16> row_named(src: Region, t: Table, sp: Span, i: Int) -> Entry {
-   if i >= t.n { no_entry() }
+// rec<20>: MAX_ROWS bounds the registered rows, and `n` is never past it —
+// `insert` refuses a twenty-first before `add_row` runs.
+fn rec<20> index_named(src: Region, t: Table, sp: Span, i: Int) -> Int {
+   if i >= t.n { 0 - 1 }
    else {
       let e = row_of(t, i);
-      if Token::span_eq(src, sp.start, sp.end, e.name.start, e.name.end) { e }
-      else { row_named(src, t, sp, i + 1) }
+      if Token::span_eq(src, sp.start, sp.end, e.name.start, e.name.end) { i }
+      else { index_named(src, t, sp, i + 1) }
    }
+}
+
+fn index_of(src: Region, t: Table, sp: Span) -> Int = index_named(src, t, sp, 0)
+
+fn row_named(src: Region, t: Table, sp: Span, i: Int) -> Entry {
+   let k = index_named(src, t, sp, i);
+   if k < 0 { no_entry() } else { row_of(t, k) }
 }
 
 fn lookup(src: Region, t: Table, sp: Span) -> Entry {
@@ -223,8 +244,9 @@ fn has(src: Region, t: Table, sp: Span) -> Bool = lookup(src, t, sp).kind != 0
 // One registration. A name that already has a row is err 9 — the duplicate
 // law, and the only law this registry has. A row past MAX_ROWS is err 1, a
 // DEFENSIVE refusal no accepted program reaches: Recognize's pass 1 refuses
-// a ninth const (err 7) and a ninth fn (err 12) before any registration
-// runs, so the sixteen fields are exactly the declarations the shape admits.
+// a ninth const (err 7), a ninth fn (err 12) and a fifth record (err 16)
+// before any registration runs, so the twenty fields are exactly the
+// declarations the shape admits.
 fn insert(src: Region, t: Table, e: Entry) -> Reg {
    if has(src, t, e.name) { Reg { err: 9, tb: t } }
    else if t.n >= MAX_ROWS { Reg { err: 1, tb: t } }
@@ -260,29 +282,61 @@ test fn a_declared_width_is_the_leafs_own_size_field() -> Unit {
 }
 
 test fn the_table_holds_exactly_the_declaration_envelope() -> Unit {
-   Assert::check(MAX_ROWS == 16, "sixteen fields, sixteen rows");
-   Assert::check(MAX_ROWS == MAX_CONSTS + MAX_FNS, "the capacity IS the shape's own caps, summed");
+   Assert::check(MAX_ROWS == 20, "twenty fields, twenty rows");
+   Assert::check(MAX_ROWS == (MAX_CONSTS + MAX_FNS) + MAX_RECORDS,
+      "the capacity IS the shape's own caps, summed");
+   Assert::check(MAX_FIELDS == 4, "a record declares at most four fields");
 }
 
-// Sixteen rows land and are read back; a seventeenth is the defensive
+// Twenty rows land and are read back; a twenty-first is the defensive
 // refusal. Both directions: the filled table answers every name it took, and
 // answers nothing for a name it did not.
-fn rec<17> fill(src: Region, t: Table, k: Int) -> Table {
-   if k >= 16 { t }
+fn rec<21> fill(src: Region, t: Table, k: Int) -> Table {
+   if k >= 20 { t }
    else { fill(src, insert(src, t, const_row(Span { start: k, end: k + 1 }, 1, k)).tb, k + 1) }
 }
 
-test fn sixteen_rows_land_and_a_seventeenth_refuses() -> Unit {
-   let src = Bytes::of_str("abcdefghijklmnopq"::String);
+test fn twenty_rows_land_and_a_twenty_first_refuses() -> Unit {
+   let src = Bytes::of_str("abcdefghijklmnopqrstu"::String);
    let full = fill(src, empty_table(), 0);
-   let over = insert(src, full, const_row(Span { start: 16, end: 17 }, 1, 99));
-   Assert::check(full.n == 16, "every row of the envelope landed");
-   Assert::check(row_of(full, 0).at == 0 && row_of(full, 15).at == 15,
+   let over = insert(src, full, const_row(Span { start: 20, end: 21 }, 1, 99));
+   Assert::check(full.n == 20, "every row of the envelope landed");
+   Assert::check(row_of(full, 0).at == 0 && row_of(full, 19).at == 19,
       "the first and the last row read back their own positions");
-   Assert::check(over.err == 1 && over.tb.n == 16,
-      "a seventeenth is refused and the sixteen are untouched");
-   Assert::check(lookup(src, full, Span { start: 16, end: 17 }).kind == 0,
+   Assert::check(over.err == 1 && over.tb.n == 20,
+      "a twenty-first is refused and the twenty are untouched");
+   Assert::check(lookup(src, full, Span { start: 20, end: 21 }).kind == 0,
       "a name no row spells is the absence");
+}
+
+// A record is a row of the SAME registry under the SAME uniqueness law, and
+// its index is what a frame binding carries when its value is a record.
+test fn a_record_row_carries_its_layout_total_and_where_its_fields_stand() -> Unit {
+   let src = Bytes::of_str("P Q"::String);
+   let r = insert(src, empty_table(), record_row(Span { start: 0, end: 1 }, 128, 7));
+   let e = lookup(src, r.tb, Span { start: 0, end: 1 });
+   Assert::check(r.err == 0 && r.tb.n == 1, "a record name takes one row");
+   Assert::check(e.kind == 4 && e.code == 0,
+      "kind 4, and no scalar spelling names a record's type");
+   Assert::check(e.size == 128 && e.at == 7,
+      "the row carries the Σ-layout total and WHERE the field list stands");
+   Assert::check(index_of(src, r.tb, Span { start: 0, end: 1 }) == 0,
+      "a registered row answers with its index");
+   Assert::check(index_of(src, r.tb, Span { start: 2, end: 3 }) == (0 - 1),
+      "a name no row spells has no index");
+   Assert::check(index_of(src, r.tb, Span { start: 0, end: 0 }) == (0 - 1),
+      "a seeded scalar row is computed, never stored, so it has no index either");
+}
+
+test fn a_record_may_not_respell_any_other_name() -> Unit {
+   let src = Bytes::of_str("A Int A"::String);
+   let c = insert(src, empty_table(), const_row(Span { start: 0, end: 1 }, 1, 0));
+   let clash = insert(src, c.tb, record_row(Span { start: 6, end: 7 }, 64, 9));
+   let leaf = insert(src, empty_table(), record_row(Span { start: 2, end: 5 }, 64, 9));
+   Assert::check(clash.err == 9 && clash.tb.n == 1,
+      "a record respelling a const is the duplicate law");
+   Assert::check(leaf.err == 9 && leaf.tb.n == 0,
+      "a record named `Int` is a second spelling of the i64 row");
 }
 
 test fn a_second_spelling_of_a_name_refuses() -> Unit {
