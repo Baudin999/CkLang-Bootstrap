@@ -22,6 +22,16 @@ frames", CLAUDE.md §2: the program is a record, instances are fields):
   plex = carve + Σ_F Emit::I64_SIZE·words(F)   over main and every
                                                EMITTED fn F
   words(F) = params(F) + rlets(F) + temps(F)
+  rlets(F) = Σ_L words(L)   over F's runtime-resident lets
+  words(L) = 1              L is a runtime NUMBER
+           = size(R)/64     L is `let mut NAME: R = R { … }`
+
+so a RECORD local is a field of the one record exactly as a scalar local is
+— the Σ-offset law one axis further, the record's own row supplying the
+number (Table.ckh: a row carries `size`).  Every field-addressed load and
+store lands at base + `Eval::field_of`'s prefix sum, converted to words by
+the ONE division there is; nothing in the emitter computes an offset beside
+that law.
 
 carved at prefix-sum offsets from DATA_VADDR, loaded zero-filled by the
 kernel as the image's one RW segment — the emitted program NEVER calls
@@ -32,9 +42,11 @@ constant (CLAUDE.md §1). The call graph is acyclic under the call envelope
 (a cycle is a chain past 8 — err 10 by pigeonhole), so every fn has at
 most one live activation and its frame is a FIELD, not a stack: every
 slot, temp and param lives at an address that is a number in the emitted
-bytes. rlets counts the lets whose initializers do not fold; a folded let
-occupies no memory, because a value the compiler computed does not exist
-at run time. temps is the body's exact high-water of pending left
+bytes. rlets counts the lets whose initializers do not fold, plus every MUTABLE
+local whatever its initializer does: a folded scalar let occupies no memory,
+because a value the compiler computed does not exist at run time, but a
+mutable local IS memory — a store lands in it, so its words stand in the
+plex even where every leaf of its literal folds. temps is the body's exact high-water of pending left
 operands and call arguments — measured by the walk, never a cap.
 
 Intervals are the proof system, not a size: each runtime NUMBER carries a
@@ -46,9 +58,19 @@ refused, never checked at run time; the refusal may be strict (a provable
 program refused for want of a sharper proof) but never lax — soundness is
 exact, precision is the ratchet.
 
-New error (the shared table's 15th row, driver code 78): a carve, read
+New errors: the shared table's 15th row (driver code 78) is a carve, read
 length or byte index outside its declared envelope — the region law, both
-directions (Law 4).
+directions (Law 4); its 18th (driver code 81) is a fifth
+`PATH with mut <expr>;` statement, the store envelope (Eval::MAX_STORES).
+
+THE MUTATION SPELLING is the bootstrap's, one spelling and no second
+(Law 2): `let mut NAME: T = T { … };` binds, `PATH with mut <expr>;` stores.
+Both are RUNTIME constructs — the grammatical skip admits them and Eval's
+fold refuses both as err 1, exactly as it refuses the other input-idiom
+productions — so this module is where they are read. A store's value joins
+the local's ONE interval, which is what makes a later load of any of its
+words sound; where the words differ the proof is strict, and strict is
+lawful (soundness is exact, precision is the ratchet).
 
 The emitted image (Elf::emit_input_headers): text at TEXT_OFF2, entry =
 main's body compiled in place, its tail value in rax, then the exit

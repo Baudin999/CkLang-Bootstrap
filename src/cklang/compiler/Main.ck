@@ -33,6 +33,9 @@ mod Main
 //   68  Int overflow              (5)    77  let count > 4           (14)
 //                                        78  carve/read/index past
 //                                            the envelope            (15)
+//                                        79  record count > 4        (16)
+//                                        80  field count > 4         (17)
+//                                        81  store count > 4         (18)
 
 // The one reservation: the compiler computes it from the parts (Law 1).
 // The ELF field is Gen's ELF_MAX — the two-segment headers plus the text

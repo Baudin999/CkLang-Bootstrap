@@ -54,17 +54,24 @@ fn gmin(a: Int, b: Int) -> Int = if a < b { a } else { b }
 // kind 2: the carve base — an address, and an address is not a value
 //         (docs/sizes.md), so any NUMBER position naming it is err 1.
 // kind 3: the region — `v` is the carve size k; same non-value law.
+// kind 4: a runtime RECORD local — `v` its FIRST word's slot index, `r` its
+//         coherence-table row, and [lo, hi] ONE interval over all of its
+//         leaf words: the join of its literal's leaves and of every value
+//         stored into it. A binding carries the ROW, never a copy of the
+//         fields — the law the table's own rows keep (Eval::Slots.r).
+//
+// `r` is -1 for every other kind: a number is not a row.
 
 record GSlots {
    n: Int,
-   s0: Span, k0: Int, v0: Int, l0: Int, h0: Int,
-   s1: Span, k1: Int, v1: Int, l1: Int, h1: Int,
-   s2: Span, k2: Int, v2: Int, l2: Int, h2: Int,
-   s3: Span, k3: Int, v3: Int, l3: Int, h3: Int,
-   s4: Span, k4: Int, v4: Int, l4: Int, h4: Int,
-   s5: Span, k5: Int, v5: Int, l5: Int, h5: Int,
-   s6: Span, k6: Int, v6: Int, l6: Int, h6: Int,
-   s7: Span, k7: Int, v7: Int, l7: Int, h7: Int,
+   s0: Span, k0: Int, v0: Int, r0: Int, l0: Int, h0: Int,
+   s1: Span, k1: Int, v1: Int, r1: Int, l1: Int, h1: Int,
+   s2: Span, k2: Int, v2: Int, r2: Int, l2: Int, h2: Int,
+   s3: Span, k3: Int, v3: Int, r3: Int, l3: Int, h3: Int,
+   s4: Span, k4: Int, v4: Int, r4: Int, l4: Int, h4: Int,
+   s5: Span, k5: Int, v5: Int, r5: Int, l5: Int, h5: Int,
+   s6: Span, k6: Int, v6: Int, r6: Int, l6: Int, h6: Int,
+   s7: Span, k7: Int, v7: Int, r7: Int, l7: Int, h7: Int,
 }
 
 fn nil_sp() -> Span = Span { start: 0, end: 0 }
@@ -72,14 +79,14 @@ fn nil_sp() -> Span = Span { start: 0, end: 0 }
 fn gempty() -> GSlots =
    GSlots {
       n: 0,
-      s0: nil_sp(), k0: 0, v0: 0, l0: 0, h0: 0,
-      s1: nil_sp(), k1: 0, v1: 0, l1: 0, h1: 0,
-      s2: nil_sp(), k2: 0, v2: 0, l2: 0, h2: 0,
-      s3: nil_sp(), k3: 0, v3: 0, l3: 0, h3: 0,
-      s4: nil_sp(), k4: 0, v4: 0, l4: 0, h4: 0,
-      s5: nil_sp(), k5: 0, v5: 0, l5: 0, h5: 0,
-      s6: nil_sp(), k6: 0, v6: 0, l6: 0, h6: 0,
-      s7: nil_sp(), k7: 0, v7: 0, l7: 0, h7: 0,
+      s0: nil_sp(), k0: 0, v0: 0, r0: 0 - 1, l0: 0, h0: 0,
+      s1: nil_sp(), k1: 0, v1: 0, r1: 0 - 1, l1: 0, h1: 0,
+      s2: nil_sp(), k2: 0, v2: 0, r2: 0 - 1, l2: 0, h2: 0,
+      s3: nil_sp(), k3: 0, v3: 0, r3: 0 - 1, l3: 0, h3: 0,
+      s4: nil_sp(), k4: 0, v4: 0, r4: 0 - 1, l4: 0, h4: 0,
+      s5: nil_sp(), k5: 0, v5: 0, r5: 0 - 1, l5: 0, h5: 0,
+      s6: nil_sp(), k6: 0, v6: 0, r6: 0 - 1, l6: 0, h6: 0,
+      s7: nil_sp(), k7: 0, v7: 0, r7: 0 - 1, l7: 0, h7: 0,
    }
 
 fn gpick(i: Int, w: Int, nv: Int, ov: Int) -> Int = if i == w { nv } else { ov }
@@ -87,32 +94,33 @@ fn gpick(i: Int, w: Int, nv: Int, ov: Int) -> Int = if i == w { nv } else { ov }
 fn gpick_sp(i: Int, w: Int, nv: Span, ov: Span) -> Span = if i == w { nv } else { ov }
 
 // The frame with one more binding at slot `f.n` — Eval's bind, with kinds.
-fn gbind(f: GSlots, sp: Span, kd: Int, v: Int, lo: Int, hi: Int) -> GSlots =
+fn gbind(f: GSlots, sp: Span, kd: Int, v: Int, rw: Int, lo: Int, hi: Int) -> GSlots =
    GSlots {
       n: f.n + 1,
-      s0: gpick_sp(f.n, 0, sp, f.s0), k0: gpick(f.n, 0, kd, f.k0), v0: gpick(f.n, 0, v, f.v0), l0: gpick(f.n, 0, lo, f.l0), h0: gpick(f.n, 0, hi, f.h0),
-      s1: gpick_sp(f.n, 1, sp, f.s1), k1: gpick(f.n, 1, kd, f.k1), v1: gpick(f.n, 1, v, f.v1), l1: gpick(f.n, 1, lo, f.l1), h1: gpick(f.n, 1, hi, f.h1),
-      s2: gpick_sp(f.n, 2, sp, f.s2), k2: gpick(f.n, 2, kd, f.k2), v2: gpick(f.n, 2, v, f.v2), l2: gpick(f.n, 2, lo, f.l2), h2: gpick(f.n, 2, hi, f.h2),
-      s3: gpick_sp(f.n, 3, sp, f.s3), k3: gpick(f.n, 3, kd, f.k3), v3: gpick(f.n, 3, v, f.v3), l3: gpick(f.n, 3, lo, f.l3), h3: gpick(f.n, 3, hi, f.h3),
-      s4: gpick_sp(f.n, 4, sp, f.s4), k4: gpick(f.n, 4, kd, f.k4), v4: gpick(f.n, 4, v, f.v4), l4: gpick(f.n, 4, lo, f.l4), h4: gpick(f.n, 4, hi, f.h4),
-      s5: gpick_sp(f.n, 5, sp, f.s5), k5: gpick(f.n, 5, kd, f.k5), v5: gpick(f.n, 5, v, f.v5), l5: gpick(f.n, 5, lo, f.l5), h5: gpick(f.n, 5, hi, f.h5),
-      s6: gpick_sp(f.n, 6, sp, f.s6), k6: gpick(f.n, 6, kd, f.k6), v6: gpick(f.n, 6, v, f.v6), l6: gpick(f.n, 6, lo, f.l6), h6: gpick(f.n, 6, hi, f.h6),
-      s7: gpick_sp(f.n, 7, sp, f.s7), k7: gpick(f.n, 7, kd, f.k7), v7: gpick(f.n, 7, v, f.v7), l7: gpick(f.n, 7, lo, f.l7), h7: gpick(f.n, 7, hi, f.h7),
+      s0: gpick_sp(f.n, 0, sp, f.s0), k0: gpick(f.n, 0, kd, f.k0), v0: gpick(f.n, 0, v, f.v0), r0: gpick(f.n, 0, rw, f.r0), l0: gpick(f.n, 0, lo, f.l0), h0: gpick(f.n, 0, hi, f.h0),
+      s1: gpick_sp(f.n, 1, sp, f.s1), k1: gpick(f.n, 1, kd, f.k1), v1: gpick(f.n, 1, v, f.v1), r1: gpick(f.n, 1, rw, f.r1), l1: gpick(f.n, 1, lo, f.l1), h1: gpick(f.n, 1, hi, f.h1),
+      s2: gpick_sp(f.n, 2, sp, f.s2), k2: gpick(f.n, 2, kd, f.k2), v2: gpick(f.n, 2, v, f.v2), r2: gpick(f.n, 2, rw, f.r2), l2: gpick(f.n, 2, lo, f.l2), h2: gpick(f.n, 2, hi, f.h2),
+      s3: gpick_sp(f.n, 3, sp, f.s3), k3: gpick(f.n, 3, kd, f.k3), v3: gpick(f.n, 3, v, f.v3), r3: gpick(f.n, 3, rw, f.r3), l3: gpick(f.n, 3, lo, f.l3), h3: gpick(f.n, 3, hi, f.h3),
+      s4: gpick_sp(f.n, 4, sp, f.s4), k4: gpick(f.n, 4, kd, f.k4), v4: gpick(f.n, 4, v, f.v4), r4: gpick(f.n, 4, rw, f.r4), l4: gpick(f.n, 4, lo, f.l4), h4: gpick(f.n, 4, hi, f.h4),
+      s5: gpick_sp(f.n, 5, sp, f.s5), k5: gpick(f.n, 5, kd, f.k5), v5: gpick(f.n, 5, v, f.v5), r5: gpick(f.n, 5, rw, f.r5), l5: gpick(f.n, 5, lo, f.l5), h5: gpick(f.n, 5, hi, f.h5),
+      s6: gpick_sp(f.n, 6, sp, f.s6), k6: gpick(f.n, 6, kd, f.k6), v6: gpick(f.n, 6, v, f.v6), r6: gpick(f.n, 6, rw, f.r6), l6: gpick(f.n, 6, lo, f.l6), h6: gpick(f.n, 6, hi, f.h6),
+      s7: gpick_sp(f.n, 7, sp, f.s7), k7: gpick(f.n, 7, kd, f.k7), v7: gpick(f.n, 7, v, f.v7), r7: gpick(f.n, 7, rw, f.r7), l7: gpick(f.n, 7, lo, f.l7), h7: gpick(f.n, 7, hi, f.h7),
    }
 
-// The frame with slot `i`'s interval replaced — the branch refinement's
-// one write. Every other field is carried unchanged.
+// The frame with slot `i`'s interval replaced — the branch refinement's one
+// write, and the store statement's join through that same one spelling
+// (Law 2). Every other field is carried unchanged.
 fn gnarrow(f: GSlots, i: Int, lo: Int, hi: Int) -> GSlots =
    GSlots {
       n: f.n,
-      s0: f.s0, k0: f.k0, v0: f.v0, l0: gpick(i, 0, lo, f.l0), h0: gpick(i, 0, hi, f.h0),
-      s1: f.s1, k1: f.k1, v1: f.v1, l1: gpick(i, 1, lo, f.l1), h1: gpick(i, 1, hi, f.h1),
-      s2: f.s2, k2: f.k2, v2: f.v2, l2: gpick(i, 2, lo, f.l2), h2: gpick(i, 2, hi, f.h2),
-      s3: f.s3, k3: f.k3, v3: f.v3, l3: gpick(i, 3, lo, f.l3), h3: gpick(i, 3, hi, f.h3),
-      s4: f.s4, k4: f.k4, v4: f.v4, l4: gpick(i, 4, lo, f.l4), h4: gpick(i, 4, hi, f.h4),
-      s5: f.s5, k5: f.k5, v5: f.v5, l5: gpick(i, 5, lo, f.l5), h5: gpick(i, 5, hi, f.h5),
-      s6: f.s6, k6: f.k6, v6: f.v6, l6: gpick(i, 6, lo, f.l6), h6: gpick(i, 6, hi, f.h6),
-      s7: f.s7, k7: f.k7, v7: f.v7, l7: gpick(i, 7, lo, f.l7), h7: gpick(i, 7, hi, f.h7),
+      s0: f.s0, k0: f.k0, v0: f.v0, r0: f.r0, l0: gpick(i, 0, lo, f.l0), h0: gpick(i, 0, hi, f.h0),
+      s1: f.s1, k1: f.k1, v1: f.v1, r1: f.r1, l1: gpick(i, 1, lo, f.l1), h1: gpick(i, 1, hi, f.h1),
+      s2: f.s2, k2: f.k2, v2: f.v2, r2: f.r2, l2: gpick(i, 2, lo, f.l2), h2: gpick(i, 2, hi, f.h2),
+      s3: f.s3, k3: f.k3, v3: f.v3, r3: f.r3, l3: gpick(i, 3, lo, f.l3), h3: gpick(i, 3, hi, f.h3),
+      s4: f.s4, k4: f.k4, v4: f.v4, r4: f.r4, l4: gpick(i, 4, lo, f.l4), h4: gpick(i, 4, hi, f.h4),
+      s5: f.s5, k5: f.k5, v5: f.v5, r5: f.r5, l5: gpick(i, 5, lo, f.l5), h5: gpick(i, 5, hi, f.h5),
+      s6: f.s6, k6: f.k6, v6: f.v6, r6: f.r6, l6: gpick(i, 6, lo, f.l6), h6: gpick(i, 6, hi, f.h6),
+      s7: f.s7, k7: f.k7, v7: f.v7, r7: f.r7, l7: gpick(i, 7, lo, f.l7), h7: gpick(i, 7, hi, f.h7),
    }
 
 fn gidx(src: Region, f: GSlots, sp: Span) -> Int {
@@ -147,13 +155,156 @@ fn ghi(f: GSlots, i: Int) -> Int {
    else if i == 4 { f.h4 } else if i == 5 { f.h5 } else if i == 6 { f.h6 } else { f.h7 }
 }
 
-// Runtime slots bound so far — the next runtime binding's slot index.
-fn grt(f: GSlots) -> Int {
-   let a = (if (f.n > 0) && (f.k0 == 1) { 1 } else { 0 }) + (if (f.n > 1) && (f.k1 == 1) { 1 } else { 0 });
-   let b = (if (f.n > 2) && (f.k2 == 1) { 1 } else { 0 }) + (if (f.n > 3) && (f.k3 == 1) { 1 } else { 0 });
-   let c = (if (f.n > 4) && (f.k4 == 1) { 1 } else { 0 }) + (if (f.n > 5) && (f.k5 == 1) { 1 } else { 0 });
-   let d = (if (f.n > 6) && (f.k6 == 1) { 1 } else { 0 }) + (if (f.n > 7) && (f.k7 == 1) { 1 } else { 0 });
+fn grow(f: GSlots, i: Int) -> Int {
+   if i == 0 { f.r0 } else if i == 1 { f.r1 } else if i == 2 { f.r2 } else if i == 3 { f.r3 }
+   else if i == 4 { f.r4 } else if i == 5 { f.r5 } else if i == 6 { f.r6 } else { f.r7 }
+}
+
+// One binding's WORDS of the plex: a runtime number is one word, a record
+// local is its row's own Σ-size, and a folded value is none at all (Law 1:
+// a value the compiler computed does not exist at run time).
+fn slot_words(tb: Table, f: GSlots, i: Int) -> Int {
+   let k = gkind(f, i);
+   if k == 1 { 1 }
+   else if k == 4 { gmax(0, rec_words(Table::row_of(tb, grow(f, i)).size)) }
+   else { 0 }
+}
+
+// Runtime words bound so far — the next runtime binding's first slot index.
+fn grt(tb: Table, f: GSlots) -> Int {
+   let a = (if f.n > 0 { slot_words(tb, f, 0) } else { 0 }) + (if f.n > 1 { slot_words(tb, f, 1) } else { 0 });
+   let b = (if f.n > 2 { slot_words(tb, f, 2) } else { 0 }) + (if f.n > 3 { slot_words(tb, f, 3) } else { 0 });
+   let c = (if f.n > 4 { slot_words(tb, f, 4) } else { 0 }) + (if f.n > 5 { slot_words(tb, f, 5) } else { 0 });
+   let d = (if f.n > 6 { slot_words(tb, f, 6) } else { 0 }) + (if f.n > 7 { slot_words(tb, f, 7) } else { 0 });
    (a + b) + (c + d)
+}
+
+// ── the plex in the frame — record locals, keyed to the coherence table ───
+// A `let mut NAME: T = T { … }` local IS memory: it occupies `words(T)` of
+// this body's frame, and every field-addressed load and store lands at the
+// word the coherence table's own Σ-offset law states (Eval::field_of), never
+// at a number computed here. Nothing below reads a field list twice: the
+// table's row says where, `field_of` says how wide and how far in.
+
+// The fold word's declared width in bits — the i64 row's own number, the ONE
+// declaration of it (Table::ty_size).
+fn word_bits() -> Int = Table::ty_size(1)
+
+// A bit offset or a bit width as a whole number of fold words, -1 when it is
+// not one. Every leaf of a record is `Int`, so the Σ-layout law lands on word
+// boundaries exactly and nothing rounds; a width that does not is no shape
+// this emitter lays (Law 4, both directions).
+fn rec_words(bits: Int) -> Int =
+   if (bits % word_bits()) != 0 { 0 - 1 } else { bits / word_bits() }
+
+// One field path's answer: the frame WORD it names, and the position after
+// it.
+record GPath { err: Int, word: Int, after: Int }
+
+fn gpath_err(e: Int) -> GPath = GPath { err: e, word: 0, after: 0 }
+
+// `('.' NAME)*` from just after a record local's head name, resolved link by
+// link AGAINST THE TABLE: `row` is the row the walk stands on and -1 says it
+// stands on an Int leaf. A path that stops on a record is not a leaf and a
+// path that descends past one is not a shape — err 1 both ways, the verdict
+// the fold reaches on the same source. rec<4>: nesting is acyclic and
+// declaration-ordered, so `Table::MAX_RECORDS` links is the whole envelope by
+// pigeonhole, exactly as in `Eval::skip_dots`.
+fn rec<4> gpath_at(src: Region, len: Int, pos: Int, cx: GCx, row: Int, word: Int, n: Int) -> GPath {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 54 {
+      if row >= 0 { gpath_err(1) } else { GPath { err: 0, word: word, after: pos } }
+   }
+   else if row < 0 { gpath_err(1) }
+   else if n >= Table::MAX_RECORDS { gpath_err(1) }
+   else {
+      let nm = Lexer::next_token(src, len, t.span.end);
+      if Lexer::kind_code(nm.kind) != 1 { gpath_err(1) }
+      else {
+         let f = Eval::field_of(src, len, cx.tb, Table::row_of(cx.tb, row), nm.span);
+         let w = rec_words(f.offset);
+         if !f.found { gpath_err(1) }
+         else if w < 0 { gpath_err(1) }
+         else if f.code == 1 { gpath_at(src, len, nm.span.end, cx, 0 - 1, word + w, n + 1) }
+         else { gpath_at(src, len, nm.span.end, cx, f.row, word + w, n + 1) }
+      }
+   }
+}
+
+// A field-addressed LOAD: the path resolved against the table, the word it
+// names loaded out of the frame. The interval is the local's own — ONE
+// interval over its leaf words, so the proof is sound whichever word the
+// path names and STRICT where the words differ. Strict is lawful, lax is
+// not (Gen.ckh: soundness is exact, precision is the ratchet).
+fn gen_field_load(src: Region, len: Int, cx: GCx, at: Int, t: Token, i: Int) -> GOut {
+   let p = gpath_at(src, len, t.span.end, cx, grow(cx.fr, i), gval(cx.fr, i), 0);
+   if p.err != 0 { gerr(p.err) }
+   else {
+      let at1 = e_load(cx, at, slot_addr(cx, p.word));
+      grun(glo(cx.fr, i), ghi(cx.fr, i), p.after, at1, 0, false)
+   }
+}
+
+// A literal LAID into a local's words: `at` past the stores, [lo, hi] the
+// join of its leaves.
+record GLit { err: Int, at: Int, lo: Int, hi: Int }
+
+fn glit_err(e: Int) -> GLit = GLit { err: e, at: 0, lo: 0, hi: 0 }
+
+// The literal at `pb` (just after its `{`) laid into the words from `base`.
+// Its SHAPE — coverage both directions, no repeat, every leaf at its declared
+// width — is `Eval::fold_lit_at`'s law, judged at the binder before this walk
+// runs; this walk PLACES, and places nothing the table did not state.
+// The cycle {gen_lit_at, gen_lit_fields, gen_lit_field}: a nested literal
+// descends to a record registered strictly EARLIER, so nesting is at most
+// `Table::MAX_RECORDS` deep by pigeonhole and each level lays at most
+// `Table::MAX_FIELDS` words — 4 × 4 = 16 turns, rec<16>, the fold's own
+// number.
+fn gen_lit_at(src: Region, len: Int, cx: GCx, at: Int, e: Entry, pb: Int, base: Int) -> GLit {
+   let fs = Eval::parse_fields(src, len, e.at);
+   let lt = Eval::parse_lit(src, len, pb);
+   if fs.err != 0 { glit_err(fs.err) }
+   else if lt.err != 0 { glit_err(lt.err) }
+   else { gen_lit_fields(src, len, cx, at, fs, lt, base, 0, Table::MAX_INT, Table::MIN_INT) }
+}
+
+fn rec<16> gen_lit_fields(src: Region, len: Int, cx: GCx, at: Int, fs: Fields, lt: Lit, base: Int, i: Int, lo: Int, hi: Int) -> GLit {
+   if i >= fs.n { GLit { err: 0, at: at, lo: lo, hi: hi } }
+   else {
+      let j = Eval::lit_index(src, lt, Eval::field_name(fs, i));
+      let w = rec_words(Eval::field_off(src, cx.tb, fs, i));
+      if j < 0 { glit_err(1) }
+      else if w < 0 { glit_err(1) }
+      else {
+         let r = gen_lit_field(src, len, cx, at, fs, i, Eval::lit_pos(lt, j), base + w);
+         if r.err != 0 { r }
+         else { gen_lit_fields(src, len, cx, r.at, fs, lt, base, i + 1, gmin(lo, r.lo), gmax(hi, r.hi)) }
+      }
+   }
+}
+
+// ONE field word of the initializer. The store lands even where the leaf
+// FOLDS: a mutable local is memory, and a later store lands IN it — the same
+// law a runtime let's slot keeps, one axis further (Gen.ckh, the plex).
+fn gen_lit_field(src: Region, len: Int, cx: GCx, at: Int, fs: Fields, i: Int, q: Int, w: Int) -> GLit {
+   if Eval::field_is_int(src, fs, i) {
+      let v = Eval::eval_leaf_at(src, len, q);
+      if v.err != 0 { glit_err(v.err) }
+      else {
+         let a1 = e_imm(cx, at, v.value);
+         GLit { err: 0, at: e_store(cx, a1, slot_addr(cx, w)), lo: v.value, hi: v.value }
+      }
+   }
+   else {
+      let k = Eval::field_rec(src, cx.tb, fs, i);
+      let hd = Lexer::next_token(src, len, q);
+      if k < 0 { glit_err(1) }
+      else {
+         let pb = Expect::kind(src, len, hd.span.end, 40);
+         if pb < 0 { glit_err(1) }
+         else { gen_lit_at(src, len, cx, at, Table::row_of(cx.tb, k), pb, w) }
+      }
+   }
 }
 
 // ── the layout — computed once in the pipeline, read by the write walk ────
@@ -468,6 +619,10 @@ record Carve { err: Int, base: Span, reg: Span, kname: Span, k: Int, after: Int 
 
 fn carve_err(e: Int) -> Carve = Carve { err: e, base: nil_sp(), reg: nil_sp(), kname: nil_sp(), k: 0, after: 0 }
 
+// No carve at all — what a HELPER body's closing step carries, because a
+// release statement stands in main's body and nowhere else.
+fn no_carve() -> Carve = carve_err(0)
+
 // Whether main's body opens with the carve spelling at all — the fork
 // between the pure path and the input path.
 fn has_carve(src: Region, len: Int, body: Int) -> Bool {
@@ -561,14 +716,14 @@ fn munmap_at(src: Region, len: Int, tb: Table, pos: Int, base: Span, kname: Span
 record FnAt { found: Bool, name: Span }
 
 // The i-th fn declaration's name, in source order, by re-walking the
-// declarations — main is one of them. rec<16>: the declaration envelope
-// (Table::MAX_CONSTS + Table::MAX_FNS), the same pigeonhole as Recognize's
+// declarations — main is one of them. rec<20>: the declaration envelope
+// (Table::MAX_ROWS), the same pigeonhole as Recognize's
 // own walks. The bound itself is a literal because `rec<N>` reads an
 // integer token, never a const path.
 fn nth_fn(src: Region, len: Int, sec: Int, i: Int) -> FnAt = nth_fn_from(src, len, sec, i, 0)
 
-fn rec<16> nth_fn_from(src: Region, len: Int, pos: Int, i: Int, seen: Int) -> FnAt {
-   if seen > 16 { FnAt { found: false, name: nil_sp() } }
+fn rec<20> nth_fn_from(src: Region, len: Int, pos: Int, i: Int, seen: Int) -> FnAt {
+   if seen > 20 { FnAt { found: false, name: nil_sp() } }
    else {
       let d = Recognize::next_decl(src, len, pos);
       if d.kind == 0 { FnAt { found: false, name: nil_sp() } }
@@ -581,8 +736,8 @@ fn rec<16> nth_fn_from(src: Region, len: Int, pos: Int, i: Int, seen: Int) -> Fn
 // The fn index a name span carries, or -1 — the inverse of nth_fn.
 fn fn_index(src: Region, len: Int, sec: Int, sp: Span) -> Int = fn_index_from(src, len, sec, sp, 0, 0)
 
-fn rec<16> fn_index_from(src: Region, len: Int, pos: Int, sp: Span, i: Int, seen: Int) -> Int {
-   if seen > 16 { 0 - 1 }
+fn rec<20> fn_index_from(src: Region, len: Int, pos: Int, sp: Span, i: Int, seen: Int) -> Int {
+   if seen > 20 { 0 - 1 }
    else {
       let d = Recognize::next_decl(src, len, pos);
       if d.kind == 0 { 0 - 1 }
@@ -856,6 +1011,7 @@ fn gen_name_at(src: Region, len: Int, cx: GCx, at: Int, t: Token) -> GOut {
          let at1 = e_load(cx, at, slot_addr(cx, gval(cx.fr, i)));
          grun(glo(cx.fr, i), ghi(cx.fr, i), t.span.end, at1, 0, false)
       }
+      else if kd == 4 { gen_field_load(src, len, cx, at, t, i) }
       else { gerr(1) }
    }
    else {
@@ -1050,10 +1206,10 @@ fn gen_args_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GAr
 // folded argument is the exact point [v, v].
 fn callee_frame(ps: Params, ac: GArgs) -> GSlots {
    let f0 = gempty();
-   let f1 = if ps.n > 0 { gbind(f0, Eval::param_span(ps, 0), 1, 0, garg_lo(ac, 0), garg_hi(ac, 0)) } else { f0 };
-   let f2 = if ps.n > 1 { gbind(f1, Eval::param_span(ps, 1), 1, 1, garg_lo(ac, 1), garg_hi(ac, 1)) } else { f1 };
-   let f3 = if ps.n > 2 { gbind(f2, Eval::param_span(ps, 2), 1, 2, garg_lo(ac, 2), garg_hi(ac, 2)) } else { f2 };
-   if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, garg_lo(ac, 3), garg_hi(ac, 3)) } else { f3 }
+   let f1 = if ps.n > 0 { gbind(f0, Eval::param_span(ps, 0), 1, 0, 0 - 1, garg_lo(ac, 0), garg_hi(ac, 0)) } else { f0 };
+   let f2 = if ps.n > 1 { gbind(f1, Eval::param_span(ps, 1), 1, 1, 0 - 1, garg_lo(ac, 1), garg_hi(ac, 1)) } else { f1 };
+   let f3 = if ps.n > 2 { gbind(f2, Eval::param_span(ps, 2), 1, 2, 0 - 1, garg_lo(ac, 2), garg_hi(ac, 2)) } else { f2 };
+   if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0 - 1, garg_lo(ac, 3), garg_hi(ac, 3)) } else { f3 }
 }
 
 // The folded frame for a call whose every argument folded — Eval's own
@@ -1458,6 +1614,9 @@ fn gen_let_step(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> L
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 128 { LetStep { err: 0, is_let: false, pos: pos, at: at, tmax: 0, hit: false, fr: cx.fr } }
    else if nl >= Eval::MAX_LETS { let_err(14, cx.fr) }
+   else if Lexer::kind_code(Lexer::next_token(src, len, t.span.end).kind) == 129 {
+      gen_let_mut(src, len, Lexer::next_token(src, len, t.span.end).span.end, cx, at)
+   }
    else {
       let nm = Lexer::next_token(src, len, t.span.end);
       if Lexer::kind_code(nm.kind) != 1 { let_err(1, cx.fr) }
@@ -1472,14 +1631,142 @@ fn gen_let_step(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> L
                if ps < 0 { let_err(1, cx.fr) }
                else if gdup(src, cx, nm.span) { let_err(9, cx.fr) }
                else if v.folded {
-                  LetStep { err: 0, is_let: true, pos: ps, at: v.at, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 0, v.value, v.value, v.value) }
+                  LetStep { err: 0, is_let: true, pos: ps, at: v.at, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 0, v.value, 0 - 1, v.value, v.value) }
                }
                else {
-                  let idx = grt(cx.fr);
+                  let idx = grt(cx.tb, cx.fr);
                   let at2 = e_store(cx, v.at, slot_addr(cx, idx));
-                  LetStep { err: 0, is_let: true, pos: ps, at: at2, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 1, idx, v.lo, v.hi) }
+                  LetStep { err: 0, is_let: true, pos: ps, at: at2, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 1, idx, 0 - 1, v.lo, v.hi) }
                }
             }
+         }
+      }
+   }
+}
+
+// `let mut NAME ':' T '=' T { … } ';'` — the bootstrap's own mutable-local
+// spelling, from just after the `mut`. The local takes `words(T)` words of
+// the plex at the next free word; the literal is judged by the fold's ONE
+// law and then laid at the table's own offsets; and the binding carries the
+// ROW, never a copy of the fields. The type is MANIFEST because the size is
+// read off a declared row — a size is never inferred from a value (Law 1).
+fn gen_let_mut(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> LetStep {
+   let nm = Lexer::next_token(src, len, pos);
+   let pc = Expect::kind(src, len, nm.span.end, 51);
+   if Lexer::kind_code(nm.kind) != 1 { let_err(1, cx.fr) }
+   else if pc < 0 { let_err(1, cx.fr) }
+   else {
+      let ty = Lexer::next_token(src, len, pc);
+      let row = Table::index_of(src, cx.tb, ty.span);
+      let e = Table::row_of(cx.tb, row);
+      if row < 0 { let_err(1, cx.fr) }
+      else if e.kind != 4 { let_err(1, cx.fr) }
+      else if rec_words(e.size) < 0 { let_err(1, cx.fr) }
+      else {
+         let pe = Expect::kind(src, len, ty.span.end, 59);
+         if pe < 0 { let_err(1, cx.fr) }
+         else if Eval::lit_row_at(src, len, cx.tb, pe) != row { let_err(1, cx.fr) }
+         else {
+            let pb = Expect::kind(src, len, Lexer::next_token(src, len, pe).span.end, 40);
+            let chk = Eval::fold_lit_at(src, len, cx.tb, e, pb);
+            if pb < 0 { let_err(1, cx.fr) }
+            else if chk.err != 0 { let_err(chk.err, cx.fr) }
+            else {
+               let ps = Expect::kind(src, len, chk.after, 52);
+               if ps < 0 { let_err(1, cx.fr) }
+               else if gdup(src, cx, nm.span) { let_err(9, cx.fr) }
+               else {
+                  let base = grt(cx.tb, cx.fr);
+                  let ly = gen_lit_at(src, len, cx, at, e, pb, base);
+                  if ly.err != 0 { let_err(ly.err, cx.fr) }
+                  else {
+                     LetStep { err: 0, is_let: true, pos: ps, at: ly.at, tmax: 0, hit: false,
+                        fr: gbind(cx.fr, nm.span, 4, base, row, ly.lo, ly.hi) }
+                  }
+               }
+            }
+         }
+      }
+   }
+}
+
+// ── the store statements — `PATH with mut <expr>;` between lets and tail ──
+// A store has no value: it is a STATEMENT, and what it hands on is the frame
+// whose local now also carries the stored value's interval.
+
+record Stores { err: Int, pos: Int, at: Int, tmax: Int, hit: Bool, fr: GSlots }
+
+fn store_err(e: Int, fr: GSlots) -> Stores =
+   Stores { err: e, pos: 0, at: 0, tmax: 0, hit: false, fr: fr }
+
+// ONE store: the path resolves against the table and the value lands at THAT
+// word — the same address a load of the same path reads, spelled once
+// (`gpath_at`). The local's interval JOINS the stored value's, which is what
+// makes every later load of any of its words sound.
+fn gen_store_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> Stores {
+   let hd = Lexer::next_token(src, len, pos);
+   let i = gidx(src, cx.fr, hd.span);
+   if i < 0 { store_err(1, cx.fr) }
+   else if gkind(cx.fr, i) != 4 { store_err(1, cx.fr) }
+   else {
+      let p = gpath_at(src, len, hd.span.end, cx, grow(cx.fr, i), gval(cx.fr, i), 0);
+      if p.err != 0 { store_err(p.err, cx.fr) }
+      else {
+         let pm = Expect::kind(src, len, Expect::kind(src, len, p.after, 142), 129);
+         if pm < 0 { store_err(1, cx.fr) }
+         else {
+            let v = gen_expr_at(src, len, pm, cx, at, 0);
+            if v.err != 0 { store_err(v.err, cx.fr) }
+            else {
+               let ps = Expect::kind(src, len, v.after, 52);
+               if ps < 0 { store_err(1, cx.fr) }
+               else {
+                  let a1 = if v.folded { e_imm(cx, v.at, v.value) } else { v.at };
+                  let a2 = e_store(cx, a1, slot_addr(cx, p.word));
+                  Stores { err: 0, pos: ps, at: a2, tmax: v.tmax, hit: v.hit,
+                     fr: gnarrow(cx.fr, i, gmin(glo(cx.fr, i), v.lo), gmax(ghi(cx.fr, i), v.hi)) }
+               }
+            }
+         }
+      }
+   }
+}
+
+// Zero or more stores. rec<4>: the store envelope guards BEFORE the
+// recursion it protects, as the let envelope does; a fifth is err 18, the
+// number `Eval::skip_stores` refuses with as -4.
+fn rec<4> gen_stores_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, ns: Int) -> Stores {
+   if Eval::store_path_at(src, len, pos) < 0 {
+      Stores { err: 0, pos: pos, at: at, tmax: 0, hit: false, fr: cx.fr }
+   }
+   else if ns >= Eval::MAX_STORES { store_err(18, cx.fr) }
+   else {
+      let s = gen_store_at(src, len, pos, cx, at);
+      if s.err != 0 { s }
+      else {
+         let r = gen_stores_at(src, len, s.pos, gwith(cx, s.fr), s.at, ns + 1);
+         if r.err != 0 { r }
+         else { Stores { err: 0, pos: r.pos, at: r.at, tmax: gmax(s.tmax, r.tmax), hit: s.hit || r.hit, fr: r.fr } }
+      }
+   }
+}
+
+// The stores and then the tail — the body's one closing step, shared by a
+// helper body and by main's (main's release statement stands between them).
+fn gen_stores_tail(src: Region, len: Int, pos: Int, cx: GCx, at: Int, rel: Bool, cv: Carve) -> GOut {
+   let st = gen_stores_at(src, len, pos, cx, at, 0);
+   if st.err != 0 { gerr(st.err) }
+   else {
+      let cx2 = gwith(cx, st.fr);
+      let mm = if rel { munmap_at(src, len, cx.tb, st.pos, cv.base, cv.kname) } else { 0 - 1 };
+      if mm == (0 - 2) { gerr(1) }
+      else {
+         let tp = if mm >= 0 { mm } else { st.pos };
+         let r = gen_tail_at(src, len, tp, cx2, st.at);
+         if r.err != 0 { r }
+         else {
+            GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after,
+               at: r.at, tmax: gmax(st.tmax, r.tmax), hit: st.hit || r.hit, rl: r.rl }
          }
       }
    }
@@ -1492,7 +1779,7 @@ fn gen_tail_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> GOut {
    if e.err != 0 { e }
    else {
       let eat = if e.folded { e_imm(cx, e.at, e.value) } else { e.at };
-      GOut { err: 0, folded: e.folded, value: e.value, lo: e.lo, hi: e.hi, after: e.after, at: eat, tmax: e.tmax, hit: e.hit, rl: grt(cx.fr) }
+      GOut { err: 0, folded: e.folded, value: e.value, lo: e.lo, hi: e.hi, after: e.after, at: eat, tmax: e.tmax, hit: e.hit, rl: grt(cx.tb, cx.fr) }
    }
 }
 
@@ -1502,7 +1789,7 @@ fn gen_tail_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> GOut {
 fn gen_lets_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> GOut {
    let s = gen_let_step(src, len, pos, cx, at, nl);
    if s.err != 0 { gerr(s.err) }
-   else if !s.is_let { gen_tail_at(src, len, pos, cx, at) }
+   else if !s.is_let { gen_stores_tail(src, len, pos, cx, at, false, no_carve()) }
    else {
       let r = gen_lets_at(src, len, s.pos, gwith(cx, s.fr), s.at, nl + 1);
       if r.err != 0 { r }
@@ -1520,12 +1807,7 @@ fn rec<4> gen_main_lets(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: I
       if r.err != 0 { r }
       else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after, at: r.at, tmax: gmax(s.tmax, r.tmax), hit: s.hit || r.hit, rl: r.rl } }
    }
-   else {
-      let mm = munmap_at(src, len, cx.tb, pos, cv.base, cv.kname);
-      if mm == (0 - 2) { gerr(1) }
-      else if mm >= 0 { gen_tail_at(src, len, mm, cx, at) }
-      else { gen_tail_at(src, len, pos, cx, at) }
-   }
+   else { gen_stores_tail(src, len, pos, cx, at, true, cv) }
 }
 
 // Main's whole body: the carve re-parsed (never remembered), its two
@@ -1535,7 +1817,7 @@ fn gen_main_walk(src: Region, len: Int, cx: GCx, body: Int) -> GOut {
    let cv = carve_at(src, len, cx.tb, body);
    if cv.err != 0 { gerr(cv.err) }
    else {
-      let fr0 = gbind(gbind(gempty(), cv.base, 2, 0, 0, 0), cv.reg, 3, cv.k, 0, 0);
+      let fr0 = gbind(gbind(gempty(), cv.base, 2, 0, 0 - 1, 0, 0), cv.reg, 3, cv.k, 0 - 1, 0, 0);
       gen_main_lets(src, len, cv.after, gwith(cx, fr0), 0, 2, cv)
    }
 }
@@ -1544,10 +1826,10 @@ fn gen_main_walk(src: Region, len: Int, cx: GCx, body: Int) -> GOut {
 
 fn params_frame(ps: Params) -> GSlots {
    let f0 = gempty();
-   let f1 = if ps.n > 0 { gbind(f0, Eval::param_span(ps, 0), 1, 0, 0, 0) } else { f0 };
-   let f2 = if ps.n > 1 { gbind(f1, Eval::param_span(ps, 1), 1, 1, 0, 0) } else { f1 };
-   let f3 = if ps.n > 2 { gbind(f2, Eval::param_span(ps, 2), 1, 2, 0, 0) } else { f2 };
-   if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0, 0) } else { f3 }
+   let f1 = if ps.n > 0 { gbind(f0, Eval::param_span(ps, 0), 1, 0, 0 - 1, 0, 0) } else { f0 };
+   let f2 = if ps.n > 1 { gbind(f1, Eval::param_span(ps, 1), 1, 1, 0 - 1, 0, 0) } else { f1 };
+   let f3 = if ps.n > 2 { gbind(f2, Eval::param_span(ps, 2), 1, 2, 0 - 1, 0, 0) } else { f2 };
+   if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0 - 1, 0, 0) } else { f3 }
 }
 
 fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, ir: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx =
@@ -1969,4 +2251,83 @@ test fn the_input_path_keeps_the_shared_refusal_order() -> Unit {
    let arity = compile_str("mod Main\nconst K: Int = 8;\nfn s(x: Int) -> Int { x + 1 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { s(c, 1) }\n}\n"::String<512>, r, ir);
    Assert::check(arity.err == 11, "an emitted call matches its declared arity");
    Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+// ── the plex in the frame — the record local's own cells ──────────────────
+
+test fn a_mutable_record_local_occupies_its_rows_words_of_the_plex() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let bare = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\n7\n}\n"::String<512>, r, ir);
+   Assert::check(bare.err == 0, "the carve alone compiles");
+   Assert::check(u64_at(r, 160) == 8, "and its plex is the carve and nothing else");
+   let held = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a\n}\n"::String<512>, r, ir);
+   Assert::check(held.err == 0, "a mutable record local compiles");
+   Assert::check(u64_at(r, 160) == 24, "its two words stand in the plex though both leaves FOLD and one is never read");
+   let stored = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut 2;\nw.a\n}\n"::String<512>, r, ir);
+   Assert::check(stored.err == 0, "a store into one of them compiles");
+   Assert::check(u64_at(r, 160) == 24, "and moves no word of the plex — the local was already memory");
+   let nested = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h.s with mut 4;\nz.h.s\n}\n"::String<512>, r, ir);
+   Assert::check(nested.err == 0, "a nested path stores through the composed offset");
+   Assert::check(u64_at(r, 160) == 24, "and the composed row is the same two words");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+test fn a_field_path_resolves_against_the_table_and_nowhere_else() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let nofield = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.c with mut 2;\nw.a\n}\n"::String<512>, r, ir);
+   Assert::check(nofield.err == 1, "a field no row declares is no address to store at");
+   let stops = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h with mut 4;\nz.g\n}\n"::String<512>, r, ir);
+   Assert::check(stops.err == 1, "a path that stops on a record names no word");
+   let bare = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw\n}\n"::String<512>, r, ir);
+   Assert::check(bare.err == 1, "a record is not one number, on the emitted path too");
+   let notrow = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: Int = 4;\nw\n}\n"::String<512>, r, ir);
+   Assert::check(notrow.err == 1, "a mutable local's declared type is a RECORD row or nothing");
+   let crossed = compile_str("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = A { s: 4 };\nz.g\n}\n"::String<512>, r, ir);
+   Assert::check(crossed.err == 1, "the literal's head is the declared row, or it is no shape");
+   let short = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4 };\nw.a\n}\n"::String<512>, r, ir);
+   Assert::check(short.err == 1, "under-cover refuses at the binder — the fold's own law (Law 4)");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+test fn the_store_envelope_is_four_and_a_fifth_names_it() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let four = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 1, b: 2 };\nw.a with mut 1;\nw.a with mut 2;\nw.a with mut 3;\nw.a with mut 4;\nw.a\n}\n"::String<512>, r, ir);
+   Assert::check(four.err == 0, "four stores are the shape");
+   let five = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 1, b: 2 };\nw.a with mut 1;\nw.a with mut 2;\nw.a with mut 3;\nw.a with mut 4;\nw.a with mut 5;\nw.a\n}\n"::String<512>, r, ir);
+   Assert::check(five.err == 18, "a fifth names the store envelope");
+   Assert::check(Eval::MAX_STORES == 4, "the envelope has ONE declaration");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+test fn a_store_widens_the_locals_interval_and_the_exit_law_reads_it() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let byte = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut (Bytes::at(q, 0))::Int % 100;\nw.a + w.b\n}\n"::String<512>, r, ir);
+   Assert::check(byte.err == 0, "0..99 joined with the leaves proves 0..199 for the exit");
+   let wide = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut (Bytes::at(q, 0))::Int;\nw.a + w.b\n}\n"::String<512>, r, ir);
+   Assert::check(wide.err == 2, "0..255 joined with 40 does not fit the exit — refused, never masked");
+   let read = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw.a with mut Floor::read_bytes(0, q, K);\nw.a\n}\n"::String<512>, r, ir);
+   Assert::check(read.err == 2, "the kernel's -4095..len joins in whole, and does not fit either");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+test fn the_record_local_counts_and_writes_byte_for_byte() -> Unit {
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
+   let a = Region { offset: base, size: ELF_SCRATCH };
+   let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let g = compile_twice("mod Main\nrecord A { s: Int }\nrecord Q { h: A, g: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut z: Q = Q { h: A { s: 40 }, g: 2 };\nz.h.s with mut (Bytes::at(q, 0))::Int % 100;\nz.h.s + z.g\n}\n"::String<512>, a, b, ir);
+   Assert::check(g.e1 == 0, "the nested store compiles");
+   Assert::check(g.e1 == g.e2, "twice, to the same verdict");
+   Assert::check(g.s1 == g.s2, "and the same declared size");
+   Assert::check(g.same, "the two images are byte-equal");
+   Assert::check(g.sealed, "and neither wrote past the size it declared");
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
