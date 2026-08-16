@@ -22,6 +22,12 @@ mod Table
 // for usize, the Floor-facing alias of the same wide word, outside this
 // roster for the same reason.
 //
+// Holes in the SPELLING, not in the widths: 10 answers `ty_size` with 64,
+// because the list descriptor is two usize words and a width is not a
+// spelling. `usize` stays unspellable as a declared type — nothing here
+// admits it, and the roster cell pins that — while the number it declares
+// is read exactly once, by `desc_bits`.
+//
 // The floats (f8 f16 f32 f64) are NOT on this roster: the fold word is the
 // checked i64 and a float has no exact fold in it. They are a later slice's
 // and refuse here as any non-scalar word does, with -1.
@@ -118,11 +124,20 @@ fn ty_size(code: Int) -> Int {
    else if code == 6 { 16 }               // u16
    else if code == 7 { 32 }               // u32
    else if code == 9 { 8 }                // byte
+   else if code == 10 { 64 }              // usize — `type usize = u64` (Floor.ckh:45)
+                                          //         reading `newtype u64 { size: 64 }`
+                                          //         (Floor.ckh:32): one alias, one width
    else if code == 11 { 8 }               // Bool
    else if code == 12 { 1 }               // bit
    else if code == 13 { 32 }              // Char
    else { 0 }                             // off the roster: no declared width
 }
+
+// A list VALUE is the two-word descriptor stdlib/Types.ck:104 declares —
+// `(| position: usize, len: usize |)`, the same two words `String` carries.
+// The element type and the bound are compile-time only: they fix the stride
+// and the reservation, never the width of the value. Spelled once, here.
+fn desc_bits() -> Int = 2 * ty_size(10)
 
 // The declared width, met by the value at the DECLARATION site — both
 // directions, no slack (Law 4).
@@ -132,7 +147,12 @@ fn fit_ok(code: Int, v: Int) -> Bool = (v >= ty_min(code)) && (v <= ty_max(code)
 
 fn nil_span() -> Span = Span { start: 0, end: 0 }
 
-fn no_entry() -> Entry = Entry { kind: 0, name: nil_span(), code: 0 - 1, size: 0, at: 0 - 1 }
+// `erow: -1, n: 0` on every row that is not a list: the absence of an
+// element and the absence of a bound, the same two numbers `no_entry`
+// carries, so no kind reads another kind's field and finds a plausible
+// number there (Law 4 — exact both directions).
+fn no_entry() -> Entry =
+   Entry { kind: 0, name: nil_span(), code: 0 - 1, size: 0, at: 0 - 1, erow: 0 - 1, n: 0 }
 
 fn empty_table() -> Table =
    Table {
@@ -142,29 +162,33 @@ fn empty_table() -> Table =
       e8: no_entry(), e9: no_entry(), e10: no_entry(), e11: no_entry(),
       e12: no_entry(), e13: no_entry(), e14: no_entry(), e15: no_entry(),
       e16: no_entry(), e17: no_entry(), e18: no_entry(), e19: no_entry(),
+      e20: no_entry(), e21: no_entry(), e22: no_entry(), e23: no_entry(),
    }
 
 fn const_row(name: Span, code: Int, init: Int) -> Entry =
-   Entry { kind: 2, name: name, code: code, size: ty_size(code), at: init }
+   Entry { kind: 2, name: name, code: code, size: ty_size(code), at: init, erow: 0 - 1, n: 0 }
 
 // A fn's declared return is `Int` — the whole accepted shape's return — so
 // its row's code is 1 and its width the fold word's own.
 fn fn_row(name: Span, body: Int) -> Entry =
-   Entry { kind: 3, name: name, code: 1, size: ty_size(1), at: body }
+   Entry { kind: 3, name: name, code: 1, size: ty_size(1), at: body, erow: 0 - 1, n: 0 }
 
 // A record's own type is the row: no roster spelling names it, so its code
 // is 0 — the one number `scalar_of` never returns and `no_entry` never
 // carries. Its width is the Σ-layout law's total, computed by the caller
 // that read the field list, and `at` is where that list stands.
 fn record_row(name: Span, size: Int, fields: Int) -> Entry =
-   Entry { kind: 4, name: name, code: 0, size: size, at: fields }
+   Entry { kind: 4, name: name, code: 0, size: size, at: fields, erow: 0 - 1, n: 0 }
 
 // A seeded scalar row is a CONSTANT: computed where it is asked, never
 // stored, because the roster is a number the compiler computes from its own
 // source (CLAUDE.md §1 — what the finished language makes a constant).
 fn seed_row(src: Region, sp: Span) -> Entry {
    let c = scalar_of(src, sp);
-   if c < 0 { no_entry() } else { Entry { kind: 1, name: sp, code: c, size: ty_size(c), at: 0 - 1 } }
+   if c < 0 { no_entry() }
+   else {
+      Entry { kind: 1, name: sp, code: c, size: ty_size(c), at: 0 - 1, erow: 0 - 1, n: 0 }
+   }
 }
 
 fn pick_entry(i: Int, w: Int, nv: Entry, ov: Entry) -> Entry = if i == w { nv } else { ov }
@@ -185,6 +209,8 @@ fn add_row(t: Table, e: Entry) -> Table =
       e14: pick_entry(t.n, 14, e, t.e14), e15: pick_entry(t.n, 15, e, t.e15),
       e16: pick_entry(t.n, 16, e, t.e16), e17: pick_entry(t.n, 17, e, t.e17),
       e18: pick_entry(t.n, 18, e, t.e18), e19: pick_entry(t.n, 19, e, t.e19),
+      e20: pick_entry(t.n, 20, e, t.e20), e21: pick_entry(t.n, 21, e, t.e21),
+      e22: pick_entry(t.n, 22, e, t.e22), e23: pick_entry(t.n, 23, e, t.e23),
    }
 
 fn row_of(t: Table, i: Int) -> Entry {
@@ -208,23 +234,96 @@ fn row_of(t: Table, i: Int) -> Entry {
    else if i == 16 { t.e16 }
    else if i == 17 { t.e17 }
    else if i == 18 { t.e18 }
-   else { t.e19 }
+   else if i == 19 { t.e19 }
+   else if i == 20 { t.e20 }
+   else if i == 21 { t.e21 }
+   else if i == 22 { t.e22 }
+   else { t.e23 }
 }
+
+// ── the list instantiation ────────────────────────────────────────────────
+// One row per distinct `List<T, N>`, and the row IS the type — code 0, the
+// number no roster spelling returns, exactly as a record's. `at` is -1 for
+// the seeded row's own reason: the declaration this row reads is
+// stdlib/Types.ck's, not this program's. And it carries NO NAME: its
+// identity is `(erow, n)`, which is why `is_named` steps the name walk over
+// it and why registering it twice registers it once.
+//
+// A row is what forces registration at all. Every number below is computed
+// where it is asked, as a seeded row's is — but a frame binding carries a
+// ROW INDEX (Eval::Slots.r, Lower::GSlots.r), and a row computed where it is
+// asked has no index to carry.
+fn list_row(erow: Int, n: Int) -> Entry =
+   Entry { kind: 5, name: nil_span(), code: 0, size: desc_bits(), at: 0 - 1, erow: erow, n: n }
+
+// Three numbers, none of them stored: the row carries `(erow, n)` and every
+// address follows from them, exactly as a seeded scalar row's width follows
+// from the roster. Storing a stride would be a second place for one number
+// to live.
+
+// The stride is the ELEMENT's declared width — Eval::field_w's law, one axis
+// over: a field reads its own type's width to place the next field, and an
+// element reads its own type's width to place the next element. `erow` -1 is
+// the `Int` leaf, so the leaf's roster row answers; any other `erow` is a
+// registered record row, and its `size` is the Σ-layout total it carries.
+fn list_stride(t: Table, e: Entry) -> Int =
+   if e.erow < 0 { ty_size(1) } else { row_of(t, e.erow).size }
+
+// The whole bound is reserved, always: `N` is a maximum and not a length
+// (docs/values.md), so every index in `0..N-1` is a position the compiler
+// has already computed — Law 1's number, in bits.
+fn list_res(t: Table, e: Entry) -> Int = list_stride(t, e) * e.n
+
+// The Σ-offset law's uniform case: every element is the same width, so the
+// sum of the widths standing before element `i` is stride × i.
+fn list_off(t: Table, e: Entry, i: Int) -> Int = list_stride(t, e) * i
 
 // ── the one lookup ────────────────────────────────────────────────────────
 // The seeded scalar rows answer first: they exist before any program does,
 // and the duplicate law makes a registered row that spells one impossible,
 // so the order is an order of EXISTENCE, never a precedence rule.
-//
-// rec<20>: MAX_ROWS bounds the registered rows, and `n` is never past it —
-// `insert` refuses a twenty-first before `add_row` runs.
-fn rec<20> index_named(src: Region, t: Table, sp: Span, i: Int) -> Int {
+
+// A list row is STRUCTURAL — it is `(erow, n)`, and nothing spells it — so
+// the name walk steps over it. Its `name` is the nil span, and a nil span
+// compares equal to another nil span, which is exactly the phantom this
+// answer refuses. One line, one law, no per-kind branch anywhere else.
+fn is_named(kind: Int) -> Bool = kind != 5
+
+// rec<24>: MAX_ROWS bounds the registered rows, and `n` is never past it —
+// `insert` refuses a twenty-fifth before `add_row` runs.
+fn rec<24> index_named(src: Region, t: Table, sp: Span, i: Int) -> Int {
    if i >= t.n { 0 - 1 }
    else {
       let e = row_of(t, i);
-      if Token::span_eq(src, sp.start, sp.end, e.name.start, e.name.end) { i }
+      if is_named(e.kind) && Token::span_eq(src, sp.start, sp.end, e.name.start, e.name.end) { i }
       else { index_named(src, t, sp, i + 1) }
    }
+}
+
+// The same walk, over the same rows, by the numbers a list row carries
+// instead of the name it does not. rec<24> for the same reason.
+fn rec<24> index_list(t: Table, erow: Int, n: Int, i: Int) -> Int {
+   if i >= t.n { 0 - 1 }
+   else {
+      let e = row_of(t, i);
+      if ((e.kind == 5) && (e.erow == erow)) && (e.n == n) { i }
+      else { index_list(t, erow, n, i + 1) }
+   }
+}
+
+fn list_index(t: Table, erow: Int, n: Int) -> Int = index_list(t, erow, n, 0)
+
+// Monomorphisation, and the ONE place an instantiation becomes a row. A
+// spelling of an instantiation already registered is that same row: err 0,
+// the table unchanged. This is not an exemption from the duplicate law — a
+// list row has no name, so there is no second spelling of a NAME to refuse,
+// and `List<Int,4>` written in four functions is one type either way. A row
+// past MAX_ROWS is err 1, the same defensive refusal `insert` carries: pass
+// 1 refuses a fifth distinct instantiation (err 19) before this runs.
+fn list_insert(t: Table, erow: Int, n: Int) -> Reg {
+   if index_list(t, erow, n, 0) >= 0 { Reg { err: 0, tb: t } }
+   else if t.n >= MAX_ROWS { Reg { err: 1, tb: t } }
+   else { Reg { err: 0, tb: add_row(t, list_row(erow, n)) } }
 }
 
 fn index_of(src: Region, t: Table, sp: Span) -> Int = index_named(src, t, sp, 0)
@@ -244,9 +343,9 @@ fn has(src: Region, t: Table, sp: Span) -> Bool = lookup(src, t, sp).kind != 0
 // One registration. A name that already has a row is err 9 — the duplicate
 // law, and the only law this registry has. A row past MAX_ROWS is err 1, a
 // DEFENSIVE refusal no accepted program reaches: Recognize's pass 1 refuses
-// a ninth const (err 7), a ninth fn (err 12) and a fifth record (err 16)
-// before any registration runs, so the twenty fields are exactly the
-// declarations the shape admits.
+// a ninth const (err 7), a ninth fn (err 12), a fifth record (err 16) and a
+// fifth list instantiation (err 19) before any registration runs, so the
+// twenty-four fields are exactly the declarations the shape admits.
 fn insert(src: Region, t: Table, e: Entry) -> Reg {
    if has(src, t, e.name) { Reg { err: 9, tb: t } }
    else if t.n >= MAX_ROWS { Reg { err: 1, tb: t } }
@@ -279,33 +378,36 @@ test fn a_declared_width_is_the_leafs_own_size_field() -> Unit {
    Assert::check(ty_size(12) == 1, "`bit` is ONE bit — a byte count would round it up");
    Assert::check(ty_size(11) == 8 && ty_size(13) == 32, "Bool is 8 and Char is 32");
    Assert::check(ty_size(0 - 1) == 0 && ty_size(8) == 0, "an off-roster code has no declared width");
+   Assert::check(ty_size(10) == 64, "usize is u64 (Floor.ckh) — unspellable, and still 64 bits wide");
+   Assert::check(desc_bits() == 128, "a list value is two usize words, Types.ck's own descriptor");
 }
 
 test fn the_table_holds_exactly_the_declaration_envelope() -> Unit {
-   Assert::check(MAX_ROWS == 20, "twenty fields, twenty rows");
-   Assert::check(MAX_ROWS == (MAX_CONSTS + MAX_FNS) + MAX_RECORDS,
-      "the capacity IS the shape's own caps, summed");
+   Assert::check(MAX_ROWS == 24, "twenty-four fields, twenty-four rows");
+   Assert::check(MAX_ROWS == ((MAX_CONSTS + MAX_FNS) + MAX_RECORDS) + MAX_LISTS,
+      "the capacity IS the shape's own caps, summed — an instantiation is a row like any other");
    Assert::check(MAX_FIELDS == 4, "a record declares at most four fields");
+   Assert::check(MAX_LIST_N == 16, "and a list declares a bound of at most sixteen elements");
 }
 
-// Twenty rows land and are read back; a twenty-first is the defensive
+// Twenty-four rows land and are read back; a twenty-fifth is the defensive
 // refusal. Both directions: the filled table answers every name it took, and
 // answers nothing for a name it did not.
-fn rec<21> fill(src: Region, t: Table, k: Int) -> Table {
-   if k >= 20 { t }
+fn rec<25> fill(src: Region, t: Table, k: Int) -> Table {
+   if k >= 24 { t }
    else { fill(src, insert(src, t, const_row(Span { start: k, end: k + 1 }, 1, k)).tb, k + 1) }
 }
 
-test fn twenty_rows_land_and_a_twenty_first_refuses() -> Unit {
-   let src = Bytes::of_str("abcdefghijklmnopqrstu"::String);
+test fn twenty_four_rows_land_and_a_twenty_fifth_refuses() -> Unit {
+   let src = Bytes::of_str("abcdefghijklmnopqrstuvwxy"::String);
    let full = fill(src, empty_table(), 0);
-   let over = insert(src, full, const_row(Span { start: 20, end: 21 }, 1, 99));
-   Assert::check(full.n == 20, "every row of the envelope landed");
-   Assert::check(row_of(full, 0).at == 0 && row_of(full, 19).at == 19,
+   let over = insert(src, full, const_row(Span { start: 24, end: 25 }, 1, 99));
+   Assert::check(full.n == 24, "every row of the envelope landed");
+   Assert::check(row_of(full, 0).at == 0 && row_of(full, 23).at == 23,
       "the first and the last row read back their own positions");
-   Assert::check(over.err == 1 && over.tb.n == 20,
-      "a twenty-first is refused and the twenty are untouched");
-   Assert::check(lookup(src, full, Span { start: 20, end: 21 }).kind == 0,
+   Assert::check(over.err == 1 && over.tb.n == 24,
+      "a twenty-fifth is refused and the twenty-four are untouched");
+   Assert::check(lookup(src, full, Span { start: 24, end: 25 }).kind == 0,
       "a name no row spells is the absence");
 }
 
@@ -326,6 +428,68 @@ test fn a_record_row_carries_its_layout_total_and_where_its_fields_stand() -> Un
       "a name no row spells has no index");
    Assert::check(index_of(src, r.tb, Span { start: 0, end: 0 }) == (0 - 1),
       "a seeded scalar row is computed, never stored, so it has no index either");
+}
+
+// A list row is the record row's twin one axis over: the record row carries
+// its Σ-total and WHERE its fields stand, the list row carries its element
+// and its bound and every address follows.
+test fn a_list_row_carries_its_stride_and_its_reservation() -> Unit {
+   let src = Bytes::of_str("P"::String);
+   let ls = list_insert(empty_table(), 0 - 1, 4);
+   let e = row_of(ls.tb, list_index(ls.tb, 0 - 1, 4));
+   Assert::check((e.kind == 5 && e.code == 0) && e.at == (0 - 1),
+      "kind 5, no scalar names it, and the declaration it reads is Types.ck's");
+   Assert::check(e.size == 128,
+      "the VALUE is the two-word descriptor — never the reservation");
+   Assert::check(list_stride(ls.tb, e) == 64 && list_res(ls.tb, e) == 256,
+      "an Int element strides its own declared width; four of them reserve 256 bits");
+   Assert::check(list_off(ls.tb, e, 0) == 0 && list_off(ls.tb, e, 2) == 128,
+      "and an element stands at stride × i, the Σ-offset law's uniform case");
+   let r = insert(src, empty_table(), record_row(Span { start: 0, end: 1 }, 128, 7));
+   let rl = list_insert(r.tb, 0, 4);
+   let re = row_of(rl.tb, list_index(rl.tb, 0, 4));
+   Assert::check(re.size == 128, "a list OF records is still two words wide");
+   Assert::check(list_stride(rl.tb, re) == 128 && list_res(rl.tb, re) == 512,
+      "and strides its element row's Σ-layout total, four of them reserving 512 bits");
+   Assert::check(list_off(rl.tb, re, 2) == 256, "the one offset law, over the wider element");
+}
+
+// Monomorphisation: the identity is the numbers, so the spelling count is
+// not a row count, and two different bounds are two different types.
+test fn one_instantiation_is_one_row_however_often_it_is_spelled() -> Unit {
+   let a = list_insert(empty_table(), 0 - 1, 4);
+   let b = list_insert(a.tb, 0 - 1, 4);
+   let c = list_insert(b.tb, 0 - 1, 8);
+   Assert::check((a.err == 0 && a.tb.n == 1) && (b.err == 0 && b.tb.n == 1),
+      "the second spelling of List<Int,4> takes no second row — and is not the duplicate law");
+   Assert::check(list_index(b.tb, 0 - 1, 4) == 0, "both spellings answer with the one index");
+   Assert::check((c.err == 0 && c.tb.n == 2) && (list_index(c.tb, 0 - 1, 8) == 1),
+      "List<Int,8> is another type and takes its own row");
+   Assert::check(list_index(c.tb, 0 - 1, 2) == (0 - 1),
+      "and an instantiation no row carries has no index");
+   Assert::check(list_index(c.tb, 0, 4) == (0 - 1),
+      "the element is half the identity: List<P,4> is not List<Int,4>");
+}
+
+// The name walk and the number walk read the SAME rows and never each
+// other's: a structural row is invisible to one and the only thing the other
+// sees.
+test fn a_structural_row_answers_no_name() -> Unit {
+   let src = Bytes::of_str("Q"::String);
+   let l = list_insert(empty_table(), 0 - 1, 4);
+   Assert::check(is_named(4) && !is_named(5), "kind 5 is the one kind no name reaches");
+   Assert::check(index_of(src, l.tb, Span { start: 0, end: 0 }) == (0 - 1),
+      "a list row's nil name is not a name the nil span spells");
+   Assert::check(index_of(src, l.tb, Span { start: 0, end: 1 }) == (0 - 1),
+      "and it spells no other name either");
+   Assert::check(lookup(src, l.tb, Span { start: 0, end: 1 }).kind == 0,
+      "so a lookup over a table of list rows alone is the absence");
+   let r = insert(src, l.tb, record_row(Span { start: 0, end: 1 }, 128, 3));
+   Assert::check(r.err == 0 && r.tb.n == 2,
+      "a named row lands past it — a structural row is no phantom duplicate");
+   Assert::check((index_of(src, r.tb, Span { start: 0, end: 1 }) == 1) &&
+      (list_index(r.tb, 0 - 1, 4) == 0),
+      "and each walk answers with its own row's index");
 }
 
 test fn a_record_may_not_respell_any_other_name() -> Unit {

@@ -6,12 +6,13 @@ uniqueness law over all of it. A name is a row or it is unknown — there is no
 second register, no per-kind table and no shadowing (Law 2: one name, one
 meaning).
 
-Four kinds of row today, one law over them:
+Five kinds of row today, one law over them:
 
     1  scalar leaf   the roster below — `Int`, `i8`, `Bool`, `Char`, …
     2  const         a `const NAME: T = <expr>;` declaration
     3  fn            a `fn NAME(…) -> Int { … }` declaration
     4  record        a `record NAME { f: Int, … }` declaration
+    5  list          one distinct concrete `List<T, N>` instantiation
 
 The scalar rows are SEEDED: the roster is a number the compiler computes
 from ITS OWN source, so the table is born full — every scalar spelling
@@ -19,46 +20,74 @@ answers a lookup before one declaration has been registered, and a program
 that declares `const Int` is a SECOND SPELLING of a name that already has a
 row (err 9, the duplicate law). A seeded row is a constant, so it is
 computed where it is asked and never stored; the registered rows are the
-twenty the declaration envelope admits (`MAX_ROWS`). Records took kind 4 of
-this same table under this same uniqueness law — their `size` is the
-Σ-layout law's own total (Eval.ckh) — and data will take the next kind,
-exactly as monomorphization later inserts instances here: coherence in the
-real sense, which is why the row carries `size` from the first day.
+twenty-four the declaration envelope admits (`MAX_ROWS`). Records took kind
+4 of this same table under this same uniqueness law — their `size` is the
+Σ-layout law's own total (Eval.ckh) — and kind 5 is the monomorphization
+this paragraph predicted, arrived: one row per distinct `List<T, N>`,
+inserted here, coherence in the real sense, which is why the row carried
+`size` from the first day. `data` takes the next kind.
 
-Every row is `(name -> kind, code, size, at)`:
+A list row is STRUCTURAL: its identity is `(erow, n)` and not a spelling, so
+it carries no name at all. Two spellings of `List<Int,4>` are ONE row and
+`List<Int,4>` / `List<Int,8>` are two; the name lookup steps over it
+(`is_named`) and `list_insert` is idempotent — an instantiation already
+registered answers with the row it already has, and the duplicate law never
+fires on it. That is not an exemption from Law 2: a second spelling of a
+NAME still refuses, and a list row has no name to respell.
+
+Every row is `(name -> kind, code, size, at, erow, n)`:
 
   · `code` names the type — a scalar row's own roster code, a const's
     declared type code, a fn's declared return (`Int`, code 1), and 0 for a
-    record, whose type IS the row itself and which no scalar names;
+    record and for a list, whose type IS the row itself and which no scalar
+    names;
   · `size` is that type's DECLARED WIDTH IN BITS, read off the leaf's row in
     stdlib/Floor.ckh — bits, not bytes, because `bit` is one bit wide and
     nothing rounds, nothing truncates (Law 4). A record's width is the
     Σ-layout law's total: the sum of its fields' declared widths, no
-    padding and no slack, exact both directions;
+    padding and no slack, exact both directions. A list's width is the
+    two-word descriptor stdlib/Types.ck declares — `(| position: usize,
+    len: usize |)`, so `desc_bits()` — and NEVER the reservation: `T` and
+    `size` are compile-time only, fixing the stride and the reservation,
+    never the two words a list value occupies;
   · `at` is where the row's own value stands in the source — a const's
     initializer, a fn's body, a record's field list — and -1 for a seeded
-    row, whose declaration is Floor.ckh's and not this program's.
+    row, whose declaration is Floor.ckh's and not this program's, and for a
+    list row, whose declaration is stdlib/Types.ck's for the same reason;
+  · `erow` and `n` are the list row's own two numbers: the element's ROW
+    INDEX — -1 for the `Int` leaf, the `Field.row` convention (Eval.ckh) —
+    and the declared bound. Every other kind carries -1 and 0. The stride,
+    the reservation and an element's offset are NOT stored: they are
+    computed where they are asked (`list_stride`, `list_res`, `list_off`),
+    the seeded row's own law one axis over.
 
 Impl and tests in Table.ck.
 """
 
 /// <summary>The shape's declaration caps and the table's own capacity: the
 /// registered rows are exactly the declarations the accepted shape admits,
-/// so `MAX_ROWS` is not a second number — it is the sum of the three, and
+/// so `MAX_ROWS` is not a second number — it is the sum of the four, and
 /// the `Table` record below carries exactly that many fields. Recognize's
 /// pass-1 guards, Eval's pigeonhole theorems and this registry read these
 /// SAME declarations. They live here, the lowest module that needs them,
 /// because module references are acyclic (E0601).
 ///
-/// `MAX_FIELDS` is not a row cap: a field is not a name of the program's
-/// one visibility set, it is a position inside ONE row's layout, and the
-/// row carries where its field list stands, never a copy of it. It stands
-/// here beside the record cap because the Σ-layout law reads both.</summary>
+/// `MAX_LISTS` IS a row cap — an instantiation is a row like any other, and
+/// a fifth distinct one is err 19. `MAX_FIELDS` and `MAX_LIST_N` are not: a
+/// field is not a name of the program's one visibility set, it is a
+/// position inside ONE row's layout, and a bound is a number inside ONE
+/// list row — the row carries where its field list stands and how many
+/// elements it reserves, never a copy of either. They stand here beside the
+/// caps they belong to because the Σ-layout law reads all of them. A bound
+/// outside `1..=MAX_LIST_N` is err 20; 16 is the element walk's own `rec<16>`
+/// literal, so the two numbers are one number.</summary>
 const MAX_CONSTS: Int = 8;
 const MAX_FNS: Int = 8;
 const MAX_RECORDS: Int = 4;
 const MAX_FIELDS: Int = 4;
-const MAX_ROWS: Int = (MAX_CONSTS + MAX_FNS) + MAX_RECORDS;
+const MAX_LISTS: Int = 4;
+const MAX_LIST_N: Int = 16;
+const MAX_ROWS: Int = ((MAX_CONSTS + MAX_FNS) + MAX_RECORDS) + MAX_LISTS;
 
 /// <summary>The i64 row's own declared floor and ceiling — and so the fold
 /// word's, because the fold word IS `i64`. One declaration: `ty_min`/
@@ -71,11 +100,12 @@ const MIN_INT: Int = (0 - 9223372036854775807) - 1;
 
 /// <summary>One row. `kind` 0 is the absence — the value a lookup returns
 /// for a name no row spells.</summary>
-record Entry { kind: Int, name: Span, code: Int, size: Int, at: Int }
+record Entry { kind: Int, name: Span, code: Int, size: Int, at: Int, erow: Int, n: Int }
 
 /// <summary>The registry: `n` rows filled, in registration order (the
-/// records in source order, then the consts, then the fns). Twenty fields
-/// because `MAX_ROWS` is twenty — the record IS the capacity, and
+/// records in source order, then the list instantiations, then the consts,
+/// then the fns). Twenty-four fields because `MAX_ROWS` is twenty-four —
+/// the record IS the capacity, and
 /// `the_table_holds_exactly_the_declaration_envelope` pins the two
 /// equal.</summary>
 record Table {
@@ -85,13 +115,15 @@ record Table {
    e8: Entry, e9: Entry, e10: Entry, e11: Entry,
    e12: Entry, e13: Entry, e14: Entry, e15: Entry,
    e16: Entry, e17: Entry, e18: Entry, e19: Entry,
+   e20: Entry, e21: Entry, e22: Entry, e23: Entry,
 }
 
 /// <summary>One registration step's outcome: `err` 0 carries the table with
 /// the row in it; err 9 is the duplicate law — a name that already has a
 /// row, a seeded scalar's included — and err 1 the defensive refusal of a
 /// row past `MAX_ROWS`, which pass 1 refused first with its own exact code
-/// (7 consts, 12 fns, 16 records) and no accepted program can reach.</summary>
+/// (7 consts, 12 fns, 16 records, 19 list instantiations) and no accepted
+/// program can reach.</summary>
 record Reg { err: Int, tb: Table }
 
 // ── the scalar roster — one code per declared type ────────────────────────
@@ -100,9 +132,11 @@ record Reg { err: Int, tb: Table }
 /// scalar. Transparent aliases share their target's code — `Int` IS `i64`,
 /// `Size` IS `u16` (stdlib Types.ck), one name and one meaning (Law 2).
 /// 1 i64/Int · 2 i8 · 3 i16 · 4 i32 · 5 u8 · 6 u16/Size · 7 u32 · 9 byte ·
-/// 11 Bool · 12 bit · 13 Char. 8 and 10 are holes: u64 is STRUCK (the fold
-/// word spells half of it) and usize is reserved beside it — both return
-/// with the wide-word slice.</summary>
+/// 11 Bool · 12 bit · 13 Char. 8 and 10 are holes in the SPELLING roster:
+/// u64 is STRUCK (the fold word spells half of it) and usize is reserved
+/// beside it — both return with the wide-word slice. Neither is a hole in
+/// `ty_size`: 10 has a declared width because the list descriptor is
+/// spelled in usize and a width is not a spelling.</summary>
 fn scalar_of(src: Region, sp: Span) -> Int
 
 /// <summary>`scalar_of` over a token: the type word is an IDENT and nothing
@@ -127,6 +161,12 @@ fn ty_max(code: Int) -> Int
 /// has no declared width: 0.</summary>
 fn ty_size(code: Int) -> Int
 
+/// <summary>The width of a list VALUE in bits: the two-word descriptor
+/// stdlib/Types.ck declares, `2 × ty_size(10)`. Spelled once, here, so no
+/// second number can disagree with it — and a fn, not a const, because the
+/// bootstrap does not fold a call in a const initializer.</summary>
+fn desc_bits() -> Int
+
 /// <summary>Whether `v` meets code `code`'s declared width — both
 /// directions, no slack (Law 4). The DECLARATION site is where a width
 /// judges.</summary>
@@ -137,7 +177,7 @@ fn fit_ok(code: Int, v: Int) -> Bool
 /// <summary>The absence: kind 0, no code, no width, nowhere.</summary>
 fn no_entry() -> Entry
 
-/// <summary>The table before any declaration is registered — twenty
+/// <summary>The table before any declaration is registered — twenty-four
 /// absences. It is not empty: every scalar spelling already answers, because
 /// the roster is seeded, not registered.</summary>
 fn empty_table() -> Table
@@ -163,6 +203,47 @@ fn fn_row(name: Span, body: Int) -> Entry
 /// (Eval::field_of is the ONE law that reads them).</summary>
 fn record_row(name: Span, size: Int, fields: Int) -> Entry
 
+/// <summary>The row ONE `List<T, N>` instantiation spells: `code` 0 — the
+/// type IS the row, exactly as a record's is — `size` the descriptor's two
+/// words, `at` -1 because the declaration this row reads is
+/// stdlib/Types.ck's and not this program's, and `(erow, n)` its whole
+/// identity. It carries no name: nothing spells it, so nothing can respell
+/// it.</summary>
+fn list_row(erow: Int, n: Int) -> Entry
+
+/// <summary>The element's declared width in bits — the stride, and so the
+/// distance between two neighbours. `Eval::field_w`'s law one axis over: a
+/// leaf reads its roster row, a record element reads the Σ-layout total its
+/// own row carries. `erow` -1 is the `Int` leaf.</summary>
+fn list_stride(t: Table, e: Entry) -> Int
+
+/// <summary>The reservation in bits: stride × the declared bound. Law 1's
+/// number — the whole bound is laid, always, because `N` is a maximum and
+/// not a length (docs/values.md) and every index in `0..N-1` must be a
+/// position the compiler already computed.</summary>
+fn list_res(t: Table, e: Entry) -> Int
+
+/// <summary>Where element `i` stands inside the reservation, in bits: the
+/// Σ-offset law's uniform case, stride × i.</summary>
+fn list_off(t: Table, e: Entry, i: Int) -> Int
+
+/// <summary>Whether a row of kind `kind` answers to a name. Kind 5 is the
+/// one kind that does not: a structural row's identity is its numbers, so
+/// the name walk steps over it and no span ever spells it.</summary>
+fn is_named(kind: Int) -> Bool
+
+/// <summary>The REGISTERED row index of instantiation `(erow, n)`, or -1 —
+/// `index_of` for a row that has numbers where a name would be.</summary>
+fn list_index(t: Table, erow: Int, n: Int) -> Int
+
+/// <summary>Monomorphisation: the row for `(erow, n)`, registering it if it
+/// is new. An instantiation already registered is err 0 and the SAME table —
+/// idempotent, never the duplicate law, because a second spelling of one
+/// instantiation is one instantiation. A row past `MAX_ROWS` is err 1, the
+/// same defensive refusal `insert` carries; pass 1 refused a fifth distinct
+/// instantiation first, with err 19.</summary>
+fn list_insert(t: Table, erow: Int, n: Int) -> Reg
+
 /// <summary>Register one row. A name that already has a row — a seeded
 /// scalar's included — is err 9: the whole point of the registry is that a
 /// second spelling of a name refuses (Law 2).</summary>
@@ -180,5 +261,7 @@ fn has(src: Region, t: Table, sp: Span) -> Bool
 /// <summary>The REGISTERED row index the bytes of `sp` spell, or -1. A
 /// seeded scalar row has no index — it is computed, never stored — so this
 /// answers for the registered rows alone. It is what a frame binding
-/// carries when its value is a record: the row, never a copy of it.</summary>
+/// carries when its value is a record: the row, never a copy of it. A list
+/// row HAS an index and no name, so this never reaches it: `list_index`
+/// does, over the same rows, by the numbers instead.</summary>
 fn index_of(src: Region, t: Table, sp: Span) -> Int
