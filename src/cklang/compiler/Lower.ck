@@ -30,17 +30,52 @@ mod Lower
 // ── outcomes ──────────────────────────────────────────────────────────────
 
 fn gerr(e: Int) -> GOut =
-   GOut { err: e, folded: false, value: 0, lo: 0, hi: 0, after: 0, at: 0, tmax: 0, hit: false, rl: 0 }
+   GOut { err: e, folded: false, value: 0, lo: 0, hi: 0, after: 0, at: 0, tmax: 0, reach: 0, rl: 0 }
 
-fn gfold(v: Int, after: Int, at: Int, tm: Int, hit: Bool) -> GOut =
-   GOut { err: 0, folded: true, value: v, lo: v, hi: v, after: after, at: at, tmax: tm, hit: hit, rl: 0 }
+fn gfold(v: Int, after: Int, at: Int, tm: Int, reach: Int) -> GOut =
+   GOut { err: 0, folded: true, value: v, lo: v, hi: v, after: after, at: at, tmax: tm, reach: reach, rl: 0 }
 
-fn grun(lo: Int, hi: Int, after: Int, at: Int, tm: Int, hit: Bool) -> GOut =
-   GOut { err: 0, folded: false, value: 0, lo: lo, hi: hi, after: after, at: at, tmax: tm, hit: hit, rl: 0 }
+fn grun(lo: Int, hi: Int, after: Int, at: Int, tm: Int, reach: Int) -> GOut =
+   GOut { err: 0, folded: false, value: 0, lo: lo, hi: hi, after: after, at: at, tmax: tm, reach: reach, rl: 0 }
 
 fn gmax(a: Int, b: Int) -> Int = if a > b { a } else { b }
 
 fn gmin(a: Int, b: Int) -> Int = if a < b { a } else { b }
+
+// ── the reached set — the emitted fns, stated by ONE walk ─────────────────
+// Which fns a program emits is a SET, and the check walk computes all of it
+// in one pass: a runtime call to declaration `i` stands as bit i, unioned
+// with everything the callee's own walk reached. Asking the question once
+// per candidate — a whole-program check walk per layout row — asked one
+// walk to answer eight questions it answers in one, which is eight
+// spellings of one fact (Law 2). That is what the old query span bought.
+//
+// The set is `Table::MAX_FNS` bits wide, the layout's own width, and a call
+// to a declaration past that width contributes nothing: the layout has no
+// row for it, so it can be no row's answer either.
+
+// 2^i by doubling, so the roster's width has ONE declaration and no power of
+// two is spelled twice.
+fn rec<8> reach_pow(i: Int, j: Int, p: Int) -> Int =
+   if j >= i { p } else { reach_pow(i, j + 1, p * 2) }
+
+fn reach_bit(i: Int) -> Int =
+   if (i < 0) || (i >= Table::MAX_FNS) { 0 } else { reach_pow(i, 0, 1) }
+
+// Union. A SUM would double-count the fn two call sites name, so the union
+// is the digit walk the language's operators spell.
+fn reach_or(a: Int, b: Int) -> Int = reach_or_from(a, b, 1, 0)
+
+fn rec<8> reach_or_from(a: Int, b: Int, p: Int, i: Int) -> Int {
+   if i >= Table::MAX_FNS { 0 }
+   else if (((a / p) % 2) + ((b / p) % 2)) > 0 { p + reach_or_from(a, b, p * 2, i + 1) }
+   else { reach_or_from(a, b, p * 2, i + 1) }
+}
+
+fn reach_has(rs: Int, i: Int) -> Bool {
+   let b = reach_bit(i);
+   if b == 0 { false } else { ((rs / b) % 2) == 1 }
+}
 
 fn nil_sp() -> Span = Span { start: 0, end: 0 }
 
@@ -209,7 +244,7 @@ fn gen_field_load(src: Region, len: Int, cx: GCx, at: Int, t: Token, i: Int) -> 
    if p.err != 0 { gerr(p.err) }
    else {
       let at1 = e_load(cx, at, slot_addr(cx, p.word));
-      grun(glo(cx.fr, i), ghi(cx.fr, i), p.after, at1, 0, false)
+      grun(glo(cx.fr, i), ghi(cx.fr, i), p.after, at1, 0, 0)
    }
 }
 
@@ -289,15 +324,15 @@ fn lay_zero() -> Lay =
    }
 
 fn gdeeper(cx: GCx) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd + 1, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd + 1, ly: cx.ly }
 
 fn gwith(cx: GCx, fr: GSlots) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: fr, call: cx.call, pd: cx.pd, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: fr, call: cx.call, pd: cx.pd, ly: cx.ly }
 
 // The callee's context: a fresh expression at one more call level. Under
 // `wr` the callee frame's own base and slot count replace the caller's.
 fn gcallee(cx: GCx, fr: GSlots, fb: Int, ns: Int) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: fb, ns: ns, fr: fr, call: cx.call + 1, pd: 0, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: fb, ns: ns, fr: fr, call: cx.call + 1, pd: 0, ly: cx.ly }
 
 // The same walk, silenced to a count. It survives at exactly ONE caller —
 // `ref_probe`, where a DECISION (does this condition refine a slot's
@@ -307,7 +342,7 @@ fn gcallee(cx: GCx, fr: GSlots, fb: Int, ns: Int) -> GCx =
 // One nesting of walk-in-walk, never two — a count walk launches no walk of
 // its own.
 fn gcount(cx: GCx) -> GCx =
-   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: false, wr: false, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd, q: nil_sp(), ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: false, wr: false, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd, ly: cx.ly }
 
 // ── emission helpers — one per op, count and write in one place ───────────
 // Text positions are text-relative throughout: the image's text field starts
@@ -657,7 +692,7 @@ fn text_of(ly: Lay) -> Int = (ly.tmain + Emit::EXIT_RAX_SIZE) + toff_sum(ly, Tab
 // argument parks at temp d + i(runtime-only count), folded arguments park
 // nowhere (a computed value occupies no memory — Law 1).
 
-record GArg { err: Int, done: Bool, has: Bool, folded: Bool, value: Int, lo: Int, hi: Int, tidx: Int, after: Int, at: Int, tmax: Int, hit: Bool }
+record GArg { err: Int, done: Bool, has: Bool, folded: Bool, value: Int, lo: Int, hi: Int, tidx: Int, after: Int, at: Int, tmax: Int, reach: Int }
 
 record GArgs {
    err: Int, n: Int,
@@ -665,7 +700,7 @@ record GArgs {
    f1: Bool, x1: Int, lo1: Int, hi1: Int, t1: Int,
    f2: Bool, x2: Int, lo2: Int, hi2: Int, t2: Int,
    f3: Bool, x3: Int, lo3: Int, hi3: Int, t3: Int,
-   after: Int, at: Int, tmax: Int, hit: Bool, rt: Int,
+   after: Int, at: Int, tmax: Int, reach: Int, rt: Int,
 }
 
 fn no_gargs(at: Int) -> GArgs =
@@ -675,7 +710,7 @@ fn no_gargs(at: Int) -> GArgs =
       f1: false, x1: 0, lo1: 0, hi1: 0, t1: 0,
       f2: false, x2: 0, lo2: 0, hi2: 0, t2: 0,
       f3: false, x3: 0, lo3: 0, hi3: 0, t3: 0,
-      after: 0, at: at, tmax: 0, hit: false, rt: 0,
+      after: 0, at: at, tmax: 0, reach: 0, rt: 0,
    }
 
 fn garg_folded(ac: GArgs, i: Int) -> Bool {
@@ -700,7 +735,7 @@ fn garg_tidx(ac: GArgs, i: Int) -> Int {
 
 fn push_garg(ac: GArgs, s: GArg) -> GArgs {
    if s.err != 0 {
-      GArgs { err: s.err, n: 0, f0: false, x0: 0, lo0: 0, hi0: 0, t0: 0, f1: false, x1: 0, lo1: 0, hi1: 0, t1: 0, f2: false, x2: 0, lo2: 0, hi2: 0, t2: 0, f3: false, x3: 0, lo3: 0, hi3: 0, t3: 0, after: 0, at: 0, tmax: 0, hit: false, rt: 0 }
+      GArgs { err: s.err, n: 0, f0: false, x0: 0, lo0: 0, hi0: 0, t0: 0, f1: false, x1: 0, lo1: 0, hi1: 0, t1: 0, f2: false, x2: 0, lo2: 0, hi2: 0, t2: 0, f3: false, x3: 0, lo3: 0, hi3: 0, t3: 0, after: 0, at: 0, tmax: 0, reach: 0, rt: 0 }
    }
    else {
       GArgs {
@@ -714,7 +749,7 @@ fn push_garg(ac: GArgs, s: GArg) -> GArgs {
          x2: gpick(ac.n, 2, s.value, ac.x2), lo2: gpick(ac.n, 2, s.lo, ac.lo2), hi2: gpick(ac.n, 2, s.hi, ac.hi2), t2: gpick(ac.n, 2, s.tidx, ac.t2),
          f3: if (ac.n == 3) && s.has { s.folded } else { ac.f3 },
          x3: gpick(ac.n, 3, s.value, ac.x3), lo3: gpick(ac.n, 3, s.lo, ac.lo3), hi3: gpick(ac.n, 3, s.hi, ac.hi3), t3: gpick(ac.n, 3, s.tidx, ac.t3),
-         after: s.after, at: s.at, tmax: gmax(ac.tmax, s.tmax), hit: ac.hit || s.hit, rt: if s.has && !s.folded { ac.rt + 1 } else { ac.rt },
+         after: s.after, at: s.at, tmax: gmax(ac.tmax, s.tmax), reach: reach_or(ac.reach, s.reach), rt: if s.has && !s.folded { ac.rt + 1 } else { ac.rt },
       }
    }
 }
@@ -770,7 +805,7 @@ fn gen_bin_tail(src: Region, len: Int, rp: Int, cx: GCx, d: Int, l: GOut, op: In
       else if r.folded {
          let f = g_apply(op, l.value, r.value, r.after);
          if f.err != 0 { gerr(f.err) }
-         else { gfold(f.value, r.after, r.at, gmax(l.tmax, r.tmax), l.hit || r.hit) }
+         else { gfold(f.value, r.after, r.at, gmax(l.tmax, r.tmax), reach_or(l.reach, r.reach)) }
       }
       else {
          let at1 = e_rcx(cx, r.at);
@@ -778,7 +813,7 @@ fn gen_bin_tail(src: Region, len: Int, rp: Int, cx: GCx, d: Int, l: GOut, op: In
          let at3 = e_op(cx, at2, op);
          let iv = if cx.ck { iv_of(op, l.value, l.value, r.lo, r.hi) } else { iv_ok(0, 0) };
          if iv.err != 0 { gerr(iv.err) }
-         else { grun(iv.lo, iv.hi, r.after, at3, gmax(l.tmax, r.tmax), l.hit || r.hit) }
+         else { grun(iv.lo, iv.hi, r.after, at3, gmax(l.tmax, r.tmax), reach_or(l.reach, r.reach)) }
       }
    }
    else {
@@ -791,7 +826,7 @@ fn gen_bin_tail(src: Region, len: Int, rp: Int, cx: GCx, d: Int, l: GOut, op: In
          let at4 = e_op(cx, at3, op);
          let iv = if cx.ck { iv_of(op, l.lo, l.hi, r.lo, r.hi) } else { iv_ok(0, 0) };
          if iv.err != 0 { gerr(iv.err) }
-         else { grun(iv.lo, iv.hi, r.after, at4, gmax(gmax(l.tmax, r.tmax), d + 1), l.hit || r.hit) }
+         else { grun(iv.lo, iv.hi, r.after, at4, gmax(gmax(l.tmax, r.tmax), d + 1), reach_or(l.reach, r.reach)) }
       }
    }
 }
@@ -817,7 +852,7 @@ fn gen_atom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
    let k = Lexer::kind_code(t.kind);
    if k == 2 {
       let f = Eval::eval_int_lit(src, t);
-      if f.err != 0 { gerr(f.err) } else { gfold(f.value, f.after, at, 0, false) }
+      if f.err != 0 { gerr(f.err) } else { gfold(f.value, f.after, at, 0, 0) }
    }
    else if k == 1 {
       let t2 = Lexer::next_token(src, len, t.span.end);
@@ -848,10 +883,10 @@ fn gen_name_at(src: Region, len: Int, cx: GCx, at: Int, t: Token) -> GOut {
    let i = gidx(src, cx.fr, t.span);
    if i >= 0 {
       let kd = gkind(cx.fr, i);
-      if kd == 0 { gfold(gval(cx.fr, i), t.span.end, at, 0, false) }
+      if kd == 0 { gfold(gval(cx.fr, i), t.span.end, at, 0, 0) }
       else if kd == 1 {
          let at1 = e_load(cx, at, slot_addr(cx, gval(cx.fr, i)));
-         grun(glo(cx.fr, i), ghi(cx.fr, i), t.span.end, at1, 0, false)
+         grun(glo(cx.fr, i), ghi(cx.fr, i), t.span.end, at1, 0, 0)
       }
       else if kd == 4 { gen_field_load(src, len, cx, at, t, i) }
       else { gerr(1) }
@@ -862,7 +897,7 @@ fn gen_name_at(src: Region, len: Int, cx: GCx, at: Int, t: Token) -> GOut {
       else if cr.code != 1 { gerr(1) }
       else {
          let v = Eval::eval_const_init(src, len, cr.at, cx.tb, cr.code);
-         if v.err != 0 { gerr(v.err) } else { gfold(v.value, t.span.end, at, 0, false) }
+         if v.err != 0 { gerr(v.err) } else { gfold(v.value, t.span.end, at, 0, 0) }
       }
    }
 }
@@ -901,7 +936,7 @@ fn gen_qual_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int, t: Tok
                         if pe < 0 { gerr(1) }
                         else {
                            let at1 = e_read(cx, ln.at, Elf::DATA_VADDR, ln.value);
-                           grun(0 - 4095, ln.value, pe, at1, gmax(fd.tmax, ln.tmax), fd.hit || ln.hit)
+                           grun(0 - 4095, ln.value, pe, at1, gmax(fd.tmax, ln.tmax), reach_or(fd.reach, ln.reach))
                         }
                      }
                   }
@@ -942,7 +977,7 @@ fn gen_widen_const(src: Region, len: Int, cx: GCx, at: Int, t: Token, after: Int
       else if (!Table::is_number(cr.code) || (cr.code == 1)) || (cr.code == 12) { gerr(1) }
       else {
          let v = Eval::eval_const_init(src, len, cr.at, cx.tb, cr.code);
-         if v.err != 0 { gerr(v.err) } else { gfold(v.value, after, at, 0, false) }
+         if v.err != 0 { gerr(v.err) } else { gfold(v.value, after, at, 0, 0) }
       }
    }
 }
@@ -974,7 +1009,7 @@ fn gen_byte_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
                if p4 < 0 { gerr(1) }
                else {
                   let at1 = e_loadb(cx, ix.at, Elf::DATA_VADDR + ix.value);
-                  grun(0, 255, p4, at1, ix.tmax, ix.hit)
+                  grun(0, 255, p4, at1, ix.tmax, ix.reach)
                }
             }
          }
@@ -990,7 +1025,7 @@ fn gen_paren_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
       else {
          let pr = Expect::kind(src, len, inner.after, 43);
          if pr < 0 { gerr(1) }
-         else { GOut { err: 0, folded: inner.folded, value: inner.value, lo: inner.lo, hi: inner.hi, after: pr, at: inner.at, tmax: inner.tmax, hit: inner.hit, rl: 0 } }
+         else { GOut { err: 0, folded: inner.folded, value: inner.value, lo: inner.lo, hi: inner.hi, after: pr, at: inner.at, tmax: inner.tmax, reach: inner.reach, rl: 0 } }
       }
    }
 }
@@ -1001,20 +1036,20 @@ fn gen_paren_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
 fn gen_arg_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int, rt: Int, first: Bool) -> GArg {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) == 43 {
-      if first { GArg { err: 0, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: t.span.end, at: at, tmax: 0, hit: false } }
-      else { GArg { err: 1, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, hit: false } }
+      if first { GArg { err: 0, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: t.span.end, at: at, tmax: 0, reach: 0 } }
+      else { GArg { err: 1, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, reach: 0 } }
    }
    else {
       let v = gen_expr_at(src, len, pos, cx, at, d + rt);
-      if v.err != 0 { GArg { err: v.err, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, hit: false } }
+      if v.err != 0 { GArg { err: v.err, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, reach: 0 } }
       else {
          let atp = if v.folded { v.at } else { e_store(cx, v.at, temp_addr(cx, d + rt)) };
          let tm = if v.folded { v.tmax } else { gmax(v.tmax, (d + rt) + 1) };
          let tn = Lexer::next_token(src, len, v.after);
          let kn = Lexer::kind_code(tn.kind);
-         if kn == 53 { GArg { err: 0, done: false, has: true, folded: v.folded, value: v.value, lo: v.lo, hi: v.hi, tidx: d + rt, after: tn.span.end, at: atp, tmax: tm, hit: v.hit } }
-         else if kn == 43 { GArg { err: 0, done: true, has: true, folded: v.folded, value: v.value, lo: v.lo, hi: v.hi, tidx: d + rt, after: tn.span.end, at: atp, tmax: tm, hit: v.hit } }
-         else { GArg { err: 1, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, hit: false } }
+         if kn == 53 { GArg { err: 0, done: false, has: true, folded: v.folded, value: v.value, lo: v.lo, hi: v.hi, tidx: d + rt, after: tn.span.end, at: atp, tmax: tm, reach: v.reach } }
+         else if kn == 43 { GArg { err: 0, done: true, has: true, folded: v.folded, value: v.value, lo: v.lo, hi: v.hi, tidx: d + rt, after: tn.span.end, at: atp, tmax: tm, reach: v.reach } }
+         else { GArg { err: 1, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, reach: 0 } }
       }
    }
 }
@@ -1036,7 +1071,7 @@ fn gen_args_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GAr
             let s3 = gen_arg_at(src, len, a2.after, cx, a2.at, d, a2.rt, false);
             let a3 = push_garg(a2, s3);
             if (a3.err != 0) || s3.done { a3 }
-            else { push_garg(a3, GArg { err: 1, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, hit: false }) }
+            else { push_garg(a3, GArg { err: 1, done: true, has: false, folded: false, value: 0, lo: 0, hi: 0, tidx: 0, after: 0, at: 0, tmax: 0, reach: 0 }) }
          }
       }
    }
@@ -1081,7 +1116,9 @@ fn rec<4> copy_args(cx: GCx, at: Int, ac: GArgs, fbc: Int, i: Int) -> Int {
 // otherwise. `pos` is just after the call's open paren, `cx` one nesting
 // deeper. Under `ck` the callee body is walked AT THIS SITE with this
 // site's intervals — the emitted body is site-independent, its value laws
-// are proven per site, and the reach query rides the same walk.
+// are proven per site, and the REACHED SET rides the same walk: this site
+// adds the callee's own declaration bit, and the callee's walk hands back
+// every bit it reached in turn, so one check walk states the whole set.
 fn gen_call_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int, fr: FnRef, name: Span) -> GOut {
    let ac = gen_args_at(src, len, pos, cx, at, d);
    if ac.err != 0 { gerr(ac.err) }
@@ -1091,10 +1128,9 @@ fn gen_call_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int, fr: Fn
    else if ac.rt == 0 {
       let eo = Eval::eval_called_body(src, len, fr.body, cx.tb, folded_frame(fr.ps, ac), cx.call + 1);
       if eo.err != 0 { gerr(eo.err) }
-      else { gfold(eo.value, ac.after, ac.at, ac.tmax, ac.hit) }
+      else { gfold(eo.value, ac.after, ac.at, ac.tmax, ac.reach) }
    }
    else {
-      let hit0 = ac.hit || span_is(src, name, cx.q);
       let ce = if cx.ck { gen_lets_at(src, len, fr.body, gcallee(cx, callee_frame(fr.ps, ac), 0, 0), 0, 0) } else { gerr(0 - 1) };
       if cx.ck && (ce.err != 0) { ce }
       else {
@@ -1105,14 +1141,13 @@ fn gen_call_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int, fr: Fn
          let at2 = e_call(cx, at1, rel);
          let lo = if cx.ck { ce.lo } else { 0 };
          let hi = if cx.ck { ce.hi } else { 0 };
-         grun(lo, hi, ac.after, at2, ac.tmax, hit0 || (cx.ck && ce.hit))
+         // This site's callee, plus everything the callee's own walk reached.
+         // A count or write walk enters no callee body, so `ce` is the empty
+         // set there and the union is this site's bit alone.
+         grun(lo, hi, ac.after, at2, ac.tmax,
+            reach_or(reach_or(ac.reach, reach_bit(fi)), ce.reach))
       }
    }
-}
-
-fn span_is(src: Region, a: Span, b: Span) -> Bool {
-   if (b.start == 0) && (b.end == 0) { false }
-   else { Token::span_eq(src, a.start, a.end, b.start, b.end) }
 }
 
 // ── the choice — dead sides by shape, live sides by mode ──────────────────
@@ -1229,7 +1264,7 @@ fn gen_if_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut 
                else {
                   let dd = Eval::skip_else(src, len, pl);
                   if dd < 0 { gskip(dd) }
-                  else { GOut { err: 0, folded: th.folded, value: th.value, lo: th.lo, hi: th.hi, after: dd, at: th.at, tmax: gmax(c.tmax, th.tmax), hit: c.hit || th.hit, rl: 0 } }
+                  else { GOut { err: 0, folded: th.folded, value: th.value, lo: th.lo, hi: th.hi, after: dd, at: th.at, tmax: gmax(c.tmax, th.tmax), reach: reach_or(c.reach, th.reach), rl: 0 } }
                }
             }
          }
@@ -1243,7 +1278,7 @@ fn gen_if_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut 
                else {
                   let el = gen_else_at(src, len, pl, cx, c.at, d);
                   if el.err != 0 { el }
-                  else { GOut { err: 0, folded: el.folded, value: el.value, lo: el.lo, hi: el.hi, after: el.after, at: el.at, tmax: gmax(c.tmax, el.tmax), hit: c.hit || el.hit, rl: 0 } }
+                  else { GOut { err: 0, folded: el.folded, value: el.value, lo: el.lo, hi: el.hi, after: el.after, at: el.at, tmax: gmax(c.tmax, el.tmax), reach: reach_or(c.reach, el.reach), rl: 0 } }
                }
             }
          }
@@ -1271,7 +1306,7 @@ fn gen_if_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut 
                   let elat = if el.folded { e_imm(cx, el.at, el.value) } else { el.at };
                   e_fix(cx, jmpr, Ir::OP_JMP, elat - at3);
                   grun(gmin(th.lo, el.lo), gmax(th.hi, el.hi), el.after, elat,
-                     gmax(c.tmax, gmax(th.tmax, el.tmax)), (c.hit || th.hit) || el.hit)
+                     gmax(c.tmax, gmax(th.tmax, el.tmax)), reach_or(reach_or(c.reach, th.reach), el.reach))
                }
             }
          }
@@ -1294,7 +1329,7 @@ fn gen_else_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
          else {
             let pc = Expect::kind(src, len, r.after, 41);
             if pc < 0 { gerr(1) }
-            else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: pc, at: r.at, tmax: r.tmax, hit: r.hit, rl: 0 } }
+            else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: pc, at: r.at, tmax: r.tmax, reach: r.reach, rl: 0 } }
          }
       }
    }
@@ -1311,7 +1346,7 @@ fn gen_cond_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
       else if l.folded {
          if l.value == 1 {
             let dd = Eval::skip_cand(src, len, t.span.end);
-            if dd < 0 { gskip(dd) } else { gfold(1, dd, l.at, l.tmax, l.hit) }
+            if dd < 0 { gskip(dd) } else { gfold(1, dd, l.at, l.tmax, l.reach) }
          }
          else { gen_cand_at(src, len, t.span.end, cx, l.at, d) }
       }
@@ -1324,7 +1359,7 @@ fn gen_cond_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
          else {
             let rat = if r.folded { e_imm(cx, r.at, r.value) } else { r.at };
             e_fix(cx, jnzr, Ir::OP_JNZ, rat - at2);
-            grun(0, 1, r.after, rat, gmax(l.tmax, r.tmax), l.hit || r.hit)
+            grun(0, 1, r.after, rat, gmax(l.tmax, r.tmax), reach_or(l.reach, r.reach))
          }
       }
    }
@@ -1339,7 +1374,7 @@ fn gen_cand_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
       else if l.folded {
          if l.value == 0 {
             let dd = Eval::skip_cprim(src, len, t.span.end);
-            if dd < 0 { gskip(dd) } else { gfold(0, dd, l.at, l.tmax, l.hit) }
+            if dd < 0 { gskip(dd) } else { gfold(0, dd, l.at, l.tmax, l.reach) }
          }
          else { gen_cprim_at(src, len, t.span.end, cx, l.at, d) }
       }
@@ -1352,7 +1387,7 @@ fn gen_cand_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
          else {
             let rat = if r.folded { e_imm(cx, r.at, r.value) } else { r.at };
             e_fix(cx, jzr, Ir::OP_JZ, rat - at2);
-            grun(0, 1, r.after, rat, gmax(l.tmax, r.tmax), l.hit || r.hit)
+            grun(0, 1, r.after, rat, gmax(l.tmax, r.tmax), reach_or(l.reach, r.reach))
          }
       }
    }
@@ -1364,12 +1399,12 @@ fn gen_cmp_tail(src: Region, len: Int, rp: Int, cx: GCx, d: Int, l: GOut, code: 
    if l.folded {
       let r = gen_expr_at(src, len, rp, cx, l.at, d);
       if r.err != 0 { r }
-      else if r.folded { gfold(Eval::compare(code, l.value, r.value), r.after, r.at, gmax(l.tmax, r.tmax), l.hit || r.hit) }
+      else if r.folded { gfold(Eval::compare(code, l.value, r.value), r.after, r.at, gmax(l.tmax, r.tmax), reach_or(l.reach, r.reach)) }
       else {
          let at1 = e_rcx(cx, r.at);
          let at2 = e_imm(cx, at1, l.value);
          let at3 = e_cmp(cx, at2, code);
-         grun(0, 1, r.after, at3, gmax(l.tmax, r.tmax), l.hit || r.hit)
+         grun(0, 1, r.after, at3, gmax(l.tmax, r.tmax), reach_or(l.reach, r.reach))
       }
    }
    else {
@@ -1380,7 +1415,7 @@ fn gen_cmp_tail(src: Region, len: Int, rp: Int, cx: GCx, d: Int, l: GOut, code: 
          let at2 = if r.folded { e_imm2(cx, r.at, r.value) } else { e_rcx(cx, r.at) };
          let at3 = e_load(cx, at2, temp_addr(cx, d));
          let at4 = e_cmp(cx, at3, code);
-         grun(0, 1, r.after, at4, gmax(gmax(l.tmax, r.tmax), d + 1), l.hit || r.hit)
+         grun(0, 1, r.after, at4, gmax(gmax(l.tmax, r.tmax), d + 1), reach_or(l.reach, r.reach))
       }
    }
 }
@@ -1390,10 +1425,10 @@ fn gen_cprim_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
    if Eval::op_char(src, t) == 33 {
       let v = gen_tatom_at(src, len, t.span.end, cx, at, d);
       if v.err != 0 { v }
-      else if v.folded { gfold(1 - v.value, v.after, v.at, v.tmax, v.hit) }
+      else if v.folded { gfold(1 - v.value, v.after, v.at, v.tmax, v.reach) }
       else {
          let at1 = e_not(cx, v.at);
-         grun(0, 1, v.after, at1, v.tmax, v.hit)
+         grun(0, 1, v.after, at1, v.tmax, v.reach)
       }
    }
    else {
@@ -1417,11 +1452,11 @@ fn gen_cprim_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
 fn gen_tatom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut {
    let t = Lexer::next_token(src, len, pos);
    let k = Lexer::kind_code(t.kind);
-   if k == 140 { gfold(1, t.span.end, at, 0, false) }
-   else if k == 141 { gfold(0, t.span.end, at, 0, false) }
+   if k == 140 { gfold(1, t.span.end, at, 0, 0) }
+   else if k == 141 { gfold(0, t.span.end, at, 0, 0) }
    else if k == 1 {
       let eo = Eval::eval_truth(src, len, pos, cx.tb);
-      if eo.err != 0 { gerr(eo.err) } else { gfold(eo.value, eo.after, at, 0, false) }
+      if eo.err != 0 { gerr(eo.err) } else { gfold(eo.value, eo.after, at, 0, 0) }
    }
    else if k != 42 { gerr(1) }
    else if cx.pd >= Eval::MAX_PD { gerr(8) }
@@ -1431,7 +1466,7 @@ fn gen_tatom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
       else {
          let pr = Expect::kind(src, len, inner.after, 43);
          if pr < 0 { gerr(1) }
-         else { GOut { err: 0, folded: inner.folded, value: inner.value, lo: inner.lo, hi: inner.hi, after: pr, at: inner.at, tmax: inner.tmax, hit: inner.hit, rl: 0 } }
+         else { GOut { err: 0, folded: inner.folded, value: inner.value, lo: inner.lo, hi: inner.hi, after: pr, at: inner.at, tmax: inner.tmax, reach: inner.reach, rl: 0 } }
       }
    }
 }
@@ -1441,16 +1476,16 @@ fn gen_tatom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
 fn gdup(src: Region, cx: GCx, sp: Span) -> Bool =
    (gidx(src, cx.fr, sp) >= 0) || Table::has(src, cx.tb, sp)
 
-record LetStep { err: Int, is_let: Bool, pos: Int, at: Int, tmax: Int, hit: Bool, fr: GSlots }
+record LetStep { err: Int, is_let: Bool, pos: Int, at: Int, tmax: Int, reach: Int, fr: GSlots }
 
 fn let_err(e: Int, fr: GSlots) -> LetStep =
-   LetStep { err: e, is_let: false, pos: 0, at: 0, tmax: 0, hit: false, fr: fr }
+   LetStep { err: e, is_let: false, pos: 0, at: 0, tmax: 0, reach: 0, fr: fr }
 
 // One `let NAME = expr;` — a folded value binds without memory, a runtime
 // value takes the next slot and is stored (over-written, never freed).
 fn gen_let_step(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> LetStep {
    let t = Lexer::next_token(src, len, pos);
-   if Lexer::kind_code(t.kind) != 128 { LetStep { err: 0, is_let: false, pos: pos, at: at, tmax: 0, hit: false, fr: cx.fr } }
+   if Lexer::kind_code(t.kind) != 128 { LetStep { err: 0, is_let: false, pos: pos, at: at, tmax: 0, reach: 0, fr: cx.fr } }
    else if nl >= Eval::MAX_LETS { let_err(14, cx.fr) }
    else if Lexer::kind_code(Lexer::next_token(src, len, t.span.end).kind) == 129 {
       gen_let_mut(src, len, Lexer::next_token(src, len, t.span.end).span.end, cx, at)
@@ -1469,12 +1504,12 @@ fn gen_let_step(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> L
                if ps < 0 { let_err(1, cx.fr) }
                else if gdup(src, cx, nm.span) { let_err(9, cx.fr) }
                else if v.folded {
-                  LetStep { err: 0, is_let: true, pos: ps, at: v.at, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 0, v.value, 0 - 1, v.value, v.value) }
+                  LetStep { err: 0, is_let: true, pos: ps, at: v.at, tmax: v.tmax, reach: v.reach, fr: gbind(cx.fr, nm.span, 0, v.value, 0 - 1, v.value, v.value) }
                }
                else {
                   let idx = grt(cx.tb, cx.fr);
                   let at2 = e_store(cx, v.at, slot_addr(cx, idx));
-                  LetStep { err: 0, is_let: true, pos: ps, at: at2, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 1, idx, 0 - 1, v.lo, v.hi) }
+                  LetStep { err: 0, is_let: true, pos: ps, at: at2, tmax: v.tmax, reach: v.reach, fr: gbind(cx.fr, nm.span, 1, idx, 0 - 1, v.lo, v.hi) }
                }
             }
          }
@@ -1518,7 +1553,7 @@ fn gen_let_mut(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> LetStep {
                   let ly = gen_lit_at(src, len, cx, at, e, pb, base);
                   if ly.err != 0 { let_err(ly.err, cx.fr) }
                   else {
-                     LetStep { err: 0, is_let: true, pos: ps, at: ly.at, tmax: 0, hit: false,
+                     LetStep { err: 0, is_let: true, pos: ps, at: ly.at, tmax: 0, reach: 0,
                         fr: gbind(cx.fr, nm.span, 4, base, row, ly.lo, ly.hi) }
                   }
                }
@@ -1532,10 +1567,10 @@ fn gen_let_mut(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> LetStep {
 // A store has no value: it is a STATEMENT, and what it hands on is the frame
 // whose local now also carries the stored value's interval.
 
-record Stores { err: Int, pos: Int, at: Int, tmax: Int, hit: Bool, fr: GSlots }
+record Stores { err: Int, pos: Int, at: Int, tmax: Int, reach: Int, fr: GSlots }
 
 fn store_err(e: Int, fr: GSlots) -> Stores =
-   Stores { err: e, pos: 0, at: 0, tmax: 0, hit: false, fr: fr }
+   Stores { err: e, pos: 0, at: 0, tmax: 0, reach: 0, fr: fr }
 
 // ONE store: the path resolves against the table and the value lands at THAT
 // word — the same address a load of the same path reads, spelled once
@@ -1561,7 +1596,7 @@ fn gen_store_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> Stores {
                else {
                   let a1 = if v.folded { e_imm(cx, v.at, v.value) } else { v.at };
                   let a2 = e_store(cx, a1, slot_addr(cx, p.word));
-                  Stores { err: 0, pos: ps, at: a2, tmax: v.tmax, hit: v.hit,
+                  Stores { err: 0, pos: ps, at: a2, tmax: v.tmax, reach: v.reach,
                      fr: gnarrow(cx.fr, i, gmin(glo(cx.fr, i), v.lo), gmax(ghi(cx.fr, i), v.hi)) }
                }
             }
@@ -1575,7 +1610,7 @@ fn gen_store_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> Stores {
 // number `Eval::skip_stores` refuses with as -4.
 fn rec<4> gen_stores_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, ns: Int) -> Stores {
    if Eval::store_path_at(src, len, pos) < 0 {
-      Stores { err: 0, pos: pos, at: at, tmax: 0, hit: false, fr: cx.fr }
+      Stores { err: 0, pos: pos, at: at, tmax: 0, reach: 0, fr: cx.fr }
    }
    else if ns >= Eval::MAX_STORES { store_err(18, cx.fr) }
    else {
@@ -1584,7 +1619,7 @@ fn rec<4> gen_stores_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, ns: I
       else {
          let r = gen_stores_at(src, len, s.pos, gwith(cx, s.fr), s.at, ns + 1);
          if r.err != 0 { r }
-         else { Stores { err: 0, pos: r.pos, at: r.at, tmax: gmax(s.tmax, r.tmax), hit: s.hit || r.hit, fr: r.fr } }
+         else { Stores { err: 0, pos: r.pos, at: r.at, tmax: gmax(s.tmax, r.tmax), reach: reach_or(s.reach, r.reach), fr: r.fr } }
       }
    }
 }
@@ -1604,7 +1639,7 @@ fn gen_stores_tail(src: Region, len: Int, pos: Int, cx: GCx, at: Int, rel: Bool,
          if r.err != 0 { r }
          else {
             GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after,
-               at: r.at, tmax: gmax(st.tmax, r.tmax), hit: st.hit || r.hit, rl: r.rl }
+               at: r.at, tmax: gmax(st.tmax, r.tmax), reach: reach_or(st.reach, r.reach), rl: r.rl }
          }
       }
    }
@@ -1617,7 +1652,7 @@ fn gen_tail_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> GOut {
    if e.err != 0 { e }
    else {
       let eat = if e.folded { e_imm(cx, e.at, e.value) } else { e.at };
-      GOut { err: 0, folded: e.folded, value: e.value, lo: e.lo, hi: e.hi, after: e.after, at: eat, tmax: e.tmax, hit: e.hit, rl: grt(cx.tb, cx.fr) }
+      GOut { err: 0, folded: e.folded, value: e.value, lo: e.lo, hi: e.hi, after: e.after, at: eat, tmax: e.tmax, reach: e.reach, rl: grt(cx.tb, cx.fr) }
    }
 }
 
@@ -1631,7 +1666,7 @@ fn gen_lets_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> GO
    else {
       let r = gen_lets_at(src, len, s.pos, gwith(cx, s.fr), s.at, nl + 1);
       if r.err != 0 { r }
-      else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after, at: r.at, tmax: gmax(s.tmax, r.tmax), hit: s.hit || r.hit, rl: r.rl } }
+      else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after, at: r.at, tmax: gmax(s.tmax, r.tmax), reach: reach_or(s.reach, r.reach), rl: r.rl } }
    }
 }
 
@@ -1643,7 +1678,7 @@ fn rec<4> gen_main_lets(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: I
    else if s.is_let {
       let r = gen_main_lets(src, len, s.pos, gwith(cx, s.fr), s.at, nl + 1, cv);
       if r.err != 0 { r }
-      else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after, at: r.at, tmax: gmax(s.tmax, r.tmax), hit: s.hit || r.hit, rl: r.rl } }
+      else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after, at: r.at, tmax: gmax(s.tmax, r.tmax), reach: reach_or(s.reach, r.reach), rl: r.rl } }
    }
    else { gen_stores_tail(src, len, pos, cx, at, true, cv) }
 }
@@ -1658,5 +1693,5 @@ fn params_frame(ps: Params) -> GSlots {
    if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0 - 1, 0, 0) } else { f3 }
 }
 
-fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, ir: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx =
-   GCx { sec: sec, tb: tb, k: k, ck: ck, wr: wr, out: out, ir: ir, fb: fb, ns: ns, fr: fr, call: 0, pd: 0, q: q, ly: ly }
+fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, ir: Region, fb: Int, ns: Int, fr: GSlots, ly: Lay) -> GCx =
+   GCx { sec: sec, tb: tb, k: k, ck: ck, wr: wr, out: out, ir: ir, fb: fb, ns: ns, fr: fr, call: 0, pd: 0, ly: ly }

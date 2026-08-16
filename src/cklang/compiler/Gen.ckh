@@ -102,7 +102,7 @@ law and stands here; the machine is two modules. `Lower.ck` is the WALK —
 every `gen_*`, `e_*`, `iv_*` and `ref_*` law, the frame, the field path,
 the record literal and the store, plus every law that READS a `Lay`.
 `Gen.ck` is the PIPELINE — the carve recognizer, the declaration
-enumeration, measure/reach/layout (every law that BUILDS a `Lay`), and
+enumeration, measure and layout (every law that BUILDS a `Lay`), and
 check-measure-write-seal. The arrow runs one way: Gen references Lower,
 Lower references Gen for nothing (E0601). The carve straddles for one
 reason, stated at both ends: `MAX_CARVE` is this header's published

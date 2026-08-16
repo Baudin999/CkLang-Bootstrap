@@ -2,7 +2,7 @@ mod Gen
 
 // The code generator's PIPELINE — the INPUT vertical. The law lives in
 // Gen.ckh; this file is its machine: the carve recognizer, the declaration
-// enumeration, the measure/reach/layout laws, and check-measure-write-seal.
+// enumeration, the measure and layout laws, and check-measure-write-seal.
 // The walk each of those drives is Lower.ck — Eval's output stated as IR
 // rows, where every decision lives (plan.md §6) — and `Ir::flush` is the
 // decision-free byte walk on the far side of that seam. The arrow runs one
@@ -128,43 +128,40 @@ fn measure_fn(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, i
    let fr = Eval::fn_ref(src, len, tb, name);
    if fr.bad || !fr.found { Meas { err: 1, ts: 0, ns: 0, w: 0 } }
    else {
-      let cx = Lower::gcx_of(sec, tb, k, false, false, out, ir, 0, 0, Lower::params_frame(fr.ps), Lower::nil_sp(), Lower::lay_zero());
+      let cx = Lower::gcx_of(sec, tb, k, false, false, out, ir, 0, 0, Lower::params_frame(fr.ps), Lower::lay_zero());
       let g = Lower::gen_lets_at(src, len, fr.body, cx, 0, 0);
       if g.err != 0 { Meas { err: g.err, ts: 0, ns: 0, w: 0 } }
       else { Meas { err: 0, ts: g.at, ns: g.rl, w: g.rl + g.tmax } }
    }
 }
 
-// Whether fn `name` is reached by a runtime call from main — the check
-// walk with the reach query; transitive because the check walk enters
-// every emitted callee body it meets.
-fn is_emitted(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, ir: Region, name: Span) -> Bool {
-   let cx = Lower::gcx_of(sec, tb, k, true, false, out, ir, 0, 0, Lower::gempty(), name, Lower::lay_zero());
-   gen_main_walk(src, len, cx, body).hit
-}
-
-fn lay_row(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, ir: Region, i: Int) -> LayFn {
+// One layout row. `rs` is the REACHED SET the pipeline's one check walk
+// already stated — bit i is declaration i, transitively reached by a runtime
+// call from main. Main itself is excluded by name, not by reach: a program
+// that calls main names main's bit, and main's row is the zeros the layout
+// formulas spell for it.
+fn lay_row(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, ir: Region, rs: Int, i: Int) -> LayFn {
    let f = nth_fn(src, len, sec, i);
    if !f.found { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
    else if is_main_fn(src, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
-   else if !is_emitted(src, len, sec, tb, body, k, out, ir, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
+   else if !Lower::reach_has(rs, i) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
    else {
       let m = measure_fn(src, len, sec, tb, k, out, ir, f.name);
       LayFn { em: true, w: m.w, ns: m.ns, ts: m.ts }
    }
 }
 
-fn build_lay(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, ir: Region) -> Lay {
-   let cm = Lower::gcx_of(sec, tb, k, false, false, out, ir, 0, 0, Lower::gempty(), Lower::nil_sp(), Lower::lay_zero());
+fn build_lay(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, ir: Region, rs: Int) -> Lay {
+   let cm = Lower::gcx_of(sec, tb, k, false, false, out, ir, 0, 0, Lower::gempty(), Lower::lay_zero());
    let gm = gen_main_walk(src, len, cm, body);
-   let r0 = lay_row(src, len, sec, tb, body, k, out, ir, 0);
-   let r1 = lay_row(src, len, sec, tb, body, k, out, ir, 1);
-   let r2 = lay_row(src, len, sec, tb, body, k, out, ir, 2);
-   let r3 = lay_row(src, len, sec, tb, body, k, out, ir, 3);
-   let r4 = lay_row(src, len, sec, tb, body, k, out, ir, 4);
-   let r5 = lay_row(src, len, sec, tb, body, k, out, ir, 5);
-   let r6 = lay_row(src, len, sec, tb, body, k, out, ir, 6);
-   let r7 = lay_row(src, len, sec, tb, body, k, out, ir, 7);
+   let r0 = lay_row(src, len, sec, tb, k, out, ir, rs, 0);
+   let r1 = lay_row(src, len, sec, tb, k, out, ir, rs, 1);
+   let r2 = lay_row(src, len, sec, tb, k, out, ir, rs, 2);
+   let r3 = lay_row(src, len, sec, tb, k, out, ir, rs, 3);
+   let r4 = lay_row(src, len, sec, tb, k, out, ir, rs, 4);
+   let r5 = lay_row(src, len, sec, tb, k, out, ir, rs, 5);
+   let r6 = lay_row(src, len, sec, tb, k, out, ir, rs, 6);
+   let r7 = lay_row(src, len, sec, tb, k, out, ir, rs, 7);
    Lay {
       tmain: gm.at, wmain: gm.rl + gm.tmax, nsm: gm.rl,
       e0: r0.em, w0: r0.w, n0: r0.ns, t0: r0.ts,
@@ -189,7 +186,7 @@ fn rec<8> write_fns(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Reg
       else if !Lower::lay_em(ly, i) { write_fns(src, len, sec, tb, k, out, ir, ly, i + 1, at) }
       else {
          let fr = Eval::fn_ref(src, len, tb, f.name);
-         let cx = Lower::gcx_of(sec, tb, k, false, true, out, ir, Lower::fb_of(ly, k, i), Lower::lay_ns(ly, i), Lower::params_frame(fr.ps), Lower::nil_sp(), ly);
+         let cx = Lower::gcx_of(sec, tb, k, false, true, out, ir, Lower::fb_of(ly, k, i), Lower::lay_ns(ly, i), Lower::params_frame(fr.ps), ly);
          let g = Lower::gen_lets_at(src, len, fr.body, cx, at, 0);
          let at2 = Lower::e_ret(cx, g.at);
          write_fns(src, len, sec, tb, k, out, ir, ly, i + 1, at2)
@@ -219,18 +216,18 @@ fn compile(src: Region, len: Int, elf: Region, ir: Region) -> GenRes {
       let cv = carve_at(src, len, p.tb, p.body);
       if cv.err != 0 { gen_err(cv.err) }
       else {
-         let ckx = Lower::gcx_of(p.sec, p.tb, cv.k, true, false, elf, ir, 0, 0, Lower::gempty(), Lower::nil_sp(), Lower::lay_zero());
+         let ckx = Lower::gcx_of(p.sec, p.tb, cv.k, true, false, elf, ir, 0, 0, Lower::gempty(), Lower::lay_zero());
          let g = gen_main_walk(src, len, ckx, p.body);
          if g.err != 0 { gen_err(g.err) }
          else if !exit_ok(g) { gen_err(2) }
          else {
-            let ly = build_lay(src, len, p.sec, p.tb, p.body, cv.k, elf, ir);
+            let ly = build_lay(src, len, p.sec, p.tb, p.body, cv.k, elf, ir, g.reach);
             // The write phase states the program as ROWS, then lays it as
             // bytes ONCE (plan.md §6). The stream is born empty here — one
             // birth per compile, so a second compile into a second region
             // stands on the same stream and states the same totals.
             Ir::reset(ir);
-            let wx = Lower::gcx_of(p.sec, p.tb, cv.k, false, true, elf, ir, cv.k, ly.nsm, Lower::gempty(), Lower::nil_sp(), ly);
+            let wx = Lower::gcx_of(p.sec, p.tb, cv.k, false, true, elf, ir, cv.k, ly.nsm, Lower::gempty(), ly);
             let w = gen_main_walk(src, len, wx, p.body);
             let at1 = Lower::e_exit(wx, w.at);
             let text = write_fns(src, len, p.sec, p.tb, cv.k, elf, ir, ly, 0, at1);
@@ -412,6 +409,27 @@ test fn count_and_write_agree_byte_for_byte() -> Unit {
    Assert::check(shortc.s1 == shortc.s2, "the short circuit declares one size");
    Assert::check(shortc.same, "the short circuit's image is byte-identical");
    Assert::check(shortc.sealed, "no byte reaches past the short circuit's size");
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
+}
+
+// The reached set, from both sides. ONE check walk states which declarations
+// a runtime call from main reaches, transitively, and the layout carries
+// exactly those: the chain main → f → g puts BOTH helpers in the image, and a
+// fourth declaration nothing calls — standing between them in declaration
+// order, so it also has to be SKIPPED by the frame and text prefix sums —
+// moves neither a byte of text nor a word of the plex.
+test fn the_reached_set_is_exactly_what_the_layout_carries() -> Unit {
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
+   let a = Region { offset: base, size: ELF_SCRATCH };
+   let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let chain = compile_str("mod Main\nconst K: Int = 8;\nfn g(x: Int) -> Int { x + 1 }\nfn f(x: Int) -> Int { g(x) * 2 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { f(c % 9) }\n}\n"::String<512>, a, ir);
+   Assert::check(chain.err == 0, "main reaches f directly and g through it");
+   let dead = compile_str("mod Main\nconst K: Int = 8;\nfn g(x: Int) -> Int { x + 1 }\nfn u(x: Int) -> Int { x + 7 }\nfn f(x: Int) -> Int { g(x) * 2 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { f(c % 9) }\n}\n"::String<512>, b, ir);
+   Assert::check(dead.err == 0, "the same program plus a declaration nothing calls compiles");
+   Assert::check(dead.size == chain.size, "a fn no runtime call reaches emits no byte of text");
+   Assert::check(u64_at(b, 160) == u64_at(a, 160), "and occupies no word of the plex");
+   Assert::check(Bytes::byte_eq(a, b, chain.size), "the two images are the same bytes — the unreached fn is not in the program");
    Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
 
