@@ -5,7 +5,10 @@ mod Lower
 // discipline is Eval's, extended one axis: the walk carries a byte position
 // in SOURCE and a byte position in TEXT; a NAME resolves in the coherence
 // table Recognize registered, and everything else each fn re-derives in
-// place — no token buffer, no node table, no fixup list (Law 1). Count and
+// place — no token buffer, no node table, no fixup list (Law 1). A jump
+// whose arm has not run yet is a RESERVED ROW, completed in the same
+// expression that produced the arm: the row index rides one local, and no
+// list of pending patches exists to be a list of. Count and
 // write are ONE walk under `wr`: with `wr` false every emission helper
 // advances the text position by its op's declared size; with `wr` true it
 // also states the row. The value laws run only under `ck` (the check pass):
@@ -17,7 +20,8 @@ mod Lower
 // Modes over one walk:
 //    check   ck=true,  wr=false   value laws, per-call-site, recurses callees
 //    count   ck=false, wr=false   sizes, slot counts, temp high-water
-//    write   ck=false, wr=true    bytes; if-branch sizes by count sub-walks
+//    write   ck=false, wr=true    rows; a jump's span is the Σ its arm's own
+//                                 rows state, read off the stream
 //
 // The error table is the shared one (Eval.ckh); the input vertical adds row
 // 15: a carve, read length or byte index outside its declared envelope, and
@@ -295,9 +299,13 @@ fn gwith(cx: GCx, fr: GSlots) -> GCx =
 fn gcallee(cx: GCx, fr: GSlots, fb: Int, ns: Int) -> GCx =
    GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, ir: cx.ir, fb: fb, ns: ns, fr: fr, call: cx.call + 1, pd: 0, q: cx.q, ly: cx.ly }
 
-// The same walk, silenced to a count: if-branch sizing under `wr` re-walks
-// the branch with the writes off — one nesting of walk-in-walk, never two
-// (a count walk launches no walk of its own).
+// The same walk, silenced to a count. It survives at exactly ONE caller —
+// `ref_probe`, where a DECISION (does this condition refine a slot's
+// interval?) has to be reached before the arms are walked at all, so there
+// are no rows for it to read. Every other former caller sized a jump, and a
+// jump's size is a number the stream states: those are gone (plan.md §6).
+// One nesting of walk-in-walk, never two — a count walk launches no walk of
+// its own.
 fn gcount(cx: GCx) -> GCx =
    GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: false, wr: false, out: cx.out, ir: cx.ir, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd, q: nil_sp(), ly: cx.ly }
 
@@ -394,6 +402,28 @@ fn e_exit(cx: GCx, at: Int) -> Int =
 
 fn e_ret(cx: GCx, at: Int) -> Int =
    e_row(cx, at, Instr { op: Ir::OP_RET, a: 0, b: 0, c: 0 })
+
+// ── the reserved row — the displacement the stream states ─────────────────
+// A jump's displacement is Σ `size_of` over the rows of the arm it jumps
+// across. That Σ is exactly the distance the walk's own `at` moved while
+// those rows were pushed, so the jump row is RESERVED before the arm runs
+// and COMPLETED after it: the stream is the construction medium (plan.md
+// §6). Nothing re-walks source to re-derive a length the rows already
+// state — a second walk would be a SECOND SPELLING of that length (Law 2),
+// and two spellings of one number is the thing this compiler does not do.
+//
+// `e_mark` is the index the next push will occupy — the stream's own fill
+// level, never a count the walk keeps beside it. `e_fix` writes the
+// completed row back at that index through `Ir::put`, which moves no header
+// word: the op is the op the row was reserved with, so neither the stream's
+// text nor its STEPs move — only the operand that was outstanding lands.
+// In count mode nothing was pushed, so nothing is marked and nothing is
+// completed, and `at` moves by the same declared size either way.
+
+fn e_mark(cx: GCx) -> Int = if cx.wr { Ir::totals(cx.ir).n } else { 0 }
+
+fn e_fix(cx: GCx, row: Int, op: Int, rel: Int) -> Int =
+   if cx.wr { Ir::put(cx.ir, row, Instr { op: op, a: rel, b: 0, c: 0 }) } else { 0 }
 
 // ── interval arithmetic — the checked word's bounds, refused not clamped ──
 // Each op combines the operand intervals through the same CERT pre-checks
@@ -695,10 +725,10 @@ fn push_garg(ac: GArgs, s: GArg) -> GArgs {
 // gen_arg_at, gen_args_at, gen_read_at, gen_lets_at, gen_main_walk,
 // measure_fn, is_emitted}. Its turn bound is Eval's own product — 9
 // nesting levels × 9 chain links × 9 call levels = 729 turns on one path —
-// DOUBLED once: under `wr` an if arm or a short-circuit tail launches one
-// count sub-walk (which launches none), and compile's measure/reach
-// helpers stand under the pipeline, not under a walk. 729 outer + 729
-// nested = 1458 turns ⇒ rec<1457>, on this member alone (E0901/E0902).
+// DOUBLED once: under `ck` a condition launches ONE count sub-walk in
+// `ref_probe` (which launches none), and compile's measure/reach helpers
+// stand under the pipeline, not under a walk. 729 outer + 729 nested =
+// 1458 turns ⇒ rec<1457>, on this member alone (E0901/E0902).
 
 fn rec<1457> gen_expr_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut {
    let l = gen_mul_at(src, len, pos, cx, at, d);
@@ -1177,8 +1207,10 @@ fn ref_else_cx(cx: GCx, rf: Ref) -> GCx =
 // `cond '{' expr '}' 'else' arm` from just after the `if`, `cx` one level
 // deeper. A folded condition selects ONE side and the other is judged by
 // shape alone, emitting nothing — the fold is the proof, dead code has no
-// bytes. A runtime condition emits both arms around jz/jmp whose spans are
-// count sub-walks — no fixups, the sizes are re-derived (Law 1).
+// bytes. A runtime condition emits both arms around jz/jmp, and each jump's
+// span is the Σ its arm's own rows state: the row is reserved before the arm
+// runs and completed after it (`e_mark`/`e_fix`), never re-derived by a
+// second walk of the same source.
 fn gen_if_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut {
    let rf = if cx.ck { ref_probe(src, len, pos, cx, d) } else { no_ref() };
    let c = gen_cond_at(src, len, pos, cx, at, d);
@@ -1218,11 +1250,8 @@ fn gen_if_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut 
       }
       else {
          let at1 = e_test(cx, c.at);
-         let tsz = if cx.wr {
-            let tc = gen_expr_at(src, len, pb, gcount(cx), 0, d);
-            (tc.at + (if tc.folded { Emit::IMM_SIZE } else { 0 })) + Emit::JMP_SIZE
-         } else { 0 };
-         let at2 = e_jz(cx, at1, tsz);
+         let jzr = e_mark(cx);
+         let at2 = e_jz(cx, at1, 0);
          let th = gen_expr_at(src, len, pb, ref_then_cx(cx, rf), at2, d);
          if th.err != 0 { th }
          else {
@@ -1231,15 +1260,16 @@ fn gen_if_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut 
             let pl = Expect::kind(src, len, pc, 137);
             if pl < 0 { gerr(1) }
             else {
-               let esz = if cx.wr {
-                  let ec = gen_else_at(src, len, pl, gcount(cx), 0, d);
-                  ec.at + (if ec.folded { Emit::IMM_SIZE } else { 0 })
-               } else { 0 };
-               let at3 = e_jmp(cx, that, esz);
+               let jmpr = e_mark(cx);
+               let at3 = e_jmp(cx, that, 0);
+               // The then arm's rows plus the jump over the else arm: the
+               // stream stated both lengths as it took them.
+               e_fix(cx, jzr, Ir::OP_JZ, at3 - at2);
                let el = gen_else_at(src, len, pl, ref_else_cx(cx, rf), at3, d);
                if el.err != 0 { el }
                else {
                   let elat = if el.folded { e_imm(cx, el.at, el.value) } else { el.at };
+                  e_fix(cx, jmpr, Ir::OP_JMP, elat - at3);
                   grun(gmin(th.lo, el.lo), gmax(th.hi, el.hi), el.after, elat,
                      gmax(c.tmax, gmax(th.tmax, el.tmax)), (c.hit || th.hit) || el.hit)
                }
@@ -1287,15 +1317,13 @@ fn gen_cond_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
       }
       else {
          let at1 = e_test(cx, l.at);
-         let rsz = if cx.wr {
-            let rc = gen_cand_at(src, len, t.span.end, gcount(cx), 0, d);
-            rc.at + (if rc.folded { Emit::IMM_SIZE } else { 0 })
-         } else { 0 };
-         let at2 = e_jnz(cx, at1, rsz);
+         let jnzr = e_mark(cx);
+         let at2 = e_jnz(cx, at1, 0);
          let r = gen_cand_at(src, len, t.span.end, cx, at2, d);
          if r.err != 0 { r }
          else {
             let rat = if r.folded { e_imm(cx, r.at, r.value) } else { r.at };
+            e_fix(cx, jnzr, Ir::OP_JNZ, rat - at2);
             grun(0, 1, r.after, rat, gmax(l.tmax, r.tmax), l.hit || r.hit)
          }
       }
@@ -1317,15 +1345,13 @@ fn gen_cand_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
       }
       else {
          let at1 = e_test(cx, l.at);
-         let rsz = if cx.wr {
-            let rc = gen_cprim_at(src, len, t.span.end, gcount(cx), 0, d);
-            rc.at + (if rc.folded { Emit::IMM_SIZE } else { 0 })
-         } else { 0 };
-         let at2 = e_jz(cx, at1, rsz);
+         let jzr = e_mark(cx);
+         let at2 = e_jz(cx, at1, 0);
          let r = gen_cprim_at(src, len, t.span.end, cx, at2, d);
          if r.err != 0 { r }
          else {
             let rat = if r.folded { e_imm(cx, r.at, r.value) } else { r.at };
+            e_fix(cx, jzr, Ir::OP_JZ, rat - at2);
             grun(0, 1, r.after, rat, gmax(l.tmax, r.tmax), l.hit || r.hit)
          }
       }

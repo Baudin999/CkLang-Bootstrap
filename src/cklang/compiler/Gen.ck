@@ -11,7 +11,8 @@ mod Gen
 // The three modes this file sets up over Lower's one walk:
 //    check   ck=true,  wr=false   value laws, per-call-site, recurses callees
 //    count   ck=false, wr=false   sizes, slot counts, temp high-water
-//    write   ck=false, wr=true    rows; if-branch sizes by count sub-walks
+//    write   ck=false, wr=true    rows; a jump's span is the Σ its arm's own
+//                                 rows state, read off the stream
 //
 // The error table is the shared one (Eval.ckh); this vertical adds row 15:
 // a carve, read length or byte index outside its declared envelope, and row

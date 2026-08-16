@@ -88,6 +88,15 @@ lives on this side of the seam and every byte on the other, and the stream
 states the text size before a byte of it exists — `Ir::totals(ir).text` is
 the layout's own `text_of(ly)`, pinned from both sides by a cell.
 
+EVERY SIZE THE STREAM STATES IS READ, NEVER RE-DERIVED. A jump's
+displacement is Σ `size_of` over the rows of the arm it clears, which is
+the distance `at` moved while the stream took them: the jump row is
+RESERVED before its arm runs and COMPLETED after it (`Lower::e_mark` /
+`Lower::e_fix`). Re-walking the arm to re-derive that length would be a
+second spelling of it (Law 2), so no walk does. Count mode survives at one
+caller only — `ref_probe`, where the refinement DECISION must be reached
+before any row of either arm exists.
+
 THE FILES FOLLOW THAT SEAM (plan.md §6). This law is the vertical's whole
 law and stands here; the machine is two modules. `Lower.ck` is the WALK —
 every `gen_*`, `e_*`, `iv_*` and `ref_*` law, the frame, the field path,

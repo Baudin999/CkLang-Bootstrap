@@ -329,6 +329,34 @@ test fn push_moves_all_three_header_words_and_nothing_else() -> Unit {
    Floor::munmap(base, SCRATCH);
 }
 
+// The reserved row: a jump stands in the stream before the arm it clears has
+// run, and the displacement lands in it once the arm's own rows have stated
+// their Σ. The claim the generator rests on is that COMPLETING a row is not
+// PRODUCING one — the op is the op it was reserved with, so the header words
+// do not move and the row beside it does not either.
+test fn a_reserved_row_completes_without_moving_a_header_word() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let ir = Region { offset: base, size: SCRATCH };
+   reset(ir);
+   push(ir, Instr { op: OP_JZ, a: 0, b: 0, c: 0 });     // reserved: the arm has not run
+   push(ir, Instr { op: OP_IMM_RAX, a: 7, b: 0, c: 0 }); // the arm, one row
+   let before = totals(ir);
+   Assert::check(before.n == 2, "two rows stand in the stream");
+
+   // The arm's Σ — the one number the completion is allowed to be.
+   let span = size_of(OP_IMM_RAX);
+   Assert::check(put(ir, 0, Instr { op: OP_JZ, a: span, b: 0, c: 0 }) == 1,
+      "completing row 0 hands back row 1, the same next index put always states");
+   let after = totals(ir);
+   Assert::check(after.n == before.n, "the fill level did not move");
+   Assert::check(after.text == before.text, "nor the bytes the stream declares");
+   Assert::check(after.steps == before.steps, "nor its Law-6 cost");
+   Assert::check(row_at(ir, 0).a == span, "the displacement stands in the reserved row");
+   Assert::check(row_at(ir, 0).op == OP_JZ, "which is still the op it was reserved with");
+   Assert::check(row_at(ir, 1).a == 7, "and the arm's own row did not move");
+   Floor::munmap(base, SCRATCH);
+}
+
 test fn the_totals_declare_what_the_walk_lays() -> Unit {
    let base = Floor::mmap(TRIPLE);
    let ir = Region { offset: base, size: SCRATCH };
