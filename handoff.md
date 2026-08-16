@@ -1,138 +1,101 @@
-# handoff.md — position of record (OVERWRITE every update, never append)
+# Watchdog review — INPUT vertical (e02280aa..99293d51)
 
-Updated: 2026-08-15, session close (stack-phase orchestrator) · wip_v2 tip
-moves continuously (watcher + sweep agents land docs there) — verify the
-tip yourself, trust the tree not this line. TWO phases in flight:
-**STACK** `slice-stack-3` at 20df4f61 (worktree .worktrees/slice-stack-3,
-clean — the #55 equality attempt STOP-REPORTED, nothing half-landed),
-blocked on ONE ruling (#56). **SOUNDNESS** `slice-t0-soundness` at
-dc5c4003, queue reordered by #49. Read first: CLAUDE.md — §0 head
-(MANDATORY RULE) AND the NEW §3a Process (DONE never a green boundary;
-DEBT IS NEVER OK — an implementable fix is an unpaid bill, paying it
-outranks new work; the only lawful states are FIXED or blocked on ONE
-named owner decision actively pursued) · laws.md · questions.md #49–#56 ·
-plan_call_stack.md §3 · plan_stdlib.md (RATIFIED #53, amended #54) ·
-gap_selfhost.md (STILL untracked).
+Audited: 2026-08-15, branch `wip_v2`. Last audited commit: **99293d51**.
+Auditor scope: `src/cklang/**` plus the owner-granted `corpus_pure` harness
+extension (the ONE in-scope Rust exception for this vertical).
 
-## OPERATING RULES (owner, 2026-08-15 — binding on every agent)
-- MANDATORY RULE (CLAUDE.md head): no shortcuts, no workarounds; memory
-  reserved at start, runtime NEVER allocs, provable; less Rust more
-  CkLang. Anything alloc-shaped or new-Rust-shaped is presumptively wrong.
-- §3a Process: strive for DONE; debt never OK; small agent tasks; work in
-  worktrees, merge to wip_v2; never meander — every action traces to §0
-  and an active plan.
-- Damaged CPU, sibling agents: rotate-exec/test-rotate wrappers, cargo -p
-  only, each verification ONCE, single-digit container runs per slice,
-  ONE full rotate per phase close. architecture + frame_reconcile are
-  PER-SLICE gates.
-- questions.md is the owner channel (watcher answers; monitor "-> #NN").
-  ONE decision per question; every option must SHRINK the number.
+## Verdict
 
-═══════════════════════════════════════════════════════════════════════════
-## PHASE A — THE STACK (slice-stack-3 at 20df4f61, UNMERGED, worktree clean)
+The vertical's discipline is largely real. Four findings — three committed
+Law violations and one stale label — were raised with the implementer
+(cklang-81) and are OPEN. Payment outranks new slices; building on the
+affected declarations before payment escalates.
 
-### Standing (all gates green except the #55 equality work, not yet begun)
-5dc7edd3 3a (crash never exit 0) · f034404b 3b (THE REPORT: trail on the
-meta stream, CkLang-framed, driver-rendered, Rust report text killed) ·
-d5bf6a44 3c (actor path machine-asserted honest: raise span, one reason-2
-despawn, zero frames till Stage 4) · af617f0b (Stage 3 pinned in
-plan_call_stack.md; reason-word kill ruled #50a, gated on placement,
-#46(4) transfers) · 18739e7d (arch gate fixes: Meta.ck 18→16 via shared
-crash_event; M2 seam 3→1; fn_main split, caps untouched) · 20df4f61
-(honest re-pin: 25 apps, exactly the 3b family rows).
-Gates at tip: architecture 37/37 · fmt/clippy 0/0 · crash_report 2/2 ·
-meta 2/2 · raise_cell_size 3/3 · CONDEMNED 392 · CELL_COUNT 376.
-Rotate history: #0 red (arch ×4, fixed) · #1 red (pins, re-pinned) ·
-#2 red (shortfall — the open item).
+## What held (verified, not trusted)
 
-### The #55/#56 position — MEASURED, the ruling's own stop-trigger honored
-#55 RULED (i-exact): declared == emitted, both directions, error-level,
-per emission; inventory + ratchet + frame_pin table DELETED on landing; no
-slack, nothing pinned. The implementing agent probed ALL 993 emitted fns
-(one container-free run) and STOPPED with proof: machine frame =
-callee-saves + explicit slots + spills + outgoing (law verified
-zero-residual, cranelift 0.133.1); outgoing + explicit slots are exact
-functions of source; SAVES AND SPILLS ARE REGALLOC2'S FREE CHOICES (two
-source-identical Meta.ck fns differ by 16 B spill) — a fold reproducing
-them is fitted to the allocator = measurement wearing the fold's name =
-(ii), refused. True work-list under exact equality: 839/993 (331 short +
-508 OVER). 93 fns already have calls + zero frame — the target shape.
-**#56 FILED, PENDING (the ONE decision):** EMISSION OBEYS THE FOLD —
-call-crossing values placed in frame-plex slots by the Σ law → saves and
-spills vanish structurally, emitted = align16(plex) + outgoing, equality
-structural. This IS #49's temporaries placement arriving at the frame,
-and the MANDATORY RULE's own sentence made machine truth. Price stated in
-the question: every emitted byte moves, wholesale re-pins, codegen blast
-radius, staged slice. Prerequisite probe named: clobber_size == 0 readback
-on one forced fn. Worktree byte-identical to 20df4f61 — nothing to clean.
+- **e02280aa (Emit/Elf):** `SYS_EXIT` moved to Emit and the old Elf spelling
+  deleted in the SAME commit. Every encoder size is one public const; I
+  re-derived the x86-64 arithmetic — ABS_SIZE 8 (REX.W+op+modrm+SIB+disp32),
+  LOADB 9, IMM 10 (REX.W+B8+imm64), CMP_SET 3+3+4, TEXT_OFF2 = 64+2·56 = 176
+  — all declared == actual. Ten byte-law tests in Emit.ck; two new two-sided
+  segment tests in Elf.ck whose byte math checks out (57+176=233;
+  66560 = 0x010400 verified per byte). The pure 132-byte image untouched.
+- **1ca2c506 (Eval/Recognize):** every moved const (MAX_INT, MIN_INT, MAX_PD,
+  MAX_CHAIN, MAX_CALL, MAX_LETS, MAX_ARGS, MAX_CONSTS, MAX_FNS, MAX_PARAMS)
+  has exactly ONE declaration, in the header. 15 new cells pin the skip
+  productions and `prepare` from both sides, including refusal-order identity.
+- **c8b719f5 (oracle):** io pin form (`// io: [b1 b2 ...] -> N`) is a new word,
+  not an overload (Law 2). Three numbers asserted per case, never approximated.
+  Double-compile byte-identity test carries the input rows' determinism claim;
+  the pure grouping law correctly excludes samples. CELL_COUNT 398→399 moved
+  in the same commit as its cell; `fn_main_declares_a_parameter` is a proper
+  probe-become-cell. Harness change stays inside the owner's grant.
+- **99293d51 (fmt):** formatting only, verified line by line; honest about the
+  red `cargo fmt --check` it repairs.
+- No new STOP-tell vocabulary; no new `debt #` labels introduced by the
+  vertical.
 
-### DUE IN THIS PHASE, not carryable (§3a — the peer session's enforcement,
-### verified against questions.md #46(2))
-The trail-guard DEBT: the guard is proven dead only over the APP's
-modules — a stdlib raise chain can truncate the REPORT. An implementable
-fix exists NOW (refuse unpriced raising chains at check — the door
-pattern; or widen the trail fold over the closure). §3a makes carrying it
-unlawful. It lands BEFORE the phase-close merge; the DEBT flag in #46(2)
-is deleted by the fix, never renarrated.
+## Findings (board: F1–F4, all OPEN, raised 2026-08-15)
 
-═══════════════════════════════════════════════════════════════════════════
-## PHASE B — TIER-0 SOUNDNESS (slice-t0-soundness at dc5c4003; forks from
-## 6b8f83e2 — its close REBASES over the stack merges; verify base first)
-S1 CLOSED db53c129 (E0317) · coherence honest dbf71bd2 · S2 LANDED
-dc5c4003 by extraction (E0702 let-slot; BROKEN 42) · S7 not a hole (E0719;
-pin cell = slice X) · S3/S4/S8 probe facts stand · 3 ml_othello reds
-PINNED to placement (#49) · S8 ruling (IndexOutOfRange; Ring owns
-circular) recorded for slice I; its runtime half unblocked by 3b's raise
-machinery. 324f22d2 kept as the placement-era reference.
+**Owner ruling (2026-08-15):** the vertical merges to wip_v2 as landed;
+F1–F4 are paid FIRST THING 2026-08-16, before any new slice. The deferral
+is the owner's, dated, and this row is the queue it is paid from — the
+watchdog verifies each payment (diff read, own scans, row retired in the
+same commit) and escalates if new work starts ahead of them.
 
-═══════════════════════════════════════════════════════════════════════════
-## RULINGS (questions.md is the single store; pointers only)
-#49 M1 refused; condemned table never grows; placement to the front.
-#50(a) raise cell = declared record in ITS UNIT'S plex; Rust-negative;
-  SYMBOL dies; reason-word kill same-slice; reproducible_emit gates.
-#51(a) stack phase closes honest; inline List-reservation law is shared
-  machinery, first slice of the placement family (exact spec in ruling).
-#52 Alloc marker effect follows its operations. #53 plan_stdlib ratified
-  (three laws). #54 the provable library artifact — C#-assembly SHAPE,
-  never its runtime; NO JIT EVER, the compiler is everything; input to
-  compilation, never execution. #55 (i-exact) equality — see Phase A.
-**#56 PENDING — the one decision blocking everything in Phase A.**
+**F1 — Law 2 (the e064bca0 class): dual record spellings** (1ca2c506).
+Commit message claims internals were "moved not copied"; for records that is
+false — header copies were ADDED, impl copies remain: Eval.ck:110 EvalOut,
+:247 Slots, :447 CmpOp, :906 ConstRef, :965 Params, :1025 FnRef;
+Recognize.ck:40 Outcome, :49 Decl, :291 Prep; pre-existing Token.ck:10 Span,
+:94 Token. Probed before asserting (§3), two probes:
+(a) an impl CAN use a header-only record — `Gen.ckh:83 GenRes` already does,
+in the committed gate-green tree; (b) the impl copy is dead text — the
+checker binds the HEADER's spelling and a conflicting use refuses E0716.
+An "agreeing" copy is drift waiting — the exact reasoning that retired the
+const copies. **Fix:** delete every impl-side record copy (the GenRes style);
+land the probe as a capability cell pinning the record header law in the same
+commit.
 
-═══════════════════════════════════════════════════════════════════════════
-## NEXT (owner's order, 2026-08-15: finish the stack, then move the stdlib)
-0. **FIRST SLICE, before anything else — the WRITE-IT-IN-CKLANG gate**
-   (owner rebuke, 2026-08-15, session close): an error-level arch rule —
-   any NEW .rs file, and any slice whose net Rust delta is positive,
-   FAILS unless a justified allow-list row names why it cannot be CkLang
-   (the floor test: mechanism the language cannot yet express, nothing
-   else qualifies). The rule exists because briefs alone did not hold.
-   AND: `ck_driver/src/crash_report.rs` + its Rust test assertions are a
-   KILL target, not an asset — the reader is the Meta.ck framing law run
-   backward; re-express reader + stream verification as a CkLang verifier
-   unit/actor (spans→file:line:col is newline counting over Bytes; the
-   fn name is a source slice). Rust keeps only "run it, forward the exit
-   code."
-1. #56 ruled → the equality slice family: probe (clobber readback) →
-   frame-plex placement lowering → structural equality gate → inventory +
-   ratchet + frame_pin table DELETED → wholesale honest re-pins
-   (reproducible_emit, sizes_pin — the numbers were wrong before; say so).
-2. The #46(2) trail-guard bill — BEFORE the phase-close merge.
-3. ONE green test-rotate → merge slice-stack-3 → wip_v2 → handoff.
-4. Finish the stack (§3a DONE bar): placement prerequisites (#51 r3 inline
-   List-reservation law · freestanding-main plex row) → the raise-cell
-   record #50a (kills Bootstrap's reason-word lie same-slice, folds
-   despawned/arena_reclaimed/spawned_root into crash_event 16→10, frees
-   CRASH_ACTOR) → Stage 4 (arena stack term; file the ONE ruling first:
-   max_R vs Σ·concurrency, cite docs/actors.md run-to-completion) →
-   Stage 5 (unbounded chain refuses at check; 2b depth fold + door
-   pattern). Stage 6 alone stays gated — on plan_grammar P5, recorded as
-   exactly that. THE STACK IS FINISHED only when all of the above is
-   landed.
-5. plan_stdlib P0 (criterion over every module → first wave + staging pin
-   list) and P1 (one cutover slice: src/cklang/stdlib, git mv, two-root
-   load duplicate-as-ERROR, three gates error-level IN the slice, scripts
-   + probe recipe + stdlib_faults flipped). FULLY SOLL: each promoted
-   module verified against docs/ and the canonical .ck design files —
-   contradictions filed, never papered. P2 (#54 artifact) designed after
-   P1, sign-off before implementation.
-6. The soundness queue per #49: Z · X · I · E → its own rotate + merge.
+**F2 — Law 4 (over-cover is as wrong as under-cover): C_TEXT** (Gen.ckh:75).
+`C_TEXT = 16` while its own doc proves the densest witness at 44 bytes over
+3 source bytes — "under 15 per byte; every other construct is sparser."
+By its own theorem 15 covers; 16 is a padded guess, inflating TEXT_MAX,
+ELF_MAX and Main's PLEX_SIZE. The envelope test asserts only ≤, never
+least-ness — nothing holds 16 honest. **Fix:** C_TEXT = 15, or name the
+construct that needs 16, correct the witness prose, and pin it in the test.
+
+**F3 — Law 2 (one name, one meaning): the number 8 respelled** where
+declarations exist. Gen.ckh:76 `8 * Emit::RET_SIZE` — that 8 IS
+`Eval::MAX_FNS`; Gen.ck:642 `fb_sum(ly, 8, 0)` — MAX_FNS again;
+Gen.ck:237, :239, :624, :642, :1066 spell literal `8 *` as the frame word
+size (Emit::I64_SIZE exists; or ONE Gen `WORD` const reading it). Emit.ckh's
+own header states this law; Gen commits its inverse — zero names for a
+number spelled six times. **Fix:** Eval::MAX_FNS in TEXT_MAX and fb_sum's
+bound; one declaration for the word size.
+
+**F4 — stale label:** stdlib/Floor.ck:161 cites "debt #6". questions.md is
+deleted and its #6 was re-ruled by the owner (gap_selfhost.md §0) to mean
+something else entirely. **Fix:** the deferred prelude/String-slice work
+enters gap_selfhost.md as its own named row and the comment cites that row,
+or the label dies. (The T13/T14 lesson: orphaned citations get queued or
+falsified, never carried.)
+
+## Standing context (do not re-raise)
+
+- Lawful WORKS-AS-ACCEPTANCE tripwire cells:
+  `header_and_impl_const_may_disagree_silently`,
+  `composes_trait_args_are_not_arity_checked` — bootstrap gaps, zero live
+  exposure, cells flip when enforcement lands.
+- Probe before assert binds the watchdog too: both F1 probes were run against
+  the built bootstrap before the finding was written. Probe recipe:
+  CLAUDE.md §3; probe sources reproducible on request.
+- Machine discipline honored: no builds, no test suites run by the watchdog
+  this cycle (broken cores) — static reads plus two one-shot `ckc check`
+  probes only.
+- In-flight elsewhere: cklang-4a plans an Eval.ck module split
+  (Scalar/Skip/Scan/Fold); watchdog conditions communicated (same-commit
+  const-spelling deletion, composes-name grep + silence gate per slice,
+  probe T5 boundary effects, move-only slices, full gate per slice).
+  NOTE: the split's premise list predates F1 — its slices must not copy the
+  record dual-spellings forward; header-only is the style to land on.
