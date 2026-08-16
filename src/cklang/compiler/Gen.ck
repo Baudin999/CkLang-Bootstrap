@@ -1673,7 +1673,8 @@ fn compile(src: Region, len: Int, elf: Region) -> GenRes {
 // literal read exactly as the driver reads a file: through the two rep words
 // Recognize::recognize_str reads.
 
-// One image's field. ELF_MAX is 1048775 bytes (Elf::TEXT_OFF2 + TEXT_MAX);
+// One image's field. ELF_MAX is 983239 bytes (Elf::TEXT_OFF2 176 +
+// TEXT_MAX 983063 = 15·65536 + 15 + 8·1);
 // this is the round envelope over it, so `compile` never writes past a
 // test's carve, whatever the program.
 const ELF_SCRATCH: usize = 2097152;
@@ -1845,19 +1846,47 @@ test fn the_densest_text_stays_inside_the_envelope() -> Unit {
    let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
    let five = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { ((((c%9)%8)%7)%6)%5 }\n}\n"::String<512>;
    let six = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { (((((c%9)%8)%7)%6)%5)%4 }\n}\n"::String<512>;
+   // The same chain plus the two links Gen.ckh's envelope names, each two
+   // source bytes long and each over a RUNTIME leaf: the add `+n`, then the
+   // remainder `%n` on top of it. `n` is the read's own count, which the
+   // guard `n < 1` refines to 1..8 in this arm — a divisor proven non-zero
+   // at compile time, never checked at run time.
+   let plus = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { ((((c%9)%8)%7)%6)%5+n }\n}\n"::String<512>;
+   let rem = "mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet c = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { ((((c%9)%8)%7)%6)%5+n%n }\n}\n"::String<512>;
    let g5 = compile_str(five, a);
    let g6 = compile_str(six, b);
    Assert::check(g5.err == 0, "the dense chain compiles");
    Assert::check(g6.err == 0, "one link denser still compiles");
    let n5 = five.value.len::Int;
    let n6 = six.value.len::Int;
-   Assert::check((g5.size - Elf::TEXT_OFF2) <= (C_TEXT * n5), "the text obeys C_TEXT per source byte");
+   Assert::check((g5.size - Elf::TEXT_OFF2) <= (C_TEXT * n5), "the text obeys C_TEXT over the whole source");
    Assert::check((g6.size - Elf::TEXT_OFF2) <= (C_TEXT * n6), "the denser text obeys it too");
    Assert::check(g5.size <= ELF_MAX, "the image sits inside the compiler's own field");
-   // The marginal reading, where the theorem is sharp: one more binary link
-   // costs the same bytes wherever it stands, and the envelope must cover
-   // THAT ratio, not the whole program's average.
-   Assert::check((g6.size - g5.size) <= (C_TEXT * (n6 - n5)), "one more link stays under C_TEXT");
+   // One more parenthesised remainder link over a FOLDED right operand:
+   // park + immediate + unpark + the remainder, exactly — declared == actual
+   // in both directions, so a cheaper OR a costlier encoder turns this red.
+   Assert::check((g6.size - g5.size) == (((Emit::ABS_SIZE + Emit::IMM_SIZE) + Emit::ABS_SIZE) + Emit::DIV_REM_SIZE), "one folded link is park + immediate + unpark + remainder");
+   let gp = compile_str(plus, a);
+   let gr = compile_str(rem, b);
+   Assert::check(gp.err == 0, "the add link over a runtime leaf compiles");
+   Assert::check(gr.err == 0, "the remainder link over a runtime leaf compiles");
+   let np = plus.value.len::Int;
+   let nr = rem.value.len::Int;
+   // The two links the header names, measured: park + the leaf's load + the
+   // swap + unpark + the op — 30 bytes for the add, 35 for the remainder,
+   // each over the same two source bytes.
+   Assert::check((gp.size - g5.size) == ((((Emit::ABS_SIZE + Emit::ABS_SIZE) + Emit::ALU_SIZE) + Emit::ABS_SIZE) + Emit::ALU_SIZE), "the add link is park + load + swap + unpark + add");
+   Assert::check((gr.size - gp.size) == ((((Emit::ABS_SIZE + Emit::ABS_SIZE) + Emit::ALU_SIZE) + Emit::ABS_SIZE) + Emit::DIV_REM_SIZE), "the remainder link is the same shape, one wider op");
+   // C_TEXT carries no padding: the add link already spends every one of the
+   // C_TEXT bytes its two source bytes declare, so raising the envelope
+   // turns this red — the over-cover direction of Law 4, machine-held.
+   Assert::check((gp.size - g5.size) >= (C_TEXT * (np - n5)), "C_TEXT is no larger than a link the emitter really spells");
+   // And C_TEXT is NOT a per-link ratio: the remainder link outruns it. The
+   // envelope holds over the WHOLE source — the carve prologue, the
+   // declarations and the statement spelling emit nothing — never link by
+   // link. (The old reading claimed the opposite; the machine refutes it.)
+   Assert::check((gr.size - gp.size) > (C_TEXT * (nr - np)), "one link may outrun C_TEXT — the envelope is amortized");
+   Assert::check((gr.size - Elf::TEXT_OFF2) <= (C_TEXT * nr), "and the program that spells it still obeys the envelope");
    Floor::munmap(base, ELF_PAIR);
 }
 

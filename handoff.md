@@ -51,13 +51,18 @@ merged into Token.ckh, Law 4). Two cells pin the law:
 `header_and_impl_records_that_disagree_refuse` (typecheck: E0716).
 CELL_COUNT 399→401.
 
-**F2 — Law 4 (over-cover is as wrong as under-cover): C_TEXT** (Gen.ckh:75).
-`C_TEXT = 16` while its own doc proves the densest witness at 44 bytes over
-3 source bytes — "under 15 per byte; every other construct is sparser."
-By its own theorem 15 covers; 16 is a padded guess, inflating TEXT_MAX,
-ELF_MAX and Main's PLEX_SIZE. The envelope test asserts only ≤, never
-least-ness — nothing holds 16 honest. **Fix:** C_TEXT = 15, or name the
-construct that needs 16, correct the witness prose, and pin it in the test.
+**F2 — PAID 2026-08-16:** `C_TEXT = 15`; ELF_MAX 1048775 → 983239 and the
+stale comment with it. The old witness prose was false in a second way the
+finding did not reach — a link over a RUNTIME leaf costs 35 bytes for two
+source bytes, so NO per-construct reading of C_TEXT is true at any value;
+the header now states the amortized law and names both links, and the
+envelope test pins them as equalities (30 and 35 from the Emit consts),
+pins `>=` on the add link (raising C_TEXT turns it red — the over-cover
+direction that was unheld) and pins that the remainder link outruns C_TEXT.
+Residue, reported to the lead, not carried in the tree: 15 is sound but not
+least — the derivation puts the densest body near 6 bytes per source byte,
+and the exact envelope is the constant MAX_FNS/MAX_LETS/MAX_PD compute,
+not a per-byte factor at all.
 
 **F3 — PAID 2026-08-16:** every respelled 8 in Gen now reads its
 declaration — `Eval::MAX_FNS` in TEXT_MAX, `plex_of`, `text_of` (the

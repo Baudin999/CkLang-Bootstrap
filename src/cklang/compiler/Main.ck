@@ -13,7 +13,7 @@ mod Main
 // an allocator: no per-call acquire, no cursor, no growth.
 //
 //       0 .. MAX_SOURCE    source text  (Lexer's declared envelope, 65536)
-//   MAX_SOURCE .. PLEX_SIZE ELF image   (Elf's FILE_SIZE bytes, exactly)
+//   MAX_SOURCE .. PLEX_SIZE ELF image   (Gen's ELF_MAX bytes, exactly)
 //
 // Exit codes of THIS driver (the compiled program's own exit is the number
 // its source folds to). Codes 61/64/65 are the driver's own I/O and
@@ -35,7 +35,7 @@ mod Main
 
 // The one reservation: the compiler computes it from the parts (Law 1).
 // The ELF field is Gen's ELF_MAX — the two-segment headers plus the text
-// envelope the per-construct table proves — the carve follows the emitter,
+// envelope amortized over the source (Gen.ckh) — the carve follows the emitter,
 // exact both directions (Law 4); when the emitter grows, the plex map
 // moves WITH it, computed, never padded ahead of it. The pure 132-byte
 // image is the degenerate resident of the same field.

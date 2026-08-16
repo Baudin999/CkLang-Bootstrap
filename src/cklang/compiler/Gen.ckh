@@ -62,18 +62,32 @@ IS emitted size — asserted by the tests, trusted by the pipeline (Law 4).
 /// it here.</summary>
 const MAX_CARVE: Int = 65536;
 
-/// <summary>The text envelope: no accepted construct emits more than
-/// C_TEXT bytes per source byte. The densest is one minimal binary node —
-/// three source bytes (`b%9`) emitting its operand load (8), the park
-/// (8), the immediate (10), the unpark (8) and the widest op (10 for the
-/// comparison set) — at most 44 bytes over 3, under 15 per byte; every
-/// other construct is sparser because its spelling is longer than its
-/// emission (parens, keywords and commas emit nothing). C_TEXT × source
-/// length plus the fixed epilogue and ret bytes bounds every image's
-/// text; the tests hold the bound against adversarially dense programs.
+/// <summary>The text envelope: C_TEXT × source length, plus the fixed exit
+/// epilogue and one `ret` per emitted fn, bounds every image's text.
+/// The bound is AMORTIZED over the whole source — it is NOT a per-link
+/// ratio, and reading it as one is the error this declaration used to
+/// carry. Two links the emitter really spells, both pinned by the envelope
+/// test from both sides:
+///
+///   `+n`  park (ABS 8) + the leaf's load (ABS 8) + the swap (ALU 3) +
+///         the unpark (ABS 8) + the add (ALU 3) = 30 bytes over 2 source
+///         bytes — exactly C_TEXT per byte;
+///   `%n`  the same shape with the remainder (DIV_REM 8) in place of the
+///         add = 35 over 2 — MORE than C_TEXT per byte, so no per-link
+///         reading of this number is true.
+///
+/// What carries the envelope is the source an accepted program must spell
+/// before it can emit anything: the carve prologue and every declaration
+/// emit NOTHING, and each link is carried by a statement spelling — `let
+/// x =`, the `;`, an arm's braces, a fn's signature — that emits nothing
+/// either. `a_folded_tail_still_walks_the_input_path` pins that ratio at
+/// its coarsest: a whole accepted program whose text is 75 bytes. The
+/// densest body the grammar admits (four lets, each the paren-free
+/// four-leaf node `a%b+c%d`, then that node as the tail) spells 99 source
+/// bytes for 573 emitted, under 6 per byte; C_TEXT stands at 15 over it.
 /// The ELF carve follows this envelope — the carve follows the emitter
 /// (Law 4).</summary>
-const C_TEXT: Int = 16;
+const C_TEXT: Int = 15;
 const TEXT_MAX: Int = (C_TEXT * Lexer::MAX_SOURCE) + (Emit::EXIT_RAX_SIZE + (Eval::MAX_FNS * Emit::RET_SIZE));
 
 /// <summary>The whole ELF field of the compiler's plex: two-segment
