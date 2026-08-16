@@ -833,14 +833,16 @@ test fn the_owners_record_element_program_stands_in_the_bounds_reservation() -> 
    Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
 
-// The standing law of this slice over the EMITTED call path: a list crosses
-// no emitted boundary. Every emitted list local is `let mut` — runtime
-// memory a store may have moved — so folding an argument through Eval's
-// literal-reading walk would hand the callee values the machine no longer
-// holds; the refusal is the pure path's store refusal, one boundary over.
-// The PURE path, where every list is immutable and folded, is where a list
-// crosses — the corpus row exit_list_param_42.ck rides it, and this cell is
-// what keeps the two paths from drifting into two laws (Law 2).
+// The standing verdict of this slice over the EMITTED call path: a list
+// crosses no emitted boundary yet. A `let mut` list is runtime memory a
+// store may have moved, so its argument must never silently fold through
+// Eval's literal-reading walk — and the real crossing is by value as an
+// ordered word sequence (docs/values.md): a list param as res(row)/64 words
+// of the callee's frame plex, filled by the call site's copy exactly as a
+// scalar argument is — derived, ordinary, and outside this slice's roster.
+// Until it lands the site refuses (err 1); the PURE path is where a list
+// crosses — the corpus row exit_list_param_42.ck rides it — and this cell
+// keeps the two paths from drifting into two laws (Law 2).
 test fn the_emitted_call_path_carries_no_list_argument() -> Unit {
    let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };

@@ -1231,14 +1231,22 @@ fn callee_frame(ps: Params, ac: GArgs) -> GSlots {
    if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0 - 1, garg_lo(ac, 3), garg_hi(ac, 3)) } else { f3 }
 }
 
-// The standing law of this slice over the EMITTED call path: a list crosses
-// no emitted boundary. Every emitted list local is `let mut` — runtime
-// memory whose contents a store may have moved — so folding an argument
-// through Eval's literal-reading walk would hand the callee values the
-// machine no longer holds, and a runtime crossing is memory this path does
-// not lay. A callee wearing a list parameter therefore refuses at the site
-// (err 1) — the pure-path store refusal's own twin — and the PURE path,
-// where every list is immutable and folded, is where a list crosses.
+// The standing law of THIS SLICE over the EMITTED call path: a list crosses
+// no emitted boundary yet. Two facts, both derived. First, a list argument
+// must never silently FOLD here: every emitted list local is `let mut` —
+// runtime memory a store may have moved — so its literal no longer states
+// the value, and Eval's literal-reading walk would hand the callee words
+// the machine does not hold. Second, the real crossing is ORDINARY and
+// already derived (docs/values.md: crossing a fn boundary is BY VALUE as an
+// ordered word sequence): a list param becomes a FIELD of the callee's
+// frame plex — res(row)/64 words at fixed addresses, the Σ-law one axis
+// over, a scalar param's law widened — and `copy_args` copies the caller's
+// element words into it, the site-dependence living in the call site's copy
+// code exactly as it already does for a scalar argument. No descriptor, no
+// indirection, nothing new — simply outside this slice's roster. Until that
+// surface lands, a callee wearing a list parameter refuses at the site
+// (err 1), and the PURE path, where every list is immutable and folded, is
+// where a list crosses.
 fn param_is_list(src: Region, len: Int, ps: Params, i: Int) -> Bool =
    (i < ps.n) && Eval::is_list_ty(src, len, Eval::param_ty(ps, i))
 
