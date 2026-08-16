@@ -1,0 +1,70 @@
+# page: /Shape.ckh
+
+// STATUS: WORKS — the refusal IS the law, and WHICH spelling it refuses
+//         against is the fact this cell pins.
+// CELL: the header contract at a `data` DECLARATION — a union spelled in both
+//       files, disagreeing on its variant set.
+//
+// Law:     a header and its impl are ONE module in two files, so a union has
+//          ONE declaration and it is the header's. An impl-side re-declaration
+//          binds nothing: the impl's own match is judged against the HEADER's
+//          variant set, so a copy that drifts is refused and a copy that agrees
+//          is dead text. One name, one meaning (Law 2).
+// Position: `Hue` declared `{ Dim, Bright }` in the header and `{ Dim }` in the
+//          impl, with the impl matching on it — the smallest program where the
+//          two spellings choose different verdicts.
+//
+// Discriminates: the refusal names variant `Bright`, which is spelled ONLY in
+// the header. `match h { Hue::Dim -> 42 }` is an EXHAUSTIVE match for the
+// impl's own declaration; it is non-exhaustive only against the header's. A
+// compiler that let the impl copy shadow would accept this page pair, so
+// E0719-on-`Hue::Bright` is the binding direction stated as a number the
+// machine produces, not as prose.
+//
+// The exact diagnostic, probed 2026-08-16 against the built bootstrap:
+//
+//     error[E0719]: non-exhaustive match: add an arm for `Hue::Bright`
+//      --> Shape.ck:6:4
+//
+// Contrast `header_and_impl_records_that_disagree_refuse`: the RECORD half of
+// this law refuses with E0716 on a field the header alone spells. Same law, two
+// type-declaration forms, two E-codes — the code follows the construct the
+// header's spelling is read through (a literal's fields, a match's arms), not
+// the header rule itself. Contrast also
+// `header_and_impl_const_may_disagree_silently`: a disagreeing CONST is
+// accepted today and the header's value wins in silence. That cell moves when
+// the const half is enforced; these two do not.
+//
+// The probe that produced this cell is the one that deleted `TokenKind`'s
+// impl-side copy from Token.ck, merging its per-variant comments into
+// Token.ckh's declaration.
+
+mod Shape
+
+data Hue { Dim, Bright }
+
+fn code(h: Hue) -> Int
+
+# page: /Shape.ck
+
+mod Shape
+
+data Hue { Dim }
+
+fn code(h: Hue) -> Int {
+   match h {
+      Hue::Dim -> 42
+   }
+}
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+   Shape::code(Shape::Hue::Dim)
+}
+
+# capability
+
+typecheck: E0719

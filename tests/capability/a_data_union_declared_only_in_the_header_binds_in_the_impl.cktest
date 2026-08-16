@@ -1,0 +1,65 @@
+# page: /Shape.ckh
+
+// STATUS: WORKS — the header IS the declaration site for a SUM, and both the
+//         impl's arms and a third module's variant paths read it.
+// CELL: the two-file module law at a `data` DECLARATION — a union spelled once,
+//       in the header, matched by bodies that live in the impl.
+//
+// Law:     a header and its impl are ONE module in two files; visibility is
+//          structural, so a declaration in the header is the module's public
+//          declaration and the impl does not restate it. One name, one meaning
+//          (Law 2): the impl needs no copy because there is nothing a copy
+//          could add. `Token.ckh`'s `TokenKind` is this style in the tree.
+// Position: a `data` union declared ONLY in `.ckh`, exhaustively matched in
+//          `.ck` and named by qualified variant path from a third module — the
+//          smallest program where an impl-side declaration would have been
+//          needed if the header's did not bind.
+//
+// Discriminates: BOTH variants are load-bearing. The impl's match must cover
+// the header's whole variant set to be exhaustive, and `main` sums one call per
+// variant, so 42 = 14 + 28 is reachable only if the header's whole union — not
+// some narrower set — is what the impl bound. A cell calling one variant would
+// stay green against a compiler that had silently invented a one-variant `Hue`;
+// the mirror cell shows that is exactly the failure worth catching.
+//
+// The variants cross the boundary in plain ARGUMENT position, not element
+// position, because `data_variant_does_not_lift_to_its_union_across_a_module`
+// pins element position as BROKEN. Argument position is clean there and here,
+// so this cell measures the header law and not the lifting bug.
+//
+// The mirror position — an impl that re-declares the union and DISAGREES — is
+// `header_and_impl_data_unions_that_disagree_refuse`. The two together are why
+// the impl copy is deleted rather than kept in agreement: an agreeing copy
+// binds nothing, and a drifting one is refused against the header's spelling.
+//
+// Probed 2026-08-16 against the built bootstrap (the probe that merged
+// `TokenKind`'s per-variant comments into Token.ckh and deleted the copy).
+
+mod Shape
+
+data Hue { Dim, Bright }
+
+fn code(h: Hue) -> Int
+
+# page: /Shape.ck
+
+mod Shape
+
+fn code(h: Hue) -> Int {
+   match h {
+      Hue::Dim -> 14
+      Hue::Bright -> 28
+   }
+}
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int {
+   Shape::code(Shape::Hue::Dim) + Shape::code(Shape::Hue::Bright)
+}
+
+# capability
+
+runs: 42
