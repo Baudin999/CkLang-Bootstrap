@@ -57,26 +57,42 @@ thing soundness is not (Law 4). The plex literal is the one that SPLIT: the lite
 of a REGISTERED record folds here, and every other head — `Region { … }`
 above all — is no row of this table and stays err 1 exactly as it was.
 
-THE LIST TYPE. `List<T, N>` is ONE walk (`list_ty_at`) and `N` is a
-MAXIMUM the reservation follows, never a length. A binder may ANNOTATE its
-declared type — `let NAME ':' T` and the mutable `let mut NAME ':' T` read
-that same walk — and three productions join the skip's superset beside it:
-the list literal `[expr, …]` (at most `Table::MAX_LIST_N` elements), the
-index atom `NAME '[' expr ']' ('.' NAME)*`, and that same path standing as a
-store target — one operator, two projections, no second spelling (Law 2).
-Each is a shape this module's fold computes no number from (err 1), exactly
-as the mutation spellings are: a list is no more one number than a record
-is. The BOUND is the one law the grammar itself carries, because it is a
-number read off the source and nothing else: outside
-`1..=Table::MAX_LIST_N` it is err 20.
+THE LIST. `List<T, N>` is ONE walk (`list_ty_at`) and `N` is a MAXIMUM the
+reservation follows, never a length. A binder may ANNOTATE its declared type
+— `let NAME ':' T` and the mutable `let mut NAME ':' T` read that same walk
+— and three productions join the skip's superset beside it: the list literal
+`[expr, …]` (at most `Table::MAX_LIST_N` elements), the index atom
+`NAME '[' expr ']' ('.' NAME)*`, and that same path standing as a store
+target — one operator, two projections, no second spelling (Law 2).
+
+A list LITERAL of a registered instantiation folds at an annotated `let`,
+the record literal's law one axis over: every element judged at the element
+type's own declared width, a literal shorter than the bound admitted and one
+longer refused (Law 4). The elements are read WHERE THEY STAND and never
+copied, so the binding carries its row and the position after the `[`. An
+index atom then reads it: the index itself FOLDS (Law 1), an index outside
+`0..N-1` is err 15, an element the literal wrote folds where it stands, and
+one inside the bound that it did not is ZERO — the reservation is laid whole,
+so that zero is the value that IS there. A list is NOT one number: a bare
+list name in number position is err 1, so is an index that stops on a record
+element, and so is a field word aimed at a list or an index aimed at a
+record. The mutation spellings stay what the record's are — memory, which
+this module computes none of (err 1). The BOUND is the one law the type
+grammar itself carries, because it is a number read off the source and
+nothing else: outside `1..=Table::MAX_LIST_N` it is err 20.
+
+An ANNOTATED binder of any other type meets its declared type at the
+declaration, both directions — `eval_const_init`'s law over a binding, with
+no per-type arm beside it.
 
 The error table (`EvalOut.err`; 0 = ok) — 2, 7, 12, 13 and 16 are
 Recognize's: 1 shape refusal / unknown name · 3 value outside its declared
 width · 4 divisor is zero · 5 Int overflow · 6 const cycle · 8 paren depth
 > 8 · 9 duplicate name (a repeated field name included) · 10 call chain > 8
-· 11 arity mismatch · 14 lets > 4 · 17 fields > 4
-· 18 store statements > 4 · 19 distinct list instantiations > 4
-· 20 a list bound outside `1..=16`.
+· 11 arity mismatch · 14 lets > 4 · 15 an index outside its declared
+envelope — the row Gen's carve and byte read share, one fact, one
+diagnostic (Law 2) · 17 fields > 4 · 18 store statements > 4
+· 19 distinct list instantiations > 4 · 20 a list bound outside `1..=16`.
 """
 
 record EvalOut { err: Int, value: Int, after: Int }
@@ -370,10 +386,12 @@ fn fn_ref(src: Region, len: Int, tb: Table, sp: Span) -> FnRef
 /// slot a name spells (-1 for none) and `slot_value` reads it.
 ///
 /// `r` is that fact: -1 says the binding is a NUMBER and `v` is the number;
-/// a coherence-table row index says the binding is a value of THAT record
-/// and `v` is where its literal's field list stands. A binding carries
-/// WHERE, never a copy — the law the table's own rows keep — and
-/// `slot_row` is what tells the two apart.</summary>
+/// a coherence-table row index says the binding is a value of THAT row, and
+/// `v` is where its literal stands — the field list of a record row (kind
+/// 4), the elements of a list row (kind 5), in both cases the position just
+/// after the opening bracket. A binding carries WHERE, never a copy — the
+/// law the table's own rows keep — and `slot_row` is what tells a number
+/// from a value, the ROW's own kind which projection reads it.</summary>
 record Slots {
    n: Int,
    n0: Span, v0: Int, r0: Int,

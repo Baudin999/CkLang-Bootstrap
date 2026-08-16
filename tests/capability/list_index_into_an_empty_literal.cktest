@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// CELL: an index-read over a list whose literal wrote NO element.
+//
+// Law:     LC4 plans a list as a buffer of one-word scalar elements, and the
+//          bound sizes the RESERVATION — `List<Int, 4>` reserves four slots
+//          whatever the literal writes (`list_bound_is_a_maximum`).
+// Position: the LITERAL is `[]` and the read is `xs[0]` — the degenerate end
+//          of the fill level, one slot inside a reservation the literal
+//          contributed nothing to.
+//
+// The two halves are each proven elsewhere and only the COMBINATION refuses:
+// `descriptor_list_len_empty` binds the very same `[]` and reads its `len`
+// (runs 42), and `list_index_past_the_written_length` indexes a slot inside
+// the bound and outside the elements over a NON-empty literal (runs 42, the
+// reservation's zero slot). Take the elements to zero and the layout pass has
+// no element representation to plan from, so the read has no scalar to load.
+//
+// This is the same `ListLayout` carrier `record_as_list_element` stands on,
+// entered from the other side: there the element is too WIDE to plan, here
+// there is no element to plan from at all.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [];
+  xs[0] + 42
+}
+
+# capability
+
+lower: ListLayout

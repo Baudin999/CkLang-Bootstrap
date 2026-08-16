@@ -55,7 +55,7 @@ fn prepare(src: Region, len: Int) -> Prep
 /// outside its declared width, 4 divisor is zero, 5 Int overflow, 6 const
 /// cycle, 7 const count > 8, 8 paren depth > 8, 9 duplicate name, 10 call
 /// chain > 8, 11 call arity mismatch, 12 fn count > 8, 13 param count > 4,
-/// 14 let count > 4, 16 record count > 4, 17 field count > 4, 18 store count
-/// > 4, 19 distinct list instantiations > 4, 20 a list bound outside
-/// 1..=16.</summary>
+/// 14 let count > 4, 15 an index outside its declared envelope, 16 record
+/// count > 4, 17 field count > 4, 18 store count > 4, 19 distinct list
+/// instantiations > 4, 20 a list bound outside 1..=16.</summary>
 fn recognize(src: Region, len: Int) -> Outcome

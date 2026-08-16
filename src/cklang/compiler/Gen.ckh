@@ -60,7 +60,10 @@ exact, precision is the ratchet.
 
 New errors: the shared table's 15th row (driver code 78) is a carve, read
 length or byte index outside its declared envelope — the region law, both
-directions (Law 4); its 18th (driver code 81) is a fifth
+directions (Law 4). The LIST vertical put an index outside its declared
+bound on that SAME row rather than a new one, and the pure fold
+(Eval.ckh) is where it is produced: it is the one fact this row already
+states, and a diagnostic carries one (Law 2). Its 18th (driver code 81) is a fifth
 `PATH with mut <expr>;` statement, the store envelope (Eval::MAX_STORES);
 its 19th (driver code 82) is a fifth DISTINCT `List<T, N>` instantiation, the
 row cap (Table::MAX_LISTS) that registration refuses at (Eval::register); its

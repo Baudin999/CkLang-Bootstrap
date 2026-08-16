@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// CELL: an index BELOW the first slot, written in source as a folding
+// expression.
+//
+// Law:     Law 1 — "every size, offset, capacity, and location is a number
+//          the compiler computes from source"; a location it can prove does
+//          not exist is a compile ERROR. `list_index_past_the_bound_refuses`
+//          is that law's upper side: `xs[4]` over `List<Int, 4>` is E0756.
+// Position: the INDEX is the OTHER side of the same envelope — `0 - 1` folds
+//          to a number the compiler has, and it names no slot either.
+//
+// What this cell pins is a NEGATIVE: **no refusal fires.** The index law is
+// exact above and lax below, so the read lands one word BEFORE the
+// reservation and the program runs to completion — exit 0, stable across
+// runs. That is the honest record of today's compiler, not an endorsement:
+// Law 4 says over-cover is as wrong as under-cover, so an envelope that is a
+// compile error on one side and a memory read on the other is exactly the
+// asymmetry that has to close. The day E0756 covers both directions this cell
+// moves to `typecheck: E0756`, and moving it is the point.
+//
+// The self-hosted compiler already answers the closed law: its fold refuses
+// every index outside `0..N-1` on the shared table's envelope row (err 15,
+// driver code 78), both directions, which is why this program is no corpus
+// row — the two compilers disagree until this side closes.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [42, 0, 0, 0];
+  xs[0 - 1]
+}
+
+# capability
+
+runs: 0

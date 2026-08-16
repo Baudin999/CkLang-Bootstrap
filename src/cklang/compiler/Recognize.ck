@@ -918,23 +918,117 @@ test fn the_pure_path_refuses_the_mutation_spellings() -> Unit {
    Assert::check(pure.ok && (pure.value == 42), "and the same record without either still folds to 42");
 }
 
-// ── the list: the shape pass learns the surface ───────────────────────────
-// The two verdicts SPLIT here exactly as they split on the input idiom: the
-// pipeline accepts the list spellings — an annotated binder, a literal, an
-// index path in a value position and as a store target — and the fold
-// computes a number from none of them, which is the law until the fold's own
-// binder lands. Every cell asserts from both sides.
+// ── the list: the binder folds and the index reads it ─────────────────────
+// The compiled subset learns the list. The pipeline accepts the list
+// spellings — an annotated binder, a literal, an index path in a value
+// position and as a store target — and the fold computes a number from every
+// one of them that is not a MUTATION: a store is a runtime construct and no
+// number this path computes, exactly as the record store is. Every cell below
+// asserts from both sides.
 
-test fn the_shape_pass_walks_a_list_and_the_fold_computes_no_number_from_it() -> Unit {
+test fn the_shape_pass_walks_a_list_and_the_fold_reads_it() -> Unit {
    let read = "mod Main\nfn main() -> Int { let xs: List<Int, 4> = [40, 2]; xs[0] + xs[1] }"::String<256>;
-   let store = "mod Main\nfn main() -> Int { let mut xs: List<Int, 4> = [40, 2]; xs[0] with mut 3; xs[0] }"::String<256>;
    let plex = "mod Main\nrecord P { a: Int }\nfn main() -> Int { let ns: List<P, 2> = [P { a: 40 }, P { a: 2 }]; ns[0].a + ns[1].a }"::String<256>;
    Assert::check(prepare_str(read).err == 0, "the annotated binder, the literal and two index atoms are the accepted shape");
-   Assert::check(recognize_str(read).err == 1, "and no number of them folds: the fold refuses what it does not compute");
-   Assert::check(prepare_str(store).err == 0, "a store aimed at an index stands between the lets and the tail");
-   Assert::check(recognize_str(store).err == 1, "and it is refused with the one fact the record store is refused with (Law 2)");
+   Assert::check(recognize_str(read).ok && (recognize_str(read).value == 42),
+      "and the fold reads every element WHERE IT STANDS: two index atoms, one number");
    Assert::check(prepare_str(plex).err == 0, "a record element composes both projections in one path");
-   Assert::check(recognize_str(plex).err == 1, "and that path is no number this path computes either");
+   Assert::check(recognize_str(plex).ok && (recognize_str(plex).value == 42),
+      "and that path folds too — the index reaches the element, the field word reaches its leaf");
+}
+
+// The mutation spellings' law over the list, the record pair's one axis over:
+// the SKIP admits them and the fold computes no number from either, because
+// each names memory and this path computes no memory (Law 1).
+test fn the_pure_path_refuses_the_list_mutation_spellings() -> Unit {
+   let binder = "mod Main\nfn main() -> Int { let mut xs: List<Int, 4> = [40, 2]; xs[0] + xs[1] }"::String<256>;
+   let store = "mod Main\nfn main() -> Int { let xs: List<Int, 4> = [40, 2]; xs[0] with mut 3; xs[0] }"::String<256>;
+   Assert::check((prepare_str(binder).err == 0) && (recognize_str(binder).err == 1),
+      "a mutable list local is no constant this path computes");
+   Assert::check((prepare_str(store).err == 0) && (recognize_str(store).err == 1),
+      "and a store aimed at an index is refused with the one fact the record store is refused with (Law 2)");
+}
+
+test fn a_list_literal_covers_its_bound_from_below_and_never_from_above() -> Unit {
+   let exact = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 2> = [40, 2]; xs[0] + xs[1] }"::String<256>);
+   let short = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 8> = [40, 2]; xs[0] + xs[1] }"::String<256>);
+   let empty = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = []; xs[0] + 42 }"::String<256>);
+   let over = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 2> = [40, 2, 0]; xs[0] + xs[1] }"::String<256>);
+   Assert::check(exact.ok && (exact.value == 42), "a literal at its bound is the shape");
+   Assert::check(short.ok && (short.value == 42), "a literal SHORTER than its bound is too — the bound is a maximum, never a length");
+   Assert::check(empty.ok && (empty.value == 42), "and one that writes nothing at all still reserves the bound");
+   Assert::check(over.err == 1, "a literal LONGER than its bound fits no reservation — over-cover is as wrong as under (Law 4)");
+}
+
+// Every index the bound admits is a number this fold computes, and one it
+// does not admit is the shared envelope row — the carve's and the byte
+// read's own (err 15), because it is the same fact and a diagnostic carries
+// one (Law 2).
+test fn the_reservation_the_bound_names_is_laid_whole() -> Unit {
+   let gap = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 8> = [40, 2]; (xs[0] + xs[1]) + xs[5] }"::String<256>);
+   let last = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [42]; xs[0] + xs[3] }"::String<256>);
+   let past = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [42, 0, 0, 0]; xs[4] }"::String<256>);
+   let below = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [42, 0, 0, 0]; xs[0 - 1] }"::String<256>);
+   Assert::check(gap.ok && (gap.value == 42), "an index inside the bound the literal never wrote is ZERO, not a refusal");
+   Assert::check(last.ok && (last.value == 42), "the last slot the bound reserves is one of them");
+   Assert::check(past.err == 15, "and the first index past the bound stands outside its declared envelope");
+   Assert::check(below.err == 15, "as does one below it — the envelope is exact in both directions (Law 4)");
+}
+
+// The index is a number the compiler computes from source (Law 1): a folded
+// expression is an index, and a value this path cannot compute is no index
+// at all.
+test fn an_index_is_a_number_the_compiler_computes() -> Unit {
+   let named = recognize_str("mod Main\nconst K: Int = 1;\nfn main() -> Int { let xs: List<Int, 4> = [40, 2]; xs[0] + xs[K] }"::String<256>);
+   let sum = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [40, 2]; xs[1 - 1] + xs[0 + 1] }"::String<256>);
+   let plex = recognize_str("mod Main\nrecord P { a: Int }\nfn main() -> Int { let p = P { a: 1 }; let xs: List<Int, 4> = [40, 2]; xs[p] }"::String<256>);
+   Assert::check(named.ok && (named.value == 42), "a const's number is an index");
+   Assert::check(sum.ok && (sum.value == 42), "and so is any expression that folds to one");
+   Assert::check(plex.err == 1, "a record is not one number, so it names no element either");
+}
+
+test fn a_list_is_not_one_number() -> Unit {
+   let bare = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [42]; xs }"::String<256>);
+   let leaf = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [42]; xs[0].a }"::String<256>);
+   let stop = recognize_str("mod Main\nrecord P { a: Int }\nfn main() -> Int { let ns: List<P, 2> = [P { a: 42 }]; ns[0] }"::String<256>);
+   let field = recognize_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [42]; xs.a }"::String<256>);
+   let number = recognize_str("mod Main\nfn main() -> Int { let n = 42; n[0] }"::String<256>);
+   let plex = recognize_str("mod Main\nrecord P { a: Int }\nfn main() -> Int { let p = P { a: 42 }; p[0] }"::String<256>);
+   Assert::check(bare.err == 1, "a bare list name stands in no number position, exactly as a bare record name does");
+   Assert::check(leaf.err == 1, "an Int element has no field to descend into");
+   Assert::check(stop.err == 1, "and a path that stops on a record element is no number either");
+   Assert::check(field.err == 1, "a list has no field word: its projection is the index");
+   Assert::check(number.err == 1, "a number has no element");
+   Assert::check(plex.err == 1, "and a record has no index — one projection per row kind, and no second (Law 2)");
+}
+
+// A record element the literal never wrote is zero in every leaf, and its
+// path is read against the DECLARATION — the same walk, the same law, with
+// the literal absent.
+test fn an_unwritten_record_element_is_zero_in_every_leaf() -> Unit {
+   let gap = recognize_str("mod Main\nrecord P { a: Int, b: Int }\nfn main() -> Int { let ns: List<P, 4> = [P { a: 42, b: 1 }]; ns[0].a + ns[2].b }"::String<256>);
+   let unknown = recognize_str("mod Main\nrecord P { a: Int, b: Int }\nfn main() -> Int { let ns: List<P, 4> = [P { a: 42, b: 1 }]; ns[2].z }"::String<256>);
+   let nested = recognize_str("mod Main\nrecord A { s: Int }\nrecord P { h: A }\nfn main() -> Int { let ns: List<P, 4> = [P { h: A { s: 42 } }]; ns[0].h.s + ns[3].h.s }"::String<256>);
+   Assert::check(gap.ok && (gap.value == 42), "the unwritten element's leaf is the zero the reservation carries");
+   Assert::check(unknown.err == 1, "a field that record does not declare is still not a field — the DECLARATION is what checks it");
+   Assert::check(nested.ok && (nested.value == 42), "and the zero composes through the nested layout exactly as a written value does");
+}
+
+// A binder's annotation names its declared type whatever that type is: the
+// value meets it AT the declaration, both directions (Law 4), which is
+// `eval_const_init`'s own law read over a binding. No per-type arm: the list
+// is one roster and the scalars are the other, and nothing else is a type.
+test fn an_annotated_binder_meets_its_declared_type() -> Unit {
+   let int = recognize_str("mod Main\nfn main() -> Int { let x: Int = 41; x + 1 }"::String<256>);
+   let narrow = recognize_str("mod Main\nfn main() -> Int { let x: u8 = 42; x }"::String<256>);
+   let past = recognize_str("mod Main\nfn main() -> Int { let x: u8 = 300; 42 }"::String<256>);
+   let truth = recognize_str("mod Main\nfn main() -> Int { let b: Bool = true; 42 }"::String<256>);
+   let nope = recognize_str("mod Main\nfn main() -> Int { let x: Nope = 42; x }"::String<256>);
+   Assert::check(int.ok && (int.value == 42), "an annotated Int binder folds exactly as the unannotated one does");
+   Assert::check(narrow.ok && (narrow.value == 42), "and a narrower width folds at ITS declared width");
+   Assert::check(past.err == 3, "a value outside that width is refused at the declaration, never at an intermediate");
+   Assert::check(truth.err == 1, "a class that is not a NUMBER has no reader in a body — the class never crosses");
+   Assert::check(nope.err == 1, "and a spelling no roster carries is no type at all");
 }
 
 test fn a_list_bound_names_its_own_law_in_the_shape_pass() -> Unit {

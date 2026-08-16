@@ -255,6 +255,12 @@ fn const_cx(cx: Cx, ty: Int) -> Cx =
 fn callee_cx(cx: Cx, fr: Slots) -> Cx =
    Cx { tb: cx.tb, ty: 1, in_fn: true, chain: 0, call: cx.call + 1, pd: 0, fr: fr }
 
+// The same expression under a DECLARED type: a binder's annotation names it
+// and nothing else moves — the frame, the chain, the call depth and the
+// nesting are the body's own, which is what tells this from `const_cx`.
+fn ty_cx(cx: Cx, ty: Int) -> Cx =
+   Cx { tb: cx.tb, ty: ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: cx.fr }
+
 fn with_bind(cx: Cx, sp: Span, v: Int) -> Cx =
    Cx { tb: cx.tb, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: bind(cx.fr, sp, v) }
 
@@ -1653,6 +1659,65 @@ fn rec<4> lit_from(src: Region, len: Int, pos: Int, ac: Lit) -> Lit {
    }
 }
 
+// ── the list literal, read in place ───────────────────────────────────────
+// A list literal carries at most `Table::MAX_LIST_N` elements, and no record
+// of this compiler is that wide — nor should one be: `Lit`'s own law is that
+// a literal is read WHERE IT STANDS and never copied, and sixteen positions
+// copied into a record would be that copy sixteen times over (Law 2). So the
+// two questions every reader asks are two walks over the ONE grammar
+// `skip_elem` already spells: HOW MANY elements the literal writes, and WHERE
+// element `i` stands. Both start just after the `[`, and an element's extent
+// is the skip's, measured from depth 0 because it measures its OWN envelope —
+// the law a literal's field initializer already keeps.
+//
+// rec<16>: `Table::MAX_LIST_N` elements is the literal's whole envelope — the
+// skip refuses a seventeenth — so sixteen turns is the walk, exact both
+// directions (Law 4).
+
+fn rec<16> elem_len_from(src: Region, len: Int, pos: Int, n: Int) -> Int {
+   if pos < 0 { 0 - 1 }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) == 45 { n }
+      else if n >= Table::MAX_LIST_N { 0 - 1 }
+      else {
+         let e = skip_expr(src, len, pos);
+         if e < 0 { 0 - 1 }
+         else {
+            let tn = Lexer::next_token(src, len, e);
+            let kn = Lexer::kind_code(tn.kind);
+            if kn == 53 { elem_len_from(src, len, tn.span.end, n + 1) }
+            else if kn == 45 { n + 1 }
+            else { 0 - 1 }
+         }
+      }
+   }
+}
+
+// How many elements the literal at `at` WRITES — never how many the bound
+// reserves: the two are different numbers and the bound is the maximum
+// (docs/values.md). -1 is no literal at all.
+fn elem_len_at(src: Region, len: Int, at: Int) -> Int = elem_len_from(src, len, at, 0)
+
+fn rec<16> elem_pos_from(src: Region, len: Int, pos: Int, i: Int) -> Int {
+   if pos < 0 { 0 - 1 }
+   else if i == 0 { pos }
+   else {
+      let e = skip_expr(src, len, pos);
+      if e < 0 { 0 - 1 }
+      else {
+         let tn = Lexer::next_token(src, len, e);
+         if Lexer::kind_code(tn.kind) != 53 { 0 - 1 }
+         else { elem_pos_from(src, len, tn.span.end, i - 1) }
+      }
+   }
+}
+
+// WHERE element `i` of the literal at `at` stands. The caller has already
+// read `elem_len_at`, so `i` names an element the literal writes; -1 is the
+// walk's own refusal on a literal that has no shape.
+fn elem_pos_at(src: Region, len: Int, at: Int, i: Int) -> Int = elem_pos_from(src, len, at, i)
+
 // ── the record value: the literal folds, the path reads it ────────────────
 // A record is NOT one number, so it has no value in the fold word: what
 // folds is every one of its Int leaves, each at its own declaration's width.
@@ -1706,24 +1771,69 @@ fn rec<16> fold_lit_fields(src: Region, len: Int, tb: Table, fs: Fields, lt: Lit
    }
 }
 
-// A record-typed field's initializer is THAT record's own literal, checked
-// by this same law — one law, applied over rows.
-fn fold_field_value(src: Region, len: Int, tb: Table, fs: Fields, i: Int, q: Int) -> EvalOut {
-   if field_is_int(src, fs, i) { eval_leaf_at(src, len, q) }
+// WHERE a record value's literal field list stands: past its head NAME and
+// its `{`, -1 when no literal stands at `q`. The head's own name is checked
+// where the value is JUDGED (`fold_rec_value`) and settled by the time any
+// read walks it, so a read asks this walk for the position and nothing more.
+fn rec_lit_at(src: Region, len: Int, q: Int) -> Int =
+   Expect::kind(src, len, Lexer::next_token(src, len, q).span.end, 40)
+
+// A record-typed value's initializer is THAT record's own literal, head and
+// all, checked by this same law — one law, applied over rows. `k` is the row
+// the head must spell; -1, the absence, is the shape refusal.
+fn fold_rec_value(src: Region, len: Int, tb: Table, k: Int, q: Int) -> EvalOut {
+   if k < 0 { err_out(1) }
    else {
-      let k = field_rec(src, tb, fs, i);
-      if k < 0 { err_out(1) }
+      let e2 = Table::row_of(tb, k);
+      let hd = Lexer::next_token(src, len, q);
+      if Lexer::kind_code(hd.kind) != 1 { err_out(1) }
+      else if !Token::span_eq(src, hd.span.start, hd.span.end, e2.name.start, e2.name.end) { err_out(1) }
       else {
-         let e2 = Table::row_of(tb, k);
-         let hd = Lexer::next_token(src, len, q);
-         if Lexer::kind_code(hd.kind) != 1 { err_out(1) }
-         else if !Token::span_eq(src, hd.span.start, hd.span.end, e2.name.start, e2.name.end) { err_out(1) }
-         else {
-            let pb = Expect::kind(src, len, hd.span.end, 40);
-            if pb < 0 { err_out(1) } else { fold_lit_at(src, len, tb, e2, pb) }
-         }
+         let pb = rec_lit_at(src, len, q);
+         if pb < 0 { err_out(1) } else { fold_lit_at(src, len, tb, e2, pb) }
       }
    }
+}
+
+// A record-typed FIELD's initializer reads that law through the field
+// roster; a list ELEMENT reads it through the element roster
+// (`fold_elem_value`), and neither spells the literal walk a second time.
+fn fold_field_value(src: Region, len: Int, tb: Table, fs: Fields, i: Int, q: Int) -> EvalOut {
+   if field_is_int(src, fs, i) { eval_leaf_at(src, len, q) }
+   else { fold_rec_value(src, len, tb, field_rec(src, tb, fs, i), q) }
+}
+
+// ── the list value: the literal folds, the index reads it ─────────────────
+// A list is no more one number than a record is: what folds is every ELEMENT
+// the literal writes, each at the element type's own declared width — the
+// literal law one axis over, the element roster read where the field roster
+// stands. The BOUND is a maximum, so a literal SHORTER than it is the shape
+// and a literal LONGER than it is not: over-cover is as wrong as under
+// (Law 4), and what the literal leaves unwritten the reservation carries as
+// zero.
+//
+// rec<16>: `Table::MAX_LIST_N` elements, one per turn. The cycle it enters —
+// a record element's own literal — is the record cycle, which stands strictly
+// below this walk and never calls back into it (a field's declared type is
+// `Int` or a record, never a list).
+fn rec<16> fold_elems(src: Region, len: Int, tb: Table, e: Entry, at: Int, k: Int, i: Int) -> EvalOut {
+   if i >= k { ok_out(0, at) }
+   else {
+      let q = elem_pos_at(src, len, at, i);
+      if q < 0 { err_out(1) }
+      else {
+         let r = fold_elem_value(src, len, tb, e, q);
+         if r.err != 0 { r } else { fold_elems(src, len, tb, e, at, k, i + 1) }
+      }
+   }
+}
+
+// ONE element's initializer at its declared type: the `Int` leaf's decimal,
+// or the element record's own literal. `fold_field_value`'s law, one axis
+// over — a field reads its declaration to judge its initializer, an element
+// reads its list row's `erow`, which is the very same number `Field.row` is.
+fn fold_elem_value(src: Region, len: Int, tb: Table, e: Entry, q: Int) -> EvalOut {
+   if e.erow < 0 { eval_leaf_at(src, len, q) } else { fold_rec_value(src, len, tb, e.erow, q) }
 }
 
 // `('.' NAME)+` against a record binding: each link resolves in the row's
@@ -1733,9 +1843,41 @@ fn fold_field_value(src: Region, len: Int, tb: Table, fs: Fields, i: Int, q: Int
 // — an Int has no fields, and a record is not one number, so a path that
 // stops on a record refuses too (err 1), both directions.
 //
+// `at` -1 is the LITERAL'S ABSENCE — a list element inside the bound that the
+// literal never wrote. The reservation is laid whole, so every leaf under
+// such a value is ZERO, and the path is checked against the DECLARATION,
+// which is the only thing there is to check it against. One walk, one law:
+// what the literal carries is the number, and what it does not carry is the
+// number the reservation carries.
+//
 // rec<4>: each descent names a record registered strictly earlier, so
 // `Table::MAX_RECORDS` links is the whole envelope, exactly as `skip_dots`
 // measures it.
+// WHERE field `sp`'s own initializer stands in the literal at `at`, -1 when
+// the literal has no shape or does not spell that field.
+fn path_slot(src: Region, len: Int, at: Int, sp: Span) -> Int {
+   let lt = parse_lit(src, len, at);
+   if lt.err != 0 { 0 - 1 }
+   else {
+      let j = lit_index(src, lt, sp);
+      if j < 0 { 0 - 1 } else { lit_pos(lt, j) }
+   }
+}
+
+// The Int leaf a path ends on: the number its own initializer spells, or —
+// where `at` is the absence — ZERO, the reservation's own value.
+fn path_leaf(src: Region, len: Int, at: Int, sp: Span) -> EvalOut {
+   if at < 0 { ok_out(0, sp.end) }
+   else {
+      let q = path_slot(src, len, at, sp);
+      if q < 0 { err_out(1) }
+      else {
+         let v = eval_leaf_at(src, len, q);
+         if v.err != 0 { v } else { ok_out(v.value, sp.end) }
+      }
+   }
+}
+
 fn rec<4> eval_path_at(src: Region, len: Int, tb: Table, row: Int, at: Int, pos: Int) -> EvalOut {
    let dt = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(dt.kind) != 54 { err_out(1) }
@@ -1744,29 +1886,20 @@ fn rec<4> eval_path_at(src: Region, len: Int, tb: Table, row: Int, at: Int, pos:
       if Lexer::kind_code(ft.kind) != 1 { err_out(1) }
       else {
          let f = field_of(src, len, tb, Table::row_of(tb, row), ft.span);
-         let lt = parse_lit(src, len, at);
+         let more = Lexer::kind_code(Lexer::next_token(src, len, ft.span.end).kind) == 54;
          if !f.found { err_out(1) }
-         else if lt.err != 0 { err_out(lt.err) }
+         else if f.row < 0 {
+            if more { err_out(1) } else { path_leaf(src, len, at, ft.span) }
+         }
+         else if !more { err_out(1) }
+         else if at < 0 { eval_path_at(src, len, tb, f.row, 0 - 1, ft.span.end) }
          else {
-            let j = lit_index(src, lt, ft.span);
-            if j < 0 { err_out(1) }
+            let q = path_slot(src, len, at, ft.span);
+            if q < 0 { err_out(1) }
             else {
-               let nx = Lexer::next_token(src, len, ft.span.end);
-               let more = Lexer::kind_code(nx.kind) == 54;
-               if f.row < 0 {
-                  if more { err_out(1) }
-                  else {
-                     let v = eval_leaf_at(src, len, lit_pos(lt, j));
-                     if v.err != 0 { v } else { ok_out(v.value, ft.span.end) }
-                  }
-               }
-               else if !more { err_out(1) }
-               else {
-                  let hd = Lexer::next_token(src, len, lit_pos(lt, j));
-                  let pb = Expect::kind(src, len, hd.span.end, 40);
-                  if pb < 0 { err_out(1) }
-                  else { eval_path_at(src, len, tb, f.row, pb, ft.span.end) }
-               }
+               let pb = rec_lit_at(src, len, q);
+               if pb < 0 { err_out(1) }
+               else { eval_path_at(src, len, tb, f.row, pb, ft.span.end) }
             }
          }
       }
@@ -1915,6 +2048,13 @@ fn ref_ok(code: Int, ty: Int, mode: Int) -> Bool {
 // SEQUENTIAL, not nested — one turn of eval_expr_at each, on paths that do
 // not overlap — and a dead side never enters this cycle at all: it is walked
 // by the skip's, which is a cycle strictly below this one on the stack.
+//
+// The LIST vertical added ONE member — `eval_index_at`, the index expression
+// between the brackets — and moved no factor either: the brackets ARE a
+// nesting and pass the SAME guard before they deepen, which is the law the
+// skip's own `path_index_at` keeps. What the index READS is no member of
+// this cycle at all: an element is a literal, and a literal folds in the
+// record cycle strictly below.
 fn rec<728> eval_expr_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    let l = eval_mul_at(src, len, pos, cx);
    if l.err != 0 { l }
@@ -1959,13 +2099,30 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       else if k2 == 54 {
          // A field-access path: its head is a RECORD binding of this frame
          // and nothing else — a number has no fields, and no declaration of
-         // the shape carries a record but a `let`.
+         // the shape carries a record but a `let`. A LIST binding's row is no
+         // record row, so `field_of` answers the absence for it and the
+         // refusal is the one fact it already was (Law 2).
          let i = frame_index(src, cx.fr, t.span);
          if i < 0 { err_out(1) }
          else {
             let r = slot_row(cx.fr, i);
             if r < 0 { err_out(1) }
             else { eval_path_at(src, len, cx.tb, r, slot_value(cx.fr, i), t.span.end) }
+         }
+      }
+      else if k2 == 44 {
+         // An index path: its head is a LIST binding of this frame and
+         // nothing else — a number has no elements and a record has no index.
+         // The brackets ARE a nesting, guarded before the descent, exactly as
+         // the skip's `path_index_at` measures them.
+         let i = frame_index(src, cx.fr, t.span);
+         if i < 0 { err_out(1) }
+         else {
+            let r = slot_row(cx.fr, i);
+            if r < 0 { err_out(1) }
+            else if Table::row_of(cx.tb, r).kind != 5 { err_out(1) }
+            else if cx.pd >= MAX_PD { err_out(8) }
+            else { eval_index_at(src, len, deeper(cx), r, slot_value(cx.fr, i), t2.span.end) }
          }
       }
       else if k2 == 42 {
@@ -2016,6 +2173,68 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
       else { eval_if_at(src, len, t.span.end, deeper(cx)) }
    }
    else { err_out(1) }
+}
+
+// ── the index: one projection over a list binding ─────────────────────────
+// `NAME '[' expr ']' ('.' NAME)*`. The index is a number the compiler
+// computes from source (Law 1) and it stands inside the DECLARED bound:
+// `0..n-1`, and outside it err 15 — the shared table's envelope row, the
+// carve's and the byte read's own, because it is the same fact and a
+// diagnostic carries one (Law 2).
+//
+// INSIDE the bound every index is a number this fold computes, and which
+// number is the row's own law: an element the literal wrote folds where it
+// stands, and one it did not is ZERO. That is not a convenience — the
+// reservation the bound names is laid whole, so the zero is the value that IS
+// there, and the emitted path reads the very same zero out of the very same
+// slot.
+fn eval_index_at(src: Region, len: Int, cx: Cx, row: Int, at: Int, pos: Int) -> EvalOut {
+   let ix = eval_expr_at(src, len, pos, cx);
+   if ix.err != 0 { ix }
+   else {
+      let pc = Expect::kind(src, len, ix.after, 45);
+      let e = Table::row_of(cx.tb, row);
+      let k = elem_len_at(src, len, at);
+      if pc < 0 { err_out(1) }
+      else if k < 0 { err_out(1) }
+      else if (ix.value < 0) || (ix.value >= e.n) { err_out(15) }
+      else if ix.value >= k { eval_elem_zero(src, len, cx.tb, e, pc) }
+      else {
+         let q = elem_pos_at(src, len, at, ix.value);
+         if q < 0 { err_out(1) }
+         else { eval_elem_at(src, len, cx.tb, e, q, pc) }
+      }
+   }
+}
+
+// The element standing at `q`, and the path that may follow the `]`. An `Int`
+// element is the number its decimal spells and has no field to descend into;
+// a record element is not one number, so the path is what reads it — the
+// record binding's own reader, entered at that element's own literal.
+fn eval_elem_at(src: Region, len: Int, tb: Table, e: Entry, q: Int, pc: Int) -> EvalOut {
+   let more = Lexer::kind_code(Lexer::next_token(src, len, pc).kind) == 54;
+   if e.erow < 0 {
+      if more { err_out(1) }
+      else {
+         let v = eval_leaf_at(src, len, q);
+         if v.err != 0 { v } else { ok_out(v.value, pc) }
+      }
+   }
+   else if !more { err_out(1) }
+   else {
+      let pb = rec_lit_at(src, len, q);
+      if pb < 0 { err_out(1) } else { eval_path_at(src, len, tb, e.erow, pb, pc) }
+   }
+}
+
+// An element inside the bound the literal never wrote: zero in every leaf,
+// and its path read against the DECLARATION — `eval_path_at` with the
+// literal's absence, the same walk and the same law.
+fn eval_elem_zero(src: Region, len: Int, tb: Table, e: Entry, pc: Int) -> EvalOut {
+   let more = Lexer::kind_code(Lexer::next_token(src, len, pc).kind) == 54;
+   if e.erow < 0 { if more { err_out(1) } else { ok_out(0, pc) } }
+   else if !more { err_out(1) }
+   else { eval_path_at(src, len, tb, e.erow, 0 - 1, pc) }
 }
 
 // ── the choice ────────────────────────────────────────────────────────────
@@ -2281,9 +2500,71 @@ fn eval_rec_let_at(src: Region, len: Int, cx: Cx, nl: Int, nm: Span, pe: Int, ro
    }
 }
 
-// `('let' NAME '=' expr ';')* expr` — lets bind in order, four at most. An
-// initializer that spells a registered record's literal binds a RECORD;
-// every other initializer is one number.
+// A LIST-valued binding: the annotation names the row registration already
+// made, the literal is judged against THAT row here — at the declaration, the
+// one place a value fits, both directions (Law 4) — and the slot carries the
+// row and WHERE the literal's elements stand, never a copy of them. The
+// record binder's shape exactly, one axis over; what differs is only which
+// roster the value is judged against, and the bound, which admits a literal
+// shorter than itself and refuses one longer.
+//
+// A row this table does not hold is err 1: registration is what makes a list
+// row, and a binder whose type names no row names no type. It is the
+// defensive refusal `Table::list_insert`'s own `MAX_ROWS` arm is — every
+// annotated binder of an accepted program was read by `reg_lists` first.
+fn eval_list_let_at(src: Region, len: Int, cx: Cx, nl: Int, nm: Span, ty: Int, pe: Int) -> EvalOut {
+   let lt = list_ty_at(src, len, ty);
+   if lt.err != 0 { err_out(lt.err) }
+   else if !list_ty_ok(src, cx.tb, lt) { err_out(1) }
+   else {
+      let row = Table::list_index(cx.tb, list_erow(src, cx.tb, lt), lt.n);
+      let pb = Expect::kind(src, len, pe, 44);
+      if (row < 0) || (pb < 0) { err_out(1) }
+      else {
+         let k = elem_len_at(src, len, pb);
+         if (k < 0) || (k > lt.n) { err_out(1) }
+         else {
+            let r = fold_elems(src, len, cx.tb, Table::row_of(cx.tb, row), pb, k, 0);
+            if r.err != 0 { r }
+            else {
+               let ps = Expect::kind(src, len, skip_atom_at(src, len, pe, 0), 52);
+               if ps < 0 { err_out(1) }
+               else if dup_binding(src, cx, nm) { err_out(9) }
+               else { eval_body_at(src, len, ps, with_bind_rec(cx, nm, pb, row), nl + 1) }
+            }
+         }
+      }
+   }
+}
+
+// An annotated binder of any OTHER type: the annotation names the declared
+// type and the value meets it AT the declaration, both directions (Law 4) —
+// `eval_const_init`'s law, over a binding instead of a const, and no second
+// spelling of it. A class that is not a NUMBER has no reader in a body — the
+// class never crosses — so it is the shape refusal it already was, and so is
+// a spelling no roster carries.
+fn eval_ty_let_at(src: Region, len: Int, cx: Cx, nl: Int, nm: Span, ty: Int, pe: Int) -> EvalOut {
+   let tw = ty_word_at(src, len, ty);
+   if !Table::is_number(tw.code) { err_out(1) }
+   else {
+      let v = eval_expr_at(src, len, pe, ty_cx(cx, tw.code));
+      if v.err != 0 { v }
+      else if !Table::fit_ok(tw.code, v.value) { err_out(3) }
+      else {
+         let ps = Expect::kind(src, len, v.after, 52);
+         if ps < 0 { err_out(1) }
+         else if dup_binding(src, cx, nm) { err_out(9) }
+         else { eval_body_at(src, len, ps, with_bind(cx, nm, v.value), nl + 1) }
+      }
+   }
+}
+
+// `('let' BINDER '=' expr ';')* expr` — lets bind in order, four at most. The
+// binder is `binder_at`'s ONE walk, the very walk the grammatical skip and
+// registration read, so the annotation is a position this fold reads and
+// never a grammar it respells (Law 2). An ANNOTATED binder is judged against
+// its declared type; an unannotated one that spells a registered record's
+// literal binds a RECORD; every other initializer is one number.
 fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 128 {
@@ -2292,18 +2573,25 @@ fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
       // SPELLED: the tail expression stands on the store's own target, so a
       // fold that merely walked on would hand back a number for a body it
       // never read — a lax verdict, and lax is the one thing soundness is
-      // not (Law 4). The mutable BINDER needs no such line: `mut` is not the
-      // name a let expects, and that is already err 1 below.
+      // not (Law 4).
       if store_path_at(src, len, pos) >= 0 { err_out(1) }
       else { eval_expr_at(src, len, pos, cx) }
    }
    else if nl >= MAX_LETS { err_out(14) }
    else {
       let nm = Lexer::next_token(src, len, t.span.end);
+      // The MUTABLE binder needs no line of its own: a mutable local IS
+      // memory and this path computes no memory, and `mut` is not the name a
+      // let expects — that is this very refusal.
       if Lexer::kind_code(nm.kind) != 1 { err_out(1) }
       else {
-         let pe = Expect::kind(src, len, nm.span.end, 59);
+         let b = binder_at(src, len, t.span.end);
+         let pe = Expect::kind(src, len, b.after, 59);
          if pe < 0 { err_out(1) }
+         else if b.ty >= 0 {
+            if is_list_ty(src, len, b.ty) { eval_list_let_at(src, len, cx, nl, nm.span, b.ty, pe) }
+            else { eval_ty_let_at(src, len, cx, nl, nm.span, b.ty, pe) }
+         }
          else {
             let row = lit_row_at(src, len, cx.tb, pe);
             if row >= 0 { eval_rec_let_at(src, len, cx, nl, nm.span, pe, row) }
@@ -3371,12 +3659,13 @@ test fn the_element_type_law_is_the_field_rosters_own() -> Unit {
       "and a row of another kind is not one either — a fn has no width to stride by");
 }
 
-// The list spellings' law over the skip and the fold, the mutation pair's
-// law one axis over: the SKIP admits the annotated binder, the literal and
-// the index path — the grammatical skip walks a declared SUPERSET — while
-// this module's fold computes a number from none of them (err 1). Folding a
-// list is a different vertical; the refusal is what says so.
-test fn the_skip_admits_the_list_spellings_and_the_fold_refuses_them() -> Unit {
+// The list spellings' law over the skip: the SKIP admits the annotated
+// binder, the literal and the index path wherever they stand — it walks a
+// declared SUPERSET and carries no table at all — and WHICH of them names a
+// value is the fold's question, asked against the table registration built.
+// A binder whose declared type names no row of the table in hand is err 1,
+// the absence, exactly as an undeclared name is.
+test fn the_skip_admits_the_list_spellings_whatever_the_table_holds() -> Unit {
    let binder = "let xs: List<Int, 4> = [40, 2];\nxs[0] + xs[1]"::String<256>;
    Assert::check(skip_body256(binder) == binder.value.len::Int,
       "the annotated binder, the literal and two index atoms are one body's shape");
@@ -3387,7 +3676,7 @@ test fn the_skip_admits_the_list_spellings_and_the_fold_refuses_them() -> Unit {
    Assert::check(skip_body256(plex) == plex.value.len::Int,
       "a record element composes both projections in one path — one operator, two projections (Law 2)");
    Assert::check(body_str("let xs: List<Int, 4> = [40, 2];\nxs[0] + xs[1]"::String).err == 1,
-      "and the fold hands back no number for any of it");
+      "and against the SEEDED table — every scalar leaf and no declaration — the very same body is err 1: a USE registers an instantiation, and nothing registered this one");
 }
 
 test fn the_list_literal_and_the_index_are_each_their_own_envelope() -> Unit {

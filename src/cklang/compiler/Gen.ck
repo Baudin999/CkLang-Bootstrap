@@ -13,9 +13,10 @@ mod Gen
 //    count   ck=false, wr=false   sizes, slot counts, temp high-water
 //    write   ck=false, wr=true    rows; if-branch sizes by count sub-walks
 //
-// The error table is the shared one (Eval.ckh); this vertical adds row 15:
-// a carve, read length or byte index outside its declared envelope, and row
-// 18: a fifth `PATH with mut <expr>;` statement.
+// The error table is the shared one (Eval.ckh); this vertical added row 15 —
+// a carve, read length or byte index outside its declared envelope, the row
+// a LIST index outside its declared bound now shares — and row 18: a fifth
+// `PATH with mut <expr>;` statement.
 
 // ── the carve — the one recognizer MAX_CARVE bounds ──────────────────────
 // The pin and the release stand with the walk that reads them (Lower.ckh);
@@ -611,6 +612,26 @@ test fn a_fifth_distinct_instantiation_refuses_on_the_emitted_path_too() -> Unit
    let five = compile_str("mod Main\nconst K: Int = 8;\nfn f() -> Int { let a: List<Int, 1> = [1]; let b: List<Int, 2> = [1]; let c: List<Int, 3> = [1]; let d: List<Int, 4> = [1]; 1 }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut e: List<Int, 5> = [1];\n4\n}\n"::String<512>, r, ir);
    Assert::check(five.err == 19, "a fifth DISTINCT instantiation has no row to stand in, on this path too (Law 1)");
    Assert::check(Table::MAX_LISTS == 4, "and the row cap has ONE declaration");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+// A list a program only READS is a value the compiler computed, so it
+// occupies no memory and states no instruction: the emitted path folds it
+// through the very same walk the pure one does and lands on the fixed exit
+// record, no segment gained and no slot reserved. That is the whole of Law 1
+// on this shape — the elements, the bound's zeros and the indices are all
+// numbers by the time an image exists.
+test fn a_pure_list_program_is_still_the_fixed_exit_record() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let g = compile_str("mod Main\nfn main() -> Int { let xs: List<Int, 8> = [40, 2]; (xs[0] + xs[1]) + xs[5] }"::String<512>, r, ir);
+   Assert::check(g.err == 0, "the binder, two written elements and one of the bound's zeros compile");
+   Assert::check(g.size == 132, "to the fixed exit record — a folded list occupies no memory (Law 1)");
+   Assert::check((u32_at(r, 56) % 65536) == 1, "and gains no segment");
+   Assert::check(Bytes::at(r, 121) == 42::u8, "the exit immediate is the one number the body folds to");
+   let past = compile_str("mod Main\nfn main() -> Int { let xs: List<Int, 4> = [42]; xs[4] }"::String<512>, r, ir);
+   Assert::check(past.err == 15, "and an index past the bound names the envelope law on this path too");
    Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
