@@ -761,12 +761,12 @@ fn push_garg(ac: GArgs, s: GArg) -> GArgs {
 // The cycle {gen_expr_at, gen_mul_at, gen_atom_at, gen_if_at, gen_else_at,
 // gen_cond_at, gen_cand_at, gen_cprim_at, gen_tatom_at, gen_call_at,
 // gen_arg_at, gen_args_at, gen_read_at, gen_lets_at, gen_main_walk,
-// measure_fn, is_emitted}. Its turn bound is Eval's own product — 9
-// nesting levels × 9 chain links × 9 call levels = 729 turns on one path —
-// DOUBLED once: under `ck` a condition launches ONE count sub-walk in
-// `ref_probe` (which launches none), and compile's measure/reach helpers
-// stand under the pipeline, not under a walk. 729 outer + 729 nested =
-// 1458 turns ⇒ rec<1457>, on this member alone (E0901/E0902).
+// measure_fn}. Its turn bound is Eval's own product — 9 nesting levels ×
+// 9 chain links × 9 call levels = 729 turns on one path — DOUBLED once:
+// under `ck` a condition launches ONE count sub-walk in `ref_probe` (which
+// launches none), and compile's measure helper stands under the pipeline,
+// not under a walk. 729 outer + 729 nested = 1458 turns ⇒ rec<1457>, on
+// this member alone (E0901/E0902).
 
 fn rec<1457> gen_expr_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOut {
    let l = gen_mul_at(src, len, pos, cx, at, d);
