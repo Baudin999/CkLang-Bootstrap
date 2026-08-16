@@ -6,7 +6,9 @@ then at most 4 `record NAME { f: T, ... }` of at most 4 fields each, then at
 most 8 `const NAME: T = <expr>;` where T is any scalar spelling
 Eval's `scalar_code` names (Int/i64, i8, i16, i32, u8, u16/Size, u32, u64,
 byte, Bool, bit, Char), then at most 8
-`fn NAME(P: Int, ...) -> Int { body }` with one of them named `main`. A body
+`fn NAME(P: T, ...) -> Int { body }` with one of them named `main`, a
+parameter's `T` being `Int` or a list type — one roster, Eval's own two
+type walks. A body
 is at most 4 bindings — `let NAME = <expr>;`, either of them ANNOTATED
 `let NAME: T = <expr>;`, or the mutable `let mut NAME: T = <expr>;` — then
 at most 4 `PATH with mut <expr>;` store statements, then the tail

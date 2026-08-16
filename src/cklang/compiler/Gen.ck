@@ -832,3 +832,26 @@ test fn the_owners_record_element_program_stands_in_the_bounds_reservation() -> 
    Assert::check(twice.sealed, "neither writing past the size it declared");
    Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
+
+// The standing law of this slice over the EMITTED call path: a list crosses
+// no emitted boundary. Every emitted list local is `let mut` — runtime
+// memory a store may have moved — so folding an argument through Eval's
+// literal-reading walk would hand the callee values the machine no longer
+// holds; the refusal is the pure path's store refusal, one boundary over.
+// The PURE path, where every list is immutable and folded, is where a list
+// crosses — the corpus row exit_list_param_42.ck rides it, and this cell is
+// what keeps the two paths from drifting into two laws (Law 2).
+test fn the_emitted_call_path_carries_no_list_argument() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let binding = compile_str("mod Main\nconst K: Int = 8;\nfn f(xs: List<Int, 4>) -> Int { xs[0] }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nf(xs)\n}\n"::String<512>, r, ir);
+   Assert::check(binding.err == 1, "a mutable list binding is no argument the emitted path carries");
+   let number = compile_str("mod Main\nconst K: Int = 8;\nfn f(xs: List<Int, 4>) -> Int { xs[0] }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nf(3)\n}\n"::String<512>, r, ir);
+   Assert::check(number.err == 1, "and a call to a list-parameter fn refuses at the site — the boundary law, not a fold that never read the list");
+   let scalar = compile_str("mod Main\nconst K: Int = 8;\nfn g(k: Int) -> Int { k }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\ng(3)\n}\n"::String<512>, r, ir);
+   Assert::check(scalar.err == 0, "a NUMBER argument still crosses exactly as it did");
+   let declared = compile_str("mod Main\nconst K: Int = 8;\nfn f(xs: List<Int, 4>) -> Int { xs[0] }\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\n7\n}\n"::String<512>, r, ir);
+   Assert::check(declared.err == 0, "and a list-parameter fn merely DECLARED compiles: the refusal is the crossing's, not the signature's");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}

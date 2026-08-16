@@ -1155,12 +1155,22 @@ fn rec<8> reg_consts(src: Region, len: Int, pos: Int, tb: Table, k: Int) -> Reg 
 }
 
 fn bad_params() -> Params =
-   Params { bad: true, n: 0, p0: nil_span(), p1: nil_span(), p2: nil_span(), p3: nil_span(), after: 0 - 1 }
+   Params {
+      bad: true, n: 0,
+      p0: nil_span(), p1: nil_span(), p2: nil_span(), p3: nil_span(),
+      t0: 0 - 1, t1: 0 - 1, t2: 0 - 1, t3: 0 - 1,
+      after: 0 - 1,
+   }
 
 fn empty_params() -> Params =
-   Params { bad: false, n: 0, p0: nil_span(), p1: nil_span(), p2: nil_span(), p3: nil_span(), after: 0 }
+   Params {
+      bad: false, n: 0,
+      p0: nil_span(), p1: nil_span(), p2: nil_span(), p3: nil_span(),
+      t0: 0 - 1, t1: 0 - 1, t2: 0 - 1, t3: 0 - 1,
+      after: 0,
+   }
 
-fn add_param(ps: Params, sp: Span) -> Params =
+fn add_param(ps: Params, sp: Span, ty: Int) -> Params =
    Params {
       bad: false,
       n: ps.n + 1,
@@ -1168,11 +1178,20 @@ fn add_param(ps: Params, sp: Span) -> Params =
       p1: pick_span(ps.n, 1, sp, ps.p1),
       p2: pick_span(ps.n, 2, sp, ps.p2),
       p3: pick_span(ps.n, 3, sp, ps.p3),
+      t0: pick(ps.n, 0, ty, ps.t0),
+      t1: pick(ps.n, 1, ty, ps.t1),
+      t2: pick(ps.n, 2, ty, ps.t2),
+      t3: pick(ps.n, 3, ty, ps.t3),
       after: ps.after,
    }
 
 fn close_params(ps: Params, after: Int) -> Params =
-   Params { bad: false, n: ps.n, p0: ps.p0, p1: ps.p1, p2: ps.p2, p3: ps.p3, after: after }
+   Params {
+      bad: false, n: ps.n,
+      p0: ps.p0, p1: ps.p1, p2: ps.p2, p3: ps.p3,
+      t0: ps.t0, t1: ps.t1, t2: ps.t2, t3: ps.t3,
+      after: after,
+   }
 
 fn param_span(ps: Params, i: Int) -> Span {
    if i == 0 { ps.p0 }
@@ -1181,14 +1200,38 @@ fn param_span(ps: Params, i: Int) -> Span {
    else { ps.p3 }
 }
 
+// WHERE slot `i`'s declared type stands — a position, never a copy
+// (`binder_at`'s own idiom), so every reader enters the one type walk there.
+fn param_ty(ps: Params, i: Int) -> Int {
+   if i == 0 { ps.t0 }
+   else if i == 1 { ps.t1 }
+   else if i == 2 { ps.t2 }
+   else { ps.t3 }
+}
+
 fn parse_params(src: Region, len: Int, pos: Int) -> Params =
    params_from(src, len, pos, empty_params())
 
-// `[NAME ':' 'Int' (',' NAME ':' 'Int')*] ')'` from just after the open
-// paren. A parameter is Int and nothing else this slice — the narrower
-// roster is a const's, not a signature's. Four params are the shape
+// The position past a parameter's declared type: `Int`, or a list type
+// spelling read by THE one walk (`list_ty_at`) — one roster, no second
+// grammar (Law 2). A refusal of either — the bound law included — is the
+// Params walk's one negative: pass 1 (`Recognize::walk_params`) reads the
+// same two walks and names err 20 before any caller of this one runs.
+fn param_ty_after(src: Region, len: Int, pos: Int) -> Int {
+   if pos < 0 { pos }
+   else if !is_list_ty(src, len, pos) { Expect::word(src, len, pos, "Int"::String) }
+   else {
+      let lt = list_ty_at(src, len, pos);
+      if lt.err != 0 { 0 - 1 } else { lt.after }
+   }
+}
+
+// `[NAME ':' TYPE (',' NAME ':' TYPE)*] ')'` from just after the open
+// paren, TYPE being `Int` or a list type spelling — the signature's whole
+// roster, `param_ty_after`'s one dispatch. Four params are the shape
 // (Recognize refuses a fifth at the decl), so five activations at most —
-// rec<4>.
+// rec<4>. Each slot carries its name span and WHERE its declared type
+// stands.
 fn rec<4> params_from(src: Region, len: Int, pos: Int, ac: Params) -> Params {
    if pos < 0 { bad_params() }
    else {
@@ -1198,10 +1241,10 @@ fn rec<4> params_from(src: Region, len: Int, pos: Int, ac: Params) -> Params {
       else if Lexer::kind_code(t.kind) != 1 { bad_params() }
       else {
          let pc = Expect::kind(src, len, t.span.end, 51);
-         let pt = Expect::word(src, len, pc, "Int"::String);
+         let pt = param_ty_after(src, len, pc);
          if pt < 0 { bad_params() }
          else {
-            let ac2 = add_param(ac, t.span);
+            let ac2 = add_param(ac, t.span, pc);
             let tn = Lexer::next_token(src, len, pt);
             let kn = Lexer::kind_code(tn.kind);
             if kn == 53 { params_from(src, len, tn.span.end, ac2) }
@@ -1280,18 +1323,21 @@ fn rec<4> reg_records(src: Region, len: Int, pos: Int, tb: Table, k: Int) -> Reg
 // ── registration: the instantiations become rows ──────────────────────────
 // A `List<T, N>` has no declaration of its own — the one it reads is
 // stdlib/Types.ck's — so what registers it is its USE: every let binder that
-// ANNOTATES a list type is one instantiation, and ONE row per distinct
-// `(erow, n)` is the monomorphisation law `Table::list_insert` states. What
-// forces registration at all is that a frame binding carries a ROW INDEX,
-// and a row computed where it is asked has no index to carry.
+// ANNOTATES a list type is one instantiation, every list-spelled PARAMETER
+// is one too, and ONE row per distinct `(erow, n)` is the monomorphisation
+// law `Table::list_insert` states. What forces registration at all is that
+// a frame binding carries a ROW INDEX, and a row computed where it is asked
+// has no index to carry — an argument crosses the fn boundary as its row
+// for that same reason.
 //
 // This pass runs over the ROWS, and so it runs LAST. Every fn row already
-// carries WHERE its body stands, so the fn header's grammar is read exactly
-// once (Law 2) — `Recognize::fold_consts` reads a const's initializer off its
-// own row for that same reason — and running last IS the order rule: every
-// record row exists before any body is read, so an element's row is a row
-// this table already holds and nesting stays acyclic. An element name no
-// RECORD row spells is err 1, `field_ty_ok`'s verdict one axis over.
+// carries WHERE its signature and body stand, so the fn header's grammar is
+// read exactly once (Law 2) — `Recognize::fold_consts` reads a const's
+// initializer off its own row for that same reason — and running last IS
+// the order rule: every record row exists before any signature or body is
+// read, so an element's row is a row this table already holds and nesting
+// stays acyclic. An element name no RECORD row spells is err 1,
+// `field_ty_ok`'s verdict one axis over.
 //
 // A fifth DISTINCT instantiation is err 19 — `Table::MAX_LISTS` is a row cap,
 // the record and const caps' twin. The count is `tb.n - nd`, `nd` being the
@@ -1340,18 +1386,44 @@ fn rec<4> reg_lets(src: Region, len: Int, pos: Int, tb: Table, nd: Int, nl: Int)
    }
 }
 
-// Every fn row's body, in registration order. rec<24>: `Table::MAX_ROWS`
-// bounds the registered rows and `n` is never past it, the same walk
-// `Recognize::fold_consts` takes over the const rows. The rows this walk
-// APPENDS are kind 5 and carry no body, so it steps over its own output.
+// One fn's parameter list: each list-spelled declared type is a USE exactly
+// as an annotated binder's is, read through the same `reg_binder_ty` at the
+// position the one params walk carried. Written out over the four slots —
+// a parameter list is no recursion, `build_frame`'s own shape.
+fn reg_params(src: Region, len: Int, tb: Table, nd: Int, ps: Params) -> Reg {
+   let r0 = if ps.n > 0 { reg_binder_ty(src, len, tb, nd, param_ty(ps, 0)) } else { Reg { err: 0, tb: tb } };
+   if r0.err != 0 { r0 }
+   else {
+      let r1 = if ps.n > 1 { reg_binder_ty(src, len, r0.tb, nd, param_ty(ps, 1)) } else { r0 };
+      if r1.err != 0 { r1 }
+      else {
+         let r2 = if ps.n > 2 { reg_binder_ty(src, len, r1.tb, nd, param_ty(ps, 2)) } else { r1 };
+         if r2.err != 0 { r2 }
+         else if ps.n > 3 { reg_binder_ty(src, len, r2.tb, nd, param_ty(ps, 3)) }
+         else { r2 }
+      }
+   }
+}
+
+// Every fn row's parameter list and body, in registration order — the
+// params first, the lets after, declaration order exactly. rec<24>:
+// `Table::MAX_ROWS` bounds the registered rows and `n` is never past it,
+// the same walk `Recognize::fold_consts` takes over the const rows. The
+// rows this walk APPENDS are kind 5 and carry no signature and no body, so
+// it steps over its own output.
 fn rec<24> reg_lists(src: Region, len: Int, tb: Table, nd: Int, i: Int) -> Reg {
    if i >= tb.n { Reg { err: 0, tb: tb } }
    else {
       let e = Table::row_of(tb, i);
       if e.kind != 3 { reg_lists(src, len, tb, nd, i + 1) }
       else {
-         let r = reg_lets(src, len, e.at, tb, nd, 0);
-         if r.err != 0 { r } else { reg_lists(src, len, r.tb, nd, i + 1) }
+         let ps = parse_params(src, len, Expect::kind(src, len, e.name.end, 42));
+         let rp = if ps.bad { bad_reg() } else { reg_params(src, len, tb, nd, ps) };
+         if rp.err != 0 { rp }
+         else {
+            let r = reg_lets(src, len, e.at, rp.tb, nd, 0);
+            if r.err != 0 { r } else { reg_lists(src, len, r.tb, nd, i + 1) }
+         }
       }
    }
 }
@@ -1963,17 +2035,39 @@ fn params_dup(src: Region, tb: Table, ps: Params) -> Bool {
 
 // ── the evaluator ─────────────────────────────────────────────────────────
 
-record Args { err: Int, done: Bool, n: Int, a0: Int, a1: Int, a2: Int, a3: Int, after: Int }
+// An argument slot carries its number AND its one fact of kind — `r`, the
+// `Slots.r` law verbatim: -1 says the argument is a NUMBER and `a` is the
+// number; a kind-5 row index says it is a LIST BINDING that crossed as
+// itself, and `a` is where its literal's elements stand.
+record Args {
+   err: Int, done: Bool, n: Int,
+   a0: Int, a1: Int, a2: Int, a3: Int,
+   r0: Int, r1: Int, r2: Int, r3: Int,
+   after: Int,
+}
 
-record ArgStep { err: Int, done: Bool, has: Bool, value: Int, after: Int }
+record ArgStep { err: Int, done: Bool, has: Bool, value: Int, row: Int, after: Int }
 
 record Widen { found: Bool, form: Bool, name: Span, after: Int }
 
 fn no_args() -> Args =
-   Args { err: 0, done: false, n: 0, a0: 0, a1: 0, a2: 0, a3: 0, after: 0 }
+   Args {
+      err: 0, done: false, n: 0,
+      a0: 0, a1: 0, a2: 0, a3: 0,
+      r0: 0 - 1, r1: 0 - 1, r2: 0 - 1, r3: 0 - 1,
+      after: 0,
+   }
+
+fn err_args(e: Int) -> Args =
+   Args {
+      err: e, done: true, n: 0,
+      a0: 0, a1: 0, a2: 0, a3: 0,
+      r0: 0 - 1, r1: 0 - 1, r2: 0 - 1, r3: 0 - 1,
+      after: 0,
+   }
 
 fn push_arg(ac: Args, s: ArgStep) -> Args {
-   if s.err != 0 { Args { err: s.err, done: true, n: 0, a0: 0, a1: 0, a2: 0, a3: 0, after: 0 } }
+   if s.err != 0 { err_args(s.err) }
    else {
       Args {
          err: 0,
@@ -1983,6 +2077,10 @@ fn push_arg(ac: Args, s: ArgStep) -> Args {
          a1: pick(ac.n, 1, s.value, ac.a1),
          a2: pick(ac.n, 2, s.value, ac.a2),
          a3: pick(ac.n, 3, s.value, ac.a3),
+         r0: pick(ac.n, 0, s.row, ac.r0),
+         r1: pick(ac.n, 1, s.row, ac.r1),
+         r2: pick(ac.n, 2, s.row, ac.r2),
+         r3: pick(ac.n, 3, s.row, ac.r3),
          after: s.after,
       }
    }
@@ -1995,13 +2093,28 @@ fn arg_value(ac: Args, i: Int) -> Int {
    else { ac.a3 }
 }
 
+fn arg_row(ac: Args, i: Int) -> Int {
+   if i == 0 { ac.r0 }
+   else if i == 1 { ac.r1 }
+   else if i == 2 { ac.r2 }
+   else { ac.r3 }
+}
+
+// One param binding: an argument that crossed as a row binds as that row's
+// value — `bind_rec`, the list binder's own binding — and a number binds as
+// the number.
+fn bind_arg(f: Slots, sp: Span, ac: Args, i: Int) -> Slots {
+   if arg_row(ac, i) >= 0 { bind_rec(f, sp, arg_value(ac, i), arg_row(ac, i)) }
+   else { bind(f, sp, arg_value(ac, i)) }
+}
+
 // The callee's frame: exactly the param bindings, in declaration order.
 fn build_frame(ps: Params, ac: Args) -> Slots {
    let f0 = empty_frame();
-   let f1 = if ps.n > 0 { bind(f0, param_span(ps, 0), arg_value(ac, 0)) } else { f0 };
-   let f2 = if ps.n > 1 { bind(f1, param_span(ps, 1), arg_value(ac, 1)) } else { f1 };
-   let f3 = if ps.n > 2 { bind(f2, param_span(ps, 2), arg_value(ac, 2)) } else { f2 };
-   if ps.n > 3 { bind(f3, param_span(ps, 3), arg_value(ac, 3)) } else { f3 }
+   let f1 = if ps.n > 0 { bind_arg(f0, param_span(ps, 0), ac, 0) } else { f0 };
+   let f2 = if ps.n > 1 { bind_arg(f1, param_span(ps, 1), ac, 1) } else { f1 };
+   let f3 = if ps.n > 2 { bind_arg(f2, param_span(ps, 2), ac, 2) } else { f2 };
+   if ps.n > 3 { bind_arg(f3, param_span(ps, 3), ac, 3) } else { f3 }
 }
 
 fn no_widen() -> Widen = Widen { found: false, form: false, name: nil_span(), after: 0 }
@@ -2435,25 +2548,63 @@ fn eval_const_at(src: Region, len: Int, cx: Cx, sp: Span, mode: Int) -> EvalOut 
    }
 }
 
-// One argument slot, evaluated in the CALLER's context.
+// The ONE lookahead that tells a LIST argument: a bare NAME standing whole
+// before `,` or `)` whose binding is a kind-5 row of this frame — the slot
+// index, or -1. Everything else — a bare record name, an index path, any
+// expression — is the fold's own business and falls through unchanged.
+fn arg_list_at(src: Region, len: Int, pos: Int, cx: Cx) -> Int {
+   let t = Lexer::next_token(src, len, pos);
+   if Lexer::kind_code(t.kind) != 1 { 0 - 1 }
+   else {
+      let kn = Lexer::kind_code(Lexer::next_token(src, len, t.span.end).kind);
+      if (kn != 53) && (kn != 43) { 0 - 1 }
+      else {
+         let i = frame_index(src, cx.fr, t.span);
+         if i < 0 { 0 - 1 }
+         else if slot_row(cx.fr, i) < 0 { 0 - 1 }
+         else if Table::row_of(cx.tb, slot_row(cx.fr, i)).kind != 5 { 0 - 1 }
+         else { i }
+      }
+   }
+}
+
+// One argument slot, evaluated in the CALLER's context. A LIST BINDING
+// crosses AS ITSELF — its row and where its literal stands, both numbers the
+// compiler already computed — because a list is not one number and this path
+// computes no memory to copy it through. Every other argument is the number
+// `eval_expr_at` folds, and `row` -1 says so.
 fn eval_arg_at(src: Region, len: Int, pos: Int, cx: Cx, first: Bool) -> ArgStep {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) == 43 {
       // `)` at an argument position is the EMPTY list and nothing else:
       // after a comma it is `f(1,)`, and a trailing comma is not the
       // declared grammar — the skip's superset takes it, eval refuses it.
-      if first { ArgStep { err: 0, done: true, has: false, value: 0, after: t.span.end } }
-      else { ArgStep { err: 1, done: true, has: false, value: 0, after: 0 } }
+      if first { ArgStep { err: 0, done: true, has: false, value: 0, row: 0 - 1, after: t.span.end } }
+      else { ArgStep { err: 1, done: true, has: false, value: 0, row: 0 - 1, after: 0 } }
    }
    else {
-      let v = eval_expr_at(src, len, pos, cx);
-      if v.err != 0 { ArgStep { err: v.err, done: true, has: false, value: 0, after: 0 } }
+      let li = arg_list_at(src, len, pos, cx);
+      if li >= 0 {
+         let tn = Lexer::next_token(src, len, t.span.end);
+         ArgStep {
+            err: 0,
+            done: Lexer::kind_code(tn.kind) == 43,
+            has: true,
+            value: slot_value(cx.fr, li),
+            row: slot_row(cx.fr, li),
+            after: tn.span.end,
+         }
+      }
       else {
-         let tn = Lexer::next_token(src, len, v.after);
-         let kn = Lexer::kind_code(tn.kind);
-         if kn == 53 { ArgStep { err: 0, done: false, has: true, value: v.value, after: tn.span.end } }
-         else if kn == 43 { ArgStep { err: 0, done: true, has: true, value: v.value, after: tn.span.end } }
-         else { ArgStep { err: 1, done: true, has: false, value: 0, after: 0 } }
+         let v = eval_expr_at(src, len, pos, cx);
+         if v.err != 0 { ArgStep { err: v.err, done: true, has: false, value: 0, row: 0 - 1, after: 0 } }
+         else {
+            let tn = Lexer::next_token(src, len, v.after);
+            let kn = Lexer::kind_code(tn.kind);
+            if kn == 53 { ArgStep { err: 0, done: false, has: true, value: v.value, row: 0 - 1, after: tn.span.end } }
+            else if kn == 43 { ArgStep { err: 0, done: true, has: true, value: v.value, row: 0 - 1, after: tn.span.end } }
+            else { ArgStep { err: 1, done: true, has: false, value: 0, row: 0 - 1, after: 0 } }
+         }
       }
    }
 }
@@ -2472,21 +2623,52 @@ fn collect_args(src: Region, len: Int, pos: Int, cx: Cx) -> Args {
          else {
             let a3 = push_arg(a2, eval_arg_at(src, len, a2.after, cx, false));
             if a3.done { a3 }
-            else { Args { err: 1, done: true, n: 0, a0: 0, a1: 0, a2: 0, a3: 0, after: 0 } }
+            else { err_args(1) }
          }
       }
    }
 }
 
+// THE BOUNDARY LAW: argument `i` meets parameter `i`'s declared type at the
+// declaration, both directions (Law 4). A NUMBER parameter takes the number
+// an argument folded to and nothing else; a LIST parameter takes exactly a
+// binding of its OWN row — the row its spelling resolves to through the one
+// type walk, the very row registration made — and a crossing either way is
+// the standing type refusal (err 1): a list is not one number, and a number
+// is no list. A row the table does not hold is the defensive absence
+// `eval_list_let_at` carries for the same reason: registration read every
+// accepted signature first.
+fn arg_meets(src: Region, len: Int, tb: Table, ps: Params, ac: Args, i: Int) -> Bool {
+   if i >= ps.n { true }
+   else {
+      let ty = param_ty(ps, i);
+      if !is_list_ty(src, len, ty) { arg_row(ac, i) < 0 }
+      else {
+         let lt = list_ty_at(src, len, ty);
+         if !list_ty_ok(src, tb, lt) { false }
+         else {
+            let row = Table::list_index(tb, list_erow(src, tb, lt), lt.n);
+            (row >= 0) && (arg_row(ac, i) == row)
+         }
+      }
+   }
+}
+
+fn args_meet(src: Region, len: Int, tb: Table, ps: Params, ac: Args) -> Bool =
+   (arg_meets(src, len, tb, ps, ac, 0) && arg_meets(src, len, tb, ps, ac, 1))
+      && (arg_meets(src, len, tb, ps, ac, 2) && arg_meets(src, len, tb, ps, ac, 3))
+
 // A call: the args in the caller's context, then the callee body with a
 // fresh frame of exactly those param bindings. `pos` is just after the
-// call's open paren, `cx` already one nesting deeper.
+// call's open paren, `cx` already one nesting deeper. The arity law carries
+// ONE fact — the count — and the boundary law carries the types (Law 2).
 fn eval_call_at(src: Region, len: Int, pos: Int, cx: Cx, fr: FnRef) -> EvalOut {
    let ac = collect_args(src, len, pos, cx);
    if ac.err != 0 { err_out(ac.err) }
    else if ac.n != fr.ps.n { err_out(11) }
    else if cx.call >= MAX_CALL { err_out(10) }
    else if params_dup(src, cx.tb, fr.ps) { err_out(9) }
+   else if !args_meet(src, len, cx.tb, fr.ps, ac) { err_out(1) }
    else {
       let r = eval_body_at(src, len, fr.body, callee_cx(cx, build_frame(fr.ps, ac)), 0);
       if r.err != 0 { r } else { ok_out(r.value, ac.after) }
@@ -3760,4 +3942,20 @@ test fn a_fifth_distinct_instantiation_is_the_row_caps_own_refusal() -> Unit {
       "four instantiations and a fifth SPELLING of one of them: two fn rows and four list rows");
    Assert::check(tb256(five).err == 19,
       "a fifth DISTINCT one has no row to stand in — MAX_LISTS is a row cap, the record cap's twin (Law 1)");
+}
+
+// A parameter's list spelling is a USE exactly as a binder's is: the same
+// walk reads it, the same monomorphisation law registers it, and the same
+// row cap refuses the fifth. One spelling in a signature and in a binder is
+// ONE row — the identity is structural, wherever it stands.
+test fn a_parameters_spelling_registers_the_same_instantiation_row() -> Unit {
+   let shared = tb256("mod Main\nfn f(xs: List<Int, 4>) -> Int { xs[0] }\nfn main() -> Int { let ys: List<Int, 4> = [1]; 1 }"::String<256>);
+   let four = tb256("mod Main\nfn f(a: List<Int, 1>, b: List<Int, 2>, c: List<Int, 3>, d: List<Int, 4>) -> Int { 1 }\nfn main() -> Int { let e: List<Int, 4> = [1]; 1 }"::String<256>);
+   let five = tb256("mod Main\nfn f(a: List<Int, 1>, b: List<Int, 2>, c: List<Int, 3>, d: List<Int, 4>) -> Int { 1 }\nfn main() -> Int { let e: List<Int, 5> = [1]; 1 }"::String<256>);
+   Assert::check((shared.err == 0) && (shared.tb.n == 3),
+      "two fn rows and ONE list row: the parameter and the binder spell one instantiation");
+   Assert::check((four.err == 0) && (four.tb.n == 6),
+      "four parameters are four instantiations, and a binder's respelling of one adds no row");
+   Assert::check(five.err == 19,
+      "a fifth DISTINCT one through a binder has no row to stand in — the cap counts uses wherever they stand (Law 1)");
 }

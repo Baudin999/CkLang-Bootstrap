@@ -1231,6 +1231,21 @@ fn callee_frame(ps: Params, ac: GArgs) -> GSlots {
    if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0 - 1, garg_lo(ac, 3), garg_hi(ac, 3)) } else { f3 }
 }
 
+// The standing law of this slice over the EMITTED call path: a list crosses
+// no emitted boundary. Every emitted list local is `let mut` — runtime
+// memory whose contents a store may have moved — so folding an argument
+// through Eval's literal-reading walk would hand the callee values the
+// machine no longer holds, and a runtime crossing is memory this path does
+// not lay. A callee wearing a list parameter therefore refuses at the site
+// (err 1) — the pure-path store refusal's own twin — and the PURE path,
+// where every list is immutable and folded, is where a list crosses.
+fn param_is_list(src: Region, len: Int, ps: Params, i: Int) -> Bool =
+   (i < ps.n) && Eval::is_list_ty(src, len, Eval::param_ty(ps, i))
+
+fn params_carry_list(src: Region, len: Int, ps: Params) -> Bool =
+   (param_is_list(src, len, ps, 0) || param_is_list(src, len, ps, 1))
+      || (param_is_list(src, len, ps, 2) || param_is_list(src, len, ps, 3))
+
 // The folded frame for a call whose every argument folded — Eval's own
 // Slots, so the body folds under Eval's own laws, verdict-identical.
 fn folded_frame(ps: Params, ac: GArgs) -> Slots {
@@ -1267,6 +1282,7 @@ fn gen_call_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int, fr: Fn
    else if ac.n != fr.ps.n { gerr(11) }
    else if cx.call >= Eval::MAX_CALL { gerr(10) }
    else if cx.ck && Eval::params_dup(src, cx.tb, fr.ps) { gerr(9) }
+   else if cx.ck && params_carry_list(src, len, fr.ps) { gerr(1) }
    else if ac.rt == 0 {
       let eo = Eval::eval_called_body(src, len, fr.body, cx.tb, folded_frame(fr.ps, ac), cx.call + 1);
       if eo.err != 0 { gerr(eo.err) }

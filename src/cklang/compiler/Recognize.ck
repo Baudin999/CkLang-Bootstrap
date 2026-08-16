@@ -132,11 +132,27 @@ fn const_decl(src: Region, len: Int, pos: Int) -> Step {
    step_of(Expect::kind(src, len, px, 52))
 }
 
-// `NAME: Int` parameters, comma-separated, from just after the `(`. The
-// `)` is the caller's to expect, so a met walk stops on it unconsumed.
-// rec<4>: Eval::MAX_PARAMS refuses the fifth parameter before recursing, and
-// the walk recurses only past a comma — 4 recursive calls is the whole
-// envelope.
+// A parameter's declared type — `Int`, or a list type spelling read by
+// Eval's ONE walk (`list_ty_at`): a signature's roster and a binder's are
+// the same two walks, so no second grammar of a type can drift from them
+// (Law 2). A list bound outside its envelope is err 20 here, the very law
+// `fn_decl` maps off a binder's -5; every other refusal is the shape.
+fn param_ty_step(src: Region, len: Int, pos: Int) -> Step {
+   if pos < 0 { shape_step() }
+   else if !Eval::is_list_ty(src, len, pos) { step_of(Expect::word(src, len, pos, "Int"::String)) }
+   else {
+      let lt = Eval::list_ty_at(src, len, pos);
+      if lt.err == 20 { Step { err: 20, pos: 0 - 1 } }
+      else if lt.err != 0 { shape_step() }
+      else { Step { err: 0, pos: lt.after } }
+   }
+}
+
+// `NAME: TYPE` parameters, comma-separated, from just after the `(`, TYPE
+// being `param_ty_step`'s one roster. The `)` is the caller's to expect, so
+// a met walk stops on it unconsumed. rec<4>: Eval::MAX_PARAMS refuses the
+// fifth parameter before recursing, and the walk recurses only past a
+// comma — 4 recursive calls is the whole envelope.
 fn rec<4> walk_params(src: Region, len: Int, pos: Int, n: Int) -> Step {
    if pos < 0 { shape_step() }
    else if n >= Eval::MAX_PARAMS { Step { err: 13, pos: 0 - 1 } }
@@ -146,12 +162,12 @@ fn rec<4> walk_params(src: Region, len: Int, pos: Int, n: Int) -> Step {
       else {
          let nm = Expect::kind(src, len, pos, 1);
          let pc = Expect::kind(src, len, nm, 51);
-         let pt = Expect::word(src, len, pc, "Int"::String);
-         if pt < 0 { shape_step() }
+         let pt = param_ty_step(src, len, pc);
+         if pt.err != 0 { pt }
          else {
-            let cm = Lexer::next_token(src, len, pt);
+            let cm = Lexer::next_token(src, len, pt.pos);
             if Lexer::kind_code(cm.kind) == 53 { walk_params(src, len, cm.span.end, n + 1) }
-            else { Step { err: 0, pos: pt } }
+            else { Step { err: 0, pos: pt.pos } }
          }
       }
    }
@@ -1042,4 +1058,47 @@ test fn a_list_bound_names_its_own_law_in_the_shape_pass() -> Unit {
    Assert::check(prepare_str(edge).err == 0, "sixteen is the envelope, and an envelope is accepted at its edge");
    Assert::check(recognize_str(unknown).err == 1,
       "and an element name no row spells is the shape refusal — the ELEMENT law reads a table, so it is no part of this grammar");
+}
+
+// ── the fn boundary: a list crosses as its own row ────────────────────────
+// A parameter's declared type is `Int` or a list type spelling — one
+// roster, the binder's own two walks — and an argument that is a list
+// binding crosses as its row and where its literal stands, both numbers the
+// compiler already computed. The callee then reads the elements exactly
+// where the caller's literal spelled them.
+
+test fn a_list_crosses_the_fn_boundary_as_its_own_row() -> Unit {
+   let ints = recognize_str("mod Main\nfn head2(xs: List<Int, 4>) -> Int { xs[0] + xs[1] }\nfn main() -> Int { let xs: List<Int, 4> = [40, 2, 0, 0]; head2(xs) }"::String<256>);
+   let plex = recognize_str("mod Main\nrecord P { a: Int }\nfn head(ns: List<P, 2>) -> Int { ns[0].a + ns[1].a }\nfn main() -> Int { let ns: List<P, 2> = [P { a: 40 }, P { a: 2 }]; head(ns) }"::String<256>);
+   let gap = recognize_str("mod Main\nfn tail(xs: List<Int, 8>) -> Int { xs[5] + xs[1] }\nfn main() -> Int { let xs: List<Int, 8> = [40, 2]; tail(xs) + xs[0] }"::String<256>);
+   Assert::check(ints.ok && (ints.value == 42), "the corpus shape: the binding crosses and the callee reads its elements");
+   Assert::check(plex.ok && (plex.value == 42), "a record element crosses whole — the index and the field word compose in the callee");
+   Assert::check(gap.ok && (gap.value == 42), "the bound's zeros cross with it, and the caller still holds the binding after the call");
+}
+
+// The boundary is exact both directions (Law 4), and the arity law carries
+// its one fact apart from it (Law 2).
+test fn a_parameter_and_its_argument_agree_both_directions() -> Unit {
+   let list_to_int = recognize_str("mod Main\nfn f(k: Int) -> Int { k }\nfn main() -> Int { let xs: List<Int, 4> = [42]; f(xs) }"::String<256>);
+   let int_to_list = recognize_str("mod Main\nfn f(xs: List<Int, 4>) -> Int { xs[0] }\nfn main() -> Int { f(3) }"::String<256>);
+   let narrower = recognize_str("mod Main\nfn f(xs: List<Int, 4>) -> Int { xs[0] }\nfn main() -> Int { let xs: List<Int, 8> = [42]; f(xs) }"::String<256>);
+   let arity = recognize_str("mod Main\nfn f(xs: List<Int, 4>) -> Int { xs[0] }\nfn main() -> Int { let xs: List<Int, 4> = [42]; f(xs, 1) }"::String<256>);
+   Assert::check(list_to_int.err == 1, "a list into a NUMBER parameter is the standing type refusal: a list is not one number");
+   Assert::check(int_to_list.err == 1, "a number into a LIST parameter is the same law, the other direction (Law 4)");
+   Assert::check(narrower.err == 1, "and List<Int, 8> is not List<Int, 4>: the row IS the identity, exact both ways");
+   Assert::check(arity.err == 11, "a second argument names the arity law alone — one diagnostic, one fact (Law 2)");
+}
+
+test fn a_parameters_list_bound_meets_the_binders_own_envelope() -> Unit {
+   let zero = "mod Main\nfn f(xs: List<Int, 0>) -> Int { 42 }\nfn main() -> Int { 42 }"::String<256>;
+   let over = "mod Main\nfn f(xs: List<Int, 17>) -> Int { 42 }\nfn main() -> Int { 42 }"::String<256>;
+   let edge = "mod Main\nfn f(xs: List<Int, 16>) -> Int { 42 }\nfn main() -> Int { 42 }"::String<256>;
+   let unknown = "mod Main\nfn f(xs: List<Nope, 4>) -> Int { 42 }\nfn main() -> Int { 42 }"::String<256>;
+   Assert::check((prepare_str(zero).err == 20) && (recognize_str(zero).err == 20),
+      "a parameter's bound of nothing names the bound law, in the pipeline and the recognizer alike");
+   Assert::check(prepare_str(over).err == 20,
+      "and one past the envelope does too — the binder's own law, no second spelling (Law 2)");
+   Assert::check(prepare_str(edge).err == 0, "sixteen is the envelope, accepted at its edge");
+   Assert::check(recognize_str(unknown).err == 1,
+      "an element name no row spells refuses at registration — the signature's grammar carries no table either");
 }

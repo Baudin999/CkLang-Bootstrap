@@ -81,6 +81,17 @@ this module computes none of (err 1). The BOUND is the one law the type
 grammar itself carries, because it is a number read off the source and
 nothing else: outside `1..=Table::MAX_LIST_N` it is err 20.
 
+A list CROSSES the fn boundary as itself. A parameter's declared type is
+`Int` or a list type spelling — ONE roster, the same one walk — so a
+parameter's list spelling is an instantiation registration reads exactly as
+a binder's is, and an argument that is a LIST BINDING crosses as its row
+and where its literal stands, both numbers the compiler already computed.
+Each argument meets its parameter's declared type at the declaration, both
+directions (Law 4): a NUMBER parameter takes the number an argument folds
+to, a LIST parameter takes exactly a binding of its OWN row, and a crossing
+either way is the standing type refusal (err 1) — a list is not one number,
+and a number is no list.
+
 An ANNOTATED binder of any other type meets its declared type at the
 declaration, both directions — `eval_const_init`'s law over a binding, with
 no per-type arm beside it.
@@ -165,11 +176,12 @@ fn store_path_at(src: Region, len: Int, pos: Int) -> Int
 /// that makes nesting acyclic.
 ///
 /// An instantiation has NO declaration: its use is what registers it, so the
-/// pass reads every fn row's body — the row already carries WHERE it stands —
-/// and each annotated list binder takes one row per DISTINCT `(erow, n)`
-/// (Table::list_insert's monomorphisation law). It runs last so that every
-/// record row exists before any body is read. A fifth DISTINCT instantiation
-/// is err 19: Table::MAX_LISTS is a row cap, the record and const caps'
+/// pass reads every fn row's PARAMETER LIST and body — the row already
+/// carries WHERE they stand — and each list-spelled parameter or annotated
+/// list binder takes one row per DISTINCT `(erow, n)` (Table::list_insert's
+/// monomorphisation law). It runs last so that every record row exists
+/// before any signature or body is read. A fifth DISTINCT instantiation is
+/// err 19: Table::MAX_LISTS is a row cap, the record and const caps'
 /// twin.</summary>
 fn register(src: Region, len: Int, sec: Int) -> Reg
 
@@ -401,10 +413,20 @@ fn cmp_op_at(src: Region, len: Int, pos: Int) -> CmpOp
 fn compare(code: Int, a: Int, b: Int) -> Int
 
 /// <summary>A fn's parameter list: `bad` when the shape refuses, `n` the
-/// count (at most MAX_PARAMS), the four name spans, and `after` the
-/// position past the `)`. `param_span` reads slot `i`.</summary>
-record Params { bad: Bool, n: Int, p0: Span, p1: Span, p2: Span, p3: Span, after: Int }
+/// count (at most MAX_PARAMS), the four name spans, WHERE each declared
+/// type stands — `t0..t3`, a position, never a copy, `binder_at`'s own
+/// idiom — and `after` the position past the `)`. A declared type is `Int`
+/// or a list type spelling, ONE roster and `list_ty_at`'s one walk.
+/// `param_span` reads slot `i`'s name and `param_ty` its type
+/// position.</summary>
+record Params {
+   bad: Bool, n: Int,
+   p0: Span, p1: Span, p2: Span, p3: Span,
+   t0: Int, t1: Int, t2: Int, t3: Int,
+   after: Int,
+}
 fn param_span(ps: Params, i: Int) -> Span
+fn param_ty(ps: Params, i: Int) -> Int
 
 /// <summary>The fn a name spells, read off its coherence-table row: `found`
 /// with its params and the position just after its `{`; `bad` when the
