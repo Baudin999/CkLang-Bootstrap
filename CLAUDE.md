@@ -251,8 +251,16 @@ bootstrap answers to `tests/capability/` and the matrix), and any change
 touching Rust — an `EXCLUDED` entry included — answers to
 `cargo test -p ck_driver --test corpus_pure`.
 
-**Two compilers, two stdlib roots (owner, 2026-08-16):** the bootstrap
-(`ckc`, Rust — `tests/corpus/`, `tests/capability/`, the matrix) always
-takes `--stdlib tests/corpus/stdlib`; the standalone compiler
-(`src/cklang/compiler`, tested by `tests/corpus_pure/`) always takes
-`--stdlib src/cklang/stdlib`. No other pairing exists.
+**Two stdlib roots, keyed on the SOURCE TREE (owner, 2026-08-16;
+plan_stdlib.md §2.2):** the root follows which compiler's SOURCE is being
+built or tested — never which binary runs it. `src/cklang/**` — `check`,
+`test`, `corpus-selfhost.sh`, `corpus_pure` — takes `--stdlib
+src/cklang/stdlib`, and the bootstrap `ckc` being the binary doing the work
+changes nothing; the bootstrap's OWN surface (`tests/corpus/`,
+`tests/capability/`, the matrix) takes `--stdlib tests/corpus/stdlib`. No
+other pairing exists. For `src/cklang/` work the pairing is never
+hand-spelled: `scripts/selfhost-verify.sh` (V1 check, V2 test) and
+`scripts/corpus-selfhost.sh` (the corpus oracle) encode it, and neither
+takes a `--stdlib` argument. Pairing `src/cklang/compiler` with
+`tests/corpus/stdlib` passes while masking drift in its own root — the
+Bounds.ck incident (2026-08-16) is the record.

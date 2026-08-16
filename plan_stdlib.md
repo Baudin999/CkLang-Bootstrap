@@ -36,9 +36,18 @@ gated by byte-identity of the emitted binaries.
   `STDLIB FAULT` banner (`ck_driver/tests/stdlib_faults.rs`).
 - **`src/cklang/stdlib` holds:** Assert · Bounds · Bytes · Floor ·
   Operators · Panic · Prelude · Types (`.ckh` siblings ride with their
-  modules). Its gates: it checks clean as its own root
-  (`stdlib_composes_silence.rs`) and no condemned-allocation row may point
-  into it (architecture `alloc.rs`, error-level).
+  modules) — zero condemned sites, scanned 2026-08-16. Its gates: it checks
+  clean as its own root (`stdlib_composes_silence.rs`), and a condemned site
+  copied into it fails M1 INDIRECTLY — a new site breaks `alloc.rs`'s
+  both-sides count (380, shrink-only). The DIRECTIONAL rule §2.1(1)/§5.1
+  names — "no M1 row may point under `src/cklang/stdlib`" — is **not
+  written**: no file under `architecture/` mentions `src/cklang` (probed
+  2026-08-16). Unpaid bill, §3.
+- **The one sanctioned verification** of the standalone compiler is
+  `scripts/selfhost-verify.sh` (2026-08-16): V1 `check`, V2 `test`, both
+  against `src/cklang/stdlib`, and it refuses a `--stdlib` argument — the
+  flag not existing is the guard. V1 is green; V2 is red on the blocked
+  entry below.
 - **The debt is measured per file** in the condemned-allocation register
   (`architecture/alloc.rs`, M1, frozen shrink-only per #49) — the register
   is the authoritative count, never a copy in prose.
@@ -111,6 +120,25 @@ a build artifact OUTSIDE both roots.
   needs it**, each module admitted under §2.1 — never speculatively.
   (Bounds and Panic entered this way, 2026-08-16, when `ckc.ck`'s
   `while<N>` lowering demanded them.)
+- **BLOCKED — the test floor stays out (2026-08-16).** `ckc test
+  src/cklang/compiler --stdlib src/cklang/stdlib` refuses: the driver
+  requires `Test::run_one` as a CkLang body alongside `TestBootstrap::{begin,
+  finish}` and `Assert::soft_check` (`ck_driver/src/compile/testfloor.rs`,
+  `test_wiring`), and only `Assert.ck` is in the root. `Test.ck` FAILS
+  §2.1(1): M1 row `("tests/corpus/stdlib/Test.ck", 4)` — the two per-test
+  4096-byte regions `run_one` acquires and releases (Test.ck:48/49/59/60).
+  Copying it verbatim would add four condemned sites to a shrink-only,
+  allow-list-closed inventory; there is no lawful copy. `TestBootstrap.ck`
+  alone buys nothing (the wiring needs all four fns) and speculative entry is
+  forbidden by the bullet above. **The entry is the TAIL of the placement
+  family's retirement slice** — when `run_one`'s regions become a declared
+  instance at a compiler-computed location, the cleaned `Test.ck` enters and
+  V2 goes green. Until then `scripts/selfhost-verify.sh`'s V2 leg is red and
+  names this bill.
+- **The unwritten directional rule (§1):** "no M1 row may point under
+  `src/cklang/stdlib`" is asserted by §2.1(1) and §5.1 but exists nowhere in
+  `architecture/`. A Rust change, so it answers to the cargo gate — until it
+  is written, §2.1(1) is enforced only by M1's indirect both-sides count.
 - **Every debt-retirement slice ends by making the cleaned module
   admissible** — the placement family first (#49/#51 made it the global
   front of queue).
