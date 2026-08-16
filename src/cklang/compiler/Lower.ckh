@@ -1,0 +1,160 @@
+mod Lower
+
+"""
+The Lower pass of ckc.ck: Eval's output walked into IR ROWS — the side of
+the seam where every decision lives (plan.md §6). Gen.ckh states the INPUT
+vertical's law; this module is the walk that obeys it, and `Ir::flush` is
+the decision-free byte walk on the far side.
+
+Nothing here knows the pipeline. The walk is handed a `GCx` — the mode
+(`ck` / `wr`), the coherence table, the carve size, the frame base, and the
+`Lay` the pipeline computed — and returns a `GOut`: a verdict, an interval,
+a source position, a TEXT position, a temp high-water, and the reach bit.
+Every `e_*` helper moves the text position by the size its op declares in
+BOTH modes, through `Ir::size_of`, and under `wr` additionally appends the
+row. The module references Gen for nothing, so the two files stand in one
+direction only (E0601).
+
+The layout record `Lay` lives here because the WALK reads it: `gen_call_at`
+resolves a callee's frame base through `fb_of` and its rel32 through
+`toff_of`. Gen BUILDS the layout (measure, reach, `build_lay`) and reads
+its totals; this module states every law that reads one.
+
+The carve's own recognizers stand on both sides for the same reason: `Pin`,
+`usize_pin`, `qual_at` and `munmap_at` are walked by `gen_main_lets`, so
+they are here; `carve_at` reads `Gen::MAX_CARVE`, the envelope Gen.ckh
+publishes, so it stays there and calls into these.
+
+The record local's own laws — the field path (`gpath_at`), the literal
+binder (`gen_lit_at`), the store (`gen_store_at`) and the row's word count
+(`rec_words`, `slot_words`) — are the walk's too: each reads a Table row
+through `GCx.tb` and states rows, and the pipeline names none of them.
+
+Impl and the records' readers in Lower.ck; the cells that run this walk are
+`compile`'s, and stand with `compile` in Gen.ck.
+"""
+record GOut {
+   err: Int,
+   folded: Bool,
+   value: Int,
+   lo: Int, hi: Int,
+   after: Int,
+   at: Int,
+   tmax: Int,
+   hit: Bool,
+   rl: Int,
+}
+
+// ── the frame: 4 params + 4 lets, kinds beside values ─────────────────────
+// kind 0: a folded NUMBER — the compiler's value, no memory (Law 1).
+// kind 1: a runtime NUMBER — `v` is its slot index, [lo, hi] its interval.
+// kind 2: the carve base — an address, and an address is not a value
+//         (docs/sizes.md), so any NUMBER position naming it is err 1.
+// kind 3: the region — `v` is the carve size k; same non-value law.
+// kind 4: a runtime RECORD local — `v` its FIRST word's slot index, `r` its
+//         coherence-table row, and [lo, hi] ONE interval over all of its
+//         leaf words: the join of its literal's leaves and of every value
+//         stored into it. A binding carries the ROW, never a copy of the
+//         fields — the law the table's own rows keep (Eval::Slots.r).
+//
+// `r` is -1 for every other kind: a number is not a row.
+
+record GSlots {
+   n: Int,
+   s0: Span, k0: Int, v0: Int, r0: Int, l0: Int, h0: Int,
+   s1: Span, k1: Int, v1: Int, r1: Int, l1: Int, h1: Int,
+   s2: Span, k2: Int, v2: Int, r2: Int, l2: Int, h2: Int,
+   s3: Span, k3: Int, v3: Int, r3: Int, l3: Int, h3: Int,
+   s4: Span, k4: Int, v4: Int, r4: Int, l4: Int, h4: Int,
+   s5: Span, k5: Int, v5: Int, r5: Int, l5: Int, h5: Int,
+   s6: Span, k6: Int, v6: Int, r6: Int, l6: Int, h6: Int,
+   s7: Span, k7: Int, v7: Int, r7: Int, l7: Int, h7: Int,
+}
+
+// ── the layout — computed once in the pipeline, read by the write walk ────
+// Per fn (main included at its index): whether it is EMITTED (reached by a
+// runtime call from main — the reach the check walk computes), its frame
+// words, its slot count, its body's text size. Main's own row is all
+// zeros: its frame sits first at plex offset k and its text at offset 0,
+// both spelled by the layout formulas, never twice.
+
+record LayFn { em: Bool, w: Int, ns: Int, ts: Int }
+
+record Lay {
+   tmain: Int, wmain: Int, nsm: Int,
+   e0: Bool, w0: Int, n0: Int, t0: Int,
+   e1: Bool, w1: Int, n1: Int, t1: Int,
+   e2: Bool, w2: Int, n2: Int, t2: Int,
+   e3: Bool, w3: Int, n3: Int, t3: Int,
+   e4: Bool, w4: Int, n4: Int, t4: Int,
+   e5: Bool, w5: Int, n5: Int, t5: Int,
+   e6: Bool, w6: Int, n6: Int, t6: Int,
+   e7: Bool, w7: Int, n7: Int, t7: Int,
+}
+
+// ── the walk context ──────────────────────────────────────────────────────
+// `sec` is where the decl section starts — the ORDERED walks (nth_fn,
+// fn_index, the carve prologue) begin there; `tb` is the coherence table
+// Recognize registered, where every NAME resolves.
+// `k` is the carve size; `fb` this body's frame base as a plex offset and
+// `ns` its slot count (params + runtime lets), both meaningful under `wr`
+// only — a temp t lives at fb + I64_SIZE·(ns + t), a slot i at
+// fb + I64_SIZE·i. `q` is
+// the reach query: under `ck` a runtime call to the fn `q` names sets
+// `hit`, transitively, which is how the emitted set is computed without a
+// table (the walk IS the table).
+
+record GCx {
+   sec: Int,
+   tb: Table,
+   k: Int,
+   ck: Bool,
+   wr: Bool,
+   out: Region,
+   ir: Region,
+   fb: Int,
+   ns: Int,
+   fr: GSlots,
+   call: Int,
+   pd: Int,
+   q: Span,
+   ly: Lay,
+}
+
+// `'(' NAME ')' '::' 'usize'` — the size pin the Floor spellings carry.
+// The NAME must be a NUMBER const; its folded value is the pin's. The
+// return couples the value and the after-position; err 1 is any other
+// shape, err carried from the fold otherwise.
+record Pin { err: Int, name: Span, value: Int, after: Int }
+
+// The carve prologue — the first two lets of main under the input law:
+//
+//    let B = Floor::mmap((K)::usize);
+//    let R = Region { offset: B, size: (K)::usize };
+//
+// One carve per program (the entry owns the one reservation —
+// docs/floor.md), both size pins the SAME const name (one number, one
+// declaration — Law 2), 1 <= k <= MAX_CARVE (err 15).
+record Carve { err: Int, base: Span, reg: Span, kname: Span, k: Int, after: Int }
+
+// ── what Gen calls: the walk's entry points and the values it carries ─────
+
+fn gerr(e: Int) -> GOut
+fn nil_sp() -> Span
+fn gempty() -> GSlots
+fn gbind(f: GSlots, sp: Span, kd: Int, v: Int, rw: Int, lo: Int, hi: Int) -> GSlots
+fn lay_zero() -> Lay
+fn gwith(cx: GCx, fr: GSlots) -> GCx
+fn e_exit(cx: GCx, at: Int) -> Int
+fn e_ret(cx: GCx, at: Int) -> Int
+fn qual_at(src: Region, len: Int, pos: Int, head: String, mem: String) -> Int
+fn usize_pin(src: Region, len: Int, tb: Table, pos: Int) -> Pin
+fn carve_err(e: Int) -> Carve
+fn lay_em(ly: Lay, i: Int) -> Bool
+fn lay_ns(ly: Lay, i: Int) -> Int
+fn fb_of(ly: Lay, k: Int, i: Int) -> Int
+fn plex_of(ly: Lay, k: Int) -> Int
+fn gen_lets_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> GOut
+fn rec<4> gen_main_lets(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int, cv: Carve) -> GOut
+fn params_frame(ps: Params) -> GSlots
+fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, ir: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx

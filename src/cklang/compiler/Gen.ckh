@@ -87,6 +87,18 @@ makes no decision but which encoder each op names. Every decision therefore
 lives on this side of the seam and every byte on the other, and the stream
 states the text size before a byte of it exists — `Ir::totals(ir).text` is
 the layout's own `text_of(ly)`, pinned from both sides by a cell.
+
+THE FILES FOLLOW THAT SEAM (plan.md §6). This law is the vertical's whole
+law and stands here; the machine is two modules. `Lower.ck` is the WALK —
+every `gen_*`, `e_*`, `iv_*` and `ref_*` law, the frame, the field path,
+the record literal and the store, plus every law that READS a `Lay`.
+`Gen.ck` is the PIPELINE — the carve recognizer, the declaration
+enumeration, measure/reach/layout (every law that BUILDS a `Lay`), and
+check-measure-write-seal. The arrow runs one way: Gen references Lower,
+Lower references Gen for nothing (E0601). The carve straddles for one
+reason, stated at both ends: `MAX_CARVE` is this header's published
+envelope and `carve_at` enforces it, so both stay here while the pins the
+walk reads (`Pin`, `usize_pin`, `qual_at`, `munmap_at`) are Lower's.
 """
 
 /// <summary>The carve envelope: a program may reserve at most this many
