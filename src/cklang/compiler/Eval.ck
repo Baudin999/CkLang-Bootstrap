@@ -2,10 +2,10 @@ mod Eval
 
 // The constant-expression evaluator of ckc.ck. Every number this module
 // produces is a number the compiler computes from source (Law 1): there is
-// no token buffer, no node arena, no symbol table in memory. The source
-// region IS the symbol table — a name resolves by re-scanning the decl
-// section — the call stack IS the traversal, and every intermediate lives
-// in a frame the compiler placed.
+// no token buffer and no node arena. The call stack IS the traversal, every
+// intermediate lives in a frame the compiler placed, and every name
+// resolves in the ONE coherence table `register` builds in one walk
+// (Table.ckh) — a row, never a rescan.
 //
 // The grammar (ONE operator per level; a same-precedence chain does not
 // parse — the walk simply stops, which is E0146's law made structural):
@@ -40,7 +40,7 @@ mod Eval
 // here, which is the verdict pass 1's skip carried before the productions
 // grew, so no program's verdict moves: eval never runs on a program the
 // skip refused. The module that reads them is Gen, and it reads them
-// through this module's own scans.
+// through this module's own registry lookups.
 //
 // `!` takes a truth ATOM and never a bare comparison: the prefix binds
 // tighter than every infix, so `!1 < 2` is not a shape and `!(1 < 2)` spells
@@ -115,121 +115,18 @@ mod Eval
 // the fn spelling retired with it.
 
 // EVERY declared number of this module is Eval.ckh's, and ONLY Eval.ckh's:
-// the fold word's two boundaries (MAX_INT, MIN_INT), the five expression
-// envelopes (MAX_PD, MAX_CHAIN, MAX_CALL, MAX_LETS, MAX_ARGS) and the three
-// declaration caps (MAX_CONSTS, MAX_FNS, MAX_PARAMS). This module's guards
-// and pigeonhole theorems, Recognize's guards, and the emitter's proofs all
-// read that ONE declaration (a 9th const link must revisit a const because
-// MAX_CONSTS bounds the section; an emitted call tree is acyclic because
-// MAX_CALL does). No copy here, because nothing would bind a copy equal
-// (probe: a header and an impl DISAGREEING on a const still check clean —
-// two spellings drift silently, so the second spelling may not exist). They
-// live in Eval.ckh, not Recognize.ckh, because module references are
-// acyclic (E0601) and Recognize already reads Eval.
-
-// ── the scalar roster — one code per declared type ────────────────────────
-// The ascription word IS the type; this table is the only place a spelling
-// becomes a number. A transparent alias shares its target's code — `Int` IS
-// `i64` and `Size` IS `u16` (stdlib Types.ck lines 28 and 30): one name, one
-// meaning, and the alias is not a second type (Law 2).
-//
-//     1  i64 / Int      5  u8            9  byte
-//     2  i8             6  u16 / Size   11  Bool
-//     3  i16            7  u32          12  bit
-//     4  i32                            13  Char
-//
-// Two holes, both deliberate. 8 WAS u64, struck from the roster: the fold
-// word is the checked i64, so a shipped u64 would admit only half its
-// declared range, and under-cover is as wrong as over-cover (Law 4) — it
-// returns with the wide-word slice that folds it exactly. 10 is reserved
-// for usize, the Floor-facing alias of the same wide word, outside this
-// roster for the same reason.
-//
-// The floats (f8 f16 f32 f64) are NOT on this roster: the fold word is the
-// checked i64 and a float has no exact fold in it. They are a later slice's
-// and refuse here as any non-scalar word does, with -1.
-//
-// Grouped by spelling length, the arrangement Lexer::ident_kind uses, so
-// every `else if` chain stays inside the grammar's own {0,16} chain bound.
-
-fn ty2(src: Region, t: Token) -> Int {
-   if Token::word_is(src, t, "i8"::String) { 2 }
-   else if Token::word_is(src, t, "u8"::String) { 5 }
-   else { 0 - 1 }
-}
-
-fn ty3(src: Region, t: Token) -> Int {
-   if Token::word_is(src, t, "Int"::String) { 1 }
-   else if Token::word_is(src, t, "i64"::String) { 1 }
-   else if Token::word_is(src, t, "i16"::String) { 3 }
-   else if Token::word_is(src, t, "i32"::String) { 4 }
-   else if Token::word_is(src, t, "u16"::String) { 6 }
-   else if Token::word_is(src, t, "u32"::String) { 7 }
-   else if Token::word_is(src, t, "bit"::String) { 12 }
-   else { 0 - 1 }
-}
-
-fn ty4(src: Region, t: Token) -> Int {
-   if Token::word_is(src, t, "Size"::String) { 6 }
-   else if Token::word_is(src, t, "Bool"::String) { 11 }
-   else if Token::word_is(src, t, "byte"::String) { 9 }
-   else if Token::word_is(src, t, "Char"::String) { 13 }
-   else { 0 - 1 }
-}
-
-fn scalar_code(src: Region, t: Token) -> Int {
-   if Lexer::kind_code(t.kind) != 1 { 0 - 1 }
-   else {
-      let n = t.span.end - t.span.start;
-      if n == 2 { ty2(src, t) }
-      else if n == 3 { ty3(src, t) }
-      else if n == 4 { ty4(src, t) }
-      else { 0 - 1 }
-   }
-}
-
-// ── the declared widths ───────────────────────────────────────────────────
-// (min, max) per NUMBER code, each read off the leaf's own row in
-// stdlib/Floor.ckh (`newtype <t> { size: N, signed: S, float: false }`,
-// lines 24..42): a signed leaf spans -2^(N-1) .. 2^(N-1)-1, an unsigned leaf
-// spans 0 .. 2^N-1. Negative bounds are spelled `(0 - x)` — the house rule.
-//
-// SCAFFOLDING WITH A RETIREMENT CONDITION: this table RESTATES numbers the
-// language already declares — the compiler does not read them, because its
-// accepted language holds no newtype declarations yet. The table dies the
-// day the records/newtype vertical lets Eval read Floor.ck's own
-// `{ size, signed }` blocks and compute these spans from the declared
-// numbers (Law 1's deep form). Until then, any edit here that does not
-// match Floor.ckh byte-for-byte in meaning is a defect, not a choice.
-
-// 8 is not a number here because 8 is struck with u64 — see the roster.
-fn is_number(code: Int) -> Bool = ((code >= 1) && (code <= 7)) || ((code == 9) || (code == 12))
-
-fn ty_min(code: Int) -> Int {
-   if code == 1 { MIN_INT }             // i64  size 64 signed → -2^63
-   else if code == 2 { 0 - 128 }          // i8   size  8 signed → -2^7
-   else if code == 3 { 0 - 32768 }        // i16  size 16 signed → -2^15
-   else if code == 4 { 0 - 2147483648 }   // i32  size 32 signed → -2^31
-   else { 0 }                             // every unsigned leaf: u8 u16 u32 byte bit
-}
-
-fn ty_max(code: Int) -> Int {
-   if code == 1 { MAX_INT }             // i64  size 64 signed   → 2^63-1
-   else if code == 2 { 127 }              // i8   size  8 signed   → 2^7-1
-   else if code == 3 { 32767 }            // i16  size 16 signed   → 2^15-1
-   else if code == 4 { 2147483647 }       // i32  size 32 signed   → 2^31-1
-   else if code == 5 { 255 }              // u8   size  8 unsigned → 2^8-1
-   else if code == 6 { 65535 }            // u16  size 16 unsigned → 2^16-1
-   else if code == 7 { 4294967295 }       // u32  size 32 unsigned → 2^32-1
-   else if code == 9 { 255 }              // byte size  8 unsigned → 2^8-1; u8's NUMBERS,
-                                          //      its own identity (Law 2)
-   else if code == 12 { 1 }               // bit  size  1 unsigned → 2^1-1
-   else { 0 - 1 }                         // not a NUMBER: an empty range, nothing fits
-}
-
-// The declared width, met by the value at the DECLARATION site — both
-// directions, no slack (Law 4).
-fn fit_ok(code: Int, v: Int) -> Bool = (v >= ty_min(code)) && (v <= ty_max(code))
+// the five expression envelopes (MAX_PD, MAX_CHAIN, MAX_CALL, MAX_LETS,
+// MAX_ARGS) and the parameter cap (MAX_PARAMS). The const and fn caps are
+// the coherence table's capacity and stand in Table.ckh with it; the fold
+// word's two boundaries stand there too, because the fold word IS `i64` and
+// they are that leaf's own declared bounds. This module's guards and
+// pigeonhole theorems, Recognize's guards, and the emitter's proofs all read
+// ONE declaration each (a 9th const link must revisit a const because
+// Table::MAX_CONSTS bounds the section; an emitted call tree is acyclic
+// because MAX_CALL does). No copy anywhere, because nothing would bind a
+// copy equal (probe: a header and an impl DISAGREEING on a const still check
+// clean — two spellings drift silently, so the second spelling may not
+// exist).
 
 // ── outcomes ──────────────────────────────────────────────────────────────
 
@@ -303,14 +200,14 @@ fn slot_value(f: Slots, i: Int) -> Int {
 }
 
 // ── the evaluation context ────────────────────────────────────────────────
-// `sec` is where the decl section starts (just after `mod Main`) — every
-// scan begins there. `ty` is the type CODE of the declaration this
-// expression initializes (1 — Int — for a fn body, whose declared return is
-// Int). `in_fn` is whether a call is in the shape at all: a const
-// initializer refuses one (err 1).
+// `tb` is the program's coherence table — the ONE registry every name
+// resolves in, carried by value exactly as the frame is. `ty` is the type
+// CODE of the declaration this expression initializes (1 — Int — for a fn
+// body, whose declared return is Int). `in_fn` is whether a call is in the
+// shape at all: a const initializer refuses one (err 1).
 
 record Cx {
-   sec: Int,
+   tb: Table,
    ty: Int,
    in_fn: Bool,
    chain: Int,
@@ -319,27 +216,27 @@ record Cx {
    fr: Slots,
 }
 
-fn top_cx(sec: Int, ty: Int, in_fn: Bool) -> Cx =
-   Cx { sec: sec, ty: ty, in_fn: in_fn, chain: 0, call: 0, pd: 0, fr: empty_frame() }
+fn top_cx(tb: Table, ty: Int, in_fn: Bool) -> Cx =
+   Cx { tb: tb, ty: ty, in_fn: in_fn, chain: 0, call: 0, pd: 0, fr: empty_frame() }
 
 // One nesting deeper — a paren or a call's argument list, the same number.
 fn deeper(cx: Cx) -> Cx =
-   Cx { sec: cx.sec, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd + 1, fr: cx.fr }
+   Cx { tb: cx.tb, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd + 1, fr: cx.fr }
 
 // A const initializer is a NEW expression under the REFERENCED const's own
 // declared type: paren depth 0, no frame, no calls, one more link on the
 // chain.
 fn const_cx(cx: Cx, ty: Int) -> Cx =
-   Cx { sec: cx.sec, ty: ty, in_fn: false, chain: cx.chain + 1, call: cx.call, pd: 0, fr: empty_frame() }
+   Cx { tb: cx.tb, ty: ty, in_fn: false, chain: cx.chain + 1, call: cx.call, pd: 0, fr: empty_frame() }
 
 // A callee body is a NEW expression at one more call level, with exactly
 // the param bindings and the declared Int return. The chain resets: a const
 // chain cannot run through a fn, so its pigeonhole is per body.
 fn callee_cx(cx: Cx, fr: Slots) -> Cx =
-   Cx { sec: cx.sec, ty: 1, in_fn: true, chain: 0, call: cx.call + 1, pd: 0, fr: fr }
+   Cx { tb: cx.tb, ty: 1, in_fn: true, chain: 0, call: cx.call + 1, pd: 0, fr: fr }
 
 fn with_bind(cx: Cx, sp: Span, v: Int) -> Cx =
-   Cx { sec: cx.sec, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: bind(cx.fr, sp, v) }
+   Cx { tb: cx.tb, ty: cx.ty, in_fn: cx.in_fn, chain: cx.chain, call: cx.call, pd: cx.pd, fr: bind(cx.fr, sp, v) }
 
 // ── checked arithmetic (CERT INT32-C forms) ───────────────────────────────
 // Every op is pre-checked so the machine op can never wrap or trap. The
@@ -353,15 +250,15 @@ fn with_bind(cx: Cx, sp: Span, v: Int) -> Cx =
 
 // a + b leaves the word iff b > 0 and a > MAX - b, or b < 0 and a < MIN - b.
 fn add_ovf(a: Int, b: Int) -> Bool {
-   if b > 0 { a > MAX_INT - b }
-   else if b < 0 { a < MIN_INT - b }
+   if b > 0 { a > Table::MAX_INT - b }
+   else if b < 0 { a < Table::MIN_INT - b }
    else { false }
 }
 
 // a - b leaves the word iff b > 0 and a < MIN + b, or b < 0 and a > MAX + b.
 fn sub_ovf(a: Int, b: Int) -> Bool {
-   if b > 0 { a < MIN_INT + b }
-   else if b < 0 { a > MAX_INT + b }
+   if b > 0 { a < Table::MIN_INT + b }
+   else if b < 0 { a > Table::MAX_INT + b }
    else { false }
 }
 
@@ -372,10 +269,10 @@ fn mul_ovf(a: Int, b: Int) -> Bool {
    if a == 0 { false }
    else if b == 0 { false }
    else if a > 0 {
-      if b > 0 { a > MAX_INT / b } else { b < MIN_INT / a }
+      if b > 0 { a > Table::MAX_INT / b } else { b < Table::MIN_INT / a }
    }
    else {
-      if b > 0 { a < MIN_INT / b } else { b < MAX_INT / a }
+      if b > 0 { a < Table::MIN_INT / b } else { b < Table::MAX_INT / a }
    }
 }
 
@@ -393,7 +290,7 @@ fn apply_mul(op: Int, a: Int, b: Int, after: Int) -> EvalOut {
       if mul_ovf(a, b) { err_out(5) } else { ok_out(a * b, after) }
    }
    else if b == 0 { err_out(4) }
-   else if (a == MIN_INT) && (b == (0 - 1)) { err_out(5) }
+   else if (a == Table::MIN_INT) && (b == (0 - 1)) { err_out(5) }
    else if op == 47 { ok_out(a / b, after) }
    else { ok_out(a % b, after) }
 }
@@ -490,7 +387,7 @@ fn rec<19> fold_digits(src: Region, s: Int, e: Int, acc: Int) -> Fold {
    if s >= e { Fold { err: 0, value: acc } }
    else {
       let d = Bytes::at(src, s)::Int - 48;
-      if acc > (MAX_INT - d) / 10 { Fold { err: 5, value: 0 } }
+      if acc > (Table::MAX_INT - d) / 10 { Fold { err: 5, value: 0 } }
       else { fold_digits(src, s + 1, e, acc * 10 + d) }
    }
 }
@@ -867,7 +764,7 @@ fn skip_stmt(src: Region, len: Int, pos: Int) -> Int {
    }
 }
 
-// ── the scans: the source region IS the symbol table ──────────────────────
+// ── the registration pass: ONE walk, ONE registry ─────────────────────────
 
 // The ascription word at `pos`: its type code and the position after it.
 // A word off the roster is -1 in BOTH fields, so the walk that reads it
@@ -882,64 +779,40 @@ fn ty_word_at(src: Region, len: Int, pos: Int) -> TyWord {
    if pos < 0 { bad_ty_word() }
    else {
       let t = Lexer::next_token(src, len, pos);
-      let c = scalar_code(src, t);
+      let c = Table::scalar_code(src, t);
       if c < 0 { bad_ty_word() } else { TyWord { code: c, after: t.span.end } }
    }
 }
 
-fn no_cref() -> ConstRef = ConstRef { found: false, bad: false, code: 0 - 1, init: 0 }
+fn bad_reg() -> Reg = Reg { err: 1, tb: Table::empty_table() }
 
-fn bad_cref() -> ConstRef = ConstRef { found: false, bad: true, code: 0 - 1, init: 0 }
-
-fn find_const(src: Region, len: Int, sec: Int, sp: Span) -> ConstRef =
-   const_scan(src, len, sec, sp, 0)
-
-// Walk the const decls from the section start. Recognize refuses a program
-// with more than 8 consts, so examining 8 and stopping is exact, not a
-// truncation: a 9th decl cannot exist in an accepted program, and a scan
-// that met one still returns a value rather than crashing.
-fn rec<8> const_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> ConstRef {
-   if k >= MAX_CONSTS { no_cref() }
+// Register the const declarations from the section start, in source order.
+// Recognize refuses a program with more than 8 consts before this pass runs,
+// so walking 8 and moving on is exact, not a truncation: a 9th decl cannot
+// exist in an accepted program.
+fn rec<8> reg_consts(src: Region, len: Int, pos: Int, tb: Table, k: Int) -> Reg {
+   if k >= Table::MAX_CONSTS { reg_fns(src, len, pos, tb, 0) }
    else {
       let kw = Expect::kind(src, len, pos, 111);
-      if kw < 0 { no_cref() }
+      if kw < 0 { reg_fns(src, len, pos, tb, 0) }
       else {
          let nt = Lexer::next_token(src, len, kw);
-         if Lexer::kind_code(nt.kind) != 1 { bad_cref() }
+         if Lexer::kind_code(nt.kind) != 1 { bad_reg() }
          else {
             let pc = Expect::kind(src, len, nt.span.end, 51);
             let tw = ty_word_at(src, len, pc);
             let pe = Expect::kind(src, len, tw.after, 59);
-            if pe < 0 { bad_cref() }
+            if pe < 0 { bad_reg() }
             else {
                let px = skip_expr(src, len, pe);
                let ps = Expect::kind(src, len, px, 52);
-               if ps < 0 { bad_cref() }
-               else if Token::span_eq(src, sp.start, sp.end, nt.span.start, nt.span.end) {
-                  ConstRef { found: true, bad: false, code: tw.code, init: pe }
+               if ps < 0 { bad_reg() }
+               else {
+                  let r = Table::insert(src, tb, Table::const_row(nt.span, tw.code, pe));
+                  if r.err != 0 { r } else { reg_consts(src, len, ps, r.tb, k + 1) }
                }
-               else { const_scan(src, len, ps, sp, k + 1) }
             }
          }
-      }
-   }
-}
-
-// The position past the whole const section — where the fn decls begin.
-// All consts precede all fns.
-fn rec<8> skip_consts(src: Region, len: Int, pos: Int, k: Int) -> Int {
-   if k >= MAX_CONSTS { pos }
-   else {
-      let kw = Expect::kind(src, len, pos, 111);
-      if kw < 0 { pos }
-      else {
-         let pn = Expect::kind(src, len, kw, 1);
-         let pc = Expect::kind(src, len, pn, 51);
-         let tw = ty_word_at(src, len, pc);
-         let pe = Expect::kind(src, len, tw.after, 59);
-         let px = skip_expr(src, len, pe);
-         let ps = Expect::kind(src, len, px, 52);
-         if ps < 0 { 0 - 1 } else { skip_consts(src, len, ps, k + 1) }
       }
    }
 }
@@ -1006,41 +879,28 @@ fn no_fref() -> FnRef = FnRef { found: false, bad: false, ps: empty_params(), bo
 
 fn bad_fref() -> FnRef = FnRef { found: false, bad: true, ps: empty_params(), body: 0 }
 
-fn find_fn(src: Region, len: Int, sec: Int, sp: Span) -> FnRef =
-   fn_scan(src, len, skip_consts(src, len, sec, 0), sp, 0)
-
-// Walk the fn decls past the const section. Recognize refuses more than 8
-// fns, so 8 examined decls is exact — the same pigeonhole the call envelope
-// rests on.
-fn rec<8> fn_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> FnRef {
-   if k >= MAX_FNS { no_fref() }
-   else if pos < 0 { bad_fref() }
+// Register the fn declarations past the const section, in source order.
+// Recognize refuses more than 8 fns, so 8 registered decls is exact — the
+// same pigeonhole the call envelope rests on.
+fn rec<8> reg_fns(src: Region, len: Int, pos: Int, tb: Table, k: Int) -> Reg {
+   if k >= Table::MAX_FNS { Reg { err: 0, tb: tb } }
+   else if pos < 0 { bad_reg() }
    else {
       let kw = Expect::kind(src, len, pos, 104);
-      if kw < 0 { no_fref() }
+      if kw < 0 { Reg { err: 0, tb: tb } }
       else {
          let nt = Lexer::next_token(src, len, kw);
-         if Lexer::kind_code(nt.kind) != 1 { bad_fref() }
+         if Lexer::kind_code(nt.kind) != 1 { bad_reg() }
          else {
-            let pl = Expect::kind(src, len, nt.span.end, 42);
-            if pl < 0 { bad_fref() }
+            let pb = fn_body_of(src, len, nt.span);
+            if pb < 0 { bad_reg() }
             else {
-               let ps = parse_params(src, len, pl);
-               if ps.bad { bad_fref() }
+               let pe = skip_body(src, len, pb);
+               let pr = Expect::kind(src, len, pe, 41);
+               if pr < 0 { bad_reg() }
                else {
-                  let pa = Expect::kind(src, len, ps.after, 57);
-                  let pi = Expect::word(src, len, pa, "Int"::String);
-                  let pb = Expect::kind(src, len, pi, 40);
-                  if pb < 0 { bad_fref() }
-                  else {
-                     let pe = skip_body(src, len, pb);
-                     let pr = Expect::kind(src, len, pe, 41);
-                     if pr < 0 { bad_fref() }
-                     else if Token::span_eq(src, sp.start, sp.end, nt.span.start, nt.span.end) {
-                        FnRef { found: true, bad: false, ps: ps, body: pb }
-                     }
-                     else { fn_scan(src, len, pr, sp, k + 1) }
-                  }
+                  let r = Table::insert(src, tb, Table::fn_row(nt.span, pb));
+                  if r.err != 0 { r } else { reg_fns(src, len, pr, r.tb, k + 1) }
                }
             }
          }
@@ -1048,13 +908,44 @@ fn rec<8> fn_scan(src: Region, len: Int, pos: Int, sp: Span, k: Int) -> FnRef {
    }
 }
 
+// The one walk over the declarations: the consts, then the fns, each name
+// taking one row. It runs ONCE per program; every lookup afterwards is a row
+// and not a scan.
+fn register(src: Region, len: Int, sec: Int) -> Reg =
+   reg_consts(src, len, sec, Table::empty_table(), 0)
+
+// ── reading a row's declaration in place ──────────────────────────────────
+// A row carries WHERE its declaration stands, never a copy of it. These two
+// read the fn header at a KNOWN position — a bounded read of four token
+// shapes, never a walk over other declarations — and the registration pass
+// reads it through the same two, so the header has one spelling (Law 2).
+
+// The position just after a fn declaration's `{`, its name span given; -1
+// when the header standing there has no shape.
+fn fn_body_of(src: Region, len: Int, nm: Span) -> Int {
+   let pl = Expect::kind(src, len, nm.end, 42);
+   let ps = parse_params(src, len, pl);
+   if ps.bad { 0 - 1 }
+   else {
+      let pa = Expect::kind(src, len, ps.after, 57);
+      let pi = Expect::word(src, len, pa, "Int"::String);
+      Expect::kind(src, len, pi, 40)
+   }
+}
+
+fn fn_ref(src: Region, len: Int, tb: Table, sp: Span) -> FnRef {
+   let e = Table::lookup(src, tb, sp);
+   if e.kind != 3 { no_fref() }
+   else {
+      let ps = parse_params(src, len, Expect::kind(src, len, e.name.end, 42));
+      if ps.bad { bad_fref() } else { FnRef { found: true, bad: false, ps: ps, body: e.at } }
+   }
+}
+
 // ── one visibility set, no shadowing (Law 2) ──────────────────────────────
 
-fn name_declared(src: Region, len: Int, sec: Int, sp: Span) -> Bool =
-   find_const(src, len, sec, sp).found || find_fn(src, len, sec, sp).found
-
-fn dup_binding(src: Region, len: Int, cx: Cx, sp: Span) -> Bool =
-   (frame_index(src, cx.fr, sp) >= 0) || name_declared(src, len, cx.sec, sp)
+fn dup_binding(src: Region, cx: Cx, sp: Span) -> Bool =
+   (frame_index(src, cx.fr, sp) >= 0) || Table::has(src, cx.tb, sp)
 
 fn param_pair_dup(src: Region, ps: Params, i: Int, j: Int) -> Bool {
    if ps.n <= j { false }
@@ -1065,16 +956,17 @@ fn param_pair_dup(src: Region, ps: Params, i: Int, j: Int) -> Bool {
    }
 }
 
-fn param_declared(src: Region, len: Int, sec: Int, ps: Params, i: Int) -> Bool {
-   if ps.n <= i { false } else { name_declared(src, len, sec, param_span(ps, i)) }
+fn param_declared(src: Region, tb: Table, ps: Params, i: Int) -> Bool {
+   if ps.n <= i { false } else { Table::has(src, tb, param_span(ps, i)) }
 }
 
-// A param may not repeat another param, a const, or a fn.
-fn params_dup(src: Region, len: Int, sec: Int, ps: Params) -> Bool {
+// A param may not repeat another param or any name the table knows — the
+// consts, the fns and the scalar leaves are one visibility set.
+fn params_dup(src: Region, tb: Table, ps: Params) -> Bool {
    let a = (param_pair_dup(src, ps, 0, 1) || param_pair_dup(src, ps, 0, 2)) || param_pair_dup(src, ps, 0, 3);
    let b = (param_pair_dup(src, ps, 1, 2) || param_pair_dup(src, ps, 1, 3)) || param_pair_dup(src, ps, 2, 3);
-   let c = (param_declared(src, len, sec, ps, 0) || param_declared(src, len, sec, ps, 1))
-      || (param_declared(src, len, sec, ps, 2) || param_declared(src, len, sec, ps, 3));
+   let c = (param_declared(src, tb, ps, 0) || param_declared(src, tb, ps, 1))
+      || (param_declared(src, tb, ps, 2) || param_declared(src, tb, ps, 3));
    (a || b) || c
 }
 
@@ -1167,8 +1059,8 @@ fn widen_head(src: Region, len: Int, pos: Int) -> Widen {
 // or a Char never becomes a number, here or under the widening.
 fn ref_ok(code: Int, ty: Int, mode: Int) -> Bool {
    if mode == 1 { code == 1 }
-   else if mode == 2 { (is_number(code) && (code != 1)) && (code != 12) }
-   else { is_number(code) && is_number(ty) }
+   else if mode == 2 { (Table::is_number(code) && (code != 1)) && (code != 12) }
+   else { Table::is_number(code) && Table::is_number(ty) }
 }
 
 // The eval cycle {eval_expr_at, eval_mul_at, eval_atom_at, eval_const_at,
@@ -1237,7 +1129,7 @@ fn eval_atom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
          if !cx.in_fn { err_out(1) }
          else if cx.pd >= MAX_PD { err_out(8) }
          else {
-            let fr = find_fn(src, len, cx.sec, t.span);
+            let fr = fn_ref(src, len, cx.tb, t.span);
             if fr.bad { err_out(1) }
             else if !fr.found { err_out(1) }
             else { eval_call_at(src, len, t2.span.end, deeper(cx), fr) }
@@ -1419,7 +1311,7 @@ fn eval_cprim_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
 // and the one direction between the two.
 fn eval_tatom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
-   if Lexer::kind_code(t.kind) != 42 { eval_truth_at(src, len, pos, cx.sec, 0) }
+   if Lexer::kind_code(t.kind) != 42 { eval_truth_at(src, len, pos, cx.tb, 0) }
    else if cx.pd >= MAX_PD { err_out(8) }
    else {
       let inner = eval_cond_at(src, len, t.span.end, deeper(cx));
@@ -1439,14 +1331,13 @@ fn eval_tatom_at(src: Region, len: Int, pos: Int, cx: Cx) -> EvalOut {
 fn eval_const_at(src: Region, len: Int, cx: Cx, sp: Span, mode: Int) -> EvalOut {
    if cx.chain >= MAX_CHAIN { err_out(6) }
    else {
-      let cr = find_const(src, len, cx.sec, sp);
-      if cr.bad { err_out(1) }
-      else if !cr.found { err_out(1) }
+      let cr = Table::lookup(src, cx.tb, sp);
+      if cr.kind != 2 { err_out(1) }
       else if !ref_ok(cr.code, cx.ty, mode) { err_out(1) }
       else {
-         let r = eval_expr_at(src, len, cr.init, const_cx(cx, cr.code));
+         let r = eval_expr_at(src, len, cr.at, const_cx(cx, cr.code));
          if r.err != 0 { r }
-         else if !fit_ok(cr.code, r.value) { err_out(3) }
+         else if !Table::fit_ok(cr.code, r.value) { err_out(3) }
          else { r }
       }
    }
@@ -1503,7 +1394,7 @@ fn eval_call_at(src: Region, len: Int, pos: Int, cx: Cx, fr: FnRef) -> EvalOut {
    if ac.err != 0 { err_out(ac.err) }
    else if ac.n != fr.ps.n { err_out(11) }
    else if cx.call >= MAX_CALL { err_out(10) }
-   else if params_dup(src, len, cx.sec, fr.ps) { err_out(9) }
+   else if params_dup(src, cx.tb, fr.ps) { err_out(9) }
    else {
       let r = eval_body_at(src, len, fr.body, callee_cx(cx, build_frame(fr.ps, ac)), 0);
       if r.err != 0 { r } else { ok_out(r.value, ac.after) }
@@ -1527,7 +1418,7 @@ fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
             else {
                let ps = Expect::kind(src, len, v.after, 52);
                if ps < 0 { err_out(1) }
-               else if dup_binding(src, len, cx, nm.span) { err_out(9) }
+               else if dup_binding(src, cx, nm.span) { err_out(9) }
                else { eval_body_at(src, len, ps, with_bind(cx, nm.span, v.value), nl + 1) }
             }
          }
@@ -1551,7 +1442,7 @@ fn eval_body_at(src: Region, len: Int, pos: Int, cx: Cx, nl: Int) -> EvalOut {
 // chain runs 0..8, nine activations, eight recursive calls — and the
 // pigeonhole is the same one: Recognize refuses a ninth const, so a ninth
 // link must revisit one (err 6).
-fn rec<8> eval_truth_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) -> EvalOut {
+fn rec<8> eval_truth_at(src: Region, len: Int, pos: Int, tb: Table, chain: Int) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
    let k = Lexer::kind_code(t.kind);
    if k == 140 { ok_out(1, t.span.end) }
@@ -1559,12 +1450,11 @@ fn rec<8> eval_truth_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) -
    else if k != 1 { err_out(1) }
    else if chain >= MAX_CHAIN { err_out(6) }
    else {
-      let cr = find_const(src, len, sec, t.span);
-      if cr.bad { err_out(1) }
-      else if !cr.found { err_out(1) }
+      let cr = Table::lookup(src, tb, t.span);
+      if cr.kind != 2 { err_out(1) }
       else if cr.code != 11 { err_out(1) }
       else {
-         let r = eval_truth_at(src, len, cr.init, sec, chain + 1);
+         let r = eval_truth_at(src, len, cr.at, tb, chain + 1);
          if r.err != 0 { r } else { ok_out(r.value, t.span.end) }
       }
    }
@@ -1589,7 +1479,7 @@ fn char_lit_value(src: Region, t: Token) -> Int {
    }
 }
 
-fn rec<8> eval_text_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) -> EvalOut {
+fn rec<8> eval_text_at(src: Region, len: Int, pos: Int, tb: Table, chain: Int) -> EvalOut {
    let t = Lexer::next_token(src, len, pos);
    let k = Lexer::kind_code(t.kind);
    if k == 5 {
@@ -1599,12 +1489,11 @@ fn rec<8> eval_text_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) ->
    else if k != 1 { err_out(1) }
    else if chain >= MAX_CHAIN { err_out(6) }
    else {
-      let cr = find_const(src, len, sec, t.span);
-      if cr.bad { err_out(1) }
-      else if !cr.found { err_out(1) }
+      let cr = Table::lookup(src, tb, t.span);
+      if cr.kind != 2 { err_out(1) }
       else if cr.code != 13 { err_out(1) }
       else {
-         let r = eval_text_at(src, len, cr.init, sec, chain + 1);
+         let r = eval_text_at(src, len, cr.at, tb, chain + 1);
          if r.err != 0 { r } else { ok_out(r.value, t.span.end) }
       }
    }
@@ -1615,20 +1504,20 @@ fn rec<8> eval_text_at(src: Region, len: Int, pos: Int, sec: Int, chain: Int) ->
 // The declared type's CODE chooses the initializer's class, and the class
 // chooses its grammar. A NUMBER folds in the checked i64 word and meets its
 // declared width HERE, at the declaration — never per intermediate.
-fn eval_const_init(src: Region, len: Int, pos: Int, sec: Int, ty: Int) -> EvalOut {
-   if ty == 11 { eval_truth_at(src, len, pos, sec, 0) }
-   else if ty == 13 { eval_text_at(src, len, pos, sec, 0) }
-   else if !is_number(ty) { err_out(1) }
+fn eval_const_init(src: Region, len: Int, pos: Int, tb: Table, ty: Int) -> EvalOut {
+   if ty == 11 { eval_truth_at(src, len, pos, tb, 0) }
+   else if ty == 13 { eval_text_at(src, len, pos, tb, 0) }
+   else if !Table::is_number(ty) { err_out(1) }
    else {
-      let r = eval_expr_at(src, len, pos, top_cx(sec, ty, false));
+      let r = eval_expr_at(src, len, pos, top_cx(tb, ty, false));
       if r.err != 0 { r }
-      else if !fit_ok(ty, r.value) { err_out(3) }
+      else if !Table::fit_ok(ty, r.value) { err_out(3) }
       else { r }
    }
 }
 
-fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
-   eval_body_at(src, len, pos, top_cx(sec, 1, true), 0)
+fn eval_fn_body(src: Region, len: Int, pos: Int, tb: Table) -> EvalOut =
+   eval_body_at(src, len, pos, top_cx(tb, 1, true), 0)
 
 // A fn body folded from OUTSIDE the cycle, under a frame the caller built
 // and at the caller's own call depth: the emitter folds a call it decided
@@ -1637,13 +1526,13 @@ fn eval_fn_body(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
 // A callee body is a NEW expression — paren depth 0, a fresh const chain,
 // the declared Int return — which is exactly `callee_cx`'s law, stated here
 // against the caller's `call` rather than derived from a caller context.
-fn eval_called_body(src: Region, len: Int, body: Int, sec: Int, fr: Slots, call: Int) -> EvalOut =
+fn eval_called_body(src: Region, len: Int, body: Int, tb: Table, fr: Slots, call: Int) -> EvalOut =
    eval_body_at(src, len, body,
-      Cx { sec: sec, ty: 1, in_fn: true, chain: 0, call: call, pd: 0, fr: fr }, 0)
+      Cx { tb: tb, ty: 1, in_fn: true, chain: 0, call: call, pd: 0, fr: fr }, 0)
 
 // A TRUTH expression at a fresh const chain — the class's whole entry.
-fn eval_truth(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
-   eval_truth_at(src, len, pos, sec, 0)
+fn eval_truth(src: Region, len: Int, pos: Int, tb: Table) -> EvalOut =
+   eval_truth_at(src, len, pos, tb, 0)
 
 // ── tests — the machine's word (Law 3) ────────────────────────────────────
 // Byte offsets are computed, never counted: the prefix through a
@@ -1651,19 +1540,21 @@ fn eval_truth(src: Region, len: Int, pos: Int, sec: Int) -> EvalOut =
 // the offset the cell passes in. The programs are spelled without optional
 // spacing — a string literal of the bootstrap stays inside its size class.
 
+// A bare expression or body declares nothing, so its table is the seeded
+// one — every scalar leaf and no declaration.
 fn eval_ty_str(s: String, ty: Int) -> EvalOut =
-   eval_const_init(Bytes::of_str(s), Bytes::str_len(s), 0, 0, ty)
+   eval_const_init(Bytes::of_str(s), Bytes::str_len(s), 0, Table::empty_table(), ty)
 
 fn eval_str(s: String) -> EvalOut = eval_ty_str(s, 1)
 
-// A body with no decl section: the scans start at 0 and find none.
 fn body_str(s: String) -> EvalOut =
-   eval_fn_body(Bytes::of_str(s), Bytes::str_len(s), 0, 0)
+   eval_fn_body(Bytes::of_str(s), Bytes::str_len(s), 0, Table::empty_table())
 
 // A body an `else if` chain outgrows the bare `String<64>` with: the same
 // rep-word read Recognize's `recognize_str` makes, at the wider size class.
 fn body_str256(s: String<256>) -> EvalOut =
-   eval_fn_body(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int, 0, 0)
+   eval_fn_body(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int,
+      0, Table::empty_table())
 
 fn skip_str256(s: String<256>) -> Int =
    skip_expr(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int, 0)
@@ -1671,33 +1562,43 @@ fn skip_str256(s: String<256>) -> Int =
 fn skip_body256(s: String<256>) -> Int =
    skip_body(Region { offset: s.value.position, size: s.value.len }, s.value.len::Int, 0)
 
-// A whole program: `sec` is the position after `mod Main`, `pos` the
-// position after the body's open brace — the length of `head`.
+// A whole program: its declarations register once, then the body at `pos` —
+// the length of `head` — folds against the table. A registration refusal is
+// the fold's verdict, so a cell can never read a value past one.
+fn prog_at(prog: String, pos: Int, ty: Int, in_fn: Bool) -> EvalOut {
+   let src = Bytes::of_str(prog);
+   let n = Bytes::str_len(prog);
+   let r = register(src, n, Bytes::str_len("mod Main"::String));
+   if r.err != 0 { err_out(r.err) }
+   else if in_fn { eval_fn_body(src, n, pos, r.tb) }
+   else { eval_const_init(src, n, pos, r.tb, ty) }
+}
+
 fn prog_out(prog: String, head: String) -> EvalOut =
-   eval_fn_body(Bytes::of_str(prog), Bytes::str_len(prog), Bytes::str_len(head),
-      Bytes::str_len("mod Main"::String))
+   prog_at(prog, Bytes::str_len(head), 1, true)
 
 // One const's initializer inside a whole program: `head` is the prefix
 // through that const's `=`, so its length IS the initializer's position.
 fn const_out(prog: String, head: String, ty: Int) -> EvalOut =
-   eval_const_init(Bytes::of_str(prog), Bytes::str_len(prog), Bytes::str_len(head),
-      Bytes::str_len("mod Main"::String), ty)
+   prog_at(prog, Bytes::str_len(head), ty, false)
 
-// The type code one ascription word spells.
+// The type code one ascription word spells — the registry's own roster,
+// asked here as context for the value laws below. The roster's OWN cell is
+// Table.ck's `the_scalar_roster_names_every_spelling_and_nothing_else`.
 fn code_of(s: String) -> Int =
-   scalar_code(Bytes::of_str(s), Lexer::next_token(Bytes::of_str(s), Bytes::str_len(s), 0))
+   Table::scalar_code(Bytes::of_str(s), Lexer::next_token(Bytes::of_str(s), Bytes::str_len(s), 0))
 
 test fn addition_holds_its_boundary_both_directions() -> Unit {
    let lo = eval_str("9223372036854775807 + 0"::String);
    let hi = eval_str("9223372036854775807 + 1"::String);
-   Assert::check(lo.err == 0 && lo.value == MAX_INT, "MAX + 0 is exactly MAX");
+   Assert::check(lo.err == 0 && lo.value == Table::MAX_INT, "MAX + 0 is exactly MAX");
    Assert::check(hi.err == 5, "MAX + 1 leaves the word");
 }
 
 test fn subtraction_holds_its_boundary_both_directions() -> Unit {
    let lo = eval_str("((0 - 9223372036854775807) - 1) - 0"::String);
    let hi = eval_str("((0 - 9223372036854775807) - 1) - 1"::String);
-   Assert::check(lo.err == 0 && lo.value == MIN_INT, "MIN - 0 is exactly MIN");
+   Assert::check(lo.err == 0 && lo.value == Table::MIN_INT, "MIN - 0 is exactly MIN");
    Assert::check(hi.err == 5, "MIN - 1 leaves the word");
 }
 
@@ -1708,7 +1609,7 @@ test fn multiplication_holds_all_four_sign_quadrants() -> Unit {
    let np_no = eval_str("(0 - 4611686018427387905) * 2"::String);
    Assert::check(pp_ok.err == 0, "the largest square inside the word is inside it");
    Assert::check(pp_no.err == 5, "one more leaves the word");
-   Assert::check(np_ok.err == 0 && np_ok.value == MIN_INT, "MIN is reachable by a product");
+   Assert::check(np_ok.err == 0 && np_ok.value == Table::MIN_INT, "MIN is reachable by a product");
    Assert::check(np_no.err == 5, "one step past MIN leaves the word");
 }
 
@@ -1747,7 +1648,7 @@ test fn division_truncates_toward_zero_and_remainder_takes_the_dividend() -> Uni
 test fn the_literal_fold_stops_exactly_at_the_word() -> Unit {
    let ok = eval_str("9223372036854775807"::String);
    let over = eval_str("9223372036854775808"::String);
-   Assert::check(ok.err == 0 && ok.value == MAX_INT, "the 19-digit maximum folds");
+   Assert::check(ok.err == 0 && ok.value == Table::MAX_INT, "the 19-digit maximum folds");
    Assert::check(over.err == 5, "one more leaves the word during the fold");
 }
 
@@ -1836,8 +1737,8 @@ test fn u64_is_struck_until_the_word_can_spell_it() -> Unit {
 test fn the_int_word_holds_both_of_its_own_boundaries() -> Unit {
    let lo = eval_ty_str("(0 - 9223372036854775807) - 1"::String, 1);
    let hi = eval_ty_str("9223372036854775807"::String, 1);
-   Assert::check(lo.err == 0 && lo.value == MIN_INT, "i64's floor is -2^63");
-   Assert::check(hi.err == 0 && hi.value == MAX_INT, "i64's ceiling is 2^63-1");
+   Assert::check(lo.err == 0 && lo.value == Table::MIN_INT, "i64's floor is -2^63");
+   Assert::check(hi.err == 0 && hi.value == Table::MAX_INT, "i64's ceiling is 2^63-1");
 }
 
 test fn a_const_initializer_has_no_calls() -> Unit {
@@ -1852,11 +1753,11 @@ test fn the_nesting_envelope_is_exact_at_eight() -> Unit {
    Assert::check(over.err == 8, "a ninth nesting names the paren law");
 }
 
-test fn a_const_chain_folds_through_the_section_scan() -> Unit {
+test fn a_const_chain_folds_through_the_registry() -> Unit {
    let prog = "mod Main\nconst A:Int=2;\nconst B:Int=A*3;\nfn m()->Int{B+1}"::String;
    let head = "mod Main\nconst A:Int=2;\nconst B:Int=A*3;\nfn m()->Int{"::String;
    let o = prog_out(prog, head);
-   Assert::check(o.err == 0, "the chain resolves by re-scanning the section");
+   Assert::check(o.err == 0, "the chain resolves link by link, each link one row");
    Assert::check(o.value == 7, "A * 3 then + 1 is 7");
 }
 
@@ -1909,19 +1810,6 @@ test fn the_transparent_aliases_are_the_same_type_both_spellings() -> Unit {
    Assert::check(code_of("Int"::String) == code_of("i64"::String), "Int and i64 are one code");
    Assert::check(o.err == 0 && o.value == 65535, "a Size const carries u16's ceiling");
    Assert::check(const_out(unfit, unfith, 1).err == 3, "and u16's refusal one past it");
-}
-
-test fn the_scalar_roster_names_every_spelling_and_nothing_else() -> Unit {
-   Assert::check(code_of("Int"::String) == 1 && code_of("i64"::String) == 1, "Int and i64 are code 1");
-   Assert::check(code_of("i8"::String) == 2 && code_of("i16"::String) == 3, "i8 is 2, i16 is 3");
-   Assert::check(code_of("i32"::String) == 4 && code_of("u8"::String) == 5, "i32 is 4, u8 is 5");
-   Assert::check(code_of("u16"::String) == 6 && code_of("Size"::String) == 6, "u16 and Size are code 6");
-   Assert::check(code_of("u32"::String) == 7 && code_of("u64"::String) == (0 - 1), "u32 is 7; u64 is struck until the word can spell it");
-   Assert::check(code_of("byte"::String) == 9 && code_of("Bool"::String) == 11, "byte is 9, Bool is 11");
-   Assert::check(code_of("bit"::String) == 12 && code_of("Char"::String) == 13, "bit is 12, Char is 13");
-   Assert::check(code_of("Foo"::String) == (0 - 1), "a word off the roster is not a scalar type");
-   Assert::check(code_of("f64"::String) == (0 - 1), "a float is a later slice's, not this roster's");
-   Assert::check(code_of("42"::String) == (0 - 1), "a non-Ident token is not a type word either");
 }
 
 test fn the_widening_form_pairs_with_a_narrow_declaration_exactly() -> Unit {
@@ -2074,7 +1962,7 @@ test fn the_skip_agrees_with_the_eval_on_where_an_expression_ends() -> Unit {
    let s = "1 + 2 * 3"::String;
    let src = Bytes::of_str(s);
    let n = Bytes::str_len(s);
-   let e = eval_const_init(src, n, 0, 0, 1);
+   let e = eval_const_init(src, n, 0, Table::empty_table(), 1);
    Assert::check(e.err == 0 && e.value == 7, "one op per level: 1 + (2 * 3)");
    Assert::check(skip_expr(src, n, 0) == e.after, "the skip lands where the eval landed");
 }
@@ -2082,7 +1970,7 @@ test fn the_skip_agrees_with_the_eval_on_where_an_expression_ends() -> Unit {
 test fn a_same_precedence_chain_simply_stops() -> Unit {
    let s = "1 + 2 + 3"::String;
    let src = Bytes::of_str(s);
-   let o = eval_const_init(src, Bytes::str_len(s), 0, 0, 1);
+   let o = eval_const_init(src, Bytes::str_len(s), 0, Table::empty_table(), 1);
    Assert::check(o.err == 0 && o.value == 3, "the second + is not this grammar's");
    Assert::check(o.after == 5, "the walk stops before it, leaving the position");
 }
@@ -2266,7 +2154,7 @@ test fn the_skip_agrees_with_the_eval_on_where_an_if_ends() -> Unit {
    let s = "if 1<2{42}else{7}"::String;
    let src = Bytes::of_str(s);
    let n = Bytes::str_len(s);
-   let e = eval_fn_body(src, n, 0, 0);
+   let e = eval_fn_body(src, n, 0, Table::empty_table());
    Assert::check(e.err == 0 && e.value == 42, "the if folds to its then-branch");
    Assert::check(skip_expr(src, n, 0) == e.after, "the skip lands where the eval landed");
    Assert::check(skip_body(src, n, 0) == e.after, "the body skip walks an if tail too");
@@ -2356,6 +2244,55 @@ test fn the_release_statement_stands_once_and_only_before_the_tail() -> Unit {
       "a second statement is the tail expression, and its `;` is left for the caller to refuse");
 }
 
+// LOOKUP IDENTITY. The row a name resolves to IS the declaration standing at
+// that name's own position: the table INDEXES the source, it never copies
+// it, so `at` is a position this cell computes from the prefix and the value
+// read through the row is the value read at the declaration. Both
+// directions: before registration `A` has no row, a PARAMETER never has one
+// (a frame binding is not a declaration), and the seeded `Int` row answers
+// out of the very same table.
+test fn a_name_resolves_to_the_row_its_own_declaration_registered() -> Unit {
+   let p = "mod Main\nconst A:u8=7;\nfn f(x:Int)->Int{x}\nfn main()->Int{A}"::String<256>;
+   let src = Region { offset: p.value.position, size: p.value.len };
+   let n = p.value.len::Int;
+   let r = register(src, n, Bytes::str_len("mod Main"::String));
+   let a_sp = Span {
+      start: Bytes::str_len("mod Main\nconst "::String),
+      end: Bytes::str_len("mod Main\nconst A"::String),
+   };
+   let f_sp = Span {
+      start: Bytes::str_len("mod Main\nconst A:u8=7;\nfn "::String),
+      end: Bytes::str_len("mod Main\nconst A:u8=7;\nfn f"::String),
+   };
+   let x_sp = Span {
+      start: Bytes::str_len("mod Main\nconst A:u8=7;\nfn f("::String),
+      end: Bytes::str_len("mod Main\nconst A:u8=7;\nfn f(x"::String),
+   };
+   let i_sp = Span {
+      start: Bytes::str_len("mod Main\nconst A:u8=7;\nfn f(x:Int)->"::String),
+      end: Bytes::str_len("mod Main\nconst A:u8=7;\nfn f(x:Int)->Int"::String),
+   };
+   let a = Table::lookup(src, r.tb, a_sp);
+   let f = Table::lookup(src, r.tb, f_sp);
+   Assert::check((r.err == 0) && (r.tb.n == 3), "one row per declaration: one const and two fns");
+   Assert::check((a.kind == 2) && (a.code == 5),
+      "`A`'s row is a const of u8 — the type its declaration spells");
+   Assert::check(a.at == Bytes::str_len("mod Main\nconst A:u8="::String),
+      "and it stands exactly where `A`'s initializer stands");
+   Assert::check(eval_const_init(src, n, a.at, r.tb, a.code).value == 7,
+      "so the row reads back the declaration's own number");
+   Assert::check((f.kind == 3) && (f.at == Bytes::str_len("mod Main\nconst A:u8=7;\nfn f(x:Int)->Int{"::String)),
+      "`f`'s row stands exactly where its body stands");
+   Assert::check(fn_ref(src, n, r.tb, f_sp).ps.n == 1,
+      "and its one parameter is read at the row, in place");
+   Assert::check(Table::lookup(src, Table::empty_table(), a_sp).kind == 0,
+      "before registration `A` is nobody's name");
+   Assert::check(Table::lookup(src, r.tb, x_sp).kind == 0,
+      "a parameter is a frame binding, never a row");
+   Assert::check(Table::lookup(src, r.tb, i_sp).kind == 1,
+      "and the seeded `Int` row answers out of the same table");
+}
+
 // The emitter folds a call from outside the cycle and must reach the SAME
 // verdict the cycle reaches on it: the same body, the same bindings, the
 // same envelopes (Law 2).
@@ -2364,14 +2301,14 @@ test fn a_called_body_folds_the_same_from_outside_the_cycle() -> Unit {
    let head = "mod Main\nfn s(x:Int,y:Int)->Int{x+y}\nfn m()->Int{"::String;
    let src = Bytes::of_str(p);
    let n = Bytes::str_len(p);
-   let sec = Bytes::str_len("mod Main"::String);
+   let tb = register(src, n, Bytes::str_len("mod Main"::String)).tb;
    let nm = Lexer::next_token(src, n, Bytes::str_len("mod Main\nfn "::String));
-   let fr = find_fn(src, n, sec, nm.span);
+   let fr = fn_ref(src, n, tb, nm.span);
    let f1 = bind(empty_frame(), param_span(fr.ps, 0), 10);
    let f2 = bind(f1, param_span(fr.ps, 1), 12);
-   let out = eval_called_body(src, n, fr.body, sec, f2, 0);
+   let out = eval_called_body(src, n, fr.body, tb, f2, 0);
    let inside = prog_out(p, head);
-   Assert::check(fr.found && (fr.ps.n == 2), "the scan finds the callee and its two params");
+   Assert::check(fr.found && (fr.ps.n == 2), "the row names the callee and its two params");
    Assert::check(out.err == 0 && out.value == 22, "the caller-built frame folds the body");
    Assert::check((out.err == inside.err) && (out.value == inside.value), "the in-eval call reaches the same verdict");
 }

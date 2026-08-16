@@ -114,5 +114,10 @@ fn word_region(src: Region, t: Token) -> Region
 /// <summary>Whether two spans of `src` spell the same bytes.</summary>
 fn span_eq(src: Region, a_s: Int, a_e: Int, b_s: Int, b_e: Int) -> Bool
 
+/// <summary>Whether the span `sp` of `src` spells exactly the word `w`.
+/// This is the ONE spelling comparison; `word_is` is its token
+/// form, exactly as `word_region` is `span_region`'s.</summary>
+fn span_is(src: Region, sp: Span, w: String) -> Bool
+
 /// <summary>Whether token `t` spells exactly the word `w`.</summary>
 fn word_is(src: Region, t: Token, w: String) -> Bool

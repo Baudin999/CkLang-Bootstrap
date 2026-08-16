@@ -2,9 +2,10 @@ mod Gen
 
 // The code generator — the INPUT vertical. The law lives in Gen.ckh; this
 // file is its machine. The discipline is Eval's, extended one axis: the
-// walk carries a byte position in SOURCE and a byte position in TEXT, and
-// each fn re-derives what it needs by re-walking — no token buffer, no
-// node table, no fixup list (Law 1). Count and write are ONE walk under
+// walk carries a byte position in SOURCE and a byte position in TEXT; a
+// NAME resolves in the coherence table Recognize registered, and everything
+// else each fn re-derives in place — no token buffer, no node table, no
+// fixup list (Law 1). Count and write are ONE walk under
 // `wr`: with `wr` false every emission helper advances the text position
 // by its op's declared size; with `wr` true it also lays the bytes. The
 // value laws run only under `ck` (the check pass): instruction selection
@@ -190,6 +191,9 @@ fn lay_zero() -> Lay =
    }
 
 // ── the walk context ──────────────────────────────────────────────────────
+// `sec` is where the decl section starts — the ORDERED walks (nth_fn,
+// fn_index, the carve prologue) begin there; `tb` is the coherence table
+// Recognize registered, where every NAME resolves.
 // `k` is the carve size; `fb` this body's frame base as a plex offset and
 // `ns` its slot count (params + runtime lets), both meaningful under `wr`
 // only — a temp t lives at fb + I64_SIZE·(ns + t), a slot i at
@@ -200,6 +204,7 @@ fn lay_zero() -> Lay =
 
 record GCx {
    sec: Int,
+   tb: Table,
    k: Int,
    ck: Bool,
    wr: Bool,
@@ -214,21 +219,21 @@ record GCx {
 }
 
 fn gdeeper(cx: GCx) -> GCx =
-   GCx { sec: cx.sec, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd + 1, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd + 1, q: cx.q, ly: cx.ly }
 
 fn gwith(cx: GCx, fr: GSlots) -> GCx =
-   GCx { sec: cx.sec, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: cx.fb, ns: cx.ns, fr: fr, call: cx.call, pd: cx.pd, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: cx.fb, ns: cx.ns, fr: fr, call: cx.call, pd: cx.pd, q: cx.q, ly: cx.ly }
 
 // The callee's context: a fresh expression at one more call level. Under
 // `wr` the callee frame's own base and slot count replace the caller's.
 fn gcallee(cx: GCx, fr: GSlots, fb: Int, ns: Int) -> GCx =
-   GCx { sec: cx.sec, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: fb, ns: ns, fr: fr, call: cx.call + 1, pd: 0, q: cx.q, ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: cx.ck, wr: cx.wr, out: cx.out, fb: fb, ns: ns, fr: fr, call: cx.call + 1, pd: 0, q: cx.q, ly: cx.ly }
 
 // The same walk, silenced to a count: if-branch sizing under `wr` re-walks
 // the branch with the writes off — one nesting of walk-in-walk, never two
 // (a count walk launches no walk of its own).
 fn gcount(cx: GCx) -> GCx =
-   GCx { sec: cx.sec, k: cx.k, ck: false, wr: false, out: cx.out, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd, q: nil_sp(), ly: cx.ly }
+   GCx { sec: cx.sec, tb: cx.tb, k: cx.k, ck: false, wr: false, out: cx.out, fb: cx.fb, ns: cx.ns, fr: cx.fr, call: cx.call, pd: cx.pd, q: nil_sp(), ly: cx.ly }
 
 // ── emission helpers — one per op, count and write in one place ───────────
 // Text positions are text-relative; the image's text field starts at
@@ -370,7 +375,7 @@ fn iv_mul(alo: Int, ahi: Int, blo: Int, bhi: Int) -> Iv {
 // division is monotone in each argument and the corners bound the result.
 fn iv_div(alo: Int, ahi: Int, blo: Int, bhi: Int) -> Iv {
    if (blo <= 0) && (bhi >= 0) { iv_err(4) }
-   else if (alo == Eval::MIN_INT) && ((blo <= (0 - 1)) && (bhi >= (0 - 1))) { iv_err(5) }
+   else if (alo == Table::MIN_INT) && ((blo <= (0 - 1)) && (bhi >= (0 - 1))) { iv_err(5) }
    else {
       let q0 = alo / blo;
       let q1 = alo / bhi;
@@ -386,10 +391,10 @@ fn iv_div(alo: Int, ahi: Int, blo: Int, bhi: Int) -> Iv {
 // sound).
 fn iv_rem(alo: Int, ahi: Int, blo: Int, bhi: Int) -> Iv {
    if (blo <= 0) && (bhi >= 0) { iv_err(4) }
-   else if (alo == Eval::MIN_INT) && ((blo <= (0 - 1)) && (bhi >= (0 - 1))) { iv_err(5) }
+   else if (alo == Table::MIN_INT) && ((blo <= (0 - 1)) && (bhi >= (0 - 1))) { iv_err(5) }
    else {
-      let ba = if blo == Eval::MIN_INT { Eval::MAX_INT } else if blo < 0 { (0 - blo) - 1 } else { blo - 1 };
-      let bb = if bhi == Eval::MIN_INT { Eval::MAX_INT } else if bhi < 0 { (0 - bhi) - 1 } else { bhi - 1 };
+      let ba = if blo == Table::MIN_INT { Table::MAX_INT } else if blo < 0 { (0 - blo) - 1 } else { blo - 1 };
+      let bb = if bhi == Table::MIN_INT { Table::MAX_INT } else if bhi < 0 { (0 - bhi) - 1 } else { bhi - 1 };
       let m = gmax(ba, bb);
       iv_ok(if alo < 0 { 0 - m } else { 0 }, if ahi > 0 { m } else { 0 })
    }
@@ -428,7 +433,7 @@ record Pin { err: Int, name: Span, value: Int, after: Int }
 
 fn pin_err(e: Int) -> Pin = Pin { err: e, name: nil_sp(), value: 0, after: 0 }
 
-fn usize_pin(src: Region, len: Int, sec: Int, pos: Int) -> Pin {
+fn usize_pin(src: Region, len: Int, tb: Table, pos: Int) -> Pin {
    let pl = Expect::kind(src, len, pos, 42);
    if pl < 0 { pin_err(1) }
    else {
@@ -440,11 +445,11 @@ fn usize_pin(src: Region, len: Int, sec: Int, pos: Int) -> Pin {
          let pu = Expect::word(src, len, pc, "usize"::String);
          if pu < 0 { pin_err(1) }
          else {
-            let cr = Eval::find_const(src, len, sec, t.span);
-            if cr.bad || !cr.found { pin_err(1) }
-            else if !Eval::is_number(cr.code) { pin_err(1) }
+            let cr = Table::lookup(src, tb, t.span);
+            if cr.kind != 2 { pin_err(1) }
+            else if !Table::is_number(cr.code) { pin_err(1) }
             else {
-               let v = Eval::eval_const_init(src, len, cr.init, sec, cr.code);
+               let v = Eval::eval_const_init(src, len, cr.at, tb, cr.code);
                if v.err != 0 { pin_err(v.err) }
                else { Pin { err: 0, name: t.span, value: v.value, after: pu } }
             }
@@ -480,7 +485,7 @@ fn has_carve(src: Region, len: Int, body: Int) -> Bool {
    }
 }
 
-fn carve_at(src: Region, len: Int, sec: Int, body: Int) -> Carve {
+fn carve_at(src: Region, len: Int, tb: Table, body: Int) -> Carve {
    let t0 = Expect::kind(src, len, body, 128);
    let b = Lexer::next_token(src, len, t0);
    let pe = Expect::kind(src, len, b.span.end, 59);
@@ -488,7 +493,7 @@ fn carve_at(src: Region, len: Int, sec: Int, body: Int) -> Carve {
    let pl = Expect::kind(src, len, pm, 42);
    if pl < 0 { carve_err(1) }
    else {
-      let k1 = usize_pin(src, len, sec, pl);
+      let k1 = usize_pin(src, len, tb, pl);
       if k1.err != 0 { carve_err(k1.err) }
       else {
          let pr = Expect::kind(src, len, k1.after, 43);
@@ -506,7 +511,7 @@ fn carve_at(src: Region, len: Int, sec: Int, body: Int) -> Carve {
          let pc2 = Expect::kind(src, len, pz, 51);
          if pc2 < 0 { carve_err(1) }
          else {
-            let k2 = usize_pin(src, len, sec, pc2);
+            let k2 = usize_pin(src, len, tb, pc2);
             if k2.err != 0 { carve_err(k2.err) }
             else {
                let pbr = Expect::kind(src, len, k2.after, 41);
@@ -530,7 +535,7 @@ fn carve_at(src: Region, len: Int, sec: Int, body: Int) -> Carve {
 // the carve's (Law 2: one carve, one pair of names). Returns the position
 // after the ';', -1 when the statement is absent, the negated error when
 // it is malformed.
-fn munmap_at(src: Region, len: Int, sec: Int, pos: Int, base: Span, kname: Span) -> Int {
+fn munmap_at(src: Region, len: Int, tb: Table, pos: Int, base: Span, kname: Span) -> Int {
    let pm = qual_at(src, len, pos, "Floor"::String, "munmap"::String);
    if pm < 0 { 0 - 1 }
    else {
@@ -539,7 +544,7 @@ fn munmap_at(src: Region, len: Int, sec: Int, pos: Int, base: Span, kname: Span)
       let pcm = Expect::kind(src, len, bt.span.end, 53);
       if pcm < 0 { 0 - 2 }
       else {
-         let kp = usize_pin(src, len, sec, pcm);
+         let kp = usize_pin(src, len, tb, pcm);
          if kp.err != 0 { 0 - 2 }
          else {
             let pr = Expect::kind(src, len, kp.after, 43);
@@ -559,7 +564,7 @@ record FnAt { found: Bool, name: Span }
 
 // The i-th fn declaration's name, in source order, by re-walking the
 // declarations — main is one of them. rec<16>: the declaration envelope
-// (Eval::MAX_CONSTS + Eval::MAX_FNS), the same pigeonhole as Recognize's
+// (Table::MAX_CONSTS + Table::MAX_FNS), the same pigeonhole as Recognize's
 // own walks. The bound itself is a literal because `rec<N>` reads an
 // integer token, never a const path.
 fn nth_fn(src: Region, len: Int, sec: Int, i: Int) -> FnAt = nth_fn_from(src, len, sec, i, 0)
@@ -624,7 +629,7 @@ fn lay_ts(ly: Lay, i: Int) -> Int {
 // The frame base of fn `i`: the carve, then main's frame, then every
 // emitted frame declared before it — the Σ-offset law, prefix sums over
 // declaration order (docs/sizes.md). rec<8>: the fn envelope,
-// Eval::MAX_FNS — a literal only because `rec<N>` reads an integer token.
+// Table::MAX_FNS — a literal only because `rec<N>` reads an integer token.
 fn fb_of(ly: Lay, k: Int, i: Int) -> Int =
    (k + (Emit::I64_SIZE * ly.wmain)) + (Emit::I64_SIZE * fb_sum(ly, i, 0))
 
@@ -645,9 +650,9 @@ fn rec<8> toff_sum(ly: Lay, i: Int, j: Int) -> Int {
 }
 
 fn plex_of(ly: Lay, k: Int) -> Int =
-   (k + (Emit::I64_SIZE * ly.wmain)) + (Emit::I64_SIZE * fb_sum(ly, Eval::MAX_FNS, 0))
+   (k + (Emit::I64_SIZE * ly.wmain)) + (Emit::I64_SIZE * fb_sum(ly, Table::MAX_FNS, 0))
 
-fn text_of(ly: Lay) -> Int = (ly.tmain + Emit::EXIT_RAX_SIZE) + toff_sum(ly, Eval::MAX_FNS, 0)
+fn text_of(ly: Lay) -> Int = (ly.tmain + Emit::EXIT_RAX_SIZE) + toff_sum(ly, Table::MAX_FNS, 0)
 
 // ── the arguments of one call — values, intervals, temp seats ─────────────
 // A runtime argument is evaluated and PARKED in a caller temp before the
@@ -826,7 +831,7 @@ fn gen_atom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
       else if k2 == 42 {
          if cx.pd >= Eval::MAX_PD { gerr(8) }
          else {
-            let fr = Eval::find_fn(src, len, cx.sec, t.span);
+            let fr = Eval::fn_ref(src, len, cx.tb, t.span);
             if fr.bad || !fr.found { gerr(1) }
             else { gen_call_at(src, len, t2.span.end, gdeeper(cx), at, d, fr, t.span) }
          }
@@ -856,11 +861,11 @@ fn gen_name_at(src: Region, len: Int, cx: GCx, at: Int, t: Token) -> GOut {
       else { gerr(1) }
    }
    else {
-      let cr = Eval::find_const(src, len, cx.sec, t.span);
-      if cr.bad || !cr.found { gerr(1) }
+      let cr = Table::lookup(src, cx.tb, t.span);
+      if cr.kind != 2 { gerr(1) }
       else if cr.code != 1 { gerr(1) }
       else {
-         let v = Eval::eval_const_init(src, len, cr.init, cx.sec, cr.code);
+         let v = Eval::eval_const_init(src, len, cr.at, cx.tb, cr.code);
          if v.err != 0 { gerr(v.err) } else { gfold(v.value, t.span.end, at, 0, false) }
       }
    }
@@ -936,11 +941,11 @@ fn gen_widen_const(src: Region, len: Int, cx: GCx, at: Int, t: Token, after: Int
    let i = gidx(src, cx.fr, t.span);
    if i >= 0 { gerr(1) }
    else {
-      let cr = Eval::find_const(src, len, cx.sec, t.span);
-      if cr.bad || !cr.found { gerr(1) }
-      else if (!Eval::is_number(cr.code) || (cr.code == 1)) || (cr.code == 12) { gerr(1) }
+      let cr = Table::lookup(src, cx.tb, t.span);
+      if cr.kind != 2 { gerr(1) }
+      else if (!Table::is_number(cr.code) || (cr.code == 1)) || (cr.code == 12) { gerr(1) }
       else {
-         let v = Eval::eval_const_init(src, len, cr.init, cx.sec, cr.code);
+         let v = Eval::eval_const_init(src, len, cr.at, cx.tb, cr.code);
          if v.err != 0 { gerr(v.err) } else { gfold(v.value, after, at, 0, false) }
       }
    }
@@ -1086,9 +1091,9 @@ fn gen_call_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int, fr: Fn
    if ac.err != 0 { gerr(ac.err) }
    else if ac.n != fr.ps.n { gerr(11) }
    else if cx.call >= Eval::MAX_CALL { gerr(10) }
-   else if cx.ck && Eval::params_dup(src, len, cx.sec, fr.ps) { gerr(9) }
+   else if cx.ck && Eval::params_dup(src, cx.tb, fr.ps) { gerr(9) }
    else if ac.rt == 0 {
-      let eo = Eval::eval_called_body(src, len, fr.body, cx.sec, folded_frame(fr.ps, ac), cx.call + 1);
+      let eo = Eval::eval_called_body(src, len, fr.body, cx.tb, folded_frame(fr.ps, ac), cx.call + 1);
       if eo.err != 0 { gerr(eo.err) }
       else { gfold(eo.value, ac.after, ac.at, ac.tmax, ac.hit) }
    }
@@ -1131,9 +1136,9 @@ fn clamp_ref(lo: Int, hi: Int, nlo: Int, nhi: Int) -> Iv =
    if nlo > nhi { iv_ok(lo, hi) } else { iv_ok(nlo, nhi) }
 
 fn ref_then(code: Int, lo: Int, hi: Int, c: Int) -> Iv {
-   if code == 1 { if c == Eval::MIN_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, lo, gmin(hi, c - 1)) } }
+   if code == 1 { if c == Table::MIN_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, lo, gmin(hi, c - 1)) } }
    else if code == 2 { clamp_ref(lo, hi, lo, gmin(hi, c)) }
-   else if code == 3 { if c == Eval::MAX_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, gmax(lo, c + 1), hi) } }
+   else if code == 3 { if c == Table::MAX_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, gmax(lo, c + 1), hi) } }
    else if code == 4 { clamp_ref(lo, hi, gmax(lo, c), hi) }
    else if code == 5 { clamp_ref(lo, hi, gmax(lo, c), gmin(hi, c)) }
    else { iv_ok(lo, hi) }
@@ -1141,9 +1146,9 @@ fn ref_then(code: Int, lo: Int, hi: Int, c: Int) -> Iv {
 
 fn ref_else(code: Int, lo: Int, hi: Int, c: Int) -> Iv {
    if code == 1 { clamp_ref(lo, hi, gmax(lo, c), hi) }
-   else if code == 2 { if c == Eval::MAX_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, gmax(lo, c + 1), hi) } }
+   else if code == 2 { if c == Table::MAX_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, gmax(lo, c + 1), hi) } }
    else if code == 3 { clamp_ref(lo, hi, lo, gmin(hi, c)) }
-   else if code == 4 { if c == Eval::MIN_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, lo, gmin(hi, c - 1)) } }
+   else if code == 4 { if c == Table::MIN_INT { iv_ok(lo, hi) } else { clamp_ref(lo, hi, lo, gmin(hi, c - 1)) } }
    else if code == 6 { clamp_ref(lo, hi, gmax(lo, c), gmin(hi, c)) }
    else { iv_ok(lo, hi) }
 }
@@ -1423,7 +1428,7 @@ fn gen_tatom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
    if k == 140 { gfold(1, t.span.end, at, 0, false) }
    else if k == 141 { gfold(0, t.span.end, at, 0, false) }
    else if k == 1 {
-      let eo = Eval::eval_truth(src, len, pos, cx.sec);
+      let eo = Eval::eval_truth(src, len, pos, cx.tb);
       if eo.err != 0 { gerr(eo.err) } else { gfold(eo.value, eo.after, at, 0, false) }
    }
    else if k != 42 { gerr(1) }
@@ -1441,9 +1446,8 @@ fn gen_tatom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GO
 
 // ── bodies — lets bind, the tail lands in rax ─────────────────────────────
 
-fn gdup(src: Region, len: Int, cx: GCx, sp: Span) -> Bool =
-   ((gidx(src, cx.fr, sp) >= 0) || Eval::find_const(src, len, cx.sec, sp).found)
-      || Eval::find_fn(src, len, cx.sec, sp).found
+fn gdup(src: Region, cx: GCx, sp: Span) -> Bool =
+   (gidx(src, cx.fr, sp) >= 0) || Table::has(src, cx.tb, sp)
 
 record LetStep { err: Int, is_let: Bool, pos: Int, at: Int, tmax: Int, hit: Bool, fr: GSlots }
 
@@ -1468,7 +1472,7 @@ fn gen_let_step(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> L
             else {
                let ps = Expect::kind(src, len, v.after, 52);
                if ps < 0 { let_err(1, cx.fr) }
-               else if gdup(src, len, cx, nm.span) { let_err(9, cx.fr) }
+               else if gdup(src, cx, nm.span) { let_err(9, cx.fr) }
                else if v.folded {
                   LetStep { err: 0, is_let: true, pos: ps, at: v.at, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 0, v.value, v.value, v.value) }
                }
@@ -1519,7 +1523,7 @@ fn rec<4> gen_main_lets(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: I
       else { GOut { err: 0, folded: r.folded, value: r.value, lo: r.lo, hi: r.hi, after: r.after, at: r.at, tmax: gmax(s.tmax, r.tmax), hit: s.hit || r.hit, rl: r.rl } }
    }
    else {
-      let mm = munmap_at(src, len, cx.sec, pos, cv.base, cv.kname);
+      let mm = munmap_at(src, len, cx.tb, pos, cv.base, cv.kname);
       if mm == (0 - 2) { gerr(1) }
       else if mm >= 0 { gen_tail_at(src, len, mm, cx, at) }
       else { gen_tail_at(src, len, pos, cx, at) }
@@ -1530,7 +1534,7 @@ fn rec<4> gen_main_lets(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: I
 // bindings, then the lets. The carve lets ARE two of the four (the let
 // envelope counts every let, Recognize's own walk included).
 fn gen_main_walk(src: Region, len: Int, cx: GCx, body: Int) -> GOut {
-   let cv = carve_at(src, len, cx.sec, body);
+   let cv = carve_at(src, len, cx.tb, body);
    if cv.err != 0 { gerr(cv.err) }
    else {
       let fr0 = gbind(gbind(gempty(), cv.base, 2, 0, 0, 0), cv.reg, 3, cv.k, 0, 0);
@@ -1548,18 +1552,18 @@ fn params_frame(ps: Params) -> GSlots {
    if ps.n > 3 { gbind(f3, Eval::param_span(ps, 3), 1, 3, 0, 0) } else { f3 }
 }
 
-fn gcx_of(sec: Int, k: Int, ck: Bool, wr: Bool, out: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx =
-   GCx { sec: sec, k: k, ck: ck, wr: wr, out: out, fb: fb, ns: ns, fr: fr, call: 0, pd: 0, q: q, ly: ly }
+fn gcx_of(sec: Int, tb: Table, k: Int, ck: Bool, wr: Bool, out: Region, fb: Int, ns: Int, fr: GSlots, q: Span, ly: Lay) -> GCx =
+   GCx { sec: sec, tb: tb, k: k, ck: ck, wr: wr, out: out, fb: fb, ns: ns, fr: fr, call: 0, pd: 0, q: q, ly: ly }
 
 record Meas { err: Int, ts: Int, ns: Int, w: Int }
 
 // One helper fn's measure: text size, slot count, frame words — the count
 // walk of its body under a params-only frame.
-fn measure_fn(src: Region, len: Int, sec: Int, k: Int, out: Region, name: Span) -> Meas {
-   let fr = Eval::find_fn(src, len, sec, name);
+fn measure_fn(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, name: Span) -> Meas {
+   let fr = Eval::fn_ref(src, len, tb, name);
    if fr.bad || !fr.found { Meas { err: 1, ts: 0, ns: 0, w: 0 } }
    else {
-      let cx = gcx_of(sec, k, false, false, out, 0, 0, params_frame(fr.ps), nil_sp(), lay_zero());
+      let cx = gcx_of(sec, tb, k, false, false, out, 0, 0, params_frame(fr.ps), nil_sp(), lay_zero());
       let g = gen_lets_at(src, len, fr.body, cx, 0, 0);
       if g.err != 0 { Meas { err: g.err, ts: 0, ns: 0, w: 0 } }
       else { Meas { err: 0, ts: g.at, ns: g.rl, w: g.rl + g.tmax } }
@@ -1569,33 +1573,33 @@ fn measure_fn(src: Region, len: Int, sec: Int, k: Int, out: Region, name: Span) 
 // Whether fn `name` is reached by a runtime call from main — the check
 // walk with the reach query; transitive because the check walk enters
 // every emitted callee body it meets.
-fn is_emitted(src: Region, len: Int, sec: Int, body: Int, k: Int, out: Region, name: Span) -> Bool {
-   let cx = gcx_of(sec, k, true, false, out, 0, 0, gempty(), name, lay_zero());
+fn is_emitted(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, name: Span) -> Bool {
+   let cx = gcx_of(sec, tb, k, true, false, out, 0, 0, gempty(), name, lay_zero());
    gen_main_walk(src, len, cx, body).hit
 }
 
-fn lay_row(src: Region, len: Int, sec: Int, body: Int, k: Int, out: Region, i: Int) -> LayFn {
+fn lay_row(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region, i: Int) -> LayFn {
    let f = nth_fn(src, len, sec, i);
    if !f.found { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
    else if is_main_fn(src, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
-   else if !is_emitted(src, len, sec, body, k, out, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
+   else if !is_emitted(src, len, sec, tb, body, k, out, f.name) { LayFn { em: false, w: 0, ns: 0, ts: 0 } }
    else {
-      let m = measure_fn(src, len, sec, k, out, f.name);
+      let m = measure_fn(src, len, sec, tb, k, out, f.name);
       LayFn { em: true, w: m.w, ns: m.ns, ts: m.ts }
    }
 }
 
-fn build_lay(src: Region, len: Int, sec: Int, body: Int, k: Int, out: Region) -> Lay {
-   let cm = gcx_of(sec, k, false, false, out, 0, 0, gempty(), nil_sp(), lay_zero());
+fn build_lay(src: Region, len: Int, sec: Int, tb: Table, body: Int, k: Int, out: Region) -> Lay {
+   let cm = gcx_of(sec, tb, k, false, false, out, 0, 0, gempty(), nil_sp(), lay_zero());
    let gm = gen_main_walk(src, len, cm, body);
-   let r0 = lay_row(src, len, sec, body, k, out, 0);
-   let r1 = lay_row(src, len, sec, body, k, out, 1);
-   let r2 = lay_row(src, len, sec, body, k, out, 2);
-   let r3 = lay_row(src, len, sec, body, k, out, 3);
-   let r4 = lay_row(src, len, sec, body, k, out, 4);
-   let r5 = lay_row(src, len, sec, body, k, out, 5);
-   let r6 = lay_row(src, len, sec, body, k, out, 6);
-   let r7 = lay_row(src, len, sec, body, k, out, 7);
+   let r0 = lay_row(src, len, sec, tb, body, k, out, 0);
+   let r1 = lay_row(src, len, sec, tb, body, k, out, 1);
+   let r2 = lay_row(src, len, sec, tb, body, k, out, 2);
+   let r3 = lay_row(src, len, sec, tb, body, k, out, 3);
+   let r4 = lay_row(src, len, sec, tb, body, k, out, 4);
+   let r5 = lay_row(src, len, sec, tb, body, k, out, 5);
+   let r6 = lay_row(src, len, sec, tb, body, k, out, 6);
+   let r7 = lay_row(src, len, sec, tb, body, k, out, 7);
    Lay {
       tmain: gm.at, wmain: gm.rl + gm.tmax, nsm: gm.rl,
       e0: r0.em, w0: r0.w, n0: r0.ns, t0: r0.ts,
@@ -1610,20 +1614,20 @@ fn build_lay(src: Region, len: Int, sec: Int, body: Int, k: Int, out: Region) ->
 }
 
 // Every emitted fn's body, in declaration order, ret-terminated. rec<8>:
-// the fn envelope, Eval::MAX_FNS — a literal only because `rec<N>` reads
+// the fn envelope, Table::MAX_FNS — a literal only because `rec<N>` reads
 // an integer token.
-fn rec<8> write_fns(src: Region, len: Int, sec: Int, k: Int, out: Region, ly: Lay, i: Int, at: Int) -> Int {
-   if i >= Eval::MAX_FNS { at }
+fn rec<8> write_fns(src: Region, len: Int, sec: Int, tb: Table, k: Int, out: Region, ly: Lay, i: Int, at: Int) -> Int {
+   if i >= Table::MAX_FNS { at }
    else {
       let f = nth_fn(src, len, sec, i);
       if !f.found { at }
-      else if !lay_em(ly, i) { write_fns(src, len, sec, k, out, ly, i + 1, at) }
+      else if !lay_em(ly, i) { write_fns(src, len, sec, tb, k, out, ly, i + 1, at) }
       else {
-         let fr = Eval::find_fn(src, len, sec, f.name);
-         let cx = gcx_of(sec, k, false, true, out, fb_of(ly, k, i), lay_ns(ly, i), params_frame(fr.ps), nil_sp(), ly);
+         let fr = Eval::fn_ref(src, len, tb, f.name);
+         let cx = gcx_of(sec, tb, k, false, true, out, fb_of(ly, k, i), lay_ns(ly, i), params_frame(fr.ps), nil_sp(), ly);
          let g = gen_lets_at(src, len, fr.body, cx, at, 0);
          let at2 = e_ret(cx, g.at);
-         write_fns(src, len, sec, k, out, ly, i + 1, at2)
+         write_fns(src, len, sec, tb, k, out, ly, i + 1, at2)
       }
    }
 }
@@ -1647,19 +1651,19 @@ fn compile(src: Region, len: Int, elf: Region) -> GenRes {
       else { GenRes { err: 0, size: Elf::emit_exit_elf(elf, o.value) } }
    }
    else {
-      let cv = carve_at(src, len, p.sec, p.body);
+      let cv = carve_at(src, len, p.tb, p.body);
       if cv.err != 0 { gen_err(cv.err) }
       else {
-         let ckx = gcx_of(p.sec, cv.k, true, false, elf, 0, 0, gempty(), nil_sp(), lay_zero());
+         let ckx = gcx_of(p.sec, p.tb, cv.k, true, false, elf, 0, 0, gempty(), nil_sp(), lay_zero());
          let g = gen_main_walk(src, len, ckx, p.body);
          if g.err != 0 { gen_err(g.err) }
          else if !exit_ok(g) { gen_err(2) }
          else {
-            let ly = build_lay(src, len, p.sec, p.body, cv.k, elf);
-            let wx = gcx_of(p.sec, cv.k, false, true, elf, cv.k, ly.nsm, gempty(), nil_sp(), ly);
+            let ly = build_lay(src, len, p.sec, p.tb, p.body, cv.k, elf);
+            let wx = gcx_of(p.sec, p.tb, cv.k, false, true, elf, cv.k, ly.nsm, gempty(), nil_sp(), ly);
             let w = gen_main_walk(src, len, wx, p.body);
             let at1 = e_exit(wx, w.at);
-            let text = write_fns(src, len, p.sec, cv.k, elf, ly, 0, at1);
+            let text = write_fns(src, len, p.sec, p.tb, cv.k, elf, ly, 0, at1);
             let sealed = Elf::emit_input_headers(elf, text, plex_of(ly, cv.k));
             GenRes { err: 0, size: sealed + text }
          }
@@ -1692,7 +1696,7 @@ fn carve_str(s: String<512>) -> Carve {
    let r = gsrc(s);
    let n = s.value.len::Int;
    let p = Recognize::prepare(r, n);
-   carve_at(r, n, p.sec, p.body)
+   carve_at(r, n, p.tb, p.body)
 }
 
 // The image's own little-endian reading — a test reads the field the kernel

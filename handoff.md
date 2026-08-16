@@ -8,8 +8,16 @@ extension (the ONE in-scope Rust exception for this vertical).
 
 The vertical's discipline is largely real. Four findings — three committed
 Law violations and one stale label — were raised with the implementer
-(cklang-81) and are OPEN. Payment outranks new slices; building on the
-affected declarations before payment escalates.
+(cklang-81). **All four are PAID as of 2026-08-16** (rows below), plus one
+adjacent bill surfaced during payment: `data TokenKind`'s impl copy merged
+into Token.ckh and deleted (b57d8282), with two cells pinning the header
+law at a `data` declaration. Residues were queued, not carried:
+gap_selfhost T14 (the exact text envelope) and T7's `rec<N>` evidence.
+Gate status, honest: every payment was verified by one-shot `ckc check`
+(clean) plus direct probe runs (E0716/E0719 verbatim; both `runs: 42`
+cells container-verified); the cargo/capability/corpus gates were NOT run
+this cycle (broken core, owner's standing constraint) and are owed at the
+owner's next gate run.
 
 ## What held (verified, not trusted)
 
@@ -35,7 +43,7 @@ affected declarations before payment escalates.
 - No new STOP-tell vocabulary; no new `debt #` labels introduced by the
   vertical.
 
-## Findings (board: F1–F4, all OPEN, raised 2026-08-15)
+## Findings (board: F1–F4, raised 2026-08-15 — ALL PAID 2026-08-16)
 
 **Owner ruling (2026-08-15):** the vertical merges to wip_v2 as landed;
 F1–F4 are paid FIRST THING 2026-08-16, before any new slice. The deferral
