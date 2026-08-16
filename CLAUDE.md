@@ -239,3 +239,9 @@ object → linked binary → runs in the `ck` container, emitting the meta strea
 
 No git hooks. Run the gate manually: `./scripts/test-rotate.sh`
 (wraps `scripts/test.sh`; direct invocation refuses — broken core).
+
+A change confined to `src/cklang/` verifies its corpus rows with
+`./scripts/corpus-selfhost.sh` — no cargo, no Rust rebuilt. That is the dev
+loop, never the gate: `tests/corpus_pure/` is the SELF-HOSTED compiler's
+oracle only (the bootstrap answers to `tests/capability/` and the matrix),
+and `cargo test -p ck_driver --test corpus_pure` is what decides.
