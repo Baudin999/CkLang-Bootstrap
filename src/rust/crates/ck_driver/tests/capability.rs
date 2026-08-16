@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 413;
+const CELL_COUNT: usize = 414;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -350,7 +350,12 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // newly pinned bug — `ckc check` calls an arity-one `fn main` clean and codegen
 // then dies on the parameter's use, so the two stages disagree about an arity the
 // entry ABI (`crt/ck_start.s`) settles: `ck_entry()` is called with no arguments.
-const BROKEN_CELL_COUNT: usize = 45;
+// Records vertical, 2026-08-16: 45 -> 46. `record_nested_field_path_store_does_not_lower`
+// pins that the bootstrap's `with mut` lowering stops at depth-one field paths —
+// `q.Home.Street with mut …` refuses while its flat twin lowers and runs; the
+// selfhost Gen lowers the same shape at the coherence table's composed offsets,
+// so the flip belongs to the D1 lane (ck_lower mut_lower).
+const BROKEN_CELL_COUNT: usize = 46;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

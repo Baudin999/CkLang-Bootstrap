@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the refusal is a gap, not a law: the flat twin
+//         (`record_let_mut_field_store`, `w.a with mut …`) lowers and runs,
+//         and the selfhost compiler lowers this very shape at the coherence
+//         table's composed offsets (Gen.ck cell
+//         `the_record_local_counts_and_writes_byte_for_byte`), so the
+//         nested-path store is CkLang; the bootstrap's `with mut` lowering
+//         just does not walk a second projection yet. Flip target for the
+//         D1 lane (ck_lower mut_lower — field paths beyond depth one).
+// CELL: a `let mut` record local with a record-typed field, mutated through
+//       a NESTED field path (`q.Home.Street with mut …`).
+//
+// Law:     Law 1 — the store's address is a number the compiler computes
+//          (outer offset + inner offset, one Σ-law composed over the two
+//          declarations); Law 2 — the spelling is the same `with mut` aimed
+//          at a projection, one operator, no new form at depth two.
+// Position: the mutation TARGET is a projection OF a projection.
+//
+// Exit 42 on the flip: Street 40 → 41 while Age 1 stays 1, so the store
+// lands in the inner field's slot and nowhere else.
+
+mod Main
+
+record Address { Street: Int }
+record Person { Age: Int, Home: Address }
+
+fn main() -> Int {
+  let mut q: Person = Person { Age: 1, Home: Address { Street: 40 } };
+  q.Home.Street with mut q.Home.Street + 1;
+  q.Home.Street + q.Age
+}
+
+# capability
+
+lower: WithMutTarget
