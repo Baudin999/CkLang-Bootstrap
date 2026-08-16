@@ -168,20 +168,49 @@ a build artifact OUTSIDE both roots.
     TestBootstrap, Tick. §2.2 divergent rewrites — Test (4 sites → 0), Meta
     (16 → 0), Time (4 → 0), AssertActor (buffers as state), Verdict
     (region-free op signatures), Assert (gains the `soft_check` body),
-    Supervisor (one line: the root's `spawn` emits nothing — it starts before
-    any instance is rostered, so it has no placed buffer to frame into and
-    will not acquire one; the stream this root emits is exactly the triad
-    `ck_driver::harness` reconciles from). **Contributed condemned sites:
-    zero**, so M1's both-sides count (380) is unmoved.
+    Supervisor (one line: the root's `spawn` emitted nothing — the residue this
+    entry named, paid by the entry below, which also moved `TestBootstrap` off
+    the verbatim list). **Contributed condemned sites: zero**, so M1's
+    both-sides count (380) is unmoved.
   - **Proved, not asserted.** `selfhost-verify.sh`: V1 clean, V2 `258 passed;
     0 failed`. `corpus-selfhost.sh`: `ALL GREEN (64 rows, one ckc.ck
     compile)`. And the floor is not vacuous — a deliberately false predicate
     on this root reports `FAILED` with its real predicate text and hint, and
     the tests after it still pass, which is what proves the reused buffer is
     reset per test.
-  - **The one residue this leaves**, named as a bill and not as a licence:
-    the root Supervisor's `ActorSpawned` emit. It returns with the slice that
-    gives the root a placed buffer of its own; nothing depends on it today.
+- **PAID — the root got its placed buffer, and `ActorSpawned` returned to the
+  stream (2026-08-16).** The one residue the entry above left: this root's
+  Supervisor emitted no `ActorSpawned`, because the root starts before any
+  instance is rostered and the slice would not acquire a region to frame it in.
+  Paid the named way, with no new mechanism.
+  - **The design.** The root's record ends with two more declared fields —
+    `clock: W2` (the kernel `timespec`) and `wire: W3` (the 22-byte record at
+    word grain) — sized by the record fold the compiler computes (docs/sizes.md
+    · "The composition": `actor_size = header + sizeof(state)`) and located by
+    their record-layout offsets (560 / 576) over the root's own base, which for
+    the root IS its id (the degenerate mint). The `AssertActor` idiom exactly,
+    owner ruling #43; over-written, never freed. `Meta::spawned_root(wire, at)`
+    joins the roster as the fifth emit, region-and-stamp as parameters like the
+    other four, and it WRITES the two zero words at 12 and 14 that the
+    bootstrap's fresh mapping used to hand it for free.
+  - **Why the emit is not in the root's `spawn`.** Machine-checked, not
+    reasoned: a diagnostic raised inside a receive-less actor's `spawn` prints
+    the generated lifecycle — `let c = Main { id: 0::usize, … };
+    ActorSpawn::spawn(c); ck_settle(sup, region)` — so the root's own address
+    does not exist yet inside its `spawn`; `ck_settle` yields it only after.
+    `TestBootstrap::begin` is the first site that holds it (`sup.id`), and the
+    root's event is emitted there, before the roster's starts. That is the
+    division `Bootstrap.ck` already makes for a child's lifecycle events.
+  - **Proved on the stream, not in prose.** A one-test probe app run through
+    `ckc test --stdlib src/cklang/stdlib`, its `meta.stream` decoded: BEFORE —
+    `tag=5 TestStarted · tag=4 AssertEvaluated · tag=6 TestPassed`, no
+    lifecycle record. AFTER — `@0 len=10 tag=0 ActorSpawned actor=0 kind_len=0
+    parent_present=0` ahead of the same three, its 22 bytes `0a 00 00 00` +
+    timestamp + ten zeroes, byte-for-byte the shape `ck_rt::wire` decodes.
+  - **Contributed condemned sites: zero** (word-boundary scan of the five
+    condemned forms plus `Floor::mmap`/`munmap` over all five touched files,
+    comments and doc blocks excluded). Gates: V1 clean, V2 `258 passed; 0
+    failed` (unmoved), `corpus-selfhost.sh` `ALL GREEN (64 rows)`.
 - **The unwritten directional rule (§1):** "no M1 row may point under
   `src/cklang/stdlib`" is asserted by §2.1(1) and §5.1 but exists nowhere in
   `architecture/`. A Rust change, so it answers to the cargo gate — until it

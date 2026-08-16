@@ -26,9 +26,11 @@ union IS the wire format (the tag byte + the per-variant field encoding), not
 the CkLang call signature: passing a mixed-union value across a call boundary
 is the documented LC5 scope-out, so the union ABI is a later slice.
 
-THE ROSTER IS THIS ROOT'S CLOSURE. Only the test triad ships:
-`TestStarted` · `AssertEvaluated` · `TestPassed`. The actor-lifecycle set has
-no caller here, and a module grows by demand, never speculatively
+THE ROSTER IS THIS ROOT'S CLOSURE. The test triad ships — `TestStarted` ·
+`AssertEvaluated` · `TestPassed` — and with it the ONE lifecycle event this
+closure's entry shell emits: the root Supervisor's `ActorSpawned`. The rest of
+the lifecycle set (`spawned`/`despawned`/`arena_*`/`crashed*`) still has no
+caller here, and a module grows by demand, never speculatively
 (plan_stdlib.md §3) — those emits enter with the first page that emits one.
 """
 
@@ -39,6 +41,14 @@ fn str_len(s: String) -> Int
 /// <summary>Copy `s`'s bytes into `region` at byte `offset` — the pure-CkLang
 /// `Bytes::copy` over the String's content words.</summary>
 fn append_str(region: Region, offset: Int, s: String) -> Unit
+
+/// <summary>Append the root Supervisor's `ActorSpawned` record (wire tag 0):
+/// actor 0, empty kind, no parent — a 22-byte record whose every field but the
+/// body length and the timestamp is zero, and every one of those zeroes is
+/// WRITTEN (the caller's buffer is re-used, never freshly zeroed).</summary>
+/// <param name="wire">The caller's placed staging region (≥ 22 bytes).</param>
+/// <param name="at">The emit timestamp in ns since the Unix epoch.</param>
+fn spawned_root(wire: Region, at: Int) -> Unit
 
 /// <summary>Append a `TestStarted` record (wire tag 5) carrying the REAL test
 /// name — the harness reconciles tests BY NAME.</summary>

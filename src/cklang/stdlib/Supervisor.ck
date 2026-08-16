@@ -46,6 +46,8 @@
 //   byte 40 + id*8: the row for `id` — the instance's region base, 0 = dead
 //                   (row 0 is permanently 0: a transient, never-registered
 //                   actor carries id 0; its deregister no-ops through it)
+//   byte 560: clock — the kernel's `timespec` (16 B), after row64
+//   byte 576: wire  — one `ActorSpawned` record (24 B: 22 B at word grain)
 // Indexed row access is why this stays word-level: the bounded-collection
 // surface that would spell `rows[id]` as a field access is a later slice —
 // when it lands these fns re-spell over the fields, a re-spelling, not a
@@ -56,17 +58,27 @@
 // `Registry::Full` (bounded-everything); a send to a dead id RAISES
 // `Registry::Gone` (errors at the core, never a silent drop).
 //
-// THIS ROOT'S COPY IS DIVERGENT IN ONE LINE (plan_stdlib.md §2.2): the root's
-// own `spawn` emits no `ActorSpawned`. A wire record is framed in a buffer the
-// compiler placed as a declared instance's field (AssertActor.ck), and the
-// root Supervisor starts BEFORE any instance is rostered — it is the page that
-// starts them. So the root has no placed buffer to frame into, and the
-// alternative is the one this tree does not take: acquiring a region at run
-// time. The stream this root emits is therefore exactly the test triad
-// `ck_driver::harness` reconciles from. The lifecycle events return with the
-// slice that gives the root a placed buffer of its own; until then a comment
-// is not a substitute for the emit, and the emit is not a substitute for the
-// law.
+// THE ROOT HAS A PLACED BUFFER OF ITS OWN (plan_stdlib.md §2.2/§3 — the bill
+// f9c0efbb named, paid). The bootstrap's root frames its `ActorSpawned` in a
+// region `Meta::spawned_root` acquires and releases; this root frames it in
+// memory the COMPILER placed — two more fields of the record above, `clock`
+// (the kernel timespec `Time::now` writes) and `wire` (the one 22-byte record),
+// sized by the record fold (docs/sizes.md · "The composition": `actor_size =
+// header + sizeof(state)`) and located by their record-layout offsets over the
+// root's own base (owner ruling #43). Over-written, never freed; nothing is
+// acquired.
+//
+// AND THE ROOT'S BASE IS A VALUE ITS OWN `spawn` CANNOT SEE. The generated
+// lifecycle seats the record with `id: 0::usize`, runs `ActorSpawn::spawn(c)`,
+// and only THEN yields the address as the id (`ck_settle`: the root's `sup ==
+// 0` arm hands the region back) — machine-checked, 2026-08-16: a diagnostic
+// inside a receive-less actor's `spawn` prints the generated
+// `let c = Main { id: 0::usize, … }; ActorSpawn::spawn(c); ck_settle(sup,
+// region)`. So the emit sits where the address EXISTS: `spawned_root(cell)`
+// below, called by the entry shell that holds the fresh ref — the same
+// division `Bootstrap.ck` already makes for a child's lifecycle events (the
+// spawner's own page emits them). The root's `spawn` slot stays empty because
+// it has nothing to say, not because the event was dropped.
 //
 // PROGRAM EXIT IS AN EMPTY REGISTRY (plan §3a): every actor with a receive set
 // registers ONE `Floor::tick` in its own generated `ck_start` and drains its
@@ -101,10 +113,25 @@ trait Spawn<T> {
   fn spawn(h: ActorRef<Supervisor>) -> ActorRef<T>
 }
 
+// The two placed byte-widths this record ends with — the `AssertActor.ck`
+// spelling, one name one meaning: `W<n>` is n placed words, and a record is the
+// only way to spell "this many bytes, placed". `W2` is the kernel's `timespec`;
+// `W3` is the 22-byte `ActorSpawned` record at word grain (the last store lands
+// on bytes 14..22, so 24 is the exact word-granular cover — no slack beyond the
+// grain).
+record W2 { a: usize, b: usize }
+record W3 { a: usize, b: usize, c: usize }
+
+// The field defaults the generated lifecycle runs at spawn — a default is an
+// expression, so the zero of each width is one fn.
+fn z2() -> W2 = W2 { a: 0::usize, b: 0::usize }
+fn z3() -> W3 = W3 { a: 0::usize, b: 0::usize, c: 0::usize }
+
 // The Supervisor, an ordinary actor: its state IS the registry (the layout
-// documented above), zeroed by the field defaults the generated lifecycle
-// runs; its `spawn` does nothing on this root (see the header — the root has
-// no placed wire buffer, and it will not acquire one). It has no
+// documented above) plus the two placed emit buffers, zeroed by the field
+// defaults the generated lifecycle runs; its `spawn` slot is empty because the
+// root's own address does not exist yet inside it (see the header — the emit is
+// `spawned_root` below). It has no
 // receives: spawning is an ordinary fn call this slice (messages-for-spawn is
 // a future question), so nothing routes TO it — its address word is how it is
 // reached, and being started with `sup == 0` (nothing above) is what makes it
@@ -185,6 +212,12 @@ actor Supervisor {
   let mut row63: usize = 0::usize;
   let mut row64: usize = 0::usize;
 
+  // The root's own emit memory, declared here and nowhere else: the kernel
+  // `timespec` `Time::now` writes, and the one wire record `Meta::spawned_root`
+  // frames. Over-written, never freed — the ring discipline (CLAUDE.md §4).
+  let mut clock: W2 = z2();
+  let mut wire: W3 = z3();
+
   fn spawn() -> Unit {}
 }
 
@@ -202,6 +235,31 @@ fn table(cell: usize) -> Region {
 fn minted_off() -> usize = 24::usize
 fn live_off() -> usize = 32::usize
 fn row_off(id: ActorId) -> usize = 40::usize + id * 8::usize
+fn clock_off() -> usize = 560::usize
+fn wire_off() -> usize = 576::usize
+fn clock_size() -> usize = 16::usize
+fn wire_size() -> usize = 24::usize
+
+// --- The root's own placed emit buffers (the AssertActor.ck idiom) ---------
+
+// The kernel's `timespec` out-struct, at its record-layout offset over the
+// root's base — `Time::now` writes two words here and reads them back.
+fn clock_view(cell: usize) -> Region {
+  Region { offset: cell + clock_off(), size: clock_size() }
+}
+
+// The one wire record under construction, likewise placed.
+fn wire_view(cell: usize) -> Region {
+  Region { offset: cell + wire_off(), size: wire_size() }
+}
+
+// The ROOT's own `ActorSpawned`, emitted by whoever holds the fresh ref — the
+// entry shell, whose `sup.id` IS this base (the degenerate mint: registered
+// into nothing, so the id is the address). Nothing is acquired: the staging
+// region and the timestamp's timespec are both fields of the record above.
+fn spawned_root(cell: usize) -> Unit {
+  Meta::spawned_root(wire_view(cell), Time::now(clock_view(cell)));
+}
 
 // The mint counter's current value — the id the NEXT registration follows.
 fn peek_mint(cell: usize) -> Int {

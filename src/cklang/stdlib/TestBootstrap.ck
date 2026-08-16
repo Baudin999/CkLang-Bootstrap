@@ -43,9 +43,21 @@
 
 mod TestBootstrap
 
-// Begin the run: the root of the tree, then the run's declared instances.
+// Begin the run: the root of the tree, its own spawn event, then the run's
+// declared instances.
+//
+// THE MIDDLE LINE IS THE ROOT'S `ActorSpawned` (plan_stdlib.md §3, the
+// f9c0efbb bill paid). It is written HERE and not in the Supervisor's own
+// `spawn` for one machine-checked reason: the generated lifecycle seats a
+// receive-less actor's record with `id: 0::usize` and only yields its address
+// AFTER `spawn` returns (`ck_settle`), so the root's `spawn` body cannot name
+// the buffer it would frame into. `sup.id` IS that address — the degenerate
+// mint — and this is the first site that holds it. The same division
+// `Bootstrap.ck` already makes for a child's lifecycle events: the page that
+// spawned it emits them, before anything else can reach the stream.
 fn begin() -> Unit {
   let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
+  Supervisor::spawned_root(sup.id);
   Program::boot(sup.id);
 }
 

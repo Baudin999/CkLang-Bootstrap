@@ -22,9 +22,17 @@ The per-actor spawn/send/drain fns are GENERATED into each actor's own module
 ONE spawn law: `Spawn::spawn::<T>(sup)` → `ActorRef<T>`; the child-start
 rewrite is the same call with the receiver threaded. `table`/`store_row`/
 `mint`/`drop_root`/`drop_row`/`clear_row`/`bump_live`/`peek_mint`/the offset
-fns and the guards stay module-private (N5): the row arithmetic is an
-implementation detail.
+fns, the two buffer views and the guards stay module-private (N5): the row
+arithmetic — and the record-layout offset of the root's own emit buffers — is
+an implementation detail.
 """
+
+/// <summary>Emit the ROOT's `ActorSpawned` on the meta stream, framed in the
+/// root's own placed `wire` field at `cell` and stamped off its own placed
+/// `clock` — nothing acquired. Called by the entry shell that started the root,
+/// because `cell` (the root's base, which IS its id) does not exist yet inside
+/// the root's own `spawn`.</summary>
+fn spawned_root(cell: usize) -> Unit
 
 /// <summary>The live-instance count — the §3a program-exit probe: the
 /// generated pump drains `while live(cell) > 0`, so the registry emptying is

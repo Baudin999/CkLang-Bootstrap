@@ -23,18 +23,24 @@
 // The consequence of (1) that the zero-fill did for free must now be written,
 // and it IS written — see the framing law below.
 //
-// AND THE ROSTER IS THE CLOSURE'S, NOT THE BOOTSTRAP'S. Only the test triad
-// ships here: `TestStarted` · `AssertEvaluated` · `TestPassed`, plus the
-// `TestFailed` head the aggregator frames itself. The lifecycle set
-// (`spawned_root`/`spawned`/`despawned`/`arena_*`/`crashed*`) has no caller in
-// this root's closure, and plan_stdlib.md §3 admits surface by demand, never
-// speculatively — those emits enter with the first page that emits one.
+// AND THE ROSTER IS THE CLOSURE'S, NOT THE BOOTSTRAP'S. The test triad ships
+// here — `TestStarted` · `AssertEvaluated` · `TestPassed`, plus the
+// `TestFailed` head the aggregator frames itself — and with it the one
+// lifecycle event this closure's entry shell has a caller for:
+// `spawned_root`, the root Supervisor's own `ActorSpawned`. The rest of the
+// lifecycle set (`spawned`/`despawned`/`arena_*`/`crashed*`) still has none,
+// and plan_stdlib.md §3 admits surface by demand, never speculatively — those
+// emits enter with the first page that emits one.
 //
 // WIRE RECORDS (bit-compatible with ck_rt::wire, which the host reader
 // decodes — `ck_driver::harness` reconciles the suite off exactly these).
 // Every record: [0..4) body_len u32 LE · [4..12) timestamp u64 LE (ns since
 // the Unix epoch) · [12] tag u8 · then the variant's fields:
 //
+//   ActorSpawned (tag 0) — spawned_root:
+//     [13..17) actor u32 (0 — the root) · [17..21) kind_len u32 (0 — empty
+//     string, residue) · [21] parent flag u8 (0 — nothing above the root)
+//     body 10 / record 22
 //   TestStarted (tag 5) / TestPassed (tag 6) — test_event:
 //     [13..17) actor u32 · [17..21) name_len u32 · [21..21+n) name bytes
 //     body 9+n / record 21+n
@@ -59,9 +65,13 @@
 // zero it did not write. It does not: every byte of every record below is
 // covered by a store's own eight bytes, and `AssertEvaluated`'s kind byte at
 // 17 is the high half of the actor word stored at 13 — written zero, not found
-// zero. The final store may write past the record's end into the buffer's
-// slack; `write_bytes` sends exactly the record's bytes, so the slack never
-// ships and the next record over-writes it.
+// zero. `spawned_root` is where that difference IS the whole body: on the
+// bootstrap's root two stores frame the record and a fresh mapping's zero-fill
+// covers bytes 12..22; here four do, the last two being explicit zero words at
+// 12 and 14 whose eight bytes each cover 12..20 and 14..22. The final store may
+// write past the record's end into the buffer's slack; `write_bytes` sends
+// exactly the record's bytes, so the slack never ships and the next record
+// over-writes it.
 //
 // FD DESIGN (FS7b): each emit is SELF-CONTAINED — it `openat`s the stream
 // (O_APPEND, so per-emit opens compose into one ordered stream), frames,
@@ -86,6 +96,21 @@ fn str_len(s: String) -> Int {
 // loop state is the frame the compiler placed.
 fn append_str(region: Region, offset: Int, s: String) -> Unit {
   Bytes::copy(Bytes::of_str(s), region, offset, Bytes::str_len(s));
+}
+
+// Emit the root Supervisor's `ActorSpawned` (tag 0): actor 0, kind "" and no
+// parent — nothing above the root, so every field past the body length and the
+// timestamp is a zero, and every one of them is STORED. The caller's buffer is
+// its own placed state, carrying whatever the previous record left, so a zero
+// found is not a zero written (Supervisor.ck · the root's placed buffer).
+fn spawned_root(wire: Region, at: Int) -> Unit {
+  let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
+  Floor::store::<Int>(Floor::address_at(wire, 0::usize), 10);
+  Floor::store::<Int>(Floor::address_at(wire, 4::usize), at);
+  Floor::store::<Int>(Floor::address_at(wire, 12::usize), 0);
+  Floor::store::<Int>(Floor::address_at(wire, 14::usize), 0);
+  Floor::write_bytes(fd, wire, 22);
+  Floor::close(fd);
 }
 
 // Emit one test-lifecycle record with the given wire tag (5 TestStarted ·
