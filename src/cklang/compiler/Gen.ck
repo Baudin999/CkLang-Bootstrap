@@ -589,6 +589,19 @@ test fn the_store_envelope_is_four_and_a_fifth_names_it() -> Unit {
    Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
 }
 
+// The list bound is the shared table's 20th row and it is refused BEFORE the
+// carve is read, so the emitted path and the pure one name it alike — the
+// driver renders it 83 by the one `63 + err` law (Main.ck) and by no second.
+test fn a_list_bound_outside_the_envelope_refuses_on_the_emitted_path_too() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let over = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 17> = [1];\n4\n}\n"::String<512>, r, ir);
+   Assert::check(over.err == 20, "a bound past the envelope has no row to stand in, on this path too (Law 1)");
+   Assert::check(Table::MAX_LIST_N == 16, "and the envelope has ONE declaration");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
 test fn a_store_widens_the_locals_interval_and_the_exit_law_reads_it() -> Unit {
    let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
    let r = Region { offset: base, size: ELF_SCRATCH };

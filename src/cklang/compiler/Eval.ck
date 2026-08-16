@@ -435,7 +435,8 @@ fn eval_int_lit(src: Region, t: Token) -> EvalOut {
 // trailing comma in an argument list, the TRUTH and TEXT atoms in any
 // position, and the four input-idiom productions the header marks SKIP
 // ONLY), and eval decides. Refusals: -1 the shape, -2 the nesting envelope,
-// -3 (skip_body only) lets > 4, -4 (skip_body only) store statements > 4.
+// -3 (skip_body only) lets > 4, -4 (skip_body only) store statements > 4,
+// -5 (skip_body only) a list bound outside `1..=Table::MAX_LIST_N`.
 // A negative position in propagates as itself.
 
 record Step { done: Bool, pos: Int }
@@ -445,7 +446,7 @@ fn skip_expr(src: Region, len: Int, pos: Int) -> Int = skip_expr_at(src, len, po
 // The skip cycle {skip_expr_at, skip_mul_at, skip_atom_at, skip_args_at,
 // skip_arg, skip_if_at, skip_else_at, skip_cond_at, skip_cand_at,
 // skip_cprim_at, skip_tatom_at, qcall_tail_at, skip_widen, skip_region_at,
-// skip_lit_field}:
+// skip_lit_field, skip_list_at, skip_elem4, skip_elem, path_index_at}:
 // one activation of each per nesting level, and the nesting guard makes 9
 // levels exact (paren depth 0..8), so the cycle turns at most 8 times past
 // its first — rec<8>. The `if` vertical ADDED six members and moved no
@@ -455,10 +456,14 @@ fn skip_expr(src: Region, len: Int, pos: Int) -> Int = skip_expr_at(src, len, po
 // 9-level bound is unchanged. The RECORDS vertical ADDED skip_lit_field and
 // moved no factor: a literal's four field slots are SEQUENTIAL, written out
 // exactly as an argument list's are, so they cost ONE frame per nesting
-// level. `skip_dots` is not a member — it reads tokens and calls nothing in
-// the cycle. A comparison's two operands are sequential,
-// not nested. Exactly one member declares it (E0901 requires one, E0902
-// forbids it on the others).
+// level. The LIST vertical ADDED four and moved no factor for the same two
+// reasons: a list literal's brackets and an index's brackets ARE a nesting,
+// passing the SAME guard before they deepen, and the literal's sixteen
+// element slots are SEQUENTIAL — four groups of four, written out — so they
+// cost ONE frame per nesting level too. `skip_dots` is not a member — it
+// reads tokens and calls nothing in the cycle. A comparison's two operands
+// are sequential, not nested. Exactly one member declares it (E0901
+// requires one, E0902 forbids it on the others).
 fn rec<8> skip_expr_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
    if pos < 0 { pos }
    else {
@@ -631,10 +636,12 @@ fn skip_atom_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
             skip_region_at(src, len, t.span.end, pd)
          }
          else if k2 == 54 { skip_dots(src, len, t.span.end, 0) }
+         else if k2 == 44 { skip_dots(src, len, path_index_at(src, len, t.span.end, pd), 0) }
          else if k2 != 42 { t.span.end }
          else if pd >= MAX_PD { 0 - 2 }
          else { skip_args_at(src, len, t2.span.end, pd + 1) }
       }
+      else if k == 44 { skip_list_at(src, len, t.span.end, pd) }
       else if k == 42 {
          let w = skip_widen(src, len, t.span.end, pd);
          if w >= 0 { w }
@@ -688,6 +695,67 @@ fn skip_args_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
             if s3.done { s3.pos } else { 0 - 1 }
          }
       }
+   }
+}
+
+// One element slot of a list literal: the closing bracket (done), or one
+// expr and a comma (continue), or one expr and the closing bracket (done).
+// The shape mirrors `skip_arg` exactly, and for the same reason.
+fn skip_elem(src: Region, len: Int, pos: Int, pd: Int) -> Step {
+   if pos < 0 { Step { done: true, pos: pos } }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) == 45 { Step { done: true, pos: t.span.end } }
+      else {
+         let e = skip_expr_at(src, len, pos, pd);
+         if e < 0 { Step { done: true, pos: e } }
+         else {
+            let tn = Lexer::next_token(src, len, e);
+            let kn = Lexer::kind_code(tn.kind);
+            if kn == 53 { Step { done: false, pos: tn.span.end } }
+            else if kn == 45 { Step { done: true, pos: tn.span.end } }
+            else { Step { done: true, pos: 0 - 1 } }
+         }
+      }
+   }
+}
+
+// Four element slots, written out — the group `skip_args_at` is, one axis
+// over. A done Step passes through untouched, so the groups compose without
+// a second law.
+fn skip_elem4(src: Region, len: Int, s: Step, pd: Int) -> Step {
+   if s.done { s }
+   else {
+      let a = skip_elem(src, len, s.pos, pd);
+      if a.done { a }
+      else {
+         let b = skip_elem(src, len, a.pos, pd);
+         if b.done { b }
+         else {
+            let c = skip_elem(src, len, b.pos, pd);
+            if c.done { c } else { skip_elem(src, len, c.pos, pd) }
+         }
+      }
+   }
+}
+
+// `'[' expr (',' expr)* ']'` from just after the `[`. At most
+// `Table::MAX_LIST_N` elements are the shape — no list type declares a wider
+// bound, so a seventeenth element fits no reservation this compiler computes
+// — and they are laid four groups of four, the same 4 × 4 = 16 the literal
+// fold counts. The slots are written out, so a list literal costs ONE frame
+// per nesting level exactly as an argument list does. WHICH elements a list
+// admits is the value world's business: the skip takes any sixteen, which is
+// the superset it is declared to be, and eval — which reads the row —
+// decides.
+fn skip_list_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pd >= MAX_PD { 0 - 2 }
+   else {
+      let g0 = skip_elem4(src, len, Step { done: false, pos: pos }, pd + 1);
+      let g1 = skip_elem4(src, len, g0, pd + 1);
+      let g2 = skip_elem4(src, len, g1, pd + 1);
+      let g3 = skip_elem4(src, len, g2, pd + 1);
+      if g3.done { g3.pos } else { 0 - 1 }
    }
 }
 
@@ -821,17 +889,42 @@ fn rec<4> skip_lets(src: Region, len: Int, pos: Int, nl: Int) -> Int {
    }
 }
 
-// The binder between `let` and `=`: a NAME, or the MUTABLE binder
-// `mut NAME ':' TYPE` — the bootstrap's own spelling, one spelling and no
-// second (Law 2). Its type is MANIFEST because a mutable local is memory the
-// compiler must size before the first instruction (Law 1), and a size is
-// read off a declared type's row, never inferred from a value.
+// A binder's declared TYPE: one Ident — the scalar and record roster, whose
+// law is the fold's and registration's — or a list type spelling, the ONE
+// walk `list_ty_at` states. A bound outside the envelope leaves the skip as
+// -5, carried exactly as the let and store envelopes carry -3 and -4, and
+// named err 20 where those are named err 14 and err 18: the skip carries the
+// number, and the pass above it names the law (Law 2).
+fn skip_ty_at(src: Region, len: Int, pos: Int) -> Int {
+   if pos < 0 { pos }
+   else if !Token::word_is(src, Lexer::next_token(src, len, pos), "List"::String) {
+      Expect::kind(src, len, pos, 1)
+   }
+   else {
+      let lt = list_ty_at(src, len, pos);
+      if lt.err == 20 { 0 - 5 } else if lt.err != 0 { 0 - 1 } else { lt.after }
+   }
+}
+
+// The binder between `let` and `=`: a NAME with its declared type optionally
+// annotated, or the MUTABLE binder `mut NAME ':' TYPE` — the bootstrap's own
+// spelling, one spelling and no second (Law 2). A MUTABLE local's type is
+// MANIFEST because it is memory the compiler must size before the first
+// instruction (Law 1), and a size is read off a declared type's row, never
+// inferred from a value; an immutable binding may wear the same annotation,
+// and ONE type walk reads both — a list type is a size before it is anything
+// else, so its binder is annotated whichever way it binds.
 fn skip_binder(src: Region, len: Int, pos: Int) -> Int {
    let t = Lexer::next_token(src, len, pos);
-   if Lexer::kind_code(t.kind) != 129 { Expect::kind(src, len, pos, 1) }
-   else {
+   if Lexer::kind_code(t.kind) == 129 {
       let pn = Expect::kind(src, len, t.span.end, 1);
-      Expect::kind(src, len, Expect::kind(src, len, pn, 51), 1)
+      skip_ty_at(src, len, Expect::kind(src, len, pn, 51))
+   }
+   else {
+      let pn = Expect::kind(src, len, pos, 1);
+      if pn < 0 { pn }
+      else if Lexer::kind_code(Lexer::next_token(src, len, pn).kind) != 51 { pn }
+      else { skip_ty_at(src, len, Expect::kind(src, len, pn, 51)) }
    }
 }
 
@@ -861,15 +954,34 @@ fn rec<4> skip_stores(src: Region, len: Int, pos: Int, ns: Int) -> Int {
    }
 }
 
-// `NAME ('.' NAME)+` standing before `with` — the store statement's target,
-// told from a tail expression by the keyword that follows it and by nothing
-// else, so no lookahead of this walk can mistake `w.a` the value for `w.a`
-// the target. -1 when no such path stands at `pos`.
+// The ONE optional index projection of a path: `'[' expr ']'`, or `pos`
+// itself when none stands there. A list value's projection is its index and
+// a record value's is its field word, and one path composes both — one
+// operator, two projections, no second spelling (Law 2). The brackets ARE a
+// nesting — the same guard, fired before the descent — so an atom's index
+// deepens where a statement target's, entered at depth 0, is its OWN
+// expression, the law `skip_stmt` already keeps.
+fn path_index_at(src: Region, len: Int, pos: Int, pd: Int) -> Int {
+   if pos < 0 { pos }
+   else {
+      let t = Lexer::next_token(src, len, pos);
+      if Lexer::kind_code(t.kind) != 44 { pos }
+      else if pd >= MAX_PD { 0 - 2 }
+      else { Expect::kind(src, len, skip_expr_at(src, len, t.span.end, pd + 1), 45) }
+   }
+}
+
+// `NAME ('[' expr ']')? ('.' NAME)*` standing before `with` — the store
+// statement's target, told from a tail expression by the keyword that
+// follows it and by nothing else, so no lookahead of this walk can mistake
+// `w.a` the value for `w.a` the target. At least ONE projection is the law: a
+// bare name names no place, whichever projection reaches it. -1 when no such
+// path stands at `pos`.
 fn store_path_at(src: Region, len: Int, pos: Int) -> Int {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 1 { 0 - 1 }
    else {
-      let pd = skip_dots(src, len, t.span.end, 0);
+      let pd = skip_dots(src, len, path_index_at(src, len, t.span.end, 0), 0);
       if pd < 0 { 0 - 1 }
       else if pd == t.span.end { 0 - 1 }
       else if Lexer::kind_code(Lexer::next_token(src, len, pd).kind) != 142 { 0 - 1 }
@@ -892,6 +1004,67 @@ fn skip_stmt(src: Region, len: Int, pos: Int) -> Int {
       }
    }
 }
+
+// ── the list type spelling: ONE walk ──────────────────────────────────────
+// `'List' '<' NAME ',' INTLIT '>'` — the ONE walk that spells a list type.
+// The grammatical skip enters it at a binder's annotation and registration,
+// the fold's binder and the emitter's read the SAME walk, so no second
+// grammar can drift from it (Law 2): `parse_fields`'s own law, one axis over.
+//
+// The TYPE law is deliberately NOT in this walk, for `parse_fields`'s reason
+// exactly — the skip has no table and registration does, so one grammar
+// serves both and the law reads the element span afterwards.
+//
+// The bound is a MAXIMUM and never a length (docs/values.md): it fixes the
+// RESERVATION, and `Table::list_res` is the number that follows from it. A
+// bound outside `1..=Table::MAX_LIST_N` is err 20 — a reservation of no
+// elements has no width, and one past the envelope has no row to stand in
+// (Law 1). A bound past the fold word is outside that range too, which is
+// why its decimal's own refusal lands on the same law and not on the shape.
+
+fn bad_list_ty(e: Int) -> ListTy = ListTy { err: e, elem: nil_span(), n: 0, after: 0 - 1 }
+
+fn list_ty_at(src: Region, len: Int, pos: Int) -> ListTy {
+   let pl = Expect::kind(src, len, Expect::word(src, len, pos, "List"::String), 48);
+   if pl < 0 { bad_list_ty(1) }
+   else {
+      let el = Lexer::next_token(src, len, pl);
+      if Lexer::kind_code(el.kind) != 1 { bad_list_ty(1) }
+      else {
+         let pc = Expect::kind(src, len, el.span.end, 53);
+         if pc < 0 { bad_list_ty(1) }
+         else {
+            let nt = Lexer::next_token(src, len, pc);
+            if Lexer::kind_code(nt.kind) != 2 { bad_list_ty(1) }
+            else {
+               let pg = Expect::kind(src, len, nt.span.end, 49);
+               if pg < 0 { bad_list_ty(1) }
+               else {
+                  let nv = eval_int_lit(src, nt);
+                  if (nv.err != 0) || ((nv.value < 1) || (nv.value > Table::MAX_LIST_N)) { bad_list_ty(20) }
+                  else { ListTy { err: 0, elem: el.span, n: nv.value, after: pg } }
+               }
+            }
+         }
+      }
+   }
+}
+
+// The ELEMENT type law — `field_ty_ok`'s, one axis over: `Int` is the leaf,
+// and every other spelling must be a record row the table ALREADY holds, the
+// order rule that makes nesting acyclic (Law 1). `list_erow` answers exactly
+// the number a kind-5 row carries (`Table::list_row`'s `erow`): -1 for the
+// leaf, and -1 for a name no record row spells, which is why `list_ty_ok` is
+// what tells those two apart — `field_rec` beside `field_ty_ok`, verbatim.
+fn list_is_int(src: Region, lt: ListTy) -> Bool = Token::span_is(src, lt.elem, "Int"::String)
+
+fn list_erow(src: Region, tb: Table, lt: ListTy) -> Int {
+   let k = Table::index_of(src, tb, lt.elem);
+   if k < 0 { 0 - 1 } else if Table::row_of(tb, k).kind != 4 { 0 - 1 } else { k }
+}
+
+fn list_ty_ok(src: Region, tb: Table, lt: ListTy) -> Bool =
+   (lt.err == 0) && (list_is_int(src, lt) || (list_erow(src, tb, lt) >= 0))
 
 // ── the registration pass: ONE walk, ONE registry ─────────────────────────
 
@@ -3022,4 +3195,101 @@ test fn the_skip_admits_the_mutation_spellings_and_the_fold_refuses_them() -> Un
    Assert::check(store_path_at(Bytes::of_str("w.a with mut 1;"::String), 15, 0) == 3, "`with` is what makes a path a target");
    Assert::check(store_path_at(Bytes::of_str("w.a + 1"::String), 7, 0) == (0 - 1), "and the same three tokens without it are a value");
    Assert::check(store_path_at(Bytes::of_str("w with mut 1;"::String), 13, 0) == (0 - 1), "a target is a PATH — a bare name names no field");
+}
+
+// ── the list type spelling — the machine's word on the ONE walk ────────────
+
+test fn a_list_type_is_one_walk_over_its_element_and_its_bound() -> Unit {
+   let ok = "List<Int, 4>"::String<256>;
+   let lt = list_ty_at(src256(ok), len256(ok), 0);
+   let tail = "List<Person, 2> = ["::String<256>;
+   let rl = list_ty_at(src256(tail), len256(tail), 0);
+   Assert::check(((lt.err == 0) && (lt.n == 4)) && (lt.after == len256(ok)),
+      "the one walk reads the element, the bound and the position past the `>`");
+   Assert::check(Token::span_is(src256(ok), lt.elem, "Int"::String),
+      "and it carries the element's NAME, not a row — the table is no part of this grammar");
+   Assert::check((rl.err == 0) && (rl.n == 2), "a record element walks exactly as the leaf does");
+   Assert::check(rl.after == Bytes::str_len("List<Person, 2>"::String),
+      "the walk stops on the `>` and leaves everything after it to its caller");
+}
+
+test fn a_list_bound_is_its_declared_envelope_both_directions() -> Unit {
+   let one = "List<Int, 1>"::String<256>;
+   let full = "List<Int, 16>"::String<256>;
+   let zero = "List<Int, 0>"::String<256>;
+   let over = "List<Int, 17>"::String<256>;
+   let huge = "List<Int, 99999999999999999999>"::String<256>;
+   Assert::check(list_ty_at(src256(one), len256(one), 0).err == 0, "one element is a reservation");
+   Assert::check(list_ty_at(src256(full), len256(full), 0).n == Table::MAX_LIST_N,
+      "sixteen is the envelope, and the walk carries the very number the envelope names");
+   Assert::check(list_ty_at(src256(zero), len256(zero), 0).err == 20,
+      "a reservation of no elements has no width (Law 1)");
+   Assert::check(list_ty_at(src256(over), len256(over), 0).err == 20,
+      "and a seventeenth has no row to stand in — over-cover is as wrong as under (Law 4)");
+   Assert::check(list_ty_at(src256(huge), len256(huge), 0).err == 20,
+      "a bound past the fold word stands outside the envelope too, by that one law and no second");
+}
+
+test fn a_spelling_that_is_not_a_list_type_is_no_shape() -> Unit {
+   let no_bound = "List<Int>"::String<256>;
+   let no_elem = "List<4, 4>"::String<256>;
+   let no_head = "Vec<Int, 4>"::String<256>;
+   let no_close = "List<Int, 4"::String<256>;
+   Assert::check(list_ty_at(src256(no_bound), len256(no_bound), 0).err == 1, "a list type carries both arguments");
+   Assert::check(list_ty_at(src256(no_elem), len256(no_elem), 0).err == 1, "the element is a type NAME, never a number");
+   Assert::check(list_ty_at(src256(no_head), len256(no_head), 0).err == 1, "`List` is the one head this walk spells");
+   Assert::check(list_ty_at(src256(no_close), len256(no_close), 0).err == 1, "and an unclosed spelling is no spelling");
+}
+
+test fn the_element_type_law_is_the_field_rosters_own() -> Unit {
+   let p = "mod Main\nrecord P { x: Int }\nfn main() -> Int { 1 }\nList<Int, 4>List<P, 4>List<Nope, 4>List<main, 4>"::String<256>;
+   let src = src256(p);
+   let n = len256(p);
+   let tb = tb256(p).tb;
+   let leaf = list_ty_at(src, n, len256("mod Main\nrecord P { x: Int }\nfn main() -> Int { 1 }\n"::String<256>));
+   let plex = list_ty_at(src, n, leaf.after);
+   let nope = list_ty_at(src, n, plex.after);
+   let fnrow = list_ty_at(src, n, nope.after);
+   Assert::check(list_is_int(src, leaf) && (list_erow(src, tb, leaf) == (0 - 1)),
+      "`Int` is the leaf element, and the leaf's row index is -1 — `Field.row`'s own convention");
+   Assert::check(list_ty_ok(src, tb, leaf), "and the leaf is a lawful element type");
+   Assert::check(list_ty_ok(src, tb, plex) && (list_erow(src, tb, plex) == Table::index_of(src, tb, plex.elem)),
+      "a record ALREADY REGISTERED is the other element, and it names that record's own row");
+   Assert::check(!list_ty_ok(src, tb, nope), "a name no row spells is no element type");
+   Assert::check(!list_ty_ok(src, tb, fnrow),
+      "and a row of another kind is not one either — a fn has no width to stride by");
+}
+
+// The list spellings' law over the skip and the fold, the mutation pair's
+// law one axis over: the SKIP admits the annotated binder, the literal and
+// the index path — the grammatical skip walks a declared SUPERSET — while
+// this module's fold computes a number from none of them (err 1). Folding a
+// list is a different vertical; the refusal is what says so.
+test fn the_skip_admits_the_list_spellings_and_the_fold_refuses_them() -> Unit {
+   let binder = "let xs: List<Int, 4> = [40, 2];\nxs[0] + xs[1]"::String<256>;
+   Assert::check(skip_body256(binder) == binder.value.len::Int,
+      "the annotated binder, the literal and two index atoms are one body's shape");
+   let mutable = "let mut xs: List<Int, 4> = [40, 2];\nxs[0] with mut 3;\nxs[1]"::String<256>;
+   Assert::check(skip_body256(mutable) == mutable.value.len::Int,
+      "and the mutable binder carries a store aimed at an index");
+   let plex = "let mut ns: List<P, 2> = [P { a: 1 }, P { a: 2 }];\nns[1] with mut P { a: 3 };\nns[1].a"::String<256>;
+   Assert::check(skip_body256(plex) == plex.value.len::Int,
+      "a record element composes both projections in one path — one operator, two projections (Law 2)");
+   Assert::check(body_str("let xs: List<Int, 4> = [40, 2];\nxs[0] + xs[1]"::String).err == 1,
+      "and the fold hands back no number for any of it");
+}
+
+test fn the_list_literal_and_the_index_are_each_their_own_envelope() -> Unit {
+   let full = "let xs: List<Int, 16> = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];\nxs[0]"::String<256>;
+   let over = "let xs: List<Int, 16> = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17];\nxs[0]"::String<256>;
+   let bound = "let xs: List<Int, 17> = [1];\nxs[0]"::String<256>;
+   Assert::check(skip_body256(full) == full.value.len::Int, "sixteen elements is the literal's envelope");
+   Assert::check(skip_body256(over) == (0 - 1),
+      "a seventeenth fits no reservation this compiler computes, so it is not the shape");
+   Assert::check(skip_body256(bound) == (0 - 5),
+      "and a bound past the envelope leaves the skip carrying its OWN number, as -3 and -4 do");
+   Assert::check(store_path_at(Bytes::of_str("xs[0] with mut 1;"::String), 17, 0) == 5,
+      "an index makes a path a target exactly as a field word does");
+   Assert::check(store_path_at(Bytes::of_str("xs[0] + 1"::String), 9, 0) == (0 - 1),
+      "and the same tokens without `with` are a value");
 }

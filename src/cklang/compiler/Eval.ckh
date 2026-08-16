@@ -57,12 +57,25 @@ thing soundness is not (Law 4). The plex literal is the one that SPLIT: the lite
 of a REGISTERED record folds here, and every other head — `Region { … }`
 above all — is no row of this table and stays err 1 exactly as it was.
 
+THE LIST TYPE. `List<T, N>` is ONE walk (`list_ty_at`) and `N` is a
+MAXIMUM the reservation follows, never a length. A binder may ANNOTATE its
+declared type — `let NAME ':' T` and the mutable `let mut NAME ':' T` read
+that same walk — and three productions join the skip's superset beside it:
+the list literal `[expr, …]` (at most `Table::MAX_LIST_N` elements), the
+index atom `NAME '[' expr ']' ('.' NAME)*`, and that same path standing as a
+store target — one operator, two projections, no second spelling (Law 2).
+Each is a shape this module's fold computes no number from (err 1), exactly
+as the mutation spellings are: a list is no more one number than a record
+is. The BOUND is the one law the grammar itself carries, because it is a
+number read off the source and nothing else: outside
+`1..=Table::MAX_LIST_N` it is err 20.
+
 The error table (`EvalOut.err`; 0 = ok) — 2, 7, 12, 13 and 16 are
 Recognize's: 1 shape refusal / unknown name · 3 value outside its declared
 width · 4 divisor is zero · 5 Int overflow · 6 const cycle · 8 paren depth
 > 8 · 9 duplicate name (a repeated field name included) · 10 call chain > 8
 · 11 arity mismatch · 14 lets > 4 · 17 fields > 4
-· 18 store statements > 4.
+· 18 store statements > 4 · 20 a list bound outside `1..=16`.
 """
 
 record EvalOut { err: Int, value: Int, after: Int }
@@ -109,13 +122,16 @@ fn skip_expr(src: Region, len: Int, pos: Int) -> Int
 /// <summary>Skip `let*`, the store statements and the tail expr from just
 /// after `{`: the position after the tail expr, the closing brace being the
 /// caller's; -1 and -2 as for `skip_expr`; -3 when the let count exceeds 4,
-/// -4 when the store count does.</summary>
+/// -4 when the store count does, -5 when a binder's list bound stands
+/// outside `1..=Table::MAX_LIST_N`.</summary>
 fn skip_body(src: Region, len: Int, pos: Int) -> Int
 
-/// <summary>The store statement's target: `NAME ('.' NAME)+` standing before
-/// `with`, and -1 when no such path stands at `pos`. The keyword is what
-/// tells a store's target from a tail expression — one lookahead, one
-/// spelling (Law 2), read by the skip and by the emitter alike.</summary>
+/// <summary>The store statement's target:
+/// `NAME ('[' expr ']')? ('.' NAME)*` standing before `with`, and -1 when no
+/// such path stands at `pos`. The keyword is what tells a store's target
+/// from a tail expression — one lookahead, one spelling (Law 2), read by the
+/// skip and by the emitter alike. At least ONE projection is the law: a bare
+/// name names no place, whichever projection reaches it.</summary>
 fn store_path_at(src: Region, len: Int, pos: Int) -> Int
 
 /// <summary>Register every declaration of the program whose decl section
@@ -130,6 +146,35 @@ fn store_path_at(src: Region, len: Int, pos: Int) -> Int
 /// neither `Int` nor a record ALREADY registered, the order rule that makes
 /// nesting acyclic.</summary>
 fn register(src: Region, len: Int, sec: Int) -> Reg
+
+// ── the list type spelling: ONE walk ──────────────────────────────────────
+
+/// <summary>One list type read IN PLACE: `'List' '<' NAME ',' INTLIT '>'`.
+/// `err` 0 is the shape, carrying the ELEMENT type's name span, the declared
+/// BOUND and `after`, the position past the `>`; 1 is no shape; 20 a bound
+/// outside `1..=Table::MAX_LIST_N` — a reservation of no elements has no
+/// width, and one past the envelope has no row to stand in (Law 1). The
+/// bound is a MAXIMUM, never a length: it fixes the RESERVATION, and
+/// `Table::list_res` is the number that follows from it.
+///
+/// This is THE one walk: the grammatical skip enters it at a binder's
+/// annotation and registration, the fold's binder and the emitter's read the
+/// same walk, so no second grammar can drift from it (Law 2). The TYPE law
+/// is deliberately NOT in it, exactly as it is not in `parse_fields`: the
+/// skip has no table and registration does, so ONE grammar serves both and
+/// the law reads the element span afterwards.</summary>
+record ListTy { err: Int, elem: Span, n: Int, after: Int }
+fn list_ty_at(src: Region, len: Int, pos: Int) -> ListTy
+
+/// <summary>The ELEMENT type law — `field_ty_ok`'s, one axis over: an
+/// element is `Int`, the leaf, or a record ALREADY REGISTERED, the order
+/// rule that makes nesting acyclic. `list_erow` answers exactly the number a
+/// kind-5 row carries (`Table::list_row`'s `erow`): -1 for the leaf, and -1
+/// for a name no record row spells, which is why `list_ty_ok` is what tells
+/// those two apart — `field_rec` beside `field_ty_ok`, verbatim.</summary>
+fn list_is_int(src: Region, lt: ListTy) -> Bool
+fn list_erow(src: Region, tb: Table, lt: ListTy) -> Int
+fn list_ty_ok(src: Region, tb: Table, lt: ListTy) -> Bool
 
 // ── the plex: the record declaration and its one Σ-offset law ─────────────
 

@@ -36,6 +36,8 @@ mod Main
 //                                        79  record count > 4        (16)
 //                                        80  field count > 4         (17)
 //                                        81  store count > 4         (18)
+//                                        83  list bound outside
+//                                            1..=16                  (20)
 
 // The one reservation: the compiler computes it from the parts (Law 1).
 // The ELF field is Gen's ELF_MAX — the two-segment headers plus the text

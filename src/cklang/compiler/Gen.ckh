@@ -61,7 +61,10 @@ exact, precision is the ratchet.
 New errors: the shared table's 15th row (driver code 78) is a carve, read
 length or byte index outside its declared envelope — the region law, both
 directions (Law 4); its 18th (driver code 81) is a fifth
-`PATH with mut <expr>;` statement, the store envelope (Eval::MAX_STORES).
+`PATH with mut <expr>;` statement, the store envelope (Eval::MAX_STORES);
+its 20th (driver code 83) is a list bound outside `1..=Table::MAX_LIST_N`,
+refused by the ONE type walk (Eval::list_ty_at) before a carve is read, so
+this path and the pure one name it alike.
 
 THE MUTATION SPELLING is the bootstrap's, one spelling and no second
 (Law 2): `let mut NAME: T = T { … };` binds, `PATH with mut <expr>;` stores.

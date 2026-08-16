@@ -159,7 +159,8 @@ fn rec<4> walk_params(src: Region, len: Int, pos: Int, n: Int) -> Step {
 
 // `NAME(params) -> Int { body }` from just after the `fn` keyword. The
 // body is Eval's grammar: -2 is the paren envelope (err 8), -3 is the let
-// envelope (err 14), -4 the store envelope (err 18).
+// envelope (err 14), -4 the store envelope (err 18), -5 a binder's list
+// bound outside `1..=Table::MAX_LIST_N` (err 20).
 fn fn_decl(src: Region, len: Int, pos: Int) -> Step {
    let pp = fn_params(src, len, pos);
    if pp.err != 0 { pp }
@@ -168,6 +169,7 @@ fn fn_decl(src: Region, len: Int, pos: Int) -> Step {
       let pe = Eval::skip_body(src, len, pb);
       if pe == (0 - 3) { Step { err: 14, pos: 0 - 1 } }
       else if pe == (0 - 4) { Step { err: 18, pos: 0 - 1 } }
+      else if pe == (0 - 5) { Step { err: 20, pos: 0 - 1 } }
       else { step_of(Expect::kind(src, len, pe, 41)) }
    }
 }
@@ -908,4 +910,36 @@ test fn the_pure_path_refuses_the_mutation_spellings() -> Unit {
    Assert::check(store.err == 1, "a store statement is refused even over an immutable binding");
    let pure = recognize_str("mod Main\nrecord W { a: Int, b: Int }\nfn main() -> Int {\nlet w = W { a: 2, b: 40 };\nw.a + w.b\n}\n"::String<256>);
    Assert::check(pure.ok && (pure.value == 42), "and the same record without either still folds to 42");
+}
+
+// ── the list: the shape pass learns the surface ───────────────────────────
+// The two verdicts SPLIT here exactly as they split on the input idiom: the
+// pipeline accepts the list spellings — an annotated binder, a literal, an
+// index path in a value position and as a store target — and the fold
+// computes a number from none of them, which is the law until the fold's own
+// binder lands. Every cell asserts from both sides.
+
+test fn the_shape_pass_walks_a_list_and_the_fold_computes_no_number_from_it() -> Unit {
+   let read = "mod Main\nfn main() -> Int { let xs: List<Int, 4> = [40, 2]; xs[0] + xs[1] }"::String<256>;
+   let store = "mod Main\nfn main() -> Int { let mut xs: List<Int, 4> = [40, 2]; xs[0] with mut 3; xs[0] }"::String<256>;
+   let plex = "mod Main\nrecord P { a: Int }\nfn main() -> Int { let ns: List<P, 2> = [P { a: 40 }, P { a: 2 }]; ns[0].a + ns[1].a }"::String<256>;
+   Assert::check(prepare_str(read).err == 0, "the annotated binder, the literal and two index atoms are the accepted shape");
+   Assert::check(recognize_str(read).err == 1, "and no number of them folds: the fold refuses what it does not compute");
+   Assert::check(prepare_str(store).err == 0, "a store aimed at an index stands between the lets and the tail");
+   Assert::check(recognize_str(store).err == 1, "and it is refused with the one fact the record store is refused with (Law 2)");
+   Assert::check(prepare_str(plex).err == 0, "a record element composes both projections in one path");
+   Assert::check(recognize_str(plex).err == 1, "and that path is no number this path computes either");
+}
+
+test fn a_list_bound_names_its_own_law_in_the_shape_pass() -> Unit {
+   let zero = "mod Main\nfn main() -> Int { let xs: List<Int, 0> = [1]; 42 }"::String<256>;
+   let over = "mod Main\nfn main() -> Int { let xs: List<Int, 17> = [1]; 42 }"::String<256>;
+   let edge = "mod Main\nfn main() -> Int { let xs: List<Int, 16> = [1]; 42 }"::String<256>;
+   let unknown = "mod Main\nfn main() -> Int { let xs: List<Nope, 4> = [1]; 42 }"::String<256>;
+   Assert::check((prepare_str(zero).err == 20) && (recognize_str(zero).err == 20),
+      "a reservation of no elements has no width, and the pipeline and the recognizer say so alike");
+   Assert::check(prepare_str(over).err == 20, "a bound past the envelope has no row to stand in (Law 1)");
+   Assert::check(prepare_str(edge).err == 0, "sixteen is the envelope, and an envelope is accepted at its edge");
+   Assert::check(recognize_str(unknown).err == 1,
+      "and an element name no row spells is the shape refusal — the ELEMENT law reads a table, so it is no part of this grammar");
 }
