@@ -528,3 +528,192 @@ test fn positions_thread_through_a_sequence() -> Unit {
    Assert::check(Bytes::at(r, a5 - 1) == 5::u8, "the sequence ends on the syscall's last byte");
    Floor::munmap(base, SCRATCH);
 }
+
+// ── the step counts — Law 6 at the leaf ───────────────────────────────────
+// A STEP count is a number of machine instructions, and an instruction is
+// where one starts. So these cells never assert a count against prose: they
+// lay the encoder, then read the byte at every position the count claims an
+// instruction begins at, and that byte is the opcode or prefix the manual
+// spells there. A count is right when its boundaries are, and the leaves'
+// boundaries are checked by laying the encoder twice — the second copy's
+// first byte lands exactly where the first copy's one instruction ended.
+
+test fn the_memory_and_immediate_leaves_are_one_instruction_each() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let r = Region { offset: base, size: SCRATCH };
+   Assert::check(ABS_STEPS == 1, "a word load or store is one instruction");
+   let l1 = load_rax(r, 0, 6291456);
+   let l2 = load_rax(r, l1, 6291456);
+   Assert::check(l1 == ABS_SIZE, "load_rax's one instruction ends at ABS_SIZE");
+   Assert::check(l2 == ABS_SIZE + ABS_SIZE, "two loads are two instructions' lengths");
+   Assert::check(Bytes::at(r, ABS_SIZE) == 72::u8, "the second load opens where the first ended");
+   Assert::check(Bytes::at(r, ABS_SIZE + 1) == 139::u8, "and it is the 8b move, not a continuation");
+   let s1 = store_rax(r, 0, 6291456);
+   let s2 = store_rax(r, s1, 6291456);
+   Assert::check(s2 == ABS_SIZE + ABS_SIZE, "a store steps the same one as a load");
+   Assert::check(Bytes::at(r, ABS_SIZE + 1) == 137::u8, "the second store is the 89 move");
+   Assert::check(LOADB_STEPS == 1, "the byte load is one instruction, wider opcode and all");
+   let b1 = loadb_rax(r, 0, 6291464);
+   let b2 = loadb_rax(r, b1, 6291464);
+   Assert::check(b1 == LOADB_SIZE, "loadb_rax's one instruction ends at LOADB_SIZE");
+   Assert::check(b2 == LOADB_SIZE + LOADB_SIZE, "two byte loads are two instructions");
+   Assert::check(Bytes::at(r, LOADB_SIZE) == 72::u8, "the second byte load opens with REX.W");
+   Assert::check(Bytes::at(r, LOADB_SIZE + 1) == 15::u8, "and escapes its opcode afresh");
+   Assert::check(IMM_STEPS == 1, "an immediate load is one instruction");
+   let i1 = imm_rax(r, 0, 60);
+   let i2 = imm_rcx(r, i1, 60);
+   Assert::check(i2 == IMM_SIZE + IMM_SIZE, "two immediates are two instructions' lengths");
+   Assert::check(Bytes::at(r, IMM_SIZE) == 72::u8, "the second immediate opens with REX.W");
+   Assert::check(Bytes::at(r, IMM_SIZE + 1) == 185::u8, "and is the b9 form, past the first's imm64");
+   Floor::munmap(base, SCRATCH);
+}
+
+test fn the_algebra_and_control_leaves_are_one_instruction_each() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let r = Region { offset: base, size: SCRATCH };
+   Assert::check(ALU_STEPS == 1, "the two-register form is one instruction");
+   let a1 = add_rcx(r, 0);
+   let a2 = sub_rcx(r, a1);
+   Assert::check(a2 == ALU_SIZE + ALU_SIZE, "two pair forms are two instructions");
+   Assert::check(Bytes::at(r, ALU_SIZE) == 72::u8, "the subtract opens where the add ended");
+   Assert::check(Bytes::at(r, ALU_SIZE + 1) == 41::u8, "and is the 29 subtract");
+   Assert::check(MUL_STEPS == 1, "the multiply is one instruction");
+   let m1 = mul_rcx(r, 0);
+   let m2 = mul_rcx(r, m1);
+   Assert::check(m2 == MUL_SIZE + MUL_SIZE, "two multiplies are two instructions");
+   Assert::check(Bytes::at(r, MUL_SIZE + 1) == 15::u8, "the second multiply escapes its opcode");
+   Assert::check(CQO_STEPS == 1, "the sign-extend is one instruction");
+   let q1 = cqo(r, 0);
+   let q2 = cqo(r, q1);
+   Assert::check(q2 == CQO_SIZE + CQO_SIZE, "two sign-extends are two instructions");
+   Assert::check(Bytes::at(r, CQO_SIZE + 1) == 153::u8, "the second cqo is the 99 opcode");
+   Assert::check(NOT01_STEPS == 1, "the truth flip is one instruction, immediate and all");
+   let n1 = not01(r, 0);
+   let n2 = not01(r, n1);
+   Assert::check(n2 == NOT01_SIZE + NOT01_SIZE, "two flips are two instructions");
+   Assert::check(Bytes::at(r, NOT01_SIZE + 1) == 131::u8, "the second flip is the 83 group, past the imm8");
+   Assert::check(JCC_STEPS == 1, "a conditional jump is one instruction");
+   let c1 = jz(r, 0, 15);
+   let c2 = jnz(r, c1, 15);
+   Assert::check(c2 == JCC_SIZE + JCC_SIZE, "two conditional jumps are two instructions");
+   Assert::check(Bytes::at(r, JCC_SIZE) == 15::u8, "the second jump opens past the first's rel32");
+   Assert::check(Bytes::at(r, JCC_SIZE + 1) == 133::u8, "and is the 85 condition");
+   Assert::check(JMP_STEPS == 1, "an unconditional jump is one instruction");
+   let j1 = jmp(r, 0, 32);
+   let j2 = jmp(r, j1, 32);
+   Assert::check(j2 == JMP_SIZE + JMP_SIZE, "two jumps are two instructions");
+   Assert::check(Bytes::at(r, JMP_SIZE) == 233::u8, "the second jump is the e9 form");
+   Assert::check(CALL_STEPS == 1, "a call is one instruction — the callee's count is the callee's");
+   let k1 = call(r, 0, 0 - 20);
+   let k2 = call(r, k1, 0 - 20);
+   Assert::check(k2 == CALL_SIZE + CALL_SIZE, "two calls are two instructions");
+   Assert::check(Bytes::at(r, CALL_SIZE) == 232::u8, "the second call is the e8 form");
+   Assert::check(RET_STEPS == 1, "a return is one instruction");
+   let t1 = ret(r, 0);
+   let t2 = ret(r, t1);
+   Assert::check(t2 == RET_SIZE + RET_SIZE, "two returns are two instructions");
+   Assert::check(Bytes::at(r, RET_SIZE) == 195::u8, "the second return is the c3 form");
+   Assert::check(SYSCALL_STEPS == 1, "a syscall is one instruction; the kernel's side is a wait");
+   let y1 = syscall2(r, 0);
+   let y2 = syscall2(r, y1);
+   Assert::check(y2 == SYSCALL_SIZE + SYSCALL_SIZE, "two syscalls are two instructions");
+   Assert::check(Bytes::at(r, SYSCALL_SIZE) == 15::u8, "the second syscall opens 0f");
+   Assert::check(Bytes::at(r, SYSCALL_SIZE + 1) == 5::u8, "and closes 05");
+   Floor::munmap(base, SCRATCH);
+}
+
+test fn the_divide_sequences_step_once_per_instruction() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let r = Region { offset: base, size: SCRATCH };
+   Assert::check(DIV_QUOT_STEPS == CQO_STEPS + ALU_STEPS, "the quotient is the sign-extend plus the divide");
+   Assert::check(DIV_QUOT_STEPS == 2, "which is two instructions");
+   let after_quot = div_quot(r, 0);
+   Assert::check(after_quot == DIV_QUOT_SIZE, "and it ends at DIV_QUOT_SIZE");
+   let quot_step2 = CQO_SIZE;
+   Assert::check(Bytes::at(r, 0) == 72::u8, "step 1 of the quotient opens with REX.W");
+   Assert::check(Bytes::at(r, 1) == 153::u8, "step 1 is cqo");
+   Assert::check(Bytes::at(r, quot_step2) == 72::u8, "step 2 opens with REX.W where step 1 ended");
+   Assert::check(Bytes::at(r, quot_step2 + 1) == 247::u8, "step 2 is the f7 group");
+   Assert::check(Bytes::at(r, quot_step2 + 2) == 249::u8, "step 2 names rcx as divisor");
+   Assert::check(DIV_REM_STEPS == DIV_QUOT_STEPS + ALU_STEPS, "the remainder is the quotient plus one move");
+   Assert::check(DIV_REM_STEPS == 3, "which is three instructions");
+   let after_rem = div_rem(r, 0);
+   Assert::check(after_rem == DIV_REM_SIZE, "and it ends at DIV_REM_SIZE");
+   let rem_step3 = DIV_QUOT_SIZE;
+   Assert::check(Bytes::at(r, 1) == 153::u8, "the remainder's step 1 is cqo too");
+   Assert::check(Bytes::at(r, quot_step2 + 1) == 247::u8, "its step 2 is the same divide");
+   Assert::check(Bytes::at(r, rem_step3) == 72::u8, "step 3 opens with REX.W where the divide ended");
+   Assert::check(Bytes::at(r, rem_step3 + 1) == 137::u8, "step 3 is the 89 move");
+   Assert::check(Bytes::at(r, rem_step3 + 2) == 208::u8, "step 3 names rdx into rax");
+   Floor::munmap(base, SCRATCH);
+}
+
+test fn cmp_set_steps_once_per_instruction() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let r = Region { offset: base, size: SCRATCH };
+   Assert::check(CMP_SET_STEPS == (ALU_STEPS + SETCC_STEPS) + MOVZX_STEPS, "a comparison is compare, set, widen");
+   Assert::check(CMP_SET_STEPS == 3, "which is three instructions");
+   Assert::check(SETCC_STEPS == 1, "the set is one instruction");
+   Assert::check(MOVZX_STEPS == 1, "the widen is one instruction");
+   let after = cmp_set(r, 0, 1);
+   Assert::check(after == CMP_SET_SIZE, "and it ends at CMP_SET_SIZE");
+   let step2 = ALU_SIZE;
+   let step3 = ALU_SIZE + SETCC_SIZE;
+   Assert::check(Bytes::at(r, 0) == 72::u8, "step 1 opens with REX.W");
+   Assert::check(Bytes::at(r, 1) == 57::u8, "step 1 is the 39 cmp");
+   Assert::check(Bytes::at(r, step2) == 15::u8, "step 2 escapes its opcode where the compare ended");
+   Assert::check(Bytes::at(r, step2 + 1) == 156::u8, "step 2 is setl for code 1");
+   Assert::check(Bytes::at(r, step3) == 72::u8, "step 3 opens with REX.W where the set ended");
+   Assert::check(Bytes::at(r, step3 + 1) == 15::u8, "step 3 escapes its opcode");
+   Assert::check(Bytes::at(r, step3 + 2) == 182::u8, "step 3 is the b6 movzx");
+   // The code picks an opcode byte, never a count: all six lay the same
+   // three instructions at the same three boundaries.
+   let after_ne = cmp_set(r, 0, 6);
+   Assert::check(after_ne == CMP_SET_SIZE, "code 6 lays the same length");
+   Assert::check(Bytes::at(r, step2 + 1) == 149::u8, "code 6 sets setne at the same step 2");
+   Assert::check(Bytes::at(r, step3) == 72::u8, "and step 3 still begins there");
+   cmp_set(r, 0, 0);
+   Assert::check(Bytes::at(r, step2) == 15::u8, "code 0 still escapes at step 2");
+   Assert::check(Bytes::at(r, step3) == 72::u8, "and step 3 still begins there");
+   Floor::munmap(base, SCRATCH);
+}
+
+test fn the_composed_syscall_sequences_step_once_per_instruction() -> Unit {
+   let base = Floor::mmap(SCRATCH);
+   let r = Region { offset: base, size: SCRATCH };
+   Assert::check(READ_STEPS == (4 * IMM_STEPS) + SYSCALL_STEPS, "the read is four immediates and a syscall");
+   Assert::check(READ_STEPS == 5, "which is five instructions");
+   let after_read = emit_read(r, 0, 0, 6291456, 16);
+   Assert::check(after_read == READ_SIZE, "and it ends at READ_SIZE");
+   let r2 = IMM_SIZE;
+   let r3 = r2 + IMM_SIZE;
+   let r4 = r3 + IMM_SIZE;
+   let r5 = r4 + IMM_SIZE;
+   Assert::check(Bytes::at(r, 0) == 72::u8, "read step 1 opens with REX.W");
+   Assert::check(Bytes::at(r, 1) == 191::u8, "read step 1 is the bf form, the descriptor");
+   Assert::check(Bytes::at(r, r2) == 72::u8, "read step 2 opens where step 1's imm64 ended");
+   Assert::check(Bytes::at(r, r2 + 1) == 190::u8, "read step 2 is the be form, the buffer");
+   Assert::check(Bytes::at(r, r3) == 72::u8, "read step 3 opens with REX.W");
+   Assert::check(Bytes::at(r, r3 + 1) == 186::u8, "read step 3 is the ba form, the length");
+   Assert::check(Bytes::at(r, r4) == 72::u8, "read step 4 opens with REX.W");
+   Assert::check(Bytes::at(r, r4 + 1) == 184::u8, "read step 4 is the b8 form, the syscall number");
+   Assert::check(Bytes::at(r, r5) == 15::u8, "read step 5 opens 0f");
+   Assert::check(Bytes::at(r, r5 + 1) == 5::u8, "read step 5 closes 05 — the syscall");
+   Assert::check(r5 + SYSCALL_SIZE == READ_SIZE, "the fifth step's end is the sequence's end");
+   Assert::check(EXIT_RAX_STEPS == (ALU_STEPS + IMM_STEPS) + SYSCALL_STEPS, "the exit is a move, a number, a syscall");
+   Assert::check(EXIT_RAX_STEPS == 3, "which is three instructions");
+   let after_exit = emit_exit_rax(r, 0);
+   Assert::check(after_exit == EXIT_RAX_SIZE, "and it ends at EXIT_RAX_SIZE");
+   let e2 = ALU_SIZE;
+   let e3 = e2 + IMM_SIZE;
+   Assert::check(Bytes::at(r, 0) == 72::u8, "exit step 1 opens with REX.W");
+   Assert::check(Bytes::at(r, 1) == 137::u8, "exit step 1 is the 89 move");
+   Assert::check(Bytes::at(r, 2) == 199::u8, "exit step 1 names rax into rdi");
+   Assert::check(Bytes::at(r, e2) == 72::u8, "exit step 2 opens where the move ended");
+   Assert::check(Bytes::at(r, e2 + 1) == 184::u8, "exit step 2 is the b8 form");
+   Assert::check(Bytes::at(r, e2 + 2) == 60::u8, "exit step 2 carries SYS_EXIT");
+   Assert::check(Bytes::at(r, e3) == 15::u8, "exit step 3 opens 0f");
+   Assert::check(Bytes::at(r, e3 + 1) == 5::u8, "exit step 3 closes 05 — the syscall");
+   Assert::check(e3 + SYSCALL_SIZE == EXIT_RAX_SIZE, "the third step's end is the sequence's end");
+   Floor::munmap(base, SCRATCH);
+}

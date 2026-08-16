@@ -10,6 +10,15 @@ compiler folds, and the returned position equals `at` plus that const:
 declared == actual, both directions (Law 4). Impl (and the byte-law tests)
 in Emit.ck.
 
+Beside every length stands its STEP count: the number of machine
+instructions that encoder lays (Law 6). The count is machine-independent —
+instructions, never cycles and never wall time — and it is the LEAF of the
+Σ-law: a fn's count sums its callees' counts, so the counts here are the
+numbers everything above sums from. A part states its count; a whole sums
+its parts' (Law 2, one declaration per number), exactly as the lengths
+compose. `put_i32` / `put_i64` lay a field inside an instruction, not an
+instruction, so they carry no count.
+
 Registers are the whole machine this compiler uses: `rax` is the value, and
 `rcx` the second operand of every binary form. There is no register
 allocator, because there is no runtime choice to make (Law 1).
@@ -43,9 +52,16 @@ fn put_i64(out: Region, at: Int, v: Int) -> Int
 /// address.</summary>
 const ABS_SIZE: Int = 8;
 
+/// <summary>The steps of a word load or store: the one move.</summary>
+const ABS_STEPS: Int = 1;
+
 /// <summary>The size of the zero-extending byte load — one opcode byte more
 /// than ABS_SIZE.</summary>
 const LOADB_SIZE: Int = 9;
+
+/// <summary>The steps of the byte load: the one movzx. The wider opcode is
+/// a longer instruction, not a second one.</summary>
+const LOADB_STEPS: Int = 1;
 
 /// <summary>`rax` ← the word at `addr`. Returns at + ABS_SIZE.</summary>
 fn load_rax(out: Region, at: Int, addr: Int) -> Int
@@ -68,6 +84,10 @@ fn store_rax(out: Region, at: Int, addr: Int) -> Int
 /// <summary>The size of a 64-bit immediate load into any of the five
 /// registers.</summary>
 const IMM_SIZE: Int = 10;
+
+/// <summary>The steps of an immediate load: the one move. One form for all
+/// five registers is one count for all five (Law 2).</summary>
+const IMM_STEPS: Int = 1;
 
 /// <summary>`rax` ← `v`. Returns at + IMM_SIZE.</summary>
 fn imm_rax(out: Region, at: Int, v: Int) -> Int
@@ -93,22 +113,45 @@ fn imm_rdx(out: Region, at: Int, v: Int) -> Int
 /// modrm byte.</summary>
 const ALU_SIZE: Int = 3;
 
+/// <summary>The steps of the two-register form: the one instruction. Every
+/// encoder built on it — the moves, the adds, the compare, the test, the
+/// idiv — lays exactly this one.</summary>
+const ALU_STEPS: Int = 1;
+
 /// <summary>The size of the multiply, whose opcode is two bytes.</summary>
 const MUL_SIZE: Int = 4;
 
+/// <summary>The steps of the multiply: the one imul.</summary>
+const MUL_STEPS: Int = 1;
+
 /// <summary>The size of the sign-extend that precedes a divide.</summary>
 const CQO_SIZE: Int = 2;
+
+/// <summary>The steps of the sign-extend: the one cqo.</summary>
+const CQO_STEPS: Int = 1;
 
 /// <summary>The size of the quotient sequence: sign-extend, then
 /// divide.</summary>
 const DIV_QUOT_SIZE: Int = CQO_SIZE + ALU_SIZE;
 
+/// <summary>The steps of the quotient sequence: the sign-extend's, then the
+/// divide's — the parts' counts summed, never restated.</summary>
+const DIV_QUOT_STEPS: Int = CQO_STEPS + ALU_STEPS;
+
 /// <summary>The size of the remainder sequence: the quotient sequence, then
 /// the move that names the remainder as the value.</summary>
 const DIV_REM_SIZE: Int = DIV_QUOT_SIZE + ALU_SIZE;
 
+/// <summary>The steps of the remainder sequence: the quotient sequence's,
+/// then the naming move's.</summary>
+const DIV_REM_STEPS: Int = DIV_QUOT_STEPS + ALU_STEPS;
+
 /// <summary>The size of the truth flip.</summary>
 const NOT01_SIZE: Int = 4;
+
+/// <summary>The steps of the truth flip: the one xor. Its immediate is a
+/// field of that instruction, not a step of its own.</summary>
+const NOT01_STEPS: Int = 1;
 
 /// <summary>`rcx` ← `rax`, the left operand parked before the right one is
 /// evaluated. Returns at + ALU_SIZE.</summary>
@@ -140,28 +183,59 @@ fn not01(out: Region, at: Int) -> Int
 /// <summary>The size of the setcc that reads the compared flags.</summary>
 const SETCC_SIZE: Int = 3;
 
+/// <summary>The steps of the setcc: the one instruction. Which condition it
+/// sets is an opcode byte, never a count (Law 2).</summary>
+const SETCC_STEPS: Int = 1;
+
 /// <summary>The size of the zero-extend that widens the flag byte to the
 /// value word.</summary>
 const MOVZX_SIZE: Int = 4;
 
+/// <summary>The steps of the zero-extend: the one movzx.</summary>
+const MOVZX_STEPS: Int = 1;
+
 /// <summary>The size of a comparison: compare, set, widen.</summary>
 const CMP_SET_SIZE: Int = (ALU_SIZE + SETCC_SIZE) + MOVZX_SIZE;
+
+/// <summary>The steps of a comparison: the compare's, the set's, the
+/// widen's — summed, and the same sum for all six codes.</summary>
+const CMP_SET_STEPS: Int = (ALU_STEPS + SETCC_STEPS) + MOVZX_STEPS;
 
 /// <summary>The size of a conditional jump: two opcode bytes and a
 /// rel32.</summary>
 const JCC_SIZE: Int = 6;
 
+/// <summary>The steps of a conditional jump: the one jump. Whether it is
+/// taken is the machine's business, not the count's.</summary>
+const JCC_STEPS: Int = 1;
+
 /// <summary>The size of an unconditional jump.</summary>
 const JMP_SIZE: Int = 5;
+
+/// <summary>The steps of an unconditional jump: the one jump.</summary>
+const JMP_STEPS: Int = 1;
 
 /// <summary>The size of a call.</summary>
 const CALL_SIZE: Int = 5;
 
+/// <summary>The steps of a call: the one call instruction. The callee's own
+/// count is the callee's, summed by the Σ-law at the call site, never folded
+/// into this leaf.</summary>
+const CALL_STEPS: Int = 1;
+
 /// <summary>The size of a return.</summary>
 const RET_SIZE: Int = 1;
 
+/// <summary>The steps of a return: the one ret.</summary>
+const RET_STEPS: Int = 1;
+
 /// <summary>The size of a syscall.</summary>
 const SYSCALL_SIZE: Int = 2;
+
+/// <summary>The steps of a syscall: the one syscall instruction. What the
+/// kernel does on the far side is a wait, excluded by scope (Law 6).
+/// </summary>
+const SYSCALL_STEPS: Int = 1;
 
 /// <summary>`rax` ← the truth of `rax` `code` `rcx`, as the two numbers 0
 /// and 1. `code` is Eval's comparison code — 1 is `lt`, 2 `le`, 3 `gt`,
@@ -196,12 +270,18 @@ fn ret(out: Region, at: Int) -> Int
 fn syscall2(out: Region, at: Int) -> Int
 
 // ── the two composed sequences ────────────────────────────────────────────
-// Their sizes are the sum of their parts' sizes — the one place a length is
-// stated is the part, never the whole (Law 2, one declaration per number).
+// Their sizes are the sum of their parts' sizes, and their steps the sum of
+// their parts' steps — the one place a length or a count is stated is the
+// part, never the whole (Law 2, one declaration per number).
 
 /// <summary>The size of the read sequence: four immediates — the descriptor,
 /// the buffer, the length, the syscall number — and the syscall.</summary>
 const READ_SIZE: Int = (4 * IMM_SIZE) + SYSCALL_SIZE;
+
+/// <summary>The steps of the read sequence: the four immediates' counts and
+/// the syscall's, summed over the same four-and-one parts the size is summed
+/// over.</summary>
+const READ_STEPS: Int = (4 * IMM_STEPS) + SYSCALL_STEPS;
 
 /// <summary>The Linux exit syscall number. The exit sequence is emitted
 /// from here, so this is where the number is declared; Elf.ck's pure image
@@ -212,6 +292,10 @@ const SYS_EXIT: Int = 60;
 /// <summary>The size of the exit sequence: the value moved to the status
 /// register, the syscall number, the syscall.</summary>
 const EXIT_RAX_SIZE: Int = (ALU_SIZE + IMM_SIZE) + SYSCALL_SIZE;
+
+/// <summary>The steps of the exit sequence: the status move's, the syscall
+/// number's, the syscall's, summed.</summary>
+const EXIT_RAX_STEPS: Int = (ALU_STEPS + IMM_STEPS) + SYSCALL_STEPS;
 
 /// <summary>Read `len` bytes from descriptor `fd` into the plex at
 /// `buf_addr`. Returns at + READ_SIZE.</summary>
