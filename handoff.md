@@ -74,12 +74,10 @@ own header states this law; Gen commits its inverse — zero names for a
 number spelled six times. **Fix:** Eval::MAX_FNS in TEXT_MAX and fb_sum's
 bound; one declaration for the word size.
 
-**F4 — stale label:** stdlib/Floor.ck:161 cites "debt #6". questions.md is
-deleted and its #6 was re-ruled by the owner (gap_selfhost.md §0) to mean
-something else entirely. **Fix:** the deferred prelude/String-slice work
-enters gap_selfhost.md as its own named row and the comment cites that row,
-or the label dies. (The T13/T14 lesson: orphaned citations get queued or
-falsified, never carried.)
+**F4 — PAID 2026-08-16:** the "debt #6" label is dead — both identical
+`stdlib/Floor.ck:161` copies now cite `gap_selfhost T13`, the new Tier-2 row
+naming the unwritten `String`-region splat that leaves `openat` the one
+pointer-taking floor leaf typed `String`.
 
 ## Standing context (do not re-raise)
 

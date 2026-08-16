@@ -158,7 +158,7 @@ fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit    = intrinsic.write(fd, 
 // marshal takes the content pointer and drops the length (the kernel reads a
 // NUL-terminated C string, the trailing NUL riding in the source literal). The
 // caller passes a String literal directly — the `String`-region convenience
-// (splatting into a fenced region) is the deferred prelude/String slice (debt #6).
+// (splatting into a fenced region) is the deferred prelude/String slice (gap_selfhost T13).
 fn openat(dirfd: i64, path: String, flags: i64, mode: i64) -> i64 = intrinsic.openat(dirfd, path, flags, mode)
 fn close(fd: i64) -> i64                                  = intrinsic.close(fd)
 fn clock_gettime(clock_id: i64, out: Region) -> i64       = intrinsic.clock_gettime(clock_id, out)
