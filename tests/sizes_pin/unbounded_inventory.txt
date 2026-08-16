@@ -16,8 +16,8 @@
 #      8  unresolved type
 
 corpus/ml_othello
-  fn after19  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn after19  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn after19  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn after19  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn after19  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn after19  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn apply_move  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
@@ -25,235 +25,235 @@ corpus/ml_othello
   fn best_move  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn best_move  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn best_move  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
-  fn blk  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn blk  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn blk  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn blk  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn blk  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_a  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_a  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_a  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_a  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_n  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_s  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_s  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_s  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_s  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_s  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_s  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_s  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn c_t  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn corner_board  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn corner_board  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn corners  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn corners  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn curve  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn curve  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn curve  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn curve  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn diag_target  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn diag_target  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn diag_target  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn diag_target  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn double_block  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn extract_diag  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn blk  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn blk  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn blk  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn blk  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn blk  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_a  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_a  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_a  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_a  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_n  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_n  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_n  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_n  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_n  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_n  call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_n  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_n  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_n  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_s  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_s  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_s  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_s  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_s  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_s  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_s  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_t  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_t  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_t  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_t  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn c_t  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_t  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_t  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn c_t  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn corner_board  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn corner_board  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn corners  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn corners  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn curve  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn curve  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn curve  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn curve  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn diag_target  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn diag_target  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn diag_target  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn diag_target  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn double_block  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn extract_diag  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn flip_ray  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn forward  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn forward  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn from_codes  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn forward  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn forward  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn from_codes  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn in_diag  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn inject_diag  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn loss  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn loss  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn inject_diag  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn loss  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn loss  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn main  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn main  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn main  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn main  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn main  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn main  call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn main  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn main  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn main  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn main  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn main  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn main  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn main  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
   fn main  call.66.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn main  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn negate_block  call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn main  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn negate_block  call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn off_diag_zeros  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn pass_once  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn pass_once  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn pass_once  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn probe  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn probe  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn pass_once  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn pass_once  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn pass_once  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn probe  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn probe  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn self_play  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn self_play  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn self_play  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
   fn self_play  call.66.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn skew  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn skew  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn start  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn start  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn start  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn start  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn train  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn train  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn train  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn train  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn u  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn u  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn u  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn u  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_n  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_n  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_n  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_n  call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_n  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_n  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_n  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_s  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_t  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_t  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_t  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_t  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_t  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w0_t  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_a  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_a  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_a  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_a  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_s  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_s  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_s  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_s  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_s  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_s  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_s  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_t  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_t  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_t  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_t  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_t  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_t  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn w_t  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  fn zeros  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn a_move_adds_one_disc_and_turns_one  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn a_move_adds_one_disc_and_turns_one  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  fn skew  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn skew  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn start  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn start  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn start  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn start  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn train  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn train  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn train  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn train  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn u  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn u  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn u  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn u  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_n  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w0_n  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_n  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w0_n  call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_n  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_n  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_n  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w0_s  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_t  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w0_t  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_t  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w0_t  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_t  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w0_t  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_a  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_a  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_a  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_a  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_s  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_s  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_s  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_s  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_s  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_s  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_s  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_t  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_t  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_t  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn w_t  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_t  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_t  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  fn w_t  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  fn zeros  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn a_move_adds_one_disc_and_turns_one  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn a_move_adds_one_disc_and_turns_one  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_move_adds_one_disc_and_turns_one  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_move_adds_one_disc_and_turns_one  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn a_one_ply_static_table_is_not_a_strong_player  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn a_one_ply_static_table_is_not_a_strong_player  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  test fn a_one_ply_static_table_is_not_a_strong_player  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn a_one_ply_static_table_is_not_a_strong_player  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_one_ply_static_table_is_not_a_strong_player  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_one_ply_static_table_is_not_a_strong_player  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_one_ply_static_table_is_not_a_strong_player  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
-  test fn black_has_four_opening_moves  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn black_has_four_opening_moves  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn both_models_converge_one_pass_apart  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn each_opening_flips_exactly_one_disc  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn each_opening_flips_exactly_one_disc  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn injection_is_bit_identical  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn injection_is_bit_identical  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn injection_is_bit_identical  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn injection_is_bit_identical  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn injection_is_bit_identical  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn injection_is_bit_identical  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_decreases_strictly  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_decreases_strictly  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_decreases_strictly  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_decreases_strictly  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_is_the_closed_form  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_is_the_closed_form  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_is_the_closed_form  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_loss_is_the_closed_form  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_recovers_the_table_exactly  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_recovers_the_table_exactly  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_recovers_the_table_exactly  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn model_a_recovers_the_table_exactly  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn neither_side_must_pass_at_the_start  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn neither_side_must_pass_at_the_start  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn off_diagonal_weights_never_move  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn off_diagonal_weights_never_move  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn off_diagonal_weights_never_move  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn off_diagonal_weights_never_move  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  test fn black_has_four_opening_moves  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn black_has_four_opening_moves  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn both_models_converge_one_pass_apart  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn each_opening_flips_exactly_one_disc  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn each_opening_flips_exactly_one_disc  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn injection_is_bit_identical  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn injection_is_bit_identical  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn injection_is_bit_identical  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn injection_is_bit_identical  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn injection_is_bit_identical  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn injection_is_bit_identical  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_decreases_strictly  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_decreases_strictly  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_decreases_strictly  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_decreases_strictly  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_is_the_closed_form  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_is_the_closed_form  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_is_the_closed_form  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn model_a_loss_is_the_closed_form  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn model_a_recovers_the_table_exactly  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn model_a_recovers_the_table_exactly  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn model_a_recovers_the_table_exactly  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn model_a_recovers_the_table_exactly  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn neither_side_must_pass_at_the_start  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn neither_side_must_pass_at_the_start  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn off_diagonal_weights_never_move  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn off_diagonal_weights_never_move  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn off_diagonal_weights_never_move  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn off_diagonal_weights_never_move  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn off_diagonal_weights_never_move  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn off_diagonal_weights_never_move  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn off_diagonal_weights_never_move  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn off_diagonal_weights_never_move  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_board_conserves_its_squares  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_board_conserves_its_squares  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  test fn off_diagonal_weights_never_move  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn off_diagonal_weights_never_move  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn off_diagonal_weights_never_move  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_board_conserves_its_squares  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_board_conserves_its_squares  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn the_board_conserves_its_squares  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn the_board_conserves_its_squares  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn the_diagonals_carry_every_corner_and_every_x_square  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_extracted_block_is_bit_identical  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_extracted_block_is_bit_identical  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_extracted_block_is_bit_identical  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_extracted_block_is_bit_identical  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_extracted_block_is_bit_identical  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_four_openings_are_d3_c4_f5_e6  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_four_openings_are_d3_c4_f5_e6  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_quarter_law_holds_only_at_initialisation  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_table_prices_a_corner_at_sixty_four  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_table_prices_a_corner_at_sixty_four  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.15.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn the_wrong_block_is_worse_than_no_block  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_buys_exactly_one_pass  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.10.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.11.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.12.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.13.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.14.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn transfer_wins_at_every_checkpoint  call.9.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn white_has_three_replies_to_d3  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn white_has_three_replies_to_d3  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  test fn the_extracted_block_is_bit_identical  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_extracted_block_is_bit_identical  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_extracted_block_is_bit_identical  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_extracted_block_is_bit_identical  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_extracted_block_is_bit_identical  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_four_openings_are_d3_c4_f5_e6  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_four_openings_are_d3_c4_f5_e6  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_quarter_law_holds_only_at_initialisation  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_table_prices_a_corner_at_sixty_four  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_table_prices_a_corner_at_sixty_four  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn the_wrong_block_is_worse_than_no_block  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_buys_exactly_one_pass  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.11.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn transfer_wins_at_every_checkpoint  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
+  test fn white_has_three_replies_to_d3  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn white_has_three_replies_to_d3  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn white_has_three_replies_to_d3  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn white_has_three_replies_to_d3  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn white_prefers_c3_after_d3  call.42.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
-  test fn white_prefers_c3_after_d3  call.46.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
+  test fn white_prefers_c3_after_d3  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
+  test fn white_prefers_c3_after_d3  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn white_prefers_c3_after_d3  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn white_prefers_c3_after_d3  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
 
