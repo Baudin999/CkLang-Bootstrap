@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — the refusal IS the behaviour (Law 1).
+// CELL: the same provable overrun as `list_index_past_the_bound_refuses`, in
+// the STORE position.
+//
+// Law:     one construct, one law (Law 2). `xs[K]` is the index projection
+//          wherever it stands; a store that refused where the identical read
+//          did not — or the reverse — would be a per-position carve-out.
+// Position: the index projection as a `with mut` TARGET.
+//
+// Same code, same sentence, same span: E0756 on the index. This cell exists
+// so the identity is machine-stated rather than asserted in prose.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [10, 11, 12, 9];
+  xs[4] with mut 7;
+  xs[1]
+}
+
+# capability
+
+typecheck: E0756

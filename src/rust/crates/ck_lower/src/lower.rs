@@ -163,6 +163,12 @@ struct Lowering<'a> {
     /// list local desugars to the same `Offset` + `Load` as an index off the
     /// literal itself, reading the element stride/repr this local recorded.
     list_locals: HashMap<LocalId, list_lower::ListShape>,
+    /// The subset of [`Self::list_locals`] bound at `let mut` (D1, plan.md §1)
+    /// — the list twin of [`Self::mut_records`], and it exists for the same
+    /// reason: `xs[i] with mut e` stores into the reserved buffer in place, and
+    /// only a MUTABLE binding may be aimed at. A plain `let` list local reads
+    /// through the identical `Offset`, and is refused as a mutation target.
+    mut_lists: std::collections::HashSet<LocalId>,
     /// The body's root when it is a bare (non-`Block`) expression — a mock
     /// `state { }` field initializer, whose root list literal stays the
     /// transitional [`ExprKind::List`] (LC4's one list-desugar exception).

@@ -175,6 +175,18 @@ impl Lowering<'_> {
             self.mut_records.insert(user);
             return Ok(());
         }
+        // The generic `let mut` LIST local (D1, plan.md §1): a list value is a
+        // two-word `(position, len)` descriptor over a reserved buffer, not a
+        // register word, so it rides MEMORY exactly as the record above does.
+        // The declared bound is the reservation; the literal's count is the
+        // fill level (`list_lower`). Judged on the BINDER's type — the one
+        // place the bound is written.
+        if to.as_ref().is_some_and(|ty| self.is_list_ty(ty)) {
+            let bound = to.as_ref().and_then(Self::list_bound_of_ty);
+            self.lower_let_mut_list_binder(user, value, bound, span)?;
+            self.mut_lists.insert(user);
+            return Ok(());
+        }
         let ok = to
             .as_ref()
             .is_some_and(|ty| value_repr_of_ty(&self.builder, ty) == Some(ValueRepr::Int));
@@ -192,6 +204,39 @@ impl Lowering<'_> {
     /// [`Self::lower_with_mut`].
     pub(super) fn is_mut_record(&self, local: LocalId) -> bool {
         self.mut_records.contains(&local)
+    }
+
+    /// Whether `local` is a **`let mut` list** local — a bounded collection
+    /// whose elements are stored in place (the [`Lowering::mut_lists`] set).
+    /// Guards the index arm of [`Self::lower_with_mut`]: an element store into
+    /// a plain `let` list is the honest [`LowerError::WithMutTarget`], the same
+    /// answer an immutable record field path gets.
+    pub(super) fn is_mut_list(&self, local: LocalId) -> bool {
+        self.mut_lists.contains(&local)
+    }
+
+    /// Whether `ty` is the `List` nominal — read off the stdlib declaration's
+    /// own [`TypeId`](ck_hir::TypeId) (`builder.list_id()`), never off a name,
+    /// so no constructor is special-cased in Rust.
+    fn is_list_ty(&self, ty: &Ty) -> bool {
+        matches!(ty, Ty::Nominal { id, .. } if Some(*id) == self.builder.list_id())
+    }
+
+    /// The declared bound `N` of a `List<T, N>` — its sole type-level VALUE
+    /// argument, the number the compiler computes the reservation from (Law 1).
+    /// `None` for a `List<T>` written without one; that binder reserves what it
+    /// was given, which is what its synthesized type already says.
+    fn list_bound_of_ty(ty: &Ty) -> Option<u32> {
+        let Ty::Nominal { args, .. } = ty else {
+            return None;
+        };
+        args.iter().find_map(|a| match a {
+            Ty::Value {
+                value: ck_types::ConstValue::Int(n),
+                ..
+            } => u32::try_from(*n).ok(),
+            _ => None,
+        })
     }
 
     /// A bare `let mut` read: a fresh `Ref` to the current backing local, typed
@@ -234,6 +279,16 @@ impl Lowering<'_> {
                 .ok_or(LowerError::WithMutTarget(self.hir.expr(target).span))?;
             let offset = slot.offset;
             return self.store_record_field(hid, local, offset, value, span);
+        }
+        // `xs[i] with mut e` over a `let mut` list local: an in-place store at
+        // the element's strided address (`list_lower`) — the INDEX projection
+        // as a mutation target, exactly parallel to the field path above. One
+        // mutation operator, two projections; no second spelling exists.
+        if let hir::ExprKind::Index { receiver, index } = self.hir.expr(target).kind
+            && let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(receiver).kind
+            && self.is_mut_list(local)
+        {
+            return self.store_list_element(hid, local, (receiver, index), value, span);
         }
         // `record with mut { f: e, … }` over a `let mut` record local: store
         // each override field over its slot in the same frame in place.
@@ -323,7 +378,7 @@ impl Lowering<'_> {
 
     /// Lower + §1.3-coerce a `let mut` / `with mut` initializer into the
     /// binder's written type — the ONE `coerce` entry the immutable binder runs.
-    fn lower_mut_init(
+    pub(super) fn lower_mut_init(
         &mut self,
         value: HirExprId,
         to: Option<Ty>,

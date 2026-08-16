@@ -783,6 +783,32 @@ pub fn e0754(guard_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
     )
 }
 
+/// **E0756** — a **provable index outside a bounded container's bound**:
+/// `xs[4]` over a `List<T, 4>`, in a read or in a `with mut` store alike.
+///
+/// Law 1 — every location is a number the compiler computes from source. When
+/// both numbers are written (the index is a literal, the bound is the type's
+/// value argument), whether the location exists is a fact the compiler already
+/// holds, so it is a compile ERROR: never a runtime range check, never a
+/// report, never a silent read of whatever byte follows the reservation.
+///
+/// One code for both positions, because `xs[i]` is one construct: a store that
+/// refused where the identical read did not would be a per-position carve-out
+/// (Law 2). It is the INDEX-vs-BOUND fact only — distinct from [`e0715`]'s
+/// measure-vs-bound fact, and it says nothing about the fill LEVEL, which is
+/// dynamic (`0..=N`) and therefore not provable here. Single span on the index.
+#[must_use]
+pub fn e0756(index: u64, bound: u64, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0756",
+        format!(
+            "index {index} is outside the declared size bound {bound} \
+             — the slot does not exist (valid indices are 0..{bound})"
+        ),
+        primary,
+    )
+}
+
 /// **E0760** — the first code of the **PROOF family** (owner ruling #15): an
 /// entry point whose composed memory footprint the compiler cannot bound.
 ///

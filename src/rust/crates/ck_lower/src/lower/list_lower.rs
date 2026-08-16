@@ -189,6 +189,24 @@ impl Lowering<'_> {
         &mut self,
         hid: HirExprId,
     ) -> Result<(LocalId, u32, ListShape), LowerError> {
+        self.lower_list_buffer(hid, None)
+    }
+
+    /// [`Self::lower_list_literal`] over an explicit **reservation**: `reserve`
+    /// slots are allocated instead of the literal's element count.
+    ///
+    /// The reservation is the number of slots that can EVER hold an element,
+    /// and that number is a property of the BINDING, not of the literal: an
+    /// immutable list is exactly its elements (Law 4 — reserving the declared
+    /// `N` for a list nothing can write is slack), while a `let mut` list can
+    /// be written at any slot below its declared bound, so its reservation IS
+    /// that bound. The element count still becomes the descriptor's `len` —
+    /// the FILL LEVEL, distinct from the bound (`gap_selfhost.md` D1).
+    fn lower_list_buffer(
+        &mut self,
+        hid: HirExprId,
+        reserve: Option<u32>,
+    ) -> Result<(LocalId, u32, ListShape), LowerError> {
         let hir = self.hir;
         let node = hir.expr(hid);
         let span = node.span;
@@ -202,7 +220,8 @@ impl Lowering<'_> {
         let shape = self.plan_shape(lowered.first())?;
         let stride = shape.stride();
         let count = u32::try_from(elements.len()).unwrap_or(u32::MAX);
-        let total = stride.saturating_mul(count).max(1);
+        let slots = reserve.unwrap_or(count).max(count);
+        let total = stride.saturating_mul(slots).max(1);
         let buffer = self.bind_alloc_const(hid, total, span)?;
         for (i, element) in lowered.iter().enumerate() {
             let base = u32::try_from(i).unwrap_or(u32::MAX).saturating_mul(stride);
@@ -379,7 +398,44 @@ impl Lowering<'_> {
         value: HirExprId,
         span: Span,
     ) -> Result<(), LowerError> {
-        let (buffer, count, shape) = self.lower_list_literal(value)?;
+        self.bind_list_local(local, value, None, span)
+    }
+
+    /// Bind `let mut local: List<T, N> = [ … ]` — the D1 door (plan.md §1).
+    ///
+    /// Identical to the immutable binder in every respect but the two the
+    /// mutability decides: the buffer reserves the declared bound `N` (every
+    /// slot below it is writable, so every slot below it is reserved — see
+    /// [`Self::lower_list_buffer`]), and the local is recorded as a MUTABLE
+    /// list so `local[i] with mut …` may aim at it. A missing bound reserves
+    /// the literal's count, which is what an unannotated binder's synthesized
+    /// `List<T, count>` means anyway.
+    ///
+    /// This is the lowering door the wide `let mut` locals ride: a mutable
+    /// local whose value lives in MEMORY rather than in a threaded register.
+    /// Records already had their own frame path (`mut_lower`); `String` and
+    /// records-by-value join through this same shape in their own slices.
+    pub(super) fn lower_let_mut_list_binder(
+        &mut self,
+        local: LocalId,
+        value: HirExprId,
+        bound: Option<u32>,
+        span: Span,
+    ) -> Result<(), LowerError> {
+        self.bind_list_local(local, value, bound, span)
+    }
+
+    /// The one list-local binding: materialize the literal's buffer over
+    /// `reserve` slots, bind the local to the `(position, len)` descriptor, and
+    /// record the element shape so `local[i]` desugars off it.
+    fn bind_list_local(
+        &mut self,
+        local: LocalId,
+        value: HirExprId,
+        reserve: Option<u32>,
+        span: Span,
+    ) -> Result<(), LowerError> {
+        let (buffer, count, shape) = self.lower_list_buffer(value, reserve)?;
         let descriptor = self.list_descriptor((buffer, count), span)?;
         self.record_type(descriptor, value);
         self.push_stmt(
@@ -455,6 +511,46 @@ impl Lowering<'_> {
         );
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// Lower `xs[i] with mut e` over a **`let mut` list local** (D1): the
+    /// element's strided address + one [`ExprKind::Store`] of the value's
+    /// word(s) — the exact index twin of the record field path's in-place store
+    /// (`mut_lower`), through the same one mutation operator (Law 2: no second
+    /// spelling, no new operator).
+    ///
+    /// The address is [`Self::element_address`], the same arithmetic the
+    /// index-READ takes, so a store and a read of `xs[i]` name the one
+    /// location. Scalar elements this slice: a record element would need the
+    /// per-field store the literal writer already does, which is the wide-
+    /// element slice — an honest [`LowerError::ListLayout`], never a guess.
+    /// `target` is `(the indexed receiver, the index expression)`.
+    pub(super) fn store_list_element(
+        &mut self,
+        hid: HirExprId,
+        local: LocalId,
+        target: (HirExprId, HirExprId),
+        value: HirExprId,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let (receiver, index) = target;
+        self.reject_payload_value(value)?;
+        let shape = self
+            .list_locals
+            .get(&local)
+            .cloned()
+            .ok_or(LowerError::ListLayout(span))?;
+        if !matches!(shape, ListShape::Scalar(_)) {
+            return Err(LowerError::ListLayout(span));
+        }
+        let list = self.local_ref(local, span);
+        self.record_type(list, receiver);
+        let address = self.element_address(hid, list, index, (shape.stride(), span))?;
+        let value_id = self.lower_mut_init(value, None, span)?;
+        self.push_store_at(address, 0, value_id, span);
+        let dummy = self.int_const(0, span);
+        self.record_type(dummy, hid);
+        Ok(dummy)
     }
 
     /// `position + index * stride` — the indexed element's base address, off

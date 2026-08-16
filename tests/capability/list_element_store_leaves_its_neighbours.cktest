@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `xs[i] with mut v` over a `let mut` list local — the NEIGHBOUR slots.
+//
+// Law:     the store lands at `position + i * stride` and nowhere else
+//          (`list_lower`: the element address a store takes is the identical
+//          address the read takes, so one location has one name).
+// Position: the mutation TARGET is slot 1; the assertion is over slots 0, 2
+//          and 3, none of which is named by it.
+//
+// The exit sums the three UNTOUCHED slots: 10 + 23 + 9 = 42, while slot 1's
+// 99 is overwritten with 0 and never read. A store that smeared across the
+// buffer exits 0; one that landed a slot early exits 32; a slot late, 19.
+// Only a store confined to its own slot exits 42. The positive half is
+// `list_element_store_writes_its_slot`.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [10, 99, 23, 9];
+  xs[1] with mut 0;
+  (xs[0] + xs[2]) + xs[3]
+}
+
+# capability
+
+runs: 42

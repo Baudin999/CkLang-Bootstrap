@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `xs[i] with mut v` over a `let mut` list local — the STORED slot.
+//
+// Law:     `with mut <expr>` is the one mutation operator, aimed at a
+//          projection (docs/syntax.md "Mutation: `with` and `with mut`"). D1
+//          gives it the INDEX projection alongside the field path the record
+//          local already had — one operator, two projections, no second
+//          spelling (Law 2).
+// Position: the mutation TARGET is an index projection; the stored slot.
+//
+// `xs[2]` is 3 before the store and 42 after, and 42 is what the program
+// exits. The negative half — that nothing ELSE moved — is the paired cell
+// `list_element_store_leaves_its_neighbours`.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [1, 2, 3, 4];
+  xs[2] with mut 42;
+  xs[2]
+}
+
+# capability
+
+runs: 42

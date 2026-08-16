@@ -35,6 +35,12 @@
 // because §1a makes the `fn` boundary a contract that coerces nothing in either
 // direction (`list_literal_bucket_is_not_the_element_count`). Two sites, two
 // rules, both deliberate.
+//
+// The body carries a SECOND provable defect, and since D1 (plan.md §1) it is
+// named too: `xs[7]` indexes past the declared bound 2, which is **E0756** —
+// the index-vs-bound fact, distinct from E0715's measure-vs-bound fact. Two
+// diagnostics because there are two facts (Law 2), and the cell asserts both
+// rather than letting one mask the other.
 
 mod Main
 
@@ -45,4 +51,4 @@ fn main() -> Int {
 
 # capability
 
-typecheck: E0715
+typecheck: E0715, E0756

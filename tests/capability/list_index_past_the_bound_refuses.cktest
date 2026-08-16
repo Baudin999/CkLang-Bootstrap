@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — the refusal IS the behaviour (Law 1).
+// CELL: an index PAST THE DECLARED BOUND, both numbers written in source.
+//
+// Law:     Law 1 — "every size, offset, capacity, and location is a number
+//          the compiler computes from source"; a location it can prove does
+//          not exist is a compile ERROR, never a runtime range check and never
+//          a silent read of the byte after the reservation.
+// Position: the INDEX is a literal, the bound is the type's value argument —
+//          the one case where the answer is provable.
+//
+// `List<Int, 4>` has slots 0..4; `xs[4]` names none of them. E0756 is the
+// INDEX-vs-BOUND fact and only that: it says nothing about the fill level,
+// which is dynamic (`list_index_past_the_written_length` — inside the bound,
+// past the elements — is a different question and is not touched here), and
+// nothing about a runtime index, which carries no provable number
+// (`list_scalar_runtime_index`).
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [10, 11, 12, 9];
+  xs[4]
+}
+
+# capability
+
+typecheck: E0756

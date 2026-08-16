@@ -209,18 +209,68 @@ impl Walker<'_> {
     /// argument of a bounded collection's `Nominal` type (`List<Elem, N>`'s
     /// `Elem`). A receiver whose type is not a type-argument-carrying nominal
     /// (the checker fail-soft path, or a not-yet-modelled receiver) yields
-    /// [`Ty::Unknown`], exactly as an unsupported form does. Bounds-checking and
-    /// the "not indexable" diagnostic are later slices — the run path is
-    /// resolve-only today.
+    /// [`Ty::Unknown`], exactly as an unsupported form does.
+    ///
+    /// A **provable** overrun refuses here (**E0756**,
+    /// [`Self::check_index_in_bound`]); a runtime index carries no provable
+    /// fact and is left exactly as it was.
     pub(crate) fn synth_index_at(&mut self, receiver: ExprId, index: ExprId) -> Ty {
         let recv = self.synth(receiver);
         let _index_ty = self.synth(index);
         if let Ty::Nominal { args, .. } = recv {
+            self.check_index_in_bound(&args, index);
             return args
                 .into_iter()
                 .find(|a| !matches!(a, Ty::Value { .. }))
                 .unwrap_or(Ty::Unknown);
         }
         Ty::Unknown
+    }
+
+    /// **E0756** — refuse `xs[K]` when `K` is a written literal and the
+    /// receiver's type carries a written bound `N`, and `K >= N`.
+    ///
+    /// Both numbers come from source, so whether the slot exists is a number
+    /// the compiler computes (Law 1) — a compile error, never a runtime range
+    /// check. It fires for a READ and for a `with mut` store identically: the
+    /// index projection is one construct, so it carries one law (Law 2).
+    ///
+    /// Silent on everything not provable: a runtime index (no literal), an
+    /// unbounded receiver type (no `N`), a non-decimal literal spelling. Silent
+    /// too on the FILL LEVEL — how many elements were written is dynamic
+    /// (`0..=N`, docs/stdlib.md) and this is not the place that question is
+    /// answered.
+    fn check_index_in_bound(&mut self, args: &[Ty], index: ExprId) {
+        let Some(bound) = crate::coerce::container_bound(args) else {
+            return;
+        };
+        let node = self.body.expr(index);
+        if !matches!(node.kind, ExprKind::Lit(Lit::Int)) {
+            return;
+        }
+        let span = node.span;
+        let Some(written) = self.decimal_literal(span) else {
+            return;
+        };
+        if written >= bound {
+            self.diagnostics
+                .push(crate::diag::e0756(written, bound, span));
+        }
+    }
+
+    /// The value of a **decimal** integer literal at `span`, underscores
+    /// stripped. `None` for any other spelling (a hex/binary literal, a suffix,
+    /// a span the source does not cover) — the caller then has no provable
+    /// number and stays silent rather than guessing one.
+    fn decimal_literal(&self, span: Span) -> Option<u64> {
+        let text = self
+            .src
+            .get(span.start.to_usize()..span.end.to_usize())?
+            .trim();
+        let digits: String = text.chars().filter(|c| *c != '_').collect();
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse().ok()
     }
 }

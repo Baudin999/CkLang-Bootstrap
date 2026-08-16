@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — the refusal IS the behaviour (docs/values.md).
+// CELL: `xs[i] with mut v` where `xs` is a plain `let`, not a `let mut`.
+//
+// Law:     "`with mut` mutates in place and is legal only on a `uniq`
+//          binding" (docs/values.md · Mutation). D1 does not relax that: it
+//          adds the index projection as a TARGET SHAPE, and the target must
+//          still name a mutable binding.
+// Position: the target's SHAPE is admitted; its BINDING is not.
+//
+// `lower: WithMutTarget` — the same variant an immutable record's field path
+// gets, because it is the same refusal. The identical program on a `let mut`
+// binding runs (`list_element_store_writes_its_slot`), so this cell pins the
+// mutability discipline and not a missing capability.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [1, 2, 3, 4];
+  xs[2] with mut 42;
+  xs[2]
+}
+
+# capability
+
+lower: WithMutTarget

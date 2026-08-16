@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a store into a slot the literal never wrote, but inside the bound —
+// the FILL LEVEL vs the BOUND, stated by a machine.
+//
+// Law:     `List<T, N>` carries `N` as a maximum, not a length
+//          (`list_bound_is_a_maximum`); a value's length is dynamic, `0..=N`
+//          (docs/stdlib.md:629). D1 adds the consequence for a MUTABLE
+//          binding: every slot below `N` can be written, so every slot below
+//          `N` is reserved — the reservation follows the bound, the fill level
+//          follows the elements.
+// Position: the store's INDEX is between the written length (2) and the
+//          bound (4).
+//
+// Two elements written into a four-slot type; slot 3 is then stored and read
+// back as 42. If the reservation followed the literal's count rather than the
+// declared bound — as an immutable list's does, exactly because nothing can
+// write it — this store would land past the buffer.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [40, 2];
+  xs[3] with mut 42;
+  xs[3]
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a bounded list filled slot by slot at a RUNTIME index — the
+// accumulator idiom D1 exists for.
+//
+// Law:     gap_selfhost.md D1 — "the compiler is three accumulators: a token
+//          list the lexer fills, a node arena the parser fills, a symbol table
+//          the resolver fills". This is that shape, in miniature.
+// Position: the store's INDEX is a loop-carried `let mut`, so the element
+//          address is computed, never constant-folded — and the mutable list
+//          local survives the loop's block params (it lives in memory, not in
+//          the threaded registers a scalar `let mut` rides).
+//
+// Four slots written 9, 10, 11, 12 by four iterations; the sum is 42. A store
+// that ignored the index writes 12 four times and exits 48; one that never
+// landed exits 0.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [0, 0, 0, 0];
+  let mut i: Int = 0;
+  while<10> i < 4 {
+    xs[i] with mut i + 9;
+    i with mut i + 1;
+  }
+  (xs[0] + xs[1]) + (xs[2] + xs[3])
+}
+
+# capability
+
+runs: 42

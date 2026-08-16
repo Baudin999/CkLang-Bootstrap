@@ -164,6 +164,7 @@ pub fn lower_body_full(
         mut_records: std::collections::HashSet::new(),
         mut_locals: super::mut_lower::MutLocals::default(),
         list_locals: HashMap::new(),
+        mut_lists: std::collections::HashSet::new(),
         bare_root,
         scopes: Vec::new(),
         checked_call_ok: None,

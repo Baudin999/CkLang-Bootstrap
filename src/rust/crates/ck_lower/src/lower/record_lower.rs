@@ -523,6 +523,15 @@ impl Lowering<'_> {
     /// Push `Store(Ref(base), offset, value)` as an effect statement.
     pub(super) fn push_store(&mut self, base: LocalId, offset: u32, value: ExprId, span: Span) {
         let addr = self.local_ref(base, span);
+        self.push_store_at(addr, offset, value, span);
+    }
+
+    /// Push `Store(addr, offset, value)` as an effect statement over an already
+    /// computed ADDRESS expression — the same one store, aimed by an
+    /// [`ExprKind::Offset`] rather than by a frame-base local (`xs[i] with mut
+    /// …`, `list_lower`). [`Self::push_store`] is this with the address being a
+    /// `Ref`; there is one store node and one law over both.
+    pub(super) fn push_store_at(&mut self, addr: ExprId, offset: u32, value: ExprId, span: Span) {
         let store = self.builder.alloc(
             ExprKind::Store {
                 addr,
