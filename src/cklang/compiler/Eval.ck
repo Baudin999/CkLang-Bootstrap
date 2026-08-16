@@ -919,9 +919,9 @@ fn skip_ty_at(src: Region, len: Int, pos: Int) -> Int {
 //
 // `ty` is WHERE the declared type stands — a position, never a copy — and -1
 // when the binder wears none; `after` is the position past the binder. The
-// grammatical skip reads `after` and registration reads `ty`, so one walk
-// serves both: `parse_fields`'s own law, one axis over.
-record Binder { ty: Int, after: Int }
+// grammatical skip reads `after`, registration reads `ty`, and the emitter
+// reads both, so one walk serves all three: `parse_fields`'s own law, one
+// axis over. `Binder` stands in Eval.ckh with the walk that answers it.
 
 fn binder_at(src: Region, len: Int, pos: Int) -> Binder {
    let t = Lexer::next_token(src, len, pos);
@@ -1107,8 +1107,8 @@ fn list_ty_ok(src: Region, tb: Table, lt: ListTy) -> Bool =
 // A word off the roster is -1 in BOTH fields, so the walk that reads it
 // refuses through its ordinary negative-position path. Recognize's pass 1
 // refuses such a declaration before any eval runs, so this is a defensive
-// refusal, never a crash and never a second diagnostic.
-record TyWord { code: Int, after: Int }
+// refusal, never a crash and never a second diagnostic. `TyWord` stands in
+// Eval.ckh with the walk that answers it.
 
 fn bad_ty_word() -> TyWord = TyWord { code: 0 - 1, after: 0 - 1 }
 
@@ -1718,6 +1718,14 @@ fn rec<16> elem_pos_from(src: Region, len: Int, pos: Int, i: Int) -> Int {
 // walk's own refusal on a literal that has no shape.
 fn elem_pos_at(src: Region, len: Int, at: Int, i: Int) -> Int = elem_pos_from(src, len, at, i)
 
+// WHERE the literal at `at` ENDS — the position past its `]`. It is the two
+// walks above composed and no third walk over the same grammar: the LAST
+// element's own position, its skip's extent, and the bracket that must stand
+// there. An empty literal ends at its own `]`.
+fn elem_after(src: Region, len: Int, at: Int, k: Int) -> Int =
+   if k <= 0 { Expect::kind(src, len, at, 45) }
+   else { Expect::kind(src, len, skip_expr(src, len, elem_pos_at(src, len, at, k - 1)), 45) }
+
 // ── the record value: the literal folds, the path reads it ────────────────
 // A record is NOT one number, so it has no value in the fold word: what
 // folds is every one of its Int leaves, each at its own declaration's width.
@@ -1834,6 +1842,25 @@ fn rec<16> fold_elems(src: Region, len: Int, tb: Table, e: Entry, at: Int, k: In
 // reads its list row's `erow`, which is the very same number `Field.row` is.
 fn fold_elem_value(src: Region, len: Int, tb: Table, e: Entry, q: Int) -> EvalOut {
    if e.erow < 0 { eval_leaf_at(src, len, q) } else { fold_rec_value(src, len, tb, e.erow, q) }
+}
+
+// THE list literal law, spelled once — `fold_lit_at`'s twin: the literal at
+// `at` against list row `e`, every element judged at the element type's own
+// declared width, a literal SHORTER than the bound admitted and one LONGER
+// refused (Law 4; the bound is a maximum, docs/values.md). The value is the
+// count the literal WRITES — the one number a reader needs afterwards, and
+// the one the reservation's zeros begin at — and `after` is the position past
+// the `]`. The fold's binder reads it and the emitter reads it, so a literal
+// is judged in ONE place and laid in another (Law 2).
+fn fold_list_at(src: Region, len: Int, tb: Table, e: Entry, at: Int) -> EvalOut {
+   let k = elem_len_at(src, len, at);
+   let ps = elem_after(src, len, at, k);
+   if (k < 0) || (k > e.n) { err_out(1) }
+   else if ps < 0 { err_out(1) }
+   else {
+      let r = fold_elems(src, len, tb, e, at, k, 0);
+      if r.err != 0 { r } else { ok_out(k, ps) }
+   }
 }
 
 // `('.' NAME)+` against a record binding: each link resolves in the row's
@@ -2521,18 +2548,12 @@ fn eval_list_let_at(src: Region, len: Int, cx: Cx, nl: Int, nm: Span, ty: Int, p
       let pb = Expect::kind(src, len, pe, 44);
       if (row < 0) || (pb < 0) { err_out(1) }
       else {
-         let k = elem_len_at(src, len, pb);
-         if (k < 0) || (k > lt.n) { err_out(1) }
-         else {
-            let r = fold_elems(src, len, cx.tb, Table::row_of(cx.tb, row), pb, k, 0);
-            if r.err != 0 { r }
-            else {
-               let ps = Expect::kind(src, len, skip_atom_at(src, len, pe, 0), 52);
-               if ps < 0 { err_out(1) }
-               else if dup_binding(src, cx, nm) { err_out(9) }
-               else { eval_body_at(src, len, ps, with_bind_rec(cx, nm, pb, row), nl + 1) }
-            }
-         }
+         let r = fold_list_at(src, len, cx.tb, Table::row_of(cx.tb, row), pb);
+         let ps = Expect::kind(src, len, r.after, 52);
+         if r.err != 0 { r }
+         else if ps < 0 { err_out(1) }
+         else if dup_binding(src, cx, nm) { err_out(9) }
+         else { eval_body_at(src, len, ps, with_bind_rec(cx, nm, pb, row), nl + 1) }
       }
    }
 }

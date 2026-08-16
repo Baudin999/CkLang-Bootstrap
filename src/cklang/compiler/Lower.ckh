@@ -28,7 +28,12 @@ publishes, so it stays there and calls into these.
 The record local's own laws — the field path (`gpath_at`), the literal
 binder (`gen_lit_at`), the store (`gen_store_at`) and the row's word count
 (`rec_words`, `slot_words`) — are the walk's too: each reads a Table row
-through `GCx.tb` and states rows, and the pipeline names none of them.
+through `GCx.tb` and states rows, and the pipeline names none of them. The
+LIST local's are the same laws one axis over and stand beside them: the
+index path (`gindex_at`), the reservation's binder (`gen_list_let`,
+`gen_elems`), and — because a store and a load must land at ONE address —
+`gtarget_at`, the one walk that answers which frame word a projection names,
+whichever projection reaches it.
 
 Impl and the records' readers in Lower.ck; the cells that run this walk are
 `compile`'s, and stand with `compile` in Gen.ck.
@@ -56,6 +61,14 @@ record GOut {
 //         leaf words: the join of its literal's leaves and of every value
 //         stored into it. A binding carries the ROW, never a copy of the
 //         fields — the law the table's own rows keep (Eval::Slots.r).
+// kind 5: a runtime LIST local — `v` its FIRST ELEMENT word's slot index,
+//         `r` its kind-5 row, and [lo, hi] ONE interval over every element
+//         word of the RESERVATION: the join of its literal's elements, of
+//         the zero the bound's unwritten words carry, and of every value
+//         stored into it. Its two DESCRIPTOR words are numbers the compiler
+//         computes — the position is this slot's own address and the length
+//         the literal's own count — so they occupy nothing and only the
+//         elements are memory (Gen.ckh, the plex).
 //
 // `r` is -1 for every other kind: a number is not a row.
 

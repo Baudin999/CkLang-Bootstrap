@@ -25,6 +25,7 @@ frames", CLAUDE.md §2: the program is a record, instances are fields):
   rlets(F) = Σ_L words(L)   over F's runtime-resident lets
   words(L) = 1              L is a runtime NUMBER
            = size(R)/64     L is `let mut NAME: R = R { … }`
+           = res(R)/64      L is `let mut NAME: List<T,N> = [ … ]`
 
 so a RECORD local is a field of the one record exactly as a scalar local is
 — the Σ-offset law one axis further, the record's own row supplying the
@@ -32,6 +33,17 @@ number (Table.ckh: a row carries `size`).  Every field-addressed load and
 store lands at base + `Eval::field_of`'s prefix sum, converted to words by
 the ONE division there is; nothing in the emitter computes an offset beside
 that law.
+
+A LIST local is that same field one axis over, and `res(R)` is the
+RESERVATION its row states (`Table::list_res` = stride × N), never the
+literal's length: `N` is a maximum (docs/values.md), so every index in
+`0..N-1` is a word the compiler has already computed and the binder lays the
+whole of it — the literal's elements at `Table::list_off`'s offsets, and
+ZERO in every word past them. The list value's own two descriptor words are
+numbers the compiler computes — the position is that first element word's
+address, the length the literal's own count — so, like a folded scalar let,
+they occupy no memory at all. Every index-addressed load and store lands at
+base + `Table::list_off`, converted by that same one division.
 
 carved at prefix-sum offsets from DATA_VADDR, loaded zero-filled by the
 kernel as the image's one RW segment — the emitted program NEVER calls
@@ -73,13 +85,24 @@ list laws are read off the declarations, so this path and the pure one name
 them alike.
 
 THE MUTATION SPELLING is the bootstrap's, one spelling and no second
-(Law 2): `let mut NAME: T = T { … };` binds, `PATH with mut <expr>;` stores.
-Both are RUNTIME constructs — the grammatical skip admits them and Eval's
+(Law 2): `let mut NAME: T = T { … };` and `let mut NAME: List<T,N> = [ … ];`
+bind, `PATH with mut <expr>;` stores — and PATH is one head name with one
+projection, a field word or an index, composed in either order by the ONE
+walk that answers which frame word a projection names, so a store lands
+exactly where a load of the same path reads. Both are RUNTIME constructs —
+the grammatical skip admits them and Eval's
 fold refuses both as err 1, exactly as it refuses the other input-idiom
 productions — so this module is where they are read. A store's value joins
 the local's ONE interval, which is what makes a later load of any of its
 words sound; where the words differ the proof is strict, and strict is
 lawful (soundness is exact, precision is the ratchet).
+
+THE ANNOTATED BINDER is one law on both paths: `Eval::binder_at` is the one
+walk that spells `NAME (':' TYPE)?` and `mut NAME ':' TYPE`, and a value
+MEETS its declared type at the declaration, both ends of its interval inside
+the declared width or err 3 (Law 4, never a mask). What the annotation names
+decides which law binds — a record row and a list row are MEMORY, and every
+other spelling is one value — and no per-type arm stands beside it.
 
 The emitted image (Elf::emit_input_headers): text at TEXT_OFF2, entry =
 main's body compiled in place, its tail value in rax, then the exit

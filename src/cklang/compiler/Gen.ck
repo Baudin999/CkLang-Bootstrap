@@ -661,3 +661,104 @@ test fn the_record_local_counts_and_writes_byte_for_byte() -> Unit {
    Assert::check(g.sealed, "and neither wrote past the size it declared");
    Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
 }
+
+// ── the list in the frame — the emitted local's own cells ─────────────────
+
+// The plex reads the RESERVATION and nothing else: `res(R)/64` words, the
+// bound's, never the literal's — and the list value's own two descriptor
+// words occupy none of it, because a position and a length the compiler
+// computes are numbers, not memory (Law 1, the folded-let precedent).
+test fn a_mutable_list_local_reserves_its_bound_and_not_its_literal() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let short = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nxs[0]\n}\n"::String<512>, r, ir);
+   Assert::check(short.err == 0, "a mutable list local compiles");
+   Assert::check(u64_at(r, 160) == 40, "its FOUR element words stand in the plex though the literal writes two");
+   Assert::check(u64_at(r, 160) == (8 + (8 * 4)), "40 is the carve plus res/64 — the sigma law, spelled");
+   let full = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40, 0, 0];\nxs[0]\n}\n"::String<512>, r, ir);
+   Assert::check(full.err == 0, "a literal that fills the bound compiles");
+   Assert::check(u64_at(r, 160) == 40, "and moves no word — the reservation follows the BOUND, never the length");
+   let two = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 2> = [4, 40];\nxs[0]\n}\n"::String<512>, r, ir);
+   Assert::check(two.err == 0, "a narrower bound compiles");
+   Assert::check(u64_at(r, 160) == 24, "and reserves two words: the bound is the number the plex reads");
+   let plexes = compile_str("mod Main\nrecord P { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut ps: List<P, 2> = [ P { a: 4, b: 40 } ];\nps[0].a\n}\n"::String<512>, r, ir);
+   Assert::check(plexes.err == 0, "a record-element list compiles");
+   Assert::check(u64_at(r, 160) == 40, "and reserves stride x N — two elements of the row's own two words");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+// The store's own laws, all four read off the ONE address law `gtarget_at`
+// states: a store lands where a load of the same path reads, it moves no word
+// of the plex (the local was already the whole reservation), the local's ONE
+// interval covers every element word, and the index is a number the compiler
+// computes or it is no index at all.
+test fn a_list_element_store_lands_in_the_reservation_the_binder_laid() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let held = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nxs[0] + xs[1]\n}\n"::String<512>, r, ir);
+   Assert::check(held.err == 0, "the binder and two index loads compile");
+   // words(main) = the bound's four element words + the ONE temp `xs[0] +
+   // xs[1]` parks its left operand in: plex = 8 + 8*5 = 48.
+   Assert::check(u64_at(r, 160) == 48, "over the bound's four words and the sum's one temp");
+   let stored = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nxs[0] with mut (Bytes::at(q, 0))::Int % 100;\nxs[0] + xs[1]\n}\n"::String<512>, r, ir);
+   Assert::check(stored.err == 0, "a store into one of them compiles");
+   Assert::check(u64_at(r, 160) == 48, "and moves no word of the plex — the local was already memory");
+   Assert::check(stored.size != held.size, "the store is emitted: the image is not the one without it");
+   let past = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [30];\nxs[2] with mut (Bytes::at(q, 0))::Int % 100;\nxs[0] + xs[2]\n}\n"::String<512>, r, ir);
+   Assert::check(past.err == 0, "a store past the written length lands inside the bound");
+   Assert::check(u64_at(r, 160) == 48, "in a word the binder had already laid zero");
+   let wide = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nxs[0] with mut (Bytes::at(q, 0))::Int;\nxs[0] + xs[1]\n}\n"::String<512>, r, ir);
+   Assert::check(wide.err == 2, "0..255 joins the local's ONE interval and 0..510 does not fit the exit");
+   let bound = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nxs[4] with mut 3;\nxs[0]\n}\n"::String<512>, r, ir);
+   Assert::check(bound.err == 15, "a store past the bound names the envelope law, the load's own row");
+   let runtime = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nxs[(Bytes::at(q, 0))::Int]\n}\n"::String<512>, r, ir);
+   Assert::check(runtime.err == 1, "an index the compiler cannot compute is no index (Law 1)");
+   let notalist = compile_str("mod Main\nrecord W { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut w: W = W { a: 4, b: 40 };\nw[0]\n}\n"::String<512>, r, ir);
+   Assert::check(notalist.err == 1, "a record has no index, and the one address law says so");
+   let bare = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [4, 40];\nxs\n}\n"::String<512>, r, ir);
+   Assert::check(bare.err == 1, "and a list is not one number, on the emitted path too");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}
+
+test fn the_list_local_counts_and_writes_byte_for_byte() -> Unit {
+   let base = Floor::mmap(ELF_PAIR + (IR_FIELD)::usize);
+   let a = Region { offset: base, size: ELF_SCRATCH };
+   let b = Region { offset: base + ELF_SCRATCH, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_PAIR, size: (IR_FIELD)::usize };
+   let leaf = compile_twice("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut xs: List<Int, 4> = [30];\nxs[2] with mut (Bytes::at(q, 0))::Int % 100;\nxs[0] + xs[2]\n}\n"::String<512>, a, b, ir);
+   Assert::check(leaf.e1 == 0, "the reservation, the zeros and the store compile");
+   Assert::check(leaf.e1 == leaf.e2, "twice, to the same verdict");
+   Assert::check(leaf.s1 == leaf.s2, "and the same declared size");
+   Assert::check(leaf.same, "the two images are byte-equal");
+   Assert::check(leaf.sealed, "and neither wrote past the size it declared");
+   let plex = compile_twice("mod Main\nrecord P { a: Int, b: Int }\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet mut ps: List<P, 2> = [ P { a: 4, b: 40 } ];\nps[1].a with mut (Bytes::at(q, 0))::Int % 100;\nps[0].a + ps[1].a\n}\n"::String<512>, a, b, ir);
+   Assert::check(plex.e1 == 0, "a record element's own field path stores through the composed offset");
+   Assert::check(plex.e1 == plex.e2, "twice, to the same verdict");
+   Assert::check(plex.s1 == plex.s2, "and the same declared size");
+   Assert::check(plex.same, "the two images are byte-equal");
+   Assert::check(plex.sealed, "and neither wrote past the size it declared");
+   Floor::munmap(base, ELF_PAIR + (IR_FIELD)::usize);
+}
+
+// The annotated binder is ONE law on both paths: `Eval::binder_at` is the one
+// walk, and a value meets its declared type at the declaration, both
+// directions (Law 4). Admitting the annotation where a body folds and
+// refusing it where a body emits would be the per-type carve-out Law 2
+// forbids — this cell is that divergence, closed.
+test fn an_annotated_binder_meets_its_declared_type_on_the_emitted_path_too() -> Unit {
+   let base = Floor::mmap(ELF_SCRATCH + (IR_FIELD)::usize);
+   let r = Region { offset: base, size: ELF_SCRATCH };
+   let ir = Region { offset: base + ELF_SCRATCH, size: (IR_FIELD)::usize };
+   let ok = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet x: Int = 41;\nif n < 1 { x } else { x + 1 }\n}\n"::String<512>, r, ir);
+   Assert::check(ok.err == 0, "an annotated scalar let compiles where the fold accepts one");
+   Assert::check(u64_at(r, 160) == 24, "and its value FOLDS, so only the read's own slot is memory");
+   let over = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet x: u8 = 300;\nif n < 1 { 0 } else { x }\n}\n"::String<512>, r, ir);
+   Assert::check(over.err == 3, "a folded value outside its declared width is refused at the binder");
+   let runtime = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet x: u8 = n;\nif n < 1 { 0 } else { x }\n}\n"::String<512>, r, ir);
+   Assert::check(runtime.err == 3, "and a runtime one whose INTERVAL leaves it is refused the same way — never masked");
+   let fits = compile_str("mod Main\nconst K: Int = 8;\nfn main() -> Int {\nlet p = Floor::mmap((K)::usize);\nlet q = Region { offset: p, size: (K)::usize };\nlet n = Floor::read_bytes(0, q, K);\nlet x: u8 = (Bytes::at(q, 0))::Int;\nif n < 1 { 0 } else { x }\n}\n"::String<512>, r, ir);
+   Assert::check(fits.err == 0, "an interval INSIDE the declared width is the shape — exact, both directions");
+   Floor::munmap(base, ELF_SCRATCH + (IR_FIELD)::usize);
+}

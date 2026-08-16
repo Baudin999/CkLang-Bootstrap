@@ -202,6 +202,13 @@ fn list_is_int(src: Region, lt: ListTy) -> Bool
 fn list_erow(src: Region, tb: Table, lt: ListTy) -> Int
 fn list_ty_ok(src: Region, tb: Table, lt: ListTy) -> Bool
 
+/// <summary>Whether the declared type standing at `pos` is a LIST type
+/// spelling: its head word and nothing more, the ONE lookahead that tells the
+/// two type rosters apart. The grammatical skip, registration, the fold's
+/// binder and the emitter's ask it alike, so none of them can decide it a
+/// second way (Law 2).</summary>
+fn is_list_ty(src: Region, len: Int, pos: Int) -> Bool
+
 // ── the plex: the record declaration and its one Σ-offset law ─────────────
 
 /// <summary>One record declaration's field list, read IN PLACE at the row's
@@ -291,6 +298,21 @@ fn lit_row_at(src: Region, len: Int, tb: Table, pos: Int) -> Int
 /// and lays it afterwards (Law 2: one law, one spelling).</summary>
 fn fold_lit_at(src: Region, len: Int, tb: Table, e: Entry, at: Int) -> EvalOut
 
+/// <summary>THE list literal law, `fold_lit_at`'s twin: the literal at `at`
+/// against list row `e`, every element judged at the element type's own
+/// declared width, a literal SHORTER than the bound admitted and one LONGER
+/// refused (Law 4 — the bound is a maximum, never a length). The value is the
+/// count the literal WRITES, which is where the reservation's zeros begin,
+/// and `after` the position past the `]`. The fold's binder and the emitter
+/// both judge a literal HERE and lay it afterwards (Law 2).</summary>
+fn fold_list_at(src: Region, len: Int, tb: Table, e: Entry, at: Int) -> EvalOut
+
+/// <summary>WHERE element `i` of the literal at `at` stands — the elements
+/// are read in place and never copied, so this position IS the element. The
+/// caller has read the count `fold_list_at` carries, so `i` names an element
+/// the literal writes; -1 is a literal with no shape.</summary>
+fn elem_pos_at(src: Region, len: Int, at: Int, i: Int) -> Int
+
 /// <summary>One Int leaf's initializer: a decimal literal meeting `Int`'s
 /// declared width.</summary>
 fn eval_leaf_at(src: Region, len: Int, pos: Int) -> EvalOut
@@ -326,6 +348,25 @@ fn mul_ovf(a: Int, b: Int) -> Bool
 /// the position after it; a non-decimal token is not the shape (err 1) and
 /// a decimal past the word is err 5.</summary>
 fn eval_int_lit(src: Region, t: Token) -> EvalOut
+
+/// <summary>The binder between `let` and `=`, ONE walk: `NAME (':' TYPE)?`
+/// or the mutable `mut NAME ':' TYPE`, where TYPE is one Ident or a list type
+/// spelling. `ty` is WHERE the declared type stands — a position, never a
+/// copy — and -1 when the binder wears none; `after` is the position past the
+/// binder, negative on a refusal. A MUTABLE local's type is MANIFEST because
+/// it is memory the compiler must size before the first instruction (Law 1).
+/// The grammatical skip, the fold's binder and the emitter's read this one
+/// walk, so no second grammar of a binding can drift from it (Law 2).</summary>
+record Binder { ty: Int, after: Int }
+fn binder_at(src: Region, len: Int, pos: Int) -> Binder
+
+/// <summary>The ascription word at `pos`: its type CODE (`Table::scalar_of`'s
+/// table) and the position after it. A word off the roster — a list type's
+/// head above all — is -1 in BOTH fields, so the walk that reads it refuses
+/// through its ordinary negative path and no per-type arm stands beside
+/// it.</summary>
+record TyWord { code: Int, after: Int }
+fn ty_word_at(src: Region, len: Int, pos: Int) -> TyWord
 
 /// <summary>Whether a parameter list repeats another parameter or any name
 /// the coherence table knows — one visibility set, no shadowing (Law 2).

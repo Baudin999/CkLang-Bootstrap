@@ -125,12 +125,17 @@ fn grow(f: GSlots, i: Int) -> Int {
 }
 
 // One binding's WORDS of the plex: a runtime number is one word, a record
-// local is its row's own Σ-size, and a folded value is none at all (Law 1:
-// a value the compiler computed does not exist at run time).
+// local is its row's own Σ-size, a list local is its row's RESERVATION — the
+// bound's words, never the literal's, because `N` is a maximum and every
+// index in `0..N-1` is a word the compiler has already computed (Law 1) —
+// and a folded value is none at all (Law 1: a value the compiler computed
+// does not exist at run time). A list's own two descriptor words are two such
+// folded numbers, so they occupy nothing: only its elements are memory.
 fn slot_words(tb: Table, f: GSlots, i: Int) -> Int {
    let k = gkind(f, i);
    if k == 1 { 1 }
    else if k == 4 { gmax(0, rec_words(Table::row_of(tb, grow(f, i)).size)) }
+   else if k == 5 { gmax(0, rec_words(Table::list_res(tb, Table::row_of(tb, grow(f, i))))) }
    else { 0 }
 }
 
@@ -195,16 +200,72 @@ fn rec<4> gpath_at(src: Region, len: Int, pos: Int, cx: GCx, row: Int, word: Int
    }
 }
 
-// A field-addressed LOAD: the path resolved against the table, the word it
-// names loaded out of the frame. The interval is the local's own — ONE
+// One PROJECTION path's answer: the frame WORD it names, the position after
+// it, and the text position — a field path emits nothing and carries `at`
+// unchanged, while an index path walks an EXPRESSION, which is a walk and
+// moves one.
+record GIdx { err: Int, word: Int, after: Int, at: Int }
+
+fn gidx_err(e: Int) -> GIdx = GIdx { err: e, word: 0, after: 0, at: 0 }
+
+// `'[' expr ']' ('.' NAME)*` from just after a list local's head name. The
+// index FOLDS — it is a number the compiler computes from source (Law 1),
+// never a computation the machine performs — and it stands inside the
+// DECLARED bound, `0..n-1`, outside which it is err 15: the shared table's
+// envelope row, the carve's and the byte read's own, because it is the same
+// fact and a diagnostic carries one (Law 2). Inside it, `Table::list_off` is
+// the address and no number is computed beside that law.
+//
+// The `('.' NAME)*` tail is `gpath_at` UNCHANGED, entered at the ELEMENT's
+// own row: an `Int` element has no field to descend into and a record element
+// is not one number, and that walk already states both directions.
+fn gindex_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, i: Int) -> GIdx {
+   let e = Table::row_of(cx.tb, grow(cx.fr, i));
+   let pb = Expect::kind(src, len, pos, 44);
+   if pb < 0 { gidx_err(1) }
+   else if cx.pd >= Eval::MAX_PD { gidx_err(8) }
+   else {
+      let ix = gen_expr_at(src, len, pb, gdeeper(cx), at, 0);
+      let pc = Expect::kind(src, len, ix.after, 45);
+      if ix.err != 0 { gidx_err(ix.err) }
+      else if !ix.folded { gidx_err(1) }
+      else if pc < 0 { gidx_err(1) }
+      else if (ix.value < 0) || (ix.value >= e.n) { gidx_err(15) }
+      else {
+         let w = rec_words(Table::list_off(cx.tb, e, ix.value));
+         let p = gpath_at(src, len, pc, cx, e.erow, gval(cx.fr, i) + w, 0);
+         if w < 0 { gidx_err(1) }
+         else { GIdx { err: p.err, word: p.word, after: p.after, at: ix.at } }
+      }
+   }
+}
+
+// THE address law of a projection, whichever projection reaches it: a record
+// local's field path, a list local's index path. ONE law, read by the load
+// and by the store alike, so a store lands exactly at the word a load of the
+// same path reads (Law 2) — the point the bootstrap's own
+// `list_element_store_leaves_its_neighbours` pins. A binding of any other
+// kind names no place at all: a number has no fields and no elements.
+fn gtarget_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, i: Int) -> GIdx {
+   let k = gkind(cx.fr, i);
+   if k == 4 {
+      let p = gpath_at(src, len, pos, cx, grow(cx.fr, i), gval(cx.fr, i), 0);
+      GIdx { err: p.err, word: p.word, after: p.after, at: at }
+   }
+   else if k == 5 { gindex_at(src, len, pos, cx, at, i) }
+   else { gidx_err(1) }
+}
+
+// A projection-addressed LOAD: the path resolved against the table, the word
+// it names loaded out of the frame. The interval is the local's own — ONE
 // interval over its leaf words, so the proof is sound whichever word the
 // path names and STRICT where the words differ. Strict is lawful, lax is
 // not (Gen.ckh: soundness is exact, precision is the ratchet).
-fn gen_field_load(src: Region, len: Int, cx: GCx, at: Int, t: Token, i: Int) -> GOut {
-   let p = gpath_at(src, len, t.span.end, cx, grow(cx.fr, i), gval(cx.fr, i), 0);
+fn gen_proj_load(src: Region, len: Int, cx: GCx, at: Int, t: Token, i: Int) -> GOut {
+   let p = gtarget_at(src, len, t.span.end, cx, at, i);
    if p.err != 0 { gerr(p.err) }
    else {
-      let at1 = e_load(cx, at, slot_addr(cx, p.word));
+      let at1 = e_load(cx, p.at, slot_addr(cx, p.word));
       grun(glo(cx.fr, i), ghi(cx.fr, i), p.after, at1, 0, false)
    }
 }
@@ -268,6 +329,81 @@ fn gen_lit_field(src: Region, len: Int, cx: GCx, at: Int, fs: Fields, i: Int, q:
          if pb < 0 { glit_err(1) }
          else { gen_lit_at(src, len, cx, at, Table::row_of(cx.tb, k), pb, w) }
       }
+   }
+}
+
+// ── the list in the frame — the reservation is laid whole ─────────────────
+// A `let mut NAME: List<T,N> = [ … ]` local IS memory, and the memory is the
+// RESERVATION the bound names, never the literal's length: `N` is a maximum
+// (docs/values.md), so every index in `0..N-1` is a word this walk has
+// already computed. The elements the literal writes are laid at
+// `Table::list_off`'s own offsets and every word past them is laid ZERO —
+// that zero is not a convenience but the value that IS there, which is why
+// the fold reads the same number out of the same element.
+//
+// rec<16>: `Table::MAX_LIST_N` elements, one per turn. The record cycle it
+// enters stands strictly BELOW it and never calls back — a field's declared
+// type is `Int` or a record, never a list — exactly as `Eval::fold_elems`
+// measures the same walk.
+fn rec<16> gen_elems(src: Region, len: Int, cx: GCx, at: Int, e: Entry, pb: Int, base: Int, k: Int, i: Int, lo: Int, hi: Int) -> GLit {
+   if i >= k { gen_zeros(cx, at, e, base, k, lo, hi) }
+   else {
+      let w = rec_words(Table::list_off(cx.tb, e, i));
+      let q = Eval::elem_pos_at(src, len, pb, i);
+      if (w < 0) || (q < 0) { glit_err(1) }
+      else {
+         let r = gen_elem(src, len, cx, at, e, q, base + w);
+         if r.err != 0 { r }
+         else { gen_elems(src, len, cx, r.at, e, pb, base, k, i + 1, gmin(lo, r.lo), gmax(hi, r.hi)) }
+      }
+   }
+}
+
+// ONE element at its declared type — `gen_lit_field`'s law, one axis over:
+// an `Int` element is its decimal as one immediate stored at the word, and a
+// record element is that record's own literal laid from the same word by the
+// walk that already lays one. The store lands even where the leaf FOLDS, for
+// the mutable local's own reason (Gen.ckh, the plex).
+fn gen_elem(src: Region, len: Int, cx: GCx, at: Int, e: Entry, q: Int, w: Int) -> GLit {
+   if e.erow < 0 {
+      let v = Eval::eval_leaf_at(src, len, q);
+      if v.err != 0 { glit_err(v.err) }
+      else {
+         let a1 = e_imm(cx, at, v.value);
+         GLit { err: 0, at: e_store(cx, a1, slot_addr(cx, w)), lo: v.value, hi: v.value }
+      }
+   }
+   else {
+      let pb = Expect::kind(src, len, Lexer::next_token(src, len, q).span.end, 40);
+      if pb < 0 { glit_err(1) }
+      else { gen_lit_at(src, len, cx, at, Table::row_of(cx.tb, e.erow), pb, w) }
+   }
+}
+
+// The reservation past the written elements: every word from element `k` to
+// the bound, laid ZERO. A literal that writes the whole bound leaves none,
+// and the interval joins the 0 exactly when a word carries one — over-cover
+// is as wrong as under (Law 4).
+fn gen_zeros(cx: GCx, at: Int, e: Entry, base: Int, k: Int, lo: Int, hi: Int) -> GLit {
+   let w0 = rec_words(Table::list_off(cx.tb, e, k));
+   let wn = rec_words(Table::list_res(cx.tb, e));
+   if (w0 < 0) || (wn < 0) { glit_err(1) }
+   else if w0 >= wn { GLit { err: 0, at: at, lo: lo, hi: hi } }
+   else {
+      GLit { err: 0, at: gen_zero_words(cx, at, base + w0, wn - w0, 0),
+         lo: gmin(lo, 0), hi: gmax(hi, 0) }
+   }
+}
+
+// rec<256>: `Table::MAX_LIST_N` elements of at most `Table::MAX_RECORDS` ×
+// `Table::MAX_FIELDS` words each — the widest reservation the two rosters
+// admit, and this walk's whole envelope by pigeonhole.
+fn rec<256> gen_zero_words(cx: GCx, at: Int, w0: Int, n: Int, i: Int) -> Int {
+   if i >= n { at }
+   else {
+      let a1 = e_imm(cx, at, 0);
+      let a2 = e_store(cx, a1, slot_addr(cx, w0 + i));
+      gen_zero_words(cx, a2, w0, n, i + 1)
    }
 }
 
@@ -813,7 +949,10 @@ fn gen_atom_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int, d: Int) -> GOu
 
 // A bare name: the frame first, then an Int const — Eval's mode-1 law. An
 // address or a region is not a value (docs/sizes.md §"The region's address
-// is not a value"): kinds 2 and 3 refuse in every NUMBER position.
+// is not a value"): kinds 2 and 3 refuse in every NUMBER position. A record
+// and a list are not one number either, and the very same refusal states it:
+// a projection is what reads them, and a name standing with no projection
+// reaches `gtarget_at` with nothing for either walk to resolve.
 fn gen_name_at(src: Region, len: Int, cx: GCx, at: Int, t: Token) -> GOut {
    let i = gidx(src, cx.fr, t.span);
    if i >= 0 {
@@ -823,7 +962,7 @@ fn gen_name_at(src: Region, len: Int, cx: GCx, at: Int, t: Token) -> GOut {
          let at1 = e_load(cx, at, slot_addr(cx, gval(cx.fr, i)));
          grun(glo(cx.fr, i), ghi(cx.fr, i), t.span.end, at1, 0, false)
       }
-      else if kd == 4 { gen_field_load(src, len, cx, at, t, i) }
+      else if (kd == 4) || (kd == 5) { gen_proj_load(src, len, cx, at, t, i) }
       else { gerr(1) }
    }
    else {
@@ -1420,81 +1559,144 @@ record LetStep { err: Int, is_let: Bool, pos: Int, at: Int, tmax: Int, hit: Bool
 fn let_err(e: Int, fr: GSlots) -> LetStep =
    LetStep { err: e, is_let: false, pos: 0, at: 0, tmax: 0, hit: false, fr: fr }
 
-// One `let NAME = expr;` — a folded value binds without memory, a runtime
-// value takes the next slot and is stored (over-written, never freed).
+// One `let BINDER '=' expr ';'`. The binder is `Eval::binder_at`'s ONE walk —
+// the very walk the grammatical skip and registration read — so an annotation
+// is a POSITION this pass reads and never a grammar it respells (Law 2), and
+// the emitted path admits exactly the binders the fold does. What the
+// annotation names decides which law binds: a list row and a record row are
+// MEMORY, and everything else is one value.
 fn gen_let_step(src: Region, len: Int, pos: Int, cx: GCx, at: Int, nl: Int) -> LetStep {
    let t = Lexer::next_token(src, len, pos);
    if Lexer::kind_code(t.kind) != 128 { LetStep { err: 0, is_let: false, pos: pos, at: at, tmax: 0, hit: false, fr: cx.fr } }
    else if nl >= Eval::MAX_LETS { let_err(14, cx.fr) }
-   else if Lexer::kind_code(Lexer::next_token(src, len, t.span.end).kind) == 129 {
-      gen_let_mut(src, len, Lexer::next_token(src, len, t.span.end).span.end, cx, at)
-   }
    else {
-      let nm = Lexer::next_token(src, len, t.span.end);
+      let mt = Lexer::next_token(src, len, t.span.end);
+      let mu = Lexer::kind_code(mt.kind) == 129;
+      let nm = Lexer::next_token(src, len, if mu { mt.span.end } else { t.span.end });
+      let b = Eval::binder_at(src, len, t.span.end);
+      let pe = Expect::kind(src, len, b.after, 59);
       if Lexer::kind_code(nm.kind) != 1 { let_err(1, cx.fr) }
+      else if pe < 0 { let_err(1, cx.fr) }
+      else if !mu { gen_val_let(src, len, cx, at, nm.span, b.ty, pe) }
+      // A mutable binder's annotation is mandatory in `binder_at` itself, so
+      // `pe` already refused where it is missing; this is that walk's own
+      // defensive refusal, never a second law.
+      else if b.ty < 0 { let_err(1, cx.fr) }
+      else if Eval::is_list_ty(src, len, b.ty) { gen_list_let(src, len, cx, at, nm.span, b.ty, pe) }
+      else { gen_rec_let(src, len, cx, at, nm.span, b.ty, pe) }
+   }
+}
+
+// The binding of one VALUE, annotated or not, by ONE law: the initializer is
+// walked, and where the binder declares a type the value MEETS it — both
+// ends of its interval inside the declared width, both directions, err 3
+// otherwise. That is `Eval::eval_ty_let_at`'s law over an emitted binding,
+// and admitting an annotation on one path while refusing it on the other
+// would be the per-type carve-out Law 2 forbids. A spelling no NUMBER roster
+// carries — a list type's head above all — is no value binder at all (err 1),
+// which is where the memory binders' own refusal already stood.
+//
+// An UNANNOTATED binder declares the fold word — `Int`, code 1 — which is
+// every value this path carries, so the same one law measures it and no arm
+// stands beside that either.
+//
+// A folded value binds without memory; a runtime value takes the next slot
+// and is stored (over-written, never freed).
+fn gen_val_let(src: Region, len: Int, cx: GCx, at: Int, nm: Span, ty: Int, pe: Int) -> LetStep {
+   let code = if ty < 0 { 1 } else { Eval::ty_word_at(src, len, ty).code };
+   if !Table::is_number(code) { let_err(1, cx.fr) }
+   else {
+      let v = gen_expr_at(src, len, pe, cx, at, 0);
+      if v.err != 0 { let_err(v.err, cx.fr) }
       else {
-         let pe = Expect::kind(src, len, nm.span.end, 59);
-         if pe < 0 { let_err(1, cx.fr) }
+         let ps = Expect::kind(src, len, v.after, 52);
+         if ps < 0 { let_err(1, cx.fr) }
+         else if !(Table::fit_ok(code, v.lo) && Table::fit_ok(code, v.hi)) { let_err(3, cx.fr) }
+         else if gdup(src, cx, nm) { let_err(9, cx.fr) }
+         else if v.folded {
+            LetStep { err: 0, is_let: true, pos: ps, at: v.at, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm, 0, v.value, 0 - 1, v.value, v.value) }
+         }
          else {
-            let v = gen_expr_at(src, len, pe, cx, at, 0);
-            if v.err != 0 { let_err(v.err, cx.fr) }
-            else {
-               let ps = Expect::kind(src, len, v.after, 52);
-               if ps < 0 { let_err(1, cx.fr) }
-               else if gdup(src, cx, nm.span) { let_err(9, cx.fr) }
-               else if v.folded {
-                  LetStep { err: 0, is_let: true, pos: ps, at: v.at, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 0, v.value, 0 - 1, v.value, v.value) }
-               }
-               else {
-                  let idx = grt(cx.tb, cx.fr);
-                  let at2 = e_store(cx, v.at, slot_addr(cx, idx));
-                  LetStep { err: 0, is_let: true, pos: ps, at: at2, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm.span, 1, idx, 0 - 1, v.lo, v.hi) }
-               }
-            }
+            let idx = grt(cx.tb, cx.fr);
+            let at2 = e_store(cx, v.at, slot_addr(cx, idx));
+            LetStep { err: 0, is_let: true, pos: ps, at: at2, tmax: v.tmax, hit: v.hit, fr: gbind(cx.fr, nm, 1, idx, 0 - 1, v.lo, v.hi) }
          }
       }
    }
 }
 
 // `let mut NAME ':' T '=' T { … } ';'` — the bootstrap's own mutable-local
-// spelling, from just after the `mut`. The local takes `words(T)` words of
+// spelling, read from the two positions the binder walk answered: `ty` where
+// the declared type stands and `pe` just after the `=`. The local takes
+// `words(T)` words of
 // the plex at the next free word; the literal is judged by the fold's ONE
 // law and then laid at the table's own offsets; and the binding carries the
 // ROW, never a copy of the fields. The type is MANIFEST because the size is
 // read off a declared row — a size is never inferred from a value (Law 1).
-fn gen_let_mut(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> LetStep {
-   let nm = Lexer::next_token(src, len, pos);
-   let pc = Expect::kind(src, len, nm.span.end, 51);
-   if Lexer::kind_code(nm.kind) != 1 { let_err(1, cx.fr) }
-   else if pc < 0 { let_err(1, cx.fr) }
+fn gen_rec_let(src: Region, len: Int, cx: GCx, at: Int, nm: Span, ty: Int, pe: Int) -> LetStep {
+   let row = Table::index_of(src, cx.tb, Lexer::next_token(src, len, ty).span);
+   let e = Table::row_of(cx.tb, row);
+   if row < 0 { let_err(1, cx.fr) }
+   else if e.kind != 4 { let_err(1, cx.fr) }
+   else if rec_words(e.size) < 0 { let_err(1, cx.fr) }
+   else if Eval::lit_row_at(src, len, cx.tb, pe) != row { let_err(1, cx.fr) }
    else {
-      let ty = Lexer::next_token(src, len, pc);
-      let row = Table::index_of(src, cx.tb, ty.span);
-      let e = Table::row_of(cx.tb, row);
-      if row < 0 { let_err(1, cx.fr) }
-      else if e.kind != 4 { let_err(1, cx.fr) }
-      else if rec_words(e.size) < 0 { let_err(1, cx.fr) }
+      let pb = Expect::kind(src, len, Lexer::next_token(src, len, pe).span.end, 40);
+      let chk = Eval::fold_lit_at(src, len, cx.tb, e, pb);
+      if pb < 0 { let_err(1, cx.fr) }
+      else if chk.err != 0 { let_err(chk.err, cx.fr) }
       else {
-         let pe = Expect::kind(src, len, ty.span.end, 59);
-         if pe < 0 { let_err(1, cx.fr) }
-         else if Eval::lit_row_at(src, len, cx.tb, pe) != row { let_err(1, cx.fr) }
+         let ps = Expect::kind(src, len, chk.after, 52);
+         if ps < 0 { let_err(1, cx.fr) }
+         else if gdup(src, cx, nm) { let_err(9, cx.fr) }
          else {
-            let pb = Expect::kind(src, len, Lexer::next_token(src, len, pe).span.end, 40);
-            let chk = Eval::fold_lit_at(src, len, cx.tb, e, pb);
-            if pb < 0 { let_err(1, cx.fr) }
-            else if chk.err != 0 { let_err(chk.err, cx.fr) }
+            let base = grt(cx.tb, cx.fr);
+            let ly = gen_lit_at(src, len, cx, at, e, pb, base);
+            if ly.err != 0 { let_err(ly.err, cx.fr) }
             else {
-               let ps = Expect::kind(src, len, chk.after, 52);
-               if ps < 0 { let_err(1, cx.fr) }
-               else if gdup(src, cx, nm.span) { let_err(9, cx.fr) }
+               LetStep { err: 0, is_let: true, pos: ps, at: ly.at, tmax: 0, hit: false,
+                  fr: gbind(cx.fr, nm, 4, base, row, ly.lo, ly.hi) }
+            }
+         }
+      }
+   }
+}
+
+// `let mut NAME ':' 'List' '<' T ',' N '>' '=' '[' … ']' ';'` — the same
+// binder one axis over, and every line of it the record binder's with the
+// element roster read where the field roster stands. The row is the one
+// `Eval::register` already made from this very annotation; the literal is
+// judged against THAT row by the fold's ONE law (`Eval::fold_list_at`) and
+// then laid; and the binding carries the ROW and its first ELEMENT word.
+//
+// The local takes the RESERVATION's words, never the literal's: the bound is
+// a maximum, so the words past the literal are laid ZERO and the binding's
+// ONE interval joins that zero — the same number the fold answers for an
+// element inside the bound the literal never wrote.
+fn gen_list_let(src: Region, len: Int, cx: GCx, at: Int, nm: Span, ty: Int, pe: Int) -> LetStep {
+   let lt = Eval::list_ty_at(src, len, ty);
+   if lt.err != 0 { let_err(lt.err, cx.fr) }
+   else if !Eval::list_ty_ok(src, cx.tb, lt) { let_err(1, cx.fr) }
+   else {
+      let row = Table::list_index(cx.tb, Eval::list_erow(src, cx.tb, lt), lt.n);
+      let pb = Expect::kind(src, len, pe, 44);
+      if (row < 0) || (pb < 0) { let_err(1, cx.fr) }
+      else {
+         let e = Table::row_of(cx.tb, row);
+         let chk = Eval::fold_list_at(src, len, cx.tb, e, pb);
+         if chk.err != 0 { let_err(chk.err, cx.fr) }
+         else if rec_words(Table::list_res(cx.tb, e)) < 0 { let_err(1, cx.fr) }
+         else {
+            let ps = Expect::kind(src, len, chk.after, 52);
+            if ps < 0 { let_err(1, cx.fr) }
+            else if gdup(src, cx, nm) { let_err(9, cx.fr) }
+            else {
+               let base = grt(cx.tb, cx.fr);
+               let ly = gen_elems(src, len, cx, at, e, pb, base, chk.value, 0, Table::MAX_INT, Table::MIN_INT);
+               if ly.err != 0 { let_err(ly.err, cx.fr) }
                else {
-                  let base = grt(cx.tb, cx.fr);
-                  let ly = gen_lit_at(src, len, cx, at, e, pb, base);
-                  if ly.err != 0 { let_err(ly.err, cx.fr) }
-                  else {
-                     LetStep { err: 0, is_let: true, pos: ps, at: ly.at, tmax: 0, hit: false,
-                        fr: gbind(cx.fr, nm.span, 4, base, row, ly.lo, ly.hi) }
-                  }
+                  LetStep { err: 0, is_let: true, pos: ps, at: ly.at, tmax: 0, hit: false,
+                     fr: gbind(cx.fr, nm, 5, base, row, ly.lo, ly.hi) }
                }
             }
          }
@@ -1513,21 +1715,21 @@ fn store_err(e: Int, fr: GSlots) -> Stores =
 
 // ONE store: the path resolves against the table and the value lands at THAT
 // word — the same address a load of the same path reads, spelled once
-// (`gpath_at`). The local's interval JOINS the stored value's, which is what
-// makes every later load of any of its words sound.
+// (`gtarget_at`), whichever projection reaches it. The local's interval JOINS
+// the stored value's, which is what makes every later load of any of its
+// words sound.
 fn gen_store_at(src: Region, len: Int, pos: Int, cx: GCx, at: Int) -> Stores {
    let hd = Lexer::next_token(src, len, pos);
    let i = gidx(src, cx.fr, hd.span);
    if i < 0 { store_err(1, cx.fr) }
-   else if gkind(cx.fr, i) != 4 { store_err(1, cx.fr) }
    else {
-      let p = gpath_at(src, len, hd.span.end, cx, grow(cx.fr, i), gval(cx.fr, i), 0);
+      let p = gtarget_at(src, len, hd.span.end, cx, at, i);
       if p.err != 0 { store_err(p.err, cx.fr) }
       else {
          let pm = Expect::kind(src, len, Expect::kind(src, len, p.after, 142), 129);
          if pm < 0 { store_err(1, cx.fr) }
          else {
-            let v = gen_expr_at(src, len, pm, cx, at, 0);
+            let v = gen_expr_at(src, len, pm, cx, p.at, 0);
             if v.err != 0 { store_err(v.err, cx.fr) }
             else {
                let ps = Expect::kind(src, len, v.after, 52);
