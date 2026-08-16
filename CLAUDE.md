@@ -240,8 +240,19 @@ object → linked binary → runs in the `ck` container, emitting the meta strea
 No git hooks. Run the gate manually: `./scripts/test-rotate.sh`
 (wraps `scripts/test.sh`; direct invocation refuses — broken core).
 
-A change confined to `src/cklang/` verifies its corpus rows with
-`./scripts/corpus-selfhost.sh` — no cargo, no Rust rebuilt. That is the dev
-loop, never the gate: `tests/corpus_pure/` is the SELF-HOSTED compiler's
-oracle only (the bootstrap answers to `tests/capability/` and the matrix),
-and `cargo test -p ck_driver --test corpus_pure` is what decides.
+A change confined to `src/cklang/` is gated by
+`./scripts/corpus-selfhost.sh` (owner ruling, 2026-08-16) — no cargo, no
+Rust rebuilt: ONE bootstrap compile of `ckc.ck`, then every corpus row
+through the emitted compiler, asserting the same laws as the cargo harness
+(pin agreement, one image per pin-group, an input row's two compiles one
+image). The full no-args run is the gate; a subset run is the dev loop.
+`tests/corpus_pure/` remains the SELF-HOSTED compiler's oracle only (the
+bootstrap answers to `tests/capability/` and the matrix), and any change
+touching Rust — an `EXCLUDED` entry included — answers to
+`cargo test -p ck_driver --test corpus_pure`.
+
+**Two compilers, two stdlib roots (owner, 2026-08-16):** the bootstrap
+(`ckc`, Rust — `tests/corpus/`, `tests/capability/`, the matrix) always
+takes `--stdlib tests/corpus/stdlib`; the standalone compiler
+(`src/cklang/compiler`, tested by `tests/corpus_pure/`) always takes
+`--stdlib src/cklang/stdlib`. No other pairing exists.

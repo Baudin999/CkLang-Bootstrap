@@ -46,9 +46,14 @@
 //! One global lock serializes every container drive (CLAUDE.md §5: the
 //! machine is finite — one build/test at a time, never parallel suites).
 //!
-//! This target is the enforced gate (CLAUDE.md §7). A change confined to
-//! `src/cklang/` needs no Rust rebuilt to be verified: `scripts/corpus-selfhost.sh`
-//! replays this same selfhost leg through the already-built `ckc`, row for row.
+//! This target is the enforced gate for any change touching Rust (CLAUDE.md
+//! §7). A change confined to `src/cklang/` is gated by
+//! `scripts/corpus-selfhost.sh` instead (owner ruling, 2026-08-16): it needs
+//! no Rust rebuilt and asserts these same laws — pin agreement, one image per
+//! pin-group, an input row's two-compiles-one-image — through the
+//! already-built `ckc`, with ONE bootstrap compile of `ckc.ck` serving every
+//! row. An [`EXCLUDED`] entry lives here, so writing one is a Rust change and
+//! answers to this target.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -432,14 +437,16 @@ fn run_emitted(name: &str, image: &Path, input: &[u8]) -> i32 {
     exit_code(status, "the self-host-emitted ELF")
 }
 
-/// `ckc --container ck-test --work <work> run <dir> --stdlib <corpus stdlib>`
+/// `ckc --container ck-test --work <work> run <dir> --stdlib src/cklang/stdlib`
 /// — the one container drive this harness makes, and it drives exactly one
-/// project: the self-hosted compiler. No stdin is piped, because the run being
-/// driven is a COMPILE: a corpus row's input reaches the program it was pinned
-/// for on the host, at the emitted ELF's fd 0 ([`run_emitted`]), and never
-/// through a container at all.
+/// project: the self-hosted compiler, against ITS OWN stdlib root (owner
+/// ruling, 2026-08-16: the standalone compiler takes `src/cklang/stdlib`;
+/// the bootstrap and the old corpus keep `tests/corpus/stdlib`). No stdin is
+/// piped, because the run being driven is a COMPILE: a corpus row's input
+/// reaches the program it was pinned for on the host, at the emitted ELF's
+/// fd 0 ([`run_emitted`]), and never through a container at all.
 fn ck_run(work: &str, dir: &Path) -> std::process::ExitStatus {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    let stdlib = repo_root().join("src").join("cklang").join("stdlib");
     Command::new(ck_binary())
         .args([
             "--container",

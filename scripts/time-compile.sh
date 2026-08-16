@@ -90,26 +90,71 @@ E_CPU="$(pick_core e)" || { echo "time-compile: REFUSED — no healthy online E-
 # ── build (the protocol's own first step) ─────────────────────────────────
 if [ "$BUILD" = 1 ]; then
    BUILD_LOG="$(mktemp)"
+   # The build's `ckc run` also EXECS the linked compiler once, and the
+   # compiler reads `input.ck` from the work dir — seed it with the first
+   # workload (sample() re-asks its verdict); an unseeded dir exits 65
+   # (input unreadable) and would masquerade as a build failure. The old
+   # binary is removed first so its existence after the run tells the truth:
+   # binary missing = ckc.ck did not build; binary present = it built, and a
+   # non-zero exit was the compiler refusing the workload.
+   mkdir -p "$WORK"
+   rm -f "$WORK/compiler"
+   cp "${SOURCES[0]}" "$WORK/input.ck"
+   # The standalone compiler compiles against ITS OWN root,
+   # `src/cklang/stdlib` (owner ruling, 2026-08-16); the bootstrap and the
+   # old corpus keep `tests/corpus/stdlib`.
    if ! "$CKC" --container ck-test --work timing run "$REPO/src/cklang/compiler" \
          --stdlib "$REPO/src/cklang/stdlib" >"$BUILD_LOG" 2>&1; then
       cat "$BUILD_LOG" >&2; rm -f "$BUILD_LOG"
-      echo "time-compile: REFUSED — the compiler build failed" >&2; exit 1
+      if [ ! -x "$WORK/compiler" ]; then
+         echo "time-compile: REFUSED — the compiler build failed" >&2
+      else
+         echo "time-compile: REFUSED — the built compiler refused ${SOURCES[0]}" >&2
+      fi
+      exit 1
    fi
    rm -f "$BUILD_LOG"
 fi
 [ -x "$WORK/compiler" ] || { echo "time-compile: REFUSED — $WORK/compiler is missing" >&2; exit 1; }
 BIN_B="$(wc -c < "$WORK/compiler")"
-# The plex is DERIVED in source (PLEX_SIZE = Lexer::MAX_SOURCE + ELF_CARVE);
-# read the two declared numbers and fold the same sum here.
-MAXS="$(sed -n 's|^const MAX_SOURCE: Int = \([0-9]*\);$|\1|p' "$REPO/src/cklang/compiler/Lexer.ckh")"
-ELFC="$(sed -n 's|^const ELF_CARVE: Int = \([0-9]*\);$|\1|p' "$REPO/src/cklang/compiler/Main.ck")"
-{ [ -n "$MAXS" ] && [ -n "$ELFC" ]; } \
-   || { echo "time-compile: REFUSED — MAX_SOURCE/ELF_CARVE not found; the plex derivation moved" >&2; exit 78; }
-PLEX=$((MAXS + ELFC))
+
+# ── plex reservation: the MACHINE folds the sum (Law 3) ───────────────────
+# PLEX_SIZE is a const GRAPH (Main.ck over Lexer/Gen/Ir), not two literals;
+# bash re-deriving it has broken twice (a5f6dc08, c51e75d1). Instead a probe
+# project — the compiler's own modules, Main.ck's own `const` lines, and a
+# main that RETURNS one byte of PLEX_SIZE — is compiled per byte and its
+# exit code read. Drift REFUSES: a moved or renamed declaration fails the
+# probe's compile; nothing here can report a stale number.
+PROBE_ROOT="$(mktemp -d)"
+PROBE="$PROBE_ROOT/plex-probe"
+PROBE_WORK=/tmp/ck-work/timing-plex
+DATA="$(mktemp)"
+trap 'rm -rf "$PROBE_ROOT" "$PROBE_WORK" "$DATA"' EXIT
+mkdir -p "$PROBE"
+cp "$REPO"/src/cklang/compiler/* "$PROBE"/
+rm "$PROBE/Main.ck"
+PLEX=0
+for div in 16777216 65536 256 1; do
+   {
+      echo "mod Main"
+      echo
+      grep '^const ' "$REPO/src/cklang/compiler/Main.ck"
+      echo "fn main() -> Int = (PLEX_SIZE / $div) % 256"
+   } > "$PROBE/Main.ck"
+   rm -f "$PROBE_WORK/plex-probe"
+   PROBE_LOG="$(mktemp)"
+   "$CKC" --container ck-test --work timing-plex run "$PROBE" \
+      --stdlib "$REPO/src/cklang/stdlib" >"$PROBE_LOG" 2>&1 && byte=0 || byte=$?
+   if [ ! -x "$PROBE_WORK/plex-probe" ]; then
+      cat "$PROBE_LOG" >&2; rm -f "$PROBE_LOG"
+      echo "time-compile: REFUSED — the plex probe did not compile; the plex derivation moved" >&2
+      exit 78
+   fi
+   rm -f "$PROBE_LOG"
+   PLEX=$((PLEX * 256 + byte))
+done
 
 # ── one measured sample: $1 source, $2 cpu — sets MEAN SD MIN P50 P95 P99 MAX
-DATA="$(mktemp)"
-trap 'rm -f "$DATA"' EXIT
 sample() {
    local src="$1" cpu="$2" expected rc fails t0 t1
    expected="$(sed -n '1s|^// exit: \([0-9]\{1,3\}\)$|\1|p' "$src")"
