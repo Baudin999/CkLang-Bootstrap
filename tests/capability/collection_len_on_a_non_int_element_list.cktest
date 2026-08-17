@@ -1,0 +1,64 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+//
+// CELL: `Collection::len` answers for a list whose element is NOT `Int`.
+//
+// Law:     `len` is the LIVE COUNT, a word of the value; the BOUND is the
+//          type-level number. `List<T, size>` declares
+//          `(| position: usize, len: usize |)`, and neither word depends on
+//          `T` — so the element type cannot decide whether a length is
+//          readable. (`Types.ck`: "the live count, always ≤ size".)
+// Position: the CALL SITE, in an ordinary app naming the stdlib impl — the
+//          only position a library function has.
+//
+// WHY THIS CELL EXISTS, and it is a negative result about somewhere else.
+// `tests/examples/fermi/Main3.ck` in the CkLang repo declares its corpus as
+// `const sources: List<String<64>, 256>` and then carries the count a SECOND
+// time, as `const SOURCE_COUNT`, with this note against it: *"It should be
+// `Collection::len` off the list itself; the self-hosted stdlib carries no
+// `Collection` impl for `List` (E0728)"*. Two places holding one number is
+// exactly what this language exists to abolish, so the refusal was worth
+// probing here before anyone fixed anything.
+//
+// The bootstrap does NOT carry that refusal. `List.ck`'s
+// `impl Collection<List<Int, n>, Int>` serves this call, and the element being
+// `String<64>` rather than `Int` does not stop it — which is what makes the
+// cell worth pinning rather than folding into `list_fn_len` (that one is
+// `List<Int, 8>`, so it can never distinguish "the impl is found" from "the
+// impl is found for THIS element"). The E0728 Main3 reports belongs to the
+// SELF-HOSTED stdlib (`src/cklang/stdlib/`), which has no `List.ck` at all;
+// this repo's oracle stdlib is the file that has one to copy.
+//
+// The bound is 4 and the answer is 1, so `len` is what was written, not the
+// reservation — the same both-directions read `list_bound_is_a_maximum` makes
+// from the other side.
+//
+// THE TWO NUMBERS ARE DIFFERENT NUMBERS, and `ckc sizes` prices the difference
+// rather than asserting it. Holding this program fixed and moving ONLY the
+// bound:
+//
+//     List<String<64>, 4>      fn main     672 B
+//     List<String<64>, 8>      fn main    1312 B
+//     List<String<64>, 64>     fn main   10272 B
+//
+// which is `32 + 160·bound` exactly — linear in the BOUND, at 160 B per slot,
+// across a 16× spread. The live count is 1 in all three and never appears in
+// the frame. So the reservation is a number the compiler computes from source
+// (Law 1) while `len` reads a word of the value, and a `Collection` impl that
+// answered `len` from the type — or a reservation that followed the length —
+// would show up here as a flat column or a constant one. Neither does.
+
+mod Main
+
+fn main() -> Int {
+  let sources: List<String<64>, 4> = [ "Main3.ck"::String<64> ]::<String<64>, 4>;
+  match Collection::len(sources) == 1::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

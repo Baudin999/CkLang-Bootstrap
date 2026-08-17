@@ -1,0 +1,59 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `List` composes `Collection<T, size>`, which composes
+// `Sized<T, size>`, so `size_of` is DECLARED on every list and there is no
+// impl anywhere that answers it. Declared ≠ actual, and the stdlib cannot
+// close it from its own side (two walls, below).
+//
+// CELL: `size_of` — a collection's BOUND, asked of the collection.
+//
+// Law:     Law 1 — "every size, offset, capacity and location is a number the
+//          compiler computes from source". `Types.ck` splits the two numbers a
+//          collection carries and gives each its own method: `Sized::size_of`
+//          is the BOUND (compile-time, `-> Size`), `Collection::len` is the
+//          LIVE COUNT (a word of the descriptor, `-> usize`, "always ≤ size").
+//          `len` runs — `list_fn_len`, and
+//          `collection_len_on_a_non_int_element_list` for the element-generic
+//          half. `size_of` is the compile-time half of the same pair and it
+//          has never been reachable.
+// Position: the CALL SITE — the only position a library method has. The bound
+//          is `4` and it is written one line above the call, so this is the
+//          case where the answer is provable if anything is.
+//
+// WHY THE STDLIB CANNOT FIX THIS, measured rather than assumed. Both walls
+// were probed standalone against this compiler:
+//
+//   1. **The impl head's free const is not in scope in a method body.**
+//      `impl Collection<List<Int, n>, n> { fn size_of(c: List) -> Size = n }`
+//      is E0301, "cannot find `n` in this scope" — the head BINDS `n` (that is
+//      what makes one impl serve every bound) and the body cannot read it. So
+//      the one expression `size_of` exists to return cannot be written.
+//   2. **The parameter-as-field rule is not live.** `c.size` — the reading
+//      `tests/corpus/types/Bounded.ck` documents, where a lowercase trait
+//      parameter contributes a field of the same name — is E0718, "no field
+//      `size` on type `List`". So there is no second spelling either.
+//
+// And nothing forces the impl to exist in the first place: a `composes` clause
+// with no matching impl is accepted silently (probed: a bare
+// `newtype Bag<size: Size> = (| position, len |) composes Tally<Bag, size>`
+// with no `impl Tally` checks CLEAN). That is the third face of one defect —
+// the clause is a claim the compiler never reads back, which is exactly what
+// Law 4 forbids in the declared direction.
+//
+// The day the head's const reaches the body, this cell becomes `runs: 42` and
+// the number it compares is `4` — the bound off the type, not a word of the
+// value. Moving it is the point.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [1, 2, 3];
+  match xs.size_of() == 4::Size {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+typecheck: E0728
