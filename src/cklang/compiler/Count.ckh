@@ -35,13 +35,22 @@ What "where it stands" buys, exactly:
 A `test fn` is a fn — it declares one, and `fns` counts it. There is no
 second kind of declaration hiding inside the first (Law 2).
 
-The walk's iteration bound IS `Lexer::MAX_TOKENS`: each turn consumes one
-token of the stream and the stream's last token is the Eof that ends it, so
-the lexer's envelope bounds the turns exactly. `while<N>` takes an integer
+The walk's iteration bound IS `Lexer::MAX_SOURCE`, and it is the SOURCE
+envelope for a reason exactness depends on: each turn consumes at least one
+BYTE, so a walk over `len` bytes takes at most `len` turns, and `len` never
+exceeds the envelope the caller already refused past. The bound therefore
+cannot be what ends the loop — the source running out is. Bounding the turns
+by the TOKEN envelope instead would let a source that was never refused stop
+the walk early and return the truncated number as an exact count, which is
+the one thing a measure pass may never do. `while<N>` takes an integer
 LITERAL and no const expression (E0124), so the number is spelled once in
 Count.ck and `the_walk_bound_is_the_lexers_own_envelope` pins it equal to
-`Lexer::MAX_TOKENS` — the two spellings cannot drift, because the cell fails
+`Lexer::MAX_SOURCE` — the two spellings cannot drift, because the cell fails
 the day one of them moves.
+
+The one precondition, and it is the caller's: `len` is the length of a source
+that stands inside `Lexer::MAX_SOURCE`. That is Main's own refusal (code 64),
+made before any walk begins.
 
 Nothing here allocates: a `Counts` is an ordinary plex the caller's frame
 already holds, exactly as a `Table` is.

@@ -11,13 +11,6 @@ the lexer's own tests) in Lexer.ck.
 /// other module reads it here.</summary>
 const MAX_SOURCE: Int = 65536;
 
-/// <summary>The token envelope: a module file lexing to more than this many
-/// tokens refuses. It stands here beside `MAX_SOURCE` for the same reason —
-/// every module that walks the token stream bounds its walk by this ONE
-/// number (`Count`'s `while<N>` literal is pinned to it), and a second
-/// spelling of it anywhere would be a bound that can drift.</summary>
-const MAX_TOKENS: Int = 16384;
-
 /// <summary>Pull the one token starting at or after byte `pos` of the
 /// source region (trivia skipped). At or past `len`: the Eof token.</summary>
 fn next_token(src: Region, len: Int, pos: Int) -> Token

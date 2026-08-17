@@ -100,11 +100,21 @@ fn next_in_rec(top: Int, k: Int, in_rec: Int) -> Int =
 // ── the walk ──────────────────────────────────────────────────────────────
 // A LOOP and not a recursion: a turn per token is a depth the frame law would
 // have to reserve stack for, and there is no such stack. `while<N>` takes an
-// integer LITERAL and no const expression (E0124), so 16384 is spelled here
+// integer LITERAL and no const expression (E0124), so 65536 is spelled here
 // and `the_walk_bound_is_the_lexers_own_envelope` pins it to
-// `Lexer::MAX_TOKENS`. Each turn consumes exactly one token of the stream and
-// the stream's last token is the Eof that ends it, so the envelope bounds the
-// turns.
+// `Lexer::MAX_SOURCE`.
+//
+// The bound is the SOURCE envelope and not the token one, and the difference
+// is the whole exactness of this pass (Law 4). Each turn consumes at least one
+// BYTE — `pos` becomes the token's own `span.end` — so the turns of a walk over
+// `len` bytes are at most `len`, and `len` is at most the source envelope the
+// caller already refused past (Main.ck: `n >= Lexer::MAX_SOURCE` is code 64).
+// The bound therefore cannot be the reason this loop ends; `pos < len` is.
+// A walk bounded by the TOKEN envelope would be a walk that can stop early on
+// a source it never refused — 65536 bytes lex to more than 16384 tokens the
+// moment the source spells short ones — and it would return the truncated
+// number as an exact count. A count that is nearly right is the one thing a
+// measure pass may never be.
 //
 // Every counter is a plain Int in the frame: `with mut` over a RECORD-typed
 // local does not lower in the bootstrap (probed 2026-08-17, E0760), so the
@@ -131,7 +141,7 @@ fn count(src: Region, len: Int) -> Counts {
    let mut params_max: Int = 0;
    let mut stores: Int = 0;
    let mut lists: Int = 0;
-   while<16384> pos < len {
+   while<65536> pos < len {
       let t = Lexer::next_token(src, len, pos);
       let k = Lexer::kind_code(t.kind);
       let top = one_if(is_top(k, depth, pdepth, tdepth));
@@ -207,8 +217,18 @@ test fn the_codes_are_the_lexers_own() -> Unit {
 }
 
 test fn the_walk_bound_is_the_lexers_own_envelope() -> Unit {
-   Assert::check(Lexer::MAX_TOKENS == 16384,
-      "the integer literal the `while<N>` grammar demands is the lexer's own envelope");
+   Assert::check(Lexer::MAX_SOURCE == 65536,
+      "the integer literal the `while<N>` grammar demands is the source envelope itself");
+   // The law that makes that bound EXACT: a turn consumes at least one byte,
+   // so a walk over `len` bytes takes at most `len` turns. The densest source
+   // there is — every token one byte — takes exactly one turn per byte, and
+   // that is the worst case the envelope stands against.
+   let dense = counts_of("(((())))"::String<512>);
+   Assert::check(dense.tokens == 8 && dense.bytes == 8,
+      "eight one-byte tokens over eight bytes: the densest source turns once per byte");
+   let sparse = counts_of("fn f() -> Int = 1"::String<512>);
+   Assert::check(sparse.tokens < sparse.bytes,
+      "and every other source turns fewer times than it has bytes");
 }
 
 test fn an_empty_source_counts_nothing() -> Unit {
