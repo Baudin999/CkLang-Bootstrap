@@ -1,0 +1,92 @@
+mod Count
+
+"""
+The measure pass: ONE walk over a module's bytes that counts WHAT IS THERE.
+
+Every table the compiler builds is sized today by a hand-picked cap —
+`MAX_FNS = 8`, `MAX_LETS = 4`, `MAX_FIELDS = 4` — a number chosen against
+the demo corpus and not read off any source. A cap is a guess in both
+directions at once: it over-covers the small module and refuses the honest
+one. This module is the number that replaces the guess. A count is the
+ACTUAL (Law 4): what it returns is what the source spells, never a maximum,
+never a floor, never a rounded-up envelope.
+
+It is TOKEN-LEVEL, and that is the whole of it: it pulls tokens with
+`Lexer::next_token`, compares each against `Lexer::kind_code`'s numbers, and
+carries three nesting depths — braces, parens and sealed-tuple pipe-parens.
+It spells NO expression grammar. A second spelling of the expression grammar
+is the exact defect the pivot exists to delete (plan.md), so a measure pass
+that decided what an expression MEANS would be the disease wearing the cure's
+name. Nothing here asks what a token is FOR; it asks only where it stands.
+
+What "where it stands" buys, exactly:
+
+  · a `const` / `fn` / `record` keyword at brace depth 0, paren depth 0 and
+    pipe depth 0 is a TOP-LEVEL DECLARATION — the module's own level, the
+    only level those three words stand at;
+  · a `:` at brace depth 1 inside a record's body is one FIELD, because a
+    field is `name: Type` and a field type carrying a `:` of its own carries
+    it inside `(| … |)`, which the pipe depth excludes;
+  · a `:` at paren depth 1 and brace depth 0 is one PARAMETER, by the same
+    law one axis over — the signature's parens instead of the record's
+    braces, the same pipe-depth exclusion;
+  · `let` is one binder and `with` is one store: one token, one thing.
+
+A `test fn` is a fn — it declares one, and `fns` counts it. There is no
+second kind of declaration hiding inside the first (Law 2).
+
+The walk's iteration bound IS `Lexer::MAX_TOKENS`: each turn consumes one
+token of the stream and the stream's last token is the Eof that ends it, so
+the lexer's envelope bounds the turns exactly. `while<N>` takes an integer
+LITERAL and no const expression (E0124), so the number is spelled once in
+Count.ck and `the_walk_bound_is_the_lexers_own_envelope` pins it equal to
+`Lexer::MAX_TOKENS` — the two spellings cannot drift, because the cell fails
+the day one of them moves.
+
+Nothing here allocates: a `Counts` is an ordinary plex the caller's frame
+already holds, exactly as a `Table` is.
+
+Impl and cells in Count.ck.
+"""
+
+/// <summary>What one module's source actually spells. Thirteen numbers, each
+/// exact both directions:
+///
+///  · `bytes` — the source bytes the walk covers, the caller's own `len`;
+///  · `tokens` — the tokens standing BEFORE the Eof (the Eof is the stream's
+///    terminator, not one of the module's own lexemes);
+///  · `consts`, `fns`, `records` — the top-level declarations of each word,
+///    a `test fn` counted as the fn it declares;
+///  · `fields` — record fields, summed over every record, and `fields_max`
+///    the widest single record's own count;
+///  · `lets` — `let` binders, summed over every body, and `lets_max` the most
+///    in any ONE top-level declaration;
+///  · `params` — parameters, summed over every fn, and `params_max` the most
+///    on any ONE fn;
+///  · `stores` — `with` store statements;
+///  · `lists` — `List` type SPELLINGS. Two spellings of `List&lt;Int, 4&gt;`
+///    are two here: this is the measure pass, not the registry, and
+///    `Table::list_insert` is the one place a spelling becomes a row.
+///
+/// A source that declares none of a thing counts 0 for it, and the maximum
+/// over nothing is 0 — the absence, never a seeded minimum.</summary>
+record Counts {
+   bytes: Int,
+   tokens: Int,
+   consts: Int,
+   fns: Int,
+   records: Int,
+   fields: Int,
+   fields_max: Int,
+   lets: Int,
+   lets_max: Int,
+   params: Int,
+   params_max: Int,
+   stores: Int,
+   lists: Int,
+}
+
+/// <summary>Walk the `len` bytes of `src` once and return what stands there.
+/// One pass: every counter and every maximum is folded as the walk goes, and
+/// the source is read exactly once.</summary>
+fn count(src: Region, len: Int) -> Counts
