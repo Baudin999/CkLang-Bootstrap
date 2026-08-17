@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 432;
+const CELL_COUNT: usize = 437;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -398,7 +398,17 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // return, so the tail is not lifted and codegen refuses; the fix is to thread
 // the return `Ty` into `lower_body_full`. Both are honest refusals of a shape
 // that, before this slice, compiled only because no caller could consume it.
-const BROKEN_CELL_COUNT: usize = 52;
+// Collection surface, 2026-08-17: 50 -> 51. `list_size_of_is_composed_but_never_implemented`
+// records one newly pinned bug with three faces. `Types.ck` gives `List` a
+// `composes Collection<T, size>` clause and `Collection` composes `Sized<T, size>`,
+// so `size_of` is DECLARED on every list — and it is E0728 at every call site,
+// because (1) an impl head's free const is not in scope in the method body that
+// would return it (`impl Collection<List<Int, n>, n> { fn size_of(..) = n }` is
+// E0301), (2) the parameter-as-field reading `Bounded.ck` documents is not live
+// (`c.size` is E0718), and (3) a `composes` clause with no matching impl is
+// accepted in silence, so nothing ever asked. `len` — the runtime half of the
+// same pair — runs; the compile-time half never has.
+const BROKEN_CELL_COUNT: usize = 54;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
