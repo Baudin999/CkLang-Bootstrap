@@ -12,12 +12,27 @@
 //          slot is therefore exactly as empty as `Slot<n>` would be, and gets
 //          exactly the same refusal — a size the compiler cannot compute is
 //          never a guess.
-// Position: a use-site value slot on an APP-OWNED parameterized declaration.
-//          It has to be app-owned: E0742's head lookup is per-module, so a
-//          stdlib head (`List<byte, WOBBLY>`) silently misses and the slot
-//          absorbs to an unresolved type instead — a separate, older defect
-//          (`ckc sizes` then reports the field AS unbounded, which is at
-//          least honest, but it is not this diagnostic).
+// Position: a use-site value slot on an app-owned parameterized declaration.
+//          It no longer HAS to be app-owned, and that is the change worth
+//          recording here. E0742's head lookup used to be a per-module
+//          `scope.lookup` while the type lift resolved the same head through
+//          the project-global nominal roster, so a stdlib head (`List<byte,
+//          WOBBLY>`) silently missed and the slot absorbed to an unresolved type
+//          instead. The walk now resolves its head exactly as the lift does;
+//          `a_free_size_name_in_a_value_slot_refuses` is the cell that pins the
+//          stdlib-head half.
+//
+//          What held that fallback back was not the fallback. Closing it while
+//          the compiler had no notion of a BOUND size name turned 46 stdlib
+//          signatures into E0742 — every `impl Collection<List<Int, n>, Int>`
+//          method, correct CkLang, refused — and contradicted
+//          `impl_method_signature_size_param`, which declares that
+//          `fn count(c: List<Int, n>)` reaches CODEGEN and is therefore not a
+//          type error first. One rule settled it without choosing between them:
+//          a name in a value slot is legal iff it is BOUND. The 36 bound sites
+//          pass, the free ones refuse, and `List.ck`'s five module-level
+//          signatures now declare the binder they always meant (`fn rec<64>
+//          reverse_onto<n: Size>(…)`).
 //
 // Discriminates: a build that accepted any DECLARED name in a value slot
 // would check clean here and then place a record with no bound. One

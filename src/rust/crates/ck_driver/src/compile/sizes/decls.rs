@@ -19,7 +19,7 @@ use ck_load::{LoadedFile, ReceiveTier};
 use ck_span::Span;
 use ck_syntax::{DeclHead, NameToken, child_nodes};
 use ck_types::{
-    GenericParam, InternerLayout, Mailbox, Ty, TypeLayout, TypeVarId, UnboundedComponent,
+    GenericParam, InternerLayout, Mailbox, Ty, TypeLayout, UnboundedComponent,
     arena_size_with_mailbox, lift_required_type_ref, type_size,
 };
 
@@ -226,22 +226,18 @@ fn resolve_type(
 
 /// The declaration's generic binders as a lift map, so an occurrence of `T` in
 /// its target lifts to a type **variable** (reported "un-instantiated generic
-/// parameter") rather than to an unresolved name. The ids are local to this
-/// standalone fold — nothing compares them against a signature's.
+/// parameter") rather than to an unresolved name. Read through
+/// [`ck_types::binder_list`] — the one reading of a `<…>` list — so a value
+/// binder (`size: Size`) is a value here exactly as it is in a signature, and
+/// never a type variable in one pass and a value in the other. The ids are local
+/// to this standalone fold; nothing compares them against a signature's.
 fn binders(
     params: &[ck_syntax::TypeParam<'_>],
     f: &LoadedFile,
     interner: &mut Interner,
 ) -> Vec<GenericParam> {
-    params
-        .iter()
-        .enumerate()
-        .map(|(i, p)| GenericParam {
-            name: interner.intern(p.name().text(&f.src)),
-            var: TypeVarId(u32::try_from(i).unwrap_or(u32::MAX)),
-            decl_span: p.name().span,
-        })
-        .collect()
+    let mut next_var = 0u32;
+    ck_types::binder_list(params.to_vec(), &f.src, interner, &mut next_var)
 }
 
 /// Lift a declaration's target type reference under its own binders.

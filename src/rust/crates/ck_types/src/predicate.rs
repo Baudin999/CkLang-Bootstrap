@@ -123,7 +123,7 @@ fn lift_one(
     };
     let constrained_name = generics
         .iter()
-        .find(|p| p.var == var)
+        .find(|p| p.var() == Some(var))
         .map_or_else(|| interner.intern(""), |p| p.name);
     let span = predicate.bound.node().span;
     let bound = resolve_bound(predicate.bound, src, scope, interner, generics)?;
@@ -284,11 +284,7 @@ mod tests {
             unreachable!()
         };
         let t = interner.intern("T");
-        let binders = vec![GenericParam {
-            name: t,
-            var: TypeVarId(0),
-            decl_span: span(),
-        }];
+        let binders = vec![GenericParam::ty(t, TypeVarId(0), span())];
         lift_where_predicates(fn_decl, src, scope, interner, &binders)
     }
 

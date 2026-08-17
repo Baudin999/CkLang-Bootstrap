@@ -30,32 +30,97 @@ use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
 use crate::{ConstValue, Ty, TypeVarId};
 
+mod binders;
 mod impl_head;
 mod value_slot;
 
+pub use binders::binder_list;
+pub(crate) use binders::{decl_binders, value_slot_names_are_bound};
 pub use impl_head::GlyphMethods;
-pub(crate) use impl_head::lift_impl_head_arg;
+pub(crate) use impl_head::{lift_impl_head_arg, resolve_head_type_id};
 pub(crate) use value_slot::{
     arity_default_args, lift_generic_args, nominal_default_ty, value_param_binding,
-    value_slot_const, value_slot_tag,
+    value_slot_const, value_slot_expr, value_slot_tag,
 };
 
-/// One generic-parameter binder lifted from a `fn`'s [`SyntaxKind::GenericParams`]
-/// node: the interned binder name, the [`TypeVarId`] the signature pass
-/// allocated, and the binder's source span (the secondary-label target for
-/// **E0706**). Stored as a small `Vec` rather than a `HashMap` because most
-/// signatures have zero or one type parameter and linear scan beats a hash
-/// lookup for tiny lists.
+/// What one binder in a `<…>` list **binds** — the checker-side mirror of
+/// [`ck_hir::ParamKind`], which every *type declaration* has always carried and
+/// which the `fn` half silently lacked.
+///
+/// A binder list is one syntactic slot holding two kinds: a bare binder (`T`) is
+/// a **type** parameter and draws a [`TypeVarId`]; an annotated binder
+/// (`n: Size`) is a **value** parameter, which draws none — it awaits a literal
+/// at monomorphisation, and until one substitutes, it has no number and is no
+/// type. There is no third case and no per-site variation: the annotation fixes
+/// the kind at every one of the parser's binding sites.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GenericParamKind {
+    /// An ordinary type parameter (`T`), with the [`TypeVarId`] its binding
+    /// pass allocated.
+    Type { var: TypeVarId },
+    /// A named lowercase **value** parameter (`n: Size`); `ty` is its declared
+    /// type's head name, stored by [`Symbol`] exactly as
+    /// [`ck_hir::ParamKind::Value`] stores a type declaration's.
+    Value { ty: Symbol },
+}
+
+/// One generic-parameter binder in scope at a lift site: the interned binder
+/// name, what it binds ([`GenericParamKind`]), and the binder's source span (the
+/// secondary-label target for **E0706**). Stored as a small `Vec` rather than a
+/// `HashMap` because most signatures have zero or one parameter and linear scan
+/// beats a hash lookup for tiny lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GenericParam {
     pub name: Symbol,
-    pub var: TypeVarId,
+    pub kind: GenericParamKind,
     pub decl_span: Span,
+}
+
+impl GenericParam {
+    /// A type binder (`T`) at `decl_span`, bound to `var`.
+    #[must_use]
+    pub const fn ty(name: Symbol, var: TypeVarId, decl_span: Span) -> Self {
+        Self {
+            name,
+            kind: GenericParamKind::Type { var },
+            decl_span,
+        }
+    }
+
+    /// A value binder (`n: Size`) at `decl_span`, whose declared type's head
+    /// name is `ty`.
+    #[must_use]
+    pub const fn value(name: Symbol, ty: Symbol, decl_span: Span) -> Self {
+        Self {
+            name,
+            kind: GenericParamKind::Value { ty },
+            decl_span,
+        }
+    }
+
+    /// The [`TypeVarId`] a **type** binder carries; `None` for a value binder,
+    /// which has none. Every consumer that wants "the type variables of this
+    /// signature" goes through here, so a value binder can never leak into a
+    /// position that expects a type.
+    #[must_use]
+    pub const fn var(&self) -> Option<TypeVarId> {
+        match self.kind {
+            GenericParamKind::Type { var } => Some(var),
+            GenericParamKind::Value { .. } => None,
+        }
+    }
+
+    /// Whether this binder binds a **value** (`n: Size`) rather than a type.
+    #[must_use]
+    pub const fn is_value(&self) -> bool {
+        matches!(self.kind, GenericParamKind::Value { .. })
+    }
 }
 
 /// The set of generic-parameter binders visible at a [`TypeRef`] lift site.
 /// A `&[]` slice recovers the non-generic lift path. Constructed by the
-/// signature pass (one map per `fn`); read-only at every lift site.
+/// signature pass (one map per `fn`, prefixed by every ENCLOSING generic scope's
+/// binders — an `impl` head's reach their methods); read-only at every lift site.
 pub type GenericParamMap<'a> = &'a [GenericParam];
 
 /// Lift an optional [`TypeRef`] (e.g. a function's `return_type()` or a
@@ -248,9 +313,9 @@ fn lift_type_expr(
     // the resolver would catch that shadow at N3 with E03xx; we just respect
     // the lexically-closest-wins rule.
     if generic_args.is_none()
-        && let Some(var) = lookup_generic_param(head, interner, generics)
+        && let Some(param) = lookup_generic_param(head, interner, generics)
     {
-        return Ty::Var(var);
+        return binder_ty(param);
     }
 
     // A scalar spelling resolves through the well-known-scalar registry — the
@@ -311,8 +376,8 @@ pub(crate) fn lift_type_name(
     interner: &mut Interner,
     generics: GenericParamMap<'_>,
 ) -> Ty {
-    if let Some(var) = lookup_generic_param(head, interner, generics) {
-        return Ty::Var(var);
+    if let Some(param) = lookup_generic_param(head, interner, generics) {
+        return binder_ty(param);
     }
     if let Some(ty) = well_known_scalar_ty(head, interner) {
         return ty;
@@ -456,16 +521,33 @@ pub(crate) fn expand_data_type(
 
 /// Look up `name` in `generics`. A linear scan suffices: the map is at most a
 /// handful of binders (Rust-style `<T, U>` rarely exceeds two or three).
-fn lookup_generic_param(
+///
+/// Returns the binder itself, not a [`TypeVarId`], because the two KINDS answer
+/// a type position differently and the caller must see which it got: a type
+/// binder is that position's [`Ty::Var`]; a **value** binder is not a type at
+/// all, and handing back a `TypeVarId` for it — which is what happened while
+/// [`GenericParam`] had no kind — makes a size binder masquerade as a type
+/// variable everywhere downstream.
+pub(crate) fn lookup_generic_param<'a>(
     name: &str,
     interner: &mut Interner,
-    generics: GenericParamMap<'_>,
-) -> Option<TypeVarId> {
+    generics: GenericParamMap<'a>,
+) -> Option<&'a GenericParam> {
     if generics.is_empty() {
         return None;
     }
     let sym = interner.intern(name);
-    generics.iter().find(|p| p.name == sym).map(|p| p.var)
+    generics.iter().find(|p| p.name == sym)
+}
+
+/// The [`Ty`] a bound binder contributes at a **type** position. A type binder
+/// is its [`Ty::Var`]; a value binder is [`Ty::Unknown`] — the absorbing
+/// fail-soft, because a value binder holds no number until monomorphisation
+/// substitutes a literal for it, and `Unknown` is this compiler's one sentinel
+/// for "no reading here" (it is also exactly what a free `n` lifted to before
+/// binders were tracked, so nothing downstream changes shape).
+fn binder_ty(param: &GenericParam) -> Ty {
+    param.var().map_or(Ty::Unknown, Ty::Var)
 }
 
 /// The spellings TY2 lifts ahead of the module-scope lookup: a **declared

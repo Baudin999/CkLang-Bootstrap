@@ -218,11 +218,11 @@ fn newtype_generic_binders(
             continue;
         }
         let tok = param.name();
-        binders.push(crate::lift::GenericParam {
-            name: interner.intern(tok.text(src)),
-            var: crate::TypeVarId(next),
-            decl_span: tok.span,
-        });
+        binders.push(crate::lift::GenericParam::ty(
+            interner.intern(tok.text(src)),
+            crate::TypeVarId(next),
+            tok.span,
+        ));
         next += 1;
     }
     binders

@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a value slot spelled as ARITHMETIC that the fold
+// cannot settle is **E0742**, the same gate a bare unfoldable `const` gets.
+// CELL: the refusing half of the type-level value expression.
+//
+// Law:     Law 1. Admitting arithmetic in a size slot admits exactly the
+//          arithmetic that IS a number: the frame is literals, module `const`s,
+//          parentheses and `+ - * / %` with CHECKED arithmetic, and it is the
+//          same frame — the same evaluator, entered at a second CST shape — a
+//          `const` initializer folds through. `WOBBLY` is declared, so it is a
+//          name in scope, but `1 / 0` settles to nothing; arithmetic over a
+//          name with no value behind it has no value either. The slot is
+//          exactly as empty as `Slot<n>` and gets exactly the same refusal.
+// Position: a use-site value slot holding a `GenericValueExpr`, on an
+//          app-owned parameterized declaration. The head lookup that once
+//          forced this choice is closed — the walk now resolves a head exactly
+//          as the lift does — so the app-owned spelling is now a preference
+//          rather than a constraint. See
+//          `a_size_slot_whose_const_does_not_fold_refuses` and
+//          `a_free_size_name_in_a_value_slot_refuses`.
+//
+// Discriminates: this is the half that used to be SILENT, and silently wrong
+// in two ways at once. A build that did not read the expression dropped the
+// argument entirely: the slot absorbed to an unresolved type with no
+// diagnostic, AND the cursor did not advance, so every argument after it was
+// checked against the wrong parameter. `a_value_expression_does_not_shift_the
+// _slots_beside_it`'s unit sibling pins the second half; this pins the first.
+
+mod Main
+
+const WOBBLY: Int = 1 / 0;
+
+newtype Slot<size: Size> = Int
+
+fn take(s: Slot<WOBBLY + 1>) -> Int = 0
+
+fn main() -> Int = 0
+
+# capability
+
+typecheck: E0742

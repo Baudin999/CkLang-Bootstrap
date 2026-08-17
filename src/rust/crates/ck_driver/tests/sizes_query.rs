@@ -204,6 +204,45 @@ fn records_04_mailboxes_are_sized_off_each_receives_real_message_width() {
     );
 }
 
+/// A size slot may be spelled as **arithmetic**, and the number that lands is
+/// the folded one — `List<byte, 64 + 0>` is a 64-element list, not a field with
+/// no bound.
+///
+/// This is Law 1 at its narrowest: a bound written where it is used, derived
+/// from `const`s, has to be worth exactly what the same derivation written as a
+/// `const` name is worth. Before the type-level value expression was folded, the
+/// argument was not merely unsupported — it was DROPPED. The slot absorbed to an
+/// unresolved type, every field here reported `0 B + unbounded`, and no
+/// diagnostic said so. A size the compiler cannot compute must be a refusal; one
+/// it can compute must be the number.
+///
+/// Each field is `16 B` of declared `(position, len)` descriptor + `bound x 1`,
+/// so the three bounds (`64 + 0`, `PAGE * 2`, `(PAGE - 1) + 1` over
+/// `const PAGE: Int = 32`) are readable straight off the byte counts — a build
+/// that lost the parenthesised arithmetic reports 47 or 49 for the last one.
+#[test]
+fn a_size_slot_spelled_as_arithmetic_sizes_to_the_folded_number() {
+    let tree = app_sizes(&fixture("sizes_value_expr"), &stdlib_root())
+        .expect("the value-expression fixture is clean");
+    let window = find(&tree, "record Window").expect("the record is reported");
+    assert_eq!(value_of(window, "raw: List<byte, 64>"), "80 B", "16 + 64");
+    assert_eq!(
+        value_of(window, "paged: List<byte, 64>"),
+        "80 B",
+        "16 + 32*2"
+    );
+    assert_eq!(
+        value_of(window, "slice: List<byte, 32>"),
+        "48 B",
+        "16 + (32 - 1) + 1 — the parenthesised half is not lost"
+    );
+    assert_eq!(
+        window.value.as_deref(),
+        Some("208 B"),
+        "80 + 80 + 48, with nothing unbounded"
+    );
+}
+
 /// The `List` handle is a **project-global** nominal, not a module-scope name:
 /// `List` is declared in the stdlib's `Types` and an app module imports
 /// nothing, so a per-module `scope.lookup("List")` misses it and every `List`

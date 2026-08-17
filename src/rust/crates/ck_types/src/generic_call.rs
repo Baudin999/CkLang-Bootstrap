@@ -157,7 +157,10 @@ impl Walker<'_> {
     ) {
         for var in inst.unbound() {
             if let Some(Ty::Var(endpoint)) = inst.binding_of(var)
-                && self.caller_generics.iter().any(|p| p.var == endpoint)
+                && self
+                    .caller_generics
+                    .iter()
+                    .any(|p| p.var() == Some(endpoint))
             {
                 continue;
             }

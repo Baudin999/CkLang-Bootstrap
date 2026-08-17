@@ -3,16 +3,35 @@
 //!
 //! A named lowercase parameter (`newtype Name<size: Size>`,
 //! `record Car<passengers: u8>`) is a **value slot** at every instantiation
-//! site. Two spellings supply its number: a literal (`Name<5>`), and a module
-//! `const` whose initializer folded (`Name<CAP>` — Law 1, since a size must be
-//! spellable by the `const` that derives it; the fold is
-//! `ck_resolve::const_values` and the slot rule is
-//! [`crate::lift::value_slot_const`]). Parameter arithmetic at the use site is
-//! still gated on the const-eval fork (`plan_parameters.md` §4, OQ#25).
+//! site, and the rule for what may fill it is one sentence:
 //!
-//! Anything else in that slot — a binder (`Name<n>`), a type (`Name<Int>`), a
-//! `const` the fold could not settle — is **E0742**: a normal diagnostic,
-//! never a panic and never a silent `Unknown` absorption.
+//! > **A name in a value slot is legal iff it is BOUND** — by an enclosing
+//! > generic scope (a type declaration's `<…>` list, an `impl` head, or a `fn`'s
+//! > binder list), by a module `const` the fold settled, or as a concrete tag.
+//! > Otherwise **E0742**.
+//!
+//! Four spellings satisfy it. A literal (`Name<5>`); a module `const` whose
+//! initializer folded (`Name<CAP>` — Law 1, since a size must be spellable by the
+//! `const` that derives it); ARITHMETIC over those (`Name<PAGE + 1>`,
+//! `List<byte, 64 * 2>`), which reads one number out of one frame
+//! (`ck_resolve::const_values`); and a **bound binder** (`List<Int, n>` inside
+//! `impl Collection<List<Int, n>, Int>`, or `fn f<n: Size>(xs: List<Int, n>)`),
+//! whose number arrives when monomorphisation substitutes a literal at each
+//! concrete instantiation — so every concrete layout is still a number the
+//! compiler computed from source.
+//!
+//! Anything else — a FREE binder (`Name<n>` with `n` bound nowhere), a type
+//! (`Name<Int>`, and a TYPE binder in a value slot is the same mistake), a
+//! `const` the fold could not settle, arithmetic it could not settle — is
+//! **E0742**: a normal diagnostic, never a panic and never a silent `Unknown`
+//! absorption.
+//!
+//! **Nothing here is keyed on position.** The walk carries a binder scope and
+//! asks one question at every slot; it does not ask whether the slot sits in an
+//! impl head, a signature, a field, or a `where`-clause. An earlier revision did
+//! ask — it skipped an impl head's argument list wholesale, because a lowercase
+//! binder there is legal — and the cost was that the same binder stayed illegal
+//! in the very method signatures the head was written to serve.
 //!
 //! The check is **one generic walk**: every `TypeExpr` in the module tree
 //! whose head resolves to a declared type with registered
@@ -23,20 +42,32 @@
 //! matched: the parameter is data in the declaration (`plan_parameters.md`
 //! lock §8.2).
 //!
-//! Non-`TypeExpr` homes of a `GenericArgs` list are out of scope by
-//! construction: a `composes Collection<T, size>` clause and an
-//! `impl Show<Cat>` head hang their `GenericArgs` beside a bare name token
-//! (no wrapping `TypeExpr`), and both surfaces belong to the traits slice.
+//! "The same slotting" is load-bearing and was once only nearly true: this walk
+//! advanced its cursor per *type reference* while the lift advanced per
+//! *argument*, so a `GenericValueExpr` argument (`Pair2<1 + 1, Int>`) advanced
+//! neither and every later argument was read against the wrong parameter — the
+//! `Int` filling `T` drew `size`'s E0742. Both cursors now advance once per
+//! argument node, unconditionally.
+//!
+//! A `GenericArgs` list with no wrapping `TypeExpr` is out of reach by
+//! construction, not by exemption: a `composes Collection<T, size>` clause and
+//! an `impl Show<Cat>` head hang theirs beside a bare name token, and the head's
+//! own parameter kinds are a trait's, which the interner records per `TypeId`
+//! and not per `TraitId`. The head's ARGUMENTS are ordinary `TypeExpr`s and are
+//! checked like any other — `impl Collection<List<Int, n>, Int>` reaches this
+//! walk at `List<Int, n>`, and passes because the head bound `n`, not because
+//! anything skipped it.
 
 use ck_diag::Diagnostic;
-use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind};
-use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
+use ck_hir::{GenericParamDecl, Interner, ModuleScope, ParamKind};
+use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode};
 
 use crate::diag::{e0742, e0752};
+use crate::lift::GenericParam;
 
-/// Walk `tree` and diagnose every non-literal argument in a value-parameter
-/// slot (**E0742**). Called once per module by the type-check drivers; the
-/// walk is read-only and independent of the body-checking cursor.
+/// Walk `tree` and diagnose every unbound name in a value-parameter slot
+/// (**E0742**). Called once per module by the type-check drivers; the walk is
+/// read-only and independent of the body-checking cursor.
 pub fn check_value_param_args(
     tree: &SyntaxNode,
     src: &str,
@@ -44,27 +75,44 @@ pub fn check_value_param_args(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if tree.kind == SyntaxKind::TypeExpr {
-        check_type_expr(tree, src, scope, interner, diagnostics);
-    }
-    // An impl head's type-argument list is a **declaration position**: a
-    // lowercase value binder there (`impl Concat<String<sa>, String<sb>,
-    // String<sa + sb>>`) is legal (const-parameterised impl generics, OQ#25),
-    // NOT the gated "arguments never pin" use-site surface E0742 guards. Skip
-    // the whole head arg list; every other subtree — including the impl's method
-    // signatures — is still walked, so a use-site `String<n>` in a method
-    // parameter still fires E0742.
-    let head_args = if tree.kind == SyntaxKind::ImplDecl {
-        first_node_of_kind(tree, SyntaxKind::GenericArgs)
+    walk(tree, &[], src, scope, interner, diagnostics);
+}
+
+/// Walk one node under the binder scope `binders`, extending that scope with
+/// whatever the node itself binds before descending.
+///
+/// **There is no position here.** The walk does not ask whether it is inside an
+/// impl head, a signature, a field, or a `where`-clause; it asks only what is in
+/// scope. That is the whole correction: the old walk skipped an `impl` head's
+/// argument list wholesale, because a lowercase binder there is legal — which
+/// made legality a fact about POSITION, and left the same binder illegal in the
+/// very method signatures the head was written to serve.
+fn walk(
+    node: &SyntaxNode,
+    binders: &[GenericParam],
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    // What this node binds, appended to what encloses it — a binder scope nests.
+    // `next_var` is local and discarded: this walk asks only WHICH names are
+    // bound and with what kind, never which type variable a type binder drew.
+    let mut next_var = 0u32;
+    let introduced = crate::lift::decl_binders(node, src, scope, interner, &mut next_var);
+    let nested: Vec<GenericParam>;
+    let here: &[GenericParam] = if introduced.is_empty() {
+        binders
     } else {
-        None
+        nested = [binders, introduced.as_slice()].concat();
+        &nested
     };
-    for child in &tree.children {
+    if node.kind == SyntaxKind::TypeExpr {
+        check_type_expr(node, here, src, scope, interner, diagnostics);
+    }
+    for child in &node.children {
         if let SyntaxChild::Node(n) = child {
-            if head_args.is_some_and(|ha| std::ptr::eq(n.as_ref(), ha)) {
-                continue;
-            }
-            check_value_param_args(n, src, scope, interner, diagnostics);
+            walk(n.as_ref(), here, src, scope, interner, diagnostics);
         }
     }
 }
@@ -75,6 +123,7 @@ pub fn check_value_param_args(
 /// other checks' concerns (or fail-soft by the lift's contract).
 fn check_type_expr(
     node: &SyntaxNode,
+    binders: &[GenericParam],
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
@@ -86,11 +135,16 @@ fn check_type_expr(
     let Some(head) = single_head(node, src) else {
         return;
     };
-    let sym = interner.intern(head);
-    let Some(entry) = scope.lookup(sym) else {
-        return;
-    };
-    let ItemRef::Type(type_id) = entry.item else {
+    // The head resolves exactly as the LIFT resolves it — module scope first,
+    // then the project-global nominal roster (`crate::lift::resolve_head_type_id`).
+    // While this was a bare `scope.lookup`, a stdlib head missed in every app
+    // module and the whole slot check was skipped: `record Holder { bytes:
+    // List<byte, WOBBLY> }` checked clean and the field absorbed to unbounded — a
+    // Law 1 breach with no diagnostic, of the same class as `list_literal_nominal`'s
+    // lost size determinism (rule V6b). Closing it is only safe once the walk
+    // knows what is BOUND, which it now does; before that it refused the stdlib's
+    // own size-generic signatures.
+    let Some(type_id) = crate::lift::resolve_head_type_id(head, scope, interner) else {
         return;
     };
     let params: Vec<GenericParamDecl> = interner.generic_params(type_id).to_vec();
@@ -105,19 +159,24 @@ fn check_type_expr(
     let mut slot = 0usize;
     for child in &args_node.children {
         match child {
+            // EVERY argument node fills its own slot, whatever it is — the same
+            // cursor rule `lift_generic_args` keeps. Gating the advance on
+            // `TypeRef::from_node` skipped the shapes that are not type
+            // references at all (a `GenericValueExpr`), which slid every later
+            // argument one slot left and blamed a type argument for a value
+            // parameter it never filled.
             SyntaxChild::Node(n) => {
-                if TypeRef::from_node(n.as_ref()).is_some() {
-                    check_value_slot_node(
-                        n.as_ref(),
-                        params.get(slot),
-                        head,
-                        src,
-                        scope,
-                        interner,
-                        diagnostics,
-                    );
-                    slot += 1;
-                }
+                check_value_slot_node(
+                    n.as_ref(),
+                    params.get(slot),
+                    head,
+                    binders,
+                    src,
+                    scope,
+                    interner,
+                    diagnostics,
+                );
+                slot += 1;
             }
             // A literal (`4`, `"Admin"`) in a TYPE slot is the reverse
             // kind-mismatch of E0742 — a value where a type is required (debt
@@ -149,10 +208,12 @@ fn check_type_expr(
 }
 
 /// Diagnose a **node** (type expression) filling the value slot at `param` —
-/// **E0742**, unless it is a concrete tag or a folded module `const`.
+/// **E0742** unless the slot names a number the compiler has, or a name that is
+/// BOUND.
 ///
-/// Two spellings are legal and are recognised by the SAME rules the lift
-/// applies, so what checks and what lifts can never disagree:
+/// One rule, and it holds in every position: *a name in a value slot is legal iff
+/// it is bound.* Four spellings satisfy it, and each is recognised by the SAME
+/// predicate the lift applies, so what checks and what lifts can never disagree:
 ///
 /// - a bare (or declared-type-qualified) nullary variant of the parameter's
 ///   declared `data` type is a concrete tag (`Money<USD>`, debt #32) —
@@ -160,17 +221,28 @@ fn check_type_expr(
 /// - a bare name binding a module `const` that folded to a non-negative integer
 ///   is that number (`List<byte, WINDOW>`) — [`crate::lift::value_slot_const`].
 ///   A const that did NOT fold (outside the initializer frame, a cycle, an
-///   overflow, a negative size) is still the gated non-literal and still fires:
-///   the compiler has no number for it, and a size it cannot compute is a
-///   refusal, never a guess.
+///   overflow, a negative size) is still unbound and still fires: the compiler
+///   has no number for it, and a size it cannot compute is a refusal, never a
+///   guess;
+/// - a **type-level value expression** the same fold settles (`List<byte,
+///   64 * 2>`, `Slot<PAGE + 1>`) — [`crate::lift::value_slot_expr`]. One that
+///   does not settle fires for the same reason a wobbly `const` does;
+/// - a name an enclosing generic scope **binds** — a type declaration's or a
+///   `fn`'s `<n: Size>` binder, or an `impl` head's `n` — including arithmetic
+///   over such names (`String<sa + sb>`), which is bound iff each of its names is
+///   ([`crate::lift::value_slot_names_are_bound`]). Monomorphisation substitutes
+///   a literal at each concrete instantiation, so Law 1 still holds: every
+///   concrete layout is a number the compiler computed from source.
 ///
-/// Only a genuine non-literal (a binder `n`, a type `Int`) fires. A non-value
-/// slot (a type parameter filled by a type) is fine and contributes nothing.
-#[allow(clippy::too_many_arguments)] // the slot check threads the arg node, its declared param, the head name for the message, plus source/scope/interner and the diagnostic sink.
+/// Only a genuinely FREE name (`n` under no binder) or a type in a value slot
+/// (`List<Int, T>` — a type binder is not a value binder) fires. A non-value slot
+/// (a type parameter filled by a type) is fine and contributes nothing.
+#[allow(clippy::too_many_arguments)] // the slot check threads the arg node, its declared param, the head name for the message and the binder scope, plus source/scope/interner and the diagnostic sink.
 fn check_value_slot_node(
     node: &SyntaxNode,
     param: Option<&GenericParamDecl>,
     head: &str,
+    binders: &[GenericParam],
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
@@ -187,6 +259,8 @@ fn check_value_slot_node(
     };
     if crate::lift::value_slot_tag(node, Some(param_decl), src, scope, interner).is_some()
         || crate::lift::value_slot_const(node, Some(param_decl), src, scope, interner).is_some()
+        || crate::lift::value_slot_expr(node, Some(param_decl), src, scope, interner).is_some()
+        || crate::lift::value_slot_names_are_bound(node, src, scope, interner, binders)
     {
         return;
     }
@@ -223,7 +297,7 @@ fn first_node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ck_hir::{ModuleData, Symbol, SymbolEntry, TypeData, Visibility};
+    use ck_hir::{ItemRef, ModuleData, Symbol, SymbolEntry, TypeData, Visibility};
     use ck_lex::lex;
     use ck_parser::parse;
     use ck_span::{BytePos, FileId, Span};
@@ -288,6 +362,31 @@ mod tests {
             ],
         );
         scope.insert(type_entry(pair_sym, pair_id)).unwrap();
+        // `newtype Pair2<size: Size, T>` — the VALUE slot first. The order is the
+        // whole point: it is the shape that catches a cursor which fails to
+        // advance, because a dropped first argument re-reads the second against
+        // slot 0 and blames a type argument for the value parameter.
+        let value_first_sym = interner.intern("Pair2");
+        let value_first_id = interner.alloc_type(TypeData {
+            name: value_first_sym,
+            span: span(),
+        });
+        interner.register_type_params(
+            value_first_id,
+            vec![
+                GenericParamDecl {
+                    name: size_param,
+                    kind: ParamKind::Value { ty: size_sym },
+                },
+                GenericParamDecl {
+                    name: t_sym,
+                    kind: ParamKind::Type,
+                },
+            ],
+        );
+        scope
+            .insert(type_entry(value_first_sym, value_first_id))
+            .unwrap();
         insert_money_over_currency(&mut scope, interner);
         insert_consts(&mut scope, interner);
         scope
@@ -471,6 +570,135 @@ mod tests {
         // slot fails as the unresolved type it is, elsewhere.
         let diags = diagnostics_for("mod M\nfn f(p: Pair<SIZE, 4>) -> Unit { }\n");
         assert!(diags.is_empty(), "no value-slot diagnostic: {diags:?}");
+    }
+
+    #[test]
+    fn a_folded_value_expression_in_a_value_slot_is_not_e0742() {
+        // Arithmetic is the third spelling of a number the compiler has, and it
+        // folds through the SAME frame a `const` initializer does — literals,
+        // other consts, parentheses, `+ - * / %` with checked arithmetic.
+        for src in [
+            "mod M\nfn f(s: Name<2 * 3>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<SIZE + 1>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<(SIZE - 1) * 2>) -> Unit { }\n",
+            "mod M\nfn f(p: Pair<Int, SIZE + SIZE>) -> Unit { }\n",
+        ] {
+            let diags = diagnostics_for(src);
+            assert!(diags.is_empty(), "`{src}` is a number: {diags:?}");
+        }
+    }
+
+    #[test]
+    fn an_unfoldable_value_expression_still_fires_e0742() {
+        // `WOBBLY` has no value behind it, so arithmetic over it has none
+        // either; and division by zero is checked, so it does not settle. A size
+        // the compiler cannot compute is a refusal, never a guess — the same
+        // gate the bare unfoldable `const` gets.
+        for src in [
+            "mod M\nfn f(s: Name<WOBBLY + 1>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<1 / 0>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<n * 2>) -> Unit { }\n",
+        ] {
+            let diags = diagnostics_for(src);
+            assert_eq!(diags.len(), 1, "one offending slot for `{src}`: {diags:?}");
+            assert_eq!(diags[0].code, "E0742");
+        }
+    }
+
+    #[test]
+    fn a_value_expression_argument_does_not_shift_the_slots_beside_it() {
+        // The lead defect: `Pair2<1 + 1, Int>` is CORRECT — `1 + 1` fills the
+        // value parameter `size` and `Int` fills the type parameter `T`. The
+        // value expression used to advance no cursor, so `Int` was re-read
+        // against slot 0 and drew `size`'s E0742. Correct code, wrong span,
+        // wrong parameter.
+        let clean = diagnostics_for("mod M\nfn f(s: Pair2<1 + 1, Int>) -> Unit { }\n");
+        assert!(clean.is_empty(), "correct code must not fire: {clean:?}");
+        // And when the value slot genuinely does not fold, the blame lands on
+        // the expression itself — never on its innocent neighbour.
+        let bad = diagnostics_for("mod M\nfn f(s: Pair2<WOBBLY + 1, Int>) -> Unit { }\n");
+        assert_eq!(bad.len(), 1, "the value slot only: {bad:?}");
+        assert_eq!(bad[0].code, "E0742");
+        assert!(
+            bad[0].message.contains("`WOBBLY + 1`"),
+            "the argument blamed must be the expression: {}",
+            bad[0].message
+        );
+        assert!(
+            bad[0].message.contains("`size`"),
+            "and the parameter must be the one it fills: {}",
+            bad[0].message
+        );
+    }
+
+    #[test]
+    fn a_fn_that_declares_its_size_binder_may_spell_it() {
+        // `fn f<n: Size>(s: Name<n>)` — the binder list is the SAME production
+        // every type declaration uses, and the `: Size` ascription is what makes
+        // `n` a value binder. The parser always produced it here; the `fn`
+        // consumer used to throw it away and allocate a type variable instead,
+        // which is why a declared size binder still read as free.
+        let clean = diagnostics_for("mod M\nfn f<n: Size>(s: Name<n>) -> Name<n> { s }\n");
+        assert!(clean.is_empty(), "a declared binder is bound: {clean:?}");
+        // Arithmetic over a declared binder is bound for the same reason each of
+        // its names is.
+        let arith = diagnostics_for("mod M\nfn f<n: Size>(s: Name<n + 1>) -> Unit { }\n");
+        assert!(arith.is_empty(), "bound arithmetic: {arith:?}");
+        // Mixed with a settled const, likewise.
+        let mixed = diagnostics_for("mod M\nfn f<n: Size>(s: Name<SIZE + n>) -> Unit { }\n");
+        assert!(mixed.is_empty(), "a const plus a binder: {mixed:?}");
+    }
+
+    #[test]
+    fn a_type_binder_in_a_value_slot_is_still_e0742() {
+        // `<T>` binds a TYPE. A type is not a number, so `Name<T>` is the same
+        // refusal a free `n` draws — the rule reads the binder's KIND, never its
+        // spelling or its position.
+        let diags = diagnostics_for("mod M\nfn f<T>(s: Name<T>) -> Unit { }\n");
+        assert_eq!(diags.len(), 1, "one offending slot: {diags:?}");
+        assert_eq!(diags[0].code, "E0742");
+    }
+
+    #[test]
+    fn a_binder_does_not_escape_the_declaration_that_bound_it() {
+        // `n` is bound inside `g` and free in `f`. A binder scope is lexical; a
+        // walk that pooled binders module-wide would silence the real defect.
+        let diags = diagnostics_for(
+            "mod M\nfn g<n: Size>(s: Name<n>) -> Unit { }\nfn f(s: Name<n>) -> Unit { }\n",
+        );
+        assert_eq!(diags.len(), 1, "only the free one: {diags:?}");
+        assert_eq!(diags[0].code, "E0742");
+    }
+
+    #[test]
+    fn an_impl_head_binds_the_size_its_methods_spell() {
+        // The rule that used to be a POSITION carve-out. `impl Show<Name<n>>`
+        // binds `n` by appearance in `Name`'s value slot; the head and the method
+        // signature inside it are then legal for the SAME reason, rather than the
+        // head being skipped and the signature refused.
+        let clean =
+            diagnostics_for("mod M\nimpl Show<Name<n>> {\n  fn f(s: Name<n>) -> Unit { }\n}\n");
+        assert!(clean.is_empty(), "the head binds `n`: {clean:?}");
+        // And the binder does not leak past the block that introduced it.
+        let leaked = diagnostics_for(
+            "mod M\nimpl Show<Name<n>> {\n  fn f(s: Name<n>) -> Unit { }\n}\n\
+             fn g(s: Name<n>) -> Unit { }\n",
+        );
+        assert_eq!(leaked.len(), 1, "only the module-level one: {leaked:?}");
+        assert_eq!(leaked[0].code, "E0742");
+    }
+
+    #[test]
+    fn a_stdlib_head_no_longer_escapes_the_check_entirely() {
+        // The head resolves as the LIFT resolves it. While this walk used a bare
+        // `scope.lookup`, a head the module did not itself declare missed and the
+        // whole slot check was skipped — a size the compiler could not compute,
+        // absorbed silently into an unbounded field. `Name` is in scope here, so
+        // the case is pinned by its unfoldable sibling instead: an argument with
+        // no number behind it must reach the diagnostic, never the absorption.
+        let diags = diagnostics_for("mod M\nrecord Holder { bytes: Name<WOBBLY> }\n");
+        assert_eq!(diags.len(), 1, "the field's slot refuses: {diags:?}");
+        assert_eq!(diags[0].code, "E0742");
     }
 
     #[test]

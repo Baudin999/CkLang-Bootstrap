@@ -359,6 +359,16 @@ impl<'a> ImplConst<'a> {
 pub struct ImplDecl<'a>(&'a SyntaxNode);
 
 impl<'a> ImplDecl<'a> {
+    /// The underlying CST node. An impl **head is a binding site** — it
+    /// introduces the size binders its methods then spell (`n` in
+    /// `impl Collection<List<Int, n>, Int>`) — so the type stage reads the head's
+    /// argument list through here to collect them, exactly as it reads a `<…>`
+    /// list off any other declaration.
+    #[must_use]
+    pub const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+
     /// The trait name being implemented — the head identifier of the `impl`'s
     /// leading `TypePath` (`Show` in `impl Show<Point>`). `None` for a
     /// parser-recovered impl missing its trait reference.

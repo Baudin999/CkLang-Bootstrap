@@ -66,7 +66,8 @@ pub enum FnOrigin {
     ImplMethod,
 }
 
-/// One function a module declares: its identity, its declaration, its origin.
+/// One function a module declares: its identity, its declaration, its origin,
+/// and the declaration that lexically encloses it.
 #[derive(Debug, Clone, Copy)]
 pub struct ModuleFn<'a> {
     /// The handle N1 minted for this function.
@@ -75,6 +76,13 @@ pub struct ModuleFn<'a> {
     pub decl: FnDecl<'a>,
     /// Where it was declared. See [`FnOrigin`]: a label, not a dispatch.
     pub origin: FnOrigin,
+    /// The `impl` block this method is written inside, if any — **the enclosing
+    /// generic scope**, not a dispatch tag. An impl head is a binding site
+    /// (`impl Collection<List<Int, n>, Int>` binds `n`), so a consumer that
+    /// resolves names inside a method signature has to see it; a walk that reads
+    /// only the method's own `<…>` list treats every head binder as free. Every
+    /// other origin has no enclosing binder list, hence `None`.
+    pub enclosing_impl: Option<ImplDecl<'a>>,
 }
 
 /// Every function `tree` declares, in source order, each paired with its
@@ -132,7 +140,12 @@ fn push_scoped<'a>(
     out: &mut Vec<ModuleFn<'a>>,
 ) {
     if let Some(id) = lookup_scoped_fn(scope, src, interner, decl.name()) {
-        out.push(ModuleFn { id, decl, origin });
+        out.push(ModuleFn {
+            id,
+            decl,
+            origin,
+            enclosing_impl: None,
+        });
     }
 }
 
@@ -153,6 +166,7 @@ fn push_impl_methods<'a>(
             id,
             decl,
             origin: FnOrigin::ImplMethod,
+            enclosing_impl: Some(impl_decl),
         });
     }
 }
