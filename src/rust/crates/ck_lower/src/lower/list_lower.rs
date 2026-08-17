@@ -160,7 +160,7 @@ impl Lowering<'_> {
         let layout = self
             .builder
             .list_id()
-            .and_then(|id| crate::layout::FloorExprs::record_layout(&self.builder, id))
+            .and_then(|id| crate::layout::TypeShapes::record_layout(&self.builder, id))
             .filter(|layout| layout.crossing == Crossing::Flat)
             .ok_or(LowerError::ListLayout(span))?;
         let position = self.local_ref(buffer, span);

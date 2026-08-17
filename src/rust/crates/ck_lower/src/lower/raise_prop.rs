@@ -432,15 +432,20 @@ impl Lowering<'_> {
                 crate::layout::ValueRepr::Flat(layout) => Some(layout),
                 _ => None,
             });
-        // A RECORD-returning body (the §2a `Actor::start` → `ActorRef`, whose
-        // register call is may-raise): the dummy is a fresh frame of the
-        // record's own layout, so the flattened-words return path emits
-        // word-shaped slots that are never read — an `Int` 0 would break the
-        // return ABI (and over-write a narrower frame).
+        // A FRAME-returning body — a RECORD (the §2a `Actor::start` →
+        // `ActorRef`, whose register call is may-raise) or an `or`-union's
+        // tagged frame (UN1): the dummy is a fresh frame of that layout, so the
+        // flattened-words return path emits word-shaped slots that are never
+        // read — an `Int` 0 would break the return ABI (and over-write a
+        // narrower frame).
         let record_dummy = body_ty
             .clone()
             .filter(|_| flat_dummy.is_none())
-            .and_then(|ty| self.record_layout_of_ty(&ty).map(|l| (ty, l.size)));
+            .and_then(|ty| {
+                self.record_layout_of_ty(&ty)
+                    .or_else(|| self.union_frame_of_ty(&ty))
+                    .map(|l| (ty, l.size))
+            });
         match body_ty {
             Some(Ty::Unit) | None => Terminator::Return(None),
             Some(ty) => {

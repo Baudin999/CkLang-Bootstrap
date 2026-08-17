@@ -9,12 +9,14 @@
 //! terminator. The methods are an `impl super::Lowering` block over the same
 //! pass state.
 
+use std::sync::Arc;
+
 use ck_hir::{self as hir, LocalId};
 use ck_span::Span;
 use ck_types::Ty;
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, Stmt, StmtKind};
-use crate::layout::ValueRepr;
+use crate::layout::{self, PAYLOAD_OFFSET, RecordLayout, TAG_OFFSET, ValueRepr};
 
 use super::{LowerError, Lowering, read_int};
 
@@ -34,11 +36,42 @@ pub(super) enum ArmTest {
         /// subpatterns bind nothing and contribute no entry).
         binds: Vec<PayloadBind>,
     },
+    /// A **type-assert arm over an `or`-union** scrutinee (UN1): the scrutinee
+    /// is the union's tagged frame — `Load` its tag word and compare against
+    /// each member tag the asserted type covers. An asserted type is a whole
+    /// `data` union as often as it is one member (`why: Refusal`), so this is a
+    /// SET of tags, tested in turn; a match binds the payload.
+    UnionMember {
+        /// The member tags the asserted type covers, ascending — never empty.
+        tags: Vec<i64>,
+        /// The binder and how it reads the payload.
+        bind: UnionBind,
+    },
     /// Match unconditionally, binding nothing.
     Wildcard,
     /// Match unconditionally, binding the scrutinee's word into this local
     /// (in scope for the arm's guard and body).
     Binder(LocalId),
+}
+
+/// A matched `or`-union arm's binder: the local, the pattern's span (the
+/// projection for the synthesized reads), and what its payload is.
+pub(super) struct UnionBind {
+    local: LocalId,
+    span: Span,
+    payload: UnionPayload,
+}
+
+/// How an `or`-union arm's binder reads the frame's payload area.
+pub(super) enum UnionPayload {
+    /// A **frame** member (a record, a mixed union): the binder takes the
+    /// payload's ADDRESS and its layout — the record's words live INSIDE the
+    /// union frame, so this is the same in-place sub-address a nested record
+    /// field projects to, never a copy.
+    Frame(Arc<RecordLayout>),
+    /// Every other member IS its words (an `Int`, a bare variant's P2.3 tag, a
+    /// `String`'s `(position, len)` pair): the binder `Load`s them.
+    Words(ValueRepr),
 }
 
 /// One payload subpattern binder of a mixed-union arm: the binder's local, the
@@ -83,8 +116,114 @@ impl Lowering<'_> {
                     self.bind_payload_load(bind, scrut_local, scrut_ty);
                 }
             }
+            ArmTest::UnionMember { bind, .. } => {
+                self.bind_union_payload(bind, scrut_local, scrut_ty);
+            }
             ArmTest::Const(_) | ArmTest::Wildcard => {}
         }
+    }
+
+    /// Bind an `or`-union arm's binder off the scrutinee's tagged frame (UN1):
+    /// a frame member binds the payload's ADDRESS (and registers its layout, so
+    /// the binder's projections lower like any record local); every other
+    /// member `Load`s its words at the payload offset.
+    fn bind_union_payload(
+        &mut self,
+        bind: &UnionBind,
+        scrut_local: LocalId,
+        scrut_ty: Option<&Ty>,
+    ) {
+        let span = bind.span;
+        let base = self.scrut_ref(scrut_local, scrut_ty, span);
+        let (value, words) = match &bind.payload {
+            UnionPayload::Frame(layout) => {
+                let index = self.builder.alloc(
+                    ExprKind::Const(ConstVal::int_word(PAYLOAD_OFFSET.into())),
+                    span,
+                );
+                let addr = self.builder.alloc(
+                    ExprKind::Offset {
+                        base,
+                        index,
+                        stride: 1,
+                    },
+                    span,
+                );
+                self.record_locals.insert(bind.local, Arc::clone(layout));
+                (addr, 1)
+            }
+            UnionPayload::Words(repr) => {
+                let words = repr.word_count() as usize;
+                let load = self.builder.alloc(
+                    ExprKind::Load {
+                        addr: base,
+                        offset: PAYLOAD_OFFSET,
+                        repr: repr.clone(),
+                    },
+                    span,
+                );
+                (load, words)
+            }
+        };
+        if let Some(ty) = self.types.locals.get(&bind.local) {
+            self.builder.record_type(value, ty.clone());
+        }
+        let block = self.current;
+        self.builder.push_stmt(
+            block,
+            Stmt {
+                kind: StmtKind::Let {
+                    binding: LetBinding::Simple(Some(bind.local)),
+                    value,
+                },
+                span,
+            },
+        );
+        self.local_words.insert(bind.local, words);
+    }
+
+    /// The `or`-union arm's compare for ONE member tag: `Load` the frame's tag
+    /// word and test it against `tag`. A whole-`data`-union assert covers many
+    /// members, so the arm tests one of these per member (`match_lower` lays
+    /// the chain).
+    pub(super) fn union_tag_compare(
+        &mut self,
+        scrut: (LocalId, Option<&Ty>),
+        tag: i64,
+        span: Span,
+    ) -> ExprId {
+        let addr = self.scrut_ref(scrut.0, scrut.1, span);
+        let load = self.builder.alloc(
+            ExprKind::Load {
+                addr,
+                offset: TAG_OFFSET,
+                repr: ValueRepr::Int,
+            },
+            span,
+        );
+        let int_ty = self.builder.int_ty();
+        self.builder.record_type(load, int_ty);
+        let konst = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(tag)), span);
+        self.eq_compare(load, konst, span)
+    }
+
+    /// `a == b` over one machine word, typed `Bool` — the one compare every
+    /// pattern test ends in.
+    fn eq_compare(&mut self, a: ExprId, b: ExprId, span: Span) -> ExprId {
+        let cmp = self.builder.alloc(
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Eq,
+                ty: ck_hir::LeafRepr::word_int(),
+                a,
+                b,
+            },
+            span,
+        );
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(cmp, bool_ty);
+        cmp
     }
 
     /// Bind one payload subpattern: `let <binder> = Load(scrut, slot)`, typed
@@ -159,22 +298,11 @@ impl Lowering<'_> {
                     .alloc(ExprKind::Const(ConstVal::int_word(*tag)), span);
                 (tag_load, konst)
             }
-            ArmTest::Wildcard | ArmTest::Binder(_) => {
-                unreachable!("pattern_compare called on a residual (wildcard / binder) arm")
+            ArmTest::Wildcard | ArmTest::Binder(_) | ArmTest::UnionMember { .. } => {
+                unreachable!("pattern_compare called on a residual / union-member arm")
             }
         };
-        let cmp = self.builder.alloc(
-            ExprKind::ScalarOp {
-                op: ScalarBinOp::Eq,
-                ty: ck_hir::LeafRepr::word_int(),
-                a: scrutinee,
-                b: konst,
-            },
-            span,
-        );
-        let bool_ty = self.builder.bool_ty();
-        self.builder.record_type(cmp, bool_ty);
-        cmp
+        self.eq_compare(scrutinee, konst, span)
     }
 
     /// A synthesized read of the scrutinee's synthetic local, spanned `span`
@@ -195,10 +323,16 @@ impl Lowering<'_> {
     }
 
     /// Reduce one arm's **pattern** to its [`ArmTest`], or the honest error
-    /// when the pattern is outside the frame — a list / type-assert / `Rest` /
-    /// recovered pattern, or a nested payload subpattern (the whole match errs
-    /// at `match_span`, mirroring the pre-LC2 whole-match `Unsupported`).
-    pub(super) fn arm_test(&self, arm: &hir::Arm, match_span: Span) -> Result<ArmTest, LowerError> {
+    /// when the pattern is outside the frame — a list / `Rest` / recovered
+    /// pattern, a type assert the pass cannot test, or a nested payload
+    /// subpattern (the whole match errs at `match_span`, mirroring the pre-LC2
+    /// whole-match `Unsupported`).
+    pub(super) fn arm_test(
+        &self,
+        arm: &hir::Arm,
+        scrut_ty: Option<&Ty>,
+        match_span: Span,
+    ) -> Result<ArmTest, LowerError> {
         let span = arm.pattern.span;
         match &arm.pattern.kind {
             hir::PatternKind::Wildcard => Ok(ArmTest::Wildcard),
@@ -207,7 +341,77 @@ impl Lowering<'_> {
             hir::PatternKind::Variant { subpatterns } => {
                 self.variant_arm_test(subpatterns, span, match_span)
             }
+            hir::PatternKind::TypeAssert { binder } => {
+                self.union_arm_test(*binder, scrut_ty, span, match_span)
+            }
             _ => Err(LowerError::UnsupportedMatch(match_span)),
+        }
+    }
+
+    /// Reduce a **type-assert** arm (`counted: Tally`) over an `or`-union
+    /// scrutinee (UN1): the arm covers every union member the asserted type's
+    /// leaves name, and binds the frame's payload at the asserted type's own
+    /// shape.
+    ///
+    /// The asserted `: Type` is not in the HIR — the type stage reads it off
+    /// the CST and seeds it as the BINDER's type, which is where the pass reads
+    /// it back. A binder-less assert leaves no such record, so it stays out of
+    /// frame, as does a scrutinee that is not an `or`-union across families (a
+    /// single `data` union's value is one word with no payload to bind).
+    fn union_arm_test(
+        &self,
+        binder: Option<LocalId>,
+        scrut_ty: Option<&Ty>,
+        span: Span,
+        match_span: Span,
+    ) -> Result<ArmTest, LowerError> {
+        let out_of_frame = || LowerError::UnsupportedMatch(match_span);
+        let (Some(local), Some(scrut @ Ty::Union(members))) = (binder, scrut_ty) else {
+            return Err(out_of_frame());
+        };
+        let (Some(asserted), Some(_)) =
+            (self.types.locals.get(&local), self.union_frame_of_ty(scrut))
+        else {
+            return Err(out_of_frame());
+        };
+        let mut tags = Vec::new();
+        for leaf in layout::member_leaves(asserted) {
+            let tag = layout::member_tag(leaf).ok_or_else(out_of_frame)?;
+            if !members.iter().any(|m| layout::member_tag(m) == Some(tag)) {
+                return Err(out_of_frame());
+            }
+            tags.push(tag);
+        }
+        tags.sort_unstable();
+        tags.dedup();
+        if tags.is_empty() {
+            return Err(out_of_frame());
+        }
+        let payload = self.union_payload(asserted).ok_or_else(out_of_frame)?;
+        Ok(ArmTest::UnionMember {
+            tags,
+            bind: UnionBind {
+                local,
+                span,
+                payload,
+            },
+        })
+    }
+
+    /// How a binder of type `ty` reads an `or`-union frame's payload. `None`
+    /// when the asserted type is itself an `or`-union frame — narrowing one
+    /// union frame to a narrower one needs a re-framed value, a later slice —
+    /// or when its words are outside the frame law.
+    fn union_payload(&self, ty: &Ty) -> Option<UnionPayload> {
+        if self.union_frame_of_ty(ty).is_some() {
+            return None;
+        }
+        match layout::value_repr_of_ty(&self.builder, ty) {
+            Some(ValueRepr::Record(layout)) => Some(UnionPayload::Frame(layout)),
+            // A bare variant (and a whole all-bare `data` union) has no repr of
+            // its own: the value IS its one P2.3 tag word.
+            None => Some(UnionPayload::Words(ValueRepr::Variant)),
+            Some(repr) => layout::member_words(Some(&repr)).map(|_| UnionPayload::Words(repr)),
         }
     }
 

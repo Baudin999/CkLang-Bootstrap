@@ -24,6 +24,11 @@
 //! spell the same `Types.ck` declaration. There is no `String` arm and no
 //! `List` arm to keep in step, because there is no arm — [`ty_repr`] reads the
 //! [`Crossing`] the driver resolved off the declaration.
+//!
+//! A type with **no declaration at all** is decided the same way, from its own
+//! structure: a [`Ty::Tuple`] by [`plan_tuple`], and an `or`-union across
+//! families by the [`union`] tagged frame (UN1). Both are the record law with
+//! the declaration's role taken by the type itself.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,7 +39,13 @@ use ck_types::Ty;
 use crate::floor_ir::{ConstVal, ExprId, ExprKind, FieldInit, Resolution};
 
 mod exprs;
-pub use exprs::FloorExprs;
+mod tuple;
+mod union;
+#[cfg(test)]
+mod union_tests;
+pub use exprs::{FloorExprs, Snapshots, TypeShapes};
+use tuple::plan_tuple;
+pub use union::{PAYLOAD_OFFSET, TAG_OFFSET, member_leaves, member_tag, member_words};
 
 /// The byte width of one frame word. Every value word in the static frame
 /// layout — an `i64` scalar, a pointer, a `String` handle half — is one
@@ -391,7 +402,7 @@ pub const fn scalar_repr(ty: LeafRepr) -> ValueRepr {
 /// word, B4) — via its repr + [`scalar_repr`]; `String` the pair; a lowered
 /// bare-variant union its tag word. Any other type (a record nominal,
 /// `Unknown`, …) decides nothing.
-fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
+pub(super) fn ty_repr(exprs: &impl TypeShapes, ty: Option<&Ty>) -> Option<ValueRepr> {
     let ty = ty?;
     // A **`newtype`'s declared representation**, held flat — checked first
     // because a `newtype` is a generic nominal (`String<size>`, `List<T, size>`)
@@ -421,7 +432,10 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
         // phantom-parameter law — `ActorRef<T> = { id }`), so the head id alone
         // selects the one shape; a genuinely generic record has no row.
         Ty::Nominal { id, .. } => exprs.record_layout(*id).map(ValueRepr::Record),
-        Ty::Union(_) => Some(ValueRepr::Variant),
+        // One `data` union's members keep the one-word repr the declaration
+        // settled (P2.3's tag / LC5's shared frame base); an `or`-union ACROSS
+        // families takes the structural tagged frame ([`union`], UN1).
+        Ty::Union(members) => union::union_repr(exprs, members),
         // A `Tuple` is an **unnamed record over its ordered components** (the
         // tuple discipline, `plan_values_02.md` §2a): the SAME positional frame
         // law records lower by, with the components standing in for declared
@@ -444,39 +458,6 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
     }
 }
 
-/// Plan a **tuple**'s frame layout as the positional spelling of the record-field
-/// law ([`plan_record_fields`]): each component takes the next contiguous slot
-/// (offset = the running byte sum before it), its representation resolved by the
-/// same [`ty_repr`] the record fields use — a scalar its width, a `String` the
-/// pair, a nested record / tuple its own flattened slots (recurse). `None` when
-/// any component is outside the value law. Each component arrives paired with
-/// its slot NAME: a positional [`Ty::Tuple`] passes the never-read placeholder
-/// `Symbol(0)` (addressed positionally, the `union_frame` convention), a named
-/// [`Ty::NamedTuple`] passes its label so `v.name` projects by name — one law,
-/// two spellings (`plan_values_02.md` §2a). Layout is positional regardless.
-fn plan_tuple<'t>(
-    exprs: &impl FloorExprs,
-    components: impl Iterator<Item = (Symbol, &'t Ty)>,
-) -> Option<Arc<RecordLayout>> {
-    let mut fields = Vec::new();
-    let mut cursor: u32 = 0;
-    for (name, comp) in components {
-        let repr = ty_repr(exprs, Some(comp))?;
-        let width = repr.byte_width();
-        fields.push(FieldSlot {
-            name,
-            offset: cursor,
-            repr,
-        });
-        cursor += width;
-    }
-    Some(Arc::new(RecordLayout {
-        fields,
-        size: cursor,
-        crossing: Crossing::ByValue,
-    }))
-}
-
 /// The [`ValueRepr`] a **checked type** pins, exposed for the backend's boundary
 /// resolver ([`crate::layout::value_repr`]'s type-side twin, keyed on the settled
 /// snapshots a [`FloorExprs`] carries). Codegen's record-ABI path consults this
@@ -486,7 +467,7 @@ fn plan_tuple<'t>(
 /// `TypeId`-keyed table lookup; this only reaches the tuple (and scalar/string)
 /// shapes the type carries inline.
 #[must_use]
-pub fn value_repr_of_ty(exprs: &impl FloorExprs, ty: &Ty) -> Option<ValueRepr> {
+pub fn value_repr_of_ty(exprs: &impl TypeShapes, ty: &Ty) -> Option<ValueRepr> {
     ty_repr(exprs, Some(ty))
 }
 

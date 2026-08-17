@@ -1,0 +1,60 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the UN1 `or`-union tagged frame, on the failure side.
+// CELL: `match` over a `T or E` return taking the ERROR arm, where the arm's
+//       asserted type is the WHOLE `data` union (`why: Refusal`) and the
+//       producing function is a nested `if / else if` chain.
+//
+// Law:     an asserted type covers every union member its leaves name, so one
+//          arm answers to a SET of tags — `why: Refusal` covers all three
+//          variants and the arm is a chain of tag compares, not one. And a
+//          nested `if / else if` types its inner branch at a NARROWER union
+//          than the outer chain, so the two frames meet: the member tag has to
+//          mean the same thing in both. It does, because the tag is the member
+//          type's own `TypeId` and never its position — which is why the inner
+//          value crosses into the outer union by a plain frame copy (here, at
+//          equal widths, by nothing at all).
+// Position: the ERROR side of the discriminant, with the bound member handed
+//          straight to a fn taking the bare `data` union — the binder is the
+//          payload word, which IS a `Refusal` value (its P2.3 tag), so
+//          `code_of` needs no unwrapping.
+//
+// `fold(400)` takes the FIRST branch of the chain, whose member (`TooMany`, the
+// last-declared variant, P2.3 tag 2) is neither the zero tag nor the one the
+// union frame's widest case belongs to. 67 is `code_of`'s answer for it: a
+// lowering that read the union's tag word as the variant, or defaulted to tag
+// 0, exits 65 instead.
+
+mod Main
+
+data Refusal { NotOpened, NotAFile, TooMany }
+
+record Tally { files: Int, decls: Int }
+
+fn fold(n: Int) -> Tally or Refusal {
+  if n > 100 {
+    Refusal::TooMany
+  } else if n < 0 {
+    Refusal::NotOpened
+  } else {
+    Tally { files: n, decls: 2 }
+  }
+}
+
+fn code_of(why: Refusal) -> Int =
+  match why {
+    Refusal::NotOpened -> 65
+    Refusal::NotAFile  -> 66
+    Refusal::TooMany   -> 67
+  }
+
+fn main() -> Int {
+  match fold(400) {
+    counted: Tally -> counted.files + counted.decls
+    why: Refusal   -> code_of(why)
+  }
+}
+
+# capability
+
+runs: 67

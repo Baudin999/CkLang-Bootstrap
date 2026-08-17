@@ -82,8 +82,14 @@ pub(super) fn repr_types(repr: &ValueRepr, pointer: Type) -> Vec<Type> {
 /// frame a POD crosses a `fn` boundary as — a record (FC-a) or a mixed-union
 /// tagged-record frame (FC-b; `data` is sugar, so a union frame is a record).
 /// A nominal reads its `TypeId`'s row (a record, or a narrowed single variant);
-/// a `Ty::Union` any member variant's — every variant of a mixed union shares
-/// one frame. Selection is by `TypeId`, never by name.
+/// a `Ty::Union` reads the row EVERY member shares — which is exactly a mixed
+/// union's, whose variants all point at one frame allocation. An `or`-union
+/// across families (`Tally or Refusal`) has no such shared row and answers
+/// `None` here: its frame is the structural one ([`ck_lower::layout`]'s UN1
+/// tagged frame), resolved on the value side by [`abi_layout_at`]. Taking the
+/// FIRST member with a row instead would hand a `Tally or Refusal` the
+/// `Tally` frame and flatten a `Refusal` tag word as a record base.
+/// Selection is by `TypeId`, never by name.
 pub(super) fn abi_layout_of<'a>(
     ty: &Ty,
     layouts: &'a RecordLayouts,
@@ -96,8 +102,46 @@ pub(super) fn abi_layout_of<'a>(
         // pointer — so it is not an ABI *layout* in this sense and is filtered
         // out here; the flat shapes are resolved on the value side.
         Ty::Nominal { id, .. } => layouts.get(id).filter(|l| l.crossing != Crossing::Flat),
-        Ty::Union(members) => members.iter().find_map(|m| abi_layout_of(m, layouts)),
+        Ty::Union(members) => shared_union_layout(members, layouts),
         _ => None,
+    }
+}
+
+/// The ONE frame row every member of `members` shares, or `None` when they do
+/// not all share one — a mixed `data` union's variants point at a single
+/// allocation ([`ck_driver`]'s `build_union_layouts` clones one `Arc` into every
+/// key), so `Arc::ptr_eq` is the shared-declaration test and two records that
+/// merely plan identical layouts do not pass it.
+fn shared_union_layout<'a>(
+    members: &[Ty],
+    layouts: &'a RecordLayouts,
+) -> Option<&'a Arc<RecordLayout>> {
+    let mut rows = members.iter().map(|m| abi_layout_of(m, layouts));
+    let first = rows.next()??;
+    rows.all(|row| row.is_some_and(|l| Arc::ptr_eq(l, first)))
+        .then_some(first)
+}
+
+/// The Cranelift value list a **union** type crosses as — the signature side of
+/// [`abi_layout_at`], which the value side of the same boundary uses. The shared
+/// frame row every member of one `data` union points at; else the structural
+/// `or`-union tagged frame (UN1) the [`ck_lower::layout`] type-side law plans
+/// over the two settled snapshots — the SAME law, so a signature cannot declare
+/// a width the argument it is handed does not have; else the one P2.3 tag word
+/// an all-bare union rides.
+pub(super) fn union_abi_types(
+    ty: &Ty,
+    pointer: Type,
+    leafs: &ck_hir::LeafReprs,
+    layouts: &RecordLayouts,
+) -> Vec<Type> {
+    if let Some(layout) = abi_layout_of(ty, layouts) {
+        return repr_types(&ValueRepr::Record(Arc::clone(layout)), pointer);
+    }
+    let shapes = layout::Snapshots::new(leafs, layouts);
+    match layout::value_repr_of_ty(&shapes, ty) {
+        Some(repr @ ValueRepr::Record(_)) => repr_types(&repr, pointer),
+        _ => vec![types::I64],
     }
 }
 

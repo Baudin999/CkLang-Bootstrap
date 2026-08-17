@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the one shape UN1 cannot see, because the pass is not told
+//         the DECLARED return type.
+// CELL: a fn declared `-> T or E` whose body is unconditionally ONE member —
+//       it never produces the other side at all.
+//
+// Law:     the union's value is its tagged frame (UN1), so a `T or E` return
+//          crosses as that frame's words. Codegen selects the return convention
+//          from the DECLARED type; the lowering pass selects the value from the
+//          BODY, and its only view of the return is the body root's checked
+//          type — which here is `Int`, the member, because a member is
+//          assignable to the union and nothing in the body is ever typed at it.
+//          So the pass hands back one word where three are declared, and codegen
+//          refuses (`Unsupported`) rather than flattening a scalar as a frame
+//          base. Refusing is right; not needing to refuse is the fix.
+// Position: the fn TAIL — the one construction site that is not an `if` /
+//          `match` arm, which is where the lift hooks today.
+//
+// Before UN1 this compiled, because a union return was one UNTAGGED word: it
+// "worked" only in the sense that nothing could consume it — E0723 forces the
+// caller into a `match`, and that `match` was `UnsupportedMatch`. So no working
+// program can have depended on it; what the refusal costs is a degenerate
+// signature (a fn that declares a refusal it never makes).
+//
+// The fix is to thread the declared return `Ty` into `ck_lower::lower_body_full`
+// (six driver call sites), after which the tail lifts by the same
+// `lift_into_union` the arms use.
+
+mod Main
+
+data Refusal { NotOpened, NotAFile }
+
+fn f() -> Int or Refusal = 5
+
+fn main() -> Int {
+  match f() {
+    n: Int       -> n
+    why: Refusal -> 9
+  }
+}
+
+# capability
+
+codegen: Unsupported

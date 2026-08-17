@@ -1,0 +1,56 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the UN1 `or`-union tagged frame; before it this whole cell
+//         was one `lower: UnsupportedMatch` and `fn main` priced UNBOUNDED.
+// CELL: `match` over a function returning `T or E`, binding the SUCCESS member
+//       — a record — and projecting a field off it.
+//
+// Law:     E0723 forbids using a `T or E` as a `T`, so the union's consumer is
+//          forced to be a `match`. A language that forces a construct must
+//          lower it: correct code with no path to an executable is not a
+//          scope-out, it is a hole. `arenas.md`'s union law — one tag word,
+//          then max-of-cases — is what the frame is; the only new thing here is
+//          that the union is a TYPE, not a `data` declaration, so the frame is
+//          planned structurally (the `Ty::Tuple` precedent) and the tag is the
+//          member type's own `TypeId` rather than a position in a member list.
+// Position: the union crosses a `fn` RETURN (three words, through the hidden
+//          return-area pointer), and the arm binds a member that is itself a
+//          frame — so the binder is the payload's ADDRESS inside the union
+//          frame, and `counted.files` is an ordinary record projection off it.
+//
+// 42 = 40 + 2 is read back through the binder AFTER the merge, so a lowering
+// that bound the tag word, or the wrong frame, or a pointer to `fold`'s dead
+// activation, cannot produce it. The sibling
+// `union_return_match_takes_the_refusal_arm` takes the other side of the same
+// discriminant; the pair is what makes the tag load load-bearing.
+
+mod Main
+
+data Refusal { NotOpened, NotAFile }
+
+record Tally { files: Int, decls: Int }
+
+fn fold(n: Int) -> Tally or Refusal {
+  if n > 100 {
+    Refusal::NotAFile
+  } else {
+    Tally { files: n, decls: 2 }
+  }
+}
+
+fn code_of(why: Refusal) -> Int =
+  match why {
+    Refusal::NotOpened -> 65
+    Refusal::NotAFile  -> 66
+  }
+
+fn main() -> Int {
+  match fold(40) {
+    counted: Tally -> counted.files + counted.decls
+    why: Refusal   -> code_of(why)
+  }
+}
+
+# capability
+
+runs: 42

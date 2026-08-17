@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a real gap in UN1's construction tier, refused honestly
+//         (`lower: UnionValue`) rather than mis-tagged.
+// CELL: an arm of a `T or E`-typed `if` whose value is typed at the WHOLE
+//       all-bare `data` union `E`, not at one of its variants — here a call to
+//       a fn declared `-> Refusal`.
+//
+// Law:     a member is lifted into the union frame by ITS OWN type's tag, which
+//          the pass reads from the value's checked type. An all-bare `data`
+//          union's value is one word — its P2.3 VARIANT tag — and the union's
+//          members are the variants individually, so there is no single member
+//          tag to store and the variant word does not say which member is live.
+//          The compile-time answer would need a runtime variant-tag → member-tag
+//          map, which is a second discriminant for one value: the pass refuses
+//          instead of inventing one.
+// Position: an `if` arm, the same construction site the sibling WORKS cells use
+//          — the difference is only the arm's TYPE, whole union vs one variant.
+//
+// The fix has two candidate shapes and neither is this slice's: give an
+// all-bare `data` union ONE member slot in an `or`-union (so `Tally or Refusal`
+// has two members, not nine — which needs the variant→parent fact threaded into
+// `ck_lower`), or emit the tag map as a decision chain at the lift. Until then
+// the idiom is spelled by naming the variant at the arm, which the sibling
+// cells do and Main3's `fold_corpus` does.
+//
+// `ckc sizes` names the refusal: `call.1.<body>: UnionValue`.
+
+mod Main
+
+data Refusal { NotOpened, NotAFile }
+
+record Tally { files: Int }
+
+fn why() -> Refusal = Refusal::NotAFile
+
+fn fold(n: Int) -> Tally or Refusal {
+  if n > 100 {
+    why()
+  } else {
+    Tally { files: n }
+  }
+}
+
+fn main() -> Int {
+  match fold(3) {
+    t: Tally   -> t.files
+    w: Refusal -> 7
+  }
+}
+
+# capability
+
+lower: UnionValue

@@ -17,9 +17,13 @@ const CONST_HINT: &str = "the initializer is outside the folded frame (literals,
 /// lowering, never a half-desugared node).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LowerError {
-    /// A `match` outside the lowered frame: a list / type-assert pattern, or
-    /// a nested (non-binder, non-wildcard) payload subpattern. Carries the
-    /// whole match's source span.
+    /// A `match` outside the lowered frame: a list / `Rest` / parser-recovered
+    /// pattern, a nested (non-binder, non-wildcard) payload subpattern, or a
+    /// **type-assert** arm the pass cannot test — one with no binder (the
+    /// asserted type is read back off the binder's checked type, so there is
+    /// nothing to read), one over a scrutinee that is not an `or`-union tagged
+    /// frame (UN1), or one asserting a type outside the scrutinee's members.
+    /// Carries the whole match's source span.
     UnsupportedMatch(Span),
     /// A `match` whose arms disagree on whether they produce a value — some
     /// yield one, some are valueless statement blocks.
@@ -52,6 +56,13 @@ pub enum LowerError {
     /// `==`/`!=` operand (`equals_struct` is a later stone), or a nested
     /// variant payload.
     PayloadValue(Span),
+    /// A value that cannot take its place in an **`or`-union tagged frame**
+    /// (UN1, `union_lower`): its type is a MULTI-member sub-union whose repr is
+    /// one word (an all-bare `data` union — its P2.3 tag word does not say
+    /// which union member is live, so no tag can be spelled), a member with no
+    /// `TypeId` to be a tag, or a member whose words do not fit the frame the
+    /// union planned. The pass never guesses a tag. Carries the value's span.
+    UnionValue(Span),
     /// A reference to a module `const` the driver's fold could not settle to
     /// a compile-time value (T4): an initializer outside the folded frame
     /// (literals, references to other consts, parenthesized integer
@@ -208,6 +219,7 @@ impl LowerError {
             Self::MissingVariantTag(_) => "MissingVariantTag",
             Self::PayloadLayout(_) => "PayloadLayout",
             Self::PayloadValue(_) => "PayloadValue",
+            Self::UnionValue(_) => "UnionValue",
             Self::ConstUnfoldable(_) => "ConstUnfoldable",
             Self::IntLiteral(_) => "IntLiteral",
             Self::FloatLiteral(_) => "FloatLiteral",
@@ -240,10 +252,7 @@ impl LowerError {
 impl std::fmt::Display for LowerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::UnsupportedMatch(span) => write!(
-                f,
-                "unsupported `match` at {span:?}: list / type-assert / nested payload patterns do not lower yet"
-            ),
+            Self::UnsupportedMatch(span) => write_unsupported_match(f, *span),
             Self::MixedArmValues(span) => write!(
                 f,
                 "the `match` at {span:?} has arms that disagree on producing a value: \
@@ -267,6 +276,7 @@ impl std::fmt::Display for LowerError {
                  nested payload) — user-fn call boundaries copy since MA2a; \
                  structural equality is `equals_struct`'s slice"
             ),
+            Self::UnionValue(span) => write_union_value(f, *span),
             Self::ConstUnfoldable(s) => write!(f, "unfoldable `const` at {s:?}: {CONST_HINT}"),
             Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
             Self::FloatLiteral(span) => write!(f, "unreadable Float literal at {span:?}"),
@@ -344,6 +354,32 @@ impl std::fmt::Display for LowerError {
 }
 
 impl std::error::Error for LowerError {}
+
+/// [`LowerError::UnsupportedMatch`]'s rendering (split from `Display::fmt`
+/// under the pedantic fn-length cap, like the family below).
+fn write_unsupported_match(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "unsupported `match` at {span:?}: list / nested payload patterns do not \
+         lower yet, and a type-assert arm needs a binder and an `or`-union \
+         scrutinee (a single `data` union's value is one word — there is no \
+         payload to bind)"
+    )
+}
+
+/// [`LowerError::UnionValue`]'s rendering (split from `Display::fmt` under the
+/// pedantic fn-length cap, like the family below).
+fn write_union_value(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the value at {span:?} cannot take its place in the `or`-union's \
+         tagged frame (UN1): a union member is lifted by its own type's tag, \
+         so the value must be ONE member (or a narrower union of the same \
+         members) — a value typed as a whole all-bare `data` union carries \
+         only its P2.3 variant word, which does not say which union member \
+         is live"
+    )
+}
 
 /// [`LowerError::ForIterable`]'s rendering (split from `Display::fmt` under the
 /// pedantic fn-length cap, like the receive family below).
