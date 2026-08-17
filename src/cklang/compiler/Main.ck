@@ -71,7 +71,10 @@ fn compile(src_buf: Region, elf_buf: Region, ir_buf: Region, n: Int) -> Int {
    }
 }
 
-fn main() -> Int {
+// The compile itself. It was `fn main` until this program declared an instance;
+// the entry below is now the two lines that bracket it, and this is the body
+// they bracket — unchanged, one verdict out of every arm.
+fn compile_input() -> Int {
    let base = Floor::mmap((PLEX_SIZE)::usize);
    let src_buf = Region { offset: base, size: (Lexer::MAX_SOURCE)::usize };
    let elf_buf = Region { offset: base + (Lexer::MAX_SOURCE)::usize, size: (Gen::ELF_MAX)::usize };
@@ -90,4 +93,17 @@ fn main() -> Int {
          verdict
       }
    }
+}
+
+// THE ENTRY, and the whole of what declaring an instance added to this page.
+// This program boots one `CountActor` seat before it runs (Program.ck), and a
+// registered provider that nothing stops keeps its program alive forever —
+// program exit IS the registry emptying (§3a). Owner ruling #39 names who ends
+// it: "whoever owns the run kills its providers when done." This entry owns the
+// run, so this entry kills the seat, on EVERY path — which is why the verdict is
+// bound first and returned after, rather than each arm returning its own.
+fn main() -> Int {
+   let verdict = compile_input();
+   Seat::halt();
+   verdict
 }

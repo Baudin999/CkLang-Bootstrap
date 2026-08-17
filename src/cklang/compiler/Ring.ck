@@ -218,69 +218,42 @@ fn merge(a: Part, b: Part) -> Part =
    }
 
 // ── the stream ────────────────────────────────────────────────────────────
-// The source through the Ring: block `i` is handed out in seat `seat(i)`, one
-// `CountActor` seat counts it, and the part merges into the running answer.
-// The accumulator is the identity part — every sum 0, `tops` 0, every segment
-// 0 — and `seg_pre`/`seg_mid`/`seg_suf` are written so that IS an identity.
+// The source through the Ring, with the SEAT in the loop: `open` starts the
+// stream, each turn hands the next block to the `CountActor` seat, and the seat
+// merges the part into its own state. The driver holds no accumulator at all —
+// it learns exactly one number per block, where the next block opens, and reads
+// the thirteen numbers out at the end.
 //
-// The merge is spelled field by field for the same reason `part_of`'s counters
-// are scalars: `acc with mut merge(acc, p)` over a RECORD-typed local does not
-// lower in the bootstrap. The ORDER of the three stores per segment is the
-// composition's own order — `mid` reads the old `suf` and the old `tops`,
-// `pre` reads the old `tops`, and `tops` moves last, after all three segments.
+// WHY THE SEAT AND NOT A LOCAL FOLD. The actor is the computational unit
+// (Law 5), and the merge belongs where the partial results are — inside the
+// unit. The boundary also decides it: an operation cannot hand a record back
+// (Seat.ck records where that was probed), so a driver-side fold would need the
+// `Part` to cross, and it cannot. The seat keeping the accumulator is both the
+// lawful shape and the one the design describes.
+//
+// Every result is BOUND with its type before it is used: an operation call
+// whose result feeds an expression directly does not lower, and the manifest
+// annotation is what gives the size walk the frame slot (probed 2026-08-17).
 
 fn ring_count_at(src: Region, len: Int, block: Int) -> Counts {
+   Seat::open();
    let mut pos: Int = 0;
-   let mut depth: Int = 0;
-   let mut pdepth: Int = 0;
-   let mut tdepth: Int = 0;
-   let mut in_rec: Int = 0;
-   let mut tops: Int = 0;
-   let mut tokens: Int = 0;
-   let mut consts: Int = 0;
-   let mut fns: Int = 0;
-   let mut records: Int = 0;
-   let mut fields: Int = 0;
-   let mut lets: Int = 0;
-   let mut params: Int = 0;
-   let mut stores: Int = 0;
-   let mut lists: Int = 0;
-   let mut f_pre: Int = 0;
-   let mut f_mid: Int = 0;
-   let mut f_suf: Int = 0;
-   let mut l_pre: Int = 0;
-   let mut l_mid: Int = 0;
-   let mut l_suf: Int = 0;
-   let mut p_pre: Int = 0;
-   let mut p_mid: Int = 0;
-   let mut p_suf: Int = 0;
    while<65536> pos < len {
-      let p = part_of(src, len, pos, block, depth, pdepth, tdepth, in_rec);
-      tokens with mut tokens + p.tokens;
-      consts with mut consts + p.consts;
-      fns with mut fns + p.fns;
-      records with mut records + p.records;
-      fields with mut fields + p.fields;
-      lets with mut lets + p.lets;
-      params with mut params + p.params;
-      stores with mut stores + p.stores;
-      lists with mut lists + p.lists;
-      f_mid with mut seg_mid(f_mid, tops, f_suf, p.f_mid, p.tops, p.f_pre);
-      f_pre with mut seg_pre(f_pre, tops, p.f_pre);
-      f_suf with mut seg_suf(f_suf, p.tops, p.f_suf);
-      l_mid with mut seg_mid(l_mid, tops, l_suf, p.l_mid, p.tops, p.l_pre);
-      l_pre with mut seg_pre(l_pre, tops, p.l_pre);
-      l_suf with mut seg_suf(l_suf, p.tops, p.l_suf);
-      p_mid with mut seg_mid(p_mid, tops, p_suf, p.p_mid, p.tops, p.p_pre);
-      p_pre with mut seg_pre(p_pre, tops, p.p_pre);
-      p_suf with mut seg_suf(p_suf, p.tops, p.p_suf);
-      tops with mut Count::max_of(tops, p.tops);
-      depth with mut p.out_depth;
-      pdepth with mut p.out_pdepth;
-      tdepth with mut p.out_tdepth;
-      in_rec with mut p.out_rec;
-      pos with mut p.end;
+      let e: Int = Seat::feed(src, len, pos, block);
+      pos with mut e;
    }
+   let tokens: Int = Seat::tokens();
+   let consts: Int = Seat::consts();
+   let fns: Int = Seat::fns();
+   let records: Int = Seat::records();
+   let fields: Int = Seat::fields();
+   let fields_max: Int = Seat::fields_max();
+   let lets: Int = Seat::lets();
+   let lets_max: Int = Seat::lets_max();
+   let params: Int = Seat::params();
+   let params_max: Int = Seat::params_max();
+   let stores: Int = Seat::stores();
+   let lists: Int = Seat::lists();
    Counts {
       bytes: len,
       tokens: tokens,
@@ -288,11 +261,11 @@ fn ring_count_at(src: Region, len: Int, block: Int) -> Counts {
       fns: fns,
       records: records,
       fields: fields,
-      fields_max: seg_whole(f_pre, f_mid, f_suf),
+      fields_max: fields_max,
       lets: lets,
-      lets_max: seg_whole(l_pre, l_mid, l_suf),
+      lets_max: lets_max,
       params: params,
-      params_max: seg_whole(p_pre, p_mid, p_suf),
+      params_max: params_max,
       stores: stores,
       lists: lists,
    }
@@ -495,4 +468,21 @@ test fn a_token_straddling_a_boundary_is_counted_exactly_once() -> Unit {
       "and nothing the quoted bytes spell is a declaration");
    let ok = agrees_at_every_split(s);
    Assert::check(ok, "the Ring says the same at every split — a lexeme is never cut in two");
+}
+
+// THE CLOSER, and it must stay the LAST cell on this page. `Ring.ck`'s cells
+// are the only callers of `Seat` in a test binary, so this page owns that run of
+// the seat and this page ends it — owner ruling #39, "whoever owns the run kills
+// its providers when done", the same law `TestBootstrap::finish` obeys for the
+// verdict aggregator and `Main::main` obeys on the run path.
+//
+// It is not housekeeping: program exit IS the registry emptying (§3a), so a test
+// binary holding a registered seat that nothing stops NEVER TERMINATES — probed
+// 2026-08-17, and the failure is a hang, which is the one failure a gate cannot
+// report. A cell declared after this one would find the seat gone and fail
+// LOUDLY (`Registry::Gone`), which is the right way round.
+test fn the_run_owner_kills_the_seat() -> Unit {
+   let last = ring_of("fn f() -> Int = 1"::String<512>, BLOCK_BYTES);
+   Assert::check(last.fns == 1, "the seat is still live and answering for one last stream");
+   Seat::halt();
 }

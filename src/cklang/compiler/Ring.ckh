@@ -129,6 +129,24 @@ fn seat(i: Int) -> Int
 /// here whole, and `Part.end` is where the next block opens.</summary>
 fn part_of(src: Region, len: Int, from: Int, block: Int, d0: Int, p0: Int, t0: Int, r0: Int) -> Part
 
+/// <summary>The joined prefix run: `a`'s own, extended by `b`'s only when `a`
+/// never closed a declaration.</summary>
+fn seg_pre(a_pre: Int, a_tops: Int, b_pre: Int) -> Int
+
+/// <summary>The joined suffix run: `b`'s own, extended by `a`'s only when `b`
+/// never opened one.</summary>
+fn seg_suf(a_suf: Int, b_tops: Int, b_suf: Int) -> Int
+
+/// <summary>The widest declaration wholly inside the joined segment — either
+/// side's own, or the one STRADDLING the boundary (`a.suf + b.pre`), which is a
+/// whole declaration only when both sides carry a boundary of their own.
+/// </summary>
+fn seg_mid(a_mid: Int, a_tops: Int, a_suf: Int, b_mid: Int, b_tops: Int, b_pre: Int) -> Int
+
+/// <summary>The whole source's maximum once every block has merged: the widest
+/// of the joined segment's three runs.</summary>
+fn seg_whole(pre: Int, mid: Int, suf: Int) -> Int
+
 /// <summary>Compose two adjacent parts into one. ASSOCIATIVE: the sums add,
 /// the state threads `a.in → b.out`, and the segment maxima join the
 /// declaration that straddles the boundary (`a.suf + b.pre`) before weighing

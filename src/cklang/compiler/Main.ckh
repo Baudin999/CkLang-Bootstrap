@@ -1,0 +1,21 @@
+mod Main
+
+"""
+The compiler's entry, as PUBLIC surface.
+
+`ckc.ck` declares instances (`Program.ck`), so it boots through the entry
+shell — `stdlib/BootEntry.ck` starts the root Supervisor, boots the declared
+instances, and then CALLS this `fn main` rather than standing in for it (owner
+ruling #34: "entry is an entry, not a topology class"). A call across a module
+boundary reaches only what the callee's header declares, so the entry is public
+surface now and this file is that declaration; omitting it is E0608, not a
+codegen failure (`program_fn_main_entry_is_not_exported`).
+
+Impl in Main.ck.
+"""
+
+/// <summary>Compile `input.ck` to `a.out`. The exit code IS the verdict, and
+/// the shell hands it back unchanged: 0 wrote the binary, 61 could not open the
+/// output, 62/63/63+n are the compile's own refusals, 64 is a source past
+/// `Lexer::MAX_SOURCE`, 65 is no readable input.</summary>
+fn main() -> Int
