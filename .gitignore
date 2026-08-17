@@ -15,9 +15,27 @@ target/
 # can't be committed as accidental gitlinks again.
 .claude/worktrees/
 
-# Content-addressed self-hosted compiler binaries cached by
+# The pinned BOOTSTRAP toolchain (owner, 2026-08-17). `scripts/.env` names the
+# version and its sha256; the binary itself is NOT repo content. It is ~9.5M a
+# version and git keeps every one forever, and the source is not public — so
+# the pin DECLARES an identity and verifies it, rather than distributing it.
+# Consequence, deliberately accepted: a fresh clone has no bootstrap and every
+# src/cklang script refuses until one is built from the bootstrap repo at the
+# commit named in scripts/.env. A refusal naming the missing version is the
+# correct failure; a silent fallback to some other compiler is not.
+bin/
+
+# Content-addressed SELF-HOSTED compiler binaries cached by
 # scripts/corpus-selfhost.sh — artifacts, reproducible from source by hash.
-src/cklang/bin/
+#
+# Named `.cache/`, never `bin/`: `/bin/` at the repo root holds the pinned
+# BOOTSTRAP toolchain, which is the opposite thing — INPUT to a compile, named
+# by hand in scripts/.env and verified by sha256, where this is OUTPUT of one,
+# named by the hash of everything that produced it and reproducible by
+# deleting it. Both are gitignored, for opposite reasons: the cache because it
+# is derivable, the bootstrap because it is 9.5M of non-public binary. Two
+# directories named `bin` with two meanings is what Law 2 forbids.
+src/cklang/.cache/
 
 # Editor / IDE local state.
 .idea/

@@ -31,13 +31,18 @@
 #       root's replacement (plan_stdlib.md §2.1 governs what may enter).
 #   Failure at either leg is propagated; nothing here turns a red leg green.
 #
-# It never builds `ckc`. Building is cargo's job, and avoiding cargo is the
-# entire point — a missing binary is a refusal, never a build.
+# It never builds `ckc`, and no longer knows how one is built. The bootstrap
+# is a TOOL: a tracked, versioned binary at `bin/ckc-bootstrap-v<N>`, named by
+# `scripts/.env` and verified by sha256 before use
+# (scripts/lib/bootstrap-pin.sh). No pin, no run — never a guess, never a
+# build, and never a silent fallback to whatever a build tree happens to hold.
 #
 # The corpus oracle's leg of the same change is `scripts/corpus-selfhost.sh`,
 # which encodes the same pairing for `tests/corpus_pure/` (§7).
 #
 # Usage: scripts/selfhost-verify.sh [--ckc <path>] [<worktree-root>]
+#   --ckc <path>     BYPASS the pin with a candidate bootstrap; marks the run
+#                    UNPINNED, which is not a gate result (see scripts/.env)
 #   <worktree-root>  defaults to the repo this script lives in
 set -u
 
@@ -65,15 +70,9 @@ if [ $# -gt 0 ]; then
   echo "REFUSED: unexpected argument \`$1\` — usage: scripts/selfhost-verify.sh [--ckc <path>] [<worktree-root>]" >&2
   exit 2
 fi
-[ -n "$CKC" ] || CKC="$SELF_ROOT/src/rust/target/debug/ckc"
-
-if [ ! -x "$CKC" ]; then
-  echo "REFUSED: no ckc binary at $CKC" >&2
-  echo "  This script never builds it — that is cargo's job, and skipping cargo" >&2
-  echo "  is why this script exists. Build it once (cd src/rust && cargo build -p ckc)" >&2
-  echo "  or point at an existing one with --ckc <path>." >&2
-  exit 2
-fi
+# shellcheck source=lib/bootstrap-pin.sh
+. "$SELF_ROOT/scripts/lib/bootstrap-pin.sh"
+ck_resolve_bootstrap "$ROOT" "$CKC" || exit 2
 
 # The one pairing. Both legs read these two paths and nothing else decides them.
 STDLIB="$ROOT/src/cklang/stdlib"
@@ -105,4 +104,9 @@ if [ "$d" -ne 0 ]; then
   exit "$d"
 fi
 
-echo "ALL GREEN — src/cklang/compiler against src/cklang/stdlib (the one pairing, plan_stdlib.md §2.2): V1 ${v1#ckc: } · V2 ${result:-no test result line}"
+if [ "$CKC_PIN_UNPINNED" -eq 1 ]; then
+  # See corpus-selfhost.sh: an unverified bootstrap cannot certify a tree.
+  echo "CANDIDATE OK — UNPINNED (--ckc), NOT a gate result: V1 ${v1#ckc: } · V2 ${result:-no test result line}"
+else
+  echo "ALL GREEN — src/cklang/compiler against src/cklang/stdlib (the one pairing, plan_stdlib.md §2.2), bootstrap $CKC_PIN_VERSION: V1 ${v1#ckc: } · V2 ${result:-no test result line}"
+fi

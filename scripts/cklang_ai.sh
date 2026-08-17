@@ -29,6 +29,13 @@
 # Usage:   scripts/cklang_ai.sh
 # Env:     CKC=<path>   override the compiler binary (must be a trusted build)
 #          RUNS=<n>     cross-invocation determinism runs (default 3, min 2)
+#
+# NOT a candidate for the bootstrap pin (scripts/.env), deliberately: this is a
+# BOOTSTRAP-SURFACE tool. It drives `tests/corpus/tensor_{train,race,matvec}`,
+# the bootstrap's own oracle, against the freshest workspace build — the drift
+# this stone exists to disprove is drift in THAT compiler, so pinning it would
+# defeat the purpose. It travels with `src/rust` and `tests/corpus/` when the
+# bootstrap moves to its own repo.
 
 set -uo pipefail
 
@@ -1259,7 +1266,10 @@ act_ttt_unlearn() {
   local oh="${TTU_WORDS[8]}" fh="${TTU_WORDS[9]}" uh="${TTU_WORDS[10]}" eq="${TTU_WORDS[11]}"
   local dnz="${TTU_WORDS[12]}" dw="${TTU_WORDS[13]}" dl1="${TTU_WORDS[14]}" dh="${TTU_WORDS[15]}"
   local uls="${TTU_WORDS[16]}" fss="${TTU_WORDS[17]}" reuse="${TTU_WORDS[18]}" pok="${TTU_WORDS[19]}"
-  local ws="${TTU_WORDS[20]}" fl="${TTU_WORDS[21]}"
+  # `swh`, not `ws`: another function holds a `ws` ARRAY (line 440). Two
+  # locals of the same name with different shapes is a reader trap and a
+  # linter error; the name here says what it is — Σ Wh.
+  local swh="${TTU_WORDS[20]}" fl="${TTU_WORDS[21]}"
   local rc0="${TTU_WORDS[22]}" rc1="${TTU_WORDS[23]}" rc2="${TTU_WORDS[24]}"
 
   printf '  %sTUL-1/2 · exact unlearning by checkpoint-resumed replay%s\n' "$BOLD" "$RESET"
@@ -1277,8 +1287,8 @@ act_ttt_unlearn() {
   printf '  %sTUL-3/4/5 · nonzero influence, closed-form cost, invariant survives%s\n' "$BOLD" "$RESET"
   kv "influence delta" "orig hash $oh vs unlearn — $dw / 432 words differ (L1 $dl1, fnv $dh; nonzero $dnz)"
   kv "cost" "unlearn replayed $uls = 17n'−p vs from-scratch $fss = 17n' (reuse $reuse = p; fresh loss $fl)"
-  kv "Σ Wh (unlearn)" "$ws   (the balanced-update invariant survives unlearning)"
-  if [ "$dnz" = 1 ] && [ "$dw" = 66 ] && [ "$uls" = 33095 ] && [ "$fss" = 34119 ] && [ "$ws" = 0 ]; then
+  kv "Σ Wh (unlearn)" "$swh   (the balanced-update invariant survives unlearning)"
+  if [ "$dnz" = 1 ] && [ "$dw" = 66 ] && [ "$uls" = 33095 ] && [ "$fss" = 34119 ] && [ "$swh" = 0 ]; then
     ok "TUL-3 + TUL-4 + TUL-5 PROVEN — 66-word nonzero influence, cost 33095 vs 34119, Σ Wh = 0 (checks 15..20 held)"
   else
     bad "influence / cost / invariant off — the stone would have exited 15..20"

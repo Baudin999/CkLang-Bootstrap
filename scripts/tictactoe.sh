@@ -20,6 +20,13 @@
 # absent — never the deployed ~/.local/bin/ckc, which can lag the source tree.
 # Override with $CKC only to another trusted build.
 #
+# NOT a candidate for the bootstrap pin (scripts/.env), deliberately: this is a
+# BOOTSTRAP-SURFACE tool. It drives `tests/corpus/ml_tictactoe`, which is the
+# bootstrap's own oracle, and it wants the FRESHEST bootstrap build precisely
+# so a stale binary cannot lag the source it exists to exercise — the opposite
+# of what a pin is for. It travels with `src/rust` and `tests/corpus/` when the
+# bootstrap moves to its own repo; it does not move onto `bin/ckc-bootstrap-v*`.
+#
 # Usage:   ./scripts/tictactoe.sh
 # Env:     CKC=<path>   override the compiler binary (must be a trusted build)
 

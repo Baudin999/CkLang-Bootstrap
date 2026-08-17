@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# time-compile.sh — one full timing report per commit hash (Law 3: the
-# protocol IS the claim; this file is that protocol, executable).
+# time-compile.sh — one full timing report per RUN (Law 3: the protocol IS
+# the claim; this file is that protocol, executable).
 #
 # Builds the self-hosted compiler in-container from src/cklang/compiler,
 # then, for every workload source and BOTH core classes (P and E), times N
-# cold host runs of it and writes the complete report to timing/<rev>.md —
-# one committed file per measured commit, no rolling ledger.
+# cold host runs of it and writes the complete report to
+# timing/<stamp>-<rev>.md — one committed file per measurement, no rolling
+# ledger. Stamp first so `ls timing/` reads chronologically; rev second so a
+# report still names the tree it measured. A commit measured twice keeps both
+# observations rather than the second erasing the first.
 #
 # Usage: scripts/time-compile.sh [--runs N] [--no-build] [source.ck ...]
 #
@@ -42,7 +45,14 @@ done
 [[ "$RUNS" =~ ^[0-9]+$ ]] && [ "$RUNS" -ge 2 ] || usage
 
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-CKC="$REPO/src/rust/target/debug/ckc"
+# This script measures `src/cklang` (it compiles against `src/cklang/stdlib`
+# and refuses a dirty `src/cklang`), so it takes the PINNED bootstrap like
+# every other src/cklang tool. A timing report is a claim about a tree
+# compiled by a NAMED compiler; resolving one from a build tree would key the
+# report to whatever the last `cargo build` happened to leave there.
+# shellcheck source=lib/bootstrap-pin.sh
+source "$REPO/scripts/lib/bootstrap-pin.sh"
+ck_resolve_bootstrap "$REPO" "" || exit 2
 WORK=/tmp/ck-work/timing
 [ ${#SOURCES[@]} -gt 0 ] || SOURCES=("$REPO/tests/corpus_pure/exit_target_64.ck")
 
@@ -53,6 +63,14 @@ refuse_if_bad_cpus_online "time-compile"
 git -C "$REPO" diff --quiet -- src/cklang \
    || { echo "time-compile: REFUSED — src/cklang is dirty; a report keyed by rev needs a committed tree" >&2; exit 78; }
 REV="$(git -C "$REPO" rev-parse --short HEAD)"
+# The report file is named `<stamp>-<rev>.md`, stamp FIRST, so a plain `ls`
+# of timing/ is chronological. `%Y%m%d-%H%M%S` sorts lexically exactly as it
+# sorts in time, with no separator that needs quoting in a path. The rev alone
+# was not enough on two counts: it does not order (a short hash sorts
+# arbitrarily), and re-measuring the same commit — a new bootstrap, a rebuilt
+# machine, a changed core rotation — silently OVERWROTE the previous report
+# instead of recording a second observation of it.
+STAMP="$(date +%Y%m%d-%H%M%S)"
 
 # Absolute paths only: sample() works from $WORK, so a relative source
 # would stop resolving after the first cd.
@@ -187,15 +205,20 @@ sample() {
 }
 
 # ── the report ────────────────────────────────────────────────────────────
-OUT="$REPO/timing/$REV.md"
+OUT="$REPO/timing/$STAMP-$REV.md"
 mkdir -p "$REPO/timing"
 MODEL="$(sed -n 's/^model name\s*: //p' /proc/cpuinfo | head -1)"
 
 {
-   echo "# Timing — \`$REV\`"
+   echo "# Timing — \`$REV\` @ $STAMP"
    echo
-   echo "- date: $(date +%Y-%m-%d)"
+   # Full timestamp, not just the day: the filename is keyed to the second, so
+   # a date-only line inside the file could not tell two same-day runs apart.
+   echo "- run: $(date +%Y-%m-%dT%H:%M:%S%z)"
    echo "- machine: $MODEL, kernel $(uname -r); degraded cpus ${ROTATE_BAD_CPUS[*]} offline"
+   # Which bootstrap built the compiler under test is part of the measurement,
+   # not trivia: two bootstraps emit two different images from the same source.
+   echo "- bootstrap: $CKC_PIN_VERSION"
    echo "- compiler binary: $BIN_B B · plex reservation: $PLEX B"
    echo "- protocol: \`scripts/time-compile.sh\`, $RUNS cold runs per sample — each run"
    echo "  the FULL job (process start → plex mmap → read \`input.ck\` → lex → fold →"

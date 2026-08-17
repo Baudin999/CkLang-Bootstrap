@@ -22,7 +22,7 @@
 # HOW IT IS FAST
 #   Two amortizations, each licensed by a law this script itself asserts:
 #     · The self-hosted compiler is CONTENT-ADDRESSED (owner ruling,
-#       2026-08-16): `src/cklang/bin/ckc-<hash>` where <hash> covers the
+#       2026-08-16): `src/cklang/.cache/ckc-<hash>` where <hash> covers the
 #       bootstrap `ckc` binary's bytes plus every file under
 #       `src/cklang/compiler` and `src/cklang/stdlib` (the stdlib is compiled
 #       INTO the binary; the compiler reads only `input.ck` at run time). The
@@ -44,11 +44,15 @@
 #   the rows it was given. Any change touching Rust answers to
 #   `cargo test -p ck_driver --test corpus_pure` (§7), as ever.
 #
-# It never builds `ckc`. Building is cargo's job, and avoiding cargo is the
-# entire point — a missing binary is a refusal, never a build.
+# It never builds `ckc`, and no longer knows how one is built. The bootstrap
+# is a TOOL: a tracked, versioned binary at `bin/ckc-bootstrap-v<N>`, named by
+# `scripts/.env` and verified by sha256 before use
+# (scripts/lib/bootstrap-pin.sh). No pin, no run — never a guess, never a
+# build, and never a silent fallback to whatever a build tree happens to hold.
 #
 # Usage: scripts/corpus-selfhost.sh [--ckc <path>] [--fresh] [<worktree-root>] [row.ck ...]
-#   --ckc <path>     bootstrap ckc (default: <self-repo>/src/rust/target/debug/ckc)
+#   --ckc <path>     BYPASS the pin with a candidate bootstrap; marks the run
+#                    UNPINNED, which is not a gate result (see scripts/.env)
 #   --fresh          compile ckc.ck even on a hash hit, and cmp against the cache
 #   <worktree-root>  defaults to the repo this script lives in
 #   row.ck ...       default: every .ck in <worktree-root>/tests/corpus_pure
@@ -68,15 +72,9 @@ done
 
 ROOT="$SELF_ROOT"
 if [ $# -gt 0 ] && [ -d "$1" ]; then ROOT=$(cd -- "$1" && pwd); shift; fi
-[ -n "$CKC" ] || CKC="$SELF_ROOT/src/rust/target/debug/ckc"
-
-if [ ! -x "$CKC" ]; then
-  echo "REFUSED: no ckc binary at $CKC" >&2
-  echo "  This script never builds it — that is cargo's job, and skipping cargo" >&2
-  echo "  is why this script exists. Build it once (cd src/rust && cargo build -p ckc)" >&2
-  echo "  or point at an existing one with --ckc <path>." >&2
-  exit 2
-fi
+# shellcheck source=lib/bootstrap-pin.sh
+. "$SELF_ROOT/scripts/lib/bootstrap-pin.sh"
+ck_resolve_bootstrap "$ROOT" "$CKC" || exit 2
 
 # The selfhost leg's stdlib is `src/cklang/stdlib` (owner ruling,
 # 2026-08-16): the standalone compiler compiles against ITS OWN root; the
@@ -84,7 +82,7 @@ fi
 STDLIB="$ROOT/src/cklang/stdlib"
 COMPILER="$ROOT/src/cklang/compiler"
 CONTAINER="ck-test"
-BIN_DIR="$ROOT/src/cklang/bin"
+BIN_DIR="$ROOT/src/cklang/.cache"
 
 rows=("$@")
 if [ ${#rows[@]} -eq 0 ]; then rows=("$ROOT"/tests/corpus_pure/*.ck); fi
@@ -279,6 +277,13 @@ for row in "${rows[@]}"; do
 done
 
 if [ $fail -eq 0 ]; then
-  echo "ALL GREEN (${#rows[@]} rows, $compile_note) — the gate for a src/cklang-only change; anything touching Rust answers to cargo test -p ck_driver --test corpus_pure"
+  if [ "$CKC_PIN_UNPINNED" -eq 1 ]; then
+    # An override run proves a CANDIDATE bootstrap, never the tree: the image
+    # is a function of bytes this run did not verify. Naming it GREEN would
+    # let it be quoted as a gate pass, so it does not get the word.
+    echo "CANDIDATE OK (${#rows[@]} rows, $compile_note) — UNPINNED (--ckc), NOT a gate result. Pin this bootstrap in scripts/.env and re-run without --ckc."
+  else
+    echo "ALL GREEN (${#rows[@]} rows, bootstrap $CKC_PIN_VERSION, $compile_note) — the gate for a src/cklang-only change; anything touching Rust answers to cargo test -p ck_driver --test corpus_pure"
+  fi
 fi
 exit $fail

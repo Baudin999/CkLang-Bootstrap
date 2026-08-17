@@ -1,7 +1,14 @@
 # timing/ — the self-hosted compiler's timing reports
 
-One committed file per measured commit: `timing/<rev>.md`, written by
-`scripts/time-compile.sh` and never by hand. The script IS the protocol
+One committed file per measurement: `timing/<stamp>-<rev>.md` — stamp
+(`YYYYMMDD-HHMMSS`, the moment of the run) first so a plain `ls` reads
+chronologically, rev second so every report still names the tree it
+measured. Keying by rev alone had two faults: a short hash does not order,
+and re-measuring one commit — a new bootstrap pin, a rebuilt machine, a
+different core rotation — overwrote the earlier report instead of recording
+a second observation of the same tree.
+
+Written by `scripts/time-compile.sh` and never by hand. The script IS the protocol
 (Law 3): in-container build, cold host runs of the freestanding compiler
 pinned per core class (P and E, both, read from `/sys` SMT topology),
 expected exit parsed from each workload's `// exit: N` header, every exit
@@ -18,7 +25,7 @@ the source-as-symbol-table re-scan, linear in references × declarations.
 These three rows predate the script: timed with an unpinned shell loop, so
 the kernel's P/E scheduling choice is baked into each number (at `72a221e0`
 the unpinned ~237 µs split into ~159 µs P-core / ~277 µs E-core once
-pinned). Kept as history, superseded by `timing/<rev>.md` reports.
+pinned). Kept as history, superseded by `timing/<stamp>-<rev>.md` reports.
 
 | date | rev | slice (pipeline width) | workload | binary | plex | per-compile | output verified |
 |---|---|---|---|---|---|---|---|

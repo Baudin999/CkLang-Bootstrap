@@ -15,6 +15,11 @@
 #
 # Usage:  scripts/ttt_train_report.sh
 # Env:    CKC=<path>   override the compiler binary (must be a trusted build)
+#
+# NOT a candidate for the bootstrap pin (scripts/.env), deliberately: this is a
+# BOOTSTRAP-SURFACE tool. It drives `tests/corpus/tensor_ttt`, the bootstrap's
+# own oracle, against the freshest workspace build. It travels with `src/rust`
+# and `tests/corpus/` when the bootstrap moves to its own repo.
 
 set -uo pipefail
 
