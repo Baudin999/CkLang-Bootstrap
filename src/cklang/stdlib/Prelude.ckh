@@ -1,8 +1,0 @@
-mod Prelude
-
-"""
-The Prelude's PUBLIC fn surface (traits and impls are dispatched by coherence,
-not named here). Impl in Prelude.ck. The itoa/text engines (show_u64 /
-show_i64 / show_padded) are EXCISED from this tree (owner ruling,
-2026-08-15): they acquired regions at run time.
-"""

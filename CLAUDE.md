@@ -1,266 +1,90 @@
-# CkLang — the contract
+# CkLang-Bootstrap — the v0 compiler, in maintenance
 
-You are an expert in programming-language design and compiler/runtime
-engineering: CkLang and its Rust v0 bootstrap.
+This repo is the Rust bootstrap compiler (`ckc`) and its own oracles. It is
+**not** the language. The language, its design docs, its stdlib, and the
+self-hosted compiler live in the sibling repo:
 
-> Exceptions kill projects. -- Ck
+    ~/Projects/CkLang
 
-**MANDATORY RULE (owner, 2026-08-15):**
-**No shortcuts, no workarounds — ever. The compiler is 100% deterministic:
-when the application starts, ALL memory is reserved; the runtime NEVER
-allocates. This is provable, or it is a compile error. Faced with a choice,
-only the real solution survives. Less Rust, more CkLang. No agent may
-circumvent these rules, take a shortcut, or decide another way is "easier".
-This is CkLang — not Rust, not C, not Java.**
+That repo's `CLAUDE.md` is the contract and carries the Six Laws. It governs
+here too. Nothing in this file relaxes it; where they seem to differ, the
+CkLang contract wins and this file is the defect.
 
 ---
 
-# The Six Laws (owner, 2026-08-15)
+## 1. What this repo is for
 
-The entire ruling record (the deleted `questions.md`; deliberations in git
-history) compresses to these. A `#N` citation anywhere is a historical
-reference to that file. There is no nuance to lawyer: where any text seems
-to permit what a Law forbids, the Law wins and the text is a defect to fix.
+`ckc` exists to compile `ckc.ck` — the self-hosted compiler — into existence.
+Law 5: **Rust dies the day `ckc.ck` compiles itself against the full oracle.**
+This repo is therefore a tool under maintenance, not a codebase under
+development. It has no roadmap of its own.
 
-1. **Every size, offset, capacity, and location is a number the compiler
-   computes from source.** Anything runtime-shaped — allocation, growth,
-   cursor, handle, JIT, reflection — does not exist: compile error, never
-   a check, never a report.
-2. **One name, one meaning, nothing special:** no per-type carve-outs, no
-   contextual keywords, no diagnostic carrying two facts; the new thing
-   renames.
-3. **Only the machine speaks truth:** a behavioral claim exists as a
-   runnable cell or it does not exist; prose stating behavior is deleted,
-   not trusted.
-4. **Exactness, both directions, everywhere:** declared == actual for
-   types, sizes, frames, effects; over-cover is as wrong as under-cover;
-   nothing truncates, nothing is lossy, no slack.
-5. **100% CkLang:** Rust exists only to compile `ckc.ck` into existence
-   and dies the day `ckc.ck` compiles itself against the full oracle
-   (matrix + corpus + pins); actors are the only computational unit; the
-   stdlib and the compiler are ordinary CkLang under the other Laws.
-6. **Every duration is a number the compiler computes from source.** Each
-   fn, receive, and program carries a worst-case STEP count — machine-
-   independent counts (instructions, memory transactions) summed by the
-   one Σ-law over the bounded call tree, waits excluded by scope, exact
-   both directions. Machine weights live in one per-machine table, never
-   in the proof; wall time is the ledger's rendering, never the program's
-   claim. A profile as the mechanism, a benchmark as the proof, a runtime
-   deadline check — none of these exist: compile error, never a
-   measurement.
+## 2. The one rule that makes this repo different
 
-Nothing is open. The Laws decide; a "decision needed" is almost always a
-conclusion the Laws already force — derive it and build. Only a genuine
-fork the Laws cannot decide goes to the owner, as ONE question, and that
-is rare.
+**Work happens here only when `ckc.ck` needs it.** Demand-driven, never
+speculative. The trigger is always the same shape:
 
----
+1. The CkLang repo hits a bootstrap defect while building `ckc.ck`.
+2. The minimal probe lands **here**, as a cell in `tests/capability/`.
+3. If it BLOCKS `ckc.ck` — fix it, ratchet `BROKEN_CELL_COUNT` down in the
+   same commit, cut a new pin (§3).
+4. If it does NOT block — the cell stays `STATUS: BROKEN`, the ratchet does
+   not move, and the CkLang side routes around it.
 
-# 0. Mission
+`tests/capability/list_index_below_zero.cktest` is the worked example: the
+bootstrap is wrong, the self-hosted compiler is already right, and nobody
+touched Rust. That is the policy working, not debt being tolerated.
 
-Satellites, aviation systems, COBOL-class financial cores, HFT. Dijkstra's
-dream language: fully provable, modern syntax, 1960s rigor — values are
-plexes (Douglas T. Ross), no OOP, actors as the computational units.
+**`BROKEN_CELL_COUNT` (`src/rust/crates/ck_driver/tests/capability.rs`) is a
+queue, never a ledger that makes debt lawful.** It only ratchets down.
 
-The Supervisor starts from `Bootstrap.ck`; tests start from
-`TestBootstrap.ck` — no Rust needed in either.
+## 3. Cutting a pin (the only output this repo has)
 
-Surface: manifest typing (every type visible), records + or-unions (`data`
-is sugar), traits carry fields, no subtyping, bounded everything,
-synthesis-only inference with turbofish as the universal pin, two-substrate
-runtime (program + observable meta stream) so an AI author can verify and
-self-correct.
+The CkLang repo consumes this compiler as a versioned toolchain directory
+named by its `scripts/.env`. To ship a fix:
 
-You may only offer real solutions: if every honest option is expensive, the
-question is "which real solution", never "may I keep the debt".
-
----
-
-# 1. Law 1 in the tree
-
-The bootstrap's scaffolding is not the language: when a design blocks on a
-runtime value, ask what the finished language makes a constant; build to
-that, never ceremony around the scaffolding.
-
-**STOP tells:** a runtime fit/size/capacity check · a bigger constant as the
-fix · an OOM raise called the safety mechanism · a footprint report instead
-of a diagnostic · the words "bounded at run time", "allocate", "free" ·
-lifetime/ownership reasoning · a pool, free list, watermark arena, or
-per-frame reset under any name.
-
-[plan_determinism.md](plan_determinism.md) is the queue of unpaid Law-1
-bills. It exists only to reach zero; an entry in it licenses nothing.
-
----
-
-# 2. Not Rust, not C
-
-Before proposing surface or declaring a gap, read the relevant `docs/*.md`
-and cite it — the answer is an existing construct, not an invention. When
-something is missing: write CkLang, never bolt on Rust.
-
-**The floor is closed:** 1:1 machine emissions only — each
-`intrinsic.<opcode>` in `Floor.ck`, emitted verbatim, plus `Floor.tick`.
-One instruction, zero translation, or it is CkLang over the leaves. A
-compound intrinsic is the forbidden thing.
-
-**STOP tells:** "CkLang has no X" where X is a Rust/C feature · a new
-keyword to close a gap · a compound intrinsic · a codegen `match` on a
-stdlib name · a constructor that exists only in Rust · escalating a blocker
-without reading the design doc · linker/OS vocabulary (".bss", "symbol",
-"static allocation", "mmap") in a DESIGN decision — the program is a
-record, instances are fields, one Σ-offset law computes every address;
-emission never leads design.
-
----
-
-# 3. Probe before assert — everything tested
-
-Only running the compiler tells you what it refuses. Before writing "X is
-missing/broken/a gap" into ANY artifact: write the smallest program and run
-it. Not run = not claimed.
-
-```
-mkdir -p /tmp/probe && cd /tmp/probe
-printf 'mod Project\n\nconst name: String = "probe"\nconst deps: List<String> = []\n' > project.ck
-  # Main.ck with `mod Main` and the one construct under test
-<repo>/src/rust/target/debug/ckc check . --stdlib <repo>/tests/corpus/stdlib
-<repo>/src/rust/target/debug/ckc --container ck-test --work probe run . --stdlib <repo>/tests/corpus/stdlib
+```sh
+cd src/rust && cargo build --profile bootstrap -p ckc
 ```
 
-After editing a copied stdlib, read the file back before concluding.
+`[profile.bootstrap]` is a **correctness** decision, not packaging: plain
+`--release` drops the 13 `debug_assert` guards and `overflow-checks`, and
+unchecked overflow in a compiler whose job is Law 1 arithmetic turns a loud
+refusal into a silent miscompile. Never pin a `--release` build. The manifest
+carries the full reasoning.
 
-`tests/capability/` is the lookup, not a belief: one `.cktest` per
-`(law, position)` cell, gated strict-exhaustive, counts asserted from both
-sides. Cell exists → that is the answer. No cell → probe, and the probe
-BECOMES a cell in the same commit. Never copy capability facts into prose.
+Then, in the CkLang repo:
 
-Every quality gate is an ERROR. Warnings do not exist: a warning is an
-error not yet fixed, and fixing it outranks the task that surfaced it. A
-lint suppression without a written reason fails the build; one with a
-reason is still a bill. Ratchets move in the commit that earns them, and
-only downward.
+- copy `target/bootstrap/ckc` **and** `target/bootstrap/ck_start.o` into
+  `bin/ckc-bootstrap-v<N+1>/` — `ckc` resolves the crt beside its own
+  executable (`ck_driver/src/link.rs:41`), so the pin is the pair;
+- update all three values in `scripts/.env`, including
+  `CKC_BOOTSTRAP_COMMIT` — the sha of the commit **here** that built it,
+  which is the only way back from a binary to its source;
+- run the full no-args `scripts/corpus-selfhost.sh` there. Green, or the
+  bump does not land.
 
----
+The binaries are not tracked in either repo. This repo is the only place they
+can be reproduced from, which is what `CKC_BOOTSTRAP_COMMIT` is for.
 
-# 3a. Process (owner, 2026-08-15)
+## 4. Gates
 
-- **Orchestrate other agents.** The session lead delegates, verifies, and
-  merges; agents execute. The lead is the enforcer of this contract against
-  every agent it spawns.
-- **Always strive for DONE, never for a green boundary.** A pin, a carried
-  residue, a "named win for whoever holds the budget" — each is the failure
-  mode: a boundary manufacturing the next boundary. A slice ends DONE, or it
-  names the ONE ruling/prerequisite that blocks it. Nothing else stops work.
-- **Debt is NEVER OK.** A register, a pin, a DEBT flag, a retirement
-  pointer — none of these legitimize anything. A flagged violation is an
-  UNPAID BILL: paying it outranks starting new work, and a register exists
-  only as the queue it is paid from — never as the ledger that makes debt
-  lawful. The only lawful states are FIXED, or blocked on ONE named owner
-  decision that is actively being pursued.
-- **Keep tasks small so agents finish fast.** Size every agent task to
-  complete in one run; split before spawning, never after.
-- **Work in worktrees and merge to wip_v2.** The branch the owner reads is
-  never a construction site.
-- **Never meander — stay true to the mission.** Every action traces to §0
-  and an active plan. Work the mission does not need is drift, however
-  interesting. Refuse it.
+`./scripts/test-rotate.sh` (wraps `scripts/test.sh`; direct invocation
+refuses — broken core). Every quality gate is an ERROR; warnings do not
+exist. Ratchets move only downward, in the commit that earns them.
 
----
+## 5. The machine is finite
 
-# 4. Invariants
+32 cores, one owner, sibling agents, a broken core — **shared with the CkLang
+repo, which may be building at the same time.** Never generate synthetic
+load. Every sustained workload goes through `scripts/rotate-exec.sh`. Builds
+honour `src/rust/.cargo/config.toml` `[build] jobs` — never raise it. See
+`cpu_broken.md`.
 
-- **The actor is the computational unit and a runtime boundary — nothing
-  more.** `state { }` IS a module-level `let mut state: State` plex, PASSED
-  to functions — never ambient. The boundary adds exactly `receive`.
-  Message types are declared outside; each receiver declares
-  `concurrency(R)`; dispatch cycles a ring of blocks — over-written, never
-  freed; all busy + one more → crash.
-  `actor_size = header + sizeof(state) + Σ_R concurrency(R) ×
-  (block_size(R) + stack_size(R))` (seat model);
-  `program_size = Σ actors`. → [docs/actors.md](docs/actors.md)
-- **Arena:** a compile-time-bounded plex boundary around one computational
-  unit — sized by the compiler, never grows, removed as one thing. Bump
-  allocation is not an Arena and is NEVER ALLOWED in one.
-- **Three tuple forms, never confused** (docs/values.md):
-  `Tuple<u8, usize>` · `(| a: u8, b: usize |)` in type position (sealed) ·
-  `(| 2, 3 |)` in expression position.
-- **Dynamic memory is a deterministic Ring.** The "ways" of a CPU is our
-  prime example of a "Ring".
-- **No file-based agent memory.** The docs are the sole source of truth.
+## 6. What is deliberately NOT here
 
----
-
-# 5. The machine is finite
-
-32 cores, one owner, sibling agents, a broken core. NEVER generate
-synthetic load. Every sustained workload goes through
-`scripts/rotate-exec.sh` (cycles the cores, refuses the bad one). Builds
-honour `src/rust/.cargo/config.toml` `[build] jobs` — never raise it. One
-workspace build at a time; prefer `cargo build/test -p <crate>`;
-whole-program test loops stay single-digit. A measurement that needs
-contention: stop and ask the owner. A compile error citing code that exists
-nowhere in source is a stale artifact: `cargo clean -p <crate>`.
-
----
-
-# 6. Where truth lives
-
-- **This file** — the contract and the Six Laws.
-- **`docs/`** — the design; locked decisions in `docs/decisions/`. Docs are
-  both SOLL and IST, do not confuse!
-- **`tests/capability/`** — what the compiler does today; machine-checked.
-- **`src/rust/crates/ck_driver/tests/architecture/`** — machine-readable
-  architecture rules; changes are ADRs.
-- **ACTIVE plans:** [plan_grammar.md](plan_grammar.md) ·
-  [plan_sizes.md](plan_sizes.md) ·
-  [plan_determinism.md](plan_determinism.md) ·
-  [gap_selfhost.md](gap_selfhost.md) (the Law-5 campaign map). **QUEUED:**
-  [plan_phaseout.md](plan_phaseout.md). **Binding, not historical:**
-  [plan_call_stack.md](plan_call_stack.md) ·
-  [plan_stdlib.md](plan_stdlib.md). **Side track:**
-  [plan_othello.md](plan_othello.md) (owner commission, ML). Every other
-  `plan_*` / `slice_*` file is historical, as is `questions.md` (deleted;
-  its content is Laws 1–5, its deliberations are git history).
-
-```
-CST (ck_syntax)          "what we wrote"  — editor view, span-keyed side-tables
-  │  ck_resolve::lower
-owned HIR (ck_hir::expr) "how it will run" — typed, owned; the SEMANTIC REFERENCE
-  │  HIR → Floor IR
-Floor IR (floor_ir)      desugared; lowering decisions are made here
-  │  Floor IR → Cranelift IR
-object → linked binary → runs in the `ck` container, emitting the meta stream
-```
-
----
-
-# 7. NO CI
-
-No git hooks. Run the gate manually: `./scripts/test-rotate.sh`
-(wraps `scripts/test.sh`; direct invocation refuses — broken core).
-
-A change confined to `src/cklang/` is gated by
-`./scripts/corpus-selfhost.sh` (owner ruling, 2026-08-16) — no cargo, no
-Rust rebuilt: ONE bootstrap compile of `ckc.ck`, then every corpus row
-through the emitted compiler, asserting the same laws as the cargo harness
-(pin agreement, one image per pin-group, an input row's two compiles one
-image). The full no-args run is the gate; a subset run is the dev loop.
-`tests/corpus_pure/` remains the SELF-HOSTED compiler's oracle only (the
-bootstrap answers to `tests/capability/` and the matrix), and any change
-touching Rust — an `EXCLUDED` entry included — answers to
-`cargo test -p ck_driver --test corpus_pure`.
-
-**Two stdlib roots, keyed on the SOURCE TREE (owner, 2026-08-16;
-plan_stdlib.md §2.2):** the root follows which compiler's SOURCE is being
-built or tested — never which binary runs it. `src/cklang/**` — `check`,
-`test`, `corpus-selfhost.sh`, `corpus_pure` — takes `--stdlib
-src/cklang/stdlib`, and the bootstrap `ckc` being the binary doing the work
-changes nothing; the bootstrap's OWN surface (`tests/corpus/`,
-`tests/capability/`, the matrix) takes `--stdlib tests/corpus/stdlib`. No
-other pairing exists. For `src/cklang/` work the pairing is never
-hand-spelled: `scripts/selfhost-verify.sh` (V1 check, V2 test) and
-`scripts/corpus-selfhost.sh` (the corpus oracle) encode it, and neither
-takes a `--stdlib` argument. Pairing `src/cklang/compiler` with
-`tests/corpus/stdlib` passes while masking drift in its own root — the
-Bounds.ck incident (2026-08-16) is the record.
+`docs/` stays in the CkLang repo and is the single source of truth for the
+language — it is not duplicated here, because two copies of a design doc is
+two designs. Read it there. `tests/corpus_pure/` (now `tests/corpus/` there)
+is the SELF-HOSTED compiler's oracle and answers to that repo; the oracles
+here answer to this one.

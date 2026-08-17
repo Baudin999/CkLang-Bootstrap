@@ -1,7 +1,0 @@
-# build artifacts — the generated src/ IS committed (Zed compiles it to wasm),
-# but local native builds and logs are not
-*.so
-*.dylib
-*.wasm
-build/
-log.html
