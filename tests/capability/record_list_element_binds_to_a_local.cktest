@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a record list element read as a WHOLE VALUE into a `let` binder.
+//
+// Law:     a record value is one frame base word (FC-a's `Crossing::ByRef`), so
+//          anything that yields a record yields a word a `let` can bind.
+// Position: the value bound is `ns[1]` — no field named at the read.
+//
+// The distinction from `record_as_list_element` is where the projection happens.
+// There the field is named at the read (`ns[1].id`) and the pass can settle the
+// whole thing as one `Load` at a known offset. Here the read stands alone: the
+// element address has to survive into a BINDING, be registered as a record local
+// under the element type's declared row, and be projected a statement later.
+// That is the difference between "the pass can read a field out of a buffer" and
+// "a record element is a value like any other", and only the second one makes
+// `xs[i]` compose.
+//
+// Index 1 of two distinct elements, so a stride error exits 1 rather than 41.
+
+mod Main
+
+record Node { id: Int }
+
+fn main() -> Int {
+  let ns: List<Node, 2> = [Node { id: 1 }, Node { id: 41 }];
+  let n = ns[1];
+  n.id
+}
+
+# capability
+
+runs: 41

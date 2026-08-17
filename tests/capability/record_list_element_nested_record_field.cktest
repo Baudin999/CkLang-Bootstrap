@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a record list element whose own field is a RECORD, projected two deep.
+//
+// Law:     a record field stores its value INLINE at the field's offset
+//          (records_02's nesting law), and a list element is a frame like any
+//          other — so a nested record inside an element is inline inside the
+//          buffer.
+// Position: `os[1].i.v` — the index, then a record-typed field, then a scalar.
+//
+// The chain is the point. `os[1]` is an address into the buffer; `.i` is a
+// record-typed projection, which yields a sub-address rather than a loaded word;
+// `.v` is the scalar read at the end. Three steps, all address arithmetic, no
+// copy anywhere — which is what "the element frame is laid out in place" has to
+// mean if it means anything. A lowering that copied the element out to read it
+// would still exit 41 here; one that treated `.i` as a word load would not.
+//
+// `k` follows `i` in `Outer` so the nested record is NOT the last field: a
+// nested layout that under-counted `Inner`'s width would leave `k` overlapping
+// it, and the second element's `i.v` would then read `k`'s zero.
+
+mod Main
+
+record Inner { v: Int }
+record Outer { i: Inner, k: Int }
+
+fn main() -> Int {
+  let os: List<Outer, 2> = [Outer { i: Inner { v: 1 }, k: 7 }, Outer { i: Inner { v: 41 }, k: 9 }];
+  os[1].i.v
+}
+
+# capability
+
+runs: 41

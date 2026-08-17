@@ -505,7 +505,7 @@ mod error;
 mod facts;
 mod frame;
 mod list_lower;
-mod list_store;
+mod list_slot;
 mod literals;
 mod loop_facts;
 mod loop_lower;

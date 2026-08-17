@@ -7,7 +7,7 @@
 //! moves — bind a base, take a reference to it, write words at an offset from
 //! it — so they live together here rather than in whichever tier happened to
 //! need them first (they were `record_lower`'s tail; nothing about them is
-//! record-shaped, and `list_store`, `payload_lower`, `mut_lower` and
+//! record-shaped, and `list_slot`, `payload_lower`, `mut_lower` and
 //! `state_lower` all reach for them).
 //!
 //! [`Lowering::push_store`] and [`Lowering::push_store_at`] are ONE store with
@@ -53,7 +53,7 @@ impl Lowering<'_> {
     /// Push `Store(addr, offset, value)` as an effect statement over an already
     /// computed ADDRESS expression — the same one store, aimed by an
     /// [`ExprKind::Offset`] rather than by a frame-base local (`xs[i] with mut
-    /// …`, `list_store`).
+    /// …`, `list_slot`).
     pub(super) fn push_store_at(&mut self, addr: ExprId, offset: u32, value: ExprId, span: Span) {
         let store = self.builder.alloc(
             ExprKind::Store {

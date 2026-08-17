@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a record list element indexed inside a CALLEE, off a list PARAMETER.
+//
+// Law:     a list parameter arrives as the two words its `Types.ck` declaration
+//          spells — `(position, len)` — and its element shape comes from the TYPE
+//          ARGUMENT, since a parameter has no literal to read a shape off.
+// Position: the receiver of the index is a `List<Node, 2>` parameter, not a
+//          `let`-bound local and not a literal.
+//
+// The scalar twin is `list_param_index`, which records why the seeding exists at
+// all: a parameter never runs the `let`-desugaring that registers a list local,
+// so before it was seeded from the type, `xs[i]` in a callee fell through to the
+// transitional node and died in codegen. This cell is the record element joining
+// that seeding — and it is only sound because the seed reads the element's
+// DECLARED row, which is the same row the caller's literal wrote its fields
+// under. Caller and callee agree because they consult one table, not because
+// two computations happened to match.
+//
+// Index 1 of two distinct elements: a wrong stride or a dropped `len` half
+// (which would leave the base word reading as the count) cannot exit 41.
+
+mod Main
+
+record Node { id: Int }
+
+fn second(ns: List<Node, 2>) -> Int {
+  ns[1].id
+}
+
+fn main() -> Int {
+  let ns: List<Node, 2> = [Node { id: 1 }, Node { id: 41 }];
+  second(ns)
+}
+
+# capability
+
+runs: 41

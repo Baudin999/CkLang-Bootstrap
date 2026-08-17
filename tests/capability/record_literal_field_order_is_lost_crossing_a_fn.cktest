@@ -1,0 +1,55 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a record literal that spells its fields out of declaration
+// order is laid out in SOURCE order, so a callee reading the declared row gets
+// the wrong field back. No refusal fires; the program runs and returns 1.
+//
+// CELL: a plain record (no list anywhere) built with its fields written in an
+// order other than the declaration's, then crossed over a `fn` boundary.
+//
+// Law:     a record's field offsets come from its DECLARATION — the shared ABI
+//          row (FC-a, `plan_values_02.md` §4). Field order in a literal is
+//          NAMING; layout is the declaration's. That is what lets a callee read
+//          a parameter's fields at all: it has only the row, never the literal.
+// Position: the literal writes `b` before `a`; `record P` declares `a` first.
+//
+// What this cell pins is a NEGATIVE, and a silent one. `lower_record_ctor` plans
+// the frame from the literal's own field order (`plan_lowered_fields` walks the
+// initializers as written) instead of from the type's row, so `P { b: 41, a: 1 }`
+// stores 41 at offset 0. Within the caller this is invisible — the same wrong
+// layout is used to read it back, so it is self-consistent. It only comes apart
+// at a boundary, where the callee projects `p.b` at the ROW's offset 8 and reads
+// `a`'s 1. Exit 1 where 41 is correct.
+//
+// Found 2026-08-17 while closing `record_as_list_element`: the record LIST
+// element now writes its fields by name into its declared row
+// (`record_list_element_field_order_follows_the_declaration` pins that), which is
+// the fix this cell is still waiting for one tier over. The list side had to
+// settle it because a list element has three independent readers; the plain
+// record ctor has the same defect and has simply never been probed at a
+// boundary. The fix is the same one: `lower_record_ctor` should take its layout
+// from `record_layout_of_ty` and store each field at its NAME's slot, keeping
+// `plan_lowered_fields` only as the row-less fallback — exactly what
+// `list_lower::element_frame` does. It is not done here because it is the record
+// tier's door, not the list tier's, and it would move cells this slice does not
+// own.
+//
+// Both fields and the return are distinct, so the cell states the defect
+// numerically: 41 is `b` read at the row, 1 is `a` read at `b`'s place.
+
+mod Main
+
+record P { a: Int, b: Int }
+
+fn pick(p: P) -> Int {
+  p.b
+}
+
+fn main() -> Int {
+  let q = P { b: 41, a: 1 };
+  pick(q)
+}
+
+# capability
+
+runs: 1

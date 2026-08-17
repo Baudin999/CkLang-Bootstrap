@@ -1,11 +1,13 @@
-//! The list tier's desugaring (LC4) — list-literal construction, index-read,
-//! and indexed-record-element projection through the memory primitives,
-//! replacing the codegen arms that hand-emitted them (`ck_codegen/src/list.rs`
-//! shrinks to the mock-region residue).
+//! The list tier's **construction** (LC4) — list-literal building and the
+//! `(position, len)` descriptor composed over it, through the memory primitives
+//! that replaced the codegen arms which hand-emitted them
+//! (`ck_codegen/src/list.rs` shrinks to the mock-region residue).
 //!
-//! The list local's BINDING and its element STORE live in `list_store` (D1);
-//! this file is construction, the index-read, and the element addressing both
-//! halves are taken from.
+//! The list tier is three files, one act each: this one WRITES a buffer,
+//! `list_slot` names an element's address and both READS one out of a buffer
+//! and WRITES one back into it (D1), and it also binds the list local that
+//! carries the element shape those two consult. One address there, so a slot
+//! written here is the slot both of them name.
 //!
 //! A bootstrap list stays the **growable arena-backed interim** (no static
 //! `List<T, N>` slot yet — bounded sizing is a later slice): the element
@@ -18,20 +20,16 @@
 //! local — **is** the list value (one word), exactly the shape codegen
 //! materialized before LC4:
 //!
-//! - **construction** `[a, b, c]` — `Alloc` bound to a buffer local + one
-//!   [`ExprKind::Store`] per element at its strided offset (a record element
-//!   stores per-field at `i * stride + slot.offset`, so it lays out in place);
-//! - **index-read** `xs[i]` (literal receiver) — [`ExprKind::Offset`]
-//!   (`buffer + i * stride`) + [`ExprKind::Load`] of the element's repr;
-//! - **indexed record projection** `xs[i].f` — an `Offset` to the element
-//!   base + a `Load` at `f`'s planned offset within the element.
+//! **construction** `[a, b, c]` — `Alloc` bound to a buffer local + one
+//! [`ExprKind::Store`] per element at its strided offset. A **record** element
+//! stores per-FIELD at `i * stride + slot.offset` so it lays out in place, and
+//! the slot is the one its element type's declared row gives the field's NAME
+//! ([`Lowering::element_frame`]) — the row is the layout `list_slot`'s
+//! projection and every `fn` boundary already assume, and the write has to
+//! agree with the readers rather than with the literal's spelling.
 //!
-//! An index / projection off a **mock-region** receiver (`s.items[i]`,
-//! `l.entries[0].message`) keeps the transitional [`ExprKind::Index`] /
-//! [`ExprKind::FieldAccess`] nodes — the E3–E5 residue reads through
-//! codegen-owned global handles the pass cannot reach. What is list-shaped but
-//! cannot be planned (an element outside the frame law, an index into an
-//! empty or record-element list in scalar position) is an honest
+//! What is list-shaped but cannot be planned (an element outside the frame law,
+//! a row-less element type whose fields do not plan) is an honest
 //! [`LowerError`], never a guess.
 
 use std::sync::Arc;
@@ -66,20 +64,29 @@ pub struct ListMethods {
 }
 
 /// One lowered list element: a plain value, or a record literal's per-field
-/// values (stored field-by-field so the element lays out in place).
+/// values under the frame layout its element type settles (stored field-by-field
+/// so the element lays out in place).
 enum Elem {
     Value(ExprId, Span),
-    Record(Vec<(Symbol, ExprId, Span)>),
+    Record {
+        /// The element frame every field is written into —
+        /// [`Lowering::element_frame`]'s answer, so the WRITE lands on the same
+        /// bytes a read projects from.
+        layout: Arc<RecordLayout>,
+        fields: Vec<(Symbol, ExprId, Span)>,
+    },
 }
 
-/// The element shape of one desugared list literal — what an index-read loads.
+/// The element shape of one desugared list literal — what an index-read yields.
 #[derive(Clone)]
 pub(super) enum ListShape {
     /// No elements: stride 0, nothing indexable.
     Empty,
     /// Scalar / `String` elements: the load repr (stride = its byte width).
     Scalar(ValueRepr),
-    /// Record elements: the shared frame layout (stride = its size).
+    /// Record elements: the shared frame layout (stride = its size). The element
+    /// is a FRAME laid out in place inside the buffer, so its strided address
+    /// **is** its value — see [`Lowering::lower_element_read`].
     Record(Arc<RecordLayout>),
 }
 
@@ -169,41 +176,6 @@ impl Lowering<'_> {
         ))
     }
 
-    /// The **address half** of a flat descriptor value — its first declared
-    /// component, the one an element `Offset` is taken from. Materializes the
-    /// flat value into a frame and loads the slot back out: the same flat→frame
-    /// bridge the rep read `v.value` takes (`newtype_lower`), so there is one
-    /// way to reach a descriptor's words and this is it.
-    ///
-    /// Positional, not by name: the declaration's first component is the
-    /// address, and the pass reads the slot the layout put there.
-    fn descriptor_address(
-        &mut self,
-        hid: HirExprId,
-        value: ExprId,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        let Some(ValueRepr::Flat(layout)) = self.floor_repr(value) else {
-            return Err(LowerError::ListLayout(span));
-        };
-        let slot = layout
-            .fields
-            .first()
-            .cloned()
-            .ok_or(LowerError::ListLayout(span))?;
-        let base = self.bind_frame_base(hid, layout.size, span);
-        self.push_store(base, 0, value, span);
-        let addr = self.local_ref(base, span);
-        Ok(self.builder.alloc(
-            ExprKind::Load {
-                addr,
-                offset: slot.offset,
-                repr: slot.repr,
-            },
-            span,
-        ))
-    }
-
     /// Desugar a list-literal construction: lower the elements in source
     /// order, fix the stride from the first element (all elements share a
     /// type — manifest typing), `Alloc` the buffer (typed with the list's
@@ -253,13 +225,27 @@ impl Lowering<'_> {
                 Elem::Value(value, value_span) => {
                     self.push_store(buffer, base, *value, *value_span);
                 }
-                // A record element plans its own fields (they share the first
-                // element's frame law) and stores field-by-field in place —
-                // the same layout the pre-LC4 codegen writer produced.
-                Elem::Record(fields) => {
-                    let layout = self.plan_lowered_fields(fields)?;
-                    for (slot, (_, value, value_span)) in layout.fields.iter().zip(fields) {
-                        self.push_store(buffer, base + slot.offset, *value, *value_span);
+                // A record element stores field-by-field in place, each field
+                // into the slot the element frame gives its NAME — not the slot
+                // its position in the literal would give it. Written by name,
+                // the buffer's bytes are the declared row whatever order the
+                // source spelled the fields in, which is the order every reader
+                // of the element assumes ([`Self::element_frame`]).
+                //
+                // Every element writes the frame `stride` was taken from, never
+                // its own: the elements share one type, so they share one
+                // layout, and a per-element layout is how a second element
+                // would come to straddle the slot boundary.
+                Elem::Record { fields, .. } => {
+                    let ListShape::Record(layout) = &shape else {
+                        return Err(LowerError::ListLayout(span));
+                    };
+                    for (name, value, value_span) in fields {
+                        let slot = layout
+                            .field(*name)
+                            .ok_or(LowerError::UnknownField(*value_span))?;
+                        let offset = base + slot.offset;
+                        self.push_store(buffer, offset, *value, *value_span);
                     }
                 }
             }
@@ -285,14 +271,56 @@ impl Lowering<'_> {
                     let value_span = hir.expr(field.value).span;
                     lowered.push((field.name, self.lower_expr(field.value)?, value_span));
                 }
-                Ok(Elem::Record(lowered))
+                let layout = self.element_frame(element, &lowered)?;
+                Ok(Elem::Record {
+                    layout,
+                    fields: lowered,
+                })
             }
             _ => Ok(Elem::Value(self.lower_expr(element)?, node.span)),
         }
     }
 
+    /// The frame one **record element** lays out under: its element type's
+    /// declared ABI row (`record_seed`) when it has one, else the literal's own
+    /// field plan.
+    ///
+    /// The row, not the literal's field order, is what makes the element
+    /// readable. A record element is reached three ways — the buffer WRITE
+    /// ([`Self::lower_list_buffer`]), the `xs[i].f` projection, and `xs[i]`
+    /// handed on as a record VALUE (whose address binds under the row,
+    /// `record_seed`) — and all three have to name the same byte. The row is
+    /// the only one of the three layouts the other two can see, so it is the one
+    /// the write obeys. Planning from the literal instead makes
+    /// `[R { b: 1, a: 2 }]` write `b` into the first slot while every reader
+    /// looks for `a` there.
+    ///
+    /// A row-less element type (a generic record) keeps the literal plan, which
+    /// is self-consistent for the one reader that can then exist — the
+    /// projection off this same shape.
+    fn element_frame(
+        &self,
+        element: HirExprId,
+        lowered: &[(Symbol, ExprId, Span)],
+    ) -> Result<Arc<RecordLayout>, LowerError> {
+        if let Some(row) = self
+            .types
+            .types
+            .get(&element)
+            .and_then(|ty| self.record_layout_of_ty(ty))
+        {
+            return Ok(row);
+        }
+        Ok(Arc::new(self.plan_lowered_fields(lowered)?))
+    }
+
     /// The element shape from the (already lowered) first element — the first
-    /// fixes the stride and load repr for the whole list.
+    /// fixes the stride and the read for the whole list.
+    ///
+    /// A record-shaped [`Elem::Value`] (a record-returning call, a tuple
+    /// literal) stays [`ListShape::Scalar`] over its `ValueRepr::Record`: those
+    /// elements are written and read through the codegen record-value tier
+    /// (`named_tuple_list_element`), and that tier is not this slice's to move.
     fn plan_shape(&self, first: Option<&Elem>) -> Result<ListShape, LowerError> {
         match first {
             None => Ok(ListShape::Empty),
@@ -302,9 +330,7 @@ impl Lowering<'_> {
                     .ok_or(LowerError::ListLayout(*value_span))?;
                 Ok(ListShape::Scalar(repr))
             }
-            Some(Elem::Record(fields)) => Ok(ListShape::Record(Arc::new(
-                self.plan_lowered_fields(fields)?,
-            ))),
+            Some(Elem::Record { layout, .. }) => Ok(ListShape::Record(Arc::clone(layout))),
         }
     }
 
@@ -338,9 +364,12 @@ impl Lowering<'_> {
     /// carries its element shape in its elements; a parameter has no literal,
     /// so the shape comes from the type argument.
     ///
-    /// Scalar elements only. A record-element list has no `ListShape::Record`
-    /// seeded here because `record_as_list_element` records that it does not
-    /// lower at all yet — seeding it would move that cell by accident.
+    /// A **record** element type seeds [`ListShape::Record`] off its declared
+    /// ABI row — the very same row a literal's elements are written under
+    /// ([`Self::element_frame`]), which is what makes a parameter's elements
+    /// readable at all: the caller wrote the row, the callee reads the row. A
+    /// row-less element type (a tuple, a `newtype`'s flat descriptor) keeps the
+    /// `Scalar` seed over its repr, which is the shape its literal takes too.
     pub(super) fn seed_lists(&mut self) {
         let Some(list_id) = self.builder.list_id() else {
             return; // roster unloaded — no id matches, the honest degradation
@@ -359,6 +388,9 @@ impl Lowering<'_> {
                 // `List<T, n>` — the element is the first non-value argument;
                 // the `n` is a `Ty::Value` size and carries no repr.
                 let elem = args.iter().find(|a| !matches!(a, Ty::Value { .. }))?;
+                if let Some(row) = self.record_layout_of_ty(elem) {
+                    return Some((local, ListShape::Record(row)));
+                }
                 let repr = crate::layout::value_repr_of_ty(&self.builder, elem)?;
                 Some((local, ListShape::Scalar(repr)))
             })
@@ -370,132 +402,5 @@ impl Lowering<'_> {
             // `String` parameter does, by the same declaration-read law.
             self.local_words.insert(local, DESCRIPTOR_WORDS);
         }
-    }
-
-    /// Lower an index-read `xs[i]`: off a **list literal** it desugars to
-    /// `Offset` + `Load` of the element repr; off anything else (the
-    /// mock-region `List` fields) it keeps the transitional
-    /// [`ExprKind::Index`] node for the codegen-owned tier.
-    pub(super) fn lower_index(
-        &mut self,
-        hid: HirExprId,
-        receiver: HirExprId,
-        index: HirExprId,
-    ) -> Result<ExprId, LowerError> {
-        let span = self.hir.expr(hid).span;
-        // Off a list **literal** the buffer is materialized here; off a
-        // `let`-bound or parameter list **local** (LC4, the list twin of a
-        // record local) the value is the local's descriptor, with the element
-        // shape it recorded. Either way what reaches the index is a descriptor
-        // VALUE, and its address half is projected the one way.
-        if matches!(self.hir.expr(receiver).kind, hir::ExprKind::List { .. }) {
-            let (buffer, count, shape) = self.lower_list_literal(receiver)?;
-            let list = self.list_descriptor((buffer, count), span)?;
-            return self.lower_scalar_index(hid, (list, &shape), index, span);
-        }
-        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = &self.hir.expr(receiver).kind
-            && let Some(shape) = self.list_locals.get(local).cloned()
-        {
-            let list = self.local_ref(*local, span);
-            self.record_type(list, receiver);
-            return self.lower_scalar_index(hid, (list, &shape), index, span);
-        }
-        // Any other receiver (the mock-region `List` fields) keeps the
-        // transitional [`ExprKind::Index`] node for the codegen-owned tier.
-        let kind = ExprKind::Index {
-            receiver: self.lower_expr(receiver)?,
-            index: self.lower_expr(index)?,
-        };
-        let id = self.builder.alloc(kind, span);
-        self.record_type(id, hid);
-        Ok(id)
-    }
-
-    /// Emit a scalar index-read `xs[i]` off a materialized buffer local + its
-    /// element shape: `Offset` (`buffer + i * stride`) + a `Load` of the
-    /// element repr. A record element is read via field projection
-    /// ([`Self::lower_list_index_field`]); a bare record / empty-list index has
-    /// no scalar value — honest, exactly what codegen rejected pre-LC4.
-    fn lower_scalar_index(
-        &mut self,
-        hid: HirExprId,
-        list: (ExprId, &ListShape),
-        index: HirExprId,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        let (list, shape) = list;
-        let stride = shape.stride();
-        let ListShape::Scalar(repr) = shape else {
-            return Err(LowerError::ListLayout(span));
-        };
-        let address = self.element_address(hid, list, index, (stride, span))?;
-        let id = self.builder.alloc(
-            ExprKind::Load {
-                addr: address,
-                offset: 0,
-                repr: repr.clone(),
-            },
-            span,
-        );
-        self.record_type(id, hid);
-        Ok(id)
-    }
-
-    /// Lower `xs[i].f` where `xs` is a list literal of records: the element's
-    /// strided base address + a `Load` at `f`'s planned offset. `parts` is
-    /// `(the list literal, the index expression)`.
-    pub(super) fn lower_list_index_field(
-        &mut self,
-        hid: HirExprId,
-        parts: (HirExprId, HirExprId),
-        field_name: Symbol,
-    ) -> Result<ExprId, LowerError> {
-        let (list, index) = parts;
-        let span = self.hir.expr(hid).span;
-        let (buffer, count, shape) = self.lower_list_literal(list)?;
-        let ListShape::Record(layout) = &shape else {
-            return Err(LowerError::ListLayout(span));
-        };
-        let slot = layout
-            .field(field_name)
-            .cloned()
-            .ok_or(LowerError::UnknownField(span))?;
-        let descriptor = self.list_descriptor((buffer, count), span)?;
-        let address = self.element_address(hid, descriptor, index, (shape.stride(), span))?;
-        let id = self.builder.alloc(
-            ExprKind::Load {
-                addr: address,
-                offset: slot.offset,
-                repr: slot.repr,
-            },
-            span,
-        );
-        self.record_type(id, hid);
-        Ok(id)
-    }
-
-    /// `position + index * stride` — the indexed element's base address, off
-    /// the list descriptor's address half ([`Self::descriptor_address`]). The
-    /// one address both an element READ and an element STORE (`list_store`)
-    /// are taken from, so `xs[i]` names one location in either position.
-    /// `shape` is `(the element stride, the read's span)`.
-    pub(super) fn element_address(
-        &mut self,
-        hid: HirExprId,
-        list: ExprId,
-        index: HirExprId,
-        shape: (u32, Span),
-    ) -> Result<ExprId, LowerError> {
-        let (stride, span) = shape;
-        let base = self.descriptor_address(hid, list, span)?;
-        let idx = self.lower_expr(index)?;
-        Ok(self.builder.alloc(
-            ExprKind::Offset {
-                base,
-                index: idx,
-                stride,
-            },
-            span,
-        ))
     }
 }

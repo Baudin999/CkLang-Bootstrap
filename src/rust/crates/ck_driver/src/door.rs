@@ -88,11 +88,12 @@ pub const CARRIERS: &[Carrier] = &[
               targets and mixed-arm `match` values do not lower, so those bodies' \
               allocations are unmeasurable; retires when ck_lower closes them",
     },
-    Carrier {
-        app: "lists",
-        why: "LowerError::ListLayout — indexing a list literal of records does not \
-              lower; retires when ck_lower closes it",
-    },
+    // `lists` retired 2026-08-17: `LowerError::ListLayout — indexing a list
+    // literal of records does not lower`. Closed — a record element's read is
+    // now its strided address (`ck_lower::lower::list_slot`), the app's bodies
+    // all lower, and it dropped out of `tests/sizes_pin/unbounded_inventory.txt`
+    // entirely (12 apps → 11). Clause 3 is shrink-only: a carrier whose gap
+    // closed is REMOVED, not left listed.
     // -- the generic-instantiation gap: a generic fn's DECLARATION is priced
     //    with its type parameter un-instantiated, so the entry that calls it
     //    inherits `?`. Retired when the size walk prices per instantiation

@@ -117,10 +117,13 @@ pub(super) fn emit_record_value(
         // A record-bound local / param holds its frame base pointer as its one
         // bound word (repacked at [`super::user_fn::bind_params`] / a `let`);
         // a record-typed fresh frame (the raise propagation's dummy return —
-        // its words are never read) IS its base the same way.
-        ExprKind::Ref(Resolution::Local(_)) | ExprKind::FrameAlloc { .. } => {
-            emit_scalar_value(fb, module, inputs, locals, id)
-        }
+        // its words are never read) IS its base the same way. So is a strided
+        // list ELEMENT (LC4): the `Offset` node is already the address of a
+        // frame laid out in place inside the buffer, which is the same no-copy
+        // sub-address the `Load` arm above yields for a nested field.
+        ExprKind::Ref(Resolution::Local(_))
+        | ExprKind::FrameAlloc { .. }
+        | ExprKind::Offset { .. } => emit_scalar_value(fb, module, inputs, locals, id),
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }

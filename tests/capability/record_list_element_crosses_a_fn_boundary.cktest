@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a record list element handed straight to a `fn` as an ARGUMENT.
+//
+// Law:     a record parameter crosses **by reference** — one base word (FC-a,
+//          `plan_actor_state.md` §8 step 5) — and the layout both sides read it
+//          under is the type's shared ABI row, keyed by `TypeId`.
+// Position: the argument is `ns[1]`, never bound to a local on the way.
+//
+// This is the cell that makes the element's layout non-negotiable. The callee
+// projects `n.id` off the declared row, because that is the only layout a callee
+// can see; so the buffer WRITE has to have used the row too. Nothing in the
+// callee could detect a buffer written under some other field order — it would
+// simply read the wrong word and return it. `record_list_element_field_order`
+// is the same law stated from the writing side.
+//
+// `pick` is not inlined away by anything the bootstrap does, so the base word
+// genuinely crosses the boundary here.
+
+mod Main
+
+record Node { id: Int }
+
+fn pick(n: Node) -> Int {
+  n.id
+}
+
+fn main() -> Int {
+  let ns: List<Node, 2> = [Node { id: 1 }, Node { id: 41 }];
+  pick(ns[1])
+}
+
+# capability
+
+runs: 41

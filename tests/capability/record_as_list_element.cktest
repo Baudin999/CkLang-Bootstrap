@@ -1,13 +1,29 @@
 # page: /Main.ck
 
-// CELL: a record as a LIST ELEMENT.
+// STATUS: WORKS
+// CELL: a record as a LIST ELEMENT, indexed and projected.
 //
-// Law:     LC4 plans a list as a buffer of one-word scalar elements.
-// Position: the ELEMENT type is a record frame — wider than a word — so the
-//          pass has no layout to plan and no scalar to load at `ns[1]`.
+// Law:     LC4 plans a list as a buffer of like-shaped elements at a computed
+//          stride; the element's WIDTH is whatever the shared frame law says it
+//          is, and a record frame is as legal a width as a word.
+// Position: the ELEMENT type is a record frame — wider than a word — read at
+//          `ns[1]` and projected by field.
 //
-// Contrast `list_scalar_runtime_index`: the same list construct, scalar
-// elements, runs. This is the element-width edge of the same law.
+// This was `lower: ListLayout` until 2026-08-17: the pass could WRITE a record
+// element into the buffer but had no way to read one back, because an index-read
+// could only ever produce a `Load` of a scalar and a record is not a scalar.
+// What closed it was not a new node but noticing there was nothing left to emit:
+// a record value in the Floor IR *is* a frame base pointer, and the element's
+// frame is already laid out in place inside the buffer, so the strided address
+// `ns[1]` computes IS the value. The read is the address, and every record
+// position the pass already had — the field projection here, a `let`, a call
+// argument — takes it from there unchanged.
+//
+// The index is 1 and the two elements carry different `id`s, so a stride of zero
+// or a read off element 0 exits 1, not 41. Contrast
+// `list_scalar_runtime_index`: same construct, scalar elements. The two are no
+// longer the two sides of an element-width boundary — they are the same law at
+// two widths, which is what the boundary closing means.
 
 mod Main
 
@@ -20,4 +36,4 @@ fn main() -> Int {
 
 # capability
 
-lower: ListLayout
+runs: 41

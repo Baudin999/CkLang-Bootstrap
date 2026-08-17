@@ -254,6 +254,16 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// lives. The crate's worst file is now `lower.rs` at 540 and the cap follows
 /// it down. `ck_codegen` untouched — D1 emits no node the backend had not
 /// already been given.
+///
+/// Record list elements (2026-08-17): cap UNCHANGED at 540, and the seam moved
+/// instead. Teaching the index-read to yield a record element pushed
+/// `list_lower.rs` to 569, so the read left it: `list_store.rs` became
+/// `list_slot.rs` and took the read in with the write, which is where the read
+/// belonged anyway — the two share `element_address`, and the module header now
+/// states that as its reason for existing. `lower.rs` is still the crate's worst
+/// file at exactly 540, which is why the read joined an existing module rather
+/// than opening a new one: one more `mod` line in that hub is one line over the
+/// cap. The next `ck_lower` module to be added has to split `lower.rs` first.
 pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 540)];
 
 /// Cap on per-function line count (signature line through closing `}`,

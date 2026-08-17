@@ -8,10 +8,10 @@
 # The inventory may only SHRINK — scope and reasoning are in the gate's
 # module docs.
 #
-# TOTALS  apps: 12  components: 263
+# TOTALS  apps: 11  components: 262
 #
 # BY REASON
-#    241  the body did not lower, so its allocations are unknown
+#    240  the body did not lower, so its allocations are unknown
 #     14  un-instantiated generic parameter
 #      8  unresolved type
 
@@ -281,9 +281,6 @@ corpus_test_run/greeter
 corpus_test_run/greeter_two_tests
   test fn greet_uses_the_name  call.13.0: _ — unresolved type
   test fn greet_uses_the_name2  call.14.0: _ — unresolved type
-
-corpus_test_run/lists
-  test fn list_of_records_projects  call.13.<body>: ListLayout — the body did not lower, so its allocations are unknown
 
 corpus_test_run/mock_dispatch
   test fn ping_dispatches  call.1.0: _ — unresolved type

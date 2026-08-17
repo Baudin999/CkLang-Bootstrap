@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a record list element whose literal spells its fields OUT OF declaration
+// order.
+//
+// Law:     a record's field offsets come from its DECLARATION (the shared ABI
+//          row, FC-a) — field order in a literal is naming, not layout.
+// Position: the element literals write `b` before `a` while `record P` declares
+//          `a` before `b`.
+//
+// What this pins is that the buffer write is keyed by field NAME, not by the
+// field's position in the literal. Every reader of a record element — the `.a`
+// projection here, a callee's parameter
+// (`record_list_element_crosses_a_fn_boundary`), a later `with`-update — reads at
+// the row's offsets, because the row is the only layout any of them can see. A
+// write that instead laid fields out in the order the source happened to spell
+// them would put `b` in `a`'s slot, and nothing downstream could tell: the read
+// would return the wrong word and the program would run to completion.
+//
+// The two elements and the two fields are all distinct, and the sum 40 + 2 is
+// reachable only from element 1 with both fields in their declared slots — a
+// swap exits 3 (2 + 1), the wrong element exits 3 likewise.
+
+mod Main
+
+record P { a: Int, b: Int }
+
+fn main() -> Int {
+  let ps: List<P, 2> = [P { b: 1, a: 2 }, P { b: 2, a: 40 }];
+  ps[1].a + ps[1].b
+}
+
+# capability
+
+runs: 42

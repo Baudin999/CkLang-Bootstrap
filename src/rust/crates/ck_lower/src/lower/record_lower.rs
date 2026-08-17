@@ -179,11 +179,16 @@ impl Lowering<'_> {
     }
 
     /// Lower a `receiver.field` projection: off a record-like receiver it
-    /// desugars to a [`ExprKind::Load`] ([`Self::lower_record_field`]); off an
-    /// indexed list-literal element (`xs[0].field`, LC4) to a `Load` at the
-    /// element's strided address; any other receiver (the mock-state region
-    /// reads) keeps the transitional `FieldAccess` node for the codegen-owned
-    /// tier.
+    /// desugars to a [`ExprKind::Load`] ([`Self::lower_record_field`]); any
+    /// other receiver (the mock-state region reads) keeps the transitional
+    /// `FieldAccess` node for the codegen-owned tier.
+    ///
+    /// An indexed list element `xs[i].field` needs no arm of its own: a record
+    /// element's read IS its strided address (`list_lower`), so the receiver is
+    /// an ordinary record-typed value expression and the record-like arm plans
+    /// it off the element's own declared row. It had a dedicated arm while the
+    /// index-read could not produce a record value; now that it can, a second
+    /// path to the same bytes is a second layout waiting to disagree.
     pub(super) fn lower_field_access(
         &mut self,
         hid: HirExprId,
@@ -192,14 +197,6 @@ impl Lowering<'_> {
     ) -> Result<ExprId, LowerError> {
         if self.hir_record_like(receiver) {
             return self.lower_record_field(hid, receiver, field_name);
-        }
-        if let hir::ExprKind::Index {
-            receiver: list,
-            index,
-        } = &self.hir.expr(receiver).kind
-            && matches!(self.hir.expr(*list).kind, hir::ExprKind::List { .. })
-        {
-            return self.lower_list_index_field(hid, (*list, *index), field_name);
         }
         // The reserved rep read `v.value` — a newtype's flat value re-viewed as
         // its representation, recognized structurally (`super::newtype_lower`).

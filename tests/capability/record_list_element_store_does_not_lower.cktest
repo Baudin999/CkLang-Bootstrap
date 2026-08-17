@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: OPEN
+// CELL: a STORE into a record list element — `ns[i] with mut <record>`.
+//
+// Law:     D1's writable bounded collection: `xs[i] with mut e` is the one
+//          mutation operator aimed at the index projection, and the address it
+//          stores at is the same `position + i * stride` the READ is taken from.
+// Position: the element being written is a record FRAME, not a word.
+//
+// The READ side of this exact shape now lowers (`record_as_list_element`), and
+// this cell is deliberately the pair that does NOT: the store still refuses with
+// `LowerError::ListLayout`. The asymmetry is honest rather than accidental. A
+// record element write is not one `Store` of one word — it is the per-field
+// write the literal construction already performs, aimed at a computed address
+// instead of a buffer base, and the value being written has to be materialized
+// into the buffer's own bytes rather than beside them. That is the WIDE-element
+// half of D1, and it is where the writable bounded collection's remaining work
+// is, not here.
+//
+// It moves to `runs: 41` the day the store door widens. Until then a refusal is
+// the correct answer: a store that wrote a base POINTER into a frame-shaped slot
+// would type-check, lower, run, and be wrong.
+
+mod Main
+
+record Node { id: Int }
+
+fn main() -> Int {
+  let mut ns: List<Node, 2> = [Node { id: 1 }, Node { id: 2 }];
+  ns[1] with mut Node { id: 41 };
+  ns[1].id
+}
+
+# capability
+
+lower: ListLayout

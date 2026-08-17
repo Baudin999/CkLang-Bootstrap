@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 416;
+const CELL_COUNT: usize = 424;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -362,7 +362,20 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // `list_index_below_zero` — E0756 is exact above the bound and lax below it,
 // so `xs[0 - 1]` reads one word before the reservation and runs (Law 4's
 // both-directions clause). The selfhost answers the closed law in both cells.
-const BROKEN_CELL_COUNT: usize = 48;
+// Record list elements, 2026-08-17: 48 -> 50. Two newly pinned bugs, both
+// UNCOVERED by closing `record_as_list_element` rather than caused by it — its
+// refusal was the lid on both. `record_literal_field_order_is_lost_crossing_a_fn`
+// — a record literal is laid out in the order its fields are WRITTEN, not the
+// order they are DECLARED, so a callee reading the shared ABI row gets the wrong
+// field back and the program runs (ck_lower record_lower lane; the list element
+// now writes by name into its declared row, which is the same fix one tier over).
+// `a_list_literal_in_a_test_fn_body_fails_the_suite` — any arena-allocating
+// construct in a `test fn` body fails the test, with no read of it and a
+// trivially-true predicate, while the identical literal on the `run` entry is
+// correct; it had never been executed because `corpus_test_run/lists` stopped at
+// `ListLayout` in a sibling body, and `corpus_run` gates that app on `exit: 0`,
+// which the driver returns even when the tests it ran failed.
+const BROKEN_CELL_COUNT: usize = 50;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
@@ -374,7 +387,7 @@ const BROKEN_CELL_COUNT: usize = 48;
 ///
 /// Marking a cell is cheap and does not touch its declaration: add one comment
 /// line naming WORKS / BROKEN / BY DESIGN / OPEN, then lower this number.
-const UNMARKED_CELL_COUNT: usize = 149;
+const UNMARKED_CELL_COUNT: usize = 148;
 
 /// The fix queue is a grep, and these two ratchets keep it honest:
 ///

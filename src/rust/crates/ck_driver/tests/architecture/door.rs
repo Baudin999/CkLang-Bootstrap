@@ -31,7 +31,14 @@ use ck_driver::door::CARRIERS;
 /// `turbofish_two_surface`), and the test-substrate gap (`greeter`,
 /// `greeter_two_tests`, `mock_dispatch`, `mock_mutate`, `mock_state`,
 /// `mock_two_tests`).
-const CARRIER_COUNT: usize = 12;
+///
+/// Record list elements (2026-08-17): 12 → 11. `lists` retired — its gap was
+/// `LowerError::ListLayout` on an indexed record element, and a record element's
+/// read is now its strided address (`ck_lower::lower::list_slot`). Every body in
+/// the app lowers, so its allocations are measurable and it left
+/// `tests/sizes_pin/unbounded_inventory.txt` in the same commit. One lowering gap
+/// remains (`ml_othello`).
+const CARRIER_COUNT: usize = 11;
 
 #[test]
 fn d1_carrier_ledger_only_shrinks() {
