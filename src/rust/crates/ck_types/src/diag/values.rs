@@ -92,34 +92,41 @@ pub fn e0747(receiver_kind: &str, coercion_hint: &str, primary: Span) -> Diagnos
     )
 }
 
-/// **E0742** — an argument the compiler has no NUMBER for, in a **named
-/// lowercase value-parameter** slot.
+/// **E0742** — a **free name** in a **named lowercase value-parameter** slot.
 ///
 /// A value slot takes a size, and Law 1 says a size is a number the compiler
-/// computes from source. Three spellings supply one, and they are one frame, not
-/// three rules: a literal (`Name<5>`), a module `const` whose initializer folded
-/// (`Name<SIZE>`), and arithmetic over those (`Name<PAGE + 1>`) — the fold lives
-/// in `ck_resolve::const_values` and is read by `lift::value_slot_const` /
-/// `lift::value_slot_expr`. A BINDER at the use site is still gated on the
-/// const-eval fork (`plan_parameters.md` §4, OQ#25).
+/// computes from source. The rule is one sentence — *a name in a value slot is
+/// legal iff it is BOUND* — and four spellings satisfy it, one frame rather than
+/// four rules: a literal (`Name<5>`); a module `const` whose initializer folded
+/// (`Name<SIZE>`); arithmetic over those (`Name<PAGE + 1>`) — the fold lives in
+/// `ck_resolve::const_values` and is read by `lift::value_slot_const` /
+/// `lift::value_slot_expr`; and a name an enclosing generic scope **binds** — a
+/// `fn`'s or a type declaration's `<n: Size>`, or an `impl` head's `n`
+/// (`lift::value_slot_names_are_bound`). A bound binder holds no number *here*,
+/// and needs none: monomorphisation substitutes a literal at each concrete
+/// instantiation, so every concrete layout is still a number computed from
+/// source.
 ///
 /// Fires on `Name<n>` where the head's declaration reads
-/// `newtype Name<size: Size>` and `n` is a type expression rather than a number
-/// — including a `const` the fold could NOT settle, and arithmetic it could not
-/// settle (`Name<WOBBLY + 1>`), both of which are names with no value behind
-/// them. One diagnostic per offending slot, span on the argument.
+/// `newtype Name<size: Size>` and nothing binds `n` — including a `const` the
+/// fold could NOT settle, arithmetic it could not settle (`Name<WOBBLY + 1>`),
+/// and a TYPE binder in a value slot (`List<Int, T>` under `fn f<T>`), all of
+/// which are names with no number behind them. One diagnostic per offending
+/// slot, span on the argument.
 ///
 /// The message carries ONE fact (Law 2): *this slot needs a number the compiler
 /// has, and the argument is not one*. Naming the legal spellings is that same
-/// fact told usefully, not a second one.
+/// fact told usefully, not a second one. Nothing about it varies by POSITION —
+/// the same name in the same slot is refused in an impl head, a signature and a
+/// field alike, or accepted in all three.
 #[must_use]
 pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0742",
         format!(
             "the value parameter `{param}` of `{head}` takes a number the compiler has — \
-             a literal, a module `const` that folds, or arithmetic over them; \
-             `{arg}` is none of those"
+             a literal, a module `const` that folds, arithmetic over them, or a size \
+             binder an enclosing `<…>` declares; `{arg}` is none of those"
         ),
         primary,
     )

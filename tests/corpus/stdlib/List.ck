@@ -12,6 +12,19 @@
 //   * `String<n>` — needs exactly ONE impl per trait, because a string has no
 //     element parameter to bind. It is the easier of the two under this shape.
 //
+// WHERE `n` COMES FROM. One rule decides every site in this file: a name in a
+// value slot is legal iff it is BOUND. An impl head is a binding site, so
+// `impl Collection<List<Int, n>, Int>` binds `n` and every signature inside that
+// block may spell it. The module-level helpers below (`reverse_onto`,
+// `map_ints`, `filter_ints`, `zip_ints`, `reverse_bytes_onto`) sit under no such
+// head, so each declares the binder itself — `fn rec<64> reverse_onto<n: Size>(…)`.
+// The `<64>` is the RECURSION BOUND and the `<n: Size>` the binder list; they
+// are two different slots and both are the grammar's, not an extension.
+// Those five used to spell a free `n` and were read as an idiom. They were not:
+// nothing bound them, and the only reason it went unnoticed is that E0742's head
+// lookup missed a stdlib head. `a_free_size_name_in_a_value_slot_refuses` pins
+// the case that used to be silent.
+//
 // STATUS, measured: `ckc check` reports this module CLEAN — every trait, every
 // impl head, every signature and every body type-checks. That is the whole
 // gain of the trait shape; the free-function draft this replaced raised 70
@@ -150,19 +163,19 @@ impl Sliceable<List<Int, n>> {
 // way is unwritable, and that is precisely the argument for landing a
 // slot-write.
 
-fn rec<64> reverse_onto(xs: List<Int, n>, acc: List<Int, n>) -> List<Int, n> =
+fn rec<64> reverse_onto<n: Size>(xs: List<Int, n>, acc: List<Int, n>) -> List<Int, n> =
   match xs {
     [] -> acc,
     [v, ..rest] -> reverse_onto(rest, [v] ++ acc)
   }
 
-fn rec<64> map_ints(f: Fn(Int) -> Int, xs: List<Int, n>) -> List<Int, n> =
+fn rec<64> map_ints<n: Size>(f: Fn(Int) -> Int, xs: List<Int, n>) -> List<Int, n> =
   match xs {
     [] -> []::<Int, n>,
     [v, ..rest] -> [f(v)] ++ map_ints(f, rest)
   }
 
-fn rec<64> filter_ints(keep: Fn(Int) -> Bool, xs: List<Int, n>) -> List<Int, n> =
+fn rec<64> filter_ints<n: Size>(keep: Fn(Int) -> Bool, xs: List<Int, n>) -> List<Int, n> =
   match xs {
     [] -> []::<Int, n>,
     [v, ..rest] ->
@@ -172,7 +185,7 @@ fn rec<64> filter_ints(keep: Fn(Int) -> Bool, xs: List<Int, n>) -> List<Int, n> 
       }
   }
 
-fn rec<64> zip_ints(ys: List<Int, n>, xs: List<Int, n>) -> List<Tuple<Int, Int>, n> =
+fn rec<64> zip_ints<n: Size>(ys: List<Int, n>, xs: List<Int, n>) -> List<Tuple<Int, Int>, n> =
   match xs {
     [] -> []::<Tuple<Int, Int>, n>,
     [x, ..xrest] ->
@@ -182,7 +195,7 @@ fn rec<64> zip_ints(ys: List<Int, n>, xs: List<Int, n>) -> List<Tuple<Int, Int>,
       }
   }
 
-fn rec<64> reverse_bytes_onto(s: String<n>, acc: String<n>) -> String<n> =
+fn rec<64> reverse_bytes_onto<n: Size>(s: String<n>, acc: String<n>) -> String<n> =
   match s {
     [] -> acc,
     [b, ..rest] -> reverse_bytes_onto(rest, [b] ++ acc)

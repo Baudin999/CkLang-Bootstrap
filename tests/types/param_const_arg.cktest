@@ -23,7 +23,7 @@ E0742: 15, 18
 
 # expected: diagnostics
 
-error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, a module `const` that folds, or arithmetic over them; `WOBBLY` is none of those
+error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, a module `const` that folds, arithmetic over them, or a size binder an enclosing `<…>` declares; `WOBBLY` is none of those
   --> /src/ParamConstArg.ck:15:18
    |
 13 | }

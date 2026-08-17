@@ -51,7 +51,8 @@ pub use type_var_id::TypeVarId;
 // ---- the checker passes ----------------------------------------------------
 mod lift;
 pub use lift::{
-    GenericParam, GenericParamMap, GlyphMethods, lift_required_type_ref, lift_type_ref,
+    GenericParam, GenericParamKind, GenericParamMap, GlyphMethods, binder_list,
+    lift_required_type_ref, lift_type_ref,
 };
 
 mod signature;

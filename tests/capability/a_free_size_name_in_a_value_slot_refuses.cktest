@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a name in a value slot that NOTHING binds is
+// **E0742**, wherever it is written.
+// CELL: the free half of the one binding rule.
+//
+// Law:     Law 1. A size the compiler cannot compute is a refusal, never a
+//          guess and never an absorption. `n` here is bound by nothing — no
+//          enclosing `<…>` binder list, no `impl` head, no module `const` — so
+//          the slot holds no number and the field it sizes has no bound.
+// Position: a module-level `fn` signature, on a STDLIB head (`List`). The head
+//          is what this cell exists to pin: E0742's head lookup used to be a
+//          bare per-module `scope.lookup`, while the lift resolved the same
+//          head through the project-global nominal roster. A stdlib head
+//          therefore MISSED in an app module — which imports nothing — and the
+//          entire slot check was skipped. `record Holder { bytes: List<byte,
+//          WOBBLY> }` checked clean and absorbed to unbounded: a Law 1 breach
+//          with no diagnostic at all, the same class as `list_literal_nominal`'s
+//          lost size determinism (rule V6b).
+//
+// Discriminates: a build that resolves this head the way the LIFT does refuses
+// here. A build that does not is SILENT — and silence is the failure mode Law 1
+// least tolerates, because the program then compiles with a field whose size
+// nobody computed.
+//
+// The blind spot could not be closed alone. Closing it while the compiler still
+// had no notion of a BOUND size name turned 46 stdlib signatures into E0742,
+// including every `impl Collection<List<Int, n>, Int>` method — correct CkLang,
+// refused. The two halves land together: `const_generic_fn_call` and
+// `impl_method_signature_size_param` are the bound spellings, this is the free
+// one, and the rule that separates them mentions no position.
+
+mod Main
+
+fn take(xs: List<Int, n>) -> Int = 0
+
+fn main() -> Int = 0
+
+# capability
+
+typecheck: E0742

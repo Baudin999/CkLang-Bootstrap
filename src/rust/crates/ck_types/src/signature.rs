@@ -25,11 +25,26 @@
 //! caching](../../../../docs/impl/type-system/TY2-synthesis-core.md#whats-open).
 //!
 //! **TY3 extension — generic parameters.** A `fn map<A, B>(…)` allocates one
-//! [`TypeVarId`] per binder in declaration order; the [`FnSignature`] records
-//! the list, and parameter / return types lift with the binder map so a path
-//! head named `A` becomes [`Ty::Var`] instead of falling through to the
+//! [`TypeVarId`] per **type** binder in declaration order; the [`FnSignature`]
+//! records the list, and parameter / return types lift with the binder map so a
+//! path head named `A` becomes [`Ty::Var`] instead of falling through to the
 //! nominal lookup. A non-generic `fn` allocates zero `TypeVarId`s and its
 //! signature carries an empty `type_params` list — pre-TY3 behavior verbatim.
+//!
+//! A binder is a type binder **iff it carries no `: Type` ascription**. The same
+//! `<…>` production every declaration uses admits `fn f<n: Size>(…)`, and that
+//! binder binds a VALUE: it draws no type variable and awaits a literal at
+//! monomorphisation. This pass used to allocate one unconditionally, because
+//! `FnDecl::generic_params()` yielded bare name tokens and discarded the
+//! ascription the parser had already produced — so a `fn`'s size binder became a
+//! type variable, and the diagnostics downstream said "type parameter" about a
+//! number. A type declaration never had that bug; it read `ParamKind` off its
+//! own list. The asymmetry, not the `fn` case, was the defect.
+//!
+//! **The binder scope NESTS.** A method's map is its enclosing `impl` head's
+//! binders followed by its own: `impl Collection<List<Int, n>, Int>` binds `n`,
+//! and every signature inside it may spell it. A pass that read only the
+//! method's own list saw those as free.
 
 use std::collections::HashMap;
 
@@ -47,13 +62,17 @@ use crate::{Ty, TypeVarId};
 pub struct FnSignature {
     pub params: Vec<Ty>,
     pub ret: Ty,
-    /// One entry per generic-parameter binder, in declaration order. Each
-    /// carries the binder's interned name, its allocated [`TypeVarId`], and
-    /// the binder's source span (the secondary-label target for **E0706**).
-    /// The body walker instantiates a generic call by allocating one
-    /// **fresh** `TypeVarId` per entry (renaming) and substituting into
-    /// `params` / `ret` before argument-vs-parameter collection — see
+    /// One entry per generic-parameter binder visible in this signature, in
+    /// declaration order — the enclosing `impl` head's binders first, then the
+    /// fn's own. Each carries the binder's interned name, its
+    /// [`crate::GenericParamKind`], and the binder's source span (the
+    /// secondary-label target for **E0706**). The body walker instantiates a
+    /// generic call by allocating one **fresh** `TypeVarId` per TYPE entry
+    /// (renaming) and substituting into `params` / `ret` before
+    /// argument-vs-parameter collection — see
     /// [TY3's binding collection](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md).
+    /// A VALUE entry (`n: Size`) has no variable to rename; it is here because a
+    /// signature that spells it must not read it as free.
     pub type_params: Vec<crate::lift::GenericParam>,
     /// The fn's `where`-clause predicates (`TY4b`), each constraining one of
     /// `type_params` to a trait / concrete-type bound. Empty for a fn with no
@@ -66,10 +85,15 @@ pub struct FnSignature {
 
 impl FnSignature {
     /// Just the [`TypeVarId`]s of `type_params`, in declaration order — the
-    /// shape `Instantiation::new` reads.
+    /// shape `Instantiation::new` reads. A **value** binder (`n: Size`) has no
+    /// type variable and contributes nothing: it awaits a literal at
+    /// monomorphisation, not a unification.
     #[must_use]
     pub fn type_param_vars(&self) -> Vec<TypeVarId> {
-        self.type_params.iter().map(|p| p.var).collect()
+        self.type_params
+            .iter()
+            .filter_map(GenericParam::var)
+            .collect()
     }
 }
 
@@ -177,7 +201,7 @@ pub fn lift_signatures<'a>(
         // A `trait`'s methods are bodyless signatures the TY4a coherence pass
         // reads off the trait itself.
         for f in ck_resolve::module_fns(page.tree, page.src, scope, interner) {
-            lift_fn_signature_for(f.id, f.decl, page.src, scope, interner, &mut table);
+            lift_fn_signature_for(&f, page.src, scope, interner, &mut table);
         }
         // Every module `const`'s declared ascription, lifted by the same law a
         // parameter's is: a reference to the const then synthesizes that type
@@ -222,39 +246,41 @@ fn lift_page_const_types(
 /// identifies it. Where the function was declared is not a question this asks —
 /// [`ck_resolve::module_fns`] settled identity; a top-level fn and an `impl`
 /// method lift their declared parameter / return / `where` types identically
-/// from here.
+/// from here. What it DOES read off the function is its enclosing binder scope:
+/// an `impl` head binds names its methods' signatures then spell, so those
+/// binders are collected ahead of the method's own.
 fn lift_fn_signature_for(
-    id: FnId,
-    fn_decl: ck_syntax::FnDecl<'_>,
+    f: &ck_resolve::ModuleFn<'_>,
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
     table: &mut SignatureTable,
 ) {
+    let (id, fn_decl) = (f.id, f.decl);
     if table.fns.contains_key(&id) {
         // First encounter wins (header → impl is the usual order); N5 verified
         // the two would lift to the same `Ty` either way.
         return;
     }
 
-    // Allocate one `TypeVarId` per generic-parameter binder, in declaration
-    // order. The map is consulted by `lift_type_ref` so a parameter or return
-    // type that names a binder resolves to `Ty::Var` instead of falling
-    // through to the nominal lookup (and thence `Unknown`).
-    let mut binders: Vec<GenericParam> = Vec::new();
-    for binder in fn_decl.generic_params() {
-        let sym = interner.intern(binder.text(src));
-        let var = TypeVarId(table.next_var);
-        table.next_var = table
-            .next_var
-            .checked_add(1)
-            .expect("ck_types: TypeVarId space exhausted (> u32::MAX)");
-        binders.push(GenericParam {
-            name: sym,
-            var,
-            decl_span: binder.span,
-        });
-    }
+    // Every binder VISIBLE here, outermost scope first: the enclosing `impl`
+    // head's (which binds `n` in `impl Collection<List<Int, n>, Int>`), then the
+    // fn's own `<…>` list. A bare binder draws a `TypeVarId` so a parameter or
+    // return type naming it resolves to `Ty::Var`; an annotated one (`n: Size`)
+    // binds a VALUE and draws none — it has no number until monomorphisation
+    // substitutes a literal, which is precisely why it must not become a type
+    // variable.
+    let mut next_var = table.next_var;
+    let mut binders: Vec<GenericParam> = f.enclosing_impl.map_or_else(Vec::new, |i| {
+        crate::lift::decl_binders(i.node(), src, scope, interner, &mut next_var)
+    });
+    binders.extend(crate::lift::binder_list(
+        fn_decl.generic_params(),
+        src,
+        interner,
+        &mut next_var,
+    ));
+    table.next_var = next_var;
 
     let params: Vec<Ty> = fn_decl
         .params()

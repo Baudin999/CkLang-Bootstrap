@@ -79,19 +79,20 @@ impl<'a> crate::ast::FnDecl<'a> {
 
     /// The generic-parameter binders this fn introduces, in declaration order.
     /// `fn map<A, B>(…)` yields `A` then `B`; a non-generic `fn f(…)` yields
-    /// none. Each [`NameToken`] points at one direct `Ident` token inside the
-    /// fn's [`SyntaxKind::GenericParams`] node — the slot the parser
-    /// (`ck_parser::parse_generic_params`) reserves. Slice TY3.
-    pub fn generic_params(&self) -> impl Iterator<Item = NameToken> + '_ {
-        node_of_kind(self.node(), SyntaxKind::GenericParams)
-            .into_iter()
-            .flat_map(|n| n.children.iter())
-            .filter_map(|child| match child {
-                SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
-                    Some(NameToken { span: t.span })
-                }
-                _ => None,
-            })
+    /// none.
+    ///
+    /// **The same projection every other declaration reads**
+    /// ([`crate::generic_params`]): each binder pairs with the `: TypeExpr`
+    /// annotation the parser appended beside it, so a bare binder (`T`) is a
+    /// type parameter and an annotated one (`n: Size`) is a **value** parameter
+    /// — one list, one rule, no arm for the `fn` case. The parser has always
+    /// produced the annotation here (`parse_generic_params` is one production
+    /// used at every binding site); this accessor used to yield bare
+    /// [`NameToken`]s and threw it away, which is how a `fn`'s value binder came
+    /// to be silently allocated a type variable.
+    #[must_use]
+    pub fn generic_params(&self) -> Vec<crate::TypeParam<'a>> {
+        crate::generic_params(self.node())
     }
 
     /// The function's evaluatable body expression: a `{ … }` [`SyntaxKind::Block`]

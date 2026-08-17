@@ -58,7 +58,11 @@ pub(crate) fn check_call_predicates(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for pred in &sig.predicates {
-        let Some(idx) = sig.type_params.iter().position(|p| p.var == pred.var) else {
+        let Some(idx) = sig
+            .type_params
+            .iter()
+            .position(|p| p.var() == Some(pred.var))
+        else {
             continue;
         };
         let Some(&fresh) = inst.fresh.get(idx) else {
@@ -182,7 +186,11 @@ fn discharge_predicate(
     // Only the enclosing fn's *own* type parameters can be discharged. A
     // symbolic endpoint that is not one is an unpinned slot E0706 already
     // named — skip fail-soft rather than emit a confusing discharge hint.
-    let Some(outer_binder) = env.caller_generics.iter().find(|p| p.var == caller_var) else {
+    let Some(outer_binder) = env
+        .caller_generics
+        .iter()
+        .find(|p| p.var() == Some(caller_var))
+    else {
         return;
     };
     // The bound atoms must match under the same instantiation lens the concrete

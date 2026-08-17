@@ -13,9 +13,12 @@
 //          name with no value behind it has no value either. The slot is
 //          exactly as empty as `Slot<n>` and gets exactly the same refusal.
 // Position: a use-site value slot holding a `GenericValueExpr`, on an
-//          APP-OWNED parameterized declaration — for the same reason
-//          `a_size_slot_whose_const_does_not_fold_refuses` is: E0742's head
-//          lookup is per-module, so a stdlib head misses. See that cell.
+//          app-owned parameterized declaration. The head lookup that once
+//          forced this choice is closed — the walk now resolves a head exactly
+//          as the lift does — so the app-owned spelling is now a preference
+//          rather than a constraint. See
+//          `a_size_slot_whose_const_does_not_fold_refuses` and
+//          `a_free_size_name_in_a_value_slot_refuses`.
 //
 // Discriminates: this is the half that used to be SILENT, and silently wrong
 // in two ways at once. A build that did not read the expression dropped the

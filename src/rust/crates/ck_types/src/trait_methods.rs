@@ -192,8 +192,10 @@ pub fn build_trait_methods<'a>(
                 let generic_params =
                     trait_type_params(trait_decl, page.src, interner, &mut next_var);
                 let generics: &[GenericParam] = generic_params.as_slice();
-                let type_param_vars: Vec<TypeVarId> =
-                    generic_params.iter().map(|p| p.var).collect();
+                let type_param_vars: Vec<TypeVarId> = generic_params
+                    .iter()
+                    .filter_map(GenericParam::var)
+                    .collect();
                 let sigs: Vec<TraitMethodSig> = trait_decl
                     .methods()
                     .filter_map(|m| {
@@ -344,11 +346,7 @@ fn trait_type_params(
             let tok = param.name();
             let var = TypeVarId(*next_var);
             *next_var += 1;
-            GenericParam {
-                name: interner.intern(tok.text(src)),
-                var,
-                decl_span: tok.span,
-            }
+            GenericParam::ty(interner.intern(tok.text(src)), var, tok.span)
         })
         .collect()
 }

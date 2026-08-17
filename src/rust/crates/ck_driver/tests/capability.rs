@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 429;
+const CELL_COUNT: usize = 430;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -375,7 +375,18 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // correct; it had never been executed because `corpus_test_run/lists` stopped at
 // `ListLayout` in a sibling body, and `corpus_run` gates that app on `exit: 0`,
 // which the driver returns even when the tests it ran failed.
-const BROKEN_CELL_COUNT: usize = 50;
+// Size binders, 2026-08-17: 50 -> 51, and it is a MARKING, not a regression.
+// `const_generic_fn_call` was already broken and already unmarked; this slice
+// rewrote it because its declared outcome changed (E0706 -> E0760) and marked it
+// on the way past, which is exactly the migration `UNMARKED_CELL_COUNT` exists
+// to drive — 148 -> 147 in the same commit. The outcome moved because the
+// diagnostic that used to stop it was the WRONG one: `n: Size` is a value
+// binder, and E0706 is a type-parameter diagnostic it drew only because
+// `FnDecl::generic_params()` discarded the `: Size` ascription and the signature
+// pass allocated every binder a `TypeVarId`. The remaining gap is the real one —
+// nothing monomorphises `n` to the caller's literal, so `fn main`'s footprint is
+// not provable (E0760).
+const BROKEN_CELL_COUNT: usize = 51;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
@@ -387,7 +398,7 @@ const BROKEN_CELL_COUNT: usize = 50;
 ///
 /// Marking a cell is cheap and does not touch its declaration: add one comment
 /// line naming WORKS / BROKEN / BY DESIGN / OPEN, then lower this number.
-const UNMARKED_CELL_COUNT: usize = 148;
+const UNMARKED_CELL_COUNT: usize = 147;
 
 /// The fix queue is a grep, and these two ratchets keep it honest:
 ///

@@ -1,16 +1,38 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — calling a size-generic `fn` is valid, intended CkLang and
+// the bootstrap does not deliver it: nothing substitutes a literal for `n` at
+// the call, so the caller's footprint is not provable. The marker is new; the
+// gap is not. (Marking it moves `UNMARKED_CELL_COUNT` down and
+// `BROKEN_CELL_COUNT` up — the convention's own migration, not a regression.)
 // CELL: calling a function generic over a CONST (size) parameter.
 //
-// Law:     instantiation is MANIFEST-ONLY — the turbofish is the universal
-//          pin and ARGUMENTS NEVER PIN (TY3, narrowed 2026-07-02).
-// Position: the generic parameter is a `Size`, and the only thing that could
-//          determine it is the argument's own `List<Int, 3>` bound — which
-//          the manifest lock refuses to read.
+// Law:     Law 1 — every size is a number the compiler computes from source —
+//          and Law 2, which decides which diagnostic gets to say so. `n: Size`
+//          is a VALUE binder: the annotation is what fixes the kind, at every
+//          binding site alike. Declaring it is legal and spelling it in the
+//          signature is legal, because the binder is BOUND. What is missing is
+//          the substitution: nothing monomorphises `n` to the caller's `3`, so
+//          `List<Int, n>` holds no number and `fn main`'s footprint is not
+//          provable before it runs.
+// Position: the call site, and then `fn main`'s footprint.
 //
-// So this never reaches lowering: E0706 fires at the call site. The cell is
-// the front-end end of the matrix, and it is where the size-generic
-// collection API is blocked today.
+// So this never reaches lowering — but the diagnostic that stops it is E0760,
+// the honest one. It used to be **E0706**, "the generic type parameter `n` was
+// not pinned", and that was a Law 2 breach hiding in plain sight: `n` is not a
+// type parameter, and the only reason the compiler said so is that
+// `FnDecl::generic_params()` threw the `: Size` ascription away and the
+// signature pass allocated every binder a `TypeVarId` unconditionally. A value
+// binder wearing a type variable draws a type-parameter diagnostic. One name,
+// one meaning: a size binder is a size binder, and the thing it is waiting for
+// is a literal, not a turbofish.
+//
+// `impl_method_signature_size_param` is the same boundary reached through an
+// impl head instead of a binder list — it gets further (its head IS the
+// binding site, so the footprint is settled and it stops at codegen), which is
+// the measured difference between the two spellings today.
+// `a_free_size_name_in_a_value_slot_refuses` is the case below this one: the
+// same signature with no binder at all.
 
 mod Main
 
@@ -25,4 +47,4 @@ fn main() -> Int {
 
 # capability
 
-typecheck: E0706
+typecheck: E0760

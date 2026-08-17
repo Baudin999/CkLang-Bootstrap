@@ -162,7 +162,7 @@ fn collect_head_args(
 /// `String` / `EmptyString` like any other declared type — no by-name fallback
 /// needed). `None` for a head that names no parameterized type (a scalar, a
 /// `fn`, an unknown).
-fn resolve_head_type_id(
+pub(crate) fn resolve_head_type_id(
     head: &str,
     scope: &ModuleScope,
     interner: &mut Interner,

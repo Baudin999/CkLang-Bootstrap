@@ -133,10 +133,12 @@ fn collect_payload_types(
     let binders: Vec<GenericParam> = data
         .generic_param_names()
         .enumerate()
-        .map(|(i, tok)| GenericParam {
-            name: interner.intern(tok.text(src)),
-            var: TypeVarId(u32::try_from(i).expect("ck_types: > u32::MAX generic params")),
-            decl_span: tok.span,
+        .map(|(i, tok)| {
+            GenericParam::ty(
+                interner.intern(tok.text(src)),
+                TypeVarId(u32::try_from(i).expect("ck_types: > u32::MAX generic params")),
+                tok.span,
+            )
         })
         .collect();
     // Declaration-order variant `TypeId`s, materialized before the lift loop so
