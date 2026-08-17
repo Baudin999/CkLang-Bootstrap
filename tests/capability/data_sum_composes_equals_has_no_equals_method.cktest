@@ -19,7 +19,8 @@
 //
 // The consequence, and why it is worth a cell rather than a shrug: every author
 // who wants to compare two variants writes the comparison out by hand, one
-// nested `match` per variant. `tests/corpus/ml_othello` carries nine lines of
+// nested `match` per variant. `tests/corpus/ml_othello` (deleted 2026-08-17)
+// carried nine lines of
 // `same(a: Disc, b: Disc) -> Bool` to say `a == b`, and it is the app's
 // counterpart of `fibonacci`'s verbosity findings. If the derive is meant to
 // fire, those nine lines are temporary and the cell is a ratchet; if it is not,

@@ -36,9 +36,16 @@ use ck_driver::door::CARRIERS;
 /// `LowerError::ListLayout` on an indexed record element, and a record element's
 /// read is now its strided address (`ck_lower::lower::list_slot`). Every body in
 /// the app lowers, so its allocations are measurable and it left
-/// `tests/sizes_pin/unbounded_inventory.txt` in the same commit. One lowering gap
-/// remains (`ml_othello`).
-const CARRIER_COUNT: usize = 11;
+/// `tests/sizes_pin/unbounded_inventory.txt` in the same commit.
+///
+/// `ml_othello` deleted (2026-08-17): 11 → 10, and this one is NOT a retired
+/// gap. The owner deleted the app; the door shrank because the carrier's
+/// subject stopped existing, not because the compiler learned anything.
+/// `MixedArmValues` and `MutLocalShape` remain open with no corpus witness —
+/// see the note where its `Carrier` stood in `ck_driver::door`. The count is
+/// shrink-only either way, but the two reasons are not interchangeable and a
+/// reader must not mistake this row for progress.
+const CARRIER_COUNT: usize = 10;
 
 #[test]
 fn d1_carrier_ledger_only_shrinks() {

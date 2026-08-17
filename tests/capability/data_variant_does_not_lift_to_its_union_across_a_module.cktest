@@ -27,10 +27,12 @@
 // element position, specifically across the boundary.
 //
 // OWNER CALL: is a `data` sum's variant meant to be module-private in element
-// position, or is this a lifting bug? `tests/corpus/ml_othello` is laid out
-// around the current behaviour — all `Disc` construction lives inside the
-// declaring module and every other module builds boards out of Int codes — so
-// the answer changes that app's file layout.
+// position, or is this a lifting bug? The app that gave this question its
+// stake, `tests/corpus/ml_othello`, was DELETED 2026-08-17 — it was laid out
+// around the current behaviour (all `Disc` construction inside the declaring
+// module, every other module building boards out of Int codes), so the answer
+// used to move real file layout. No corpus app depends on it today; the
+// question is still open, but nothing is waiting on it.
 
 mod Hue
 

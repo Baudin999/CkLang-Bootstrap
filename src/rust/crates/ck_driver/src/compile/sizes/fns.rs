@@ -393,7 +393,8 @@ pub(super) fn render_all(file: &FilePlan<'_>, base: usize, program: &ProgramGrap
 ///
 /// This exists because a deepest call chain is a program question, not a page
 /// question. Building one graph per file silently truncated every chain at the
-/// module boundary — `ml_othello`'s `main` reported a fully bounded 11152 B
+/// module boundary — `ml_othello`'s `main` (app deleted 2026-08-17; the
+/// history stands) reported a fully bounded 11152 B
 /// while calling `Othello::apply_move`, whose own row was unbounded — so the
 /// query answered "proven" for a program it had not finished looking at.
 /// (`plan_determinism.md` §3, ruling #35 (a1): the drop is a bug, and the pins

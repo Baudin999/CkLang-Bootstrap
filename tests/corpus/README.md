@@ -124,11 +124,12 @@ or division anywhere.
   proved to glue back together exactly), `tensor_unlearn` / `tensor_ttt_unlearn`
   (exact unlearning by replay — open research in float-land, mechanical here),
   `tensor_ttt` / `tensor_ttt_fed` (the tic-tac-toe perfect-play pipeline).
-- **Without the floor** — `ml_othello` (the only ML entry with no `Alloc`, no
-  `Floor` and no `Region`: Othello's rules, an integer square-value learner and
-  a diagonal-block TRANSFER experiment written entirely in records, `data` sums
-  and bounded lists, proving the integer-native capabilities do not depend on
-  the carved-region substrate).
+- **Without the floor** — none, since `ml_othello` was deleted (2026-08-17,
+  owner). It was the only ML entry with no `Alloc`, no `Floor` and no `Region`,
+  and it carried the claim that the integer-native capabilities do not depend
+  on the carved-region substrate. **Nothing demonstrates that claim now.** Law
+  3: a behavioural claim exists as a runnable cell or it does not exist — so
+  this is recorded as a GAP in the corpus, not quietly dropped from the list.
 
 ### The capstones
 

@@ -48,7 +48,9 @@
 //! It has happened once, and the number is the record: ruling #35 (a1) made the
 //! size call graph span the whole closure instead of stopping at each module
 //! file, and the inventory went **50 → 263 components** across the same 12 apps.
-//! Nothing regressed; `ml_othello`'s `main` had been reporting `11152 B fully
+//! Nothing regressed; `ml_othello`'s `main` (app deleted 2026-08-17; the
+//! measurement below is the historical record, not a live row) had been
+//! reporting `11152 B fully
 //! bounded` while calling `Othello::apply_move`, a carrier of 29 rows it could
 //! not see. Growth for any other reason is a regression and reads as one.
 //!

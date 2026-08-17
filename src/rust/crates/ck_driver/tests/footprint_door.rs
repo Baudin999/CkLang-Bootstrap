@@ -153,18 +153,81 @@ fn check_refuses_while_the_build_still_links() {
 
 #[test]
 fn a_listed_carrier_is_downgraded_not_refused() {
-    // Ruling #41's per-app staging: `tests/corpus` is positive-only, and
-    // `ml_othello` carries the WithMutTarget/MixedArmValues lower gaps. It must
-    // still check clean, or the corpus contract breaks — and the justification
-    // for that is `ck_driver::door::CARRIERS`, gated shrink-only by the
-    // architecture suite.
-    let app = repo_root().join("tests").join("corpus").join("ml_othello");
-    let (code, err) = check(&app);
-    assert_eq!(code, 0, "a listed carrier still checks clean: {err}");
-    assert!(!err.contains("E0760"), "{err}");
+    // Ruling #41's per-app staging, justified by `ck_driver::door::CARRIERS`
+    // and gated shrink-only by the architecture suite.
+    //
+    // This walks EVERY carrier rather than naming one. It used to hardcode
+    // `ml_othello`, and died when that app was deleted (2026-08-17) — a test
+    // pinning a law over a registry should not have a favourite row, or the
+    // registry shrinking (which clause 3 explicitly invites) takes the law's
+    // only witness with it. Iterating also covers a newly-added carrier the
+    // moment it is listed, with no second edit here.
+    //
+    // The law has TWO halves with different scopes, and they must not be
+    // conflated:
+    //
+    //   (a) the DOOR half — a listed carrier is downgraded, never refused with
+    //       E0760, and it is recognised BY the list. True of every carrier in
+    //       either root.
+    //   (b) the POSITIVE-ONLY half — it also exits 0. That is `tests/corpus`'s
+    //       contract, NOT `tests/corpus_test_run`'s: a test-substrate app like
+    //       `mock_dispatch` legitimately reports E0503 (`effect Beacon has no
+    //       provider`) standalone, because supplying that provider is the
+    //       substrate's job and the whole point of the app.
+    let root = repo_root().join("tests");
+    let mut door_checked = 0usize;
+    let mut positive_checked = 0usize;
+    for c in ck_driver::door::CARRIERS {
+        let positive = root.join("corpus").join(c.app);
+        let app = if positive.is_dir() {
+            positive.clone()
+        } else {
+            let staged = root.join("corpus_test_run").join(c.app);
+            assert!(
+                staged.is_dir(),
+                "carrier `{}` names no app under either corpus root",
+                c.app
+            );
+            staged
+        };
+        let (code, err) = check(&app);
+        // (a) — every carrier, either root.
+        assert!(
+            !err.contains("E0760"),
+            "carrier `{}` was refused: {err}",
+            c.app
+        );
+        assert!(
+            ck_driver::door::is_carrier(&app),
+            "carrier `{}` is downgraded BECAUSE it is listed — not because the \
+             door missed it",
+            c.app
+        );
+        door_checked += 1;
+        // (b) — positive-only root only.
+        if positive.is_dir() {
+            assert_eq!(code, 0, "listed carrier `{}` checks clean: {err}", c.app);
+            positive_checked += 1;
+        }
+    }
     assert!(
-        ck_driver::door::is_carrier(&app),
-        "and it is clean BECAUSE it is listed — not because the door missed it"
+        door_checked > 0,
+        "no carriers checked — an empty CARRIERS list makes half (a) vacuous, \
+         which is the one way this law rots silently"
+    );
+    // Half (b) is VACUOUS TODAY and that is stated, not hidden. `ml_othello`
+    // was the only carrier under `tests/corpus` and the owner deleted it
+    // (2026-08-17), so no positive-only app currently carries a downgraded gap.
+    // The assertion is kept live so the half re-arms by itself the moment one
+    // does. If you are reading this because it started failing, that is the
+    // feature: a corpus carrier appeared and does not check clean.
+    assert_eq!(
+        positive_checked,
+        ck_driver::door::CARRIERS
+            .iter()
+            .filter(|c| root.join("corpus").join(c.app).is_dir())
+            .count(),
+        "every carrier under the positive-only root must have been checked"
     );
 }
 

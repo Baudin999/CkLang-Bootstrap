@@ -497,7 +497,7 @@ fn max_bound_seeds(c: &Corpus) -> Vec<BoundSeed> {
         ("block",          "stmts",   "M15 statements in one block",            &c.block_stmts,      256, "the declared statement WIDTH limit: 2^8, and 1.46 x the corpus worst case. Nesting is bounded by the statement rung's `Production<depth>`, not by this"),
         ("if_expr",        "chain",   "M16 arms in one `match`",                &c.match_arms,       16,  "4 x M16 - an else-if chain is the branching pressure a `match` carries, and it is a REPETITION rather than recursion"),
         ("match_expr",     "arms",    "M16 arms in one `match`",                &c.match_arms,       64,  "2 x `data_decl`'s declared case limit: a `match` needs one arm per case, plus guarded arms over the same case"),
-        ("list_lit",       "items",   "M20 items in one list literal",          &c.list_items,       128, "2 x M20 - the corpus worst case is ml_othello's full 8x8 board literal (64), one headroom doubling"),
+        ("list_lit",       "items",   "M20 items in one list literal",          &c.list_items,       128, "the declared list-literal WIDTH limit: 2^7. It was seeded as 2 x M20 when ml_othello's 8x8 board literal (64) was the corpus worst case; that app was deleted 2026-08-17 and M20 fell to 14. The DECLARED bound is unchanged on purpose - it is a language limit, not a ratchet, and lowering it would reject a 30-item literal that is legal today"),
         ("lambda_expr",    "params",  "M13 parameters in one `fn (...)`",       &c.fn_params,        16,  "the same declared parameter-list arity"),
     ];
     rows.into_iter()

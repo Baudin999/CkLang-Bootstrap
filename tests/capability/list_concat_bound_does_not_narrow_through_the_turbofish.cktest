@@ -21,8 +21,8 @@
 // OWNER CALL, and it is not cosmetic: `List` has no `set`, so this expression is
 // the only spelling of a list write there is, and which of the two surfaces
 // closes it decides how every bounded-collection update in the language is
-// written. `tests/corpus/ml_othello` leans on the `let` form in every board
-// write and every weight update.
+// written. `tests/corpus/ml_othello` (deleted 2026-08-17) leaned on the `let`
+// form in every board write and every weight update.
 //
 // Discriminates: `main` reads index 2 back, so a compiler that started accepting
 // the turbofish must also produce 42 rather than a truncated list.

@@ -82,12 +82,15 @@ pub const CARRIERS: &[Carrier] = &[
     // -- the lowering gaps: bodies the Floor IR pass cannot lower, so their
     //    allocations are unmeasurable (`UnboundedReason::UnlowerableBody`).
     //    Retired by the `ck_lower` work that closes each named LowerError.
-    Carrier {
-        app: "ml_othello",
-        why: "LowerError::{WithMutTarget, MixedArmValues, MutLocalShape} — `with mut` \
-              targets and mixed-arm `match` values do not lower, so those bodies' \
-              allocations are unmeasurable; retires when ck_lower closes them",
-    },
+    // `ml_othello` removed 2026-08-17, and NOT because its gap closed: the app
+    // itself was deleted from the corpus (owner). Its clause-1 line named
+    // `LowerError::{WithMutTarget, MixedArmValues, MutLocalShape}`. `with mut`
+    // over a whole record local since lowers, but **`MixedArmValues` and
+    // `MutLocalShape` are still open compiler gaps** — they simply have no
+    // corpus carrier now. Recorded here rather than dropped silently: a carrier
+    // list is evidence of what the compiler cannot do, and deleting the app
+    // that demonstrated a gap does not close the gap. If a future app trips
+    // either one, it is a NEW carrier and clause 3's closed admission applies.
     // `lists` retired 2026-08-17: `LowerError::ListLayout — indexing a list
     // literal of records does not lower`. Closed — a record element's read is
     // now its strided address (`ck_lower::lower::list_slot`), the app's bodies
