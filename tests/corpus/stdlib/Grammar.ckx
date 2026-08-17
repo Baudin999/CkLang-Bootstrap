@@ -123,8 +123,8 @@
 // Measured over `tests/corpus/**/*.{ck,ckh}` — MACHINE-PRODUCED, do not edit by
 // hand; the harness prints the table to write when it moves:
 //
-//   M1 = 3 @ tests/corpus/stdlib/List.ck:272 · the TYPE rung's angle nesting
-//   M2 = 4 @ tests/corpus/stdlib/List.ck:222 · type arguments in one `<…>`
+//   M1 = 3 @ tests/corpus/stdlib/List.ck:285 · the TYPE rung's angle nesting
+//   M2 = 4 @ tests/corpus/stdlib/List.ck:235 · type arguments in one `<…>`
 //   M3 = 5 @ tests/corpus/stdlib/Tensor.ckh:55 record Tensor2D · fields in one `record`
 //   M4 = 4 @ tests/corpus/stdlib/Types.ck:468 · fields in one named-tuple TYPE
 //   M5 = 2 @ tests/corpus/calc/Calc.ck:38 · items in one tuple LITERAL

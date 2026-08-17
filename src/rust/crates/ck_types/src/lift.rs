@@ -713,7 +713,24 @@ fn resolve_named_type(name: Symbol, scope: &ModuleScope, interner: &mut Interner
     {
         return Ty::nominal(id, Vec::new());
     }
-    builtin_ty(&text).unwrap_or(Ty::Unknown)
+    if let Some(ty) = builtin_ty(&text) {
+        return ty;
+    }
+    // Last, the project-global nominal roster — the SAME fallback
+    // [`resolve_head_type_id`] takes for a `TypeExpr`'s head.
+    //
+    // This exists because the two must not disagree. When the head gained the
+    // roster fallback (closing the blind spot where a stdlib head missed in an
+    // app module and the whole value-slot check was silently skipped), this
+    // function did not — so `Money<USD>` began resolving its HEAD `Money`
+    // globally while its parameter's declared `data Currency` still stopped at
+    // module scope. `value_slot_tag` then could not see `USD` as a variant, and
+    // eleven working cells reported a concrete tag as an unbound name: E0742 on
+    // correct code. A name is found the same way wherever it is asked for, or
+    // the check and the lift tell different stories about one program.
+    interner
+        .nominal_id(name)
+        .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
 }
 
 /// Parse an `IntLit`'s source text into a `u64`, ignoring `_` digit
