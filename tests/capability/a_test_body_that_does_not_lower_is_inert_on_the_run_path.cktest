@@ -4,8 +4,8 @@
 //         body that cannot lower at all must still not cost the run path a
 //         single diagnostic.
 //
-// CELL: `w with mut bump(w)` — the `lower: WithMutTarget` construct — written
-//       INSIDE a top-level `test fn`, observed on the `ckc run` entry.
+// CELL: `q.Home.Street with mut …` — the `lower: WithMutTarget` construct —
+//       written INSIDE a top-level `test fn`, observed on the `ckc run` entry.
 //
 // Law:     `docs/testing.md` gives `test fn` one runner, the test binary. A
 //          normal run contributes nothing from a test body — not a call, not a
@@ -31,22 +31,23 @@
 // later, at DISPATCH, on a body that lowers fine; this pair pins it at
 // EMISSION, which is the earlier and stronger claim.
 //
-// Recorded with the `entry:` selector slice (2026-08-13).
+// Recorded with the `entry:` selector slice (2026-08-13). The construct was
+// `w with mut bump(w)` until the whole-value record replace landed
+// (2026-08-17); both halves of the pair were re-aimed together at a construct
+// that still does not lower — the page stays byte-identical, which is the whole
+// discriminator.
 
 mod Main
 
-record W { a: Int, b: Int }
-
-fn bump(w: W) -> W {
-  W { a: w.a + 1, b: w.b }
-}
+record Address { Street: Int }
+record Person { Age: Int, Home: Address }
 
 fn main() -> Int { 42 }
 
-test fn a_body_local_with_mut_target() -> Unit {
-  let mut w: W = W { a: 1, b: 2 };
-  w with mut bump(w);
-  Assert::check(w.a == 2, "the bump landed");
+test fn a_body_nested_with_mut_target() -> Unit {
+  let mut q: Person = Person { Age: 1, Home: Address { Street: 40 } };
+  q.Home.Street with mut q.Home.Street + 1;
+  Assert::check(q.Home.Street == 41, "the nested store landed");
 }
 
 # capability

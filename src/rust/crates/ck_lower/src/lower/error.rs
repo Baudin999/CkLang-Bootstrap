@@ -166,10 +166,12 @@ pub enum LowerError {
     ReceiveReturn(Span),
     /// A `with mut` whose target is neither mutable family (owner ruling,
     /// 2026-07-18 option b): the single mutation operator rebinds an armed actor
-    /// state field (a `Store` into the state region — `state_lower`) or a `let
-    /// mut` local (an SSA register rebind — `mut_lower`) — `Buffer` builders and
-    /// field paths are later slices (the M4 ownership checker + the buffer
-    /// slice). Carries the target's source span.
+    /// state field (a `Store` into the state region — `state_lower`), a scalar
+    /// `let mut` local (an SSA register rebind — `mut_lower`), a `let mut`
+    /// record local whole or by one field (a frame copy / a slot store —
+    /// `mut_lower`), or a `let mut` list local's element (`list_slot`). A
+    /// nested field PATH and a list local's whole value are later slices.
+    /// Carries the target's source span.
     WithMutTarget(Span),
     /// A `let mut` binding outside the one-word register law (owner ruling,
     /// 2026-07-18 option b): a mutable local rides ONE typed block param this
@@ -410,10 +412,13 @@ fn write_with_mut_target(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fm
     write!(
         f,
         "the `with mut` target at {span:?} does not lower yet: mutation covers \
-         an actor `state` field (a word store into the actor's state region) \
-         and a `let mut` local (an SSA register rebind, no store) — `Buffer` \
-         builders and field paths land with their own slices (the M4 ownership \
-         checker + the buffer slice)"
+         an actor `state` field (a word store into the actor's state region), \
+         a scalar `let mut` local (an SSA register rebind, no store), a `let \
+         mut` record local whole or by ONE field (a copy / a store over that \
+         slot's own frame bytes), and a `let mut` list local's element — a \
+         nested field PATH, a list local's whole value, and a target that is \
+         not a mutable binding at all land with their own slices (the M4 \
+         ownership checker + the wide-local half of the register law)"
     )
 }
 

@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the WHOLE-VALUE replace form of the mutation operator aimed at a
+//       record-typed `let mut` local, repeated across a loop head — the
+//       "one slot, reused" shape (`tests/examples/fermi/Main3.ck`, `fold_file`).
+//
+// Law:     `x with mut <expr>` replaces the whole value; a record local's
+//          value IS its frame base, so the replacement is written OVER that
+//          frame (Law 1 — every offset on both sides is a number the compiler
+//          computed) and the base never moves.
+// Position: the replacement is a record-returning CALL, and the target is
+//          carried across a `while<N>` head.
+//
+// The base surviving the loop head is the whole point: a record local does not
+// ride the register law's block params (that is the scalar's `i` beside it), so
+// a replace that RE-POINTED the local instead of writing through it would read
+// a stale frame on the second trip. Exit 31 = count 3 · 10 + live 1 pins both
+// fields after three replacements; the brace twin is `record_let_mut_brace`.
+
+mod Main
+
+record Run { count: Int, live: Int }
+
+fn lex(from: Int) -> Run {
+  Run { count: from + 1, live: 1 }
+}
+
+fn main() -> Int {
+  let mut run: Run = Run { count: 0, live: 0 };
+  let mut i: Int = 0;
+  while<4> i < 3 {
+    run with mut lex(run.count);
+    i with mut i + 1;
+  }
+  run.count * 10 + run.live
+}
+
+# capability
+
+runs: 31

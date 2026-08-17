@@ -31,9 +31,13 @@
 //!
 //! A **`let mut` RECORD** local rides a frame, not a register (a record is a
 //! sized value, not a word): the binder allocates the frame (the ordinary
-//! record ctor), a field read is the record projection `Load`, and
-//! `record.field with mut …` / `record with mut { … }` store over the field's
-//! slot IN PLACE — no copy. Only body-local `let mut` scalars ride registers.
+//! record ctor), a field read is the record projection `Load`, and every
+//! mutation writes THAT frame, never re-points the local at another one —
+//! `record.field with mut …` and `record with mut { … }` store over the named
+//! slots, and the whole-value `record with mut <expr>` copies the replacement's
+//! frame word for word over it ([`Lowering::copy_record_into`]). Re-pointing
+//! would be one line and would alias two live records onto one frame, so the
+//! copy is the point. Only body-local `let mut` scalars ride registers.
 //! (An actor-scope `let mut` is a field of the §2a-desugared actor record —
 //! `plan_actor_state.md` §2a — so no actor-special state path exists here.)
 
@@ -43,7 +47,7 @@ use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 use ck_types::Ty;
 
-use crate::floor_ir::{BlockId, ExprId, LetBinding, StmtKind};
+use crate::floor_ir::{BlockId, ExprId, ExprKind, LetBinding, StmtKind};
 use crate::layout::{ValueRepr, value_repr_of_ty};
 
 use super::{LowerError, Lowering};
@@ -290,12 +294,14 @@ impl Lowering<'_> {
         {
             return self.store_list_element(hid, local, (receiver, index), value, span);
         }
-        // `record with mut { f: e, … }` over a `let mut` record local: store
-        // each override field over its slot in the same frame in place.
+        // `record with mut <value>` over a `let mut` record local: the whole
+        // record is written over its own frame in place — the brace patch and
+        // the record-VALUED replacement are the same law
+        // ([`Self::store_whole_record`]).
         if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(target).kind
             && self.is_mut_record(local)
         {
-            return self.store_record_overrides(hid, local, value, span);
+            return self.store_whole_record(hid, local, value, span);
         }
         Err(LowerError::WithMutTarget(self.hir.expr(target).span))
     }
@@ -322,25 +328,95 @@ impl Lowering<'_> {
         Ok(dummy)
     }
 
-    /// Store each override field of a headless brace over its slot in the
-    /// mutable record frame based at `local`, in place (`record with mut { … }`).
-    fn store_record_overrides(
+    /// `record with mut <value>` over a mutable record local — the WHOLE-VALUE
+    /// half of the mutation operator. Two value shapes, ONE law: the target's
+    /// own frame is written IN PLACE, never re-pointed at another frame. (A
+    /// record local's value IS a frame base; re-pointing it would need the
+    /// register law's block-param threading for a value that does not ride a
+    /// register, which is the list local's open cell, not this one.)
+    ///
+    /// - the headless brace `{ f: e, … }` stores each override over its slot
+    ///   ([`Self::store_record_overrides`]);
+    /// - any other record-valued expression — a record-returning call, another
+    ///   record local, a `with`-update — materializes as a frame and is copied
+    ///   word for word into the target's ([`Self::copy_record_into`]). That is
+    ///   `record_lower::lower_with_update`'s copy aimed at an EXISTING frame
+    ///   instead of a fresh one; a whole-value replace is a copy either way, so
+    ///   there is no second spelling of what "replace this record" means.
+    ///
+    /// Anything else on the right is the honest [`LowerError::WithMutTarget`].
+    fn store_whole_record(
         &mut self,
         hid: HirExprId,
         local: LocalId,
         value: HirExprId,
         span: Span,
     ) -> Result<ExprId, LowerError> {
-        let layout = std::sync::Arc::clone(&self.record_locals[&local]);
-        // The override brace borrows the HIR arena (`'a`), not `&self`, so the
-        // per-field lowering below may take `&mut self` freely (as
-        // `lower_with_update` does).
-        let overrides: Vec<(Symbol, HirExprId, Span)> =
+        // The override brace borrows the HIR arena (`'a`), not `&self`, so
+        // collecting it here leaves the per-field lowering free to take
+        // `&mut self` (as `lower_with_update` does).
+        let overrides: Option<Vec<(Symbol, HirExprId, Span)>> =
             super::record_shape::headless_brace(self.hir, value)
-                .ok_or(LowerError::WithMutTarget(self.hir.expr(value).span))?
-                .iter()
-                .map(|f| (f.name, f.value, f.name_span))
-                .collect();
+                .map(|fs| fs.iter().map(|f| (f.name, f.value, f.name_span)).collect());
+        if let Some(overrides) = overrides {
+            return self.store_record_overrides(hid, local, overrides, span);
+        }
+        if !self.hir_record_like(value) {
+            return Err(LowerError::WithMutTarget(self.hir.expr(value).span));
+        }
+        self.reject_payload_value(value)?;
+        self.copy_record_into(local, value)?;
+        let dummy = self.int_const(0, span);
+        self.record_type(dummy, hid);
+        Ok(dummy)
+    }
+
+    /// Copy a record-like `value`'s frame into the frame `dst` is based at,
+    /// field by NAME and word for word. Both sides name the same checked record
+    /// type, so the copy is exact in both directions (Law 4): a differing field
+    /// COUNT, a field the source does not carry, or a slot whose word shape
+    /// disagrees is a frame-integrity failure ([`LowerError::RecordLayout`]) —
+    /// never a partial copy, never a guessed offset.
+    fn copy_record_into(&mut self, dst: LocalId, value: HirExprId) -> Result<(), LowerError> {
+        let span = self.hir.expr(value).span;
+        let layout = std::sync::Arc::clone(&self.record_locals[&dst]);
+        // The source is materialized FIRST and whole: `w with mut f(w)` reads
+        // the target through the call, so the replacement's words must all
+        // exist before the first store lands on top of them.
+        let (src, src_layout) = self.lower_record_like(value)?;
+        if src_layout.fields.len() != layout.fields.len() {
+            return Err(LowerError::RecordLayout(span));
+        }
+        for slot in &layout.fields {
+            let from = src_layout
+                .field(slot.name)
+                .filter(|f| f.repr == slot.repr)
+                .ok_or(LowerError::RecordLayout(span))?;
+            let offset = from.offset;
+            let addr = self.local_ref(src, span);
+            let load = self.builder.alloc(
+                ExprKind::Load {
+                    addr,
+                    offset,
+                    repr: slot.repr.clone(),
+                },
+                span,
+            );
+            self.push_store(dst, slot.offset, load, span);
+        }
+        Ok(())
+    }
+
+    /// Store each override field of a headless brace over its slot in the
+    /// mutable record frame based at `local`, in place (`record with mut { … }`).
+    fn store_record_overrides(
+        &mut self,
+        hid: HirExprId,
+        local: LocalId,
+        overrides: Vec<(Symbol, HirExprId, Span)>,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let layout = std::sync::Arc::clone(&self.record_locals[&local]);
         for (name, field_value, name_span) in overrides {
             self.reject_payload_value(field_value)?;
             let slot = layout

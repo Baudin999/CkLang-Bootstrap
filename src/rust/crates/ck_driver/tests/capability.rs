@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 430;
+const CELL_COUNT: usize = 431;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -398,7 +398,12 @@ const BROKEN_CELL_COUNT: usize = 51;
 ///
 /// Marking a cell is cheap and does not touch its declaration: add one comment
 /// line naming WORKS / BROKEN / BY DESIGN / OPEN, then lower this number.
-const UNMARKED_CELL_COUNT: usize = 147;
+/// `with mut` whole-value replace, 2026-08-17: `with_mut_record_valued_expr`
+/// was unmarked and is now `WORKS` — the record local's frame is copied over in
+/// place (`ck_lower::mut_lower`), so the cell carries a `runs:` and a marker at
+/// last. Landed in the same merge as `const_generic_fn_call`'s marking, so the
+/// two decrements compose: 148 -> 146.
+const UNMARKED_CELL_COUNT: usize = 146;
 
 /// The fix queue is a grep, and these two ratchets keep it honest:
 ///
