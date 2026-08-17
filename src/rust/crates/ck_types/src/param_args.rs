@@ -3,16 +3,19 @@
 //!
 //! A named lowercase parameter (`newtype Name<size: Size>`,
 //! `record Car<passengers: u8>`) is a **value slot** at every instantiation
-//! site. Two spellings supply its number: a literal (`Name<5>`), and a module
+//! site. Three spellings supply its number: a literal (`Name<5>`), a module
 //! `const` whose initializer folded (`Name<CAP>` — Law 1, since a size must be
-//! spellable by the `const` that derives it; the fold is
-//! `ck_resolve::const_values` and the slot rule is
-//! [`crate::lift::value_slot_const`]). Parameter arithmetic at the use site is
-//! still gated on the const-eval fork (`plan_parameters.md` §4, OQ#25).
+//! spellable by the `const` that derives it), and ARITHMETIC over those
+//! (`Name<PAGE + 1>`, `List<byte, 64 * 2>`). All three read one number out of
+//! one frame — the fold is `ck_resolve::const_values` and the slot rules are
+//! [`crate::lift::value_slot_const`] / [`crate::lift::value_slot_expr`]. A
+//! use-site BINDER is still gated on the const-eval fork (`plan_parameters.md`
+//! §4, OQ#25).
 //!
 //! Anything else in that slot — a binder (`Name<n>`), a type (`Name<Int>`), a
-//! `const` the fold could not settle — is **E0742**: a normal diagnostic,
-//! never a panic and never a silent `Unknown` absorption.
+//! `const` the fold could not settle, arithmetic it could not settle — is
+//! **E0742**: a normal diagnostic, never a panic and never a silent `Unknown`
+//! absorption.
 //!
 //! The check is **one generic walk**: every `TypeExpr` in the module tree
 //! whose head resolves to a declared type with registered
@@ -23,6 +26,13 @@
 //! matched: the parameter is data in the declaration (`plan_parameters.md`
 //! lock §8.2).
 //!
+//! "The same slotting" is load-bearing and was once only nearly true: this walk
+//! advanced its cursor per *type reference* while the lift advanced per
+//! *argument*, so a `GenericValueExpr` argument (`Pair2<1 + 1, Int>`) advanced
+//! neither and every later argument was read against the wrong parameter — the
+//! `Int` filling `T` drew `size`'s E0742. Both cursors now advance once per
+//! argument node, unconditionally.
+//!
 //! Non-`TypeExpr` homes of a `GenericArgs` list are out of scope by
 //! construction: a `composes Collection<T, size>` clause and an
 //! `impl Show<Cat>` head hang their `GenericArgs` beside a bare name token
@@ -30,7 +40,7 @@
 
 use ck_diag::Diagnostic;
 use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind};
-use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
+use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode};
 
 use crate::diag::{e0742, e0752};
 
@@ -86,6 +96,30 @@ fn check_type_expr(
     let Some(head) = single_head(node, src) else {
         return;
     };
+    // KNOWN BLIND SPOT, measured 2026-08-17 and deliberately not closed here.
+    // This is a per-module lookup, while the lift resolves the same head through
+    // the project-global nominal roster (`lift::lift_scope_head`'s
+    // `Interner::nominal_id` fallback) — so a STDLIB head always misses in an app
+    // module (which imports nothing) and the whole slot check is skipped:
+    // `record Holder { bytes: List<byte, WOBBLY> }` checks clean and the field
+    // absorbs to unbounded. Same class as `list_literal_nominal`'s lost size
+    // determinism (`ck_driver::compile::const_fold::fold_sizeof`, rule V6b).
+    //
+    // Adding the roster fallback here was written and verified: it closes the
+    // `WOBBLY` case exactly. It cannot LAND, because it also makes 46 stdlib
+    // signatures E0742 (18 sites in `tests/corpus/stdlib/List.ck`:
+    // `fn reverse_onto(xs: List<Int, n>, …)`, `fn len(c: String<n>)`) and reds
+    // `stdlib_type_clean`. Those spell a FREE size binder `n`, which List.ck's
+    // own header calls the idiom ("an impl head leaves the SIZE BOUND free") and
+    // which this diagnostic's rule calls a refusal. The capability cell
+    // `impl_method_signature_size_param` settles nothing either way and is the
+    // sharpest evidence of the disagreement: it declares that
+    // `fn count(c: List<Int, n>)` reaches CODEGEN (`codegen: Unsupported`), which
+    // is only observable if it is not a type error first. Three owner-authored
+    // artifacts, two answers; the Laws do not decide between them, so it is ONE
+    // question for the owner (OQ#25's territory) and not a thing to settle from
+    // here. The cell `a_size_slot_whose_const_does_not_fold_refuses` carries the
+    // same finding and is why it is written over an app-owned newtype.
     let sym = interner.intern(head);
     let Some(entry) = scope.lookup(sym) else {
         return;
@@ -105,19 +139,23 @@ fn check_type_expr(
     let mut slot = 0usize;
     for child in &args_node.children {
         match child {
+            // EVERY argument node fills its own slot, whatever it is — the same
+            // cursor rule `lift_generic_args` keeps. Gating the advance on
+            // `TypeRef::from_node` skipped the shapes that are not type
+            // references at all (a `GenericValueExpr`), which slid every later
+            // argument one slot left and blamed a type argument for a value
+            // parameter it never filled.
             SyntaxChild::Node(n) => {
-                if TypeRef::from_node(n.as_ref()).is_some() {
-                    check_value_slot_node(
-                        n.as_ref(),
-                        params.get(slot),
-                        head,
-                        src,
-                        scope,
-                        interner,
-                        diagnostics,
-                    );
-                    slot += 1;
-                }
+                check_value_slot_node(
+                    n.as_ref(),
+                    params.get(slot),
+                    head,
+                    src,
+                    scope,
+                    interner,
+                    diagnostics,
+                );
+                slot += 1;
             }
             // A literal (`4`, `"Admin"`) in a TYPE slot is the reverse
             // kind-mismatch of E0742 — a value where a type is required (debt
@@ -162,7 +200,10 @@ fn check_type_expr(
 ///   A const that did NOT fold (outside the initializer frame, a cycle, an
 ///   overflow, a negative size) is still the gated non-literal and still fires:
 ///   the compiler has no number for it, and a size it cannot compute is a
-///   refusal, never a guess.
+///   refusal, never a guess;
+/// - a **type-level value expression** the same fold settles (`List<byte,
+///   64 * 2>`, `Slot<PAGE + 1>`) — [`crate::lift::value_slot_expr`]. One that
+///   does not settle fires for the same reason a wobbly `const` does.
 ///
 /// Only a genuine non-literal (a binder `n`, a type `Int`) fires. A non-value
 /// slot (a type parameter filled by a type) is fine and contributes nothing.
@@ -187,6 +228,7 @@ fn check_value_slot_node(
     };
     if crate::lift::value_slot_tag(node, Some(param_decl), src, scope, interner).is_some()
         || crate::lift::value_slot_const(node, Some(param_decl), src, scope, interner).is_some()
+        || crate::lift::value_slot_expr(node, Some(param_decl), src, scope, interner).is_some()
     {
         return;
     }
@@ -288,6 +330,31 @@ mod tests {
             ],
         );
         scope.insert(type_entry(pair_sym, pair_id)).unwrap();
+        // `newtype Pair2<size: Size, T>` — the VALUE slot first. The order is the
+        // whole point: it is the shape that catches a cursor which fails to
+        // advance, because a dropped first argument re-reads the second against
+        // slot 0 and blames a type argument for the value parameter.
+        let value_first_sym = interner.intern("Pair2");
+        let value_first_id = interner.alloc_type(TypeData {
+            name: value_first_sym,
+            span: span(),
+        });
+        interner.register_type_params(
+            value_first_id,
+            vec![
+                GenericParamDecl {
+                    name: size_param,
+                    kind: ParamKind::Value { ty: size_sym },
+                },
+                GenericParamDecl {
+                    name: t_sym,
+                    kind: ParamKind::Type,
+                },
+            ],
+        );
+        scope
+            .insert(type_entry(value_first_sym, value_first_id))
+            .unwrap();
         insert_money_over_currency(&mut scope, interner);
         insert_consts(&mut scope, interner);
         scope
@@ -471,6 +538,65 @@ mod tests {
         // slot fails as the unresolved type it is, elsewhere.
         let diags = diagnostics_for("mod M\nfn f(p: Pair<SIZE, 4>) -> Unit { }\n");
         assert!(diags.is_empty(), "no value-slot diagnostic: {diags:?}");
+    }
+
+    #[test]
+    fn a_folded_value_expression_in_a_value_slot_is_not_e0742() {
+        // Arithmetic is the third spelling of a number the compiler has, and it
+        // folds through the SAME frame a `const` initializer does — literals,
+        // other consts, parentheses, `+ - * / %` with checked arithmetic.
+        for src in [
+            "mod M\nfn f(s: Name<2 * 3>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<SIZE + 1>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<(SIZE - 1) * 2>) -> Unit { }\n",
+            "mod M\nfn f(p: Pair<Int, SIZE + SIZE>) -> Unit { }\n",
+        ] {
+            let diags = diagnostics_for(src);
+            assert!(diags.is_empty(), "`{src}` is a number: {diags:?}");
+        }
+    }
+
+    #[test]
+    fn an_unfoldable_value_expression_still_fires_e0742() {
+        // `WOBBLY` has no value behind it, so arithmetic over it has none
+        // either; and division by zero is checked, so it does not settle. A size
+        // the compiler cannot compute is a refusal, never a guess — the same
+        // gate the bare unfoldable `const` gets.
+        for src in [
+            "mod M\nfn f(s: Name<WOBBLY + 1>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<1 / 0>) -> Unit { }\n",
+            "mod M\nfn f(s: Name<n * 2>) -> Unit { }\n",
+        ] {
+            let diags = diagnostics_for(src);
+            assert_eq!(diags.len(), 1, "one offending slot for `{src}`: {diags:?}");
+            assert_eq!(diags[0].code, "E0742");
+        }
+    }
+
+    #[test]
+    fn a_value_expression_argument_does_not_shift_the_slots_beside_it() {
+        // The lead defect: `Pair2<1 + 1, Int>` is CORRECT — `1 + 1` fills the
+        // value parameter `size` and `Int` fills the type parameter `T`. The
+        // value expression used to advance no cursor, so `Int` was re-read
+        // against slot 0 and drew `size`'s E0742. Correct code, wrong span,
+        // wrong parameter.
+        let clean = diagnostics_for("mod M\nfn f(s: Pair2<1 + 1, Int>) -> Unit { }\n");
+        assert!(clean.is_empty(), "correct code must not fire: {clean:?}");
+        // And when the value slot genuinely does not fold, the blame lands on
+        // the expression itself — never on its innocent neighbour.
+        let bad = diagnostics_for("mod M\nfn f(s: Pair2<WOBBLY + 1, Int>) -> Unit { }\n");
+        assert_eq!(bad.len(), 1, "the value slot only: {bad:?}");
+        assert_eq!(bad[0].code, "E0742");
+        assert!(
+            bad[0].message.contains("`WOBBLY + 1`"),
+            "the argument blamed must be the expression: {}",
+            bad[0].message
+        );
+        assert!(
+            bad[0].message.contains("`size`"),
+            "and the parameter must be the one it fills: {}",
+            bad[0].message
+        );
     }
 
     #[test]

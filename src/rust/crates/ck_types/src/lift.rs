@@ -37,7 +37,7 @@ pub use impl_head::GlyphMethods;
 pub(crate) use impl_head::lift_impl_head_arg;
 pub(crate) use value_slot::{
     arity_default_args, lift_generic_args, nominal_default_ty, value_param_binding,
-    value_slot_const, value_slot_tag,
+    value_slot_const, value_slot_expr, value_slot_tag,
 };
 
 /// One generic-parameter binder lifted from a `fn`'s [`SyntaxKind::GenericParams`]

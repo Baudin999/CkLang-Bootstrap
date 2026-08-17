@@ -1,0 +1,40 @@
+# page: /src/ParamValueExpr.ck
+
+mod ParamValueExpr
+
+type Size = u16
+
+newtype Name<size: Size>
+
+newtype Pair2<size: Size, T>
+
+const PAGE: Int = 8;
+
+const WOBBLY: Int = 1 / 0;
+
+fn literal_arithmetic(s: Name<2 * 3>) -> Unit {
+}
+
+fn const_arithmetic(s: Name<(PAGE - 1) + 1>) -> Unit {
+}
+
+fn slotting(p: Pair2<1 + 1, Int>) -> Unit {
+}
+
+fn gated(s: Name<WOBBLY + 1>) -> Unit {
+}
+
+# trap
+
+E0742: 22, 18
+
+# expected: diagnostics
+
+error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, a module `const` that folds, or arithmetic over them; `WOBBLY + 1` is none of those
+  --> /src/ParamValueExpr.ck:22:18
+   |
+20 | }
+21 |
+22 | fn gated(s: Name<WOBBLY + 1>) -> Unit {
+   |                  ^^^^^^^^^^ E0742
+23 | }

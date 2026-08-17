@@ -27,6 +27,14 @@
 //! land in the table. A reader treats absence as *"not a compile-time number"*
 //! and refuses with a spanned error — never a guessed value.
 //!
+//! The frame has a **second entry point** and no second evaluator:
+//! [`fold_generic_value_expr`] settles a type-level value expression
+//! (`List<byte, 64 * 2>`, `Slot<PAGE + 1>`) through the same [`arith_method`] /
+//! [`fold_arith`] / [`read_int_text`] core. A `GenericValueExpr` tree is just
+//! the parser's other shape for this same closed arithmetic; only the leaf's
+//! name lookup differs, and only because by the time a type slot is read the
+//! initializer fold has already run and the answer is in the registry.
+//!
 //! **No operator glyph is matched in Rust.** `+` reaches its method name
 //! through [`ck_parser::standard_operator_table`], exactly as
 //! [`crate::lower::operators`] desugars it — the compiler knows no operator
@@ -45,7 +53,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ck_hir::{ConstId, ConstScalar, Interner, ItemRef, ModuleId};
+use ck_hir::{ConstId, ConstScalar, Interner, ItemRef, ModuleId, ModuleScope};
 use ck_parser::Desugar;
 use ck_syntax::{DeclHead, SyntaxChild, SyntaxKind, SyntaxNode, child_nodes};
 
@@ -245,10 +253,19 @@ fn read_literal(node: &SyntaxNode, src: &str) -> Option<ConstScalar> {
         .next()?
         .trim();
     match kind {
-        SyntaxKind::IntLit => text.parse::<i64>().ok().map(ConstScalar::Int),
+        SyntaxKind::IntLit => read_int_text(text).map(ConstScalar::Int),
         SyntaxKind::TrueKw => Some(ConstScalar::Bool(true)),
         _ => Some(ConstScalar::Bool(false)),
     }
+}
+
+/// The `i64` an integer literal's source text names, `_` digit separators
+/// ignored. The one integer reader of this frame, so a literal spelled
+/// `1_000` settles to the same number wherever the fold meets it — a `const`
+/// initializer or a type-level value expression.
+fn read_int_text(text: &str) -> Option<i64> {
+    let cleaned: String = text.chars().filter(|c| *c != '_').collect();
+    cleaned.parse().ok()
 }
 
 /// The [`ConstId`] a value-position path names, or `None` when it names
@@ -312,6 +329,91 @@ fn fold_arith(method: &str, lhs: i64, rhs: i64) -> Option<i64> {
         "rem" => lhs.checked_rem(rhs),
         _ => None,
     }
+}
+
+/// The number a **type-level value expression** in a generic value slot names —
+/// `List<byte, 64 * 2>`, `Slot<PAGE + 1>`, `Ring<(PAGE - 1) + LEXEME>` — or
+/// `None` when this frame cannot settle it.
+///
+/// A [`SyntaxKind::GenericValueExpr`] tree is the parser's shape for the SAME
+/// closed arithmetic a `const` initializer may spell, so it folds through the
+/// SAME frame: [`arith_method`] reaches an operator's method name off the
+/// settled operator table (never a glyph matched in Rust), [`fold_arith`] does
+/// the CHECKED integer arithmetic, and [`read_int_text`] reads a literal. Only
+/// the LEAVES differ, and only in where a name's number comes from: an
+/// initializer walks to the referenced const's own initializer, while a type
+/// slot reads the already-settled [`Interner::const_int`] registry this same
+/// fold filled during linking. There is one evaluator here, entered from two
+/// CST shapes — never two that must agree.
+///
+/// Deliberately scoped to a **single-segment** name (`PAGE`), resolved through
+/// the referencing module's own [`ModuleScope`]: the qualified `Mod::SIZE`
+/// type-position axis is a later slice everywhere in the type lift
+/// (`ck_types::lift::value_slot_const`), and admitting it here alone would make
+/// arithmetic reach across modules where a bare reference could not.
+///
+/// The caller REFUSES on `None` — a size the compiler cannot compute is a
+/// diagnostic (E0742), never a silent unbounded absorption (Law 1).
+pub fn fold_generic_value_expr(
+    node: &SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<i64> {
+    fold_value_expr(node, src, scope, interner, 0)
+}
+
+/// One node of a [`SyntaxKind::GenericValueExpr`] tree, by shape: two child
+/// nodes is a binary application (`a + b`), one is a parenthesised
+/// sub-expression (`(a)`), none is an atom leaf. `depth` bounds the walk with
+/// the same [`MAX_CHAIN_DEPTH`] the initializer fold carries.
+fn fold_value_expr(
+    node: &SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    depth: u32,
+) -> Option<i64> {
+    if depth > MAX_CHAIN_DEPTH || node.kind != SyntaxKind::GenericValueExpr {
+        return None;
+    }
+    let mut operands = child_nodes(node);
+    match (operands.next(), operands.next(), operands.next()) {
+        (Some(lhs), Some(rhs), None) => {
+            let op = arith_method(node)?;
+            let lhs = fold_value_expr(lhs, src, scope, interner, depth + 1)?;
+            let rhs = fold_value_expr(rhs, src, scope, interner, depth + 1)?;
+            fold_arith(op, lhs, rhs)
+        }
+        (Some(inner), None, None) => fold_value_expr(inner, src, scope, interner, depth + 1),
+        (None, None, None) => fold_value_atom(node, src, scope, interner),
+        _ => None,
+    }
+}
+
+/// The value of an atom leaf: an `IntLit` token, or an `Ident` naming a module
+/// `const` this fold already settled. A name that binds no const, or one whose
+/// initializer did not fold, is `None` — the compiler has no number for it.
+fn fold_value_atom(
+    node: &SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<i64> {
+    let (kind, text) = node.children.iter().find_map(|child| match child {
+        SyntaxChild::Token(t) if matches!(t.kind, SyntaxKind::Ident | SyntaxKind::IntLit) => src
+            .get(t.span.start.to_usize()..t.span.end.to_usize())
+            .map(|text| (t.kind, text)),
+        _ => None,
+    })?;
+    if kind == SyntaxKind::IntLit {
+        return read_int_text(text);
+    }
+    let sym = interner.intern(text);
+    let ItemRef::Const(id) = scope.lookup(sym)?.item else {
+        return None;
+    };
+    interner.const_int(id)
 }
 
 #[cfg(test)]

@@ -31,11 +31,18 @@ use crate::{ConstValue, Ty};
 ///   all: a concrete tag ([`value_slot_tag`], `Money<USD>`) or a module `const`
 ///   the closure's fold settled ([`value_slot_const`], `List<byte, WINDOW>`).
 ///   Both are tried before the ordinary type lift, because both look like a
-///   type expression to the parser and neither is one.
+///   type expression to the parser and neither is one;
+/// - a **value argument spelled as arithmetic** — a
+///   [`GenericValueExpr`](SyntaxKind::GenericValueExpr) node the same fold
+///   settles ([`value_slot_expr`], `List<byte, 64 * 2>`).
 ///
 /// `String` / `_` value-or-wildcard slots are not yet lifted (string-valued
 /// parameters and inference holes are later slices); they contribute
 /// [`Ty::Unknown`], which is fail-soft and absorbing.
+///
+/// **Every argument advances the cursor**, whatever it turned out to be. Slot
+/// `k` is the `k`-th argument as written, so an argument this lift has no
+/// reading for costs its own slot and never a sibling's.
 pub(crate) fn lift_generic_args(
     args_node: &SyntaxNode,
     head: ck_hir::TypeId,
@@ -61,16 +68,27 @@ pub(crate) fn lift_generic_args(
                     value_slot_tag(n.as_ref(), params.get(slot), src, scope, interner)
                 {
                     args.push(tag);
-                    slot += 1;
                 } else if let Some(size) =
                     value_slot_const(n.as_ref(), params.get(slot), src, scope, interner)
                 {
                     args.push(size);
-                    slot += 1;
+                } else if let Some(size) =
+                    value_slot_expr(n.as_ref(), params.get(slot), src, scope, interner)
+                {
+                    args.push(size);
                 } else if let Some(tref) = TypeRef::from_node(n.as_ref()) {
                     args.push(lift_required_type_ref(tref, src, scope, interner, generics));
-                    slot += 1;
+                } else {
+                    // A node this lift has no reading for — an unfoldable
+                    // `GenericValueExpr`, or any later node kind. It contributes
+                    // `Unknown` (fail-soft; `param_args` fires the refusal) but
+                    // it STILL FILLS ITS SLOT: dropping the argument silently
+                    // slid every later argument one slot left, which is how a
+                    // legitimate `Int` in `Pair2<1 + 1, Int>`'s TYPE slot came
+                    // to be blamed for the VALUE parameter it never filled.
+                    args.push(Ty::Unknown);
                 }
+                slot += 1;
             }
             SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit => {
                 let text = &src[t.span.start.to_usize()..t.span.end.to_usize()];
@@ -242,6 +260,10 @@ pub(crate) fn value_slot_tag(
 /// *type-position* axis is a later slice everywhere in the lift (see
 /// `param_args::single_head`), and admitting it here alone would make one slot
 /// kind resolve across modules while its siblings did not.
+///
+/// A value slot spelled as ARITHMETIC (`List<byte, PAGE + 1>`) is
+/// [`value_slot_expr`]'s; this recogniser reads only a lone name, because that
+/// is the only shape the parser leaves as a `TypeExpr`.
 pub(crate) fn value_slot_const(
     node: &SyntaxNode,
     param: Option<&GenericParamDecl>,
@@ -272,6 +294,52 @@ pub(crate) fn value_slot_const(
         return None;
     };
     let value = u64::try_from(interner.const_int(id)?).ok()?;
+    let (name, ty) = value_param_binding(param, scope, interner);
+    Some(Ty::Value {
+        name,
+        ty: Box::new(ty),
+        value: ConstValue::Int(value),
+    })
+}
+
+/// The [`Ty::Value`] for a value slot spelled as **type-level arithmetic** —
+/// `List<byte, 64 * 2>`, `Slot<PAGE + 1>`, `Ring<(PAGE - 1) + LEXEME>`.
+///
+/// The parser gives this shape its own node ([`SyntaxKind::GenericValueExpr`]),
+/// which is a type reference under no reading — so before this recogniser
+/// existed the argument was **dropped**, taking the slot cursor with it: every
+/// later argument shifted one slot left and a perfectly good type argument was
+/// blamed for the value parameter it never filled. Law 1 does not tolerate the
+/// quieter half of that either — a `List<byte, WINDOW * 2>` whose expression the
+/// compiler cannot settle must REFUSE, never absorb into an unbounded field.
+///
+/// The number comes from [`ck_resolve::fold_generic_value_expr`] — the module
+/// `const` fold's own arithmetic frame, entered at its second CST shape, so the
+/// number a size slot computes and the number the same arithmetic computes in a
+/// `const` initializer are one evaluator's answer rather than two agreeing
+/// implementations. `None` when the parameter is not a value parameter, the node
+/// is not a value expression, or the expression does not fold — including the
+/// **negative** result, which names no capacity; the slot then reads as the
+/// gated non-literal it is and [`crate::param_args`] refuses it.
+pub(crate) fn value_slot_expr(
+    node: &SyntaxNode,
+    param: Option<&GenericParamDecl>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<Ty> {
+    let Some(GenericParamDecl {
+        kind: ParamKind::Value { .. },
+        ..
+    }) = param
+    else {
+        return None;
+    };
+    if node.kind != SyntaxKind::GenericValueExpr {
+        return None;
+    }
+    let folded = ck_resolve::fold_generic_value_expr(node, src, scope, interner)?;
+    let value = u64::try_from(folded).ok()?;
     let (name, ty) = value_param_binding(param, scope, interner);
     Some(Ty::Value {
         name,
