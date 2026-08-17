@@ -1,0 +1,493 @@
+//! The **module-`const` fold** — the one evaluator that settles a `const`
+//! initializer to a compile-time scalar, run over the whole linked closure by
+//! [`link_project`](crate::link_project) and recorded in the interner's
+//! [`ConstScalar`] registry (`ck_hir::const_scalar`).
+//!
+//! It lives HERE, inside linking, for one reason: linking is the pass every
+//! harness funnels through — the on-disk driver, `ckc check`, the single-file
+//! front end, and the `.cktest` fixture pipeline all call `link_project` and
+//! none of them can skip it. A fold hung off any later stage would be a fact
+//! one entry point had and another did not, and the two would answer the same
+//! question differently. By the time linking returns, every module scope
+//! exists, so a const may reference a const declared in any file of the
+//! closure, in any order.
+//!
+//! # The frame
+//!
+//! Deliberately small and exact — the same closed set the reference-lowering
+//! immediate has always admitted:
+//!
+//! - `Int` and `Bool` literals;
+//! - references to other consts, same-module (`W`) or qualified (`Widths::W`);
+//! - parentheses;
+//! - the integer operators `+ - * / %`, evaluated with CHECKED arithmetic — an
+//!   overflow, a division by zero, or a reference cycle does not fold.
+//!
+//! Anything outside it (a comparison, a call, a list, a string) simply does not
+//! land in the table. A reader treats absence as *"not a compile-time number"*
+//! and refuses with a spanned error — never a guessed value.
+//!
+//! **No operator glyph is matched in Rust.** `+` reaches its method name
+//! through [`ck_parser::standard_operator_table`], exactly as
+//! [`crate::lower::operators`] desugars it — the compiler knows no operator
+//! (`plan_operators.md` §3/§4); only the closed set of METHOD names the
+//! arithmetic fold can carry is spelled here.
+//!
+//! # What a fold is worth
+//!
+//! Law 1: *every size, offset, capacity and location is a number the compiler
+//! computes from source*. This table is what lets a size be SPELLED by the
+//! `const` that derives it — `List<byte, WINDOW>` where
+//! `const WINDOW: Int = (PAGE - 1) + LEXEME`, and `while<MAX_FILES>` — instead
+//! of the derivation being written as a comment beside a literal repeated by
+//! hand. Two places holding one number is the drift this language exists to
+//! abolish.
+
+use std::collections::{HashMap, HashSet};
+
+use ck_hir::{ConstId, ConstScalar, Interner, ItemRef, ModuleId};
+use ck_parser::Desugar;
+use ck_syntax::{DeclHead, SyntaxChild, SyntaxKind, SyntaxNode, child_nodes};
+
+use crate::ProjectModuleTable;
+
+/// One `const` declaration's foldable text: the initializer node, the source it
+/// spans, and the module whose scope its references resolve against.
+struct Init<'a> {
+    value: &'a SyntaxNode,
+    src: &'a str,
+    module: ModuleId,
+}
+
+/// The maximum reference-chain depth a fold walks. The bounded-everything cap:
+/// a chain deeper than this is treated exactly as a cycle is — unfolded, never
+/// guessed. Well beyond any real derivation (`WINDOW` above is depth 2).
+const MAX_CHAIN_DEPTH: u32 = 64;
+
+/// Fold every `const` declared by `files` and register each settled value in
+/// `interner`.
+///
+/// `files` yields `(module, tree, src)` in **closure order** — the order the
+/// linker received them. A module whose header and impl both spell one `const`
+/// therefore writes twice and the LAST spelling wins, which is the acceptance
+/// `tests/capability/header_and_impl_const_may_disagree_silently.cktest` pins
+/// (until the header contract is enforced, both spellings are legal and only
+/// one is live). The driver's codegen-immediate fold reads this same table, so
+/// the two can never tell different stories about one const.
+pub(crate) fn fold_module_consts<'a>(
+    files: impl IntoIterator<Item = (ModuleId, &'a SyntaxNode, &'a str)>,
+    modules: &ProjectModuleTable,
+    interner: &mut Interner,
+) {
+    // Phase 1 — collect each const's initializer, keyed by the handle its
+    // module scope binds the name to. Later spellings overwrite earlier ones.
+    let mut inits: HashMap<ConstId, Init<'a>> = HashMap::new();
+    for (module, tree, src) in files {
+        let Some(scope) = modules.scope(module) else {
+            continue;
+        };
+        for node in child_nodes(tree) {
+            let Some(DeclHead::Const(decl)) = DeclHead::from_node(node) else {
+                continue;
+            };
+            let (Some(name), Some(value)) = (decl.name(), decl.value()) else {
+                continue;
+            };
+            let sym = interner.intern(name.text(src));
+            let Some(ItemRef::Const(id)) = scope.lookup(sym).map(|e| e.item) else {
+                continue;
+            };
+            inits.insert(id, Init { value, src, module });
+        }
+    }
+    // Phase 2 — evaluate every collected initializer, memoized. A cycle is
+    // caught by the per-root visiting set and the whole cycle stays unfolded.
+    // The sweep runs over a key snapshot in ascending `ConstId` (a dense
+    // allocation index minted in source order) so the table is built in an
+    // order that is reproducible process to process, never `RandomState`'s.
+    let mut roots: Vec<ConstId> = inits.keys().copied().collect();
+    roots.sort_unstable();
+    let mut memo: HashMap<ConstId, Option<ConstScalar>> = HashMap::new();
+    for id in roots {
+        let mut visiting = HashSet::new();
+        if let Some(value) = eval_const(id, &inits, modules, interner, &mut memo, &mut visiting) {
+            interner.register_const_value(id, value);
+        }
+    }
+}
+
+/// The folded value of const `id`, memoized. `None` — no initializer collected,
+/// an unfoldable form, a cycle, or overflowing arithmetic.
+fn eval_const(
+    id: ConstId,
+    inits: &HashMap<ConstId, Init<'_>>,
+    modules: &ProjectModuleTable,
+    interner: &mut Interner,
+    memo: &mut HashMap<ConstId, Option<ConstScalar>>,
+    visiting: &mut HashSet<ConstId>,
+) -> Option<ConstScalar> {
+    if let Some(v) = memo.get(&id) {
+        return *v;
+    }
+    if !visiting.insert(id) {
+        return None; // a reference cycle — nothing to fold
+    }
+    let result = inits.get(&id).and_then(|init| {
+        eval_expr(
+            init.value,
+            init.src,
+            init.module,
+            inits,
+            modules,
+            interner,
+            memo,
+            visiting,
+            0,
+        )
+    });
+    visiting.remove(&id);
+    memo.insert(id, result);
+    result
+}
+
+/// Evaluate one initializer expression node. Every arm is exact or `None`.
+#[allow(clippy::too_many_arguments)]
+// Reason: the fold threads its collected initializers, the module table, the
+// interner, and the memo + cycle sets through one recursive walk; bundling them
+// would only move the unpacking inward.
+fn eval_expr(
+    node: &SyntaxNode,
+    src: &str,
+    module: ModuleId,
+    inits: &HashMap<ConstId, Init<'_>>,
+    modules: &ProjectModuleTable,
+    interner: &mut Interner,
+    memo: &mut HashMap<ConstId, Option<ConstScalar>>,
+    visiting: &mut HashSet<ConstId>,
+    depth: u32,
+) -> Option<ConstScalar> {
+    if depth > MAX_CHAIN_DEPTH {
+        return None;
+    }
+    match node.kind {
+        SyntaxKind::Literal => read_literal(node, src),
+        SyntaxKind::ParenExpr => {
+            let inner = child_nodes(node).next()?;
+            eval_expr(
+                inner, src, module, inits, modules, interner, memo, visiting, depth,
+            )
+        }
+        SyntaxKind::PathExpr => {
+            let target = const_of_path(node, src, module, modules, interner)?;
+            eval_const(target, inits, modules, interner, memo, visiting)
+        }
+        SyntaxKind::BinaryExpr => {
+            let mut operands = child_nodes(node);
+            let (lhs, rhs) = (operands.next()?, operands.next()?);
+            let op = arith_method(node)?;
+            let lhs = int_word(eval_expr(
+                lhs,
+                src,
+                module,
+                inits,
+                modules,
+                interner,
+                memo,
+                visiting,
+                depth + 1,
+            )?)?;
+            let rhs = int_word(eval_expr(
+                rhs,
+                src,
+                module,
+                inits,
+                modules,
+                interner,
+                memo,
+                visiting,
+                depth + 1,
+            )?)?;
+            fold_arith(op, lhs, rhs).map(ConstScalar::Int)
+        }
+        _ => None,
+    }
+}
+
+/// The `i64` word of a folded `Int`, or `None` for a `Bool` — arithmetic over a
+/// boolean is outside the frame.
+fn int_word(v: ConstScalar) -> Option<i64> {
+    match v {
+        ConstScalar::Int(bits) => Some(bits),
+        ConstScalar::Bool(_) => None,
+    }
+}
+
+/// The value of a `Literal` node — an integer or a boolean, read from the
+/// node's own span exactly as the lowering pass's one literal reader does: a
+/// pinned literal's span covers its value turbofish (`42::<u8>`), so the VALUE
+/// is everything before the `::`. Every other literal kind (string, char,
+/// float, pattern) is outside the frame.
+fn read_literal(node: &SyntaxNode, src: &str) -> Option<ConstScalar> {
+    let kind = node.children.iter().find_map(|child| match child {
+        SyntaxChild::Token(t)
+            if matches!(
+                t.kind,
+                SyntaxKind::IntLit | SyntaxKind::TrueKw | SyntaxKind::FalseKw
+            ) =>
+        {
+            Some(t.kind)
+        }
+        _ => None,
+    })?;
+    let text = src
+        .get(node.span.start.to_usize()..node.span.end.to_usize())?
+        .split("::")
+        .next()?
+        .trim();
+    match kind {
+        SyntaxKind::IntLit => text.parse::<i64>().ok().map(ConstScalar::Int),
+        SyntaxKind::TrueKw => Some(ConstScalar::Bool(true)),
+        _ => Some(ConstScalar::Bool(false)),
+    }
+}
+
+/// The [`ConstId`] a value-position path names, or `None` when it names
+/// anything else. A single-segment path (`W`) resolves through the referencing
+/// module's own scope; a two-segment path (`Widths::W`) anchors on the named
+/// module first — the same two shapes name resolution admits.
+fn const_of_path(
+    node: &SyntaxNode,
+    src: &str,
+    module: ModuleId,
+    modules: &ProjectModuleTable,
+    interner: &mut Interner,
+) -> Option<ConstId> {
+    let segments: Vec<&str> = node
+        .children
+        .iter()
+        .filter_map(|child| match child {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                src.get(t.span.start.to_usize()..t.span.end.to_usize())
+            }
+            _ => None,
+        })
+        .collect();
+    let (owner, name) = match segments.as_slice() {
+        [name] => (module, *name),
+        [module_name, name] => {
+            let sym = interner.intern(module_name);
+            (modules.module(sym)?, *name)
+        }
+        _ => return None,
+    };
+    let sym = interner.intern(name);
+    match modules.scope(owner)?.lookup(sym).map(|e| e.item) {
+        Some(ItemRef::Const(id)) => Some(id),
+        _ => None,
+    }
+}
+
+/// The trait-method name a `BinaryExpr`'s operator glyph desugars to, read off
+/// the settled operator table through the SAME operator-token reader body
+/// lowering uses — never a glyph matched in Rust (`plan_operators.md` §3/§4).
+/// `None` for an undeclared glyph or one whose desugar is not a trait method
+/// (`&&` / `||`, the witness-less short-circuit forms).
+fn arith_method(node: &SyntaxNode) -> Option<&'static str> {
+    let (glyph, _) = crate::lower::op_token(node)?;
+    match ck_parser::standard_operator_table().infix_desugar(glyph) {
+        Some(Desugar::TraitMethod(method)) => Some(method),
+        _ => None,
+    }
+}
+
+/// Apply one arithmetic method to a pair of words, with CHECKED arithmetic: an
+/// overflow, a division by zero, or a method outside the closed integer set
+/// (`+ - * / %`) refuses the fold rather than wrapping or trapping.
+fn fold_arith(method: &str, lhs: i64, rhs: i64) -> Option<i64> {
+    match method {
+        "add" => lhs.checked_add(rhs),
+        "sub" => lhs.checked_sub(rhs),
+        "mul" => lhs.checked_mul(rhs),
+        "div" => lhs.checked_div(rhs),
+        "rem" => lhs.checked_rem(rhs),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The fold's **frame gate**: exactly which initializers settle to a number
+    //! and which do not. Every arm here is a law a size position depends on —
+    //! a const that folds may spell a `List<byte, N>` bound or a `while<N>`
+    //! count, and one that does not must stay absent so the reader refuses
+    //! rather than guessing.
+
+    use ck_hir::{ConstScalar, Interner, ItemRef};
+    use ck_lex::lex;
+    use ck_parser::parse;
+    use ck_span::FileId;
+    use ck_syntax::SyntaxNode;
+
+    use crate::{FileRole, ModuleFile, link_project};
+
+    /// Link one page and return `(the value of each named const, interner)`.
+    /// The fold runs inside `link_project`, so this exercises the real seam.
+    fn folded(src: &str, names: &[&str]) -> Vec<Option<ConstScalar>> {
+        let tree: SyntaxNode = parse(FileId(0), lex(FileId(0), src)).tree;
+        let mut interner = Interner::new();
+        let linked = link_project(
+            [ModuleFile {
+                tree: &tree,
+                src,
+                role: FileRole::Impl,
+            }],
+            &mut interner,
+        );
+        let (module, _) = linked.modules.iter().next().expect("one module");
+        names
+            .iter()
+            .map(|name| {
+                let sym = interner.intern(name);
+                let entry = linked
+                    .modules
+                    .scope(module)
+                    .expect("scope")
+                    .lookup(sym)
+                    .expect("declared const");
+                let ItemRef::Const(id) = entry.item else {
+                    panic!("`{name}` is not a const");
+                };
+                interner.const_value(id)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_literal_initializer_folds() {
+        assert_eq!(
+            folded("mod M\nconst N: Int = 4096;\n", &["N"]),
+            vec![Some(ConstScalar::Int(4096))]
+        );
+    }
+
+    #[test]
+    fn parenthesized_arithmetic_over_other_consts_folds() {
+        // The whole point of the table: `WINDOW` is a derivation, and a size
+        // slot may be spelled by it instead of by a hand-copied 4607.
+        let out = folded(
+            "mod M\nconst PAGE: Int = 4096;\nconst LEXEME: Int = 512;\n\
+             const WINDOW: Int = (PAGE - 1) + LEXEME;\n",
+            &["WINDOW"],
+        );
+        assert_eq!(out, vec![Some(ConstScalar::Int(4607))]);
+    }
+
+    #[test]
+    fn a_forward_reference_folds_regardless_of_declaration_order() {
+        // The fold runs after every scope exists, so `A` may name `B` even
+        // though `B` is declared below it.
+        let out = folded(
+            "mod M\nconst A: Int = B * 2;\nconst B: Int = 21;\n",
+            &["A", "B"],
+        );
+        assert_eq!(
+            out,
+            vec![Some(ConstScalar::Int(42)), Some(ConstScalar::Int(21))]
+        );
+    }
+
+    #[test]
+    fn each_of_the_five_integer_operators_folds() {
+        let out = folded(
+            "mod M\nconst A: Int = 7 + 2;\nconst B: Int = 7 - 2;\nconst C: Int = 7 * 2;\n\
+             const D: Int = 7 / 2;\nconst E: Int = 7 % 2;\n",
+            &["A", "B", "C", "D", "E"],
+        );
+        assert_eq!(
+            out,
+            vec![
+                Some(ConstScalar::Int(9)),
+                Some(ConstScalar::Int(5)),
+                Some(ConstScalar::Int(14)),
+                Some(ConstScalar::Int(3)),
+                Some(ConstScalar::Int(1)),
+            ],
+            "operand order is not commutative for `-` / `/` / `%`",
+        );
+    }
+
+    #[test]
+    fn a_bool_literal_folds_and_is_not_an_integer() {
+        // A boolean is a compile-time value but names no size: `const_int`
+        // must refuse it so a `while<FLAG>` cannot become `while<1>`.
+        let tree: SyntaxNode = parse(
+            FileId(0),
+            lex(FileId(0), "mod M\nconst FLAG: Bool = true;\n"),
+        )
+        .tree;
+        let src = "mod M\nconst FLAG: Bool = true;\n";
+        let mut interner = Interner::new();
+        let linked = link_project(
+            [ModuleFile {
+                tree: &tree,
+                src,
+                role: FileRole::Impl,
+            }],
+            &mut interner,
+        );
+        let (module, _) = linked.modules.iter().next().expect("one module");
+        let sym = interner.intern("FLAG");
+        let ItemRef::Const(id) = linked
+            .modules
+            .scope(module)
+            .expect("scope")
+            .lookup(sym)
+            .expect("declared")
+            .item
+        else {
+            panic!("not a const");
+        };
+        assert_eq!(interner.const_value(id), Some(ConstScalar::Bool(true)));
+        assert_eq!(interner.const_int(id), None, "a boolean names no size");
+    }
+
+    #[test]
+    fn a_comparison_is_outside_the_frame() {
+        // The frame's outer edge, pinned by
+        // `tests/capability/bool_const_comparison_initializer_refuses_at_reference`.
+        assert_eq!(
+            folded("mod M\nconst A: Bool = 1 < 2;\n", &["A"]),
+            vec![None]
+        );
+    }
+
+    #[test]
+    fn a_reference_cycle_folds_to_nothing() {
+        assert_eq!(
+            folded("mod M\nconst A: Int = B;\nconst B: Int = A;\n", &["A", "B"]),
+            vec![None, None]
+        );
+    }
+
+    #[test]
+    fn overflowing_arithmetic_refuses_rather_than_wrapping() {
+        let out = folded(
+            "mod M\nconst BIG: Int = 9223372036854775807;\nconst OVER: Int = BIG + 1;\n",
+            &["OVER"],
+        );
+        assert_eq!(out, vec![None], "checked arithmetic, never a wrap");
+    }
+
+    #[test]
+    fn division_by_zero_refuses() {
+        assert_eq!(folded("mod M\nconst A: Int = 1 / 0;\n", &["A"]), vec![None]);
+    }
+
+    #[test]
+    fn a_non_scalar_initializer_stays_out_of_the_table() {
+        assert_eq!(
+            folded("mod M\nconst S: String = \"hi\";\n", &["S"]),
+            vec![None]
+        );
+    }
+}

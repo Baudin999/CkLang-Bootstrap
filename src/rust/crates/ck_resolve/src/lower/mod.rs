@@ -43,6 +43,7 @@ mod match_lower;
 mod nonlocal;
 /// Operator lowering (binary / unary / type test).
 mod operators;
+pub(crate) use operators::op_token;
 /// Bare-angle qualified trait-call lowering (`Trait<Args>::method`, §1b/debt #33).
 mod qualified_call;
 /// `with` / `with mut` lowering (LC3 / MA3c-2a).

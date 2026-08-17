@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a `while<N>` iteration bound may be spelled by a module
+// `const` instead of a literal.
+// CELL: the bound slot of a loop, on the whole check→run path.
+//
+// Law:     Law 1 again, at the loop's envelope. `while<N>` is the iterative
+//          twin of `rec<N>` and the bound is mandatory
+//          (docs/decisions/decisions-scheduler-model.md "Loops") — but a
+//          number a `const` derives IS a number the compiler computed from
+//          source, so demanding a literal here forced the bound and the
+//          `const` that documents it to be kept in step by hand.
+// Position: the `<…>` marker. The name parses as an ordinary `PathExpr`, so
+//          name resolution binds it with the same rule it binds every other
+//          reference, and lowering reads the folded value off that binding —
+//          there is no second name rule for bounds.
+//
+// Discriminates: the loop counts to 42 under a bound of 64, so the bound is
+// never reached and the exit is the counter. A build that dropped the bound
+// (read it as absent) does not lower the loop at all and refuses at the
+// footprint door (E0760); one that mis-read the bound as smaller than 42
+// raises on exhaustion instead of exiting 42.
+//
+// `a_bound_name_the_fold_cannot_settle_refuses` is the other half: a name
+// with no number behind it is a refusal, never a guessed iteration count.
+
+mod Main
+
+const LIMIT: Int = 64;
+
+fn main() -> Int {
+  let mut i: Int = 0;
+  while<LIMIT> i < 42 {
+    i with mut i + 1;
+  }
+  i
+}
+
+# capability
+
+runs: 42

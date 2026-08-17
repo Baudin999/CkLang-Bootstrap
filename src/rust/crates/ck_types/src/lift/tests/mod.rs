@@ -3,7 +3,7 @@
 //! cap.
 
 use super::*;
-use ck_hir::{ItemRef, ModuleData, SymbolEntry, Visibility};
+use ck_hir::{ItemRef, ModuleData, ParamKind, SymbolEntry, Visibility};
 use ck_lex::lex;
 use ck_parser::parse;
 use ck_span::{BytePos, FileId};

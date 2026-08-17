@@ -133,26 +133,47 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// Parse the `< IntLit >` iteration-bound marker of a `while<N>`. Caller
-    /// asserts the cursor is at `<`. Wraps `<`, the bound literal, and `>` in
-    /// a [`SyntaxKind::WhileBound`] node so the resolver's lowering reads `N`
-    /// back off it — the exact shape of [`Self::parse_rec_bound`]
+    /// Parse the `< (IntLit | Ident) >` iteration-bound marker of a
+    /// `while<N>`. Caller asserts the cursor is at `<`. Wraps `<`, the bound,
+    /// and `>` in a [`SyntaxKind::WhileBound`] node so the resolver's lowering
+    /// reads `N` back off it — the exact shape of [`Self::parse_rec_bound`]
     /// (`fn_decl.rs`, E0120–E0122), whose iterative twin this is. Each token
     /// is consumed unconditionally so the CST stays byte-complete and the
     /// condition still parses on a malformed marker.
     ///
-    /// Diagnostics (MA1.1): a missing bound literal is **E0124**, a missing
-    /// `>` is **E0125** — distinct slots, distinct codes, per the
-    /// per-code stable-message rule. (A missing `<` never reaches here — that
-    /// is the caller's bare-`while` E0123.)
+    /// **The bound may be spelled by a module `const`.** Law 1 makes the bound
+    /// a number the compiler computes from source; the number a `const`
+    /// derives is such a number, and demanding a literal here forced every
+    /// bound to be written twice — once as the `const` that documents the
+    /// derivation, once as the literal the parser would take. A single `Ident`
+    /// is therefore wrapped in an ordinary [`SyntaxKind::PathExpr`], exactly
+    /// as the same name in expression position is: name resolution then binds
+    /// it like any other reference (it IS one), and lowering reads the folded
+    /// value off it. Deliberately a bare name and not an expression — `>` ends
+    /// the marker, so `while<A - 1>` cannot be told from a comparison without
+    /// the angle-exclusion machinery generic arguments carry, and the
+    /// derivation belongs in the `const` anyway.
+    ///
+    /// Diagnostics (MA1.1): a missing bound is **E0124**, a missing `>` is
+    /// **E0125** — distinct slots, distinct codes, per the per-code
+    /// stable-message rule. (A missing `<` never reaches here — that is the
+    /// caller's bare-`while` E0123.)
     fn parse_while_bound(&mut self) {
         self.builder.start_node(SyntaxKind::WhileBound);
         self.bump(); // consume `<`
-        self.expect(
-            SyntaxKind::IntLit,
-            "E0124",
-            "expected an integer iteration bound in `while<…>`",
-        );
+        if self.at(SyntaxKind::Ident) {
+            // A single-segment path — no turbofish, no `::`, no bare-angle
+            // generic list: the marker closes on `>`, so a bound is one name.
+            self.builder.start_node(SyntaxKind::PathExpr);
+            self.bump(); // consume the const name
+            self.builder.finish_node();
+        } else {
+            self.expect(
+                SyntaxKind::IntLit,
+                "E0124",
+                "expected an integer iteration bound in `while<…>`",
+            );
+        }
         if self.at(SyntaxKind::RAngle) {
             self.bump(); // consume `>`
         } else {

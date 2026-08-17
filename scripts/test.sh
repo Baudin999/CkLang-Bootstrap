@@ -105,5 +105,13 @@ echo "test: cargo build -p ckc (once, for the run gates)"
 cargo build -p ckc --quiet
 export CK_TEST_CKC_PREBUILT=1
 
-echo "test: cargo test --workspace"
-cargo test --workspace --quiet
+# `--no-fail-fast` is a CORRECTNESS requirement of this gate, not a speed knob.
+# Without it, cargo stops at the first failing test binary and every target
+# after it silently never runs — so ONE stale red hides an unbounded number of
+# others, and the gate reports "1 failure" when the truth is four. That is
+# exactly how it went unnoticed that `ck_docs_linkchecker` (a split casualty,
+# since deleted) was masking two live architectural-rule violations and a
+# second dead-path test. A gate whose output depends on which red comes first
+# is not a gate. Run everything, report everything.
+echo "test: cargo test --workspace --no-fail-fast"
+cargo test --workspace --quiet --no-fail-fast

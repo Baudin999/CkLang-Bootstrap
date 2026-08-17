@@ -240,20 +240,21 @@ fn f2_floor_registry_is_closed_and_one_to_one() {
     let mut violations = Vec::new();
     let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
 
-    // Half A: every `intrinsic.<opcode>` in the floor (the live corpus copy
-    // AND the authored spec) is a sanctioned leaf or the tick grain. The
-    // authored spec lived at the repo root until `b4bd800b` deleted the root
-    // files; the self-hosted stdlib's floor is its successor.
-    let mut floor_files: Vec<PathBuf> = collect_corpus_ck_files()
+    // Half A: every `intrinsic.<opcode>` in this repo's floor is a sanctioned
+    // leaf or the tick grain. The set is `tests/corpus/**/Floor.ck` — the
+    // oracle this repo owns. It also covered the self-hosted stdlib's
+    // `src/cklang/stdlib/Floor.ck` until the split (`07a49fef`) moved the
+    // language out; that file is the SIBLING repo's floor and answers to the
+    // sibling's gate (CLAUDE.md §6 — the language is not duplicated here). A
+    // path this repo cannot see is not a rule it can enforce.
+    let floor_files: Vec<PathBuf> = collect_corpus_ck_files()
         .into_iter()
         .filter(|p| p.file_stem().is_some_and(|s| s == "Floor"))
         .collect();
-    floor_files.push(
-        repo_root()
-            .join("src")
-            .join("cklang")
-            .join("stdlib")
-            .join("Floor.ck"),
+    assert!(
+        !floor_files.is_empty(),
+        "no `Floor.ck` under tests/corpus — half A would pass vacuously, which \
+         is the one way this rule can rot silently"
     );
     for path in floor_files {
         let src = fs::read_to_string(&path).expect("read floor file");

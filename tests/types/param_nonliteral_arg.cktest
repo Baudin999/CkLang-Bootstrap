@@ -17,8 +17,8 @@ E0742: 7, 35
 
 # expected: diagnostics
 
-error[E0742]: the value parameter `size` of `Name` takes a literal argument; `n` is not a literal
-error[E0742]: the value parameter `size` of `Name` takes a literal argument; `n` is not a literal
+error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, or a module `const` that folds; `n` is neither
+error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, or a module `const` that folds; `n` is neither
  --> /src/ParamNonLit.ck:7:23
   |
 5 | newtype Name<size: Size>

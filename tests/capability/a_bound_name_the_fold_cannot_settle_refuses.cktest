@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a `while<…>` bound spelled by a `const` the fold
+// could not settle does not lower; the loop refuses rather than running with
+// a guessed iteration count.
+// CELL: the refusing half of `while_bound_is_spelled_by_a_const`.
+//
+// Law:     Law 1, in the direction that matters most. Admitting a `const` in
+//          the bound slot admits exactly the consts that ARE numbers: the
+//          fold's frame is literals, other consts, parentheses and `+ - * / %`
+//          with checked arithmetic, so `1 / 0` settles to nothing and the name
+//          has no value behind it. A bound the compiler cannot compute is a
+//          refusal — an unbounded spin is the one thing `while<N>` exists to
+//          make impossible.
+// Position: the `<…>` marker, with a DECLARED but unfoldable name in it — not
+//          a misspelling (that is an unresolved reference, N3's) and not a
+//          missing marker (that is the parser's E0123).
+//
+// Discriminates: a build that treated "declared" as "has a value" would fold
+// nothing and either spin or bake in a zero. The honest outcome is the same
+// one a parser-recovered missing bound gets — the loop does not lower
+// (`LoopUnsupported`), and the whole-project check renders that as the proof
+// door E0760 at `main`, exactly as
+// `bool_const_comparison_initializer_refuses_at_reference` does for the
+// reference position.
+
+mod Main
+
+const WOBBLY: Int = 1 / 0;
+
+fn main() -> Int {
+  let mut i: Int = 0;
+  while<WOBBLY> i < 3 {
+    i with mut i + 1;
+  }
+  i
+}
+
+# capability
+
+lower: LoopUnsupported

@@ -149,7 +149,11 @@ impl Lowering<'_> {
 /// The operator/keyword token of a `BinaryExpr` / `UnaryExpr` node — its single
 /// non-trivia, non-node child. `None` for a parser-recovered node missing its
 /// operator.
-fn op_token(node: &SyntaxNode) -> Option<(SyntaxKind, Span)> {
+///
+/// `pub(crate)` so the module-`const` fold ([`crate::const_values`]) reads an
+/// operator off the SAME shape this lowering does — one reader, so the fold's
+/// arithmetic frame can never drift from the desugar's.
+pub(crate) fn op_token(node: &SyntaxNode) -> Option<(SyntaxKind, Span)> {
     node.children.iter().find_map(|c| match c {
         SyntaxChild::Token(t) if !is_trivia(t.kind) => Some((t.kind, t.span)),
         _ => None,

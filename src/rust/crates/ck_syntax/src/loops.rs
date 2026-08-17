@@ -40,6 +40,19 @@ impl<'a> WhileStmt<'a> {
         })
     }
 
+    /// The [`SyntaxKind::PathExpr`] naming the bound, when it was spelled as a
+    /// module `const` (`while<MAX_FILES>`) rather than a literal — the other
+    /// half of [`Self::bound`], and mutually exclusive with it.
+    ///
+    /// It is an ORDINARY path node, so name resolution binds it like any other
+    /// reference (it is one) and lowering reads the resolution back off the
+    /// body's span-keyed table — no second name-resolution rule for bounds.
+    #[must_use]
+    pub fn bound_path(&self) -> Option<&'a SyntaxNode> {
+        let marker = node_of_kind(self.0, SyntaxKind::WhileBound)?;
+        node_of_kind(marker, SyntaxKind::PathExpr)
+    }
+
     /// The loop condition expression — the first child node that is neither
     /// the bound marker nor the body block. (The condition can never itself
     /// be a bare `Block`: `{` is not in the condition's Pratt tables, so the

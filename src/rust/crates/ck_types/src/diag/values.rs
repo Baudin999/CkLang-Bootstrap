@@ -92,20 +92,27 @@ pub fn e0747(receiver_kind: &str, coercion_hint: &str, primary: Span) -> Diagnos
     )
 }
 
-/// **E0742** — a non-literal argument in a **named lowercase value-parameter**
-/// slot (`plan_parameters.md` §4: the compiler accepts only literal parameter
-/// arguments today; const-parameterised arguments and parameter arithmetic are
-/// gated on the const-eval fork, OQ#25). Fires on `Name<n>` where the head's
-/// declaration reads `newtype Name<size: Size>` — the slot is a value slot,
-/// and `n` is a type expression, not a literal. One diagnostic per offending
-/// slot, span on the argument.
+/// **E0742** — an argument the compiler has no NUMBER for, in a **named
+/// lowercase value-parameter** slot.
+///
+/// A value slot takes a size, and Law 1 says a size is a number the compiler
+/// computes from source. Two spellings supply one: a literal (`Name<5>`), and a
+/// module `const` whose initializer folded (`Name<SIZE>` — the fold lives in
+/// `ck_resolve::const_values` and is read by `lift::value_slot_const`).
+/// Parameter arithmetic at the use site is still gated on the const-eval fork
+/// (`plan_parameters.md` §4, OQ#25), and so is any binder.
+///
+/// Fires on `Name<n>` where the head's declaration reads
+/// `newtype Name<size: Size>` and `n` is a type expression rather than a number
+/// — including a `const` the fold could NOT settle, which is a name with no
+/// value behind it. One diagnostic per offending slot, span on the argument.
 #[must_use]
 pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0742",
         format!(
-            "the value parameter `{param}` of `{head}` takes a literal argument; \
-             `{arg}` is not a literal"
+            "the value parameter `{param}` of `{head}` takes a number the compiler has — \
+             a literal, or a module `const` that folds; `{arg}` is neither"
         ),
         primary,
     )

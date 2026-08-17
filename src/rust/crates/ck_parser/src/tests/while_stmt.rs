@@ -192,6 +192,50 @@ fn bare_while_with_comparison_condition_emits_e0123_not_a_bound() {
 }
 
 #[test]
+fn a_const_name_is_a_bound_and_parses_as_an_ordinary_path() {
+    // Law 1: the bound is a number the compiler computes from source, and the
+    // number a `const` derives is such a number. The name is wrapped in a
+    // `PathExpr` — an ordinary reference — so resolution binds it with the same
+    // rule it binds every other name, and no bound has to be written twice.
+    let src = "mod M\nconst LIMIT: Int = 8;\nfn f(c: Bool) { while<LIMIT> c { step(); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let w = first_while(&out);
+    let marker = find_first(w, SyntaxKind::WhileBound).expect("WhileBound");
+    let path = find_first(marker, SyntaxKind::PathExpr).expect("the bound is a path");
+    assert!(
+        ck_syntax::WhileStmt::from_node(w)
+            .expect("WhileStmt")
+            .bound_path()
+            .is_some_and(|p| std::ptr::eq(p, path)),
+        "the AST reader finds the same node",
+    );
+    assert!(
+        ck_syntax::WhileStmt::from_node(w)
+            .expect("WhileStmt")
+            .bound(src)
+            .is_none(),
+        "a const bound carries no literal — the two readers are exclusive",
+    );
+    // The condition is still the condition: the marker closed on `>`.
+    assert!(find_first(w, SyntaxKind::Block).is_some());
+}
+
+#[test]
+fn a_bound_name_does_not_swallow_the_condition() {
+    // `while<LIMIT> x < 3 { … }` — the marker takes ONE name and closes on the
+    // first `>`; the comparison after it belongs to the condition.
+    let src = "mod M\nconst LIMIT: Int = 8;\nfn f(x: Int) { while<LIMIT> x < 3 { step(); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let w = first_while(&out);
+    assert!(
+        find_first(w, SyntaxKind::BinaryExpr).is_some(),
+        "the condition parsed as a comparison",
+    );
+}
+
+#[test]
 fn missing_bound_literal_emits_e0124() {
     // `while<> c { … }` — the `<` opened the bound but no integer follows.
     let src = "mod M\nfn f(c: Bool) { while<> c { step(); } }\n";

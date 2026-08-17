@@ -1,13 +1,18 @@
-//! The **value-parameter argument-form check** — the literal-only law of
-//! `plan_parameters.md` §4 ("the compiler accepts only literal parameter
-//! arguments today"), enforced as an ordinary type error.
+//! The **value-parameter argument-form check** — a value slot takes a NUMBER
+//! the compiler computed from source, enforced as an ordinary type error.
 //!
 //! A named lowercase parameter (`newtype Name<size: Size>`,
 //! `record Car<passengers: u8>`) is a **value slot** at every instantiation
-//! site. Until the const-eval fork lands (OQ#25), the only legal filler is a
-//! literal (`Name<5>`); a type expression in that slot (`Name<n>`,
-//! `Name<Int>`) is **E0742** — a normal diagnostic, never a panic and never a
-//! silent `Unknown` absorption.
+//! site. Two spellings supply its number: a literal (`Name<5>`), and a module
+//! `const` whose initializer folded (`Name<CAP>` — Law 1, since a size must be
+//! spellable by the `const` that derives it; the fold is
+//! `ck_resolve::const_values` and the slot rule is
+//! [`crate::lift::value_slot_const`]). Parameter arithmetic at the use site is
+//! still gated on the const-eval fork (`plan_parameters.md` §4, OQ#25).
+//!
+//! Anything else in that slot — a binder (`Name<n>`), a type (`Name<Int>`), a
+//! `const` the fold could not settle — is **E0742**: a normal diagnostic,
+//! never a panic and never a silent `Unknown` absorption.
 //!
 //! The check is **one generic walk**: every `TypeExpr` in the module tree
 //! whose head resolves to a declared type with registered
@@ -144,12 +149,23 @@ fn check_type_expr(
 }
 
 /// Diagnose a **node** (type expression) filling the value slot at `param` —
-/// **E0742**, unless it is a concrete tag. A bare (or declared-type-qualified)
-/// nullary variant of the parameter's declared `data` type is a concrete tag
-/// (`Money<USD>`, debt #32) — the same rule the lift applies (`value_slot_tag`) —
-/// and is legal; only a genuine non-literal (a binder `n`, a type `Int`) fires.
-/// A non-value slot (a type parameter filled by a type) is fine and contributes
-/// nothing.
+/// **E0742**, unless it is a concrete tag or a folded module `const`.
+///
+/// Two spellings are legal and are recognised by the SAME rules the lift
+/// applies, so what checks and what lifts can never disagree:
+///
+/// - a bare (or declared-type-qualified) nullary variant of the parameter's
+///   declared `data` type is a concrete tag (`Money<USD>`, debt #32) —
+///   [`crate::lift::value_slot_tag`];
+/// - a bare name binding a module `const` that folded to a non-negative integer
+///   is that number (`List<byte, WINDOW>`) — [`crate::lift::value_slot_const`].
+///   A const that did NOT fold (outside the initializer frame, a cycle, an
+///   overflow, a negative size) is still the gated non-literal and still fires:
+///   the compiler has no number for it, and a size it cannot compute is a
+///   refusal, never a guess.
+///
+/// Only a genuine non-literal (a binder `n`, a type `Int`) fires. A non-value
+/// slot (a type parameter filled by a type) is fine and contributes nothing.
 #[allow(clippy::too_many_arguments)] // the slot check threads the arg node, its declared param, the head name for the message, plus source/scope/interner and the diagnostic sink.
 fn check_value_slot_node(
     node: &SyntaxNode,
@@ -169,7 +185,9 @@ fn check_value_slot_node(
     else {
         return;
     };
-    if crate::lift::value_slot_tag(node, Some(param_decl), src, scope, interner).is_some() {
+    if crate::lift::value_slot_tag(node, Some(param_decl), src, scope, interner).is_some()
+        || crate::lift::value_slot_const(node, Some(param_decl), src, scope, interner).is_some()
+    {
         return;
     }
     let param_name = interner.resolve(*name).to_owned();
@@ -271,6 +289,7 @@ mod tests {
         );
         scope.insert(type_entry(pair_sym, pair_id)).unwrap();
         insert_money_over_currency(&mut scope, interner);
+        insert_consts(&mut scope, interner);
         scope
     }
 
@@ -314,6 +333,33 @@ mod tests {
             }],
         );
         scope.insert(type_entry(money_sym, money_id)).unwrap();
+    }
+
+    /// Extend `scope` with two module consts: `SIZE`, which the closure's fold
+    /// settled to 5, and `WOBBLY`, which it could not settle (a cycle, an
+    /// overflow, or a form outside the frame). The pair is the whole law — a
+    /// number the compiler HAS may spell a size; one it does not have may not.
+    fn insert_consts(scope: &mut ModuleScope, interner: &mut Interner) {
+        for (name, value) in [("SIZE", Some(5i64)), ("WOBBLY", None)] {
+            let sym = interner.intern(name);
+            let id = interner.alloc_const(ck_hir::ConstData {
+                name: sym,
+                span: span(),
+            });
+            if let Some(value) = value {
+                interner.register_const_value(id, ck_hir::ConstScalar::Int(value));
+            }
+            scope
+                .insert(SymbolEntry {
+                    name: sym,
+                    name_span: span(),
+                    item: ItemRef::Const(id),
+                    vis: Visibility::Public,
+                    has_header: true,
+                    has_impl: true,
+                })
+                .unwrap();
+        }
     }
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
@@ -396,6 +442,35 @@ mod tests {
         let bad = diagnostics_for("mod M\nfn f(m: Money<n>) -> Unit { }\n");
         assert_eq!(bad.len(), 1, "a binder is still E0742: {bad:?}");
         assert_eq!(bad[0].code, "E0742");
+    }
+
+    #[test]
+    fn a_folded_const_in_a_value_slot_is_not_e0742() {
+        // `Name<SIZE>` where the closure's fold settled `SIZE` to 5 — a number
+        // the compiler computed from source, so the slot is filled, not gated.
+        let name = diagnostics_for("mod M\nfn f(s: Name<SIZE>) -> Unit { }\n");
+        assert!(name.is_empty(), "a folded const is a size: {name:?}");
+        let pair = diagnostics_for("mod M\nfn f(p: Pair<Int, SIZE>) -> Unit { }\n");
+        assert!(pair.is_empty(), "type + const slots are clean: {pair:?}");
+    }
+
+    #[test]
+    fn an_unfoldable_const_in_a_value_slot_still_fires_e0742() {
+        // `WOBBLY` is declared but the fold could not settle it, so the
+        // compiler has no number for the slot. A size it cannot compute is a
+        // refusal, never a guess — the gated non-literal, exactly as a binder.
+        let diags = diagnostics_for("mod M\nfn f(s: Name<WOBBLY>) -> Unit { }\n");
+        assert_eq!(diags.len(), 1, "one offending slot: {diags:?}");
+        assert_eq!(diags[0].code, "E0742");
+    }
+
+    #[test]
+    fn a_const_in_a_type_slot_is_not_read_as_a_size() {
+        // `Pair<SIZE, 4>` — `SIZE` fills the TYPE parameter `T`. The const rule
+        // is keyed on the slot's declared KIND, so it never fires here; the
+        // slot fails as the unresolved type it is, elsewhere.
+        let diags = diagnostics_for("mod M\nfn f(p: Pair<SIZE, 4>) -> Unit { }\n");
+        assert!(diags.is_empty(), "no value-slot diagnostic: {diags:?}");
     }
 
     #[test]

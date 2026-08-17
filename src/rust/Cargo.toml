@@ -14,7 +14,6 @@ members = [
     "crates/ck_hir",
     "crates/ck_diag",
     "crates/ck_db",
-    "crates/ck_docs_linkchecker",
     "crates/ck_cktest",
     "crates/ck_wire",
     "crates/ck_driver",

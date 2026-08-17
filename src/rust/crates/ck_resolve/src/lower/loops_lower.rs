@@ -3,7 +3,7 @@
 //! mirroring `match_lower` / `operators` / `nonlocal`. The methods are
 //! `impl Lowering` blocks over the same struct.
 
-use ck_hir::{ExprId, ExprKind, Pattern, PatternKind, Stmt, StmtKind};
+use ck_hir::{ExprId, ExprKind, Pattern, PatternKind, Resolution, Stmt, StmtKind};
 use ck_span::Span;
 use ck_syntax::{ForStmt, RangeExpr, SyntaxKind, SyntaxNode, WhileStmt};
 
@@ -32,9 +32,22 @@ impl Lowering<'_> {
     /// its condition or body keeps a spanned `Unsupported` in the empty slot
     /// so the tree stays total; a missing/malformed bound carries `None`
     /// (E0123/E0124 already diagnosed — fail-soft, no cascade).
+    ///
+    /// A bound spelled as a module `const` (`while<MAX_FILES>`) is the same
+    /// number by a different spelling: the marker holds an ordinary path node,
+    /// already name-resolved, and its `const`'s folded value comes from the one
+    /// place such a value lives (`ck_hir::const_scalar`). A const that did not
+    /// fold, or one that folded to a negative, carries `None` — the honest
+    /// "no bound" the later pass refuses on, never a guessed iteration count.
     pub(super) fn lower_while(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
         let w = WhileStmt::from_node(node);
-        let bound = w.and_then(|w| w.bound(self.src));
+        let bound = w.and_then(|w| w.bound(self.src)).or_else(|| {
+            let path = w.and_then(|w| w.bound_path())?;
+            let Resolution::Item(ck_hir::ItemRef::Const(id)) = self.lookup_ref(path) else {
+                return None;
+            };
+            u64::try_from(self.interner.const_int(id)?).ok()
+        });
         let condition = match w.and_then(|w| w.condition()) {
             Some(c) => self.lower_expr(c),
             None => self.builder.alloc(ExprKind::Unsupported, span),

@@ -355,10 +355,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ck_docs_linkchecker"
-version = "0.0.0"
-
-[[package]]
 name = "ck_driver"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,33 @@
+# page: /src/ParamConstArg.ck
+
+mod ParamConstArg
+
+type Size = u16
+
+newtype Name<size: Size>
+
+const CAP: Int = 4 * 8;
+
+const WOBBLY: Int = 1 / 0;
+
+fn sized(s: Name<CAP>) -> Name<CAP> {
+  s
+}
+
+fn gated(s: Name<WOBBLY>) -> Unit {
+}
+
+# trap
+
+E0742: 15, 18
+
+# expected: diagnostics
+
+error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, or a module `const` that folds; `WOBBLY` is neither
+  --> /src/ParamConstArg.ck:15:18
+   |
+13 | }
+14 |
+15 | fn gated(s: Name<WOBBLY>) -> Unit {
+   |                  ^^^^^^ E0742
+16 | }

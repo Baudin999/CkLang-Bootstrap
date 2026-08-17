@@ -295,6 +295,13 @@ pub struct Interner {
     /// literal args of its paired `type N = N<literal-args>` alias, keyed by
     /// `TypeId`, never by name. Methods + the law's story: [`arity`].
     arity_defaults: HashMap<TypeId, Vec<u64>>,
+    /// Each module `const`'s folded compile-time scalar, keyed by [`ConstId`].
+    /// Written once per closure by `ck_resolve::link_project`'s const fold;
+    /// read by the type lift (a value slot spelled as a const name), by body
+    /// lowering (a `while<…>` bound spelled as a const name) and by the
+    /// driver's codegen-immediate fold. Absent = "not a compile-time number".
+    /// Methods + the law's story: [`const_scalar`].
+    const_values: HashMap<ConstId, ConstScalar>,
     /// A `record`'s body fields in source order, keyed by its [`TypeId`].
     /// Populated by N1 (the `TY4c` prerequisite); absent for a non-record type
     /// or a record with no fields. The type stage reads it for field-access
@@ -723,6 +730,13 @@ pub use str_lit::{decode_str_literal, str_literal_measure};
 // The same-name-by-arity default-instantiation methods of [`Interner`]; housed
 // beside the other side-table modules to keep this file under the R3 cap.
 mod arity;
+
+// The module-`const` value registry ([`ConstScalar`] + its [`Interner`]
+// methods) — the one home of a const's folded compile-time scalar, so a size
+// may be spelled by the `const` that computes it. Housed beside its table to
+// keep this file under the R3 cap.
+mod const_scalar;
+pub use const_scalar::ConstScalar;
 
 // The impl-method identity side-tables (`impl_method_fns` span→FnId +
 // `impl_method_registry` (ImplId, method)→FnId) — the T-1b impl-body pipeline's

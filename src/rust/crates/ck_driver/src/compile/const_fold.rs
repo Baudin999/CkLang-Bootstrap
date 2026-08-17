@@ -13,21 +13,19 @@
 //! its `collect_mem_types` under R4's.
 //!
 //! Since T4 this file also holds the fold's third surface, the **module-const
-//! fold** ([`fold_closure_consts`]): every `const` initializer the compiler can
-//! settle to a number, settled once per compile — same family, one file, for
-//! the same reason the two size surfaces share it.
-
-use std::collections::{HashMap, HashSet};
+//! admission** ([`fold_closure_consts`]): every folded `const` checked against
+//! its declared ascription and retagged to that repr, once per compile — same
+//! family, one file, for the same reason the two size surfaces share it. The
+//! VALUE it admits is not computed here; it comes from the one module-const
+//! evaluator, `ck_resolve::const_values`, which runs inside linking so a size
+//! slot, a `while<…>` bound and this immediate all read one number.
 
 use ck_codegen::MemTypes;
-use ck_hir::{
-    Body as HirBody, ConstId, ExprId as HirExprId, ExprKind as HirExprKind, FnId, Interner,
-    ItemRef, LeafRepr, Lit, ModuleScope, Resolution, Symbol,
-};
+use ck_hir::{ConstScalar, FnId, Interner, ItemRef, LeafRepr, ModuleScope, Resolution};
 use ck_load::LoadedProject;
 use ck_lower::ConstFacts;
 use ck_lower::floor_ir::{self, ConstVal, ExprKind};
-use ck_resolve::{LinkedProject, ProjectEffectTable, lower_body, resolve_module_bodies};
+use ck_resolve::LinkedProject;
 use ck_span::Span;
 use ck_syntax::{DeclHead, child_nodes};
 use ck_types::FieldTypeTable;
@@ -211,43 +209,33 @@ fn is_sizeof_callee(src: &str, callee_span: Span) -> bool {
 // ── The module-const fold (T4) ───────────────────────────────────────────────
 //
 // Law 1: a module `const` IS a compile-time value, so its references lower to
-// immediates (`ck_lower::ConstFacts`, consumed by `lower_const_ref`). The
-// folded frame is deliberately small and exact:
+// immediates (`ck_lower::ConstFacts`, consumed by `lower_const_ref`).
 //
-// - `Int` / `Bool` literals (parsed by `ck_lower`'s ONE literal readers — the
-//   same law a body literal folds by);
-// - references to other consts, same- or cross-module (the initializer's
-//   resolved body already carries every reference's `Resolution`);
-// - the integer operators `+ - * / %` (in HIR an operator is its data-last
-//   `MethodCall` desugar), evaluated with CHECKED arithmetic — an overflow, a
-//   division by zero, or a reference cycle does not fold.
+// The VALUE is not computed here. It is computed once per closure, inside
+// linking, by `ck_resolve`'s module-const fold — the one evaluator — and read
+// back off the interner's `ConstScalar` registry. That placement is what lets
+// the same number serve a size slot (`List<byte, WINDOW>`), a `while<…>` bound
+// and this immediate without three passes disagreeing about one const. The
+// folded frame, and what "not folded" means, is documented there.
 //
-// Anything outside that frame simply does not land in the table, and a
-// REFERENCE to it refuses at lowering with the spanned
-// `LowerError::ConstUnfoldable` — never a guessed value. An unreferenced
-// unfoldable const stays what it always was: declared, unread, emitting
-// nothing.
+// What remains here is the half that is genuinely codegen's: ADMITTING each
+// value against its declared ascription (Law 4, both directions) and retagging
+// it to that repr, so the immediate emits at its true machine width. A value
+// that does not fit simply does not land in the table, and a REFERENCE to it
+// refuses at lowering with the spanned `LowerError::ConstUnfoldable` — never a
+// truncated value. An unreferenced unfoldable const stays what it always was:
+// declared, unread, emitting nothing.
 
-/// Fold every foldable `const` in the loaded closure (built once per compile
-/// in `analyze_closure`, the chokepoint every emit path funnels through).
+/// Admit every folded `const` in the loaded closure against its declaration
+/// (built once per compile in `analyze_closure`, the chokepoint every emit path
+/// funnels through).
 pub(crate) fn fold_closure_consts(
     loaded: &LoadedProject,
     linked: &LinkedProject,
-    effects: &ProjectEffectTable,
     interner: &mut Interner,
 ) -> ConstFacts {
-    // Phase 1 — collect each const initializer's owned HIR (the same
-    // `ck_resolve::lower_body` projection a fn body rides) plus its file's
-    // source text, keyed by `ConstId`. Modules without a `const` skip body
-    // resolution entirely.
-    let mut inits: HashMap<ConstId, (HirBody, usize, DeclaredShape)> = HashMap::new();
-    let mut srcs: Vec<&str> = Vec::new();
+    let mut facts = ConstFacts::default();
     for f in loaded.module_files() {
-        let has_const = child_nodes(&f.tree)
-            .any(|n| matches!(DeclHead::from_node(n), Some(DeclHead::Const(_))));
-        if !has_const {
-            continue;
-        }
         let Some(module) = f
             .module_name()
             .and_then(|m| linked.modules.module(interner.intern(m)))
@@ -257,10 +245,6 @@ pub(crate) fn fold_closure_consts(
         let Some(scope) = linked.modules.scope(module) else {
             continue;
         };
-        let resolved =
-            resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
-        let file = srcs.len();
-        srcs.push(&f.src);
         for node in child_nodes(&f.tree) {
             let Some(DeclHead::Const(c)) = DeclHead::from_node(node) else {
                 continue;
@@ -270,10 +254,6 @@ pub(crate) fn fold_closure_consts(
             let Some(ItemRef::Const(id)) = scope.lookup(sym).map(|e| e.item) else {
                 continue;
             };
-            let Some(&idx) = resolved.bodies_by_const.get(&id) else {
-                continue;
-            };
-            let Some(value) = c.value() else { continue };
             // The declared ascription bounds the fold (Law 4: declared ==
             // actual): a const outside the scalar frame does not fold, and a
             // folded value must FIT its declared repr or the fold refuses.
@@ -284,144 +264,13 @@ pub(crate) fn fold_closure_consts(
             else {
                 continue;
             };
-            let hir = lower_body(value, &resolved.bodies[idx], &f.src, interner);
-            inits.insert(id, (hir, file, shape));
-        }
-    }
-    // Phase 2 — evaluate every collected initializer, memoized. A cycle is
-    // caught by the per-root visiting set and the whole cycle stays unfolded.
-    let ops = OpSyms::intern(interner);
-    let cx = EvalCx {
-        inits: &inits,
-        srcs: &srcs,
-        ops: &ops,
-    };
-    let mut memo: HashMap<ConstId, Option<ConstVal>> = HashMap::new();
-    let mut facts = ConstFacts::default();
-    for &id in inits.keys() {
-        let mut visiting = HashSet::new();
-        if let Some(v) = eval_const(id, &cx, &mut memo, &mut visiting) {
-            facts.insert(id, v);
+            let Some(value) = interner.const_value(id).and_then(|v| shape.admit(v)) else {
+                continue;
+            };
+            facts.insert(id, value);
         }
     }
     facts
-}
-
-/// The interned operator-method names the HIR desugar spells `+ - * / %` as
-/// (`Operators.ck`: `trait.add(a, b)` et al.).
-struct OpSyms {
-    add: Symbol,
-    sub: Symbol,
-    mul: Symbol,
-    div: Symbol,
-    rem: Symbol,
-}
-
-impl OpSyms {
-    fn intern(interner: &mut Interner) -> Self {
-        Self {
-            add: interner.intern("add"),
-            sub: interner.intern("sub"),
-            mul: interner.intern("mul"),
-            div: interner.intern("div"),
-            rem: interner.intern("rem"),
-        }
-    }
-}
-
-/// The shared, immutable const-evaluation inputs.
-struct EvalCx<'a> {
-    inits: &'a HashMap<ConstId, (HirBody, usize, DeclaredShape)>,
-    srcs: &'a [&'a str],
-    ops: &'a OpSyms,
-}
-
-/// The folded value of const `id`, memoized. `None` — no initializer
-/// collected, an unfoldable form, a cycle, or overflowing arithmetic.
-fn eval_const(
-    id: ConstId,
-    cx: &EvalCx<'_>,
-    memo: &mut HashMap<ConstId, Option<ConstVal>>,
-    visiting: &mut HashSet<ConstId>,
-) -> Option<ConstVal> {
-    if let Some(v) = memo.get(&id) {
-        return v.clone();
-    }
-    if !visiting.insert(id) {
-        return None; // a reference cycle — nothing to fold
-    }
-    let result = cx.inits.get(&id).and_then(|(body, file, shape)| {
-        let v = eval_expr(body, body.root(), cx.srcs[*file], cx, memo, visiting)?;
-        shape.admit(v)
-    });
-    visiting.remove(&id);
-    memo.insert(id, result.clone());
-    result
-}
-
-/// Evaluate one initializer expression node. Every arm is exact or `None`.
-fn eval_expr(
-    body: &HirBody,
-    id: HirExprId,
-    src: &str,
-    cx: &EvalCx<'_>,
-    memo: &mut HashMap<ConstId, Option<ConstVal>>,
-    visiting: &mut HashSet<ConstId>,
-) -> Option<ConstVal> {
-    let node = body.expr(id);
-    match &node.kind {
-        HirExprKind::Lit(Lit::Int) => {
-            ck_lower::read_int_literal(src, node.span)
-                .ok()
-                .map(|bits| ConstVal::Int {
-                    bits,
-                    ty: LeafRepr::word_int(),
-                })
-        }
-        HirExprKind::Lit(Lit::Bool) => ck_lower::read_bool_literal(src, node.span)
-            .ok()
-            .map(|b| ConstVal::Bool(b != 0)),
-        HirExprKind::Ref(Resolution::Item(ItemRef::Const(other))) => {
-            eval_const(*other, cx, memo, visiting)
-        }
-        // An operator's data-last `MethodCall` desugar: receiver = RHS,
-        // `args[0]` = LHS (`Operators.ck`, `ck_resolve::lower::operators`).
-        HirExprKind::MethodCall {
-            receiver,
-            method,
-            args,
-            ..
-        } if args.len() == 1 => {
-            let lhs = int_word(&eval_expr(body, args[0], src, cx, memo, visiting)?)?;
-            let rhs = int_word(&eval_expr(body, *receiver, src, cx, memo, visiting)?)?;
-            let bits = if *method == cx.ops.add {
-                lhs.checked_add(rhs)
-            } else if *method == cx.ops.sub {
-                lhs.checked_sub(rhs)
-            } else if *method == cx.ops.mul {
-                lhs.checked_mul(rhs)
-            } else if *method == cx.ops.div {
-                lhs.checked_div(rhs)
-            } else if *method == cx.ops.rem {
-                lhs.checked_rem(rhs)
-            } else {
-                None
-            }?;
-            Some(ConstVal::Int {
-                bits,
-                ty: LeafRepr::word_int(),
-            })
-        }
-        _ => None,
-    }
-}
-
-/// The `i64` word of a folded `Int`, or `None` for any other shape.
-fn int_word(v: &ConstVal) -> Option<i64> {
-    match v {
-        ConstVal::Int { bits, .. } => Some(*bits),
-        _ => None,
-    }
 }
 
 /// The declared-ascription frame the fold admits — a scalar leaf whose values
@@ -441,10 +290,10 @@ impl DeclaredShape {
     /// whose value fits the declared repr, RETAGGED to that repr so the
     /// immediate emits at its true machine width (`21::<u8>`'s law). A value
     /// outside the declared range refuses the whole fold.
-    fn admit(self, v: ConstVal) -> Option<ConstVal> {
+    fn admit(self, v: ConstScalar) -> Option<ConstVal> {
         match (self, v) {
-            (Self::Bool, ConstVal::Bool(b)) => Some(ConstVal::Bool(b)),
-            (Self::Int(ty), ConstVal::Int { bits, .. }) => {
+            (Self::Bool, ConstScalar::Bool(b)) => Some(ConstVal::Bool(b)),
+            (Self::Int(ty), ConstScalar::Int(bits)) => {
                 fits(bits, ty).then_some(ConstVal::Int { bits, ty })
             }
             _ => None,

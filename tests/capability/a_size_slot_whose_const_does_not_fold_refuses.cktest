@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a value slot filled by a `const` the fold could
+// not settle is **E0742**, the same gate a binder gets.
+// CELL: the refusing half of `list_size_is_spelled_by_a_const`.
+//
+// Law:     Law 1. A value slot takes a NUMBER the compiler computed from
+//          source; two spellings supply one — a literal, and a module `const`
+//          that folds. `WOBBLY` is declared, so it is a name in scope, but its
+//          initializer is outside the fold's frame (division by zero is
+//          checked, so nothing settles) and there is no number behind it. The
+//          slot is therefore exactly as empty as `Slot<n>` would be, and gets
+//          exactly the same refusal — a size the compiler cannot compute is
+//          never a guess.
+// Position: a use-site value slot on an APP-OWNED parameterized declaration.
+//          It has to be app-owned: E0742's head lookup is per-module, so a
+//          stdlib head (`List<byte, WOBBLY>`) silently misses and the slot
+//          absorbs to an unresolved type instead — a separate, older defect
+//          (`ckc sizes` then reports the field AS unbounded, which is at
+//          least honest, but it is not this diagnostic).
+//
+// Discriminates: a build that accepted any DECLARED name in a value slot
+// would check clean here and then place a record with no bound. One
+// diagnostic, on the argument.
+
+mod Main
+
+const WOBBLY: Int = 1 / 0;
+
+newtype Slot<size: Size> = Int
+
+fn take(s: Slot<WOBBLY>) -> Int = 0
+
+fn main() -> Int = 0
+
+# capability
+
+typecheck: E0742

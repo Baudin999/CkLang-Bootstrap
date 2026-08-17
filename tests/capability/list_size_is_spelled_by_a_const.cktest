@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a collection's size bound may be spelled by a module
+// `const`, including one whose own initializer is arithmetic over other
+// consts; the whole chain folds and places.
+// CELL: a `const`-spelled bound in a VALUE slot, measured on the check→run
+//       path by the compile-time size query.
+//
+// Law:     Law 1 — "every size, offset, capacity and location is a number the
+//          compiler computes from source". A language whose whole claim is
+//          that cannot be one where a size may not be SPELLED by the `const`
+//          that computes it: before this closed, every bound was written
+//          twice — once as the `const` documenting the derivation, once as
+//          the literal the checker would take — and two places holding one
+//          number is the drift the language exists to abolish.
+// Position: a type-position VALUE slot, read back through `sizeof::<T>()` so
+//          the cell observes the NUMBER and not merely the absence of an
+//          error. `WINDOW` is a derivation, not a literal: 4096 - 1 + 512.
+//
+// Discriminates: `sizeof::<List<byte, WINDOW>>()` is the bound plus the list
+// header, so the difference IS the header — 16. A build that did not fold
+// `WINDOW` reports the field as an unresolved type and the size query refuses
+// (`has no static size`); one that folded it to the wrong number exits with
+// something other than 16; one that lost the parenthesised `- 1` exits 17.
+//
+// `while_bound_is_spelled_by_a_const` is the same law at the other position
+// the compiler demanded a literal, and
+// `a_size_slot_whose_const_does_not_fold_refuses` is its refusing half.
+
+mod Main
+
+const PAGE: Int = 4096;
+const LEXEME: Int = 512;
+const WINDOW: Int = (PAGE - 1) + LEXEME;
+
+fn main() -> Int {
+  (sizeof::<List<byte, WINDOW>>())::Int - WINDOW
+}
+
+# capability
+
+runs: 16

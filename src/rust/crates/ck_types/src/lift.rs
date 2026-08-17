@@ -24,15 +24,21 @@
 //! passed as a [`GenericParamMap`]; the empty map (an empty `[]`) recovers
 //! TY2's pre-generics behavior verbatim, so non-generic signatures pay nothing.
 
-use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind, Symbol, TypeId};
+use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, Symbol, TypeId};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
 use crate::{ConstValue, Ty, TypeVarId};
 
 mod impl_head;
+mod value_slot;
+
 pub use impl_head::GlyphMethods;
 pub(crate) use impl_head::lift_impl_head_arg;
+pub(crate) use value_slot::{
+    arity_default_args, lift_generic_args, nominal_default_ty, value_param_binding,
+    value_slot_const, value_slot_tag,
+};
 
 /// One generic-parameter binder lifted from a `fn`'s [`SyntaxKind::GenericParams`]
 /// node: the interned binder name, the [`TypeVarId`] the signature pass
@@ -503,196 +509,6 @@ fn type_path_segments<'a>(path: &'a SyntaxNode, src: &'a str) -> Vec<&'a str> {
         }
     }
     out
-}
-
-/// Lift a [`GenericArgs`](SyntaxKind::GenericArgs) list into the `args` of a
-/// nominal, in source order. Each slot is one of:
-///
-/// - a **type argument** — a [`TypeExpr`](SyntaxKind::TypeExpr) /
-///   [`UnionType`](SyntaxKind::UnionType) node, lifted recursively;
-/// - a **value argument** — an `IntLit` token (`12` in `List<Int, 12>`),
-///   lifted to a [`Ty::Value`] that pins the named lowercase value parameter at
-///   this position. The parameter's name and declared type come from the head
-///   type's [`generic_params`](Interner::generic_params); the declared type is
-///   resolved against module scope here (where the full scope exists).
-///
-/// `String` / `_` value-or-wildcard slots are not yet lifted (string-valued
-/// parameters and inference holes are later slices); they contribute
-/// [`Ty::Unknown`], which is fail-soft and absorbing.
-pub(crate) fn lift_generic_args(
-    args_node: &SyntaxNode,
-    head: ck_hir::TypeId,
-    src: &str,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-    generics: GenericParamMap<'_>,
-) -> Vec<Ty> {
-    // Snapshot the head's params (small, `Copy`) so the immutable borrow ends
-    // before the recursive lift takes `interner` mutably.
-    let params: Vec<GenericParamDecl> = interner.generic_params(head).to_vec();
-    let mut args = Vec::new();
-    let mut slot = 0usize;
-    for child in &args_node.children {
-        match child {
-            SyntaxChild::Node(n) => {
-                // A value parameter filled by a bare variant name (`Money<USD>`)
-                // is a concrete tag, not a type argument (`value_slot_tag`).
-                if let Some(tag) =
-                    value_slot_tag(n.as_ref(), params.get(slot), src, scope, interner)
-                {
-                    args.push(tag);
-                    slot += 1;
-                } else if let Some(tref) = TypeRef::from_node(n.as_ref()) {
-                    args.push(lift_required_type_ref(tref, src, scope, interner, generics));
-                    slot += 1;
-                }
-            }
-            SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit => {
-                let text = &src[t.span.start.to_usize()..t.span.end.to_usize()];
-                let value = ConstValue::Int(parse_int_literal(text));
-                let (name, ty) = value_param_binding(params.get(slot), scope, interner);
-                args.push(Ty::Value {
-                    name,
-                    ty: Box::new(ty),
-                    value,
-                });
-                slot += 1;
-            }
-            // `Role<"Admin">` (string-valued) and `Sized<_, _>` (wildcard) are
-            // later slices — fail-soft to `Unknown` for now.
-            SyntaxChild::Token(t)
-                if matches!(t.kind, SyntaxKind::StringLit | SyntaxKind::Underscore) =>
-            {
-                args.push(Ty::Unknown);
-                slot += 1;
-            }
-            SyntaxChild::Token(_) => {}
-        }
-    }
-    args
-}
-
-/// The nominal type of `id` at its **bare-name default bound** — the type a
-/// bare `N` reference lifts to, built with [`arity_default_args`] (the paired
-/// `type N = N<literal-args>` alias, e.g. bare `String` → `String<64>`). Used by
-/// [`crate::newtype_ctor`] to type a constructor call `N(r)`'s result as the
-/// same nominal a bare `N` annotation would: `let s: String = String(r)` binds
-/// with no coercion. A `data` head is NOT expanded here (a constructor targets a
-/// concrete newtype, never a variant union).
-pub(crate) fn nominal_default_ty(
-    id: ck_hir::TypeId,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-) -> Ty {
-    Ty::nominal(id, arity_default_args(id, scope, interner))
-}
-
-/// The bare-name instantiation of a type with a registered
-/// same-name-by-arity default (`type N = N<literal-args>` declared beside a
-/// parameterized `N` — root `Types.ck` locked rule, owner 2026-07-11). Each
-/// stored literal builds its slot's [`Ty::Value`] through the SAME
-/// [`value_param_binding`] the explicit `N<literal-args>` spelling takes in
-/// [`lift_generic_args`], so bare `N` and `N<literal-args>` produce the
-/// identical type — alias transparency, not a wrapper. Empty when no default
-/// is registered.
-pub(crate) fn arity_default_args(
-    head: ck_hir::TypeId,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-) -> Vec<Ty> {
-    let Some(values) = interner.arity_default(head) else {
-        return Vec::new();
-    };
-    let values: Vec<u64> = values.to_vec();
-    let params: Vec<GenericParamDecl> = interner.generic_params(head).to_vec();
-    values
-        .into_iter()
-        .enumerate()
-        .map(|(slot, value)| {
-            let (name, ty) = value_param_binding(params.get(slot), scope, interner);
-            Ty::Value {
-                name,
-                ty: Box::new(ty),
-                value: ConstValue::Int(value),
-            }
-        })
-        .collect()
-}
-
-/// The `(name, declared-type)` of the value parameter at a use-site value slot.
-/// Reads the parameter's name and declared-type head from `param` (the head
-/// type's [`GenericParamDecl`] at this position) and resolves the declared type
-/// against module scope. A missing or non-value parameter (a value argument
-/// where a type parameter was declared — a kind mismatch a later TY check
-/// diagnoses) falls soft to an empty name and [`Ty::Unknown`].
-fn value_param_binding(
-    param: Option<&GenericParamDecl>,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-) -> (Symbol, Ty) {
-    match param {
-        Some(GenericParamDecl {
-            name,
-            kind: ParamKind::Value { ty },
-        }) => (*name, resolve_named_type(*ty, scope, interner)),
-        _ => (interner.intern(""), Ty::Unknown),
-    }
-}
-
-/// The concrete-**tag** [`Ty::Value`] for a value slot filled by a nullary
-/// `data` variant naming a value of the parameter's declared type — the
-/// `Money<USD>` case (`plan_parameters.md` §0, `plan_coherence.md` §1b).
-///
-/// A value parameter (`currency: Currency`) may be pinned not only by a literal
-/// (`String<5>`) but by a **concrete tag**: a bare variant of the parameter's
-/// declared `data` union (`USD`, a nullary variant of `Currency`). The variant's
-/// own [`TypeId`] is the value's identity, so `Money<USD>` and `Money<EUR>` carry
-/// distinct [`ConstValue::Tag`]s — the discriminant that makes them distinct
-/// types and distinct coherence rows.
-///
-/// Returns `None` (deferring to the ordinary type-argument lift) unless: `param`
-/// is a value parameter, its declared type resolves to a `data` type, and `node`
-/// is a path naming a **nullary** variant of that type — either **bare** (`USD`)
-/// or **qualified** by the declared type (`Currency::USD`). The resolution is
-/// scoped to the parameter's declared type — no cross-`data` variant search, so
-/// it is unambiguous; a qualified head that names a *different* type is not a tag.
-pub(crate) fn value_slot_tag(
-    node: &SyntaxNode,
-    param: Option<&GenericParamDecl>,
-    src: &str,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-) -> Option<Ty> {
-    let (name, decl_ty) = value_param_binding(param, scope, interner);
-    let Ty::Nominal { id: parent, .. } = decl_ty else {
-        return None;
-    };
-    // Only a `Name` / `Parent::Name` path (no generic arguments) can name a tag.
-    if node.kind != SyntaxKind::TypeExpr
-        || first_node_of_kind(node, SyntaxKind::GenericArgs).is_some()
-    {
-        return None;
-    }
-    let path = first_node_of_kind(node, SyntaxKind::TypePath)?;
-    let segments = type_path_segments(path, src);
-    // Bare `USD`, or `Currency::USD` qualified by the parameter's declared type.
-    let tag_name = match segments.as_slice() {
-        [tag] => *tag,
-        [head, tag] if *head == interner.resolve(interner.type_data(parent).name) => *tag,
-        _ => return None,
-    };
-    let tag_sym = interner.intern(tag_name);
-    let vid = interner
-        .data_info(parent)?
-        .variants
-        .iter()
-        .find(|v| v.name == tag_sym && v.payload_arity == 0)
-        .map(|v| v.type_id)?;
-    Some(Ty::Value {
-        name,
-        ty: Box::new(decl_ty),
-        value: ConstValue::Tag(vid),
-    })
 }
 
 /// Build the bounded value-type nominal a collection literal synthesizes to —

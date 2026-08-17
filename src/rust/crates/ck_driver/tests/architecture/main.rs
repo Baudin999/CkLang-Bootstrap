@@ -143,8 +143,6 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_codegen", &["ck_hir", "ck_lower", "ck_span", "ck_types"]),
     ("ck_db", &[]),
     ("ck_diag", &["ck_span"]),
-    // Standalone docs-tree link gate; std-only, no workspace deps by design.
-    ("ck_docs_linkchecker", &[]),
     // The driver hosts the `ckc` CLI: it runs the front-end
     // (lex/parse/syntax → ck_resolve + ck_hir) over a file and renders the
     // diagnostics. The codegen path lowers via `ck_lower` (HIR → Floor IR),
