@@ -95,6 +95,45 @@ record Counts {
    lists: Int,
 }
 
+/// <summary>What ONE token contributes — the whole counting law of this pass,
+/// as thirteen numbers plus the next `in_rec`. Every field is what the token
+/// ADDS (or, for the three depths, the delta it applies AFTER it is weighed);
+/// `top` is 1 when the token is a top-level declaration keyword, which is
+/// where a per-declaration maximum closes.
+///
+/// It exists because there is more than one WALK and there may only be one
+/// LAW (Law 2): `Count::count` walks the whole source in order and `Ring`
+/// walks it one block at a time, and both weigh a token through this one
+/// function. A second spelling of "what a `:` at depth 1 means" is a silent
+/// miscount waiting for one of the two to be edited.</summary>
+record Hit {
+   tok: Int,
+   consts: Int,
+   fns: Int,
+   records: Int,
+   field: Int,
+   param: Int,
+   binder: Int,
+   store: Int,
+   list: Int,
+   top: Int,
+   dbrace: Int,
+   dparen: Int,
+   dpipe: Int,
+   next_rec: Int,
+}
+
+/// <summary>Weigh one token where it stands: `depth`/`pdepth`/`tdepth` are the
+/// three nesting depths BEFORE it and `in_rec` says whether the brace we are
+/// inside is a record's own. Pure — it reads no state and keeps none.</summary>
+fn weigh(src: Region, t: Token, depth: Int, pdepth: Int, tdepth: Int, in_rec: Int) -> Hit
+
+/// <summary>The predicate as the number it contributes: 1 or 0.</summary>
+fn one_if(b: Bool) -> Int
+
+/// <summary>The larger of two numbers — the one fold every maximum uses.</summary>
+fn max_of(a: Int, b: Int) -> Int
+
 /// <summary>Walk the `len` bytes of `src` once and return what stands there.
 /// One pass: every counter and every maximum is folded as the walk goes, and
 /// the source is read exactly once.</summary>

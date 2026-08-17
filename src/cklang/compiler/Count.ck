@@ -81,6 +81,35 @@ fn param_hit(k: Int, depth: Int, pdepth: Int, tdepth: Int) -> Int =
 fn list_hit(src: Region, t: Token, k: Int) -> Int =
    one_if((k == K_IDENT) && Token::span_is(src, t.span, "List"::String))
 
+// ── the one law, weighed once ─────────────────────────────────────────────
+// Everything above is a leaf; THIS is the law, and it is the only place the
+// leaves are put together. `Count::count` walks the whole source and `Ring`
+// walks it one block at a time — two walks, and under Law 2 exactly one
+// answer to "what does this token contribute". A walk that spelled the law a
+// second time would be a walk that can drift from the first, and the drift is
+// a SILENT miscount.
+
+fn weigh(src: Region, t: Token, depth: Int, pdepth: Int, tdepth: Int, in_rec: Int) -> Hit {
+   let k = Lexer::kind_code(t.kind);
+   let top = one_if(is_top(k, depth, pdepth, tdepth));
+   Hit {
+      tok: one_if(k != K_EOF),
+      consts: top * one_if(k == K_CONST),
+      fns: top * one_if(k == K_FN),
+      records: top * one_if(k == K_RECORD),
+      field: field_hit(k, depth, pdepth, tdepth, in_rec),
+      param: param_hit(k, depth, pdepth, tdepth),
+      binder: one_if(k == K_LET),
+      store: one_if(k == K_WITH),
+      list: list_hit(src, t, k),
+      top: top,
+      dbrace: d_brace(k),
+      dparen: d_paren(k),
+      dpipe: d_pipe(k),
+      next_rec: next_in_rec(top, k, in_rec),
+   }
+}
+
 // ── the per-declaration fold ──────────────────────────────────────────────
 // A maximum is over ONE declaration, so it closes where the next declaration
 // opens: at a top-level keyword the running counter is weighed against the
@@ -143,33 +172,29 @@ fn count(src: Region, len: Int) -> Counts {
    let mut lists: Int = 0;
    while<65536> pos < len {
       let t = Lexer::next_token(src, len, pos);
-      let k = Lexer::kind_code(t.kind);
-      let top = one_if(is_top(k, depth, pdepth, tdepth));
-      let fh = field_hit(k, depth, pdepth, tdepth, in_rec);
-      let ph = param_hit(k, depth, pdepth, tdepth);
-      let lh = one_if(k == K_LET);
-      tokens with mut tokens + one_if(k != K_EOF);
-      fields_max with mut fold_max(top, cur_fields, fields_max);
-      lets_max with mut fold_max(top, cur_lets, lets_max);
-      params_max with mut fold_max(top, cur_params, params_max);
-      cur_fields with mut fold_reset(top, cur_fields);
-      cur_lets with mut fold_reset(top, cur_lets);
-      cur_params with mut fold_reset(top, cur_params);
-      consts with mut consts + (top * one_if(k == K_CONST));
-      fns with mut fns + (top * one_if(k == K_FN));
-      records with mut records + (top * one_if(k == K_RECORD));
-      in_rec with mut next_in_rec(top, k, in_rec);
-      fields with mut fields + fh;
-      cur_fields with mut cur_fields + fh;
-      params with mut params + ph;
-      cur_params with mut cur_params + ph;
-      lets with mut lets + lh;
-      cur_lets with mut cur_lets + lh;
-      stores with mut stores + one_if(k == K_WITH);
-      lists with mut lists + list_hit(src, t, k);
-      depth with mut depth + d_brace(k);
-      pdepth with mut pdepth + d_paren(k);
-      tdepth with mut tdepth + d_pipe(k);
+      let w = weigh(src, t, depth, pdepth, tdepth, in_rec);
+      tokens with mut tokens + w.tok;
+      fields_max with mut fold_max(w.top, cur_fields, fields_max);
+      lets_max with mut fold_max(w.top, cur_lets, lets_max);
+      params_max with mut fold_max(w.top, cur_params, params_max);
+      cur_fields with mut fold_reset(w.top, cur_fields);
+      cur_lets with mut fold_reset(w.top, cur_lets);
+      cur_params with mut fold_reset(w.top, cur_params);
+      consts with mut consts + w.consts;
+      fns with mut fns + w.fns;
+      records with mut records + w.records;
+      in_rec with mut w.next_rec;
+      fields with mut fields + w.field;
+      cur_fields with mut cur_fields + w.field;
+      params with mut params + w.param;
+      cur_params with mut cur_params + w.param;
+      lets with mut lets + w.binder;
+      cur_lets with mut cur_lets + w.binder;
+      stores with mut stores + w.store;
+      lists with mut lists + w.list;
+      depth with mut depth + w.dbrace;
+      pdepth with mut pdepth + w.dparen;
+      tdepth with mut tdepth + w.dpipe;
       pos with mut t.span.end;
    }
    Counts {
