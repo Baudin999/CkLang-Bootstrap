@@ -3,8 +3,8 @@
 // STATUS: WORKS — a construct that does not lower is an honest F1 diagnostic
 //         wherever it is emitted, and `ckc test` emits `test fn` bodies.
 //
-// CELL: `w with mut bump(w)` — a record-valued `with mut` source, the
-//       `lower: WithMutTarget` construct — written INSIDE a top-level
+// CELL: `q.Home.Street with mut …` — a NESTED field-path `with mut` target,
+//       the `lower: WithMutTarget` construct — written INSIDE a top-level
 //       `test fn`, observed on the `ckc test` entry.
 //
 // Law:     a leaf with no lowering is a compile error, never a guessed
@@ -34,28 +34,28 @@
 // that started emitting test bodies onto the run path would break the twin
 // while this one stayed green.
 //
-// The construct is deliberately the one already pinned at `fn main` by
-// `with_mut_record_valued_expr` (same `lower: WithMutTarget`), so this cell
-// adds exactly one variable — the entry — and retires WITH it: when the M4
-// ownership checker lands and record-valued `with mut` lowers, both cells move
-// in the same commit.
+// The construct is deliberately the one already pinned at `fn main` by a cell
+// of its own (`record_nested_field_path_store_does_not_lower`, same
+// `lower: WithMutTarget`), so this cell adds exactly one variable — the entry —
+// and retires WITH it: when the nested path lowers, both cells move in the same
+// commit.
 //
-// Recorded with the `entry:` selector slice (2026-08-13).
+// Recorded with the `entry:` selector slice (2026-08-13). The construct was
+// `w with mut bump(w)` until the whole-value record replace landed
+// (2026-08-17); the cell was re-aimed at a construct that still does not lower,
+// because the law it pins is the emission boundary, not that one gap.
 
 mod Main
 
-record W { a: Int, b: Int }
-
-fn bump(w: W) -> W {
-  W { a: w.a + 1, b: w.b }
-}
+record Address { Street: Int }
+record Person { Age: Int, Home: Address }
 
 fn main() -> Int { 42 }
 
-test fn a_body_local_with_mut_target() -> Unit {
-  let mut w: W = W { a: 1, b: 2 };
-  w with mut bump(w);
-  Assert::check(w.a == 2, "the bump landed");
+test fn a_body_nested_with_mut_target() -> Unit {
+  let mut q: Person = Person { Age: 1, Home: Address { Street: 40 } };
+  q.Home.Street with mut q.Home.Street + 1;
+  Assert::check(q.Home.Street == 41, "the nested store landed");
 }
 
 # capability

@@ -8,22 +8,16 @@
 # The inventory may only SHRINK — scope and reasoning are in the gate's
 # module docs.
 #
-# TOTALS  apps: 11  components: 262
+# TOTALS  apps: 11  components: 239
 #
 # BY REASON
-#    240  the body did not lower, so its allocations are unknown
+#    217  the body did not lower, so its allocations are unknown
 #     14  un-instantiated generic parameter
 #      8  unresolved type
 
 corpus/ml_othello
   fn after19  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn after19  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn after19  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn after19  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn apply_move  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn apply_move  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn best_move  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn best_move  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn best_move  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
   fn blk  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
   fn blk  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
@@ -72,7 +66,6 @@ corpus/ml_othello
   fn diag_target  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn double_block  call.14.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn extract_diag  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn flip_ray  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn forward  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn forward  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn from_codes  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
@@ -89,10 +82,7 @@ corpus/ml_othello
   fn main  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
   fn main  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn main  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn main  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn main  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn main  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
-  fn main  call.66.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn main  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
   fn negate_block  call.15.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn off_diag_zeros  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
@@ -101,10 +91,7 @@ corpus/ml_othello
   fn pass_once  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
   fn probe  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn probe  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn self_play  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  fn self_play  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn self_play  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
-  fn self_play  call.66.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn skew  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn skew  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   fn start  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
@@ -154,12 +141,8 @@ corpus/ml_othello
   fn zeros  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_move_adds_one_disc_and_turns_one  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_move_adds_one_disc_and_turns_one  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn a_move_adds_one_disc_and_turns_one  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn a_move_adds_one_disc_and_turns_one  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_one_ply_static_table_is_not_a_strong_player  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_one_ply_static_table_is_not_a_strong_player  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn a_one_ply_static_table_is_not_a_strong_player  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn a_one_ply_static_table_is_not_a_strong_player  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn a_one_ply_static_table_is_not_a_strong_player  call.63.<body>: MixedArmValues — the body did not lower, so its allocations are unknown
   test fn black_has_four_opening_moves  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn black_has_four_opening_moves  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
@@ -203,8 +186,6 @@ corpus/ml_othello
   test fn off_diagonal_weights_never_move  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
   test fn the_board_conserves_its_squares  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn the_board_conserves_its_squares  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn the_board_conserves_its_squares  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn the_board_conserves_its_squares  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn the_diagonals_carry_every_corner_and_every_x_square  call.40.<body>: MutLocalShape — the body did not lower, so its allocations are unknown
   test fn the_extracted_block_is_bit_identical  call.10.<body>: ListLayout — the body did not lower, so its allocations are unknown
   test fn the_extracted_block_is_bit_identical  call.12.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
@@ -250,12 +231,8 @@ corpus/ml_othello
   test fn transfer_wins_at_every_checkpoint  call.9.<body>: ListLayout — the body did not lower, so its allocations are unknown
   test fn white_has_three_replies_to_d3  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn white_has_three_replies_to_d3  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn white_has_three_replies_to_d3  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn white_has_three_replies_to_d3  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn white_prefers_c3_after_d3  call.42.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
   test fn white_prefers_c3_after_d3  call.46.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn white_prefers_c3_after_d3  call.56.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
-  test fn white_prefers_c3_after_d3  call.57.<body>: WithMutTarget — the body did not lower, so its allocations are unknown
 
 corpus_test_run/generic_cross_module
   fn identity  call.0.0: ? — un-instantiated generic parameter

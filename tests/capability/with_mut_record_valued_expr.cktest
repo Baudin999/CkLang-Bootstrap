@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `with mut` whose right operand is a record-VALUED expression (a call
 // result), not a brace patch.
 //
@@ -7,10 +8,12 @@
 // Position: the replacement is a CALL returning a record frame; the target is
 //          a record-typed `let mut` local.
 //
-// The pass refuses: the mutation operator rebinds an armed actor `state`
-// field (a store into the state region) or a one-word `let mut` local (an
-// SSA rebind). Replacing a whole record frame is neither. Contrast
-// `record_let_mut_brace` — the SAME target, the brace form, runs.
+// The replacement's frame is copied word for word over the target's own frame
+// (`mut_lower::copy_record_into` — `lower_with_update`'s copy aimed at an
+// EXISTING frame instead of a fresh one), so the local keeps its base and the
+// whole record moves. Exit 4 = a 1→2 plus b 2: dropping either field's copy
+// lands on a different code. Contrast `record_let_mut_brace` — the SAME
+// target, the brace form, which patches the named fields only.
 
 mod Main
 
@@ -28,4 +31,4 @@ fn main() -> Int {
 
 # capability
 
-lower: WithMutTarget
+runs: 4
