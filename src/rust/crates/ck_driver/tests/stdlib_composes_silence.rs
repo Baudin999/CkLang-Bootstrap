@@ -10,7 +10,7 @@
 //! and nowhere else — not because it deserves a private home, but because the
 //! matrix has no cell for it to occupy.
 //!
-//! What is measured (probed 2026-08-15): the real `src/cklang/stdlib` is copied,
+//! What is measured (probed 2026-08-15): the real `tests/corpus/stdlib` is copied,
 //! `NoSuchTrait` is appended to `String`'s `composes` clause, and an ordinary
 //! app checked against that doctored stdlib reports **zero** diagnostics. A
 //! stdlib may therefore compose a name that is a trait nowhere and no app ever
@@ -39,7 +39,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// `String`'s declaration in `src/cklang/stdlib/Types.ck`, matched EXACTLY.
+/// `String`'s declaration in `tests/corpus/stdlib/Types.ck`, matched EXACTLY.
 ///
 /// Asserted present before the edit so stdlib drift fails this test loudly and
 /// at the line that moved, rather than silently doctoring nothing and then
@@ -54,7 +54,7 @@ const UNKNOWN_TRAIT: &str = "NoSuchTrait";
 #[test]
 fn an_unknown_composed_trait_is_silent_in_a_stdlib_page() {
     let root = repo_root();
-    let pristine = root.join("src").join("cklang").join("stdlib");
+    let pristine = root.join("tests").join("corpus").join("stdlib");
     let scratch = Scratch::new("ck-stdlib-composes-silence");
 
     // The doctored stdlib: a byte-for-byte copy with `, NoSuchTrait` appended
@@ -123,11 +123,11 @@ fn an_unknown_composed_trait_is_silent_in_a_stdlib_page() {
 /// check vouches for this line".
 #[test]
 fn the_live_stdlib_checks_clean_as_its_own_root() {
-    let pristine = repo_root().join("src").join("cklang").join("stdlib");
+    let pristine = repo_root().join("tests").join("corpus").join("stdlib");
     let codes = check_codes(&pristine, &pristine);
     assert!(
         codes.is_empty(),
-        "`src/cklang/stdlib` checked as its own root reported {n} diagnostic(s): \
+        "`tests/corpus/stdlib` checked as its own root reported {n} diagnostic(s): \
          {codes:?}. The dependency position would have swallowed these — every \
          one is a claim in the stdlib that no app check ever vouched for. Fix \
          the stdlib; do not weaken this gate.",
