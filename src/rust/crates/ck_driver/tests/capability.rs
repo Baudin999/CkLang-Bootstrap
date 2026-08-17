@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 428;
+const CELL_COUNT: usize = 432;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -375,7 +375,19 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // correct; it had never been executed because `corpus_test_run/lists` stopped at
 // `ListLayout` in a sibling body, and `corpus_run` gates that app on `exit: 0`,
 // which the driver returns even when the tests it ran failed.
-const BROKEN_CELL_COUNT: usize = 50;
+// `or`-union tagged frame (UN1), 2026-08-17: 50 -> 52. Two newly pinned bugs,
+// both the REMAINDER of closing `match` over a union return — the construct
+// itself now lowers and runs (`union_return_match_*`), and what is left is
+// named rather than guessed. `union_arm_of_a_whole_data_union_refuses` — an arm
+// whose value is typed at a whole all-bare `data` union has no single member tag
+// to store, so it refuses (`UnionValue`); the fix is one `data` union = one
+// union member, which needs the variant→parent fact threaded into `ck_lower`.
+// `union_return_of_a_bare_member_tail_refuses` — a fn declared `-> T or E`
+// whose body is unconditionally one member: the pass never sees the DECLARED
+// return, so the tail is not lifted and codegen refuses; the fix is to thread
+// the return `Ty` into `lower_body_full`. Both are honest refusals of a shape
+// that, before this slice, compiled only because no caller could consume it.
+const BROKEN_CELL_COUNT: usize = 52;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

@@ -47,11 +47,16 @@
 //!   value is a tagged record: `FrameAlloc(union size)` + `Store` tag +
 //!   per-payload `Store`s; the per-union repr rule and the layouts come from
 //!   the same [`VariantFacts`] table.
+//! - **`or`-union values** (UN1, `union_lower`) — a union across FAMILIES
+//!   (`Tally or Refusal`, the shape E0723 forces a caller to `match`) has no
+//!   discriminant, so it takes LC5's tag + max-of-cases frame, planned
+//!   structurally, tagged by the member type's own `TypeId`: an arm lifts a
+//!   member in, a type-assert arm tests the tag and binds the payload.
 //!
-//! A `match` the pass cannot desugar — a list / type-assert / nested-payload
-//! pattern, or a mixed union whose layout the driver marked inexpressible —
-//! is an honest [`LowerError`]: with the high-level `Match` node gone there is
-//! nothing half-lowered to hide behind.
+//! A `match` the pass cannot desugar — a list / nested-payload pattern, a type
+//! assert with no binder or no union scrutinee, or a mixed union whose layout
+//! the driver marked inexpressible — is an honest [`LowerError`]: with the
+//! high-level `Match` node gone there is nothing half-lowered to hide behind.
 //!
 //! Two invariants carry through every desugaring: the **projection** (every
 //! synthesized node inherits the source span it desugared from) and the **type
@@ -66,7 +71,7 @@ use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 use ck_types::{Ty, TypeckResults};
 
-use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, Stmt, StmtKind};
+use crate::floor_ir::{self, BlockId, ExprId, ExprKind, Stmt, StmtKind};
 use crate::layout::RecordLayout;
 
 pub use list_lower::ListMethods;
@@ -356,85 +361,6 @@ impl Lowering<'_> {
             .collect()
     }
 
-    /// Fold a literal into its primitive [`ExprKind::Const`] (LC2) at its
-    /// **intrinsic** width — the literal self-types (`plan_values_02.md`
-    /// §1.1), so an `Int` is always the default int word and a `Float` the
-    /// default float word; a `Char` decodes to its code point at its leaf's
-    /// 32-bit unsigned repr, a `Bool` to its `0`/`1` truth word at its leaf's
-    /// 8-bit unsigned repr, a `String` decodes its escapes. When the checker
-    /// typed the node at a *different* leaf — the coercion turbofish
-    /// `21::<u8>` — the const rides the ONE [`Lowering::coerce`] entry
-    /// (`convert_lower`); Cranelift constant-folds the wrap, so the emitted
-    /// code is still a single `iconst` at the target width.
-    fn lower_lit(
-        &mut self,
-        hid: HirExprId,
-        lit: hir::Lit,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        let (kind, intrinsic) = match lit {
-            hir::Lit::Int => (
-                ExprKind::Const(ConstVal::Int {
-                    bits: read_int(self.src, span)?,
-                    ty: ck_hir::LeafRepr::word_int(),
-                }),
-                Some(ck_hir::LeafRepr::word_int()),
-            ),
-            hir::Lit::Float => (
-                ExprKind::Const(ConstVal::Float {
-                    bits: read_float(self.src, span)?,
-                    ty: ck_hir::LeafRepr::word_float(),
-                }),
-                Some(ck_hir::LeafRepr::word_float()),
-            ),
-            hir::Lit::Str => (
-                ExprKind::Const(ConstVal::Str(read_str(self.src, span)?.into_boxed_str())),
-                None,
-            ),
-            // A pattern literal materializes as its raw string value (a
-            // `Pattern` is a `newtype` over `String<256>`, `plan_literals` §3) —
-            // the same `(ptr, len)` string decision as `Str`, reading the
-            // opaque span between the backticks. The DSL inside stays opaque to
-            // lowering (slice 8's engine interprets it).
-            hir::Lit::Pattern => (
-                ExprKind::Const(ConstVal::Str(
-                    read_pattern(self.src, span)?.into_boxed_str(),
-                )),
-                None,
-            ),
-            hir::Lit::Char => (
-                ExprKind::Const(ConstVal::Int {
-                    bits: read_char(self.src, span)?,
-                    ty: self
-                        .leaf_ty_of(hid)
-                        .unwrap_or(ck_hir::LeafRepr::unsigned_word(32)),
-                }),
-                None,
-            ),
-            hir::Lit::Bool => (
-                ExprKind::Const(ConstVal::Int {
-                    bits: read_bool(self.src, span)?,
-                    ty: self
-                        .leaf_ty_of(hid)
-                        .unwrap_or(ck_hir::LeafRepr::unsigned_word(8)),
-                }),
-                None,
-            ),
-            // An exotic literal (`2026-07-20`) carries its `from_literal`-folded
-            // representation word (slice 8d-i·b); it lowers by [`Self::typed_lit_const`].
-            hir::Lit::Typed(_tid, bits) => (self.typed_lit_const(hid, bits), None),
-        };
-        let id = self.builder.alloc(kind, span);
-        self.record_type(id, hid);
-        Ok(match intrinsic {
-            Some(from) => {
-                let to = self.types.types.get(&hid).cloned();
-                self.coerce(id, Some(from), to, span)
-            }
-            None => id,
-        })
-    }
-
     /// Lower one HIR block statement into the current Floor block. A `let`
     /// dispatches by pattern shape (`record_lower::lower_let_stmt` — the LC3
     /// record desugarings live there); `defer` / `trap` register with the
@@ -526,13 +452,14 @@ mod short_circuit;
 mod stamps;
 mod state_lower;
 mod synthetic;
+mod union_lower;
 
 pub use arena_facts::ArenaFacts;
 pub use const_facts::{ConstFacts, read_bool_literal, read_int_literal};
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
-use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_str};
+use literals::read_int;
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts, TrailFacts};

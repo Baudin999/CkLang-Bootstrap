@@ -1,9 +1,95 @@
-//! The literal readers (LC2's fold-once discipline) — split from `lower.rs`
-//! to keep it under the R3 per-file line-count cap.
+//! The literal readers (LC2's fold-once discipline) **and the fold itself** —
+//! split from `lower.rs` to keep it under the R3 per-file line-count cap. The
+//! walk's literal arm lives beside the readers it calls, so a new literal form
+//! adds its reader and its `ExprKind::Const` decision in one place.
 
+use ck_hir::{self as hir, ExprId as HirExprId};
 use ck_span::Span;
 
-use super::LowerError;
+use crate::floor_ir::{ConstVal, ExprId, ExprKind};
+
+use super::{LowerError, Lowering};
+
+impl Lowering<'_> {
+    /// Fold a literal into its primitive [`ExprKind::Const`] (LC2) at its
+    /// **intrinsic** width — the literal self-types (`plan_values_02.md`
+    /// §1.1), so an `Int` is always the default int word and a `Float` the
+    /// default float word; a `Char` decodes to its code point at its leaf's
+    /// 32-bit unsigned repr, a `Bool` to its `0`/`1` truth word at its leaf's
+    /// 8-bit unsigned repr, a `String` decodes its escapes. When the checker
+    /// typed the node at a *different* leaf — the coercion turbofish
+    /// `21::<u8>` — the const rides the ONE [`Lowering::coerce`] entry
+    /// (`convert_lower`); Cranelift constant-folds the wrap, so the emitted
+    /// code is still a single `iconst` at the target width.
+    pub(super) fn lower_lit(
+        &mut self,
+        hid: HirExprId,
+        lit: hir::Lit,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let (kind, intrinsic) = match lit {
+            hir::Lit::Int => (
+                ExprKind::Const(ConstVal::Int {
+                    bits: read_int(self.src, span)?,
+                    ty: ck_hir::LeafRepr::word_int(),
+                }),
+                Some(ck_hir::LeafRepr::word_int()),
+            ),
+            hir::Lit::Float => (
+                ExprKind::Const(ConstVal::Float {
+                    bits: read_float(self.src, span)?,
+                    ty: ck_hir::LeafRepr::word_float(),
+                }),
+                Some(ck_hir::LeafRepr::word_float()),
+            ),
+            hir::Lit::Str => (
+                ExprKind::Const(ConstVal::Str(read_str(self.src, span)?.into_boxed_str())),
+                None,
+            ),
+            // A pattern literal materializes as its raw string value (a
+            // `Pattern` is a `newtype` over `String<256>`, `plan_literals` §3) —
+            // the same `(ptr, len)` string decision as `Str`, reading the
+            // opaque span between the backticks. The DSL inside stays opaque to
+            // lowering (slice 8's engine interprets it).
+            hir::Lit::Pattern => (
+                ExprKind::Const(ConstVal::Str(
+                    read_pattern(self.src, span)?.into_boxed_str(),
+                )),
+                None,
+            ),
+            hir::Lit::Char => (
+                ExprKind::Const(ConstVal::Int {
+                    bits: read_char(self.src, span)?,
+                    ty: self
+                        .leaf_ty_of(hid)
+                        .unwrap_or(ck_hir::LeafRepr::unsigned_word(32)),
+                }),
+                None,
+            ),
+            hir::Lit::Bool => (
+                ExprKind::Const(ConstVal::Int {
+                    bits: read_bool(self.src, span)?,
+                    ty: self
+                        .leaf_ty_of(hid)
+                        .unwrap_or(ck_hir::LeafRepr::unsigned_word(8)),
+                }),
+                None,
+            ),
+            // An exotic literal (`2026-07-20`) carries its `from_literal`-folded
+            // representation word (slice 8d-i·b); it lowers by [`Self::typed_lit_const`].
+            hir::Lit::Typed(_tid, bits) => (self.typed_lit_const(hid, bits), None),
+        };
+        let id = self.builder.alloc(kind, span);
+        self.record_type(id, hid);
+        Ok(match intrinsic {
+            Some(from) => {
+                let to = self.types.types.get(&hid).cloned();
+                self.coerce(id, Some(from), to, span)
+            }
+            None => id,
+        })
+    }
+}
 
 /// Parse an `Int` literal's value from its source span (LC2: folded here, once
 /// — the manifest-read discipline's single reader).

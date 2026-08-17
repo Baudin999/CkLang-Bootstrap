@@ -14,8 +14,14 @@
 //!   [`super::VariantFacts`] — an **all-bare union** (R2d) scrutinee IS its P2.3
 //!   tag word (immediate compare), a **mixed union** (LC5) is a tagged-record
 //!   frame whose tag `Load`s at offset 0 and whose matched arm binds each
-//!   payload subpattern with a `Load` at its slot; a **wildcard** / **binder**
-//!   arm matches unconditionally (a binder binds the scrutinee's word first).
+//!   payload subpattern with a `Load` at its slot; a **type-assert** arm over an
+//!   `or`-union scrutinee (UN1) tests that frame's tag word against each member
+//!   the asserted type covers — one block per tag, a miss falling to the next —
+//!   and binds the payload; a **wildcard** / **binder** arm matches
+//!   unconditionally (a binder binds the scrutinee's word first).
+//! - An arm value is **lifted into the match's `or`-union frame** when the match
+//!   is typed at one (UN1, `union_lower`): that is where `if cond { T } else
+//!   { E }` — the whole surface of a `-> T or E` body — constructs the union.
 //! - A **`when` guard** (R2d) gets a guard block between the pattern test and
 //!   the arm body: guard-false **falls through to the next arm's test block**,
 //!   never the merge — so a guarded catch-all does not end the chain (TY7
@@ -45,17 +51,23 @@
 //! them (guard → arm body subtree → next test), and the merge block **last**.
 //!
 //! **Out of frame** (an honest [`LowerError`], never a half-lowered node): a
-//! list / type-assert / `Rest` / parser-recovered pattern, a nested payload
-//! subpattern, and a mixed union whose layout the driver marked inexpressible.
+//! list / `Rest` / parser-recovered pattern, a binder-less or non-union type
+//! assert, a nested payload subpattern, a mixed union whose layout the driver
+//! marked inexpressible, and an arm value that cannot be lifted into the
+//! match's union frame ([`LowerError::UnionValue`]).
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_span::Span;
 use ck_types::Ty;
 
-use crate::floor_ir::{ExprId, ExprKind, LetBinding, Stmt, StmtKind, Terminator};
+use crate::floor_ir::{BlockId, ExprId, ExprKind, LetBinding, Stmt, StmtKind, Terminator};
 
 use super::match_test::ArmTest;
 use super::{LowerError, Lowering};
+
+/// The scrutinee a chain tests: its synthetic local and its checked type (for
+/// the projection of every synthesized read).
+type Scrut<'t> = (LocalId, Option<&'t Ty>);
 
 /// One arm's exit for the merge: its exit block, the value it produced (`None`
 /// for a statement arm — see [`Lowering::lower_match`]), and the carried `let
@@ -84,9 +96,13 @@ impl Lowering<'_> {
     ) -> Result<Option<ExprId>, LowerError> {
         let match_span = self.hir.expr(hid).span;
         // Reduce every pattern FIRST (the whole match is in or out of frame).
+        // A type-assert arm tests the scrutinee's `or`-union frame, so the
+        // reduction needs the scrutinee's CHECKED type — read here, before the
+        // scrutinee is lowered, since both come from the same side table.
+        let checked = self.types.types.get(&scrutinee).cloned();
         let tests: Vec<ArmTest> = arms
             .iter()
-            .map(|arm| self.arm_test(arm, match_span))
+            .map(|arm| self.arm_test(arm, checked.as_ref(), match_span))
             .collect::<Result<_, _>>()?;
         let (scrut_local, scrut_ty) = self.eval_scrutinee(scrutinee)?;
         // The mut locals threaded across the merge + their pre-match values;
@@ -99,7 +115,7 @@ impl Lowering<'_> {
         for (arm, test) in arms.iter().zip(tests) {
             self.mut_locals.restore(&threaded, &entry);
             let scrut = (scrut_local, scrut_ty.as_ref());
-            let terminal = self.lower_arm(arm, &test, scrut, &mut arm_exits)?;
+            let terminal = self.lower_arm(hid, arm, &test, scrut, &mut arm_exits)?;
             if let Some(exit) = arm_exits.last_mut() {
                 exit.carry = self.mut_locals.snapshot(&threaded);
             }
@@ -224,23 +240,27 @@ impl Lowering<'_> {
     /// projection of the synthesized reads).
     fn lower_arm(
         &mut self,
+        hid: HirExprId,
         arm: &hir::Arm,
         test: &ArmTest,
-        scrut: (LocalId, Option<&Ty>),
+        scrut: Scrut<'_>,
         arm_exits: &mut Vec<ArmExit>,
     ) -> Result<bool, LowerError> {
-        let (scrut_local, scrut_ty) = scrut;
         let pattern_span = arm.pattern.span;
         let body_span = self.hir.expr(arm.body).span;
         let residual = matches!(test, ArmTest::Wildcard | ArmTest::Binder(_));
 
         // The terminal unguarded catch-all: jump straight to the body.
         if residual && arm.guard.is_none() {
-            self.lower_terminal_arm(arm, test, scrut, arm_exits)?;
+            self.lower_terminal_arm(hid, arm, test, scrut, arm_exits)?;
             return Ok(true);
         }
 
         let test_block = self.current;
+        // A union-member arm tests one tag per block, so its extra test blocks
+        // are created HERE — before `matched` — to keep the block-order
+        // invariant (every predecessor's id precedes its successor's).
+        let extra = self.extra_test_blocks(test, pattern_span);
         // The block a successful pattern match hands control to: the guard
         // filter when guarded, else the arm body directly. Both a pattern miss
         // and a failed guard continue at the next test block (created LAST so
@@ -249,49 +269,146 @@ impl Lowering<'_> {
             Some(g) => self.builder.create_block(self.hir.expr(g).span),
             None => self.builder.create_block(body_span),
         };
-        let mut guard_exit = None;
-        if let Some(g) = arm.guard {
-            self.current = matched;
-            self.bind_arm_binder(test, scrut_local, scrut_ty, pattern_span);
-            let cond = self.lower_expr(g)?;
-            guard_exit = Some((self.current, cond));
-        }
+        let guard_exit = self.lower_arm_guard(arm, test, scrut, matched)?;
         let arm_block = match arm.guard {
             Some(_) => self.builder.create_block(body_span),
             None => matched,
         };
         self.current = arm_block;
         if arm.guard.is_none() {
-            self.bind_arm_binder(test, scrut_local, scrut_ty, pattern_span);
+            self.bind_arm_binder(test, scrut.0, scrut.1, pattern_span);
         }
-        let value = self.lower_optional_value(arm.body)?;
-        arm_exits.push(ArmExit {
-            block: self.current,
-            value,
-            carry: Vec::new(),
-        });
+        self.push_arm_exit(hid, arm.body, arm_exits)?;
 
         // The next arm's test block — created after the whole arm subtree, so
         // its predecessors (the test + guard exits) all precede it.
         let next_test = self.builder.create_block(pattern_span);
         if residual {
             // A guarded residual matches unconditionally — straight to the guard.
-            self.builder.terminate(
-                test_block,
-                Terminator::Jump {
-                    block: matched,
-                    args: vec![],
-                },
-            );
+            self.jump(test_block, matched);
         } else {
-            let cond = self.pattern_compare(test, scrut_local, scrut_ty, pattern_span);
-            self.branch(test_block, cond, matched, next_test);
+            let chain = (test_block, extra.as_slice());
+            self.lay_pattern_test(test, chain, scrut, (matched, next_test), pattern_span);
         }
         if let Some((block, cond)) = guard_exit {
             self.branch(block, cond, arm_block, next_test);
         }
         self.current = next_test;
         Ok(false)
+    }
+
+    /// The extra test blocks a **union-member** arm needs: one per member tag
+    /// past the first, since the frame's tag word is compared to each in turn
+    /// (an asserted `data` union covers every one of its variants).
+    fn extra_test_blocks(&mut self, test: &ArmTest, span: Span) -> Vec<BlockId> {
+        let ArmTest::UnionMember { tags, .. } = test else {
+            return Vec::new();
+        };
+        (1..tags.len())
+            .map(|_| self.builder.create_block(span))
+            .collect()
+    }
+
+    /// Lay one arm's pattern test over its block chain: a union-member arm
+    /// tests one tag per block, each miss falling to the next and the last miss
+    /// to `next_test`; every other arm is the one compare on its single block.
+    fn lay_pattern_test(
+        &mut self,
+        test: &ArmTest,
+        chain: (BlockId, &[BlockId]),
+        scrut: Scrut<'_>,
+        targets: (BlockId, BlockId),
+        span: Span,
+    ) {
+        let (matched, next_test) = targets;
+        let ArmTest::UnionMember { tags, .. } = test else {
+            let cond = self.pattern_compare(test, scrut.0, scrut.1, span);
+            self.branch(chain.0, cond, matched, next_test);
+            return;
+        };
+        let blocks: Vec<BlockId> = std::iter::once(chain.0)
+            .chain(chain.1.iter().copied())
+            .collect();
+        for (i, &block) in blocks.iter().enumerate() {
+            let cond = self.union_tag_compare(scrut, tags[i], span);
+            let miss = blocks.get(i + 1).copied().unwrap_or(next_test);
+            self.branch(block, cond, matched, miss);
+        }
+    }
+
+    /// Lower a guarded arm's `when` filter into the matched block (the binder
+    /// binds first — it is in scope for the guard), returning the guard's exit
+    /// block + condition. `None` for an unguarded arm.
+    fn lower_arm_guard(
+        &mut self,
+        arm: &hir::Arm,
+        test: &ArmTest,
+        scrut: Scrut<'_>,
+        matched: BlockId,
+    ) -> Result<Option<(BlockId, ExprId)>, LowerError> {
+        let Some(guard) = arm.guard else {
+            return Ok(None);
+        };
+        self.current = matched;
+        self.bind_arm_binder(test, scrut.0, scrut.1, arm.pattern.span);
+        let cond = self.lower_expr(guard)?;
+        Ok(Some((self.current, cond)))
+    }
+
+    /// Lower an arm's body and record its exit: its block, the value it
+    /// produced — lifted into the match's `or`-union frame when the match is
+    /// typed at one (UN1, `union_lower`) — and a placeholder carry the caller
+    /// fills from the mut-local snapshot.
+    fn push_arm_exit(
+        &mut self,
+        hid: HirExprId,
+        body: HirExprId,
+        arm_exits: &mut Vec<ArmExit>,
+    ) -> Result<(), LowerError> {
+        let value = self.lower_optional_value(body)?;
+        let value = self.lift_arm_value(value, body, hid)?;
+        arm_exits.push(ArmExit {
+            block: self.current,
+            value,
+            carry: Vec::new(),
+        });
+        Ok(())
+    }
+
+    /// Lift an arm's value into the match's `or`-union frame: when the match is
+    /// typed at a union across families, an arm that produced ONE member (or a
+    /// narrower union of the same members) is re-presented in the union's frame
+    /// — the construction half of UN1. Every other match passes its arm values
+    /// through untouched.
+    fn lift_arm_value(
+        &mut self,
+        value: Option<ExprId>,
+        body: HirExprId,
+        hid: HirExprId,
+    ) -> Result<Option<ExprId>, LowerError> {
+        let (Some(value), Some(frame)) = (value, self.union_frame_at(hid)) else {
+            return Ok(value);
+        };
+        let span = self.hir.expr(body).span;
+        let from = self
+            .types
+            .types
+            .get(&body)
+            .cloned()
+            .ok_or(LowerError::UnionValue(span))?;
+        self.lift_into_union(value, &from, (hid, &frame), span)
+            .map(Some)
+    }
+
+    /// Terminate `block` with an unconditional [`Terminator::Jump`].
+    fn jump(&mut self, block: BlockId, target: BlockId) {
+        self.builder.terminate(
+            block,
+            Terminator::Jump {
+                block: target,
+                args: vec![],
+            },
+        );
     }
 
     /// Terminate `block` with a two-way [`Terminator::Branch`].
@@ -317,29 +434,17 @@ impl Lowering<'_> {
     /// any); the chain ends — no reachable arm follows.
     fn lower_terminal_arm(
         &mut self,
+        hid: HirExprId,
         arm: &hir::Arm,
         test: &ArmTest,
-        scrut: (LocalId, Option<&Ty>),
+        scrut: Scrut<'_>,
         arm_exits: &mut Vec<ArmExit>,
     ) -> Result<(), LowerError> {
-        let (scrut_local, scrut_ty) = scrut;
         let arm_block = self.builder.create_block(self.hir.expr(arm.body).span);
         let from = self.current;
-        self.builder.terminate(
-            from,
-            Terminator::Jump {
-                block: arm_block,
-                args: vec![],
-            },
-        );
+        self.jump(from, arm_block);
         self.current = arm_block;
-        self.bind_arm_binder(test, scrut_local, scrut_ty, arm.pattern.span);
-        let value = self.lower_optional_value(arm.body)?;
-        arm_exits.push(ArmExit {
-            block: self.current,
-            value,
-            carry: Vec::new(),
-        });
-        Ok(())
+        self.bind_arm_binder(test, scrut.0, scrut.1, arm.pattern.span);
+        self.push_arm_exit(hid, arm.body, arm_exits)
     }
 }

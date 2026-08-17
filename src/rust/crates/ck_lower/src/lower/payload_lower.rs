@@ -346,13 +346,22 @@ impl Lowering<'_> {
         }
     }
 
-    /// Reject a mixed-union value in a position that does not compose yet (a
-    /// call argument, a record field, a list element, an `==` operand) — a
-    /// real spanned [`LowerError::PayloadValue`], never a silently-aliased
-    /// frame pointer.
+    /// Reject a **frame-shaped union value** in a position that does not
+    /// compose yet (an effect-op argument, a record field, a list element, an
+    /// `==` operand) — a real spanned error, never a silently-aliased frame
+    /// pointer. Both union frames answer here for one reason: a mixed `data`
+    /// union's tagged record (LC5) and an `or`-union's tagged frame (UN1) are
+    /// each ONE base pointer, and every position below would store that pointer
+    /// where the words belong.
     pub(super) fn reject_payload_value(&self, hid: HirExprId) -> Result<(), LowerError> {
+        let span = self.hir.expr(hid).span;
         if self.is_mixed_union_typed(hid) {
-            return Err(LowerError::PayloadValue(self.hir.expr(hid).span));
+            return Err(LowerError::PayloadValue(span));
+        }
+        if let Some(ty) = self.types.types.get(&hid)
+            && self.union_frame_of_ty(ty).is_some()
+        {
+            return Err(LowerError::UnionValue(span));
         }
         Ok(())
     }

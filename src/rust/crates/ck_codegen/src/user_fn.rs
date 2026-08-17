@@ -29,7 +29,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlagsData, Signature, Type, Value, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlagsData, Signature, Type, Value};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -147,11 +147,13 @@ fn abi_types(
         // A **mixed** (payload-carrying) union crosses by value as its
         // tagged-record frame's word sequence (FC-b — the shared `RecordLayouts`
         // row `data`-is-sugar makes a union frame a record); an **all-bare**
-        // union has no row and keeps its one P2.3 tag word.
-        Ty::Union(_) => super::value::abi_layout_of(ty, record_layouts).map_or_else(
-            || vec![types::I64],
-            |layout| super::value::repr_types(&ValueRepr::Record(Arc::clone(layout)), pointer),
-        ),
+        // union keeps its one P2.3 tag word; and an `or`-union across families
+        // (UN1) crosses as its STRUCTURAL tagged frame, resolved through the
+        // very same [`ck_lower::layout`] type-side law the value side uses
+        // ([`super::value::abi_layout_at`]) — held to one law here because a
+        // signature that disagreed with the argument it is handed is a verifier
+        // error, not a diagnostic.
+        Ty::Union(_) => super::value::union_abi_types(ty, pointer, leafs, record_layouts),
         // A **tuple** crosses as its components' words in order, fully flattened
         // (FC-a, the positional spelling): the SAME law a record crosses by,
         // applied to the components the `Ty::Tuple` carries inline. Recursing on
