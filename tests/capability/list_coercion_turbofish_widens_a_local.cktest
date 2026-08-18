@@ -1,0 +1,55 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the LIST parity of `string_coercion_turbofish_widens_a_local`.
+//
+// Law:     `plan_values_02.md` §1.4's container clause is written over
+//          "container → same-constructor, same-element-type container (bound
+//          differs only)", and §5 closes with "There is ONE coercion, ONE
+//          default-bound rule, ONE boundary ABI. If a fix introduces a second
+//          path for a specific type, it is wrong."
+// Position: the coercion turbofish on a non-literal `List` receiver, widening,
+//          in argument position.
+//
+// This cell exists to make that last sentence checkable. The defect it rode in
+// with was reported against `String` and is easy to close against `String`:
+// `interner.string_id()` is right there, and `synth_string_literal` already
+// uses it. A one-type fix would leave this cell red while its sibling went
+// green, which is precisely the divergence §5 forbids and the shape a reviewer
+// cannot see by reading the diff.
+//
+// So the clause is keyed on the SHAPE instead — a `Ty::Nominal` pair with the
+// same constructor and the same element arguments, differing only in the
+// `Ty::Value` bound. `List<Int, 2>` and `List<Int, 8>` are that pair for the
+// same reason `String<2>` and `String<64>` are, and both carry the identical
+// two-word `(| position, len |)` descriptor (`Types.ck` L0 — "a list value and
+// a string value are two words for the same reason"), so the retype is zero
+// instructions on either. One reader, two types, no arm naming either.
+//
+// THE PARENTHESES ARE NOT STYLE. `a::List<Int, 8>` — the same coercion with a
+// bare identifier receiver — does not PARSE: after an identifier the parser
+// reads `::Name` as a path segment and cannot carry generic arguments on one,
+// so the `<` that follows is taken for the less-than operator and the line dies
+// at E0146 / E0048. Wrapping the receiver routes the same coercion through the
+// general postfix surface, whose target is a full `TypeRef`. The bare-alias
+// spelling (`x::String`, no arguments) parses on either receiver, which is why
+// the `String` sibling needs no parentheses and this cell does. That parse gap
+// is its own cell (`coercion_turbofish_with_type_arguments_needs_parentheses`).
+//
+// Discriminates: the local is annotated `List<Int, 2>` and the parameter
+// declares `List<Int, 8>`, so without the coercion this is E0702; and the exit
+// code runs through the call, so admitting the call without carrying the
+// descriptor cannot reach 42.
+
+mod Main
+
+fn widen(xs: List<Int, 8>) -> Int = 7
+
+fn main() -> Int {
+  let a: List<Int, 2> = [1, 2];
+  widen((a)::List<Int, 8>) + 35
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,56 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — an actor's `let mut` is a state FIELD, not a `let`
+//         binding, and a field initializer is a strict construction site. The
+//         `let` spelling is what makes it surprising.
+// CELL: `let mut tag: String = "ab"` in an actor's state block.
+//
+// Law:     `plan_values_02.md` §1a — coercion happens "only where the target is
+//          written", at exactly two sites: the `let` ANNOTATION (§1.2-§1.3) and
+//          the coercion turbofish `e::T` (§1b). A record field's type is
+//          written in the DECLARATION, not at the construction site, so
+//          building a record coerces nothing — which is the same rule
+//          `string_literal_ties_exactly_like_a_list_literal` pins at a plain
+//          record literal.
+// Position: an actor's state slot, literal initializer, alias-width annotation.
+//
+// The mechanism is the desugar, and reading the diagnostic makes it plain: the
+// error's span lands on generated source the author never wrote —
+//
+//     fn ck_start_at(sup: usize, region: usize) -> ActorId {
+//       let c = Main { id: 0::usize, sup: sup, tick: TickHandle(0::usize),
+//                      tag: "ab" };
+//
+// — an ordinary RECORD LITERAL. The state block is lowered to the actor's own
+// record and every `let mut` becomes a field; the initializer is carried over
+// verbatim into the construction, where §1a says no coercion happens. `"ab"` is
+// `String<2>`, the field is `String<64>`, E0702. Nothing in that chain is
+// special to `String` — it is what a record field does — and nothing in it is
+// special to actors either.
+//
+// WHY IT IS STILL WORTH A CELL. The author wrote `let … : String = …`, which is
+// the one syntax the language guarantees coerces. It reads as the §1.3 slot,
+// it is spelled as the §1.3 slot, and it is not the §1.3 slot; the annotation
+// is a field TYPE wearing a `let`'s clothes. And the diagnostic points at a
+// line that does not exist in any file, which is close to the worst possible
+// place to learn this.
+//
+// The escape is the same one token the rest of the surface uses, and it runs
+// (measured): `let mut tag: String = "ab"::String;` gives `runs: 0`. So the
+// strict site has its lawful spelling — this cell pins that the `let`-shaped
+// one is not it.
+//
+// Probed 2026-08-18.
+
+mod Main
+
+actor Main {
+
+  let mut tag: String = "ab";
+
+  fn spawn() -> Unit {}
+}
+
+# capability
+
+typecheck: E0702

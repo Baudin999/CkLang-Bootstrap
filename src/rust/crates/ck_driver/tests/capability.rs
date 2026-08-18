@@ -94,19 +94,51 @@ use ck_driver::run::RunError;
 // `list_literal_at_the_declared_maximum` (128 elements, runs) and
 // `list_literal_past_the_declared_maximum_refuses` (129, E0148). Both marked,
 // neither BROKEN, so the other two ratchets do not move.
+// The Equals auto-derive, 2026-08-18: 440 -> 442. The derive's two
+// discriminating cells land with the body that makes them pass —
+// `auto_derived_equals_discriminates_on_a_field` (fields differ -> 7, so a body
+// that answered `true` blindly cannot pass) and
+// `auto_derived_equals_not_equals_is_derived_too` (the `!=` glyph, so the
+// derived impl owes `not_equals` as well as `equals`). The fixed cell itself is
+// a RENAME (`auto_derived_equals_on_a_record_does_not_lower` ->
+// `auto_derived_equals_on_a_record`), which holds this count.
 //
-// The console, 2026-08-18: 440 -> 446. `Stdio` + `effect Console` land as the
+// The coercion turbofish on a container, 2026-08-18: 442 -> 447. The written
+// coercion `x::String` performed nothing on a non-scalar receiver and said
+// nothing about it, so §1a's strict `fn` boundary had no escape at all and
+// every `String` wider than its literal died at E0702 / E0722. Three cells land
+// with the clause that fixes it — `string_coercion_turbofish_widens_a_local`
+// (the accepting side), `string_coercion_turbofish_refuses_a_narrowing` (the
+// §1.4 fit gate, the same clause refusing), and
+// `list_coercion_turbofish_widens_a_local` (the parity that makes "no second
+// path for a specific type" checkable) — and two more pin what the same probe
+// found and deliberately did NOT fix:
+// `coercion_turbofish_with_type_arguments_needs_parentheses` (the parse gap)
+// and `a_let_slot_narrows_a_computed_bound_unchecked` (the owner fork).
+//
+// The `String` surface probe, 2026-08-18: 447 -> 454. Seven cells recording
+// what a systematic sweep of the type found and this commit did not change —
+// one positive (`a_string_payload_crosses_the_actor_boundary`, with a measured
+// control), four gaps (`a_module_const_string_does_not_fold`,
+// `string_size_of_is_composed_but_never_implemented`,
+// `string_ord_is_composed_but_never_implemented`,
+// `collection_len_on_a_string_does_not_lower`) and two BY DESIGN refusals whose
+// diagnostics send the reader the wrong way
+// (`a_show_impl_returning_a_bare_string_literal_refuses`,
+// `an_actor_state_slot_does_not_coerce_a_string`).
+//
+// The console, 2026-08-18: 454 -> 460 (merged; the branch measured 440 -> 446
+// against the pre-`String` trunk). `Stdio` + `effect Console` land as the
 // standard library's console (`tests/corpus/stdlib/Stdio.ck`), and six cells
 // land with them. Five are WORKS and pin the unit's own laws — allocation-free
 // integer rendering, the `-1` end-of-input sentinel that exists because
 // `String` cannot be empty, one chunk splitting into two lines, an over-long
 // line keeping its tail, and the effect answering through a caller's region
 // because an operation may not return a length. The sixth is BROKEN and was
-// found by building them: `a_floor_load_in_a_test_fn_body_does_not_lower`, so
-// `BROKEN_CELL_COUNT` moves 43 -> 44 in this commit. It blocked nothing — the
-// console routes around it through `Stdio::last_len`, which is the better
-// surface regardless.
-const CELL_COUNT: usize = 446;
+// found by building them: `a_floor_load_in_a_test_fn_body_does_not_lower`. It
+// blocked nothing — the console routes around it through `Stdio::last_len`,
+// which is the better surface regardless.
+const CELL_COUNT: usize = 460;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -570,16 +602,78 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // rename, so `CELL_COUNT` holds at 440) and declares `runs: 42`. It carried an
 // OWNER CALL — "is a variant module-private in element position?" — which the
 // fix answers: it is not, in any position.
-// The console, 2026-08-18: 43 -> 44, and this is the raise the gate's own
-// message sanctions ("pinning a newly found bug is good work"). Building
-// `Stdio` found that `Floor::load::<Int>` written directly in a `test fn` body
-// reaches codegen unresolved while the `Floor::store` one line above it lowers,
-// and while the SAME load reached through a cross-module `fn` (`Alloc::read`)
-// lowers on both entries — so the defect is which bodies the test entry stamps,
-// not the leaf. Pinned by `a_floor_load_in_a_test_fn_body_does_not_lower`. It
-// blocks nothing: the console reads its control block through
-// `Stdio::last_len`, a cross-module call that was the better surface anyway.
-const BROKEN_CELL_COUNT: usize = 44;
+// THE DERIVE HAD NO BODY, 2026-08-18: 43 -> 42. `record … composes Equals` was
+// real to the front end and absent from the back half: coherence phase 2
+// (`ck_types::coherence::register_derives`) allocated an `ImplId` carrying a span
+// and NO methods, which is enough for `T is Equals` to probe Yes — so `p == q`
+// resolved, typed `Bool`, and `ckc check` reported the program CLEAN — and then
+// codegen found no `FnId` behind it and fell through every arm of
+// `emit_call_value` to `unsupported Floor IR form`. The row existed; the body
+// never had, and the comment above phase 2 said so ("the derived body is
+// deferred with the instantiation set").
+//
+// `ck_load::derive` now writes that body, source-to-source, on the §2a actor
+// desugar's precedent (`plan_traits.md` §3: "there is no compiler-level `==`",
+// so a derive owes a real hand-writable impl, never a codegen arm). The pass is
+// project-global — derivability is: a field's `Equals` may live in another
+// module — and it CONSUMES the sugar, cutting `Equals` out of the `composes`
+// clause so the page carries the impl instead of a clause anything downstream
+// has to interpret. `ck_types` was not touched: with the clause gone, phase 2
+// never sees the record, and the generated impl registers through phase 1 like
+// any hand-written one.
+//
+// It derives only where the equality it is about to write genuinely resolves —
+// a field type reaching a REAL `impl Equals<…>`, or another derived record. That
+// is stricter than **E0711**, deliberately: a `data … composes Equals` holds a
+// coherence row that no `==` can reach (its values type as the VARIANTS — the
+// still-OPEN `data_sum_composes_equals_has_no_equals_method`), so E0711 passes a
+// record like the stdlib's `LogLine { level: LogLevel, … }` that a generated
+// body would fail on, and `LogLine` is in every app's closure. Records that miss
+// the bar — `snake`'s `Player { body: List<Pos, 256>, … }` — keep their clause,
+// their bodyless row, and today's behaviour byte for byte; what blocks them is
+// `Equals` over a `List` and over a `data`, not the derive.
+//
+// The cell is renamed to `auto_derived_equals_on_a_record` (the old name stated
+// the bug) and declares `runs: 42`. Two cells land with it, so `CELL_COUNT`
+// moves 440 -> 442: `auto_derived_equals_discriminates_on_a_field` (the same
+// program with `y` differing — 7, so the body reads every field) and
+// `auto_derived_equals_not_equals_is_derived_too` (the `!=` glyph, so the derive
+// owes both of the trait's methods). Neither is BROKEN, so this ratchet moves
+// only for the cell that was fixed.
+// The coercion turbofish on a container, 2026-08-18: 42 -> 43, and the
+// direction is worth reading rather than counting.
+// `list_concat_bound_does_not_narrow_through_the_turbofish` came OFF the list
+// (-1): it pinned "the pin is simply not consulted", and it is consulted now.
+// Two newly-probed defects went ON (+2), neither of them a regression:
+// `coercion_turbofish_with_type_arguments_needs_parentheses`, where
+// `x::String<128>` dies in the PARSER at E0146 because a path segment cannot
+// carry generic arguments; and `a_let_slot_narrows_a_computed_bound_unchecked`,
+// where the `let` slot's fit gate reads only a LITERAL measure and so lets a
+// non-literal initializer assert any bound it likes. The second is an owner
+// fork, not an unfixed bug: gating it deletes the only spelling of a bounded
+// list write the language has.
+//
+// The `String` surface probe, 2026-08-18: 43 -> 47. Four newly pinned gaps,
+// none of them regressions and none of them fixed here: a `String`-typed module
+// `const` cannot be READ (`lower: ConstUnfoldable` in all four measured
+// corners, so it is the const folder and not the coercion); `Sized::size_of`
+// and `Ord` are both in `String`'s `composes` clause with no impl answering
+// either; and `Collection::len` on a `String` type-checks against an impl for a
+// trait `String` does not compose, then fails to lower. The last three are one
+// defect wearing three faces — a `composes` clause is read back in NEITHER
+// direction.
+//
+// The console, 2026-08-18: 47 -> 48 (merged; the branch measured 43 -> 44
+// against the pre-`String` trunk). Building `Stdio` found that
+// `Floor::load::<Int>` written directly in a `test fn` body reaches codegen
+// unresolved while the `Floor::store` one line above it lowers, and while the
+// SAME load reached through a cross-module `fn` (`Alloc::read`) lowers on BOTH
+// entries — so the defect is which bodies the test entry stamps, not the leaf.
+// Pinned by `a_floor_load_in_a_test_fn_body_does_not_lower`. It blocks nothing:
+// the console reads its control block through `Stdio::last_len`, a cross-module
+// call that was the better surface anyway. This is the raise the gate's own
+// message sanctions ("pinning a newly found bug is good work").
+const BROKEN_CELL_COUNT: usize = 48;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

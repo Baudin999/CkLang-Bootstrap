@@ -326,6 +326,10 @@ pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
     // reporting its E0736 twice rather than trying to make the two calls
     // partition the file set.
     ctx.expand_shells();
+    // The `Equals` auto-derive (`crate::derive`). It runs AFTER the shell
+    // expansion because that pass regenerates a page from its `written_src`,
+    // which would discard a generated impl appended before it.
+    ctx.derive_equals();
     if let Some(d) = ctx.check_entry_is_exported() {
         ctx.diagnostics.push(d);
     }
@@ -614,6 +618,37 @@ impl Ctx<'_> {
             f.parse_diagnostics = parsed.diagnostics;
             f.plex_seats = plex_seats;
             f.root_start = root;
+        }
+    }
+
+    /// Expand every `record … composes Equals` in the closure to a real
+    /// `impl Equals<…>` (`crate::derive`), re-lexing and re-parsing each page
+    /// the expansion touched — the same regenerate-and-re-parse step
+    /// [`Self::expand_shells`] performs, for the same reason: every later
+    /// stage must see ordinary CkLang, never a clause it has to interpret.
+    ///
+    /// Project-global rather than per-page because derivability is: a record's
+    /// field may name a type whose `impl Equals` lives in another module.
+    fn derive_equals(&mut self) {
+        let pages: Vec<(usize, &str, &SyntaxNode)> = self
+            .files
+            .iter()
+            .enumerate()
+            .map(|(i, f)| (i, f.src.as_str(), &*f.tree))
+            .collect();
+        let edits = crate::derive::EqualsDerive::scan(&pages).edits();
+        for edit in edits {
+            let i = edit.file;
+            let (file, path) = (self.files[i].file, self.files[i].path.clone());
+            let expanded = edit.apply(&self.files[i].src);
+            let (new_src, lexed) = self.lex_file(file, &path, expanded);
+            let typed_literals = lexed.typed_literals.clone();
+            let parsed = parse(file, lexed);
+            let f = &mut self.files[i];
+            f.src = new_src;
+            f.tree = Arc::new(parsed.tree);
+            f.typed_literals = typed_literals;
+            f.parse_diagnostics = parsed.diagnostics;
         }
     }
 

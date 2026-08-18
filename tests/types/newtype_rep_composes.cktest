@@ -29,7 +29,7 @@ E0722: 20, 27
 
 # expected: diagnostics
 
-error[E0722]: returning `Str<8>` is outside the declared surface `Str<64>`
+error[E0722]: returning `Str<8>` is outside the declared surface `Str<64>` — the two differ only in their size bound, and a boundary coerces nothing in either direction; coerce at the site with `(value)::Str<64>`
   note: declared return here
   --> /src/RepComposes.ck:20:27
    |

@@ -1,0 +1,56 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `x::String` on a LOCAL — the coercion turbofish carrying a `String`
+//       value across a strict `fn` boundary whose declared width is wider.
+//
+// Law:     `plan_values_02.md` §1a — "the `fn` boundary is not a coercion site
+//          — in neither direction … an argument's type must already equal the
+//          parameter's type, or the programmer coerces it explicitly with a
+//          turbofish." §5's ≤1-instruction coercion law then says what that
+//          turbofish COSTS on a `String`: "an identity retype — a coercion
+//          between two types whose lowered word layout is identical (e.g. the
+//          `String<6> → String<64>` widening: the same `(position, len)` pair,
+//          the bound is type-level only) — is ZERO instructions and lowers as a
+//          no-op."
+// Position: the letter-led coercion `x::Name` on a non-literal receiver, in
+//          argument position.
+//
+// This cell is the LOAD-BEARING half of the strict-boundary law, and until
+// 2026-08-18 it did not exist. §1a is explicit that the call-site verbosity is
+// "accepted, not a defect to fix … load-bearing" — but that only holds if the
+// verbose spelling WORKS. It did not: `synth_local_ref` returned a non-scalar
+// local's type unchanged, so `a::String` was a written coercion that performed
+// nothing and reported nothing, and the E0702 fired anyway on the value the
+// author had just coerced. There was no spelling at all — the author's only
+// route across the boundary was to launder the value through an annotated
+// `let`, which is a different surface with a different law.
+//
+// The fix is the OTHER clause of §1.4, not a new one: the scalar clause
+// (`ireduce`/`sextend`) is a width conversion and a `String` has no width to
+// convert, but the CONTAINER clause — same constructor, same element types,
+// bound differs, fit-gated one-way — governs exactly this pair. Both clauses
+// were already written; only the container one was unreachable from a
+// non-literal receiver. `crate::coerce::coerce_container_into` is its single
+// home, keyed on the SHAPE (a `Ty::Nominal` whose value argument is the only
+// difference), so `List` rides it too
+// (`list_coercion_turbofish_widens_a_local`) and no arm names a type.
+//
+// Discriminates: `"hi"` is annotated into a `String<2>` slot, so the local is
+// genuinely narrower than the `String<64>` the parameter declares — without the
+// coercion this is E0702. And `widen` returns a value the exit code depends on,
+// so a compiler that admitted the call but dropped the two-word descriptor
+// cannot reach 42 by accident.
+
+mod Main
+
+fn widen(s: String) -> Int = 7
+
+fn main() -> Int {
+  let a: String<2> = "hi";
+  widen(a::String) + 35
+}
+
+# capability
+
+runs: 42

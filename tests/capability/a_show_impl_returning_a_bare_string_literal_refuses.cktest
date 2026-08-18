@@ -1,0 +1,70 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — §1a's strict-out boundary, applying to the single most
+//         common line an author will ever write against it. The one-token fix
+//         is `"p"::String`, and the diagnostic does not say so.
+// CELL: `impl Show<P> { fn show(x: P) -> String = "p" }` — a string literal in
+//       RETURN position of a trait impl method.
+//
+// Law:     `plan_values_02.md` §1a — "the `fn` boundary is not a coercion site
+//          — in neither direction … a returned value's type must already equal
+//          the return type, or the programmer coerces it explicitly with a
+//          turbofish. The boundary is symmetric: strict in, strict out." And,
+//          explicitly: "The call-site verbosity is accepted, not a defect to
+//          fix … the deliberate price of 'strict in, strict out,' and
+//          LOAD-BEARING … Do not reintroduce it."
+// Position: the implicit return of an impl method, literal initializer.
+//
+// `"p"` self-types `String<2>` (§2 — one byte, `bucket(1) = 2`) and the
+// declared surface is the alias `String`, which IS `String<64>`. Two is not
+// sixty-four, the boundary coerces nothing, and E0722 is the law working. This
+// cell is marked BY DESIGN rather than BROKEN for that reason, and it must not
+// be "fixed" by teaching the boundary to widen — that is the pin channel §1a
+// deletes, and every `Money<USD>`/`Money<EUR>` and `Length<Mm>`/`Length<Inch>`
+// confusion the value-type law exists to catch rides the same strictness
+// (§4d).
+//
+// IT IS RECORDED ANYWAY, AND AT LENGTH, because being lawful is not the same as
+// being discoverable. `Show::show(x) -> String` is the most-implemented
+// signature in the language, "return a short fixed string" is the most obvious
+// body it will ever have, and E0722 — "returning `String<2>` is outside the
+// declared surface `String<64>`" — names two types the author never wrote,
+// mentions no remedy, and invites exactly the wrong conclusion: that `String`
+// and `String<64>` are different types, or that the alias is broken. Neither is
+// true. Three lawful spellings all run (each measured):
+//
+//     fn show(x: P) -> String = "p"::String              // the coercion, §1b
+//     fn show(x: P) -> String { let s: String = "p"; s } // the `let` slot, §1.3
+//     fn show(x: P) -> String<2> = "p"                   // meet the boundary
+//
+// The middle one is what `Types.ck` and `Prelude.ck` reach for throughout, and
+// it is worth seeing why it is not ceremony: the `let` ANNOTATION is a written
+// target and therefore a genuine coercion site (§1.2-§1.3), so the value is
+// widened before the boundary ever sees it. The boundary stays strict; the
+// author moved the coercion to a place the law allows.
+//
+// THE REAL DEFECT HERE IS THE DIAGNOSTIC, not the rule. E0722 could name the
+// remedy — it knows both types and the §1b spelling is mechanical from them —
+// and until it does, this cell is the place the next reader lands.
+//
+// Discriminates: `main` reads the returned length back, so the fixture
+// distinguishes "the impl compiled" from "the impl returned a live string".
+//
+// Probed 2026-08-18.
+
+mod Main
+
+record P { n: Int }
+
+impl Show<P> {
+  fn show(x: P) -> String = "p"
+}
+
+fn main() -> Int {
+  let s = Show::show(P { n: 1 });
+  match Bytes::str_len(s) == 1 { true -> 42, false -> 7 }
+}
+
+# capability
+
+typecheck: E0722

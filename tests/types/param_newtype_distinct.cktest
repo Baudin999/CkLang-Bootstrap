@@ -20,7 +20,7 @@ E0722: 11, 32
 
 # expected: diagnostics
 
-error[E0722]: returning `Name<5>` is outside the declared surface `Name<8>`
+error[E0722]: returning `Name<5>` is outside the declared surface `Name<8>` — the two differ only in their size bound, and a boundary coerces nothing in either direction; coerce at the site with `(value)::Name<8>`
   note: declared return here
   --> /src/ParamNewtype.ck:11:32
    |

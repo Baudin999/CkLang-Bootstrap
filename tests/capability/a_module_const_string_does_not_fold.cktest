@@ -1,0 +1,56 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a module `const` of `String` type cannot be READ; every
+//         reference is `lower: ConstUnfoldable`, at every width, with or
+//         without a coercion turbofish.
+// CELL: `const tag: String = "ab"` — a `String`-typed module constant, at its
+//       reference.
+//
+// Law:     `docs/03-types.md` · "`const`" declares the form with no type
+//          restriction, and `Types.ck` itself opens with
+//          `const name: String = "…"` in every `project.ck` the compiler reads.
+//          `plan_values_02.md` §4a puts a `String` on the same footing as every
+//          other POD: "two words — `(position: I64, len: I64)`". Two words of
+//          rodata is exactly what a constant is made of.
+// Position: LOWERING, at the reference — not at the declaration.
+//
+// The declaration is accepted. `ckc check` is clean and so is a program that
+// declares the const and never reads it (measured: `runs: 42` with the const
+// dead). The failure is entirely in the READ, which is what makes it easy to
+// miss: a `String` const is a line the compiler swallows and then cannot honour.
+//
+// MEASURED IN ALL FOUR CORNERS, so the shape of the gap is not a guess:
+//
+//   const tag: String    = "ab";   read           lower: ConstUnfoldable
+//   const tag: String    = "ab"::String;  read    lower: ConstUnfoldable
+//   const tag: String<2> = "ab";   read           lower: ConstUnfoldable
+//   const tag: String<2> = "ab";   NOT read       runs
+//
+// So it is neither the alias, nor the width, nor the missing coercion — the
+// third row is an exact-width literal into an exact-width slot, the corner
+// where nothing needs coercing at all. It is the const FOLDER, which has no
+// answer for a two-word value. `const k: Int = 42` folds and runs (measured),
+// so the folder works; it works on scalars.
+//
+// WHY IT MATTERS OUT OF PROPORTION TO ITS SIZE: `project.ck` — the manifest
+// every single CkLang project carries — is `const name: String = "…"`. That
+// line lowers today only because nothing reads it. The moment a program wants
+// its own name it meets this cell.
+//
+// The neighbouring diagnostic is also wrong in a way worth recording: a
+// coercion turbofish on the const reference (`tag::String`) is E0301, "cannot
+// find `tag` in this scope" — resolution does not treat a module const as a
+// value head the way it treats a local, so the §1b coercion surface is not
+// even reachable there. That is a second defect wearing this one's clothes.
+//
+// Probed 2026-08-18.
+
+mod Main
+
+const tag: String = "ab";
+
+fn main() -> Int = match Bytes::str_len(tag) == 2 { true -> 42, false -> 7 }
+
+# capability
+
+lower: ConstUnfoldable

@@ -51,8 +51,8 @@ Resolving it means splitting the driver root — a slice, not a cleanup.
 
 | Ledger | Value | Direction |
 |---|---|---|
-| `CELL_COUNT` | 440 | equality |
-| `BROKEN_CELL_COUNT` | 43 | down on a fix, up to pin a new bug |
+| `CELL_COUNT` | 442 | equality |
+| `BROKEN_CELL_COUNT` | 42 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 145 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -283,10 +283,32 @@ can be read in a method body. Today both spellings are compiler walls —
 cannot read it) and `= c.size` is **E0718**. So the rename and that body-side
 binder work land together, or `size_of` stays E0728 with a tidier trait name.
 
-Note `composes` clauses are **never read back** by the compiler — measured. A
-clause with no matching impl checks clean. That is itself a hole worth a cell.
+Note `composes` clauses were **never read back** by the compiler — measured. A
+clause with no matching impl checked clean. That is no longer true of the one
+clause the docs promise a body for: since 2026-08-18 `record … composes Equals`
+is expanded by `ck_load::derive` into a real `impl Equals<…>` (§4c). Every OTHER
+composed trait is still a clause nothing reads back, and that is still a hole
+worth a cell.
 
-### 4c. The 43 BROKEN cells (ruling 2)
+### 4c. The 42 BROKEN cells (ruling 2)
+
+**Closed 2026-08-18, 43 → 42: the derive had no body.**
+`auto_derived_equals_on_a_record_does_not_lower` is fixed and renamed
+`auto_derived_equals_on_a_record`. Coherence phase 2 allocated an `ImplId` with a
+span and NO methods — enough for `T is Equals` to probe Yes, so `p == q`
+resolved, typed `Bool`, and `ckc check` reported CLEAN — and codegen then found
+no `FnId` behind it and died on `unsupported Floor IR form`. The row existed; the
+body never had, and the comment above the phase said as much. `ck_load::derive`
+now writes it source-to-source on the §2a actor desugar's precedent
+(`plan_traits.md` §3: "there is no compiler-level `==`"), consuming the `Equals`
+token from the clause so `ck_types` needed no change at all. It expands only
+where the equality it writes genuinely resolves — stricter than **E0711**, which
+passes a record whose field is a `data` (the still-OPEN
+`data_sum_composes_equals_has_no_equals_method`), a shape the stdlib's `LogLine`
+has and every app's closure carries. Records out of reach — `snake`'s `Player {
+body: List<Pos, 256>, … }` — keep their clause and their behaviour byte for byte.
+`CELL_COUNT` 440 → 442 for the two discriminating cells that land with it
+(fields-differ → 7, and the `!=` glyph).
 
 **Opened 2026-08-18, 43 → 44: `a_floor_load_in_a_test_fn_body_does_not_lower`.**
 Found building the console (§4g). `Floor::load::<T>` written directly in a

@@ -24,6 +24,10 @@
 //! [`crate::value_turbofish::coerce_scalar_into`], which is likewise the single
 //! home for its half.
 
+use ck_diag::Diagnostic;
+use ck_span::Span;
+
+use crate::diag::e0715;
 use crate::{ConstValue, Ty};
 
 /// The bound `N` of a bounded container type — the sole [`Ty::Value`] argument
@@ -63,6 +67,23 @@ fn element_args(args: &[Ty]) -> Vec<&Ty> {
 /// self-type carries `bucket(measure)`, which over-states it (`[1, 2, 3]` is
 /// `List<Int, 4>` but measures 3), and §1.4 gates on the real measure alone.
 pub(crate) fn over_measured_bound(source: &Ty, measure: u64, target: &Ty) -> Option<u64> {
+    let bound = rebound_target_bound(source, target)?;
+    (measure > bound).then_some(bound)
+}
+
+/// The target's bound when §1.4's container clause **governs** the pair
+/// `source → target` at all — same constructor, same element types, and a
+/// bound on the target to gate against. `None` says the clause is silent about
+/// this pair (a different constructor, a different element type, or an
+/// unbounded side), which is not the same as saying the coercion is total: the
+/// caller keeps whatever answer it had.
+///
+/// Split out of [`over_measured_bound`] because two questions hang on it and
+/// only one of them needs a measure. *Does this clause govern?* is what a
+/// coercion **surface** asks before it retypes a value; *does the value fit?*
+/// is what it asks after. One reader answers both, so a change to what counts
+/// as a re-bound cannot move one and leave the other behind.
+pub(crate) fn rebound_target_bound(source: &Ty, target: &Ty) -> Option<u64> {
     let (
         Ty::Nominal {
             id: from,
@@ -81,8 +102,69 @@ pub(crate) fn over_measured_bound(source: &Ty, measure: u64, target: &Ty) -> Opt
     if from != to || element_args(from_args) != element_args(to_args) {
         return None;
     }
-    let bound = container_bound(to_args)?;
-    (measure > bound).then_some(bound)
+    container_bound(to_args)
+}
+
+/// The **measure the compiler has** for a value whose content it cannot read —
+/// the value's own declared bound.
+///
+/// §1.4 gates a container re-bound on the source's *measure*, and a literal
+/// hands its exact one straight over ([`crate::check_lit`]'s `literal_measure`).
+/// Every other value — a local, a call result, a `++` — has no measure at
+/// compile time; what the compiler holds instead is the bound, the largest
+/// content the value could carry. Reading the bound as the measure is
+/// conservative in the only direction that is safe: a widening still fits
+/// (`String<64>` into `String<128>`: `64 ≤ 128`), and a narrowing the compiler
+/// cannot prove is refused rather than assumed.
+pub(crate) fn declared_measure(source: &Ty) -> Option<u64> {
+    match source {
+        Ty::Nominal { args, .. } => container_bound(args),
+        _ => None,
+    }
+}
+
+/// §1.4's container clause applied to a value the checker cannot measure — the
+/// **identity retype** of `plan_values_02.md` §5's ≤1-instruction coercion law:
+///
+/// > an identity retype — a coercion between two types whose lowered word
+/// > layout is identical (`ValueRepr` equality; e.g. the `String<6> →
+/// > String<64>` widening: the same `(position, len)` pair, the bound is
+/// > type-level only) — is **zero** instructions and lowers as a no-op.
+/// > Fit-gating (§1.4, one-way widening) is checked before lowering; the
+/// > lowering itself changes nothing.
+///
+/// So the reshape costs nothing and the whole operation is this fit gate.
+/// Returns the written `target` when the coercion is total, `Ty::Unknown` on
+/// over-measure (**E0715** — over-measure has no operation), and `source`
+/// untouched when this clause does not govern the pair, so a caller that has
+/// another law to apply still gets its value back.
+///
+/// This is the *bound-only* re-bound §5 keeps in the compiler. The one it
+/// permanently does not — "an inline-capacity container re-bound, a copy loop
+/// over a dynamic length" — is a different pair: it changes the word layout,
+/// so [`rebound_target_bound`] never admits it and it falls out here as "not
+/// governed", never as a silent copy.
+pub(crate) fn coerce_container_into(
+    source: Ty,
+    target: &Ty,
+    target_span: Span,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let (Some(bound), Some(measure)) = (
+        rebound_target_bound(&source, target),
+        declared_measure(&source),
+    ) else {
+        return source;
+    };
+    if measure > bound {
+        diagnostics.push(e0715(
+            usize::try_from(measure).unwrap_or(usize::MAX),
+            bound,
+            target_span,
+        ));
+        return Ty::Unknown;
+    }
+    target.clone()
 }
 
 #[cfg(test)]
@@ -104,6 +186,11 @@ mod tests {
 
     fn ids() -> (TypeId, TypeId) {
         (TypeId(0), TypeId(1))
+    }
+
+    /// Any span: these tests read the diagnostic's CODE, never its location.
+    fn span() -> Span {
+        Span::empty(ck_span::FileId(0), ck_span::BytePos(0))
     }
 
     #[test]
@@ -154,6 +241,64 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// The measure a value the checker cannot read hands over is its own
+    /// bound — the conservative reading that makes a widening total and an
+    /// unprovable narrowing an error.
+    #[test]
+    fn an_unmeasurable_value_measures_its_own_bound() {
+        let string_id = TypeId(3);
+        assert_eq!(
+            declared_measure(&Ty::nominal(string_id, vec![value(128)])),
+            Some(128)
+        );
+        // No bound to read: a scalar leaf, and anything else unbounded.
+        assert_eq!(declared_measure(&Ty::nominal(TypeId(9), Vec::new())), None);
+        assert_eq!(declared_measure(&Ty::Unknown), None);
+    }
+
+    /// The widening arm: `String<2>` into `String<64>` is `2 <= 64`, so the
+    /// coercion is total and its result is the WRITTEN target.
+    #[test]
+    fn a_container_widens_into_the_written_target() {
+        let string_id = TypeId(3);
+        let short = Ty::nominal(string_id, vec![value(2)]);
+        let long = Ty::nominal(string_id, vec![value(64)]);
+        let mut diagnostics = Vec::new();
+        let got = coerce_container_into(short, &long, span(), &mut diagnostics);
+        assert_eq!(got, long);
+        assert!(diagnostics.is_empty());
+    }
+
+    /// The refusing arm, and the one that keeps this a GATE rather than a
+    /// silent retype: `String<128>` into `String<64>` over-measures by the only
+    /// measure the compiler has, so it is E0715 and the result absorbs.
+    #[test]
+    fn a_container_narrowing_is_e0715() {
+        let string_id = TypeId(3);
+        let wide = Ty::nominal(string_id, vec![value(128)]);
+        let narrow = Ty::nominal(string_id, vec![value(64)]);
+        let mut diagnostics = Vec::new();
+        let got = coerce_container_into(wide, &narrow, span(), &mut diagnostics);
+        assert_eq!(got, Ty::Unknown);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code, "E0715");
+    }
+
+    /// A pair this clause does not govern comes back UNTOUCHED, with no
+    /// diagnostic — the caller still has its own law to apply, and a silent
+    /// retype here would be the very divergence the clause exists to delete.
+    #[test]
+    fn an_ungoverned_pair_is_returned_unchanged() {
+        let (list_id, elem_id) = ids();
+        let string_id = TypeId(3);
+        let source = list(list_id, Ty::nominal(elem_id, Vec::new()), 4);
+        let target = Ty::nominal(string_id, vec![value(64)]);
+        let mut diagnostics = Vec::new();
+        let got = coerce_container_into(source.clone(), &target, span(), &mut diagnostics);
+        assert_eq!(got, source);
+        assert!(diagnostics.is_empty());
     }
 
     #[test]

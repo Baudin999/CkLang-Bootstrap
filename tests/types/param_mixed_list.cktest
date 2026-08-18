@@ -25,7 +25,7 @@ E0722: 15, 44
 
 # expected: diagnostics
 
-error[E0722]: returning `List<i64, 4>` is outside the declared surface `List<i64, 8>`
+error[E0722]: returning `List<i64, 4>` is outside the declared surface `List<i64, 8>` — the two differ only in their size bound, and a boundary coerces nothing in either direction; coerce at the site with `(value)::List<i64, 8>`
   note: declared return here
 error[E0722]: returning `List<i64, 4>` is outside the declared surface `List<Bool, 4>`
   note: declared return here
