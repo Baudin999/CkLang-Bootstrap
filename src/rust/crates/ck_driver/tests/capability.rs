@@ -498,7 +498,19 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // Neither is marked, so neither pays a ratchet — `impl_method_signature_size_param`
 // is a genuine BROKEN that the marker migration has not reached yet, and marking
 // it here would have masked the decrement above.
-const BROKEN_CELL_COUNT: usize = 46;
+// FS5 arena on the test entry, 2026-08-18: 46 -> 45.
+// `a_list_literal_in_a_test_fn_body_fails_the_suite` is fixed and renamed to
+// `a_list_literal_in_a_test_fn_body_runs` (a rename, so `CELL_COUNT` holds at
+// 440). The test entry lowered `Arena::alloc` and not `Arena::install`, and
+// passed `None` for the entry's install fn on the reasoning that the test path
+// "retargets allocations in the codegen tier rather than through an entry
+// prologue" — true of WHERE an allocation goes, and not of whether the arena
+// exists. Every allocating `test fn` therefore bumped against a zero header
+// (`0 + n > 0`) and raised `OutOfMemory::Exhausted`. Both halves of the FS5 pair
+// now reach the test object and the prologue runs, the same one a `fn main`
+// program gets. The fix is in the entry emit, not the list tier: the list tier
+// emitted the same `Alloc` on both paths throughout, which is what the cell said.
+const BROKEN_CELL_COUNT: usize = 45;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

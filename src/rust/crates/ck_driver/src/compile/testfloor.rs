@@ -284,7 +284,10 @@ fn floor_targets(
     ]
     .into_iter()
     .collect();
-    targets.extend(arena.map(|a| a.alloc));
+    // BOTH halves of the FS5 pair: `alloc` is what a retargeted allocation
+    // calls, `install` is what writes the header that call reads. Lowering only
+    // `alloc` is what made every allocating `test fn` fail.
+    targets.extend(arena.iter().flat_map(|a| [a.alloc, a.install]));
     for body in lowered
         .iter()
         .map(|lt| &lt.floor)
@@ -379,6 +382,7 @@ fn emit_object(
         src: lowered[0].src,
         behaviors: &behavior_ids,
         alloc: arena.map(|a| a.alloc),
+        install: arena.map(|a| a.install),
         mem_types,
     };
     // The `--opt` level rides the closure analysis (one chokepoint,

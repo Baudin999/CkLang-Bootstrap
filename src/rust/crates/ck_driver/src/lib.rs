@@ -777,9 +777,9 @@ fn observe_run(
     // `tests:` pins the reconciled tally and nothing else — "a cell must pin
     // what the TESTS did", and the exit status of a test runner also carries
     // the runner's own trustworthiness gate. So the stream is read whatever
-    // became of the process: a suite that segfaults after reporting a failed
-    // test still reported it, and `a_list_literal_in_a_test_fn_body_fails_the_suite`
-    // is exactly that cell.
+    // became of the process: a suite that dies after reporting a failed test
+    // still reported it — `a_false_test_predicate_fails_the_suite` exits 1 (the
+    // failure count IS the exit code) and its tally is read all the same.
     //
     // `runs:` pins the process's exit code. A signal death is a value here —
     // 128 + n, the encoding `docker exec`'s shell hands back on the container

@@ -172,6 +172,12 @@ pub struct FreestandingTestEntry<'a> {
     /// when the closure ships one — `None` for a suite that never allocates
     /// (the `fn_main` FS5 law: no allocation, no allocator).
     pub alloc: Option<FnId>,
+    /// The CkLang `Arena::install` (also among
+    /// [`SharedTestArtifacts::user_fns`]), the entry-prologue half of the same
+    /// pair — `None` under the same law as [`Self::alloc`]. A suite that
+    /// allocates needs BOTH: the retarget below routes an allocation to
+    /// `Arena::alloc`, and only `install` writes the header that call reads.
+    pub install: Option<FnId>,
     /// The FS4 turbofish width map for the floor units' `Memory` leaves.
     pub mem_types: &'a super::MemTypes,
 }
@@ -327,9 +333,13 @@ fn emit_one_test_freestanding(
 /// single `ck_entry` it always had; one that did keeps its body as the local
 /// `ck_main_body` and gets the recurrence wrapper, exactly as a `fn main`
 /// program does. `main_returns_int = true` because the suite's failure count IS
-/// the exit code, and the install fn is `None` because the test path retargets
-/// allocations in the codegen tier (`alloc_target`) rather than through an
-/// entry prologue.
+/// the exit code. The install fn is the SAME FS5 prologue a `fn main` program
+/// gets: the codegen-tier retarget (`alloc_target`) decides WHERE an allocation
+/// goes — the CkLang `Arena::alloc` — and never that the arena exists. Passing
+/// `None` here was that conflation, and it left every allocating `test fn`
+/// calling `alloc` over a zero header: `cursor + bytes > capacity` is `0 + n > 0`,
+/// so the bump raised `OutOfMemory::Exhausted` and the test reported FAILED
+/// (`a_list_literal_in_a_test_fn_body_runs`, which now pins the fix).
 fn define_freestanding_entry(
     module: &mut ObjectModule,
     pointer: Type,
@@ -369,5 +379,8 @@ fn define_freestanding_entry(
         // The test entry returns the exit code (one word) — never wide by-value.
         ret_area: None,
     };
-    super::freestanding::define_entry(module, sig, &inputs, (true, None, sites))
+    // FS5-Arena: an allocating suite installs its arena before the first test,
+    // exactly as an allocating program does before its body.
+    let install = super::freestanding::resolve_install_id(entry.install, entry_ids)?;
+    super::freestanding::define_entry(module, sig, &inputs, (true, install, sites))
 }

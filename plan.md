@@ -38,7 +38,7 @@ clean, `clippy --workspace --all-targets -D warnings` **0 warnings**.
 | Ledger | Value | Direction |
 |---|---|---|
 | `CELL_COUNT` | 440 | equality |
-| `BROKEN_CELL_COUNT` | 47 | down on a fix, up to pin a new bug |
+| `BROKEN_CELL_COUNT` | 45 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 146 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -256,7 +256,30 @@ binder work land together, or `size_of` stays E0728 with a tidier trait name.
 Note `composes` clauses are **never read back** by the compiler — measured. A
 clause with no matching impl checks clean. That is itself a hole worth a cell.
 
-### 4c. The 47 BROKEN cells (ruling 2)
+### 4c. The 45 BROKEN cells (ruling 2)
+
+**One closed since the table below was measured (2026-08-18): the FS5 arena on
+the test entry, 46 → 45.** `a_list_literal_in_a_test_fn_body_fails_the_suite`
+is fixed and renamed `…_runs`. The test path lowered `Arena::alloc` into its
+object and not `Arena::install`, and passed `None` for the entry's install fn on
+the reasoning that it "retargets allocations in the codegen tier rather than
+through an entry prologue" — true of WHERE an allocation goes, and not of
+whether the arena exists. Every allocating `test fn` bumped against a zero
+header (`0 + n > 0`) and raised `OutOfMemory::Exhausted`. Both halves of the
+pair now reach the test object and the prologue runs, the same one a `fn main`
+program gets (`compile::testfloor`, `ck_codegen::test_object`). Nothing in the
+list tier moved, which is what the cell had said all along.
+
+`tests/corpus_test_run/lists` moved with it — measured after the fix, `ckc test`
+reports `2 passed; 0 failed`, where the cell recorded both as failing.
+
+**The hole that hid it is still open.** `tests/corpus_test_run/*/run.md` has no
+`tests:` verb — the leg reconciles `exit:` only, and `lists/run.md` declares
+`exit: 0` — so an app whose suite reports failures is green on a gate that never
+looks at a tally. The capability matrix is the only place a test-suite tally is
+pinned today. Closing it means a `tests:` line in the `run.md` grammar for the
+36 apps that declare `test fn`s; not done here.
+
 
 By declared outcome, **re-measured 2026-08-18** after the operator/newtype and
 literal-scan slices (54 → 47: −6 operator, +1 residue, −2 money literals):

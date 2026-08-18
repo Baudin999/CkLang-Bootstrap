@@ -166,7 +166,7 @@ fn new_program_module(
 /// Resolve the FS5 arena-install fn's resolved [`ck_hir::FnId`] against the
 /// emitted user fns' Cranelift ids: the driver lowered `Arena::install` as an
 /// ordinary user fn, so its absence here is a backend invariant break.
-fn resolve_install_id(
+pub(super) fn resolve_install_id(
     arena_install: Option<ck_hir::FnId>,
     user_ids: &HashMap<ck_hir::FnId, cranelift_module::FuncId>,
 ) -> Result<Option<cranelift_module::FuncId>, CodegenError> {

@@ -1,0 +1,59 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a `test fn` whose body builds a list literal runs, and the
+// suite tallies it passed. The `run` entry and the `test` entry now allocate
+// out of the same installed arena.
+//
+// CELL: an arena-allocating construct in a `test fn` BODY.
+//
+// Law:     a `test fn` is an ordinary body — `entry: test` picks WHICH command
+//          is asked and nothing about what the body may contain (owner ruling
+//          #26). A list literal is one `Alloc` of `slots * stride` bytes out of
+//          the running actor's arena (LC4 / FS5-Arena).
+// Position: the allocation happens inside a test entry rather than the run
+//          entry, so the arena it draws from is the test aggregator's.
+//
+// What this cell pins is that the two entries agree. The predicate is `1 == 1`
+// and the list is never indexed, never read, never returned, so a failure here
+// can only be the allocation itself — which is what it was, from 2026-08-17
+// until the FS5 prologue reached the test entry.
+//
+// The bug, kept because the shape recurs: the codegen-tier alloc RETARGET
+// (`alloc_target`, `ck_codegen::test_object`) routed a test body's allocation to
+// the CkLang `Arena::alloc`, and the test path read that as reason enough to
+// pass `None` for the entry's install fn — "the test path retargets in codegen
+// rather than through an entry prologue". But the retarget decides WHERE an
+// allocation goes, never that the arena EXISTS. `Arena::install` (`Arena.ck:35`)
+// is what writes cursor `16` and capacity `65536` into the region header, and
+// without it `alloc` read a zero header: `cursor + bytes > capacity` is
+// `0 + 24 > 0`, so the bump raised `OutOfMemory::Exhausted` and the suite
+// reported one test failed. Two halves of one pair, and only one of them was
+// lowered into the test object (`compile::testfloor::floor_targets`).
+//
+// It went unseen because no gate looked: `corpus_test_run/lists` stopped at
+// `LowerError::ListLayout` in a sibling body, so its `test fn`s had never once
+// executed, and `corpus_run` gates that app on `exit: 0` — which the driver
+// returns even when the tests it ran reported failures. This cell is the
+// instrument that does look, which is why it stays green rather than retiring:
+// a suite that allocates is the only observation that distinguishes an
+// installed arena from a retargeted one.
+//
+// Its twin `a_true_test_predicate_passes_the_suite` is the same cell with the
+// `let` line deleted — it passed throughout, which is what localized this to
+// the allocation.
+
+mod Main
+
+actor Main {
+  fn spawn() {}
+  test {}
+}
+
+test fn a_list_literal_is_built() {
+  let xs: List<Int, 3> = [10, 20, 30];
+  Assert::check(1 == 1, "trivially true");
+}
+
+# capability
+
+tests: 1 passed, 0 failed
