@@ -5,7 +5,7 @@
 //! over the project-global side-tables (no mutation, no diagnostics), split out
 //! of the walker so [`crate::check`] stays under the R3 file-line cap.
 //!
-//! Resolution mirrors the [TY4 design](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#trait-field-access-is-typed-by-the-manifest-bound):
+//! Resolution mirrors the TY4 design:
 //! - a concrete [`Ty::Nominal`] — the record's own field, else a field a trait
 //!   it `composes` contributes;
 //! - a [`Ty::Var`] under a `where T is Trait` bound — a field the bound trait
@@ -281,7 +281,7 @@ fn value_param_field(args: &[Ty], field_name: Symbol) -> FieldOutcome {
 /// in scope but no such field is [`Missing`](FieldOutcome::Missing) (E0718); no
 /// `Error` trait in scope leaves the existential without a field surface, so
 /// [`Opaque`](FieldOutcome::Opaque) (fail-soft — the prelude that declares
-/// `Error` is the [deferred stdlib unit](../../../docs/impl/type-system/TY8-or-surface-and-panic-payloads.md)).
+/// `Error` is the deferred stdlib unit).
 fn existential_error_field(
     field_name: Symbol,
     interner: &mut Interner,

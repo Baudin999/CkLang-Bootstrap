@@ -13,17 +13,27 @@ lanes side by side, and the return lane's hint channel is the part the bootstrap
 type-checker has not built. What follows is the work list, in pipeline order,
 each entry reproduced standalone before it was written down.
 
-## Typecheck — `ckc check` (4 errors)
+## Typecheck — `ckc sizes` (6 errors, re-measured 2026-08-18)
+
+```
+E0722  Calc.ck:33:71   returning `(| i64, i64 |)` is outside the declared surface
+E0704  Calc.ck:75:17   expected a function, found `CalcErr::DivByZero`
+E0704  Calc.ck:96:11   expected a function, found `CalcErr::Overflow`
+E0718  Main.ck:30:39   no field `hint` on type `CalcErr`
+E0723  Main.ck:53:42   unhandled variants `CalcErr::DivByZero`, `CalcErr::Overflow`
+E0723  Main.ck:59:36   unhandled variants `CalcErr::DivByZero`, `CalcErr::Overflow`
+```
+
 
 ### 1 · The hint is not yet the error constructor's trailing argument (2 errors)
 
 ```
-E0704  Calc.ck:74:17  expected a function, found `CalcErr::DivByZero`
+E0704  Calc.ck:75:17  expected a function, found `CalcErr::DivByZero`
 E0704  Calc.ck:96:11  expected a function, found `CalcErr::Overflow`
 ```
 
 `data CalcErr composes Error { DivByZero, Overflow }` declares two BARE variants,
-and [docs/errors.md](../../../docs/errors.md) · "Every error value carries a
+and docs/errors.md · "Every error value carries a
 hint…" says the `hint` a bare variant needs is supplied at the construction site
 as the constructor's **trailing argument** — `TaskErr::NotFound(id, "…")`, and
 `TaskErr::NotFound(id, "")` must not type-check. Today a bare variant is a
@@ -63,6 +73,24 @@ dropped, leaving only the two error variants. A named tuple returned WITHOUT an
 `or` is already clean (`corpus/tuple_fn_cross`, and `p.l` / `p.r` projection off
 it now type-checks), so this is the union-surface builder losing the named-tuple
 member, not the tuple itself.
+
+### 4 · A returned `or` surface is not the surface the callee declared (2 errors)
+
+```
+E0723  Main.ck:53:42  unhandled variants `CalcErr::DivByZero`, `CalcErr::Overflow`
+                      in `i64 or CalcErr::DivByZero or CalcErr::Overflow` —
+                      consume it with a `match` before using it as `i64 or CalcErr`
+E0723  Main.ck:59:36  the same, on the div-by-zero call
+```
+
+New since this file was last written, and it is the E0722 gap read from the
+other end. `evaluate` is declared `-> i64 or CalcErr`; the checker widens the
+`data` union into its two VARIANTS at the return, then refuses to pass the
+three-member surface to `render`, whose parameter is spelled with the union's
+NAME. One `data` union is one union member (types.md · "`data` is sugar over
+records + or-unions"), so naming the union and naming its variants must be the
+same surface; today they are two. Closing gap 3 and this one is the same work:
+the union-surface builder has to keep a member whole instead of flattening it.
 
 ## Not a compiler gap — what was stale and is now fixed
 

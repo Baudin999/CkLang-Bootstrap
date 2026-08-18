@@ -1,6 +1,6 @@
 //! Value-site turbofish — TY3's universal-pin reader for the **non-call**
 //! sites named in
-//! [inference.md · turbofish](../../../../docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin).
+//! inference.md · turbofish.
 //!
 //! The reader at a generic call site lives in [`crate::turbofish`]. The
 //! pieces here handle the other two sites TY3 ships:
@@ -40,7 +40,7 @@ use ck_hir::Lit;
 /// Synthesize a `[ … ]` list literal to a `List<Elem, Bound>` nominal.
 ///
 /// Element type and bound follow the locked rule from
-/// [syntax.md#collection-literals](../../../../docs/syntax.md#collection-literals):
+/// syntax.md#collection-literals:
 /// a turbofish (`::<Elem>` or `::<Elem, Bound>`) pins them; otherwise the
 /// element type is synthesized from the first element and the bound is the
 /// literal's length. The diagnostics are:

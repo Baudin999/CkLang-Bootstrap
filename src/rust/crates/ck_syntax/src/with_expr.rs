@@ -42,7 +42,7 @@ impl<'a> WithExpr<'a> {
 
 /// A `target with mut value` expression (`WithMutExpr`) — the **in-place**
 /// form of the single mutation operator
-/// ([syntax.md](../../../../docs/syntax.md#mutation-with-and-with-mut)):
+/// (syntax.md):
 /// mutates the `uniq` target and evaluates to `Unit`. Same two-operand shape
 /// as [`WithExpr`]; the target-capability rules are downstream's job (MA3c-2a
 /// lowers the actor-state-field target; `let mut` / `Buffer` are later slices).

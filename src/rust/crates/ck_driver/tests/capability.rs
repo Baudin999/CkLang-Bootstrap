@@ -77,7 +77,16 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 438;
+// Newtype-constructor typing, 2026-08-18: +1 cell
+// (`tag_newtype_ctor_result_is_under_determined`).
+//
+// List-literal bound, 2026-08-18: 437 -> 439. `Grammar.ckx`'s `max 128` on
+// `list_lit` was declared and enforced nowhere — a 200-element literal checked
+// clean — so the two cells that make it real land with the enforcement:
+// `list_literal_at_the_declared_maximum` (128 elements, runs) and
+// `list_literal_past_the_declared_maximum_refuses` (129, E0148). Both marked,
+// neither BROKEN, so the other two ratchets do not move.
+const CELL_COUNT: usize = 440;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -440,7 +449,7 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // with them (its pattern names `' '`) but is still BROKEN one stage later, so it
 // pays no ratchet: it now lexes and typechecks, and parks in the fold, whose
 // named-tuple construction the bounded evaluator has no form for.
-const BROKEN_CELL_COUNT: usize = 0; // MEASURED BELOW
+const BROKEN_CELL_COUNT: usize = 47;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

@@ -18,7 +18,7 @@ clean, `clippy --workspace --all-targets -D warnings` **0 warnings**.
 
 | Ledger | Value | Direction |
 |---|---|---|
-| `CELL_COUNT` | 437 | equality |
+| `CELL_COUNT` | 439 | equality |
 | `BROKEN_CELL_COUNT` | 54 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 146 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
@@ -26,7 +26,7 @@ clean, `clippy --workspace --all-targets -D warnings` **0 warnings**.
 | corpus apps | 36 | — |
 
 **One target has not been re-run since the fix: `--test capability`.** It is the
-only harness that runs the 437 cells, it has no per-cell selection, and it
+only harness that runs the 439 cells, it has no per-cell selection, and it
 spawns containers. It needs one authorised run to confirm the eleven `money_*`
 / `tag_newtype_*` cells are green again and to settle the two cells that moved
 forward (§4).
@@ -68,8 +68,12 @@ Five slices, merged from worktrees into `wip_v2`:
 2. **Every BROKEN cell is to be fixed.** The bootstrap must reach 0 errors; it
    is the tool the real application gets built with.
 3. **`ml_othello` is deleted.** Done.
-4. **The list-literal `max 128` is bad design if it is real.** It is *not* real:
-   a 200-item literal checks clean (measured). See §5.
+4. **The list-literal `max 128` is bad design if it is real.** It was not real —
+   a 200-item literal checked clean. **It is real now** (2026-08-18): the parser
+   counts, the 129th element is **E0148**, `ck_parser::LIST_LIT_MAX_ITEMS` is
+   reconciled against `Grammar.ckx` by `grammar_stage1.rs`, and two capability
+   cells pin both directions. The other 28 `max N` bounds in `Grammar.ckx` are
+   still declared-and-unenforced.
 5. **No new agents** without asking. **One container run at a time**, asked for
    each time.
 
@@ -151,29 +155,47 @@ By declared outcome, the clusters:
 
 ### 4d. The trap ledgers — the real "0 errors" target
 
-11 of 36 corpus apps refuse at `ckc sizes`. **These are not 11 defects.** Ten
-carry a `trap.md`: a *declared* gap between the app as full intended CkLang and
-today's compiler, reconciled strict-exhaustive **both ways** by
-`ck_driver/tests/corpus.rs` — a trap that closes must be removed, a new error
-must be added. That ledger going to zero **is** "0 errors in the app", expressed
-in the repo's own mechanism.
+11 of 36 corpus apps refuse at `ckc sizes`; the other 25 are clean. Every one of
+the 11 now carries a `trap.md`. **Re-measured 2026-08-18** — the same eleven
+apps, 80 diagnostics between them:
 
-```
-algorithms_{BFS,BST,DFS,Dijkstra,MergeSort,TopoSort}_trapped
-calc  snake  todo_effect  stdlib          ← all carry trap.md
-types                                     ← does NOT
-```
+| app | errors | codes |
+|---|---|---|
+| `algorithms_BFS_trapped` | 13 | E0702 x9, E0723 x2, E0728 x2 |
+| `algorithms_BST_trapped` | 4 | E0702, E0723, E0728 x2 |
+| `algorithms_DFS_trapped` | 12 | E0702 x5, E0708 x2, E0728 x5 |
+| `algorithms_Dijkstra_trapped` | 1 | E0301 (`Map::new`) — hides 17 behind it |
+| `algorithms_MergeSort_trapped` | 9 | E0712 x3, E0723 x2, E0728 x4 |
+| `algorithms_TopoSort_trapped` | 11 | E0702 x6, E0723, E0728 x4 |
+| `calc` | 6 | E0704 x2, E0718, E0722, E0723 x2 |
+| `snake` | 4 | E0301 x3, E0078 — resolution-stage, all declared |
+| `stdlib` | 8 | E0751 x8 (`from_literal` vs `Captures`) |
+| `todo_effect` | 8 | E0701, E0702 x3, E0704, E0718, E0723, E0728 |
+| `types` | 4 | E0718 x2, E0726 x2 |
 
-**`types` is an undeclared refusal** and should be either trapped or fixed:
+**No app closed, but most of the ledger did.** `List::filter` / `map` /
+`contains` / `len` and `++` (`Concat`) **all resolve now** — the E0728 rows that
+dominated five trap files are gone, replaced by the bound arithmetic behind them
+(E0702 / E0723: `[v, ..rest]` narrows and `xs ++ [v]` widens, and neither fits
+the fold's own parameter). `E0706` no longer fires anywhere. The **last missing
+list row is `Equals`**; `fold` is the only other absent method. Seven of the ten
+trap files had drifted and were corrected in the same commit.
 
-```
-error[E0753]: `Eq` in a `composes` clause does not name a trait in scope
-              — only a declared `trait` can be composed
-```
+**Why they drifted, which is the structural finding.** `ck_driver/tests/corpus.rs`
+reconciles `closure_diagnostics` — **resolution only** — so the machine-read
+```trap``` blocks cover resolution and nothing else, deliberately (`app.rs`: "the
+type stage belongs to the check command, not the reconcile's front-end-
+completeness contract"). Only `snake` and `algorithms_Dijkstra_trapped` refuse at
+resolution; every other refusal is typecheck, and every typecheck claim in every
+`trap.md` is therefore **unreconciled prose**. That is the Law 3 hole, and it is
+why a re-measure was needed at all.
 
-Six of the refusing apps fail on the union-return/match gap that `5ccda797`
-partially closed, so **re-measure all 11 before planning further** — some may
-already have moved.
+**`types` was the undeclared refusal; both halves are now settled.** `Eq` was a
+stale spelling — the live roster is `Equals` (`stdlib/Types.ck:93-95`,
+`DERIVABLE_TRAITS = ["Equals", "Hash"]`) — so the E0753 x2 was an authoring bug
+in the app and is fixed. The remaining 4 are real compiler gaps (the
+parameter-as-field read, and `{}::<T> with v` read as an anonymous record) and
+are declared in a new `tests/corpus/types/trap.md`.
 
 ### 4e. Item 4, parked by the owner
 
@@ -182,9 +204,6 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
 
 ### 4f. Smaller, named
 
-- The list-literal `max 128` (ruling 4). Either the parser enforces it or it
-  leaves `Grammar.ckx`. Declared-and-ignored is the one state it cannot keep.
-  Owner leans toward counting, since a literal's elements are all visible.
 - `impl Types::Collection<…>` is **E0753** — a qualified trait name is not
   admitted in an impl head, so a shadowed trait cannot be implemented at all.
 - `Collection::at(0::usize, strs)` on a `List<String<64>, 4>` typechecks as
@@ -196,16 +215,25 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
 - A trait head's own top-level value slots are not collected as binders (the
   interner records generic params per `TypeId`, not per `TraitId`). Unreachable
   today; noted in `param_args`' module doc.
-- Two doc comments still link `../../../../docs/`, which exists in neither repo.
+- The other 28 `max N` bounds in `Grammar.ckx` are declared and unenforced. Each
+  one that gains enforcement gets a row in `grammar_stage1.rs ·
+  the_parser_enforces_the_declared_list_literal_bound`'s shape.
+- Dead `docs/…` links: **none left** under `src/` or `tests/` as of 2026-08-18
+  (124 delinked in `src/`, 8 in `tests/`). Prose citations by filename remain,
+  which is what CLAUDE.md §6 now prescribes.
 
 ---
 
 ## 5. Facts that cost time to establish — do not re-derive
 
 - **`docs/` exists in NEITHER repo.** `07a49fef` deleted it here and it was never
-  added to `~/Projects/CkLang`. CLAUDE.md §6 says it lives in the sibling; that
-  sentence is false. It is recoverable only from history at `07a49fef^`.
-  `ck_docs_linkchecker` was deleted (owner) because it could never go green.
+  added to `~/Projects/CkLang`. It is recoverable only from history at
+  `07a49fef^`. `ck_docs_linkchecker` was deleted (owner) because it could never
+  go green. CLAUDE.md §6 used to say the directory lives in the sibling; that
+  sentence was false and is **corrected** (2026-08-18). The count of dead links
+  in `src/` was recorded here as "two doc comments" and was in fact **124
+  occurrences across 29 files**; `tests/` carried 8 more. All now delinked (the
+  prose citation stays, the link is gone).
 - **The gate had no `--no-fail-fast`.** One stale red hid three live ones,
   including two architectural violations. Fixed in `e606c79b`; do not remove it.
 - **`--test capability` has no per-cell selection.** Two `#[test]` functions;
@@ -220,7 +248,8 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
   a single test binary reproduces it. Mitigation is `rotate-exec.sh --serial`
   (rotate *which* core absorbs it) and keeping run gates out of the loop. Builds
   are fine and unrestricted; the test suite is the constraint.
-- **A 200-item list literal checks clean.** `max 128` is unenforced.
+- **A 200-item list literal checks clean.** — no longer true as of 2026-08-18:
+  the parser counts and the 129th element is E0148 (ruling 4, §4f).
 - **`composes` clauses are never read back.** A clause with no impl checks clean.
 
 ---

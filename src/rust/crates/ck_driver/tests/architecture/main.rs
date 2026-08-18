@@ -1,5 +1,5 @@
 //! Architectural-rule tests, enforced as a unit test per the project quality
-//! gates ([../../../../docs/principles.md#quality-rules-non-negotiable]).
+//! gates (principles.md · "Quality rules, non-negotiable").
 //!
 //! These tests describe the *intended* crate-dependency graph and source
 //! shape as constants, and validate the workspace's actual files against

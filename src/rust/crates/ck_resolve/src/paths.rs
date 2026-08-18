@@ -199,7 +199,7 @@ pub(crate) fn resolve_constructor_path(
 /// What a qualified path's head segment names. Shared by N4 resolution
 /// ([`resolve_qualified`]) and L5 graph-building ([`crate::graph`]) so both
 /// classify a head identically — the single check the
-/// [module-system docs](../../../docs/impl/module-system/README.md#the-slice-cascade)
+/// module-system docs
 /// call out as shared between the two passes.
 pub(crate) enum HeadKind {
     /// The head is a *type* in the current module — a `Color::Red` data-variant

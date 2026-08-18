@@ -38,7 +38,7 @@
 /// Bounded-collections slice (2026-05-28): widened from 783 → 784 for one
 /// new `SizeBound` variant + its one-line doc in `ck_lex/src/syntax_kind.rs`
 /// (the bounded-collections `( IntLit )` suffix on a `TypeExpr` per
-/// [docs/types.md · Collections carry a maximum size](../../../../docs/types.md#collections-carry-a-maximum-size)).
+/// docs/types.md · Collections carry a maximum size).
 /// Adding a new token/node kind is the natural growth direction for this
 /// file; the variant cannot live elsewhere. New worst case is
 /// `ck_lex/src/syntax_kind.rs` at 784 lines.

@@ -83,8 +83,16 @@ honour `src/rust/.cargo/config.toml` `[build] jobs` — never raise it. See
 
 ## 6. What is deliberately NOT here
 
-`docs/` stays in the CkLang repo and is the single source of truth for the
-language — it is not duplicated here, because two copies of a design doc is
-two designs. Read it there. `tests/corpus_pure/` (now `tests/corpus/` there)
-is the SELF-HOSTED compiler's oracle and answers to that repo; the oracles
-here answer to this one.
+**`docs/` exists in NEITHER repo.** It was deleted here in `07a49fef` and was
+never added to `~/Projects/CkLang`; `ck_docs_linkchecker` was deleted with it
+(owner) because it could never go green. This section used to say the directory
+"stays in the CkLang repo and is the single source of truth" — that sentence was
+false the day it was written, and a false claim about where the truth lives is
+worse than no claim (Law 3). It is recoverable only from history, at
+`07a49fef^`. A doc comment that cites a `docs/…` file therefore cites something
+no checkout contains: cite the in-repo authority instead — `Grammar.ckx`, the
+stdlib units, a capability cell, a trap file — or name the doc in prose without
+linking it, so the reader is not sent to a path that does not exist.
+
+`tests/corpus_pure/` (now `tests/corpus/` there) is the SELF-HOSTED compiler's
+oracle and answers to that repo; the oracles here answer to this one.

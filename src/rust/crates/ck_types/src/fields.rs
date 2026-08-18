@@ -13,7 +13,7 @@
 //!     not themselves satisfy the derived trait (per the coherence table after
 //!     the auto-derive pass).
 //!   - **E0727** — a `record` field whose name collides with a field a composed
-//!     trait contributes ([decided 2026-05-28](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#whats-open)).
+//!     trait contributes (decided 2026-05-28).
 //!
 //! Generic-**record** field types still lift against an **empty** generic map: a
 //! field of a record's own type parameter (`record Box<T> { val: T }`) lifts to

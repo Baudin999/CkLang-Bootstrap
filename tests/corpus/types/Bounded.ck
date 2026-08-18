@@ -63,13 +63,13 @@ trait Collection<T, size: Size> composes Sized<T, size> {
 // `record` would expose internal fields, and `trait` would be a contract,
 // not an implementation.
 //
-// Each composes its trait contracts (Eq, Ord, Show) the way `record Point
+// Each composes its trait contracts (Equals, Ord, Show) the way `record Point
 // composes Show, Equals, Hash` does today (docs/records.md · "Trait
 // participation"). Auto-derive rules apply (docs/traits.md · "Auto-derive
 // rules").
 
-newtype List<T, size: Size>      composes Collection<T, size>, Eq, Ord, Show
-newtype Map<K, V, size: Size>    composes Collection<V, size>, Eq, Show
+newtype List<T, size: Size>      composes Collection<T, size>, Equals, Ord, Show
+newtype Map<K, V, size: Size>    composes Collection<V, size>, Equals, Show
 newtype RingBuffer<T, size: Size> composes Collection<T, size>
 
 // --- A user-defined collection-like type ---------------------------------

@@ -3,7 +3,7 @@
 //! A `where`-clause (`fn show_all<T>(xs: List<T>) where T is Show`) is the
 //! **manifest** trait bound the AI consumer reads at the signature without
 //! descending into the body
-//! ([TY4 · there is no solver](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#there-is-no-solver)).
+//! (TY4 · there is no solver).
 //! This module lifts each predicate of the parser's flat
 //! [`WhereClause`](ck_syntax::SyntaxKind::WhereClause) into a [`Predicate`]:
 //! the constrained type variable (the `T`) plus a [`PredicateBound`] leaf the
@@ -15,7 +15,7 @@
 //! - **concrete** — `T is Cat`, lifted to a [`Ty`]; the check is one
 //!   [`assignable`](crate::assignable) call.
 //! - **stub** — `T is Ord`, a trait the stdlib has not landed yet
-//!   ([TY4 · Ord and float `==`](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#whats-open));
+//!   (TY4 · Ord and float `==`);
 //!   reaching it fires the **E0712** placeholder until the trait exists.
 //!
 //! A predicate whose constrained side is not a bare generic parameter, or whose
@@ -38,7 +38,7 @@ use crate::{Ty, TypeVarId};
 /// **E0712** stub. The single spot the stub is keyed off; the stdlib pass that
 /// lands the comparison trait removes this constant and the [`PredicateBound::Stub`]
 /// arm together (the `E0402` retirement precedent — see
-/// [TY4 · what's open](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#whats-open)).
+/// TY4 · what's open).
 const STUB_TRAIT_NAME: &str = "Ord";
 
 /// One lifted `where`-clause predicate: the constrained generic-parameter

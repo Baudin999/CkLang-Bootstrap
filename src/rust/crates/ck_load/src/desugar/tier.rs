@@ -17,7 +17,7 @@
 //!    its output is observable.
 //! 2. **`Mutating`** — the handler transitively MUTATES actor state. `with mut`
 //!    is CkLang's single mutation operator
-//!    ([syntax.md](../../../../../docs/syntax.md#mutation-with-and-with-mut)),
+//!    (syntax.md),
 //!    so this is a CST question with a definite answer: a [`WithMutExpr`] whose
 //!    target reaches an actor-scope binding (or `self`, which IS the receiver).
 //!    `stop()` counts as a mutation — `Actor::stop(c)` deregisters the instance
@@ -41,7 +41,7 @@
 //! **Effects** close over the same graph, and they must: a written `effect` row
 //! names only the effects a body incurs **directly**, and transitive effects are
 //! inferred, never restated
-//! ([effect-rows.md](../../../../../docs/effect-rows.md)). Probed at
+//! (effect-rows.md). Probed at
 //! `receive_recurs`: dropping `effect Log` from `receive<Tick>` and from `step`,
 //! leaving it only on `settle` where `Log::info` is actually called, still
 //! checks clean — so reading the receive's own row alone would call that

@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: BY DESIGN — the refusal IS the behaviour; `max 128` is a declared
+// language limit, not a ratchet.
+//
+// CELL: a list literal ONE element past the declared maximum.
+//
+// Law:     Law 3 — "only the machine speaks truth: a behavioral claim exists
+//          as a runnable cell or it does not exist". `Grammar.ckx` declares
+//          `'[' <items: expr sep ',' max 128> ']'`; until this cell, nothing
+//          enforced it and a 200-element literal checked clean, so the
+//          declaration was decoration.
+// Position: the FIRST refused width — 129, the element after the boundary its
+//          twin (`list_literal_at_the_declared_maximum`) pins as admitted.
+//
+// A literal's elements are all visible to the parser, so counting them is the
+// whole enforcement — no later stage has to re-derive the bound (owner ruling
+// 4, plan.md §3). E0148 fires ONCE per literal, at the first element past the
+// cap: the elements after it are well-formed expressions and repeating one
+// fact per element would be a diagnostic storm carrying no extra information.
+//
+// The declared `List<Int, 129>` on the binding is deliberate — the refusal is
+// the LITERAL's width, not a fit check against the annotation, so the two
+// numbers agree and E0148 is the only diagnostic.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 129> = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4,
+    5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4,
+    5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4,
+    5, 6, 7, 8
+  ];
+  xs[0]
+}
+
+# capability
+
+typecheck: E0148

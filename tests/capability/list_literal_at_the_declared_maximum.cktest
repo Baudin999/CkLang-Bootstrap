@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the bound is a maximum, and the literal that reaches it
+// exactly is admitted.
+//
+// CELL: a list literal of EXACTLY the declared maximum number of elements.
+//
+// Law:     Law 4 — "declared == actual … over-cover is as wrong as
+//          under-cover". `Grammar.ckx` declares `list_lit` as
+//          `'[' <items: expr sep ',' max 128> ']'`, so 128 elements is legal
+//          and the 129th is not. A parser that refused at 128 would
+//          over-cover the declaration by one, which Law 4 rates exactly as
+//          badly as the under-cover this cell's twin closes.
+// Position: the LAST admitted width — the boundary itself, written out.
+//
+// The twin is `list_literal_past_the_declared_maximum_refuses`. The pair is
+// what makes the bound REAL: before it, `max 128` was declared in
+// `Grammar.ckx` and enforced nowhere, and a 200-element literal checked clean
+// (measured, plan.md §5) — prose stating behavior the machine did not do,
+// which Law 3 says to delete rather than trust. `ck_parser::LIST_LIT_MAX_ITEMS`
+// is the enforcement and `grammar_stage1.rs ·
+// the_parser_enforces_the_declared_list_literal_bound` reconciles it against
+// the grammar's own text, so the number cannot drift in either file alone.
+//
+// The read discriminates: element 127 is `7`, so a literal silently truncated
+// anywhere would not exit 7.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 128> = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4,
+    5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4,
+    5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4,
+    5, 6, 7
+  ];
+  xs[127]
+}
+
+# capability
+
+runs: 7

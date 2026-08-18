@@ -25,7 +25,6 @@ use ck_hir::{Symbol, TypeId};
 ///   String<sb>, String<sa + sb>>`). It names value parameters bound by the head
 ///   and is const-evaluated to an `Int` at each concrete instantiation.
 ///
-/// [open-questions #25]: ../../../../docs/open-questions.md
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum ConstValue {
     /// A resolved integer literal value argument (`12`, `4096`).

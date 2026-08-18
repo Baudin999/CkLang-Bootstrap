@@ -118,7 +118,7 @@ pub fn e0706(param_name: &str, callee_name: &str, primary: Span, param_decl: Spa
 }
 
 /// **E0709** — a `(Trait, Type)` pair is implemented more than once in the
-/// build closure (the [strict-orphan rule](../../../../docs/traits.md#strict-orphan-rule)).
+/// build closure (the strict-orphan rule).
 /// Primary on the offending (second) impl's trait reference, secondary on the
 /// first impl. Cross-file rendering of the secondary is deferred (the same hold
 /// as E0501); within one file the label points at the prior impl directly.
@@ -151,7 +151,7 @@ pub fn e0744(trait_name: &str, arity: usize, primary: Span) -> Diagnostic {
 
 /// **E0711** — a `composes Equals` / `composes Hash` cannot be auto-derived
 /// because a field's type does not itself satisfy the derived trait
-/// ([TY4 · goal 3](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md)).
+/// (TY4 · goal 3).
 /// Primary on the offending field, secondary on the `composes` clause that
 /// requested the derive.
 #[must_use]
@@ -176,7 +176,7 @@ pub fn e0711(
 /// **E0713** — a bare empty list literal (`[]`) appears with no turbofish pin.
 /// Synthesis-only inference cannot recover an empty literal's element type or
 /// size bound from its (absent) contents, so the pin is mandatory:
-/// `[]::<Int, 12>` ([syntax.md#collection-literals](../../../../docs/syntax.md#collection-literals)).
+/// `[]::<Int, 12>` (syntax.md#collection-literals).
 /// Single span on the literal.
 #[must_use]
 pub fn e0713(primary: Span) -> Diagnostic {
@@ -215,7 +215,7 @@ pub fn e0714(elem_ty: &Ty, list_elem_ty: &Ty, primary: Span, interner: &Interner
 /// an operation*, never a range check: element-dropping is undefined, so there is
 /// no total machine op to emit. Bounded collections therefore reject
 /// over-capacity at compile time
-/// ([bounded-collections](../../../../docs/types.md), the designed-in OOM rule).
+/// (bounded-collections, the designed-in OOM rule).
 ///
 /// One code for every site the clause governs, because there is one law
 /// ([`crate::coerce`]): the written turbofish surface (`[1, 2, 3]::List<Int, 2>`,
@@ -237,7 +237,7 @@ pub fn e0715(measure: usize, bound: u64, primary: Span) -> Diagnostic {
 
 /// **E0727** — a `record` declares a field whose name collides with a field a
 /// trait it `composes` contributes; the two would resolve to one name at every
-/// access ([TY4 · goal 5](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md)).
+/// access (TY4 · goal 5).
 /// Primary on the `composes Tr` clause, secondary on the record's own field
 /// declaration.
 #[must_use]
@@ -571,8 +571,8 @@ pub fn e0739(pin_name: &str, primary: Span) -> Diagnostic {
 }
 
 /// **E0728** — a method call `r.f(…)` whose receiver type implements no trait
-/// declaring a method `f` at that arity ([TY5 · method-call
-/// sugar](../../../../docs/impl/type-system/TY5-method-call-sugar.md)). Single
+/// declaring a method `f` at that arity (TY5 · method-call
+/// sugar). Single
 /// span on the method name (`.f`). Names the receiver type and the method.
 #[must_use]
 pub fn e0728(method: &str, recv_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
@@ -590,7 +590,7 @@ pub fn e0728(method: &str, recv_ty: &Ty, primary: Span, interner: &Interner) -> 
 /// implemented for the receiver both declare `f` at that arity). The receiver's
 /// type alone cannot pick between them; the user disambiguates with the
 /// canonical `Tr::f(r)` root form. Single span on the method name; the message
-/// lists every candidate trait ([TY5](../../../../docs/impl/type-system/TY5-method-call-sugar.md)).
+/// lists every candidate trait (TY5).
 #[must_use]
 pub fn e0729(method: &str, candidate_traits: &[String], primary: Span) -> Diagnostic {
     let candidates = candidate_traits.join(", ");
@@ -607,7 +607,7 @@ pub fn e0729(method: &str, candidate_traits: &[String], primary: Span) -> Diagno
 
 /// **E0720** — a method call on a receiver that synthesizes to `Nothing`. The
 /// receiver terminates the actor's stack, so the call is structurally dead code
-/// ([TY5 · methods on `Nothing`](../../../../docs/impl/type-system/TY5-method-call-sugar.md);
+/// (TY5 · methods on `Nothing`;
 /// the code is shared with TY7's unreachable-after-`Nothing` check). Single span
 /// on the method name.
 #[must_use]
@@ -623,14 +623,14 @@ pub fn e0720(method: &str, primary: Span) -> Diagnostic {
 
 /// **E0720** — the **block-statement** sweep half: a statement (or a block's
 /// tail) that control provably cannot reach. A preceding statement put the
-/// branch into the [stack-termination](../../../../docs/impl/type-system/type-representation.md#the-ty-representation)
+/// branch into the stack-termination
 /// state — its expression synthesized to `Nothing` (a future `Panic::raise`, an
 /// empty `match`), or an `Assert::guard` narrowed a local to `Nothing` (its
 /// predicate is unsatisfiable, the locked negative-residual rule in
-/// [TY7](../../../../docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md)).
+/// TY7).
 /// `Nothing` is [`assignable`](crate::assignable) to anything, so no type
 /// mismatch competes — E0720 is the only signal. Single span on the dead
-/// statement / tail. Shares the code with the [TY5](../../../../docs/impl/type-system/TY5-method-call-sugar.md)
+/// statement / tail. Shares the code with the TY5
 /// method-on-`Nothing` form (both are dead-code-after-`Nothing`).
 #[must_use]
 pub fn e0720_dead_stmt(primary: Span) -> Diagnostic {
@@ -646,8 +646,8 @@ pub fn e0720_dead_stmt(primary: Span) -> Diagnostic {
 /// **E0730** — a trait/inherent method has a parameter of the primary type
 /// variable `T` (so it *is* meant to be method-callable) but that `T` is not in
 /// the final position, e.g. `fn wrong(t: T, s: String)`
-/// ([inherent-impls-and-receiver-binding · §1](../../../../docs/impl/type-system/inherent-impls-and-receiver-binding.md#1-receiver-binding-is-data-last)).
-/// Under [data-last receiver binding](../../../../docs/impl/type-system/inherent-impls-and-receiver-binding.md)
+/// (inherent-impls-and-receiver-binding · §1).
+/// Under data-last receiver binding
 /// the receiver binds the **final** parameter, so the misplaced `T` cannot bind
 /// it. A declaration-time check; single span on the mis-placed `T` parameter. A
 /// method with **no** `T` parameter is *not* this error — it is simply not

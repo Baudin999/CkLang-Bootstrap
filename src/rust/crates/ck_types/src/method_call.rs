@@ -6,8 +6,8 @@
 //! walker emits them from the returned [`MethodResolution`]), split out of the
 //! walker so [`crate::check`] stays under the R3 file-line cap.
 //!
-//! The three-step rewrite ([traits-and-dispatch · Method-call
-//! sugar](../../../../docs/impl/type-system/traits-and-dispatch.md)):
+//! The three-step rewrite (traits-and-dispatch · Method-call
+//! sugar):
 //! 1. the receiver's type `TR` is already synthesized (the walker passes it in);
 //! 2. find every trait `Tr` such that `Tr` is implemented for `TR` **and**
 //!    declares a method named `name` with `args.len() + 1` parameters;

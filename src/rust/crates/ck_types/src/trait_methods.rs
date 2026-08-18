@@ -8,8 +8,8 @@
 //! arity?" — the candidate filter that turns `r.f(…)` into `Tr::f(r, …)`.
 //!
 //! A trait method's receiver is its **final explicit parameter** (data-last;
-//! [inherent-impls-and-receiver-binding](../../../../docs/impl/type-system/inherent-impls-and-receiver-binding.md))
-//! — CkLang has no privileged `self` ([docs/traits.md](../../../../docs/traits.md),
+//! inherent-impls-and-receiver-binding)
+//! — CkLang has no privileged `self` (docs/traits.md,
 //! the "every parameter is explicit" rule), so a call `r.f(args…)` desugars to
 //! `Tr::f(args…, r)` and matches a method whose parameter list has
 //! `args.len() + 1` entries (the call's explicit arguments, then the receiver).
@@ -156,7 +156,7 @@ impl TraitMethodTable {
 /// Returns the table plus the declaration-time **E0730** diagnostics — a method
 /// whose primary-`T` receiver parameter is not in final position — collected as
 /// each method is lifted (the trailing-`T` rule;
-/// [inherent-impls-and-receiver-binding · §1](../../../../docs/impl/type-system/inherent-impls-and-receiver-binding.md#1-receiver-binding-is-data-last)).
+/// inherent-impls-and-receiver-binding · §1).
 #[must_use]
 pub fn build_trait_methods<'a>(
     pages: impl IntoIterator<Item = ParsedModule<'a>>,

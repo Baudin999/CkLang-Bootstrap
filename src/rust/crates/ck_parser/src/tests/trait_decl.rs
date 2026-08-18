@@ -26,7 +26,7 @@ fn trait_single_method_parses_cleanly() {
     assert!(find_first(m, SyntaxKind::ParamList).is_some());
     assert!(find_first(m, SyntaxKind::ReturnType).is_some());
     // A trait method must not carry a Block: the trait body is signatures
-    // only ([docs/traits.md](../../../../docs/traits.md)).
+    // only (docs/traits.md).
     assert!(find_first(m, SyntaxKind::Block).is_none());
 }
 

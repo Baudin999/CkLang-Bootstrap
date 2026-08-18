@@ -68,7 +68,7 @@ impl Parser {
     /// A bounded collection carries its maximum size as an ordinary
     /// type-level argument inside the generic list — `List<Int, 12>`,
     /// `Map<String, Int, 100>`, `String<256>` (see
-    /// [types.md · Collections carry a maximum size](../../../../docs/types.md#collections-carry-a-maximum-size)).
+    /// types.md · Collections carry a maximum size).
     /// The size is the `size` named lowercase parameter filled positionally
     /// like any other generic argument (an `IntLit`), parsed by
     /// [`Self::parse_generic_args`]; there is no separate bound syntax. The

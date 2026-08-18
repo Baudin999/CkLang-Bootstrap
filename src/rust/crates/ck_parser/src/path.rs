@@ -24,7 +24,7 @@ impl Parser {
     /// segments. Disambiguation is local: the parser only looks one
     /// non-trivia token ahead of `::` to choose turbofish-vs-path-step,
     /// matching the rule locked in
-    /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
+    /// syntax.md#disambiguating--from-comparison.
     ///
     /// `pub(super)` so the slice-13 pattern parser (`pattern.rs`) can
     /// reuse it for [`SyntaxKind::ConsPattern`] heads: a constructor
