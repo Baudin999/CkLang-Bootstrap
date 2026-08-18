@@ -1,0 +1,84 @@
+# page: /Sink.ck
+
+mod Sink
+
+trait Error { hint: String }
+
+record Msg { s: String }
+
+data Wrong composes Error { Length }
+
+actor Sink {
+  let mut seen: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Msg>(m: Msg) -> Unit {
+    let v = guard(Bytes::str_len(m.s));
+    seen with mut (v);
+    stop();
+  }
+}
+
+// The `let` slot is the raise's position, not the `with mut` argument: a
+// `Panic::raise` in call-argument position is `lower: RaiseCallPosition`
+// (measured while writing this cell), which would have made the whole program
+// stop before the boundary it exists to exercise.
+fn guard(n: Int) -> Int effect Panic {
+  match n == 5 {
+    true  -> n
+    false -> Panic::raise(Wrong::Length, "the string payload lost its length crossing the actor boundary")
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `String` field in a message record, sent between two actors —
+//       `k.send(Sink::Msg { s: s })` and the `receive<Msg>` that reads it.
+//
+// Law:     `plan_values_02.md` §4 — "Crossing the actor boundary is one copy
+//          rule, no exception: the payload is built by copying the bytes named
+//          by each field's `(position, length)` — a `String`'s content bytes
+//          travel inline in the buffer — and because every position is
+//          RELATIVE to the region base, the receiver adopts the buffer at its
+//          own base and every position rebases for free. A flat scalar POD and
+//          a `String` obey the SAME rule; there is no codec-vs-copy split and
+//          no address word to omit."
+// Position: the actor boundary, payload field of `String` type.
+//
+// This is the strongest positive in the `String` surface and it was an open
+// question: §5 of the same plan lists "Actor-boundary crossing does not lower
+// (`send` is unsupported)" as deferred work, so the copy rule was law with no
+// instrument behind it. It lands.
+//
+// THE CONTROL IS WHY THIS CELL IS EVIDENCE. `runs: 0` alone would prove almost
+// nothing — an actor program that never dispatched, or dispatched a message
+// whose descriptor arrived as two zero words, exits 0 just as happily. So the
+// handler routes the length through `guard`, which raises unless it is exactly
+// 5. The same fixture with `n == 4` was measured at `runs: 101` (the panic
+// exit), so the guard genuinely fires and 0 is only reachable when
+// `Bytes::str_len(m.s)` really answers 5 inside the RECEIVER, after the copy
+// and the rebase.
+//
+// What it does NOT pin: the content bytes. `str_len` reads the descriptor's
+// second word, so a copy that moved the length and lost the bytes would still
+// pass here. That is a separate cell and wants `Equals<String<n>>` on the far
+// side of the boundary.
+//
+// Probed 2026-08-18.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit {
+    let k: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    let s: String = "hello";
+    k.send(Sink::Msg { s: s });
+  }
+}
+
+# capability
+
+runs: 0

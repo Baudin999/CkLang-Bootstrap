@@ -115,7 +115,18 @@ use ck_driver::run::RunError;
 // found and deliberately did NOT fix:
 // `coercion_turbofish_with_type_arguments_needs_parentheses` (the parse gap)
 // and `a_let_slot_narrows_a_computed_bound_unchecked` (the owner fork).
-const CELL_COUNT: usize = 447;
+//
+// The `String` surface probe, 2026-08-18: 447 -> 454. Seven cells recording
+// what a systematic sweep of the type found and this commit did not change —
+// one positive (`a_string_payload_crosses_the_actor_boundary`, with a measured
+// control), four gaps (`a_module_const_string_does_not_fold`,
+// `string_size_of_is_composed_but_never_implemented`,
+// `string_ord_is_composed_but_never_implemented`,
+// `collection_len_on_a_string_does_not_lower`) and two BY DESIGN refusals whose
+// diagnostics send the reader the wrong way
+// (`a_show_impl_returning_a_bare_string_literal_refuses`,
+// `an_actor_state_slot_does_not_coerce_a_string`).
+const CELL_COUNT: usize = 454;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -629,7 +640,17 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // non-literal initializer assert any bound it likes. The second is an owner
 // fork, not an unfixed bug: gating it deletes the only spelling of a bounded
 // list write the language has.
-const BROKEN_CELL_COUNT: usize = 43;
+//
+// The `String` surface probe, 2026-08-18: 43 -> 47. Four newly pinned gaps,
+// none of them regressions and none of them fixed here: a `String`-typed module
+// `const` cannot be READ (`lower: ConstUnfoldable` in all four measured
+// corners, so it is the const folder and not the coercion); `Sized::size_of`
+// and `Ord` are both in `String`'s `composes` clause with no impl answering
+// either; and `Collection::len` on a `String` type-checks against an impl for a
+// trait `String` does not compose, then fails to lower. The last three are one
+// defect wearing three faces — a `composes` clause is read back in NEITHER
+// direction.
+const BROKEN_CELL_COUNT: usize = 47;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

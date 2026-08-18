@@ -42,12 +42,38 @@
 // bites hardest where no alias exists: every `List<T, N>`, and every
 // `String<N>` off 64.
 //
-// Closing it is a PARSER change, not a checker one — the postfix `::` reader
-// admitting a generic-argument list and the resulting node being resolved by
-// its head, as §1b already specifies. The checker half is already generic and
-// already lands (`string_coercion_turbofish_widens_a_local`), so the day the
-// parse gap closes this cell moves to `runs: 42` and the parentheses in
-// `list_coercion_turbofish_widens_a_local` come off.
+// CLOSING IT IS A GRAMMAR FORK, NOT A MECHANICAL FIX, and the obvious patch is
+// measurably wrong. `parse_bare_angle_generic_args` already admits a bare-angle
+// list on a path segment — that is how `Add<f32, f32, f32>::add` parses — but
+// only when its speculative scan finds the matching `>` immediately followed by
+// `::`. Relaxing that to admit a TERMINAL list is the one-line change, and it
+// breaks live code:
+//
+//     two(a < b, c > d)      // two comparisons in an argument list
+//
+// was measured at `runs: 42` on this compiler. Its tokens — Ident, `<`, Ident,
+// Comma, Ident, `>`, Ident — are all inside the scan's allow-list, so a
+// relaxed scan reads `< b, c >` as a generic-argument list on `a` and the
+// program stops meaning what it says. That is a miscompile of a comparison,
+// which is the worst class of thing to trade for a pair of parentheses.
+//
+// A narrower rule is available and is exactly what needs ratifying: admit the
+// terminal list only when the closing `>` is followed by a token that cannot
+// begin an expression (`)`, `,`, `;`, `}`, `]`, Eof). Under it the argument-list
+// case above declines (the `>` is followed by `d`) and `widen(a::String<128>)`
+// is admitted (the `>` is followed by `)`). It also has help from a law already
+// in force: `a < b > c` is E0146 — "same-precedence operators do not chain
+// without parentheses (no associativity is universal)" — so a comparison can
+// never legitimately produce the `< … >` shape in the first place UNLESS a
+// comma separates two of them, which is precisely the case the follow-token
+// rule excludes. Whether that follow-set is the language's answer is an owner
+// call about the grammar, and it belongs in `Grammar.ckx` before it belongs in
+// the parser.
+//
+// The checker half is already generic and already lands
+// (`string_coercion_turbofish_widens_a_local`), so nothing waits on it: the day
+// the grammar fork is settled this cell moves to `runs: 42` and the parentheses
+// in `list_coercion_turbofish_widens_a_local` come off.
 //
 // Probed 2026-08-18.
 
