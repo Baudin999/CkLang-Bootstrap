@@ -283,19 +283,50 @@ pub fn measured_high_water_in(events: &[MetaEvent]) -> Option<u64> {
         .max()
 }
 
+/// How long to keep polling a stream that has produced **no record at all**.
+///
+/// Separate from [`STREAM_SETTLE_CAP`] because the two wait for different
+/// things, and conflating them made an empty stream cost a flat five seconds.
+/// The old loop's exit test was `!grew && !events.is_empty()`, which is
+/// unreachable while `events` is empty — so a run that emitted nothing could
+/// only ever leave by the deadline, sleeping 20 ms at a time until it expired.
+///
+/// A stream is legitimately empty whenever the program had nothing to observe:
+/// a bare `fn main` boots no actor, and a `ckc test` app with no `test fn`
+/// starts none. Those runs are not slow, they are **finished** — the exec is
+/// synchronous, so by the time this is called the program has already exited
+/// and written everything it was going to write. What remains to wait for is
+/// only the mount becoming visible host-side, which is what this grace covers.
+const STREAM_FIRST_RECORD_GRACE: Duration = Duration::from_millis(250);
+
+/// The hard cap on the whole read once records **have** started arriving — the
+/// original five seconds, unchanged, guarding a stream that keeps growing (or a
+/// filesystem that keeps stuttering) from spinning forever.
+const STREAM_SETTLE_CAP: Duration = Duration::from_secs(5);
+
 /// Read every meta record the floor wrote for a finished run. The container exec
 /// is synchronous and the floor flushes each record, so a short poll settles the
-/// full stream; a generous deadline guards against filesystem latency.
+/// full stream; the deadlines above guard against filesystem latency.
 fn read_meta_stream(path: &Path) -> Vec<MetaEvent> {
     let mut reader = StreamReader::new(path);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let start = Instant::now();
     let mut events = Vec::new();
     loop {
         let batch = reader.poll();
         let grew = !batch.is_empty();
         events.extend(batch);
-        if (!grew && !events.is_empty()) || Instant::now() >= deadline {
+        let waited = start.elapsed();
+        if waited >= STREAM_SETTLE_CAP {
             return events;
+        }
+        if !grew {
+            // The stream did not grow this poll. If it ever carried a record it
+            // has settled; if it never has, only the grace above is owed —
+            // "empty" and "not ready yet" are different answers and this is the
+            // line that tells them apart.
+            if !events.is_empty() || waited >= STREAM_FIRST_RECORD_GRACE {
+                return events;
+            }
         }
         std::thread::sleep(Duration::from_millis(20));
     }

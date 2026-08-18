@@ -1,0 +1,26 @@
+# frame reconciliation — tests/corpus/tensor_cklang_micro_lm
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Micro::attention_forward                                  declared     104  emitted      80  delta     +24
+  Micro::bad                                                declared      24  emitted       0  delta     +24
+  Micro::first                                              declared      16  emitted       0  delta     +16
+  Micro::forward                                            declared      80  emitted      96  delta     -16
+  Micro::lane                                               declared      24  emitted       0  delta     +24
+  Micro::margin_loss                                        declared     112  emitted      96  delta     +16
+  Micro::predictions                                        declared      81  emitted      96  delta     -15
+  Micro::put                                                declared      32  emitted       0  delta     +32
+  Micro::train_epoch                                        declared     184  emitted     160  delta     +24
+  Tensor::argmax_row                                        declared      81  emitted      96  delta     -15
+  Tensor::argmax_rows                                       declared      80  emitted      80  delta      +0
+  Tensor::offset_of                                         declared      32  emitted       0  delta     +32
+#
+# functions 16  declared 906 B  emitted 784 B  short 4  worst -40 B

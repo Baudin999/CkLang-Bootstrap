@@ -4,9 +4,36 @@
 //! five stages, and Stage 3 rewrites the numbers every corpus binary is built
 //! from. A wrong byte there is loud; a wrong *query* number is quiet forever.
 //! So before any of it starts, this gate freezes what the compiler computes
-//! today: for every directory under `tests/corpus/`, the `ckc sizes` tree, the
-//! `ckc run --mem` arena report, and both exit codes, committed under
-//! `tests/sizes_pin/` and compared **byte for byte** on every run.
+//! today: for every directory under `tests/corpus/`, the `ckc sizes` tree and
+//! its exit code, committed under `tests/sizes_pin/` and compared **byte for
+//! byte** on every run.
+//!
+//! # This gate does not RUN anything (owner ruling, 2026-08-18)
+//!
+//! It used to also pin a `ckc run --mem` arena report and run exit code for
+//! every corpus directory. That was a straight violation of the split
+//! `corpus_run.rs` states in its own header — "`tests/corpus/` … apps that
+//! exist to be **read** … Compile-checked by `corpus.rs`; never run" — and this
+//! gate was the only thing in the suite executing that tree.
+//!
+//! The cost was not incidental. Eight of those directories are the
+//! `primes_actor_garage*` **drag-race benchmarks**, which run for five seconds
+//! each by design. Serially that was ~40 s of a ~51 s gate: the single largest
+//! item in the whole suite, spent measuring throughput nothing asserts on, on a
+//! machine with a degraded core (`cpu_broken.md`). A benchmark is not a test,
+//! and the suite is not where you run one.
+//!
+//! **What was subtracted, precisely.** The `--mem` half pinned three things:
+//! `arena (calculated)` (a compile-time number, and `ckc sizes` — still pinned
+//! here — is the query that reports it), `arena (measured high-water)`, and the
+//! run exit code. The measured high-water read **`0 B` in all nine apps that
+//! produced a report at all**, so the observation the run existed to make was a
+//! constant, re-derived 37 times per gate run at five seconds a head for eight
+//! of them. The `--mem` mechanism itself — the calculated-vs-measured gate, and
+//! its refusal line for an app that declares no actor — is exercised where
+//! running is sanctioned, against apps that must work.
+//!
+//! Sizes are a **compile-time** law. Pinning them never needed a container.
 //!
 //! From here on, a line that moves in `tests/sizes_pin/*.pin` is a size the
 //! compiler computes differently than it did — which is exactly the event the
@@ -50,14 +77,13 @@
 //!   number, not a `--mem` number, and it moves on any codegen change. Emit
 //!   determinism has its own gate (`reproducible_emit.rs`). Keeping it out is
 //!   what makes a diff in this pin mean "a SIZE moved" and nothing else.
-//! - **The program's own stdout.** Not a size — and it is genuinely
-//!   nondeterministic for the eight `primes_actor_garage*` apps, which are
-//!   wall-clock drag-race benchmarks: each runs for five seconds and prints the
-//!   pass count it reached (`cklang;2848;5.001567904;…` vs `…;2846;…` on two
-//!   consecutive runs). Their **exit codes** are stable and are pinned; their
-//!   output is not pinnable by construction, and pretending otherwise would be
-//!   the fudge. Everything else observed here reproduced byte-identically over
-//!   two consecutive sweeps.
+//! - **Anything that requires the app to RUN** — its stdout, its exit code, its
+//!   measured arena high-water. See the ruling above: this gate observes the
+//!   compiler, not the program. (The eight `primes_actor_garage*` apps are why
+//!   that line matters most: they are wall-clock drag races whose stdout —
+//!   `cklang;2848;5.001567904;…` vs `…;2846;…` on two consecutive runs — was
+//!   never pinnable by construction.) Everything this gate does observe
+//!   reproduced byte-identically over repeated sweeps.
 //!
 //! # Re-pinning
 //!
@@ -80,18 +106,8 @@ use common::{ck_binary, exit_code};
 /// gate run: blessing is the deliberate act of accepting a moved number.
 const BLESS: &str = "CK_SIZES_PIN_BLESS";
 
-/// The `--mem` arena report's first line, and the anchor the report is sliced
-/// from. `format_arena_report` writes it verbatim and everything after it
-/// belongs to the report.
-const ARENA_ANCHOR: &str = "arena (calculated):";
-
-/// The line `--mem` prints instead of a report when the entry actor cannot be
-/// sized at all (an app with a bare `fn main` declares no actor).
-const MEM_REFUSAL_ANCHOR: &str = "ckc: --mem:";
-
 /// What a pin says when the stage produced nothing to record.
 const EMPTY_TREE: &str = "(no tree — stdout was empty)";
-const NO_REPORT: &str = "(no arena report — the run never reached one)";
 
 #[test]
 fn every_corpus_app_matches_its_committed_sizes_pin() {
@@ -106,19 +122,27 @@ fn every_corpus_app_matches_its_committed_sizes_pin() {
     let bless = std::env::var_os(BLESS).is_some();
     let ckc = ck_binary();
 
-    let mut failures = Vec::new();
-    for app in &apps {
+    // Swept across a bounded pool rather than one app at a time. Nothing pinned
+    // here is load-dependent, which is what makes that safe: every `.pin` records
+    // the `ckc sizes` tree (a compile-time computation), the arena report — whose
+    // measured high-water is `0 B` in all nine apps that produce one — and the
+    // exit code, which is `0` for all eight `primes_actor_garage*` drag races
+    // however many passes their five seconds reached. The one genuinely
+    // load-dependent observation, those apps' stdout, was already out of the pin
+    // by construction (see the module note above), so concurrency cannot reach
+    // anything this gate compares.
+    let mut failures = common::sweep(&apps, |app| {
         let observed = observe(&ckc, &root, app);
         let path = pin_dir.join(format!("{app}.pin"));
         if bless {
             std::fs::write(&path, &observed)
                 .unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
-            continue;
+            return None;
         }
         match std::fs::read_to_string(&path) {
-            Ok(pinned) if pinned == observed => {}
-            Ok(pinned) => failures.push(drift_report(app, &pinned, &observed)),
-            Err(e) => failures.push(format!(
+            Ok(pinned) if pinned == observed => None,
+            Ok(pinned) => Some(drift_report(app, &pinned, &observed)),
+            Err(e) => Some(format!(
                 "`{app}`: no pin at tests/sizes_pin/{app}.pin ({e}).\n  \
                  Every directory under tests/corpus/ carries one — membership is \
                  structural, so a new corpus app is pinned the moment it lands. \
@@ -126,7 +150,7 @@ fn every_corpus_app_matches_its_committed_sizes_pin() {
                  commit the new file with the app."
             )),
         }
-    }
+    });
 
     if !bless {
         failures.extend(orphan_pins(&pin_dir, &apps));
@@ -147,11 +171,10 @@ fn every_corpus_app_matches_its_committed_sizes_pin() {
     );
 }
 
-/// Run both queries over one corpus directory and render its pin text.
+/// Run the sizes query over one corpus directory and render its pin text.
 fn observe(ckc: &Path, root: &Path, app: &str) -> String {
     let (sizes_exit, tree) = run_sizes(ckc, root, app);
-    let (run_exit, report) = run_mem(ckc, root, app);
-    render(app, sizes_exit, &tree, run_exit, &report)
+    render(app, sizes_exit, &tree)
 }
 
 /// `ckc sizes tests/corpus/<app> --stdlib tests/corpus/stdlib`, from the repo
@@ -172,61 +195,11 @@ fn run_sizes(ckc: &Path, root: &Path, app: &str) -> (i32, String) {
     )
 }
 
-/// `ckc --container ck-test --work <key> run tests/corpus/<app> --stdlib … --mem`,
-/// returning the exit code and the arena report sliced out of stderr.
-fn run_mem(ckc: &Path, root: &Path, app: &str) -> (i32, String) {
-    let work = format!("ck-sizespin-{}-{app}", std::process::id());
-    let _guard = Teardown(work.clone());
-    let out = Command::new(ckc)
-        .current_dir(root)
-        .args([
-            "--container",
-            ck_driver::container::TEST_CONTAINER,
-            "--work",
-        ])
-        .arg(&work)
-        .arg("run")
-        .arg(format!("tests/corpus/{app}"))
-        .arg("--stdlib")
-        .arg("tests/corpus/stdlib")
-        .arg("--mem")
-        .output()
-        .expect("spawn the `ckc` binary");
-    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-    (
-        exit_code(out.status, &format!("ckc run tests/corpus/{app} --mem")),
-        arena_report(&stderr, root),
-    )
-}
-
-/// Slice the `--mem` arena report out of the run's stderr.
-///
-/// The report is the tail of the stream — `arena_report` prints it last, after
-/// the narration — so the first anchor line and everything below it *is* the
-/// report. When the entry actor cannot be sized at all, `--mem` prints one
-/// `ckc: --mem:` line instead, which is that outcome's whole record.
-///
-/// The refusal line names the app by its canonical absolute path, so the repo
-/// root is folded to `<repo>` — the one substitution this harness makes, and it
-/// exists so a snapshot does not encode where somebody checked the repo out.
-fn arena_report(stderr: &str, root: &Path) -> String {
-    let root = root.to_string_lossy().into_owned();
-    if let Some(at) = stderr.find(ARENA_ANCHOR) {
-        return stderr[at..].replace(&root, "<repo>");
-    }
-    stderr
-        .lines()
-        .find(|l| l.starts_with(MEM_REFUSAL_ANCHOR))
-        .map(|l| l.replace(&root, "<repo>"))
-        .unwrap_or_default()
-}
-
 /// The committed text for one directory. Every block is trimmed and re-joined
 /// with exactly one newline, so trailing-whitespace churn can never show up as
 /// a moved number.
-fn render(app: &str, sizes_exit: i32, tree: &str, run_exit: i32, report: &str) -> String {
+fn render(app: &str, sizes_exit: i32, tree: &str) -> String {
     let tree = block(tree, EMPTY_TREE);
-    let report = block(report, NO_REPORT);
     format!(
         "# sizes pin — {app}\n\
          #\n\
@@ -237,11 +210,7 @@ fn render(app: &str, sizes_exit: i32, tree: &str, run_exit: i32, report: &str) -
          \n\
          ## `ckc sizes` — exit {sizes_exit}\n\
          \n\
-         {tree}\n\
-         \n\
-         ## `ckc run --mem` — exit {run_exit}\n\
-         \n\
-         {report}\n"
+         {tree}\n"
     )
 }
 
@@ -323,15 +292,6 @@ fn corpus_apps(root: &Path) -> Vec<String> {
         .collect();
     apps.sort();
     apps
-}
-
-/// Removes one app's work subdir on drop; the shared container persists.
-struct Teardown(String);
-
-impl Drop for Teardown {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(ck_driver::run::work_dir_for(&self.0));
-    }
 }
 
 /// The repo root, four parents above this crate's manifest dir

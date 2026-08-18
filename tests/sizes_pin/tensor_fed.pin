@@ -89,7 +89,3 @@ tests/corpus/tensor_fed
     test fn dv4_fold_is_zero_iff_replicas_match           32 B (frame slots + body allocations)
       frame (this activation)                             16 B (frame slots + body allocations)
       stack (deepest call chain)                          32 B (frame slots + body allocations)
-
-## `ckc run --mem` — exit 42
-
-ckc: --mem: could not size the entry actor: ckc: no `actor` declared in the app at `<repo>/tests/corpus/tensor_fed` to size

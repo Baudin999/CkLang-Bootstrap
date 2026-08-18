@@ -109,7 +109,24 @@ const BLESS: &str = "CK_FRAME_PIN_BLESS";
 /// The payback is **own-the-frame** (§2.4 option (ii)), where the compiler
 /// places every slot and Cranelift keeps only its spills — that is what drives
 /// this to zero, and the trail's own slots are placed by it like any other.
-const SHORTFALL_FNS: usize = 200;
+///
+/// RAISED 200 -> 223 by the corpus-execution ruling (owner, 2026-08-18), and
+/// this raise is a different KIND from the one above: **no emitted byte
+/// changed.** The four ML / benchmark apps `primes`, `primes_actor`,
+/// `tensor_cklang_micro_lm` and `ttt_selfplay` moved out of
+/// `tests/corpus_test_run/` (which the suite runs) into `tests/corpus/` (which
+/// it only reads), and this sweep's membership is `tests/corpus/`. So the four
+/// arrived carrying shortfalls the compiler was already emitting for them and
+/// that this inventory simply could not see before — `primes` +1,
+/// `primes_actor` +12, `tensor_cklang_micro_lm` +4, `ttt_selfplay` +6 = +23,
+/// which is the whole of the difference.
+///
+/// The set grew; the defect did not. `WORST_SHORTFALL_BYTES` is the check that
+/// proves it: the worst shortfall among all four new pins is 80 B, exactly the
+/// standing ratchet, so nothing got worse — there is simply more of the same.
+/// The payback named above (own-the-frame) is unchanged and now owes 23 more
+/// activations.
+const SHORTFALL_FNS: usize = 223;
 
 /// The deepest single shortfall in the corpus, in bytes (`emitted - declared`
 /// at its worst). **Ratchet — down only.**

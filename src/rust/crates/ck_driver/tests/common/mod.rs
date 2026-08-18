@@ -21,9 +21,11 @@
 //! fingerprint check in the common case, and [`Once`] holds it to one call per
 //! test binary.
 
+use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Once;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, Once};
 
 /// Set by `scripts/test.sh` once it has built `ckc` itself, to skip the nested
 /// `cargo build -p ckc` below.
@@ -68,6 +70,89 @@ pub fn ck_binary() -> PathBuf {
         assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
+}
+
+/// How many items a [`sweep`] observes at once.
+///
+/// The SAME 12 as `.cargo/config.toml`'s `[build] jobs`, and for the same
+/// reason: this machine has one interactive owner, sibling agents in other
+/// worktrees, and a degraded core (`cpu_broken.md`). A gate that grabs every
+/// core is indistinguishable from the synthetic load CLAUDE.md §5 forbids. One
+/// number, one policy — raising either without the other makes the cap
+/// a fiction.
+pub const MAX_SWEEP_WORKERS: usize = 12;
+
+/// Run `job` over every item across a bounded worker pool and return the `Some`
+/// results **in item order**.
+///
+/// Two gates sweep a large, independent fixture set — `capability` (437 cells)
+/// and `sizes_pin` (37 corpus directories, eight of which are five-second
+/// drag-race benchmarks). Both were serial for the same non-reason: they were
+/// written as `for` loops, not because any item needed the one before it. Each
+/// materializes its own inputs, links its own binary into its own
+/// `/work/<key>/` subdir, and reads back its own stream. On a 32-core machine
+/// that meant one core doing all of it while the rest idled — the slowest
+/// arrangement available, and per `cpu_broken.md` the one that concentrates
+/// wear rather than spreading it.
+///
+/// **Order is part of the contract, not a nicety.** Both callers print a report
+/// naming the exact text to write for each item they reject, and a report
+/// shuffled by thread scheduling cannot be diffed between runs. Each worker
+/// therefore records its item's INDEX with its result, and the results are
+/// sorted back into serial order before anything is rendered — byte-identical
+/// to what the `for` loop produced, which is how each conversion was verified.
+///
+/// `available_parallelism` honours the CPU affinity mask, so under
+/// `test-rotate.sh`'s `taskset` this already sees only the rotation's cores;
+/// the `min` holds it at or below the cap on any machine.
+#[allow(
+    dead_code,
+    reason = "the module's inclusion model, as for `ck_binary` above: \
+              `tests/common/mod.rs` is compiled INTO each of the nineteen test \
+              binaries that say `mod common;` (workspace `dead_code = \"deny\"` \
+              therefore applies per binary), so a helper the two sweeping gates \
+              call is genuinely dead in the other seventeen. `expect` cannot \
+              stand in — it would be unfulfilled in those two."
+)]
+pub fn sweep<T, R, F>(items: &[T], job: F) -> Vec<R>
+where
+    T: Sync,
+    R: Send,
+    F: Fn(&T) -> Option<R> + Sync,
+{
+    let workers = std::thread::available_parallelism()
+        .map_or(1, NonZero::get)
+        .min(MAX_SWEEP_WORKERS)
+        .min(items.len())
+        .max(1);
+
+    let next = AtomicUsize::new(0);
+    let collected: Mutex<Vec<(usize, R)>> = Mutex::new(Vec::new());
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(index) else {
+                        return;
+                    };
+                    if let Some(result) = job(item) {
+                        collected
+                            .lock()
+                            .expect("the sweep results outlive every worker")
+                            .push((index, result));
+                    }
+                }
+            });
+        }
+    });
+
+    let mut collected = collected
+        .into_inner()
+        .expect("the sweep results outlive every worker");
+    collected.sort_by_key(|&(index, _)| index);
+    collected.into_iter().map(|(_, result)| result).collect()
 }
 
 /// The exit code of a finished child — and a hard stop if it never exited.

@@ -203,17 +203,6 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     // staying cranelift-free is the boundary. See docs/impl/lowering/.
     ("ck_lower", &["ck_hir", "ck_span", "ck_types"]),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
-    (
-        "ck_playground",
-        &[
-            "ck_cktest",
-            "ck_diag",
-            "ck_lex",
-            "ck_parser",
-            "ck_span",
-            "ck_syntax",
-        ],
-    ),
     // ck_parser (operators B2): the desugar reads the parser's settled operator table.
     (
         "ck_resolve",

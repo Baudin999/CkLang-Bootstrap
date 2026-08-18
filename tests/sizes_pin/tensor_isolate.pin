@@ -80,7 +80,3 @@ tests/corpus/tensor_isolate
     test fn pipeline_is_deterministic                                      432 B (frame slots + body allocations)
       frame (this activation)                                              176 B (frame slots + body allocations)
       stack (deepest call chain)                                           432 B (frame slots + body allocations)
-
-## `ckc run --mem` — exit 42
-
-ckc: --mem: could not size the entry actor: ckc: no `actor` declared in the app at `<repo>/tests/corpus/tensor_isolate` to size

@@ -169,11 +169,14 @@ fn unique_name(prefix: &str) -> String {
 }
 
 /// The stone's app directory. Kept under `tests/fixtures/mem/<name>` rather than
-/// `tests/corpus/` deliberately: the app is front-end-clean but its runtime is
-/// LATENT (`Alloc::read`/`write` — see the test's doc comment), and the
-/// `runtime_registry` gate rightly forbids a clean *corpus* app with no PASSING
-/// runtime test. A fixture carries no such obligation, so this is honest
-/// coverage-in-waiting, not a gamed gate.
+/// `tests/corpus/` deliberately: this gate DRIVES the app, and `tests/corpus/`
+/// is the read tree that the suite never executes (owner ruling 2026-08-18 —
+/// only `tests/corpus_test_run/` and `tests/capability/` run automatically). An
+/// app a gate runs does not belong there. It is not in `corpus_test_run/`
+/// either, because its runtime is LATENT (`Alloc::read`/`write` — see the
+/// test's doc comment) and that tree's sweep holds every member to a passing
+/// `run.md`. A fixture carries neither obligation, which makes this honest
+/// coverage-in-waiting rather than a gamed gate.
 fn corpus_app(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")

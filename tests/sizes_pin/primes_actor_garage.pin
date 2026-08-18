@@ -84,9 +84,3 @@ tests/corpus/primes_actor_garage
       fn ck_release                 8 B (frame slots + body allocations)
         frame (this activation)     8 B (frame slots + body allocations)
         stack (deepest call chain)  8 B (frame slots + body allocations)
-
-## `ckc run --mem` — exit 0
-
-arena (calculated): 24 B bounded  [state 24 B, call_stack NOT COMPOSED (→ plan_call_stack), mailbox 0 B]  (bounded where composed; call stack pending plan_call_stack)
-arena (measured high-water): 0 B
-gate: calculated >= measured — held
