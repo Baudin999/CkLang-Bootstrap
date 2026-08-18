@@ -17,7 +17,6 @@ members = [
     "crates/ck_cktest",
     "crates/ck_wire",
     "crates/ck_driver",
-    "crates/ck_playground",
     "crates/ckc",
 ]
 
@@ -56,6 +55,55 @@ debug-assertions = true
 overflow-checks = true
 debug = false
 strip = "symbols"
+
+# The profile every GATE runs under (owner-directed perf pass, 2026-08-18).
+#
+# `cargo test` builds the compiler under `dev`, and the suite then RUNS that
+# compiler ~550 times: 437 capability cells, 110 `corpus_test_run` apps, plus
+# the standing `*_run.rs` gates. So `dev`'s opt-level is not a build-speed
+# knob here — it is multiplied by every fixture in the tree.
+#
+# Measured on one core, `ckc disassemble tests/corpus_test_run/actor_despawn`
+# (the full pipeline: front end + lowering + Cranelift + link, no container):
+#
+#     opt-level 0 (the default this replaces) ...... 0.906 s
+#     deps at 2, workspace at 0 ................... 0.349 s
+#     deps at 2, workspace at 1 ................... 0.122 s   <- here
+#
+# 7.4x. Over the capability sweep alone that is ~6.6 min of compile becoming
+# ~53 s.
+#
+# It is close to free. An incremental rebuild after a real edit to `ck_span`
+# (15 crates recompiled) measured 1.186 s at opt-level 0 and 1.079 s at
+# opt-level 1 — inside the noise. Dependencies are optimized harder (`"*"` =
+# 2) because Cranelift is the bulk of the codegen cost and is built once and
+# cached, so its opt-level never reaches the edit loop at all.
+#
+# THE GUARDS ARE UNTOUCHED, and that is the whole reason this is opt-level 1
+# and not `inherits = "release"`. `opt-level` is orthogonal to
+# `debug-assertions` and `overflow-checks`, both of which stay on by dev's
+# default — verified in the built binary, not assumed: `ckc` still carries its
+# `operator_table.rs` debug_assert sites and its "attempt to add with
+# overflow" panic path. The reasoning in `[profile.bootstrap]` below applies
+# with equal force to the profile the tests run under: a compiler whose job is
+# Law 1 arithmetic must keep its overflow checks, or a gate that should refuse
+# loudly instead passes on a wrapped offset.
+#
+# `debug = "line-tables-only"` keeps file/line in every backtrace and panic —
+# the only debuginfo a test failure is ever read for — and drops the type and
+# variable records nothing here consumes. The suite links ~57 binaries, each
+# statically carrying the whole compiler plus Cranelift, so this is the
+# dominant term in link time and disk: measured avg 65.5 MB -> 33.0 MB per
+# test binary, and the built set 5.3 GB -> 2.61 GB.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+# Dependencies (overwhelmingly Cranelift) — built once, cached forever, and
+# never recompiled by an edit to this workspace. There is no incremental cost
+# to pay here, so this is the cheapest optimization the tree has.
+[profile.dev.package."*"]
+opt-level = 2
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -58,6 +58,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use ck_cktest::{Capability, CapabilityCell, Entry, parse, reconcile_capability};
+
+mod common;
 use ck_codegen::{BackendOpt, CodegenError};
 use ck_driver::compile::CompileError;
 use ck_driver::run::RunError;
@@ -102,12 +104,18 @@ fn capability_matrix_matches_the_compiler() {
     );
 
     let stdlib = root.join("tests").join("corpus").join("stdlib");
-    let mut failures = Vec::new();
-    for path in &fixtures {
-        if let Err(message) = check_cell(path, &stdlib) {
-            failures.push(format!("--- {} ---\n{message}", rel(path, &root)));
-        }
-    }
+    // Swept across the shared bounded pool (`common::sweep`) rather than one
+    // cell at a time: the cells are independent by construction — each
+    // materializes its own temp project, links its own binary into its own
+    // `/work/<key>/` subdir, and reads back its own meta stream — and the sweep
+    // preserves fixture order, so this report is byte-identical to the serial
+    // one. Verified by running the whole tree at one worker and at twelve: the
+    // same eight cells, in the same order.
+    let failures = common::sweep(&fixtures, |path| {
+        check_cell(path, &stdlib)
+            .err()
+            .map(|message| format!("--- {} ---\n{message}", rel(path, &root)))
+    });
 
     assert!(
         failures.is_empty(),

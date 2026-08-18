@@ -322,9 +322,6 @@ pub(crate) fn fn_loc_cap(crate_name: &str) -> usize {
 /// with a comment explaining why splitting would harm clarity. New entries
 /// must be justified in code review per the project allow-list policy.
 pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
-    // egui pane builder: long nested `ui.X().Y()` chains are idiomatic for
-    // egui; splitting just to satisfy a line count would scatter UI state.
-    ("ck_playground", "src/panes/module_header.rs", "render"),
     // `LowerError`'s Display impl: one `write!` arm per error variant — the
     // match GROWS with the enum by design (MA1.1's `LoopUnsupported` tipped
     // it over), and splitting the match would scatter the variant messages
