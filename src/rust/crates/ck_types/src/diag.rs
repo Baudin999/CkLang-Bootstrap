@@ -47,66 +47,11 @@ pub fn e0702(
             "argument has type `{arg}`, parameter declared with type `{param}`{hint}",
             arg = render_ty(arg_ty, interner),
             param = render_ty(param_ty, interner),
-            hint = rebound_hint(arg_ty, param_ty, interner),
+            hint = crate::coerce::rebound_hint(arg_ty, param_ty, interner),
         ),
         primary,
     )
     .with_label(callee_def, "parameter declared here")
-}
-
-/// The remedy clause for a boundary refusal whose two types differ **only in
-/// their size bound** — appended to [`e0702`] and [`e0722`], empty for every
-/// other pair.
-///
-/// Strict-in/strict-out (`plan_values_02.md` §1a) is settled law and the
-/// refusal is correct, but the *message* was leaving the reader at a dead end:
-/// "argument has type `String<2>`, parameter declared with type `String<64>`"
-/// names two types the author never wrote, over an alias whose bound is
-/// invisible at the spelling they did write (bare `String` IS `String<64>`),
-/// and offers nothing to do about it. The obvious wrong conclusions — that the
-/// alias is broken, or that `String` literals cannot cross a boundary — are
-/// both reachable from that sentence and neither is true. §1a is explicit that
-/// the call-site verbosity is "accepted, not a defect to fix"; a diagnostic
-/// that does not name the verbose spelling is what makes it feel like one.
-///
-/// [`e0749`](crate::diag::e0749) already sets this precedent for the
-/// homogeneous-trait tie ("Coerce one operand to the other's size with the
-/// letter form"), and this is the same advice at the two boundary sites. The
-/// clause says "a boundary" rather than "the `fn` boundary" because [`e0702`]
-/// also serves RECORD CONSTRUCTION, which is strict for the same §1a reason —
-/// a field's type is written in the declaration, not at the site — and an
-/// actor's state block desugars into exactly that
-/// (`an_actor_state_slot_does_not_coerce_a_string`).
-///
-/// **Only offered when the coercion would actually be accepted.** The clause
-/// asks [`crate::coerce`] the same two questions the coercion surfaces ask —
-/// does §1.4's container clause govern this pair, and does the source fit — so
-/// a narrowing (which the turbofish refuses with E0715) is never suggested.
-/// Advice that trades one error for another is worse than none.
-///
-/// **The parentheses are load-bearing, not style.** `x::String<64>` does not
-/// parse: after an identifier the parser reads `::Name` as a path segment,
-/// which cannot carry generic arguments, so the `<` becomes a comparison
-/// (capability cell `coercion_turbofish_with_type_arguments_needs_parentheses`).
-/// The parenthesised form routes the same coercion through the general postfix
-/// surface and parses in every position, so it is what gets suggested — a
-/// message must not print a spelling the compiler would then reject.
-fn rebound_hint(from: &Ty, to: &Ty, interner: &Interner) -> String {
-    let (Some(bound), Some(measure)) = (
-        crate::coerce::rebound_target_bound(from, to),
-        crate::coerce::declared_measure(from),
-    ) else {
-        return String::new();
-    };
-    if measure > bound {
-        return String::new();
-    }
-    format!(
-        " — the two differ only in their size bound, and a boundary coerces \
-         nothing in either direction; coerce at the site with \
-         `(value)::{target}`",
-        target = render_ty(to, interner),
-    )
 }
 
 /// **E0722** — a return value falls outside the declared `or`-surface. Every
@@ -135,7 +80,7 @@ pub fn e0722(
             "returning `{value}` is outside the declared surface `{surface}`{hint}",
             value = render_ty(value_ty, interner),
             surface = render_ty(surface, interner),
-            hint = rebound_hint(value_ty, surface, interner),
+            hint = crate::coerce::rebound_hint(value_ty, surface, interner),
         ),
         primary,
     )
