@@ -320,11 +320,10 @@ fn measure_terminal_layer(c: &mut Corpus, src: &str, file: &str, opening: &BTree
     for kw in ["trait", "impl", "actor", "effect"] {
         for (body, line) in delimited_after(src, kw, '{', '}') {
             // `effect` is the one keyword that is ALSO a row (`fn f() effect
-            // Log { … }`), and a row is followed by the FUNCTION's block — so a
+            // Log { … }`), and a row is followed by the FUNCTION's block, so a
             // naive scan measures a fn body as a declaration body. Declarations
-            // start their line; a row never does, because a signature precedes
-            // it. Without this the corpus's rows silently become the M14 site.
-            if kw == "effect" && !starts_its_line(src, line) {
+            // open their line; a row never does, a signature precedes it.
+            if kw == "effect" && !opens_its_line(src, line) {
                 continue;
             }
             c.body_members
@@ -546,13 +545,10 @@ fn top_level_count(body: &str, needle: &str) -> usize {
 /// `= expr` body would adopt the NEXT construct's braces and report a block
 /// hundreds of statements wide, which is a measurement artefact, not a corpus
 /// maximum.
-/// Whether line `line` (1-based) begins — after optional indentation — with the
-/// `effect` keyword, i.e. the keyword opens a DECLARATION rather than appearing
-/// as a row on a signature.
-fn starts_its_line(src: &str, line: usize) -> bool {
-    src.lines()
-        .nth(line.saturating_sub(1))
-        .is_some_and(|l| l.trim_start().starts_with("effect "))
+/// Whether `line` (1-based) opens with `effect` — a DECLARATION, not a row.
+fn opens_its_line(src: &str, line: usize) -> bool {
+    let at = src.lines().nth(line.saturating_sub(1));
+    at.is_some_and(|l| l.trim_start().starts_with("effect "))
 }
 
 fn delimited_after(src: &str, kw: &str, open: char, close: char) -> Vec<(String, usize)> {
