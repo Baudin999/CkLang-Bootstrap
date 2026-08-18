@@ -1,5 +1,9 @@
-# Rotating-CPU-mask logic, shared by scripts/test-rotate.sh (the gate) and
-# scripts/rotate-exec.sh (any other command — agent builds, probes).
+# Rotating-CPU-mask logic, sourced by every gate leg (scripts/test-*.sh).
+#
+# It used to be sourced by two wrappers instead — test-rotate.sh, which pinned
+# the gate, and rotate-exec.sh, which lent the same mask to any other command.
+# Both are deleted: a wrapper you have to remember to invoke is a gate you can
+# run without, so each leg now computes the mask itself.
 #
 # Why this exists (see cpu_broken.md): this machine's i9-14900KS lost physical
 # core 16 (logical CPUs 8/9) to Vmin Shift Instability, a degradation that is
@@ -18,7 +22,7 @@
 #      candidate.
 #
 # The index lives in /tmp/ck-test-rotate.idx (flock-guarded, shared by every
-# caller — gates and builds advance the same rotation; resets on reboot,
+# caller — the legs advance one rotation between them; resets on reboot,
 # harmless). Sourcing this file defines functions only; callers run:
 #
 #     refuse_if_bad_cpus_online <label>

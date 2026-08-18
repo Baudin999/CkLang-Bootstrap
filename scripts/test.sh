@@ -1,117 +1,113 @@
 #!/usr/bin/env bash
-# The local quality-gate entrypoint. CLAUDE.md §7: NO CI, no git hooks —
-# this script, run via test-rotate.sh, IS the gate. (The former
-# .githooks/pre-commit was never installed, diverged, and was deleted
-# 2026-08-15.)
+# THE gate — the leg scripts, in sequence, one report.
 #
-# Corpus mode (`--corpus[:NAME[:FILE]]`) skips the gates and instead runs the
-# role-aware corpus harness in inspect mode over a corpus subtree, printing
-# per-file diagnostics (full front-end: parse + resolve). See
-# `src/rust/crates/ck_driver/tests/corpus.rs` (`corpus_inspect`) for the harness.
+# Each leg is a real script you can run on its own; this file only sequences
+# them and adds up what they said. It owns no test logic of its own, because a
+# unifier that also tests things becomes the place assertions go to hide.
 #
-# Suite mode (`--NAME[:FILE]`, e.g. `--record` or `--record:missing_brace`)
-# skips the gates and runs the `.cktest` conformance harness over just the
-# fixtures whose path under `tests/` contains NAME (and FILE), printing each
-# matched fixture's diagnostics so you can see exactly what parse errors a
-# topic emits. See `src/rust/crates/ck_driver/tests/conformance.rs`.
+#     scripts/test-unit-tests.sh        the crates' `#[cfg(test)]` + doctests
+#     scripts/test-corpus-test-run.sh   106 apps: one build, one container, one exec
+#     scripts/test-capability.sh        440 capability cells, no container
 #
-
-# Direct invocation is refused: this machine has a degraded P-core (see
-# cpu_broken.md) and the gate must run through test-rotate.sh, which offlines
-# nothing but pins the run to a rotating CPU subset and refuses if the bad
-# core is back online. test-rotate.sh sets the marker below when it is the
-# caller; nothing else may set it.
-if [[ "${CK_VIA_TEST_ROTATE:-}" != "1" ]]; then
-    echo "use test-rotate.sh to spare my CPU, we already have broken P-cores." >&2
-    exit 1
-fi
+# EVERY LEG RUNS, ALWAYS. A gate that stops at the first red reports "1 failure"
+# when the truth is three, and which red you see depends on the order they were
+# listed in. That is not a gate. This runs all of them and reports all of them —
+# the same reason `--no-fail-fast` is a correctness requirement inside a leg.
+#
+# THE ROTATION IS EACH LEG'S OWN. Every leg computes the shared rotating CPU
+# mask itself (`scripts/lib/rotate-cpus.sh`) and refuses if the degraded core is
+# back online, so there is nothing left for a wrapper to do — which is why
+# `test-rotate.sh` and `rotate-exec.sh` are gone and this script is invoked
+# directly.
+#
+# WHAT THIS GATE DOES NOT COVER YET is printed on every run, green or red. The
+# leg scripts are replacing 57 Rust integration binaries one at a time, and
+# until the last one lands a green here is a green over PART of the tree. A gate
+# that lets that go unsaid is teaching its reader to over-read it (Law 3).
+#
+# Usage: scripts/test.sh [-v|--verbose] [leg ...]
+#   -v          hand `--verbose` to every leg
+#   leg ...     run only these legs, by name: unit | corpus | capability
 
 set -euo pipefail
 
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-RUST_ROOT="$REPO_ROOT/src/rust"
+SELF="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-# Every mode below shells out to cargo, so the compiler is checked once, here,
-# before any of them. `rust-toolchain.toml`'s pin is silently overridable by a
-# `RUSTUP_TOOLCHAIN` in the environment; see the guard for why that matters.
-# shellcheck source=lib/toolchain-guard.sh
-source "$REPO_ROOT/scripts/lib/toolchain-guard.sh"
-assert_pinned_toolchain "$RUST_ROOT"
+# name | script | what it proves
+LEG_NAMES=(unit corpus capability)
+declare -A LEG_SCRIPT=(
+    [unit]="$SELF/test-unit-tests.sh"
+    [corpus]="$SELF/test-corpus-test-run.sh"
+    [capability]="$SELF/test-capability.sh"
+)
+declare -A LEG_WHAT=(
+    [unit]="the crates' unit tests + doctests"
+    [corpus]="tests/corpus_test_run — compile, run, reconcile"
+    [capability]="tests/capability — the capability matrix"
+)
 
-# --- Corpus mode --------------------------------------------------------
-#
-#   ./scripts/test.sh --corpus                  # every tests/corpus/<dir>
-#   ./scripts/test.sh --corpus:types            # one corpus subtree
-#   ./scripts/test.sh --corpus:types:Roles.ck   # one file in one corpus
-#
-# We translate the second `:` to a `/` for the env-var contract
-# (`tests/corpus/<NAME>/<FILE>`), then call cargo test on the inspect-mode
-# integration test.
-if [[ "${1:-}" == --corpus* ]]; then
-    raw="${1#--corpus}"
-    raw="${raw#:}"                               # strip the leading colon if present
-    # Map `NAME:FILE` -> `NAME/FILE`; leave `NAME` and empty alone.
-    filter="${raw/:/\/}"
-    if [[ -n "${2:-}" ]]; then
-        echo "test: --corpus takes its filter inline (--corpus:NAME[:FILE]); got extra arg '$2'" >&2
-        exit 2
+# The oracles still living inside `cargo test`'s integration binaries, with no
+# leg script yet. Named individually rather than counted, because "and some
+# others" is how a coverage hole becomes permanent. Delete a line the day its
+# leg lands — that is the only way this list stays true.
+PENDING=(
+    "conformance.rs      — 312 .cktest fixtures (tests/lex, parser, resolve, types)"
+    "corpus.rs           — 233 apps compile-checked + their trap.md reconciled"
+    "sizes_pin.rs        — the sizes pins, byte for byte"
+    "frame_reconcile.rs  — the frame-layout pins"
+    "grammar_stage1/structure.rs, architecture/, unbounded_inventory.rs, door,"
+    "and ~30 behaviour gates under crates/ck_driver/tests/"
+)
+
+verbose=()
+legs=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h | --help)
+            sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//;$d'
+            exit 0
+            ;;
+        -v | --verbose) verbose=(--verbose); shift ;;
+        --) shift; break ;;
+        -*) echo "test: unknown flag \`$1\`; try -h" >&2; exit 64 ;;
+        *) break ;;
+    esac
+done
+for name in "$@"; do
+    [[ -n "${LEG_SCRIPT[$name]:-}" ]] || {
+        echo "test: no leg \`$name\` — one of: ${LEG_NAMES[*]}" >&2
+        exit 64
+    }
+    legs+=("$name")
+done
+[[ ${#legs[@]} -gt 0 ]] || legs=("${LEG_NAMES[@]}")
+
+now_ms() { date +%s%3N; }
+since() { printf '%d.%03ds' "$(( ($(now_ms) - $1) / 1000 ))" "$(( ($(now_ms) - $1) % 1000 ))"; }
+t_run_start=$(now_ms)
+
+declare -A took=() verdict=()
+failed=0
+for name in "${legs[@]}"; do
+    printf '\n=== %s — %s\n' "$name" "${LEG_WHAT[$name]}"
+    t_leg=$(now_ms)
+    if "${LEG_SCRIPT[$name]}" "${verbose[@]}"; then
+        verdict[$name]=GREEN
+    else
+        verdict[$name]=RED
+        failed=$((failed + 1))
     fi
-    cd "$RUST_ROOT"
-    echo "test: corpus inspect (filter='${filter:-*}')"
-    CK_CORPUS_FILTER="$filter" cargo test -p ck_driver --test corpus -- \
-        --ignored --nocapture corpus_inspect
-    exit 0
-fi
+    took[$name]=$(since "$t_leg")
+done
 
-# --- Suite mode ---------------------------------------------------------
-#
-#   ./scripts/test.sh --record                 # every tests/parser/record fixture
-#   ./scripts/test.sh --record:missing_brace   # one fixture by name
-#   ./scripts/test.sh --lex                    # works for any tests/ subtree
-#
-# Any `--NAME[:FILE]` that is not `--corpus` selects `.cktest` fixtures whose
-# path under `tests/` contains the filter (the `:` becomes a `/`, matching the
-# `tests/<...>/<NAME>/<FILE>` layout), runs the conformance harness over just
-# those, and prints each matched fixture's diagnostics.
-if [[ "${1:-}" == --* ]]; then
-    raw="${1#--}"
-    filter="${raw/:/\/}"                         # NAME:FILE -> NAME/FILE
-    if [[ -n "${2:-}" ]]; then
-        echo "test: --$raw takes its filter inline (--NAME[:FILE]); got extra arg '$2'" >&2
-        exit 2
-    fi
-    cd "$RUST_ROOT"
-    echo "test: cktest fixtures (filter='${filter}')"
-    CK_CKTEST_FILTER="$filter" cargo test -p ck_driver --test conformance -- --nocapture
-    exit 0
-fi
+printf '\n===============================================================\n'
+for name in "${legs[@]}"; do
+    printf '%-6s %-12s %8s   %s\n' "${verdict[$name]}" "$name" "${took[$name]}" "${LEG_WHAT[$name]}"
+done
+printf '%s in %s\n' "$( ((failed == 0)) && echo "ALL GREEN — ${#legs[@]} legs" || echo "RED — $failed of ${#legs[@]} legs")" \
+    "$(since "$t_run_start")"
 
-cd "$RUST_ROOT"
+printf '\nNOT COVERED BY THIS GATE YET (still only in cargo test):\n'
+printf '  %s\n' "${PENDING[@]}"
 
-echo "test: cargo fmt --check"
-cargo fmt --check
-
-echo "test: cargo clippy --workspace --all-targets -- -D warnings"
-cargo clippy --workspace --all-targets --quiet -- -D warnings
-
-# Build `ckc` once, here, and tell the harness it need not build it again.
-# Fourteen integration targets drive `ckc` as a child process, and each one
-# otherwise spawns its own nested `cargo build -p ckc` to guarantee the binary
-# exists. Those are no-op fingerprint checks, but each still starts cargo, reads
-# the workspace, and waits on the target-dir lock — fourteen times, serially,
-# for a binary this line has already produced. A bare `cargo test` still builds
-# it per target; the skip is only ever an assertion the caller has earned.
-echo "test: cargo build -p ckc (once, for the run gates)"
-cargo build -p ckc --quiet
-export CK_TEST_CKC_PREBUILT=1
-
-# `--no-fail-fast` is a CORRECTNESS requirement of this gate, not a speed knob.
-# Without it, cargo stops at the first failing test binary and every target
-# after it silently never runs — so ONE stale red hides an unbounded number of
-# others, and the gate reports "1 failure" when the truth is four. That is
-# exactly how it went unnoticed that `ck_docs_linkchecker` (a split casualty,
-# since deleted) was masking two live architectural-rule violations and a
-# second dead-path test. A gate whose output depends on which red comes first
-# is not a gate. Run everything, report everything.
-echo "test: cargo test --workspace --no-fail-fast"
-cargo test --workspace --quiet --no-fail-fast
+exit $((failed > 0))

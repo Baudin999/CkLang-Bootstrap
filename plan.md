@@ -400,8 +400,10 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
 - **The machine is thermally concentrated, not thermally loaded.** One
   single-threaded process pins one core at ~88°C while load average sits near 1
   and every other core idles at 35°C. It is single-core boost, not fleet size —
-  a single test binary reproduces it. Mitigation is `rotate-exec.sh --serial`
-  (rotate *which* core absorbs it).
+  a single test binary reproduces it. The mitigation was `rotate-exec.sh
+  --serial` (rotate *which* core absorbs it); that wrapper is deleted and its
+  narrow-mask mode has no caller today — `scripts/lib/rotate-cpus.sh` still
+  carries the topology walk a serial pin would need.
 - **"Keep run gates out of the loop" is RETIRED as of `ed1248a1`.** The gate was
   slow because it ran an unoptimized compiler one cell at a time, not because
   running cells is inherently expensive. With `[profile.dev] opt-level = 1` and a

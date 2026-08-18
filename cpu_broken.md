@@ -53,7 +53,8 @@ On Windows, expect the same core to cause random app crashes /
 
 ## The canary rotation
 
-`scripts/test-rotate.sh` wraps the gate: it REFUSES to run if the degraded
+Every gate leg (`scripts/test-*.sh`) applies `scripts/lib/rotate-cpus.sh`
+directly — each REFUSES to run if the degraded
 core is back online (the post-reboot trap), excludes one additional healthy
 physical core per run round-robin (topology read live from sysfs), and
 prints exactly which CPUs a run used — so if the degradation visits another

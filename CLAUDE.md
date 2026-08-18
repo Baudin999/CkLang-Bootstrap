@@ -69,15 +69,30 @@ can be reproduced from, which is what `CKC_BOOTSTRAP_COMMIT` is for.
 
 ## 4. Gates
 
-`./scripts/test-rotate.sh` (wraps `scripts/test.sh`; direct invocation
-refuses — broken core). Every quality gate is an ERROR; warnings do not
-exist. Ratchets move only downward, in the commit that earns them.
+`./scripts/test.sh` — it sequences the leg scripts (`test-unit-tests.sh`,
+`test-corpus-test-run.sh`, `test-capability.sh`) and runs every one of them
+even when an earlier leg is red. Each leg computes the shared rotating CPU
+mask itself and refuses if the degraded core is back online, so there is no
+wrapper to go through and none to forget: `test-rotate.sh` and
+`rotate-exec.sh` were deleted when that duty moved into the legs.
+
+The gate PRINTS what it does not yet cover, on every run. The legs are
+replacing 57 Rust integration binaries one at a time; until the last lands, a
+green here is a green over part of the tree, and the list is how that stays
+said rather than assumed.
+
+Every quality gate is an ERROR; warnings do not exist. Ratchets move only
+downward, in the commit that earns them.
 
 ## 5. The machine is finite
 
 32 cores, one owner, sibling agents, a broken core — **shared with the CkLang
 repo, which may be building at the same time.** Never generate synthetic
-load. Every sustained workload goes through `scripts/rotate-exec.sh`. Builds
+load. Every sustained workload runs on the shared rotating mask
+(`scripts/lib/rotate-cpus.sh`: `refuse_if_bad_cpus_online` then
+`compute_rotating_mask`, and `taskset -c "$cpu_list"`) — every gate script
+does this itself; the `rotate-exec.sh` wrapper that used to lend it to ad-hoc
+commands is deleted. Builds
 honour `src/rust/.cargo/config.toml` `[build] jobs` — never raise it. See
 `cpu_broken.md`.
 
