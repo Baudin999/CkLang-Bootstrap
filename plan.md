@@ -45,9 +45,17 @@ passed / 0 ignored, corpus 106 apps, capability 440 cells. `fmt` clean, `clippy`
 **0 warnings**. The uncovered set was swept too (`cargo test --workspace
 --tests`): **1610 passed across 74 binaries, one red** —
 `architecture::r3_no_file_exceeds_loc_cap`, `ck_driver/src/lib.rs` at 1323 lines
-against a cap of 862. That red is **standing, not new**: it reproduces on an
-unmodified tree, and it is the one open item this file does not otherwise track.
-Resolving it means splitting the driver root — a slice, not a cleanup.
+against a cap of 862. That red was **standing, not new**: it reproduced on an
+unmodified tree, and it was the one open item this file did not otherwise track.
+
+**RESOLVED, 2026-08-18.** The driver root is split: `outcome.rs` (323 lines —
+the `outcome` verb, its args, and the three observers that classify where a
+compile stopped) and `run_cmd.rs` (335 — `run` and `test`, which share
+`RunArgs`, plus its parser's tests and the `--mem` report). `lib.rs` is 695
+against the unchanged 862 cap, and `MAX_FILE_LOC` did not move: the cap was
+already tight against `ck_lex/src/syntax_kind.rs` at exactly 862, so this split
+earns no ratchet, only the entry's deletion. `test-integration.sh`'s `KNOWN_RED`
+is now empty.
 
 | Ledger | Value | Direction |
 |---|---|---|
@@ -71,8 +79,9 @@ so DI and the effect graph cannot disagree about what a call is.
 The migration was **273 declarations**: 267 rows added, 6 removed. All six
 removals were the same shape — a row restating an effect a callee incurs — and
 `tests/corpus_test_run/greeter` was the fixture that had carried it deliberately
-all along. `ck_driver/src/lib.rs` went 1322 → 1323 (one `mod` line); that red is
-still the standing one and still wants the driver-root split, not a cleanup.
+all along. `ck_driver/src/lib.rs` went 1322 → 1323 (one `mod` line); that red was
+still the standing one at the time of this entry. The driver-root split has
+since landed — see §1.
 
 **`--test capability` HAS now been run** (2026-08-18, on the merged tree). It is
 no longer the standing debt §6 describes: the peer session's perf pass

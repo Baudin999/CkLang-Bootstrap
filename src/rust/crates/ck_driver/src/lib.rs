@@ -57,12 +57,14 @@ pub mod literal_lex;
 mod load;
 pub mod matcher_eval;
 pub mod meta;
+mod outcome;
 pub mod progress;
 /// The compiler's host-tooling read/query surface (`ckc sizes` is query #1):
 /// the generic labelled-tree node, its JSON + text renderers, the fixed
 /// envelope, and the front-end precondition every query shares.
 pub mod query;
 pub mod run;
+mod run_cmd;
 pub mod serve;
 mod sizes_cmd;
 mod user_fns;
@@ -73,7 +75,7 @@ use std::process::ExitCode;
 /// The default container name when no `--container` override is given.
 const DEFAULT_CONTAINER: &str = "ckc";
 
-const USAGE: &str = "\
+pub(crate) const USAGE: &str = "\
 ckc v0 — bootstrap compiler
 
 usage:
@@ -218,9 +220,9 @@ fn dispatch(args: &[String]) -> ExitCode {
         Some("check") => check_cmd(&rest[1..]),
         Some("sizes") => sizes_cmd::sizes_cmd(&rest[1..]),
         Some("build") => build_cmd(&rest[1..]),
-        Some("outcome") => outcome_cmd(&rest[1..]),
-        Some("run") => run_cmd(&rest[1..], &container, &work_key),
-        Some("test") => test_cmd(&rest[1..], &container, &work_key),
+        Some("outcome") => outcome::outcome_cmd(&rest[1..]),
+        Some("run") => run_cmd::run_cmd(&rest[1..], &container, &work_key),
+        Some("test") => run_cmd::test_cmd(&rest[1..], &container, &work_key),
         Some("serve") => serve_cmd(&rest[1..]),
         Some("stop") => stop_cmd(&rest[1..], &container),
         Some("disassemble") => disassemble::disassemble_cmd(&rest[1..], USAGE),
@@ -339,7 +341,7 @@ fn serve_cmd(args: &[String]) -> ExitCode {
 /// # Errors
 /// A message naming the offending path when it does not canonicalize (most
 /// often: it does not exist) — a hard error, never a silently empty run.
-fn resolve_arg_path(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolve_arg_path(path: &Path) -> Result<PathBuf, String> {
     std::fs::canonicalize(path)
         .map_err(|source| format!("ckc: could not resolve `{}`: {source}", path.display()))
 }
@@ -552,516 +554,11 @@ fn parse_build_args(args: &[String]) -> Result<BuildArgs, String> {
     })
 }
 
-/// The positional path, `--entry <test>`, an optional `--stdlib <path>`, and
-/// `--opt <level>`, parsed from `outcome`'s arguments (order-independent).
-#[derive(Debug)]
-struct OutcomeArgs {
-    /// Every app to observe, in argument order — see the batch note on
-    /// [`outcome_cmd`] for why this is a list.
-    paths: Vec<PathBuf>,
-    /// Which command is asked of the app. `run` is the default and is not
-    /// writable, exactly as in a `# capability` block: one spelling per fact.
-    entry: ck_cktest::Entry,
-    stdlib: Option<PathBuf>,
-    opt: ck_codegen::BackendOpt,
-}
-
-/// `ckc outcome <dir>... [--entry test]` — print, one row per app, HOW FAR the
-/// compiler got with it and what it produced there.
-///
-/// The compiler stating its own outcome, in the `# capability` vocabulary:
-///
-/// ```text
-/// typecheck: E0706, E0708      the front end refused it, with this code multiset
-/// lower: WithMutTarget         F1 refused it, naming the `LowerError` variant
-/// codegen: Unsupported         F2 refused it, naming the `CodegenError` variant
-/// runs: 42                     it compiled, linked and exited with this code
-/// tests: 2 passed, 1 failed    `ckc test` ran its `test fn`s to this tally
-/// ```
-///
-/// # Why this is a compiler verb and not a test harness
-///
-/// `tests/capability/` pins 441 cells to these five forms, and until now the
-/// only instrument that could read them was a Rust integration test matching on
-/// `ck_lower::LowerError` and `ck_codegen::CodegenError` **in process**. That
-/// makes the matrix un-runnable against any other implementation of CkLang —
-/// including `ckc.ck`, which Law 5 says replaces this compiler. An oracle that
-/// can only judge the compiler it is linked into cannot make that trip.
-///
-/// The rendering is [`ck_cktest::CapabilityCell`]'s own `Display`, the same type
-/// the fixture parser produces, so the printed line and the declared block can
-/// never drift into two spellings of one fact. One row per app:
-///
-/// ```text
-/// <app dir name>\t<block line>[\t<block line>]
-/// <app dir name>\tERROR\t<why no outcome could be stated>
-/// ```
-///
-/// The block is at most two lines (an `entry: test` above a non-`tests:`
-/// outcome), so tab-joining is lossless and the caller splits it back.
-///
-/// # Why it takes MANY apps
-///
-/// The stdlib artifact — 64 files parsed, resolved and type-checked — is
-/// memoized per PROCESS ([`matcher_eval::build_matcher_and_claims`]). One app
-/// per process therefore pays that build every time: over
-/// `tests/capability/`'s 440 cells that is 440 cold stdlib builds to observe
-/// 440 tiny programs, and it dominates everything else by an order of
-/// magnitude. Handing a whole batch to one process is what the in-process Rust
-/// harness got for free, and it is the only reason this verb takes a list
-/// rather than a path.
-///
-/// **A stage with no form is an error, not a guess.** Monomorphisation refuses
-/// some cells (`impl_method_signature_size_param`), and the matrix has no verb
-/// for it. Printing the nearest form would bless a wrong reading into the
-/// baseline, so the verb exits non-zero and says which stage it was.
-///
-/// # It runs on the HOST, deliberately
-///
-/// `run` executes in the Alpine container because a user's program is a user's
-/// program. These are 441 cells this repo owns, each a few lines, and the
-/// binary is the same `-nostdlib -static -no-pie` ELF either way (`link.rs`:
-/// "the same binary runs host-side"). The floor opens `meta.stream` at
-/// `AT_FDCWD`, so the tally is read from the run's own scratch dir exactly as
-/// it is read through the mount. What the container buys here is 441 round
-/// trips.
-fn outcome_cmd(args: &[String]) -> ExitCode {
-    let parsed = match parse_outcome_args(args) {
-        Ok(parsed) => parsed,
-        Err(message) => {
-            eprintln!("ckc: {message}\n\n{USAGE}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let stdlib = match resolve_stdlib(parsed.stdlib).and_then(|s| resolve_arg_path(&s)) {
-        Ok(stdlib) => stdlib,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::FAILURE;
-        }
-    };
-
-    // One row per app, whatever happens to any of them: a batch that abandoned
-    // its remaining apps at the first unanswerable one would report silence for
-    // work it never did, and silence is indistinguishable from agreement.
-    let mut failed = false;
-    for path in &parsed.paths {
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("?")
-            .to_owned();
-        match observe_outcome(path, &stdlib, parsed.entry, parsed.opt) {
-            Ok(cell) => println!("{name}\t{}", cell.to_string().replace('\n', "\t")),
-            Err(message) => {
-                println!("{name}\tERROR\t{}", message.replace('\n', " "));
-                failed = true;
-            }
-        }
-    }
-
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
-}
-
-/// Observe ONE app: compile it through the entry the caller selected, and
-/// classify where it stopped.
-fn observe_outcome(
-    path: &Path,
-    stdlib: &Path,
-    entry: ck_cktest::Entry,
-    opt: ck_codegen::BackendOpt,
-) -> Result<ck_cktest::CapabilityCell, String> {
-    let path = resolve_arg_path(path)?;
-    let test_entry = entry == ck_cktest::Entry::Test;
-    let object = if test_entry {
-        compile::compile_tests_object(&path, stdlib, opt)
-    } else {
-        compile::compile_project_object(&path, stdlib, opt)
-    };
-    let outcome = match object {
-        Ok(object) => observe_run(&object, &path, test_entry)?,
-        Err(error) => classify_compile_failure(error, &path, stdlib)?,
-    };
-    Ok(ck_cktest::CapabilityCell::new(entry, outcome))
-}
-
-/// Which stage a compile failure stopped at, in the matrix's vocabulary.
-///
-/// Matched on the error **variant**, never on a slice of its rendered message,
-/// so rewording a diagnostic cannot move a cell.
-fn classify_compile_failure(
-    error: compile::CompileError,
-    app: &Path,
-    stdlib: &Path,
-) -> Result<ck_cktest::Capability, String> {
-    match error {
-        compile::CompileError::FrontEnd(rendered) => {
-            // The identity of a front-end refusal is its code multiset, which
-            // the rendered text does not carry structurally — so the check
-            // cascade is asked again for the codes themselves.
-            let (_, files) = app::closure_check_diagnostics(app, stdlib);
-            let codes: Vec<String> = files
-                .iter()
-                .flat_map(|(_, _, diags)| diags.iter().map(|d| String::from(d.code)))
-                .collect();
-            if codes.is_empty() {
-                return Err(format!(
-                    "the front end rejected the app, but the check pass reported no \
-                     diagnostic to name it by. Rendered failure:\n{rendered}"
-                ));
-            }
-            Ok(ck_cktest::Capability::typecheck(codes))
-        }
-        compile::CompileError::Lowering(e) => Ok(ck_cktest::Capability::Lower(e.kind().to_owned())),
-        // LC6 stamping is a DRIVER stage between F1 and F2, so it gets its own
-        // outcome form rather than being folded into `codegen:` — matched on
-        // `MonoError::kind`, never on the rendered message, like its siblings.
-        compile::CompileError::Monomorphize(e) => {
-            Ok(ck_cktest::Capability::Monomorphize(e.kind().to_owned()))
-        }
-        compile::CompileError::Codegen(e) => Ok(ck_cktest::Capability::Codegen(
-            match e {
-                ck_codegen::CodegenError::Unsupported(_) => "Unsupported",
-                ck_codegen::CodegenError::Backend(_) => "Backend",
-            }
-            .to_owned(),
-        )),
-        other => Err(format!(
-            "the app stopped at a stage the capability matrix has no outcome form for — \
-             it is neither a front-end, lowering, monomorphization, codegen, nor run \
-             result. Give it its own form rather than forcing it into an existing \
-             one:\n{other}"
-        )),
-    }
-}
-
-/// Link the object and run it here, on the host, in a scratch dir of its own.
-///
-/// The `tests:` tally comes from [`harness::reconcile`] over the meta stream the
-/// floor wrote beside the binary — the same function the CLI prints — so a cell
-/// pins what the TESTS did, not how the runner then worded its summary.
-fn observe_run(
-    object: &[u8],
-    app: &Path,
-    test_entry: bool,
-) -> Result<ck_cktest::Capability, String> {
-    let crt = link::find_crt().ok_or(
-        "the freestanding crt `ck_start.o` was not found next to `ckc` — rebuild `ck_driver`",
-    )?;
-    let name = app
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("program")
-        .to_owned();
-    let scratch = std::env::temp_dir().join(format!("ck-outcome-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&scratch);
-    std::fs::create_dir_all(&scratch).map_err(|e| format!("create the scratch dir: {e}"))?;
-    let binary = link::link_executable_freestanding_at(object, &crt, &scratch, &name)
-        .map_err(|e| format!("{e}"))?;
-
-    // cwd is the scratch dir: the floor opens `meta.stream` at `AT_FDCWD`, so
-    // the stream lands beside the binary exactly as it lands in `/work/<key>/`.
-    let status = std::process::Command::new(&binary)
-        .current_dir(&scratch)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map_err(|e| format!("could not run the linked binary: {e}"))?;
-
-    // The two entries read DIFFERENT things off the same finished process.
-    //
-    // `tests:` pins the reconciled tally and nothing else — "a cell must pin
-    // what the TESTS did", and the exit status of a test runner also carries
-    // the runner's own trustworthiness gate. So the stream is read whatever
-    // became of the process: a suite that dies after reporting a failed test
-    // still reported it — `a_false_test_predicate_fails_the_suite` exits 1 (the
-    // failure count IS the exit code) and its tally is read all the same.
-    //
-    // `runs:` pins the process's exit code. A signal death is a value here —
-    // 128 + n, the encoding `docker exec`'s shell hands back on the container
-    // path, so five trap cells (`runs: 132`, `runs: 151`) keep their declared
-    // numbers when the same binary is run here instead.
-    //
-    // This is deliberately NOT the stance `tests/common/mod.rs`'s `exit_code`
-    // takes: there the process that died was `ckc` itself on a machine with a
-    // degrading core, and folding a crashed compiler into a number would bless
-    // a miscompile into a baseline. Here the process is the cell's own program,
-    // and its trap is the thing being pinned.
-    let outcome = if test_entry {
-        // A finished process has finished writing: one poll is the whole
-        // stream, with none of the container path's settle window.
-        let events = meta::StreamReader::new(&scratch.join(meta::META_STREAM_FILE)).poll();
-        let report = harness::reconcile(&events);
-        ck_cktest::Capability::Tests {
-            passed: report.passed_count(),
-            failed: report.failed_count(),
-        }
-    } else {
-        use std::os::unix::process::ExitStatusExt as _;
-        ck_cktest::Capability::Runs(
-            status
-                .code()
-                .unwrap_or_else(|| 128 + status.signal().unwrap_or(0)),
-        )
-    };
-    let _ = std::fs::remove_dir_all(&scratch);
-    Ok(outcome)
-}
-
-/// Parse `outcome`'s arguments: one or more positional paths, `--entry <test>`,
-/// an optional `--stdlib <path>`, and `--opt <none|speed>`. The flags apply to
-/// every path in the invocation, so a caller with two entries makes two calls.
-fn parse_outcome_args(args: &[String]) -> Result<OutcomeArgs, String> {
-    let mut paths: Vec<PathBuf> = Vec::new();
-    let mut stdlib: Option<PathBuf> = None;
-    let mut entry = ck_cktest::Entry::Run;
-    let mut opt = ck_codegen::BackendOpt::default();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--entry" => {
-                let value = iter.next().ok_or("`--entry` needs a value (`test`)")?;
-                // `run` is the implicit default and is deliberately NOT
-                // writable — the same rule the `# capability` block enforces.
-                if value != "test" {
-                    return Err(format!(
-                        "`--entry` admits only `test` (`run` is the unwritable default), got `{value}`"
-                    ));
-                }
-                entry = ck_cktest::Entry::Test;
-            }
-            "--stdlib" => {
-                let value = iter.next().ok_or("`--stdlib` needs a path")?;
-                stdlib = Some(PathBuf::from(value));
-            }
-            "--opt" => {
-                let value = iter
-                    .next()
-                    .ok_or("`--opt` needs a level (`none` or `speed`)")?;
-                opt = ck_codegen::BackendOpt::from_flag(value)
-                    .ok_or_else(|| format!("`--opt` expects `none` or `speed`, got `{value}`"))?;
-            }
-            flag if flag.starts_with('-') => return Err(format!("unknown flag `{flag}`")),
-            positional => paths.push(PathBuf::from(positional)),
-        }
-    }
-    if paths.is_empty() {
-        return Err("`outcome` needs at least one path".to_owned());
-    }
-    Ok(OutcomeArgs {
-        paths,
-        entry,
-        stdlib,
-        opt,
-    })
-}
-
-/// `ckc run <path>` — run in `container`, propagating the exit code. A `.ck`
-/// *file* takes the single-file `main` path; a *directory* takes the project
-/// closure path, which needs a stdlib root (`--stdlib`, `$CK_STDLIB`, or the
-/// repo default).
-fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
-    let parsed = match parse_run_args(args) {
-        Ok(parsed) => parsed,
-        Err(message) => {
-            eprintln!("ckc: {message}\n\n{USAGE}");
-            return ExitCode::FAILURE;
-        }
-    };
-    if parsed.path.is_dir() {
-        let stdlib = match resolve_stdlib(parsed.stdlib) {
-            Ok(stdlib) => stdlib,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::FAILURE;
-            }
-        };
-        let outcome = if parsed.serve {
-            match serve::socket_path(parsed.socket) {
-                Ok(socket) => run::run_project_served(
-                    &parsed.path,
-                    &stdlib,
-                    container,
-                    work_key,
-                    parsed.opt,
-                    parsed.interactive,
-                    &socket,
-                ),
-                Err(message) => {
-                    eprintln!("ckc: {message}");
-                    return ExitCode::FAILURE;
-                }
-            }
-        } else {
-            run::run_project(
-                &parsed.path,
-                &stdlib,
-                container,
-                work_key,
-                parsed.opt,
-                parsed.interactive,
-            )
-        };
-        match outcome {
-            Ok(outcome) => {
-                let mut exit_code = outcome.exit_code;
-                if parsed.mem {
-                    let measured = run::measured_high_water(&outcome.work_dir);
-                    let gate_held = print_mem_report(&parsed.path, &stdlib, measured);
-                    exit_code = progress::mem_gate_exit_code(exit_code, gate_held);
-                }
-                process_exit_code(exit_code)
-            }
-            Err(error) => {
-                eprintln!("{error}");
-                ExitCode::FAILURE
-            }
-        }
-    } else {
-        match run::run_file(
-            &parsed.path,
-            container,
-            work_key,
-            parsed.opt,
-            parsed.interactive,
-        ) {
-            Ok(outcome) => {
-                if parsed.mem {
-                    eprintln!(
-                        "ckc: --mem: a single `.ck` file has no actor to size (project directory only)"
-                    );
-                }
-                process_exit_code(outcome.exit_code)
-            }
-            Err(error) => {
-                eprintln!("{error}");
-                ExitCode::FAILURE
-            }
-        }
-    }
-}
-
-/// The positional path plus an optional `--stdlib <path>` override, the `--mem`
-/// arena-report flag, and the `--opt <none|speed>` backend level, parsed from the
-/// `run`/`test` arguments (order-independent). `Debug` for the parser's tests.
-#[derive(Debug)]
-struct RunArgs {
-    path: PathBuf,
-    stdlib: Option<PathBuf>,
-    mem: bool,
-    /// The Cranelift `opt_level` for this compile (the `--opt` flag). Defaults to
-    /// [`ck_codegen::BackendOpt::Speed`] — the 2026-07-18-validated strict
-    /// improvement (owner ruling: the backend level is a flag, not a hardcode).
-    opt: ck_codegen::BackendOpt,
-    /// `--interactive` / `-i`: attach the driver's stdin to the container process
-    /// so the app can read the terminal (owner decision 2026-07-20). **Default off**
-    /// — every existing caller (the whole suite, the corpus stones) never passes it
-    /// and so hits the identical historical null-stdin path.
-    interactive: bool,
-    /// `--serve`: get the object bytes from a resident `ckc serve` rather than
-    /// compiling here. **Default off**, for the same reason `interactive` is: an
-    /// unflagged `run` must take the identical path it always has. Linking and
-    /// the container run stay in this process either way.
-    serve: bool,
-    /// `--socket <path>`: which server to compile on; else this build's derived path.
-    socket: Option<PathBuf>,
-}
-
-/// Parse `run`/`test` arguments: one positional path, an optional `--stdlib
-/// <path>`, the `--mem` flag (print the entry actor's calculated arena size vs
-/// the measured high-water), `--opt <none|speed>` (the backend optimization
-/// level, default `speed`), and `--interactive`/`-i` (attach the driver's stdin
-/// so the app can read the terminal — default off). A second positional, an
-/// unknown flag, an unknown `--opt` value, or a missing path is an error.
-fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
-    let mut path: Option<PathBuf> = None;
-    let mut stdlib: Option<PathBuf> = None;
-    let mut socket: Option<PathBuf> = None;
-    let mut mem = false;
-    let mut interactive = false;
-    let mut serve = false;
-    let mut opt = ck_codegen::BackendOpt::default();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--mem" => mem = true,
-            "--interactive" | "-i" => interactive = true,
-            "--serve" => serve = true,
-            "--stdlib" => {
-                let value = iter.next().ok_or("`--stdlib` needs a path")?;
-                stdlib = Some(PathBuf::from(value));
-            }
-            "--socket" => {
-                let value = iter.next().ok_or("`--socket` needs a path")?;
-                socket = Some(PathBuf::from(value));
-            }
-            "--opt" => {
-                let value = iter
-                    .next()
-                    .ok_or("`--opt` needs a level (`none` or `speed`)")?;
-                opt = ck_codegen::BackendOpt::from_flag(value)
-                    .ok_or_else(|| format!("`--opt` expects `none` or `speed`, got `{value}`"))?;
-            }
-            flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
-            positional if path.is_none() => path = Some(PathBuf::from(positional)),
-            extra => return Err(format!("unexpected argument `{extra}`")),
-        }
-    }
-    Ok(RunArgs {
-        path: path.ok_or("`run` needs a path")?,
-        stdlib,
-        mem,
-        opt,
-        interactive,
-        serve,
-        socket,
-    })
-}
-
-/// Print the `--mem` arena report: the entry actor's **calculated** per-actor
-/// arena size (the FS5.0/5.1 static query) beside the run's **measured**
-/// `ArenaHighWater`, and **gate** on it (`progress::reconcile`) — a
-/// fully-bounded actor whose calculated size understates the measured one is a
-/// hard failure (`CLAUDE.md` — a check that only warns is not a check); an
-/// unbounded calculated size is printed AS unbounded and is not gated
-/// (`docs/stdlib.md` §9.4/§9.5). Returns `true` when the caller should keep the
-/// run's own exit code (the gate held, did not apply, or the size could not be
-/// computed at all — a sizing failure is reported as a note, not a hard error:
-/// the program already ran, so a failure to SIZE it never turns a successful
-/// run into a failure; only a proven under-count does), `false` when the gate
-/// failed and the caller must fail the run.
-///
-/// Both roots are canonicalized first, mirroring `run::run_project`: the loader
-/// stores canonical file paths and the sizing query filters app-owned files by
-/// `starts_with(app_root)`, so a relative argv path would honestly-but-uselessly
-/// find no actor to size.
-fn print_mem_report(app_root: &Path, stdlib_root: &Path, measured: Option<u64>) -> bool {
-    let (Ok(app_root), Ok(stdlib_root)) = (
-        std::fs::canonicalize(app_root),
-        std::fs::canonicalize(stdlib_root),
-    ) else {
-        eprintln!("ckc: --mem: could not resolve the app or stdlib path to size");
-        return true;
-    };
-    match compile::actor_arena_size(&app_root, &stdlib_root) {
-        Ok(size) => progress::arena_report(&size, measured),
-        Err(error) => {
-            eprintln!("ckc: --mem: could not size the entry actor: {error}");
-            true
-        }
-    }
-}
-
 /// Resolve the stdlib root for a directory run: an explicit `--stdlib` override
 /// wins, else `$CK_STDLIB`, else the repo `tests/corpus/stdlib` located
 /// beside the `ckc` executable (the bootstrap default — real stdlib packaging
 /// is later).
-fn resolve_stdlib(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
+pub(crate) fn resolve_stdlib(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
     if let Some(path) = override_path {
         return Ok(path);
     }
@@ -1086,56 +583,6 @@ fn default_stdlib() -> Option<PathBuf> {
         .find(|candidate| candidate.is_dir())
 }
 
-/// `ckc test <dir>` — compile the app's `test fn`s, run them in `container`, and
-/// reconcile the meta stream into a pass/fail report (P2.1). Exits non-zero if any
-/// test failed (a failing soft assert fails the suite; the test still runs to
-/// completion — non-fatal). A project directory is required (the test closure
-/// needs the stdlib injected).
-fn test_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
-    let parsed = match parse_run_args(args) {
-        Ok(parsed) => parsed,
-        Err(message) => {
-            eprintln!("ckc: {message}\n\n{USAGE}");
-            return ExitCode::FAILURE;
-        }
-    };
-    if !parsed.path.is_dir() {
-        eprintln!("ckc: `test` needs a project directory\n\n{USAGE}");
-        return ExitCode::FAILURE;
-    }
-    let stdlib = match resolve_stdlib(parsed.stdlib) {
-        Ok(stdlib) => stdlib,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::FAILURE;
-        }
-    };
-    match run::run_tests(&parsed.path, &stdlib, container, work_key, parsed.opt) {
-        Ok(outcome) => {
-            let report = harness::reconcile(&outcome.events);
-            print!("{}", report.render());
-            let mut mem_gate_held = true;
-            if parsed.mem {
-                let measured = run::measured_high_water_in(&outcome.events);
-                mem_gate_held = print_mem_report(&parsed.path, &stdlib, measured);
-            }
-            // The suite verdict is binary and blocking (`docs/testing.md`): a
-            // single failing soft assert fails the run. Each verdict is the
-            // body's own — `Test::run_one` dispatches through
-            // `Floor::call_indirect` before it reads the failed flag.
-            if report.all_passed() && mem_gate_held {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            }
-        }
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 /// `ckc stop` — tear the container down (best-effort; reports docker's error).
 fn stop_cmd(args: &[String], container: &str) -> ExitCode {
     if let Some(extra) = args.first() {
@@ -1153,7 +600,7 @@ fn stop_cmd(args: &[String], container: &str) -> ExitCode {
 
 /// Map a program's `i32` exit code onto the process's `u8` exit status (the OS
 /// only carries the low byte).
-fn process_exit_code(code: i32) -> ExitCode {
+pub(crate) fn process_exit_code(code: i32) -> ExitCode {
     #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     // Reason: an exit status is the low 8 bits of the program's code by OS
     // convention; the mask makes the narrowing explicit and lossless of intent.
@@ -1245,79 +692,4 @@ pub fn project_traps(dir: &Path, stdlib: &Path) -> Vec<(String, Vec<ck_cktest::T
             )
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Build the `Vec<String>` argv the parser consumes from string slices.
-    fn argv(parts: &[&str]) -> Vec<String> {
-        parts.iter().map(|s| (*s).to_owned()).collect()
-    }
-
-    /// The `--opt` flag defaults to the validated `Speed` level when absent —
-    /// a plain `run <path>` compiles at the backend default (owner ruling,
-    /// 2026-07-18).
-    #[test]
-    fn opt_flag_defaults_to_speed() {
-        let parsed = parse_run_args(&argv(&["main.ck"])).expect("bare path parses");
-        assert_eq!(parsed.opt, ck_codegen::BackendOpt::Speed);
-    }
-
-    /// `--opt none` is accepted and lowers the backend to the un-optimized level.
-    #[test]
-    fn opt_flag_none_is_accepted() {
-        let parsed = parse_run_args(&argv(&["--opt", "none", "main.ck"])).expect("`--opt none`");
-        assert_eq!(parsed.opt, ck_codegen::BackendOpt::None);
-    }
-
-    /// `--opt speed` names the default level explicitly.
-    #[test]
-    fn opt_flag_speed_is_accepted() {
-        let parsed = parse_run_args(&argv(&["--opt", "speed", "main.ck"])).expect("`--opt speed`");
-        assert_eq!(parsed.opt, ck_codegen::BackendOpt::Speed);
-    }
-
-    /// An unknown `--opt` value is a parse error that names the accepted
-    /// spellings (rejected before any compile — the CLI cannot silently pick a
-    /// level the user did not ask for).
-    #[test]
-    fn opt_flag_rejects_unknown_value() {
-        let err = parse_run_args(&argv(&["--opt", "fast", "main.ck"]))
-            .expect_err("`--opt fast` is rejected");
-        assert!(err.contains("none"), "message names `none`: {err}");
-        assert!(err.contains("speed"), "message names `speed`: {err}");
-        assert!(err.contains("fast"), "message echoes the bad value: {err}");
-    }
-
-    /// `--opt` with no following value is a parse error, not a silent default.
-    #[test]
-    fn opt_flag_requires_a_value() {
-        let err = parse_run_args(&argv(&["--opt"])).expect_err("`--opt` alone is rejected");
-        assert!(err.contains("--opt"), "message names the flag: {err}");
-    }
-
-    /// `--interactive` is **default off**: a bare `run <path>` parses with
-    /// `interactive == false`, so every existing caller hits the historical
-    /// null-stdin path unchanged (owner decision 2026-07-20).
-    #[test]
-    fn interactive_flag_defaults_off() {
-        let parsed = parse_run_args(&argv(&["main.ck"])).expect("bare path parses");
-        assert!(
-            !parsed.interactive,
-            "interactive must default off so existing callers are byte-for-byte unchanged"
-        );
-    }
-
-    /// `--interactive` and its `-i` alias both flip the flag on (they attach the
-    /// driver's stdin to the container process at run time).
-    #[test]
-    fn interactive_flag_parses_long_and_short() {
-        let long =
-            parse_run_args(&argv(&["--interactive", "main.ck"])).expect("`--interactive` parses");
-        assert!(long.interactive, "`--interactive` sets the flag");
-        let short = parse_run_args(&argv(&["-i", "main.ck"])).expect("`-i` parses");
-        assert!(short.interactive, "`-i` sets the flag");
-    }
 }
