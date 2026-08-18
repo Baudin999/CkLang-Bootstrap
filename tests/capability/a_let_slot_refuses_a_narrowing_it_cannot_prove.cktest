@@ -1,0 +1,75 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the `let` annotation is fit-gated against the initializer's
+//         own declared bound, so a narrowing the compiler cannot prove is
+//         E0715 rather than a number it asserts without computing.
+// CELL: `let s: String = <a String<128> expression>` — the annotated `let`
+//       slot, narrowing, with a non-literal initializer.
+//
+// Law:     `plan_values_02.md` §1.3 — "`let x: T = e` coerces `e`'s value into
+//          the `T` slot. This is the SAME operation as the coercion turbofish
+//          `e::T` — one coercion, two surfaces." §1.4 then gives that one
+//          operation its one failure: over-measure "has no operation …
+//          so it is a type error (E0715)".
+// Position: the `let` ANNOTATION, at bound 128 into bound 64, initializer not a
+//          literal.
+//
+// WHAT MOVED, 2026-08-18. This cell was BROKEN at `runs: 42` and its whole
+// content was ONE EARLY RETURN — `check_block::coerce_into_slot` read the
+// initializer's LITERAL measure and bailed the instant there was none:
+//
+//     let Some(measure) = self.literal_measure(value) else { return };
+//
+// `literal_measure` answers only for a list literal (its element count) and a
+// string literal (its byte length). A local, a call result, a `++` — anything
+// the author did not spell out element by element — returned `None`, so the fit
+// gate never ran and the annotation was taken verbatim.
+//
+// THE MEASURE THE COMPILER HAS. It is the value's own DECLARED BOUND, the
+// largest content the value could carry (`coerce::declared_measure`), and that
+// is what the slot now gates on. Reading the bound as the measure is
+// conservative in the only direction that is safe: a widening still fits
+// (`String<64>` into `String<128>`), and a narrowing the compiler cannot prove
+// is refused rather than assumed. `a ++ a` over two `String<64>`s is a
+// `String<128>` under the `Concat` width fold; 128 into 64 has no total
+// operation, so it is E0715.
+//
+// WHAT THE COMPILER USED TO CLAIM. The bound is not decoration: it is the
+// capacity every later stage reserves and reasons from, and `len ≤ size` is the
+// invariant `tests/corpus/stdlib/Types.ck` states on the declaration line.
+// Narrowing the bound kept the two-word `(| position, len |)` descriptor exactly
+// as it was — the value could still be 128 bytes long — while telling every
+// reader downstream that 64 was a ceiling on it. That was Law 1 read backwards:
+// a number the compiler did not compute from source, asserted as if it had.
+//
+// THE OTHER SURFACE ALREADY DID THIS, which is the point of the fix rather than
+// a coincidence: `string_coercion_turbofish_refuses_a_narrowing` reads the same
+// `coerce::declared_measure` out of the same module. §1.3 says the two surfaces
+// are one operation; they are now one function call apart, and neither carries
+// its own copy of the law.
+//
+// THE WAY TO WRITE IT ANYWAY is the newtype-ctor round-trip `Types.ck` already
+// uses — `String((| wide.value.position, wide.value.len |))` re-presents a
+// `String<320>` at the `String<64>` surface, the author asserting a length the
+// compiler cannot check. That is a DIFFERENT statement from a silent annotation:
+// it is written down. `a_bounded_list_write_through_an_impl_head` is the `List`
+// twin of it.
+//
+// Discriminates: the refusal is E0715 and nothing else. A compiler that went
+// back to taking the annotation verbatim would run to 42 with a slot claiming a
+// bound its content is free to exceed; one that reported a range check rather
+// than an absent operation would name a different code.
+//
+// Probed 2026-08-18; closed 2026-08-18.
+
+mod Main
+
+fn main() -> Int {
+  let a: String = "ab";
+  let b: String = a ++ a;
+  match Bytes::str_len(b) == 4 { true -> 42, false -> 7 }
+}
+
+# capability
+
+typecheck: E0715

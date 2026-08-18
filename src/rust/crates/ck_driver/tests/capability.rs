@@ -138,7 +138,27 @@ use ck_driver::run::RunError;
 // found by building them: `a_floor_load_in_a_test_fn_body_does_not_lower`. It
 // blocked nothing — the console routes around it through `Stdio::last_len`,
 // which is the better surface regardless.
-const CELL_COUNT: usize = 460;
+// The `let` slot's fit gate, 2026-08-18: 454 -> 455. ONE cell lands with the
+// gate that closes the unchecked-narrowing hole:
+// `a_bounded_list_write_through_an_impl_head`, which proves the capability the
+// gate constrained is still reachable. `List` has no `set`, so `let joined:
+// List<Int, 4> = xs.take(i) ++ [v] ++ xs.drop(i + 1)` was the only spelling of a
+// bounded-list WRITE; it is now E0715, and the write that replaces it names the
+// bound in an IMPL HEAD — where `Prelude.ck`'s own `impl Concat<List<Int, sa>,
+// List<Int, sb>, List<Int, sa + sb>>` already names one — and re-presents the
+// descriptor through the newtype constructor, the `List` twin of `Types.ck`'s
+// `String((| wide.value.position, wide.value.len |))` round-trip. That cell
+// RUNS; the spelling it replaces never did. The two cells the gate MOVED are
+// renames and hold this count:
+// `list_concat_bound_narrows_through_a_let_slot` ->
+// `list_concat_bound_does_not_narrow_through_a_let_slot`, and
+// `a_let_slot_narrows_a_computed_bound_unchecked` ->
+// `a_let_slot_refuses_a_narrowing_it_cannot_prove`.
+// MERGED, 2026-08-18: the console branch (454 -> 460) and the `let` slot's
+// fit gate (454 -> 455) were cut from the same trunk and land together. The
+// console ADDED six cells; the gate added one and renamed two, so the counts
+// compose rather than collide: 460 + 1 = 461.
+const CELL_COUNT: usize = 461;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -673,7 +693,41 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // the console reads its control block through `Stdio::last_len`, a cross-module
 // call that was the better surface anyway. This is the raise the gate's own
 // message sanctions ("pinning a newly found bug is good work").
-const BROKEN_CELL_COUNT: usize = 48;
+// THE `let` SLOT'S FIT GATE, 2026-08-18: 47 -> 45, and it closes the owner fork
+// two entries above. `check_block::coerce_into_slot` fit-gated a `let x: T = e`
+// only when the initializer had a LITERAL measure and bailed otherwise, so a
+// non-literal initializer took the annotation verbatim and the compiler ended up
+// asserting a bound it never computed — Law 1 read backwards, since the bound is
+// the capacity every later stage reserves from and `len ≤ size` is the invariant
+// `Types.ck` states on the declaration line. The early return is gone: an
+// unmeasurable value now measures its own DECLARED bound
+// (`ck_types::coerce::declared_measure`), the largest content it could carry,
+// which is conservative in the only direction that is safe. That is the SAME
+// reader `coerce_container_into` hands the turbofish surface — `docs/values.md`
+// rule 3 says the two surfaces are one operation, and they are now one function
+// call apart with no second law between them.
+//
+// Both cells that flip were BROKEN for this one hole and both are renamed to
+// what they now pin (renames, so `CELL_COUNT` moves only for the cell that lands
+// beside them): `a_let_slot_narrows_a_computed_bound_unchecked` ->
+// `a_let_slot_refuses_a_narrowing_it_cannot_prove` (`runs: 42` ->
+// `typecheck: E0715`), and `list_concat_bound_narrows_through_a_let_slot` ->
+// `list_concat_bound_does_not_narrow_through_a_let_slot`
+// (`codegen: Unsupported` -> `typecheck: E0715`).
+//
+// The fork it resolves was recorded as "gating it deletes the only spelling of a
+// bounded list write the language has". That was true of the SPELLING and not of
+// the capability: the spelling never ran — it stopped at `unsupported Floor IR
+// form` — and the write that replaces it does, pinned by
+// `a_bounded_list_write_through_an_impl_head` at `runs: 42`. What is NOT
+// re-pinned is that codegen wall: `ckc build` names a different span depending on
+// where the concat sits, so it is not one form, and a cell naming a mechanism
+// nobody measured would be worse than no cell.
+// MERGED, 2026-08-18: the console branch raised this by one (47 -> 48, a
+// newly pinned `Floor::load` defect) and the `let` gate lowered it by two
+// (47 -> 45, two cells fixed by one change). Independent moves in opposite
+// directions on the same ratchet: 48 - 2 = 46.
+const BROKEN_CELL_COUNT: usize = 46;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
