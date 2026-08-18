@@ -1,0 +1,72 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the closed tag refuses `Money<ZZZ>`, and the diagnostic says why
+// CELL: `Money<ZZZ>` — a currency tag that is not a `Currency` variant.
+//
+// Law:     `Types.ck`:335 states the reason the tag is closed, in the owner's own
+//          words: "`Currency` is a `data` sum, `Money<currency: Currency>` admits
+//          ONLY its variants: `Money<ZZZ>` is a compile error (no such variant).
+//          An OPEN tag — `Money<currency: String<3>>` — would instead type-check
+//          `Money<"ZZZ">`, a nonsense currency the compiler could not reject."
+//          The closed tag exists PRECISELY to make this a compile error.
+// Position: the type-argument slot of a tag-parameterised world type.
+//
+// It is REFUSED, so the property the closed tag was chosen for holds. Refusing
+// is the law here, which is why this is WORKS and not a regression: the cell was
+// `STATUS: BROKEN` for as long as the program was ACCEPTED, and a BROKEN cell is
+// self-retiring by construction.
+//
+// WHAT MOVED IT. Measured by rebuilding `ckc` at every commit from `b5668540`
+// forward and re-running this program: none of this tree's three compiler
+// slices touched it. The commit is `2237a6a4`, the size-binder slice, which
+// made the value-parameter argument-form walk
+// (`ck_types::param_args::check_value_slot_node`) ask its one question at every
+// slot in every position. `ZZZ` is not a nullary variant of `Currency`, not a
+// folded `const`, not folded arithmetic, and nothing binds it — so the slot is
+// unfilled and the walk refuses. `Money<USD>` still compiles clean (measured),
+// and so does a name an enclosing `impl` head binds (`impl Show2<Money<c>>`),
+// so nothing correct was caught by this.
+//
+// WHY E0757 AND NOT E0742. It refused as **E0742** first, and that code's text
+// reads "…takes a number the compiler has — a literal, a module `const` that
+// folds, arithmetic over them, or a size binder an enclosing `<…>` declares".
+// Every clause of it is false of THIS slot: `Money<currency: Currency>` does not
+// take a number, `USD` is legal there and is no more a number than `ZZZ` is, and
+// a size binder is not admissible at all. A diagnostic explaining a tag-slot
+// refusal in terms of numbers carries the wrong fact, which is the failure Law 2
+// names. The admissible sets are DISJOINT — a numeric slot takes a number, a tag
+// slot takes a variant of its closed `data` sum — so one code could only cover
+// both by saying two different things depending on where it landed. Law 2's
+// remedy is the one it always is: the new thing renames. E0742 keeps the numeric
+// slot; **E0757** is the tag slot, and it names the tag and enumerates its
+// closed variant set, because a closed set named in full is the whole answer
+// rather than a hint.
+//
+// The claim this cell USED to carry — "same root cause as
+// `let_annotation_names_an_undeclared_type` (type positions are not
+// name-resolved) … both should go green on the same fix" — was FALSE and is
+// deleted rather than trusted (Law 3). The two are not the same pass and did not
+// move together:
+//
+//   - this refusal comes from the value-parameter ARGUMENT-FORM check, which
+//     asks whether an argument fills the slot the head's `GenericParamDecl`
+//     declares. It never resolves `ZZZ` as a type and does not need to;
+//   - `let x: Nope = 1` is a name in a TYPE slot, which has no
+//     `GenericParamDecl` and is still not name-resolved: measured at HEAD, that
+//     program compiles and runs. `fn_signature_names_an_undeclared_type` pins
+//     the sibling position and is likewise unmoved;
+//   - `2237a6a4` moved this cell and left that one exactly where it was.
+//
+// One commit, one cell moved: whatever fixes type-position name resolution, it
+// is not what fixed this.
+
+mod Main
+
+fn main() -> Int {
+  let z: Money<ZZZ> = Money::<ZZZ>(1);
+  42
+}
+
+# capability
+
+typecheck: E0757

@@ -26,9 +26,15 @@
 //! the point: the matrix is a ratchet, not a snapshot.
 //!
 //! **Failures are matched on the error VARIANT** (`ck_lower::LowerError::kind`,
-//! the `ck_codegen::CodegenError` shape, the `E####` diagnostic codes) and never
-//! on a substring of a rendered message. Rewording a diagnostic must not move a
-//! cell.
+//! `ck_driver::compile::MonoError::kind`, the `ck_codegen::CodegenError` shape,
+//! the `E####` diagnostic codes) and never on a substring of a rendered message.
+//! Rewording a diagnostic must not move a cell.
+//!
+//! **Six outcome forms, one per place the pipeline can stop** — and LC6
+//! monomorphization is one of them (`monomorphize: NoInstantiation`). It runs in
+//! the DRIVER, after F1 lowered the entry body and before F2 sees anything, so
+//! it is a stage in its own right; folding it into `codegen:` would make one
+//! word mean two stages. `classify_failure` below is where the mapping lives.
 //!
 //! **Two tiers, chosen by what the compiler actually did — not by what the
 //! fixture declared.** Every cell first goes through the ordinary compile path
@@ -225,6 +231,12 @@ fn classify_failure(app: &Path, stdlib: &Path, error: RunError) -> Result<Capabi
                 )
             }),
         RunError::Compile(CompileError::Lowering(e)) => Ok(Capability::Lower(e.kind().into())),
+        // LC6 stamping is a DRIVER stage between F1 and F2, so it gets its own
+        // outcome form rather than being folded into `codegen:` — matched on
+        // `MonoError::kind`, never on the rendered message, like its siblings.
+        RunError::Compile(CompileError::Monomorphize(e)) => {
+            Ok(Capability::Monomorphize(e.kind().into()))
+        }
         RunError::Compile(CompileError::Codegen(e)) => Ok(Capability::Codegen(
             // Two variants, matched structurally: the `# capability` name is the
             // variant, never a slice of the rendered message.
@@ -236,8 +248,9 @@ fn classify_failure(app: &Path, stdlib: &Path, error: RunError) -> Result<Capabi
         )),
         other => Err(format!(
             "the cell stopped somewhere the matrix has no outcome form for — it is \
-             neither a front-end, lowering, codegen, nor run result. Give it its own \
-             `# capability` form rather than forcing it into an existing one:\n{other:?}"
+             neither a front-end, lowering, monomorphization, codegen, nor run \
+             result. Give it its own `# capability` form rather than forcing it \
+             into an existing one:\n{other:?}"
         )),
     }
 }
@@ -457,7 +470,35 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // with them (its pattern names `' '`) but is still BROKEN one stage later, so it
 // pays no ratchet: it now lexes and typechecks, and parks in the fold, whose
 // named-tuple construction the bounded evaluator has no form for.
-const BROKEN_CELL_COUNT: usize = 47;
+//
+// Closed currency tag, 2026-08-18: 47 -> 46. `money_unknown_currency_tag_is_accepted`
+// was BROKEN because `Money<ZZZ>` was ACCEPTED, and it is not any more, so the
+// cell retired itself and was renamed to what it now pins:
+// `money_unknown_currency_tag_refuses` (a rename, so `CELL_COUNT` holds at 440).
+// The refusal itself was earned by `2237a6a4` (the size-binder slice) and had
+// simply never been re-run — `--test capability` is the only harness that
+// executes these cells; the same gap that stranded the six newtype cells above.
+// What this commit earned is the second half, and the half that makes the cell
+// WORKS rather than merely green: the refusal arrived as **E0742**, whose text
+// says the slot "takes a number the compiler has", and `Money<currency: Currency>`
+// takes no number at all — `USD` is legal there and is no more a number than
+// `ZZZ` is. One code explaining two disjoint admissible sets is a diagnostic
+// carrying two facts (Law 2), so the tag slot renames: E0742 keeps the numeric
+// slot, **E0757** is the closed-`data`-tag slot and enumerates the tag's
+// variants. `ck_types::param_args::closed_tag_slot` picks between them off the
+// DECLARED ascription, never off the argument or the position.
+//
+// Also reconciled here, both moved by `2237a6a4` and neither by this tree's
+// compiler slices (verified by rebuilding `ckc` at every commit from `b5668540`
+// forward): `const_generic_fn_call` typecheck: E0760 -> codegen: Unsupported —
+// its E0760 was read off `ckc check`, where the footprint door lives
+// (`load.rs:403`), not off the `ckc run` path the matrix observes; and
+// `impl_method_signature_size_param` codegen: Unsupported ->
+// monomorphize: NoInstantiation, the first cell of the new sixth outcome form.
+// Neither is marked, so neither pays a ratchet — `impl_method_signature_size_param`
+// is a genuine BROKEN that the marker migration has not reached yet, and marking
+// it here would have masked the decrement above.
+const BROKEN_CELL_COUNT: usize = 46;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

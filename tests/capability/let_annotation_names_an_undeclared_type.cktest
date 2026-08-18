@@ -12,8 +12,28 @@
 // Position: the `let` annotation slot.
 //
 // It is ACCEPTED. `Nope` is declared in no page, no stdlib unit, and no prelude,
-// and the program checks clean and runs. Name resolution runs for expressions
+// and the program compiles, links and runs. Name resolution runs for expressions
 // and simply does not run for types.
+//
+// It used to say "checks clean and runs", and that half is now false: `ckc check`
+// refuses this program with **E0760** ("no provable memory footprint — unresolved
+// type"), because the footprint door cannot bound a type nothing resolved. The
+// door is not name resolution and does not claim to be — it is the memory law
+// noticing the hole downstream — and it has exactly ONE call site,
+// `closure_check_diagnostics` (`ck_driver/src/load.rs:403`), so it sits on the
+// `ckc check` path only. The matrix observes `ckc run`, whose front-end gate is
+// `render_closure_diagnostics` (`ck_driver/src/compile/mod.rs:267`); that path
+// walks straight past and the program runs. Both measured at HEAD. The `runs: 42`
+// below is therefore still exactly right for the entry this cell is observed
+// through — but the prose claiming the program also CHECKS clean was wrong, and
+// prose stating behaviour is deleted, not trusted (Law 3).
+//
+// `money_unknown_currency_tag_refuses` is NOT the same hole, though this cell's
+// sibling used to say it was. That one is the value-parameter ARGUMENT-FORM
+// check refusing a name that does not fill a declared slot — a slot/kind
+// question, not a name-resolution one — and `2237a6a4` closed it while leaving
+// this cell exactly where it stands. Type positions are still not name-resolved;
+// this cell and `fn_signature_names_an_undeclared_type` are what is left of that.
 //
 // This is the WIDEST of the three annotation holes and the one to fix first,
 // because the other two assume the annotation is at least a real type:

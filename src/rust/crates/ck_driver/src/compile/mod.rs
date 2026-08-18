@@ -75,6 +75,7 @@ use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags}
 pub(crate) use tables::Tables;
 
 pub use mem::actor_arena_size;
+pub use mono::MonoError;
 pub use recursion::{AppRecursion, analyze_app_recursion};
 pub use sizes::NOT_COMPOSED;
 pub use sizes::{
@@ -95,9 +96,11 @@ pub enum CompileError {
     /// with no manifest instantiation, an unsubstituted type variable, a
     /// cross-instantiation self-recursion, or a stamp explosion. A *driver*
     /// decision, not a backend one — split out of [`Self::Codegen`] so that
-    /// variant can carry the real `ck_codegen::CodegenError`. Carries a
-    /// ready-to-print message.
-    Monomorphize(String),
+    /// variant can carry the real `ck_codegen::CodegenError`. Carries the pass
+    /// error **itself**, not its rendered text, for the same reason
+    /// [`Self::Lowering`] does: the capability matrix pins the cell to
+    /// [`MonoError::kind`], never to a substring of the message.
+    Monomorphize(MonoError),
     /// F1 lowering (HIR → Floor IR) refused a construct. Carries the pass error
     /// **itself**, not its rendered text, so a caller can match on the reason
     /// (`ck_lower::LowerError::kind`) rather than on prose — the capability
@@ -117,7 +120,8 @@ pub enum CompileError {
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::FrontEnd(m) | Self::NoMain(m) | Self::Monomorphize(m) => write!(f, "{m}"),
+            Self::FrontEnd(m) | Self::NoMain(m) => write!(f, "{m}"),
+            Self::Monomorphize(e) => write!(f, "{e}"),
             Self::Lowering(e) => write!(f, "ckc: lowering failed: {e}"),
             Self::Codegen(e) => write!(f, "ckc: codegen failed: {e}"),
             Self::ActorRuntimeRemoved => write!(

@@ -29,6 +29,83 @@ use ck_types::{Ty, TypeckResults};
 
 use super::{CompileError, Tables};
 
+/// An LC6 **monomorphization** refusal — the stage between F1 lowering and F2
+/// codegen where the driver stamps each `(fn × concrete type-args)` tuple.
+///
+/// An enum rather than a rendered string, for the same reason
+/// [`ck_lower::LowerError`] is one: the capability matrix
+/// (`tests/capability/`) pins a cell to the error **variant**, never to a slice
+/// of its prose, so rewording a message must not move a cell. [`Self::kind`] is
+/// the name a `monomorphize:` line writes; [`std::fmt::Display`] is the text the
+/// driver prints, and the two are separate on purpose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MonoError {
+    /// A generic template was reached on a lowering path that has no manifest
+    /// instantiation for it. LC6 stamps the `fn main` run path and the
+    /// `test fn` path; a generic call in an actor / mock entry body does not
+    /// lower yet. Carries the template's name.
+    NoInstantiation(String),
+    /// A generic call whose instantiation kept an unsubstituted type variable
+    /// after substitution — a driver bug surfaced honestly, never a guessed
+    /// stamp. Carries the call site's span.
+    UnsubstitutedVar(ck_span::Span),
+    /// A generic `fn` calling ITSELF at different type arguments — the stamp
+    /// set would not close, so it is outside LC6's frame. Carries the call
+    /// site's span.
+    SelfRecursion(ck_span::Span),
+    /// A template past `MAX_STAMPS_PER_TEMPLATE` distinct instantiations —
+    /// the defensive backstop for an indirect cross-instantiation cycle.
+    /// Carries the template's name and the minting call site's span.
+    StampCap(String, ck_span::Span),
+}
+
+impl MonoError {
+    /// The variant's name — what a `# capability` `monomorphize:` line
+    /// declares. Kept beside the variants so adding one without naming it does
+    /// not compile.
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::NoInstantiation(_) => "NoInstantiation",
+            Self::UnsubstitutedVar(_) => "UnsubstitutedVar",
+            Self::SelfRecursion(_) => "SelfRecursion",
+            Self::StampCap(..) => "StampCap",
+        }
+    }
+}
+
+impl std::fmt::Display for MonoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoInstantiation(name) => write!(
+                f,
+                "ckc: the generic fn `{name}` was called without a monomorphized \
+                 instantiation on this path (LC6 stamps the `fn main` run path and \
+                 the `test fn` path; generic calls in actor / mock entry bodies do \
+                 not lower yet)"
+            ),
+            Self::UnsubstitutedVar(span) => write!(
+                f,
+                "ckc: monomorphization failed: the generic call at {span:?} kept an \
+                 unsubstituted type variable — instantiation must be manifest \
+                 (turbofish-pinned; arguments never pin)"
+            ),
+            Self::SelfRecursion(span) => write!(
+                f,
+                "ckc: monomorphization failed: cross-instantiation self-recursion at \
+                 {span:?} (a generic fn calling itself at different type arguments \
+                 is outside LC6's frame)"
+            ),
+            Self::StampCap(name, span) => write!(
+                f,
+                "ckc: monomorphization failed: `{name}` exceeded {MAX_STAMPS_PER_TEMPLATE} \
+                 distinct instantiations (at {span:?}) — likely an indirect \
+                 cross-instantiation recursion, which is outside LC6's frame"
+            ),
+        }
+    }
+}
+
 /// Settle one body's T-1b impl-method dispatch table: for every resolved
 /// `MethodCall` the typecheck recorded (`resolved_method`), map its method-name
 /// span to the impl method [`FnId`] the operand types selected — the concrete
@@ -336,21 +413,15 @@ pub(crate) fn stamps_for_body(
         }
         let span = hir.expr(*callee).span;
         if inst.args.iter().any(contains_var) {
-            return Err(CompileError::Monomorphize(format!(
-                "ckc: monomorphization failed: the generic call at {span:?} kept an \
-                 unsubstituted type variable — instantiation must be manifest \
-                 (turbofish-pinned; arguments never pin)"
+            return Err(CompileError::Monomorphize(MonoError::UnsubstitutedVar(
+                span,
             )));
         }
         if let Some((cur_fn, cur_args)) = current
             && inst.fn_id == cur_fn
             && inst.args != cur_args
         {
-            return Err(CompileError::Monomorphize(format!(
-                "ckc: monomorphization failed: cross-instantiation self-recursion at \
-                 {span:?} (a generic fn calling itself at different type arguments \
-                 is outside LC6's frame)"
-            )));
+            return Err(CompileError::Monomorphize(MonoError::SelfRecursion(span)));
         }
         let stamped = match table.lookup(inst.fn_id, &inst.args) {
             Some(existing) => existing,
@@ -375,11 +446,7 @@ fn mint_stamp(
 ) -> Result<FnId, CompileError> {
     if table.count_for(orig) >= MAX_STAMPS_PER_TEMPLATE {
         let name = interner.resolve(interner.fn_data(orig).name).to_owned();
-        return Err(CompileError::Monomorphize(format!(
-            "ckc: monomorphization failed: `{name}` exceeded {MAX_STAMPS_PER_TEMPLATE} \
-             distinct instantiations (at {span:?}) — likely an indirect \
-             cross-instantiation recursion, which is outside LC6's frame"
-        )));
+        return Err(CompileError::Monomorphize(MonoError::StampCap(name, span)));
     }
     let orig_data = interner.fn_data(orig);
     let (orig_name, orig_span) = (orig_data.name, orig_data.span);

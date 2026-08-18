@@ -13,16 +13,29 @@
 //! runs: 42
 //! ```
 //!
-//! One outcome line, one of five forms — the places the pipeline can stop —
+//! One outcome line, one of six forms — the places the pipeline can stop —
 //! optionally preceded by the `entry:` line documented below:
 //!
 //! | line | meaning |
 //! |---|---|
 //! | `typecheck: E0706, E0708` | the front end rejects it with exactly these codes |
 //! | `lower: WithMutTarget`    | F1 rejects it with this `ck_lower::LowerError` variant |
+//! | `monomorphize: NoInstantiation` | LC6 stamping rejects it with this `ck_driver::compile::MonoError` variant |
 //! | `codegen: Unsupported`    | F2 rejects it with this `ck_codegen::CodegenError` variant |
 //! | `runs: 42`                | it compiles, links, and exits with this code |
 //! | `tests: 1 passed, 0 failed` | `ckc test` compiles + runs its `test fn`s to this reconciled tally |
+//!
+//! **Why `monomorphize:` is its own form and not a shade of `codegen:`** (added
+//! 2026-08-18). LC6 stamping is a real pipeline stage with its own refusals: it
+//! runs in the DRIVER, after F1 lowered the entry body and before F2 sees
+//! anything (`ck_driver::compile::fn_main::try_emit_fn_main`). A generic `fn`
+//! reached with no manifest instantiation is not a construct the backend cannot
+//! emit — it is a template nobody asked to be stamped, and folding it into
+//! `codegen:` would make one word mean two stages, which Law 2 forbids. Before
+//! this form the harness had no outcome for it at all and said so in its own
+//! failure text ("give it its own `# capability` form rather than forcing it
+//! into an existing one"); `impl_method_signature_size_param` is the cell that
+//! made the gap measurable.
 //!
 //! **What `tests:` adds, and why it is a separate form** (added 2026-08-13 with
 //! the `ckc test` revival). `runs:` drives `ckc run`, which by design ignores
@@ -59,7 +72,7 @@
 //!   any other value. Values are added when a real entry point needs one, never
 //!   speculatively.
 //! - It is **orthogonal to the outcome form**: it changes nothing about what an
-//!   outcome MEANS, only where it is observed. All five outcome forms keep their
+//!   outcome MEANS, only where it is observed. All six outcome forms keep their
 //!   meaning under either entry, and the observer still reports the REAL stage
 //!   the compiler stopped at — a test-entry cell that dies in F1 reports its
 //!   `lower:` line and fails loudly, in both directions, like every other cell.
@@ -73,7 +86,7 @@
 //! rendered message: rewording a diagnostic must not move a cell. Variants are
 //! carried as plain strings here because this crate is front-end-only — the
 //! capability harness (`ck_driver/tests/capability.rs`) owns the mapping from a
-//! real `LowerError` / `CodegenError` to its name.
+//! real `LowerError` / `MonoError` / `CodegenError` to its name.
 //!
 //! Reconciliation is **strict** in both directions, the same policy
 //! [`crate::reconcile_diagnostic_traps`] applies to `# trap`: a cell that starts
@@ -92,6 +105,12 @@ pub enum Stage {
     Typecheck,
     /// F1 lowering (HIR → Floor IR) rejected it.
     Lower,
+    /// LC6 monomorphization — the driver's template stamping — rejected it.
+    ///
+    /// Between [`Self::Lower`] and [`Self::Codegen`] because that is where it
+    /// runs: the entry body is lowered first, its transitive callees are then
+    /// discovered and stamped, and only the settled set reaches F2.
+    Monomorphize,
     /// F2 codegen (Floor IR → Cranelift → object) rejected it.
     Codegen,
     /// It compiled, linked, and ran.
@@ -112,6 +131,7 @@ impl Stage {
         match self {
             Self::Typecheck => "typecheck",
             Self::Lower => "lower",
+            Self::Monomorphize => "monomorphize",
             Self::Codegen => "codegen",
             Self::Runs => "runs",
             Self::Tests => "tests",
@@ -190,6 +210,9 @@ pub enum Capability {
     Typecheck(Vec<String>),
     /// F1 lowering rejected it with this `ck_lower::LowerError` variant name.
     Lower(String),
+    /// LC6 monomorphization rejected it with this
+    /// `ck_driver::compile::MonoError` variant name.
+    Monomorphize(String),
     /// F2 codegen rejected it with this `ck_codegen::CodegenError` variant name.
     Codegen(String),
     /// It compiled, linked, and exited with this process exit code.
@@ -213,6 +236,7 @@ impl Capability {
         match self {
             Self::Typecheck(_) => Stage::Typecheck,
             Self::Lower(_) => Stage::Lower,
+            Self::Monomorphize(_) => Stage::Monomorphize,
             Self::Codegen(_) => Stage::Codegen,
             Self::Runs(_) => Stage::Runs,
             Self::Tests { .. } => Stage::Tests,
@@ -234,6 +258,7 @@ impl fmt::Display for Capability {
         match self {
             Self::Typecheck(codes) => write!(f, "typecheck: {}", codes.join(", ")),
             Self::Lower(kind) => write!(f, "lower: {kind}"),
+            Self::Monomorphize(kind) => write!(f, "monomorphize: {kind}"),
             Self::Codegen(kind) => write!(f, "codegen: {kind}"),
             Self::Runs(code) => write!(f, "runs: {code}"),
             Self::Tests { passed, failed } => {
@@ -244,7 +269,7 @@ impl fmt::Display for Capability {
 }
 
 /// Parse the body of a `# capability` block — an optional `entry:` line
-/// followed by exactly one outcome line, in one of the five forms documented on
+/// followed by exactly one outcome line, in one of the six forms documented on
 /// this module.
 ///
 /// # Errors
@@ -320,6 +345,7 @@ fn parse_outcome(line: &str, lineno: usize) -> Result<Capability, ParseError> {
     match keyword.trim() {
         "typecheck" => parse_typecheck(payload, lineno),
         "lower" => parse_variant(Capability::Lower, payload, "lower", lineno),
+        "monomorphize" => parse_variant(Capability::Monomorphize, payload, "monomorphize", lineno),
         "codegen" => parse_variant(Capability::Codegen, payload, "codegen", lineno),
         "runs" => payload.parse::<i32>().map(Capability::Runs).map_err(|_| {
             bad(
@@ -332,7 +358,7 @@ fn parse_outcome(line: &str, lineno: usize) -> Result<Capability, ParseError> {
             lineno,
             format!(
                 "unknown `# capability` stage `{other}`; expected one of \
-                 typecheck / lower / codegen / runs / tests"
+                 typecheck / lower / monomorphize / codegen / runs / tests"
             ),
         )),
     }
@@ -387,7 +413,8 @@ fn parse_typecheck(payload: &str, lineno: usize) -> Result<Capability, ParseErro
     Ok(Capability::typecheck(codes))
 }
 
-/// `lower: <Variant>` / `codegen: <Variant>` — a bare Rust enum-variant name.
+/// `lower:` / `monomorphize:` / `codegen: <Variant>` — a bare Rust
+/// enum-variant name.
 fn parse_variant(
     build: fn(String) -> Capability,
     payload: &str,
@@ -515,7 +542,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_four_outcome_forms() {
+    fn parses_the_five_non_tally_outcome_forms() {
         assert_eq!(
             parse_capability("runs: 42\n", 1).unwrap(),
             on_run(Capability::Runs(42))
@@ -523,6 +550,10 @@ mod tests {
         assert_eq!(
             parse_capability("lower: WithMutTarget\n", 1).unwrap(),
             on_run(Capability::Lower("WithMutTarget".into()))
+        );
+        assert_eq!(
+            parse_capability("monomorphize: NoInstantiation\n", 1).unwrap(),
+            on_run(Capability::Monomorphize("NoInstantiation".into()))
         );
         assert_eq!(
             parse_capability("codegen: Unsupported\n", 1).unwrap(),
@@ -534,6 +565,34 @@ mod tests {
         );
     }
 
+    /// `monomorphize:` is a PEER of the other failure forms, not a shade of
+    /// `codegen:`: it round-trips through its own rendering, it validates its
+    /// payload with the same variant-name rule, and it orders strictly between
+    /// `lower:` and `codegen:` — the place LC6 stamping actually runs.
+    #[test]
+    fn monomorphize_is_a_peer_of_the_other_failure_forms() {
+        let cell = parse_capability("monomorphize: NoInstantiation\n", 1).unwrap();
+        assert_eq!(cell.to_string(), "monomorphize: NoInstantiation");
+        assert_eq!(parse_capability(&cell.to_string(), 1).unwrap(), cell);
+        assert_eq!(cell.outcome().stage(), Stage::Monomorphize);
+        assert!(Stage::Lower < Stage::Monomorphize);
+        assert!(Stage::Monomorphize < Stage::Codegen);
+        // A cell that stopped at codegen and now stops at stamping REGRESSED,
+        // and one that got past stamping to codegen moved FORWARD.
+        let mono = on_run(Capability::Monomorphize("NoInstantiation".into()));
+        let codegen = on_run(Capability::Codegen("Unsupported".into()));
+        assert!(
+            reconcile_capability(&codegen, &mono)
+                .report()
+                .contains("REGRESSED")
+        );
+        assert!(
+            reconcile_capability(&mono, &codegen)
+                .report()
+                .contains("FORWARD")
+        );
+    }
+
     /// The `entry:` axis is ORTHOGONAL: every outcome form keeps its identity
     /// under `entry: test`, and only the entry differs.
     #[test]
@@ -541,6 +600,7 @@ mod tests {
         for outcome in [
             Capability::Runs(42),
             Capability::Lower("WithMutTarget".into()),
+            Capability::Monomorphize("NoInstantiation".into()),
             Capability::Codegen("Unsupported".into()),
             Capability::typecheck(["E0728".to_owned()]),
         ] {
@@ -568,6 +628,7 @@ mod tests {
             ("walks: 42\n", "unknown"),
             ("runs: forty\n", "integer exit code"),
             ("lower: with_mut\n", "error-variant name"),
+            ("monomorphize: no_instantiation\n", "error-variant name"),
             ("typecheck: nope\n", "E0706"),
             ("tests: 1 passed\n", "<n> passed, <n> failed"),
             ("tests: one passed, 0 failed\n", "<n> passed, <n> failed"),

@@ -319,12 +319,9 @@ fn resolve_work<'t>(
         None if signature.type_params.is_empty() => Vec::new(),
         None => {
             let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
-            return Err(CompileError::Monomorphize(format!(
-                "ckc: the generic fn `{name}` was called without a monomorphized \
-                 instantiation on this path (LC6 stamps the `fn main` run path and \
-                 the `test fn` path; generic calls in actor / mock entry bodies do \
-                 not lower yet)"
-            )));
+            return Err(CompileError::Monomorphize(
+                crate::compile::MonoError::NoInstantiation(name),
+            ));
         }
     };
     let params: Vec<Ty> = signature
