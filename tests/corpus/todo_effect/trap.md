@@ -8,11 +8,13 @@ scalars). Reconciled strict-exhaustive both ways by the corpus harness
 diagnostic with no trap (`untrapped`) fails the build. Ratchet down as the
 compiler grows; an empty block means "checked, currently clean".
 
-Generated with `ckc check --traps tests/corpus/todo_effect`. Four of this app's
-five files are now clean end to end — the domain (`Todo.ckh`/`Todo.ck`), the
-`TaskStore` effect and its bundled in-memory mock (`Store.ck`), and the app flow
-plus its four `test fn`s (`Main.ck`) resolve, link and **type-check** with zero
-diagnostics.
+Generated with `ckc check --traps tests/corpus/todo_effect`. All five files
+resolve and link with zero diagnostics — which is the whole of what the blocks
+below assert, because the corpus harness reconciles the RESOLUTION closure only.
+**Typecheck is a separate surface and this app is not clean there**; the
+inventory is the last section of this file, re-measured 2026-08-18. An earlier
+revision of this paragraph claimed the files "type-check with zero diagnostics",
+and nothing ever machine-checked that claim.
 
 **`actor X provides Effect` LANDED (slice 3c-i, 2026-08-13) and this app's
 front-end gap closed exactly as this file predicted.** The parser used to know
@@ -104,3 +106,49 @@ is a compiler defect:
   means the signature says so.
 - **`let mut items: List<Todo::Task, 12> = []`** — a bare `[]` has no element to
   synthesize from (E0713); it carries its pin, `[]::<Todo::Task, 12>`.
+
+## Typecheck (8 errors, re-measured 2026-08-18)
+
+Not reconciled by any harness — the trap blocks above cover resolution only.
+Reproduce with `ckc sizes tests/corpus/todo_effect`.
+
+```
+E0718  Main.ck:49      no field `hint` on type `TaskErr`
+E0702  TodoMem.ck:35   argument has type `i64`, parameter declared `u64`
+E0728  TodoMem.ck:38   no method `append` on type `List<Task, 12>`
+E0704  TodoMem.ck:42   expected a function, found `TaskErr::Full`
+E0723  TodoMem.ck:45   unhandled variant `TaskErr::NotFound` in
+                       `TaskErr::NotFound or Unit`
+E0702  TodoMem.ck:46   argument has type `i64`, parameter declared `u64`
+E0702  TodoMem.ck:48   argument has type `List<i64, 12>`, parameter declared
+                       with type `List<Task, 12>`
+E0701  TodoMem.ck:53   expected 1 argument, found 2
+```
+
+Four of the eight are shared with other apps and priced there:
+
+- **E0718 / E0704 / E0701 — the `Error` mixin's contributed fields.** `e.hint`
+  off a returned `TaskErr`, `TaskErr::Full("…")` as a constructor over the
+  contributed field, and `TaskErr::NotFound(id, "…")` as a payload plus a
+  trailing hint are three faces of one gap: a `composes Error` variant is not a
+  constructor over `hint`, and `hint` is not a field on the value. `calc/trap.md`
+  prices it in full; this app is the second witness and the only one that shows
+  the two-argument form (E0701, "expected 1 argument, found 2").
+- **E0723 — a returned `or` surface is not the surface the callee declared.**
+  `Unit or Todo::TaskErr` widens into `TaskErr::NotFound or Unit` at the return
+  and no longer matches the declared spelling. `calc/trap.md` §4, same shape.
+
+The other four are this app's own:
+
+- **E0728 — `append` is not a list method.** `List` has `filter` / `map` /
+  `contains` / `len` / `++` today and no `append`. The "Not a compiler gap"
+  note above prescribes `items.append(task)` as the correct spelling; it is the
+  correct spelling and there is no impl behind it.
+- **E0702 x2 — a bare integer literal at a `usize` slot.** `c.items.len() < 12`
+  and its sibling on line 46 compare a length against an `i64` literal.
+  Manifest typing means the literal does not adapt; the open question is which
+  of the two a bare integer literal is meant to be at a `usize` slot.
+- **E0702 x1 — `.map` loses the element type.** The closure returns a `Task`,
+  and the element type is not carried through the method's return, so `with mut`
+  is handed a `List<i64, 12>` where a `List<Task, 12>` was declared. A defect in
+  `map`'s signature instantiation, not in the app.

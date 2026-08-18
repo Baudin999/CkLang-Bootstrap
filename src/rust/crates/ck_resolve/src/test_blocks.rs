@@ -12,11 +12,11 @@
 //!
 //! 1. rejects any actor-only slot (`spawn` / `receive` / `despawn`) the parser
 //!    superset-accepted in any test block — effects accept only `state` / `fn`
-//!    / `seed fn` members, so **E0307** fires here ([N7 spec][1]).
+//!    / `seed fn` members, so **E0307** fires here (N7 spec: `impl/resolution/N7-test-decl.md`).
 //! 2. collects the block's members (state fields, seed fns, op fns) into one
 //!    flat per-test-block scope, reporting **E0305** on any same-block
 //!    duplicate — the locked flat-namespace rule applied to the test-block
-//!    level ([N7 spec][1]).
+//!    level (N7 spec: `impl/resolution/N7-test-decl.md`).
 //! 3. resolves each body (state-field initializer, seed-fn body, op-fn body)
 //!    against the test-block-item scope threaded as an extra outer frame above
 //!    the body's parameters, so a bare reference inside an op body resolves to
@@ -24,10 +24,7 @@
 //!    module's symbol table.
 //!
 //! The same `test { … }` shape inside an *actor* declaration reuses this same
-//! lowering when [N8](../docs/impl/resolution/N8-actor-decl.md) lands; this
-//! file is the load-bearing reuse N7 enables for that slice.
-//!
-//! [1]: ../../../../docs/impl/resolution/N7-test-decl.md
+//! lowering when N8 lands; this file is the load-bearing reuse N7 enables for that slice.
 //!
 //! [`DeclHead`]: ck_syntax::DeclHead
 //! [`fn`]: ck_syntax::FnDecl
@@ -138,7 +135,7 @@ pub fn resolve_effect_mock_op_bodies(
 /// the driver's E4 seed execution. Returns one [`ResolvedBody`] per
 /// [`TestBlock::seed_fns`], in that iterator's source order, so the driver can
 /// pair each with its `SeedFn` decl and lower it as a setup helper run once at
-/// test entry (before the test body — [seed is setup-only][seed]).
+/// test entry (before the test body — seed is setup-only, effects.md).
 ///
 /// Like [`resolve_effect_mock_op_bodies`], every test-block member participates
 /// in the shared per-test-block item scope (so a seed body may name a sibling
@@ -146,7 +143,6 @@ pub fn resolve_effect_mock_op_bodies(
 /// duplicate diagnostic is appended to `diagnostics` (the front-end gate already
 /// surfaced it).
 ///
-/// [seed]: ../../../../docs/effects.md
 #[must_use]
 pub fn resolve_effect_mock_seed_bodies(
     block: TestBlock<'_>,

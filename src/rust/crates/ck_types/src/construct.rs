@@ -143,7 +143,7 @@ fn literal_turbofish_args(body_cst: Option<&SyntaxNode>, span: Span) -> Option<&
 /// base is a projection target `Q {…}`; a headless-`Record` value is the
 /// override / anonymous-projection brace; everything else is an ordinary value.
 /// The four forms and their result types follow the
-/// [records.md projection table](../../../../docs/records.md#projection--with-from-a-value).
+/// records.md projection table.
 pub(crate) fn synth_with(cx: &mut Walker<'_>, base: ExprId, value: ExprId, span: Span) -> Ty {
     // Operand shapes are read off the body arena (lifetime independent of the
     // `&mut cx` borrow), so the slices outlive the synth/diagnostic calls below.

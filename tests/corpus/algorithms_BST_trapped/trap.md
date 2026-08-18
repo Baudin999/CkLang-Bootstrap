@@ -9,19 +9,26 @@ the app with the FEWEST typecheck errors of the five — four — which is the
 point: a self-recursive `data` sum is almost entirely supported today. The gap
 it exposes is not a compiler bug at all; it is § 2.
 
-## 1 · Typecheck — `ckc check` (4 errors)
+## 1 · Typecheck — `ckc sizes` (4 errors, re-measured 2026-08-18)
 
 ```
-error[E0728]: no method `concat` on type `List<i64, 16>`   (×1)
-  --> Main.ck:117  Tree::Node(l, x, r) -> (inorder(l) ++ [x]) ++ inorder(r)
-error[E0728]: no method `equals` on type `List<i64, 16>`   (×2)
-  --> Main.ck  the two properties that compare traversals
-error[E0702]: argument has type `List<i64, 15>`, parameter declared with type `List<i64, 16>`
-  --> Main.ck:99   [k, ..rest] -> grow(insert(t, k), rest)
+E0702  Main.ck:99:39   argument has type `List<i64, 15>`, parameter declared
+                       with type `List<i64, 16>`
+                       [k, ..rest] -> grow(insert(t, k), rest)
+E0723  Main.ck:114:46  unhandled variant `List<i64, 34>` in
+                       `List<i64, 16> or List<i64, 34>`
+E0728  Main.ck:173:20  no method `equals` on type `List<i64, 16>`   (x2)
 ```
 
-All three rows are priced elsewhere: the `Concat` / `Equals` list impls in
-`algorithms_MergeSort_trapped/trap.md` § 1, the shrinking-tail mechanism in
+Still four errors, but not the same four. **`concat` closed**: the previous
+revision declared `E0728 no method concat` on
+`(inorder(l) ++ [x]) ++ inorder(r)`, and `++` now resolves — which is what
+produces the new E0723, because the concatenation's widened bound
+(`List<i64, 34>`) meets a `List<i64, 16>` return as an `or`-union of two bounds
+rather than as one type. `equals` is the last list row with no impl.
+
+All three rows are priced elsewhere: `Equals` in
+`algorithms_MergeSort_trapped/trap.md` § 1, the shrinking/growing bound in
 `algorithms_BFS_trapped/trap.md` § 1. Nothing here is specific to trees.
 
 **What did NOT error is the finding.** All of the following are clean:
@@ -159,7 +166,7 @@ Confirmed standalone for this app:
 | claim | minimal probe | result |
 |---|---|---|
 | the shrinking tail | `fn rec<9> count(xs: List<Int,8>) -> Int = match xs { [] -> 0, [_, ..rest] -> 1 + count(rest) }` | `E0702 List<i64,7>` vs `List<i64,8>` |
-| `++` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> List<Int,8> = a ++ b` | `E0728 concat` |
+| `++` on lists resolves, and widens the bound | `fn f(a: List<Int,8>, b: List<Int,8>) -> List<Int,16> = a ++ b` | CLEAN (2026-08-18); the narrower `-> List<Int,8>` spelling is `E0722` (returning `List<i64,16>` is outside the declared surface) |
 | `==` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> Bool = a == b` | `E0728 equals` |
 | the recursive `data` itself is fine | `data Tree { Leaf, Node(Tree, Int, Tree) }` + `insert` / `member` / `inorder` / `height` | CLEAN — five `rec<9>` fns, guard-selected arms, nested construction |
 

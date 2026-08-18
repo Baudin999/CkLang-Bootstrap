@@ -4,8 +4,8 @@ This is a *demonstration* corpus, not an app. Unlike `greeter/`, `todo/`, or
 `route/` it does not solve a problem; it exhibits the **five type-declaration
 keywords** (`type`, `newtype`, `record`, `data`, `trait`) and the rules that
 glue them together, locked in `temp.md` (Q4 resolution, 2026-05-29) and in
-[../../../docs/types.md](../../../docs/types.md) /
-[../../../docs/traits.md](../../../docs/traits.md).
+../../../docs/types.md /
+../../../docs/traits.md.
 
 Every construct is real and traceable to the design docs — the corpus bar
 applies. What relaxes here is the "complete runnable app" shape: the files

@@ -17,7 +17,7 @@ production `SocketNet` provider that layers `NetCap` over `Socket`
 (`SocketNet.ck`), the server `actor World` (`World.ck`), and the entry + tests
 (`Main.ck`).
 
-**Seven of the nine files are clean.** The ruleset, both effect contracts and
+**Nine of the eleven module files are clean.** The ruleset, both effect contracts and
 their bundled mocks, the transport, the domain and the game-server actor all
 resolve and link with zero diagnostics. What is left is three constructs, each
 reproduced standalone, each documented, none of them new surface.

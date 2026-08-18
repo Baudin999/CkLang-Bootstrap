@@ -19,40 +19,50 @@ lowering, which is why this file carries prose and no `### Main.ck` block: there
 are no diagnostics for the harness to reconcile. What follows is the work list,
 in pipeline order.
 
-## 1 · Typecheck — `ckc check` (8 errors)
-
-### Higher-order list operations (LC9) — 4 errors
+## 1 · Typecheck — `ckc sizes` (12 errors, re-measured 2026-08-18)
 
 ```
-E0728  Main.ck:65:11   no method `filter` on type `List<Edge, 12>`
-E0728  Main.ck:90:20   no method `contains` on type `List<i64, 12>`
-E0728  Main.ck:92:31   no method `contains` on type `List<i64, 12>`
-E0728  Main.ck:189:40  no method `contains` on type `List<i64, 12>`
+E0702 x5   argument has type `List<T, m>`, parameter declared with type `List<T, n>`
+E0708 x2   turbofish provides 0 type arguments, `explore` declares 1
+E0728 x5   no method `equals` on type `List<i64, 16>` / `List<Edge, 2>` / `List<i64, 4>`
 ```
 
-`out_edges` is `g.edges.filter((e: Edge) => e.src == v)` and `colour` is two
-`.contains(v)` probes — the whole reason the search never touches an index. Both
-are the LC9 row in [docs/lowering.md](../../../docs/lowering.md): *"`List::map` /
-`filter` / `len` become **CkLang stdlib** fns using `for` + `CallIndirect` on the
-passed closure"*, behind LC8's closure lowering. Nothing here needs new
-intrinsics or new surface — it needs `List.ck` written in CkLang over the `for`
-the compiler already lowers, plus `Equals` for `contains`.
+### What CLOSED since this file was last written
 
-Note what the error says: *"no trait implemented for it declares `filter`"*. The
-method-call machinery is there; the trait is not.
+An earlier revision of this section declared 8 errors: `.filter` and `.contains`
+as E0728, and `E0706 x2` beside the turbofish's E0708. **`.filter`, `.contains`
+and `++` all resolve today**, and E0706 no longer fires — the bound is recovered
+far enough to reach the turbofish. The LC9 row this file priced has landed for
+every list method the app calls except one.
 
-### The const-parameter pin on a `fn` call — 4 errors
+### `equals` is the last missing list row (E0728) — 5 errors
+
+`==` on a list is `Equals`, and it is the only method in the app with no impl:
+`a.preorder == [0, 1, 3, 6, 8, 4, 2, 5, 7]` and its five siblings in the
+acceptance block are the whole residue. `List` composes `Equals` in
+`stdlib/Types.ck:93` and no impl matches, which the compiler accepts in silence
+(a `composes` clause is never read back), so the refusal only appears at the
+call.
+
+### The shrinking tail, now that the methods resolve (E0702) — 5 errors
+
+With `++` live, the tail arithmetic is what fails instead: `[e, ..rest]` on a
+`List<T, 12>` binds `rest : List<T, 11>`, `xs ++ [v]` widens to `List<T, 14>`,
+and the fold's own `List<T, 12>` parameter accepts neither. That is a REAL type
+error — the bound is part of the type's identity and widening/narrowing is
+explicit (types.md · "Collections carry a maximum size") — so the app's route
+out is the generic bound below, not a cast.
+
+### The const-parameter pin on a `fn` call (E0708) — 2 errors
 
 ```
-E0706  Main.ck:114:10  cannot determine type argument `n` for `explore`
-E0708  Main.ck:114:10  turbofish provides 0 type arguments, `explore` declares 1
-E0706  Main.ck:123:19  cannot determine type argument `n` for `explore`
-E0708  Main.ck:123:19  turbofish provides 0 type arguments, `explore` declares 1
+E0708  Main.ck:101:21  turbofish provides 0 type arguments, `explore` declares 1
+E0708  Main.ck:128:27  turbofish provides 0 type arguments, `explore` declares 1
 ```
 
 `explore` folds across a shrinking list, so it is generic in the bound:
 
-```
+```ck
 fn explore<n: Size>(g: Graph, w: Walk, pending: List<Edge, n>) -> Walk =
   match pending {
     [e, ..rest] -> explore::<n - 1>(g, cross(g, w, e), rest)
@@ -60,24 +70,14 @@ fn explore<n: Size>(g: Graph, w: Walk, pending: List<Edge, n>) -> Walk =
   }
 ```
 
-The bound is part of the type's identity and narrowing is explicit
-([docs/types.md](../../../docs/types.md) · "Collections carry a maximum size":
-*"`List<Int, 12>` and `List<Int, 13>` are **distinct types** … widening or
-narrowing is explicit"*), so the tail of a `List<Edge, n>` is a
-`List<Edge, n - 1>` and a fixed `List<Edge, 12>` parameter is simply the wrong
-signature — writing it that way instead earns one honest
-`E0702: argument has type List<Edge, 11>, parameter declared with type List<Edge, 12>`.
-
-Two things are missing at the call site. Inference is synthesis-only, so `n` is
-not recovered from the argument (E0706) — which is exactly what the turbofish
-exists to answer. But a **value** argument in a call-site turbofish counts as
-zero type arguments (E0708): the const-parameter mechanism landed for
-`impl`-head return types (owner ruling B, 2026-07-19), and
-[docs/types.md](../../../docs/types.md) says the use-site resolution step is
-*"deliberately not built"*. A `fn` generic over `size: Size` cannot be called
-today. Either the pin learns to carry a value argument (and to fold `n - 1`), or
-the bound is inferred from the argument's own type — one of the two, and the
-choice is a design decision, not a bug fix.
+A **value** argument in a call-site turbofish counts as zero TYPE arguments: the
+const-parameter mechanism landed for `impl`-head return types (owner ruling B,
+2026-07-19), and the use-site resolution step is deliberately not built
+(types.md). A `fn` generic over `size: Size` still cannot be called. Either the
+pin learns to carry a value argument (and to fold `n - 1`), or the bound is
+inferred from the argument's own type — one of the two, and the choice is a
+design decision, not a bug fix. This is the one gap that, closed, takes the five
+E0702 rows with it.
 
 ## 2 · Lowering and codegen — the wall behind typecheck
 
@@ -111,10 +111,10 @@ length (LC4's one buffer-pointer word), so dynamic-length list iteration awaits
 the list-length materialization slice
 ```
 
-**`++` and `==` on lists are unproven.** `w.preorder ++ [v]` (Concat) and
-`a.preorder == [0, 1, 3, 6, 8, 4, 2, 5, 7]` (Equals) draw no diagnostic at all
-today — `List` composes both traits in `Types.ck`, but no impl exists and
-nothing has run one. Building a list up value by value is what the sibling
+**`++` type-checks, `==` does not (re-measured 2026-08-18).** `w.preorder ++ [v]`
+(Concat) now resolves and widens the bound, which is what produces §1's five
+E0702 rows; `a.preorder == [0, 1, 3, 6, 8, 4, 2, 5, 7]` (Equals) is E0728 — the
+clause is in `Types.ck` and the impl is not. Neither has ever RUN. Building a list up value by value is what the sibling
 cannot do at all; comparing two lists is what forces it into a base-16 digest.
 
 *(The whole-record rebind from a non-brace value — `w with mut next`, where

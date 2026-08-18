@@ -6,7 +6,7 @@ self-hosted compiler in `../src/ck` will load the same files and must
 produce byte-identical output.
 
 The framework, fixture format, and long-term plan are documented in
-[`../docs/testing.md`](../docs/testing.md) (the historical
+`../docs/testing.md` (the historical
 `docs/compiler-level-testing.md` was absorbed on 2026-08-13 and lives only
 in git history). This README covers the slice-1 surface — what works today.
 
@@ -163,7 +163,7 @@ Sections:
   blessed** — bless round-trips it verbatim — so it states intent and survives
   unrelated byte-offset churn. It is the v0 interim of the locked
   `Testing::trap<Diagnostic>` model
-  ([`runtime-testing/T2`](../docs/impl/runtime-testing/T2-diagnostic-traps-and-migration.md));
+  (`runtime-testing/T2`);
   the two surfaces coexist until T1/T2 land. Example:
 
   ```
@@ -171,7 +171,7 @@ Sections:
 
   E0015: 5, 1
   ```
-- **`# tests`** — reserved by [`../docs/testing.md`](../docs/testing.md)
+- **`# tests`** — reserved by `../docs/testing.md`
   (recorded in the historical `compiler-level-testing.md`) for CkLang
   `test fn` declarations using `Testing::trap`. The v0 harness
   preserves a `# tests` block verbatim but does not evaluate it. Once the
@@ -219,7 +219,7 @@ in place. The result is idempotent — re-blessing a blessed file is a no-op.
 ## What slice 1 does *not* enforce yet
 
 - The full `.cktest` contract from
-  [`../docs/testing.md`](../docs/testing.md):
+  `../docs/testing.md`:
   `Testing::trap`, auto-DI'd compiler artifacts in `# tests` blocks,
   mutation testing, fuzz testing, static-metric validation. Each lands
   alongside the compiler stage it depends on.

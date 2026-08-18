@@ -374,8 +374,7 @@ impl Parser {
 
     /// Non-consuming peek: is the upcoming `{` an **empty-literal
     /// turbofish** (`{}::<T>`) rather than a block? The universal turbofish
-    /// pins an empty record / map literal's type
-    /// ([inference.md · turbofish](../../../../docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin),
+    /// pins an empty record / map literal's type (inference.md · turbofish;
     /// `{}::<Admin> with u` in the Roles corpus). True iff the brace is
     /// immediately followed (modulo trivia) by `}` then a `::<` turbofish
     /// opener. A bare `{}` with no turbofish stays a [`SyntaxKind::Block`],
@@ -594,8 +593,7 @@ impl Parser {
     /// `parse_list_pattern` in `pattern.rs` — same brackets, same
     /// trailing-comma rule, same eat-comma-then-peek convention — but
     /// each element is a full expression and there is no rest sigil
-    /// (`[..xs]` is pattern-only per
-    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns);
+    /// (`[..xs]` is pattern-only per syntax.md · "List patterns";
     /// a stray `..` falls through to the inner `parse_expr` which emits
     /// E0048, and the loop's "expected `,` or `]`" recovery then handles
     /// the unconsumed `..`).
@@ -609,10 +607,18 @@ impl Parser {
     /// with a block, so no `at_empty_literal_turbofish` guard is needed — the
     /// turbofish is read inline here, on both the empty and non-empty forms,
     /// via the shared [`Self::parse_turbofish`] production
-    /// ([syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison)).
+    /// (syntax.md · "Disambiguating `::` from comparison").
+    ///
+    /// The element count is BOUNDED at [`LIST_LIT_MAX_ITEMS`] — the `max 128`
+    /// `Grammar.ckx` declares on `list_lit` — and the 129th element is
+    /// **E0148**. A literal's elements are all visible to the parser, so
+    /// counting them is the whole enforcement; nothing downstream has to
+    /// re-derive the bound.
     fn parse_list_expr(&mut self) {
         self.builder.start_node(SyntaxKind::ListExpr);
         self.bump(); // consume `[`
+        let mut items: usize = 0;
+        let mut over_cap_reported = false;
         loop {
             self.eat_trivia();
             if self.at(SyntaxKind::RBracket) {
@@ -623,9 +629,24 @@ impl Parser {
                 self.emit_error_at_cursor("E0075", "expected `]` to close list literal");
                 break;
             }
+            if items == LIST_LIT_MAX_ITEMS && !over_cap_reported {
+                // ONE diagnostic per literal, at the first element past the
+                // cap, and then keep parsing: the remaining elements are
+                // well-formed expressions and a second pass over them would
+                // report the same single fact N times.
+                over_cap_reported = true;
+                self.emit_error_at_cursor(
+                    "E0148",
+                    format!(
+                        "list literal has more than {LIST_LIT_MAX_ITEMS} elements — \
+                         the declared maximum"
+                    ),
+                );
+            }
             // Inside the list-literal brackets the record-literal restriction
             // lifts.
             self.with_record_literal(|p| p.parse_expr(0));
+            items += 1;
             self.eat_trivia();
             if self.at(SyntaxKind::Comma) {
                 self.bump();
@@ -647,6 +668,18 @@ impl Parser {
         self.builder.finish_node();
     }
 }
+
+/// Maximum number of elements in one list literal — the `max 128` declared on
+/// `Grammar.ckx`'s `list_lit` production, enforced here (over it → **E0148**).
+///
+/// This is a **language limit, not a ratchet**: the seeding row in
+/// `ck_driver/tests/grammar_stage1.rs` (`max_bound_seeds`, `("list_lit",
+/// "items", …)`) carries the reason for the number, and G-P in
+/// `ck_driver/tests/grammar_structure.rs`
+/// (`the_parser_enforces_the_declared_list_literal_bound`) reconciles this
+/// constant against the grammar's own text on every run, so declared and
+/// enforced cannot drift apart (Law 4: declared == actual, both directions).
+pub const LIST_LIT_MAX_ITEMS: usize = 128;
 
 // -- Binding-power space (operators B1) ------------------------------------
 //

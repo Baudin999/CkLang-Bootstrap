@@ -77,7 +77,13 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 437;
+// List-literal bound, 2026-08-18: 437 -> 439. `Grammar.ckx`'s `max 128` on
+// `list_lit` was declared and enforced nowhere — a 200-element literal checked
+// clean — so the two cells that make it real land with the enforcement:
+// `list_literal_at_the_declared_maximum` (128 elements, runs) and
+// `list_literal_past_the_declared_maximum_refuses` (129, E0148). Both marked,
+// neither BROKEN, so the other two ratchets do not move.
+const CELL_COUNT: usize = 439;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {

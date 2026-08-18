@@ -7,120 +7,96 @@ compiler. Reconciled strict-exhaustive both ways by the corpus harness
 **No front-end traps.** `ckc check --traps` reports the app clean, so this file
 carries no `### Main.ck` block. Everything below is typecheck and beyond.
 
-## 1 · Typecheck — `ckc check` (15 errors)
-
-### The shrinking tail (E0702) — 5 errors, and the headline finding
+## 1 · Typecheck — `ckc sizes` (13 errors, re-measured 2026-08-18)
 
 ```
-error[E0702]: argument has type `List<Edge, 15>`, parameter declared with type `List<Edge, 16>`
-  --> Main.ck:130:46
-130 |     [e, ..rest] -> offer(discover(w, e.dst), rest)
-
-error[E0702]: argument has type `List<i64, 15>`, parameter declared with type `List<i64, 16>`
-  --> Main.ck:138 (drain), 168 (reachable), 177 and 178 (only_new)
-138 |     [v, ..rest] -> drain(g, offer(w with { queue: rest }, out_edges(g, v)))
+E0702 x9   argument has type `List<T, m>`, parameter declared with type `List<T, n>`
+E0723 x2   unhandled variant `List<i64, 32>` / `List<i64, 18>` in a `List or List` union
+E0728 x2   no method `equals` on type `List<i64, 16>`   (Main.ck:279:19, 285:39)
 ```
+
+### What CLOSED since this file was last written
+
+The previous revision declared 15 errors in three groups, and two of the three
+are **gone**:
+
+| declared then | today |
+|---|---|
+| `.filter` / `.map` on `List` — E0728 x2 | resolve; the LC9 row landed |
+| `.contains` x4, `concat` x4 — E0728 x8 | resolve |
+| `equals` x2 — E0728 | still E0728, and now the ONLY missing list row |
+
+So the whole "Higher-order list operations" section and most of the
+"`.contains`, `++`, `==`" section were describing a compiler that no longer
+exists. `w.found.contains(v)` and `seen.contains(v)` — the only discovery tests
+in either search — work, which is exactly the "restoring `.contains` restores
+both searches" this file predicted.
+
+### The shrinking tail, and now the growing one (E0702) — 9 errors
+
+`[v, ..rest]` on a `List<T, 16>` binds `rest : List<T, 15>`, and `xs ++ [v]`
+widens to `List<T, 18>` / `List<T, 32>`. Both are correct — the bound is part of
+the type's identity and widening or narrowing is explicit (types.md ·
+"Collections carry a maximum size") — and neither fits the fold's own
+`List<T, 16>` parameter. The count went 5 → 9 because `++` now type-checks: the
+concat that used to stop at E0728 reaches the argument check instead.
 
 **Every fold in every one of these apps is a recursion over a shrinking list,
-and today none of them can be written.** `[v, ..rest]` on a `List<T, 16>` binds
-`rest : List<T, 15>`, which is correct — docs/types.md · "Collections carry a
-maximum size" makes the bound part of the type's identity, and the tail's
-maximum genuinely is one smaller. Passing it back to the function's own
-`List<T, 16>` parameter is therefore a real type error, not a compiler bug.
+and today none of them can be written.** The three documented ways out are all
+unavailable, and that ranking is unchanged:
 
-The language's answer is to be generic in the bound —
+1. **Be generic in the bound** — `fn offer<n: Size>(w: Wave, pending: List<Edge, n>)`.
+   Measured in `algorithms_DFS_trapped/trap.md` §1: **E0708 x2** (a *value*
+   argument in a call-site turbofish counts as zero type arguments, because the
+   const-parameter mechanism landed only for `impl`-head return types).
+2. **Widen the tail back explicitly.** Two failures, and the second survives a
+   parser fix. *First*, on a bare identifier it does not parse — the split is
+   **generic versus non-generic target type**, not commas. Measured, each a
+   standalone probe:
 
-```
-fn offer<n: Size>(w: Wave, pending: List<Edge, n>) -> Wave = …
-```
+   | probe | result |
+   |---|---|
+   | `n::u8` (identifier, non-generic target) | CLEAN |
+   | `x::Meters` (identifier, non-generic `newtype`) | CLEAN |
+   | `[1, 2, 3]::List<Int, 16>` (literal receiver, generic target) | CLEAN |
+   | `x::Wrap<Int>` (identifier, generic target, **one** type arg, no comma) | **E0146** + E0055 + E0048 x2 |
+   | `take(xs::List<Int, 16>)` (identifier, in a call argument) | E0048 |
+   | `fn widen(…) = xs::List<Int, 16>` (identifier, fn expression body) | E0013 |
+   | `let w = xs::List<Int, 16>;` (identifier, in a `let`) | E0055 + E0048 |
 
-— and that fails too. Re-measured here as a standalone probe rather than taken
-from `algorithms_DFS_trapped/trap.md` § 1, which reports the same pair:
-**E0706 ×2 + E0708 ×2** (`cannot determine type argument n for count`;
-`turbofish provides 0 type arguments, count declares 1`): inference is synthesis-only so `n` is not recovered from the
-argument, and a *value* argument in a call-site turbofish counts as zero type
-arguments, because the const-parameter mechanism landed only for `impl`-head
-return types (docs/types.md: the use-site resolution step is "deliberately not
-built"). So both spellings fail, in different ways.
+   The `E0146` on the single-argument case is the proof — "same-precedence
+   operators do not chain" can only fire if `<` and `>` were consumed as
+   **comparisons**, so `x::Wrap<Int>` is read as `((x::Wrap) < Int) > …`. The
+   cascade the author sees (E0048 / E0013 / E0055) is whatever the surrounding
+   construct hits next, which is why two readers of the same bug report
+   different codes.
+   *Second*, the coercion does not widen a list bound even when it parses:
+   `take((xs)::List<Int, 16>)` and `take(xs::<List<Int, 16>>)` both still give
+   `E0702: argument has type List<i64, 8>, parameter declared with type
+   List<i64, 16>`.
+3. **Infer the bound from the argument** — not built.
 
-The third spelling — widening the tail back explicitly, which docs/types.md says
-is how narrowing and widening are done ("widening or narrowing is explicit") —
-**fails twice over**, and the second failure is the interesting one.
-
-*First, on a bare identifier it does not parse* — but not for the reason an
-earlier draft of this file gave ("the parser stops at the comma"). The comma is
-innocent. Measured, each a standalone probe:
-
-| probe | result |
-|---|---|
-| `n::u8` (identifier, non-generic target) | CLEAN |
-| `x::Meters` (identifier, non-generic `newtype`) | CLEAN |
-| `[1, 2, 3]::List<Int, 16>` (literal receiver, generic target) | CLEAN |
-| `x::Wrap<Int>` (identifier, generic target, **one** type arg, no comma) | **E0146** + E0055 + E0048 ×2 |
-| `take(xs::List<Int, 16>)` (identifier, in a call argument) | E0048 |
-| `fn widen(…) = xs::List<Int, 16>` (identifier, fn expression body) | E0013 |
-| `let w = xs::List<Int, 16>;` (identifier, in a `let`) | E0055 + E0048 |
-
-The split is **generic versus non-generic target type**, not commas: a
-letter-led coercion on a value receiver parses a bare type name and stops. The
-`E0146` on the single-argument case is the proof — "same-precedence operators do
-not chain" can only fire if `<` and `>` were consumed as **comparisons**. So
-`x::Wrap<Int>` is being read as `((x::Wrap) < Int) > …`. The cascade code the
-author actually sees (E0048 / E0013 / E0055) is whatever the surrounding
-construct hits next, which is why two readers of the same bug report different
-codes.
-
-*Second — and this is the part that survives a parser fix — the coercion does
-not widen a list bound even when it parses.* Both spellings that get past the
-parser still fail:
-
-```
-take((xs)::List<Int, 16>)     error[E0702]: argument has type `List<i64, 8>`,
-take(xs::<List<Int, 16>>)                   parameter declared with type `List<i64, 16>`
-```
-
-The parenthesised receiver parses cleanly and the resulting expression is still
-`List<Int, 8>`. So route 3 needs a parser fix **and** a widening implementation;
-it is not the one-line escape it looks like.
-
-That is the ranking: E0702 is not itself the bug. The bug is that **all three
-documented ways out of it are unavailable**, so a recursive list fold — the
-single most common shape in these five apps — has no spelling that typechecks.
 Closing any one of the three unblocks all five apps.
 
-### Higher-order list operations (E0728) — 2 errors
+### A widened list meets its declared return as a union (E0723) — 2 errors
 
 ```
-error[E0728]: no method `filter` on type `List<Edge, 16>`
-101 |   g.edges.filter((e: Edge) => e.src == v)
-error[E0728]: no method `map` on type `List<Edge, 16>`
-105 |   out_edges(g, v).map((e: Edge) => e.dst)
+E0723  unhandled variant `List<i64, 32>` in `List<i64, 16> or List<i64, 32>`
+E0723  unhandled variant `List<i64, 18>` in `List<i64, 16> or List<i64, 18>`
 ```
 
-`out_edges` is one `.filter` and `targets` is one `.map` — the entire reason
-neither search ever touches an index. This is the LC9 row of docs/lowering.md:
-*"`List::map` / `filter` / `len` become **CkLang stdlib** fns using `for` +
-`CallIndirect` on the passed closure"*, behind LC8's closure lowering. No new
-intrinsics and no new surface; `List.ck` written in CkLang over the `for` the
-compiler already lowers.
+New since the last revision, and a direct consequence of `++` landing: a fn
+declared to return `List<T, 16>` whose body can produce `List<T, 18>` gets an
+`or`-union of the two bounds rather than a bound mismatch, and the union is then
+unhandled. Same root cause as the E0702 rows — two bounds of one list type are
+two distinct types — surfacing at the return instead of at an argument.
 
-### `.contains`, `++`, `==` on lists (E0728) — 8 errors
+### `equals` is the last missing list row (E0728) — 2 errors
 
-```
-error[E0728]: no method `contains` on type `List<i64, 16>`   ×4
-error[E0728]: no method `concat`   on type `List<i64, 16>`   ×4
-error[E0728]: no method `equals`   on type `List<i64, 16>`   ×2
-```
-
-The same three rows `algorithms_MergeSort_trapped/trap.md` § 1 prices. `contains`
-is `Equals` plus a scan; `++` is the list row of `Concat` (Prelude.ck:448 marks
-it "pending its size-arithmetic fork"); `==` is the list row of `Equals`.
-
-In this app they are load-bearing in a way worth naming: `w.found.contains(v)`
-is the ONLY discovery test in the queue search, and `seen.contains(v)` is the
-only one in the level search. There is no colour field, no visited bitmask and
-no second `Set` — the answer list doubles as the membership structure. Restoring
-`.contains` restores both searches.
+`==` on a list is the `Equals` row, and it is the only list method the app calls
+that has no impl. `List` composes `Equals` in `stdlib/Types.ck:93`; a `composes`
+clause with no matching impl is accepted in silence, so the refusal only appears
+at the call site.
 
 ### `composes Error` contributes no fields — 0 errors, and a corrected claim
 
@@ -131,7 +107,7 @@ read "an error variant cannot carry its hint (E0704)" and cited
 called with one argument, and `E0704: expected a function` is the correct
 refusal. Payload-carrying variants work fine. Measured, each a standalone probe:
 
-```
+```ck
 data PathErr { NoPath(String) }
 fn f() -> Int or PathErr = PathErr::NoPath("no route"::String<64>)     CLEAN
 data ParseErr { Bad(Int, String) }
@@ -141,45 +117,34 @@ data PathErr composes Error { NoPath }   +   PathErr::NoPath            CLEAN
 match f() { n: Int -> n, PathErr::NoPath(m) -> 1 }                      CLEAN
 ```
 
-So `or`-union returns, one-payload variants, two-payload variants, record
-payloads, `composes Error` alongside a payload, and matching a union against
-`n: Int` are **all supported today**. The app now declares `NoPath` bare and
-constructs it bare, which is what docs/types.md · "Error variant shape"
-prescribes anyway ("bare by default … when all they have to add is prose"), and
-it is clean.
-
 **The residue, at its true size.** One thing genuinely does not work: the
 `Error` trait's contributed fields. Measured:
 
-```
+```ck
 data PathErr composes Error { NoPath }
 fn why(e: PathErr) -> String = e.hint
 
 error[E0718]: no field `hint` on type `PathErr::NoPath`
 ```
 
-docs/traits.md · "Trait fields" specifies that a trait body's field declarations
-are "contributed … mixin-style" and read "as plain value members on the
-implementing value (`v.id`, `e.hint`)", and `stdlib/Types.ck:91-96` declares
-`Error` with exactly four such fields (`hint`, `site`, `stacktrace`, `cause`).
-None of them exist on a value today, so `composes Error` is currently inert:
-it parses, it does not fail, and it adds nothing.
-
-That is a real (a)-class gap — the law is specified and the compiler has not
-landed it — but it is a **trait-fields** gap, not an error-model gap, and it
-costs this app exactly one comment where a `hint` would have gone. The
-consequence worth naming is narrower than it first looks: a returned error today
-carries its tag and its typed payload but has no slot for the author's
-explanation, so the *meaning* half of docs/types.md's "the author supplies
-meaning, the system supplies navigation" has nowhere to live yet.
+traits.md · "Trait fields" specifies that a trait body's field declarations are
+"contributed … mixin-style" and read "as plain value members on the implementing
+value (`v.id`, `e.hint`)", and `stdlib/Types.ck` declares `Error` with such
+fields. None of them exist on a value today, so `composes Error` is currently
+inert: it parses, it does not fail, and it adds nothing. That is a real
+**trait-fields** gap, not an error-model gap, and it costs this app exactly one
+comment where a `hint` would have gone. It shows up as a live diagnostic in
+`calc` and `todo_effect`, which read a `hint` across a module boundary; this app
+does not read one, so it contributes 0 errors here.
 
 **The lesson, recorded because it is the point of a trap file.** The false claim
-survived a doc re-read — docs/types.md:316 really does show
-`ParseErr::Empty("input was empty")` and Types.ck:92 really does say "the
-non-empty trailing arg at construction" — and died in thirty seconds to a
-six-line probe. Re-reading the spec confirms what the language *intends*;
-only running the compiler establishes what it *refuses*. Every remaining section
-of this file has now been re-checked against a standalone minimal probe.
+survived a doc re-read and died in thirty seconds to a six-line probe.
+Re-reading the spec confirms what the language *intends*; only running the
+compiler establishes what it *refuses*. The same lesson applies to this file's
+own numbers: the 15-error inventory above was true when written and had drifted
+to 13 different errors by the time anyone re-ran it, because the corpus harness
+reconciles RESOLUTION only and nothing machine-checks a trap file's typecheck
+prose.
 
 ## 2 · The FIFO question — answered, and it needs no compiler work
 
@@ -257,15 +222,16 @@ second element on.
 
 ## R · Re-verification against standalone probes
 
-Every claim in this file has been re-checked with a minimal standalone program.
+Every claim in this file has been re-checked with a minimal standalone program;
+the whole-app inventory in § 1 was re-measured on 2026-08-18 with `ckc sizes`.
 The probe tables live in § 1 (the three routes out of the shrinking tail) and in
 the corrected § 1 error-variant section; the remaining rows:
 
 | claim | minimal probe | result |
 |---|---|---|
-| `.filter` / `.map` on `List` | `xs.filter((x: Int) => x > 1)`, `xs.map(…)` | `E0728` ×2 |
-| `.contains` / `.len` / `.fold` on `List` | one fn each over `List<Int, 8>` | `E0728` ×3 |
-| `++` / `==` on `List` | `a ++ b`, `a == b` over `List<Int, 8>` | `E0728 concat`, `E0728 equals` |
+| `.filter` / `.map` / `.contains` / `.len` on `List` | one fn each over `List<Int, 8>` | CLEAN (2026-08-18) |
+| `.fold` on `List` | `xs.fold(0, (acc: Int, x: Int) => acc + x)` | `E0728 fold` |
+| `++` / `==` on `List` | `a ++ b`, `a == b` over `List<Int, 8>` | `++` CLEAN, `E0728 equals` |
 | `Set` has no constructor | `fn b() -> Set<Int, 8> = Set::new()` | `E0301 cannot find new in data type Set` |
 | `Set` has no operations | `.add`, `.contains`, `.len` on `Set<Int, 8>` | `E0728` ×3 |
 | bare error variant, bare use | `data PathErr composes Error { NoPath }` + `PathErr::NoPath` | CLEAN — what this app now writes |

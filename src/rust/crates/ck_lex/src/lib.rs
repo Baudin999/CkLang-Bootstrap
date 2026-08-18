@@ -317,7 +317,7 @@ impl<'src> Lexer<'src> {
             && self.src[self.pos + 2] == b'"'
     }
 
-    /// `"""…"""` module prose ([modules.md](../../../../docs/modules.md)): a
+    /// `"""…"""` module prose (modules.md): a
     /// multi-line, content-opaque block closed by the next `"""`, lexed to one
     /// [`SyntaxKind::ProseBlock`] (trivia at parse level). EOF before the close
     /// is unterminated — the same **E0003** a `"..."` string raises.

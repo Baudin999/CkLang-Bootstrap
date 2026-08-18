@@ -1,5 +1,5 @@
 //! Module prose blocks (`"""…"""`) — the mandatory header narrative
-//! ([modules.md](../../../../docs/modules.md)). The lexer reads the whole run
+//! (modules.md). The lexer reads the whole run
 //! as one opaque, multi-line [`SyntaxKind::ProseBlock`] token, distinct from a
 //! `"`/`""` string literal and trivia at parse level. These pin the contract:
 //! the triple-quote open, multi-line spans, embedded one/two quotes, the empty

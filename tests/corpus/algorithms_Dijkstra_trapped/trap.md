@@ -44,14 +44,19 @@ around in a scratch copy — `Map::new()` replaced by a stub returning
 `Map<Int, Int, 8>` — the same app prints **seventeen**:
 
 ```
-7 × E0728  no method `get`    on type `Map<i64, i64, 8>`
-2 × E0728  no method `set`    on type `Map<i64, i64, 8>`
-1 × E0728  no method `keys`   on type `Map<i64, i64, 8>`
-1 × E0728  no method `filter` on type `List<Arc, 16>`
-2 × E0728  no method `equals` on type `List<i64, 8>`
-3 × E0702  argument has type `List<_, N-1>`, parameter declared with type `List<_, N>`
-1 × E0706  cannot determine type argument `T` for `Option::Some`
+7 x E0728  no method `get`    on type `Map<i64, i64, 8>`
+2 x E0728  no method `set`    on type `Map<i64, i64, 8>`
+1 x E0728  no method `keys`   on type `Map<i64, i64, 8>`
+2 x E0728  no method `equals` on type `List<i64, 8>`
+4 x E0702  argument has type `List<_, m>`, parameter declared `List<_, n>`
+1 x E0706  cannot determine type argument `T` for `Option::Some`
 ```
+
+(Re-measured 2026-08-18, same method: `Map::new()` replaced by a recursive stub
+of the right type. Still seventeen, not the same seventeen — the previous
+revision's `1 x E0728 no method filter on type List<Arc, 16>` is **gone**,
+`filter` resolves, and the bound arithmetic behind it surfaces as a fourth
+E0702 instead.)
 
 Resolution errors cut typecheck off entirely. For a human that is a mild
 annoyance; for the AI-first error model it is the difference between one
@@ -67,6 +72,8 @@ are queued behind it. `note: type checking was skipped because resolution
 failed` would cost one line and change the agent's plan.
 
 ## 3 · `Map` has no operations either (E0728) — 10 errors
+
+(Unchanged at 10 by the 2026-08-18 re-measurement: no `Map` row has landed.)
 
 ```
 error[E0728]: no method `get` on type `Map<i64, i64, 8>`    (×7)

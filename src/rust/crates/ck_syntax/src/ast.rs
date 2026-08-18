@@ -531,11 +531,10 @@ impl<'a> EffectDecl<'a> {
     }
 
     /// The effect's bundled `test { … }` mock block, if one is present. Every
-    /// effect *must* declare one ([effects.md · the test block][1]), but the
+    /// effect *must* declare one (effects.md · the test block), but the
     /// parser accepts effects with or without — enforcing the rule is a
     /// resolver-stage concern, not the parser's. N7 walks this accessor.
     ///
-    /// [1]: ../../../../docs/effects.md#the-test-block
     #[must_use]
     pub fn test_block(&self) -> Option<TestBlock<'a>> {
         child_nodes(self.0).find_map(TestBlock::from_node)

@@ -173,7 +173,7 @@ pub enum SyntaxKind {
     LineComment,
     BlockComment,
     DocComment,
-    /// `"""…"""` module prose ([modules.md](../../../../docs/modules.md)) —
+    /// `"""…"""` module prose (modules.md) —
     /// the mandatory header narrative; one opaque multi-line trivia token.
     ProseBlock,
 
@@ -183,13 +183,13 @@ pub enum SyntaxKind {
     /// and Eof is the well-formed empty-program tree.
     SourceFile,
     /// `mod Name` header line — the first non-trivia construct in every
-    /// CkLang file ([modules.md](../../../../docs/modules.md)). A provider
+    /// CkLang file (modules.md). A provider
     /// module's header carries an optional [`ProvidesClause`] child naming
     /// the effect it implements.
     ModuleHeader,
     /// `provides TypePath GenericArgs?` — the optional clause on a
     /// [`ModuleHeader`] marking the file a provider module for an effect's
-    /// operation contract ([effects.md#production-providers](../../../../docs/effects.md#production-providers)).
+    /// operation contract (effects.md#production-providers).
     /// The clause hangs off the file header (v1 ships no nested `mod { … }`
     /// blocks) and reuses the [`ImplDecl`] shape — a [`TypePath`] head plus an
     /// optional [`GenericArgs`] (`Alloc<Ctx>`). Name-uniqueness and
@@ -197,21 +197,21 @@ pub enum SyntaxKind {
     /// shape. Slice 28.
     ProvidesClause,
     /// `record Name <Generics>? <Composes>? { Field* }` declaration
-    /// ([records.md](../../../../docs/records.md)). Slice 5.
+    /// (records.md). Slice 5.
     RecordDecl,
     /// One `name: TypeExpr` slot inside a `RecordDecl` body (defaults `= expr`
     /// arrive with the expression parser). Shared by the named-field variant
     /// shape inside [`VariantNamed`] and by a [`TraitDecl`] body field
     /// (`trait Identified { id: u64 }`), so record, data-variant, and trait
-    /// fields all project through one node ([traits.md](../../../../docs/traits.md#trait-fields)).
+    /// fields all project through one node (traits.md).
     RecordField,
     /// `type Name <Generics>? = TypeExpr` — a type **alias** (no new
     /// entity); `type Id = u64` makes `Id` and `u64` interchangeable. RHS is
-    /// any [`TypeExpr`] / [`UnionType`]. Q4 lock, [types.md](../../../../docs/types.md).
+    /// any [`TypeExpr`] / [`UnionType`]. Q4 lock, types.md.
     TypeAliasDecl,
     /// `newtype Name <Generics>? <Composes>?` — an opaque-bodied primitive
     /// with type-level params: no body (unlike [`RecordDecl`]); an optional
-    /// [`ComposesClause`] mixes in traits only. Q4 lock, [types.md](../../../../docs/types.md).
+    /// [`ComposesClause`] mixes in traits only. Q4 lock, types.md.
     /// Scalar-leaf forms (slice 2) add a [`LeafAttrs`] block or `= TypeExpr` alias.
     NewtypeDecl,
     /// `{ size: 8, signed: true, float: false }` machine-attribute block on a
@@ -220,10 +220,10 @@ pub enum SyntaxKind {
     /// One `Ident : (IntLit | TrueKw | FalseKw)` entry in a [`LeafAttrs`] block.
     LeafAttr,
     /// `where TypeExpr is TypeExpr (, …)*` — a generic constraint clause on a
-    /// [`FnDecl`]; predicates kept flat. Q6 lock, [traits.md](../../../../docs/traits.md).
+    /// [`FnDecl`]; predicates kept flat. Q6 lock, traits.md.
     WhereClause,
     /// `Expr with Expr` — record copy-override (`p with { x: 3.0 }`) or
-    /// projection (`{}::<Admin> with u`); [records.md](../../../../docs/records.md).
+    /// projection (`{}::<Admin> with u`); records.md.
     WithExpr,
     WithMutExpr, // `Expr with mut Expr` — `with`'s in-place form (docs/syntax.md · Mutation); MA3c-2a
     /// `state` in value position — the actor's `state { … }` record, reachable
@@ -232,10 +232,10 @@ pub enum SyntaxKind {
     /// [`MemberExpr`] over it and `state with mut { … }` a [`WithMutExpr`].
     StateExpr,
     /// `data Name <Generics>? <Composes>? { Variant (, Variant)* ,? }`
-    /// declaration ([types.md](../../../../docs/types.md)). Slice 6; the
+    /// declaration (types.md). Slice 6; the
     /// optional [`ComposesClause`] reuses the record-side production
     /// verbatim — `data TaskErr composes Error { ... }` is the canonical
-    /// error shape, and per [types.md](../../../../docs/types.md) the clause
+    /// error shape, and per types.md the clause
     /// is carried onto each variant record during lowering (so
     /// `composes Error` contributes the error header to every variant). The
     /// parser captures the clause shape; the per-variant distribution is a
@@ -267,7 +267,7 @@ pub enum SyntaxKind {
     GenericValueExpr,
     /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
     /// list ("turbofish") on a [`PathExpr`] segment, per
-    /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
+    /// syntax.md#disambiguating--from-comparison.
     /// Wraps a `Colon2` token plus an inner [`GenericArgs`] node so the
     /// existing type-argument shape is reused verbatim — the only thing
     /// turbofish adds is the leading `::` that disambiguates value-
@@ -288,8 +288,8 @@ pub enum SyntaxKind {
     /// contained resolution of the angle-bracket ambiguity.
     CoercionTarget,
     /// `composes Ident (, Ident)*` clause on a record *or* data
-    /// declaration ([records.md#trait-participation](../../../../docs/records.md),
-    /// [types.md](../../../../docs/types.md)). One production serves both:
+    /// declaration (records.md#trait-participation,
+    /// types.md). One production serves both:
     /// `record Pair composes Show` and `data TaskErr composes Error` share
     /// this node kind.
     ComposesClause,
@@ -300,8 +300,8 @@ pub enum SyntaxKind {
     TypeExpr,
     /// `TypeExpr (or TypeExpr)+` — an `or`-union in type position
     /// (`Task or TaskErr`, `String or EmptyString`, `Error or NoCause`),
-    /// per [types.md](../../../../docs/types.md#data-is-sugar-over-records--or-unions)
-    /// and [syntax.md](../../../../docs/syntax.md#boolean-keywords-in-types-and-constraints)
+    /// per types.md
+    /// and syntax.md
     /// ("in type position, only `or` produces a type (a union)"). Wraps
     /// two or more [`TypeExpr`] members joined by `Or` keyword tokens.
     /// A single type stays a bare [`TypeExpr`] with **no** `UnionType`
@@ -328,12 +328,12 @@ pub enum SyntaxKind {
     /// `ck_types::Ty::Fn` is opaque/unsizable — nameable, never storable.
     FnType,
     /// `Ident (:: Ident)*` — the path-into-types operator from
-    /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
+    /// syntax.md.
     /// Always present inside a `TypeExpr`, even for a single segment, so
     /// the AST has one accessor for the head identifier.
     TypePath,
     /// `fn Name <Generics>? ( Params ) ReturnType? EffectClause? Block`
-    /// top-level declaration ([syntax.md#function-declaration-rules](../../../../docs/syntax.md#function-declaration-rules)).
+    /// top-level declaration (syntax.md#function-declaration-rules).
     /// Slice 7. The body is parsed as a [`Block`] placeholder until the
     /// expression slice lands; see `docs/impl/03-parser.md`.
     FnDecl,
@@ -343,14 +343,14 @@ pub enum SyntaxKind {
     ParamList,
     /// One `name: TypeExpr` slot inside a [`ParamList`]. Default values
     /// (`= expr`) are not allowed by the no-default-params rule from
-    /// [syntax.md#function-declaration-rules](../../../../docs/syntax.md#function-declaration-rules).
+    /// syntax.md#function-declaration-rules.
     Param,
     /// `-> TypeExpr` return-type clause on a [`FnDecl`]. Wrapping the
     /// arrow + type in its own node keeps the AST's `return_type()`
     /// accessor a one-liner.
     ReturnType,
     /// `effect Ident (, Ident)*` clause declaring the effects a
-    /// [`FnDecl`] requires ([effects.md#using-effects](../../../../docs/effects.md)).
+    /// [`FnDecl`] requires (effects.md#using-effects).
     /// Slice 7 captures the names only; effect-row enforcement lives
     /// in the resolver / type-checker.
     EffectClause,
@@ -367,7 +367,7 @@ pub enum SyntaxKind {
     /// share one CST shape with fn bodies. Statements (`let`, `defer`,
     /// `return`, `assert`) fill the empty `Stmt*` slot in slice 12 per
     /// the dependency cascade in
-    /// [docs/impl/03-parser.md](../../../../docs/impl/03-parser.md).
+    /// docs/impl/03-parser.md.
     Block,
     IntrinsicBody, // `= intrinsic` body of a `FnDecl` (`=` + `intrinsic`); floor fn, gaps §3
     /// `= Expr` — the general expression-bodied `FnDecl`: `fn f(...) -> R = expr`
@@ -384,13 +384,13 @@ pub enum SyntaxKind {
     OperatorField,     // one `Ident : value` field
     /// `rec < IntLit >` recursion-depth marker between `fn` and the name of a
     /// [`FnDecl`] (`fn rec<10> fib(...)`): reserves `N + 1` stack frames.
-    /// FS5.2 — [docs/impl/memory-model/arenas.md](../../../../docs/impl/memory-model/arenas.md).
+    /// FS5.2 — docs/impl/memory-model/arenas.md.
     RecBound,
     /// `< IntLit >` mandatory `while` iteration bound — [`SyntaxKind::RecBound`]'s iterative twin (MA1.1); bare `while` = E0123.
     WhileBound,
     /// `trait Name <Generics>? <Composes>? { (TraitMethod | RecordField)* }`
     /// top-level declaration; a body interleaves method signatures and fields
-    /// (`trait Identified { id: u64 }`, [traits.md](../../../../docs/traits.md#trait-fields)).
+    /// (`trait Identified { id: u64 }`, traits.md).
     /// Type parameters use ordinary generic names (no privileged `Self`, locked 2026-05-21).
     TraitDecl,
     /// `const Name : TypeExpr` — a **trait** const member: a required slot with
@@ -409,7 +409,7 @@ pub enum SyntaxKind {
     /// construction rather than absent-by-error.
     TraitMethod,
     /// `impl TypePath <TypeArgs> { FnDecl* }` top-level declaration
-    /// ([traits.md#implementation](../../../../docs/traits.md#implementation)).
+    /// (traits.md#implementation).
     /// Slice 9. Every impl uses the unified `<TypeArgs>` form (todo #4
     /// locked 2026-05-21); there is no `on` form and no privileged
     /// `self`. Impl-body methods reuse [`FnDecl`] verbatim — an impl
@@ -418,7 +418,7 @@ pub enum SyntaxKind {
     /// walking up to the enclosing node.
     ImplDecl,
     /// `const Name : TypeExpr = Expr ;` module-level constant declaration
-    /// ([modules.md](../../../../docs/modules.md)). Slice 25. The type
+    /// (modules.md). Slice 25. The type
     /// annotation is mandatory — there is no inference at module
     /// boundaries, mirroring the no-default / mandatory-annotation rule on
     /// [`Param`]. The value slot is any [`crate::SyntaxKind::Expr`] via the
@@ -428,14 +428,14 @@ pub enum SyntaxKind {
     /// in `;`.
     ConstDecl,
     /// `effect Name <Generics>? { EffectOp* }` top-level declaration
-    /// ([effects.md#effect-declarations](../../../../docs/effects.md#effect-declarations)).
+    /// (effects.md#effect-declarations).
     /// Slice 26. An effect body holds operation *signatures* only — the
-    /// bundled `test { }` mock block ([effects.md#the-test-block](../../../../docs/effects.md#the-test-block))
+    /// bundled `test { }` mock block (effects.md#the-test-block)
     /// lands in slice 27, so slice 26 recovers over a `test` block the same
     /// way [`TraitDecl`] recovers over a stray inner block. Marker effects
     /// (`effect Alloc<Ctx> { test { state {} } }`) have no operations — an
     /// empty effect body is well-formed. The mandatory-`test`-block rule
-    /// and project-global name uniqueness ([effects.md#name-uniqueness](../../../../docs/effects.md#name-uniqueness))
+    /// and project-global name uniqueness (effects.md#name-uniqueness)
     /// are semantic checks for a later pass, not the parser's job.
     EffectDecl,
     /// One operation-signature slot inside an [`EffectDecl`] body. Shape is
@@ -445,12 +445,12 @@ pub enum SyntaxKind {
     /// accessor is separate from a trait's `methods()` and the
     /// grammatical context (operation vs trait method) stays greppable.
     /// Effect declarations are the one place op-name overloads are allowed
-    /// ([effects.md#overloads](../../../../docs/effects.md#overloads--the-only-place-they-are-allowed)),
+    /// (effects.md#overloads),
     /// but the carve-out is semantic — the parser accepts repeated op
     /// names without comment and the resolver enforces the rule. Slice 26.
     EffectOp,
     /// `test fn Name ...` — a top-level test function per
-    /// [effects.md#writing-tests](../../../../docs/effects.md#writing-tests).
+    /// effects.md#writing-tests.
     /// A test function is "the same `fn` as any other function, prefixed by
     /// the `test` keyword", so [`TestDecl`] wraps the `test` keyword token
     /// plus a nested [`FnDecl`] — the fn machinery (params, return type,
@@ -462,7 +462,7 @@ pub enum SyntaxKind {
     TestDecl,
     /// `test { TestMember* }` — the bundled mock block inside an
     /// [`EffectDecl`] (and, from slice 29, an actor) body per
-    /// [effects.md#the-test-block](../../../../docs/effects.md#the-test-block).
+    /// effects.md#the-test-block.
     /// Members are a [`StateBlock`], operation bodies (full [`FnDecl`]
     /// nodes — a test op has a body, unlike an [`EffectOp`] signature), and
     /// [`SeedFn`] test-only helpers. The block is mandatory on every effect
@@ -473,7 +473,7 @@ pub enum SyntaxKind {
     TestBlock,
     /// `state { StateField* }` — internal mock storage inside a
     /// [`TestBlock`] that persists across operation calls within one test
-    /// ([effects.md#the-test-block](../../../../docs/effects.md#the-test-block)).
+    /// (effects.md#the-test-block).
     /// An empty `state {}` is well-formed (the canonical marker effect is
     /// `effect Alloc<Ctx> { test { state {} } }`). Slice 27.
     StateBlock,
@@ -491,13 +491,13 @@ pub enum SyntaxKind {
     StateField,
     /// `seed fn Name ...` — a test-only setup / inspection helper inside a
     /// [`TestBlock`], not part of the production contract
-    /// ([effects.md#the-test-block](../../../../docs/effects.md#the-test-block)).
+    /// (effects.md#the-test-block).
     /// `seed` is a **hard keyword** ([`Seed`]) as of slice 30 (its two former
     /// identifier uses were drift and removed); the parser dispatches on
     /// [`Seed`] directly. `SeedFn` wraps a [`FnDecl`]. Slice 30.
     SeedFn,
     /// `actor Name { ActorMember* }` top-level declaration
-    /// ([actors.md](../../../../docs/actors.md)). An actor is a typed bag of
+    /// (actors.md). An actor is a typed bag of
     /// named slots; the body holds an [`ActorConst`], a [`ReceiveSlot`], a
     /// reused [`StateBlock`] / [`TestBlock`], and ordinary [`FnDecl`]s — the
     /// lifecycle slots `spawn` / `despawn` / `http` are ordinary `fn`s
@@ -513,7 +513,7 @@ pub enum SyntaxKind {
     /// checks for a later pass. Slice 29.
     ActorDecl,
     /// `const Ident = Expr` — a compile-time constant at the actor root
-    /// ([actors.md#actor-lifetime](../../../../docs/actors.md#actor-lifetime)).
+    /// (actors.md#actor-lifetime).
     /// Distinct from the module-level [`ConstDecl`] (`const N : T = E ;`): an
     /// actor const has **no** mandatory type annotation (it is inside the
     /// actor, not at a module boundary, so the type is inferred) and **no**
@@ -524,7 +524,7 @@ pub enum SyntaxKind {
     /// `fn? receive GenericArgs ( Pattern ) ReturnType? EffectClause?
     /// ConcurrencyClause? Block` — a typed mailbox handler, one per accepted
     /// message type
-    /// ([actors.md#multi-typed-receive](../../../../docs/actors.md#multi-typed-receive)).
+    /// (actors.md#multi-typed-receive).
     /// The message type is the [`GenericArgs`] (`receive<CounterMsg>`); the
     /// binder is a single untyped [`crate::SyntaxKind::Pattern`] (`(msg)`,
     /// `(_)`), not a typed [`ParamList`] — the type comes from the generic.
@@ -546,7 +546,7 @@ pub enum SyntaxKind {
     /// `PathSegment (:: PathSegment)*` in value position, where each
     /// segment is `Ident Turbofish?`. Slice 10 shipped the bare form;
     /// slice 24 added the optional [`Turbofish`] tail per
-    /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
+    /// syntax.md#disambiguating--from-comparison.
     /// A single-segment bare identifier and a multi-segment path share
     /// one node kind and one AST accessor — type arguments live under a
     /// dedicated child node, so the head-ident accessor remains
@@ -598,7 +598,7 @@ pub enum SyntaxKind {
     /// `-a * b` parses as `(-a) * b`.
     UnaryExpr,
     /// `[ Expr (, Expr)* ,? ]` — list-literal expression per
-    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns). `[]`
+    /// syntax.md#list-patterns. `[]`
     /// is the empty-list literal (element type inferred from context). Mirrors
     /// the [`ListPattern`] grammar shape but with expression children and no
     /// rest sigil; a `parse_primary` `LBracket` primary that composes with the
@@ -612,7 +612,7 @@ pub enum SyntaxKind {
     /// value-type law (a positional word-sequence over its ordered components).
     TupleExpr,
     /// `PathExpr { RecordExprField (, RecordExprField)* ,? }` — record-literal
-    /// expression per [records.md#construction](../../../../docs/records.md#construction).
+    /// expression per records.md#construction.
     /// Wired as a postfix slot in `expr.rs`'s Pratt loop on `{`, behind a
     /// lookahead disambiguator that distinguishes record literals from the
     /// surrounding block-bodied control flow (`match scrutinee { ... }`,
@@ -648,14 +648,14 @@ pub enum SyntaxKind {
     /// `TypeExpr` right child. Locked 2026-06-03 (`docs/impl/03-parser.md`).
     TypeTestExpr,
     /// `Expr .. Expr` (exclusive) or `Expr ..= Expr` (inclusive) — infix
-    /// range expression per [syntax.md](../../../../docs/syntax.md). Pratt loop,
+    /// range expression per syntax.md. Pratt loop,
     /// post-arithmetic tier (bp `(35, 36)`); a separate node kind from
     /// [`BinaryExpr`] for its `lo()` / `hi()` / `inclusive()` accessors. Infix
     /// only — prefix / postfix / bare `..` are out of scope; the pattern-side
     /// `..` rest sigil is [`RestPattern`]. Missing RHS reuses E0048. Slice 23.
     RangeExpr,
     /// `let Pattern = Expr ;` binding statement
-    /// ([syntax.md#statements](../../../../docs/syntax.md#statements)).
+    /// (syntax.md#statements).
     /// Slice 12 shipped the slot as a bare `Ident` with an optional
     /// `: TypeExpr` annotation; slice 13 generalized both into the
     /// pattern grammar — `let x: Int = 5;` is now a [`LetStmt`]
@@ -683,14 +683,14 @@ pub enum SyntaxKind {
     /// path-only constructor patterns share one AST projection.
     IdentPattern,
     /// `_` in pattern position per
-    /// [syntax.md#the-wildcard-_](../../../../docs/syntax.md#the-wildcard-_).
+    /// syntax.md#the-wildcard-_.
     /// Slice 13. The wildcard's pattern node is distinct from the
     /// future type-position wildcard so a single AST visitor walks
     /// "all pattern wildcards" without crossing into type expressions.
     WildcardPattern,
     /// `[ ListPatternElem (, ListPatternElem)* ,? ]?` — Haskell-style
     /// list pattern per
-    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns).
+    /// syntax.md#list-patterns.
     /// Empty form `[]` is well-formed and matches the empty list.
     /// Elements are either ordinary [`Pattern`]-shaped nodes or
     /// [`RestPattern`]s; up to one `RestPattern` is conventionally
@@ -707,7 +707,7 @@ pub enum SyntaxKind {
     /// no-payload variant on syntax alone. Slice 13. The same shape
     /// covers record-construction-style patterns and named-field
     /// variant patterns: the design from
-    /// [records.md#shared-field-syntax](../../../../docs/records.md#shared-field-syntax)
+    /// records.md#shared-field-syntax
     /// is one structured-field syntax across the language.
     ConsPattern,
     /// `( Pattern (, Pattern)* ,? )` payload on a positional
@@ -718,25 +718,25 @@ pub enum SyntaxKind {
     /// `{ FieldPattern (, FieldPattern)* ,? }` payload on a named-field
     /// [`ConsPattern`]. The `..` rest sigil appears as a [`RestPattern`]
     /// inside this list, matching the design from
-    /// [records.md#deconstruction](../../../../docs/records.md#deconstruction).
+    /// records.md#deconstruction.
     /// Slice 13.
     FieldPatternList,
     /// One slot inside a [`FieldPatternList`]: either `Ident` (pun
     /// shorthand — the field's value-pattern is a fresh binding of the
     /// same name) or `Ident : Pattern` (explicit binding with a nested
     /// pattern). The pun form mirrors the construction-side shorthand
-    /// from [records.md#pun-shorthand](../../../../docs/records.md#pun-shorthand).
+    /// from records.md#pun-shorthand.
     /// Slice 13.
     FieldPattern,
     /// `..` (possibly with a trailing binder `..xs`) — the rest sigil
     /// used inside [`ListPattern`] and [`FieldPatternList`]. One sigil,
     /// one job ("everything else here"), per the cross-pattern
     /// consistency rule in
-    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns).
+    /// syntax.md#list-patterns.
     /// Slice 13.
     RestPattern,
     /// `Pattern : TypeExpr` — type-asserting pattern per the design
-    /// referenced from [03-parser.md · Pattern parsing](../../../../docs/impl/03-parser.md#pattern-parsing).
+    /// referenced from 03-parser.md · Pattern parsing.
     /// Greedy at top-level pattern positions; inside a
     /// [`FieldPattern`] the `:` is the field separator (consumed before
     /// the value pattern is parsed), so the inner pattern never sees
@@ -745,7 +745,7 @@ pub enum SyntaxKind {
     /// instead of two.
     TypeAssertPattern,
     /// `match Expr { MatchArm* }` expression
-    /// ([syntax.md#pattern-guards-with-when](../../../../docs/syntax.md#pattern-guards-with-when),
+    /// (syntax.md#pattern-guards-with-when,
     /// match arms in the worked examples throughout `syntax.md`).
     /// Slice 14 adds match as a primary expression so it composes with
     /// the slice-10 Pratt operators (`match x {} + 1` parses as
@@ -762,7 +762,7 @@ pub enum SyntaxKind {
     /// arm body is any expression. Slice 14.
     MatchArm,
     /// `when Expr` predicate suffix on a [`MatchArm`]
-    /// ([syntax.md#pattern-guards-with-when](../../../../docs/syntax.md#pattern-guards-with-when)).
+    /// (syntax.md#pattern-guards-with-when).
     /// Parsed as part of [`MatchArm`] — the production has no caller
     /// outside match arms today (let-bindings cannot carry a guard).
     /// The guard expression is observation-free per the design doc, but
@@ -770,7 +770,7 @@ pub enum SyntaxKind {
     /// parser only captures the syntactic shape. Slice 14.
     WhenGuard,
     /// `if Expr Block ElseBranch?` — value-producing conditional
-    /// expression per [syntax.md](../../../../docs/syntax.md). Wired as a
+    /// expression per syntax.md. Wired as a
     /// [`crate::SyntaxKind::Expr`]-style primary in `expr.rs` so it
     /// composes with every slice-10 Pratt operator (`if c { 1 } else { 2 } + n`
     /// parses as `BinaryExpr(IfExpr, +, PathExpr)`, mirroring how
@@ -790,7 +790,7 @@ pub enum SyntaxKind {
     /// special `ElseIfBranch` node). Slice 21.
     ElseBranch,
     /// `while WhileBound Expr Block` — the bounded loop STATEMENT
-    /// ([syntax.md#loops](../../../../docs/syntax.md#loops)). Block-bodied
+    /// (syntax.md#loops). Block-bodied
     /// beside [`SyntaxKind::ForStmt`] (dispatched from
     /// `try_parse_stmt_keyword`): the closing `}` is the statement
     /// terminator, no `;` — iteration is a statement for BOTH loop forms.
@@ -816,7 +816,7 @@ pub enum SyntaxKind {
     /// slice-11 block-as-primary form (`defer { ... };`). Slice 15.
     DeferStmt,
     /// `return Expr? ;` — explicit early return per
-    /// [syntax.md#statements](../../../../docs/syntax.md#statements).
+    /// syntax.md#statements.
     /// The expression slot is optional: `return;` in a `-> Unit`
     /// function is shorthand for `return ();`. First-return-wins
     /// semantics are a resolver / interpreter concern; the parser only
@@ -828,7 +828,7 @@ pub enum SyntaxKind {
     // for `Assert::guard` is a later-stage concern. See docs/assert.md.
     /// `for Pattern in Expr Block` — iterate `Expr` and bind each element
     /// to `Pattern` inside `Block`
-    /// ([syntax.md#loops](../../../../docs/syntax.md#loops)). The binder
+    /// (syntax.md#loops). The binder
     /// reuses the slice-13 pattern grammar (so `for (k, v): TupleEntry in entries`
     /// or `for FileErr::NotFound in errs` parse for free with whichever
     /// pattern shapes the cascade currently supports); the iterable slot
@@ -841,7 +841,7 @@ pub enum SyntaxKind {
     ForStmt,
     /// `LambdaParamList => Expr` — anonymous-function literal (a
     /// [`Self::parse_primary`] branch; body is any expression or a [`Block`]).
-    /// Slice 17, [syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax).
+    /// Slice 17, syntax.md#lambda-syntax.
     LambdaExpr,
     /// `( ( LambdaParam (, LambdaParam)* ,? )? )` — a [`LambdaExpr`]'s params.
     /// Distinct from [`ParamList`] because lambda params infer their types

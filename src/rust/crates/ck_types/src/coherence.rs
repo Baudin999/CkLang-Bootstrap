@@ -1,18 +1,18 @@
 //! The project-global coherence table — `TY4a`'s front-loaded pass.
 //!
-//! Sibling to [N2's effect-uniqueness](../../../../docs/impl/resolution/N2-effect-uniqueness.md)
+//! Sibling to N2's effect-uniqueness
 //! walk and to TY2's [`lift_signatures`](crate::lift_signatures): a
 //! project-global, loader-agnostic, sequential pass that runs **before any
 //! per-function check**. It collects every `impl Trait<Type, …>` in the build
 //! closure into a `(TraitId, TypeId) → ImplId` map — the
-//! [strict-orphan](../../../../docs/traits.md#strict-orphan-rule) coherence
+//! strict-orphan coherence
 //! key. A second registration for the same `(Trait, Type)` pair is
 //! **E0709 duplicate impl**, citing both sites.
 //!
-//! Per the [TY4 design](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#there-is-no-solver),
+//! Per the TY4 design,
 //! `T is Trait` is then *one hash probe* in this table — no candidate ranking,
 //! no overlap adjudication, no per-crate qualification. `TY4a` builds the table;
-//! [`TY4b`](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md)
+//! `TY4b`
 //! consults it for predicate checking.
 //!
 //! **Cross-module trait resolution.** An impl head's trait name resolves through
@@ -48,7 +48,7 @@ use crate::signature::ParsedModule;
 use crate::trait_methods::TraitMethodTable;
 
 /// The traits CkLang **auto-derives** from a `composes` clause (`TY4c`,
-/// [traits-and-dispatch · Auto-derive](../../../../docs/impl/type-system/traits-and-dispatch.md#auto-derive)):
+/// traits-and-dispatch · Auto-derive):
 /// `Equals` (field-by-field equality) and `Hash` (field-by-field hash-combine).
 /// Every other trait (`Show`, `Ord`, …) requires an explicit `impl`. This is
 /// **the one place** the derivable-trait set is named. Auto-derive is a separate
@@ -270,8 +270,8 @@ pub fn build_coherence_table<'a>(
     // Phase 2 — auto-derives. A `record … composes Equals` / `composes Hash`
     // with no explicit `impl` synthesizes one, registered here as an ordinary
     // coherence row so a `T is Equals` predicate probe and a duplicate-user-impl
-    // E0709 both fall out of the same machine ([TY4 · auto-derive is body
-    // generation](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#auto-derive-is-body-generation-not-a-new-typing-path)).
+    // E0709 both fall out of the same machine (TY4 · auto-derive is body
+    // generation).
     // The derived **body** is deferred with the instantiation set (no code-gen
     // consumer yet); the *row* is what TY4c needs.
     for page in &pages {

@@ -3,7 +3,7 @@
 //! `Panic::raise(payload, hint)` (and the `(payload, hint, cause)` overload) is
 //! the explicit raise: it **breaks the actor's stack** and never returns to its
 //! caller, so its result type is [`Ty::Nothing`], the
-//! [stack-termination marker](../../../../docs/impl/type-system/type-representation.md#the-ty-representation).
+//! stack-termination marker.
 //! `Nothing` is [`assignable`](crate::assignable) to any surface (case 3), which
 //! is what lets a `match` arm ending in `Panic::raise` type-check uniformly with
 //! arms that produce a value — no special case at the surface

@@ -9,7 +9,7 @@
 //! bounds that did not compose, and a vocabulary whose completeness rested on
 //! seventeen spellings held exclusively by dead surface.
 //!
-//! Five gates, each of which found a live defect on its first run:
+//! Six gates, five of which found a live defect on their first run:
 //!
 //!   · **G-R** reachability from `source_file`, with the two declared entry
 //!     rungs allow-listed by reason;
@@ -25,6 +25,9 @@
 //!     needs the Stage-2 engine and is that stage's entry acceptance.)
 //!   · **G-M** the header measurement table IS the measurement, regenerated
 //!     rather than remembered.
+//!   · **G-P** the one bound the PARSER enforces is the number the grammar
+//!     declares — the only place today where `Grammar.ckx` is not merely
+//!     described but obeyed.
 //!
 //! Pure file reading: no container, no linker, no `#[ignore]`.
 
@@ -43,6 +46,31 @@ use grammar_dsl::{
 // ============================================================================
 //  2b. THE GRAMMAR IS A GRAMMAR — reachability, and bounds that compose
 // ============================================================================
+
+/// **G-P — the one declared bound the PARSER enforces, reconciled against the
+/// grammar that declares it**, so the two cannot drift (Law 4: declared == actual).
+/// `max 128` on `list_lit` was declared-and-ignored — a 200-element literal
+/// checked clean, the state Law 3 forbids; `ck_parser::LIST_LIT_MAX_ITEMS` is
+/// the enforcement (E0148 on the 129th element). Deliberately narrow: the other
+/// 28 `max N` bounds are unenforced, and each gains a row here when it lands.
+#[test]
+fn the_parser_enforces_the_declared_list_literal_bound() {
+    let g = grammar();
+    let shape = g.shapes.get("list_lit").expect("`list_lit` in Grammar.ckx");
+    let (_, declared) = shape
+        .maxima
+        .iter()
+        .find(|(capture, _)| capture == "items")
+        .expect("`list_lit`'s `<items: … max N>` bound");
+    assert_eq!(
+        *declared,
+        ck_parser::LIST_LIT_MAX_ITEMS,
+        "`Grammar.ckx` declares `list_lit`'s items `max {declared}`, but \
+         `ck_parser::LIST_LIT_MAX_ITEMS` enforces {}. A declared limit and its \
+         enforcement are ONE number: move both, or neither.",
+        ck_parser::LIST_LIT_MAX_ITEMS,
+    );
+}
 
 /// **G-R — every production is reachable from the start symbol.**
 ///

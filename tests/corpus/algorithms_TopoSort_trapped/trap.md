@@ -32,44 +32,64 @@ That is stale: `tests/corpus/record_cross_module` is clean, and so is this app.
 **The header/impl split is usable now, and an algorithm that wants to be a
 reusable module should be written as one.**
 
-## 2 · Typecheck — `ckc check` (11 errors)
+## 2 · Typecheck — `ckc sizes` (11 errors, re-measured 2026-08-18)
 
-### The shrinking tail again (E0702) — 3 errors
+```
+E0702 x6   Dfs.ck:40:21 (x3), 58:47, 84:48 · Main.ck:92:57
+           argument has type `List<T, m>`, parameter declared with type `List<T, n>`
+E0723 x1   Main.ck:92:57 — unhandled variant `List<i64, 14>` in
+           `List<i64, 12> or List<i64, 14>`
+E0728 x4   Main.ck:189:41 — no method `equals` on `List<i64, 12>` (x3) and on
+           `List<Edge, 12>` (x1)
+```
+
+Still 11, and not the same 11. **`filter`, `contains` and `concat` all closed**;
+the previous revision's "list trait rows — 8 errors" is down to the four
+`equals` rows, and the three method errors it named are now bound-arithmetic
+errors instead (E0702 6, up from 3; plus one E0723).
+
+### The shrinking tail, and now the growing one (E0702 / E0723) — 7 errors
 
 ```
 error[E0702]: argument has type `List<Edge, 11>`, parameter declared with type `List<Edge, 12>`
-  --> Dfs.ck:58  [e, ..rest] -> explore(g, cross(g, w, e), rest)
+  --> Dfs.ck:58:47   [e, ..rest] -> explore(g, cross(g, w, e), rest)
 error[E0702]: argument has type `List<Node, 11>`, parameter declared with type `List<Node, 12>`
-  --> Dfs.ck:84  [n, ..rest] -> sweep(g, start(g, w, n.id), rest)
-error[E0702]: argument has type `List<i64, 11>`, parameter declared with type `List<i64, 12>`
-  --> Main.ck:89 [..init, y] -> [y] ++ reverse(init)
+  --> Dfs.ck:84:48   [n, ..rest] -> sweep(g, start(g, w, n.id), rest)
+error[E0702]: argument has type `List<i64, 14>`, parameter declared with type `List<i64, 12>`
+  --> Dfs.ck:40:21   (x3, the `++`-widened bounds)
+error[E0723]: unhandled variant `List<i64, 14>` in `List<i64, 12> or List<i64, 14>`
+  --> Main.ck:92:57
 ```
 
-Priced in full in `algorithms_BFS_trapped/trap.md` § 1. The third instance is
-worth calling out separately: it is the **init/last** pattern, not the head/tail
-one, and it fails for the same reason — `[..init, y]` on a `List<Int, 12>` binds
-`init : List<Int, 11>`. So both ends of the list pattern grammar are blocked by
-one missing mechanism, and `reverse` — two lines, no accumulator, arguably the
-prettiest function in these five apps — is one of the casualties.
+Priced in full in `algorithms_BFS_trapped/trap.md` § 1. Two things are worth
+calling out separately here:
 
-### The list trait rows (E0728) — 8 errors
+* `[..init, y] -> [y] ++ reverse(init)` (Main.ck) is the **init/last** pattern,
+  not the head/tail one, and it fails for the same reason — `[..init, y]` on a
+  `List<Int, 12>` binds `init : List<Int, 11>`. Both ends of the list-pattern
+  grammar are blocked by one missing mechanism, and `reverse` — two lines, no
+  accumulator, arguably the prettiest function in these five apps — is one of
+  the casualties.
+* The rows that read `List<i64, 14>` are new, and they are `++` *working*: the
+  concatenation that used to stop at E0728 now widens the bound and the widened
+  bound does not fit. Same one mechanism, one stage later.
+
+### `equals` is the last missing list row (E0728) — 4 errors
 
 ```
-1 × no method `filter`   on `List<Edge, 12>`     Dfs.ck:17   out_edges
-2 × no method `contains` on `List<i64, 12>`      Dfs.ck:22,24 colour
-1 × no method `concat`   on `List<i64, 12>`      Main.ck:89   reverse
-3 × no method `equals`   on `List<i64, 12>`      Main.ck      the properties
-1 × no method `equals`   on `List<Edge, 12>`     Main.ck      the back-edge check
+3 x no method `equals` on `List<i64, 12>`      Main.ck:189   the properties
+1 x no method `equals` on `List<Edge, 12>`     Main.ck:189   the back-edge check
 ```
 
-Same three rows as everywhere else: `Concat` and `Equals` are composed by `List`
-(`stdlib/Types.ck:70`) with no impl written, and `filter` / `contains` are the
-LC9 row of docs/lowering.md.
+`List` composes `Equals` in `stdlib/Types.ck:93` with no impl written, and a
+`composes` clause with no matching impl is accepted in silence, so the refusal
+appears only at the call.
 
-`colour` is the one worth naming. Deriving a node's colour from two
-`contains` probes instead of storing a colour field is what makes it impossible
-for the colour to disagree with the orders — the whole correctness argument of
-the walk rests on those two calls, and they are the two that do not compile.
+`colour` is worth naming for the opposite reason: deriving a node's colour from
+two `.contains` probes instead of storing a colour field is what makes it
+impossible for the colour to disagree with the orders — the whole correctness
+argument of the walk rests on those two calls, and they **now compile**. The
+previous revision recorded them as the two that did not.
 
 ### `composes Error` contributes no fields — 0 errors, and a corrected claim
 
@@ -164,11 +184,13 @@ this app's own corrected § 1 exists to enforce. Confirmed standalone:
 |---|---|
 | shrinking cons tail | `E0702 List<i64,7>` vs `List<i64,8>` |
 | shrinking init/last tail (`[..init, y]`) | `E0702 List<i64,7>` vs `List<i64,8>` |
-| generic-in-the-bound route | `E0706` ×2 + `E0708` ×2 |
+| generic-in-the-bound route | `E0708` ×2 (re-measured 2026-08-18; the `E0706` ×2 this row used to carry no longer fires) |
 | explicit widening, bare identifier + generic target | parse failure, code varies by context |
 | explicit widening, parenthesised or `::<…>` | parses, still `E0702` — does not widen |
-| `.filter` / `.map` / `.contains` / `.len` / `.fold` on `List` | `E0728` ×5 |
-| `++` and `==` on `List` | `E0728 concat`, `E0728 equals` |
+| `.filter` / `.map` / `.contains` / `.len` on `List` | CLEAN (2026-08-18) |
+| `.fold` on `List` | `E0728 fold` |
+| `++` on `List` | CLEAN into a widened bound; `E0722` against the narrower declared one |
+| `==` on `List` | `E0728 equals` |
 | `Set` has no constructor and no operations | `E0301 new`, `E0728` ×2 |
 | payload variants, two-payload variants, `composes Error` + payload, union `match` | **CLEAN** — the corrected § 1 |
 | `composes Error` contributes `hint` | `E0718 no field hint` |

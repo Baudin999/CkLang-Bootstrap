@@ -21,8 +21,8 @@
 //! gating fixtures do not exercise them, and the body walker treats an absent
 //! entry as `Ty::Unknown` (the fail-soft sentinel), keeping diagnostics quiet
 //! until that slice lands. See
-//! [TY2's "What's open" entry on lazy vs eager signature
-//! caching](../../../../docs/impl/type-system/TY2-synthesis-core.md#whats-open).
+//! TY2's "What's open" entry on lazy vs eager signature
+//! caching.
 //!
 //! **TY3 extension — generic parameters.** A `fn map<A, B>(…)` allocates one
 //! [`TypeVarId`] per **type** binder in declaration order; the [`FnSignature`]
@@ -70,7 +70,7 @@ pub struct FnSignature {
     /// generic call by allocating one **fresh** `TypeVarId` per TYPE entry
     /// (renaming) and substituting into `params` / `ret` before
     /// argument-vs-parameter collection — see
-    /// [TY3's binding collection](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md).
+    /// TY3's binding collection.
     /// A VALUE entry (`n: Size`) has no variable to rename; it is here because a
     /// signature that spells it must not read it as free.
     pub type_params: Vec<crate::lift::GenericParam>,

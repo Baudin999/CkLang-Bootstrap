@@ -155,7 +155,7 @@ bodies (an operation that pretends to do work), no dangling helpers. If an
 operation isn't in the design docs or stdlib, it doesn't go in. (An empty
 `test {}` on a leaf actor is sanctioned, not a placeholder: every actor must
 carry the block, and the compiler infers an empty `spawn` — see
-[actors.md](../../docs/actors.md) · "test".)
+actors.md · "test".)
 
 Each file cites where its constructs come from so claims stay checkable.
 

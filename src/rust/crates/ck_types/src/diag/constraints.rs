@@ -36,7 +36,7 @@ pub fn e0710_concrete(
 /// but the surrounding signature does not state it. Primary on the call; the
 /// message is the uniform AI-readable remediation — the exact atom to paste at
 /// the signature
-/// ([TY4 · hypothesis discharge](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body)).
+/// (TY4 · hypothesis discharge).
 /// Secondary on the callee's bound declaration.
 #[must_use]
 pub fn e0710_discharge(
@@ -57,7 +57,7 @@ pub fn e0710_discharge(
 /// **E0712** — a `where T is Ord` predicate (or any not-yet-landed comparison
 /// trait) was reached. A deliberate **stub** retired when the stdlib pass lands
 /// the comparison trait
-/// ([TY4 · what's open](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#whats-open),
+/// (TY4 · what's open,
 /// the `E0402` retirement precedent). Primary on the call, secondary on the
 /// bound declaration.
 #[must_use]

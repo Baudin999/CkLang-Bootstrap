@@ -33,6 +33,7 @@ pub struct ParseOutput {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+pub use expr::LIST_LIT_MAX_ITEMS;
 pub use operator_table::{Desugar, OperatorTable, standard_operator_table};
 
 /// Parse a lexed file into a CST with the default operator table (settled from
@@ -239,7 +240,12 @@ impl Parser {
 
     /// Push a zero-width Error node at the current cursor span and
     /// attach the diagnostic. Used when a required token is missing.
-    fn emit_error_at_cursor(&mut self, code: &'static str, message: &'static str) {
+    ///
+    /// The message is `impl Into<String>` rather than `&'static str` so a
+    /// diagnostic that must name a DECLARED limit can render it from the
+    /// constant that enforces it (E0148 and the list-literal cap), instead of
+    /// spelling the number a second time in prose where it can drift.
+    fn emit_error_at_cursor(&mut self, code: &'static str, message: impl Into<String>) {
         let span = self.cursor_span();
         self.builder.start_node(SyntaxKind::Error);
         self.builder.finish_node();

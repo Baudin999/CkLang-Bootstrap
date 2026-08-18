@@ -9,89 +9,88 @@ well-formed, so `ckc check --traps` reports the app clean and this file carries
 no `### Main.ck` block. The wall is entirely in typecheck. What follows is the
 work list, in pipeline order.
 
-## 1 · Typecheck — `ckc check` (11 errors)
+## 1 · Typecheck — `ckc sizes` (9 errors, re-measured 2026-08-18)
+
+```
+E0723 x2   Main.ck:81:84, 95:89 — unhandled variant: a `++`-widened bound meets
+           the declared one as an `or`-union of two bounds
+E0728 x1   Main.ck:95:89 — no method `lt` on type `?51`
+E0712 x3   Main.ck:187:15 — trait `Ord` is not yet available
+E0728 x3   Main.ck:187:15 — no method `equals` on type `List<i64, 16>`
+```
+
+### What CLOSED since this file was last written
+
+The previous revision declared 11 errors in three groups. The middle group —
+**`++` on lists has no impl, E0728 x4** — is **gone**: `Concat` resolves for
+lists, and what is left in its place is the widened bound meeting the declared
+one (E0723 x2). The size-arithmetic fork `Prelude.ck` used to note as pending is
+no longer what stops this app.
 
 ### The trait bound does not dispatch (E0712 / E0728) — 4 errors
 
 ```
-error[E0728]: no method `lt` on type `?50` — no trait implemented for it declares `lt`
-  --> Main.ck:100:27
-100 |       [y, ..yrest] when y < x -> [y] ++ merge::<T>(xs, yrest),
-    |                           ^ E0728
+error[E0728]: no method `lt` on type `?51` — no trait implemented for it declares `lt`
+  --> Main.ck:95:89
+      [y, ..yrest] when y < x -> [y] ++ merge::<T>(xs, yrest),
 
-error[E0712]: trait `Ord` is not yet available   (×3)
-  --> Main.ck:187:15, 188:15, 191:18
-187 |   let sorted = sort::<Int>(numbers());
-    |               ^^^^^^^^^^^^^^^^^^^^^^^ E0712
+error[E0712]: trait `Ord` is not yet available   (x3)
+  --> Main.ck:187:15
+   let sorted = sort::<Int>(numbers());
 ```
 
 This is the app's whole premise: `sort` is generic in `T` and constrained
-`where T is Ord<_>` (docs/traits.md · "Type constraints"), and `merge` decides
-one comparison with `y < x`. Two halves of one mechanism are missing.
+`where T is Ord<_>` (traits.md · "Type constraints"), and `merge` decides one
+comparison with `y < x`. Two halves of one mechanism are missing.
 
 *Inside* the generic body, `<` cannot find an impl, because at that point `T` is
-still a variable — the message says so literally: **`no method lt on type ?50`**.
-That is the right diagnosis with the wrong words: `?50` is the type checker's
+still a variable — the message says so literally: **`no method lt on type ?51`**.
+That is the right diagnosis with the wrong words: `?51` is the type checker's
 internal inference-variable number, and the user wrote `T`. A reader (or an
-agent) cannot map `?50` back to anything in the source. Note the compiler
-*does* attach a `note: bound declared here` pointing at the `Ord<_>` on line
-107, which is the correct place — so the machinery to say the right thing is
-already wired; only the rendering of the type is wrong.
+agent) cannot map `?51` back to anything in the source. The compiler *does*
+attach a `note: bound declared here` pointing at the `Ord<_>`, which is the
+correct place — so the machinery to say the right thing is already wired; only
+the rendering of the type is wrong.
 
 *Outside*, at every call site, `E0712: trait Ord is not yet available` fires.
-The message is honest about being a not-built-yet, but it names no path
-forward: it does not say whether the bound is unsatisfied, unregistered, or
-simply unimplemented in this compiler, and it does not name `Score` or `Int`.
+The message is honest about being a not-built-yet, but it names no path forward:
+it does not say whether the bound is unsatisfied, unregistered, or simply
+unimplemented in this compiler, and it does not name `Score` or `Int`.
 
-Neither error needs new language surface. `Ord` exists (`stdlib/Prelude.ck:211`),
-its `impl Ord<i64>` exists (Prelude.ck:236), and this app writes its own
-`impl Ord<Score>`. What is missing is monomorphising a `where T is Ord<_>` bound
-at the call site — docs/traits.md · "Field contribution is monomorphized"
-already states the intended model ("At each concrete `E`, `e.hint` compiles to a
-plain field load").
+Neither error needs new language surface. `Ord` exists (`stdlib/Prelude.ck`), its
+`impl Ord<i64>` exists, and this app writes its own `impl Ord<Score>`. What is
+missing is monomorphising a `where T is Ord<_>` bound at the call site —
+traits.md · "Field contribution is monomorphized" already states the intended
+model.
 
-### `++` on lists has no impl (E0728) — 4 errors
+### A `++`-widened bound is an `or`-union, not a fit (E0723) — 2 errors
 
 ```
-error[E0728]: no method `concat` on type `List<?49, 16>`   (×2, both `++` on line 87)
-  --> Main.ck:87:20
- 87 |       (| left: [a] ++ halves.left, right: [b] ++ halves.right |)
-    |                    ^^ E0728                    ^^ E0728
-
-error[E0728]: no method `concat` on type `List<?50, 16>`   (×2, lines 100 and 101)
-100 |       [y, ..yrest] when y < x -> [y] ++ merge::<T>(xs, yrest),
-    |                                      ^^ E0728
-101 |       [y, ..yrest] -> [x] ++ merge::<T>(xrest, ys)
-    |                           ^^ E0728
+E0723  Main.ck:81:84  unhandled variant `(| List<i64, 18>, List<i64, 18> |)` in
+                      `(| List<i64, 18>, List<i64, 18> |) or (| List<?50, 16>, List<?50, 16> |)`
+E0723  Main.ck:95:89  unhandled variant `List<i64, 18>` in `List<i64, 18> or List<?51, 16>`
 ```
 
-`List` composes `Concat` (`stdlib/Types.ck:70`) and `Prelude.ck:449` ships
-`impl Concat<String<sa>, String<sb>, String<sa + sb>>` — real pure-CkLang
-concatenation over the floor — but the list row is explicitly absent:
-*"(List `Concat` is still pending its size-arithmetic fork.)"* (Prelude.ck:448).
-
-The size arithmetic is the whole difficulty and it is already solved once: the
-String impl computes `String<sa + sb>` from its operands' const parameters. A
-`impl Concat<List<T, a>, List<T, b>, List<T, a + b>>` is the same shape. Nothing
-new is needed at the language level.
+`[a] ++ halves.left` is a `List<T, 18>` where the declared component is a
+`List<T, 16>`, so the two bounds compose as a union rather than reconciling.
+Same root cause as the E0702 rows in the monomorphic siblings — two bounds of
+one list type are two distinct types — surfacing through a union because `T` is
+still a variable here. It replaces the `concat` E0728 rows one-for-one-ish: the
+method landed, the arithmetic did not.
 
 ### `==` on lists has no impl (E0728) — 3 errors
 
 ```
-error[E0728]: no method `equals` on type `List<i64, 16>`   (×3)
-  --> Main.ck:190:16
-190 |   match sorted == [1, 2, 3, 4, 5, 7, 8, 9]::List<Int, 16> {
-    |                ^^ E0728
-191 |     true -> match sort::<Int>(sorted) == sorted {
-    |                                       ^^ E0728
-192 |       true -> match deal::<Int>(numbers()).left == [5, 8, 9, 7]::List<Int, 16> {
-    |                                                 ^^ E0728
+error[E0728]: no method `equals` on type `List<i64, 16>`   (x3)
+  --> Main.ck:187:15
+   match sorted == [1, 2, 3, 4, 5, 7, 8, 9]::List<Int, 16> { …
 ```
 
-Same row: `List` composes `Equals` (Types.ck:70), `Prelude.ck:198` ships
+`List` composes `Equals` (`stdlib/Types.ck:93`), `Prelude.ck` ships
 `impl Equals<String<n>>` written in pure CkLang over the `Bytes` leaves, and the
 list impl is not written. Every property in this app is a list comparison, so
-this is the error that decides whether the app can state its answers at all.
+this is the error that decides whether the app can state its answers at all —
+and it is now the LAST missing list row across the whole `*_trapped` family.
 
 Note what the sibling `algorithms_DFS_trapped` had to do without it: fold the
 answer into a base-16 digest and compare the number. That substitution is
@@ -210,14 +209,15 @@ Confirmed standalone for this app:
 
 | claim | minimal probe | result |
 |---|---|---|
-| `++` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> List<Int,8> = a ++ b` | `E0728 concat` |
+| `++` on lists resolves, and widens the bound | `fn f(a: List<Int,8>, b: List<Int,8>) -> List<Int,16> = a ++ b` | CLEAN (2026-08-18) |
+| the narrower return spelling does not fit | the same with `-> List<Int,8>` | `E0722` returning `List<i64,16>` is outside the declared surface |
 | `==` on lists has no impl | `fn f(a: List<Int,8>, b: List<Int,8>) -> Bool = a == b` | `E0728 equals` |
 | a `where` bound does not dispatch | `fn bigger<T>(a: T, b: T) -> T where T is Ord<_> = match a < b { … }` + one call | `E0728 no method lt on type ?49` + `E0712` |
 | arms need the comma | `match xs { [] -> 0` ⏎ `[a, ..rest] -> a }` | 9 errors, incl. `E0301 cannot find a in this scope` |
 | the comma fixes it | the same with `[] -> 0,` | CLEAN |
 | `E0146` is real and undocumented | `let w = x::Wrap<Int>;` | `E0146` (and `grep -rn E0146 docs/` is empty) |
 
-The `?49` in the `Ord` probe is the same shape as this app's `?50` — the number
+The `?49` in the `Ord` probe is the same shape as this app's `?51` — the number
 is an inference-variable id, so it differs between programs, which is itself
 evidence that it should not be in a user-facing message.
 
