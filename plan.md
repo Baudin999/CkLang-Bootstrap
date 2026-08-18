@@ -103,42 +103,119 @@ Five slices, merged from worktrees into `wip_v2`:
 
 ## 4. Open — highest value first
 
-### 4a. The monomorphised size table (owner's own framing)
+### 4a. Size is carried by the representation — a LAW, not a queue item
 
-The owner expected the coherence table to carry computed sizes. **It does not** —
-`ProjectCoherenceTable` is `(TraitId, TypeArity) → ImplId` plus impl type args,
-trait dispatch only. Size lives in `ck_types::arena_size` (`type_size` /
-`arena_size` over a `TypeLayout` adapter), computed on demand by the driver's
-`--mem`, and it returns `UnboundedReason::*` rather than erroring. The refusal
-the owner wants *does* exist — **E0760**, the door — but it is staged, and
-downgraded for apps on `door::CARRIERS`.
+**Owner ruling, 2026-08-18.** This section used to read "the monomorphised size
+table" and describe a walk that should consume stamps. That framing is retired.
+The owner's words:
 
-The gap is precisely measurable and small:
+> I want our coherence table to carry the sizes of the types themselves. I also
+> want every let, every function, every const, every lambda, etc to carry its
+> size and reference to the coherence table in the representation. This allows
+> for easy size lookup and plex definitions.
+
+and, on the three objections raised against it:
+
+> 1. `String<64>` is not `String<128>` if that is not clear. It's a bug.
+> 2. Every type should have a row. every newtype, every type, every record,
+>    every data. **We are monomorphic**
+> 3. They don't exist, but it needs to exist
+
+All three objections dissolved under investigation, and the code's own comments
+are the evidence.
+
+**Monomorphisation is not end-to-end, and the boundary is sharp.** Generic `fn`s
+are stamped (`compile/mono.rs:316-361`, a worklist fixpoint). Generic **impls**,
+generic **records** (`compile/maps.rs:216-233`) and generic **`data`**
+(`compile/maps.rs:236-238`, "LC6 stamped generic **fns** only") are not. So the
+coherence key's size wildcarding is not a design — it is the workaround for the
+impl stamp that was never minted. `capture_env` (`ck_types/src/method_call.rs:468`)
+already binds `sa = 4` from `String<4>` against `String<sa>`: an impl
+monomorphiser that runs per call site, mints nothing, and discards its result.
+
+**One defect, three faces — all "computed, then thrown away":**
+
+| face | discards | who already computes it |
+|---|---|---|
+| the coherence key | the size argument, from the key | `capture_env` (`method_call.rs:468`) |
+| the size walk | the substituted frame | `user_fns.rs:375` `types.substituted(subst)` |
+| the frame plex | per-slot `(offset, size)` | `frame_layout` (`arena_size/frame.rs:60`) |
+
+Faces 1 and 2 are the same sentence with `impl` swapped for `fn`. The old §4a
+saw only face 2 and called it orthogonal to the table; it is not.
+
+**Un-wildcarding is cheaper than it sounds.** 15 impls carry a symbolic value
+parameter, all stdlib; **230 of 245 key identically** un-wildcarded; no corpus
+app declares one. Of 7 reader sites, three (`fields.rs:425`,
+`predicate_check.rs:107`, `mono.rs:208`) *already hold the full applied `Ty` and
+discard its value arguments before probing* — the same collapse in three more
+places, not a dependency on it. And a stamped impl mints a **row, not a body**:
+`Prelude.ck:478-483` states the rule (the head is size-generic and carries the
+arithmetic; the method signature is bare, because the bound is a type-level fact
+and not a runtime one), so every stamped row maps to the same method `FnId`.
+
+**Measured, on `ml_tictactoe` — the head arithmetic already folds to exact
+numbers and is already discarded:**
 
 ```
-# TOTALS  apps: 10  components: 22
-#     14  un-instantiated generic parameter
-#      8  unresolved type
+Concat[String<64>,  String<64>, String<128>]
+Concat[String<128>, String<64>, String<192>]
+Concat[String<192>, String<64>, String<256>]
+Concat[String<256>, String<64>, String<320>]
 ```
 
-**Zero rows under `tests/corpus`** — the whole real corpus is bounded. All 22
-are in `corpus_test_run`, and **14 are exactly the monomorphisation gap**: the
-size walk prices a generic fn's *declaration* with its parameter
-un-instantiated, never its instantiations.
+The Law 1 payoff: `Prelude.ck:457`'s `Alloc::os_acquire(total::usize)` is one of
+the 13 condemned allocation sites in the M1 inventory, and its destination bound
+`sa + sb` is a compile-time number the head computes and the key throws away.
 
-```ck
-fn identity<T>(x: T) -> T = x        // priced HERE, generically → ?
-fn main() -> Int {
-  let a = identity(3);               // never priced per instantiation
-  let b = identity(true);
-  0
-}
-```
+#### Landed (2026-08-18)
 
-The monomorphisation stamps already exist — `generic_cross_module` proves the
-registry threads across modules. It is the size walk that does not consume them.
-Closing this closes 14 of 22 and is the direct route to "an uncomputable size is
-an error". The remaining 8 are "unresolved type" in the mock apps.
+- **Slice 1** — cascade reordered (`build_field_types` / `build_payload_types`
+  above `lift_signatures`; the only real edge is `coherence ← trait_methods`);
+  `ProjectSizeTable` added as a `BTreeMap<Ty, TypeSize>` memo over `type_size`,
+  keyed on `Ty` because `String<64>` ≠ `String<128>` is the ruling. Verified
+  inert: 146 apps, both corpus roots, 584 files byte-identical, against a
+  two-baseline noise floor. Architecture rule **S1**: a `TypeSize` may only be
+  constructed inside `arena_size/`.
+- **Slice 2** — `frame_size` deleted; the per-slot `(offset, size)` layout is
+  stored on the fn that owns it (`LoweredUserFn.declared_frame`), **not** in a
+  cascade-filled `Tables.frames`: the set `FrameReport::join` walks is the
+  *lowered* set including mono stamps minted during lowering, so a cascade table
+  would need a lookup-with-fallback — two paths that must agree, the exact shape
+  of the §6 regression.
+- **Slice 3** — impl instantiations recorded (`TypeckResults::impl_insts`),
+  nothing reads them yet.
+
+None of the three moved a ratchet. That is what zero-behaviour-change looks like.
+
+#### Next: slice 4 — un-wildcard the key
+
+`tag_of_arg` (`coherence_key.rs:85-96`) returns `Some` for `ConstValue::Int` as
+it already does for `ConstValue::Tag`; `decide` / `impl_of` / `implements` take
+the full `Ty`; concrete rows are minted from `impl_insts`. **`capture_and_subst`
+must become a table read, not stay beside the row** — otherwise there are two
+answers to "what does `sa` bind to here", which is the failure `const_fold.rs:5-10`
+exists to make visibly hard.
+
+Confirmed implementable (slice 3's finding): the output substitution
+`String<sa+sb>` → `String<6>` is computed by `subst_and_eval_ty`, already lands
+in `subst_map`, and is simply discarded.
+
+Two things slice 4 must decide first, from the same probe:
+- some rows carry `Ty::Unknown` (`Add[_, u64, _]`) — fail-soft captures;
+- some rows carry a **bare, un-instantiated head** (`Collection[List, i64]`,
+  `Sliceable[List]`). That is §4f's `Collection::at` defect in the new data. An
+  un-instantiated generic impl head has no size; decide what it means before
+  minting a row from one.
+
+The cell that makes the ruling machine-checked:
+`sizeof::<String<128>>() - sizeof::<String<64>>()` must exit **64**. A key that
+collapses the two returns 0 and cannot pass.
+
+Remaining slices: 5 (size graph consumes fn stamps — the 14 rows; retires 4
+`door::CARRIERS`), 6 (readers convert; E0761 names its unbounded component
+instead of inferring it from a missing map entry), 7 (generic records and
+generic `data` — the last two monomorphisation faces).
 
 ### 4b. The `Collection` rename (ruling 1)
 
@@ -160,20 +237,30 @@ binder work land together, or `size_of` stays E0728 with a tidier trait name.
 Note `composes` clauses are **never read back** by the compiler — measured. A
 clause with no matching impl checks clean. That is itself a hole worth a cell.
 
-### 4c. The 54 BROKEN cells (ruling 2)
+### 4c. The 47 BROKEN cells (ruling 2)
 
-By declared outcome, the clusters:
+By declared outcome, **re-measured 2026-08-18** after the operator/newtype and
+literal-scan slices (54 → 47: −6 operator, +1 residue, −2 money literals):
 
 | Count | Outcome |
 |---|---|
-| 16 | `codegen: Unsupported` |
+| 11 | `codegen: Unsupported` |
 | 7 | `runs: 42` |
 | 3 | `lower: ListLayout` |
-| 3 | `typecheck: E0001` |
-| 2 each | `lower: WithMutTarget`, `codegen: Backend`, `typecheck: E0755 / E0718 / E0008`, `runs: 0` |
-| 1 each | `lower: UnionValue`, `lower: RecordLayout`, `lower: PayloadLayout`, `typecheck: E0760 / E0728 / E0722 / E0702 / E0302 / E0140 / E0118 / E0023`, `runs: 1` |
+| 3 | `codegen: Backend` |
+| 2 each | `typecheck: E0718`, `runs: 0`, `lower: WithMutTarget` |
+| 1 each | `typecheck: E0760 / E0728 / E0722`, `typecheck: E0755` and `E0755,E0751`, `typecheck: E0702,E0714,E0714`, `typecheck: E0302,E0302`, `typecheck: E0118,E0019`, `typecheck: E0023,E0024,E0013`, `typecheck: E0140,…` (8 codes), the two remaining lex cascades (`E0008,…`), `lower: UnionValue / RecordLayout / PayloadLayout`, `runs: 1`, `tests: 0 passed, 1 failed` |
 
-`codegen: Unsupported` is a third of the ledger and the obvious first sweep.
+`codegen: Unsupported` is still the largest single cluster, but it is no longer a
+third of the ledger — the 16 that framing was built on are 11, and five of the
+six cells the last sweep targeted turned out to have been **already green**,
+unobserved, since `b5668540`.
+
+Three cells are **not in these counts** and are unsettled as of `acada4eb`: the
+gate's three failures (§1). `impl_method_signature_size_param` in particular
+stops at a monomorphisation refusal, which is a real pipeline stage that
+`Capability`'s five outcome forms cannot spell — the matrix needs a sixth verb
+before that cell can declare the truth.
 
 ### 4d. The trap ledgers — the real "0 errors" target
 
@@ -259,7 +346,7 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
 - **The gate had no `--no-fail-fast`.** One stale red hid three live ones,
   including two architectural violations. Fixed in `e606c79b`; do not remove it.
 - **`--test capability` has no per-cell selection.** Two `#[test]` functions;
-  `capability_matrix_matches_the_compiler` runs all 437 cells with container
+  `capability_matrix_matches_the_compiler` runs all 440 cells with container
   executions. A filter selects test *functions*. Verify a cell by hand with
   `ckc check` instead.
 - **`BROKEN_CELL_COUNT` does not only ratchet down.** The harness's own
@@ -268,8 +355,15 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
   single-threaded process pins one core at ~88°C while load average sits near 1
   and every other core idles at 35°C. It is single-core boost, not fleet size —
   a single test binary reproduces it. Mitigation is `rotate-exec.sh --serial`
-  (rotate *which* core absorbs it) and keeping run gates out of the loop. Builds
-  are fine and unrestricted; the test suite is the constraint.
+  (rotate *which* core absorbs it).
+- **"Keep run gates out of the loop" is RETIRED as of `ed1248a1`.** The gate was
+  slow because it ran an unoptimized compiler one cell at a time, not because
+  running cells is inherently expensive. With `[profile.dev] opt-level = 1` and a
+  12-way sweep (capped at the same 12 as `[build] jobs`, deliberately — a gate
+  that grabs every core is indistinguishable from the synthetic load CLAUDE.md §5
+  forbids), the full gate is a normal verification step rather than an authorised
+  event. **Gate the merge.** The reasoning that made avoiding it seem prudent is
+  the reasoning that let a regression through (§6).
 - **A 200-item list literal checks clean.** — no longer true as of 2026-08-18:
   the parser counts and the 129th element is E0148 (ruling 4, §4f).
 - **`composes` clauses are never read back.** A clause with no impl checks clean.
@@ -293,3 +387,31 @@ until a cell holds it.
 
 When a constraint forbids a gate, write down which claims that gate was the only
 witness for. That list is the risk register for the merge.
+
+### The sequel (2026-08-18): the constraint was the defect
+
+The right response to "the only witness is too expensive to run" turned out not
+to be better risk registers. It was to **make the witness cheap** — `ed1248a1`,
+and the gate stopped being an event.
+
+What the first run found, the moment it was affordable:
+
+- **Five of the six cells in the operator sweep were already green** at
+  `b5668540` and had simply never been observed. The BROKEN ledger was
+  overstating by five, and every plan built on §4c's "16 `codegen: Unsupported`,
+  a third of the ledger" was reasoning from a number nothing had checked.
+- **A cell had moved forward and nobody knew** (`const_generic_fn_call`).
+- **A cell had reached a pipeline stage the matrix cannot spell** — a
+  monomorphisation refusal, which `Capability`'s five outcome forms have no verb
+  for. An outcome with no form is a claim the matrix silently cannot make.
+- **A documented bug had been fixed** (`Money<ZZZ>` is refused now) under a
+  diagnostic that explains a tag-slot refusal in terms of numbers.
+
+None of that was inferable from reasoning. Three separate agents independently
+argued their changes were inert, and each was right about its own change; the
+ledger was wrong anyway, because it recorded observations nobody had made.
+
+The generalisation, and it is the one to keep: **an unaffordable gate does not
+merely delay verification — it silently converts measurements into assumptions,
+and the ledger keeps reporting them in the same font.** A number in this file
+carries a date for exactly that reason.

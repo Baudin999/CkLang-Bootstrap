@@ -28,13 +28,47 @@
 //! - `tests/corpus_test_run/` — apps that must **work**. Compile-checked by the
 //!   same `corpus.rs` sweep, and additionally run here.
 //!
+//! # How it runs (rewritten 2026-08-18)
+//!
+//! It used to spawn `ckc` once per app — 106 processes — and, because each of
+//! those paid a fresh stdlib parse, a `ckc serve` child and a Unix socket were
+//! added to amortize it. That is a fix for a cost the spawning itself created:
+//! this is a `ck_driver` test binary, so it *links the compiler*, and the
+//! in-process stdlib memo (`matcher_eval`) shares one parse across the whole
+//! sweep for free. The server, the socket and the `--serve` path are gone from
+//! this gate, along with the nested `cargo build -p ckc` that `ck_binary`
+//! carried.
+//!
+//! **Every app's program is run in ONE `docker exec`.** The technique is lifted
+//! from the sibling CkLang repo's `scripts/corpus-selfhost.sh`, which does the
+//! mirror of it — there the *compiler* is the container binary and emitted
+//! programs run on the host; here the compiler is host Rust and the programs are
+//! what run in Alpine. The shape is the same and so is the correctness argument,
+//! which is the only thing that makes it legitimate:
+//!
+//! > every invocation is byte-for-byte the driver's exec — its own
+//! > `/work/<key>/<app>/` cwd, stdin null, its own binary — and only the per-app
+//! > container round-trip is amortized away.
+//!
+//! The bind-mount was always "the channel" (the 2026-05-28 lock in
+//! [`ck_driver::container`]): the binary goes in through it and the meta stream
+//! comes back out through it. Nothing in that design ever required one
+//! `docker exec` per binary. A `plan` file goes in; a `verdicts` file and a
+//! per-app `stdout`/`stderr` pair come back; ~150 client→daemon round-trips
+//! collapse to one.
+//!
+//! Phases, in order: **plan** (read each `run.md`, compile, link — across the
+//! bounded pool in `tests/common/mod.rs`), **run** (the single exec), then
+//! **reconcile** (the freestanding invariant and the declaration, pooled again).
+//! Both pools preserve app order, so the report reads identically every run.
+//!
 //! # What every app is held to, without declaring it
 //!
-//! The freestanding invariant is applied universally: empty `NEEDED`, empty
-//! `nm -u`, no `ck_rt` / `printf` / `malloc` / `__libc` symbol, and a binary
-//! under [`ck_cktest::DEFAULT_BINARY_MAX`]. In the retired gates this was an
-//! opt-in that 83 of 100 copied and 13 did not, with nothing recording whether
-//! those 13 were principled exceptions or oversights. A gate you have to
+//! The freestanding invariant is applied universally: empty `NEEDED`, no
+//! undefined symbols, no `ck_rt` / `printf` / `malloc` / `__libc` symbol, and a
+//! binary under [`ck_cktest::DEFAULT_BINARY_MAX`]. In the retired gates this was
+//! an opt-in that 83 of 100 copied and 13 did not, with nothing recording
+//! whether those 13 were principled exceptions or oversights. A gate you have to
 //! remember to opt into is off by default; this one cannot be forgotten.
 //!
 //! # Reporting
@@ -48,21 +82,33 @@
 //! Docker and host binutils are hard requirements, as they are for the corpus
 //! itself, so this is not `#[ignore]`d.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
 
 use ck_cktest::{ExitExpect, RunExpect, parse_run_md};
 
 mod common;
 
-use common::{ck_binary, exit_code};
-
 /// Symbols whose presence proves the binary is not freestanding.
 const FORBIDDEN_SYMBOLS: [&str; 4] = ["ck_rt", "printf", "malloc", "__libc"];
 
-/// How long to wait for the resident compiler to bind its socket.
-const BIND_TIMEOUT: Duration = Duration::from_mins(1);
+/// Seconds any one app may run inside the batch before `timeout` kills it.
+///
+/// The per-app `docker exec` this replaced needed no bound: a wedged app wedged
+/// only its own round-trip, and the sweep's next app still started. A batch has
+/// no such boundary — one non-terminating program would hold every app behind
+/// it — so the bound the old shape got for free from its structure is restored
+/// here explicitly. Generous by design: the slowest app in the tree measures
+/// ~1.1 s, so this fires only for a program that has genuinely stopped making
+/// progress, and it surfaces as a named HANG rather than a puzzling mismatch.
+const APP_TIMEOUT_SECS: u32 = 60;
+
+/// The exit code `timeout` reports when it killed the program. Named so the
+/// reconciler can refuse to read it as a contract: a 124 the batch produced is a
+/// hang, and saying "declared 0, observed 124" would invite somebody to write
+/// `exit: 124` and bless a wedged app into the baseline.
+const TIMEOUT_EXIT: i32 = 124;
 
 #[test]
 fn every_corpus_test_run_app_runs_as_declared() {
@@ -72,38 +118,24 @@ fn every_corpus_test_run_app_runs_as_declared() {
         "tests/corpus_test_run/ holds no apps — the run gate would pass vacuously"
     );
 
-    // ONE resident compiler for the whole sweep (`ckc serve`), so the stdlib is
-    // parsed once instead of once per app. Measured over 6 apps: 1.187s -> 0.781s
-    // wall, and 0.837s -> 0.111s of user CPU (7.5x less). Wall clock is dominated
-    // by `docker exec`, so the CPU figure is the real saving — and on a 32-core
-    // box with one owner sitting in front of it, CPU is the number that matters.
-    //
-    // The socket is explicit rather than the build-id default: a gate must not
-    // attach to (or be disturbed by) whatever server the developer happens to
-    // have running.
-    let socket = std::env::temp_dir().join(format!("ck-corpusrun-{}.sock", std::process::id()));
-    let mut server = Server::start(&socket);
+    let stdlib = stdlib_root();
+    let crt = ck_driver::link::find_crt().expect(
+        "the freestanding crt `ck_start.o` beside the test executable — rebuild `ck_driver`",
+    );
+    let batch = Batch::new();
 
-    // Sequential by construction. Each app links a binary and issues a `docker
-    // exec`; fanning ~90 of those out concurrently would swamp the machine.
-    let mut failures = Vec::new();
-    for app in &apps {
-        if let Err(why) = check_app(app, &socket) {
-            failures.push(why);
-        }
-    }
+    // -- plan: contract, compile, link. Pooled; each app touches only its own
+    //    subdir of the batch, so the work is independent by construction.
+    let planned: Vec<Planned> = common::sweep(&apps, |app| {
+        Some(Planned::build(app, &stdlib, &crt, &batch))
+    });
 
-    // A server that died mid-sweep would make every app after it fail for a
-    // reason that has nothing to do with the app. Say so plainly.
-    if let Some(status) = server.0.try_wait().expect("poll the resident compiler") {
-        panic!(
-            "the `ckc serve` child exited ({status}) during the sweep, so the \
-             {} failure(s) below are not trustworthy:\n\n{}",
-            failures.len(),
-            failures.join("\n\n"),
-        );
-    }
-    drop(server);
+    // -- run: ONE exec for every app that produced a binary.
+    let verdicts = batch.run_all(&planned);
+
+    // -- reconcile.
+    let failures: Vec<String> =
+        common::sweep(&planned, |planned| planned.reconcile(&batch, &verdicts));
 
     assert!(
         failures.is_empty(),
@@ -114,76 +146,270 @@ fn every_corpus_test_run_app_runs_as_declared() {
     );
 }
 
-/// Compile, run, and check one app against its `run.md`.
-fn check_app(app: &str, socket: &Path) -> Result<(), String> {
-    let dir = run_app_dir(app);
-    let declared = read_declaration(app, &dir)?;
+/// One app, carried from planning through to reconciliation.
+struct Planned {
+    app: String,
+    /// The parsed `run.md`, or the reason it could not be read. An unreadable
+    /// contract is a failure in its own right, so it is carried rather than
+    /// panicked on — one bad `run.md` must not hide the other 105 apps.
+    declared: Result<RunExpect, String>,
+    built: Built,
+}
 
-    let work = format!("ck-corpusrun-{}-{app}", std::process::id());
-    let _guard = Teardown::new(&work);
-    let (exit, stdout, stderr) = run_ck(&work, &dir, socket);
+/// What the compile-and-link half produced for one app.
+enum Built {
+    /// A binary at `<batch>/<app>/<app>`, ready for the exec.
+    Linked,
+    /// The compiler refused. `ckc run` renders the error to stderr and exits 1
+    /// (`ck_driver`'s `run_cmd`), so that pair IS this app's observed result —
+    /// the same one the per-app spawn reported, produced without spawning.
+    Refused { rendered: String },
+    /// The contract could not be read, so nothing was attempted.
+    NotAttempted,
+}
 
-    let mut problems = Vec::new();
-
-    if !declared.exit.accepts(exit) {
-        problems.push(format!(
-            "  exit: declared `{}`, observed `{exit}`\n    \
-             to accept the new behavior, write `exit: {exit}` in {app}/run.md\n    \
-             stderr was:\n{}",
-            declared.exit,
-            indent(&stderr)
-        ));
-    }
-
-    if let Some(want) = &declared.stdout
-        && &stdout != want
-    {
-        problems.push(format!(
-            "  stdout mismatch\n    declared: {want:?}\n    observed: {stdout:?}"
-        ));
-    }
-
-    for needle in &declared.stdout_contains {
-        if !stdout.contains(needle.as_str()) {
-            problems.push(format!(
-                "  stdout must contain {needle:?}, but was:\n{}",
-                indent(&stdout)
-            ));
+impl Planned {
+    /// Read the app's contract, compile its closure, and link it into the batch.
+    fn build(app: &str, stdlib: &Path, crt: &Path, batch: &Batch) -> Self {
+        let declared = read_declaration(app, &run_app_dir(app));
+        if declared.is_err() {
+            return Self {
+                app: app.to_owned(),
+                declared,
+                built: Built::NotAttempted,
+            };
+        }
+        let dir = batch.app_dir(app);
+        std::fs::create_dir_all(&dir)
+            .unwrap_or_else(|e| panic!("create the batch subdir {}: {e}", dir.display()));
+        let built = match ck_driver::compile::compile_project_object(
+            &run_app_dir(app),
+            stdlib,
+            ck_codegen::BackendOpt::default(),
+        ) {
+            Ok(object) => {
+                match ck_driver::link::link_executable_freestanding_at(&object, crt, &dir, app) {
+                    Ok(_) => Built::Linked,
+                    Err(e) => Built::Refused {
+                        rendered: format!("ckc: {e}"),
+                    },
+                }
+            }
+            Err(e) => Built::Refused {
+                rendered: format!("{e}"),
+            },
+        };
+        Self {
+            app: app.to_owned(),
+            declared,
+            built,
         }
     }
 
-    for needle in &declared.stderr_contains {
-        if !stderr.contains(needle.as_str()) {
+    /// Compare what the app did against what its `run.md` declared. `None` when
+    /// it matched.
+    fn reconcile(&self, batch: &Batch, verdicts: &BTreeMap<String, i32>) -> Option<String> {
+        let app = &self.app;
+        let declared = match &self.declared {
+            Ok(declared) => declared,
+            Err(why) => return Some(why.clone()),
+        };
+
+        let linked = matches!(self.built, Built::Linked);
+        let (exit, stdout, stderr) = match &self.built {
+            Built::NotAttempted => return Some(format!("`{app}`: nothing was attempted")),
+            Built::Refused { rendered } => (1, String::new(), rendered.clone()),
+            Built::Linked => {
+                let Some(&exit) = verdicts.get(app) else {
+                    return Some(format!(
+                        "`{app}`: the batch recorded no verdict for it, though its binary \
+                         linked — a harness fault, not this app's"
+                    ));
+                };
+                (
+                    exit,
+                    batch.captured(app, "stdout"),
+                    batch.captured(app, "stderr"),
+                )
+            }
+        };
+
+        let mut problems = Vec::new();
+
+        if linked && exit == TIMEOUT_EXIT {
             problems.push(format!(
-                "  stderr must contain {needle:?}, but was:\n{}",
+                "  HUNG — killed after {APP_TIMEOUT_SECS}s by `timeout` inside the batch.\n    \
+                 124 is `timeout`'s code, not one this app chose: do NOT write it into \
+                 run.md.\n    stdout up to the kill was:\n{}",
+                indent(&stdout)
+            ));
+        } else if !declared.exit.accepts(exit) {
+            problems.push(format!(
+                "  exit: declared `{}`, observed `{exit}`\n    \
+                 to accept the new behavior, write `exit: {exit}` in {app}/run.md\n    \
+                 stderr was:\n{}",
+                declared.exit,
                 indent(&stderr)
             ));
         }
+
+        if let Some(want) = &declared.stdout
+            && &stdout != want
+        {
+            problems.push(format!(
+                "  stdout mismatch\n    declared: {want:?}\n    observed: {stdout:?}"
+            ));
+        }
+
+        for needle in &declared.stdout_contains {
+            if !stdout.contains(needle.as_str()) {
+                problems.push(format!(
+                    "  stdout must contain {needle:?}, but was:\n{}",
+                    indent(&stdout)
+                ));
+            }
+        }
+
+        for needle in &declared.stderr_contains {
+            if !stderr.contains(needle.as_str()) {
+                problems.push(format!(
+                    "  stderr must contain {needle:?}, but was:\n{}",
+                    indent(&stderr)
+                ));
+            }
+        }
+
+        // The binary only exists if the compile succeeded; a failed compile is
+        // already reported by the exit mismatch above, so don't pile on.
+        //
+        // `exit: nonzero` means "this must not succeed" and says nothing about
+        // WHERE it fails — `config_di_ambiguous` is an unresolvable provider tie, so
+        // failing at compile time and producing no binary IS the contract. Only a
+        // declaration naming a specific code implies the program got far enough to
+        // return one, and so implies a binary.
+        let binary = batch.app_dir(app).join(app);
+        if binary.is_file() {
+            problems.extend(freestanding_problems(&binary, declared));
+        } else if problems.is_empty() && matches!(declared.exit, ExitExpect::Code(_)) {
+            problems.push(format!(
+                "  no linked binary at {} — the app declared exit {} but produced nothing",
+                binary.display(),
+                declared.exit,
+            ));
+        }
+
+        if problems.is_empty() {
+            None
+        } else {
+            Some(format!("`{app}`:\n{}", problems.join("\n")))
+        }
+    }
+}
+
+/// The sweep's own subdirectory of the bind-mount root, and the single
+/// `docker exec` over it.
+///
+/// One directory per sweep rather than per app: the container mounts the
+/// bind-mount ROOT, so `<root>/<key>/<app>/` is visible inside as
+/// `/work/<key>/<app>/` with no copy step — the same channel every run has
+/// always used, addressed one level up so a whole sweep fits in it.
+struct Batch {
+    key: String,
+    dir: PathBuf,
+}
+
+impl Batch {
+    fn new() -> Self {
+        let key = format!("ck-corpusrun-{}", std::process::id());
+        let dir = ck_driver::run::work_dir_for(&key);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)
+            .unwrap_or_else(|e| panic!("create the batch dir {}: {e}", dir.display()));
+        Self { key, dir }
     }
 
-    // The binary only exists if the compile succeeded; a failed compile is
-    // already reported by the exit mismatch above, so don't pile on.
-    //
-    // `exit: nonzero` means "this must not succeed" and says nothing about
-    // WHERE it fails — `config_di_ambiguous` is an unresolvable provider tie, so
-    // failing at compile time and producing no binary IS the contract. Only a
-    // declaration naming a specific code implies the program got far enough to
-    // return one, and so implies a binary.
-    let binary = ck_driver::run::work_dir_for(&work).join(app);
-    if binary.is_file() {
-        problems.extend(freestanding_problems(&binary, &declared));
-    } else if problems.is_empty() && matches!(declared.exit, ExitExpect::Code(_)) {
-        problems.push(format!(
-            "  no linked binary at {} — the app declared exit {} but produced nothing",
-            binary.display(),
-            declared.exit,
-        ));
+    /// `<batch>/<app>/` — this app's own cwd, binary and captured streams.
+    fn app_dir(&self, app: &str) -> PathBuf {
+        self.dir.join(app)
     }
 
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("`{app}`:\n{}", problems.join("\n")))
+    /// A stream the batch captured for `app`; empty when it wrote none.
+    fn captured(&self, app: &str, stream: &str) -> String {
+        std::fs::read(self.app_dir(app).join(stream))
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .unwrap_or_default()
+    }
+
+    /// Run every linked app in ONE `docker exec` and read the verdicts back.
+    ///
+    /// The script is **generic** — it reads names off `plan` — so no app's
+    /// identity is ever baked into shell source, and a name cannot be
+    /// misquoted into a different command. Each program starts from its own
+    /// directory with stdin closed and its streams redirected into the mount,
+    /// which is exactly what `container::exec` does per app with `-w` and a null
+    /// stdin; only the round-trip is amortized.
+    fn run_all(&self, planned: &[Planned]) -> BTreeMap<String, i32> {
+        let names: Vec<&str> = planned
+            .iter()
+            .filter(|p| matches!(p.built, Built::Linked))
+            .map(|p| p.app.as_str())
+            .collect();
+        if names.is_empty() {
+            return BTreeMap::new();
+        }
+
+        std::fs::write(self.dir.join("plan"), format!("{}\n", names.join("\n")))
+            .expect("write the batch plan");
+        std::fs::write(
+            self.dir.join("batch.sh"),
+            format!(
+                r#": > verdicts
+while IFS= read -r name; do
+  [ -n "$name" ] || continue
+  ( cd "$name" && exec timeout {APP_TIMEOUT_SECS} "./$name" ) </dev/null >"$name/stdout" 2>"$name/stderr"
+  printf '%s\t%s\n' "$name" "$?" >> verdicts
+done < plan
+"#
+            ),
+        )
+        .expect("write the batch script");
+
+        ck_driver::container::ensure(
+            ck_driver::container::TEST_CONTAINER,
+            &ck_driver::run::work_root(),
+        )
+        .expect("start or attach the shared test container");
+
+        let workdir = format!("/work/{}", self.key);
+        let status = Command::new("docker")
+            .args(["exec", "-w", &workdir, ck_driver::container::TEST_CONTAINER])
+            .args(["/bin/sh", &format!("{workdir}/batch.sh")])
+            .status()
+            .expect("spawn `docker exec` for the batch");
+        assert!(
+            status.success(),
+            "the batch `docker exec` failed ({status}) — every verdict would be missing, \
+             so this is reported as one harness fault rather than as {} app failures",
+            names.len()
+        );
+
+        let text = std::fs::read_to_string(self.dir.join("verdicts"))
+            .expect("read the batch verdicts back off the mount");
+        text.lines()
+            .filter_map(|line| line.split_once('\t'))
+            .filter_map(|(name, code)| {
+                code.trim()
+                    .parse()
+                    .ok()
+                    .map(|code: i32| (name.to_owned(), code))
+            })
+            .collect()
+    }
+}
+
+impl Drop for Batch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -199,15 +425,22 @@ fn freestanding_problems(binary: &Path, declared: &RunExpect) -> Vec<String> {
         ));
     }
 
-    let undefined = tool_output("nm", &["-u"], binary);
-    if !undefined.trim().is_empty() {
+    // ONE `nm` answers both questions this used to spawn it twice for: an
+    // undefined symbol is exactly a row whose type column is `U` (such a row has
+    // no address, so `U` is its first field), and the forbidden names are looked
+    // for in the same listing.
+    let symbols = tool_output("nm", &[], binary);
+    let undefined: Vec<&str> = symbols
+        .lines()
+        .filter(|line| line.split_whitespace().next() == Some("U"))
+        .collect();
+    if !undefined.is_empty() {
         problems.push(format!(
-            "  freestanding: undefined symbols present; `nm -u` was:\n{}",
-            indent(&undefined)
+            "  freestanding: undefined symbols present:\n{}",
+            indent(&undefined.join("\n"))
         ));
     }
 
-    let symbols = tool_output("nm", &[], binary);
     for forbidden in FORBIDDEN_SYMBOLS {
         if symbols.contains(forbidden) {
             problems.push(format!(
@@ -258,90 +491,10 @@ fn run_apps() -> Vec<String> {
     apps
 }
 
-// -- harness -----------------------------------------------------------------
-
-/// `ckc --container <shared> --work <name> run <app> --stdlib <live> --serve
-/// --socket <sock>`, returning `(exit_code, stdout, stderr)`. The compilation
-/// transaction runs on the resident server; this process still links and runs.
-fn run_ck(work: &str, app: &Path, socket: &Path) -> (i32, String, String) {
-    let output = Command::new(ck_binary())
-        .args([
-            "--container",
-            ck_driver::container::TEST_CONTAINER,
-            "--work",
-            work,
-            "run",
-        ])
-        .arg(app)
-        .arg("--stdlib")
-        .arg(stdlib_root())
-        .arg("--serve")
-        .arg("--socket")
-        .arg(socket)
-        .output()
-        .expect("spawn the `ckc` binary");
-    (
-        exit_code(output.status, &format!("ckc run {}", app.display())),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
-}
-
 /// The live stdlib every app compiles against. It stays in the READ tree
 /// (`tests/corpus/stdlib`) — it is a library, not a runnable app.
 fn stdlib_root() -> PathBuf {
     repo_root().join("tests").join("corpus").join("stdlib")
-}
-
-/// The resident compiler for this sweep, reaped on drop.
-struct Server(Child);
-
-impl Server {
-    /// Spawn `ckc serve` on `socket` and block until it accepts a connection.
-    fn start(socket: &Path) -> Self {
-        let _ = std::fs::remove_file(socket);
-        let child = Command::new(ck_binary())
-            .arg("serve")
-            .arg("--socket")
-            .arg(socket)
-            .arg("--stdlib")
-            .arg(stdlib_root())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn `ckc serve`");
-        let mut server = Self(child);
-        server.await_bind(socket);
-        server
-    }
-
-    fn await_bind(&mut self, socket: &Path) {
-        let deadline = Instant::now() + BIND_TIMEOUT;
-        loop {
-            if std::os::unix::net::UnixStream::connect(socket).is_ok() {
-                return;
-            }
-            if let Some(status) = self.0.try_wait().expect("poll `ckc serve`") {
-                panic!(
-                    "`ckc serve` exited ({status}) before binding {}",
-                    socket.display()
-                );
-            }
-            assert!(
-                Instant::now() < deadline,
-                "`ckc serve` never bound {} within {BIND_TIMEOUT:?}",
-                socket.display()
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        drop(self.0.kill());
-        drop(self.0.wait());
-    }
 }
 
 /// Run a host binutils tool over the binary and return its stdout.
@@ -360,26 +513,6 @@ fn indent(text: &str) -> String {
         .map(|l| format!("      {l}"))
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-/// Removes this app's work subdir on drop. The shared container persists across
-/// gates, so teardown only reclaims per-app state.
-struct Teardown {
-    name: String,
-}
-
-impl Teardown {
-    fn new(name: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-        }
-    }
-}
-
-impl Drop for Teardown {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(ck_driver::run::work_dir_for(&self.name));
-    }
 }
 
 /// `<repo>/tests/corpus_test_run/`.
