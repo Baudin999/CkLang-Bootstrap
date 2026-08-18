@@ -58,16 +58,24 @@ fn main() -> Int {
 runs: 42
 ```
 
-The block holds one outcome line, in one of five forms — the places the
+The block holds one outcome line, in one of six forms — the places the
 pipeline can stop:
 
 | line | meaning |
 |---|---|
 | `typecheck: E0706, E0708` | the front end rejects it with exactly these codes (a multiset; order-independent) |
 | `lower: WithMutTarget` | F1 rejects it with this `ck_lower::LowerError` variant |
+| `monomorphize: NoInstantiation` | LC6 stamping rejects it with this `ck_driver::compile::MonoError` variant |
 | `codegen: Unsupported` | F2 rejects it with this `ck_codegen::CodegenError` variant |
 | `runs: 42` | it compiles, links, and exits with this code |
 | `tests: 2 passed, 1 failed` | `ckc test` compiles, links, and runs the app's `test fn`s to this reconciled tally |
+
+`monomorphize:` is the driver's own stage, between F1 and F2: the entry body is
+lowered first, its transitive callees are then discovered and stamped, and only
+the settled set reaches the backend. A generic `fn` reached with no manifest
+instantiation is not a construct codegen cannot emit — it is a template nobody
+asked to be stamped — so it gets its own word rather than being folded into
+`codegen:`, which would make one word mean two stages.
 
 and, optionally, one `entry:` line **before** it, choosing which command is
 asked:

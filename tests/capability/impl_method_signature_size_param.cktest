@@ -8,11 +8,32 @@
 // Position: the impl method's parameter type — `c: List<Int, n>`, where `n` is
 //          the impl head's own free size parameter.
 //
-// It stops at CODEGEN. This is the cell that cost the `Concat` slice its
-// afternoon, so it is recorded rather than re-derived: the impl HEAD may be
+// It stops at **LC6 MONOMORPHIZATION** — the driver stage between F1 and F2,
+// which had no `# capability` form at all until this cell forced one. The
+// harness said so itself rather than guessing ("the cell stopped somewhere the
+// matrix has no outcome form for … give it its own `# capability` form rather
+// than forcing it into an existing one"), and it was right: a generic fn with
+// no stamp on this path is not a construct the backend cannot emit, it is a
+// template nobody asked to be stamped. `monomorphize:` is that form, and
+// `ck_driver::compile::MonoError::NoInstantiation` is the variant it names.
+//
+// WHAT MOVED IT. Measured by rebuilding `ckc` at every commit from `b5668540`
+// forward: none of this tree's three compiler slices touched it. The commit is
+// `2237a6a4`, the size-binder slice, which made `n: Size` a value binder the
+// front end admits wherever it is bound — including here. Before it, the
+// signature never got a legal reading and the program died in F2
+// (`codegen: Unsupported`, the line this cell used to declare). After it, the
+// signature is legal, `count` therefore carries a generic parameter, and the
+// call `Counter::count(xs)` pins no manifest instantiation (LC6 stamps only
+// turbofish-pinned instantiations — arguments never pin), so discovery reaches
+// the template with nothing to stamp it with. The refusal moved one stage
+// EARLIER for a reason that is progress, not a regression.
+//
+// This is the cell that cost the `Concat` slice its afternoon, so it is
+// recorded rather than re-derived: the impl HEAD may be
 // size-generic — that is the whole point, it is what lets `Concat`'s result
 // bound be `sa + sb` — but repeating the size parameter in the METHOD SIGNATURE
-// does not lower. Deleting it from the signature is what compiles:
+// still does not reach code. Deleting it from the signature is what compiles:
 //
 //     impl Concat<List<Int, sa>, List<Int, sb>, List<Int, sa + sb>> {
 //        fn concat(a: List<Int>, b: List<Int>) -> List<Int> { ... }
@@ -25,9 +46,15 @@
 // The pattern was already there to be read; it just was not written down.
 //
 // NOT a list law. The same program with `String<n>` in place of `List<Int, n>`
-// was measured and lands on this same refusal, so this is a property of
+// was re-measured at HEAD and lands on this same refusal — `NoInstantiation`,
+// not merely "somewhere in the back half" — so this is a property of
 // size-generic parameters in general. A `List<Int, n>` is used here because that
 // is where the next author will meet it.
+//
+// `const_generic_fn_call` is the same boundary reached through a `fn`'s own
+// binder list instead of an impl head, and it gets FURTHER — to
+// `codegen: Unsupported` — which is the measured difference between the two
+// spellings today.
 
 mod Main
 
@@ -46,4 +73,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+monomorphize: NoInstantiation

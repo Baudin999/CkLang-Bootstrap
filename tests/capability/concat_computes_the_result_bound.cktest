@@ -31,7 +31,8 @@
 // that merely doubled its first operand cannot pass. Until now this whole
 // mechanism was recorded only in `plan.md` prose and in one `ck_driver` unit
 // test on the negative side; `impl_method_signature_size_param` pinned the
-// impl-method spelling that does NOT lower, and nothing pinned the one that does.
+// impl-method spelling that does NOT reach code, and nothing pinned the one
+// that does.
 //
 // `concat_computed_bound_over_size_max` is the ceiling of the same arithmetic,
 // and `equals_repeated_value_param_conflict` is the capture rule's own gate.

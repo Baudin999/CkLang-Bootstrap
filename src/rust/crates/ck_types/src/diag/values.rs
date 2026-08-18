@@ -119,6 +119,14 @@ pub fn e0747(receiver_kind: &str, coercion_hint: &str, primary: Span) -> Diagnos
 /// fact told usefully, not a second one. Nothing about it varies by POSITION —
 /// the same name in the same slot is refused in an impl head, a signature and a
 /// field alike, or accepted in all three.
+///
+/// **Numeric slots only.** A value parameter whose declared type is a closed
+/// `data` sum (`newtype Money<currency: Currency>`) does NOT take a number —
+/// `USD` is legal there and is no more "a number" than `ZZZ` is — so it draws
+/// [`e0757`] instead. The declared ascription decides which code fires, and each
+/// code then carries exactly one true fact; one code for both would have had to
+/// say two different things depending on the declaration it landed on, which is
+/// the "diagnostic carrying two facts" Law 2 names.
 #[must_use]
 pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
     Diagnostic::error(
@@ -127,6 +135,64 @@ pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
             "the value parameter `{param}` of `{head}` takes a number the compiler has — \
              a literal, a module `const` that folds, arithmetic over them, or a size \
              binder an enclosing `<…>` declares; `{arg}` is none of those"
+        ),
+        primary,
+    )
+}
+
+/// **E0757** — a name that is **not a variant of the closed `data` tag** a value
+/// slot's declaration names.
+///
+/// The sibling of [`e0742`], and the reason it is a sibling rather than a second
+/// sentence inside it. A named lowercase value parameter is ascribed a type, and
+/// that ascription — not the slot's position, not the head — decides what may
+/// fill it. When the ascription is a `data` sum, the slot admits exactly that
+/// sum's **nullary variants** and nothing else: `Types.ck` states the reason in
+/// the owner's own words — "`Currency` is a `data` sum, `Money<currency:
+/// Currency>` admits ONLY its variants: `Money<ZZZ>` is a compile error (no such
+/// variant). An OPEN tag — `Money<currency: String<3>>` — would instead
+/// type-check `Money<"ZZZ">`, a nonsense currency the compiler could not
+/// reject." The closed tag exists PRECISELY to make this a compile error.
+///
+/// A number is not admissible in such a slot and a variant is not admissible in
+/// a numeric one, so the two refusals have disjoint admissible sets and disjoint
+/// fixes. Law 2 — one name, one meaning; the new thing renames — makes them two
+/// codes: E0742 says *this slot needs a number the compiler has*, E0757 says
+/// *this slot needs one of these variants*, and neither has to check what kind
+/// of slot it landed on before it can be read.
+///
+/// Enumerating the variants is the same fact told usefully, exactly as
+/// [`e0742`]'s list of legal spellings is: the set is CLOSED, so naming it in
+/// full is the whole answer rather than a hint. The bound-binder spelling is
+/// named with it because it is admitted here too — `impl Add<Money<c>, Money<c>,
+/// Money<c>>` is how `Types.ck` writes one impl per tag — and a message that
+/// under-covered the admissible set would send the reader to fix the wrong
+/// thing (Law 4, exactness both directions). One diagnostic per offending slot,
+/// span on the argument.
+#[must_use]
+pub fn e0757(
+    param: &str,
+    head: &str,
+    tag: &str,
+    variants: &[String],
+    arg: &str,
+    primary: Span,
+) -> Diagnostic {
+    let admitted = if variants.is_empty() {
+        "which declares none".to_owned()
+    } else {
+        variants
+            .iter()
+            .map(|v| format!("`{v}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    Diagnostic::error(
+        "E0757",
+        format!(
+            "the value parameter `{param}` of `{head}` takes a variant of the closed \
+             `data` tag `{tag}` — {admitted} — or a name an enclosing `<…>` binds; \
+             `{arg}` is neither"
         ),
         primary,
     )

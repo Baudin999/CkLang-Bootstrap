@@ -27,8 +27,9 @@
 //          signatures into E0742 — every `impl Collection<List<Int, n>, Int>`
 //          method, correct CkLang, refused — and contradicted
 //          `impl_method_signature_size_param`, which declares that
-//          `fn count(c: List<Int, n>)` reaches CODEGEN and is therefore not a
-//          type error first. One rule settled it without choosing between them:
+//          `fn count(c: List<Int, n>)` gets past the front end — as far as LC6
+//          stamping — and is therefore not a type error first. One rule settled
+//          it without choosing between them:
 //          a name in a value slot is legal iff it is BOUND. The 36 bound sites
 //          pass, the free ones refuse, and `List.ck`'s five module-level
 //          signatures now declare the binder they always meant (`fn rec<64>

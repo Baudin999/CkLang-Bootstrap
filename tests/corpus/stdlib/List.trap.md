@@ -104,10 +104,12 @@ said the trait rewrite was for: an impl head BINDS the bound, so
 `list_fn_len`, `list_fn_is_empty`, `list_fn_tail`, `list_fn_take`,
 `list_fn_drop`, `list_fn_drop_past_the_length`, `list_fn_concat`.
 
-There IS a bound-generic wall still, but it is one stage later and much narrower
-than "every call": a free size parameter repeated in an impl **method
-signature** does not lower (`impl_method_signature_size_param`, `codegen:
-Unsupported`). Writing the signature bound-free — `fn len(c: List)`, not
+There IS a bound-generic wall still, but it is later and much narrower than
+"every call": a free size parameter repeated in an impl **method signature**
+lowers and then finds no stamp — `impl_method_signature_size_param`,
+`monomorphize: NoInstantiation`, LC6's own refusal, re-measured 2026-08-18 (it
+declared `codegen: Unsupported` until the size-binder slice made the signature
+legal). Writing the signature bound-free — `fn len(c: List)`, not
 `fn len(c: List<Int, n>)` — is what compiles, and it is not a workaround
 invented here: `Concat<String<sa>, String<sb>, String<sa + sb>>` in `Prelude.ck`
 has been written `fn concat(a: String, b: String)` since the operators slice.

@@ -17,20 +17,47 @@
 //          provable before it runs.
 // Position: the call site, and then `fn main`'s footprint.
 //
-// So this never reaches lowering — but the diagnostic that stops it is E0760,
-// the honest one. It used to be **E0706**, "the generic type parameter `n` was
-// not pinned", and that was a Law 2 breach hiding in plain sight: `n` is not a
-// type parameter, and the only reason the compiler said so is that
-// `FnDecl::generic_params()` threw the `: Size` ascription away and the
-// signature pass allocated every binder a `TypeVarId` unconditionally. A value
-// binder wearing a type variable draws a type-parameter diagnostic. One name,
-// one meaning: a size binder is a size binder, and the thing it is waiting for
-// is a literal, not a turbofish.
+// It used to be **E0706**, "the generic type parameter `n` was not pinned", and
+// that was a Law 2 breach hiding in plain sight: `n` is not a type parameter,
+// and the only reason the compiler said so is that `FnDecl::generic_params()`
+// threw the `: Size` ascription away and the signature pass allocated every
+// binder a `TypeVarId` unconditionally. A value binder wearing a type variable
+// draws a type-parameter diagnostic. One name, one meaning: a size binder is a
+// size binder, and the thing it is waiting for is a literal, not a turbofish.
+//
+// WHY IT MOVED — and it is not what this tree's three compiler slices did.
+// Measured by rebuilding `ckc` at every commit from `b5668540` forward and
+// re-running this program: the type-cascade reorder (`fa9b793c`), the newtype
+// rep-type fix (`e514762c`) and the literal scan-window fix (`3b913301`) each
+// leave it exactly where it already was. The one commit that moved it is
+// `2237a6a4` — the size-binder slice, which is ALSO the commit that wrote the
+// `typecheck: E0760` line below. That line was never true of the entry the
+// matrix observes:
+//
+//   - **E0760 is the FOOTPRINT DOOR**, and the door has exactly one call site:
+//     `ck_driver::load::closure_check_diagnostics` (`ck_driver/src/load.rs:403`)
+//     — the `ckc check` projection.
+//   - **The matrix observes `ckc run`**, whose front-end gate is
+//     `render_closure_diagnostics` (`ck_driver/src/compile/mod.rs:267`) and does
+//     not include the door.
+//
+// So `ckc check` refuses this program (E0760, "no provable memory footprint —
+// unresolved type") while `ckc run` walks straight past the front end and dies
+// in F2. Both are measured at HEAD. The declaration was read off the wrong
+// command, and only re-running `--test capability` could catch it — which is
+// what happened.
+//
+// That the two commands disagree about this program is itself a defect, and it
+// is UNPINNED: `entry:` admits `run` and `test`, and neither is `check`, so no
+// cell in this directory can hold the compiler to it. Naming it in prose here is
+// the weakest possible record and is not a substitute for one — the fix is a
+// `check` entry, and until that exists this line is a pointer, not evidence.
 //
 // `impl_method_signature_size_param` is the same boundary reached through an
-// impl head instead of a binder list — it gets further (its head IS the
-// binding site, so the footprint is settled and it stops at codegen), which is
-// the measured difference between the two spellings today.
+// impl head instead of a binder list — and it stops EARLIER, at LC6 stamping
+// (`monomorphize: NoInstantiation`), because its head really is the binding
+// site, so nothing is left for F2 to refuse; the driver simply has no stamp.
+// That is the measured difference between the two spellings today.
 // `a_free_size_name_in_a_value_slot_refuses` is the case below this one: the
 // same signature with no binder at all.
 
@@ -47,4 +74,4 @@ fn main() -> Int {
 
 # capability
 
-typecheck: E0760
+codegen: Unsupported

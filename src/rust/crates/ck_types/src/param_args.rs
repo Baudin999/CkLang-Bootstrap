@@ -8,7 +8,8 @@
 //! > **A name in a value slot is legal iff it is BOUND** — by an enclosing
 //! > generic scope (a type declaration's `<…>` list, an `impl` head, or a `fn`'s
 //! > binder list), by a module `const` the fold settled, or as a concrete tag.
-//! > Otherwise **E0742**.
+//! > Otherwise **E0742** (a numeric slot) or **E0757** (a closed-`data`-tag
+//! > slot), chosen by the slot's DECLARED ascription — see below.
 //!
 //! Four spellings satisfy it. A literal (`Name<5>`); a module `const` whose
 //! initializer folded (`Name<CAP>` — Law 1, since a size must be spellable by the
@@ -25,6 +26,19 @@
 //! `const` the fold could not settle, arithmetic it could not settle — is
 //! **E0742**: a normal diagnostic, never a panic and never a silent `Unknown`
 //! absorption.
+//!
+//! **Two codes, chosen by the DECLARED ascription** ([`closed_tag_slot`]). The
+//! sentence above is the *numeric* slot's rule — the one whose declaration reads
+//! `size: Size`, and whose admissible set is "a number the compiler has". A slot
+//! ascribed a closed `data` sum (`Money<currency: Currency>`) has a different
+//! admissible set: exactly that sum's nullary variants, of which `USD` is one
+//! and `ZZZ` is not, and no number is in it at all. That refusal is **E0757**.
+//! The rule the walk applies is still one sentence — *the ascription says what
+//! may fill the slot, and this argument is not it* — but the two admissible sets
+//! are disjoint, so one message cannot state both without saying two different
+//! things depending on where it landed (Law 2: no diagnostic carrying two
+//! facts). Nothing else about the walk branches: the same four recognisers run
+//! in the same order, and only the code the refusal is *spelled* with differs.
 //!
 //! **Nothing here is keyed on position.** The walk carries a binder scope and
 //! asks one question at every slot; it does not ask whether the slot sits in an
@@ -62,7 +76,7 @@ use ck_diag::Diagnostic;
 use ck_hir::{GenericParamDecl, Interner, ModuleScope, ParamKind};
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode};
 
-use crate::diag::{e0742, e0752};
+use crate::diag::{e0742, e0752, e0757};
 use crate::lift::GenericParam;
 
 /// Walk `tree` and diagnose every unbound name in a value-parameter slot
@@ -266,7 +280,47 @@ fn check_value_slot_node(
     }
     let param_name = interner.resolve(*name).to_owned();
     let arg = &src[node.span.start.to_usize()..node.span.end.to_usize()];
-    diagnostics.push(e0742(&param_name, head, arg, node.span));
+    // WHICH refusal this is comes off the parameter's DECLARED ascription, never
+    // off the argument or the position: a `data`-ascribed slot admits that sum's
+    // nullary variants (E0757), any other value slot admits a number (E0742).
+    // Two disjoint admissible sets, two codes, one fact each (Law 2).
+    diagnostics.push(match closed_tag_slot(param_decl, scope, interner) {
+        Some((tag, variants)) => e0757(&param_name, head, &tag, &variants, arg, node.span),
+        None => e0742(&param_name, head, arg, node.span),
+    });
+}
+
+/// The `(tag type name, its nullary variant names)` of a value slot whose
+/// declared ascription is a closed `data` sum — `Money<currency: Currency>` →
+/// `("Currency", ["USD", "EUR"])`. `None` for every other value slot, which is
+/// then a numeric one.
+///
+/// Reads the SAME `(name, declared type)` pair [`crate::lift::value_slot_tag`]
+/// reads before it looks for a variant, so the code that fires and the
+/// recogniser that did not match can never disagree about what the slot is.
+/// Variants come out in declaration order — the message is deterministic.
+fn closed_tag_slot(
+    param: &GenericParamDecl,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<(String, Vec<String>)> {
+    let (_, decl_ty) = crate::lift::value_param_binding(Some(param), scope, interner);
+    let crate::Ty::Nominal { id: parent, .. } = decl_ty else {
+        return None;
+    };
+    let nullary: Vec<ck_hir::Symbol> = interner
+        .data_info(parent)?
+        .variants
+        .iter()
+        .filter(|v| v.payload_arity == 0)
+        .map(|v| v.name)
+        .collect();
+    let tag = interner.resolve(interner.type_data(parent).name).to_owned();
+    let variants = nullary
+        .into_iter()
+        .map(|s| interner.resolve(s).to_owned())
+        .collect();
+    Some((tag, variants))
 }
 
 /// The single head identifier of a `TypeExpr`'s `TypePath`. `None` for a
@@ -523,11 +577,10 @@ mod tests {
     }
 
     #[test]
-    fn concrete_tag_in_a_value_slot_is_not_e0742() {
+    fn concrete_tag_in_a_value_slot_is_accepted() {
         // `Money<USD>` / `Money<EUR>` — a nullary variant of the parameter's
         // declared `data Currency` type is a CONCRETE TAG (debt #32), legal in a
-        // value slot; the qualified `Money<Currency::USD>` spelling too. Only a
-        // genuine non-literal (`Money<n>`, a binder) still fires E0742.
+        // value slot; the qualified `Money<Currency::USD>` spelling too.
         let usd = diagnostics_for("mod M\nfn f(m: Money<USD>) -> Unit { }\n");
         assert!(usd.is_empty(), "a concrete tag is legal: {usd:?}");
         let eur = diagnostics_for("mod M\nfn f(m: Money<EUR>) -> Unit { }\n");
@@ -537,10 +590,36 @@ mod tests {
             qualified.is_empty(),
             "a qualified tag is legal: {qualified:?}"
         );
-        // A non-variant name in the tag slot is still the gated non-literal.
-        let bad = diagnostics_for("mod M\nfn f(m: Money<n>) -> Unit { }\n");
-        assert_eq!(bad.len(), 1, "a binder is still E0742: {bad:?}");
-        assert_eq!(bad[0].code, "E0742");
+    }
+
+    /// A TAG slot's refusal is **E0757**, not E0742, and the two are chosen by
+    /// the DECLARED ascription — `Money<currency: Currency>` admits variants,
+    /// `Name<size: Size>` admits numbers, and neither message would be true of
+    /// the other's slot (Law 2: no diagnostic carrying two facts).
+    #[test]
+    fn a_tag_slot_refuses_with_its_own_code() {
+        let bad = diagnostics_for("mod M\nfn f(m: Money<ZZZ>) -> Unit { }\n");
+        assert_eq!(bad.len(), 1, "one diagnostic per slot: {bad:?}");
+        assert_eq!(bad[0].code, "E0757");
+        // The closed set is named in full — it IS the answer, not a hint — and
+        // the number wording E0742 carries never appears here.
+        assert!(
+            bad[0].message.contains("`Currency`"),
+            "{:?}",
+            bad[0].message
+        );
+        assert!(bad[0].message.contains("`USD`"), "{:?}", bad[0].message);
+        assert!(!bad[0].message.contains("number"), "{:?}", bad[0].message);
+        // A free binder in a tag slot is the same refusal: it is not a variant,
+        // and nothing binds it. It is NOT "a size binder", which is exactly the
+        // wrong fact the single-code spelling used to tell here.
+        let binder = diagnostics_for("mod M\nfn f(m: Money<n>) -> Unit { }\n");
+        assert_eq!(binder.len(), 1, "one diagnostic per slot: {binder:?}");
+        assert_eq!(binder[0].code, "E0757");
+        // The numeric slot keeps E0742, unchanged.
+        let size = diagnostics_for("mod M\nfn f(s: Name<n>) -> Unit { }\n");
+        assert_eq!(size.len(), 1, "one diagnostic per slot: {size:?}");
+        assert_eq!(size[0].code, "E0742");
     }
 
     #[test]
