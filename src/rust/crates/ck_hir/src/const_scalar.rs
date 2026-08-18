@@ -30,11 +30,11 @@
 
 use crate::{ConstId, Interner};
 
-/// A module `const`'s folded compile-time value — the closed scalar frame the
-/// fold admits. Anything wider (a `String`, a record, a list) simply never
-/// lands in the table, and a reader treats absence as "not a compile-time
-/// number", never as a guess.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// A module `const`'s folded compile-time value — the closed frame the fold
+/// admits. Anything wider (a record, a list) simply never lands in the table,
+/// and a reader treats absence as "not a compile-time value", never as a
+/// guess.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ConstScalar {
     /// An integer value, at word width. The declared repr is NOT applied here —
     /// admitting the value against its ascription (Law 4, both directions) is
@@ -43,6 +43,16 @@ pub enum ConstScalar {
     Int(i64),
     /// A boolean value.
     Bool(bool),
+    /// A `String` value: the literal's **decoded** bytes, escapes already
+    /// processed by [`crate::decode_str_literal`] — the one escape table the
+    /// lexer, the checker's measure and body lowering all read. Not a number,
+    /// and deliberately in this table anyway: `project.ck`'s
+    /// `const name: String = "…"` is the manifest every CkLang project carries,
+    /// so a `String` const is the most common const the language has. Its
+    /// immediate is the same two words of rodata a `String` literal lowers to
+    /// (`ck_lower::floor_ir::ConstVal::Str`), which is why it can ride the same
+    /// registry as a scalar without a second evaluator.
+    Str(Box<str>),
 }
 
 impl Interner {
@@ -60,16 +70,17 @@ impl Interner {
     /// or any non-scalar form).
     #[must_use]
     pub fn const_value(&self, id: ConstId) -> Option<ConstScalar> {
-        self.const_values.get(&id).copied()
+        self.const_values.get(&id).cloned()
     }
 
     /// `id`'s folded value as an integer — the size-position reader. `None` for
-    /// an unfoldable const AND for a `Bool` one: a boolean names no size.
+    /// an unfoldable const AND for a `Bool` or `String` one: neither names a
+    /// size.
     #[must_use]
     pub fn const_int(&self, id: ConstId) -> Option<i64> {
         match self.const_value(id)? {
             ConstScalar::Int(bits) => Some(bits),
-            ConstScalar::Bool(_) => None,
+            ConstScalar::Bool(_) | ConstScalar::Str(_) => None,
         }
     }
 }

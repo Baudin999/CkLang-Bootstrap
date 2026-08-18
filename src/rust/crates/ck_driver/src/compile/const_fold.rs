@@ -257,11 +257,10 @@ pub(crate) fn fold_closure_consts(
             // The declared ascription bounds the fold (Law 4: declared ==
             // actual): a const outside the scalar frame does not fold, and a
             // folded value must FIT its declared repr or the fold refuses.
-            let Some(shape) = c
-                .ty()
-                .and_then(|t| ascription_text(&f.src, t.node().span))
-                .and_then(declared_shape)
-            else {
+            let Some(text) = c.ty().and_then(|t| ascription_text(&f.src, t.node().span)) else {
+                continue;
+            };
+            let Some(shape) = declared_shape(text, scope, interner) else {
                 continue;
             };
             let Some(value) = interner.const_value(id).and_then(|v| shape.admit(v)) else {
@@ -273,30 +272,55 @@ pub(crate) fn fold_closure_consts(
     facts
 }
 
-/// The declared-ascription frame the fold admits — a scalar leaf whose values
-/// the fold can carry exactly. Anything else (String, records, generics,
-/// floats for now) keeps the const out of the table.
+/// The declared-ascription frame the fold admits — a leaf whose values the fold
+/// can carry exactly. Anything else (records, generics, floats for now) keeps
+/// the const out of the table.
 #[derive(Clone, Copy, Debug)]
 enum DeclaredShape {
     /// `Bool` — the value must fold to a `Bool`.
     Bool,
     /// An integer leaf at its declared repr; the folded value must FIT it.
     Int(LeafRepr),
+    /// `String`, at any declared width — the value must fold to a `String`.
+    /// Unlike the integer arm there is nothing to retag and nothing to
+    /// range-check: a `String` immediate is the same two words of rodata at
+    /// every width (`plan_values_02.md` §4a, `(position: I64, len: I64)`), and
+    /// the declared `<N>` bounds the SLOT a consumer copies into, which the
+    /// type stage already refuses — `const tag: String<2> = "abcdef"` is
+    /// **E0702** at check time and never reaches this fold (measured). A second
+    /// width law spelled here could only turn that diagnostic into a silent
+    /// `ConstUnfoldable` at the reference.
+    Str,
 }
 
 impl DeclaredShape {
     /// Admit a folded value against the declaration (Law 4, both directions):
     /// a `Bool` const takes exactly a `Bool`; an int const takes an `Int`
     /// whose value fits the declared repr, RETAGGED to that repr so the
-    /// immediate emits at its true machine width (`21::<u8>`'s law). A value
-    /// outside the declared range refuses the whole fold.
+    /// immediate emits at its true machine width (`21::<u8>`'s law); a
+    /// `String` const takes a `String` as-is. A value outside the declared
+    /// range refuses the whole fold.
+    ///
+    /// **The mismatched pairs are spelled out and there is no `_` arm**, which
+    /// is load-bearing rather than tidy. A wildcard here reads a value form
+    /// nobody has written a pair for as "declared != actual" and returns
+    /// `None`, and `None` is indistinguishable from "the driver could not fold
+    /// this" — so the next [`ConstScalar`] or [`DeclaredShape`] added without
+    /// its match line would compile clean and turn every reference to that kind
+    /// of const into a silent [`ck_lower::LowerError::ConstUnfoldable`], which
+    /// is exactly the shape of the `String` gap this arm set was widened to
+    /// close. Exhaustive, it is a compile error instead.
     fn admit(self, v: ConstScalar) -> Option<ConstVal> {
         match (self, v) {
             (Self::Bool, ConstScalar::Bool(b)) => Some(ConstVal::Bool(b)),
             (Self::Int(ty), ConstScalar::Int(bits)) => {
                 fits(bits, ty).then_some(ConstVal::Int { bits, ty })
             }
-            _ => None,
+            (Self::Str, ConstScalar::Str(text)) => Some(ConstVal::Str(text)),
+            // Declared != actual — the fold refuses rather than reinterpreting.
+            (Self::Bool, ConstScalar::Int(_) | ConstScalar::Str(_))
+            | (Self::Int(_), ConstScalar::Bool(_) | ConstScalar::Str(_))
+            | (Self::Str, ConstScalar::Int(_) | ConstScalar::Bool(_)) => None,
         }
     }
 }
@@ -324,10 +348,26 @@ fn ascription_text(src: &str, span: Span) -> Option<&str> {
         .map(str::trim)
 }
 
-/// The [`DeclaredShape`] a spelled ascription denotes — the closed scalar set,
-/// matched on the exact spelling (`Types.ck`'s `Int`/`usize` aliases included).
-/// `None` = outside the folded frame.
-fn declared_shape(text: &str) -> Option<DeclaredShape> {
+/// The [`DeclaredShape`] a spelled ascription denotes. `None` = outside the
+/// folded frame.
+///
+/// Two different questions, answered two different ways, and the difference is
+/// rule V6's:
+///
+/// - a **scalar leaf** is matched on its exact spelling (`Types.ck`'s
+///   `Int`/`usize` aliases included), because a leaf spelling IS the thing —
+///   `u8` names a machine repr, not a declared type with an identity;
+/// - **`String`** is a declared stdlib type and so is recognized by its
+///   canonical [`ck_hir::TypeId`] ([`Interner::string_id`]), never by a
+///   `== "String"` name probe. [`string_ascription`] does that resolution.
+fn declared_shape(
+    text: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<DeclaredShape> {
+    if string_ascription(text, scope, interner) {
+        return Some(DeclaredShape::Str);
+    }
     Some(match text {
         "Bool" => DeclaredShape::Bool,
         "Int" | "i64" => DeclaredShape::Int(LeafRepr::word_int()),
@@ -340,6 +380,30 @@ fn declared_shape(text: &str) -> Option<DeclaredShape> {
         "i32" => DeclaredShape::Int(signed_word(32)),
         _ => return None,
     })
+}
+
+/// Whether the ascription's HEAD resolves to the canonical `String` type
+/// (rule V6: a stdlib type is recognized by its [`ck_hir::TypeId`], never by
+/// its name). The head is the spelling before any generic arguments, so
+/// `String` and `String<64>` both land here — the width names the SLOT's
+/// capacity and every capacity carries the same two-word immediate, so all of
+/// them denote the one [`DeclaredShape::Str`].
+///
+/// The head resolves by the same precedence `ck_types::lift`'s named-type
+/// resolver applies: module scope first, then the **project-global nominal
+/// roster**. The roster fallback is not optional here — an app module imports
+/// nothing, so a per-module scope lookup for a stdlib type always misses, which
+/// is the exact shape that once silently dropped the `sizeof::<List<…>>` fold
+/// (see [`fold_sizeof`]). A miss here would silently drop every `String` const.
+fn string_ascription(text: &str, scope: &ModuleScope, interner: &mut Interner) -> bool {
+    let head = text.split('<').next().unwrap_or(text).trim();
+    let sym = interner.intern(head);
+    let scoped = match scope.lookup(sym).map(|e| e.item) {
+        Some(ItemRef::Type(id)) => Some(id),
+        _ => None,
+    };
+    let resolved = scoped.or_else(|| interner.nominal_id(sym));
+    resolved.is_some() && resolved == interner.string_id()
 }
 
 /// A signed integer word of `size` bits — the signed twin of

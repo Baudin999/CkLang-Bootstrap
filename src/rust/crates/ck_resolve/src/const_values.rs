@@ -17,14 +17,22 @@
 //! Deliberately small and exact — the same closed set the reference-lowering
 //! immediate has always admitted:
 //!
-//! - `Int` and `Bool` literals;
+//! - `Int`, `Bool` and `String` literals;
 //! - references to other consts, same-module (`W`) or qualified (`Widths::W`);
 //! - parentheses;
 //! - the integer operators `+ - * / %`, evaluated with CHECKED arithmetic — an
 //!   overflow, a division by zero, or a reference cycle does not fold.
 //!
-//! Anything outside it (a comparison, a call, a list, a string) simply does not
-//! land in the table. A reader treats absence as *"not a compile-time number"*
+//! A `String` folds to its DECODED bytes, read by `ck_hir::decode_str_literal`
+//! — the one escape table the lexer, the checker's measure and body lowering
+//! all share, so the bytes this table carries are the bytes codegen emits. It
+//! is the only non-number in the frame, and it is here because
+//! `const name: String = "…"` in `project.ck` is the most common `const` the
+//! language has; its immediate is two words of rodata, which is a thing the
+//! compiler computes from source exactly as a scalar is.
+//!
+//! Anything outside the frame (a comparison, a call, a list) simply does not
+//! land in the table. A reader treats absence as *"not a compile-time value"*
 //! and refuses with a spanned error — never a guessed value.
 //!
 //! The frame has a **second entry point** and no second evaluator:
@@ -135,7 +143,7 @@ fn eval_const(
     visiting: &mut HashSet<ConstId>,
 ) -> Option<ConstScalar> {
     if let Some(v) = memo.get(&id) {
-        return *v;
+        return v.clone();
     }
     if !visiting.insert(id) {
         return None; // a reference cycle — nothing to fold
@@ -154,7 +162,7 @@ fn eval_const(
         )
     });
     visiting.remove(&id);
-    memo.insert(id, result);
+    memo.insert(id, result.clone());
     result
 }
 
@@ -193,7 +201,7 @@ fn eval_expr(
             let mut operands = child_nodes(node);
             let (lhs, rhs) = (operands.next()?, operands.next()?);
             let op = arith_method(node)?;
-            let lhs = int_word(eval_expr(
+            let lhs = int_word(&eval_expr(
                 lhs,
                 src,
                 module,
@@ -204,7 +212,7 @@ fn eval_expr(
                 visiting,
                 depth + 1,
             )?)?;
-            let rhs = int_word(eval_expr(
+            let rhs = int_word(&eval_expr(
                 rhs,
                 src,
                 module,
@@ -221,26 +229,34 @@ fn eval_expr(
     }
 }
 
-/// The `i64` word of a folded `Int`, or `None` for a `Bool` — arithmetic over a
-/// boolean is outside the frame.
-fn int_word(v: ConstScalar) -> Option<i64> {
+/// The `i64` word of a folded `Int`, or `None` for a `Bool` or a `String` —
+/// arithmetic over either is outside the frame.
+fn int_word(v: &ConstScalar) -> Option<i64> {
     match v {
-        ConstScalar::Int(bits) => Some(bits),
-        ConstScalar::Bool(_) => None,
+        ConstScalar::Int(bits) => Some(*bits),
+        ConstScalar::Bool(_) | ConstScalar::Str(_) => None,
     }
 }
 
-/// The value of a `Literal` node — an integer or a boolean, read from the
-/// node's own span exactly as the lowering pass's one literal reader does: a
-/// pinned literal's span covers its value turbofish (`42::<u8>`), so the VALUE
-/// is everything before the `::`. Every other literal kind (string, char,
-/// float, pattern) is outside the frame.
+/// The value of a `Literal` node — an integer, a boolean or a string, read from
+/// the node's own span exactly as the lowering pass's one literal reader does.
+/// Every other literal kind (char, float, pattern) is outside the frame.
+///
+/// A pinned literal's span covers its value turbofish (`42::<u8>`), so the
+/// NUMBER is everything before the `::`. A string is read whole instead: the
+/// same trailing target may follow it (`"hi"::String<8>`), but a `::` may also
+/// be inside the text, and only [`ck_hir::decode_str_literal`] — which stops at
+/// the literal's own closing `"` — can tell the two apart. That decoder is also
+/// what makes the bytes here the bytes codegen emits: the ONE escape table.
 fn read_literal(node: &SyntaxNode, src: &str) -> Option<ConstScalar> {
     let kind = node.children.iter().find_map(|child| match child {
         SyntaxChild::Token(t)
             if matches!(
                 t.kind,
-                SyntaxKind::IntLit | SyntaxKind::TrueKw | SyntaxKind::FalseKw
+                SyntaxKind::IntLit
+                    | SyntaxKind::TrueKw
+                    | SyntaxKind::FalseKw
+                    | SyntaxKind::StringLit
             ) =>
         {
             Some(t.kind)
@@ -249,13 +265,19 @@ fn read_literal(node: &SyntaxNode, src: &str) -> Option<ConstScalar> {
     })?;
     let text = src
         .get(node.span.start.to_usize()..node.span.end.to_usize())?
-        .split("::")
-        .next()?
         .trim();
     match kind {
-        SyntaxKind::IntLit => read_int_text(text).map(ConstScalar::Int),
+        SyntaxKind::IntLit => read_int_text(text.split("::").next()?.trim()).map(ConstScalar::Int),
+        SyntaxKind::StringLit => {
+            ck_hir::decode_str_literal(text).map(|s| ConstScalar::Str(s.into_boxed_str()))
+        }
         SyntaxKind::TrueKw => Some(ConstScalar::Bool(true)),
-        _ => Some(ConstScalar::Bool(false)),
+        SyntaxKind::FalseKw => Some(ConstScalar::Bool(false)),
+        // Unreachable: `kind` came from the guard above, which admits exactly
+        // the four kinds already handled. Spelled as `None` rather than as a
+        // `_ => Bool(false)` catch-all so that widening that guard — a
+        // `FloatLit`, say — cannot silently fold the new literal to `false`.
+        _ => None,
     }
 }
 
@@ -473,6 +495,28 @@ mod tests {
     }
 
     #[test]
+    fn a_string_initializer_folds_to_its_decoded_bytes() {
+        // `project.ck`'s `const name: String = "…"` is the most common const
+        // the language has, and until 2026-08-18 it lowered only because
+        // nothing read it (`tests/capability/module_const_string_is_read`).
+        assert_eq!(
+            folded("mod M\nconst TAG: String = \"ab\";\n", &["TAG"]),
+            vec![Some(ConstScalar::Str("ab".into()))]
+        );
+    }
+
+    #[test]
+    fn a_string_initializer_folds_its_escapes_not_its_spelling() {
+        // The bytes the registry carries are the bytes codegen emits, because
+        // both sides read `ck_hir::decode_str_literal`. A six-character source
+        // spelling is four bytes of rodata.
+        assert_eq!(
+            folded("mod M\nconst NL: String = \"a\\nb\\t\";\n", &["NL"]),
+            vec![Some(ConstScalar::Str("a\nb\t".into()))]
+        );
+    }
+
+    #[test]
     fn parenthesized_arithmetic_over_other_consts_folds() {
         // The whole point of the table: `WINDOW` is a derivation, and a size
         // slot may be spelled by it instead of by a hand-copied 4607.
@@ -586,9 +630,15 @@ mod tests {
     }
 
     #[test]
-    fn a_non_scalar_initializer_stays_out_of_the_table() {
+    fn an_initializer_outside_the_frame_stays_out_of_the_table() {
+        // A list is the other half of every `project.ck` and is NOT foldable:
+        // the frame carries values whose immediate is a fixed number of words,
+        // and absence here is what a reader turns into a spanned refusal.
+        // (This test read `const S: String = "hi"` until 2026-08-18, when a
+        // `String` const became readable — see
+        // `tests/capability/module_const_string_is_read`.)
         assert_eq!(
-            folded("mod M\nconst S: String = \"hi\";\n", &["S"]),
+            folded("mod M\nconst DEPS: List<String> = [];\n", &["DEPS"]),
             vec![None]
         );
     }

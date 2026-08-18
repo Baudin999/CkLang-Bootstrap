@@ -1,0 +1,56 @@
+# page: /Main.ck
+
+// STATUS: WORKS — a module `const` of `String` type folds to its decoded bytes
+//         and its references lower to the same two words of rodata a `String`
+//         literal does.
+// CELL: `const tag: String = "ab"` — a `String`-typed module constant, at its
+//       reference.
+//
+// Law:     `docs/03-types.md` · "`const`" declares the form with no type
+//          restriction, and `Types.ck` itself opens with
+//          `const name: String = "…"` in every `project.ck` the compiler reads.
+//          `plan_values_02.md` §4a puts a `String` on the same footing as every
+//          other POD: "two words — `(position: I64, len: I64)`". Two words of
+//          rodata is exactly what a constant is made of.
+// Position: LOWERING, at the reference — not at the declaration.
+//
+// WHAT THIS PINS NOW: the READ. The declaration was always accepted and a
+// program that never read the const always ran; the whole gap was in the
+// reference, which is what made it easy to miss — a `String` const was a line
+// the compiler swallowed and then could not honour. `Bytes::str_len(tag) == 2`
+// makes the read observable in the exit code: the bytes reaching the floor are
+// the bytes the fold decoded, not a length the compiler guessed.
+//
+// The fix is one value form crossing one registry, not a new evaluator. There
+// is still exactly ONE module-const fold (`ck_resolve::const_values`, inside
+// linking); it now reads a `StringLit` through `ck_hir::decode_str_literal` —
+// the same escape table the lexer, the checker's measure and body lowering
+// already share — and parks the decoded bytes in the interner's registry as
+// `ConstScalar::Str`. The driver's admission (`DeclaredShape::Str`) hands them
+// to the `ConstVal::Str` that string literals have always lowered to. Nothing
+// about the immediate is new; only the const's route to it.
+//
+// WIDTH IS THE CHECKER'S, deliberately. `String` and `String<N>` denote the one
+// `DeclaredShape::Str`, because every width carries the same two-word
+// immediate. An overlong initializer is refused at check time
+// (`const tag: String<2> = "abcdef"` is E0702, measured) and never reaches the
+// fold — so the fold spells no second width law, which could only have turned
+// that diagnostic into a silent `ConstUnfoldable` at the reference.
+//
+// STILL OPEN, and NOT this cell: a coercion turbofish on the const reference
+// (`tag::String`) is E0301, "cannot find `tag` in this scope" — resolution does
+// not treat a module const as a value head the way it treats a local, so the
+// §1b coercion surface is not reachable there. A separate defect that was
+// wearing this one's clothes; it survives the fix untouched.
+//
+// Probed 2026-08-18. Fixed 2026-08-18.
+
+mod Main
+
+const tag: String = "ab";
+
+fn main() -> Int = match Bytes::str_len(tag) == 2 { true -> 42, false -> 7 }
+
+# capability
+
+runs: 42

@@ -59,8 +59,8 @@ is now empty.
 
 | Ledger | Value | Direction |
 |---|---|---|
-| `CELL_COUNT` | 442 | equality |
-| `BROKEN_CELL_COUNT` | 42 | down on a fix, up to pin a new bug |
+| `CELL_COUNT` | 464 | equality |
+| `BROKEN_CELL_COUNT` | 44 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 145 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -299,7 +299,33 @@ is expanded by `ck_load::derive` into a real `impl Equals<…>` (§4c). Every OT
 composed trait is still a clause nothing reads back, and that is still a hole
 worth a cell.
 
-### 4c. The 42 BROKEN cells (ruling 2)
+### 4c. The 44 BROKEN cells (ruling 2)
+
+**Closed 2026-08-18, 45 → 44: a `String` module `const` could not be READ.**
+`a_module_const_string_does_not_fold` is fixed and renamed
+`module_const_string_is_read`. The cell had diagnosed the const FOLDER as having
+no answer for a two-word value; the real frame was narrower — the fold's literal
+reader admitted `IntLit` / `TrueKw` / `FalseKw` and `StringLit` was simply not in
+the set, so the value never reached the interner's registry and every reference
+read absence as "not a compile-time value" and refused with
+`lower: ConstUnfoldable`. The immediate was never missing: `ConstVal::Str` is
+what a `String` LITERAL in a body has always lowered to.
+
+One value form crosses one registry and there is still exactly ONE module-const
+evaluator. `ck_resolve::const_values::read_literal` decodes a `StringLit` through
+`ck_hir::decode_str_literal` — the same escape table the lexer, the checker's
+measure and `ck_lower::read_str` already share — `ck_hir::ConstScalar` gains
+`Str(Box<str>)` (losing `Copy`), and the driver's `DeclaredShape::Str` admits it
+at any declared width. Width stays the type stage's: `const t: String<2> =
+"abcdef"` is **E0702** at check time and never reaches the fold (measured), so a
+second width law in `admit` could only have converted that diagnostic into a
+silent refusal. `admit`'s `_` catch-all is gone with the fix — the mismatched
+pairs are spelled out, so the next value form added without its match line is a
+compile error rather than a const that quietly stops folding.
+
+This entry also corrects the §1 ledger row, which read 42 against a source value
+of 45 (and `CELL_COUNT` 442 against 464) before this commit — stale prose, not a
+gate; the numbers above are the source's.
 
 **Closed 2026-08-18, 43 → 42: the derive had no body.**
 `auto_derived_equals_on_a_record_does_not_lower` is fixed and renamed

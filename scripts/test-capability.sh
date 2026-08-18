@@ -47,7 +47,7 @@ CKC="$REPO_ROOT/src/rust/target/bootstrap/ckc"
 # two gates carrying their own spelling of a ratchet is how a ratchet stops
 # ratcheting. When `capability.rs` is deleted, this read fails loudly and the
 # three numbers move into this file with their provenance.
-LEDGER_SRC="$REPO_ROOT/src/rust/crates/ck_driver/tests/capability.rs"
+LEDGER_SRC="$REPO_ROOT/src/rust/crates/ck_driver/tests/capability/ledger.rs"
 
 # ---- materialize + observe one cell (internal worker mode) ------------------
 # The script re-invokes ITSELF per cell rather than inlining a `sh -c` string:
@@ -173,9 +173,13 @@ report() { failures+=("$1"); fail=1; }
 # ---- 2. the ledgers: counted, then compared ---------------------------------
 # `// STATUS:` matched at the start of a line, so a STATUS quoted inside a
 # cell's prose cannot be mistaken for the cell's own marker.
+# The visibility prefix is optional in the pattern: the constants are
+# `pub(crate)` since the ledger split (the assertions live in `main.rs`), and a
+# reader that only matched a bare `const` would go silent on a move it should
+# have refused. It refuses on no-match either way — see below.
 ledger() {
     local name="$1" value
-    value="$(sed -n "s/^const $name: usize = \([0-9]\+\);.*/\1/p" "$LEDGER_SRC")"
+    value="$(sed -n "s/^\(pub(crate) \)\?const $name: usize = \([0-9]\+\);.*/\2/p" "$LEDGER_SRC")"
     [[ -n "$value" ]] || {
         echo "capability: REFUSING — cannot read \`$name\` from $LEDGER_SRC. The ledger is the gate; a gate that cannot read its own ratchet is not a gate." >&2
         exit 2
