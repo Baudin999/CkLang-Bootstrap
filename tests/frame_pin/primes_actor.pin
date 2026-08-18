@@ -1,0 +1,41 @@
+# frame reconciliation — tests/corpus/primes_actor
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Main::ActorSpawn@Main::spawn                              declared     141  emitted      96  delta     +45
+  Main::Spawn@Main::spawn                                   declared      16  emitted      16  delta      +0
+  Main::ck_region                                           declared       0  emitted      16  delta     -16
+  Main::ck_release                                          declared       8  emitted      32  delta     -24
+  Main::ck_settle                                           declared      16  emitted       0  delta     +16
+  Main::ck_start                                            declared      24  emitted      16  delta      +8
+  Main::ck_start_at                                         declared      40  emitted      16  delta     +24
+  Main::strike                                              declared      57  emitted       0  delta     +57
+  Main::want_comp_struck                                    declared       1  emitted       0  delta      +1
+  Main::want_count                                          declared       8  emitted       0  delta      +8
+  Main::want_four_struck                                    declared       1  emitted       0  delta      +1
+  Main::want_top_prime                                      declared       1  emitted       0  delta      +1
+  Main::want_two_prime                                      declared       1  emitted       0  delta      +1
+  Meta::arena_high_water                                    declared      40  emitted      96  delta     -56
+  Meta::arena_reclaimed                                     declared      32  emitted      80  delta     -48
+  Meta::despawned                                           declared      40  emitted      96  delta     -56
+  Meta::spawned                                             declared      40  emitted      96  delta     -56
+  Meta::spawned_root                                        declared      24  emitted      64  delta     -40
+  Prelude::sizeof<Main>                                     declared       0  emitted       0  delta      +0
+  Prelude::sizeof<Supervisor>                               declared       0  emitted       0  delta      +0
+  Supervisor::Actor@Supervisor::start                       declared       8  emitted      16  delta      -8
+  Supervisor::ActorSpawn@Supervisor::spawn                  declared     560  emitted       0  delta    +560
+  Supervisor::ck_region                                     declared       0  emitted      16  delta     -16
+  Supervisor::ck_release                                    declared       8  emitted      32  delta     -24
+  Supervisor::ck_settle                                     declared      16  emitted       0  delta     +16
+  Supervisor::ck_start                                      declared      24  emitted      16  delta      +8
+  Supervisor::ck_start_at                                   declared     576  emitted      16  delta    +560
+  Time::now                                                 declared      40  emitted      64  delta     -24
+#
+# functions 31  declared 1746 B  emitted 848 B  short 12  worst -56 B

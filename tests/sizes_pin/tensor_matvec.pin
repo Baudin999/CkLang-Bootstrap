@@ -73,7 +73,3 @@ tests/corpus/tensor_matvec
     test fn many_asserts_one_body                 0 B (frame slots + body allocations)
       frame (this activation)                     0 B (frame slots + body allocations)
       stack (deepest call chain)                  0 B (frame slots + body allocations)
-
-## `ckc run --mem` — exit 42
-
-ckc: --mem: could not size the entry actor: ckc: no `actor` declared in the app at `<repo>/tests/corpus/tensor_matvec` to size

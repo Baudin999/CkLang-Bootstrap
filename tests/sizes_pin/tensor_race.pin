@@ -80,7 +80,3 @@ tests/corpus/tensor_race
     fn accum_digit                                  16 B (frame slots + body allocations)
       frame (this activation)                       16 B (frame slots + body allocations)
       stack (deepest call chain)                    16 B (frame slots + body allocations)
-
-## `ckc run --mem` — exit 42
-
-ckc: --mem: could not size the entry actor: ckc: no `actor` declared in the app at `<repo>/tests/corpus/tensor_race` to size

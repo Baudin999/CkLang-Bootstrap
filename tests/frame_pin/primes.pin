@@ -1,0 +1,14 @@
+# frame reconciliation — tests/corpus/primes
+# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
+#           rows sorted by it — no FnId is written down, so adding an unrelated
+#           stdlib page must move no pin
+# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
+# emitted:  the machine frame after regalloc (%rsp below %rbp)
+# delta:    declared - emitted; NEGATIVE is a shortfall
+#
+  Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
+  Alloc::os_release                                         declared      16  emitted      16  delta      +0
+  Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Main::strike                                              declared      57  emitted       0  delta     +57
+#
+# functions 4  declared 81 B  emitted 64 B  short 1  worst -40 B

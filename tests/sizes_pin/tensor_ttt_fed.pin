@@ -149,7 +149,3 @@ tests/corpus/tensor_ttt_fed
     test fn verified_merge_differs_from_naive_merge      896 B (frame slots + body allocations)
       frame (this activation)                            392 B (frame slots + body allocations)
       stack (deepest call chain)                         896 B (frame slots + body allocations)
-
-## `ckc run --mem` — exit 42
-
-ckc: --mem: could not size the entry actor: ckc: no `actor` declared in the app at `<repo>/tests/corpus/tensor_ttt_fed` to size
