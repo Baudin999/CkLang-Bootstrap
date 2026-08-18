@@ -88,6 +88,7 @@ const CONDEMNED_CALLS: &[&str] = &[
 /// `tests/corpus/stdlib/` 56 ·
 /// `tests/capability/` cells 15 · `ck_driver` fixtures 3.
 const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
+    ("docs/examples/console/Main.ck", 2),
     (
         "src/rust/crates/ck_driver/tests/fixtures/mem/alloc_rw_cross_module/Main.ck",
         2,
@@ -99,6 +100,10 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     (
         "tests/capability/actor_slot_static_call_with_args.cktest",
         1,
+    ),
+    (
+        "tests/capability/console_effect_reports_its_length_through_the_control_block.cktest",
+        2,
     ),
     (
         "tests/capability/defer_runs_in_reverse_at_scope_exit.cktest",
@@ -126,6 +131,22 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     (
         "tests/capability/slots_word_past_the_message_raises.cktest",
         1,
+    ),
+    (
+        "tests/capability/stdio_read_line_queues_the_rest_of_an_over_long_line.cktest",
+        2,
+    ),
+    (
+        "tests/capability/stdio_read_line_reports_end_of_input.cktest",
+        2,
+    ),
+    (
+        "tests/capability/stdio_read_line_splits_one_buffered_chunk.cktest",
+        2,
+    ),
+    (
+        "tests/capability/stdio_renders_an_integer_without_allocating.cktest",
+        2,
     ),
     ("tests/capability/tick_registers_and_fires.cktest", 1),
     ("tests/capability/tick_site_in_a_helper_fn.cktest", 1),
@@ -193,6 +214,7 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     ("tests/corpus_test_run/bytes_roundtrip/Main.ck", 2),
     ("tests/corpus_test_run/clock_tick/Main.ck", 1),
     ("tests/corpus_test_run/freestanding_mem/Main.ck", 3),
+    ("tests/corpus_test_run/console_io/Main.ck", 2),
     ("tests/corpus_test_run/html_parse/Main.ck", 5),
     ("tests/corpus_test_run/http_loopback/Main.ck", 2),
     ("tests/corpus_test_run/io_file_wayward/Main.ck", 3),
@@ -219,7 +241,29 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
 /// 2026-08-16 — 380: the repo-root `Prelude.ck` (12 sites) was deleted with
 /// the other authored root files (`b4bd800b`); its row retires and the
 /// ratchet moves down with it, as M1's own remedy prescribes.
-const CONDEMNED_ALLOC_SITES_COUNT: usize = 380;
+/// 2026-08-18 — 394: the console (`Stdio` + `effect Console`) lands, and the
+/// owner blessed 14 sites across 7 files — the acquire/release pair in five
+/// capability cells, `tests/corpus_test_run/console_io`, and
+/// `docs/examples/console`. THE RULE'S OWN REMEDY WAS FOLLOWED: an unavoidable
+/// site is an owner decision, and this one was asked and granted rather than
+/// table-edited.
+///
+/// WHY UNAVOIDABLE, and it is worth writing down because it is a finding about
+/// the SURFACE, not about these seven files. `read(2)` writes into memory the
+/// caller owns, so anything exercising a console's read side needs a writable
+/// `Region` — and `Alloc::os_acquire` is the ONLY delivered way for CkLang to
+/// obtain one. (`Floor::mmap` reaches the same syscall past this counter;
+/// `string_literal_rodata_is_nul_terminated_for_openat` does that. It was not
+/// used here: the same allocation with the gate's name filed off is not a
+/// smaller number, it is a wrong one.)
+///
+/// The three units themselves — `Stdio.ck`, `Console.ck`, `StdioConsole.ck` —
+/// hold ZERO sites and appear nowhere in this table. That was the design
+/// constraint, and it is what lets the console port to the self-hosted stdlib,
+/// which excises `Alloc` entirely. These 14 sites are in what EXERCISES the
+/// console, never in the console. When the slot model gives a program placed
+/// memory, all 14 retire together and this ratchet moves down by 14.
+const CONDEMNED_ALLOC_SITES_COUNT: usize = 394;
 
 /// The string literals that, paired with a lookup marker, make a locate-by-name
 /// seam onto the condemned surface.

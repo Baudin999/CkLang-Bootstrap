@@ -198,15 +198,15 @@ in. See [chapter 9](09-actors.md).
 Everything else is written in CkLang, over these leaves. Nothing above the floor
 is `= intrinsic`.
 
-This repo's oracle standard library (`tests/corpus/stdlib`) holds **38 units**:
+This repo's oracle standard library (`tests/corpus/stdlib`) holds **41 units**:
 
 ```
 Actor      Alloc       Arena     Assert    AssertActor  BootEntry  Bootstrap
-Bounds     Bytes       Clock     Floor     Grammar      Http       List
-LiteralDSL Log         Mailbox   Meta      Net          Operators  Panic
-Prelude    Program     Ring      RouteParser  Slots     StdoutLog  Supervisor
-Tcp        Tensor      Test      TestBootstrap  Tick    Time       Types
-Udp        Verdict     Wayward
+Bounds     Bytes       Clock     Console   Floor        Grammar    Http
+List       LiteralDSL  Log       Mailbox   Meta         Net        Operators
+Panic      Prelude     Program   Ring      RouteParser  Slots      Stdio
+StdioConsole  StdoutLog  Supervisor  Tcp   Tensor       Test
+TestBootstrap  Tick     Time      Types    Udp          Verdict    Wayward
 ```
 
 The tiers, and what each owns:
@@ -224,6 +224,7 @@ The tiers, and what each owns:
 | `Panic` | the raise transport |
 | `Assert`, `Verdict`, `AssertActor`, `Test`, `TestBootstrap` | the test floor and its verdict aggregator |
 | `Meta`, `Log`, `StdoutLog` | the observability wire format and its sinks |
+| `Stdio`, `Console`, `StdioConsole` | the console: fd 0/1/2 direct, the effect over it, and its provider — see below |
 | `Time`, `Tick`, `Clock` | the wall clock (nanoseconds, one clock) and the recurring tick |
 | `Alloc`, `Arena` | the allocation tier — see below |
 | `Net`, `Tcp`, `Udp`, `Http`, `RouteParser` | the network stack |
@@ -239,6 +240,105 @@ the module that owns it:
   bounds.
 - **A module grows by demand, never speculatively.** `Meta` ships the events its
   closure actually emits; the rest enter with the first page that emits one.
+
+---
+
+## The console
+
+Two of those leaves — `write_bytes` and `read_bytes` — are the whole of standard
+input and output. `Stdio` is what they look like once they are a library, and
+the shape of a console program is this: **DELIVERED**.
+
+```ck
+mod Main
+
+fn main() -> Int effect Console {
+   let region = Alloc::os_acquire(4096::usize);
+   let ctl    = Alloc::slice(region, 0::usize, 40::usize);
+   let buf    = Alloc::slice(region, 64::usize, 256::usize);
+   let out    = Alloc::slice(region, 320::usize, 256::usize);
+
+   Console::line("what is your name?"::String);
+
+   Stdio::prepare(ctl, 256, 64);
+   Console::read_line(ctl, buf, out);
+   let n = Stdio::last_len(ctl);
+
+   Stdio::out("hello, "::String);
+   Stdio::write_region(1::i64, out, match n > 0 { true -> n  false -> 0 });
+   Stdio::newline(1::i64);
+
+   Alloc::os_release(region);
+   match n > 0 { true -> 0  false -> 1 }
+}
+```
+
+```
+$ src/rust/target/bootstrap/ckc sizes docs/examples/console --stdlib tests/corpus/stdlib
+docs/examples/console/Main.ck
+  fn main                       72 B (frame slots + body allocations)
+```
+
+Four things in that program are not decoration, and each is a law showing
+through.
+
+**The three regions are the caller's.** Nothing in `Stdio` allocates. That is
+not thrift — `Alloc` is condemned scaffolding (the next section), and the
+self-hosted standard library does not have it at all, so a console resting on it
+would not port. The visible price is paid twice: `Stdio::line` is **two** writes
+rather than one, because a single write would need `s ++ "\n"` and `++` mmaps a
+fresh region per call; and integers render through `Stdio::int_into(scratch, n)`
+rather than `Prelude::show_i64`, which mmaps twice and releases one of them.
+
+**End of input is `-1`, and it could not have been anything else.** `String` is
+structurally non-empty ([chapter 3](03-types.md)), so a reader cannot say "the
+input is over" by returning `""` — that value does not exist, and if it did it
+would collide with an empty line. `match` over a union is not delivered either
+([chapter 15](15-gaps.md), probe `07`), so it cannot be an `Option`. What is left
+is an `Int` sentinel. Cell:
+`tests/capability/stdio_read_line_reports_end_of_input`.
+
+**The length comes back through `ctl`, not through the call.** `Console::read_line`
+returns `Unit`. Binding an effect operation's *result* in a free `fn` gives that
+frame a slot the size walk cannot resolve, and an entry with an unbounded
+footprint is refused at the `E0760` door — the cell
+`a_stateful_provider_operation_dispatches_from_a_free_fn` discards its own
+results for exactly this reason. So the operation reports its length the way
+everything else bounded here reports one: through a region the caller already
+owns. Cell: `console_effect_reports_its_length_through_the_control_block`.
+
+**One `read`(2) is not one line.** A terminal hands over a line per call; a pipe
+hands over the whole input in one. `Stdio` refills its chunk only when the cursor
+has spent the last one, so one `read_line` consumes one line either way — which
+is what lets a console-reading program be gated by a scripted test with no
+terminal anywhere. `Stdio::script` is that idea named: it declares a buffer
+already full and never refillable, so the scanner walks a multi-line chunk and
+then reports end of input with no descriptor touched. Cells:
+`stdio_read_line_splits_one_buffered_chunk` and
+`stdio_read_line_queues_the_rest_of_an_over_long_line` — the second because a
+line longer than `out` is **cut and queued**, never dropped.
+
+`Console` is the effect and `Stdio` the direct call; `StdioConsole` is the
+provider between them. Reach for the effect when the sink should be selectable
+per environment (`config.{env}.ck`, as `tests/corpus_test_run/config_di` does it
+for `Log`), and for `Stdio` when it should not.
+
+Two things this does **not** deliver, said plainly:
+
+- **The bundled test mock is declared, not dispatched to.** An `effect`'s `test`
+  block is part of its contract, so `Console` has one; but a `test fn` calling
+  `Console::line` reaches `StdioConsole` and the bytes land on fd 1. `Log`
+  behaves identically at that position. Capturing a console under test is a
+  second provider bound in `config.test.ck`, which works today. **DESIGNED.**
+- **No gate in this repo feeds a program real bytes on fd 0.**
+  `scripts/test-corpus-test-run.sh` runs every app with stdin closed, so
+  `tests/corpus_test_run/console_io` proves the descriptor path at one position —
+  end of input — and covers the rest through `Stdio::script`. Feeding a live
+  descriptor needs a `stdin:` key in `run.md`; `ckc run --interactive` already
+  exists on the driver side. **DESIGNED.**
+
+Raw single keypresses are not here either, and will not be: that needs `termios`,
+and the floor does not have it.
 
 ---
 

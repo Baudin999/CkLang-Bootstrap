@@ -1,0 +1,56 @@
+mod Console
+
+"""
+The console as an EFFECT — the dispatched, provider-selected, mockable face of
+`Stdio`. The effect itself is self-specifying (its operation signatures ARE the
+contract) and lives in Console.ck; this header carries the prose and the
+supporting type. Operations are ROWLESS: the capability IS the effect, and the
+descriptors live in the provider.
+
+TWO SURFACES, ONE MECHANISM, AND WHICH TO REACH FOR. `Stdio::line("hi")` is the
+direct call — one syscall, no dispatch, nothing to configure, and it is what
+the stdlib's own units and the freestanding floor tests use. `Console::line`
+names the INTERFACE: the calling `fn` carries `effect Console` in its row and a
+provider is resolved — automatically while `StdioConsole` is the only one in
+the closure, and in `config.{env}.ck` once a project adds a second (the
+`config_di` corpus app is that shape for `Log`). Pick the effect when the sink
+should be configurable per environment; pick `Stdio` when it should not.
+
+THE BUNDLED MOCK IS DECLARED, NOT DISPATCHED TO — measured, 2026-08-18. An
+`effect`'s `test` block is part of its contract, so it is written below; but a
+`test fn` calling `Console::line` reaches `StdioConsole` and the bytes land on
+fd 1. `Log` behaves identically at the same position (`Log::info` in a `test fn`
+prints through `StdoutLog`), so this is the test path's provider resolution, not
+something this effect does differently. Log.ckh's claim that "the test path
+resolves the bundled mock automatically" does not hold at this position and is
+not repeated here. A project that needs its console captured or silenced under
+test writes a second provider and binds it in `config.test.ck`, which is
+delivered and is the honest route today.
+
+EVERY OPERATION RETURNS `Unit`, AND THAT IS NOT A STYLE CHOICE. Binding an
+effect operation's result in a free `fn` gives the frame a slot whose type the
+size walk leaves unresolved, and an entry with an unbounded footprint is
+refused at the E0760 door — pinned by
+`tests/capability/a_stateful_provider_operation_dispatches_from_a_free_fn`,
+which discards its own results for exactly this reason. So `read_line` reports
+its length the way every other bounded thing in this tree reports one: through
+a caller-owned region. `ctl[32]` holds the byte count after the call, or `-1`
+at end of input. When that gap closes, an `-> Int` operation becomes spellable
+and this paragraph is the thing to delete.
+
+INPUT NEEDS NO MOCK, WHICH IS WHY THE `test` BLOCK ONLY CAPTURES OUTPUT.
+`Stdio::read_line` refills from fd 0 only when the buffered chunk is spent, so
+a test that seeds `buf` with its script and leaves `ctl`'s `cap` at 0 gets that
+script and then a clean end of input — no descriptor, no terminal, no pipe, no
+provider swap. Scripted console input is a pre-seeded buffer, so the mock has
+nothing to add and does not pretend otherwise; it records what was WRITTEN,
+which is the half a test cannot otherwise observe.
+"""
+
+/// <summary>One captured console write — the text, and which stream it was
+/// bound for. What the bundled test mock records; the production provider
+/// sends it to the descriptor instead.</summary>
+record ConsoleWrite composes Equals {
+  to:   Int,
+  text: String,
+}

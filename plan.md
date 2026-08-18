@@ -288,6 +288,17 @@ clause with no matching impl checks clean. That is itself a hole worth a cell.
 
 ### 4c. The 43 BROKEN cells (ruling 2)
 
+**Opened 2026-08-18, 43 → 44: `a_floor_load_in_a_test_fn_body_does_not_lower`.**
+Found building the console (§4g). `Floor::load::<T>` written directly in a
+`test fn` body reaches codegen unresolved; the `Floor::store` beside it lowers,
+and the same load reached through a cross-module `fn` (`Alloc::read`) lowers on
+both entries. So it is which bodies the test entry stamps, not the leaf —
+`ck_driver::compile::test_compile::merged_dispatch` scans cross-module bodies as
+its third input, and a leaf written in the test body itself is not in that scan.
+Blocks nothing: the console reads its control block through `Stdio::last_len`,
+a cross-module call and the better surface regardless. The raise is the one the
+gate's own message sanctions ("pinning a newly found bug is good work").
+
 **Closed 2026-08-18, 44 → 43: the head-shape tail.**
 `data_variant_does_not_lift_to_its_union_across_a_module` is fixed and renamed
 `data_variant_lifts_…`. `ck_types::lift::lift_type_expr`'s two-segment
@@ -459,6 +470,53 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
   prose and had drifted. `app.rs` carries a written rationale ("the type stage
   belongs to the check command") — changing it is an architecture decision, not
   a fix. Highest-value structural follow-up in this file.
+
+### 4g. The console landed, and the shape of what it cost (2026-08-18)
+
+`Stdio` / `effect Console` / `StdioConsole` are in `tests/corpus/stdlib`, with
+six capability cells, `tests/corpus_test_run/console_io`, and a section in
+`docs/13-floor.md`. Demand: the self-hosted compiler already takes its input
+through `Floor::read_bytes(0, …)` (`fn_main_declares_a_parameter`'s prose) and
+writes diagnostics, and `tests/corpus/ml_tictactoe` had hand-written a console —
+a `say`, a byte writer, and a buffered fd-0 reader with its own control block —
+which is the standard library admitting it had none.
+
+**Three constraints wrote the API, and each is a gap showing through.** Worth
+keeping because the next unit above the floor will hit the same three:
+
+1. **No `Alloc`, so no `++` and no `show_i64`.** `Alloc` is condemned and the
+   self-hosted stdlib excises it, so `Stdio::line` is two writes rather than one
+   (`s ++ "\n"` mmaps) and integers render through `Stdio::int_into(scratch, n)`
+   rather than `Prelude::show_i64` (which mmaps twice and releases one). The
+   three units hold ZERO condemned sites; the 14 blessed sites (§ the M1 table)
+   are all in what exercises them.
+2. **End of input is `-1`** because `String` is structurally non-empty and
+   `match` over a union does not lower — so it cannot be `""`, `Option`, or
+   `Result`. An Int sentinel is what was left, not what was preferred.
+3. **`Console`'s operations all return `Unit`**, because binding an effect
+   operation's result in a free `fn` leaves the frame slot unresolved and E0760
+   shuts the door. `read_line` reports its length at `ctl[32]`, read back through
+   `Stdio::last_len`. Close that gap and `-> Int` becomes spellable, and the
+   whole control block gets simpler rather than being deleted.
+
+**The finding worth acting on: a program still needs `Floor` and `Alloc` to use
+the console.** `Stdio` hides the syscalls, but its input half needs a writable
+`Region` and three of them, and CkLang has exactly one way to get one:
+`Alloc::os_acquire`. So an app opens with `Alloc::os_acquire` + `Alloc::slice`
+before it can read a line, and both names are condemned scaffolding. `prepare` /
+`script` / `last_len` were added to stop callers hand-poking `ctl`'s offsets with
+`Floor::store`, which removed the floor from the read path — but nothing here can
+remove the acquisition, because the memory has to come from somewhere and the
+slot model is not built. The retirement of these 14 sites is the same work item
+as the retirement of `Alloc` itself (§4a, `plan_determinism`); a `Console` that
+carries its own placed buffers is what that work makes possible, and this unit is
+now a concrete consumer waiting on it.
+
+**Also measured, and it is a defect in prose:** `Log.ckh` claims "the test path
+resolves the bundled mock automatically". It does not — `Log::info` in a `test fn`
+prints through `StdoutLog`, and `Console::line` behaves the same. `Console.ckh`
+says so instead of repeating it. `Log.ckh`'s sentence is still there and is still
+false; correcting it is a one-line edit nobody has been asked for yet.
 
 ---
 

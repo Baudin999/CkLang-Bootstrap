@@ -1,0 +1,62 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the `Console` effect's `read_line` — a `Unit`-returning operation
+//       carrying a `Region` across the boundary and answering through it.
+//
+// Law:     binding an effect operation's RESULT in a free `fn` gives that frame
+//          a slot whose type the size walk leaves unresolved, and an entry with
+//          an unbounded footprint is refused at the E0760 door — pinned by
+//          `a_stateful_provider_operation_dispatches_from_a_free_fn`, which
+//          discards its own results for that reason. An operation that must
+//          report a length therefore cannot RETURN one, and reports it the way
+//          every other bounded thing here does: through a region the caller
+//          owns. This cell is that design decision, observable.
+// Position: three `Region` arguments across one operation boundary (six words,
+//          each argument two — the ABI ceiling `Wayward.ckh` names), dispatched
+//          to the effect's only provider, `StdioConsole`.
+//
+// DISCRIMINATING: the same script is read TWICE and the two answers differ —
+// `2` then `-1`. A dispatch that reached no provider, or reached one that did
+// nothing, leaves `ctl`'s length word at the `0` `Stdio::script` seeded, which
+// is neither. And the byte written into `out` is checked, so an operation that
+// updated the control block without carrying the buffer through fails too: the
+// three regions must ALL arrive, not just the one holding the answer.
+
+mod Main
+
+fn main() -> Int effect Console {
+  let region = Alloc::os_acquire(4096::usize);
+  let ctl    = Alloc::slice(region, 0::usize, 40::usize);
+  let buf    = Alloc::slice(region, 64::usize, 256::usize);
+  let out    = Alloc::slice(region, 320::usize, 256::usize);
+
+  Bytes::put(buf, 0, 97::u8);
+  Bytes::put(buf, 1, 98::u8);
+  Bytes::put(buf, 2, 10::u8);
+  Stdio::script(ctl, 3, 64);
+
+  Console::read_line(ctl, buf, out);
+  let n  = Stdio::last_len(ctl);
+  let b0 = Bytes::at(out, 0)::Int;
+  let b1 = Bytes::at(out, 1)::Int;
+
+  Console::read_line(ctl, buf, out);
+  let m = Stdio::last_len(ctl);
+
+  Alloc::os_release(region);
+  match n == 2 {
+    false -> 10
+    true  -> match b0 == 97 {
+      false -> 11
+      true  -> match b1 == 98 {
+        false -> 12
+        true  -> match m == (0 - 1) { false -> 13  true -> 42 }
+      }
+    }
+  }
+}
+
+# capability
+
+runs: 42

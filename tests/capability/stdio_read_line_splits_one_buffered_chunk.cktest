@@ -1,0 +1,65 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `Stdio::read_line` taking TWO lines out of ONE buffered chunk — the
+//       property that makes a console reader gate-able without a terminal.
+//
+// Law:     a `read`(2) returns whatever the kernel has, not a line: a terminal
+//          hands over one line per call and a pipe hands over the whole input in
+//          one. A reader that consumed a chunk per line would therefore behave
+//          differently under a TTY and under a scripted test, and the scripted
+//          green would say nothing about the interactive run. So the chunk is
+//          refilled only when its cursor is spent, and the cursor is the
+//          caller's — `ml_tictactoe`'s `next_move_cell` found this and this unit
+//          generalizes it.
+// Position: `"ab\ncd\n"` pre-filled and declared unrefillable, so all three
+//          answers — two lines and the end — come out of ONE buffer with no
+//          descriptor read at all.
+//
+// DISCRIMINATING: the second line's FIRST byte is checked. A reader that split
+// on the terminator but forgot to advance past it would return length 2 for the
+// second line as well, holding "b\n" or "cd" shifted by one; only reading the
+// byte tells those apart. The terminator itself is checked by absence — the
+// lines are length 2, not 3, so it was consumed and not stored.
+
+mod Main
+
+fn main() -> Int {
+  let region = Alloc::os_acquire(4096::usize);
+  let ctl    = Alloc::slice(region, 0::usize, 40::usize);
+  let buf    = Alloc::slice(region, 64::usize, 256::usize);
+  let out    = Alloc::slice(region, 320::usize, 256::usize);
+
+  Bytes::put(buf, 0, 97::u8);
+  Bytes::put(buf, 1, 98::u8);
+  Bytes::put(buf, 2, 10::u8);
+  Bytes::put(buf, 3, 99::u8);
+  Bytes::put(buf, 4, 100::u8);
+  Bytes::put(buf, 5, 10::u8);
+  Stdio::script(ctl, 6, 64);
+
+  let l1 = Stdio::read_line(ctl, buf, out);
+  let a0 = Bytes::at(out, 0)::Int;
+  let l2 = Stdio::read_line(ctl, buf, out);
+  let c0 = Bytes::at(out, 0)::Int;
+  let l3 = Stdio::read_line(ctl, buf, out);
+
+  Alloc::os_release(region);
+  match l1 == 2 {
+    false -> 10
+    true  -> match a0 == 97 {
+      false -> 11
+      true  -> match l2 == 2 {
+        false -> 12
+        true  -> match c0 == 99 {
+          false -> 13
+          true  -> match l3 == (0 - 1) { false -> 14  true -> 42 }
+        }
+      }
+    }
+  }
+}
+
+# capability
+
+runs: 42

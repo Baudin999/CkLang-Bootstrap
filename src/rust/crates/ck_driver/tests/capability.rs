@@ -94,7 +94,19 @@ use ck_driver::run::RunError;
 // `list_literal_at_the_declared_maximum` (128 elements, runs) and
 // `list_literal_past_the_declared_maximum_refuses` (129, E0148). Both marked,
 // neither BROKEN, so the other two ratchets do not move.
-const CELL_COUNT: usize = 440;
+//
+// The console, 2026-08-18: 440 -> 446. `Stdio` + `effect Console` land as the
+// standard library's console (`tests/corpus/stdlib/Stdio.ck`), and six cells
+// land with them. Five are WORKS and pin the unit's own laws — allocation-free
+// integer rendering, the `-1` end-of-input sentinel that exists because
+// `String` cannot be empty, one chunk splitting into two lines, an over-long
+// line keeping its tail, and the effect answering through a caller's region
+// because an operation may not return a length. The sixth is BROKEN and was
+// found by building them: `a_floor_load_in_a_test_fn_body_does_not_lower`, so
+// `BROKEN_CELL_COUNT` moves 43 -> 44 in this commit. It blocked nothing — the
+// console routes around it through `Stdio::last_len`, which is the better
+// surface regardless.
+const CELL_COUNT: usize = 446;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -558,7 +570,16 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // rename, so `CELL_COUNT` holds at 440) and declares `runs: 42`. It carried an
 // OWNER CALL — "is a variant module-private in element position?" — which the
 // fix answers: it is not, in any position.
-const BROKEN_CELL_COUNT: usize = 43;
+// The console, 2026-08-18: 43 -> 44, and this is the raise the gate's own
+// message sanctions ("pinning a newly found bug is good work"). Building
+// `Stdio` found that `Floor::load::<Int>` written directly in a `test fn` body
+// reaches codegen unresolved while the `Floor::store` one line above it lowers,
+// and while the SAME load reached through a cross-module `fn` (`Alloc::read`)
+// lowers on both entries — so the defect is which bodies the test entry stamps,
+// not the leaf. Pinned by `a_floor_load_in_a_test_fn_body_does_not_lower`. It
+// blocks nothing: the console reads its control block through
+// `Stdio::last_len`, a cross-module call that was the better surface anyway.
+const BROKEN_CELL_COUNT: usize = 44;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

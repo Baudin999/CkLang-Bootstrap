@@ -1,0 +1,60 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — one entry lowers a `Floor::load` and the other does not, and
+//         nothing about the load differs between them. `ckc run` compiles this
+//         body; `ckc test` refuses it, at the load, naming an IR form.
+// CELL: `Floor::load::<Int>` written DIRECTLY in a `test fn` body.
+//
+// Law:     owner ruling #41 — "a test binary is a program; one law, no shadow
+//          language". A `test fn` body is CkLang, lowered by the same passes as
+//          `fn main`'s, so a form that lowers on one entry lowers on the other.
+//          That is the whole content of the ruling, and this position breaks it.
+// Position: ONE load, of one byte, out of a string literal's own rodata. There
+//          is no allocation, no store, no control block and no second statement
+//          — everything that could be a co-factor is gone, so what the cell
+//          pins is the load and the entry, and nothing else.
+//
+// WHAT THE MACHINE SAYS TODAY (probed 2026-08-18):
+//   `ckc outcome . --entry test` -> codegen: Unsupported
+//   `ckc outcome .`              -> the same page compiles (the body is inert
+//                                   on the run entry, which is why the cell is
+//                                   declared at `entry: test`)
+//   `Floor::store::<Int>(..)`    -> lowers in a test body, at the same position
+//   `Alloc::read::<Int>(r, 0)`   -> lowers on BOTH entries
+// The third line is the shape of the bug. `Alloc::read` is a cross-module `fn`
+// whose own body is that same `Floor::load`, and the test path stamps
+// cross-module bodies (`ck_driver::compile::test_compile::merged_dispatch`
+// scans them as its third input) while a floor leaf written in the test body
+// itself reaches codegen unresolved. So the defect is in WHICH bodies the test
+// entry scans, not in the leaf.
+//
+// WHY THIS CELL EXISTS AND WHAT IT DID NOT BLOCK. It was found building `Stdio`
+// (the standard library's console): a test asserting on `Stdio::read_line`'s
+// result had to read the length out of the caller's control block, and the
+// obvious spelling — `Floor::load::<Int>(Floor::address_at(ctl, 32::usize))` —
+// refused. It did NOT block the unit. `Stdio::last_len(ctl)` is a better surface
+// anyway (the control block's layout is the unit's business, not its caller's),
+// and being cross-module it lowers on both entries. So the console routed
+// around this and the cell records the wall, per CLAUDE.md §2 step 4.
+//
+// THE FIX THIS CELL IS WAITING FOR: the test entry stamping floor leaves written
+// in test bodies the way it already stamps them in the cross-module bodies it
+// scans. Then this cell fails, printing `tests: 1 passed, 0 failed`, and is
+// rewritten to WORKS in the same commit.
+
+mod Main
+
+actor Main {
+  fn spawn() {}
+  test {}
+}
+
+test fn a_load_in_a_test_body() effect Assert {
+  let v = Floor::load::<u8>(Floor::address_at(Bytes::of_str("A"::String), 0::usize));
+  Assert::equal(v::Int, 65, "the literal's first byte is 'A'");
+}
+
+# capability
+
+entry: test
+codegen: Unsupported

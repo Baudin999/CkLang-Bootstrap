@@ -1,0 +1,50 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `Stdio::int_into` — decimal rendering into a CALLER'S region, the
+//       allocation-free counterpart of `Prelude::show_i64`.
+//
+// Law:     the standard library's console may not depend on `Alloc`. `Alloc` is
+//          CONDEMNED (Alloc.ckh, #49/#52) and the self-hosted stdlib excises it,
+//          so anything in `Stdio` that allocated would not port. `show_i64` is
+//          exactly that shape — two `Alloc::os_acquire` calls per number, one of
+//          them never released — which is why the console cannot call it and
+//          renders into a region the caller already owns instead.
+// Position: a NEGATIVE value, so the sign path and the digit path are both
+//          exercised, and ZERO, which is the one input whose digit count is not
+//          derived from a division that runs.
+//
+// DISCRIMINATING, not merely clean: the cell reads the rendered BYTES back, not
+// just the returned width. A renderer that got the width right and the digits
+// wrong — laying them left-to-right, or negating before dividing — passes a
+// length check and fails this one. The last digit is read at offset 5 because a
+// six-byte "-12345" puts it there and nowhere else.
+
+mod Main
+
+fn main() -> Int {
+  let r  = Alloc::os_acquire(64::usize);
+  let n  = Stdio::int_into(r, 0 - 12345);
+  let b0 = Bytes::at(r, 0)::Int;
+  let b5 = Bytes::at(r, 5)::Int;
+  let z  = Stdio::int_into(r, 0);
+  let z0 = Bytes::at(r, 0)::Int;
+  Alloc::os_release(r);
+  match n == 6 {
+    false -> 10
+    true  -> match b0 == 45 {
+      false -> 11
+      true  -> match b5 == 53 {
+        false -> 12
+        true  -> match z == 1 {
+          false -> 13
+          true  -> match z0 == 48 { false -> 14  true -> 42 }
+        }
+      }
+    }
+  }
+}
+
+# capability
+
+runs: 42

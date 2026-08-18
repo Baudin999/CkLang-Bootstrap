@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `Stdio::read_line` at END OF INPUT — the position that cannot be
+//       spelled as a value.
+//
+// Law:     `String` is structurally non-empty (docs/03-types.md), so a console
+//          reader may not report "the input is over" as `""` — an empty line and
+//          an ended stream would be the same value. `match` over a union is not
+//          delivered either (docs/15-gaps.md, probe 07), so it cannot be an
+//          `Option` or a `Result`. What is left is an Int sentinel, and `-1` is
+//          it. This cell is that reasoning made observable.
+// Position: an EMPTY script (`Stdio::script(ctl, 0, 64)`) — zero buffered bytes
+//          and a refill capacity of 0, so the scanner's refill is a 0-byte read
+//          and the answer does not depend on what fd 0 happens to be under the
+//          harness. The cell states a property of the READER, not of the
+//          environment it was run in.
+//
+// DISCRIMINATING: `-1` is checked in BOTH places it must appear — the returned
+// value and `Stdio::last_len`, which is the only way a caller of the `Console`
+// effect's `Unit`-returning operation can see it. A reader that returned the
+// sentinel but left the control block holding 0 would pass the first check and
+// fail the second, and it is the second that every effect caller depends on.
+
+mod Main
+
+fn main() -> Int {
+  let region = Alloc::os_acquire(4096::usize);
+  let ctl    = Alloc::slice(region, 0::usize, 40::usize);
+  let buf    = Alloc::slice(region, 64::usize, 256::usize);
+  let out    = Alloc::slice(region, 320::usize, 256::usize);
+  Stdio::script(ctl, 0, 64);
+  let n = Stdio::read_line(ctl, buf, out);
+  let m = Stdio::last_len(ctl);
+  Alloc::os_release(region);
+  match n == (0 - 1) {
+    false -> 10
+    true  -> match m == (0 - 1) { false -> 11  true -> 42 }
+  }
+}
+
+# capability
+
+runs: 42

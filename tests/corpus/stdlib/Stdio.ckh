@@ -1,0 +1,141 @@
+mod Stdio
+
+"""
+Stdio — the three standard descriptors, in PURE CkLang over the floor. The
+public surface; the implementation is in Stdio.ck.
+
+NOT C's `<stdio.h>`. There is no `FILE`, no stream object, no hidden buffer on
+the write side, and no libc anywhere near it: every operation here is one
+`Floor::write_bytes` / `Floor::read_bytes` — the `write`(2) / `read`(2) syscall
+the compiler emits through the hand-asm `ck_syscall` trampoline. The name says
+which descriptors it speaks for (0, 1, 2) and nothing more.
+
+WHY IT EXISTS. `tests/corpus/ml_tictactoe/Main.ck` hand-wrote this unit: a
+`say`, a one-byte writer through a scratch region, and `next_move_cell` — a
+buffered fd-0 reader with a two-word control block. An app writing its own
+line reader is the standard library admitting it has no console, so the reader
+is here, once, and that app's shape is what the input half below is.
+
+TWO DEPENDENCIES, AND `Alloc` IS NOT ONE. This unit reaches `Floor` and the
+four Alloc-free selectors of `Bytes` (`at`, `put`, `of_str`, `str_len`), and
+nothing else. That is deliberate and it is a portability contract, not taste:
+`Alloc` is CONDEMNED (Alloc.ckh, #49/#52) and the self-hosted stdlib excises it
+altogether, so a console built on it would not port. The two costs are visible
+in this file's shape — no `++` (its `Concat` impl mmaps per call, Prelude.ck),
+so `line` is TWO writes rather than one; and no `Prelude::show_i64` (which
+mmaps twice and releases one), so integers render into a caller's scratch.
+
+OUTPUT IS UNBUFFERED. One call, one syscall. `line` is two — the message, then
+the single `"\n"` byte. That is a deliberate trade of a syscall against an
+allocation: `out(s ++ "\n")` would be one write and one `mmap`, and would drag
+`Alloc` into the unit. A caller that wants one syscall renders into its own
+region and calls `write_region`.
+
+INPUT STATE IS THE CALLER'S. A module cannot hold state (capability cell
+`a_provider_module_cannot_hold_state` — refusing is the law), so the read
+cursor lives in a caller-owned control region, the idiom `Bytes.ck` and
+`io_file_wayward` already use. `ctl` is 40 bytes of 8-byte `Int` words:
+
+```
+   0: fill     bytes currently held in `buf`                 (managed here)
+   8: cursor   read position within `buf`                    (managed here)
+  16: cap      `buf`'s capacity in bytes           SEEDED BY THE CALLER
+  24: limit    `out`'s capacity in bytes           SEEDED BY THE CALLER
+  32: len      the last `read_line` result, -1 at EOF        (written here)
+```
+
+An mmap'd region arrives zeroed, so only `cap` and `limit` need seeding; a
+`cap` left at 0 makes every refill a 0-byte read, which reads as immediate EOF.
+"""
+
+// ── Output ────────────────────────────────────────────────────────────────
+
+/// <summary>Write `s`'s bytes to `fd` — one `write`(2), no newline, no
+/// buffering. The general form the two named descriptors below ride on.</summary>
+fn write_str(fd: i64, s: String) -> Unit
+
+/// <summary>Write `s`'s bytes to standard output (fd 1). One syscall, no
+/// trailing newline.</summary>
+fn out(s: String) -> Unit
+
+/// <summary>Write `s`'s bytes to standard error (fd 2). One syscall, no
+/// trailing newline.</summary>
+fn err(s: String) -> Unit
+
+/// <summary>Write `s` to standard output followed by one `"\n"` byte — TWO
+/// writes, never a concatenation (see the module prose: `++` allocates).</summary>
+fn line(s: String) -> Unit
+
+/// <summary>`line`'s standard-error twin: `s`, then `"\n"`, both to fd 2.</summary>
+fn err_line(s: String) -> Unit
+
+/// <summary>Write the single byte `"\n"` to `fd`.</summary>
+fn newline(fd: i64) -> Unit
+
+/// <summary>Write the first `len` bytes of `r` to `fd` — the rendered-buffer
+/// form: a caller that built its own bytes (a board, a table, a number) emits
+/// them in one syscall without a `String` in between.</summary>
+fn write_region(fd: i64, r: Region, len: Int) -> Unit
+
+/// <summary>Write one byte to `fd` through `scratch`, a caller-owned region of
+/// at least one byte. The byte is stored at `scratch[0]` and written from
+/// there — the floor writes from memory, so a single byte still needs an
+/// address.</summary>
+fn write_byte(fd: i64, scratch: Region, b: u8) -> Unit
+
+// ── Numbers, without allocating ───────────────────────────────────────────
+
+/// <summary>Render `n` in decimal into `scratch` (at least 20 bytes) and
+/// return the byte length written, starting at offset 0. Negative values carry
+/// a leading `'-'`. `i64::MIN`-exact: digits are drawn from signed remainders
+/// and the value is never negated. The allocation-free counterpart of
+/// `Prelude::show_i64`, which mmaps.</summary>
+fn int_into(scratch: Region, n: Int) -> Int
+
+/// <summary>Render `n` in decimal into `scratch` and write it to `fd` —
+/// `int_into` followed by `write_region`, the whole number in one syscall and
+/// no allocation.</summary>
+fn write_int(fd: i64, scratch: Region, n: Int) -> Unit
+
+// ── Input: the control block ──────────────────────────────────────────────
+
+/// <summary>Prepare `ctl` to read standard input: nothing buffered, `buf`
+/// refilled `cap` bytes at a time, lines cut at `limit`. Call it once before
+/// the first `read_line`; a `ctl` reused across two streams needs it again, or
+/// it starts with the previous stream's cursor.</summary>
+fn prepare(ctl: Region, cap: Int, limit: Int) -> Unit
+
+/// <summary>Prepare `ctl` over a buffer the caller has ALREADY filled with
+/// `filled` bytes, and never refill it — SCRIPTED input. What follows those
+/// bytes is end of input, with no descriptor read at all, which is what makes
+/// a console-reading program testable with no terminal and no pipe.</summary>
+fn script(ctl: Region, filled: Int, limit: Int) -> Unit
+
+/// <summary>The last `read_line` result — its byte count, or `-1` at end of
+/// input. This is how a caller of `Console::read_line` learns the length, that
+/// operation being unable to return one (Console.ckh).</summary>
+fn last_len(ctl: Region) -> Int
+
+// ── Input ─────────────────────────────────────────────────────────────────
+
+/// <summary>One raw `read`(2) of at most `cap` bytes from standard input into
+/// `buf`. Returns the byte count: `0` is end of input, a negative value is the
+/// kernel's error. No buffering, no `ctl` — the unmediated leaf, for a caller
+/// that owns its own framing.</summary>
+fn read_chunk(buf: Region, cap: Int) -> Int
+
+/// <summary>The next byte of standard input as an `Int` in `0..255`, or `-1`
+/// at end of input. Refills `buf` from fd 0 only when the previous chunk is
+/// spent, so one call consumes exactly one byte whether stdin is a terminal
+/// (one line per read) or a pipe (the whole input in one read). `ctl` carries
+/// the cursor; see the module prose for its layout.</summary>
+fn read_byte(ctl: Region, buf: Region) -> Int
+
+/// <summary>Read one line of standard input into `out`, returning its length
+/// in bytes — the `"\n"` excluded and not stored. At end of input with nothing
+/// read it returns `-1`; a final unterminated line returns its length. A line
+/// longer than `ctl`'s `limit` is cut at `limit` and the rest stays queued for
+/// the next call. The length is also stored at `ctl[32]`, which is how the
+/// `Console` effect's `Unit`-returning operation reports it. `out` must hold
+/// at least one byte.</summary>
+fn read_line(ctl: Region, buf: Region, out: Region) -> Int

@@ -1,0 +1,64 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a line LONGER than the caller's `out` — cut at the limit, with the
+//       remainder still queued rather than dropped.
+//
+// Law:     bounded-everything (docs/03-types.md) forbids growing `out` to fit
+//          the input, so a reader given more bytes than its destination holds
+//          has exactly two honest options: refuse, or cut and keep the rest.
+//          Silently discarding the tail is the third, and it is the one that
+//          loses data without telling anyone — Law 4 counts an under-report as
+//          wrong in the same way an over-report is. This reader cuts and keeps.
+// Position: a five-byte line into a THREE-byte limit, so the cut is inside the
+//          line rather than at its terminator, and the remainder is read back to
+//          prove it survived.
+//
+// DISCRIMINATING: the SECOND call's bytes are checked, not just its length. A
+// reader that cut correctly but re-read from the start of the line would also
+// return 2 here, holding "ab" — only the byte says whether the tail that came
+// back is the tail that was left. `"abcde\n"` is used because no two of its
+// bytes are equal, so a mis-positioned cursor cannot land on the right value by
+// accident.
+
+mod Main
+
+fn main() -> Int {
+  let region = Alloc::os_acquire(4096::usize);
+  let ctl    = Alloc::slice(region, 0::usize, 40::usize);
+  let buf    = Alloc::slice(region, 64::usize, 256::usize);
+  let out    = Alloc::slice(region, 320::usize, 256::usize);
+
+  Bytes::put(buf, 0, 97::u8);
+  Bytes::put(buf, 1, 98::u8);
+  Bytes::put(buf, 2, 99::u8);
+  Bytes::put(buf, 3, 100::u8);
+  Bytes::put(buf, 4, 101::u8);
+  Bytes::put(buf, 5, 10::u8);
+  Stdio::script(ctl, 6, 3);
+
+  let l1 = Stdio::read_line(ctl, buf, out);
+  let a0 = Bytes::at(out, 0)::Int;
+  let l2 = Stdio::read_line(ctl, buf, out);
+  let d0 = Bytes::at(out, 0)::Int;
+  let e1 = Bytes::at(out, 1)::Int;
+
+  Alloc::os_release(region);
+  match l1 == 3 {
+    false -> 10
+    true  -> match a0 == 97 {
+      false -> 11
+      true  -> match l2 == 2 {
+        false -> 12
+        true  -> match d0 == 100 {
+          false -> 13
+          true  -> match e1 == 101 { false -> 14  true -> 42 }
+        }
+      }
+    }
+  }
+}
+
+# capability
+
+runs: 42
