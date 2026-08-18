@@ -11,6 +11,7 @@ ck_span = { path = "../ck_span" }
 ck_syntax = { path = "../ck_syntax" }
 ck_hir = { path = "../ck_hir" }
 ck_diag = { path = "../ck_diag" }
+ck_effects = { path = "../ck_effects" }
 # Operators B2: operator desugar reads the settled operator table
 # (`standard_operator_table` → per-glyph `Desugar`) built by the parser from
 # `Operators.ck` — the compiler holds no operator/method name, so the desugar's

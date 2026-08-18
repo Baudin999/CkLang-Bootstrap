@@ -41,7 +41,7 @@ mod Probes
 // The ONE indexing law at the matmul operand geometry. A is 2×3 row-major
 // (row_stride 24, col_stride 8 over Int lanes): cell (i,p) lives at byte
 // (i·24)+(p·8). B is 3×2 row-major (row_stride 16): cell (p,j) at (p·16)+(j·8).
-test fn offset_law_addresses_matmul_operands() {
+test fn offset_law_addresses_matmul_operands() effect Assert {
   Assert::equal(Tensor::offset_of(0::usize, 0::usize, 24::usize, 8::usize), 0::usize, "A(0,0) at byte 0");
   Assert::equal(Tensor::offset_of(1::usize, 2::usize, 24::usize, 8::usize), 40::usize, "A(1,2) at byte 40 (last A cell)");
   Assert::equal(Tensor::offset_of(0::usize, 1::usize, 24::usize, 8::usize), 8::usize, "A(0,1) at byte 8");
@@ -54,7 +54,7 @@ test fn offset_law_addresses_matmul_operands() {
 // SWAPPED pair (cs,rs). This symmetry — `offset_of(i,p,rs,cs) ==
 // offset_of(p,i,cs,rs)` — is WHY the backward pass needs no data movement: Aᵀ and
 // Bᵀ are the same regions walked with the stride pair reversed.
-test fn transpose_symmetry_at_matmul_geometry() {
+test fn transpose_symmetry_at_matmul_geometry() effect Assert {
   Assert::equal(
     Tensor::offset_of(1::usize, 2::usize, 24::usize, 8::usize),
     Tensor::offset_of(2::usize, 1::usize, 8::usize, 24::usize),
@@ -79,7 +79,7 @@ test fn transpose_symmetry_at_matmul_geometry() {
 // against the hand table (58, 64, 139, 154). A `test fn` acquires the region,
 // fills A and B, calls the kernel, and reads C back — all through the module
 // boundary (`Back`), so every load/store lowers.
-test fn matmul_forward_reproduces_hand_C() {
+test fn matmul_forward_reproduces_hand_C() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let a = Alloc::slice(region, 0::usize, 48::usize);
   let b = Alloc::slice(region, 48::usize, 48::usize);
@@ -101,7 +101,7 @@ test fn matmul_forward_reproduces_hand_C() {
 // `backward_b` reproduce the hand-derived dA / dB; (2) `backward_a` is BYTE-FOR-
 // BYTE the SAME as a RAW `matmul` with B's stride pair swapped by hand — the
 // wrapper adds no logic, only the swap.
-test fn backward_is_forward_over_transposed_views() {
+test fn backward_is_forward_over_transposed_views() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let a  = Alloc::slice(region, 0::usize, 48::usize);
   let b  = Alloc::slice(region, 48::usize, 48::usize);
@@ -136,7 +136,7 @@ test fn backward_is_forward_over_transposed_views() {
 
 // The forward-transpose identity: `matmul(Bᵀ, Aᵀ) = Cᵀ = (A·B)ᵀ` — the same
 // kernel with ALL strides swapped yields C's transpose, for free.
-test fn matmul_all_swapped_is_C_transpose() {
+test fn matmul_all_swapped_is_C_transpose() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let a  = Alloc::slice(region, 0::usize, 48::usize);
   let b  = Alloc::slice(region, 48::usize, 48::usize);
@@ -157,7 +157,7 @@ test fn matmul_all_swapped_is_C_transpose() {
 // loss — the matmul substrate learns. Forward → sse (L0) → backward_loss →
 // backward_a (dA = dC·Bᵀ) → sgd_update (A -= dA>>10) → re-forward → sse (L1).
 // Hand table: L0 = 6400, one step lands A' = [[0,1,2],[3,4,5]], L1 = 538.
-test fn descent_step_decreases_loss() {
+test fn descent_step_decreases_loss() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let a   = Alloc::slice(region, 0::usize, 48::usize);
   let b   = Alloc::slice(region, 48::usize, 48::usize);

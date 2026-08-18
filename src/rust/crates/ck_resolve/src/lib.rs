@@ -49,6 +49,9 @@ pub use const_values::fold_generic_value_expr;
 mod effects;
 pub use effects::{ModuleSource, ProjectEffectTable, ProjectEffects, collect_project_effects};
 
+mod effect_rows;
+pub use effect_rows::collect_declared_rows;
+
 mod field_defaults;
 
 mod fns;

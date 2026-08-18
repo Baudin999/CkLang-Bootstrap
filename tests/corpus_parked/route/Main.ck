@@ -58,7 +58,7 @@ actor Main {
 
 // A typical route: two literals and a typed placeholder. The default-`String`
 // and `One`-modifier defaults are exercised by the literals/placeholder shape.
-test fn parses_literals_and_a_typed_placeholder() {
+test fn parses_literals_and_a_typed_placeholder() effect Assert {
   match Parser::parse("/api/users/{id: Int}") {
     r: Route::Route -> Assert::equal(
       r,
@@ -74,7 +74,7 @@ test fn parses_literals_and_a_typed_placeholder() {
 }
 
 // A `{name}` with no `: Type` defaults to `String`; `?` makes it optional.
-test fn defaults_to_string_and_reads_the_optional_modifier() {
+test fn defaults_to_string_and_reads_the_optional_modifier() effect Assert {
   match Parser::parse("/users/{id?}") {
     r: Route::Route -> Assert::equal(
       r,
@@ -90,7 +90,7 @@ test fn defaults_to_string_and_reads_the_optional_modifier() {
 
 // `**` desugars to an anonymous one-or-more placeholder named `_`
 // (docs/http-routing.md · grammar table).
-test fn desugars_double_wildcard_to_anonymous_placeholder() {
+test fn desugars_double_wildcard_to_anonymous_placeholder() effect Assert {
   match Parser::parse("/files/**") {
     r: Route::Route -> Assert::equal(
       r,
@@ -110,7 +110,7 @@ test fn desugars_double_wildcard_to_anonymous_placeholder() {
 // omits the default (Route.ck · show_type). The explicit-`String` form parses to
 // the identical AST but renders back in this shorter canonical form, which is
 // exactly what makes show_route a canonicalizer.
-test fn show_route_round_trips_canonical_input() {
+test fn show_route_round_trips_canonical_input() effect Assert {
   match Parser::parse("/api/users/{id: Int}/files/{path+}") {
     r: Route::Route -> Assert::equal(
       Route::show_route(r),
@@ -123,7 +123,7 @@ test fn show_route_round_trips_canonical_input() {
 
 // And the non-canonical form proves the point: an explicit `: String` parses to
 // the same AST and therefore canonicalizes to the shorter form.
-test fn show_route_canonicalizes_the_explicit_string_type() {
+test fn show_route_canonicalizes_the_explicit_string_type() effect Assert {
   match Parser::parse("/files/{path: String+}") {
     r: Route::Route -> Assert::equal(
       Route::show_route(r),
@@ -136,7 +136,7 @@ test fn show_route_canonicalizes_the_explicit_string_type() {
 
 // An unknown placeholder type RETURNS `UnknownType` (E0703), reporting the
 // offending name back as the payload — matched here, not echoed from the hint.
-test fn rejects_an_unknown_placeholder_type() {
+test fn rejects_an_unknown_placeholder_type() effect Assert {
   match Parser::parse("/users/{id: Bogus}") {
     r: Route::Route                     -> Assert::check(false, "an unknown type should be rejected")
     Parser::RouteErr::UnknownType(name) -> Assert::equal(name, "Bogus", "the unknown type name is reported back")
@@ -146,7 +146,7 @@ test fn rejects_an_unknown_placeholder_type() {
 }
 
 // A greedy modifier before the final segment RETURNS `GreedyNotLast` (E0702).
-test fn rejects_a_greedy_modifier_before_the_final_segment() {
+test fn rejects_a_greedy_modifier_before_the_final_segment() effect Assert {
   match Parser::parse("/files/{path: String+}/extra") {
     r: Route::Route                  -> Assert::check(false, "greedy-before-last should be rejected")
     Parser::RouteErr::GreedyNotLast  -> { }
@@ -156,7 +156,7 @@ test fn rejects_a_greedy_modifier_before_the_final_segment() {
 }
 
 // An empty placeholder name RETURNS `Malformed` (E0701).
-test fn rejects_an_empty_placeholder_name() {
+test fn rejects_an_empty_placeholder_name() effect Assert {
   match Parser::parse("/users/{}") {
     r: Route::Route                  -> Assert::check(false, "'{}' has no name and should be rejected")
     Parser::RouteErr::Malformed      -> { }
@@ -166,7 +166,7 @@ test fn rejects_an_empty_placeholder_name() {
 }
 
 // A pattern that does not begin with '/' RETURNS `Malformed` (E0701).
-test fn rejects_a_pattern_without_a_leading_slash() {
+test fn rejects_a_pattern_without_a_leading_slash() effect Assert {
   match Parser::parse("api/users") {
     r: Route::Route                  -> Assert::check(false, "a route must begin with '/'")
     Parser::RouteErr::Malformed      -> { }

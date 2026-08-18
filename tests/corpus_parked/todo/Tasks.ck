@@ -97,20 +97,20 @@ actor Tasks {
 
 // --- Tests: drive the store, read its state -------------------------------
 
-test fn adds_accumulate(ts: Tasks) {
+test fn adds_accumulate(ts: Tasks) effect Assert {
   ts.send(Cmd::Add("buy milk"));
   ts.send(Cmd::Add("write the docs"));
   Assert::equal(ts.items.len(), 2, "two adds leave two tasks");
   Assert::equal(ts.items[0].title, "buy milk", "insertion order is preserved");
 }
 
-test fn complete_marks_the_task_done(ts: Tasks) {
+test fn complete_marks_the_task_done(ts: Tasks) effect Assert {
   ts.send(Cmd::Add("buy milk"));
   ts.send(Cmd::Complete(1));
   Assert::equal(ts.items[0].done, true, "completing id 1 marks it done");
 }
 
-test fn the_bound_is_twelve(ts: Tasks) {
+test fn the_bound_is_twelve(ts: Tasks) effect Assert {
   let titles: List<String, 13> = ["t01","t02","t03","t04","t05","t06","t07","t08","t09","t10","t11","t12","t13"];
   for t in titles { ts.send(Cmd::Add(t)); }
   Assert::equal(ts.items.len(), 12, "the 13th add is rejected — the list holds at most 12");

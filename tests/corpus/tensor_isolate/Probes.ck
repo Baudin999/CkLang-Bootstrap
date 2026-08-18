@@ -25,7 +25,7 @@ mod Probes
 // lane. The routing decision is a pure scalar fold — the whole isolation guarantee
 // rides on this + an unconditional store to the chosen lane (the other partition
 // never addressed).
-test fn route_base_is_a_scalar_fold() {
+test fn route_base_is_a_scalar_fold() effect Assert {
   Assert::equal(Iso::route_base(0, 1::usize, 3::usize), 1::usize, "class A → partition-A lane (1)");
   Assert::equal(Iso::route_base(1, 1::usize, 3::usize), 3::usize, "class B → partition-B lane (3)");
   Assert::equal(Iso::route_base(0, 0::usize, 1::usize), 0::usize, "class A → lane 0 (phase layout)");
@@ -34,7 +34,7 @@ test fn route_base_is_a_scalar_fold() {
 
 // The per-class TRUTH pick and the counting predicate: class A trains toward TA,
 // class B toward TB; `is_class_a` distinguishes them for the dynamic count.
-test fn route_truth_and_class_predicate() {
+test fn route_truth_and_class_predicate() effect Assert {
   Assert::equal(Iso::route_truth(0, 4, 8), 4, "class A trains toward TA = 4");
   Assert::equal(Iso::route_truth(1, 4, 8), 8, "class B trains toward TB = 8");
   Assert::equal(Iso::is_class_a(0), true, "tag 0 is class A");
@@ -43,7 +43,7 @@ test fn route_truth_and_class_predicate() {
 
 // The class-A trajectory as nested scalar folds: chaining `step1` toward TA=4
 // reproduces the hand curve [0,2,3,4,4] — the 4th step a no-op (already at target).
-test fn class_A_trajectory_as_folds() {
+test fn class_A_trajectory_as_folds() effect Assert {
   let a1 = Iso::step1(0, 1, 4, 2);
   Assert::equal(a1, 2, "A: 0 → 2");
   let a2 = Iso::step1(a1, 1, 4, 2);
@@ -56,7 +56,7 @@ test fn class_A_trajectory_as_folds() {
 
 // The class-B trajectory as nested scalar folds: chaining `step1` toward TB=8
 // reproduces the hand curve [0,4,6,7,8] — a DIFFERENT capability, converging exactly.
-test fn class_B_trajectory_as_folds() {
+test fn class_B_trajectory_as_folds() effect Assert {
   let b1 = Iso::step1(0, 1, 8, 2);
   Assert::equal(b1, 4, "B: 0 → 4");
   let b2 = Iso::step1(b1, 1, 8, 2);
@@ -69,7 +69,7 @@ test fn class_B_trajectory_as_folds() {
 
 // The training-step recipe (the tensor_train cores composed): spot values across
 // both class trajectories, plus the no-op at a converged weight.
-test fn step1_is_the_training_recipe() {
+test fn step1_is_the_training_recipe() effect Assert {
   Assert::equal(Iso::step1(0, 1, 4, 2), 2, "class-A first step");
   Assert::equal(Iso::step1(0, 1, 8, 2), 4, "class-B first step (different target)");
   Assert::equal(Iso::step1(4, 1, 4, 2), 4, "at target TA → no-op (dw = 0)");
@@ -78,7 +78,7 @@ test fn step1_is_the_training_recipe() {
 
 // The verdict atoms: `bad` returns 0 on bit-equality (the partition matched), the
 // failure `code` otherwise; `first` keeps the earliest failure.
-test fn verdict_atoms() {
+test fn verdict_atoms() effect Assert {
   Assert::equal(Iso::bad(555, 555, 11), 0, "sentinel survived → 0");
   Assert::equal(Iso::bad(4, 555, 11), 11, "a mismatch where equality was required → the code");
   Assert::equal(Iso::first(0, 18), 18, "first: no prior failure → take next");
@@ -91,7 +91,7 @@ test fn verdict_atoms() {
 // 555 SENTINEL (recognizable, not zero — the ATT-2 lesson). Partition A learns
 // (0→2→3→4); partition B's word is bit-UNCHANGED at 555 through the whole phase, and
 // its snapshot history is a flat 555 — class-A training NEVER touched partition B.
-test fn single_class_A_phase_leaves_partition_B_sentinel_untouched() {
+test fn single_class_A_phase_leaves_partition_B_sentinel_untouched() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let model = Alloc::slice(region, 0::usize, 16::usize);    // lane0 = WA, lane1 = WB
   let tags  = Alloc::slice(region, 16::usize, 32::usize);
@@ -113,7 +113,7 @@ test fn single_class_A_phase_leaves_partition_B_sentinel_untouched() {
 
 // ISO-1b: symmetric — train ONLY the 4 class-B samples, partition A seeded 444.
 // Partition B learns (0→4→6→7→8); partition A's word is bit-unchanged at 444.
-test fn single_class_B_phase_leaves_partition_A_sentinel_untouched() {
+test fn single_class_B_phase_leaves_partition_A_sentinel_untouched() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let model = Alloc::slice(region, 0::usize, 16::usize);
   let tags  = Alloc::slice(region, 16::usize, 32::usize);
@@ -137,7 +137,7 @@ test fn single_class_B_phase_leaves_partition_A_sentinel_untouched() {
 // the snapshot histories — while the guard lanes flanking the partitions survive
 // bit-unchanged. histA = [0,2,3,3,4,4,4,4,4]; histB = [0,0,0,4,4,6,7,7,8]: at each
 // class-B step WA equals its prior value, at each class-A step WB equals its prior.
-test fn interleaved_run_freezes_each_partition_during_the_other_class() {
+test fn interleaved_run_freezes_each_partition_during_the_other_class() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let model = Alloc::slice(region, 0::usize, 40::usize);    // [g0,WA,gM,WB,g1]
   let tags  = Alloc::slice(region, 40::usize, 64::usize);
@@ -176,7 +176,7 @@ test fn interleaved_run_freezes_each_partition_during_the_other_class() {
 // of the ISOLATED single-class phases — each partition's trajectory is a function of
 // its own class's samples ONLY, so interleaving coupled nothing. Run all three
 // (A-only, B-only, interleaved) and assert wa_i == wa_aonly, wb_i == wb_bonly.
-test fn interleaved_matches_isolated_single_class_trajectories() {
+test fn interleaved_matches_isolated_single_class_trajectories() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   // A-only phase.
   let ma = Alloc::slice(region, 0::usize, 16::usize);
@@ -220,7 +220,7 @@ test fn interleaved_matches_isolated_single_class_trajectories() {
 // ISO-2: isolation did not lobotomize — in the interleaved run BOTH partitions
 // converge exactly (loss 0 for each class), and the per-class step counts are the
 // closed-form 4 and 4 (countA + countB = N = 8), counted dynamically.
-test fn interleaved_convergence_and_per_class_counts() {
+test fn interleaved_convergence_and_per_class_counts() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let model = Alloc::slice(region, 0::usize, 40::usize);
   let tags  = Alloc::slice(region, 40::usize, 64::usize);
@@ -244,7 +244,7 @@ test fn interleaved_convergence_and_per_class_counts() {
 // DV: the interleaved run is a deterministic artifact — run it TWICE in-process
 // over freshly-seeded models; the outcome words (both partition finals) are
 // bit-identical.
-test fn pipeline_is_deterministic() {
+test fn pipeline_is_deterministic() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let m1 = Alloc::slice(region, 0::usize, 40::usize);
   let t1 = Alloc::slice(region, 40::usize, 64::usize);

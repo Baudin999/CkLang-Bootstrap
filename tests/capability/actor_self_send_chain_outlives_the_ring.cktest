@@ -51,7 +51,7 @@ actor Chain {
   }
 }
 
-fn verify(n: Int) -> Int {
+fn verify(n: Int) -> Int effect Panic {
   match n == 6 {
     true  -> 0
     false -> Panic::raise(Broken::WrongCount, "the chain did not reach six arrivals — a hop was lost between the self-send, the mailbox and the dispatch")

@@ -32,4 +32,4 @@ fn install() -> Region
 /// base). Raises `OutOfMemory::Exhausted` when the allocation does not fit
 /// the fixed region — the catastrophic path, observed at the actor
 /// boundary.</summary>
-fn alloc(arena: Region, bytes: usize) -> Address
+fn alloc(arena: Region, bytes: usize) -> Address effect Panic

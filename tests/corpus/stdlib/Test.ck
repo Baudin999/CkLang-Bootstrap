@@ -44,7 +44,7 @@ mod Test
 // name), dispatch the compiled body through its address, and close the test —
 // which emits the verdict off the observations the body's own asserts made and
 // hands back that test's flag (0 passed / 1 failed).
-fn run_one(actor_id: Int, name: String, behavior: Address) -> Int {
+fn run_one(actor_id: Int, name: String, behavior: Address) -> Int effect Verdict {
   let head = Alloc::os_acquire(4096::usize);
   let entry_region = Alloc::os_acquire(4096::usize);
   Verdict::opened(actor_id, entry_region);

@@ -205,7 +205,7 @@ fn cycle(index: Int, capacity: Int) -> Int {
 // The fullness guard, in statement position (LC10's sanctioned may-raise
 // slots): a full ring never blocks and never allocates — it crashes the
 // system, the locked no-backpressure decision. Shared by `stage` and `commit`.
-fn guard_full(ring: Region) -> Int {
+fn guard_full(ring: Region) -> Int effect Panic {
   let capacity = Floor::load::<Int>(Floor::address_at(ring, 0::usize));
   let count = Floor::load::<Int>(Floor::address_at(ring, 32::usize));
   match count == capacity {
@@ -217,7 +217,7 @@ fn guard_full(ring: Region) -> Int {
 // The emptiness guard: an empty ring has no oldest block to hand back. The
 // drain loop must probe `Ring::len` before it reads — an empty ring parks its
 // reader (the scheduler's job), it is never polled by dequeue.
-fn guard_nonempty(ring: Region) -> Int {
+fn guard_nonempty(ring: Region) -> Int effect Panic {
   let count = Floor::load::<Int>(Floor::address_at(ring, 32::usize));
   match count == 0 {
     true  -> Panic::raise(RingEmpty::NoBlock, "read on an empty ring — probe `Ring::len` before you dequeue; an empty ring has no oldest block, so it parks its reader rather than being polled")
@@ -228,7 +228,7 @@ fn guard_nonempty(ring: Region) -> Int {
 // The word-index guard: the word must lie inside the declared block width — a
 // `block_size`-byte block holds `block_size / 8` words. An index below 0 or at
 // or past the width would read or write past the block — RAISE, never wild.
-fn guard_word(ring: Region, word: Int) -> Int {
+fn guard_word(ring: Region, word: Int) -> Int effect Panic {
   let block_size = Floor::load::<Int>(Floor::address_at(ring, 8::usize));
   match word < 0 {
     true  -> Panic::raise(RingMisuse::WordOutOfBlock, "the word index is block-local and 0-based; an index outside the block width would read or write past the block")

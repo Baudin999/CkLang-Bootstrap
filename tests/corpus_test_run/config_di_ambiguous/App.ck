@@ -10,6 +10,6 @@
 
 mod App
 
-fn main() -> Unit {
+fn main() -> Unit effect Log {
   Log::info("this call is ambiguous without a config binding")
 }

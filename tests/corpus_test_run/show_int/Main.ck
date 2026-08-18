@@ -27,7 +27,7 @@ actor Main {
 // The explicit turbofish form dispatches to the same impl (compile-gated: the
 // `ckc test` runner is being re-expressed in CkLang and does not execute yet, so
 // this pins resolution + typing, while `spawn` above pins the runtime bytes).
-test fn turbofish_form_typechecks() {
+test fn turbofish_form_typechecks() effect Assert {
   Assert::check(Show<u64>::show(42::u64) == "42", "turbofish u64");
   Assert::check(Show<u8>::show(0::u8)    == "0",  "turbofish u8 zero")
 }

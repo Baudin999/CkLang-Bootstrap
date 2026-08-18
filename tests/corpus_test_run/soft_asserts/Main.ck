@@ -28,13 +28,13 @@ actor Main {
 }
 
 // A passing soft assert — `1 == 1` holds, so this test passes.
-test fn one_equals_one() {
+test fn one_equals_one() effect Assert {
   Assert::equal(1, 1, "one equals one")
 }
 
 // A failing soft assert — `1 == 2` does not hold. The observation is emitted
 // with `passed: false`, the test is reported FAILED, and (crucially) it still
 // ran to completion: non-fatal, not a crash.
-test fn one_equals_two() {
+test fn one_equals_two() effect Assert {
   Assert::equal(1, 2, "one should not equal two")
 }

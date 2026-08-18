@@ -25,7 +25,7 @@ data BoomErr composes Error {
   Oops
 }
 
-fn risky(r: Region) -> Int {
+fn risky(r: Region) -> Int effect Panic {
   defer {
     Floor::store::<Int>(Floor::address_at(r, 0::u64), 42);
   };
@@ -47,6 +47,6 @@ fn run(r: Region) -> Int effect Log {
   x
 }
 
-fn main() -> Int effect Log {
+fn main() -> Int {
   run(Alloc::os_acquire(64::usize))
 }

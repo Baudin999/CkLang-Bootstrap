@@ -26,7 +26,7 @@ mod Probes
 // the resume step is the largest multiple of K that is ≤ u, and the array index is
 // `u>>log2K`. This IS the ⌊u/K⌋·K law made concrete for the u=5 unlearn (→ step 4,
 // cp[2]).
-test fn checkpoint_index_arithmetic() {
+test fn checkpoint_index_arithmetic() effect Assert {
   Assert::equal(Unl::resume_step(5::usize, 1::usize), 4::usize, "K=2: resume step ⌊5/2⌋·2 = 4 (the unlearn point)");
   Assert::equal(Unl::resume_step(6::usize, 1::usize), 6::usize, "K=2: 6 is itself a boundary → 6");
   Assert::equal(Unl::resume_step(7::usize, 1::usize), 6::usize, "K=2: ⌊7/2⌋·2 = 6");
@@ -39,7 +39,7 @@ test fn checkpoint_index_arithmetic() {
 // The checkpoint-BOUNDARY test — a multiple of K by shift, no `%`: true at
 // 0,2,4,6 for K=2 (where cp[0..3] are taken), false at the odd steps (which land
 // on the dump lane).
-test fn checkpoint_boundary_test() {
+test fn checkpoint_boundary_test() effect Assert {
   Assert::equal(Unl::is_boundary(0::usize, 1::usize), true, "0 is a K=2 boundary → cp[0]");
   Assert::equal(Unl::is_boundary(4::usize, 1::usize), true, "4 is a K=2 boundary → cp[2]");
   Assert::equal(Unl::is_boundary(5::usize, 1::usize), false, "5 is NOT a boundary → dump lane");
@@ -51,7 +51,7 @@ test fn checkpoint_boundary_test() {
 // The influence-delta fold: `original − unlearned` — "what that sample did." The
 // unlearn removes an outlier whose mark is 8; a vacuous unlearn (equal finals)
 // would fold to 0.
-test fn influence_delta_fold() {
+test fn influence_delta_fold() effect Assert {
   Assert::equal(Unl::influence(40, 32), 8, "influence = original 40 − unlearned 32 = 8 (nonzero — the sample mattered)");
   Assert::equal(Unl::influence(32, 32), 0, "equal finals → 0 (a vacuous unlearn)");
   Assert::equal(Unl::influence(64, 40), 24, "the delta is a plain difference of hand constants");
@@ -60,7 +60,7 @@ test fn influence_delta_fold() {
 // The training-step recipe as a pure fold: the schedule's key transitions,
 // computed as scalars. `step1(31,1,96,2) = 64` IS the outlier's deflection;
 // `step1(30,1,32,2) = 31` is the first replayed suffix step.
-test fn step1_is_the_training_recipe() {
+test fn step1_is_the_training_recipe() effect Assert {
   Assert::equal(Unl::step1(0, 1, 32, 2), 16, "clean W 0 →(truth 32)→ 16");
   Assert::equal(Unl::step1(30, 1, 32, 2), 31, "W 30 →(truth 32)→ 31 — the first suffix step");
   Assert::equal(Unl::step1(31, 1, 96, 2), 64, "W 31 →(outlier truth 96)→ 64 — u's deflection");
@@ -71,7 +71,7 @@ test fn step1_is_the_training_recipe() {
 // finals — WITH u the deflection persists to 40; WITHOUT u (skip at 5: pass W
 // through) the weight lands on the clean optimum 32. The whole schedule is this
 // one recipe folded eight times.
-test fn skip_schedule_walk_as_folds() {
+test fn skip_schedule_walk_as_folds() effect Assert {
   // WITH u: 0→16→24→28→30→31→64→48→40 (steps 5 uses the outlier truth 96).
   let w5 = Unl::step1(Unl::step1(Unl::step1(Unl::step1(Unl::step1(0, 1, 32, 2), 1, 32, 2), 1, 32, 2), 1, 32, 2), 1, 32, 2);
   Assert::equal(w5, 31, "prefix fold: W_5 = 31 (steps 0..4, shared by both runs)");
@@ -86,7 +86,7 @@ test fn skip_schedule_walk_as_folds() {
 // The verdict atoms: `bad` returns 0 on bit-equality (the unlearn matched), `bad_ne`
 // returns 0 on a DIFFERENCE (non-vacuity: the sample mattered), `first` keeps the
 // earliest failure.
-test fn verdict_atoms() {
+test fn verdict_atoms() effect Assert {
   Assert::equal(Unl::bad(32, 32, 13), 0, "unlearned == from-scratch → 0");
   Assert::equal(Unl::bad(31, 32, 13), 13, "a mismatch where equality was required → the code");
   Assert::equal(Unl::bad_ne(40, 32, 16), 0, "original != unlearned → 0 (non-vacuity witness)");
@@ -101,7 +101,7 @@ test fn verdict_atoms() {
 // schedule, and the SPARSE checkpoints match the recorded hand trajectory at each
 // boundary j·K — cp[j] == hist[j·K] == the hand constant. The durable artifact is
 // faithful.
-test fn checkpoint_snapshot_law() {
+test fn checkpoint_snapshot_law() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let truths = Alloc::slice(region, 0::usize, 64::usize);
   let w = Alloc::slice(region, 64::usize, 8::usize);
@@ -125,7 +125,7 @@ test fn checkpoint_snapshot_law() {
 // Reconstruct W_5 (1 replay step from cp[2]), W_6 (0 steps from cp[3]) and W_4
 // (0 steps from cp[2]) — each equals the recorded hand trajectory. cp + replay ≡
 // the full run from 0.
-test fn resume_from_checkpoint_reproduces_suffix() {
+test fn resume_from_checkpoint_reproduces_suffix() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let truths = Alloc::slice(region, 0::usize, 64::usize);
   let w = Alloc::slice(region, 64::usize, 8::usize);
@@ -150,7 +150,7 @@ test fn resume_from_checkpoint_reproduces_suffix() {
 // UNLEARN u by checkpoint-resumed replay. The unlearned weight BIT-EQUALS the
 // from-scratch-without-u weight (exact unlearning), the influence delta is the
 // nonzero 8, and the cost is the closed-form 3 (= N−p−1) vs 7 (= N−1).
-test fn unlearn_equals_from_scratch_bit_identity() {
+test fn unlearn_equals_from_scratch_bit_identity() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let truths = Alloc::slice(region, 0::usize, 64::usize);
   let w = Alloc::slice(region, 64::usize, 8::usize);
@@ -178,7 +178,7 @@ test fn unlearn_equals_from_scratch_bit_identity() {
 // ONSET reconstructing each midpoint from the nearest checkpoint. Lands on u+1 = 6
 // in ⌈log2 8⌉ = 3 replays with total replay steps 1 — vs Bis's from-STEP-0 total of
 // 15. The checkpoint spacing cut the replay cost from 15 to 1.
-test fn checkpoint_spaced_bisection() {
+test fn checkpoint_spaced_bisection() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let truths = Alloc::slice(region, 0::usize, 64::usize);
   let w = Alloc::slice(region, 64::usize, 8::usize);
@@ -202,7 +202,7 @@ test fn checkpoint_spaced_bisection() {
 // Determinism of the whole procedure: run the unlearn pipeline TWICE in-process
 // over freshly-trained checkpoints — the outcome words (final / applied / resume)
 // are bit-identical. The unlearning procedure is itself a deterministic artifact.
-test fn unlearn_is_deterministic() {
+test fn unlearn_is_deterministic() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let truths = Alloc::slice(region, 0::usize, 64::usize);
   let w = Alloc::slice(region, 64::usize, 8::usize);

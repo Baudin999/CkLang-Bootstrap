@@ -109,7 +109,7 @@ fn free(mb: Region) -> Int
 /// Raises `MailboxFull::NoFreeSlot` with the CALLER's `hint`, because only the
 /// generated send site knows which `receive` slot this mailbox serves and what
 /// `concurrency` it declared.</summary>
-fn claim(mb: Region, hint: String<1024>) -> Int
+fn claim(mb: Region, hint: String<1024>) -> Int effect Panic
 
 /// <summary>The lowest arrival stamp among this mailbox's FILLED slots, or `0`
 /// when none is filled. The actor's drain folds this across its mailboxes and

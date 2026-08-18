@@ -21,7 +21,7 @@ mod Probes
 // ── (1) base-3 decode ─────────────────────────────────────────────────────────
 
 // code 220 = XX.|OO.|... = cells [1,1,0,2,2,0,0,0,0] (220 = 1 + 3 + 2·27 + 2·81).
-test fn decode_reproduces_base3_digits() {
+test fn decode_reproduces_base3_digits() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let cells = Alloc::slice(region, 72::usize, 72::usize);
@@ -42,7 +42,7 @@ test fn decode_reproduces_base3_digits() {
 // ── (2) per-code classification on named boards ───────────────────────────────
 
 // forced_win_top (code 220): X to move, legal, non-terminal, 5 empty cells.
-test fn classify_forced_win_top() {
+test fn classify_forced_win_top() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -63,7 +63,7 @@ test fn classify_forced_win_top() {
 
 // ── (3) the retrograde JUDGE vs the design's named states ─────────────────────
 
-test fn judge_reproduces_named_outcomes_and_empty_draw() {
+test fn judge_reproduces_named_outcomes_and_empty_draw() effect Assert {
   let region = Alloc::os_acquire(800000::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -96,7 +96,7 @@ test fn judge_reproduces_named_outcomes_and_empty_draw() {
 // From the empty board (code 0, all cells legal) a hand-built Q row [0,-1,1,0,0,0,0,0,0]
 // has its argmax at cell 2 (+1). A second row [-1,0,0,0,0,0,0,0,0] (cell 0 = -1, rest 0)
 // picks cell 1 (first-max-wins over a negative seed). An all-zero row picks cell 0.
-test fn greedy_argmax_first_max_wins() {
+test fn greedy_argmax_first_max_wins() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let cells = Alloc::slice(region, 72::usize, 72::usize);
@@ -123,7 +123,7 @@ test fn greedy_argmax_first_max_wins() {
 // zero table: X wins at ply 6 (637 -> 1366). Backward negamax (alpha=1) writes
 // EXACTLY Q[637,6]=+1 and Q[151,5]=-1; every other target on the path stays 0
 // (the children's max is still 0 — the terminal signal has propagated one step).
-test fn game0_backward_update_writes_two_entries() {
+test fn game0_backward_update_writes_two_entries() effect Assert {
   let region = Alloc::os_acquire(1500000::usize);
   let pow3   = Alloc::slice(region, 0::usize, 72::usize);
   let lines  = Alloc::slice(region, 72::usize, 192::usize);
@@ -146,7 +146,7 @@ test fn game0_backward_update_writes_two_entries() {
 
 // FNV-1a-64 (offset basis 1469598103934665603, prime 1099511628211) on [1,2,3]
 // matches emulate.py's fnv1a: -6875869291373882723 as a signed Int.
-test fn fnv_of_small_vector_matches_reference() {
+test fn fnv_of_small_vector_matches_reference() effect Assert {
   let region = Alloc::os_acquire(4096::usize);
   let v = Alloc::slice(region, 0::usize, 24::usize);   // 3 lanes
   Ttt::iput(v, 0, 1);
@@ -162,7 +162,7 @@ test fn fnv_of_small_vector_matches_reference() {
 // self-play, then (a) the greedy policy is outcome-optimal on all 4520 reachable
 // states, (b) the named greedy moves agree with the JUDGE, (c) the learned Q-rows
 // match design.md, and (d) the reachable-row DV hash is exact (4059275760441932967).
-test fn converges_to_optimal_and_matches_the_dv_hash() {
+test fn converges_to_optimal_and_matches_the_dv_hash() effect Assert {
   let region = Alloc::os_acquire(2000000::usize);
   let pow3   = Alloc::slice(region, 0::usize, 72::usize);
   let lines  = Alloc::slice(region, 72::usize, 192::usize);

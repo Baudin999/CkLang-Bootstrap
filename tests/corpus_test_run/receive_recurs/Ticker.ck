@@ -71,7 +71,7 @@ actor Ticker {
   // ONE arrival. Count it, then decide whether to create the next one. The
   // decision is a helper rather than an inline `match` because both arms end in
   // a may-raise call, which LC10 requires in statement position.
-  fn receive<Tick>(m: Tick) -> Unit effect Log {
+  fn receive<Tick>(m: Tick) -> Unit {
     seen with mut (seen + 1);
     step(seen);
   }
@@ -86,7 +86,7 @@ actor Ticker {
   // handler puts the next message in its OWN mailbox and returns. It does not
   // loop, does not sleep, and does not register anything. Control leaves the
   // actor entirely between one arrival and the next.
-  fn step(n: Int) -> Unit effect Log {
+  fn step(n: Int) -> Unit {
     match n < 4 {
       true  -> { self.send(Ticker::Tick {}); }
       false -> { settle(n); }
@@ -106,7 +106,7 @@ actor Ticker {
 // The count proof: raises unless exactly four arrivals were counted when the
 // gate fired. In statement/`let` position — a may-raise call is never an
 // operand (LC10).
-fn verify(n: Int) -> Int {
+fn verify(n: Int) -> Int effect Panic {
   match n == 4 {
     true  -> 0
     false -> Panic::raise(Broken::WrongCount, "the gate fired without exactly four counted arrivals — an arrival was lost or double-counted between the self-send, the mailbox and the dispatch")
@@ -115,6 +115,6 @@ fn verify(n: Int) -> Int {
 
 // The poison slot's arm: no `Stray` is ever sent, so reaching it is a routing
 // failure, not a message.
-fn strayed() -> Int {
+fn strayed() -> Int effect Panic {
   Panic::raise(Broken::Strayed, "the Stray slot dispatched, but this app never sends a Stray — the drive routed a message into the wrong mailbox")
 }

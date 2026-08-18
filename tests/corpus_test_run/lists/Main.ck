@@ -31,13 +31,13 @@ record Point {
 }
 
 // Two Int index-reads at offsets 0 and 2 * stride.
-test fn list_indexes() {
+test fn list_indexes() effect Assert {
   Assert::equal([10, 20, 30][0], 10, "index 0 is 10");
   Assert::equal([10, 20, 30][2], 30, "index 2 is 30");
 }
 
 // A list of records: index the element, then project its `y` field back — the
 // greeter path (`xs[0].field`) the later slices lean on.
-test fn list_of_records_projects() {
+test fn list_of_records_projects() effect Assert {
   Assert::equal([Point { x: 1, y: 2 }][0].y, 2, "indexed record field y is 2");
 }

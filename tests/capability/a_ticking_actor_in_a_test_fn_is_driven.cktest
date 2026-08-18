@@ -77,7 +77,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-test fn a_ticking_child_is_driven_to_completion() -> Unit {
+test fn a_ticking_child_is_driven_to_completion() -> Unit effect Assert {
   let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
   let sink: ActorRef<Sink::Sink> = Spawn::spawn::<Sink::Sink>(sup);
   Assert::check(sink.id == 1::usize, "the registered child minted the first id");

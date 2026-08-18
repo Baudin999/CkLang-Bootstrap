@@ -91,6 +91,8 @@
 //! is the finite powerset of the program's declared effects over its finite
 //! frame set, so the worklist must drain.
 
+pub mod rows;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use ck_hir::{EffectId, FnId};

@@ -22,6 +22,6 @@ data IterationBound composes Error {
 // The bound-exceeded raise: called by the compiler-lowered `while<N>` guard
 // when iteration N+1 would begin. Untrapped, it crashes the actor with the
 // LC10 report — a VALID outcome the supervisor observes.
-fn exceeded() -> Unit {
+fn exceeded() -> Unit effect Panic {
   Panic::raise(IterationBound::Exceeded, "the loop's declared iteration bound `while<N>` was exceeded; raise the bound, or restructure indefinite work as a scheduled actor")
 }

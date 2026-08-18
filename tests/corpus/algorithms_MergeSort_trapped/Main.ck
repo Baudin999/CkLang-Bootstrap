@@ -156,27 +156,27 @@ fn scores() -> List<Score, 16> =
 // runtime gate can observe today — see `trap.md` · "Two ways to say the same
 // thing".
 
-test fn sorts_the_numbers() {
+test fn sorts_the_numbers() effect Assert {
   Assert::equal(sort::<Int>(numbers()), [1, 2, 3, 4, 5, 7, 8, 9]::List<Int, 16>,
     "merge sort returns the ascending permutation of its input");
 }
 
-test fn sorting_is_idempotent() {
+test fn sorting_is_idempotent() effect Assert {
   Assert::equal(sort::<Int>(sort::<Int>(numbers())), sort::<Int>(numbers()),
     "a sorted list sorts to itself — merge is order-preserving on ordered input");
 }
 
-test fn deals_alternately() {
+test fn deals_alternately() effect Assert {
   Assert::equal(deal::<Int>(numbers()).left, [5, 8, 9, 7]::List<Int, 16>,
     "deal takes every other element, starting at the head");
 }
 
-test fn orders_a_user_type_through_its_own_impl() {
+test fn orders_a_user_type_through_its_own_impl() effect Assert {
   Assert::equal(sort::<Score>(scores())[0].player, "dee"::String<8>,
     "the lowest `points` sorts first, decided by `impl Ord<Score>` alone");
 }
 
-test fn is_stable_on_ties() {
+test fn is_stable_on_ties() effect Assert {
   Assert::equal(sort::<Score>(scores())[2].player, "ada"::String<8>,
     "ada and cy both score 7; ada was earlier in the input and stays earlier");
 }

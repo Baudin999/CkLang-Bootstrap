@@ -51,7 +51,7 @@ fn begin() -> Unit {
 
 // End the run: read the aggregated tally, kill the aggregator, hand back the
 // number of FAILED tests — the suite's exit code.
-fn finish() -> Int {
+fn finish() -> Int effect Verdict {
   let failed = Verdict::suite();
   Verdict::halt();
   failed

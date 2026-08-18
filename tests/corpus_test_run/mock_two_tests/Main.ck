@@ -47,7 +47,7 @@ fn store(n: Int) -> Unit effect Bag {
 }
 
 // Test ONE stores `1` into its own fresh region and reads it back at index 0.
-test fn stores_one(b: Bag) {
+test fn stores_one(b: Bag) effect Assert {
   store(1);
   Assert::equal(b.xs[0], 1, "test one sees its own store at index 0");
 }
@@ -55,7 +55,7 @@ test fn stores_one(b: Bag) {
 // Test TWO stores `2` into its own fresh region and reads it back at index 0. A
 // shared/bled region from `stores_one` would put `1` at index 0 and flip this
 // assert to `passed: false`; a fresh region makes it hold.
-test fn stores_two(b: Bag) {
+test fn stores_two(b: Bag) effect Assert {
   store(2);
   Assert::equal(b.xs[0], 2, "test two sees a fresh region, its own store at index 0");
 }

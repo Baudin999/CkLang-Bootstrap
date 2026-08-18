@@ -528,6 +528,24 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // boundary for every raise kind rather than only the ones the pass already
 // checked in-block. The may-raise seed is deliberately NOT widened: doing so
 // would re-mask the mis-ordered emit exactly as `Panic::raise` did.
+// Effect-row marker migration, 2026-08-18: 44 -> 45, and `UNMARKED_CELL_COUNT`
+// 146 -> 145. `effect_row_is_not_checked_yet` was NOT newly broken and no bug was
+// found: the cell had declared `runs: 0` and said "still BROKEN" in its own prose
+// since T17, while carrying no `// STATUS:` line. So it sat in the unmarked set,
+// which is exactly the undercount this ratchet's sibling warns about — a cell
+// invisible to `grep -l '^// STATUS: BROKEN'` is invisible to the fix queue. The
+// two ratchets moved in opposite directions because a cell leaves the unmarked
+// set precisely by entering the marked one.
+//
+// THE ROW LAW, 2026-08-18: 45 -> 44. Marking it is what put it in the fix queue,
+// and it came straight back out. A written `effect` row is now reconciled against
+// what the body incurs — **E0413** under-declaring, **E0509** over-declaring
+// (`ck_effects::rows`, fed by `ck_resolve::effect_rows` off `module_fns` and by
+// the driver's `frame_facts`, the sibling of `interface_ops`). The cell is
+// renamed to `effect_row_is_checked_in_both_directions` (a rename, so
+// `CELL_COUNT` holds at 440) and declares `typecheck: E0413, E0509, E0509` — the
+// three violations its page carries. `UNMARKED_CELL_COUNT` does not move: the
+// cell keeps its marker, which now reads WORKS.
 const BROKEN_CELL_COUNT: usize = 44;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
@@ -545,7 +563,7 @@ const BROKEN_CELL_COUNT: usize = 44;
 /// place (`ck_lower::mut_lower`), so the cell carries a `runs:` and a marker at
 /// last. Landed in the same merge as `const_generic_fn_call`'s marking, so the
 /// two decrements compose: 148 -> 146.
-const UNMARKED_CELL_COUNT: usize = 146;
+const UNMARKED_CELL_COUNT: usize = 145;
 
 /// The fix queue is a grep, and these two ratchets keep it honest:
 ///

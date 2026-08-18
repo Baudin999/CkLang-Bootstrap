@@ -64,7 +64,7 @@ mod Main
 actor Main {
   let mut seen: Int = 0;
 
-  fn spawn() -> Unit {
+  fn spawn() -> Unit effect Tally {
     Tally::bump(3);
   }
 }

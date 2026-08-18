@@ -34,11 +34,11 @@ mod App
 
 fn main() -> Int { 0 }
 
-test fn a_true_predicate() -> Unit {
+test fn a_true_predicate() -> Unit effect Assert {
   Assert::check(1 + 1 == 2, \"one plus one is two\")
 }
 
-test fn a_deliberately_false_predicate() -> Unit {
+test fn a_deliberately_false_predicate() -> Unit effect Assert {
   Assert::check(1 == 2, \"this predicate is false on purpose\")
 }
 ";
@@ -53,7 +53,7 @@ mod App
 
 fn main() -> Int { 0 }
 
-test fn a_holding_predicate() -> Unit {
+test fn a_holding_predicate() -> Unit effect Assert {
   Assert::check(2 + 2 == 4, \"two plus two is four\")
 }
 ";

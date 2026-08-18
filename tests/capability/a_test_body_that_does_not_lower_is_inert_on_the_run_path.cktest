@@ -44,7 +44,7 @@ record Person { Age: Int, Home: Address }
 
 fn main() -> Int { 42 }
 
-test fn a_body_nested_with_mut_target() -> Unit {
+test fn a_body_nested_with_mut_target() -> Unit effect Assert {
   let mut q: Person = Person { Age: 1, Home: Address { Street: 40 } };
   q.Home.Street with mut q.Home.Street + 1;
   Assert::check(q.Home.Street == 41, "the nested store landed");

@@ -43,7 +43,7 @@ fn install() -> Region {
 // the header, check the bound, and either raise the catastrophic OOM path — a
 // REAL raise through the LC10 machinery, observed at the entry boundary — or
 // advance the cursor and hand back the carved block's address.
-fn alloc(arena: Region, bytes: usize) -> Address {
+fn alloc(arena: Region, bytes: usize) -> Address effect Panic {
   let cursor = Floor::load::<usize>(Floor::address_at(arena, 0::usize));
   let capacity = Floor::load::<usize>(Floor::address_at(arena, 8::usize));
   match cursor + bytes > capacity {

@@ -195,7 +195,7 @@ fn take_free(mb: Region, i: Int, found: Int) -> Int {
 // allocates (decisions-scheduler-model.md — full = raise, NEVER backpressure).
 // `hint` comes from the generated send site, the only place that knows which
 // `receive` slot this mailbox serves and what `concurrency` it declared.
-fn claim(mb: Region, hint: String<1024>) -> Int {
+fn claim(mb: Region, hint: String<1024>) -> Int effect Panic {
   let slot = free(mb);
   match slot < 0 {
     true  -> Panic::raise(MailboxFull::NoFreeSlot, hint)
@@ -316,7 +316,7 @@ fn magnitude(s: Int) -> Int {
 // The slot-index guard: the index must name a declared slot. An index below 0
 // or at or past the capacity would read or write outside the mailbox — RAISE,
 // never wild.
-fn guard_slot(mb: Region, slot: Int) -> Int {
+fn guard_slot(mb: Region, slot: Int) -> Int effect Panic {
   match slot < 0 {
     true  -> Panic::raise(SlotMisuse::SlotOutOfRange, "the slot index is 0-based and bounded by the mailbox's declared `concurrency`; an index outside it would read or write past the mailbox")
     false -> match slot < capacity(mb) {
@@ -329,7 +329,7 @@ fn guard_slot(mb: Region, slot: Int) -> Int {
 // The word-index guard: the word must lie inside the message payload, which is
 // `slot_size - 8` bytes wide (the stamp word is not payload). An index outside
 // it would read or write past the slot — RAISE, never wild.
-fn guard_word(mb: Region, w: Int) -> Int {
+fn guard_word(mb: Region, w: Int) -> Int effect Panic {
   match w < 0 {
     true  -> Panic::raise(SlotMisuse::WordOutOfSlot, "the word index is payload-local and 0-based; an index outside the message width would read or write past the slot")
     false -> match (w * 8) + 8 < slot_size(mb) {

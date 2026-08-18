@@ -60,7 +60,7 @@ fn greet(name: String) -> Unit effect Log {
 // The TEST path needs neither file: a test resolves `Log` to its bundled mock
 // implicitly (below), and the mock ignores `LOG_LEVEL`.
 actor Main {
-  fn spawn() -> Unit effect Log {
+  fn spawn() -> Unit {
     greet("world"::String)
   }
 
@@ -90,7 +90,7 @@ actor Main {
 // it (`test fn f(l: ExtraTestLog)`). Same `with` as records: replace the named
 // members, keep the rest. (`ExtraTestLog` is a new, unique effect name, so it
 // does not collide with `Log` the way a second `effect Log` would.)
-test fn greet_uses_the_name(l: Log) {
+test fn greet_uses_the_name(l: Log) effect Assert {
   greet("Vincent"::String);
   Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name");
   Assert::equal(l.entries[0].level, Log::LogLevel::Info, "greeting is logged at Info level");

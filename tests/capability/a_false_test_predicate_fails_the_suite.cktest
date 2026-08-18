@@ -39,7 +39,7 @@ fn main() -> Int {
   0
 }
 
-test fn a_false_predicate_should_fail() -> Unit {
+test fn a_false_predicate_should_fail() -> Unit effect Assert {
   Assert::check(2 == 3, "two is not three");
 }
 

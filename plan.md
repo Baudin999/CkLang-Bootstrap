@@ -44,7 +44,7 @@ a green over part of the tree. `cargo fmt` and `clippy --workspace
 passed / 0 ignored, corpus 106 apps, capability 440 cells. `fmt` clean, `clippy`
 **0 warnings**. The uncovered set was swept too (`cargo test --workspace
 --tests`): **1610 passed across 74 binaries, one red** —
-`architecture::r3_no_file_exceeds_loc_cap`, `ck_driver/src/lib.rs` at 1322 lines
+`architecture::r3_no_file_exceeds_loc_cap`, `ck_driver/src/lib.rs` at 1323 lines
 against a cap of 862. That red is **standing, not new**: it reproduces on an
 unmodified tree, and it is the one open item this file does not otherwise track.
 Resolving it means splitting the driver root — a slice, not a cleanup.
@@ -53,10 +53,26 @@ Resolving it means splitting the driver root — a slice, not a cleanup.
 |---|---|---|
 | `CELL_COUNT` | 440 | equality |
 | `BROKEN_CELL_COUNT` | 44 | down on a fix, up to pin a new bug |
-| `UNMARKED_CELL_COUNT` | 146 | down |
+| `UNMARKED_CELL_COUNT` | 145 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
 | corpus apps | 36 | — |
+
+**The effect-row law landed, 2026-08-18.** A written `effect` row is now
+reconciled against what the body incurs, in both directions — **E0413**
+under-declaring, **E0509** over-declaring — so `docs/10-effects.md`'s DELIVERED
+claim is true of the compiler and not only of the book. The law is
+`ck_effects::rows`, reading the graph ruling #30 reserved for it and using the
+`ck_diag` edge that crate had declared and never used; `ck_resolve::effect_rows`
+collects rows off `module_fns`, and the driver's `effect_rows::Frames` feeds the
+fixpoint from `ResolvedBody::resolutions` — the same map `interface_ops` reads,
+so DI and the effect graph cannot disagree about what a call is.
+
+The migration was **273 declarations**: 267 rows added, 6 removed. All six
+removals were the same shape — a row restating an effect a callee incurs — and
+`tests/corpus_test_run/greeter` was the fixture that had carried it deliberately
+all along. `ck_driver/src/lib.rs` went 1322 → 1323 (one `mod` line); that red is
+still the standing one and still wants the driver-root split, not a cleanup.
 
 **`--test capability` HAS now been run** (2026-08-18, on the merged tree). It is
 no longer the standing debt §6 describes: the peer session's perf pass

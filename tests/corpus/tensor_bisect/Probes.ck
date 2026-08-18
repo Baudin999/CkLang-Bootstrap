@@ -24,7 +24,7 @@ mod Probes
 // The bisection MIDPOINT arithmetic — the exact walk for N=8, c=5. `mid` is the
 // sanctioned `(lo+hi)>>1` shift; the three probes 4, 6, 5 are the loop-count law
 // made concrete (an interval width 8 → 4 → 2 → 1 is 3 = ⌈log2 8⌉ halvings).
-test fn midpoint_and_bisection_index_walk() {
+test fn midpoint_and_bisection_index_walk() effect Assert {
   Assert::equal(Bis::mid(0::usize, 8::usize), 4::usize, "mid(0,8) = 4 — first probe");
   Assert::equal(Bis::mid(4::usize, 8::usize), 6::usize, "mid(4,8) = 6 — second probe (differs → hi=6)");
   Assert::equal(Bis::mid(4::usize, 6::usize), 5::usize, "mid(4,6) = 5 — third probe, lands on c");
@@ -34,7 +34,7 @@ test fn midpoint_and_bisection_index_walk() {
 // The training-step recipe as a pure fold: the clean tensor_train curve, and the
 // corrupted step at c. `step1(31,1,0,2) = 16` (vs the clean `step1(31,1,32,2) = 32`)
 // IS the divergence bit-event, computed as scalars.
-test fn step1_is_the_training_recipe() {
+test fn step1_is_the_training_recipe() effect Assert {
   Assert::equal(Bis::step1(0, 1, 32, 2), 16, "clean W 0 →(truth 32)→ 16");
   Assert::equal(Bis::step1(30, 1, 32, 2), 31, "clean W 30 → 31");
   Assert::equal(Bis::step1(31, 1, 32, 2), 32, "clean W 31 → 32 — converged (arith-shift floor lands exactly)");
@@ -43,7 +43,7 @@ test fn step1_is_the_training_recipe() {
 
 // The divergence-scan fold: `found` seeds at the sentinel (= N+1 = 9); the first
 // `differ` latches `cur` (= c+1) and every later step keeps it (first-diff-wins).
-test fn divergence_scan_fold() {
+test fn divergence_scan_fold() effect Assert {
   Assert::equal(Bis::keep_first_diff(9::usize, 4::usize, false, 9::usize), 9::usize, "no diff at 4 → still not found");
   Assert::equal(Bis::keep_first_diff(9::usize, 6::usize, true, 9::usize), 6::usize, "first diff at 6 → latch 6 (= c+1)");
   Assert::equal(Bis::keep_first_diff(6::usize, 7::usize, true, 9::usize), 6::usize, "already found → keep the earliest (6)");
@@ -51,7 +51,7 @@ test fn divergence_scan_fold() {
 
 // The verdict atoms: `bad` returns 0 on bit-equality (agreement), `bad_ne` returns
 // 0 on a DIFFERENCE (the divergence bit-event), `first` keeps the earliest failure.
-test fn verdict_atoms() {
+test fn verdict_atoms() effect Assert {
   Assert::equal(Bis::bad(31, 31, 12), 0, "bit-equal → 0 (histories agree)");
   Assert::equal(Bis::bad(32, 16, 12), 12, "a divergence where equality was required → the code");
   Assert::equal(Bis::bad_ne(32, 16, 13), 0, "differ → 0 (the divergence bit-event fired)");
@@ -67,7 +67,7 @@ test fn verdict_atoms() {
 // the exact tensor_train recipe — computes the SAME word as the pure `step1`, to
 // the bit. So `step1` (which run_schedule uses) IS the training step, not a
 // look-alike; the single-weight schedule collapses the Region loop legitimately.
-test fn single_step_matches_region_kernels() {
+test fn single_step_matches_region_kernels() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let w  = Alloc::slice(region, 0::usize, 8::usize);
   let x  = Alloc::slice(region, 8::usize, 8::usize);
@@ -88,7 +88,7 @@ test fn single_step_matches_region_kernels() {
 // CLEAN replay reproduces the recorded history bit-exactly: a `test fn` acquires a
 // region, runs the clean schedule (corrupt_idx = N, out of range), and reads back
 // through `Bis` — the canonical tensor_train curve W = [0,16,24,28,30,31,32,32,32].
-test fn clean_replay_reproduces_recorded_history() {
+test fn clean_replay_reproduces_recorded_history() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let w = Alloc::slice(region, 0::usize, 8::usize);
   let hist = Alloc::slice(region, 8::usize, 72::usize);
@@ -104,7 +104,7 @@ test fn clean_replay_reproduces_recorded_history() {
 // The CORRUPTED run first differs at EXACTLY c: bit-equal through step c (index 5),
 // first divergence at c+1 (index 6: 16 vs the clean 32), persistent to the end
 // (28 vs 32), and the scan finds the divergence index exactly.
-test fn corrupted_run_first_differs_at_c() {
+test fn corrupted_run_first_differs_at_c() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let w = Alloc::slice(region, 0::usize, 8::usize);
   let clean = Alloc::slice(region, 8::usize, 72::usize);
@@ -122,7 +122,7 @@ test fn corrupted_run_first_differs_at_c() {
 // CkLang bisection — replay-to-midpoint + bit-compare — over the corrupted
 // schedule. It lands on the culprit c = 5 in exactly ⌈log2 8⌉ = 3 replays, with the
 // closed-form 15 total replayed steps.
-test fn bisection_lands_on_culprit_in_log2n_replays() {
+test fn bisection_lands_on_culprit_in_log2n_replays() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let w = Alloc::slice(region, 0::usize, 8::usize);
   let clean = Alloc::slice(region, 8::usize, 72::usize);
@@ -139,7 +139,7 @@ test fn bisection_lands_on_culprit_in_log2n_replays() {
 // Determinism of the whole procedure: run the bisection TWICE in-process over the
 // same recorded reference — the three outcome words (culprit / replays / steps) are
 // bit-identical. The debugging procedure is itself a deterministic artifact.
-test fn bisection_is_deterministic() {
+test fn bisection_is_deterministic() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let w = Alloc::slice(region, 0::usize, 8::usize);
   let clean = Alloc::slice(region, 8::usize, 72::usize);

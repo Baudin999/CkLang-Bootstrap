@@ -31,12 +31,12 @@ fn install_raw(capacity: Int, slot_width: Int) -> Region
 /// `MailboxFull::NoFreeSlot` when `count == capacity` — a send never parks
 /// (the locked no-backpressure decision). Returns a dummy `0` (the bootstrap
 /// value-position `match` shape; discard it).</summary>
-fn enqueue(mb: Region, value: Int) -> Int
+fn enqueue(mb: Region, value: Int) -> Int effect Panic
 
 /// <summary>Take the value at the head (FIFO). Raises
 /// `MailboxEmpty::NothingQueued` on an empty ring — probe `len` first; an
 /// empty dequeue is drain-loop misuse, never a wait.</summary>
-fn dequeue(mb: Region) -> Int
+fn dequeue(mb: Region) -> Int effect Panic
 
 /// <summary>The live message count — the drain loop's emptiness
 /// probe.</summary>
@@ -47,7 +47,7 @@ fn len(mb: Region) -> Int
 /// half-enqueued pair. Requires slot_width >= 16 (else raises
 /// `MailboxMisuse::SlotTooNarrow`); full raises `MailboxFull::NoFreeSlot`
 /// exactly like `enqueue`.</summary>
-fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int
+fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int effect Panic
 
 /// <summary>Read one word of the head slot WITHOUT consuming it (`word` =
 /// the 0-based slot-local word index) — the multi-word dequeue is peek each

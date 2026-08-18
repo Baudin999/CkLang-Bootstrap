@@ -45,6 +45,7 @@ pub mod container;
 mod disassemble;
 mod dispatch;
 pub mod door;
+mod effect_rows;
 pub mod harness;
 /// The roster ↔ provider-actor join (owner rulings #31/#38): which declared
 /// instance a stateful provider's operations resolve to.

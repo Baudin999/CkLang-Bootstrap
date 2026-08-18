@@ -24,7 +24,7 @@ mod Probes
 // implements. A strict `>` replaces the running best, so a TIE resolves to the
 // LOWEST index. The deliberate tie `(6,6,·)` picks index 0; `(·,9,9)` picks the
 // EARLIER 9 at index 1.
-test fn argmax3_first_max_wins_breaks_ties_low() {
+test fn argmax3_first_max_wins_breaks_ties_low() effect Assert {
   Assert::equal(Att::argmax3(6, 3, 3), 0, "clear max at 0");
   Assert::equal(Att::argmax3(3, 6, 3), 1, "clear max at 1");
   Assert::equal(Att::argmax3(3, 3, 6), 2, "clear max at 2");
@@ -37,7 +37,7 @@ test fn argmax3_first_max_wins_breaks_ties_low() {
 // `m = S[sel] − max2(other two)`. Row 0 is confident (margin 3 ≥ δ=1); the tie
 // row's margin is EXACTLY 0 — deterministic selection, but the margin flags the
 // ambiguity.
-test fn max2_and_margin_arithmetic() {
+test fn max2_and_margin_arithmetic() effect Assert {
   Assert::equal(Tensor::max2(3, 3), 3, "max2 of equals");
   Assert::equal(Tensor::max2(6, 4), 6, "max2 picks the larger");
   Assert::equal(6 - Tensor::max2(3, 3), 3, "confident row 0 margin = 3 (≥ δ)");
@@ -48,7 +48,7 @@ test fn max2_and_margin_arithmetic() {
 // (rs,cs)=(16,8) is the SAME byte as Kᵀ's cell (d,j) under the SWAPPED pair
 // (8,16). This address symmetry is why scoring needs no data movement — the
 // matmul reads K with its stride pair reversed.
-test fn scores_ride_a_transposed_view() {
+test fn scores_ride_a_transposed_view() effect Assert {
   Assert::equal(
     Tensor::offset_of(2::usize, 1::usize, 16::usize, 8::usize),
     Tensor::offset_of(1::usize, 2::usize, 8::usize, 16::usize),
@@ -65,7 +65,7 @@ test fn scores_ride_a_transposed_view() {
 // → O := gather(V, sel), checked against the hand tables. A `test fn` acquires the
 // region, fills Q/K/V, calls the kernels, reads back through `Att` — every
 // load/store lowers.
-test fn forward_reproduces_hand_attention() {
+test fn forward_reproduces_hand_attention() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let q   = Alloc::slice(region, 0::usize, 48::usize);
   let k   = Alloc::slice(region, 48::usize, 48::usize);
@@ -103,7 +103,7 @@ test fn forward_reproduces_hand_attention() {
 // 2×3 score buffer (rs=24, cs=8), row 0 = [6,6,4] and row 1 = [5,9,9]. Each row's
 // tie resolves to the LOWEST index, deterministically. `argmax_rows` writes the
 // per-row indices into a separate `sel` region (never clobbering `s`).
-test fn argmax_row_breaks_tie_to_lowest_index() {
+test fn argmax_row_breaks_tie_to_lowest_index() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let s   = Alloc::slice(region, 0::usize, 48::usize);   // 2×3, rs=24, cs=8
   let sel = Alloc::slice(region, 48::usize, 16::usize);  // 2 lanes
@@ -125,7 +125,7 @@ test fn argmax_row_breaks_tie_to_lowest_index() {
 // float autodiff cannot. dO = [[1,2],[3,4],[5,6]], sel = [0,1,0]. Row 0 is
 // selected TWICE (q0 and q2) → scatter-ADD accumulates dO[0]+dO[2]; row 2 is never
 // selected.
-test fn sparse_backward_routes_and_leaves_unselected_untouched() {
+test fn sparse_backward_routes_and_leaves_unselected_untouched() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let sel = Alloc::slice(region, 0::usize, 24::usize);
   let dob = Alloc::slice(region, 24::usize, 48::usize);
@@ -157,7 +157,7 @@ test fn sparse_backward_routes_and_leaves_unselected_untouched() {
 // ATT-3: one attention training step on V (selection frozen) STRICTLY decreases
 // the loss AND leaves the un-routed V row bit-unchanged. L0 = 8843; after one
 // `train_step` (lr = shift 3), L1 < L0; V[2] (never selected) is still [30,31].
-test fn descent_step_decreases_loss_and_freezes_unrouted_row() {
+test fn descent_step_decreases_loss_and_freezes_unrouted_row() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let sel = Alloc::slice(region, 0::usize, 24::usize);
   let vt  = Alloc::slice(region, 24::usize, 48::usize);

@@ -40,7 +40,7 @@ actor Main {
 // and the wrap. (The route/parse_int half of Probe 1 predates this app's
 // probes being rewritten to use a buffer — it is not blocked by any current
 // wall; see the header.)
-test fn rotate_walks_a_full_cycle() {
+test fn rotate_walks_a_full_cycle() effect Assert {
   Assert::equal(Wayward::rotate(0::usize, 4::usize), 1::usize, "rotate 0 of 4 -> 1");
   Assert::equal(Wayward::rotate(1::usize, 4::usize), 2::usize, "rotate 1 of 4 -> 2");
   Assert::equal(Wayward::rotate(2::usize, 4::usize), 3::usize, "rotate 2 of 4 -> 3");
@@ -54,7 +54,7 @@ test fn rotate_walks_a_full_cycle() {
 // write/read round-trip needs a buffer Region; this probe predates the
 // os_acquire-in-a-test-fn fix (see the header) and was never rewritten to
 // acquire one — it is not blocked by any current wall.
-test fn file_open_and_close_work_without_a_buffer() {
+test fn file_open_and_close_work_without_a_buffer() effect Assert {
   let fd = Floor::openat(-100, "dogfood_probe.dat\0"::String, 577, 420);
   Assert::check(fd >= 0::i64, "openat returns a valid fd in a test fn");
   let c = Floor::close(fd);
@@ -67,7 +67,7 @@ test fn file_open_and_close_work_without_a_buffer() {
 // returns a valid fd, `close` succeeds. The datagram round-trip needs payload
 // + sockaddr Regions; like Probe 3, this probe predates the
 // os_acquire-in-a-test-fn fix and was never rewritten to acquire them.
-test fn udp_socket_open_and_close_work_without_a_buffer() {
+test fn udp_socket_open_and_close_work_without_a_buffer() effect Assert {
   let s = Udp::open();
   Assert::check(s >= 0::i64, "udp socket opens in a test fn");
   let c = Floor::close(s);

@@ -46,14 +46,14 @@ actor Main {
 // The two base cases, read straight off the definition: `fib(0) = 0` and
 // `fib(1) = 1` (docs/syntax.md — numeric literals take the `u64` of the
 // surrounding call and comparison).
-test fn base_cases_are_zero_and_one() {
+test fn base_cases_are_zero_and_one() effect Assert {
   Assert::equal(Fib::fib(0), 0, "fib(0) = 0");
   Assert::equal(Fib::fib(1), 1, "fib(1) = 1")
 }
 
 // A known interior value: `fib(10) = 55`, exercising the recursive arm rather
 // than a base case.
-test fn computes_a_known_value() {
+test fn computes_a_known_value() effect Assert {
   Assert::equal(Fib::fib(10), 55, "fib(10) = 55")
 }
 
@@ -65,7 +65,7 @@ test fn computes_a_known_value() {
 // side-effect-per-element case `for` exists for (docs/syntax.md · "One loop
 // primitive"); `Assert::equal` is the ambient assert effect, never spelled in the
 // row (docs/stdlib/effect_assert.md).
-test fn the_two_definitions_agree() {
+test fn the_two_definitions_agree() effect Assert {
   for n in [0, 1, 2, 5, 10, 20]::List<u64, 6> {
     Assert::equal(
       Fib::fib(n),

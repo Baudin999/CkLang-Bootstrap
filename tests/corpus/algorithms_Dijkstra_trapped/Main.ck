@@ -133,7 +133,7 @@ fn rec<9> cheapest(s: Search, pending: List<Int, 8>, best: Option<Int>) -> Optio
 // The distance to a node that HAS been settled. The `None` arm cannot happen —
 // settling a node is what puts it in the map — so it raises rather than
 // inventing a sentinel. `Nothing` coerces to `Int`, so the match still types.
-fn settled_cost(s: Search, v: Int) -> Int =
+fn settled_cost(s: Search, v: Int) -> Int effect Panic =
   match s.dist.get(v) {
     Option::Some(d) -> d,
     Option::None -> Panic::raise(Unreachable {},
@@ -198,27 +198,27 @@ fn graph() -> Graph =
 
 // ── The properties, in the language's own voice ─────────────────────────────
 
-test fn finds_the_cheapest_route_not_the_shortest_one() {
+test fn finds_the_cheapest_route_not_the_shortest_one() effect Assert {
   Assert::equal(dijkstra(graph(), 0).dist.get(4), Option::Some(20),
     "0→2→5→4 costs 20 over three hops; 0→5→4 costs 23 over two");
 }
 
-test fn prefers_the_longer_path_when_it_is_cheaper() {
+test fn prefers_the_longer_path_when_it_is_cheaper() effect Assert {
   Assert::equal(dijkstra(graph(), 0).dist.get(3), Option::Some(21),
     "0→2→3 costs 21; the shorter-looking 0→1→3 costs 22");
 }
 
-test fn settles_in_cost_order_not_hop_order() {
+test fn settles_in_cost_order_not_hop_order() effect Assert {
   Assert::equal(dijkstra(graph(), 0).settled, [0, 1, 2, 5, 4, 3]::List<Int, 8>,
     "4 settles before 3 although 4 is further out — Dijkstra orders by cost");
 }
 
-test fn an_unreached_node_has_no_entry() {
+test fn an_unreached_node_has_no_entry() effect Assert {
   Assert::equal(dijkstra(graph(), 0).dist.get(6), Option::None,
     "node 6 has no arcs; absence is `None`, not a sentinel distance");
 }
 
-test fn a_sink_settles_only_itself() {
+test fn a_sink_settles_only_itself() effect Assert {
   Assert::equal(dijkstra(graph(), 4).settled, [4]::List<Int, 8>,
     "node 4 has no out-arcs, so the frontier is empty after one settle");
 }

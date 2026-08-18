@@ -45,7 +45,7 @@ fn do_add() -> Unit effect Bag {
 // which appends `42` to the mock's owned list. The test then reads both
 // appended elements back via `b.xs[0]` / `b.xs[1]`. Both asserts hold, so the
 // test PASSES.
-test fn appends_twice(b: Bag) {
+test fn appends_twice(b: Bag) effect Assert {
   do_add();
   do_add();
   Assert::equal(b.xs[0], 42, "first append readable");

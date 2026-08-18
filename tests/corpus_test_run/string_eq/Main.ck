@@ -27,13 +27,13 @@ actor Main {
 
 // The passing direction: literal == literal (equal), and a concat result
 // compared byte-for-byte against a literal.
-test fn strings_equal() {
+test fn strings_equal() effect Assert {
   Assert::equal("hi", "hi", "equal literals compare equal");
   Assert::equal("Hi, " ++ "world", "Hi, world", "a concat equals the literal it spells");
 }
 
 // The failing direction: two different strings. The soft assert observes
 // `passed: false` and the test runs to completion — non-fatal, not a crash.
-test fn strings_differ() {
+test fn strings_differ() effect Assert {
   Assert::equal("a", "b", "a should not equal b");
 }

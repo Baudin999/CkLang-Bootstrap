@@ -17,7 +17,7 @@
 mod Probes
 
 // ── (1) TFD-1 + TFD-2 — honest shards replay-equal, both Byzantine caught ────────
-test fn shard_replay_verdicts_are_one_one_zero_zero() {
+test fn shard_replay_verdicts_are_one_one_zero_zero() effect Assert {
   let region = Alloc::os_acquire(1600000::usize);
   let pow3   = Alloc::slice(region, 0::usize, 72::usize);
   let lines  = Alloc::slice(region, 72::usize, 192::usize);
@@ -76,7 +76,7 @@ test fn shard_replay_verdicts_are_one_one_zero_zero() {
 }
 
 // ── (2) TFD-3 — statistics ACCEPTS all four; only replay refuses (the punchline) ─
-test fn statistics_accepts_what_replay_rejects() {
+test fn statistics_accepts_what_replay_rejects() effect Assert {
   let region = Alloc::os_acquire(1600000::usize);
   let pow3   = Alloc::slice(region, 0::usize, 72::usize);
   let lines  = Alloc::slice(region, 72::usize, 192::usize);
@@ -150,7 +150,7 @@ test fn statistics_accepts_what_replay_rejects() {
 }
 
 // ── (3) TFD-4 — the verified merge differs from the naive merge ──────────────────
-test fn verified_merge_differs_from_naive_merge() {
+test fn verified_merge_differs_from_naive_merge() effect Assert {
   let region = Alloc::os_acquire(1600000::usize);
   let pow3   = Alloc::slice(region, 0::usize, 72::usize);
   let lines  = Alloc::slice(region, 72::usize, 192::usize);

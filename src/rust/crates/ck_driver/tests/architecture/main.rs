@@ -168,6 +168,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_cktest",
             "ck_codegen",
             "ck_diag",
+            "ck_effects",
             "ck_hir",
             "ck_lex",
             "ck_load",
@@ -203,10 +204,21 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     // staying cranelift-free is the boundary. See docs/impl/lowering/.
     ("ck_lower", &["ck_hir", "ck_span", "ck_types"]),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
-    // ck_parser (operators B2): the desugar reads the parser's settled operator table.
+    // ck_parser (operators B2): the desugar reads the parser's settled operator
+    // table. ck_effects: the row law's INPUT TYPES (`rows::WrittenRow`) live with
+    // the law that reads them, so the row collection produces them directly
+    // instead of a parallel shape the driver would have to convert — one
+    // definition of "a written row", which is the point.
     (
         "ck_resolve",
-        &["ck_diag", "ck_hir", "ck_parser", "ck_span", "ck_syntax"],
+        &[
+            "ck_diag",
+            "ck_effects",
+            "ck_hir",
+            "ck_parser",
+            "ck_span",
+            "ck_syntax",
+        ],
     ),
     ("ck_span", &[]),
     ("ck_syntax", &["ck_lex", "ck_span"]),

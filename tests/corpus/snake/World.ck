@@ -47,7 +47,7 @@ actor World {
 // non-fatal; assert_meta_model) that a detector actor reads off the stream while
 // the tick proceeds and the bad move is dropped. Ambient `Assert`, pure `Rules` —
 // no effect row.
-fn apply(board: Snake::Board, intent: Snake::Intent) -> Snake::Board {
+fn apply(board: Snake::Board, intent: Snake::Intent) -> Snake::Board effect Assert {
   match intent {
     Snake::Intent::Join(id) -> match Rules::join(board, id) {
       refused: Snake::GameErr -> {

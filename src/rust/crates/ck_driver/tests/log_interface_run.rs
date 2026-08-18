@@ -31,7 +31,7 @@ use common::ck_binary;
 /// sole-impl dispatch (no concrete provider named here). `{text}` is interpolated
 /// verbatim into the literal.
 fn app_src(text: &str) -> String {
-    format!("mod App\n\nfn main() -> Unit {{ Log::info(\"{text}\") }}\n")
+    format!("mod App\n\nfn main() -> Unit effect Log {{ Log::info(\"{text}\") }}\n")
 }
 
 /// `fn main` calling the interface op `Log::info("dispatched")` writes exactly

@@ -150,27 +150,27 @@ fn cyclic() -> Dfs::Graph =
 
 // ── The properties, in the language's own voice ─────────────────────────────
 
-test fn orders_the_build() {
+test fn orders_the_build() effect Assert {
   Assert::equal(topo(dag()), [6, 0, 2, 5, 1, 3, 4]::List<Int, 12>,
     "every edge u→v places u before v; lex leads because nothing depends on it");
 }
 
-test fn the_order_is_the_reverse_finish_order() {
+test fn the_order_is_the_reverse_finish_order() effect Assert {
   Assert::equal(Dfs::walk(dag()).postorder, [4, 3, 1, 5, 2, 0, 6]::List<Int, 12>,
     "topological order is not a separate algorithm — it is this list, reversed");
 }
 
-test fn discovery_order_is_not_the_answer() {
+test fn discovery_order_is_not_the_answer() effect Assert {
   Assert::equal(Dfs::walk(dag()).preorder, [0, 1, 3, 4, 2, 5, 6]::List<Int, 12>,
     "preorder puts 1 before 2, but 2 must come first — only postorder is sound");
 }
 
-test fn a_dag_closes_no_cycle() {
+test fn a_dag_closes_no_cycle() effect Assert {
   Assert::equal(Dfs::walk(dag()).back, []::List<Dfs::Edge, 12>,
     "an empty back-edge list is the proof that a topological order exists");
 }
 
-test fn a_cycle_is_returned_not_raised() {
+test fn a_cycle_is_returned_not_raised() effect Assert {
   Assert::equal(topo(cyclic()), CycleErr::Cyclic(Dfs::Edge { src: 2, dst: 0 }),
     "2→0 points back at a node still on the path; the caller matches the value");
 }

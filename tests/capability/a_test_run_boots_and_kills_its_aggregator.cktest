@@ -42,7 +42,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-test fn the_run_reaches_its_report() -> Unit {
+test fn the_run_reaches_its_report() -> Unit effect Assert {
   Assert::check(1 == 1, "the run booted its aggregator and lived to report");
 }
 

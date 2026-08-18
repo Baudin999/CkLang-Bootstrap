@@ -300,7 +300,7 @@ fn bump_live(cell: usize, d: Int) -> Unit {
 // slots): the root (cell 0) registers into nothing, so no bound applies; the
 // ordinary case checks the bounded table — a 65th live registration is the
 // crash, never a grow (CLAUDE.md · bounded-everything).
-fn guard_register(cell: usize) -> Int {
+fn guard_register(cell: usize) -> Int effect Panic {
   match cell == 0::usize {
     true  -> 0
     false -> match peek_mint(cell) + 1 > 64 {
@@ -313,7 +313,7 @@ fn guard_register(cell: usize) -> Int {
 // The liveness guard behind `must_base`: a send to a stopped (or never
 // registered) instance has no mailbox to enqueue into — RAISE, never a
 // silent drop (an unaccounted message would sit outside every declared bound).
-fn guard_present(cell: usize, id: ActorId) -> Int {
+fn guard_present(cell: usize, id: ActorId) -> Int effect Panic {
   match peek_base(cell, id) == 0 {
     true  -> Panic::raise(Registry::Gone, "send to a dead actor id — the instance was stopped (or never registered); resolve ids fresh from a live `ActorRef`, never cache a region")
     false -> 0

@@ -67,7 +67,7 @@ actor Main {
 
 // The happy path: a nested expression folds to a single value. `4 + 2*3`
 // associates as `Add(Lit 4, Mul(Lit 2, Lit 3))` and evaluates to 10.
-test fn evaluates_a_nested_expression() {
+test fn evaluates_a_nested_expression() effect Assert {
   let e = Calc::Expr::Add {
     left:  Calc::Expr::Lit { value: 4 },
     right: Calc::Expr::Mul { left: Calc::Expr::Lit { value: 2 }, right: Calc::Expr::Lit { value: 3 } },
@@ -80,7 +80,7 @@ test fn evaluates_a_nested_expression() {
 
 // The RETURNED-error lane: dividing by zero yields `CalcErr::DivByZero` as an
 // ordinary returned value, matched by variant — not raised (docs/errors.md).
-test fn division_by_zero_is_a_returned_error() {
+test fn division_by_zero_is_a_returned_error() effect Assert {
   let e = Calc::Expr::Div {
     left:  Calc::Expr::Lit { value: 1 },
     right: Calc::Expr::Lit { value: 0 },
@@ -98,7 +98,7 @@ test fn division_by_zero_is_a_returned_error() {
 // `CalcErr::Overflow`, so the test sees it as an ordinary returned error rather
 // than a raise it would have to trap itself (docs/errors.md · "catch"). The
 // literal is `i64::MAX`, so doubling it overflows.
-test fn overflow_is_trapped_and_returned() {
+test fn overflow_is_trapped_and_returned() effect Assert {
   let e = Calc::Expr::Mul {
     left:  Calc::Expr::Lit { value: 9223372036854775807 },
     right: Calc::Expr::Lit { value: 2 },

@@ -39,7 +39,7 @@
 use ck_diag::Diagnostic;
 use ck_hir::{EffectData, EffectId, Interner, OpData, OpId, Symbol};
 use ck_span::Span;
-use ck_syntax::{EffectDecl, SyntaxChild, SyntaxKind, SyntaxNode};
+use ck_syntax::{EffectDecl, SyntaxNode};
 use std::collections::HashMap;
 
 use crate::child_nodes;
@@ -197,24 +197,19 @@ fn check_effect_rows(
 ) {
     let mut stack = vec![module.tree];
     while let Some(node) = stack.pop() {
-        if node.kind == SyntaxKind::EffectClause {
-            for child in &node.children {
-                let SyntaxChild::Token(tok) = child else {
-                    continue;
-                };
-                if tok.kind != SyntaxKind::Ident {
-                    continue;
-                }
-                let Some(text) = module
-                    .src
-                    .get(tok.span.start.0 as usize..tok.span.end.0 as usize)
-                else {
-                    continue;
-                };
-                let sym = interner.intern(text);
-                if table.effect(sym).is_none() {
-                    diagnostics.push(undeclared_effect_in_row(text, tok.span));
-                }
+        for entry in ck_syntax::effect_row_of(node) {
+            // Sliced defensively rather than through `NameToken::text`: this
+            // walk runs over every node in the tree, and a panicking read here
+            // would turn one malformed span into a compiler crash.
+            let Some(text) = module
+                .src
+                .get(entry.span.start.0 as usize..entry.span.end.0 as usize)
+            else {
+                continue;
+            };
+            let sym = interner.intern(text);
+            if table.effect(sym).is_none() {
+                diagnostics.push(undeclared_effect_in_row(text, entry.span));
             }
         }
         for child in child_nodes(node) {

@@ -49,7 +49,7 @@ actor Main {
   test {}
 }
 
-test fn a_list_literal_is_built() {
+test fn a_list_literal_is_built() effect Assert {
   let xs: List<Int, 3> = [10, 20, 30];
   Assert::check(1 == 1, "trivially true");
 }

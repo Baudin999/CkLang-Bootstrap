@@ -22,7 +22,7 @@ actor Main {
   test {}
 }
 
-test fn a_byte_round_trips_through_generic_alloc() {
+test fn a_byte_round_trips_through_generic_alloc() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   Alloc::write::<u8>(region, 0::usize, 42::u8);
   Assert::equal(Alloc::read::<u8>(region, 0::usize), 42::u8, "byte round-trips through generic Alloc read/write");

@@ -18,4 +18,4 @@ raise, and untrapped it crashes the actor with the boundary report.
 /// <summary>Raise `IterationBound::Exceeded` — the `while<N>` bound was
 /// passed. Called by the compiler-lowered loop guard; never returns
 /// normally.</summary>
-fn exceeded() -> Unit
+fn exceeded() -> Unit effect Panic

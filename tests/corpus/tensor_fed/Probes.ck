@@ -30,7 +30,7 @@ mod Probes
 // it is exact; on an ODD sum it floors toward −∞ (rounds DOWN, not toward zero);
 // on a NEGATIVE odd sum the floor moves AWAY from zero. This is the exactness the
 // composition claim rides — and the truncation it is honest about.
-test fn merge_is_the_floored_average() {
+test fn merge_is_the_floored_average() effect Assert {
   Assert::equal(Fed::merge2(4, 36), 20, "the stone's merge: (4 + 36) >> 1 = 20 (even sum, exact)");
   Assert::equal(Fed::merge2(0, 0), 0, "the merge of two zeros is zero");
   Assert::equal(Fed::merge2(10, 10), 10, "the merge of equal weights is that weight");
@@ -41,7 +41,7 @@ test fn merge_is_the_floored_average() {
 // The signed floor of the merge: a negative odd sum rounds toward −∞ (away from
 // zero), NOT toward zero — the same arithmetic-shift law tensor_train's final
 // step relies on. Documented so the exactness scope is never oversold.
-test fn merge_floors_toward_negative_infinity() {
+test fn merge_floors_toward_negative_infinity() effect Assert {
   Assert::equal(Fed::merge2(0 - 3, 0 - 4), 0 - 4, "(−7) >> 1 = −4 (floor toward −∞, not −3)");
   Assert::equal(Fed::merge2(0 - 3, 0 - 3), 0 - 3, "(−6) >> 1 = −3 (even negative sum, exact)");
   Assert::equal(Fed::merge2(0 - 1, 0), 0 - 1, "(−1) >> 1 = −1 (the smallest negative floors to −1)");
@@ -52,7 +52,7 @@ test fn merge_floors_toward_negative_infinity() {
 // One local step drives each heterogeneous shard off W = 0 by its own effective
 // step (dw scales with x²): shard A (x=1) to 4, shard B (x=3) to 36 — the exact
 // by-hand values Main.ck's header derives, and the values it trains over regions.
-test fn shard_trajectories_after_one_step() {
+test fn shard_trajectories_after_one_step() effect Assert {
   Assert::equal(Fed::shard_step(0, 1, 32, 4), 4, "shard A: W 0 → 4 (dw = −64, −64>>4 = −4)");
   Assert::equal(Fed::shard_step(0, 3, 96, 4), 36, "shard B: W 0 → 36 (dw = −576, −576>>4 = −36)");
   Assert::equal(Fed::shard_step(0, 1, 32, 4) < 32, true, "shard A stops PRE-convergence (4 < 32)");
@@ -61,7 +61,7 @@ test fn shard_trajectories_after_one_step() {
 
 // The shards GENUINELY differ at merge time, and neither is the optimum 32 — so
 // the composition claim is not vacuous (it compares two truly different weights).
-test fn shards_genuinely_differ_pre_merge() {
+test fn shards_genuinely_differ_pre_merge() effect Assert {
   let wA: Int = Fed::shard_step(0, 1, 32, 4);
   let wB: Int = Fed::shard_step(0, 3, 96, 4);
   Assert::equal(Fed::differ(wA, wB, 12), 0, "wA (4) and wB (36) differ — the shards are heterogeneous");
@@ -74,7 +74,7 @@ test fn shards_genuinely_differ_pre_merge() {
 // The FedAvg merge of the two one-step shards BIT-EQUALS the centralized single
 // union step from the shared start — two different computations, the same bits.
 // This is the linear-regime, K = 1 identity `(b_A + b_B)/2 = centralized@half-rate`.
-test fn composition_exactness_holds_at_the_constants() {
+test fn composition_exactness_holds_at_the_constants() effect Assert {
   let wA: Int = Fed::shard_step(0, 1, 32, 4);
   let wB: Int = Fed::shard_step(0, 3, 96, 4);
   let merged: Int = Fed::merge2(wA, wB);
@@ -88,7 +88,7 @@ test fn composition_exactness_holds_at_the_constants() {
 // extra halving the K = 2 average applies. At shift 4 (no extra halving) the
 // centralized step would be TWICE as large and the identity would fail; the +1 is
 // exactly the average's factor of two.
-test fn centralized_shift_is_shards_shift_plus_one() {
+test fn centralized_shift_is_shards_shift_plus_one() effect Assert {
   Assert::equal(Fed::union_step(0, 1, 32, 3, 96, 5), 20, "union step at shift 5 (= 4 + 1) matches the merge");
   Assert::equal(Fed::union_step(0, 1, 32, 3, 96, 4), 40, "at shift 4 the centralized step is 40 — twice the merge (the identity needs +1)");
 }
@@ -99,7 +99,7 @@ test fn centralized_shift_is_shards_shift_plus_one() {
 // EXACTLY in three steps — the by-hand trajectory 20 → 28 → 31 → 32 — and the
 // two-sample total loss at the optimum is 0. The merge landed on a point the
 // shared optimum is reachable from.
-test fn post_merge_converges_to_the_optimum() {
+test fn post_merge_converges_to_the_optimum() effect Assert {
   let w0: Int = 20;
   let w1: Int = Fed::union_step(w0, 1, 32, 3, 96, 5);
   let w2: Int = Fed::union_step(w1, 1, 32, 3, 96, 5);
@@ -113,7 +113,7 @@ test fn post_merge_converges_to_the_optimum() {
 
 // The total loss is strictly positive away from the optimum and zero only at it —
 // so the convergence-to-32 above is a genuine descent, not a stalled miss.
-test fn total_loss_is_zero_only_at_the_optimum() {
+test fn total_loss_is_zero_only_at_the_optimum() effect Assert {
   Assert::equal(Fed::total_loss(20, 1, 32, 3, 96) > 0, true, "at the merged weight 20 the total loss is positive");
   Assert::equal(Fed::total_loss(31, 1, 32, 3, 96) > 0, true, "one step short (31) the loss is still positive");
   Assert::equal(Fed::total_loss(32, 1, 32, 3, 96), 0, "only at W = 32 is the total loss exactly 0");
@@ -124,7 +124,7 @@ test fn total_loss_is_zero_only_at_the_optimum() {
 // `req`/`first`/`differ`: the exit-code chain's building blocks. `req` names a
 // failing equality, `differ` names a failing DIFFERENCE, `first` keeps the
 // earliest failure. Proved over pure scalars, the shape Main folds to its exit.
-test fn verdict_atoms_name_the_first_failure() {
+test fn verdict_atoms_name_the_first_failure() effect Assert {
   Assert::equal(Fed::req(true, 15), 0, "a satisfied requirement contributes zero");
   Assert::equal(Fed::req(false, 15), 15, "an unsatisfied requirement surfaces its code (composition-exactness = 15)");
   Assert::equal(Fed::differ(4, 36, 12), 0, "differ is zero when the values differ");
@@ -137,7 +137,7 @@ test fn verdict_atoms_name_the_first_failure() {
 // replica, non-zero for a divergent one; folding with `first` gives 0 iff EVERY
 // word matched — composition determinism == 0. (The real fold loads regions and so
 // is not test-reachable; its arithmetic shape is proved here.)
-test fn dv4_fold_is_zero_iff_replicas_match() {
+test fn dv4_fold_is_zero_iff_replicas_match() effect Assert {
   let allmatch: Int = Fed::first(0, Fed::first(0, 0));
   Assert::equal(allmatch, 0, "both replicas bit-identical across every word → DV-4 == 0");
   let onediverges: Int = Fed::first(0, Fed::first(1, 0));

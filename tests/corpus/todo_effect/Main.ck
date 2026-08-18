@@ -36,7 +36,7 @@ fn snapshot() -> List<String, 12> or Todo::TaskErr effect TaskStore {
 }
 
 actor Main {
-  fn spawn() -> Unit effect TaskStore, Log {
+  fn spawn() -> Unit effect Log {
     match snapshot() {
       lines: List<String, 12> -> { for line in lines { Log::info(line); } }
       e: Todo::TaskErr        -> Log::error("task store failed: " ++ e.hint)
@@ -48,12 +48,12 @@ actor Main {
 
 // --- Tests: TaskStore resolves to its in-memory mock automatically ---------
 
-test fn render_uses_a_checkbox() {
+test fn render_uses_a_checkbox() effect Assert {
   Assert::equal(render(Todo::Task { id: 1, title: "ship it", done: true }),  "[x] ship it", "a done task renders checked");
   Assert::equal(render(Todo::Task { id: 2, title: "ship it", done: false }), "[ ] ship it", "an open task renders empty");
 }
 
-test fn snapshot_marks_the_completed_task(store: TaskStore) {
+test fn snapshot_marks_the_completed_task(store: TaskStore) effect Assert {
   match snapshot() {
     lines: List<String, 12> -> {
       Assert::equal(lines[0], "[x] buy milk", "the completed task renders first");
@@ -63,7 +63,7 @@ test fn snapshot_marks_the_completed_task(store: TaskStore) {
   }
 }
 
-test fn complete_unknown_id_returns_not_found(store: TaskStore) {
+test fn complete_unknown_id_returns_not_found(store: TaskStore) effect TaskStore, Assert {
   match TaskStore::complete(404) {
     u: Unit                     -> Assert::check(false, "expected NotFound for an unknown id")
     Todo::TaskErr::NotFound(id) -> Assert::equal(id, 404, "the unknown id is reported back as 404")
@@ -71,7 +71,7 @@ test fn complete_unknown_id_returns_not_found(store: TaskStore) {
   }
 }
 
-test fn thirteenth_add_returns_full(store: TaskStore) {
+test fn thirteenth_add_returns_full(store: TaskStore) effect TaskStore, Assert {
   let titles: List<String, 12> = ["t01","t02","t03","t04","t05","t06","t07","t08","t09","t10","t11","t12"];
   for t in titles { TaskStore::add(t); }
   match TaskStore::add("one too many") {

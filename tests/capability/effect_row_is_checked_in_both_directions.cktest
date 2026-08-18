@@ -1,0 +1,100 @@
+# page: /config.dev.ck
+
+// `Log` has 2+ sinks, so the interface needs one chosen; dev writes to stdout.
+config {
+  Log <- StdoutLog
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the row law is enforced in BOTH directions. This page carries
+//         three violations and the compiler names all three.
+// CELL: a written `effect` row reconciled against what the body actually
+//       incurs — under-declared, over-declared, and over-declared through a
+//       callee, on one page.
+//
+// Law:     the row names exactly the effects a body incurs DIRECTLY, and
+//          transitive effects are inferred by the effect graph, never restated.
+//          Both halves now have a diagnostic: **E0413** under-declaring,
+//          **E0509** over-declaring (`ck_effects::rows`, the consumer ruling #30
+//          reserved this crate's `ck_diag` edge for).
+// Position: all three shapes on one page, so a regression in ANY of them shows
+//          up here. Every row names `Log`, which the stdlib DOES declare — that
+//          is deliberate, and it is what confines this cell to the under/over
+//          axis rather than the denotation axis (`E0506`, whose cell is
+//          `test_fn_row_names_an_undeclared_effect`).
+//
+// THE THREE ARE NOT REDUNDANT. `E0413` and `E0509` are refutations of opposite
+// claims, and the two `E0509`s are refutable by different means: `quiet`'s row
+// falls to the DIRECT set alone, while `spawn`'s survives that test — `spawn`
+// really is on a path to `Log` — and falls only to the rule that a row states
+// direct effects and never restates a callee's. That second one is why the law
+// reads `direct_effects` and not `reaches`: comparing against the transitive set
+// would demand exactly the restatement the law forbids. It is also the shape the
+// live corpus actually carries (`tests/corpus_test_run/greeter/Main.ck`).
+//
+// This cell was BROKEN from the day it was written until the row law landed. It
+// declared `runs: 0` under prose explaining that `E0506` — a row entry that
+// denotes nothing — is a STRICTLY WEAKER check than either half of this law,
+// asking whether a name refers to an effect and never whether the body incurs
+// it. That distinction still holds and is still the reason the two cells are
+// separate; what changed is that the weaker check is no longer the only one.
+//
+//   `shout`   calls `Log::info` and declares NOTHING  — under-declared.
+//   `quiet`   declares `effect Log` and performs no Log operation at all
+//             — over-declared in its purest form: nothing in the body incurs
+//             `Log`, not even through a callee.
+//
+// THE CITED FIXTURE MOVED, IT DID NOT DIE. This cell used to cite
+// `tests/corpus/greeter`; `0d6d1c13` ("the run gate is a directory, not 21,700
+// lines of copy-paste") relocated that app to **`tests/corpus_test_run/greeter`**,
+// where it is alive and still carries the planted shape at `Main.ck:63` —
+// `fn spawn() -> Unit effect Log { greet("world"::String) }`, over-declared the
+// OTHER way: `spawn` incurs no `Log` operation itself and restates one its callee
+// `greet` (`Main.ck:38`, correctly declared) incurs. The old path names something
+// no checkout contains, which is the §6 defect; the fix is the live path, not a
+// history reference.
+//
+// The two over-declaration shapes are therefore split across two files ON
+// PURPOSE, and both are needed: `quiet` below is refutable by the DIRECT set
+// alone, while greeter's `spawn` is refutable only by knowing that a row
+// discharged by a callee is still over-declared — the transitive half is what
+// makes it a violation rather than a judgement call.
+//
+// WHY THIS CELL EXISTS. The T15 purity tier (owner decision D6) reads the
+// written row to decide whether a handler is order-free, and this is the fact
+// that says what that reading is worth: the row is the AUTHOR's claim, not the
+// compiler's finding. It is also why the tier closes the row over the actor's
+// helper call graph instead of reading a handler's own row — under this rule a
+// handler that reaches `Log` through a helper legally writes no row at all.
+//
+// When the effect graph lands, both halves of this cell become diagnostics and
+// this file is the thing that forces the record to be updated in the same
+// commit.
+
+mod Main
+
+actor Main {
+
+  fn spawn() -> Unit effect Log {
+    // The annotated `let` widens the `String<16>` literal to `shout`'s
+    // canonical `String<64>` surface; the cell is about the effect ROW.
+    let line: String = "under-declared\n";
+    shout(line);
+    quiet();
+  }
+
+  // UNDER-declared: a direct `Log::info` with no row.
+  fn shout(line: String) -> Unit {
+    Log::info(line);
+  }
+
+  // OVER-declared: a row naming an effect this body uses no operation of.
+  fn quiet() -> Unit effect Log {
+    let x = 1;
+  }
+}
+
+# capability
+
+typecheck: E0413, E0509, E0509

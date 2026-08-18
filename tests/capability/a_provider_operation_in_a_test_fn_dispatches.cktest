@@ -67,7 +67,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-test fn a_provider_operation_from_a_test() -> Unit {
+test fn a_provider_operation_from_a_test() -> Unit effect Assert, Tally {
   Tally::bump(3);
   Assert::check(1 == 1, "reached only if the interface call dispatched");
 }

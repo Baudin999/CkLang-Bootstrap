@@ -36,7 +36,7 @@ actor Sink {
 
   fn spawn() -> Unit {}
 
-  fn receive<Ping>(m: Ping) -> Unit effect Log concurrency 6 {
+  fn receive<Ping>(m: Ping) -> Unit concurrency 6 {
     hits with mut (hits + 1::u8);
   }
 

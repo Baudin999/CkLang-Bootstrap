@@ -344,7 +344,7 @@ fn fn_parts<'a>(src: &'a str, node: &'a SyntaxNode) -> Option<FnParts<'a>> {
         param_names,
         ret_text,
         tail_text,
-        declares_effect: child_node_of(node, SyntaxKind::EffectClause).is_some(),
+        declares_effect: !ck_syntax::effect_row_of(node).is_empty(),
         body,
     })
 }
@@ -467,7 +467,7 @@ fn receive_parts<'a>(
         binder_text,
         binder_name,
         tail_text,
-        declares_effect: child_node_of(node, SyntaxKind::EffectClause).is_some(),
+        declares_effect: !ck_syntax::effect_row_of(node).is_empty(),
         tier: ReceiveTier::Mutating,
         body,
     })

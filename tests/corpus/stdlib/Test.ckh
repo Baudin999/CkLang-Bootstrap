@@ -28,4 +28,4 @@ ordinary provider dispatch every declared instance is reached by.
 /// <param name="name">The test's name, as written.</param>
 /// <param name="behavior">The compiled body's address, taken by the emitted
 /// entry with `FuncAddr` — no CkLang surface produces one.</param>
-fn run_one(actor_id: Int, name: String, behavior: Address) -> Int
+fn run_one(actor_id: Int, name: String, behavior: Address) -> Int effect Verdict

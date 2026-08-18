@@ -26,7 +26,7 @@ actor Main {
 // intent is staged on the NetCap mock, one tick drains and applies it, and the board
 // and captured frames are read back directly (the same direct field inspection
 // greeter/ and todo/ use — effects.md · "Mocks as parameters").
-test fn a_join_creates_a_snake(w: World, n: NetCap) {
+test fn a_join_creates_a_snake(w: World, n: NetCap) effect Assert {
   n.client_sends(Snake::Intent::Join(1));
   w.send(World::Cmd::Tick);
 
@@ -40,7 +40,7 @@ test fn a_join_creates_a_snake(w: World, n: NetCap) {
 // A snake spawns heading `Right`; a `Turn(.., Left)` is a 180-degree reversal, the
 // one move the server rejects. It is dropped (the snake keeps its heading) and the
 // rejection is a soft meta observation, matched on the stream by value.
-test fn an_illegal_reversal_is_dropped_and_observed(w: World, n: NetCap, meta: MetaStream) {
+test fn an_illegal_reversal_is_dropped_and_observed(w: World, n: NetCap, meta: MetaStream) effect Assert {
   n.client_sends(Snake::Intent::Join(7));
   w.send(World::Cmd::Tick);
   n.client_sends(Snake::Intent::Turn(7, Snake::Dir::Left));
@@ -59,7 +59,7 @@ test fn an_illegal_reversal_is_dropped_and_observed(w: World, n: NetCap, meta: M
 // `Rules::step` has no effects, so the same board yields the same next board — the
 // property that makes a reported desync replayable from one captured tick
 // (replay_faulty_message). Asserted by value (`Board composes Equals`).
-test fn the_tick_is_deterministic() {
+test fn the_tick_is_deterministic() effect Assert {
   let b = Snake::Board {
     w: 8,
     h: 8,

@@ -18,6 +18,7 @@ ck_resolve = { path = "../ck_resolve" }
 # single-file front-end. `ck_load` builds that closure (L1–L6).
 ck_load = { path = "../ck_load" }
 ck_diag = { path = "../ck_diag" }
+ck_effects = { path = "../ck_effects" }
 ck_cktest = { path = "../ck_cktest" }
 # Host-side meta-stream decoding: the compiled (CkLang) program frames events
 # onto `/work/meta.stream`; the driver reads them back with `ck_wire`'s codec

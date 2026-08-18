@@ -103,6 +103,6 @@ effect Assert {
 // to do by hand — read the ambient cell, poison the running test's flag, lay
 // the wire entry down at the cell's cursor — is now an operation on a declared
 // instance whose state IS the run's verdict.
-fn soft_check(passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit {
+fn soft_check(passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit effect Verdict {
   Verdict::observe(passed, text, hint, site_file, site_start, site_end);
 }

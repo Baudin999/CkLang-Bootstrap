@@ -26,7 +26,7 @@ mod Probes
 // pass-through mask −1 (x = 0 is on the ACTIVE side) — deliberately distinct from
 // `relu`'s strict `x > 0`. This is the convention a moving-mask training run must
 // hold, pinned here at the three boundary regimes.
-test fn relu_mask_of_is_non_strict_ge_zero() {
+test fn relu_mask_of_is_non_strict_ge_zero() effect Assert {
   Assert::equal(Tensor::relu_mask_of(-5), 0, "x < 0 → mask 0 (blocked)");
   Assert::equal(Tensor::relu_mask_of(-1), 0, "x = -1 → mask 0 (blocked)");
   Assert::equal(Tensor::relu_mask_of(0), -1, "x = 0 → mask -1 (PASS-THROUGH: non-strict ≥ 0)");
@@ -37,7 +37,7 @@ test fn relu_mask_of_is_non_strict_ge_zero() {
 // The mask apply `band(a, mask)` — identity when mask = −1 (all ones), zero when
 // mask = 0. The multiplicative ReLU as pure bits; the SAME law forward (H = preH &
 // mask) and backward (dpreH = dH & mask).
-test fn masked_of_is_identity_or_zero() {
+test fn masked_of_is_identity_or_zero() effect Assert {
   Assert::equal(Tensor::masked_of(42, -1), 42, "band(42, -1) = 42 (pass-through)");
   Assert::equal(Tensor::masked_of(42, 0), 0, "band(42, 0) = 0 (blocked)");
   Assert::equal(Tensor::masked_of(-7, -1), -7, "band(-7, -1) = -7 (negative passes when mask active)");
@@ -46,7 +46,7 @@ test fn masked_of_is_identity_or_zero() {
 
 // The composed elementwise ReLU: relu_mask_of then masked_of is exactly max(x, 0)
 // for x ≥ 0, and 0 for x < 0 — with the x = 0 lane passing through as 0.
-test fn composed_relu_is_max_x_zero() {
+test fn composed_relu_is_max_x_zero() effect Assert {
   Assert::equal(Tensor::masked_of(5, Tensor::relu_mask_of(5)), 5, "relu(5) = 5");
   Assert::equal(Tensor::masked_of(-3, Tensor::relu_mask_of(-3)), 0, "relu(-3) = 0");
   Assert::equal(Tensor::masked_of(0, Tensor::relu_mask_of(0)), 0, "relu(0) = 0 (pass-through, still 0)");
@@ -57,7 +57,7 @@ test fn composed_relu_is_max_x_zero() {
 // The ReLU forward as a STORED bitmask over a real 2×2 region: preH = [[3,-2],[0,-5]]
 // → mask = [[-1,0],[-1,0]] (3≥0, -2<0, 0≥0 non-strict, -5<0) → H = preH & mask =
 // [[3,0],[0,0]]. The mask is written to its OWN region; masked_grid reads it back.
-test fn relu_grid_stores_mask_and_masked_grid_applies_it() {
+test fn relu_grid_stores_mask_and_masked_grid_applies_it() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pre  = Alloc::slice(region, 0::usize, 32::usize);   // 2×2 (rs=16, cs=8)
   let mask = Alloc::slice(region, 32::usize, 32::usize);  // 2×2
@@ -83,7 +83,7 @@ test fn relu_grid_stores_mask_and_masked_grid_applies_it() {
 // preH = [[0,1],[1,-2],[-2,2],[-1,-1]], mask = [[-1,-1],[-1,0],[0,-1],[0,0]],
 // H = [[0,1],[1,0],[0,2],[0,0]], pred = (-1,-1,-2,0). One `test fn` acquires the
 // region, fills X/W1/w2, calls `Xor::forward`, reads back through `Xor::lane`.
-test fn forward_reproduces_step0_hand_mlp() {
+test fn forward_reproduces_step0_hand_mlp() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let x    = Alloc::slice(region, 0::usize, 96::usize);
   let w1   = Alloc::slice(region, 96::usize, 48::usize);
@@ -125,7 +125,7 @@ test fn forward_reproduces_step0_hand_mlp() {
 // One MLP step STRICTLY decreases the loss — the gradient flows THROUGH the ReLU:
 // L0 = 14 (init), after one `mlp_bwd_update` (lr = shift 3) the re-forward gives
 // L1 = 1 < 14. The hidden layer LEARNS (a linear layer cannot — see below).
-test fn mlp_step_decreases_loss_through_the_nonlinearity() {
+test fn mlp_step_decreases_loss_through_the_nonlinearity() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let x     = Alloc::slice(region, 0::usize, 96::usize);
   let t     = Alloc::slice(region, 96::usize, 32::usize);
@@ -166,7 +166,7 @@ test fn mlp_step_decreases_loss_through_the_nonlinearity() {
 // ReLU), w_init = (-1,-1,0), lr = shift 3. Loss 12 → 10 → 2, then stagnates: one
 // more step leaves w = (0,0,1) bit-unchanged. L* = 2 > 0 is the floor a line cannot
 // beat — the contrast that makes the hidden layer necessary.
-test fn linear_control_stagnates_at_the_floor() {
+test fn linear_control_stagnates_at_the_floor() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let x     = Alloc::slice(region, 0::usize, 96::usize);
   let t     = Alloc::slice(region, 96::usize, 32::usize);

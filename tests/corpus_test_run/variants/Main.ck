@@ -36,14 +36,14 @@ record Marker {
 
 // Same variant compares equal to itself; distinct declaration indices are not
 // asserted equal (they aren't). `;` terminates every statement (docs/syntax.md).
-test fn variants_compare_by_tag() {
+test fn variants_compare_by_tag() effect Assert {
   Assert::equal(Color::Red, Color::Red, "red equals red");
   Assert::equal(Color::Blue, Color::Blue, "blue equals blue");
 }
 
 // A variant as a record field: the projected field reads back the right variant,
 // and the trailing `Int` reads back at the offset the one-word tag pushed it to.
-test fn variant_field_projects_and_shifts() {
+test fn variant_field_projects_and_shifts() effect Assert {
   Assert::equal(Marker { color: Color::Green, n: 7 }.color, Color::Green, "field projects back to Green");
   Assert::equal(Marker { color: Color::Green, n: 7 }.n, 7, "Int after a variant field is 7");
 }

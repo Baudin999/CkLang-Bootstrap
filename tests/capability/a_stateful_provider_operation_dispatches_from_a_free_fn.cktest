@@ -130,13 +130,13 @@ actor Counter provides Tally {
 
 mod Main
 
-fn main() -> Int
+fn main() -> Int effect Tally
 
 # page: /Main.ck
 
 mod Main
 
-fn main() -> Int {
+fn main() -> Int effect Tally {
   Tally::bump(3);
   Tally::bump(4);
   Tally::probe(7);

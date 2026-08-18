@@ -27,7 +27,7 @@ fn greet(name: String) -> Unit effect Log {
 }
 
 actor Main {
-  fn spawn() -> Unit effect Log {
+  fn spawn() -> Unit {
     greet("world"::String)
   }
 
@@ -35,7 +35,7 @@ actor Main {
 }
 
 // Test ONE: greet "Vincent" and read its own captured line back at index 0.
-test fn greet_uses_the_name(l: Log) {
+test fn greet_uses_the_name(l: Log) effect Assert {
   greet("Vincent"::String);
   Assert::equal(l.entries[0].message, "Hi, Vincent", "first test greets Vincent");
   Assert::equal(l.entries[0].level, Log::LogLevel::Info, "first greeting logged at Info");
@@ -43,7 +43,7 @@ test fn greet_uses_the_name(l: Log) {
 
 // Test TWO: greet "Ada" into its OWN fresh mock state. A bled region from the
 // first test would put "Hi, Vincent" at index 0 and flip this assert to failed.
-test fn greet_uses_the_name2(l: Log) {
+test fn greet_uses_the_name2(l: Log) effect Assert {
   greet("Ada"::String);
   Assert::equal(l.entries[0].message, "Hi, Ada", "second test sees fresh state, greets Ada");
 }

@@ -477,6 +477,51 @@ impl<'a> FnDecl<'a> {
             _ => None,
         })
     }
+
+    /// The `effect A, B` row this declaration writes — one [`NameToken`] per
+    /// entry, in source order. Empty when the declaration wrote no row.
+    ///
+    /// A row is the author's claim about the effects the body incurs
+    /// **directly**; the entries are what that claim is made of. This projects
+    /// them and nothing more: whether an entry DENOTES a declared effect is
+    /// `ck_resolve`'s E0506, and whether the claim is TRUE is the effect
+    /// graph's E0413 / E0509.
+    #[must_use]
+    pub fn effect_row(self) -> Vec<NameToken> {
+        effect_row_of(self.0)
+    }
+}
+
+/// The `effect` row entries written directly on `node`, in source order.
+///
+/// **The one place that knows a row's syntactic shape.** A row hangs off four
+/// declaration forms — a `fn`, an actor `receive` slot, a trait method, an
+/// effect operation — and the parser wraps all four in the same
+/// [`SyntaxKind::EffectClause`] node ([`ck_parser`]'s `parse_effect_clause`),
+/// so one reader serves them all and a new row position inherits it for free.
+/// Before this, each caller re-derived the clause by hand, which is three
+/// chances for the four forms to drift apart.
+///
+/// Returns the clause's `Ident` tokens: the `effect` keyword and the separating
+/// commas are structure, not entries. A parser-recovered clause that never got
+/// its identifier (E0034) contributes nothing rather than an empty-span entry.
+#[must_use]
+pub fn effect_row_of(node: &SyntaxNode) -> Vec<NameToken> {
+    node.children
+        .iter()
+        .filter_map(|child| match child {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::EffectClause => Some(n.as_ref()),
+            _ => None,
+        })
+        .flat_map(|clause| {
+            clause.children.iter().filter_map(|child| match child {
+                SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                    Some(NameToken { span: t.span })
+                }
+                _ => None,
+            })
+        })
+        .collect()
 }
 
 impl<'a> DataDecl<'a> {

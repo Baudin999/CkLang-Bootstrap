@@ -25,7 +25,7 @@ mod Probes
 // and two points on the certified trajectory (`W=0 → 0`, `W=8 → 16`). The block's
 // function is fully determined by its two weight words — bit-identity of those
 // words IS identity of this fold.
-test fn block_forward_folds_to_certified_output() {
+test fn block_forward_folds_to_certified_output() effect Assert {
   Assert::equal(Cmp::dot2(16, 16, 1, 1), 32, "certified block output fb(x) = 16+16 = 32");
   Assert::equal(Cmp::dot2(0, 0, 1, 1), 0, "pre-training block output is 0 (W=0)");
   Assert::equal(Cmp::dot2(8, 8, 1, 1), 16, "mid-trajectory block output is 16 (W=8)");
@@ -35,7 +35,7 @@ test fn block_forward_folds_to_certified_output() {
 // makes the composed target `T = c·fb(x) = 4·32 = 128` exactly reachable, so the
 // new layer must LEARN `c = 4`. `Wn=0` gives the initial pred 0; `Wn=3` the last
 // pre-convergence pred 96.
-test fn composed_function_algebra() {
+test fn composed_function_algebra() effect Assert {
   Assert::equal(Cmp::layer(0, 32), 0, "initial composed pred (Wn=0) is 0");
   Assert::equal(Cmp::layer(3, 32), 96, "pre-convergence composed pred (Wn=3) is 96");
   Assert::equal(Cmp::layer(4, 32), 128, "at Wn = c = 4 the composed output reaches the target 128");
@@ -46,7 +46,7 @@ test fn composed_function_algebra() {
 // returns the failure code — the exact logic Main folds to prove certificate
 // survival. `first` keeps the earliest failure; `bad_gt` is the strict-decrease
 // atom of CMP-3.
-test fn certificate_compare_and_verdict_atoms() {
+test fn certificate_compare_and_verdict_atoms() effect Assert {
   Assert::equal(Cmp::bad(16, 16, 12), 0, "bit-equal witness word → 0 (certificate survives)");
   Assert::equal(Cmp::bad(16, 17, 12), 12, "a one-bit divergence → the failure code 12");
   Assert::equal(Cmp::first(0, 12), 12, "first: no prior failure → take the next result");
@@ -61,7 +61,7 @@ test fn certificate_compare_and_verdict_atoms() {
 // block training loop over the memory kernels, and reads back through `Cmp` — the
 // block converges to the certified words [16,16] and the loss curve opens on 1024.
 // The certified WORDS are produced by the substrate, not asserted by fiat.
-test fn stage1_training_replay_converges_to_certified_words() {
+test fn stage1_training_replay_converges_to_certified_words() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let wb  = Alloc::slice(region, 0::usize, 16::usize);
   let x   = Alloc::slice(region, 16::usize, 16::usize);
@@ -87,7 +87,7 @@ test fn stage1_training_replay_converges_to_certified_words() {
 // `fb(x)` over the region IN PLACE — the block reproduces its certified output 32,
 // and the composed layer at Wn=4 reaches the target 128. This is the in-situ
 // re-check as a `test fn`: identical weights ⇒ identical function.
-test fn frozen_injection_forward_reproduces_certified_output() {
+test fn frozen_injection_forward_reproduces_certified_output() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let wb   = Alloc::slice(region, 0::usize, 16::usize);
   let x    = Alloc::slice(region, 16::usize, 16::usize);
@@ -109,7 +109,7 @@ test fn frozen_injection_forward_reproduces_certified_output() {
 // sentinel guard lane immediately adjacent to Wn survives verbatim — the update
 // provably stayed inside Wn's one lane, and the block was never addressed. Wn
 // itself lands on the learned c = 4.
-test fn freezing_law_block_and_guard_bit_unchanged() {
+test fn freezing_law_block_and_guard_bit_unchanged() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let wb    = Alloc::slice(region, 0::usize, 16::usize);
   let x     = Alloc::slice(region, 16::usize, 16::usize);
@@ -142,7 +142,7 @@ test fn freezing_law_block_and_guard_bit_unchanged() {
 // CMP-3: one composed descent step STRICTLY decreases the loss with the block
 // frozen. L0 = 16384; after one `compose_step` (lr = shift 12) the re-forward loss
 // L1 = 4096 < L0 — the surrounding layer learns while fb is held fixed.
-test fn composed_descent_step_decreases_loss() {
+test fn composed_descent_step_decreases_loss() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let wb    = Alloc::slice(region, 0::usize, 16::usize);
   let x     = Alloc::slice(region, 16::usize, 16::usize);

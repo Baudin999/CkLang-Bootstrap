@@ -110,7 +110,7 @@ fn run_pass() -> Int {
 
 // The per-pass validator (crash-or-clean): a pass whose count is not exactly
 // pi(10^6) is a broken sieve and must NOT post a score, so it raises.
-fn want_count(count: Int) -> Int {
+fn want_count(count: Int) -> Int effect Panic {
   match count == 78498 {
     true  -> 0
     false -> Panic::raise(SieveBroken::Count, "a sieve pass counted a wrong number of primes under 1,000,000 — pi(10^6) is exactly 78,498; the drag-race result is invalid unless every pass agrees")

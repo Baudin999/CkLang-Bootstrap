@@ -308,7 +308,7 @@ fn floor_zero(v: Int) -> Int {
 
 // The registration-bound check: a full table RAISES (the Mailbox-full
 // shape — capacity violations are designed-in, never silent).
-fn guard_free(clock: Region) -> Int {
+fn guard_free(clock: Region) -> Int effect Panic {
   let capacity = Floor::load::<Int>(Floor::address_at(clock, 0::usize));
   let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
   match count == capacity {
@@ -319,7 +319,7 @@ fn guard_free(clock: Region) -> Int {
 
 // The interval domain check: a tick period under 1 ns would be a spin —
 // exactly what the park exists to prevent.
-fn guard_interval(interval: Int) -> Int {
+fn guard_interval(interval: Int) -> Int effect Panic {
   match interval < 1 {
     true  -> Panic::raise(ClockMisuse::ZeroInterval, "a tick interval must be at least 1 nanosecond; a zero or negative period would spin — indefinite execution lives in the park, never in a loop")
     false -> 0
@@ -328,7 +328,7 @@ fn guard_interval(interval: Int) -> Int {
 
 // The deregister range check: an index outside the registered entries would
 // be a wild write — RAISE, never write wild.
-fn guard_known(clock: Region, entry: Int) -> Int {
+fn guard_known(clock: Region, entry: Int) -> Int effect Panic {
   let count = Floor::load::<Int>(Floor::address_at(clock, 8::usize));
   match entry < 0 {
     true -> Panic::raise(ClockMisuse::UnknownEntry, "the tick entry handle is not one this clock registered; deregister takes exactly the index register returned")

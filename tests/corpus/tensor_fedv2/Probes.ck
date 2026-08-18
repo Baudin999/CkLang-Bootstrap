@@ -24,7 +24,7 @@ mod Probes
 // as scalar `train_n` folds — the exact by-hand finals Fv2.ckh derives. Honest s0
 // (x=1,t=32,1 step) → 4; honest s1 (x=3,t=96,1 step) → 36; s2's declared work
 // (x=2,t=64,2 steps) replays to 24; s3's DECLARED work (x=1,t=32,1 step) replays to 4.
-test fn shard_trajectories_as_folds() {
+test fn shard_trajectories_as_folds() effect Assert {
   Assert::equal(Fv2::train_n(0, 1, 32, 1::usize, 4), 4, "shard 0 (honest): 0 → 4 (dw −64, −64>>4 = −4)");
   Assert::equal(Fv2::train_n(0, 3, 96, 1::usize, 4), 36, "shard 1 (honest): 0 → 36 (dw −576, −576>>4 = −36)");
   Assert::equal(Fv2::train_n(0, 2, 64, 2::usize, 4), 24, "shard 2 declared (2 steps): 0 → 16 → 24");
@@ -34,7 +34,7 @@ test fn shard_trajectories_as_folds() {
 
 // The two honest shards genuinely differ and neither is the optimum 32 — so the
 // verified merge is not vacuous (it averages two truly different weights).
-test fn honest_shards_genuinely_differ() {
+test fn honest_shards_genuinely_differ() effect Assert {
   let w0: Int = Fv2::train_n(0, 1, 32, 1::usize, 4);
   let w1: Int = Fv2::train_n(0, 3, 96, 1::usize, 4);
   Assert::equal(Fv2::differ(w0, w1, 16), 0, "w0 (4) and w1 (36) differ — heterogeneous shards");
@@ -46,7 +46,7 @@ test fn honest_shards_genuinely_differ() {
 // (VERIFIED — honest), 0 when it does not (Byzantine, caught by proof). Both
 // Byzantine failure modes: s2's wrong weights (28 vs replayed 24), s3's steps-lie
 // (submitted 8 vs the declared-1-step replay 4).
-test fn verdict_pass_and_both_byzantine_fails() {
+test fn verdict_pass_and_both_byzantine_fails() effect Assert {
   Assert::equal(Fv2::verdict(4, 4), 1, "shard 0 honest: 4 == 4 → PASS (1)");
   Assert::equal(Fv2::verdict(36, 36), 1, "shard 1 honest: 36 == 36 → PASS (1)");
   Assert::equal(Fv2::verdict(28, 24), 0, "shard 2 wrong-weights: submitted 28 != replayed 24 → FAIL (0)");
@@ -56,7 +56,7 @@ test fn verdict_pass_and_both_byzantine_fails() {
 // The merge arithmetic: the VERIFIED merge over the two honest shards is the K = 2
 // tensor_fed law `(4+36)>>1 = 20`; the NAIVE merge over ALL four submissions is
 // `(4+36+28+8)>>2 = 76>>2 = 19` — a DIFFERENT value, polluted by the corrupted 28/8.
-test fn verified_vs_naive_merge_diverge() {
+test fn verified_vs_naive_merge_diverge() effect Assert {
   Assert::equal(Fv2::merge2(4, 36), 20, "verified merge (two honest): (4+36)>>1 = 20");
   Assert::equal(Fv2::merge4(4, 36, 28, 8), 19, "naive merge (all four): (4+36+28+8)>>2 = 76>>2 = 19");
   Assert::equal(Fv2::differ(Fv2::merge4(4, 36, 28, 8), Fv2::merge2(4, 36), 27), 0, "naive (19) != verified (20) — the statistics-risk divergence");
@@ -66,7 +66,7 @@ test fn verified_vs_naive_merge_diverge() {
 // The corrupt submissions sit INSIDE the honest range [4,36] — plausibility checks
 // could not catch them. Sorted [4, 8, 28, 36]: the EXTREMES (4, 36) are HONEST, the
 // INTERIOR (8, 28) is BYZANTINE — outlier-trimming would keep exactly the wrong ones.
-test fn corruptions_hide_inside_the_honest_range() {
+test fn corruptions_hide_inside_the_honest_range() effect Assert {
   Assert::equal(28 > 4, true, "shard 2's 28 is above the honest low 4");
   Assert::equal(28 < 36, true, "shard 2's 28 is below the honest high 36 — inside the range");
   Assert::equal(8 > 4, true, "shard 3's 8 is above the honest low 4");
@@ -77,7 +77,7 @@ test fn corruptions_hide_inside_the_honest_range() {
 // submissions [4,36,28,8] ascending to [4,8,28,36]. The compare-swap atoms min2/max2
 // and every sorted position, hand-checked. The HONEST 4/36 are the extremes, the
 // BYZANTINE 8/28 the interior — the geometry that defeats statistics.
-test fn sorting_network_orders_the_submissions() {
+test fn sorting_network_orders_the_submissions() effect Assert {
   Assert::equal(Fv2::min2(4, 36), 4, "min2 keeps the smaller");
   Assert::equal(Fv2::max2(4, 36), 36, "max2 keeps the larger");
   Assert::equal(Fv2::sorted_0(4, 36, 28, 8), 4, "sorted[0] = 4 (the minimum; honest extreme)");
@@ -92,7 +92,7 @@ test fn sorting_network_orders_the_submissions() {
 // min and max keeps the interior two {8,28} — EXACTLY the Byzantine pair — so both the
 // trimmed mean and the median (even K, same middle-two average) are (8+28)>>1 = 18,
 // computed on corrupted data alone, and DIFFERENT from the verified merge 20.
-test fn trimmed_mean_and_median_land_on_the_byzantine_pair() {
+test fn trimmed_mean_and_median_land_on_the_byzantine_pair() effect Assert {
   Assert::equal(Fv2::trimmed_mean(4, 36, 28, 8), 18, "trimmed mean drops 4/36, averages {8,28}: (8+28)>>1 = 18");
   Assert::equal(Fv2::median4(4, 36, 28, 8), 18, "median (even K) = middle-two average = 18");
   Assert::equal(Fv2::trimmed_mean(4, 36, 28, 8), Fv2::median4(4, 36, 28, 8), "at K=4 median == trimmed mean");
@@ -104,7 +104,7 @@ test fn trimmed_mean_and_median_land_on_the_byzantine_pair() {
 // pair — proven by summing the REPLAY verdicts. Submissions [4,36,28,8] with verdicts
 // [1,1,0,0]: accepted verdict-sum = 0 (both Byzantine), rejected verdict-sum = 2 (both
 // honest). Statistics kept exactly the shards verification rejected.
-test fn trim_acceptance_is_inverted_vs_verification() {
+test fn trim_acceptance_is_inverted_vs_verification() effect Assert {
   Assert::equal(Fv2::interior(28, 4, 36), 1, "28 is interior (accepted by trim)");
   Assert::equal(Fv2::interior(8, 4, 36), 1, "8 is interior (accepted by trim)");
   Assert::equal(Fv2::interior(4, 4, 36), 0, "4 is an extreme (rejected by trim)");
@@ -118,7 +118,7 @@ test fn trim_acceptance_is_inverted_vs_verification() {
 // merge starts from corrupted data. HONESTLY, with this tiny model 18 also recovers
 // to 32 (18 → 27 → 31 → 32), so the claim is acceptance-of-corrupted-inputs, not
 // unrecoverability.
-test fn statistical_and_verified_merges_diverge_at_step_one() {
+test fn statistical_and_verified_merges_diverge_at_step_one() effect Assert {
   Assert::equal(Fv2::union_step(18, 1, 32, 3, 96, 5), 27, "one union step from the trimmed 18 → 27");
   Assert::equal(Fv2::union_step(20, 1, 32, 3, 96, 5), 28, "one union step from the verified 20 → 28");
   Assert::equal(Fv2::differ(Fv2::union_step(18, 1, 32, 3, 96, 5), Fv2::union_step(20, 1, 32, 3, 96, 5), 37), 0, "27 != 28 — the first-step divergence");
@@ -129,7 +129,7 @@ test fn statistical_and_verified_merges_diverge_at_step_one() {
 // honest samples) from the verified merge 20 lands on the optimum 32 in three steps
 // (20 → 28 → 31 → 32), and the two-sample total loss at 32 is 0 — the federation
 // survived. Reuses the tensor_fed FED-2 shape.
-test fn post_merge_converges_after_exclusion() {
+test fn post_merge_converges_after_exclusion() effect Assert {
   let w1: Int = Fv2::union_step(20, 1, 32, 3, 96, 5);
   let w2: Int = Fv2::union_step(w1, 1, 32, 3, 96, 5);
   let w3: Int = Fv2::union_step(w2, 1, 32, 3, 96, 5);
@@ -144,7 +144,7 @@ test fn post_merge_converges_after_exclusion() {
 // The verdict / fold atoms: `bad` names a failing equality, `differ` a failing
 // difference, `first` keeps the earliest failure — the exit-code chain's building
 // blocks.
-test fn verdict_atoms() {
+test fn verdict_atoms() effect Assert {
   Assert::equal(Fv2::bad(1, 1, 12), 0, "a satisfied equality contributes 0");
   Assert::equal(Fv2::bad(0, 1, 12), 12, "an unsatisfied equality surfaces its code");
   Assert::equal(Fv2::differ(19, 20, 27), 0, "differ is 0 when the values differ");
@@ -158,7 +158,7 @@ test fn verdict_atoms() {
 // FED-4 · the replay-check law on an HONEST shard: run the federation, then assert
 // shard 0's submitted word bit-EQUALS its replayed word (4 == 4) and its verdict is
 // VERIFIED (1) — an honest shard is checkable. Same for shard 1.
-test fn replay_check_law_on_honest_shards() {
+test fn replay_check_law_on_honest_shards() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let sub = Alloc::slice(region, 0::usize, 32::usize);
   let rep = Alloc::slice(region, 32::usize, 32::usize);
@@ -176,7 +176,7 @@ test fn replay_check_law_on_honest_shards() {
 // FED-5 · Byzantine detection, WRONG WEIGHTS: shard 2's submitted (28) does NOT
 // bit-equal the replay of its declared 2-step work (24), so its verdict is 0 —
 // caught by proof, and 28 is inside the honest range so no statistic could have.
-test fn byzantine_wrong_weights_detected() {
+test fn byzantine_wrong_weights_detected() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let sub = Alloc::slice(region, 0::usize, 32::usize);
   let rep = Alloc::slice(region, 32::usize, 32::usize);
@@ -192,7 +192,7 @@ test fn byzantine_wrong_weights_detected() {
 // FED-5 · Byzantine detection, STEPS LIE: shard 3's submitted (8, its true 2-step
 // result) does NOT bit-equal the replay of its DECLARED 1-step work (4), so its
 // verdict is 0 — a DIFFERENT root than shard 2 (the declared step count is the lie).
-test fn byzantine_steps_lie_detected() {
+test fn byzantine_steps_lie_detected() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let sub = Alloc::slice(region, 0::usize, 32::usize);
   let rep = Alloc::slice(region, 32::usize, 32::usize);
@@ -209,7 +209,7 @@ test fn byzantine_steps_lie_detected() {
 // 2, a power of two) the merge is 20; continuing converges to 32 with total loss 0;
 // and the NAIVE merge over all four (19) DIFFERS — the federation survived two
 // Byzantine shards by proof, not statistics.
-test fn verified_merge_and_survival() {
+test fn verified_merge_and_survival() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let sub = Alloc::slice(region, 0::usize, 32::usize);
   let rep = Alloc::slice(region, 32::usize, 32::usize);
@@ -228,7 +228,7 @@ test fn verified_merge_and_survival() {
 // DV: the whole verifiable federation is a deterministic artifact — run it TWICE
 // in-process over separate slices; the submissions, verdicts, and both merges are
 // bit-identical.
-test fn pipeline_is_deterministic() {
+test fn pipeline_is_deterministic() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let sub1 = Alloc::slice(region, 0::usize, 32::usize);
   let rep1 = Alloc::slice(region, 32::usize, 32::usize);

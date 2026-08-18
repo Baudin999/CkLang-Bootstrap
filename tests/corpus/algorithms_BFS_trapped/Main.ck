@@ -246,27 +246,27 @@ fn graph() -> Graph =
 
 // ── The properties, in the language's own voice ─────────────────────────────
 
-test fn visits_in_breadth_order() {
+test fn visits_in_breadth_order() effect Assert {
   Assert::equal(bfs(graph(), 0), [0, 1, 2, 3, 4, 5, 6, 7, 8]::List<Int, 16>,
     "BFS lists node 2 second — DFS lists it seventh; the queue is the difference");
 }
 
-test fn crosses_the_diamond_once() {
+test fn crosses_the_diamond_once() effect Assert {
   Assert::equal(distance(graph(), 0, 8), 4,
     "3 and 4 both point at 6; 6 enters the level once, so 8 is four hops out");
 }
 
-test fn reports_an_unreachable_node_as_a_value() {
+test fn reports_an_unreachable_node_as_a_value() effect Assert {
   Assert::equal(distance(graph(), 0, 9), PathErr::NoPath,
     "component B is unreachable from A — a returned error, not a raise");
 }
 
-test fn measures_the_second_component() {
+test fn measures_the_second_component() effect Assert {
   Assert::equal(distance(graph(), 9, 11), 2,
     "9 → 10 → 11 is two hops inside the cycle A cannot reach");
 }
 
-test fn the_second_component_is_its_own_walk() {
+test fn the_second_component_is_its_own_walk() effect Assert {
   Assert::equal(bfs(graph(), 9), [9, 10, 11]::List<Int, 16>,
     "starting inside B reaches B entirely and A not at all");
 }

@@ -43,13 +43,13 @@ record Tagged {
 
 // Two `Int` fields read back at their own offsets. `;` terminates every
 // statement (docs/syntax.md); newlines are trivia.
-test fn point_projects_fields() {
+test fn point_projects_fields() effect Assert {
   Assert::equal(Point { x: 3, y: 4 }.x, 3, "x field is 3");
   Assert::equal(Point { x: 3, y: 4 }.y, 4, "y field is 4");
 }
 
 // A `String` field (16 bytes) sits between two `Int`s; the trailing `Int` reads
 // back at the offset the String field pushed it to — proving String-field layout.
-test fn string_field_shifts_offsets() {
+test fn string_field_shifts_offsets() effect Assert {
   Assert::equal(Tagged { id: 9, label: "hi"::String, rank: 42 }.rank, 42, "rank after a string field is 42");
 }

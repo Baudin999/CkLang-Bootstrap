@@ -81,7 +81,7 @@ fn install_raw(capacity: Int, slot_width: Int) -> Region {
 // crash (untrapped) is exactly the observable that sizes N. Returns a dummy
 // `0` (the bootstrap's value-position `match` shape — every arm yields one
 // word, the Arena::alloc precedent; the caller discards it).
-fn enqueue(mb: Region, value: Int) -> Int {
+fn enqueue(mb: Region, value: Int) -> Int effect Panic {
   let capacity = Floor::load::<Int>(Floor::address_at(mb, 0::usize));
   let count = Floor::load::<Int>(Floor::address_at(mb, 32::usize));
   match count == capacity {
@@ -93,7 +93,7 @@ fn enqueue(mb: Region, value: Int) -> Int {
 // FIFO dequeue: the emptiness check, then the head slot read. Empty is
 // MISUSE, not a wait — the drain loop probes `len` first; an actor with
 // nothing to read is parked by the scheduler, never spun here.
-fn dequeue(mb: Region) -> Int {
+fn dequeue(mb: Region) -> Int effect Panic {
   let count = Floor::load::<Int>(Floor::address_at(mb, 32::usize));
   match count == 0 {
     true  -> Panic::raise(MailboxEmpty::NothingQueued, "dequeue on an empty mailbox; the drain loop must probe `Mailbox::len` before it takes — an empty mailbox parks the actor, it is never polled by dequeue")
@@ -155,7 +155,7 @@ fn advance(index: Int, capacity: Int) -> Int {
 // decision — never a half-enqueued pair. The ring must be wide enough or the
 // second word would be a wild write — RAISE, never write wild (the Clock.ck
 // guard_known precedent).
-fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int {
+fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int effect Panic {
   guard_wide(mb);
   let capacity = Floor::load::<Int>(Floor::address_at(mb, 0::usize));
   let count = Floor::load::<Int>(Floor::address_at(mb, 32::usize));
@@ -211,7 +211,7 @@ fn put2(mb: Region, w0: Int, w1: Int) -> Int {
 
 // The emptiness guard, in statement position (LC10's sanctioned may-raise
 // slots) — peek/consume share dequeue's misuse law through one fn.
-fn guard_nonempty(mb: Region) -> Int {
+fn guard_nonempty(mb: Region) -> Int effect Panic {
   let count = Floor::load::<Int>(Floor::address_at(mb, 32::usize));
   match count == 0 {
     true  -> Panic::raise(MailboxEmpty::NothingQueued, "dequeue on an empty mailbox; the drain loop must probe `Mailbox::len` before it takes — an empty mailbox parks the actor, it is never polled by dequeue")
@@ -220,7 +220,7 @@ fn guard_nonempty(mb: Region) -> Int {
 }
 
 // The two-word width guard: an envelope needs a slot of at least 16 bytes.
-fn guard_wide(mb: Region) -> Int {
+fn guard_wide(mb: Region) -> Int effect Panic {
   let width = Floor::load::<Int>(Floor::address_at(mb, 8::usize));
   match width < 16 {
     true  -> Panic::raise(MailboxMisuse::SlotTooNarrow, "enqueue2 writes a two-word envelope into ONE slot; install the ring with slot_width 16 (or wider) — a narrower slot would take a wild write")
@@ -229,7 +229,7 @@ fn guard_wide(mb: Region) -> Int {
 }
 
 // The peek-index guard: the word must lie inside the declared slot width.
-fn guard_word(mb: Region, word: Int) -> Int {
+fn guard_word(mb: Region, word: Int) -> Int effect Panic {
   let width = Floor::load::<Int>(Floor::address_at(mb, 8::usize));
   match word < 0 {
     true  -> Panic::raise(MailboxMisuse::SlotOverrun, "peek's word index is slot-local and 0-based; an index outside the declared slot width would be a wild read")

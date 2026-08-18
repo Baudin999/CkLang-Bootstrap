@@ -58,7 +58,7 @@ fn sleep(ns: Int) -> Int {
 // The domain check: one second is the honest ceiling until `/` lowers. The
 // raise op itself may sit in an arm (the Arena::alloc precedent — it is an
 // op, not a may-raise call).
-fn guard_domain(ns: Int) -> Int {
+fn guard_domain(ns: Int) -> Int effect Panic {
   match ns > 999999999 {
     true  -> Panic::raise(SleepBound::SubSecondOnly, "Time::sleep's bootstrap domain is sub-second (integer division does not lower yet, so the timespec sec/nsec split cannot be computed); sleep in sub-second steps, or wait for the division slice")
     false -> 0

@@ -21,7 +21,7 @@ mod Probes
 // ── (1) base-3 decode ─────────────────────────────────────────────────────────
 
 // code 52 = XOO|X..|... = cells [1,2,2,1,0,0,0,0,0] (52 = 1 + 2·3 + 2·9 + 1·27).
-test fn decode_reproduces_base3_digits() {
+test fn decode_reproduces_base3_digits() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let cells = Alloc::slice(region, 72::usize, 72::usize);
@@ -44,7 +44,7 @@ test fn decode_reproduces_base3_digits() {
 
 // forced_win (code 52): X to move, legal, non-terminal, X has an immediate win on
 // the 0-3-6 column (two X + empty at 6), 5 empty cells.
-test fn classify_forced_win() {
+test fn classify_forced_win() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -63,7 +63,7 @@ test fn classify_forced_win() {
 
 // win_over_block (code 116 = OO.|XX.|...): X can win on 3-4-5 AND O threatens on
 // 0-1-2 — BOTH `two_empty` predicates fire; the win takes priority in the census.
-test fn classify_win_over_block() {
+test fn classify_win_over_block() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -80,7 +80,7 @@ test fn classify_win_over_block() {
 
 // ── (3) the full retrograde sweep vs the §A hand table ────────────────────────
 
-test fn sweep_reproduces_named_labels_and_empty_draw() {
+test fn sweep_reproduces_named_labels_and_empty_draw() effect Assert {
   let region = Alloc::os_acquire(800000::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -113,7 +113,7 @@ test fn sweep_reproduces_named_labels_and_empty_draw() {
 
 // ── (4) the tactical dataset census ───────────────────────────────────────────
 
-test fn dataset_counts_and_endpoints() {
+test fn dataset_counts_and_endpoints() effect Assert {
   let region  = Alloc::os_acquire(65536::usize);
   let pow3    = Alloc::slice(region, 0::usize, 72::usize);
   let lines   = Alloc::slice(region, 72::usize, 192::usize);
@@ -135,7 +135,7 @@ test fn dataset_counts_and_endpoints() {
 
 // code 52 = XOO|X..|... fires EXACTLY one frozen unit — k=22 = unit(t=6,u=0,v=3,X):
 // cells 0,3 hold X and target 6 is empty (tables.md §B step 0). No other unit fires.
-test fn frozen_layer_fires_unit_22_alone_on_code_52() {
+test fn frozen_layer_fires_unit_22_alone_on_code_52() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -166,7 +166,7 @@ test fn frozen_layer_fires_unit_22_alone_on_code_52() {
 // One online step on code 52 (y=6, legal {4,5,6,7,8}, unit 22) from Wh=0 writes
 // column 22 to [+4 at cell 6, −1 at 4,5,7,8], 0 elsewhere — the balanced update
 // dz = [·,·,·,·,+1,+1,−4,+1,+1] (tables.md §B step 0), column sum 0 (TTT-6).
-test fn step0_update_writes_column_22() {
+test fn step0_update_writes_column_22() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -207,7 +207,7 @@ test fn step0_update_writes_column_22() {
 // With Wh = 0 every margin is exactly 1, so loss[0] = Σ(|legal cells| − 1) = 4792
 // over the 2010 tactical states (tables.md §B). A whole-pipeline check: sweep +
 // dataset build + one forward loss.
-test fn epoch0_loss_is_4792_closed_form() {
+test fn epoch0_loss_is_4792_closed_form() effect Assert {
   let region = Alloc::os_acquire(1500000::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -235,7 +235,7 @@ test fn epoch0_loss_is_4792_closed_form() {
 // 1099511628211). On the small vector [1,2,3] it must equal emulate.py's fnv1a —
 // -6875869291373882723 as a signed Int (12824940361747389469 unsigned is the
 // negative-weight case; here the small vector cross-checks the positive path).
-test fn fnv_of_small_vector_matches_reference() {
+test fn fnv_of_small_vector_matches_reference() effect Assert {
   let region = Alloc::os_acquire(4096::usize);
   let v = Alloc::slice(region, 0::usize, 24::usize);   // 3 lanes
   Ttt::iput(v, 0, 1);

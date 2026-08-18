@@ -25,21 +25,21 @@ actor Main {
 // The canonical R1 gating fixture: `Assert::check(1 + 1 == 2, "...")`. A
 // passing soft assert emits one `AssertEvaluated { passed: true }` and the
 // test wraps with `TestPassed`.
-test fn arithmetic_holds() {
+test fn arithmetic_holds() effect Assert {
   Assert::check(1 + 1 == 2, "addition produces the expected sum")
 }
 
 // A failing soft assert: emits `AssertEvaluated { passed: false }` and
 // `TestFailed` with the failed observation in its `failed_asserts` list, but
 // does **not** abort — soft asserts are collect-all.
-test fn comparison_fails() {
+test fn comparison_fails() effect Assert {
   Assert::check(2 * 3 == 7, "this product should be 6, not 7")
 }
 
 // A failing `Assert::guard`: emits the failing observation, abandons the
 // body via the Panic transport, and `TestFailed` carries the violation. The
 // subsequent assert is unreached (the guard's job).
-test fn guard_violation_aborts() {
+test fn guard_violation_aborts() effect Assert {
   Assert::guard(1 == 2);
   Assert::check(true, "this line never runs");
 }

@@ -140,27 +140,27 @@ fn tree() -> Tree = grow(Tree::Leaf, keys())
 
 // ── The properties, in the language's own voice ─────────────────────────────
 
-test fn in_order_traversal_is_the_sorted_keys() {
+test fn in_order_traversal_is_the_sorted_keys() effect Assert {
   Assert::equal(inorder(tree()), [1, 3, 4, 5, 7, 8, 9]::List<Int, 16>,
     "left-key-right over a search tree IS the ascending order — the shape sorts");
 }
 
-test fn a_present_key_is_found() {
+test fn a_present_key_is_found() effect Assert {
   Assert::equal(member(tree(), 4), true,
     "4 sits at left·right of the root and one comparison per level reaches it");
 }
 
-test fn an_absent_key_is_not_invented() {
+test fn an_absent_key_is_not_invented() effect Assert {
   Assert::equal(member(tree(), 6), false,
     "6 would sit between 5 and 7; the walk reaches a Leaf and stops");
 }
 
-test fn the_tree_is_balanced_enough_to_be_three_deep() {
+test fn the_tree_is_balanced_enough_to_be_three_deep() effect Assert {
   Assert::equal(height(tree()), 3,
     "five, then {3, 8}, then {1, 4, 7, 9} — the insertion order happens to balance");
 }
 
-test fn a_duplicate_key_changes_nothing() {
+test fn a_duplicate_key_changes_nothing() effect Assert {
   Assert::equal(inorder(insert(tree(), 3)), inorder(tree()),
     "the third arm of `insert` is `v == x`, so a repeat is absorbed, not appended");
 }

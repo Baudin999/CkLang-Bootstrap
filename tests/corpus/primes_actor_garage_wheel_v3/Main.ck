@@ -223,7 +223,7 @@ fn count_tail(comp: Region) -> Int {
 // The setup validator (crash-or-clean, same stance as `want_count`): a steps
 // table that did not come out to exactly 5,760 gaps is a broken wheel and
 // the race must not start.
-fn want_wheel(n: Int) -> Int {
+fn want_wheel(n: Int) -> Int effect Panic {
   match n == 5760 {
     true  -> 0
     false -> Panic::raise(SieveBroken::Shape, "the wheel-30030 steps table must hold exactly phi(30030) = 5,760 half-gaps — the setup walk disagreed, so the sieve's shape is broken and no race can be scored")
@@ -429,7 +429,7 @@ fn run_pass(flags: Region, steps: Region, s4: Region, base: Int) -> Int {
 
 // The per-pass validator (crash-or-clean): a pass whose count is not exactly
 // pi(10^6) is a broken sieve and must NOT post a score, so it raises.
-fn want_count(count: Int) -> Int {
+fn want_count(count: Int) -> Int effect Panic {
   match count == 78498 {
     true  -> 0
     false -> Panic::raise(SieveBroken::Count, "a wheel-30030 pass counted a wrong number of primes under 1,000,000 — pi(10^6) is exactly 78,498; the drag-race result is invalid unless every pass agrees")

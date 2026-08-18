@@ -44,7 +44,7 @@ fn emit(name: String) -> Unit effect Log {
 }
 
 actor Main {
-  fn spawn() -> Unit effect Log {
+  fn spawn() -> Unit {
     emit(\"world\"::String)
   }
   test {}

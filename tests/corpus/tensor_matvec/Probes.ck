@@ -50,7 +50,7 @@ mod Probes
 // --- HALF ONE: the pure laws of the surface ----------------------------------
 
 // The rectifier: positive passes through, zero and negative rectify to 0.
-test fn relu_rectifies_at_zero() {
+test fn relu_rectifies_at_zero() effect Assert {
   Assert::equal(Tensor::relu(7), 7, "relu passes a positive through");
   Assert::equal(Tensor::relu(0), 0, "relu of zero is zero");
   Assert::equal(Tensor::relu(0 - 68), 0, "relu rectifies a negative to zero");
@@ -58,7 +58,7 @@ test fn relu_rectifies_at_zero() {
 
 // relu's algebraic edges: idempotence (`relu(relu(x)) == relu(x)`), the ±1
 // boundary around the kink, and large magnitudes (no overflow, no float drift).
-test fn relu_edges_and_idempotence() {
+test fn relu_edges_and_idempotence() effect Assert {
   Assert::equal(Tensor::relu(Tensor::relu(9)), Tensor::relu(9), "relu is idempotent on a positive");
   Assert::equal(Tensor::relu(Tensor::relu(0 - 9)), Tensor::relu(0 - 9), "relu is idempotent on a negative");
   Assert::equal(Tensor::relu(1), 1, "just above the kink passes");
@@ -69,7 +69,7 @@ test fn relu_edges_and_idempotence() {
 
 // The indexing law, row-major 3×4 over Int lanes (row_stride 32, col_stride 8):
 // cell (1,2) lives at byte 48; corner (0,0) at 0; last cell (2,3) at 88.
-test fn offset_law_addresses_row_major_cells() {
+test fn offset_law_addresses_row_major_cells() effect Assert {
   Assert::equal(Tensor::offset_of(0::usize, 0::usize, 32::usize, 8::usize), 0::usize, "corner cell at byte 0");
   Assert::equal(Tensor::offset_of(1::usize, 2::usize, 32::usize, 8::usize), 48::usize, "cell (1,2) at byte 48");
   Assert::equal(Tensor::offset_of(2::usize, 3::usize, 32::usize, 8::usize), 88::usize, "cell (2,3) at byte 88");
@@ -79,7 +79,7 @@ test fn offset_law_addresses_row_major_cells() {
 //   • zero row_stride is a BROADCAST view: every row maps to the same byte;
 //   • zero col_stride is a COLUMN vector: the column index never moves;
 //   • a 1×1 view is byte 0 for any strides.
-test fn offset_law_degenerate_geometries() {
+test fn offset_law_degenerate_geometries() effect Assert {
   Assert::equal(Tensor::offset_of(0::usize, 2::usize, 0::usize, 8::usize), 16::usize, "broadcast: row 0, col 2 at byte 16");
   Assert::equal(Tensor::offset_of(99::usize, 2::usize, 0::usize, 8::usize), 16::usize, "broadcast: any row, col 2 is the SAME byte 16");
   Assert::equal(Tensor::offset_of(3::usize, 0::usize, 8::usize, 0::usize), 24::usize, "column vector: row 3 at byte 24");
@@ -90,7 +90,7 @@ test fn offset_law_degenerate_geometries() {
 // The free transpose IS the law's symmetry: cell (r,c) under (rs,cs) is the
 // same byte as cell (c,r) under (cs,rs) — no data ever needs to move. Held at
 // four points, including the diagonal (where r==c makes the swap an identity).
-test fn transpose_is_the_offset_symmetry() {
+test fn transpose_is_the_offset_symmetry() effect Assert {
   Assert::equal(
     Tensor::offset_of(1::usize, 2::usize, 32::usize, 8::usize),
     Tensor::offset_of(2::usize, 1::usize, 8::usize, 32::usize),
@@ -113,7 +113,7 @@ test fn transpose_is_the_offset_symmetry() {
 // literal 32 (what `dot([1,2,3],[4,5,6])` yields under `fn main`), the
 // activation `relu(dot + bias)` fires or rectifies by bias alone — the exact
 // facts Main.ck's exit-42 chain checks, minus the region.
-test fn neuron_algebra_over_literals() {
+test fn neuron_algebra_over_literals() effect Assert {
   Assert::equal(Tensor::relu(32 + (0 - 30)), 2, "bias −30 fires: relu(2) = 2");
   Assert::equal(Tensor::relu(32 + (0 - 100)), 0, "bias −100 rectifies: relu(−68) = 0");
   Assert::equal(Tensor::relu(32 + 0), 32, "zero bias passes the pre-activation through");
@@ -129,7 +129,7 @@ fn sq(x: Int) -> Int = x * x
 fn relu_then_double(x: Int) -> Int = Tensor::relu(x) + Tensor::relu(x)
 
 // PROBE: `while<N>` + `let mut` — the register-loop shape — in a test fn body.
-test fn while_mut_loop_sums() {
+test fn while_mut_loop_sums() effect Assert {
   let mut i: usize = 0::usize;
   let mut acc: Int = 0;
   while<4096> i < 5::usize {
@@ -140,7 +140,7 @@ test fn while_mut_loop_sums() {
 }
 
 // PROBE: NESTED `while<N>` + `let mut` — the matvec walk shape over pure counters.
-test fn nested_while_counts() {
+test fn nested_while_counts() effect Assert {
   let mut r: usize = 0::usize;
   let mut total: Int = 0;
   while<4096> r < 3::usize {
@@ -155,7 +155,7 @@ test fn nested_while_counts() {
 }
 
 // PROBE: `match` in value position inside a test fn body.
-test fn match_in_test_body() {
+test fn match_in_test_body() effect Assert {
   let r = match 3 > 2 {
     true  -> 100
     false -> 200
@@ -164,14 +164,14 @@ test fn match_in_test_body() {
 }
 
 // PROBE: deep call nesting — test fn → local helper → Tensor fn.
-test fn deep_call_nesting() {
+test fn deep_call_nesting() effect Assert {
   Assert::equal(sq(6), 36, "the local helper squares");
   Assert::equal(relu_then_double(7), 14, "helper folds through Tensor::relu twice");
   Assert::equal(relu_then_double(0 - 3), 0, "a negative rectifies before doubling");
 }
 
 // PROBE: `Assert::equal` over each scalar kind — usize, Int, and Bool operands.
-test fn equal_over_scalar_kinds() {
+test fn equal_over_scalar_kinds() effect Assert {
   Assert::equal(2::usize + 3::usize, 5::usize, "usize equality");
   Assert::equal(2 + 3, 5, "Int equality");
   Assert::equal(3 > 2, true, "Bool equality holds (true)");
@@ -180,13 +180,13 @@ test fn equal_over_scalar_kinds() {
 
 // PROBE: `Assert::equal` over `String` values (the memcmp value compare). Plain
 // equality lowers and passes; `++` concat is the walled case (see the header).
-test fn equal_over_strings() {
+test fn equal_over_strings() effect Assert {
   Assert::equal("ck", "ck", "equal string literals compare equal");
   Assert::equal("mat", "mat", "a second equal-literal pair, distinct bytes");
 }
 
 // PROBE: many asserts in a single test fn body — all observed, none dropped.
-test fn many_asserts_one_body() {
+test fn many_asserts_one_body() effect Assert {
   Assert::equal(1, 1, "assert 1");
   Assert::equal(2, 2, "assert 2");
   Assert::equal(3, 3, "assert 3");

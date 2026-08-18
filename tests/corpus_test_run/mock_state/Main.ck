@@ -46,7 +46,7 @@ fn do_peek() -> Unit effect Store {
 // test then reads the same region via `s.count` (scalar, proof ii) and
 // `s.items[0]` (a list-state element, proof ii). All three asserts hold, so the
 // test PASSES.
-test fn reads_mock_state(s: Store) {
+test fn reads_mock_state(s: Store) effect Assert {
   do_peek();
   Assert::equal(s.count, 3, "test reads scalar state");
   Assert::equal(s.items[0], 10, "test reads list-state element");

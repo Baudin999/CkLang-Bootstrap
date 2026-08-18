@@ -15,7 +15,7 @@
 mod Probes
 
 // ── (1) the removed set IS the game's visited X-to-move tactical states ─────────
-test fn removed_set_is_the_games_tactical_states() {
+test fn removed_set_is_the_games_tactical_states() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -34,7 +34,7 @@ test fn removed_set_is_the_games_tactical_states() {
 }
 
 // ── (2) each removed code decodes to an X-to-move tactical board ────────────────
-test fn removed_codes_decode_to_x_tactical_states() {
+test fn removed_codes_decode_to_x_tactical_states() effect Assert {
   let region = Alloc::os_acquire(65536::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -64,7 +64,7 @@ test fn removed_codes_decode_to_x_tactical_states() {
 // 2007-list's OWN first-1024-step weight — the removed indices are all ≥ 1867 >
 // 1024, so samples 0..1023 are identical and the reused prefix is a real shared
 // state, not a coincidence.
-test fn w1024_prefix_reuse_is_non_tautological() {
+test fn w1024_prefix_reuse_is_non_tautological() effect Assert {
   let region = Alloc::os_acquire(2600000::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);
@@ -101,7 +101,7 @@ test fn w1024_prefix_reuse_is_non_tautological() {
 }
 
 // ── (4) TUL-1 + TUL-3 — unlearn-by-replay ≡ fresh-without, nonzero influence ────
-test fn unlearn_replay_bit_equals_fresh_without() {
+test fn unlearn_replay_bit_equals_fresh_without() effect Assert {
   let region = Alloc::os_acquire(2600000::usize);
   let pow3  = Alloc::slice(region, 0::usize, 72::usize);
   let lines = Alloc::slice(region, 72::usize, 192::usize);

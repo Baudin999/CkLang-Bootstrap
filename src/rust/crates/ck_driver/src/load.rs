@@ -743,6 +743,7 @@ fn resolve_app_bodies(
 ) -> (Vec<Diagnostic>, Vec<crate::dispatch::OpCall>) {
     let mut diags = Vec::new();
     let mut ops = Vec::new();
+    let mut graph = crate::effect_rows::Frames::default();
     for f in loaded.module_files() {
         let is_impl = matches!(f.kind, LoadedKind::Module { is_header: false });
         if !is_impl || !f.path.starts_with(app_root) {
@@ -760,8 +761,10 @@ fn resolve_app_bodies(
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
         ops.extend(interface_ops(&resolved));
+        graph.module(&f.tree, &f.src, scope, effects, &resolved, interner);
         diags.extend(resolved.diagnostics);
     }
+    diags.extend(graph.check(interner));
     (diags, ops)
 }
 
