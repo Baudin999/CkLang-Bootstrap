@@ -1,0 +1,56 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the program the coercion-turbofish FOLLOW rule exists to protect —
+//       two comparisons in one argument list, whose token run is
+//       indistinguishable from a generic-argument list.
+//
+// Law:     `Grammar.ckx` · `coercion_tail` — "`(`, `.`, `[` and `{` are
+//          deliberately outside the set … A real `>` is the binary comparison
+//          operator, so it always takes a right operand and is therefore ALWAYS
+//          followed by a token that starts an expression."
+// Position: PARSING, at the `<` of the first comparison.
+//
+// This is the measured counter-example that decided the grammar fork, and it is
+// a cell rather than a paragraph because it is the shape a future relaxation
+// would silently eat. `two(a < b, c > d)` lexes as
+//
+//     Ident `<` Ident `,` Ident `>` Ident
+//
+// and every one of those seven tokens is inside the speculative scan's
+// allow-list (`ck_parser/src/path.rs`, `bare_angle_follow`): a type-argument
+// list may contain idents, commas and nested angles. So a parser that admitted
+// a TERMINAL bare-angle list on sight would read `< b, c >` as two generic
+// arguments on `a` and hand the checker a completely different program — a
+// MISCOMPILE of a comparison, which is the worst thing there is to trade for a
+// pair of parentheses.
+//
+// Two independent narrowings keep it out of reach, and this cell fails if
+// either is dropped. The tail is never taken on the HEAD segment — only a
+// segment reached through `::` can be a coercion target, and `a` is the head.
+// And the FOLLOW test would decline anyway: the token after the `>` is `d`,
+// which BEGINS an expression, so the `>` is the comparison operator it looks
+// like. Being over-determined is deliberate: the head-segment rule is the one
+// that holds when someone widens the follow set, and the follow test is the one
+// that holds if a receiver ever becomes qualifiable.
+//
+// Discriminates: `two` returns 42 and its parameters are `Bool`, so a reading
+// that took `< b, c >` for type arguments cannot even type — it would pass one
+// argument, of type `a`. The comparisons are written over locals rather than
+// literals so the tokens are the exact ones the scan admits.
+
+mod Main
+
+fn two(p: Bool, q: Bool) -> Int = 42
+
+fn main() -> Int {
+  let a: Int = 1;
+  let b: Int = 2;
+  let c: Int = 3;
+  let d: Int = 4;
+  two(a < b, c > d)
+}
+
+# capability
+
+runs: 42

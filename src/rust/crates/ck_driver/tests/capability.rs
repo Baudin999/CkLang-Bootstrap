@@ -154,11 +154,26 @@ use ck_driver::run::RunError;
 // `list_concat_bound_does_not_narrow_through_a_let_slot`, and
 // `a_let_slot_narrows_a_computed_bound_unchecked` ->
 // `a_let_slot_refuses_a_narrowing_it_cannot_prove`.
-// MERGED, 2026-08-18: the console branch (454 -> 460) and the `let` slot's
-// fit gate (454 -> 455) were cut from the same trunk and land together. The
-// console ADDED six cells; the gate added one and renamed two, so the counts
-// compose rather than collide: 460 + 1 = 461.
-const CELL_COUNT: usize = 461;
+// The coercion turbofish's FOLLOW rule, 2026-08-18: 454 -> 457. The gap cell
+// `coercion_turbofish_with_type_arguments_needs_parentheses` is fixed and
+// renamed to `coercion_turbofish_with_type_arguments_on_an_identifier` (a
+// rename, so it holds the count), and THREE cells land with the rule that fixed
+// it — one per direction the rule can be got wrong.
+// `two_comparisons_in_an_argument_list_stay_comparisons` is the measured
+// counter-example the rule exists for (`two(a < b, c > d)`, seven tokens all
+// inside the scan's allow-list): a relaxation that admitted a terminal
+// bare-angle list on sight miscompiles it. `coercion_turbofish_ends_an_expression_bodied_fn`
+// pins the two FOLLOW members that are not punctuation — the next declaration
+// keyword and end-of-file — on one page, so neither half can be narrowed
+// unobserved. `coercion_turbofish_under_a_method_call_needs_parentheses` pins
+// the set's OTHER side: `.` is deliberately outside it, so the coercion the
+// reader means to call into keeps its parenthesised receiver, and the day that
+// ruling changes the cell says so.
+//
+// MERGED, 2026-08-18. Three branches off one trunk (454), landing together and
+// composing rather than colliding: console +6, the `let` gate +1 (one added,
+// two renamed), the coercion tail +3 (three added, one renamed). 464.
+const CELL_COUNT: usize = 464;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -707,27 +722,35 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // rule 3 says the two surfaces are one operation, and they are now one function
 // call apart with no second law between them.
 //
-// Both cells that flip were BROKEN for this one hole and both are renamed to
-// what they now pin (renames, so `CELL_COUNT` moves only for the cell that lands
-// beside them): `a_let_slot_narrows_a_computed_bound_unchecked` ->
-// `a_let_slot_refuses_a_narrowing_it_cannot_prove` (`runs: 42` ->
-// `typecheck: E0715`), and `list_concat_bound_narrows_through_a_let_slot` ->
-// `list_concat_bound_does_not_narrow_through_a_let_slot`
-// (`codegen: Unsupported` -> `typecheck: E0715`).
+// Both cells that flip were BROKEN for this one hole; both are RENAMES to what
+// they now pin, so only the cell landing beside them moves `CELL_COUNT`.
 //
 // The fork it resolves was recorded as "gating it deletes the only spelling of a
-// bounded list write the language has". That was true of the SPELLING and not of
-// the capability: the spelling never ran — it stopped at `unsupported Floor IR
-// form` — and the write that replaces it does, pinned by
-// `a_bounded_list_write_through_an_impl_head` at `runs: 42`. What is NOT
-// re-pinned is that codegen wall: `ckc build` names a different span depending on
-// where the concat sits, so it is not one form, and a cell naming a mechanism
-// nobody measured would be worse than no cell.
-// MERGED, 2026-08-18: the console branch raised this by one (47 -> 48, a
-// newly pinned `Floor::load` defect) and the `let` gate lowered it by two
-// (47 -> 45, two cells fixed by one change). Independent moves in opposite
-// directions on the same ratchet: 48 - 2 = 46.
-const BROKEN_CELL_COUNT: usize = 46;
+// bounded list write the language has". True of the SPELLING, not the
+// capability: that spelling never ran (`unsupported Floor IR form`), and its
+// replacement does — `a_bounded_list_write_through_an_impl_head`, `runs: 42`.
+// The codegen wall itself is NOT re-pinned: `ckc build` names a different span
+// depending on where the concat sits, so it is not one form, and a cell naming
+// a mechanism nobody measured is worse than no cell (Law 3).
+// The coercion turbofish's FOLLOW rule, 2026-08-18: 47 -> 46.
+// `coercion_turbofish_with_type_arguments_needs_parentheses` flipped BROKEN ->
+// WORKS and renamed to `coercion_turbofish_with_type_arguments_on_an_identifier`.
+// It had declared the fix an unsettled GRAMMAR FORK, and it was: relaxing
+// `parse_bare_angle_generic_args` to admit a TERMINAL list is the one-line
+// change and it eats `two(a < b, c > d)`, a running program. What settles it is
+// a FOLLOW test that is exact rather than a heuristic — a terminal `<…>` on a
+// `::`-reached segment is a coercion target iff the token after the matching
+// `>` cannot BEGIN an expression — because a real `>` is the binary comparison
+// operator and so always takes a right operand. The two sets are disjoint by
+// construction; the rule is DECLARED in `Grammar.ckx` (`coercion_tail`) and
+// read from there. Nothing downstream moved: the parser declines the segment
+// and leaves the tail to the postfix fold, so `a::String<128>` builds the exact
+// `CoercionExpr` `(a)::String<128>` already built.
+//
+// MERGED, 2026-08-18. The same three branches, moving this ratchet in both
+// directions at once: console +1 (a newly pinned `Floor::load` defect), the
+// `let` gate -2 (two cells fixed by one change), the coercion tail -1. 45.
+const BROKEN_CELL_COUNT: usize = 45;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

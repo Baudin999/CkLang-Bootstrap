@@ -218,13 +218,18 @@ pub(crate) fn coerce_container_into(
 /// a narrowing (which the turbofish refuses with E0715) is never suggested.
 /// Advice that trades one error for another is worse than none.
 ///
-/// **The parentheses are load-bearing, not style.** `x::String<64>` does not
-/// parse: after an identifier the parser reads `::Name` as a path segment,
-/// which cannot carry generic arguments, so the `<` becomes a comparison
-/// (capability cell `coercion_turbofish_with_type_arguments_needs_parentheses`).
-/// The parenthesised form routes the same coercion through the general postfix
-/// surface and parses in every position, so it is what gets suggested — a
-/// message must not print a spelling the compiler would then reject.
+/// **The parentheses are the SPELLING THAT ALWAYS PARSES, not style.** They
+/// used to be mandatory — `x::String<64>` was a parse error until the coercion
+/// tail landed (`Grammar.ckx` · `coercion_tail`,
+/// `coercion_turbofish_with_type_arguments_on_an_identifier`) — and on a local,
+/// a field, an index or a call they now come off. They stay in the message
+/// because `value` stands for whatever the author actually wrote at the site,
+/// and two shapes still need the wrapper: an OPERATOR expression, where the
+/// tail would otherwise bind to the last operand alone (`a + b::String<64>`),
+/// and a coercion that is then continued, because `(`, `.` and `[` are outside
+/// the tail's follow set. A message must not print a spelling the compiler
+/// would then reject, and one remedy right everywhere beats two each right
+/// somewhere.
 pub(crate) fn rebound_hint(from: &Ty, to: &Ty, interner: &Interner) -> String {
     let (Some(bound), Some(measure)) = (rebound_target_bound(from, to), declared_measure(from))
     else {

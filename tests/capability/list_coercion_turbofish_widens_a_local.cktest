@@ -26,15 +26,20 @@
 // a string value are two words for the same reason"), so the retype is zero
 // instructions on either. One reader, two types, no arm naming either.
 //
-// THE PARENTHESES ARE NOT STYLE. `a::List<Int, 8>` — the same coercion with a
-// bare identifier receiver — does not PARSE: after an identifier the parser
-// reads `::Name` as a path segment and cannot carry generic arguments on one,
-// so the `<` that follows is taken for the less-than operator and the line dies
-// at E0146 / E0048. Wrapping the receiver routes the same coercion through the
-// general postfix surface, whose target is a full `TypeRef`. The bare-alias
-// spelling (`x::String`, no arguments) parses on either receiver, which is why
-// the `String` sibling needs no parentheses and this cell does. That parse gap
-// is its own cell (`coercion_turbofish_with_type_arguments_needs_parentheses`).
+// THE RECEIVER IS BARE, AND THAT IS THE POINT. This cell was written with the
+// receiver parenthesised — `(a)::List<Int, 8>` — because the bare spelling did
+// not PARSE: after an identifier the parser read `::Name` as a path segment,
+// which cannot carry generic arguments, so the `<` was taken for less-than and
+// the line died at E0146 / E0048. Wrapping routed the same coercion through the
+// general postfix surface, whose target is a full `TypeRef`. That is fixed
+// (`coercion_turbofish_with_type_arguments_on_an_identifier`): the parser
+// declines the segment when the list closes in TERMINAL position and leaves the
+// tail to the same postfix fold, so the parenthesised and bare spellings build
+// the identical `CoercionExpr` and the parentheses are now exactly what they
+// look like — nothing. Keeping them here would have left the cell pinning a
+// workaround instead of the law, and the `String` sibling — which never needed
+// them, because an alias carries its bound — would have kept looking like a
+// different surface rather than the same one with fewer characters.
 //
 // Discriminates: the local is annotated `List<Int, 2>` and the parameter
 // declares `List<Int, 8>`, so without the coercion this is E0702; and the exit
@@ -47,7 +52,7 @@ fn widen(xs: List<Int, 8>) -> Int = 7
 
 fn main() -> Int {
   let a: List<Int, 2> = [1, 2];
-  widen((a)::List<Int, 8>) + 35
+  widen(a::List<Int, 8>) + 35
 }
 
 # capability

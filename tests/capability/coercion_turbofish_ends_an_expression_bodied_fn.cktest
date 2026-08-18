@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the coercion turbofish with type arguments as the LAST tokens of an
+//       expression-bodied `fn` — the two FOLLOW-set members that are not
+//       punctuation.
+//
+// Law:     `Grammar.ckx` · `coercion_tail` — "The declaration keywords are what
+//          let an expression-bodied `fn f() -> T = x::T<8>` end at the next
+//          declaration."
+// Position: PARSING, at the token after the coercion target's closing `>`.
+//
+// The follow test that admits `a::String<128>` asks whether the token after the
+// matching `>` can BEGIN an expression, and in argument position the answer is
+// carried by a `)`. Two positions in the language have no punctuation there at
+// all: an expression-bodied declaration is terminated by the NEXT DECLARATION,
+// and the last one on a page is terminated by END-OF-FILE. Both members are on
+// this page, so neither half of the set can be narrowed unobserved — `pin` is
+// followed by `fn`, and `again` is the last thing in the file.
+//
+// The declaration keywords are not spelled twice: the parser reads them from
+// `is_top_level_decl_start`, the same list the top-level recovery scan syncs
+// on, so a new declaration keyword joins this set by existing. One is
+// SUBTRACTED, and that subtraction is what keeps the rule's disjointness claim
+// literally true instead of nearly true: `trait` also heads a VALUE — the
+// operator-witness reference `trait.method(…)` inside an `operator` body — so
+// it ends an expression only when no `.` follows it.
+//
+// Discriminates: both `pin` and `again` take `String<2>` and declare
+// `String<128>`, so a body that lost its coercion is E0722 and neither the
+// keyword follow nor the end-of-file follow can be dropped while the page still
+// compiles; the exit code runs through both calls, so a parse that admitted the
+// tail and then carried nothing cannot reach 42 either.
+
+mod Main
+
+fn widen(s: String<128>) -> Int = 7
+
+fn pin(s: String<2>) -> String<128> = s::String<128>
+
+fn main() -> Int {
+  let a: String<2> = "hi";
+  let p: Int = widen(pin(a));
+  let q: Int = widen(again(a));
+  (p + q) + 28
+}
+
+fn again(s: String<2>) -> String<128> = s::String<128>
+
+# capability
+
+runs: 42

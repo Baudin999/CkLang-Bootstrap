@@ -352,6 +352,99 @@ fn comparison_is_never_read_as_a_bare_angle_generic_head() {
     }
 }
 
+// -- The COERCION tail with type arguments (`Grammar.ckx` · `coercion_tail`) --
+
+#[test]
+fn coercion_target_with_type_arguments_folds_a_coercion_expr() {
+    // `widen(a::String<128>)` — a path segment has nowhere to put type
+    // arguments, so the path parser DECLINES the segment and the postfix loop
+    // folds the whole `::` tail as a `CoercionExpr` over a ONE-segment path.
+    // That is the same node `(a)::String<128>` builds, which is the point: the
+    // parentheses were never carrying meaning.
+    let out = parse_expr_str("widen(a::String<128>)");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let call = first_expr_child(&out);
+    assert_eq!(call.kind, SyntaxKind::CallExpr);
+    let coerce = find_first(call, SyntaxKind::CoercionExpr).expect("CoercionExpr");
+    let target = find_first(coerce, SyntaxKind::CoercionTarget).expect("CoercionTarget");
+    assert_eq!(
+        count_kind(target, SyntaxKind::GenericArgs),
+        1,
+        "the target is a full type, arguments included"
+    );
+    // The receiver keeps its own single segment and grows no `GenericArgs`.
+    let path = find_first(coerce, SyntaxKind::PathExpr).expect("PathExpr");
+    let segments = path
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident))
+        .count();
+    assert_eq!(segments, 1, "the receiver is the bare local `a`");
+}
+
+#[test]
+fn a_terminal_bare_angle_list_is_taken_only_where_an_expression_ends() {
+    // The FOLLOW test, in both directions. ADMITTED: the token after the
+    // matching `>` cannot BEGIN an expression, so the `>` cannot have been the
+    // comparison operator (which always takes a right operand).
+    for src in [
+        "widen(a::String<128>)",     // `)`
+        "a::List<Int, 8>",           // end of input
+        "[a::List<Int, 2>]",         // `]`
+        "(| a::String<4> |)",        // `|)`
+        "f(a::String<4>, b)",        // `,`
+        "{ a::String<4> }",          // `}`
+        "{ let n = a::String<4>; }", // `;`
+    ] {
+        let out = parse_expr_str(src);
+        assert!(
+            out.diagnostics.is_empty(),
+            "src={src:?} diags={:?}",
+            out.diagnostics
+        );
+        let expr = first_expr_child(&out);
+        assert_eq!(
+            count_kind(expr, SyntaxKind::CoercionTarget),
+            1,
+            "src={src:?} must fold one coercion target"
+        );
+    }
+    // DECLINED: every follow token below can begin or continue an expression,
+    // so the `<` stays the comparison operator it looks like. The first is the
+    // measured counter-example — two comparisons in one argument list — and the
+    // rest are the postfix continuations deliberately left out of the set.
+    for src in [
+        "two(a < b, c > d)",
+        "two(m::a < b, c > d)",
+        "a::T<8>.f()",
+        "a::T<8>(x)",
+        "a::T<8>[i]",
+    ] {
+        let out = parse_expr_str(src);
+        let expr = first_expr_child(&out);
+        assert_eq!(
+            count_kind(expr, SyntaxKind::CoercionTarget),
+            0,
+            "src={src:?} must not be read as a coercion target"
+        );
+    }
+    // …and the two that decline must still be the running comparisons they are.
+    for src in ["two(a < b, c > d)", "two(m::a < b, c > d)"] {
+        let out = parse_expr_str(src);
+        assert!(
+            out.diagnostics.is_empty(),
+            "src={src:?} diags={:?}",
+            out.diagnostics
+        );
+        let expr = first_expr_child(&out);
+        assert_eq!(
+            count_kind(expr, SyntaxKind::GenericArgs),
+            0,
+            "src={src:?} must not grow a generic-argument list"
+        );
+    }
+}
+
 // -- Byte-completeness ------------------------------------------------
 
 #[test]
@@ -368,6 +461,9 @@ fn turbofish_tree_is_byte_complete() {
         "xs[parse::<Int>(s)]",
         "Add<f32, f32, f32>::add(x, y)",
         "Meta::MAX < limit",
+        "widen(a::String<128>)",
+        "a::List<Int, 8>",
+        "two(a < b, c > d)",
     ] {
         let out = parse_expr_str(src);
         assert_eq!(

@@ -290,7 +290,9 @@ impl Parser {
             // contextually a value there, resolved by B2. Everywhere else a
             // bare `trait` in value position falls through to resolve as an
             // unresolved name, exactly as before.
-            SyntaxKind::Ident | SyntaxKind::Trait => self.parse_path_expr(),
+            // `true`: value position, so a terminal `::Name<Args>` is the
+            // coercion turbofish and is left for the postfix loop to fold.
+            SyntaxKind::Ident | SyntaxKind::Trait => self.parse_path_expr(true),
             SyntaxKind::LParen => {
                 // Disambiguate lambda (`( params? ) =>`) from a
                 // parenthesized expression with a non-consuming paren-
@@ -491,11 +493,13 @@ impl Parser {
                 // Guarded by [`Self::at_coercion_target_start`] (`::` then a
                 // letter), so the `::<…>` SPECIALIZATION turbofish (`::` then
                 // `<`) is NOT claimed here — it breaks the loop, a distinct
-                // surface. A bare-path receiver never reaches this arm: the path
-                // parser has already consumed its own `::` segments, so the only
-                // `::` left over a postfix receiver is a coercion on a value
-                // (the §1b value-vs-access split needs no parser decision here —
-                // a wrapped postfix receiver is always a value).
+                // surface. A bare-path receiver reaches this arm in exactly one
+                // shape: the ARGUMENT-carrying coercion target `a::String<128>`,
+                // which `parse_path_expr` declines as a segment (a segment has
+                // nowhere to put type arguments) and leaves whole for the fold
+                // — `Grammar.ckx` · `coercion_tail`. Every argument-free `::`
+                // is still consumed by the path parser, so the §1b
+                // value-vs-access split needs no parser decision here.
                 SyntaxKind::Colon2 if self.at_coercion_target_start() => {
                     self.builder.start_node_at(cp, SyntaxKind::CoercionExpr);
                     self.parse_coercion_target();

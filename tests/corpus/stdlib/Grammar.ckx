@@ -782,5 +782,57 @@ const member_tail: Production<2> =
 // pin: every one of the corpus's uses attaches it to a path or a literal
 // already parsed (`Floor::load::<Int>`, `[]::<ClientId, 100>`), which is why it
 // belongs to this rung and not to `type_path`.
+//
+// This is the SPECIALIZATION form — `::` then `<`, filling a declared generic
+// slot. Its sibling `coercion_tail` below is `::` then a LETTER, naming a whole
+// type. ONE token separates them, everywhere, in every position.
 const turbofish: Production<78> =
   `'::' '<' <args: generic_arg sep ',' max 8> '>'`;
+
+// The COERCION turbofish (`plan_values_02.md` §1b: "`x::Name<…>` — coercion.
+// Converts `x`'s value into the fully-named target `Name<…>` … It starts with a
+// letter and names the WHOLE type"). The other `::`-led postfix tail:
+// `8::i32`, `"hi"::String<4>`, `a::String<128>`, `xs::List<Int, 8>`.
+//
+// ── THE ONE AMBIGUITY, AND THE RULE THAT SETTLES IT ─────────────────────────
+// `::` is also the path/projection STEP (`type_path`), and a path segment has
+// nowhere to put type arguments. So on an identifier receiver the coercion
+// target's `<` lands in the same place the COMPARISON operator does, and the
+// collision is real, not theoretical:
+//
+//     two(a < b, c > d)          // two comparisons in one argument list
+//
+// is a running program whose tokens are, every one of them, tokens a
+// type-argument list may contain. Admitting a terminal `<…>` on sight would
+// read `< b, c >` as generic arguments and silently change what it means.
+//
+// The rule is a FOLLOW test on the token after the matching `>`, and it is
+// EXACT rather than heuristic. The tail is taken only when that token cannot
+// BEGIN an expression:
+//
+//     `)`  `}`  `]`  `|)`  `,`  `;`  a declaration keyword  end-of-file
+//
+// A real `>` is the binary comparison operator, so it always takes a right
+// operand and is therefore ALWAYS followed by a token that starts an
+// expression. The two sets are disjoint by construction: no comparison can be
+// read as a type-argument list, and no coercion standing in one of those
+// positions can be read as a comparison. `(`, `.`, `[` and `{` are deliberately
+// outside the set — they CONTINUE an expression (call, member, index, record),
+// so a coercion the reader means to call into keeps its parenthesised receiver.
+// The declaration keywords are what let an expression-bodied `fn f() -> T =
+// x::T<8>` end at the next declaration; `trait` is subtracted from them when a
+// `.` follows it, because `trait.method(…)` is the operator-witness VALUE
+// (operators B1) and so does begin an expression.
+//
+// Two further narrowings, both load-bearing: the tail is never taken on the
+// HEAD segment (only a segment reached through `::` can be a coercion target,
+// which puts `two(a < b, c > d)` out of its reach entirely), and never in
+// PATTERN position (a pattern matches a value, it does not produce one).
+//
+// A one-token `::Name` target with no arguments is NOT this production: it
+// stays a `type_path` step and is told apart from a projection at RESOLUTION by
+// what the head names — a value → coercion, a module/type → access (§1b, "the
+// parser stays dumb and uniform"). Only the ARGUMENT-carrying spelling needs a
+// parser decision, because only it is unspellable as a path.
+const coercion_tail: Production<78> =
+  `'::' <target: type_atom>`;

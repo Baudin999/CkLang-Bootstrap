@@ -74,8 +74,8 @@ fn eight(xs: List<Int, 8>) -> Int = 35
 
 let hi: String<2> = "hi";
 let two: List<Int, 2> = [1, 2];
-greet((hi)::String);
-eight((two)::List<Int, 8>)
+greet(hi::String);
+eight(two::List<Int, 8>)
 ```
 
 Without the coercions those calls are `E0702`. **This is the rule readers meet
@@ -88,6 +88,20 @@ on values whose types the author never wrote down.
 The widening costs nothing at runtime: a bounded value is the two-word
 `(position, len)` descriptor whatever its bound, so the coercion changes the
 type and emits no instruction.
+
+*(DELIVERED — same fixture.)* **The parentheses are for grouping, not for the
+coercion.** `expr::Type` is the surface, and it folds onto a name, a field, an
+index and a call exactly as written — the fixture coerces all four.
+
+*(DELIVERED — fixture `docs/examples/bounded_coercion_needs_grouping`.)* They
+come back where grouping is what you meant: before a `.`, `(` or `[` that
+continues the expression, and around an operator, whose last operand the
+coercion would otherwise take alone (`(a ++ b)::String` in the next section).
+A target's `<…>` is read as type arguments only when the token after its
+closing `>` cannot **begin** an expression — the rule that keeps
+`two(a < b, c > d)`, two comparisons in one argument list, from being read as a
+generic list instead. So `two::List<Int, 8>.len()` does not parse, and
+`(two::List<Int, 8>).len()` is what you write.
 
 The other surface is the annotated `let`, which is a written target and
 therefore coerces the same way — this is the form the standard library reaches

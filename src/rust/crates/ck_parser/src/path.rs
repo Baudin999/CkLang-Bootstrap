@@ -31,7 +31,7 @@ impl Parser {
     /// pattern's path has the same shape as a value-position path
     /// (turbofish included), and re-implementing the production would
     /// split the grammatical contract across two files.
-    pub(super) fn parse_path_expr(&mut self) {
+    pub(super) fn parse_path_expr(&mut self, allow_coercion_tail: bool) {
         self.builder.start_node(SyntaxKind::PathExpr);
         self.bump(); // leading Ident (validated by caller)
         // A **bare-angle** generic-argument list on the head segment — the
@@ -51,6 +51,18 @@ impl Parser {
             // intervening ident — disallowed. Break and let outer
             // recovery handle the stray `::<`.
             if self.nth(1) == SyntaxKind::LAngle {
+                break;
+            }
+            // `::Name<Args>` in TERMINAL position is the coercion turbofish
+            // carrying type arguments (`a::String<128>`), not a path step: a
+            // path segment has nowhere to put them. Leave the whole `::` tail
+            // unconsumed so the postfix loop folds it as a
+            // [`SyntaxKind::CoercionExpr`] over this path — the identical CST
+            // `(a)::String<128>` already produced, minus the parentheses. See
+            // [`Self::at_terminal_coercion_target_with_args`] for the
+            // disambiguation rule; it is DECLARED in `Grammar.ckx`
+            // (`coercion_tail`).
+            if allow_coercion_tail && self.at_terminal_coercion_target_with_args() {
                 break;
             }
             self.bump(); // consume `::`
@@ -88,40 +100,117 @@ impl Parser {
         }
     }
 
-    /// Bounded, non-consuming speculative scan from a `<` (the cursor's current
-    /// token) deciding whether it opens a **bare-angle generic-argument list**
-    /// on a path segment (`Add<f32, f32, f32>::add`) rather than a comparison
-    /// (`total < limit`). True iff the matching `>` — located by angle-nesting
-    /// depth over only the tokens a type-argument list may contain — is
-    /// immediately followed by `::` (a segment step must continue the path).
-    /// Any token that cannot appear in a generic-argument list (an operator, a
-    /// delimiter, a statement boundary, `Eof`) ends the scan as a comparison,
-    /// so the lookahead stays local; a hard cap bounds pathological input.
+    /// True iff the `<` at the cursor opens a bare-angle generic-argument list
+    /// whose matching `>` is immediately followed by `::` — the qualified head
+    /// `Add<f32, f32, f32>::add`, where a segment step must continue the path.
     fn at_bare_angle_generic_head(&self) -> bool {
-        const MAX_SCAN: usize = 256;
         debug_assert_eq!(self.current(), SyntaxKind::LAngle);
+        self.bare_angle_follow(0)
+            .is_some_and(|i| self.nth(i) == SyntaxKind::Colon2)
+    }
+
+    /// True iff the cursor sits on `:: Ident <` whose bare-angle list closes in
+    /// TERMINAL position — the **coercion turbofish carrying type arguments**,
+    /// `a::String<128>` / `xs::List<Int, 8>` (§1b: "`x::Name<…>` … names the
+    /// WHOLE type"). Never the head segment: only a segment reached through
+    /// `::` can be a coercion target, so `two(a < b, c > d)` — two comparisons
+    /// in one argument list, whose tokens are all inside the scan's allow-list
+    /// — is out of reach of this rule entirely.
+    ///
+    /// TERMINAL means the token after the matching `>` cannot BEGIN an
+    /// expression — see [`Self::follow_ends_a_value_expression`]. That is the
+    /// whole disambiguation, and it is exact rather than heuristic: a real `>`
+    /// is the binary comparison operator, so it always takes a right operand
+    /// and is therefore always followed by an expression-START token. The two
+    /// sets are disjoint by construction, so no comparison can be read as a
+    /// type-argument list and no coercion in one of these positions can be read
+    /// as a comparison.
+    fn at_terminal_coercion_target_with_args(&self) -> bool {
+        if !(self.at(SyntaxKind::Colon2)
+            && self.nth(1) == SyntaxKind::Ident
+            && self.nth(2) == SyntaxKind::LAngle)
+        {
+            return false;
+        }
+        self.bare_angle_follow(2)
+            .is_some_and(|i| self.follow_ends_a_value_expression(i))
+    }
+
+    /// True iff the token at offset `i` cannot BEGIN an expression, and so
+    /// proves the `>` before it was not the comparison operator
+    /// (`Grammar.ckx` · `coercion_tail`). The FOLLOW set of a terminal
+    /// bare-angle coercion target, and nothing wider.
+    ///
+    /// `(` `.` `[` `{` are deliberately OUT: they continue or open an
+    /// expression (call / member / index / record), so `x::T<8>.f()` keeps the
+    /// parenthesised receiver. So are the value-position keywords `if`,
+    /// `match`, `not`, `state`, `true`, `false` and every literal — each is an
+    /// operand a real `>` may take.
+    ///
+    /// The DECLARATION keywords are what make the expression-bodied
+    /// `fn f() -> T = x::T<8>` work: its tail ends at the next declaration, or
+    /// at `Eof` on the last one. They come from the one place that already
+    /// enumerates them ([`crate::is_top_level_decl_start`]), so a new
+    /// declaration keyword cannot silently narrow this set — with ONE
+    /// subtraction, which is what keeps the disjointness claim above literally
+    /// true rather than nearly true: `trait` is also a VALUE head, the
+    /// operator-witness reference `trait.method(…)` inside an `operator` body
+    /// (operators B1, `parse_primary`). It ends an expression only when it is
+    /// not that, which the `.` after it decides.
+    fn follow_ends_a_value_expression(&self, i: usize) -> bool {
+        match self.nth(i) {
+            // The four bracket closers a value can sit inside: call /
+            // paren-group, block / record, list literal / index, tuple literal.
+            SyntaxKind::RParen
+            | SyntaxKind::RBrace
+            | SyntaxKind::RBracket
+            | SyntaxKind::PipeRParen
+            // The two separators: argument / element / match-arm lists, and
+            // the statement boundary.
+            | SyntaxKind::Comma
+            | SyntaxKind::Semicolon
+            // End of page — the last expression-bodied `fn` on a unit.
+            | SyntaxKind::Eof => true,
+            SyntaxKind::Trait => self.nth(i + 1) != SyntaxKind::Dot,
+            kind => crate::is_top_level_decl_start(kind),
+        }
+    }
+
+    /// Bounded, non-consuming speculative scan from the `<` at offset `start`,
+    /// deciding whether it opens a **bare-angle generic-argument list** rather
+    /// than a comparison (`total < limit`). Returns the OFFSET of the token
+    /// immediately after the matching `>` — located by angle-nesting depth over
+    /// only the tokens a type-argument list may contain — or `None` when the
+    /// token run is not a generic-argument list at all. Any token that cannot
+    /// appear in one (an operator, a delimiter, a statement boundary, `Eof`)
+    /// ends the scan as a comparison, so the lookahead stays local; a hard cap
+    /// bounds pathological input. The two callers differ only in which follow
+    /// token they accept.
+    fn bare_angle_follow(&self, start: usize) -> Option<usize> {
+        const MAX_SCAN: usize = 256;
+        debug_assert_eq!(self.nth(start), SyntaxKind::LAngle);
         let mut depth = 0i32;
-        for i in 0..MAX_SCAN {
+        for i in start..MAX_SCAN {
             match self.nth(i) {
                 SyntaxKind::LAngle => depth += 1,
                 SyntaxKind::RAngle => {
                     depth -= 1;
                     if depth == 0 {
-                        return self.nth(i + 1) == SyntaxKind::Colon2;
+                        return Some(i + 1);
                     }
                 }
                 // `>>` closes two nesting levels at once (`Foo<Bar<T>>::x`).
                 // It cleanly closes this head only when it takes depth exactly
                 // to 0 (depth was 2); a shallower depth means the second `>`
                 // spills past the head (glued to another `>`), so it is not a
-                // `::`-continued generic head — a comparison (operators B1).
+                // generic head — a comparison (operators B1).
                 SyntaxKind::RAngleAngle => {
                     depth -= 2;
                     if depth == 0 {
-                        return self.nth(i + 1) == SyntaxKind::Colon2;
+                        return Some(i + 1);
                     }
                     if depth < 0 {
-                        return false;
+                        return None;
                     }
                 }
                 // Tokens a generic-argument list may legitimately contain: type
@@ -139,10 +228,10 @@ impl Parser {
                 | SyntaxKind::Colon
                 | SyntaxKind::Or => {}
                 // Anything else — not a generic-argument list: it is a comparison.
-                _ => return false,
+                _ => return None,
             }
         }
-        false
+        None
     }
 
     /// True iff the cursor sits on the two-token turbofish opener

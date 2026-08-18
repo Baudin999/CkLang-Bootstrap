@@ -304,8 +304,10 @@ pub(crate) fn synth_local_ref(
     // Letter-led COERCION `x::u8` (§1b): the target lives in a trailing path
     // segment. The parser leaves `x::u8` a two-segment path (uniform with a
     // `Mod::member` access); resolve recorded the local HEAD, disambiguating
-    // this as a coercion. A local coercion target is always a bare name — the
-    // parser cannot carry generic arguments on a path segment.
+    // this as a coercion. The target reaching HERE is always a bare name: an
+    // ARGUMENT-carrying target (`x::String<128>`) is not a path segment at all
+    // — `Grammar.ckx`'s `coercion_tail` sends it to the general postfix
+    // surface ([`synth_coercion`]), the same node `(x)::String<128>` builds.
     if let Some(target) = coercion_target_segment(path_node, src) {
         let (name, span) = target;
         let pinned = lift_type_name(name, src, scope, interner, caller_generics);
@@ -438,8 +440,10 @@ pub(crate) fn synth_coercion(
 /// and its span in `x::u8` (`plan_values_02.md` §1b). `None` for a bare local
 /// (`x`, a single segment) or the specialization form (`x::<T>`, whose type
 /// arguments are not `Ident` segment children). The target is the LAST segment:
-/// a local coercion target is a bare scalar / alias name, never a multi-segment
-/// path (the parser cannot carry generic arguments on a path segment).
+/// the coercion target reaching a PATH is a bare scalar / alias name, because
+/// an argument-carrying one (`x::String<128>`) is not a path at all —
+/// `Grammar.ckx`'s `coercion_tail` folds it as a `CoercionExpr`
+/// ([`synth_coercion`]) instead.
 fn coercion_target_segment<'a>(path_node: &'a SyntaxNode, src: &'a str) -> Option<(&'a str, Span)> {
     let path = PathExpr::from_node(path_node)?;
     let segs: Vec<NameToken> = path.segments().collect();
