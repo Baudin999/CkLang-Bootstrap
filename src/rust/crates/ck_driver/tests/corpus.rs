@@ -339,14 +339,30 @@ fn corpus_apps_match_their_trap_md() {
     );
 }
 
-/// Inspect mode (`scripts/test.sh --corpus[:NAME[:FILE]]`): role-aware,
-/// full-pipeline per-file diagnostic print for a human. Same classify → run →
-/// lower core as the gate, so the two cannot disagree. Opt-in via `#[ignore]`;
-/// the filter is `CK_CORPUS_FILTER` (`*`/empty = all apps, `NAME` = one app,
-/// `NAME/File.ck` = one file). Non-module files are listed with their role so
-/// "skipped" is visible rather than silent.
+/// Inspect mode: role-aware, full-pipeline per-file diagnostic print for a
+/// human. Same classify → run → lower core as the gate ([`corpus_apps_match_their_trap_md`]),
+/// so the two cannot disagree. It PRINTS rather than asserts, which is why it
+/// is `#[ignore]`d — running it in a gate would add noise, not coverage.
+///
+/// Invoked by hand, with the filter in the environment:
+///
+/// ```sh
+/// CK_CORPUS_FILTER=types/Roles.ck cargo test -p ck_driver --test corpus -- \
+///     --ignored --nocapture corpus_inspect
+/// ```
+///
+/// `CK_CORPUS_FILTER` is `*`/empty = all apps, `NAME` = one app, `NAME/File.ck`
+/// = one file. Non-module files are listed with their role so "skipped" is
+/// visible rather than silent.
+///
+/// This reason named `scripts/test.sh --corpus` until 2026-08-18. That driver
+/// was deleted with the old gate in `fc744ca6`, so the citation had been
+/// sending its reader to a flag their checkout does not have — the defect
+/// `CLAUDE.md` §6 names, in the one place a reader looks when the test will not
+/// run. Nothing in `scripts/` sets `CK_CORPUS_FILTER` now; the invocation above
+/// is the whole of how this is reached.
 #[test]
-#[ignore = "opt-in via scripts/test.sh --corpus"]
+#[ignore = "prints rather than asserts; run by hand — see this fn's doc comment"]
 fn corpus_inspect() {
     let raw = std::env::var("CK_CORPUS_FILTER").unwrap_or_default();
     let raw = raw.trim();
