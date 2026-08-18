@@ -1,0 +1,71 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the coercion turbofish carrying TYPE ARGUMENTS on a bare identifier
+//       receiver — `a::String<128>`, no parentheses.
+//
+// Law:     `plan_values_02.md` §1b — "`x::Name<…>` — coercion. Converts `x`'s
+//          value into the fully-named target `Name<…>` … It starts with a
+//          letter and names the WHOLE type." The worked spellings there are
+//          `[]::List<Int, 2>` and `"hi"::String`, and §2a adds `""::String<N>`
+//          — the arguments are part of the surface, not an extra.
+// Position: PARSING, at the `<` after the coercion target's name.
+//
+// Until 2026-08-18 this was the one receiver that could not carry them.
+// `x::Name` is uniform with `Mod::member` and the parser read it as a two-
+// segment PATH; a path segment has nowhere to put type arguments, so the `<`
+// went back to the expression parser as less-than, met `>` at the same
+// precedence, and the statement unravelled into E0146 / E0048 / E0050 / E0055.
+// Bare `String` covered most real uses precisely because an alias carries its
+// bound (§1b), so the gap bit hardest where no alias exists: every `List<T, N>`
+// and every `String<N>` off 64.
+//
+// WHAT SETTLED THE GRAMMAR FORK. This cell used to argue that closing the gap
+// was an owner call, because the obvious relaxation is measurably wrong:
+// `parse_bare_angle_generic_args` already admits a bare-angle list on a path
+// segment (that is how `Add<f32, f32, f32>::add` parses) but only when the
+// matching `>` is followed by `::`, and relaxing that to admit a TERMINAL list
+// eats a running program —
+//
+//     two(a < b, c > d)      // two comparisons in one argument list
+//
+// whose seven tokens are every one of them tokens a type-argument list may
+// contain (`two_comparisons_in_an_argument_list_stay_comparisons`).
+//
+// The rule that replaced the fork is a FOLLOW test, it lives in `Grammar.ckx`
+// (`coercion_tail`) before it lives in the parser, and it is EXACT rather than
+// a heuristic with headroom. A terminal `<…>` on a `::`-reached segment is a
+// coercion target iff the token after the matching `>` cannot BEGIN an
+// expression — `)` `}` `]` `|)` `,` `;`, a declaration keyword, end-of-file.
+// A real `>` is the binary comparison operator; it always takes a right
+// operand, so it is always followed by a token that STARTS an expression. The
+// two sets are disjoint by construction, which is the whole proof: no
+// comparison can be read as a type-argument list, and no coercion standing in
+// one of those positions can be read as a comparison. Two further narrowings do
+// the rest — the tail is never taken on the HEAD segment (which puts the
+// program above out of its reach entirely) and never in PATTERN position.
+//
+// Nothing downstream moved. The parser DECLINES the segment and leaves the
+// whole `::` tail for the postfix loop, so `a::String<128>` builds the exact
+// `CoercionExpr` that `(a)::String<128>` already built — the general §1b
+// surface, `ck_types::value_turbofish::synth_coercion`, unchanged. Closing this
+// took the parentheses off `list_coercion_turbofish_widens_a_local` and its
+// "THE PARENTHESES ARE NOT STYLE" paragraph with them.
+//
+// Discriminates: the local is annotated `String` (bound 64) and the parameter
+// declares `String<128>`, so without the coercion this is E0702; and the exit
+// code runs through the call, so admitting the call without carrying the
+// two-word descriptor cannot reach 42.
+
+mod Main
+
+fn widen(s: String<128>) -> Int = 7
+
+fn main() -> Int {
+  let a: String = "hi";
+  widen(a::String<128>) + 35
+}
+
+# capability
+
+runs: 42

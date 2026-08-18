@@ -126,7 +126,23 @@ use ck_driver::run::RunError;
 // diagnostics send the reader the wrong way
 // (`a_show_impl_returning_a_bare_string_literal_refuses`,
 // `an_actor_state_slot_does_not_coerce_a_string`).
-const CELL_COUNT: usize = 454;
+//
+// The coercion turbofish's FOLLOW rule, 2026-08-18: 454 -> 457. The gap cell
+// `coercion_turbofish_with_type_arguments_needs_parentheses` is fixed and
+// renamed to `coercion_turbofish_with_type_arguments_on_an_identifier` (a
+// rename, so it holds the count), and THREE cells land with the rule that fixed
+// it — one per direction the rule can be got wrong.
+// `two_comparisons_in_an_argument_list_stay_comparisons` is the measured
+// counter-example the rule exists for (`two(a < b, c > d)`, seven tokens all
+// inside the scan's allow-list): a relaxation that admitted a terminal
+// bare-angle list on sight miscompiles it. `coercion_turbofish_ends_an_expression_bodied_fn`
+// pins the two FOLLOW members that are not punctuation — the next declaration
+// keyword and end-of-file — on one page, so neither half can be narrowed
+// unobserved. `coercion_turbofish_under_a_method_call_needs_parentheses` pins
+// the set's OTHER side: `.` is deliberately outside it, so the coercion the
+// reader means to call into keeps its parenthesised receiver, and the day that
+// ruling changes the cell says so.
+const CELL_COUNT: usize = 457;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -650,7 +666,22 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // trait `String` does not compose, then fails to lower. The last three are one
 // defect wearing three faces — a `composes` clause is read back in NEITHER
 // direction.
-const BROKEN_CELL_COUNT: usize = 47;
+//
+// The coercion turbofish's FOLLOW rule, 2026-08-18: 47 -> 46.
+// `coercion_turbofish_with_type_arguments_needs_parentheses` flipped BROKEN ->
+// WORKS and renamed to `coercion_turbofish_with_type_arguments_on_an_identifier`.
+// It had declared the fix an unsettled GRAMMAR FORK, and it was: relaxing
+// `parse_bare_angle_generic_args` to admit a TERMINAL list is the one-line
+// change and it eats `two(a < b, c > d)`, a running program. What settles it is
+// a FOLLOW test that is exact rather than a heuristic — a terminal `<…>` on a
+// `::`-reached segment is a coercion target iff the token after the matching
+// `>` cannot BEGIN an expression — because a real `>` is the binary comparison
+// operator and so always takes a right operand. The two sets are disjoint by
+// construction; the rule is DECLARED in `Grammar.ckx` (`coercion_tail`) and
+// read from there. Nothing downstream moved: the parser declines the segment
+// and leaves the tail to the postfix fold, so `a::String<128>` builds the exact
+// `CoercionExpr` `(a)::String<128>` already built.
+const BROKEN_CELL_COUNT: usize = 46;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

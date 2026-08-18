@@ -165,6 +165,7 @@ const GRAMMAR_PRODUCTIONS: &[&str] = &[
     "type_test_tail",
     "member_tail",
     "turbofish",
+    "coercion_tail",
 ];
 
 #[test]

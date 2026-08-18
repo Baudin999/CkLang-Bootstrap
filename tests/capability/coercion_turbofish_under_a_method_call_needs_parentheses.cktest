@@ -1,0 +1,50 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the OTHER side of the coercion-turbofish follow test — a terminal
+//       `<…>` followed by `.`, which is NOT a coercion target.
+//
+// Law:     `Grammar.ckx` · `coercion_tail` — "`(`, `.`, `[` and `{` are
+//          deliberately outside the set — they CONTINUE an expression (call,
+//          member, index, record), so a coercion the reader means to call into
+//          keeps its parenthesised receiver."
+// Position: PARSING, at the token after the coercion target's closing `>`.
+//
+// The follow set is a CLOSED set, and a closed set is only real if something
+// fails outside it. This cell is that something. `a::List<Int, 8>.len()` is
+// refused — the parser declines the segment's `<` because `.` can begin an
+// expression, the `<` goes back to the Pratt loop as less-than, and the
+// statement unravels (E0048 / E0055). The parenthesised twin
+// `(a)::List<Int, 8>.len()` runs and returns 2, which is what makes this a
+// decision and not a gap: the coercion itself is fine, the spelling is what the
+// follow test declines.
+//
+// Why `.` is out rather than in: the test's whole proof is that a real `>` is
+// the binary comparison operator and so ALWAYS takes a right operand — every
+// token that can begin an expression is therefore excluded from the set, by
+// construction rather than by taste. `.` is not an expression START, but it
+// CONTINUES one, so admitting it would mean the parser had to decide whether
+// the `>` before it closed a type-argument list or a comparison whose right
+// operand is a member path (`a < b, c > d.n`). That decision has no local
+// answer, which is exactly the kind of decision this rule exists to avoid.
+//
+// If the language later rules that a coercion must be callable without
+// parentheses, this cell goes RED and the follow set in `Grammar.ckx` is edited
+// in the same commit. That is the matrix being strict in both directions, not
+// debt: the closed set is written down in one place and gated from the other.
+//
+// Discriminates: the receiver is a `List<Int, 2>` widened to `List<Int, 8>`,
+// the same coercion `list_coercion_turbofish_widens_a_local` runs bare, so
+// nothing about the coercion is in question here — only the token after `>`.
+
+mod Main
+
+fn main() -> Int {
+  let a: List<Int, 2> = [1, 2];
+  let n: Int = a::List<Int, 8>.len();
+  n + 40
+}
+
+# capability
+
+typecheck: E0048, E0055

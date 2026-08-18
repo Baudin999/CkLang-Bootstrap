@@ -164,7 +164,11 @@ impl Parser {
         // payload-bearing and payload-less constructor patterns share
         // one AST accessor (`path()` returns `PathExpr`).
         self.builder.start_node(SyntaxKind::ConsPattern);
-        self.parse_path_expr();
+        // `false`: a pattern MATCHES a value, it does not produce one, so there
+        // is nothing for a `::Name<Args>` coercion tail to coerce. A constructor
+        // path keeps the whole `::` chain (`Maybe::None`) and any terminal
+        // bare-angle list stays what it was before the coercion tail existed.
+        self.parse_path_expr(false);
         match self.current() {
             SyntaxKind::LParen => self.parse_pattern_arg_list(),
             SyntaxKind::LBrace => self.parse_field_pattern_list(),

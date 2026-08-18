@@ -1,0 +1,2 @@
+# ch.3 — `.` continues an expression, so it is outside the coercion's follow set
+check E0055

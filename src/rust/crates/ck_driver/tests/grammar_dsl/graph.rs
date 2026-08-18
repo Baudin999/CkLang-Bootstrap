@@ -91,6 +91,13 @@ pub const UNREACHABLE_BY_DESIGN: &[(&str, &str)] = &[
          use attaches it to an already-parsed path or literal \
          (`Floor::load::<Int>`, `[]::<ClientId, 100>`)",
     ),
+    (
+        "coercion_tail",
+        "PRATT rung: the turbofish's letter-led sibling, `value::Name<…>` — a \
+         POSTFIX form applied to an already-parsed receiver, and the only one \
+         whose FOLLOW set the parser must test (`ck_parser/src/path.rs`, \
+         `at_terminal_coercion_target_with_args`)",
+    ),
 ];
 
 /// `Grammar.ckx` as a graph: the declarations, each one's scanned [`Shape`],
