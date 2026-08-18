@@ -26,6 +26,13 @@
 # until the last one lands a green here is a green over PART of the tree. A gate
 # that lets that go unsaid is teaching its reader to over-read it (Law 3).
 #
+# `scripts/test-integration.sh` sweeps exactly that remainder. It is NOT a leg
+# and is not run from here (owner, 2026-08-18): it costs ~37s against 0.7-5s for
+# every leg, because those 57 binaries each statically link the whole compiler
+# and cargo runs them one at a time. Run it by hand before landing a slice —
+# during the effect-row slice it was the only thing that saw nine reds these
+# four legs called green.
+#
 # Usage: scripts/test.sh [-v|--verbose] [leg ...]
 #   -v          hand `--verbose` to every leg
 #   leg ...     run only these legs, by name: unit | corpus | capability | docs
@@ -110,7 +117,7 @@ done
 printf '%s in %s\n' "$( ((failed == 0)) && echo "ALL GREEN — ${#legs[@]} legs" || echo "RED — $failed of ${#legs[@]} legs")" \
     "$(since "$t_run_start")"
 
-printf '\nNOT COVERED BY THIS GATE YET (still only in cargo test):\n'
+printf '\nNOT COVERED BY THIS GATE YET — sweep with scripts/test-integration.sh:\n'
 printf '  %s\n' "${PENDING[@]}"
 
 exit $((failed > 0))
