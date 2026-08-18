@@ -14,7 +14,10 @@ much. It means our surface is not correct yet."* Correct, and the counts say so.
 ## The measurement
 
 `tests/corpus/stdlib/Stdio.ck` — the standard library's console, landed in
-`62dc6a99` — spells `Floor::` **43 times in code**:
+`62dc6a99` — spelled `Floor::` **43 times in code** (it spells it 7 times as of
+`acda5a97`; the table below is the measurement that item 1 was written from, and
+is left in the past tense rather than rewritten, because the point of it is the
+ratio):
 
 | what | occurrences | statements |
 |---|---|---|
@@ -49,6 +52,19 @@ still holds.
 ---
 
 ## 1. Typed memory access is imprisoned in the condemned allocator
+
+**LANDED, `acda5a97`** (2026-08-18). `Mem.ckh` / `Mem.ck` hold `address` /
+`read` / `write` and nothing else, over `Floor` and nothing else. Measured:
+`Stdio.ck` went **43 `Floor::` occurrences → 7**, and those 7 are exactly the
+`5 write_bytes + 2 read_bytes` the unit exists to make — 18 statements rewritten,
+36 occurrences gone. `Alloc::address` / `read` / `write` stayed as one-line
+forwarders (the deletion is a separate decision and was not taken), so no
+existing caller moved. Ratchets: none — `Mem` holds no condemned site, so the M1
+table is untouched, and `CELL_COUNT` held at 446. The one pin that moved is
+`tests/frame_pin/ml_tictactoe.pin`, which gained `Mem::read<u8>` and
+`Mem::write<u8>`: **49 B declared between them, 0 B emitted**, which is the
+evidence that this was a re-tiering and not a change. `docs/13-floor.md` went
+41 units → 42.
 
 ### What
 
@@ -125,6 +141,67 @@ Nothing.
 
 ## 2. File descriptors are raw `i64` in the public surface
 
+**BLOCKED — the probe refused, 2026-08-18. Nothing of this item landed.** The
+`fd: i64` signatures are untouched and the callers still write `1::i64`.
+
+**What was probed, and what each half did.** Three things had to hold; two do.
+
+1. `newtype Stream = i64` declared in a unit — **works**.
+2. `Stream(1::i64)` constructed and `.value` read in argument position at a
+   `Floor::write_bytes(to.value, …)` call — **works**, written inline:
+
+   ```ck
+   fn emit(to: Stream, s: String) -> Unit =
+     Floor::write_bytes(to.value, Bytes::of_str(s), Bytes::str_len(s)::i64)
+
+   fn main() -> Int { emit(Stream(1::i64), "hi\n"::String); 0 }   // clean
+   ```
+
+3. `const stdout: Stream = Stream(1::i64);` **REFUSES the moment it is
+   referenced from a function body** — module-local or cross-module, in
+   argument position or in a `let`:
+
+   ```
+   error[E0760]: `fn main` has no provable memory footprint … the body did not
+   lower, so its allocations are unknown
+   ```
+   ```
+   $ ckc sizes …
+   call.1.<body>: ConstUnfoldable — the body did not lower, so its allocations
+   are unknown
+   ```
+
+**It is not a syntax problem and not a `const` problem.** Three positive
+controls are clean: a scalar `const two: i64 = 1::i64 + 1::i64;` referenced from
+a body folds; the same scalar const referenced ACROSS modules folds; and
+`Stream(one)` — the newtype constructed from a scalar const — folds. Declaring
+the unfoldable const and never referencing it is also clean. Only the
+*reference* to a newtype-ascribed const refuses.
+
+**Where it is, exactly, and why it is by construction.**
+`ck_driver/src/compile/const_fold.rs` · `DeclaredShape` is a CLOSED scalar
+frame — `Bool` and integer leaves, matched on the ascription's spelling by
+`declared_shape` — and its own doc says so: *"Anything else (String, records,
+generics, floats for now) keeps the const out of the table."* A const whose
+declared type is a user `newtype` never lands in `ConstFacts`, so
+`ck_lower/src/lower/const_facts.rs:81` raises `LowerError::ConstUnfoldable` at
+the reference, which surfaces as E0760 on the enclosing `fn`. This is the
+transparency question the fold does not ask: `Stream` IS `i64` by the newtype
+law, but `declared_shape` matches the SPELLING, not the resolved leaf.
+
+**No workaround was invented, and the design was not weakened to compile.**
+The available dodge — spelling the three constants as zero-argument `fn`s —
+would put a call where the design says a compile-time value goes, which is the
+same class of defect this file was written about. Reported to the owner; a
+capability cell for it would be `STATUS: BROKEN`, and `BROKEN_CELL_COUNT` is an
+owner call, so no cell was added and no ratchet moved.
+
+**What it is blocked on:** the module-const fold admitting a `newtype` over an
+already-admitted scalar leaf by looking through the transparency, rather than
+matching the ascription's spelled name. Small and well-localized — one frame,
+one file — but it is a compiler change, which the estimate below said this item
+would not need. That estimate was wrong.
+
 ### What
 
 Six entries of `Stdio.ckh` make the caller name a kernel constant:
@@ -180,7 +257,9 @@ so this is not proven the way `String`'s rep read is.
 
 ### Cost and effect
 
-No compiler change expected — pending that probe.
+~~No compiler change expected — pending that probe.~~ **The probe says
+otherwise:** one compiler change, in the module-const fold (above). The surface
+work below is unchanged and still ~30 minutes once the fold admits the const.
 
 - `Stdio.ckh` / `Stdio.ck`: five signatures, ~10 call sites.
 - Callers: `1::i64` → `Stdio::stdout` in the corpus app, the docs example, and
@@ -190,7 +269,12 @@ No compiler change expected — pending that probe.
 
 ### Blocked on
 
-Nothing, past the probe.
+~~Nothing, past the probe.~~ The probe. A `const` ascribed a `newtype` over a
+scalar leaf does not fold, so a reference to one refuses with
+`ConstUnfoldable` / E0760 (`ck_driver/src/compile/const_fold.rs` ·
+`DeclaredShape`). Owner decision: fix the fold, or accept `Stream` without the
+three named constants — which is most of the value gone, since `1::i64` at the
+call site is the whole complaint.
 
 ---
 
@@ -273,15 +357,22 @@ ratchet moves down by 14.
 
 ## Order of work
 
-| # | fix | compiler change | blocked on | effect |
-|---|---|---|---|---|
-| 1 | `Mem::read` / `write` (or `Bytes::get` / `set`) | no | nothing | `Stdio.ck` 43 `Floor::` → 7 |
-| 2 | `newtype Stream` + `stdin`/`stdout`/`stderr` | no, past a probe | nothing | no kernel constants in the surface |
-| 3 | declared buffers instead of carved regions | yes, three of them | §4a, the slot model | 14 M1 sites retire; no offset arithmetic in any caller |
+| # | fix | compiler change | blocked on | effect | state |
+|---|---|---|---|---|---|
+| 1 | `Mem::read` / `write` (or `Bytes::get` / `set`) | no | nothing | `Stdio.ck` 43 `Floor::` → 7 | **LANDED** `acda5a97`, measured 43 → 7 |
+| 2 | `newtype Stream` + `stdin`/`stdout`/`stderr` | ~~no, past a probe~~ **yes — one** | the module-const fold | no kernel constants in the surface | **BLOCKED**, probe refused with `ConstUnfoldable` / E0760 |
+| 3 | declared buffers instead of carved regions | yes, three of them | §4a, the slot model | 14 M1 sites retire; no offset arithmetic in any caller | filed, not this slice's |
 
 **1 and 2 are surface defects of this slice and should be fixed as this slice's
 follow-up.** 3 is a language gap this slice happened to walk into, and its only
 correct output is the record that it did.
+
+**What the probe changed about that sentence.** 2 turned out to be a *fourth*
+gap rather than a surface fix — the estimate "no compiler change expected" was
+made without checking whether a `newtype`-ascribed `const` folds, and it does
+not. So this slice's follow-up delivered 1, and 2 joins 3 as a language gap the
+console walked into. Two of the three items in a surface report turning out to
+be gaps is itself the finding: the surface was not the whole problem.
 
 ---
 
