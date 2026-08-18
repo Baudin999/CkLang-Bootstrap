@@ -202,6 +202,30 @@ matching the ascription's spelled name. Small and well-localized — one frame,
 one file — but it is a compiler change, which the estimate below said this item
 would not need. That estimate was wrong.
 
+**AND IT IS ALREADY PINNED — found on merging `master` (the `String` surface)
+into this branch, `703f8227`.** `tests/capability/a_module_const_string_does_not_fold`
+declares `lower: ConstUnfoldable` for `const tag: String = "ab"` at its
+reference, measured in all four corners so that *"it is neither the alias, nor
+the width, nor the missing coercion"*. That is this defect wearing its other
+face, and the two faces share a sentence: `declared_shape`'s own doc already
+said **"Anything else (String, records, generics, floats for now) keeps the
+const out of the table."** `String` and `newtype` are both in that "anything
+else", for the same reason, at the same line.
+
+Three consequences, and the third is the one to act on:
+
+- **No cell is owed for the `Stream` face.** The law is pinned. A second cell
+  would be a second (law, position) pair for one law, which the matrix's own
+  rule forbids — so `BROKEN_CELL_COUNT` correctly did not move for it.
+- **The defect is bigger than either face.** It is not "a `String` const cannot
+  be read" and not "a descriptor cannot be named". It is: **CkLang cannot name a
+  compile-time constant of any type that is not a bare scalar leaf.** Every
+  domain type in the language — every `newtype`, every `String`, `Money<USD>`,
+  `Address` — is excluded from `const` by one closed match.
+- **Fixing the one seam closes a pinned BROKEN cell AND unblocks item 2.** That
+  is a ratchet moving down (48 → 47) and a surface defect retiring, out of one
+  well-localized change. It is the best-value item on this page.
+
 ### What
 
 Six entries of `Stdio.ckh` make the caller name a kernel constant:
@@ -360,7 +384,8 @@ ratchet moves down by 14.
 | # | fix | compiler change | blocked on | effect | state |
 |---|---|---|---|---|---|
 | 1 | `Mem::read` / `write` (or `Bytes::get` / `set`) | no | nothing | `Stdio.ck` 43 `Floor::` → 7 | **LANDED** `acda5a97`, measured 43 → 7 |
-| 2 | `newtype Stream` + `stdin`/`stdout`/`stderr` | ~~no, past a probe~~ **yes — one** | the module-const fold | no kernel constants in the surface | **BLOCKED**, probe refused with `ConstUnfoldable` / E0760 |
+| 2 | `newtype Stream` + `stdin`/`stdout`/`stderr` | ~~no, past a probe~~ **yes — one** | the module-const fold, ALREADY PINNED as `a_module_const_string_does_not_fold` | no kernel constants in the surface; a `const` of any domain type at all | **BLOCKED**, probe refused with `ConstUnfoldable` / E0760 |
+| 2′ | `const_fold.rs` · `declared_shape` looks through transparency | yes — one frame, one file | nothing | closes a BROKEN cell (48 → 47) **and** unblocks 2 | **the best-value item here** |
 | 3 | declared buffers instead of carved regions | yes, three of them | §4a, the slot model | 14 M1 sites retire; no offset arithmetic in any caller | filed, not this slice's |
 
 **1 and 2 are surface defects of this slice and should be fixed as this slice's
@@ -373,6 +398,15 @@ made without checking whether a `newtype`-ascribed `const` folds, and it does
 not. So this slice's follow-up delivered 1, and 2 joins 3 as a language gap the
 console walked into. Two of the three items in a surface report turning out to
 be gaps is itself the finding: the surface was not the whole problem.
+
+**And what the merge changed about it again (`703f8227`).** The gap 2 is blocked
+on was ALREADY IN THE MATRIX, pinned from the `String` side while this branch was
+finding it from the `newtype` side. That converts 2 from "blocked on an unfiled
+compiler defect" into "blocked on a filed one with a cell against it" — which is
+the difference between waiting and having a work item. Hence 2′, which is not a
+new discovery so much as the two findings being the same finding: **one closed
+`match` in `declared_shape` is why neither a `String` nor a domain type can be a
+compile-time constant in this language.**
 
 ---
 
