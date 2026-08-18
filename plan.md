@@ -4,28 +4,32 @@
 own", and that still governs: work happens here only when `ckc.ck` needs it.
 This is not a roadmap. It is the **queue** — what is measured, what is open, and
 what the owner has already ruled — written down so the next session does not
-re-derive it. Every number here was measured on 2026-08-17 at commit
-`0659629d`; a number without a measurement behind it does not belong in this
-file (Law 3).
+re-derive it. Numbers are stamped with the date and commit they were measured
+at; a number without a measurement behind it does not belong in this file
+(Law 3). The ledger table in §1 was last reconciled against the live constants
+on **2026-08-18 at `c7ecf99a`**; the §4 sections carry their own stamps, and an
+older stamp is a re-measure waiting to happen, not a fact.
 
 ---
 
-## 0. Unmerged work — read before starting anything
+## 0. Where work lands
 
-**Branch `worktree-agent-a7936c96325d2015b` (`ec179d8a`) fixes the gate's three
-red cells and is NOT merged.** Merge it before touching §4a/§4c, or you will
-re-derive its findings. It carries:
+**`master`. There is no unmerged work and no long-lived branch.**
 
-- a **sixth `Capability` form**, `monomorphize: NoInstantiation`
-  (`Stage::Monomorphize` orders between `Lower` and `Codegen`), and
-  `CompileError::Monomorphize` now carries a `MonoError` enum instead of a
-  rendered `String`, so cells pin a variant;
-- **E0757**, the closed-tag-slot refusal, split out of E0742 (the numeric slot's
-  admissible set and the tag slot's are disjoint — one code would carry two
-  facts). `Money<ZZZ>` → E0757, `Money<USD>` clean, `String<Nope>` still E0742;
-- ratchets `BROKEN_CELL_COUNT` 47 → **46**, `CELL_COUNT` 440, `UNMARKED` 146.
+`wip_v2` was fast-forwarded into `master` on 2026-08-18 and is finished as a
+place to work; `master` is the trunk again. The dozens of `slice-*` and
+`worktree-agent-*` refs still in `git branch` are spent — every one of them is
+an ancestor of `master` or was abandoned. Do not resume one; branch fresh from
+`master` if a slice needs isolation at all.
 
-Ungated. `--test capability` has not observed it.
+This section used to say branch `worktree-agent-a7936c96325d2015b` (`ec179d8a`)
+was NOT merged and had never been observed by the capability gate. **Both halves
+were false by the time they were read**: it merged in `d9492c2e`, and the gate
+has since run all 440 cells green over it many times. What it carried — the
+sixth `Capability` form `monomorphize: NoInstantiation`, and **E0757** split out
+of E0742 so one code stops carrying two disjoint admissible sets — is simply in
+the tree now, and is described where it belongs: the outcome forms in
+`tests/capability/README.md`, the diagnostic in `ck_types::param_args`.
 
 ---
 
@@ -34,10 +38,16 @@ Ungated. `--test capability` has not observed it.
 Gate: `./scripts/test.sh` — three legs, invoked directly, each computing the
 rotating mask itself; it PRINTS what it does not yet cover, so a green there is
 a green over part of the tree. `cargo fmt` and `clippy --workspace
---all-targets -D warnings` are not legs and are run separately. The run recorded
-here — **2 failing targets, since fixed**, every non-container target re-verified
-green afterwards, fmt clean, clippy **0 warnings** — was made through
-`test-rotate.sh`, the wrapper deleted in `fc744ca6`, which swept every target.
+--all-targets -D warnings` are not legs and are run separately.
+
+**Last run, 2026-08-18 at `c7ecf99a`:** three legs **ALL GREEN** — unit 1354
+passed / 0 ignored, corpus 106 apps, capability 440 cells. `fmt` clean, `clippy`
+**0 warnings**. The uncovered set was swept too (`cargo test --workspace
+--tests`): **1610 passed across 74 binaries, one red** —
+`architecture::r3_no_file_exceeds_loc_cap`, `ck_driver/src/lib.rs` at 1322 lines
+against a cap of 862. That red is **standing, not new**: it reproduces on an
+unmodified tree, and it is the one open item this file does not otherwise track.
+Resolving it means splitting the driver root — a slice, not a cleanup.
 
 | Ledger | Value | Direction |
 |---|---|---|
