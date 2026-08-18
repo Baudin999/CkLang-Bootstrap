@@ -1,0 +1,54 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal IS the law
+// CELL: `(a ++ b)::String` — the coercion turbofish asked to NARROW a
+//       `String` whose bound the compiler computed.
+//
+// Law:     `plan_values_02.md` §1.4 — a container coercion is total "when the
+//          source MEASURE is `≤` the target bound"; over-measure "has no
+//          operation — element-dropping is undefined — so it is a type error
+//          (E0715)", absence of an operation and never a range check. §1b says
+//          the same thing from the value side: the re-bound "is fit-gated
+//          one-way: a 3-list fits into a 12-list; a 12-list never fits into a
+//          3-list."
+// Position: the coercion turbofish over a `++` result, narrowing.
+//
+// The measure is the whole point. `a ++ b` is `String<64> ++ String<64>`, which
+// the `Concat<String<sa>, String<sb>, String<sa + sb>>` head types `String<128>`
+// (`Prelude.ck`). Its runtime content is 4 bytes and fits `String<64>` easily —
+// but the compiler cannot see runtime content, and §1.4 gates on the measure it
+// HAS. For a value whose bytes it cannot read that measure is the value's own
+// bound, 128, which is the largest content the value could carry. 128 > 64, so
+// the operation does not exist and the refusal is exact.
+//
+// The pair `string_coercion_turbofish_widens_a_local` is the accepting side of
+// this same one-way gate, and reading the two together is what shows this is a
+// gate rather than a refusal to implement narrowing: the SAME clause admits
+// 2 → 64 and refuses 128 → 64.
+//
+// What this cell does NOT say is that the narrowing is unwritable. It is
+// written by re-presenting the descriptor through the newtype constructor —
+// `String((| wide.value.position, wide.value.len |))`, the round-trip
+// `Types.ck`'s `date_text` / `money_text` / `span_text` all use — which is an
+// assertion by the author that the content fits, not a coercion the compiler
+// performed. That is the correct division: the compiler refuses what it cannot
+// prove, and the author who knows the length spells the claim.
+//
+// Recorded 2026-08-18, with the fix that made the turbofish reachable from a
+// non-literal receiver at all. Before it the coercion was silently dropped and
+// this program failed at the RETURN with E0722 naming `String<128>` — the
+// author's written narrowing having neither happened nor been refused.
+
+mod Main
+
+fn cat() -> String {
+  let a: String = "ab";
+  let b: String = "cd";
+  (a ++ b)::String
+}
+
+fn main() -> Int = match Bytes::str_len(cat()) == 4 { true -> 42, false -> 7 }
+
+# capability
+
+typecheck: E0715

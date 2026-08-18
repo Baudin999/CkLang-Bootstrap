@@ -102,7 +102,20 @@ use ck_driver::run::RunError;
 // derived impl owes `not_equals` as well as `equals`). The fixed cell itself is
 // a RENAME (`auto_derived_equals_on_a_record_does_not_lower` ->
 // `auto_derived_equals_on_a_record`), which holds this count.
-const CELL_COUNT: usize = 442;
+//
+// The coercion turbofish on a container, 2026-08-18: 442 -> 447. The written
+// coercion `x::String` performed nothing on a non-scalar receiver and said
+// nothing about it, so §1a's strict `fn` boundary had no escape at all and
+// every `String` wider than its literal died at E0702 / E0722. Three cells land
+// with the clause that fixes it — `string_coercion_turbofish_widens_a_local`
+// (the accepting side), `string_coercion_turbofish_refuses_a_narrowing` (the
+// §1.4 fit gate, the same clause refusing), and
+// `list_coercion_turbofish_widens_a_local` (the parity that makes "no second
+// path for a specific type" checkable) — and two more pin what the same probe
+// found and deliberately did NOT fix:
+// `coercion_turbofish_with_type_arguments_needs_parentheses` (the parse gap)
+// and `a_let_slot_narrows_a_computed_bound_unchecked` (the owner fork).
+const CELL_COUNT: usize = 447;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -604,7 +617,19 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // `auto_derived_equals_not_equals_is_derived_too` (the `!=` glyph, so the derive
 // owes both of the trait's methods). Neither is BROKEN, so this ratchet moves
 // only for the cell that was fixed.
-const BROKEN_CELL_COUNT: usize = 42;
+// The coercion turbofish on a container, 2026-08-18: 42 -> 43, and the
+// direction is worth reading rather than counting.
+// `list_concat_bound_does_not_narrow_through_the_turbofish` came OFF the list
+// (-1): it pinned "the pin is simply not consulted", and it is consulted now.
+// Two newly-probed defects went ON (+2), neither of them a regression:
+// `coercion_turbofish_with_type_arguments_needs_parentheses`, where
+// `x::String<128>` dies in the PARSER at E0146 because a path segment cannot
+// carry generic arguments; and `a_let_slot_narrows_a_computed_bound_unchecked`,
+// where the `let` slot's fit gate reads only a LITERAL measure and so lets a
+// non-literal initializer assert any bound it likes. The second is an owner
+// fork, not an unfixed bug: gating it deletes the only spelling of a bounded
+// list write the language has.
+const BROKEN_CELL_COUNT: usize = 43;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

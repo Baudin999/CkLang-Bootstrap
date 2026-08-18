@@ -307,12 +307,17 @@ pub(crate) fn synth_local_ref(
     // this as a coercion. A local coercion target is always a bare name — the
     // parser cannot carry generic arguments on a path segment.
     if let Some(target) = coercion_target_segment(path_node, src) {
-        if !from_float && !from_intlike {
-            // A non-scalar local carries no width conversion; keep its type.
-            return local_ty;
-        }
         let (name, span) = target;
         let pinned = lift_type_name(name, src, scope, interner, caller_generics);
+        if !from_float && !from_intlike {
+            // A non-scalar local carries no WIDTH conversion — but §1.4 has a
+            // second clause, and a bounded container is what it governs: the
+            // bound-only re-bound `x::String` (§5's identity retype, zero
+            // instructions). Both clauses live behind their own single law
+            // (`crate::coerce` / `coerce_scalar_into`), and a pair neither
+            // governs comes back unchanged.
+            return crate::coerce::coerce_container_into(local_ty, &pinned, span, diagnostics);
+        }
         // The §1.4 same-class scalar coercion, applied through the ONE law
         // (`coerce_scalar_into`) the general postfix surface (`(e)::u8`) also
         // rides — never a per-surface reimplementation.
@@ -405,12 +410,19 @@ pub(crate) fn synth_coercion(
     let Some(target_ref) = coercion_target_ref(node) else {
         return value_ty;
     };
-    // Only a scalar receiver carries a width/repr conversion; any other value
-    // keeps its type.
-    if !scalar::is_float_scalar(&value_ty, interner) && !scalar::is_intlike(&value_ty, interner) {
-        return value_ty;
-    }
     let target = lift_required_type_ref(target_ref, src, scope, interner, caller_generics);
+    // Only a scalar receiver carries a width/repr conversion; a bounded
+    // container carries §1.4's OTHER clause instead — the bound-only re-bound,
+    // which is §5's identity retype and costs nothing to lower. A receiver that
+    // is neither keeps its type, exactly as before.
+    if !scalar::is_float_scalar(&value_ty, interner) && !scalar::is_intlike(&value_ty, interner) {
+        return crate::coerce::coerce_container_into(
+            value_ty,
+            &target,
+            target_ref.node().span,
+            diagnostics,
+        );
+    }
     let name = single_type_head_name(target_ref, src).unwrap_or("<type>");
     coerce_scalar_into(
         value_ty,

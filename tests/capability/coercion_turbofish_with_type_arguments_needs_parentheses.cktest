@@ -1,0 +1,65 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `x::String<128>` is a PARSE error; only `(x)::String<128>`
+//         and the argument-free `x::String` reach the checker.
+// CELL: the coercion turbofish carrying TYPE ARGUMENTS on a bare identifier
+//       receiver.
+//
+// Law:     `plan_values_02.md` §1b — "`x::Name<…>` — coercion. Converts `x`'s
+//          value into the fully-named target `Name<…>` … It starts with a
+//          letter and names the WHOLE type." The worked spellings there are
+//          `[]::List<Int, 2>` and `"hi"::String`, and §2a adds `""::String<N>`
+//          — the arguments are part of the surface, not an extra.
+// Position: PARSING, at the `<` after the coercion target's name.
+//
+// The mechanism is the `::` ambiguity §1b names and resolves at the wrong
+// stage. Two grammars share the spelling — `<value>::<type>` (coercion) and
+// `<type|module>::<member>` (access) — and §1b's ruling is that they are "told
+// apart AT RESOLUTION by what the head names — a local/param value → coercion,
+// a module/type → access. The parser stays dumb and uniform." Being uniform,
+// the parser reads `a::String` as a two-segment PATH, and a path segment has
+// nowhere to put type arguments (`value_turbofish::coercion_target_segment`:
+// "the parser cannot carry generic arguments on a path segment"). So the `<`
+// is handed back to the expression parser, which reads it as less-than, then
+// meets `>` at the same precedence and refuses the chain: E0146, and the rest
+// of the statement unravels into E0048 / E0050 / E0055.
+//
+// THE DIAGNOSTIC IS THE WORST PART. Nothing in it mentions coercion, a
+// turbofish, or a type argument; it advises parenthesising an operator chain
+// the author did not write. `(a)::String<128>` happens to be the fix, which
+// makes the advice accidentally correct and its reasoning entirely wrong —
+// the parentheses work because they route the receiver to the general postfix
+// surface, whose target is a full `TypeRef`, not because any operator needed
+// grouping.
+//
+// WHAT IS NOT BROKEN, so the gap is exactly one thing wide: the argument-FREE
+// spelling `x::String` parses on any receiver (the trailing segment is a bare
+// name), and every LITERAL receiver parses with arguments (`"hi"::String<4>`,
+// `[1,2,3]::List<Int,12>`, `""::String<64>`) because a literal's target is
+// read off its own `CoercionTarget` CST child. Only the identifier receiver
+// with arguments is unwritable. Bare `String` covers most real uses precisely
+// because it carries its bound (§1b — "an alias carries its bound"), so this
+// bites hardest where no alias exists: every `List<T, N>`, and every
+// `String<N>` off 64.
+//
+// Closing it is a PARSER change, not a checker one — the postfix `::` reader
+// admitting a generic-argument list and the resulting node being resolved by
+// its head, as §1b already specifies. The checker half is already generic and
+// already lands (`string_coercion_turbofish_widens_a_local`), so the day the
+// parse gap closes this cell moves to `runs: 42` and the parentheses in
+// `list_coercion_turbofish_widens_a_local` come off.
+//
+// Probed 2026-08-18.
+
+mod Main
+
+fn widen(s: String<128>) -> Int = 7
+
+fn main() -> Int {
+  let a: String = "hi";
+  widen(a::String<128>) + 35
+}
+
+# capability
+
+typecheck: E0036, E0048, E0050, E0146

@@ -1,31 +1,49 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — values.md rule 3 says the two coercion surfaces are one
-//         operation; the turbofish does not narrow a computed collection bound
-//         and the annotated `let` does.
+// STATUS: WORKS — the turbofish now APPLIES §1.4 and refuses; the `let` slot
+//         accepting the same narrowing is the half that is still wrong.
 // CELL: the `take ++ [v] ++ drop` cell-write, bound through the COERCION
 //       TURBOFISH.
 //
 // Law:     `docs/values.md` · "Self-typing and coercion" rule 3 — `let x: T = e`
-//          and `e::T` are "the SAME one coercion operation on two surfaces".
+//          and `e::T` are "the SAME one coercion operation on two surfaces";
+//          §1.4 then makes that operation total only when the source measure is
+//          `≤` the target bound, over-measure being E0715, "absence of an
+//          operation, never a range check".
 // Position: the turbofish surface — the concatenation is pinned `::List<Int, 4>`
 //          in RETURN position, with no intervening `let`.
 //
-// `E0722: returning List<i64, 10> is outside the declared surface List<i64, 4>`.
-// Ten is the computed bound `4 + bucket(1) + 4` for the four-element case; the
-// pin is simply not consulted. The same expression through
-// `let joined: List<Int, 4> = ...` typechecks
-// (`list_concat_bound_narrows_through_a_let_slot`), so the two surfaces are NOT
-// one operation, and rule 3 is either wrong or unimplemented.
+// HISTORY, because this cell changed meaning and the old reading is the trap.
+// Until 2026-08-18 the observed code was `E0722: returning List<i64, 10> is
+// outside the declared surface List<i64, 4>` — ten being the computed bound
+// `4 + bucket(1) + 4` — and this cell recorded the pin as "simply not
+// consulted". That was exactly right, and it was not a `List` fact: the
+// coercion turbofish performed NOTHING on any non-scalar receiver, in silence,
+// at both of its surfaces. `string_coercion_turbofish_widens_a_local` is the
+// cell that closed it.
 //
-// OWNER CALL, and it is not cosmetic: `List` has no `set`, so this expression is
-// the only spelling of a list write there is, and which of the two surfaces
-// closes it decides how every bounded-collection update in the language is
-// written. `tests/corpus/ml_othello` (deleted 2026-08-17) leaned on the `let`
-// form in every board write and every weight update.
+// So the pin IS consulted now, and the answer it gives is E0715 rather than a
+// narrowed list. That is not the fix falling short — it is §1.4 applying. The
+// compiler's measure for `xs.take(i) ++ [v] ++ xs.drop(i + 1)` is the bound it
+// computed, 10; nothing in the expression tells it the result holds four
+// elements. Ten into four has no total operation, so the refusal is the law and
+// a compiler that accepted it would be claiming a bound it cannot prove.
 //
-// Discriminates: `main` reads index 2 back, so a compiler that started accepting
-// the turbofish must also produce 42 rather than a truncated list.
+// THE OWNER CALL SURVIVES, and it has moved, not closed. `List` has no `set`,
+// so this expression is the only spelling of a list write there is, and it is
+// now written through the surface that refuses it. The other surface still
+// accepts it — `list_concat_bound_narrows_through_a_let_slot` is green, and
+// `let joined: List<Int, 4> = …` compiles — because the `let` slot fit-gates
+// only LITERAL initializers (`check_block::coerce_into_slot` bails when the
+// initializer has no literal measure). So rule 3 is still unhonoured, but the
+// two surfaces have swapped roles: the turbofish is the strict one and the
+// `let` is the lax one, and the laxity is a bound the compiler asserts without
+// proof. Which way that closes is the owner's, and it decides how every
+// bounded-collection update in the language is written; it is pinned as
+// `a_let_slot_narrows_a_computed_bound_unchecked`.
+//
+// Discriminates: `main` reads index 2 back, so a compiler that started
+// accepting the turbofish must also produce 42 rather than a truncated list.
 
 mod Main
 
@@ -36,4 +54,4 @@ fn main() -> Int = set_at([1, 2, 3, 4]::List<Int, 4>, 2, 42)[2]
 
 # capability
 
-typecheck: E0722
+typecheck: E0715
