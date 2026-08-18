@@ -35,7 +35,7 @@ note: parameter declared here
 10 |   0
 11 | }
 
-error[E0702]: argument has type `List<Cat, 7>`, parameter declared with type `List<Cat, 8>`
+error[E0702]: argument has type `List<Cat, 7>`, parameter declared with type `List<Cat, 8>` — the two differ only in their size bound, and a boundary coerces nothing in either direction; coerce at the site with `(value)::List<Cat, 8>`
   note: parameter declared here
   --> /src/MatchListRestSizeBinder.ck:16:31
    |

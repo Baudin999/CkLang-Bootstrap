@@ -18,7 +18,7 @@ E0722: 9, 26
 
 # expected: diagnostics
 
-error[E0722]: returning `Car<4>` is outside the declared surface `Car<5>`
+error[E0722]: returning `Car<4>` is outside the declared surface `Car<5>` — the two differ only in their size bound, and a boundary coerces nothing in either direction; coerce at the site with `(value)::Car<5>`
   note: declared return here
   --> /src/ParamRecord.ck:9:26
    |

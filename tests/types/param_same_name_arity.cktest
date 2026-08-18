@@ -21,7 +21,7 @@ E0722: 12, 29
 
 # expected: diagnostics
 
-error[E0722]: returning `Name<8>` is outside the declared surface `Name<64>`
+error[E0722]: returning `Name<8>` is outside the declared surface `Name<64>` — the two differ only in their size bound, and a boundary coerces nothing in either direction; coerce at the site with `(value)::Name<64>`
   note: declared return here
   --> /src/SameName.ck:12:29
    |
