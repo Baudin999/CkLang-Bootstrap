@@ -62,6 +62,70 @@ machine" defects lives there. Cross-*class* conversion — integer to float — 
 no coercion at all: it goes through an explicit `Convert` trait call
 ([chapter 7](07-traits.md)).
 
+### A bound does not widen by itself either
+
+*(DELIVERED — fixture `docs/examples/bounded_coercion_is_written`.)* A bound is
+part of a type's identity, so `String<2>` is not `String<64>` and
+`List<Int, 2>` is not `List<Int, 8>`. Same law, same spelling:
+
+```ck
+fn greet(s: String) -> Int = 7          // bare `String` IS `String<64>`
+fn eight(xs: List<Int, 8>) -> Int = 35
+
+let hi: String<2> = "hi";
+let two: List<Int, 2> = [1, 2];
+greet((hi)::String);
+eight((two)::List<Int, 8>)
+```
+
+Without the coercions those calls are `E0702`. **This is the rule readers meet
+first and expect least**, because a string literal self-types to its own
+*content* width — `"hi"` is `String<2>`, `"hello"` is `String<8>` (the `2^k`
+bucket) — while nearly every declared surface in the stdlib is the bare alias,
+which is 64 wide. So the widening is needed almost everywhere, and it is needed
+on values whose types the author never wrote down.
+
+The widening costs nothing at runtime: a bounded value is the two-word
+`(position, len)` descriptor whatever its bound, so the coercion changes the
+type and emits no instruction.
+
+The other surface is the annotated `let`, which is a written target and
+therefore coerces the same way — this is the form the standard library reaches
+for, and it is why `let s: String = "hi"` needs no ceremony:
+
+```ck
+let s: String = "hi";     // widened into the slot; `s` is `String<64>`
+greet(s)                  // and crosses the boundary by identity
+```
+
+### Narrowing is refused, not truncated
+
+*(DELIVERED — fixture `docs/examples/bounded_narrowing_refuses`.)* The gate is
+one-way. Going the other direction has no operation at all:
+
+```ck
+let a: String = "ab";
+let b: String = "cd";
+(a ++ b)::String          // E0715
+```
+
+`++` sums the operand bounds ([below](#string)), so `a ++ b` is a `String<128>`.
+Its *content* is four bytes and would fit sixty-four easily — but the compiler
+cannot read content, and the measure it holds is the bound. Dropping content to
+fit is undefined, so there is no total operation and the refusal is exact rather
+than a range check:
+
+```
+error[E0715]: the value measures 128 but its declared size bound is 64
+              — over-measure has no operation (a bounded container never drops
+                content)
+```
+
+A program that *knows* the length fits says so explicitly, by re-presenting the
+descriptor through the newtype constructor — the round-trip `Types.ck` uses in
+`date_text`, `money_text` and `span_text`. That is an assertion by the author,
+which is the right shape for a fact the compiler cannot check.
+
 ---
 
 ## Declaring types
