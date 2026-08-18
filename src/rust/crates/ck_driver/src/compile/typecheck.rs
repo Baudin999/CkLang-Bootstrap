@@ -283,6 +283,16 @@ fn build_closure_tables(
             .iter()
             .map(|&(tree, src, module)| ParsedModule { tree, src, module })
     };
+    // The SHAPE tables first — a record's field types and a `data` variant's
+    // payload types. They raise no diagnostic and consume no other table, and
+    // nothing downstream of them writes interner state they read: every builder
+    // in this cascade takes `&mut Interner` only to `intern` identifier text,
+    // and the one allocation the cascade performs (`alloc_impl`, inside
+    // `build_coherence_table`) mints an id no shape table looks at. Their old
+    // position — after coherence — was arbitrary; here they precede the size
+    // pricing, which reads exactly these two tables through `InternerLayout`.
+    let field_types = build_field_types(page_iter(), project, interner);
+    let payload_types = build_payload_types(page_iter(), project, interner);
     let signatures = lift_signatures(page_iter(), project, interner);
     // Trait methods first: the coherence key reads each trait's input positions
     // (`plan_traits §1a`) from this table to key an impl by its operand arity.
@@ -297,6 +307,10 @@ fn build_closure_tables(
     );
     diags.extend(coherence_diags);
     diags.extend(trait_diags);
+    // Price every declared type application, once, into the project size table.
+    // Its own statement rather than a step inside a builder: the layout adapter
+    // borrows the interner immutably and every builder wants it mutably.
+    let sizes = super::sizing::price_declared_types(interner, &field_types, &payload_types);
     // T-1b conformance (debt #36): each impl method's signature vs its trait's
     // declaration, under the impl head's type-argument substitution (E0751).
     diags.extend(check_impl_conformance(
@@ -308,7 +322,6 @@ fn build_closure_tables(
         &glyph_methods,
         literal_captures,
     ));
-    let field_types = build_field_types(page_iter(), project, interner);
     diags.extend(check_field_rules(
         page_iter(),
         project,
@@ -316,7 +329,6 @@ fn build_closure_tables(
         &field_types,
         interner,
     ));
-    let payload_types = build_payload_types(page_iter(), project, interner);
     Tables {
         signatures,
         coherence,
@@ -326,6 +338,7 @@ fn build_closure_tables(
         const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
+        sizes,
         // Filled by the caller (`run_type_cascade`) once the field/payload
         // tables exist — the seat resolution reads the shared ABI rows.
         type_seats: ck_types::SeatTypes::new(),

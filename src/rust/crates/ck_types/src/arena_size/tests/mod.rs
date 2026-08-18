@@ -10,8 +10,7 @@ use std::collections::HashMap;
 use ck_hir::{Symbol, TypeId};
 
 use super::{
-    ArenaSize, CallStack, Mailbox, TypeLayout, UnboundedReason, arena_size, frame_layout,
-    frame_size, type_size,
+    ArenaSize, CallStack, Mailbox, TypeLayout, UnboundedReason, arena_size, frame_layout, type_size,
 };
 use ck_hir::LeafRepr;
 
@@ -32,7 +31,7 @@ const EMPTY_STRING: u32 = 111;
 /// A hand-rolled [`TypeLayout`] giving each test exact control over records,
 /// variants, and the `List` id — no CST/interner state required.
 #[derive(Default)]
-struct FakeLayout {
+pub(super) struct FakeLayout {
     list_id: Option<u32>,
     records: HashMap<u32, Vec<(String, Ty)>>,
     /// id → (declared arity, positional payload types).
@@ -43,7 +42,7 @@ struct FakeLayout {
 }
 
 impl FakeLayout {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         // Every fake layout knows the scalar-leaf fixtures (the fake twin of
         // the interner's always-populated leaf registry).
         Self {
@@ -705,35 +704,40 @@ fn self_referential_variant_is_unbounded() {
 
 #[test]
 fn empty_frame_is_zero() {
-    assert_eq!(frame_size(&[], &FakeLayout::new()).bounded_bytes, 0);
+    assert_eq!(frame_layout(&[], &FakeLayout::new()).size.bounded_bytes, 0);
 }
 #[test]
 fn frame_of_one_int() {
-    assert_eq!(frame_size(&[int()], &FakeLayout::new()).bounded_bytes, 8);
+    assert_eq!(
+        frame_layout(&[int()], &FakeLayout::new())
+            .size
+            .bounded_bytes,
+        8
+    );
 }
 #[test]
 fn frame_sums_its_locals() {
     let l = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
-    let f = frame_size(&[int(), rec(1), int()], &l);
+    let f = frame_layout(&[int(), rec(1), int()], &l).size;
     assert_eq!(f.bounded_bytes, 8 + 16 + 8);
     assert!(f.is_bounded());
 }
 #[test]
 fn frame_with_string_local_is_bounded() {
-    let f = frame_size(&[int(), string_ty()], &FakeLayout::new());
+    let f = frame_layout(&[int(), string_ty()], &FakeLayout::new()).size;
     assert_eq!(f.bounded_bytes, 8 + 16 + 8);
     assert!(f.is_bounded(), "a String local no longer poisons the frame");
 }
 #[test]
 fn frame_with_an_unbounded_string_local_reports_its_slot() {
-    let f = frame_size(&[int(), unbounded_string_ty()], &FakeLayout::new());
+    let f = frame_layout(&[int(), unbounded_string_ty()], &FakeLayout::new()).size;
     assert_eq!(f.bounded_bytes, 24);
     assert_eq!(f.unbounded.len(), 1);
     assert_eq!(f.unbounded[0].path, "1", "the second local");
 }
 #[test]
 fn frame_with_list_local() {
-    let f = frame_size(&[list(int(), 5)], &FakeLayout::new());
+    let f = frame_layout(&[list(int(), 5)], &FakeLayout::new()).size;
     assert_eq!(f.bounded_bytes, 16 + 5 * 8);
 }
 
@@ -748,11 +752,15 @@ fn frame_slots_sit_at_the_running_sum() {
     assert_eq!(plex.size.bounded_bytes, 32);
 }
 
+/// The plex total IS the Σ of its slots' sizes — the invariant that made a
+/// separate `frame_size` entry point unnecessary, and that must keep holding
+/// now that the total is the only way to ask.
 #[test]
-fn a_frame_size_is_exactly_its_plex_total() {
+fn a_frame_total_is_the_sum_of_its_slot_sizes() {
     let l = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
-    let locals = [int(), rec(1), string_ty()];
-    assert_eq!(frame_size(&locals, &l), frame_layout(&locals, &l).size);
+    let plex = frame_layout(&[int(), rec(1), string_ty()], &l);
+    let summed: u64 = plex.slots.iter().map(|s| s.size.bounded_bytes).sum();
+    assert_eq!(plex.size.bounded_bytes, summed);
 }
 
 #[test]

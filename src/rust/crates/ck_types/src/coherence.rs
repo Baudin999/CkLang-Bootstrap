@@ -185,6 +185,23 @@ impl ProjectCoherenceTable {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// Register one impl row directly, with its head type arguments. Test-only:
+    /// the method-call resolver's unit tests need a coherence row without a
+    /// full CST/resolve pass (the real registrar is [`build_coherence_table`]),
+    /// mirroring `FieldTypeTable::insert_for_test` and its `payload` twin.
+    #[cfg(test)]
+    pub(crate) fn insert_for_test(
+        &mut self,
+        trait_id: TraitId,
+        inputs: &[TypeId],
+        impl_id: ImplId,
+        args: Vec<Ty>,
+    ) {
+        let key = TypeArity::from_ids(inputs).expect("test arity ≤ MAX_INPUT_ARITY");
+        self.rows.insert((trait_id, key), impl_id);
+        self.impl_type_args.insert((trait_id, key), args);
+    }
+
     /// Does the concrete type `ty` satisfy `trait_id`? The `TY4c` generalization
     /// of [`Self::implements`] over a whole [`Ty`] (not just a [`TypeId`]):
     ///

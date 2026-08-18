@@ -32,14 +32,13 @@ use ck_resolve::{
     ResolvedBody, ResolvedModule, collect_project_effects, collect_project_providers, link_project,
     lower_body, resolve_module_bodies,
 };
-use ck_span::{FileId, Span};
+use ck_span::FileId;
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::config;
 use crate::user_fns::LoweredUserFn;
 use ck_types::{
-    FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
-    TraitMethodTable, build_coherence_table, build_field_types, build_payload_types,
+    ParsedModule, build_coherence_table, build_field_types, build_payload_types,
     build_trait_methods, check_field_rules, check_fn_body, check_impl_conformance, lift_signatures,
 };
 
@@ -63,6 +62,9 @@ mod recursion;
 pub(crate) mod seat_resolve;
 mod sizes;
 mod sizing;
+/// The project-global type-check tables ([`Tables`]) — split from this file for
+/// the R3 cap when the size table joined them.
+mod tables;
 mod test_compile;
 mod testfloor;
 pub(crate) mod typecheck;
@@ -70,6 +72,7 @@ pub(crate) mod typecheck;
 pub(crate) use arena::SeamFacts;
 pub(crate) use maps::{assert_ops, build_actor_provides, compiler_lowered_ops, provider_sources};
 use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
+pub(crate) use tables::Tables;
 
 pub use mem::actor_arena_size;
 pub use recursion::{AppRecursion, analyze_app_recursion};
@@ -126,52 +129,6 @@ impl std::fmt::Display for CompileError {
 }
 
 impl std::error::Error for CompileError {}
-
-/// The project-global type-check tables `check_fn_body` consults, owned together
-/// so they outlive the per-fn borrow of the interner. `pub(crate)` (LC1): the
-/// lowering sites outside this module (`crate::user_fns`) re-run the body checker
-/// against these tables to obtain the per-body `TypeckResults` they lower with.
-///
-/// `Default` so a caller that only needs a subset of the fields (`--mem`'s
-/// [`mem::actor_arena_size`], which builds `field_types`/`payload_types` but
-/// skips the full type-check cascade) can build a minimal instance to feed
-/// [`seat_resolve::resolve_desugar_seats`] rather than re-deriving the ABI
-/// layout table by a second route.
-#[derive(Default)]
-pub(crate) struct Tables {
-    pub(crate) signatures: SignatureTable,
-    pub(crate) coherence: ProjectCoherenceTable,
-    pub(crate) trait_methods: TraitMethodTable,
-    /// The const-eval body provider — the lowered impl / floor bodies a
-    /// size-generic impl head's result arithmetic folds through (OQ#25). Empty
-    /// unless the closure path builds it over the whole stdlib closure.
-    pub(crate) const_eval: ck_types::ConstEvalBodies,
-    pub(crate) field_types: FieldTypeTable,
-    pub(crate) payload_types: PayloadTypeTable,
-    /// The checker-visible TYPE seats of the §2a-generated routing text
-    /// (`ck_types::SeatTypes`, settled by `seat_resolve`): span-keyed
-    /// expressions the body checker records at their seated type — "the
-    /// record IS its base word". Empty on the single-file path and for every
-    /// actor-free closure.
-    pub(crate) type_seats: ck_types::SeatTypes,
-    /// The CONST seats resolved to their numbers (span → value, settled by
-    /// `seat_resolve`): merged into each body's `ck_lower::SeatFacts` so a
-    /// generated `0::usize` placeholder lowers to the number the driver
-    /// settled — a message record's ABI byte width for the routing text's
-    /// block sizing, and a provider instance's roster position for the
-    /// forwarders (owner ruling #38).
-    pub(crate) seat_consts: std::collections::HashMap<Span, u32>,
-    /// The PLACEMENT seats resolved to their fields (span → the declared
-    /// instance's `(offset, plex bytes)`, settled by `placement`): merged into
-    /// each body's `ck_lower::SeatFacts` so the boot's generated `0::usize`
-    /// placeholder lowers to the address of that instance's field in the
-    /// program plex (owner ruling #43).
-    pub(crate) plex_seats: std::collections::HashMap<Span, ck_lower::PlexField>,
-    /// The program plex the placement folded — one row per placed instance,
-    /// the footprint report's input (`sizes::program`). Empty for every
-    /// program that declares no registered instance.
-    pub(crate) plex: placement::ProgramPlex,
-}
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
 ///
@@ -651,6 +608,10 @@ fn build_tables(
     diags: &mut Vec<Diagnostic>,
 ) -> Tables {
     let page = || ParsedModule { tree, src, module };
+    // The SHAPE tables first — see `typecheck::build_closure_tables` for why the
+    // move is inert and why the size pricing wants them here.
+    let field_types = build_field_types(std::iter::once(page()), &linked.modules, interner);
+    let payload_types = build_payload_types(std::iter::once(page()), &linked.modules, interner);
     let signatures = lift_signatures(std::iter::once(page()), &linked.modules, interner);
     // Trait methods first: the coherence key reads each trait's input positions
     // (`plan_traits §1a`) from this table to key an impl by its operand arity.
@@ -666,6 +627,9 @@ fn build_tables(
     );
     diags.extend(coherence_diags);
     diags.extend(trait_diags);
+    // Price every declared type application, once — see
+    // `typecheck::build_closure_tables` for why this is its own statement.
+    let sizes = sizing::price_declared_types(interner, &field_types, &payload_types);
     // T-1b conformance (debt #36): impl method signatures vs their trait
     // declaration under the impl head's substitution (E0751).
     // A single-file compile has no injected stdlib matcher, so no `Literal`
@@ -680,7 +644,6 @@ fn build_tables(
         &glyph_methods,
         &std::collections::HashMap::new(),
     ));
-    let field_types = build_field_types(std::iter::once(page()), &linked.modules, interner);
     diags.extend(check_field_rules(
         std::iter::once(page()),
         &linked.modules,
@@ -688,7 +651,6 @@ fn build_tables(
         &field_types,
         interner,
     ));
-    let payload_types = build_payload_types(std::iter::once(page()), &linked.modules, interner);
     Tables {
         signatures,
         coherence,
@@ -698,6 +660,7 @@ fn build_tables(
         const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
+        sizes,
         // The single-file path compiles no desugared multi-actor closure; the
         // routing seats are a loader-path (project) concern.
         type_seats: ck_types::SeatTypes::new(),

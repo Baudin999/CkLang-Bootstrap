@@ -14,7 +14,7 @@
 //! | `actor`     | `arena_size` over the §2a record — state / call stack / mailbox |
 //! | `data`      | `type_size` over the union — max(cases) + tag |
 //! | `type` / `newtype` | `type_size` over the declared type |
-//! | `fn` / `test fn`   | `frame_size` over the body's slots **+** `ck_lower::arena`'s loop-scaled allocation walk (this activation), then `deepest_chain_rec` (the chain) — see [`fns`] |
+//! | `fn` / `test fn`   | `frame_layout` over the body's slots **+** `ck_lower::arena`'s loop-scaled allocation walk (this activation), then `deepest_chain_rec` (the chain) — see [`fns`] |
 //!
 //! `--mem` sizes the entry actor alone ([`super::actor_arena_size`]); this
 //! query is the same [`ck_types::arena_size`] fold over the same §2a record,

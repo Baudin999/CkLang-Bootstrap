@@ -54,6 +54,12 @@
 //!       owner 2026-07-24) — the Supervisor is an ordinary actor started by
 //!       Bootstrap; no bespoke `begin`/`finish`/free-`start` surface, no
 //!       generated child-births-its-parent call.
+//!   S1: a `ck_types::TypeSize` is only ever CONSTRUCTED inside
+//!       `crates/ck_types/src/arena_size/` (`mod sizes`) — the machine-readable
+//!       form of the retired `LIST_HANDLE_BYTES` lesson. A size born outside
+//!       the one walk is a second answer, and the second answer is the one that
+//!       goes stale. `S1_ALLOWED_FILES` carries the exemptions, each with its
+//!       one-line justification, checked both directions.
 //!   R12: every `#[allow]`/`#[expect]` lint suppression carries a written
 //!       justification (`mod lints`, the global allow-list policy) — a
 //!       `reason = "…"` field or an adjacent plain `//` comment; an
@@ -106,6 +112,10 @@ mod literals; // front-end floor-drift lock (`plan_literals` §0)
 /// hold this file under its own R3 cap.
 mod operators;
 mod primitives;
+/// S1 (the `LIST_HANDLE_BYTES` lesson, `ck_types::arena_size`'s header) — a
+/// `TypeSize` is only ever constructed inside the size walk's own directory, so
+/// a second size answer cannot form beside the first.
+mod sizes;
 /// R7 (traits T-2) — the deleted name-keyed primitive-trait table stays dead;
 /// split to a sibling module to hold this file under its own R3 cap.
 mod traits;

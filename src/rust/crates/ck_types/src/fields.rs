@@ -64,6 +64,22 @@ impl FieldTypeTable {
         self.types.get(&field)
     }
 
+    /// Every field type this table holds — the **declared type applications**
+    /// of every `record` body field, `trait` field and `newtype` rep component
+    /// in the project, already carrying their arity defaults (a bare `String`
+    /// arrived here as `String<64>`; see `crate::lift::value_slot`).
+    ///
+    /// The order is the underlying `HashMap`'s and therefore not stable across
+    /// processes. That is safe for exactly one kind of consumer: one whose
+    /// result does not depend on the order it sees them in — the size memo
+    /// ([`crate::ProjectSizeTable`]) keys on the `Ty` itself and stores rows in
+    /// `Ty` order. Anything that reads the FIRST of these, or writes them into
+    /// a sequence, must sort first — `ProjectCoherenceTable::traits_for`
+    /// carries the measurement of what an unsorted sweep cost.
+    pub fn declared_types(&self) -> impl Iterator<Item = &Ty> {
+        self.types.values()
+    }
+
     /// Number of cached field types.
     #[must_use]
     pub fn len(&self) -> usize {

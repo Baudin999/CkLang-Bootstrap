@@ -59,11 +59,18 @@ pub(crate) struct LoweredUserFn<'a> {
     /// callee; a bundled mock op fn is resolved with the effect's `test { }`
     /// items bound as an outer frame first, so its parameters start above them.
     pub param_base: u32,
-    /// This fn's **frame slots** — `TypeckResults::frame_slots` over the very
-    /// results this body lowered with, so the frame the compiler declares and
-    /// the frame the backend emits are two measurements of ONE activation
-    /// (`plan_call_stack.md` §2.4 option (i)).
-    pub frame_slots: Vec<Ty>,
+    /// The frame this fn **declares** — `ck_types::frame_layout` over
+    /// `TypeckResults::frame_slots` for the very results this body lowered
+    /// with, so the frame the compiler declares and the frame the backend emits
+    /// are two measurements of ONE activation (`plan_call_stack.md` §2.4
+    /// option (i)).
+    ///
+    /// The LAYOUT, not the slots: it is laid out once, here, where the slots
+    /// exist, and `compile::frames::FrameReport::join` reads it. Keeping the
+    /// raw slots would leave the fold to be re-run at join time — one law, two
+    /// folds, which is the shape every size divergence in this compiler has
+    /// had.
+    pub declared_frame: ck_types::FrameLayout,
     /// The fn's declared name, so a frame-reconciliation row names a function
     /// rather than an id.
     pub label: String,
@@ -215,7 +222,7 @@ pub(crate) fn collect_user_fns<'src>(
         visited.insert(emitted_id);
 
         let stamp_args = stamp.map(|s| s.args.clone());
-        let (body, frame_slots) = lower_callee_body(
+        let (body, declared_frame) = lower_callee_body(
             (fn_decl, body_node, fn_id, body_idx),
             cx,
             interner,
@@ -237,7 +244,7 @@ pub(crate) fn collect_user_fns<'src>(
             ret,
             src: cx.src,
             param_base: 0,
-            frame_slots,
+            declared_frame,
             label: fn_label(
                 fn_decl,
                 cx.file,
@@ -353,7 +360,7 @@ fn lower_callee_body(
     mono_wl: (&mut MonoTable, &mut Vec<Work>),
     stamp: Option<StampSubst<'_>>,
     abi: (&ck_lower::RaiseFacts, &ck_lower::layout::RecordLayouts),
-) -> Result<(floor_ir::Body, Vec<Ty>), CompileError> {
+) -> Result<(floor_ir::Body, ck_types::FrameLayout), CompileError> {
     let (raise_facts, record_layouts) = abi;
     let (fn_decl, body_node, fn_id, body_idx) = decl;
     let (mono, worklist) = mono_wl;
@@ -419,7 +426,8 @@ fn lower_callee_body(
         &cx.resolved.bodies[body_idx],
         cx.tables,
     );
-    let frame_slots = types.frame_slots();
+    let declared_frame =
+        crate::compile::frames::declared_frame(interner, cx.tables, &types.frame_slots());
     let body = ck_lower::lower_body_full(
         &hir,
         &types,
@@ -441,7 +449,7 @@ fn lower_callee_body(
         ck_lower::TrailFacts::for_body(cx.seam.trail_capacity, fn_decl.name().map(|n| n.span)),
     )
     .map_err(CompileError::Lowering)?;
-    Ok((body, frame_slots))
+    Ok((body, declared_frame))
 }
 
 /// How a frame-reconciliation row names a function: its **page-qualified**

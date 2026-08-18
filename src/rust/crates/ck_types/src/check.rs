@@ -27,10 +27,10 @@
 //! (**E0707** — conflicting bindings — retired with LC6: one positional
 //! binding source cannot conflict with itself.)
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ck_diag::Diagnostic;
-use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution};
+use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution, TraitId};
 use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::{FnDecl, SyntaxNode};
@@ -93,6 +93,53 @@ pub struct TypeckResults {
     /// stamp is lowered. A call with any unpinned parameter has no entry
     /// (its E0706 already fired).
     pub generic_insts: HashMap<ExprId, GenericInst>,
+    /// The **impl twin** of [`Self::generic_insts`]: every `(trait, concrete
+    /// head args)` this body's resolved method calls instantiated — the
+    /// monomorphisation a generic `impl` head undergoes, which until now was
+    /// computed and thrown away.
+    ///
+    /// `method_call::capture_and_subst` already binds `sa = 4` from `String<4>`
+    /// against `impl Concat<String<sa>, String<sb>, String<sa + sb>>` and
+    /// const-evaluates the output head to the exact `String<6>`; it then used
+    /// that substitution once, to type the call, and dropped it. A row here is
+    /// that substitution's result: the trait's type parameters in declaration
+    /// order, every one concrete.
+    ///
+    /// A **set**, keyed by the instantiation itself rather than by call site:
+    /// two `a.concat(b)` calls at the same widths are ONE instantiation, and
+    /// what is wanted downstream is the instantiations a program contains, not
+    /// how often each was written. `BTreeSet`, so the sweep order is the same in
+    /// every process (`ProjectCoherenceTable::traits_for` carries the
+    /// measurement of what a hash sweep costs here).
+    ///
+    /// NOTHING reads this yet — dispatch is unchanged and the coherence key is
+    /// still wildcarded. It exists so that minting a size row per impl
+    /// instantiation has a source that was recorded by the walk that knew the
+    /// answer, rather than re-derived by a second one.
+    pub impl_insts: BTreeSet<ImplInst>,
+}
+
+/// One `impl` head's closed instantiation at a resolved method call — the impl
+/// twin of [`GenericInst`].
+///
+/// `Ord` is derived so [`TypeckResults::impl_insts`] can be an ordered set; the
+/// order is a canonical sort key, never a ranking (the same rule [`Ty`]'s own
+/// `Ord` carries).
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct ImplInst {
+    /// The trait whose impl was instantiated.
+    pub trait_id: TraitId,
+    /// The trait's type parameters, in declaration order
+    /// (`TraitMethodSig::type_param_vars`), bound to what this call site made
+    /// them: an **input** parameter to the concrete operand that filled it, an
+    /// **output-only** parameter to the impl head's result with its size
+    /// arithmetic const-evaluated (`String<sa + sb>` ⇒ `String<6>`).
+    ///
+    /// May still carry a `Ty::Var` — a symbolic `where T is Trait` receiver has
+    /// no impl to bind against — or a fail-soft `Ty::Unknown` where the capture
+    /// conflicted. Recorded honestly rather than filtered: a row that cannot be
+    /// sized is a fact about the program, not a row to hide.
+    pub args: Vec<Ty>,
 }
 
 /// One generic call's closed instantiation (LC6): the generic `fn` it targets
@@ -159,6 +206,20 @@ impl TypeckResults {
             mut_locals: self.mut_locals.clone(),
             leaf_reprs: self.leaf_reprs.clone(),
             resolved_method: self.resolved_method.clone(),
+            // The impl instantiations substitute exactly as the generic ones
+            // do — a symbolic head arg is the caller's own `Var`, and a stamp
+            // pins it. Re-collected rather than mapped in place: substitution
+            // can make two rows equal (`Box<T>` and `Box<Int>` under `T =
+            // Int`), and a set holding both would be claiming two
+            // instantiations where the program has one.
+            impl_insts: self
+                .impl_insts
+                .iter()
+                .map(|inst| ImplInst {
+                    trait_id: inst.trait_id,
+                    args: inst.args.iter().map(&sub).collect(),
+                })
+                .collect(),
             generic_insts: self
                 .generic_insts
                 .iter()
