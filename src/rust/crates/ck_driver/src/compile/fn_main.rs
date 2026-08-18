@@ -116,22 +116,15 @@ pub(super) fn try_emit_fn_main<'a>(
         main_returns_int,
         install,
     )?;
-    // The declared half of the reconciliation, folded over the SAME checked
-    // slots each body lowered with, under the closure-wide type layout the
-    // size queries read (`compile::sizing::list_type_id` — one law, one home).
-    let layout = ck_types::InternerLayout::new(
-        interner,
-        &tables.field_types,
-        &tables.payload_types,
-        super::sizing::list_type_id(interner),
-    );
+    // The declared half of the reconciliation is READ off each lowered fn: it
+    // was laid out (`frames::declared_frame`) where its checked slots exist,
+    // and nothing re-folds it here. Nothing to build a type layout for.
     let frames = super::frames::FrameReport::join(
         main_user_fns
             .iter()
             .chain(provider_fns.iter())
             .chain(arena_fns.iter()),
         &emitted.frames,
-        &layout,
     );
     Ok(Some(super::frames::EmittedProgram {
         object: emitted.bytes,

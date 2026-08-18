@@ -4,8 +4,9 @@
 //!
 //! Both come from laws that already exist — this module defines neither:
 //!
-//! - **frame** — what one fresh activation reserves: `ck_types::frame_size`
-//!   over every slot the body binds, plus what the body allocates.
+//! - **frame** — what one fresh activation reserves: the total of
+//!   `ck_types::frame_layout` over every slot the body binds, plus what the
+//!   body allocates.
 //! - **stack** — `ck_types::deepest_chain_rec` rooted at the fn: the deepest
 //!   reachable call chain, `rec<N>` aware (a bounded cycle reserves
 //!   `frame × (N+1)`; an unbounded one is reported unbounded, not sized).
@@ -30,7 +31,7 @@
 //!
 //! Every term is a fold this module *calls*; it defines none of them:
 //!
-//! - **parameters + body locals** — `ck_types::frame_size` over
+//! - **parameters + body locals** — `ck_types::frame_layout`'s total over
 //!   [`crate::compile::typecheck::fn_body_types`]'s `TypeckResults::locals`.
 //!   A parameter IS a local (the checker seeds the binder set from the
 //!   signature), so ONE input covers both terms — nothing to add twice.
@@ -71,7 +72,7 @@ use ck_lower::floor_ir::ExprKind;
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, NameToken, child_nodes};
 use ck_types::{
-    CallGraph, InternerLayout, Ty, TypeSize, UnboundedReason, deepest_chain_rec, frame_size,
+    CallGraph, InternerLayout, Ty, TypeSize, UnboundedReason, deepest_chain_rec, frame_layout,
     trail_depth,
 };
 
@@ -533,7 +534,7 @@ pub(super) fn program_graph(
         .collect();
 
     // A frame is its slots PLUS what its body puts in the arena — the owner's
-    // law, and two existing folds: `frame_size` over the checked locals and
+    // law, and two existing folds: `frame_layout` over the checked locals and
     // `ck_lower`'s body-allocation walk (loop-scaled) over the Floor IR. An
     // unpriced indirect site rides the same frame: an edge nobody can see makes
     // the chain through this activation unprovable in BYTES and in FRAMES.
@@ -542,7 +543,7 @@ pub(super) fn program_graph(
         .flat_map(|f| f.fns.iter())
         .zip(&priced)
         .map(|(p, (_, fault))| {
-            let mut frame = frame_size(&p.locals, layout);
+            let mut frame = frame_layout(&p.locals, layout).size;
             frame.combine(allocs::footprint(p.floor.as_ref(), inputs, layout));
             frame.combine(fault.clone());
             frame

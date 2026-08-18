@@ -470,17 +470,13 @@ pub fn type_size(ty: &Ty, layout: &impl TypeLayout) -> TypeSize {
     calc.walk("", ty)
 }
 
-/// Compute a function **frame**'s size: Σ of its locals' sizes. A frame's slots
-/// are freed on return (`docs/impl/memory-model/arenas.md` — "return is the
-/// free"); this is the transient layout of one in-flight call.
-///
-/// The **total of [`frame_layout`]**, and nothing else: the size and the offsets
-/// are one running Σ, so a caller that wants only the number cannot get a
-/// different answer than a caller that wants the placement.
-#[must_use]
-pub fn frame_size(locals: &[Ty], layout: &impl TypeLayout) -> TypeSize {
-    frame::frame_layout(locals, layout).size
-}
+// A frame's SIZE has no function of its own. It is `frame_layout(…).size` —
+// the running Σ that also placed the slots — and a second entry point that
+// returns only the number is a second name for one answer (Law 2), the shape
+// every drift in this module has taken. A caller that wants the total lays the
+// frame out and reads its total; a caller that wants the placement reads the
+// same value's slots. `frame_layout` is where a frame is measured, and there is
+// nowhere else.
 
 /// [`arena_size`] with the mailbox region set to a caller-supplied
 /// [`Mailbox`] instead of the honest [`Mailbox::default`] zero — the seam the
@@ -524,7 +520,7 @@ pub fn arena_size(
 
     let mut frame_bytes = 0u64;
     for (i, frame) in call_chain.iter().enumerate() {
-        let mut f = frame_size(frame, layout);
+        let mut f = frame::frame_layout(frame, layout).size;
         frame_bytes = frame_bytes.saturating_add(f.bounded_bytes);
         prefix_paths(&mut f.unbounded, &format!("stack.{i}"));
         unbounded.extend(f.unbounded);

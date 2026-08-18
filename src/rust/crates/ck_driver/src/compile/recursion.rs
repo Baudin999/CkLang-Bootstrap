@@ -25,7 +25,7 @@
 //! activation needs — which is what a re-entry duplicates. FS5.1's per-actor mem
 //! query sizes the *arena-allocation* footprint of a body (records / lists /
 //! concats); recursion instead reserves the activation record. We approximate it
-//! by the fn's **parameter** slot sizes (`frame_size` over the lifted signature).
+//! by the fn's **parameter** slot sizes (`frame_layout` over the lifted signature).
 //! Body-local `let` slots would add to it, but their types are not computed on
 //! the run path (no `TypeckResults`), so counting only the manifest parameter
 //! slots is the honest lower bound — never a fabricated number. `fib(n: Int)` has
@@ -39,7 +39,7 @@ use ck_hir::{FnId, Interner, ItemRef, Resolution};
 use ck_resolve::resolve_module_bodies;
 use ck_types::{
     CallGraph, InternerLayout, ParsedModule, RecGraph, TypeSize, build_field_types,
-    build_payload_types, deepest_chain_rec, frame_size, lift_signatures,
+    build_payload_types, deepest_chain_rec, frame_layout, lift_signatures,
 };
 
 use crate::user_fns::fn_decls_by_id;
@@ -271,7 +271,9 @@ fn build_fn_entries(
             let decl = decls[id];
             let frame = signatures
                 .fn_signature(*id)
-                .map_or_else(TypeSize::default, |sig| frame_size(&sig.params, &layout));
+                .map_or_else(TypeSize::default, |sig| {
+                    frame_layout(&sig.params, &layout).size
+                });
             FnEntry {
                 name: decl
                     .name()

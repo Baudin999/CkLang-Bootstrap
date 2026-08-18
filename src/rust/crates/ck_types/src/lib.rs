@@ -119,7 +119,7 @@ pub use arena_size::{
     ArenaSize, CallGraph, CallNode, CallStack, FrameLayout, FrameSlot, InternerLayout, Mailbox,
     ProjectSizeTable, TypeLayout, TypeSize, UnboundedComponent, UnboundedReason, arena_size,
     arena_size_with_mailbox, assemble_arena, capture_size, deepest_chain, deepest_chain_depth,
-    deepest_chain_rec, frame_layout, frame_size, trail_depth, type_size,
+    deepest_chain_rec, frame_layout, trail_depth, type_size,
 };
 pub use field_defaults::check_field_defaults;
 

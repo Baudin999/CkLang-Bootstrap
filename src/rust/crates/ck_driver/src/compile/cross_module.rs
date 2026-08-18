@@ -447,7 +447,7 @@ fn lower_provider_fn<'a>(
         ret,
         src: &f.src,
         param_base: 0,
-        frame_slots: types.frame_slots(),
+        declared_frame: super::frames::declared_frame(interner, tables, &types.frame_slots()),
         label: crate::user_fns::fn_label(fn_decl, f, stamp_args.as_deref(), interner, emit_id),
     }))
 }

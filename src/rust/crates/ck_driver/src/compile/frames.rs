@@ -23,10 +23,39 @@
 
 use std::collections::BTreeMap;
 
-use ck_hir::FnId;
-use ck_types::{FrameLayout, TypeLayout, frame_layout};
+use ck_hir::{FnId, Interner};
+use ck_types::{FrameLayout, Ty, frame_layout};
 
 use crate::user_fns::LoweredUserFn;
+
+/// Lay out the frame a lowered body DECLARES: `frame_layout` over the very
+/// slots that body was checked with, under the closure-wide type layout the
+/// size queries read.
+///
+/// The one place a declared frame is computed. It is called where the slots are
+/// produced — beside `TypeckResults::frame_slots`, inside the lowering walk —
+/// and the layout it returns is what the fn carries from there on
+/// ([`LoweredUserFn::declared_frame`]). [`FrameReport::join`] then *reads* that
+/// layout; it does not re-fold the slots, so the total `ckc sizes` prints and
+/// the offsets the reconciliation compares are one value, computed once. The
+/// alternative — keeping the raw slots and folding them again at join time —
+/// is two folds of one law, which is how the size answers in this compiler
+/// have historically come apart (`ck_types::arena_size`'s header).
+pub(crate) fn declared_frame(
+    interner: &Interner,
+    tables: &super::Tables,
+    slots: &[Ty],
+) -> FrameLayout {
+    frame_layout(
+        slots,
+        &ck_types::InternerLayout::new(
+            interner,
+            &tables.field_types,
+            &tables.payload_types,
+            super::sizing::list_type_id(interner),
+        ),
+    )
+}
 
 /// One function's two frames.
 pub struct FrameFinding {
@@ -83,10 +112,14 @@ impl FrameReport {
     /// contributes ONE row — the emit deduplicates by `FnId` and so does this.
     /// A measured fn with no lowered twin cannot arise (every emitted symbol
     /// comes from a `LoweredUserFn`), and is dropped rather than invented.
+    ///
+    /// The declared side is **read**, never re-folded: each lowered fn already
+    /// carries the layout [`declared_frame`] laid out over the slots it was
+    /// checked with. This join takes no `TypeLayout` at all, which is the point
+    /// — there is no second place a declared frame can be computed differently.
     pub(crate) fn join<'a>(
         lowered: impl Iterator<Item = &'a LoweredUserFn<'a>>,
         emitted: &ck_codegen::EmittedFrames,
-        layout: &impl TypeLayout,
     ) -> Self {
         let mut rows: BTreeMap<FnId, FrameFinding> = BTreeMap::new();
         for uf in lowered {
@@ -96,7 +129,7 @@ impl FrameReport {
             rows.entry(uf.fn_id).or_insert_with(|| FrameFinding {
                 fn_id: uf.fn_id,
                 label: uf.label.clone(),
-                declared: frame_layout(&uf.frame_slots, layout),
+                declared: uf.declared_frame.clone(),
                 emitted,
             });
         }

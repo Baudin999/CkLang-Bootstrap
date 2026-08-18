@@ -5,7 +5,7 @@
 //! from `super`).
 //!
 //! These build *on top of* FS5.0's [`TypeSize`] / [`ArenaSize`] without reshaping
-//! it: [`capture_size`] mirrors `super::frame_size`; [`deepest_chain`] turns a
+//! it: [`capture_size`] mirrors `super::frame_layout`; [`deepest_chain`] turns a
 //! pure [`CallGraph`] into the call-stack region size; [`assemble_arena`] folds
 //! pre-computed region footprints into an [`ArenaSize`] per the locked model
 //! `state region + (concurrent_entries × call stack) + mailbox`
@@ -25,7 +25,7 @@ use super::{
 /// **Synthetic plumbing (FS5.1).** The current front-end has **no lambdas /
 /// closures**, so no real program produces captures — this is the *factor's*
 /// mechanism, exercised only by clearly-labelled synthetic inputs (a hand-built
-/// `&[Ty]`). It is intentionally identical in shape to [`frame_size`] (a frame's
+/// `&[Ty]`). It is intentionally identical in shape to [`super::frame_layout`] (a frame's
 /// locals and a closure's captures are both "reserved slots, Σ of their sizes");
 /// when lambdas land, the body-allocation analysis folds this into the capturing
 /// frame's footprint. Not wired from real programs today — documented gap.
