@@ -223,7 +223,19 @@ fn emit_return(
     // LC10 boundary: an entry wrapper of a may-raise program checks the raise
     // cell before its normal return — a pending raise propagated past every
     // `trap` is a crash to report, never a silent exit 0.
-    raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
+    //
+    // The check is emitted AFTER the tail, once per mode, and that placement is
+    // the whole point. It used to sit here, ahead of the `match`: "before the
+    // return" was read as "before the return is EMITTED", and the tail is part
+    // of that emission. A tail that is itself the raising call therefore ran
+    // after its own boundary check had already loaded a clear tag, and the
+    // program exited with the propagation dummy instead of `CRASH_EXIT` —
+    // `a_loop_bound_raise_in_the_entry_tail_is_reported`. The pass's own
+    // post-call check (`ck_lower::lower::raise_lower::lower_tail`) hid that for
+    // a `Panic::raise` tail, because it binds such a call to a temp and checks
+    // inside the block; a `while<N>` bound raise seeds no may-raise fn, gets no
+    // in-block check, and rode the tail slot straight out.
+    //
     // The Unit-shaped modes run the tail (if any) for effect; the value mode
     // requires it as the returned word.
     match mode {
@@ -231,12 +243,14 @@ fn emit_return(
             if let Some(e) = operand {
                 emit_effect(fb, module, inputs, locals, e)?;
             }
+            raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
             let zero = fb.ins().iconst(types::I64, 0);
             fb.ins().return_(&[zero]);
         }
         ReturnMode::ValueWord => {
             let e = operand.ok_or(CodegenError::Unsupported(span))?;
             let mut value = value::emit_scalar_value(fb, module, inputs, locals, e)?;
+            raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
             // ABI-width consistency: a narrow-scalar-returning body (a `u8`
             // registry id) whose tail materialized at a different int width
             // (the raise propagation's `i64` dummy, a widened intermediate)
@@ -263,6 +277,7 @@ fn emit_return(
             if let Some(e) = operand {
                 emit_effect(fb, module, inputs, locals, e)?;
             }
+            raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
             fb.ins().return_(&[]);
         }
     }
@@ -294,6 +309,7 @@ fn emit_value_words_return(
         .ok_or(CodegenError::Unsupported(span))?;
     if let Some(area) = inputs.ret_area {
         arg::store_value_at(fb, module, inputs, locals, e, area, 0)?;
+        raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
         fb.ins().return_(&[]);
         return Ok(());
     }
@@ -310,6 +326,7 @@ fn emit_value_words_return(
         .iter()
         .map(|(off, wty)| fb.ins().load(*wty, MemFlagsData::trusted(), scratch, *off))
         .collect();
+    raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
     fb.ins().return_(&rets);
     Ok(())
 }

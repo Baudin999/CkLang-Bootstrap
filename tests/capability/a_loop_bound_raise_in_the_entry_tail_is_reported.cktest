@@ -1,0 +1,92 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the entry boundary observes the pending raise and the
+//         process dies with `CRASH_EXIT`. It did not always: this cell was
+//         recorded as `..._is_swallowed`, exiting **0**, and its rename is the
+//         fix landing.
+//
+// CELL: a `while<N>` iteration-bound raise reaching `fn main` through the
+//       block's TAIL expression.
+//
+// Law:     questions.md #3 / the effect-row rule — an untrapped effect error
+//          is a lawful runtime exception with no root catch-all; the entry
+//          boundary observes it and the process dies with `CRASH_EXIT` (101).
+//          LC10 sanctions a may-raise call in exactly three slots — a
+//          statement, a `let` initializer, or a BLOCK TAIL — because each has
+//          somewhere to put the post-call tag check
+//          (`ck_lower::lower::raise_lower`, and the refusal for every other
+//          position is `LowerError::RaiseCallPosition`,
+//          `ring_dequeue_in_a_match_arm`). The block tail is a sanctioned
+//          slot, so this program was never asking for anything the law
+//          withholds.
+// Position: the block tail of the ENTRY, with a loop-bound raise. Move the
+//           call one slot over — `let n = overrun(); n` — and the same source
+//           exits 101: that is
+//           `a_loop_bound_raise_in_a_let_slot_is_reported`, this cell's
+//           control, byte-near-identical and one position away. Change the
+//           raise KIND instead, keeping the tail position — `Panic::raise`
+//           rather than `while<N>` — and it also exits 101
+//           (`ring_empty_read_raises` is exactly that shape). Neither the
+//           position alone nor the raise kind alone explained the swallow; the
+//           PAIR did, and the pair is why this cell stays.
+//
+// THE MECHANISM, kept because it is the reason this cell must stay green.
+// `ck_codegen::cfg::emit_return` used to emit the LC10 boundary check at the
+// top of the function, ahead of the `match mode` that emits the tail. So for
+// `Return(Some(call overrun))` the instruction order was:
+//
+//     load  tag        ; 0 — nothing has raised yet
+//     brif  tag, crash, cont
+//   cont:
+//     call  overrun    ; stores tag = 1, returns the propagation dummy
+//     return dummy     ; the dummy IS the exit code
+//
+// The check ran BEFORE the call it existed to observe. "Before the return" had
+// been read as "before the return is EMITTED", and the tail is part of that
+// emission. The `let` control escaped because `let n = overrun();` is a Floor
+// STATEMENT, emitted ahead of the terminator, so the load already saw tag = 1.
+// A `Panic::raise` tail escaped for the other reason: `raise_lower::lower_tail`
+// binds a sanctioned may-raise call to a temp and emits its own in-block check
+// — but the may-raise fn set is seeded only from `Panic::raise` op references
+// (`ck_driver::compile::raise::closure_may_raise`), so a `while<N>` bound raise
+// seeds nothing, gets no in-block check, and rode the tail slot straight out.
+// The fix moves the boundary check to each mode's own return site, after the
+// tail: the boundary is now a boundary for every raise kind, not only the ones
+// the pass already checked in-block.
+//
+// `runs: 101` DISCRIMINATES three-ways, and each value is reachable:
+//   * 101 — the law: the boundary observed the pending raise and reported it;
+//   * 10  — the `while<2>` bound was not enforced at all, so `i` counted to 10
+//           and `main` returned it;
+//   * 0   — the bound WAS enforced, the raise stored into the cell, every
+//           frame returned through its `defer`s with the dummy value, and no
+//           boundary check ever read the tag. That is the regression this cell
+//           guards; it is what this file recorded from 2026-08-14 until the
+//           emit order was fixed.
+//
+// Why it belongs to plan_call_stack: §2.2's whole design rests on the
+// post-call check already existing at every call site — "zero added
+// instructions, because the branch already exists". This cell was the
+// counter-example at the one site that matters most, the entry's; a slice that
+// writes a frame into that branch now finds the branch here.
+//
+// Recorded plan_call_stack Stage 0 (2026-08-14) as BROKEN. Fixed and retired
+// (2026-08-18) by reordering the boundary emit in `ck_codegen::cfg`.
+
+mod Main
+
+fn overrun() -> Int {
+  let mut i: Int = 0;
+  while<2> i < 10 {
+    i with mut i + 1;
+  }
+  i
+}
+
+fn main() -> Int {
+  overrun()
+}
+
+# capability
+
+runs: 101

@@ -27,9 +27,11 @@
 //   * 42  — `deep` returned instead of raising (`n < 1` false), `top(2)`
 //           threads 2 → 1 → 0 and the tail arithmetic makes the difference
 //           visible rather than aliasing onto 0;
-//   * 0   — the raise propagated and NOBODY checked. That is not hypothetical:
-//           it is exactly what `a_loop_bound_raise_in_the_entry_tail_is_swallowed`
-//           records one position over.
+//   * 0   — the raise propagated and NOBODY checked. That was not
+//           hypothetical: it is what
+//           `a_loop_bound_raise_in_the_entry_tail_is_reported` recorded one
+//           position over until 2026-08-18, when the boundary emit moved after
+//           the tail. That cell now pins 101 and guards this outcome too.
 //
 // WHAT 101 DOES NOT SAY, and why it is written here rather than left implied.
 // Probed at this tip, the ENTIRE program output on stderr is one line:

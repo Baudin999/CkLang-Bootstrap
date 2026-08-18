@@ -510,7 +510,25 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // now reach the test object and the prologue runs, the same one a `fn main`
 // program gets. The fix is in the entry emit, not the list tier: the list tier
 // emitted the same `Alloc` on both paths throughout, which is what the cell said.
-const BROKEN_CELL_COUNT: usize = 45;
+// LC10 boundary emit order, 2026-08-18: 45 -> 44.
+// `a_loop_bound_raise_in_the_entry_tail_is_swallowed` is fixed and renamed to
+// `a_loop_bound_raise_in_the_entry_tail_is_reported` (a rename, so `CELL_COUNT`
+// holds at 440). `ck_codegen::cfg::emit_return` emitted the LC10 boundary tag
+// load at the TOP of the function, ahead of the `match mode` that emits the
+// tail — "before the return" read as "before the return is emitted", and the
+// tail is part of that emission. For `Return(Some(call overrun))` the order was
+// `load tag` (0) -> `brif` -> `call overrun` (stores tag = 1) -> `return dummy`:
+// the check ran before the call it existed to observe, and the propagation
+// dummy became the exit code. The `let` twin escaped because its call is a
+// Floor STATEMENT emitted ahead of the terminator; a `Panic::raise` tail
+// escaped because `raise_lower::lower_tail` emits its own in-block check for a
+// call in the may-raise fn set, which is seeded only from `Panic::raise` op
+// references — a `while<N>` bound raise seeds nothing. The check now sits at
+// each `ReturnMode`'s own return site, after the tail, so the boundary is a
+// boundary for every raise kind rather than only the ones the pass already
+// checked in-block. The may-raise seed is deliberately NOT widened: doing so
+// would re-mask the mis-ordered emit exactly as `Panic::raise` did.
+const BROKEN_CELL_COUNT: usize = 44;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

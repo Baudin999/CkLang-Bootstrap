@@ -99,10 +99,11 @@ pub(crate) fn program_sink(body: &floor_ir::Body, user_fns: &[super::UserFn<'_>]
     cell.map_or(CrashSink::None, |cell| CrashSink::FreestandingMain { cell })
 }
 
-/// Emit the boundary check ahead of an entry wrapper's normal return: load
-/// the cell's tag; pending → the sink's crash block (report + nonzero /
-/// recorded exit), clear → fall through into the normal return emission (the
-/// builder is left positioned in the fall-through block).
+/// Emit the boundary check ahead of an entry wrapper's return INSTRUCTION —
+/// after its tail has been evaluated, never before (`super::cfg::emit_return`
+/// carries why): load the cell's tag; pending → the sink's crash block (which
+/// reports and takes the nonzero / recorded exit), clear → fall through to the
+/// return itself (the builder is left positioned in the fall-through block).
 pub(crate) fn emit_crash_check(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,

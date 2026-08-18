@@ -38,7 +38,7 @@ clean, `clippy --workspace --all-targets -D warnings` **0 warnings**.
 | Ledger | Value | Direction |
 |---|---|---|
 | `CELL_COUNT` | 440 | equality |
-| `BROKEN_CELL_COUNT` | 45 | down on a fix, up to pin a new bug |
+| `BROKEN_CELL_COUNT` | 44 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 146 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -256,9 +256,25 @@ binder work land together, or `size_of` stays E0728 with a tidier trait name.
 Note `composes` clauses are **never read back** by the compiler — measured. A
 clause with no matching impl checks clean. That is itself a hole worth a cell.
 
-### 4c. The 45 BROKEN cells (ruling 2)
+### 4c. The 44 BROKEN cells (ruling 2)
 
-**One closed since the table below was measured (2026-08-18): the FS5 arena on
+**Two closed since the table below was measured (2026-08-18). The second is the
+LC10 boundary emit order, 45 → 44:**
+`a_loop_bound_raise_in_the_entry_tail_is_swallowed` is fixed and renamed
+`…_is_reported`. `ck_codegen::cfg::emit_return` emitted the boundary tag load at
+the top of the function, ahead of the `match mode` that emits the tail, so for
+`Return(Some(call overrun))` the order was `load tag` (0) → `brif` →
+`call overrun` (stores tag = 1) → `return dummy`: the check ran before the call
+it existed to observe, and the propagation dummy became the exit code. The
+`let`-slot twin escaped because its call is a Floor statement emitted ahead of
+the terminator; a `Panic::raise` tail escaped because `raise_lower::lower_tail`
+emits its own in-block check for a call in the may-raise fn set, which is seeded
+only from `Panic::raise` op references. The check now sits at each
+`ReturnMode`'s own return site, after the tail. The may-raise seed is
+deliberately not widened — that would re-mask the mis-ordered emit rather than
+fix it, and `plan_call_stack` §2.2 needs the branch to exist at the entry.
+
+**The first: the FS5 arena on
 the test entry, 46 → 45.** `a_list_literal_in_a_test_fn_body_fails_the_suite`
 is fixed and renamed `…_runs`. The test path lowered `Arena::alloc` into its
 object and not `Arena::install`, and passed `None` for the entry's install fn on
