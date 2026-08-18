@@ -48,6 +48,9 @@ mod cross_module;
 /// The compile-time DI dispatch over an entry's lowered bodies — split from
 /// this file for the R3 cap when the provider call surface widened it.
 mod di;
+/// The **E0763** entry-ABI arity refusal — `crt/ck_start.s` calls the entry
+/// with no arguments, so `fn main` may declare no parameter.
+mod entry_abi;
 mod fn_main;
 /// The per-fn frame reconciliation the emit path measures (`plan_call_stack`).
 pub mod frames;

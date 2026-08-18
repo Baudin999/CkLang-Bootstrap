@@ -484,7 +484,28 @@ pub(crate) const CELL_COUNT: usize = 464;
 // const reference is E0301, because resolution does not treat a module const as
 // a value head. It was a separate defect wearing this one's clothes, and the
 // rewritten cell says so.
-pub(crate) const BROKEN_CELL_COUNT: usize = 44;
+//
+// The entry ABI, 2026-08-18: 44 -> 43. `fn_main_declares_a_parameter` flipped
+// BROKEN -> WORKS. The wrong reasoning was that a `fn main` parameter is a
+// LOWERING problem, because that is the only stage that ever complained:
+// `ckc check` reported the program clean and codegen then died with
+// `unsupported Floor IR form` at the parameter's USE. It is an ARITY problem,
+// and the arithmetic is one word — `crt/ck_start.s` calls `ck_entry()` with an
+// empty argument list, so a declared frame of one parameter claims a word no
+// caller in the image writes. That is Law 4 failing in the "declared > actual"
+// direction, and it is knowable from the declaration alone.
+//
+// **E0763**, `ck_driver::compile::entry_abi`, anchored at the parameter's own
+// name. It runs from `typecheck::run_type_cascade` — the ONE pass `ckc run` and
+// `ckc check` share — because the defect this closes is precisely the two
+// commands disagreeing, and a second call site is a second chance to disagree.
+// Not gated on the entry asked: `ckc test` never calls an app's `fn main`, but
+// that makes the parameter unreachable rather than supplied (one law, no test
+// carve-out — `crate::door`'s reading of ruling #41).
+//
+// Nothing else moved. No lowering arm was added, no `Floor` IR form grew: the
+// program stops before F1 now, so the arm that used to die never runs.
+pub(crate) const BROKEN_CELL_COUNT: usize = 43;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

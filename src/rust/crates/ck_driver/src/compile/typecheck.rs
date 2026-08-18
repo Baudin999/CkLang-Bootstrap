@@ -136,6 +136,10 @@ fn run_type_cascade(
     interner: &mut Interner,
 ) -> (Tables, Vec<Diagnostic>) {
     let mut diags: Vec<Diagnostic> = Vec::new();
+    // The entry-ABI arity law (E0763) — checked here rather than in either
+    // caller because this is the one pass `ckc run` and `ckc check` share, and
+    // the two disagreeing about `fn main(x: Int)` is the defect it closes.
+    diags.extend(super::entry_abi::arity_refusal(loaded, app_root));
     // Settle the `LiteralClaims` table first (the marker-uniqueness / no-marker
     // diagnostics + the per-claim synthesized captures records the conformance
     // check substitutes for `Literal`'s `Captures` placeholder). Runs before the

@@ -60,7 +60,7 @@ is now empty.
 | Ledger | Value | Direction |
 |---|---|---|
 | `CELL_COUNT` | 464 | equality |
-| `BROKEN_CELL_COUNT` | 44 | down on a fix, up to pin a new bug |
+| `BROKEN_CELL_COUNT` | 43 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 145 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -299,7 +299,30 @@ is expanded by `ck_load::derive` into a real `impl Equals<…>` (§4c). Every OT
 composed trait is still a clause nothing reads back, and that is still a hole
 worth a cell.
 
-### 4c. The 44 BROKEN cells (ruling 2)
+### 4c. The 43 BROKEN cells (ruling 2)
+
+**Closed 2026-08-18, 44 → 43: the entry ABI, refused at the wrong door.**
+`fn_main_declares_a_parameter` is fixed and keeps its name — it names the
+position, and the position is what it still pins. Two stages gave two answers
+about one arity: `ckc check .` exited 0 and called the program clean, and
+`ckc run` died with `codegen failed: unsupported Floor IR form` at the span of
+the parameter's USE. The cell had read that as a lowering gap. It is an arity
+gap, and the arithmetic is one word — `crt/ck_start.s` calls `ck_entry()` with
+an empty argument list, so an arity-one entry declares a frame word that no
+caller anywhere in the image writes. Law 4 in the "declared > actual"
+direction, and knowable from the declaration alone.
+
+**E0763** (`ck_driver::compile::entry_abi`, 77 lines) is that refusal, anchored
+at the parameter's own name so the diagnostic quotes the author's text instead
+of an IR form. It runs from `compile::typecheck::run_type_cascade` — the ONE
+pass `ckc run` and `ckc check` share — because the disagreement is the defect,
+and a second call site is a second chance to disagree. It is not gated on which
+entry was asked: `ckc test` never calls an app's `fn main`, but that makes the
+parameter unreachable rather than supplied (`crate::door`'s reading of ruling
+#41 — one law, no test carve-out).
+
+Nothing else moved: no lowering arm was added and no Floor IR form grew. The
+program now stops before F1, so the arm that used to die never runs.
 
 **Closed 2026-08-18, 45 → 44: a `String` module `const` could not be READ.**
 `a_module_const_string_does_not_fold` is fixed and renamed
