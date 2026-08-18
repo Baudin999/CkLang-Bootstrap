@@ -545,9 +545,17 @@ pub(crate) const CELL_COUNT: usize = 465;
 // empty bodies. `Panic` is the interesting one twice over: its two `raise`
 // overloads coexist in one mock without tripping the test-block duplicate rule
 // (E0305), and `-> Nothing` accepts an empty body, so the operation that looked
-// unmockable was not. 28 more blocks landed across the capability, resolve and
-// types fixtures. `tests/lex` and `tests/parser` keep their blockless effects:
-// those stages do not run this pass, and their fixtures pin token and CST shape.
+// unmockable was not. 31 more mirrored blocks landed across the fixture trees —
+// 12 capability, 5 resolve, 12 types, 1 lex, 1 parser — because every `.cktest`
+// runs the whole pipeline and reconciles diagnostics, `# expected: cst` ones
+// included; there is no stage-scoped fixture here to be exempt.
+//
+// `tests/parser/effect/marker_with_generics` is the one deliberate holdout
+// (owner, 2026-08-18): it keeps the bare `effect Alloc<Ctx> {}` it was written
+// to pin, and now carries E0510 as a trapped expectation beside its CST. That
+// is the better fixture — it says in one page that the marker shape parses
+// clean and is refused after, which is exactly the split between what a grammar
+// bounds and what a resolver does.
 //
 // …and back up, 42 -> 43, in the same commit and for the cell that fix
 // uncovered. `an_effect_mock_cannot_mirror_an_overload` is BROKEN: an effect

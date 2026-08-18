@@ -2,19 +2,23 @@
 
 mod Alloc
 
-effect Alloc<Ctx> { test {} }
+effect Alloc<Ctx> {}
+
+# trap
+
+E0510: 3, 8
 
 # expected: cst
 
 /src/Alloc.ck:
-SourceFile [0..41]
+SourceFile [0..32]
   ModuleHeader [0..9]
     [0..3]   Mod           "mod"
     [3..4]   Whitespace    " "
     [4..9]   Ident         "Alloc"
   [9..10]   Newline       "\n"
   [10..11]   Newline       "\n"
-  EffectDecl [11..40]
+  EffectDecl [11..31]
     [11..17]   Effect        "effect"
     [17..18]   Whitespace    " "
     [18..23]   Ident         "Alloc"
@@ -24,16 +28,15 @@ SourceFile [0..41]
       [27..28]   RAngle        ">"
     [28..29]   Whitespace    " "
     [29..30]   LBrace        "{"
-    [30..31]   Whitespace    " "
-    TestBlock [31..38]
-      [31..35]   Test          "test"
-      [35..36]   Whitespace    " "
-      [36..37]   LBrace        "{"
-      [37..38]   RBrace        "}"
-    [38..39]   Whitespace    " "
-    [39..40]   RBrace        "}"
-  [40..41]   Newline       "\n"
+    [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
 
 # expected: diagnostics
 
-(none)
+error[E0510]: effect `Alloc` declares no `test { … }` block. An effect body is operation signatures PLUS its bundled mock, and the mock is what every consumer resolving to `Alloc` gets under test — write `test { … }` mirroring the operations one for one, same signatures; the bodies may be empty
+ --> /src/Alloc.ck:3:8
+  |
+1 | mod Alloc
+2 |
+3 | effect Alloc<Ctx> {}
+  |        ^^^^^ E0510

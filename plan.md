@@ -335,10 +335,14 @@ carries the arity-2 mirror and says why; the gap is pinned as the new BROKEN
 cell `an_effect_mock_cannot_mirror_an_overload` (`CELL_COUNT` 464 → 465,
 `BROKEN_CELL_COUNT` 42 → 43). Net: one cell closed, one opened, the queue the
 same length — a defect retired and an equally real one found underneath it.
-28 further blocks landed
-across the capability, resolve and types fixtures; `tests/lex` and `tests/parser`
-keep their blockless effects, since those stages do not run this pass and their
-fixtures pin token and CST shape. The book's two "optional" claims
+31 further mirrored blocks landed
+across the fixture trees — 12 capability, 5 resolve, 12 types, 1 lex, 1 parser —
+because every `.cktest` runs the whole pipeline and reconciles diagnostics,
+`# expected: cst` ones included; no fixture here is stage-scoped enough to be
+exempt. `tests/parser/effect/marker_with_generics` is the one deliberate holdout
+(owner): it keeps the bare `effect Alloc<Ctx> {}` it was written to pin and now
+carries E0510 as a trapped expectation beside its CST, which says on one page
+that the marker shape parses clean and is refused after. The book's two "optional" claims
 (`docs/10-effects.md`, `docs/12-testing.md`) were false the day the accessor was
 written and are corrected.
 
