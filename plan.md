@@ -31,9 +31,13 @@ Ungated. `--test capability` has not observed it.
 
 ## 1. Where the tree stands
 
-Gate: `./scripts/test-rotate.sh`. Last full run — **2 failing targets, since
-fixed**; every non-container target re-verified green afterwards. `cargo fmt`
-clean, `clippy --workspace --all-targets -D warnings` **0 warnings**.
+Gate: `./scripts/test.sh` — three legs, invoked directly, each computing the
+rotating mask itself; it PRINTS what it does not yet cover, so a green there is
+a green over part of the tree. `cargo fmt` and `clippy --workspace
+--all-targets -D warnings` are not legs and are run separately. The run recorded
+here — **2 failing targets, since fixed**, every non-container target re-verified
+green afterwards, fmt clean, clippy **0 warnings** — was made through
+`test-rotate.sh`, the wrapper deleted in `fc744ca6`, which swept every target.
 
 | Ledger | Value | Direction |
 |---|---|---|

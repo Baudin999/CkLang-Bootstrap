@@ -102,9 +102,10 @@ pub const MAX_SWEEP_WORKERS: usize = 12;
 /// sorted back into serial order before anything is rendered — byte-identical
 /// to what the `for` loop produced, which is how each conversion was verified.
 ///
-/// `available_parallelism` honours the CPU affinity mask, so under
-/// `test-rotate.sh`'s `taskset` this already sees only the rotation's cores;
-/// the `min` holds it at or below the cap on any machine.
+/// `available_parallelism` honours the CPU affinity mask, so under a gate leg's
+/// own `taskset` (`scripts/lib/rotate-cpus.sh`; the `test-rotate.sh` wrapper
+/// that used to apply it is deleted) this already sees only the rotation's
+/// cores; the `min` holds it at or below the cap on any machine.
 #[allow(
     dead_code,
     reason = "the module's inclusion model, as for `ck_binary` above: \

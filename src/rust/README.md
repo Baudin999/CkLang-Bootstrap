@@ -86,10 +86,14 @@ until more than one developer commits (01-front-end.md §Quality gates):
    `# expected:` sections byte-for-byte. `CK_BLESS=1 cargo test` rewrites
    the expected sections in place — see
    [`../../tests/README.md`](../../tests/README.md) for the workflow.
-2. **The manual gate** — `scripts/test.sh`, run via `scripts/test-rotate.sh`
-   (CLAUDE.md §7: no CI, no git hooks). It runs `cargo fmt --check`,
-   `cargo clippy --workspace --all-targets -- -D warnings`, and the full
-   test suite.
+2. **The manual gate** — `scripts/test.sh`, invoked directly (CLAUDE.md §7: no
+   CI, no git hooks; the `test-rotate.sh` wrapper is deleted, every leg
+   computes the rotating CPU mask itself). It sequences three legs — the
+   crates' unit tests and doctests, `tests/corpus_test_run`, and the
+   capability matrix — and prints, on every run, the ~40 Rust test binaries it
+   does NOT yet cover. `cargo fmt --check` and
+   `cargo clippy --workspace --all-targets -- -D warnings` are not legs; run
+   them separately.
 
 `#![forbid(unsafe_code)]` at every crate root. `clippy::all` + `clippy::pedantic`
 deny-listed workspace-wide via `[workspace.lints]` in
