@@ -38,7 +38,10 @@ const BANNED_PIN_CHANNEL: &[&str] = &["initializer_pins_to", "lit_int_ty", "lit_
 /// Every production `.rs` file under `crates/*/src` (test trees excluded — a
 /// test fixture may still describe the gate's absence), returned as
 /// `(path, source)`.
-fn all_production_sources() -> Vec<(PathBuf, String)> {
+///
+/// `pub(super)` so the S1 size-construction rule (`mod sizes`) scans the same
+/// file set rather than growing a third copy of this walk.
+pub(super) fn all_production_sources() -> Vec<(PathBuf, String)> {
     let crates_dir = workspace_root().join("crates");
     let mut out = Vec::new();
     let mut stack: Vec<PathBuf> = fs::read_dir(&crates_dir)

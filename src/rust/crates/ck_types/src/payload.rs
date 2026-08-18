@@ -67,6 +67,17 @@ impl PayloadTypeTable {
         self.positional.contains_key(&variant)
     }
 
+    /// Every positional payload type this table holds — the **declared type
+    /// applications** of every payload-bearing `data` variant in the project,
+    /// un-instantiated (a payload naming the parent's i-th generic param is the
+    /// positional `Ty::Var(i)` this table stores, and prices as the honest
+    /// `GenericParam` unbounded).
+    ///
+    /// Order caveat: [`crate::FieldTypeTable::declared_types`]'s, verbatim.
+    pub fn declared_types(&self) -> impl Iterator<Item = &Ty> {
+        self.positional.values().flatten()
+    }
+
     /// Number of payload-bearing variants cached.
     #[must_use]
     pub fn len(&self) -> usize {

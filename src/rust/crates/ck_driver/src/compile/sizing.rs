@@ -13,6 +13,7 @@
 //! is not, so every `List` field they sized came back opaque.
 
 use ck_hir::{Interner, TypeId};
+use ck_types::{FieldTypeTable, InternerLayout, PayloadTypeTable, ProjectSizeTable};
 
 /// The built-in `List`'s [`TypeId`], resolved the way `ck_types::lift` resolves
 /// any cross-unit type reference: the **project-global nominal roster**
@@ -35,4 +36,38 @@ use ck_hir::{Interner, TypeId};
 /// per-module `scope.lookup` unnoticed.
 pub(super) fn list_type_id(interner: &Interner) -> Option<TypeId> {
     interner.list_id()
+}
+
+/// Price every **declared type application** in the closure into one
+/// [`ProjectSizeTable`] — the owner's ruling that the project's tables carry
+/// the sizes of the types themselves.
+///
+/// The enumeration is the two SHAPE tables' own rows, and deliberately not a
+/// new walk: `build_field_types` and `build_payload_types` have already visited
+/// every `record` field, `trait` field, `newtype` rep component and `data`
+/// variant payload in the closure, and have already applied the arity defaults
+/// that turn a bare `String` into `String<64>`. Re-walking the CST to find the
+/// same positions would be a second enumeration to keep in step with the first;
+/// reading their rows cannot drift from them.
+///
+/// Pricing is likewise not a second size law: every row is
+/// [`ck_types::type_size`]'s own answer, memoised (see [`ProjectSizeTable`]).
+///
+/// Takes `&Interner`, not `&mut`: the layout adapter borrows the interner
+/// immutably, so this runs as its own statement after the builders return
+/// rather than inside one of them.
+pub(super) fn price_declared_types(
+    interner: &Interner,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+) -> ProjectSizeTable {
+    let layout = InternerLayout::new(interner, field_types, payload_types, list_type_id(interner));
+    let mut table = ProjectSizeTable::new();
+    for ty in field_types
+        .declared_types()
+        .chain(payload_types.declared_types())
+    {
+        table.price(ty, &layout);
+    }
+    table
 }

@@ -32,7 +32,7 @@ const EMPTY_STRING: u32 = 111;
 /// A hand-rolled [`TypeLayout`] giving each test exact control over records,
 /// variants, and the `List` id — no CST/interner state required.
 #[derive(Default)]
-struct FakeLayout {
+pub(super) struct FakeLayout {
     list_id: Option<u32>,
     records: HashMap<u32, Vec<(String, Ty)>>,
     /// id → (declared arity, positional payload types).
@@ -43,7 +43,7 @@ struct FakeLayout {
 }
 
 impl FakeLayout {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         // Every fake layout knows the scalar-leaf fixtures (the fake twin of
         // the interner's always-populated leaf registry).
         Self {

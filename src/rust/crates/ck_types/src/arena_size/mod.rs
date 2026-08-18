@@ -102,6 +102,9 @@ pub use assembly::{
 mod interner_layout;
 pub use interner_layout::InternerLayout;
 
+mod table;
+pub use table::ProjectSizeTable;
+
 mod calc;
 use calc::Calc;
 
