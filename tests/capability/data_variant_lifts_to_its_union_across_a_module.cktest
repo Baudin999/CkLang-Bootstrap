@@ -1,0 +1,63 @@
+# page: /Hue.ckh
+
+// STATUS: WORKS — fixed 2026-08-18. `lift_type_expr`'s two-segment branch
+//         (`Mod::Type`) resolved the name through the project-global nominal
+//         roster and returned `Ty::nominal(id, [])` straight from the hit,
+//         skipping the head-shape tail every bare head goes through
+//         (`lift_scope_head` → `nominal_ty_of` → `data_or_nominal`). So a
+//         `data` head lifted to its variant union when written `Shade` and to
+//         the opaque nominal `Shade` when written `Hue::Shade` — same TypeId,
+//         two shapes, chosen by the writer's module. The branch now ends in
+//         `data_or_nominal` too, so the two spellings lift identically.
+// CELL: a `data` sum's VARIANT as a LIST ELEMENT, named from ANOTHER module,
+//       with the element type pinned `List<Hue::Shade, 2>`.
+//
+// Law:     `docs/values.md` — a bare `data` union is a closed set of variants
+//          and a variant IS a value of the union; `docs/modules.md` — a module's
+//          public surface is what its `.ckh` declares, and a public type's
+//          variants are reached by the qualified path `Mod::Type::Variant`.
+//          Nothing in either doc makes lifting depend on the writer's module.
+// Position: the ELEMENT position of a list literal, in a module OTHER than the
+//          one declaring the sum.
+//
+// The mechanism is why this stays green, and it is arithmetic on shapes, not a
+// list rule: E0714 asks `assignable(Shade::Dim, elem_ty)`. Against the union
+// `Shade::Dim or Shade::Bright` that is case 2 (tag membership) and holds;
+// against the unexpanded nominal `Shade` it is case 1 (TypeId equality) and
+// `Shade::Dim != Shade`, so both elements refused and the literal's own type
+// then missed the parameter under E0702. One missing `data_or_nominal` call
+// produced all three diagnostics.
+//
+// The control that made this a BOUNDARY law rather than a list law is kept as
+// the reason the cell is written this way: the IDENTICAL literal INSIDE `Hue`
+// was always clean, and a module-qualified variant path used as a plain
+// ARGUMENT (`Hue::count_one(Hue::Shade::Dim)`) was clean too — only the
+// qualified path in TYPE position was wrong, which is exactly the branch that
+// moved. The former OWNER CALL — "is a variant module-private in element
+// position?" — is answered: it is not, and no `data` sum is module-private in
+// any position. The app that gave the question its stake,
+// `tests/corpus/ml_othello`, was DELETED 2026-08-17; it was laid out around
+// the broken behaviour (all `Disc` construction inside the declaring module),
+// which is a layout no longer forced on anyone.
+
+mod Hue
+
+data Shade { Dim, Bright }
+
+fn count(xs: List<Shade, 2>) -> Int
+
+# page: /Hue.ck
+
+mod Hue
+
+fn count(xs: List<Shade, 2>) -> Int = 42
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int = Hue::count([Hue::Shade::Dim, Hue::Shade::Bright]::List<Hue::Shade, 2>)
+
+# capability
+
+runs: 42

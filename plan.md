@@ -52,7 +52,7 @@ Resolving it means splitting the driver root — a slice, not a cleanup.
 | Ledger | Value | Direction |
 |---|---|---|
 | `CELL_COUNT` | 440 | equality |
-| `BROKEN_CELL_COUNT` | 44 | down on a fix, up to pin a new bug |
+| `BROKEN_CELL_COUNT` | 43 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 145 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -286,7 +286,21 @@ binder work land together, or `size_of` stays E0728 with a tidier trait name.
 Note `composes` clauses are **never read back** by the compiler — measured. A
 clause with no matching impl checks clean. That is itself a hole worth a cell.
 
-### 4c. The 44 BROKEN cells (ruling 2)
+### 4c. The 43 BROKEN cells (ruling 2)
+
+**Closed 2026-08-18, 44 → 43: the head-shape tail.**
+`data_variant_does_not_lift_to_its_union_across_a_module` is fixed and renamed
+`data_variant_lifts_…`. `ck_types::lift::lift_type_expr`'s two-segment
+`Mod::Type` branch returned `Ty::nominal(id, [])` straight off the nominal-roster
+hit, skipping the `data_or_nominal` tail every bare head takes through
+`lift_scope_head` → `nominal_ty_of`. Same `TypeId`, two shapes: `Shade` lifted to
+its variant union, `Hue::Shade` to the opaque nominal — so
+`assignable(Shade::Dim, elem)` took case 2 (tag membership, holds) inside the
+declaring module and case 1 (TypeId equality, `Shade::Dim != Shade`) outside it,
+giving E0714 per element and E0702 on the literal. The branch now ends in
+`data_or_nominal`. The cell's OWNER CALL — "is a variant module-private in
+element position?" — is answered: it is not, in any position. It declares
+`runs: 42`; the `typecheck: E0702,E0714,E0714` row in the table below is spent.
 
 **Two closed since the table below was measured (2026-08-18). The second is the
 LC10 boundary emit order, 45 → 44:**

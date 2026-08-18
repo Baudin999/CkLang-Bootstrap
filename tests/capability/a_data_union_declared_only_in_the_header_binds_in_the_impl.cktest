@@ -23,9 +23,11 @@
 // the mirror cell shows that is exactly the failure worth catching.
 //
 // The variants cross the boundary in plain ARGUMENT position, not element
-// position, because `data_variant_does_not_lift_to_its_union_across_a_module`
-// pins element position as BROKEN. Argument position is clean there and here,
-// so this cell measures the header law and not the lifting bug.
+// position, so this cell measures the header law and nothing else. Element
+// position was BROKEN when this cell was written; it is green since
+// 2026-08-18 and is pinned by `data_variant_lifts_to_its_union_across_a_module`,
+// which is where the qualified-path type lift belongs. Keeping the argument
+// spelling here keeps the two cells measuring one thing each.
 //
 // The mirror position — an impl that re-declares the union and DISAGREES — is
 // `header_and_impl_data_unions_that_disagree_refuse`. The two together are why

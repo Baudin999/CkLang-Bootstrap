@@ -546,7 +546,19 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // `CELL_COUNT` holds at 440) and declares `typecheck: E0413, E0509, E0509` — the
 // three violations its page carries. `UNMARKED_CELL_COUNT` does not move: the
 // cell keeps its marker, which now reads WORKS.
-const BROKEN_CELL_COUNT: usize = 44;
+// THE HEAD-SHAPE TAIL, 2026-08-18: 44 -> 43. `ck_types::lift::lift_type_expr`'s
+// two-segment `Mod::Type` branch returned `Ty::nominal(id, [])` straight off the
+// nominal-roster hit, skipping the `data_or_nominal` tail every bare head takes
+// through `lift_scope_head` -> `nominal_ty_of`. Same `TypeId`, two shapes: a
+// `data` head lifted to its variant union spelled `Shade` and to the opaque
+// nominal spelled `Hue::Shade`, so `assignable(Shade::Dim, ..)` took case 2 (tag
+// membership, holds) inside the declaring module and case 1 (TypeId equality,
+// `Shade::Dim != Shade`) outside it. The branch now ends in `data_or_nominal`.
+// The cell is renamed to `data_variant_lifts_to_its_union_across_a_module` (a
+// rename, so `CELL_COUNT` holds at 440) and declares `runs: 42`. It carried an
+// OWNER CALL — "is a variant module-private in element position?" — which the
+// fix answers: it is not, in any position.
+const BROKEN_CELL_COUNT: usize = 43;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

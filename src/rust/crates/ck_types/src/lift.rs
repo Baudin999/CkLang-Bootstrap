@@ -274,13 +274,13 @@ fn lift_type_expr(
         // A qualified `Mod::Type` type path naming a declared nominal in
         // another module (`Counter::Counter` — the §2a actor record, or any
         // cross-module record the referencing scope cannot reach) lifts
-        // through the project-global nominal roster
-        // ([`Interner::nominal_id`]) — the same cross-unit fallback
-        // `lift_scope_head` uses for a bare head. Name-keyed (the roster is
-        // first-declaration-wins), no type arguments (a qualified generic
+        // through the project-global nominal roster, then takes the SAME
+        // head-shape tail a bare head takes (`data_or_nominal`). It once
+        // stopped at the roster hit, which made a `data` head lift to its
+        // opaque nominal here and to its variant union one module over — the
+        // same literal, two answers. No type arguments (a qualified generic
         // head fail-softs). Every other qualified type path
-        // (`Net::Tcp::Socket`) is the wider type-position resolution slice,
-        // not TY2's — `Unknown`, so the body types vacuously.
+        // (`Net::Tcp::Socket`) is `Unknown`, so the body types vacuously.
         let generic_args = first_node_of_kind(node, SyntaxKind::GenericArgs);
         if segments.len() == 2 && generic_args.is_none() {
             let head_sym = interner.intern(segments[0]);
@@ -294,10 +294,10 @@ fn lift_type_expr(
             // module the path names, never first-declaration-wins on the leaf.
             let qualified = interner.intern(&format!("{}::{}", segments[0], segments[1]));
             if let Some(id) = interner.nominal_id(qualified) {
-                return Ty::nominal(id, Vec::new());
+                return data_or_nominal(id, Vec::new(), interner);
             }
             if let Some(id) = interner.nominal_id(last) {
-                return Ty::nominal(id, Vec::new());
+                return data_or_nominal(id, Vec::new(), interner);
             }
         }
         return Ty::Unknown;
