@@ -20,3 +20,8 @@ runs/
 
 # Unattended training-run logs (see ITERATION_LOG.md for the distilled record).
 *.log
+
+# Unsloth's own compile cache — auto-generated at import, version-stamped, and
+# regenerated when the library version moves. A committed copy is a stale
+# vendor artifact, not source.
+unsloth_compiled_cache/

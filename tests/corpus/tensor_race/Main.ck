@@ -63,7 +63,7 @@
 // discipline (`openat` O_WRONLY|O_CREAT|O_TRUNC=577 mode 420 → `write_bytes` →
 // `close`, the Meta.ck shape). ONE write ships 26 little-endian Int words (208
 // bytes); the layout is STABLE and parsed by byte offset from the host side
-// (scripts/cklang_ai.sh reads it with od). The first 8 words are the per-run
+// (`od -A d -t d8` on the host is the reader). The first 8 words are the per-run
 // measurements; the trailing 18 are the TRAINED STATE — the material a second,
 // separate `ck` invocation is diffed against to MEASURE cross-invocation
 // bit-identity (DV-2, plan_training.md §2):

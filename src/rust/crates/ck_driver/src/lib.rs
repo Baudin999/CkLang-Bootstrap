@@ -960,8 +960,8 @@ struct RunArgs {
     opt: ck_codegen::BackendOpt,
     /// `--interactive` / `-i`: attach the driver's stdin to the container process
     /// so the app can read the terminal (owner decision 2026-07-20). **Default off**
-    /// — every existing caller (the whole suite, the corpus stones, `cklang_ai.sh`)
-    /// never passes it and so hits the identical historical null-stdin path.
+    /// — every existing caller (the whole suite, the corpus stones) never passes it
+    /// and so hits the identical historical null-stdin path.
     interactive: bool,
     /// `--serve`: get the object bytes from a resident `ckc serve` rather than
     /// compiling here. **Default off**, for the same reason `interactive` is: an
