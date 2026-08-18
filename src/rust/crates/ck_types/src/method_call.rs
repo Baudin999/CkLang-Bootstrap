@@ -27,7 +27,7 @@ use ck_diag::Diagnostic;
 use ck_hir::{ExprId, ImplId, Interner, Symbol, TraitId};
 use ck_span::Span;
 
-use crate::check::Walker;
+use crate::check::{ImplInst, Walker};
 use crate::coherence::ProjectCoherenceTable;
 use crate::coherence_key::{SlotKey, slot_key};
 use crate::const_eval::{ConstEvalCtx, ConstEvalErr, subst_and_eval_ty};
@@ -101,6 +101,11 @@ pub(crate) fn synth_method_call(
     let outcome = apply_resolution(resolution, method, method_span, &recv_ty, cx.interner);
     if let Some(resolved) = outcome.resolved {
         cx.results.resolved_method.insert(call_id, resolved);
+    }
+    // The impl instantiation, recorded beside the dispatch it came from. A set,
+    // so the same `(trait, head args)` reached twice is one row.
+    if let Some(inst) = outcome.inst {
+        cx.results.impl_insts.insert(inst);
     }
     if let Some(diagnostic) = outcome.diagnostic {
         cx.diagnostics.push(diagnostic);
@@ -194,6 +199,10 @@ pub(crate) struct MethodOutcome {
     /// The resolution to record in `resolved_method`, or `None` when the call
     /// did not resolve to exactly one trait.
     pub resolved: Option<ResolvedMethod>,
+    /// The impl instantiation to record in `TypeckResults::impl_insts`, or
+    /// `None` when the call did not resolve. Recording only, today: nothing
+    /// reads the set, and dispatch is decided entirely by `resolved`.
+    pub inst: Option<ImplInst>,
     /// The diagnostic to push, or `None` for a clean resolution / a fail-soft
     /// `Unknown` receiver.
     pub diagnostic: Option<Diagnostic>,
@@ -212,6 +221,7 @@ pub(crate) fn apply_resolution(
     let unknown = |diagnostic| MethodOutcome {
         ty: Ty::Unknown,
         resolved: None,
+        inst: None,
         diagnostic,
     };
     match resolution {
@@ -219,6 +229,7 @@ pub(crate) fn apply_resolution(
             trait_id,
             impl_id,
             ret,
+            head_args,
             ..
         } => MethodOutcome {
             ty: ret,
@@ -226,6 +237,10 @@ pub(crate) fn apply_resolution(
                 trait_id,
                 method,
                 impl_id,
+            }),
+            inst: Some(ImplInst {
+                trait_id,
+                args: head_args,
             }),
             diagnostic: None,
         },
@@ -286,6 +301,10 @@ pub(crate) enum MethodResolution {
         arg_secondary: Span,
         /// The method's declared return type — the call's result type.
         ret: Ty,
+        /// The impl head's type arguments this call instantiated, in the
+        /// trait's declaration order — recorded in
+        /// `TypeckResults::impl_insts`, read by nothing else.
+        head_args: Vec<Ty>,
     },
     /// The receiver synthesized to [`Ty::Unknown`]: an upstream error already
     /// fired, so resolve silently to `Unknown` (no doubled diagnostic).
@@ -624,6 +643,19 @@ fn build_candidate(
 ) -> Candidate {
     let (subst_map, capture_diag) =
         capture_and_subst(recv_ty, trait_id, sig, operands, coherence, ev, method_span);
+    // The head args ARE this substitution, read in declaration order. Taken
+    // before `subst_map` is consumed as a rewrite: the same binding that types
+    // the call is the one recorded, so the two can never disagree.
+    let head_args: Vec<Ty> = sig
+        .type_param_vars
+        .iter()
+        .map(|var| {
+            subst_map
+                .iter()
+                .find(|(v, _)| v == var)
+                .map_or(Ty::Unknown, |(_, t)| t.clone())
+        })
+        .collect();
     let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
     // T-1b: the concrete impl the operand types select (the SAME input-position
     // key `capture_and_subst` binds through); a symbolic `Var` receiver has no
@@ -665,6 +697,7 @@ fn build_candidate(
         params: sig.params.iter().map(&subst).collect(),
         name_span: sig.name_span,
         ret: subst(&sig.ret),
+        head_args,
         capture_diag,
     }
 }
@@ -695,6 +728,7 @@ fn select_candidate(
                     params: c.params,
                     arg_secondary: c.name_span,
                     ret: c.ret,
+                    head_args: c.head_args,
                 },
                 c.capture_diag,
             )
@@ -748,8 +782,18 @@ struct Candidate {
     params: Vec<Ty>,
     name_span: Span,
     ret: Ty,
+    /// The trait's type parameters bound to what this call site made them, in
+    /// `TraitMethodSig::type_param_vars` order — `capture_and_subst`'s own
+    /// substitution, read off in declaration order instead of being dropped
+    /// once the parameter / return types are substituted. This is the impl
+    /// instantiation (`crate::check::ImplInst`) the walker records.
+    head_args: Vec<Ty>,
     /// A size-fold capture diagnostic (**E0748** overflow / **E0749** repeated
     /// value-param conflict), emitted only if this candidate is the resolution's
     /// basis. `None` for the common concrete / non-symbolic case.
     capture_diag: Option<Diagnostic>,
 }
+
+#[cfg(test)]
+#[path = "method_call_tests.rs"]
+mod tests;
