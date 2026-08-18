@@ -10,6 +10,25 @@ file (Law 3).
 
 ---
 
+## 0. Unmerged work — read before starting anything
+
+**Branch `worktree-agent-a7936c96325d2015b` (`ec179d8a`) fixes the gate's three
+red cells and is NOT merged.** Merge it before touching §4a/§4c, or you will
+re-derive its findings. It carries:
+
+- a **sixth `Capability` form**, `monomorphize: NoInstantiation`
+  (`Stage::Monomorphize` orders between `Lower` and `Codegen`), and
+  `CompileError::Monomorphize` now carries a `MonoError` enum instead of a
+  rendered `String`, so cells pin a variant;
+- **E0757**, the closed-tag-slot refusal, split out of E0742 (the numeric slot's
+  admissible set and the tag slot's are disjoint — one code would carry two
+  facts). `Money<ZZZ>` → E0757, `Money<USD>` clean, `String<Nope>` still E0742;
+- ratchets `BROKEN_CELL_COUNT` 47 → **46**, `CELL_COUNT` 440, `UNMARKED` 146.
+
+Ungated. `--test capability` has not observed it.
+
+---
+
 ## 1. Where the tree stands
 
 Gate: `./scripts/test-rotate.sh`. Last full run — **2 failing targets, since
@@ -330,6 +349,33 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
 - Dead `docs/…` links: **none left** under `src/` or `tests/` as of 2026-08-18
   (124 delinked in `src/`, 8 in `tests/`). Prose citations by filename remain,
   which is what CLAUDE.md §6 now prescribes.
+- **`ckc check` and `ckc run` disagree on the same program.** `let x: Nope = 1`
+  runs, and `ckc check` refuses it E0760. The matrix **cannot pin this**: `entry:`
+  admits `run` and `test`, not `check`. Two paths that must agree, with no
+  witness — the §6 shape. Wants either a `check` entry or a gate that reconciles
+  the two projections.
+- **`Money<3>` checks clean.** A literal token in a closed-tag slot is never
+  visited by `param_args` (the walk diagnoses *node* arguments only), so
+  `lift_generic_args` builds `Ty::Value{ ty: Currency, value: Int(3) }` — a
+  number admitted where only a variant is lawful. Exact mirror of what E0757
+  refuses; Law 4 under-cover. Wants
+  `money_a_number_fills_the_currency_tag_slot`, `runs: 42`, `STATUS: BROKEN`
+  (`CELL_COUNT` +1, `BROKEN` +1).
+- **`impl_method_signature_size_param` is an unmarked broken cell.** Deliberately
+  left unmarked in `ec179d8a` so the decrement it would cancel stays visible.
+  Wants its own commit: `BROKEN` 46→47, `UNMARKED` 146→145.
+- **`inner_match` matches only the leading class-and-quantifier** of a capture's
+  inner pattern and drops the rest (`LiteralDSL.ck:364`). `<h: digit+ 'h'>`
+  accepts bare digits and never checks the `h`, so **`24s` folds to 24 HOURS**.
+  Masked only by the codegen park. **Do not close the park alone** — it flips two
+  `timespan_*` cells green over a wrong answer. The fix is CkLang content in
+  `~/Projects/CkLang/src/cklang/`, not here; `tests/corpus/stdlib/` is a
+  byte-identical copy and editing it here desyncs the owning repo.
+- **`corpus.rs` reconciles resolution diagnostics only.** Nine of the eleven
+  trapped apps refuse at *typecheck*, so nine `trap.md` files were unreconciled
+  prose and had drifted. `app.rs` carries a written rationale ("the type stage
+  belongs to the check command") — changing it is an architecture decision, not
+  a fix. Highest-value structural follow-up in this file.
 
 ---
 
