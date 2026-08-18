@@ -98,6 +98,7 @@ usage:
             [--entry test]   and what it produced there — the `# capability`
             [--opt <level>]  vocabulary the compiler states about itself:
                                typecheck: E0706, E0708 | lower: WithMutTarget |
+                               monomorphize: NoInstantiation |
                                codegen: Unsupported | runs: 42 |
                                tests: 2 passed, 1 failed
                              `--entry test` asks `ckc test` instead of `ckc run`
@@ -715,6 +716,12 @@ fn classify_compile_failure(
             Ok(ck_cktest::Capability::typecheck(codes))
         }
         compile::CompileError::Lowering(e) => Ok(ck_cktest::Capability::Lower(e.kind().to_owned())),
+        // LC6 stamping is a DRIVER stage between F1 and F2, so it gets its own
+        // outcome form rather than being folded into `codegen:` — matched on
+        // `MonoError::kind`, never on the rendered message, like its siblings.
+        compile::CompileError::Monomorphize(e) => {
+            Ok(ck_cktest::Capability::Monomorphize(e.kind().to_owned()))
+        }
         compile::CompileError::Codegen(e) => Ok(ck_cktest::Capability::Codegen(
             match e {
                 ck_codegen::CodegenError::Unsupported(_) => "Unsupported",
@@ -724,8 +731,9 @@ fn classify_compile_failure(
         )),
         other => Err(format!(
             "the app stopped at a stage the capability matrix has no outcome form for — \
-             it is neither a front-end, lowering, codegen, nor run result. Give it its \
-             own form rather than forcing it into an existing one:\n{other}"
+             it is neither a front-end, lowering, monomorphization, codegen, nor run \
+             result. Give it its own form rather than forcing it into an existing \
+             one:\n{other}"
         )),
     }
 }

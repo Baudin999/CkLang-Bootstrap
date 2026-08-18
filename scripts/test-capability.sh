@@ -331,12 +331,13 @@ canon() { # stdin: a raw `# capability` body -> canonical form on stdout
 
 stage_rank() {
     case "$1" in
-        typecheck:*) printf 1 ;;
-        lower:*)     printf 2 ;;
-        codegen:*)   printf 3 ;;
-        runs:*)      printf 4 ;;
-        tests:*)     printf 5 ;;
-        *)           printf 0 ;;
+        typecheck:*)    printf 1 ;;
+        lower:*)        printf 2 ;;
+        monomorphize:*) printf 3 ;;
+        codegen:*)      printf 4 ;;
+        runs:*)         printf 5 ;;
+        tests:*)        printf 6 ;;
+        *)              printf 0 ;;
     esac
 }
 
