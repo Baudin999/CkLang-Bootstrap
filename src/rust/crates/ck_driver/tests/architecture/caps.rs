@@ -394,8 +394,33 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// module; boot.rs's eight site-finding fns and the whole-closure re-parse
 /// die, −160..−250) brings both rows back below their F1 values. This
 /// comment dies when F3's lowering of the rows lands.
+///
+/// The `Equals` derive (2026-08-18) — the second RAISE, `ck_load/src`
+/// 9243 -> 9863 (+620); `ck_load/src/desugar` does NOT move, which is the
+/// two-row design working: the growth is new surface, not the desugar total
+/// being spent quietly.
+///
+/// It is carried, not waved through. What it buys: `record … composes Equals`
+/// had a coherence ROW and no BODY — the front end resolved `p == q`, typed it
+/// `Bool`, and reported the program CLEAN, and codegen then died on
+/// `unsupported Floor IR form`. `plan_traits.md` §3 forbids the cheap fix
+/// ("there is no compiler-level `==`"), so the derive owes a real
+/// hand-writable impl, and the only sanctioned place to write CkLang from the
+/// compiler is a load-time source-to-source pass — the §2a actor desugar's
+/// own precedent. `ck_load/src/derive.rs` (377) is that pass and
+/// `derive/tests.rs` (206) is its unit suite; 37 of the 583 are the
+/// module doc, which carries the reason the pass computes derivability itself
+/// instead of trusting **E0711**.
+///
+/// Why it is not payable by deletion today: nothing in `ck_load` duplicates
+/// this. The F1 shrink deleted a second PARSER — real duplication — and F3's
+/// queued −160..−250 (`Program.ck` expands to a real module) still stands and
+/// still lands in this same row, which is where this raise should be paid
+/// back. If the owner would rather not carry it: the veto is to revert, and
+/// the fallback is the cell going back to `STATUS: BROKEN` with
+/// `BROKEN_CELL_COUNT` returning to 43.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 9243), ("ck_load/src/desugar", 5232)];
+    &[("ck_load/src", 9863), ("ck_load/src/desugar", 5232)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {

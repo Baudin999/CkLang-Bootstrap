@@ -284,13 +284,30 @@ pub fn build_coherence_table<'a>(
             }
         }
     }
-    // Phase 2 — auto-derives. A `record … composes Equals` / `composes Hash`
-    // with no explicit `impl` synthesizes one, registered here as an ordinary
-    // coherence row so a `T is Equals` predicate probe and a duplicate-user-impl
-    // E0709 both fall out of the same machine (TY4 · auto-derive is body
-    // generation).
-    // The derived **body** is deferred with the instantiation set (no code-gen
-    // consumer yet); the *row* is what TY4c needs.
+    // Phase 2 — auto-derives. A `data … composes Equals` / `composes Hash` with
+    // no explicit `impl` registers an ordinary coherence row here, so a
+    // `T is Equals` predicate probe and a duplicate-user-impl E0709 both fall
+    // out of the same machine (TY4 · auto-derive is body generation).
+    //
+    // This used to say the derived **body** was "deferred with the instantiation
+    // set (no code-gen consumer yet); the *row* is what TY4c needs" — and that
+    // reasoning is what made `record Pt composes Equals` a lie the front end
+    // told. A row with no body is not a deferral, it is a promise nothing keeps:
+    // the `ImplId` allocated below carries a span and no methods, which is
+    // enough for `T is Equals` to answer Yes, so `p == q` resolved and `ckc
+    // check` called the program CLEAN — and codegen then found no `FnId` behind
+    // it and died on `unsupported Floor IR form`, at the one surface an author
+    // reaches last.
+    //
+    // A derive owes a BODY, and `plan_traits.md` §3 fixes what kind: "there is
+    // no compiler-level `==`", so it owes a real, hand-writable impl. `record`
+    // is therefore no longer handled here at all — `ck_load::derive` expands it
+    // source-to-source before this pass runs and CONSUMES the `Equals` token
+    // from the clause, so a derived record arrives here as a plain record plus
+    // an ordinary `impl` that phase 1 above has already registered. What still
+    // reaches this loop is the `data` arm (and any record whose fields put it
+    // out of the derive's reach), which keeps the bodyless row and the
+    // behaviour it always had.
     for page in &pages {
         let Some(scope) = project.scope(page.module) else {
             continue;

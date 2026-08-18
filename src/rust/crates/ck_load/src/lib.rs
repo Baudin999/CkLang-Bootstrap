@@ -33,6 +33,8 @@ pub use program::{Instance, InstanceBinding, Roster};
 mod roster;
 pub use roster::SpawnSite;
 
+mod derive;
+
 mod desugar;
 pub use desugar::{
     DEFAULT_TICK_INTERVAL_NS, DesugaredModule, Expansions, MIN_TICK_INTERVAL_NS, MailboxSpec,

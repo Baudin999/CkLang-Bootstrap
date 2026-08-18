@@ -94,7 +94,15 @@ use ck_driver::run::RunError;
 // `list_literal_at_the_declared_maximum` (128 elements, runs) and
 // `list_literal_past_the_declared_maximum_refuses` (129, E0148). Both marked,
 // neither BROKEN, so the other two ratchets do not move.
-const CELL_COUNT: usize = 440;
+// The Equals auto-derive, 2026-08-18: 440 -> 442. The derive's two
+// discriminating cells land with the body that makes them pass —
+// `auto_derived_equals_discriminates_on_a_field` (fields differ -> 7, so a body
+// that answered `true` blindly cannot pass) and
+// `auto_derived_equals_not_equals_is_derived_too` (the `!=` glyph, so the
+// derived impl owes `not_equals` as well as `equals`). The fixed cell itself is
+// a RENAME (`auto_derived_equals_on_a_record_does_not_lower` ->
+// `auto_derived_equals_on_a_record`), which holds this count.
+const CELL_COUNT: usize = 442;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -558,7 +566,45 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // rename, so `CELL_COUNT` holds at 440) and declares `runs: 42`. It carried an
 // OWNER CALL — "is a variant module-private in element position?" — which the
 // fix answers: it is not, in any position.
-const BROKEN_CELL_COUNT: usize = 43;
+// THE DERIVE HAD NO BODY, 2026-08-18: 43 -> 42. `record … composes Equals` was
+// real to the front end and absent from the back half: coherence phase 2
+// (`ck_types::coherence::register_derives`) allocated an `ImplId` carrying a span
+// and NO methods, which is enough for `T is Equals` to probe Yes — so `p == q`
+// resolved, typed `Bool`, and `ckc check` reported the program CLEAN — and then
+// codegen found no `FnId` behind it and fell through every arm of
+// `emit_call_value` to `unsupported Floor IR form`. The row existed; the body
+// never had, and the comment above phase 2 said so ("the derived body is
+// deferred with the instantiation set").
+//
+// `ck_load::derive` now writes that body, source-to-source, on the §2a actor
+// desugar's precedent (`plan_traits.md` §3: "there is no compiler-level `==`",
+// so a derive owes a real hand-writable impl, never a codegen arm). The pass is
+// project-global — derivability is: a field's `Equals` may live in another
+// module — and it CONSUMES the sugar, cutting `Equals` out of the `composes`
+// clause so the page carries the impl instead of a clause anything downstream
+// has to interpret. `ck_types` was not touched: with the clause gone, phase 2
+// never sees the record, and the generated impl registers through phase 1 like
+// any hand-written one.
+//
+// It derives only where the equality it is about to write genuinely resolves —
+// a field type reaching a REAL `impl Equals<…>`, or another derived record. That
+// is stricter than **E0711**, deliberately: a `data … composes Equals` holds a
+// coherence row that no `==` can reach (its values type as the VARIANTS — the
+// still-OPEN `data_sum_composes_equals_has_no_equals_method`), so E0711 passes a
+// record like the stdlib's `LogLine { level: LogLevel, … }` that a generated
+// body would fail on, and `LogLine` is in every app's closure. Records that miss
+// the bar — `snake`'s `Player { body: List<Pos, 256>, … }` — keep their clause,
+// their bodyless row, and today's behaviour byte for byte; what blocks them is
+// `Equals` over a `List` and over a `data`, not the derive.
+//
+// The cell is renamed to `auto_derived_equals_on_a_record` (the old name stated
+// the bug) and declares `runs: 42`. Two cells land with it, so `CELL_COUNT`
+// moves 440 -> 442: `auto_derived_equals_discriminates_on_a_field` (the same
+// program with `y` differing — 7, so the body reads every field) and
+// `auto_derived_equals_not_equals_is_derived_too` (the `!=` glyph, so the derive
+// owes both of the trait's methods). Neither is BROKEN, so this ratchet moves
+// only for the cell that was fixed.
+const BROKEN_CELL_COUNT: usize = 42;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
