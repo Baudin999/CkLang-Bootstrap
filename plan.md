@@ -18,18 +18,40 @@ clean, `clippy --workspace --all-targets -D warnings` **0 warnings**.
 
 | Ledger | Value | Direction |
 |---|---|---|
-| `CELL_COUNT` | 439 | equality |
-| `BROKEN_CELL_COUNT` | 54 | down on a fix, up to pin a new bug |
+| `CELL_COUNT` | 440 | equality |
+| `BROKEN_CELL_COUNT` | 47 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 146 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
 | corpus apps | 36 | — |
 
-**One target has not been re-run since the fix: `--test capability`.** It is the
-only harness that runs the 439 cells, it has no per-cell selection, and it
-spawns containers. It needs one authorised run to confirm the eleven `money_*`
-/ `tag_newtype_*` cells are green again and to settle the two cells that moved
-forward (§4).
+**`--test capability` HAS now been run** (2026-08-18, on the merged tree). It is
+no longer the standing debt §6 describes: the peer session's perf pass
+(`ed1248a1`) made the gate run the cells 12-way under an optimized compiler
+instead of one at a time unoptimized, which is what turned an authorised
+6-minute event into an ordinary verification step.
+
+The run came back **RED on 2 targets**, and every failure was real:
+
+- `grammar_structure` — M4's site row read `Types.ck:468`, the corpus measured
+  `:467`. The header was the defect; fixed in `22f92ea0`.
+- `--test capability` — **3 cells of 440**, none of them a regression on correct
+  code:
+  - `const_generic_fn_call` moved FORWARD (`typecheck: E0760` → `codegen:
+    Unsupported`);
+  - `impl_method_signature_size_param` stopped at a stage **the matrix has no
+    outcome form for** — a monomorphisation refusal, which is a real pipeline
+    stage with no verb in `Capability`'s five;
+  - `money_unknown_currency_tag_is_accepted` went `runs: 42` → `typecheck:
+    E0742`, which is the bug the cell documents being **fixed** (`Money<ZZZ>` is
+    now refused, and `Money<USD>` still compiles clean — measured). E0742's text
+    explains a *tag*-slot refusal in terms of numbers, so the refusal is right
+    and the diagnostic carries the wrong fact (Law 2).
+
+The five `money_*` / `tag_newtype_*` cells §6 was worried about were **already
+green at `b5668540`** and had simply never been observed. The BROKEN ledger was
+overstating by five for that reason alone — which is the cost of the constraint,
+now quantified.
 
 ---
 
