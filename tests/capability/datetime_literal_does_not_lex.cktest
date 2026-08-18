@@ -1,6 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — decode_capture has no arm for sub-pattern captures; Show<DateTime> renders this exact format
+// STATUS: BROKEN — a capture may reference a shipped `const` sub-pattern, never another CLAIM; Show<DateTime> renders this exact format
 // CELL: the `DateTime` literal `2026-07-10T13:59:00Z`.
 //
 // Law:     `impl Literal<DateTime>` (Types.ck) claims `Marker::Embedded("T")`
@@ -9,12 +9,21 @@
 //          classes, so its fold receives `(| d: Date, t: Time |)`.
 // Position: the value of a `let` at the claimed type.
 //
-// It does not lex, and the sub-pattern captures are why: `shape_tags` types a
-// capture as Int/Float/Char and a sub-pattern gets a negative tag that is
-// outside the decodable set, so the claim cannot arbitrate the lexeme. What
-// the ordinary lexer sees instead is `2026 - 07 - 10T13`, which is a chained
+// It does not lex, and the sub-pattern captures are why. `LiteralDSL`'s bareword
+// roster is a CLOSED set of three shipped `const Pattern`s — `deg`, `NS`, `EW`
+// — dispatched by leading byte in `ident_code`; `Date` and `Time` are neither of
+// those, they are other CLAIMS. So `inner_match` returns -1 on `<d: Date>`, the
+// pattern never matches, and `inner_tag` likewise types the capture -1. What the
+// ordinary lexer sees instead is `2026 - 07 - 10T13`, which is a chained
 // same-precedence subtraction (E0146) followed by a numeric literal with a
 // letter suffix (E0008), and the parser recovers from there.
+//
+// The shape of the fix is not open — `from_literal(x: (| d: Date, t: Time |))`
+// reads `x.d.value`, so the capture must be a folded `Date` VALUE, which means a
+// capture naming a claim matches that claim's pattern and folds through its own
+// `from_literal`. Law 2 settles it: `Date` in a pattern is the same `Date` it is
+// everywhere. What is missing is the machinery — nested capture spans across the
+// matcher's flat (offset, len) region ABI, and a nested fold — not a decision.
 //
 // The cell is worth its place because BOTH of its component claims work —
 // `date_literal_folds_to_epoch_days` and `time_literal_folds_to_nanoseconds`

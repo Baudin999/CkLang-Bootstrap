@@ -429,7 +429,18 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // its value crosses a declared boundary unchecked and the Cranelift verifier is
 // what catches it. That is the deliberate residue of the same change, named
 // rather than guessed.
-const BROKEN_CELL_COUNT: usize = 49;
+//
+// Literal scan window, 2026-08-18: 54 -> 52. A literal's scan window ended at an
+// ordinary token boundary, so the two spellings whose own pattern names a
+// non-body character could never be scanned as one lexeme: `Money<USD>`'s
+// grouping `,` and `Money<EUR>`'s decimal `,`. The window is now widened by the
+// CLAIM'S OWN pattern characters and the pattern walks the widened tail
+// longest-first, so it — not a byte class — decides where the lexeme ends.
+// `money_usd_grouped_literal` and `money_eur_literal` run. `geo_literal_*` moved
+// with them (its pattern names `' '`) but is still BROKEN one stage later, so it
+// pays no ratchet: it now lexes and typechecks, and parks in the fold, whose
+// named-tuple construction the bounded evaluator has no form for.
+const BROKEN_CELL_COUNT: usize = 0; // MEASURED BELOW
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

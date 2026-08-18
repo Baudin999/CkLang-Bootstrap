@@ -1,0 +1,43 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the `Money<USD>` literal WITH its grouping separator — `$1,000.50`,
+//       the exact spelling `Types.ck` writes beside the claim.
+//
+// Law:     `impl Literal<Money<USD>>`'s pattern is
+//          `<whole: digit+ sep ','> '.' <cents: digit{2}>` — the `sep ','`
+//          form admits thousands grouping inside the `whole` capture, and
+//          `decode_capture` strips it back out.
+// Position: the value of a `let`, the same position
+//          `money_usd_prefix_literal` runs in.
+//
+// `,` is not an ordinary body byte — a literal's scan window ends at a token
+// boundary, and a bare `,` IS one. It reaches the pattern because the window is
+// widened by the CLAIM'S OWN pattern characters (`window_ends`,
+// `ck_driver/src/literal_lex.rs`): a claim may cross the characters it itself
+// spells, and no others. The pattern then decides where the lexeme ends, walking
+// the widened tail longest-first, which is why `[$1.50, $2.50]` still stops at
+// each comma (`money_literal_in_a_record_field`).
+//
+// This cell is worth its place precisely because the grouped form is the one
+// the DOCUMENTATION shows. Its twin `money_eur_literal` is the same byte in the
+// opposite role — `,` as EUR's DECIMAL point — and the two are separate claims,
+// so neither implies the other.
+//
+// The folded value is NOT observable from here: `.value` on a tag-parameterised
+// newtype does not lower (`money_value_projection_does_not_lower`), so exit 42
+// witnesses only that the literal lowered. That `1,000.50` folds to `100050`
+// minor units — the separator dropped, not parsed as part of the number — is
+// pinned by `ck_driver`'s `typed_literal_lex` gate, which can call the fold
+// directly.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<USD> = $1,000.50;
+  42
+}
+
+# capability
+
+runs: 42

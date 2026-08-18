@@ -1,6 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — literal fold has no decode for an optional capture shape tag (debt #71)
+// STATUS: BROKEN — the fold parks on the optional captures, and the lexeme it would fold is captured as HOURS
 // CELL: `500ms` — the duration literal whose marker is a PREFIX of another of
 //       its own claim's markers.
 //
@@ -17,6 +17,13 @@
 // exercise different halves of `try_claim` — a unique suffix versus one that
 // collides with an earlier marker in the same list — and a marker-ordering
 // regression would move only this one.
+//
+// The law above HOLDS — `Suffix("s")` is tried first, leaves `500m`, and the
+// pattern refuses it, so `Suffix("ms")` is what resolves. What the pattern then
+// does with `500` is the defect: `LiteralDSL::inner_match` drops everything
+// after a capture's leading class-and-quantifier, so `<h: digit+ 'h'>?` accepts
+// bare digits and the value is captured as five hundred HOURS. The park is all
+// that keeps that off the exit code. See `timespan_seconds_literal_parks`.
 
 mod Main
 

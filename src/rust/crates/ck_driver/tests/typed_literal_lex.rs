@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use ck_driver::compile::literal_claims::settle_stdlib_claims;
 use ck_driver::literal_lex::ClaimMatcher;
-use ck_driver::matcher_eval::build_matcher_harness;
+use ck_driver::matcher_eval::{build_matcher_and_claims, build_matcher_harness};
 use ck_load::{DiskFs, load_project_with_matcher};
 
 /// A `#12121200` (Color, alpha present) in an app `fn main` lexes to ONE
@@ -68,6 +68,87 @@ fn color_literal_lexes_to_a_typed_lit_side_record() {
             );
         }
     }
+}
+
+/// The grouped `Money<USD>` spelling `$1,000.50` — the one `Types.ck` writes
+/// beside the claim — and its continental twin `€1.000,50` lex as ONE lexeme
+/// each and fold to the same minor units.
+///
+/// `,` is not an ordinary body byte: the scan would end one byte in. It IS a
+/// character both money claims' OWN patterns name — USD's grouping separator
+/// (`digit+ sep ','`), EUR's decimal point — so the window crosses it for those
+/// claims and no other. The two are separate claims (no blanket impl over the
+/// currency family) and the separator roles are swapped, so both are asserted.
+///
+/// This is the only witness for the FOLDED VALUE:
+/// `money_{usd_grouped,eur}_literal_does_not_lex` reach exit 42, but `.value` on
+/// a tag-parameterised newtype does not lower, so CkLang cannot read the minor
+/// units back.
+#[test]
+fn a_grouped_money_literal_lexes_whole_and_folds_past_its_separator() {
+    let stdlib = stdlib_root();
+    // The FOLD needs the unified builder's table, not `settle_stdlib_claims`':
+    // only there do the claims' `from_literal` `FnId`s and the harness provider
+    // share one interner (debt #72), which is what the compile path hands the
+    // matcher.
+    let (harness, table, _) = build_matcher_and_claims(&stdlib);
+    let matcher = ClaimMatcher::new(&table, &harness);
+
+    for (spelling, type_key) in [("$1,000.50", "Money<USD>"), ("€1.000,50", "Money<EUR>")] {
+        let app = TempApp::new(&format!("mod App\nfn main() -> Int {{ {spelling} }}\n"));
+        let loaded = load_project_with_matcher(&DiskFs::new(), app.root(), Some(&stdlib), &matcher);
+        let app_file = loaded
+            .module_files()
+            .find(|f| f.path.starts_with(app.root()))
+            .expect("the app module loaded");
+
+        assert_eq!(
+            app_file.typed_literals.len(),
+            1,
+            "{spelling} is one exotic literal"
+        );
+        let rec = app_file.typed_literals[0];
+        let text = &app_file.src[rec.span.start.0 as usize..rec.span.end.0 as usize];
+        assert_eq!(text, spelling, "the TypedLit spans the WHOLE lexeme");
+
+        let claim = &table.claims()[rec.claim as usize];
+        assert_eq!(claim.type_key, type_key);
+        assert_eq!(
+            matcher.fold(text, claim),
+            Some(100_050),
+            "{spelling}: the grouping separator is stripped by the decode, then \
+             `(whole * 100) + cents`"
+        );
+    }
+}
+
+/// The widened window does not eat the delimiter after it. `[$1.50, $2.50]`
+/// offers the USD claim `1.50,` first — the `,` its pattern named — the pattern
+/// refuses it, and `1.50` is next. Two literals, neither carrying a comma.
+///
+/// Without the descending walk over the widened tail, admitting `,` at all would
+/// have silently un-lexed every money literal that stands before one, which is
+/// every money literal in an aggregate (`money_literal_in_a_record_field`).
+#[test]
+fn a_money_literal_before_a_comma_still_ends_at_the_comma() {
+    let stdlib = stdlib_root();
+    let (table, _) = settle_stdlib_claims(&stdlib);
+    let harness = build_matcher_harness(&stdlib);
+    let matcher = ClaimMatcher::new(&table, &harness);
+
+    let app = TempApp::new("mod App\nfn main() -> Int { [$1.50, $2.50] 0 }\n");
+    let loaded = load_project_with_matcher(&DiskFs::new(), app.root(), Some(&stdlib), &matcher);
+    let app_file = loaded
+        .module_files()
+        .find(|f| f.path.starts_with(app.root()))
+        .expect("the app module loaded");
+
+    let spelled: Vec<&str> = app_file
+        .typed_literals
+        .iter()
+        .map(|r| &app_file.src[r.span.start.0 as usize..r.span.end.0 as usize])
+        .collect();
+    assert_eq!(spelled, ["$1.50", "$2.50"]);
 }
 
 /// A throwaway on-disk app directory holding one `main.ck`, cleaned on drop.

@@ -1,6 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — multi-group duration is not arbitrated by the claim; the numeric scanner takes it first
+// STATUS: BROKEN — `inner_match` drops a capture's trailing unit char, so no arrangement of the four groups covers `2m13s`
 // CELL: the MULTI-GROUP duration literal `2m13s` — the spelling `Types.ck`
 //       names as the point of the format ("`133s` never; `2m13s` yes").
 //
@@ -14,6 +14,18 @@
 // the fold); the multi-unit forms fail one stage earlier, in the lexer, and
 // fall back to the ordinary numeric scanner — which reports the lexeme as an
 // extended numeric literal (a type-suffixed number), then the parser recovers.
+//
+// The cause is ONE defect, and it is the same one that lets `24s` lex wrongly:
+// `LiteralDSL::inner_match` matches only the leading class-and-quantifier of a
+// capture's inner pattern and drops the rest, so `<h: digit+ 'h'>` accepts bare
+// digits and never checks the `h`. `Suffix("s")` leaves `2m13`; `<h>?` eats `2`
+// and stops dead at the `m`; the three remaining groups are optional and skip;
+// the text is unconsumed, so the match fails. No other marker in the list ends
+// this lexeme, so the claim never applies. Honouring the trailing unit char
+// would fix this spelling and simultaneously make `24s` and `500ms` capture the
+// group they actually name — but it would also need the four groups reordered
+// longest-unit-first (`h ms m s`), since the walk is greedy and cannot
+// backtrack out of `<m: digit+ 'm'>` once it has taken the `m` of an `ms`.
 //
 // This cell is the one that stops "durations park at the fold" from being read
 // as the whole story. Two spellings of the same claim, two different stages.

@@ -11,6 +11,14 @@
 //! **suffix** marker means a numeric-led speculative scan, then the pattern
 //! validates and disambiguates (`2026-07-20` = `Date` vs `5-3` = ordinary
 //! tokens). Every path is content-free — the marker strings drive it.
+//!
+//! Where the lexeme ENDS is the pattern's call too ([`window_ends`]): the scan
+//! offers a window that ends at an ordinary token boundary, widened by the
+//! characters the CLAIM'S OWN pattern spells and no others, and the pattern is
+//! run over that tail longest-first. `Money`'s `1,000.50` and `Geo`'s
+//! space-separated pair reach the pattern that way, while `[$1.50, $2.50]` still
+//! stops at each comma — because the pattern says so, not because a byte class
+//! did.
 
 // The evaluator/region API works in a bounded u64 address / i64 value domain,
 // and the claim index is bounded by the settled claim count (a handful); neither
@@ -35,6 +43,11 @@ use crate::matcher_eval::MatcherHarness;
 /// closes at.
 pub struct ClaimMatcher<'a> {
     claims: &'a [LiteralClaim],
+    /// Per claim, in `claims` order: the literal characters that claim's OWN
+    /// pattern names ([`pattern_chars`]) — the bytes its window may cross on
+    /// top of the ordinary token-boundary set. Computed ONCE here, not at each
+    /// of the thousands of candidate lexemes a file offers.
+    extra_body: Vec<Vec<u8>>,
     harness: &'a MatcherHarness,
     /// The CkLang matcher's [`FnId`], resolved ONCE here rather than at each of
     /// the thousands of candidate lexemes a file offers it.
@@ -46,8 +59,10 @@ impl<'a> ClaimMatcher<'a> {
     /// one that ran `capture_shape` at settle time).
     #[must_use]
     pub fn new(table: &'a LiteralClaimTable, harness: &'a MatcherHarness) -> Self {
+        let claims = table.claims();
         Self {
-            claims: table.claims(),
+            claims,
+            extra_body: claims.iter().map(|c| pattern_chars(&c.pattern)).collect(),
             harness,
             matcher_fn: harness.fn_id("LiteralDSL", "match_literal"),
         }
@@ -98,45 +113,53 @@ impl<'a> ClaimMatcher<'a> {
         self.match_spans(pattern, text).is_some()
     }
 
-    /// Try one claim at `start`. Returns the matched byte length (from `start`,
-    /// marker included) on a full match, else `None`. The marker POSITION picks
-    /// the strategy; the pattern (run by `is_full_match`) is the arbiter.
-    fn try_claim(&self, src: &str, start: usize, claim: &LiteralClaim) -> Option<usize> {
+    /// Try one claim at `start`, with `extra` the claim's own pattern characters
+    /// ([`pattern_chars`]). Returns the matched byte length (from `start`, marker
+    /// included) on a full match, else `None`. The marker POSITION picks the
+    /// strategy and the scan; the pattern (run by `is_full_match`) is the arbiter
+    /// — including over where the lexeme ENDS, across the window's widened tail
+    /// ([`window_ends`]).
+    fn try_claim(
+        &self,
+        src: &str,
+        start: usize,
+        claim: &LiteralClaim,
+        extra: &[u8],
+    ) -> Option<usize> {
         let bytes = src.as_bytes();
+        let numeric_led = start < bytes.len() && bytes[start].is_ascii_digit();
         for marker in &claim.markers {
-            let matched = match marker.position.as_str() {
-                // Prefix (`#`, `$`, `€`): strip the marker, match the body.
-                "Prefix" if src[start..].starts_with(&marker.text) => {
-                    let body_start = start + marker.text.len();
-                    let body_end = body_start + body_len(bytes, body_start);
-                    let body = &src[body_start..body_end];
-                    self.is_full_match(&claim.pattern, body)
-                        .then_some(body_end - start)
-                }
-                // Embedded (`-`, `:`, `°`, `T`): numeric-led; the marker is IN
-                // the pattern, so match the whole scanned lexeme. The scan must
-                // contain the marker for the claim to plausibly apply.
-                "Embedded" if start < bytes.len() && bytes[start].is_ascii_digit() => {
-                    let end = start + body_len(bytes, start);
-                    let lexeme = &src[start..end];
-                    (lexeme.contains(marker.text.as_str())
-                        && self.is_full_match(&claim.pattern, lexeme))
-                    .then_some(end - start)
-                }
-                // Suffix (`USD`, `s`, `ms`): numeric-led; strip the trailing
-                // marker, match the numeric body before it.
-                "Suffix" if start < bytes.len() && bytes[start].is_ascii_digit() => {
-                    let end = start + body_len(bytes, start);
-                    let lexeme = &src[start..end];
-                    lexeme.strip_suffix(marker.text.as_str()).and_then(|body| {
-                        self.is_full_match(&claim.pattern, body)
-                            .then_some(end - start)
-                    })
-                }
-                _ => None,
+            // Prefix (`#`, `$`, `€`): dispatch on sight, scan the body after the
+            // marker. Embedded (`-`, `:`, `°`, `T`) and Suffix (`USD`, `s`, `ms`)
+            // are numeric-led speculative scans from the cursor itself.
+            let from = match marker.position.as_str() {
+                "Prefix" if src[start..].starts_with(&marker.text) => start + marker.text.len(),
+                "Embedded" | "Suffix" if numeric_led => start,
+                _ => continue,
             };
-            if matched.is_some() {
-                return matched;
+            let (base, wide) = window_ends(bytes, from, extra);
+            for end in (base..=wide).rev() {
+                if !src.is_char_boundary(end) {
+                    continue;
+                }
+                let text = &src[from..end];
+                let hit = match marker.position.as_str() {
+                    // The marker is already stripped by `from`.
+                    "Prefix" => self.is_full_match(&claim.pattern, text),
+                    // The marker is IN the pattern, so the whole lexeme is matched;
+                    // the scan must contain it for the claim to plausibly apply.
+                    "Embedded" => {
+                        text.contains(marker.text.as_str())
+                            && self.is_full_match(&claim.pattern, text)
+                    }
+                    // Strip the trailing marker, match the body before it.
+                    _ => text
+                        .strip_suffix(marker.text.as_str())
+                        .is_some_and(|body| self.is_full_match(&claim.pattern, body)),
+                };
+                if hit {
+                    return Some(end - start);
+                }
             }
         }
         None
@@ -151,10 +174,17 @@ impl<'a> ClaimMatcher<'a> {
     /// the representation bits. Content stays in CkLang: the shapes come from the
     /// matcher, the fold IS the `from_literal` body, and Rust only moves bytes.
     ///
-    /// `None` when any step is outside the folded set (a capture the evaluator
-    /// cannot decode, an optional capture — debt #71, so `Color`'s `<a>?` parks —
-    /// or a fold the evaluator cannot run, e.g. `Geo`'s float arithmetic), so the
-    /// caller lowers the literal fail-soft.
+    /// `None` when any step is outside the folded set, so the caller lowers the
+    /// literal fail-soft. Three ways that happens today, all measured:
+    ///
+    /// - an OPTIONAL capture (debt #71) — `tag_to_ty` types it `Ty::Unknown` and
+    ///   `Ty::named_tuple` then poisons the whole synthesized record, so the
+    ///   `NamedTuple` binding below fails and there are no field symbols at all
+    ///   (`Color`'s `<a>?`, every `TimeSpan` group);
+    /// - a capture the decode has no arm for (a sub-pattern tag);
+    /// - a fold BODY the bounded evaluator has no form for — `Geo`'s named-tuple
+    ///   construction is `NotEvaluable("expr")`, though its float arithmetic
+    ///   (`Types::signed`) runs clean.
     #[must_use]
     pub fn fold(&self, lexeme: &str, claim: &LiteralClaim) -> Option<i64> {
         let (body, spans) = self.body_and_spans(lexeme, claim)?;
@@ -244,8 +274,8 @@ fn decode_capture(tag: i64, text: &str) -> Option<Value> {
 
 impl LiteralMatcher for ClaimMatcher<'_> {
     fn try_match(&self, src: &str, start: usize) -> Option<LiteralMatch> {
-        for (i, claim) in self.claims.iter().enumerate() {
-            if let Some(len) = self.try_claim(src, start, claim) {
+        for (i, (claim, extra)) in self.claims.iter().zip(&self.extra_body).enumerate() {
+            if let Some(len) = self.try_claim(src, start, claim, extra) {
                 return Some(LiteralMatch {
                     len,
                     claim: i as u32,
@@ -256,21 +286,51 @@ impl LiteralMatcher for ClaimMatcher<'_> {
     }
 }
 
-/// The length of a literal BODY starting at `from`: the maximal run of
-/// body bytes — ASCII alphanumerics, the embedded separators `. : -`, `_`, and
-/// any non-ASCII continuation byte (a multi-byte marker like `°`). Stops at a
-/// space or a structural delimiter, so an exotic literal ends where an ordinary
-/// token boundary would. (A space-bearing claim like `Geo` needs the richer
-/// scan of `plan_literals` §6·4 — a later slice.)
-fn body_len(bytes: &[u8], from: usize) -> usize {
-    let mut i = from;
-    while i < bytes.len() && is_body_byte(bytes[i]) {
-        i += 1;
-    }
-    i - from
+/// The literal characters a claim's OWN pattern names — every byte inside a
+/// quoted segment (`'.'`, `','`, `' '`, `'°'`), which is the one spelling the DSL
+/// gives a verbatim character, whether it stands alone (`'.'`) or as a separator
+/// (`digit+ sep ','`). Content-driven: read off the pattern SOURCE, never a Rust
+/// table keyed on a type. A claim whose pattern names only ordinary body
+/// characters (every temporal claim, `Color`) contributes nothing and scans
+/// exactly as before.
+fn pattern_chars(pattern: &str) -> Vec<u8> {
+    pattern
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .flat_map(str::bytes)
+        .collect()
 }
 
-/// Whether `b` can appear inside an exotic-literal body (see [`body_len`]).
+/// The two ends of a claim's scan window at `from`, `(base, wide)`:
+///
+/// - **base** — the maximal run of ordinary body bytes (ASCII alphanumerics, the
+///   embedded separators `. : -`, `_`, and any non-ASCII continuation byte such
+///   as a multi-byte `°`). It stops at a space or a structural delimiter, so a
+///   literal ends where an ordinary token boundary would.
+/// - **wide** — the same run also crossing the claim's own pattern characters
+///   (`extra`). `Money`'s `','` and `Geo`'s `' '` are inside their literals and
+///   would otherwise end the scan one byte in.
+///
+/// `base <= wide` always, and they are EQUAL unless the claim's pattern actually
+/// names a non-body character. The caller walks the end positions from `wide`
+/// down to `base`, so the pattern — not a byte class — decides where the lexeme
+/// ends, and only across the tail the claim itself asked for. That is why
+/// `[$1.50, $2.50]` still lexes: the widened window `1.50,` is offered first, the
+/// pattern refuses it, and `1.50` is next.
+fn window_ends(bytes: &[u8], from: usize, extra: &[u8]) -> (usize, usize) {
+    let mut base = from;
+    while base < bytes.len() && is_body_byte(bytes[base]) {
+        base += 1;
+    }
+    let mut wide = base;
+    while wide < bytes.len() && (is_body_byte(bytes[wide]) || extra.contains(&bytes[wide])) {
+        wide += 1;
+    }
+    (base, wide)
+}
+
+/// Whether `b` can appear inside an exotic-literal body (see [`window_ends`]).
 fn is_body_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'.' | b':' | b'-' | b'_') || b >= 0x80
 }

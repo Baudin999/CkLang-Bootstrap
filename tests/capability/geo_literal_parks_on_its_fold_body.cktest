@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the Geo claim lexes and typechecks; its `from_literal` body is not evaluable
+// CELL: the `Geo` literal, `40.7128°N 74.0060°W`.
+//
+// Law:     `impl Literal<Geo>` (Types.ck) claims `Marker::Embedded("°")` over
+//          `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>` — the one
+//          claim in the roster whose pattern contains a SPACE.
+// Position: the value of a `let` at the claimed type.
+//
+// It now REACHES the pattern and matches it: the scan window is widened by the
+// claim's own pattern characters (`window_ends`, `ck_driver/src/literal_lex.rs`)
+// and `' '` is one of them, so the space-bearing claim — and only it — may cross
+// a space. The four captures segment, and `deg`/`NS` decode to Float/Char.
+//
+// The fold is where it stops, and NOT on float arithmetic: `Types::signed` runs
+// clean through the bounded evaluator (probed 2026-08-18, `Ok(Float(40.7128))`).
+// What the evaluator has no form for is the fold body's own expression —
+// `Geo((| signed(g.lat, g.latd), signed(g.lon, g.lond) |))`, a named-tuple
+// construction — which returns `NotEvaluable("expr")`. So the literal lowers
+// fail-soft and codegen has no Floor form for it.
+//
+// The cell earns its place as the only space-bearing claim AND as the only
+// claim whose representation is TWO words: `descriptor_newtype_float_pair`
+// already pins that the `Geo` VALUE lowers and round-trips, and
+// `ClaimMatcher::fold` returns one `i64`, so even an evaluable body would need
+// somewhere to put the second word. Its distance from `color_literal_*` is the
+// point — those park before the fold body is ever entered.
+
+mod Main
+
+fn main() -> Int {
+  let g: Geo = 40.7128°N 74.0060°W;
+  42
+}
+
+# capability
+
+codegen: Unsupported
