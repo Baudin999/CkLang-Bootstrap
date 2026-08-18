@@ -16,7 +16,8 @@
 // guess with a checked answer, and to be the CONTROL for
 // `money_add_operator_does_not_lower`: identical trait, identical one-word
 // `i64` representation, identical operand shape — the only difference is the
-// type argument, which is therefore where the Money failure lives.
+// type argument. That difference used to decide the outcome; since 2026-08-18
+// both run, and the control's job is now to catch them diverging again.
 
 mod Main
 

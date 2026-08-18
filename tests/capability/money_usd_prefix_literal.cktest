@@ -20,10 +20,13 @@
 // on the literal alone), so reaching exit 42 really does mean the literal
 // lowered.
 //
-// The value is NOT read back. `.value` on a tag-parameterised newtype does not
-// lower today — `money_value_projection_does_not_lower` is that cell — so the
-// folded minor units are unobservable from CkLang. That is the honest limit of
-// what this position can pin.
+// The value is NOT read back, which is now a LIMIT OF THIS CELL rather than of
+// the compiler: `.value` on a tag-parameterised newtype lowers
+// (`money_value_projection_does_not_lower`), so the folded minor units are
+// observable and this cell could be sharpened to read `150` instead of proving
+// only that the literal lowered. Left as it is here so that the flip of that
+// cell is not confused with a change to this position; sharpening it is a
+// deliberate edit for whoever next touches the literal pipeline.
 
 mod Main
 

@@ -432,12 +432,11 @@ impl Equals<Money<EUR>> {
 // Show<Money<c>> — PROPOSED format `-W.CC USD` / `-W.CC EUR` (decimal from the
 // minor-unit rep + the ISO code as suffix; no grouping separators — the
 // literal's `1,000` grouping is input sugar). One impl per tag, no blanket.
-// KNOWN GAP (pre-existing, 2026-07-23): the impls typecheck and the bodies are
-// the same engines the temporal Shows run through, but an app-side
-// `Show::show(m)` / `m.show()` on a TAG-parameterised type lowers Unsupported
-// today (the operator path dispatches on tags — cross_impl_add — the
-// qualified/method trait-call path does not yet). The call surface lands with
-// that dispatch fix; nothing here is faked.
+// The gap this note carried from 2026-07-23 — an app-side `Show::show(m)` on a
+// TAG-parameterised type lowering Unsupported — is CLOSED, and the closure is
+// held by `tests/capability/money_show_does_not_lower.cktest`, which runs the
+// call and compares the rendered text. The note is retired here rather than
+// left to go stale, which is what that cell exists to force.
 impl Show<Money<USD>> {
    fn show(x: Money<USD>) -> String {
       let tag: String = " USD";

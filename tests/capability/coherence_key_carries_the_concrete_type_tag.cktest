@@ -24,10 +24,10 @@
 // `Temp<C>`. Read the two together — this cell says the tag is in the key, that
 // one says a lowercase parameter does not wildcard a `data` tag out of it.
 //
-// It is deliberately kept to a stdlib-free tag type. The stdlib's own
-// tag-parameterised operator (`money_add_operator_does_not_lower`) does not
-// lower, and the difference is NOT the tag: see the minimal pair
-// `tag_newtype_operator_within_one_module` /
+// It is deliberately kept to a stdlib-free tag type, so that a change to
+// `Types.ck` can never be what moves it. The stdlib's own tag-parameterised
+// operator is `money_add_operator_does_not_lower`, and it runs too, as do both
+// legs of the minimal pair `tag_newtype_operator_within_one_module` /
 // `tag_newtype_operator_across_a_module_boundary`.
 
 mod Main

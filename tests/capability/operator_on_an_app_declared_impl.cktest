@@ -22,9 +22,10 @@
 // slice reintroduced a built-in numeric fast path, that cell set would keep
 // passing and this one would not.
 //
-// It also contrasts with `money_add_operator_does_not_lower`: `Meters` is a
-// non-parameterised newtype and works, `Money<USD>` is parameterised and does
-// not — locating that failure in the type ARGUMENT, not in operator dispatch.
+// It also pairs with `money_add_operator_does_not_lower` on one dimension:
+// `Meters` is a non-parameterised newtype, `Money<USD>` is parameterised, and
+// both now run. That pair was once the evidence locating a failure in the type
+// ARGUMENT; it is now the pair that would catch either half regressing.
 
 mod Main
 

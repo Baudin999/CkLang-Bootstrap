@@ -1,8 +1,9 @@
 # page: /Temp.ck
 
-// STATUS: BROKEN — a tag-parameterised operator lowers inside its own module
-//         and not across a page boundary. The MODULE BOUNDARY is the variable,
-//         not the tag.
+// STATUS: WORKS — the FILE NAME's original finding (a tag-parameterised
+//         operator lowering inside its own module and not across a page
+//         boundary) is closed. The `# capability` block below is the machine's
+//         answer today, and it is the only claim here that is checked.
 // CELL: the identical program as `tag_newtype_operator_within_one_module`, cut
 //       in two — type and impl in `Temp.ck`, use site in `Main.ck`.
 //
@@ -17,26 +18,20 @@
 // Position: `a + b` in `Main.ck`, on a tag-parameterised `newtype` declared in
 //          `Temp.ck` — the ONLY difference from the single-module cell.
 //
-// The three-cell triangle, all measured this session:
-//   · one module, tag-parameterised  → runs 42
-//     (`tag_newtype_operator_within_one_module`)
-//   · two modules, NOT parameterised → runs 42
-//     (`plain_newtype_operator_across_a_module_boundary`)
-//   · two modules, tag-parameterised → THIS CELL, codegen Unsupported
-// Neither the boundary alone nor the tag alone breaks it; the CONJUNCTION does.
-// Moving the `impl` block back into `Main.ck` while leaving the `newtype` in
-// `Temp.ck` was also measured and still fails, so the discriminator is where the
-// tag-parameterised TYPE is declared relative to the use site, not where its
-// impl is.
+// It runs 42, and the tail is `c.value`, so the answer is the SUM out of the
+// impl body (40 + 2) through a tag-parameterised result — not a constant.
+//
+// The three-cell triangle is now uniform, which is the point of keeping all
+// three: one module + tag (`tag_newtype_operator_within_one_module`), two
+// modules without the tag (`plain_newtype_operator_across_a_module_boundary`),
+// and two modules with it (this cell) all run. Neither the boundary nor the tag
+// nor their conjunction discriminates any more; keeping the triangle is what
+// would catch any one of them regressing alone.
 //
 // This bears directly on `money_add_operator_does_not_lower`,
 // `money_equals_operator_does_not_lower` and `money_show_does_not_lower`, which
-// record the same `codegen: Unsupported` for `Money<USD>` — a tag-parameterised
-// type declared in `Types.ck` and used from `Main.ck`, i.e. exactly this shape.
-// Those cells attribute the failure to "impl selection on a type argument"; the
-// triangle above shows selection on a type argument working within one module.
-// This cell does not modify them — it is the measurement the next author should
-// read alongside them.
+// are the same shape over `Money<USD>` — a tag-parameterised type declared in
+// `Types.ck` and used from `Main.ck` — and which run for the same reason.
 
 mod Temp
 
@@ -61,4 +56,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

@@ -11,10 +11,11 @@
 // The literal-as-operand half is the reason this cell is not a duplicate of
 // `color_ord_and_equals_operators`. A folded literal is a constant expression
 // at its claimed type, so it may stand wherever the type stands, including
-// where a trait-dispatched operator has to pick an impl from it — which is
-// exactly the slot a newtype CONSTRUCTOR call fails in
-// (`newtype_ctor_call_as_an_operator_operand`). Literal yes, constructor no:
-// that contrast is only visible with both cells present.
+// where a trait-dispatched operator has to pick an impl from it — the same slot
+// a newtype CONSTRUCTOR call stands in
+// (`newtype_ctor_call_as_an_operator_operand`, which also runs since
+// 2026-08-18). Two spellings of the same operand, one cell each, so either can
+// regress alone.
 
 mod Main
 

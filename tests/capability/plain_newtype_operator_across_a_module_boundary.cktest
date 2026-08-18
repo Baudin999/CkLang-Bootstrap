@@ -10,12 +10,12 @@
 // Position: `newtype Meters = Int composes Add` plus its impl in `Units.ck`, the
 //          `a + b` in `Main.ck`.
 //
-// Its only job is to hold the boundary constant while the tag varies. Without
-// it, `tag_newtype_operator_across_a_module_boundary` is ambiguous: the failure
-// there could equally be "no app operator lowers across a page boundary", which
-// would be a far broader and differently-shaped defect. Here the boundary is
-// crossed and the operator runs, so the cross-module cell is measuring the
-// interaction with the type TAG and nothing else.
+// Its only job is to hold the boundary constant while the tag varies. When
+// `tag_newtype_operator_across_a_module_boundary` was failing, this cell is what
+// told the two candidate causes apart: without it, that failure could equally
+// have been "no app operator lowers across a page boundary", a far broader and
+// differently-shaped defect. Both run since 2026-08-18; the pair stays because
+// the discrimination it provides is what would be needed again on a regression.
 //
 // It is `operator_on_an_app_declared_impl` with the declaration and impl moved
 // to a second page — the same 40 + 2 through the same body.

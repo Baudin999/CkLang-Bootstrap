@@ -184,13 +184,9 @@ pub(crate) fn read_field(
 
 /// The reserved rep accessor of the newtype convention: `v.value` on a
 /// `newtype` reads its REPRESENTATION as one synthetic field typed at the rep
-/// (`Types.ck`, TWO CONVENTIONS — `v.value : R`, "there is no other"). ONE
-/// generic law over every newtype, in two rep shapes: a **named-tuple** rep is the
-/// tuple N1 registered (`newtype_reps`), so `.value` types at a [`Ty::NamedTuple`]
-/// built from those components and `s.value.len` chains through the named-tuple
-/// projection (§2a); a **scalar** rep (`newtype Money<c> = i64`, `newtype Handle =
-/// usize` — `newtype_scalar_target`) types `.value` as the underlying scalar leaf,
-/// the value being the one word.
+/// (`Types.ck`, TWO CONVENTIONS — `v.value : R`, "there is no other"). The rep
+/// itself is [`newtype_rep_ty`]'s one law over both rep shapes; this function
+/// adds only the accessor-name reservation on top of it.
 ///
 /// Returns `None` — falling through to the record-field / value-param lookups
 /// and, ultimately, E0718 — unless the accessed name is the reserved
@@ -208,27 +204,34 @@ fn newtype_rep_value(
     if interner.resolve(field_name) != REP_ACCESSOR {
         return None;
     }
-    // Two rep shapes, one accessor: a **named-tuple** rep (`String`'s `(position,
-    // len)`) types `.value` as that [`Ty::NamedTuple`]; a **scalar** rep (`newtype
-    // Money<c> = i64`, `newtype Handle = usize`) types `.value` as the underlying
-    // scalar leaf — the value IS the one word, so the read is an identity retype
-    // (lowered so in `ck_lower::newtype_lower`). One generic law over every
-    // newtype, no per-type arm.
-    newtype_rep_ty(id, field_types, interner).or_else(|| {
-        interner
-            .newtype_scalar_target(id)
-            .map(|leaf| Ty::nominal(leaf, Vec::new()))
-    })
+    newtype_rep_ty(id, field_types, interner)
 }
 
-/// The representation type of a `newtype` `id` — the [`Ty::NamedTuple`] built
-/// from the components N1 registered under it (`newtype_reps`), each component
-/// typed by the field-type table. `None` for a rep-less nominal (a record, a
-/// `data`, a bare `newtype List<T, size>` with no `= (| … |)` rep). This is the
-/// ONE rep-type law shared by both convention surfaces: the read accessor
-/// `v.value` ([`newtype_rep_value`]) and the constructor `N(r)`
-/// ([`crate::newtype_ctor`]), so a value's rep-read type and its
-/// construction-argument type are, by construction, identical.
+/// The representation type of a `newtype` `id` — the ONE rep-type law, in the
+/// two rep SHAPES a `newtype` declaration can take:
+///
+/// - a **named-tuple** rep (`newtype String<size> = (| position: usize, len:
+///   usize |)`) is the tuple N1 registered under it (`newtype_reps`), each
+///   component typed by the field-type table, so the rep is that
+///   [`Ty::NamedTuple`] and `s.value.len` chains through the named-tuple
+///   projection (§2a);
+/// - a **scalar** rep (`newtype Money<c> = i64`, `newtype Handle = usize` —
+///   `newtype_scalar_target`) is the underlying scalar leaf: the value IS the one
+///   word, so the read is an identity retype (lowered so in
+///   `ck_lower::newtype_lower`).
+///
+/// `None` for a rep-less nominal (a record, a `data`, a bare `newtype List<T,
+/// size>` with no rep at all) — there is nothing to read and nothing to
+/// construct from.
+///
+/// **Both convention surfaces read this one function**, so a value's rep-read
+/// type and its construction-argument type are identical by construction: the
+/// read accessor `v.value` ([`newtype_rep_value`]) and the constructor `N(r)`
+/// ([`crate::newtype_ctor`]). Answering only the named-tuple shape here — which
+/// is what this function used to do, leaving the scalar shape to a second arm at
+/// the accessor and to nothing at all at the constructor — made a scalar-rep
+/// `N(r)` synthesize `Unknown`, which then dropped its coherence key and left
+/// every operator over it unlowered.
 pub(crate) fn newtype_rep_ty(
     id: TypeId,
     field_types: &FieldTypeTable,
@@ -236,7 +239,9 @@ pub(crate) fn newtype_rep_ty(
 ) -> Option<Ty> {
     let rep = interner.newtype_rep(id);
     if rep.is_empty() {
-        return None;
+        return interner
+            .newtype_scalar_target(id)
+            .map(|leaf| Ty::nominal(leaf, Vec::new()));
     }
     let components: Vec<(Symbol, Ty)> = rep
         .iter()

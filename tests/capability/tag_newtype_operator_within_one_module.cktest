@@ -14,12 +14,14 @@
 //          RESULT is itself tag-parameterised (`-> Temp<C>`), which is the shape
 //          `Money`'s impls have.
 //
-// The first leg of a three-cell minimal pair (with
+// The first leg of a three-cell triangle (with
 // `tag_newtype_operator_across_a_module_boundary` and
-// `plain_newtype_operator_across_a_module_boundary`) that isolates why the
-// stdlib's tag-parameterised operators do not lower. This leg runs — 40 + 2 = 42
-// out of the impl body, through a tag-parameterised result — so the tag itself
-// is NOT the blocker. See the cross-module cell for the variable that is.
+// `plain_newtype_operator_across_a_module_boundary`) written to isolate why the
+// stdlib's tag-parameterised operators did not lower. This leg runs — 40 + 2 = 42
+// out of the impl body, through a tag-parameterised result. All three legs run
+// since 2026-08-18, so the triangle no longer discriminates anything; it is kept
+// because each leg can regress alone, and because the tag / boundary / their
+// conjunction are three distinct positions.
 //
 // It also extends `operator_on_an_app_declared_impl` by exactly one dimension:
 // that cell's `Meters` is unparameterised, this one's `Temp<C>` carries a tag.

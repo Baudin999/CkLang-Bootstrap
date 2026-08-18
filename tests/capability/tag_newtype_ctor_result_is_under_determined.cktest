@@ -1,0 +1,61 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a constructor call on a newtype with an UNFILLED generic
+//         parameter has no result type, so its value crosses a declared
+//         boundary unchecked and codegen finds the mismatch instead.
+// CELL: `Money::<USD>(1)` passed into a `String` parameter slot.
+//
+// Law:     Law 4 — declared == actual, both directions. `newtype
+//          Money<currency: Currency> = i64` is one word; `String` is the
+//          two-word `(| position, len |)` descriptor. The argument boundary is
+//          "strict in, strict out" (E0702), so this call must be REFUSED at the
+//          front end, exactly as its control is.
+// Position: an ordinary fn-call argument slot — the plainest declared boundary
+//          there is.
+//
+// The front end reports the program CLEAN and the CRANELIFT VERIFIER catches it:
+// `codegen: Backend`, a one-word value delivered into a two-word parameter.
+// That is the worst shape a hole can have — `check` is the surface most authors
+// stop at — which is why this is a cell rather than a comment.
+//
+// The cause, and why it is not the same hole
+// `newtype_ctor_call_as_an_operator_operand` closed. A newtype constructor's
+// RESULT is the type its bare name lifts to, and inference here is
+// synthesis-only by design (`ck_types::check::Walker::synth` — "no expected-type
+// pulled inward from the surrounding context"). For `DateSpan` the bare name IS
+// the whole type, so its constructor is exact — that is the control below, and
+// it is E0702. For `Money<currency>` the bare name fills no argument, and naming
+// the zero-argument head `Money` as the result would be a WRONG answer, not a
+// partial one: nominal assignability is invariant in its arguments, so it would
+// refuse the `Money<USD>` slot the value is legitimately bound to (measured:
+// E0722 out of `impl Add<Money<USD>, …>`'s own body, and out of
+// `tag_newtype_operator_within_one_module`). So the result stays the fail-soft
+// `Unknown`, and `Unknown` is assignable to anything.
+//
+// Closing it needs the constructor to read its instantiation from the CALL SITE
+// — the turbofish this cell writes, plus a checked slot for the un-turbofished
+// `Temp(40)` form — which is a slice, not a patch. Note the asymmetry that
+// remains meanwhile, deliberately: a NAMED-TUPLE-rep newtype with the same
+// unfilled parameter (`newtype List<T, size> = (| … |)`) does get the bare head
+// as its result, because `List.ck` spells its own slots bare (`fn take(c: List)
+// -> List`) and twelve `list_*` cells stop lowering without it. Nothing in the
+// two declarations separates them; only their consumers' spelling does.
+//
+// The control is the SAME program with the tag removed — `takes_text(DateSpan(1))`
+// — which is `typecheck: E0702` (measured 2026-08-18). It is not a second page
+// here because a cell records ONE outcome and these are two; the shape it
+// exercises is already held by `newtype_ctor_call_as_an_operator_operand`.
+//
+// Related but distinct: `money_cross_currency_assignment_is_accepted` pins a
+// type ARGUMENT failing to discriminate between two INSTANTIATED types. This
+// cell is the step before that — no instantiation is derived at all.
+
+mod Main
+
+fn takes_text(s: String) -> Int = 7
+
+fn main() -> Int = takes_text(Money::<USD>(1))
+
+# capability
+
+codegen: Backend

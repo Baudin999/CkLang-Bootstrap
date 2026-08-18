@@ -17,9 +17,10 @@
 // would satisfy this one and fail that one.
 //
 // The `DateSpan` is bound to a local rather than written inline as
-// `a + DateSpan(42)`: a newtype-CONSTRUCTOR CALL in operator-operand position
-// does not lower today, which is its own cell
-// (`newtype_ctor_call_as_an_operator_operand`).
+// `a + DateSpan(42)`. That inline spelling was once the discriminator — a
+// newtype-CONSTRUCTOR CALL in operator-operand position did not lower — and it
+// has its own cell, `newtype_ctor_call_as_an_operator_operand`, which runs
+// since 2026-08-18. The local form stays here as the separate operand shape.
 
 mod Main
 

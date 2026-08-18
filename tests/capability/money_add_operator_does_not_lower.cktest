@@ -1,29 +1,34 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — a tag-parameterised newtype used ACROSS A MODULE BOUNDARY.
-//         NOT "impl selection on a type argument": selection on a type argument
-//         works fine within one module. Isolated by the three-way experiment in
-//         `tag_newtype_operator_across_a_module_boundary` and its two controls.
+// STATUS: WORKS — the FILE NAME records the defect this cell was authored to
+//         pin. It is closed; the `# capability` block below is the machine's
+//         answer today, and it is the only claim here that is checked.
 // CELL: `+` on two same-currency `Money<USD>` locals.
 //
 // Law:     `impl Add<Money<USD>, Money<USD>, Money<USD>>` (Types.ck) is
 //          written out per tag — no blanket impl — and `Money` composes `Add`,
-//          so the bare `+` should bind to it. Same-currency arithmetic is the
+//          so the bare `+` binds to it. Same-currency arithmetic is the
 //          operation the type exists to make safe.
 // Position: both operands are LOCALS, which is the shape that works for every
 //          non-parameterised world type (`timespan_add_operator`,
 //          `date_plus_a_datespan`).
 //
-// It does not lower. That isolates the failure to the TAG: the identical
-// operand shape over `TimeSpan` — same `Add<A,B,R>` trait, same one-word `i64`
-// representation, same stdlib module — runs. So the missing piece is impl
-// selection on a type argument, not binary-operator lowering.
+// It runs 42, and the 42 is the SUM, not a constant: the tail is `c.value`, so
+// the cell observes the folded minor-unit amount — 21 + 21 out of two `0.21USD`
+// literals. It could only ever return `42` while the operator both selected the
+// tag-specific impl and lowered its body. (The tail used to be a bare `42`,
+// which proved only "it compiled"; `money_value_projection_does_not_lower`
+// closing is what made the folded amount observable, and it said so.)
+//
+// The three-cell triangle this was authored beside —
+// `tag_newtype_operator_within_one_module`,
+// `tag_newtype_operator_across_a_module_boundary` and
+// `plain_newtype_operator_across_a_module_boundary` — isolated the MODULE
+// BOUNDARY, not the tag, as the variable. All three legs now run.
 //
 // Paired with `money_equals_operator_does_not_lower` and
-// `money_show_does_not_lower`: three different trait paths (`Add`, `Equals`,
-// `Show`), one shared blocker. Three cells rather than one because they will
-// not necessarily be fixed together, and a single cell would let two of them
-// regress unnoticed.
+// `money_show_does_not_lower`: three trait paths (`Add`, `Equals`, `Show`) over
+// one receiver, kept as three cells so any one of them can regress alone.
 
 mod Main
 
@@ -31,9 +36,9 @@ fn main() -> Int {
   let a: Money<USD> = 0.21USD;
   let b: Money<USD> = 0.21USD;
   let c: Money<USD> = a + b;
-  42
+  c.value
 }
 
 # capability
 
-codegen: Unsupported
+runs: 42

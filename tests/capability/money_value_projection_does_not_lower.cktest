@@ -1,8 +1,8 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — projection on a tag-parameterised newtype across a module
-//         boundary; see `tag_newtype_operator_across_a_module_boundary` for the
-//         experiment that isolates the boundary, not the tag, as the variable.
+// STATUS: WORKS — the FILE NAME records the defect this cell was authored to
+//         pin. It is closed; the `# capability` block below is the machine's
+//         answer today, and it is the only claim here that is checked.
 // CELL: reading `.value` off a `Money<USD>` — the newtype-unwrap projection.
 //
 // Law:     `newtype Money<currency: Currency> = i64` (Types.ck), so `.value`
@@ -11,16 +11,20 @@
 // Position: the tail expression of `main`, on a value built by the newtype
 //          constructor with the tag pinned by turbofish.
 //
-// It does not lower. Every NON-parameterised world type answers `.value` here
-// — `color_ctor_value_round_trip`, `date_literal_folds_to_epoch_days`,
-// `time_literal_folds_to_nanoseconds` all read theirs — and an APP-defined
-// `newtype W<t: Tag> = i64` answers it too (probed 2026-08-12). Only the
-// stdlib's tag-parameterised world type does not.
+// It runs 42, and the answer discriminates: the tail IS the projected word, so
+// a read at the wrong offset, or a constructor that dropped its argument, could
+// not produce it. Every NON-parameterised world type answers `.value` in this
+// same position (`color_ctor_value_round_trip`, `date_literal_folds_to_epoch_days`,
+// `time_literal_folds_to_nanoseconds`), and so does an APP-defined
+// `newtype W<t: Tag> = i64`; the stdlib's tag-parameterised world type now
+// joins them.
 //
-// This is the cell the whole Money group hangs off: because `.value` is
-// unreachable, no Money cell can observe a folded amount, which is why
-// `money_usd_prefix_literal` stops at "it lowered" rather than "it folded to
-// 150". When this cell turns green those cells become checkable.
+// This is the cell the rest of the Money group hangs off: because `.value`
+// answers, a Money cell can observe a FOLDED AMOUNT rather than merely "it
+// lowered". `money_add_operator_does_not_lower` was rewritten to do exactly
+// that (its tail is now `c.value`, the folded minor-unit sum);
+// `money_usd_prefix_literal` still stops at "it lowered" and could be
+// sharpened the same way.
 
 mod Main
 
@@ -31,4 +35,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

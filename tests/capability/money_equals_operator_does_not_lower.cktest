@@ -1,9 +1,8 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — a tag-parameterised newtype used ACROSS A MODULE BOUNDARY.
-//         NOT "impl selection on a type argument": selection on a type argument
-//         works fine within one module. Isolated by the three-way experiment in
-//         `tag_newtype_operator_across_a_module_boundary` and its two controls.
+// STATUS: WORKS — the FILE NAME records the defect this cell was authored to
+//         pin. It is closed; the `# capability` block below is the machine's
+//         answer today, and it is the only claim here that is checked.
 // CELL: `==` on two `Money<USD>` locals.
 //
 // Law:     `impl Equals<Money<USD>>` (Types.ck) compares the minor-unit reps;
@@ -12,10 +11,14 @@
 //          `color_ord_and_equals_operators` and `date_ord_and_equals_operators`
 //          run in.
 //
-// It does not lower, for the same reason `+` does not: impl selection on a
-// tag-parameterised type. It gets its own cell because `Equals` is the
-// cheapest thing an author reaches for — the first wall anyone writing money
-// code hits — and because equality and arithmetic can move independently.
+// It runs 42. The `match` discriminates: a comparison that did not reach the
+// impl body, or reached it and answered wrongly, takes the `false` arm and the
+// cell reports 7.
+//
+// It keeps its own cell rather than folding into
+// `money_add_operator_does_not_lower` because `Equals` is the cheapest thing an
+// author reaches for — the first wall anyone writing money code hits — and
+// because equality and arithmetic can move independently.
 
 mod Main
 
@@ -30,4 +33,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

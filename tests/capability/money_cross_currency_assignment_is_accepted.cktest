@@ -15,11 +15,17 @@
 // It is ACCEPTED. Silently mixing currencies is the canonical example the type
 // is built to prevent, and it is exactly what happens.
 //
-// Note this is NOT reachable through arithmetic today — `money_add_operator_does_
-// not_lower` shows `+` on two Money values stops at codegen — so the observable
-// damage is currently confined to binding and passing. It widens the moment impl
-// selection on a type argument lands, which is why this cell should be closed
-// FIRST, not after.
+// The widening this cell warned about HAS HAPPENED. It used to be unreachable
+// through arithmetic — `money_add_operator_does_not_lower` stopped at codegen —
+// so the damage was confined to binding and passing. That cell runs since
+// 2026-08-18, so a mixed pair now reaches a real `Add` impl. This cell is the
+// highest-value BROKEN one in the Money group for exactly that reason.
+//
+// Its near neighbour is `tag_newtype_ctor_result_is_under_determined`, which is
+// the step BEFORE this one: there no instantiation is derived at all, so the
+// value is `Unknown` and every boundary waves it through. Here two fully
+// derived, fully declared instantiations are compared and the arguments are
+// simply not part of the comparison.
 
 mod Main
 

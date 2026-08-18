@@ -15,10 +15,11 @@
 // be 42 if the literal folded, both operands crossed inward, the `Add` impl
 // dispatched inside a non-`main` frame, and the result crossed back out.
 //
-// Note the second argument is a constructor call — legal HERE, in an argument
-// slot, while the same expression in an operator-operand slot does not lower
-// (`newtype_ctor_call_as_an_operator_operand`). Having both cells is what
-// makes that boundary visible.
+// Note the second argument is a constructor call. It was once legal only HERE,
+// in an argument slot, and not in an operator-operand slot; that boundary is
+// gone (`newtype_ctor_call_as_an_operator_operand` runs since 2026-08-18).
+// Both cells stay: the two slots are different positions and can move apart
+// again.
 
 mod Main
 

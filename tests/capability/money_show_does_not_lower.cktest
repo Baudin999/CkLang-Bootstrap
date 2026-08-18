@@ -1,9 +1,8 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — a tag-parameterised newtype used ACROSS A MODULE BOUNDARY.
-//         NOT "impl selection on a type argument": selection on a type argument
-//         works fine within one module. Isolated by the three-way experiment in
-//         `tag_newtype_operator_across_a_module_boundary` and its two controls.
+// STATUS: WORKS — the FILE NAME records the defect this cell was authored to
+//         pin. It is closed; the `# capability` block below is the machine's
+//         answer today, and it is the only claim here that is checked.
 // CELL: `Show::show` over a `Money<USD>`.
 //
 // Law:     `impl Show<Money<USD>>` (Types.ck) renders `-W.CC USD` off the
@@ -13,11 +12,16 @@
 //          what `color_show_renders_rrggbbaa`, `date_show_is_iso_civil` and
 //          the three other Show cells do on non-parameterised ones.
 //
-// It does not lower. `Types.ck` already flags this as a KNOWN GAP in prose
-// ("an app-side `Show::show(m)` on a TAG-parameterised type lowers Unsupported
-// today"); this cell is that sentence made machine-checked, so the day the
-// dispatch lands the matrix forces the note to be retired in the same commit
-// instead of quietly going stale.
+// It runs 42, and the answer is the RENDERED TEXT, not merely "it lowered":
+// the match compares `Show::show(m)` against the literal `"1.50 USD"`, so a
+// call that dispatched to the wrong impl, or rendered the minor units wrongly,
+// takes the `false` arm and reports 7.
+//
+// `Types.ck` carried this gap as prose ("an app-side `Show::show(m)` on a
+// TAG-parameterised type lowers Unsupported today"). That note is RETIRED in
+// the same commit that flips this cell — which is exactly why the cell was
+// written: a machine-checked claim retires a prose one instead of letting it
+// go stale.
 
 mod Main
 
@@ -33,4 +37,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

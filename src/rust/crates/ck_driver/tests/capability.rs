@@ -77,7 +77,7 @@ use ck_driver::run::RunError;
 ///   should land its cells alongside the change that moved them;
 /// - **deleting cells** fails too. A cell is only legitimately removed when the
 ///   law it pins stops existing; that is a deliberate act, not a side effect.
-const CELL_COUNT: usize = 437;
+const CELL_COUNT: usize = 438;
 
 #[test]
 fn capability_matrix_matches_the_compiler() {
@@ -408,7 +408,28 @@ fn collect_fixtures(dir: &Path) -> Vec<PathBuf> {
 // (`c.size` is E0718), and (3) a `composes` clause with no matching impl is
 // accepted in silence, so nothing ever asked. `len` — the runtime half of the
 // same pair — runs; the compile-time half never has.
-const BROKEN_CELL_COUNT: usize = 54;
+// Newtype-constructor typing, 2026-08-18: 54 -> 49, and `CELL_COUNT` 437 -> 438.
+// SIX cells flipped to WORKS, ONE new cell pinned BROKEN. Only one of the six
+// was earned by this commit's code change: `newtype_ctor_call_as_an_operator_operand`.
+// `ck_types::field_access::newtype_rep_ty` answered only the NAMED-TUPLE rep
+// shape, so a scalar-rep `newtype` (`DateSpan = i64`) had no constructor type,
+// its `N(r)` call synthesized `Unknown`, the coherence probe (which needs a
+// `Ty::Nominal` operand to project its key from) dropped the operand pair, and
+// lowering emitted the `Unsupported` codegen refused. Both rep shapes now come
+// out of that one function — the same one the `v.value` accessor already read.
+// The other five — `money_{add,equals,show}_operator_does_not_lower`,
+// `money_value_projection_does_not_lower`,
+// `tag_newtype_operator_across_a_module_boundary` — were ALREADY green at
+// `b5668540` and had simply never been re-run: `--test capability` is the only
+// harness that executes them and it had not run since the slices that fixed
+// them merged (plan.md §1, §6). Flipping them is reconciliation, not a fix, and
+// the distinction is written here rather than left for the next reader to infer.
+// The new cell is `tag_newtype_ctor_result_is_under_determined`: a constructor
+// on a newtype with an UNFILLED generic parameter still has no RESULT type, so
+// its value crosses a declared boundary unchecked and the Cranelift verifier is
+// what catches it. That is the deliberate residue of the same change, named
+// rather than guessed.
+const BROKEN_CELL_COUNT: usize = 49;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
