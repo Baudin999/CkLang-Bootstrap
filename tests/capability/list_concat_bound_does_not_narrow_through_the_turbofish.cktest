@@ -1,7 +1,7 @@
 # page: /Main.ck
 
-// STATUS: WORKS — the turbofish now APPLIES §1.4 and refuses; the `let` slot
-//         accepting the same narrowing is the half that is still wrong.
+// STATUS: WORKS — the turbofish APPLIES §1.4 and refuses, and so does the `let`
+//         slot: both surfaces read one law out of one module.
 // CELL: the `take ++ [v] ++ drop` cell-write, bound through the COERCION
 //       TURBOFISH.
 //
@@ -29,18 +29,28 @@
 // elements. Ten into four has no total operation, so the refusal is the law and
 // a compiler that accepted it would be claiming a bound it cannot prove.
 //
-// THE OWNER CALL SURVIVES, and it has moved, not closed. `List` has no `set`,
-// so this expression is the only spelling of a list write there is, and it is
-// now written through the surface that refuses it. The other surface still
-// accepts it — `list_concat_bound_narrows_through_a_let_slot` is green, and
-// `let joined: List<Int, 4> = …` compiles — because the `let` slot fit-gates
-// only LITERAL initializers (`check_block::coerce_into_slot` bails when the
-// initializer has no literal measure). So rule 3 is still unhonoured, but the
-// two surfaces have swapped roles: the turbofish is the strict one and the
-// `let` is the lax one, and the laxity is a bound the compiler asserts without
-// proof. Which way that closes is the owner's, and it decides how every
-// bounded-collection update in the language is written; it is pinned as
-// `a_let_slot_narrows_a_computed_bound_unchecked`.
+// THE OWNER CALL IS CLOSED, 2026-08-18, and it closed toward the strict side.
+// This section used to record the two surfaces DISAGREEING: the turbofish
+// refused and the `let` slot accepted, because `check_block::coerce_into_slot`
+// bailed on any initializer with no LITERAL measure and took the annotation
+// verbatim. Rule 3 was unhonoured and the laxity was a bound the compiler
+// asserted without proof.
+//
+// The `let` slot now reads `coerce::declared_measure` — the value's own bound,
+// the largest content it could carry — exactly as `coerce_container_into` does
+// for this surface. One law, one module, two callers:
+// `list_concat_bound_does_not_narrow_through_a_let_slot` is the SAME expression
+// through the other surface and declares the SAME `typecheck: E0715`. The pair
+// is the machine-checked form of rule 3.
+//
+// WHERE THE WRITE WENT. `List` still has no `set`, so this expression was the
+// only spelling of a list write and neither surface admits it any more. It never
+// ran either way — with the `let` slot accepting it, it stopped at `unsupported
+// Floor IR form`. The spelling that DOES run names the bound in an IMPL HEAD
+// instead of a slot, where `Prelude.ck`'s own `impl Concat<List<Int, sa>,
+// List<Int, sb>, List<Int, sa + sb>>` already puts it, and re-presents the
+// descriptor through the newtype constructor:
+// `a_bounded_list_write_through_an_impl_head`, `runs: 42`.
 //
 // Discriminates: `main` reads index 2 back, so a compiler that started
 // accepting the turbofish must also produce 42 rather than a truncated list.

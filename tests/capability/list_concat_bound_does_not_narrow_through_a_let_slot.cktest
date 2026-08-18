@@ -1,0 +1,65 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the `let` slot fit-gates a non-literal initializer against
+//         its own declared bound, so the computed 10 into the declared 4 is
+//         E0715, the same answer the turbofish surface gives.
+// CELL: the `take ++ [v] ++ drop` cell-write, bound through an ANNOTATED `let`
+//       SLOT.
+//
+// Law:     `docs/values.md` · "Self-typing and coercion" rule 3 — `let x: T = e`
+//          and `e::T` are "the SAME one coercion operation on two surfaces".
+//          §1.4 then gives that one operation its one failure: over-measure
+//          "has no operation … so it is a type error (E0715)".
+// Position: the `let` surface — the concatenation initialises a slot declared
+//          `List<Int, 4>`, inside a function whose return is also `List<Int, 4>`.
+//
+// WHAT MOVED, 2026-08-18. Until this date the narrowing was ACCEPTED here and
+// the cell was BROKEN at `codegen: Unsupported`: the front end took the
+// annotation verbatim because `check_block::coerce_into_slot` bailed the instant
+// the initializer had no LITERAL measure, and only the back half refused. That
+// early return is gone. A value the checker cannot read now measures its own
+// declared bound (`coerce::declared_measure`) — the largest content it could
+// carry — so `xs.take(i) ++ [v] ++ xs.drop(i + 1)`, whose computed bound is
+// `4 + bucket(1) + 4 = 10`, measures 10 and does not fit a `List<Int, 4>` slot.
+//
+// THIS IS THE SAME LAW THE TURBOFISH READS, not a second one. Both surfaces call
+// `ck_types::coerce`, which is why the pair
+// `list_concat_bound_does_not_narrow_through_the_turbofish` now declares the
+// identical outcome from the identical expression: rule 3's "one operation, two
+// surfaces" is what the compiler implements, and the cells are the proof.
+//
+// WHAT IT COSTS, and where the capability went. `List` has no `set`, so this
+// expression was the only spelling of a bounded-list WRITE, and it is now
+// refused at the `let` surface. It was never a WORKING write: with the
+// annotation accepted the program still died at `unsupported Floor IR form`,
+// so what the fit gate removed was a spelling that type-checked and did not
+// run. That codegen wall is no longer observable through this cell and is not
+// re-pinned — it is not one form (`ckc build` names a different span depending
+// on where the concat sits) and a cell naming a mechanism nobody measured would
+// be worse than no cell.
+//
+// The spelling that does run is `a_bounded_list_write_through_an_impl_head`:
+// the bound is named by an IMPL HEAD (`impl Write<List<Int, 4>, List<Int, 4>>`),
+// which is where `Prelude.ck`'s own `impl Concat<List<Int, sa>, List<Int, sb>,
+// List<Int, sa + sb>>` already puts it, and the body re-presents the descriptor
+// with the newtype constructor — the `List` twin of `Types.ck`'s
+// `String((| wide.value.position, wide.value.len |))` round-trip. That write
+// RUNS, which the form this cell holds never did.
+//
+// Discriminates: a compiler that went back to taking the annotation verbatim
+// reaches `codegen: Unsupported` again — the outcome this cell declared until
+// 2026-08-18 — and one that TRUNCATED the concatenation to fit reaches
+// `runs: 3`. Only the refusal is E0715.
+
+mod Main
+
+fn set_at(xs: List<Int, 4>, i: Int, v: Int) -> List<Int, 4> = {
+  let joined: List<Int, 4> = (xs.take(i::usize) ++ [v]) ++ xs.drop((i + 1)::usize);
+  joined
+}
+
+fn main() -> Int = set_at([1, 2, 3, 4]::List<Int, 4>, 2, 42)[2]
+
+# capability
+
+typecheck: E0715

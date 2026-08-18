@@ -1,0 +1,89 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the write RUNS, and it is the spelling that survives the
+//         `let`-slot fit gate: the bound is named by an IMPL HEAD, so nothing
+//         narrows and no number is asserted that the compiler did not compute.
+// CELL: writing one element of a bounded `List` and getting the SAME bound
+//       back — the replacement for `take ++ [v] ++ drop` through an annotated
+//       `let`.
+//
+// Law:     `tests/corpus/stdlib/Types.ck` — a `List<T, size>` value IS the
+//          two-word descriptor `(| position: usize, len: usize |)`, and `size`
+//          is the type-level capacity with `len ≤ size`. Nothing about a list
+//          is special; it lowers by the same generic POD-`newtype` law
+//          `String` does, so the same two moves are available to it: name the
+//          type where a name is BOUND, and re-present the rep through the
+//          newtype constructor.
+// Position: an IMPL HEAD, `impl Write<List<Int, 4>, List<Int, 4>>` — the same
+//          place `Prelude.ck` names the result bound of `++`
+//          (`impl Concat<List<Int, sa>, List<Int, sb>, List<Int, sa + sb>>`).
+//
+// WHY THIS CELL EXISTS. `List` has no `set`, and until 2026-08-18 the only
+// spelling of a bounded-list write was `let joined: List<Int, 4> = xs.take(i)
+// ++ [v] ++ xs.drop(i + 1)` — a narrowing the `let` slot accepted with no fit
+// gate at all. Closing that hole (`a_let_slot_refuses_a_narrowing_it_cannot_prove`)
+// removes the spelling, so the capability has to be shown still reachable or
+// the fix deleted a capability. It is reachable, and by a route strictly better
+// than the one it replaces: the old form type-checked and then died at
+// `unsupported Floor IR form`; this one runs.
+//
+// THE TWO MOVES, and both are conventions this stdlib already uses:
+//
+//   1. THE BOUND IS NAMED IN THE HEAD. A method signature inside an impl block
+//      spells the runtime shape only — `c: List`, not `c: List<Int, 4>` — and
+//      takes its instantiation from the head, exactly as every signature in
+//      `List.ck` does (`fn take(k: usize, c: List) -> List`). So the result type
+//      is DECLARED, never coerced, and there is no measure to gate.
+//   2. THE DESCRIPTOR IS RE-PRESENTED THROUGH THE CONSTRUCTOR.
+//      `List((| into.value.position, c.value.len |))` is the `List` twin of
+//      `Types.ck`'s `String((| wide.value.position, wide.value.len |))`
+//      round-trip — the author stating a `(position, len)` pair in the open,
+//      where a `let` annotation stated a bound in silence.
+//
+// THE DESTINATION IS A SLOT, NOT AN ACQUISITION, and that is not incidental
+// either: `Alloc::os_acquire` is condemned and its inventory is frozen
+// (architecture M1), so a write that reserved its own buffer could not be
+// written here at all. `out` is an ordinary `let`-bound list literal — a
+// reservation whose `(offset, size)` the COMPILER computed — and the body only
+// copies into it (`Bytes::copy`) and stores one word (`Floor::store`). That is
+// the slot model spelled in CkLang, which is the end state the inventory is
+// shrinking toward.
+//
+// Discriminates: the sum of all four elements, so a write that landed at the
+// wrong index and a copy that never happened are both separated from a correct
+// write — `[1, 2, 3, 4]` with 35 written at index 2 sums to 42, an uncopied
+// destination to 35, and a write at index 0 to 44. The `xs[2] == 3` guard is the
+// other half: the source is IMMUTABLE, so a write that reached back into it
+// answers 7.
+//
+// Probed 2026-08-18.
+
+mod Main
+
+trait Write<C, R> {
+  fn write_at(i: Int, v: Int, into: C, c: C) -> R
+}
+
+impl Write<List<Int, 4>, List<Int, 4>> {
+  fn write_at(i: Int, v: Int, into: List, c: List) -> List {
+    let w = c.value.len * 8::usize;
+    let dst = Region { offset: into.value.position, size: w };
+    Bytes::copy(Region { offset: c.value.position, size: w }, dst, 0, w::Int);
+    Floor::store::<Int>(Floor::address_at(dst, (i * 8)::usize), v);
+    List((| into.value.position, c.value.len |))
+  }
+}
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [1, 2, 3, 4];
+  let out: List<Int, 4> = [0, 0, 0, 0];
+  let ys = xs.write_at(2, 35, out);
+  match xs[2] == 3 {
+    true -> ((ys[0] + ys[1]) + ys[2]) + ys[3],
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

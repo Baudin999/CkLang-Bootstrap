@@ -123,6 +123,26 @@ pub(crate) fn declared_measure(source: &Ty) -> Option<u64> {
     }
 }
 
+/// The measure a **slot** fit-gates on, given whatever literal measure the
+/// surface was able to read off the value — the composition of the two answers
+/// above, and the reason it lives here rather than in either surface.
+///
+/// The order is not a preference, it is a strictness ordering: a literal's
+/// measure is the EXACT §2 count and is never larger than the type's bound
+/// (`[1, 2, 3]` measures 3 and self-types `List<Elem, 4>`), so reading it first
+/// admits every coercion the declared bound would admit and more. Falling back
+/// to [`declared_measure`] is what makes the gate total — a value with no
+/// literal to read is not thereby unmeasured, it is measured by the largest
+/// content it could carry.
+///
+/// `None` only when neither answer exists: a scalar, or an unbounded nominal.
+/// The caller reports nothing, which is correct — a scalar coercion is total by
+/// construction (`ireduce` never fails, §1.5) and an unbounded source is not a
+/// container this clause governs.
+pub(crate) fn slot_measure(literal: Option<u64>, source: &Ty) -> Option<u64> {
+    literal.or_else(|| declared_measure(source))
+}
+
 /// §1.4's container clause applied to a value the checker cannot measure — the
 /// **identity retype** of `plan_values_02.md` §5's ≤1-instruction coercion law:
 ///
@@ -299,6 +319,92 @@ mod tests {
         let got = coerce_container_into(source.clone(), &target, span(), &mut diagnostics);
         assert_eq!(got, source);
         assert!(diagnostics.is_empty());
+    }
+
+    /// The `let` slot's own composition: a literal hands over its EXACT count,
+    /// which is never larger than the bucket its type carries, so reading it
+    /// first is the strictly-more-admitting answer. `[1, 2, 3]` self-types
+    /// `List<Elem, 4>` and measures 3.
+    #[test]
+    fn a_literal_measure_wins_over_the_declared_bound() {
+        let (list_id, elem_id) = ids();
+        let elem = Ty::nominal(elem_id, Vec::new());
+        let source = list(list_id, elem, 4);
+        assert_eq!(slot_measure(Some(3), &source), Some(3));
+    }
+
+    /// The arm this whole fallback exists for: no literal to read, so the value
+    /// is measured by the largest content it could carry. Before 2026-08-18 the
+    /// `let` slot returned early here and the annotation was taken verbatim.
+    #[test]
+    fn no_literal_measure_falls_back_to_the_declared_bound() {
+        let (list_id, elem_id) = ids();
+        let elem = Ty::nominal(elem_id, Vec::new());
+        assert_eq!(slot_measure(None, &list(list_id, elem, 10)), Some(10));
+    }
+
+    /// Neither answer exists — a scalar leaf, an unbounded nominal — so the
+    /// caller reports nothing. A scalar coercion is total by construction and an
+    /// unbounded source is not a container this clause governs.
+    #[test]
+    fn an_unbounded_source_with_no_literal_has_no_slot_measure() {
+        assert_eq!(
+            slot_measure(None, &Ty::nominal(TypeId(9), Vec::new())),
+            None
+        );
+        assert_eq!(slot_measure(None, &Ty::Unknown), None);
+    }
+
+    /// The composed refusal, end to end and in the `List` shape the fix was
+    /// earned by: `xs.take(i) ++ [v] ++ xs.drop(i + 1)` computes `List<Elem, 10>`
+    /// and has no literal, so it measures 10, and 10 into a `List<Elem, 4>` slot
+    /// is over-measure — the same E0715 the turbofish surface raises for the same
+    /// pair (`a_container_narrowing_is_e0715`).
+    #[test]
+    fn an_unmeasurable_narrowing_over_measures_its_slot() {
+        let (list_id, elem_id) = ids();
+        let elem = Ty::nominal(elem_id, Vec::new());
+        let source = list(list_id, elem.clone(), 10);
+        let target = list(list_id, elem, 4);
+        let measure = slot_measure(None, &source).expect("a bounded source measures its bound");
+        assert_eq!(over_measured_bound(&source, measure, &target), Some(4));
+    }
+
+    /// The other direction of the same composition, and the reason the fallback
+    /// is conservative rather than blunt: a WIDENING still fits, so
+    /// `let s: String<128> = <a String<64>>` stays silent. A gate that refused
+    /// here would have made every legal widening an error.
+    #[test]
+    fn an_unmeasurable_widening_is_still_total() {
+        let string_id = TypeId(3);
+        let source = Ty::nominal(string_id, vec![value(64)]);
+        let target = Ty::nominal(string_id, vec![value(128)]);
+        let measure = slot_measure(None, &source).expect("a bounded source measures its bound");
+        assert_eq!(over_measured_bound(&source, measure, &target), None);
+    }
+
+    /// Equal bounds are the overwhelmingly common `let x: String = <a String>`,
+    /// and `measure > bound` is strict, so they pass — the gate refuses only a
+    /// genuine narrowing, never an identity re-bound.
+    #[test]
+    fn an_unmeasurable_identity_rebound_is_total() {
+        let string_id = TypeId(3);
+        let same = Ty::nominal(string_id, vec![value(64)]);
+        let measure = slot_measure(None, &same).expect("a bounded source measures its bound");
+        assert_eq!(over_measured_bound(&same, measure, &same), None);
+    }
+
+    /// The slot measure does NOT decide whether the clause governs: a source and
+    /// target of different element types still fall out at
+    /// [`rebound_target_bound`], so the fallback cannot manufacture a refusal for
+    /// a pair §1.4 says nothing about.
+    #[test]
+    fn the_fallback_does_not_widen_what_the_clause_governs() {
+        let (list_id, elem_id) = ids();
+        let source = list(list_id, Ty::nominal(elem_id, Vec::new()), 10);
+        let target = list(list_id, Ty::nominal(TypeId(2), Vec::new()), 4);
+        let measure = slot_measure(None, &source).expect("a bounded source measures its bound");
+        assert_eq!(over_measured_bound(&source, measure, &target), None);
     }
 
     #[test]

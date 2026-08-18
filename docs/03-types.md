@@ -107,6 +107,7 @@ one-way. Going the other direction has no operation at all:
 let a: String = "ab";
 let b: String = "cd";
 (a ++ b)::String          // E0715
+let slotted: String = a ++ b;   // E0715 — the same refusal, the other surface
 ```
 
 `++` sums the operand bounds ([below](#string)), so `a ++ b` is a `String<128>`.
@@ -120,6 +121,12 @@ error[E0715]: the value measures 128 but its declared size bound is 64
               — over-measure has no operation (a bounded container never drops
                 content)
 ```
+
+Both surfaces refuse it, and that is the point of there being two spellings of
+one operation: the annotated `let` states the target before the expression and
+the turbofish after, but neither can read content, so neither may assert a bound
+it did not compute. An annotation that narrowed in silence would be a number
+nobody proved, which is Law 1 read backwards.
 
 A program that *knows* the length fits says so explicitly, by re-presenting the
 descriptor through the newtype constructor — the round-trip `Types.ck` uses in

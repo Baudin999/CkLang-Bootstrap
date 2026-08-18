@@ -317,12 +317,30 @@ impl Walker<'_> {
     /// same reason, from the same law
     /// ([`crate::coerce::over_measured_bound`]).
     ///
-    /// A non-literal initializer has no compile-time measure (§1.4 defers the
-    /// runtime container→container copy to §5), and a scalar coercion is total by
-    /// construction (`ireduce` never fails, §1.5), so both pass silently here.
+    /// A non-literal initializer — a local, a call result, a `++` — the checker
+    /// cannot read, so it has no *literal* measure. It is **not ungated**: the
+    /// measure the compiler has for it is the value's own declared bound
+    /// ([`crate::coerce::declared_measure`]), the largest content it could
+    /// carry, and reading that as the measure is conservative in the only
+    /// direction that is safe — a widening still fits (`String<64>` into
+    /// `String<128>`), and a narrowing the compiler cannot prove is refused
+    /// rather than assumed. The bound is the capacity every later stage reserves
+    /// from and `len ≤ size` is the invariant `tests/corpus/stdlib/Types.ck`
+    /// states on the declaration line, so taking a narrower annotation verbatim
+    /// would assert a number the compiler never computed — Law 1 read backwards.
+    ///
+    /// That is the SAME measure [`crate::coerce::coerce_container_into`] hands
+    /// the turbofish surface, which is the point: §1.3 says the two surfaces are
+    /// one operation, so they read one law out of one module. There is no second
+    /// law here, only the second surface calling it — the composition itself is
+    /// [`crate::coerce::slot_measure`], so "which measure does a slot gate on"
+    /// is answered in the clause's own home rather than in this walk.
+    ///
+    /// A scalar coercion is total by construction (`ireduce` never fails, §1.5)
+    /// and an unbounded source has no measure at all; both still pass silently.
     fn coerce_into_slot(&mut self, value: ExprId, synth: &Ty, annotation: Option<&Ty>) {
         let Some(ann) = annotation else { return };
-        let Some(measure) = self.literal_measure(value) else {
+        let Some(measure) = crate::coerce::slot_measure(self.literal_measure(value), synth) else {
             return;
         };
         if let Some(bound) = crate::coerce::over_measured_bound(synth, measure, ann) {
