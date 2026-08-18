@@ -1,6 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — literal fold has no decode for an optional capture shape tag (debt #71)
+// STATUS: BROKEN — the fold parks on the optional captures, and the lexeme it would fold is captured as HOURS
 // CELL: the single-group duration literal `24s`.
 //
 // Law:     `impl Literal<TimeSpan>` (Types.ck) claims the suffix markers
@@ -10,10 +10,20 @@
 // Position: the value of a `let` at the claimed type.
 //
 // The suffix marker LEXES and the front end is clean, but the fold parks: all
-// four capture groups are optional, and `ClaimMatcher::fold` has no decode for
-// an optional shape tag (debt #71) — the same wall `Color`'s single `<a>?`
-// hits. So the whole duration roster is unfoldable, not merely its rarer
-// spellings.
+// four capture groups are optional, so the synthesized captures record is
+// poisoned to `Ty::Unknown` and `ClaimMatcher::fold` bails before it has a
+// single field to fill — the same wall `Color`'s single `<a>?` hits, described
+// in full there (debt #71). The whole duration roster is unfoldable, not merely
+// its rarer spellings.
+//
+// **The park is currently hiding a wrong value**, which is why this cell must
+// not be flipped by closing debt #71 alone. `LiteralDSL::inner_match` matches
+// only the LEADING class-and-quantifier of a capture's inner pattern and
+// silently drops the rest, so `<h: digit+ 'h'>` accepts bare digits: the marker
+// `Suffix("s")` strips the `s`, and `24` is then captured as `h` — twenty-four
+// HOURS. `timespan_multi_group_literal_does_not_lex` is the same defect one
+// stage earlier, where it makes the lex fail outright instead of succeeding
+// wrongly.
 //
 // This cell and `timespan_multi_group_literal_does_not_lex` are the two halves
 // of the duration story and they fail at DIFFERENT stages — this one at

@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the `Money<EUR>` literal, `€1.000,50`.
+//
+// Law:     `impl Literal<Money<EUR>>` (Types.ck) is a SEPARATE claim from the
+//          USD one — no blanket impl covers the currency family — with its own
+//          markers (`Marker::Prefix("€")`, `Marker::Suffix("EUR")`) and its own
+//          continental pattern `<whole: digit+ sep '.'> ',' <cents: digit{2}>`,
+//          where `,` is the DECIMAL point and `.` is the grouping separator.
+// Position: the value of a `let` at the claimed type.
+//
+// The whole EUR claim used to be unreachable, and for a structural reason
+// rather than a marker one: `,` is not an ordinary literal-body byte, and EUR's
+// decimal separator IS `,`, so no EUR amount could be scanned as one lexeme.
+// The scan window is now widened by the CLAIM'S OWN pattern characters
+// (`window_ends`, `ck_driver/src/literal_lex.rs`) — the same one mechanism that
+// reaches USD's grouping separator in `money_usd_grouped_literal`.
+//
+// This is the cell that keeps "no blanket impls" honest as a capability
+// statement: the two currencies are separate claims, so a fix that reached only
+// one of them would be visible here. It also carries the only multi-byte PREFIX
+// marker in the roster (`€`), which the prefix dispatch must match whole.
+//
+// As with every `Money` cell the folded value is unobservable from CkLang
+// (`money_value_projection_does_not_lower`); `1.000,50` folding to the same
+// `100050` minor units as the USD spelling is pinned by `ck_driver`'s
+// `typed_literal_lex` gate.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<EUR> = €1.000,50;
+  42
+}
+
+# capability
+
+runs: 42

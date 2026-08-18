@@ -1,6 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — literal fold has no decode for an optional capture shape tag (debt #71)
+// STATUS: BROKEN — an optional capture poisons the SYNTHESIZED captures record to `Unknown`, so the fold has no fields to build (debt #71)
 // CELL: the `Color` literal `#RRGGBB` in a `let` binding.
 //
 // Law:     `newtype Color = u32 composes Literal` + `impl Literal<Color>`
@@ -10,10 +10,18 @@
 //          stand.
 //
 // The claim LEXES and TYPECHECKS — the front end is clean — but the const
-// fold parks: `ClaimMatcher::fold` (`ck_driver/src/literal_lex.rs`) refuses a
-// pattern whose capture shape carries an OPTIONAL group (tag >= 10, debt #71),
-// and `Color`'s `<a: hex{2}>?` is exactly that. The literal then lowers
-// fail-soft and codegen has no Floor form for it.
+// fold parks, and it parks EARLIER than "no decode for the `?`" (measured
+// 2026-08-18). `tag_to_ty` maps an optional tag (>= 10) to `Ty::Unknown`, and
+// `Ty::named_tuple` (`ck_types/src/ty.rs`) collapses a record with any `Unknown`
+// component to a bare `Ty::Unknown` — so `Color`'s synthesized captures record
+// IS `Unknown`, and `ClaimMatcher::fold` (`ck_driver/src/literal_lex.rs`) bails
+// on its very first step, with no field symbols to build the fold's parameter
+// from. Behind that wall stand two more: the matcher writes NO span for an
+// absent optional (so the span count and the tag count disagree), and
+// `decode_capture` has no arm for a tag >= 10 (debt #71). All three are one
+// story — the `?` has no representation on the Rust side of the seam, and the
+// missing piece is content: `Option` cannot be named in Rust here. The literal
+// lowers fail-soft and codegen has no Floor form for it.
 //
 // This cell earns its place as the boundary between the two halves of the
 // literal pipeline: the matcher accepts the syntax, the evaluator cannot fold
