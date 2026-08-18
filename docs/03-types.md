@@ -1,0 +1,347 @@
+# 3. Values and types
+
+CkLang has no objects. Values are **plexes** — Douglas T. Ross's word, and the
+right one: a plex is a composite value whose shape is fully known, laid out
+where the compiler put it, carrying no identity, no vtable, and no header.
+
+There is no inheritance, no `this`, no dynamic dispatch, and no garbage
+collector. A value is bytes with a declared shape.
+
+---
+
+## The scalar leaves
+
+The irreducible machine types, declared in `Floor.ckh` as opaque leaf
+`newtype`s whose attributes *are* the ISA facts:
+
+```ck
+newtype i8   { size:  8, signed: true,  float: false }
+newtype u16  { size: 16, signed: false, float: false }
+newtype f64  { size: 64, signed: false, float: true  }
+newtype Bool { size:  8, signed: false, float: false }
+newtype bit  { size:  1, signed: false, float: false }
+newtype byte { size:  8, signed: false, float: false }
+newtype Char { size: 32, signed: false, float: false }
+```
+
+The full set: `i8 i16 i32 i64`, `u8 u16 u32 u64`, `f8 f16 f32 f64`, plus `Bool`,
+`bit`, `byte`, `Char`. There is no `int` whose width depends on the machine.
+
+`Types.ck` puts familiar names on three of them, as **fully transparent**
+aliases — `Int` *is* `i64`, the same type with the same identity everywhere:
+
+```ck
+type Int   = i64
+type Float = f64
+type Size  = u16     // the type-level bound on every collection
+```
+
+`usize` is `u64`, declared in `Floor.ckh`.
+
+## Nothing widens by itself
+
+*(DELIVERED.)* An integer literal does not become a `u8` because it appears
+where a `u8` is wanted:
+
+```
+error[E0702]: argument has type `i64`, parameter declared with type `u8`
+```
+
+Widening and narrowing are **written**, with the postfix coercion `(expr)::Type`:
+
+```ck
+fn widen(b: byte) -> Int = (b)::Int
+
+let tag: u8 = (7)::u8;
+widen((35)::byte)
+```
+
+This is Law 4 in its smallest form. A conversion that happens invisibly is a
+conversion nobody reviewed, and the whole class of "it was an `i32` on that
+machine" defects lives there. Cross-*class* conversion — integer to float — has
+no coercion at all: it goes through an explicit `Convert` trait call
+([chapter 7](07-traits.md)).
+
+---
+
+## Declaring types
+
+### `type` — an alias, and only an alias
+
+```ck
+type Small = u8
+```
+
+Transparent. `Small` and `u8` are one type, in every position, forever. It buys
+readability and nothing else — which is the point.
+
+### `newtype` — a new identity
+
+```ck
+newtype Meters = Int
+```
+
+`Meters` is *not* `Int`. It has the same representation and a different
+identity, so a function taking `Meters` will not accept an `Int`. This is where
+unit errors go to die.
+
+A `newtype` has three body forms, all live in the standard library:
+
+```ck
+newtype Meters = Int                      // the aliasing form
+newtype i8 { size: 8, signed: true, … }   // the leaf form — attributes are ISA facts
+newtype Set<T, size: Size> composes Collection<T, size>, Equals, Show
+                                          // composes-only
+```
+
+### `record` — a named product
+
+```ck
+record Boxed { at: Int, tag: Small }
+```
+
+Constructed with the type name and every field:
+
+```ck
+let b: Boxed = Boxed { at: 40, tag: (7)::u8 };
+```
+
+Read with `.`:
+
+```ck
+b.tag
+```
+
+A record's fields may carry defaults (`record R { a: Int = 1 }`). A record may
+declare up to 64 fields — a declared language limit, seeded from the corpus and
+ratcheted, not a magic number.
+
+**A record's field cannot take its capacity from another field.** That is an
+ordinary consequence of Law 1 and it has consequences elsewhere: it is why a
+build manifest's record can hold measurements but never a measured list
+([chapter 16](16-calculator.md)).
+
+### `data` — a union of cases
+
+```ck
+data Tree {
+   Leaf,
+   Node(Int),
+}
+```
+
+Cases may carry positional payloads. Construct and match by qualified case name:
+
+```ck
+Tree::Node(42)
+```
+
+```ck
+match t {
+   Tree::Leaf    -> 0,
+   Tree::Node(v) -> v,
+}
+```
+
+The layout is a tagged union, and `ckc sizes` shows the arithmetic:
+
+```
+data Tree                     16 B
+  the cases share one region: max(cases) + tag
+  Leaf: Tree::Leaf            8 B
+  Node: Tree::Node            16 B
+```
+
+### The named tuple
+
+A record-like product with optional labels, spelled `(| … |)`:
+
+```ck
+type Pair = (| Int, Int |)
+newtype String<size: Size> = (| position: usize, len: usize |)
+```
+
+It is **sealed** — it can never be used in a trait — which is what keeps it a
+representation rather than an interface. Labels are optional; both
+`(| Int, Int |)` and `(| position: usize, len: usize |)` are lawful.
+
+### `const`
+
+```ck
+const K: Int = 4;
+const instances: List<Tuple<TypeRef, Int>> = [
+  (| AssertActor::AssertActor, 1 |)
+];
+```
+
+The trailing `;` is mandatory; without it the declaration is `E0086`.
+
+---
+
+## Collections carry their bound in the type
+
+There is no `List<Int>`. Every collection carries its maximum size at the type
+level:
+
+```ck
+List<T, size>        a bounded homogeneous sequence
+Map<K, V, size>      a bounded key → value map
+Set<T, size>         a bounded set
+String<size>         a bounded byte string
+```
+
+```ck
+let xs: List<Int, 4> = [1, 2, 3, 4];
+xs[1]
+```
+
+*(DELIVERED — list literals and indexing compile and run. A **size-polymorphic**
+`fn` — one taking `List<Int, n>` for a parameter `n` — type-checks but reaches
+`codegen: Unsupported`; see [chapter 15](15-gaps.md).)*
+
+The bound spine is two traits, and they are ordinary declarations in
+`Types.ck` — not compiler knowledge:
+
+```ck
+trait Sized<T, size: Size> {
+   fn size_of(c: T) -> Size
+}
+
+trait Collection<T, size: Size> composes Sized<T, size> {
+   fn len(c: T) -> usize            // the live count, always ≤ size
+}
+```
+
+### Capacity is not length
+
+`size` is the type-level **capacity**; `len` is the live count, and `len ≤ size`
+always. A `List<Int, 64>` holding three items is still 64 wide in memory — that
+is Law 1 — and knows it holds three.
+
+The representation is spelled, in the language, in `Types.ck`:
+
+```ck
+newtype List<T, size: Size> = (| position: usize, len: usize |)
+   composes Collection<T, size>, Equals, Ord, Show, Concat
+```
+
+Two words: where the content is, and how much of it is live. `String` carries
+the identical pair, and that is not a coincidence to be documented — it is one
+declaration read by one resolver, twice.
+
+`len` is a **trait method**, not a module function, so it is called through the
+trait *(DELIVERED — fixture `docs/examples/list_len`, mirroring capability cell
+`list_fn_len`, `runs: 42`)*:
+
+```ck
+let xs: List<Int, 8> = [1, 2, 3];
+match Collection::len(xs) == 3::usize {
+  true  -> 42,
+  false -> 7
+}
+```
+
+`List::len(xs)` is `E0301`, "cannot find `len` in module `List`" — there is no
+module function by that name, and that is Law 2 rather than an omission: `len`
+belongs to `Collection`, and a second spelling in a module would be a second
+meaning.
+
+> **A note on which standard library you are reading.** This works against **this
+> repo's oracle** (`tests/corpus/stdlib`), which carries the `Collection` impls.
+> The *self-hosted* standard library in the sibling repo does not yet — see
+> [chapter 13](13-floor.md#two-standard-libraries).
+
+### `String`
+
+`String` is structurally **non-empty**; the empty case is its own type,
+`EmptyString`. Bare `String` is a locked same-name alias for `String<64>`,
+resolved by arity: `String` finds the default, `String<N>` finds the
+parameterized newtype.
+
+`++` concatenates, and **the result bound is the sum of the operand bounds** —
+`String<2> ++ String<3>` has type `String<5>`. The bound is arithmetic on types,
+computed at compile time. `+` is purely numeric and never means concatenation;
+one symbol, one job.
+
+---
+
+## Unions of types
+
+A type *is* an `or`-union; a single atom is the degenerate one-member case:
+
+```ck
+Error or NoCause
+```
+
+You see this in `trait Error`, whose `cause` field is "the in-scope handled
+error, else `NoCause`" — an ordinary union, not a nullable pointer.
+
+`or` is the one word-operator that produces a type. `and` is constraint-only,
+and appears in `where` clauses:
+
+```ck
+fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+
+fn ireduce<From, To>(x: From) -> To
+   where From is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+     and To   is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+```
+
+## `Option`, and what is deliberately absent
+
+```ck
+data Option<T> {
+   None,
+   Some(T),
+}
+```
+
+`Option` is the ordinary "maybe a value" and **never an error envelope**. There
+is no `Result`, no `Either`, no `Err<T>` wrapper anywhere in the language.
+
+Errors are *data*, returned in an `or`-union or raised. That is
+[chapter 8](08-errors.md).
+
+## Generic parameters, and const generics
+
+Type parameters go in `<…>`; a parameter may be a **type** or a compile-time
+**value**:
+
+```ck
+fn sum<n>(xs: List<Int, n>, count: Int) -> Int { … }
+newtype String<size: Size> = …
+```
+
+A size parameter is a number the compiler knows, so `String<sa + sb>` and
+`explore::<n - 1>` are lawful spellings — const-generic arithmetic is part of
+the type language.
+
+The **turbofish** `::<…>` is the universal explicit pin, in postfix position:
+
+```ck
+Floor::iadd::<i8>(a, b)
+Actor::start::<Counter::Counter>()
+```
+
+## Sizes are visible
+
+Every type declaration is priced by `ckc sizes`, and nothing is padded to a
+convenient boundary unless the machine requires it:
+
+```
+type Small                    1 B
+newtype Meters                8 B
+  = i64                       8 B
+record Boxed                  9 B
+  at: i64                     8 B
+  tag: u8                     1 B
+data Tree                     16 B
+  the cases share one region: max(cases) + tag
+```
+
+`record Boxed` is **9 bytes**, not 16. A declaration the compiler cannot price
+is reported *as* unbounded and never given a number.
+
+---
+
+**Next:** [Bindings and mutation](04-bindings.md)

@@ -1,0 +1,6 @@
+# ch.9, ch.11 — one region: state + mailboxes. 16 + 16 x 16 = 272
+check clean
+sizes actor Counter                                    304 B
+sizes state                                          32 B
+sizes receive<Ping> x 16 slots of 16 B
+sizes mailbox                                        272 B

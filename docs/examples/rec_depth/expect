@@ -1,0 +1,5 @@
+# ch.1, ch.5, ch.11 — a bounded cycle reserves frame x (N+1): 9 x 9 = 81
+check clean
+sizes rec<8>: a bounded cycle reserves frame x (N+1)
+sizes frame (this activation)     9 B
+sizes stack (deepest call chain)  81 B

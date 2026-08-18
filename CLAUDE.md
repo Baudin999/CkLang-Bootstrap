@@ -70,10 +70,10 @@ can be reproduced from, which is what `CKC_BOOTSTRAP_COMMIT` is for.
 ## 4. Gates
 
 `./scripts/test.sh` — it sequences the leg scripts (`test-unit-tests.sh`,
-`test-corpus-test-run.sh`, `test-capability.sh`) and runs every one of them
-even when an earlier leg is red. Each leg computes the shared rotating CPU
-mask itself and refuses if the degraded core is back online, so there is no
-wrapper to go through and none to forget: `test-rotate.sh` and
+`test-corpus-test-run.sh`, `test-capability.sh`, `test-docs.sh`) and runs every
+one of them even when an earlier leg is red. Each leg computes the shared
+rotating CPU mask itself and refuses if the degraded core is back online, so
+there is no wrapper to go through and none to forget: `test-rotate.sh` and
 `rotate-exec.sh` were deleted when that duty moved into the legs.
 
 The gate PRINTS what it does not yet cover, on every run. The legs are
@@ -96,18 +96,45 @@ commands is deleted. Builds
 honour `src/rust/.cargo/config.toml` `[build] jobs` — never raise it. See
 `cpu_broken.md`.
 
-## 6. What is deliberately NOT here
+## 6. `docs/`, and what is deliberately NOT here
 
-**`docs/` exists in NEITHER repo.** It was deleted here in `07a49fef` and was
-never added to `~/Projects/CkLang`; `ck_docs_linkchecker` was deleted with it
-(owner) because it could never go green. This section used to say the directory
-"stays in the CkLang repo and is the single source of truth" — that sentence was
-false the day it was written, and a false claim about where the truth lives is
-worse than no claim (Law 3). It is recoverable only from history, at
-`07a49fef^`. A doc comment that cites a `docs/…` file therefore cites something
-no checkout contains: cite the in-repo authority instead — `Grammar.ckx`, the
-stdlib units, a capability cell, a trap file — or name the doc in prose without
-linking it, so the reader is not sent to a path that does not exist.
+**`docs/` is back HERE, and only on one condition** (owner, 2026-08-18). It was
+deleted in `07a49fef` and `ck_docs_linkchecker` went with it (owner) because it
+could never go green. Before that, this section claimed the directory "stays in
+the CkLang repo and is the single source of truth" — false the day it was
+written, and a false claim about where the truth lives is worse than no claim
+(Law 3). The pre-deletion tree is recoverable at `07a49fef^`.
+
+What exists now is **the Book of CkLang** (`docs/README.md` + 16 chapters), and
+the condition is that it is a GATED artifact, not prose:
+
+  · every DELIVERED claim is a runnable project under `docs/examples/`, paired
+    with the outcome it must produce;
+  · `scripts/test-docs.sh` is a leg of `./scripts/test.sh` (§4), so the book is
+    reconciled on every gate run — a chapter that states something the compiler
+    does not do turns the gate RED;
+  · it is strict in BOTH directions, like the capability matrix: the fixture
+    pinning a DESIGNED gap fails when that gap CLOSES, because the chapter
+    documenting the gap is then wrong;
+  · a behavioral sentence carries **DELIVERED** or **DESIGNED**, or it is a
+    defect in the book.
+
+That is the whole difference from what was deleted: the old `docs/` made claims
+no machine read. This one cannot.
+
+**Paths in `docs/` carry a repo prefix.** A citation that sends a reader to a
+path their checkout does not contain is the same defect as the sentence above:
+bare paths are THIS repo, and `CkLang:` prefixes the sibling. The same applies
+to doc comments in code — cite the in-repo authority (`Grammar.ckx`, the stdlib
+units, a capability cell, a trap file) or name a sibling-repo file in prose
+without linking it.
+
+**The book is gated against THIS repo's oracle** (`tests/corpus/stdlib`), which
+is a 38-unit superset of the sibling's 20-unit self-hosted stdlib — `Floor.ckh`
+is byte-identical, `Types.ck` and `Prelude.ck` are not, and `Alloc`/`Arena`
+exist here and are excised there. Where a claim depends on which library is
+loaded, the chapter says which one (`docs/13-floor.md` · "Two standard
+libraries").
 
 `tests/corpus_pure/` (now `tests/corpus/` there) is the SELF-HOSTED compiler's
 oracle and answers to that repo; the oracles here answer to this one.

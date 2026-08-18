@@ -1,0 +1,3 @@
+# ch.3 — `len` is a live count, and it is a TRAIT method, not a module fn.
+# Mirrors capability cell `list_fn_len` (runs: 42).
+check clean

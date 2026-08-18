@@ -1,0 +1,225 @@
+# 15. What is not delivered
+
+A reference manual that describes only what works is a sales brochure. This
+chapter is the other half, and under Law 3 it is the more important one: a gap
+recorded as prose is a gap nobody notices closing, and its workarounds outlive
+it forever.
+
+Everything here is **DESIGNED** — the language declares it, and the pinned
+bootstrap compiler does not deliver it.
+
+---
+
+## The mechanism
+
+Two ledgers, both machine-checked, both ratchets.
+
+### `CkLang:tests/gaps/` — fourteen probes
+
+Each is the smallest program that exhibits one gap, carrying the diagnostic it
+currently produces and one line saying what it costs:
+
+```ck
+//! expect check E0124
+//! blocks  a loop bound that IS its plex's capacity
+```
+
+```sh
+CK_STDLIB=src/cklang/stdlib tests/gaps/run.sh   # in ~/Projects/CkLang
+```
+
+Three verdicts: `OPEN`, `CLOSED`, `DRIFTED`. `CLOSED` is not just good news — it
+is a **work item**, because the workarounds that gap justified can now be
+deleted.
+
+### The capability matrix's BROKEN queue
+
+**45 of the 440 cells** in `tests/capability/` carry
+`STATUS: BROKEN` — valid, intended CkLang the compiler does not deliver, each
+pinned with the law it violates and the position at which it fails.
+
+The count is enforced by a test. It ratchets **down** and never up, and a cell
+fixed means the count lowered in the same commit.
+
+---
+
+## The one defect with six faces
+
+**A compile-time integer is not first-class where a literal is.**
+
+| probe | diagnostic | what it costs |
+|---|---|---|
+| `01-const-in-size` | unresolved type | a generated manifest; every bound written twice |
+| `02-projection-in-size` | `E0020` | a manifest whose shape is a record |
+| `03-generic-type-alias` | `E0752` | a readable name for a byte plex |
+| `04-alias-as-field` | unbounded | naming a plex once and using it in a record |
+| `05-while-const-generic` | `E0124` | a loop bound that **is** its plex's capacity |
+| `06-const-generic-as-value` | `E0301` | a capacity check written against the capacity |
+
+Six probes, one fix. Close it and every "two places, one number" comment in the
+tree goes with them.
+
+The rule is sharper than it first looks. A bare path in a size position —
+`List<Int, N>` — already parses. A **projection** — `List<Int, r.a>` — does not;
+it fails at the `.`, inside the generic list. So the rule is not "constants in
+size positions," which would leave projection as a special case. It is
+**constant expressions in size positions, projections included.** Supporting the
+path but not the projection would itself be the carve-out Law 2 forbids.
+
+**This is the gap to fix first**, and the reason is structural: generated bounds
+are constants by nature, so a language that cannot spell a size with the constant
+that computes it cannot have a build manifest at all — and cannot have the
+`init`/`main` split that [chapter 16](16-calculator.md) is about.
+
+---
+
+## The rest of the probe ledger
+
+| probe | diagnostic | what it costs |
+|---|---|---|
+| `07-match-over-union` | `UnsupportedMatch` | the language's own recoverable-error idiom |
+| `08-for-over-list` | `ForIterable` | a bound that comes from the data |
+| `09-with-mut-record` | `WithMutTarget` | a plex carrying its own changing state |
+| `10-actor-reader-expr-body` | `E0722` | a one-line reader on an actor |
+| `11-two-actors-one-page` | `E0304` | writing a pipeline where it is legible |
+| `12-range-view` | `E0735` | a typed view — and the retirement of `Region` |
+| `13-list-length` | `E0728` | a list knowing its own length |
+
+Two notes on that table, because both corrections were sharper than the belief
+they replaced:
+
+- **`03`** looked like "a generic `type` alias loses its bound." The real
+  diagnostic is `E0752`: an alias cannot declare a const-generic parameter **at
+  all**. Narrower, and actionable.
+- **`12`** looked like "a range index does not parse." The real diagnostic is
+  `E0735`: ranges *are* grammatical; what is missing is a range as an **index**
+  answering a plex.
+
+`13` is not a compiler gap at all — it is missing code. The `Collection` impls
+exist in the corpus standard library and have not been ported to the
+self-hosted one.
+
+---
+
+## Beyond the probes
+
+### `for` does not lower
+
+Worth its own heading because it is the one that will surprise you soonest.
+Neither `for x in xs` nor `for i in 0..n` lowers today:
+
+```
+fn total                      72 B + unbounded
+  call.0.<body>: ForIterable — the body did not lower, so its allocations are unknown
+```
+
+and any function reaching it fails `E0760`. **Write `while<N>`.**
+
+### Generic instantiation through the backend
+
+Traits and impls over concrete types are delivered. Size-polymorphic functions
+check but do not reach the container:
+
+```ck
+fn total<n: Size>(xs: List<Int, n>) -> Int { xs[0] }
+```
+
+```
+codegen: Unsupported
+```
+
+*(cells `const_generic_fn_call`, `bounded_generic_dispatch_does_not_lower`)*. A
+generic reached with no manifest instantiation gets its own stage word —
+`monomorphize: NoInstantiation` — because it is a template nobody asked to be
+stamped, not a construct the backend cannot emit.
+
+### `trait Error`'s own contract, both directions
+
+Two cells state the whole finding, and they are worth two lines rather than one
+because they are two different claims about the mixin:
+
+- `composes_error_does_not_accept_its_required_hint` — `E0718`, "no field
+  `hint`". The one field the trait **requires the author to supply** cannot be
+  supplied.
+- `composes_error_does_not_deliver_stacktrace` — the compiler-provided side does
+  not arrive either.
+
+*The compiler delivers neither what it promised to provide nor what it demanded
+the author provide.* The live consequence is visible in the standard library:
+every `Panic::raise` passes its hint as a **separate argument** rather than as
+the field the trait declares.
+
+### An actor's call stack is not composed
+
+```
+call stack   NOT COMPOSED (→ plan_call_stack)
+```
+
+An actor's region does not yet reserve space for its handlers' deepest call
+chains. Stated in the report rather than filled with a plausible number.
+
+### A crash reports no call stack
+
+An untrapped raise three frames down prints one line — the payload's qualified
+name and the author's hint. The crash **is** observed and the process **does**
+die with `101`; what the report *contains* is the open question, and the `Frame`
+ring is the shape waiting for it.
+
+### The two-root split
+
+`init` roots, `unspecified` effects and `List<T, ?>` are all designed and none
+are implemented. See [chapters 2](02-programs.md), [10](10-effects.md)
+and [16](16-calculator.md).
+
+### `.ckx` — the grammar cannot compile itself
+
+Six constructs in `Grammar.ckx` are measured unreachable, each pinned by a cell
+([chapter 14](14-grammar.md)). The most interesting is the fourth: CkLang has
+`fn rec<N>` for value-level recursion but **no type-level depth marker**, so a
+recursive `data` sizes as unbounded. That is a genuine hole in Law 1's coverage
+of the type language, not an oversight in a pass.
+
+---
+
+## Law 5 has no implementation at all
+
+**No STEP count appears anywhere in this tree** — not in the standard library,
+not in the self-hosted compiler, not in the bootstrap. One of the five Laws is
+entirely unbuilt, and this book says so rather than implying otherwise.
+
+The blocker is precise and it is a Law-4 problem, not an engineering one.
+`while<N>` bounds each loop **individually**, so a scanner whose inner loop
+shares the outer loop's advancing cursor declares `n × n` where the truth is
+`n`. Law 4 says over-cover is as wrong as under-cover, so a quadratic claim over
+a linear scanner is not conservative — it is wrong, by a factor of the input.
+
+An exact count needs a **decreasing measure** rather than a per-loop ceiling:
+
+```
+while cond decreases (live - at) { … }
+```
+
+which gives termination and the count together — and would **retire** `while<N>`
+rather than extend it.
+
+Two adjacent facts, stated because they are better said out loud than
+discovered:
+
+- An `init` root carries no STEP claim, so a *build* can hang where a program
+  cannot. That is the one place the Laws deliberately do not reach.
+- `main` carries none either, **and that one is not deliberate.**
+
+---
+
+## How to read this chapter in six months
+
+If a row here is still accurate, its probe is still `OPEN` and its cell still
+says `BROKEN`. If a row has quietly become false, the probe reports `CLOSED` or
+the cell count refuses to ratchet, and the build fails.
+
+That is the only guarantee this chapter can offer, and it is the only kind worth
+offering.
+
+---
+
+**Next:** [Worked example: the calculator](16-calculator.md)

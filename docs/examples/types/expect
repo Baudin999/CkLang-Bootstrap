@@ -1,0 +1,5 @@
+# ch.3, ch.11 — a record is 9 B, not padded to 16; a data is max(cases) + tag
+check clean
+sizes record Boxed                  9 B
+sizes data Tree                     16 B
+sizes the cases share one region: max(cases) + tag
