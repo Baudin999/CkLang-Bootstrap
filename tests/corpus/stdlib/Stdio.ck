@@ -5,8 +5,9 @@
 // libc, no `ck_rt`, no `= intrinsic`, no floor change: the leaves this unit
 // needs have been in `Floor.ckh` since the IO widening (owner, 2026-07-19).
 //
-// DEPENDENCIES: `Floor`, and the four Alloc-free selectors of `Bytes` (`at`,
-// `put`, `of_str`, `str_len`). `Alloc` is NOT among them, on purpose — it is
+// DEPENDENCIES: `Floor` (the two syscall leaves and nothing else), `Mem` (every
+// word read or written at an offset), and the four Alloc-free selectors of
+// `Bytes` (`at`, `put`, `of_str`, `str_len`). `Alloc` is NOT among them — it is
 // CONDEMNED (Alloc.ckh, #49/#52) and the self-hosted stdlib excises it, so a
 // console resting on it would not port. That is what costs this file its `++`
 // (allocates) and its `Prelude::show_i64` (allocates): `line` writes twice and
@@ -118,11 +119,11 @@ fn write_int(fd: i64, scratch: Region, n: Int) -> Unit {
 // at `limit`. The zeroing matters — a `ctl` reused across two streams would
 // otherwise start with the previous one's cursor.
 fn prepare(ctl: Region, cap: Int, limit: Int) -> Unit {
-  Floor::store::<Int>(Floor::address_at(ctl, 0::usize), 0);
-  Floor::store::<Int>(Floor::address_at(ctl, 8::usize), 0);
-  Floor::store::<Int>(Floor::address_at(ctl, 16::usize), cap);
-  Floor::store::<Int>(Floor::address_at(ctl, 24::usize), limit);
-  Floor::store::<Int>(Floor::address_at(ctl, 32::usize), 0)
+  Mem::write::<Int>(ctl, 0::usize, 0);
+  Mem::write::<Int>(ctl, 8::usize, 0);
+  Mem::write::<Int>(ctl, 16::usize, cap);
+  Mem::write::<Int>(ctl, 24::usize, limit);
+  Mem::write::<Int>(ctl, 32::usize, 0)
 }
 
 // Prepare `ctl` over a buffer the caller has ALREADY filled with `filled`
@@ -131,16 +132,16 @@ fn prepare(ctl: Region, cap: Int, limit: Int) -> Unit {
 // This is scripted console input, and it is why the `Console` effect's test
 // mock has nothing to fake on the read side (Console.ckh).
 fn script(ctl: Region, filled: Int, limit: Int) -> Unit {
-  Floor::store::<Int>(Floor::address_at(ctl, 0::usize), filled);
-  Floor::store::<Int>(Floor::address_at(ctl, 8::usize), 0);
-  Floor::store::<Int>(Floor::address_at(ctl, 16::usize), 0);
-  Floor::store::<Int>(Floor::address_at(ctl, 24::usize), limit);
-  Floor::store::<Int>(Floor::address_at(ctl, 32::usize), 0)
+  Mem::write::<Int>(ctl, 0::usize, filled);
+  Mem::write::<Int>(ctl, 8::usize, 0);
+  Mem::write::<Int>(ctl, 16::usize, 0);
+  Mem::write::<Int>(ctl, 24::usize, limit);
+  Mem::write::<Int>(ctl, 32::usize, 0)
 }
 
 // The last `read_line` result: the byte count, or -1 at end of input. THE way
 // to read it after `Console::read_line`, whose operation cannot return one.
-fn last_len(ctl: Region) -> Int = Floor::load::<Int>(Floor::address_at(ctl, 32::usize))
+fn last_len(ctl: Region) -> Int = Mem::read::<Int>(ctl, 32::usize)
 
 // ── Input ─────────────────────────────────────────────────────────────────
 
@@ -160,9 +161,9 @@ fn read_chunk(buf: Region, cap: Int) -> Int = Floor::read_bytes(0::i64, buf, cap
 // and the two `ctl` words are stored exactly once, so the cursor cannot be
 // left half-advanced by any path.
 fn read_byte(ctl: Region, buf: Region) -> Int {
-  let fill   = Floor::load::<Int>(Floor::address_at(ctl, 0::usize));
-  let cursor = Floor::load::<Int>(Floor::address_at(ctl, 8::usize));
-  let cap    = Floor::load::<Int>(Floor::address_at(ctl, 16::usize));
+  let fill   = Mem::read::<Int>(ctl, 0::usize);
+  let cursor = Mem::read::<Int>(ctl, 8::usize);
+  let cap    = Mem::read::<Int>(ctl, 16::usize);
   let spent  = match cursor >= fill { true -> 1  false -> 0 };
   let got    = match spent == 1 { true -> Floor::read_bytes(0::i64, buf, cap::i64)::Int  false -> fill };
   let fill2  = match spent == 1 { true -> got  false -> fill };
@@ -173,8 +174,8 @@ fn read_byte(ctl: Region, buf: Region) -> Int {
   // the dead path, where its value is discarded.
   let safe   = match pos < fill2 { true -> pos  false -> 0 };
   let b      = Bytes::at(buf, safe)::Int;
-  Floor::store::<Int>(Floor::address_at(ctl, 0::usize), match live == 1 { true -> fill2  false -> 0 });
-  Floor::store::<Int>(Floor::address_at(ctl, 8::usize), match live == 1 { true -> pos + 1  false -> 0 });
+  Mem::write::<Int>(ctl, 0::usize, match live == 1 { true -> fill2  false -> 0 });
+  Mem::write::<Int>(ctl, 8::usize, match live == 1 { true -> pos + 1  false -> 0 });
   match live == 1 { true -> b  false -> 0 - 1 }
 }
 
@@ -192,7 +193,7 @@ fn read_byte(ctl: Region, buf: Region) -> Int {
 // The `while<65536>` bound is one region's capacity, the same ceiling
 // `Bytes::copy` declares; `limit` cuts the loop far below it in practice.
 fn read_line(ctl: Region, buf: Region, out: Region) -> Int {
-  let limit = Floor::load::<Int>(Floor::address_at(ctl, 24::usize));
+  let limit = Mem::read::<Int>(ctl, 24::usize);
   let mut n: Int = 0;
   let mut done: Int = 0;                 // 0 scanning · 1 line complete · 2 input over
   while<65536> done == 0 {
@@ -220,6 +221,6 @@ fn read_line(ctl: Region, buf: Region, out: Region) -> Int {
     true  -> match n > 0 { true -> n  false -> 0 - 1 }
     false -> n
   };
-  Floor::store::<Int>(Floor::address_at(ctl, 32::usize), len);
+  Mem::write::<Int>(ctl, 32::usize, len);
   len
 }

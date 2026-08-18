@@ -1,0 +1,54 @@
+mod Mem
+
+"""
+Mem — typed access to memory, and nothing else. The public surface; the
+implementation is in Mem.ck.
+
+THE TIER. `Floor` is the machine: `address_at`, `load`, `store` are three
+separate leaves, and a unit that wants one word at one offset spells all three.
+`Alloc` is where memory COMES FROM — `mmap`, the `(offset, size)` fence, the
+bump cursor. Between them there was nothing, so every unit above the floor that
+merely wanted to read a word reached past the tier that should have had the
+operation, down to the machine, and spelled the leaves itself. `Mem` is that
+missing tier: given a `Region` and a byte offset, read or write a value of a
+declared type. It acquires nothing, releases nothing, and carves nothing.
+
+WHY IT IS NOT IN `Alloc`. These three functions were `Alloc.ck:68-70` and had
+been since the region library landed. `Alloc` is **CONDEMNED** (Alloc.ckh line 4
+— IST scaffolding, never SOLL, rulings #49 / #52) and the self-hosted standard
+library excises it altogether, so everything in it dies with it. Two of these
+three allocate nothing and have nothing to do with allocation: they are load and
+store *with a type and an offset*, the ordinary way any unit above the floor
+should touch memory. A unit named for allocation holding an accessor is a
+taxonomy error, and taxonomy errors in a standard library are not cosmetic —
+they decide what a downstream unit is allowed to depend on. `Stdio` may not
+depend on `Alloc` (it would not port), so it paid 36 floor occurrences for a
+word at an offset. Leaving the condemned unit BEFORE it dies rather than with it
+is the whole point; `Alloc::address` / `read` / `write` remain as one-line
+forwarders to here, so no existing caller moved. See `fix_console.md` item 1.
+
+ONE DEPENDENCY. `Floor`, and only `Floor`. That is the property that makes this
+unit usable from anywhere — it holds zero condemned sites by construction, and
+no unit taking it on inherits a dependency on the allocator.
+
+THE SHARPER ARGUMENT. `tests/capability/a_floor_load_in_a_test_fn_body_does_not_lower`
+exists because `Floor::load` written directly in a `test fn` body reaches
+codegen unresolved, while the same load through a cross-module `fn` lowers on
+both entries. `Mem::read` IS that cross-module `fn`. A right surface would have
+routed around that defect without anyone noticing it: a wrong surface does not
+merely read badly, it walks its users into bugs the right one never reaches.
+"""
+
+/// <summary>The one absolute address: `r`'s base plus `at`. Computed at the
+/// access boundary and consumed immediately by a load or store — never stored,
+/// never crossing a send (`plan_values_02` §4: everything is offsets).</summary>
+fn address(r: Region, at: usize) -> Address
+
+/// <summary>Read the `T` at byte offset `at` in `r`. The element type rides the
+/// method — `Address` is not generic (Types.ck) — so `T` is what makes a bare
+/// word a value.</summary>
+fn read<T>(r: Region, at: usize) -> T
+
+/// <summary>Write `value` at byte offset `at` in `r` — the mirror of
+/// `read`.</summary>
+fn write<T>(r: Region, at: usize, value: T) -> Unit

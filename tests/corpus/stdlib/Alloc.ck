@@ -59,15 +59,18 @@ fn os_release(r: Region) -> Unit = Floor::munmap(r.offset, r.size)
 fn slice(r: Region, at: usize, len: usize) -> Region = Region { offset: r.offset + at, size: len }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Value access — an `Address` is the one absolute address, computed at the access
-//  boundary and consumed immediately. `read`/`write` are the typed doorway over
-//  the `Floor` load/store leaves; the element type rides the method (`Address` is
-//  NOT generic, Types.ck), so `T` is what makes a bare word a value.
+//  Value access — MOVED OUT, and these three are forwarders. The bodies are now
+//  `Mem.ck`: typed access to memory is not allocation, and it must not die when
+//  this unit does (Mem.ckh, `fix_console.md` item 1). They stay here as
+//  one-liners because many units and corpus apps call them by these names; the
+//  deletion is a separate decision and has not been taken. New code should
+//  spell `Mem::` — `Mem` depends on `Floor` and nothing else, so a unit that
+//  must not depend on this one (`Stdio` cannot; it would not port) can use it.
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn address(r: Region, at: usize) -> Address          = Floor::address_at(r, at)
-fn read<T>(r: Region, at: usize) -> T              = Floor::load::<T>(Floor::address_at(r, at))
-fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor::store::<T>(Floor::address_at(r, at), value)
+fn address(r: Region, at: usize) -> Address          = Mem::address(r, at)
+fn read<T>(r: Region, at: usize) -> T              = Mem::read::<T>(r, at)
+fn write<T>(r: Region, at: usize, value: T) -> Unit = Mem::write::<T>(r, at, value)
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Arena — the per-dispatch scratch. A bump cursor over a fenced region: `alloc`

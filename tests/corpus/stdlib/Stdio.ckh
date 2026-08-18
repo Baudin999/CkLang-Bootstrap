@@ -16,9 +16,14 @@ buffered fd-0 reader with a two-word control block. An app writing its own
 line reader is the standard library admitting it has no console, so the reader
 is here, once, and that app's shape is what the input half below is.
 
-TWO DEPENDENCIES, AND `Alloc` IS NOT ONE. This unit reaches `Floor` and the
-four Alloc-free selectors of `Bytes` (`at`, `put`, `of_str`, `str_len`), and
-nothing else. That is deliberate and it is a portability contract, not taste:
+THREE DEPENDENCIES, AND `Alloc` IS NOT ONE. This unit reaches `Floor` (twice —
+`write_bytes` and `read_bytes`, the two syscalls it exists to make), `Mem` for
+every word it reads or writes at an offset, and the four Alloc-free selectors
+of `Bytes` (`at`, `put`, `of_str`, `str_len`). Nothing else. `Mem` arrived
+after this unit did and took its floor traffic from 43 occurrences to 7
+(`fix_console.md` item 1): the missing tier was the reason the other 36 were
+ever spelled here. That the list excludes `Alloc` is deliberate, and it is a
+portability contract, not taste:
 `Alloc` is CONDEMNED (Alloc.ckh, #49/#52) and the self-hosted stdlib excises it
 altogether, so a console built on it would not port. The two costs are visible
 in this file's shape — no `++` (its `Concat` impl mmaps per call, Prelude.ck),

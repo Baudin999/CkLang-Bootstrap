@@ -198,15 +198,16 @@ in. See [chapter 9](09-actors.md).
 Everything else is written in CkLang, over these leaves. Nothing above the floor
 is `= intrinsic`.
 
-This repo's oracle standard library (`tests/corpus/stdlib`) holds **41 units**:
+This repo's oracle standard library (`tests/corpus/stdlib`) holds **42 units**:
 
 ```
-Actor      Alloc       Arena     Assert    AssertActor  BootEntry  Bootstrap
-Bounds     Bytes       Clock     Console   Floor        Grammar    Http
-List       LiteralDSL  Log       Mailbox   Meta         Net        Operators
-Panic      Prelude     Program   Ring      RouteParser  Slots      Stdio
-StdioConsole  StdoutLog  Supervisor  Tcp   Tensor       Test
-TestBootstrap  Tick     Time      Types    Udp          Verdict    Wayward
+Actor     Alloc      Arena        Assert     AssertActor  BootEntry
+Bootstrap Bounds     Bytes        Clock      Console      Floor
+Grammar   Http       List         LiteralDSL Log          Mailbox
+Mem       Meta       Net          Operators  Panic        Prelude
+Program   Ring       RouteParser  Slots      Stdio        StdioConsole
+StdoutLog Supervisor Tcp          Tensor     Test         TestBootstrap
+Tick      Time       Types        Udp        Verdict      Wayward
 ```
 
 The tiers, and what each owns:
@@ -226,6 +227,7 @@ The tiers, and what each owns:
 | `Meta`, `Log`, `StdoutLog` | the observability wire format and its sinks |
 | `Stdio`, `Console`, `StdioConsole` | the console: fd 0/1/2 direct, the effect over it, and its provider — see below |
 | `Time`, `Tick`, `Clock` | the wall clock (nanoseconds, one clock) and the recurring tick |
+| `Mem` | typed access to memory: `read`/`write`/`address` at a byte offset in a `Region`, over three `Floor` leaves. Depends on `Floor` and nothing else — which is the point, since it is what a unit that may not depend on `Alloc` uses instead |
 | `Alloc`, `Arena` | the allocation tier — see below |
 | `Net`, `Tcp`, `Udp`, `Http`, `RouteParser` | the network stack |
 | `Grammar.ckx`, `LiteralDSL` | the grammar and the literal DSL ([chapter 14](14-grammar.md)) |

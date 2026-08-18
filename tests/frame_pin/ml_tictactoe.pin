@@ -28,6 +28,8 @@
   Main::say_when                                            declared      88  emitted      64  delta     +24
   Main::template_byte                                       declared      16  emitted       0  delta     +16
   Main::terminal_after                                      declared      56  emitted      32  delta     +24
+  Mem::read<u8>                                             declared      24  emitted       0  delta     +24
+  Mem::write<u8>                                            declared      25  emitted       0  delta     +25
   Ttt::count_of                                             declared      48  emitted      48  delta      +0
   Ttt::decode                                               declared      80  emitted      64  delta     +16
   Ttt::encode                                               declared      48  emitted      64  delta     -16
@@ -46,4 +48,4 @@
   Ttt::to_move                                              declared      32  emitted      16  delta     +16
   Ttt::train_sweep                                          declared     184  emitted     160  delta     +24
 #
-# functions 39  declared 2441 B  emitted 1840 B  short 10  worst -80 B
+# functions 41  declared 2490 B  emitted 1840 B  short 10  worst -80 B
