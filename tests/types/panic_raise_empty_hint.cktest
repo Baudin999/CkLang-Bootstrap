@@ -8,6 +8,10 @@ record Boom composes Error {}
 
 effect Panic {
   fn raise<T>(payload: T, hint: String) -> Nothing
+
+  test {
+    fn raise<T>(payload: T, hint: String) -> Nothing {}
+  }
 }
 
 fn g(n: Int) -> Int {
@@ -16,21 +20,26 @@ fn g(n: Int) -> Int {
 
 # trap
 
-E0702: 12, 25
+E0702: 16, 25
 
 # expected: diagnostics
 
-error[E0702]: argument has type `EmptyString`, parameter declared with type `String`
-  note: parameter declared here
-  --> /src/PanicRaiseHint.ck:12:25
+note: parameter declared here
+  --> /src/PanicRaiseHint.ck:8:6
    |
  6 |
  7 | effect Panic {
  8 |   fn raise<T>(payload: T, hint: String) -> Nothing
    |      ^^^^^ note
- 9 | }
-10 |
-11 | fn g(n: Int) -> Int {
-12 |   Panic::raise(Boom {}, "")
+ 9 |
+10 |   test {
+
+error[E0702]: argument has type `EmptyString`, parameter declared with type `String`
+  note: parameter declared here
+  --> /src/PanicRaiseHint.ck:16:25
+   |
+14 |
+15 | fn g(n: Int) -> Int {
+16 |   Panic::raise(Boom {}, "")
    |                         ^^ E0702
-13 | }
+17 | }

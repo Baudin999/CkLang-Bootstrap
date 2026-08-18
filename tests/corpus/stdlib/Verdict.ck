@@ -63,4 +63,12 @@ effect Verdict {
 
   /// <summary>The run owner's explicit kill (owner ruling #39) — stop the aggregator once its tally has been read. Program exit is the registry emptying, so this is what lets a test binary end.</summary>
   fn halt() -> Unit
+
+  test {
+    fn opened(actor_id: Int, entry_region: Region) -> Unit {}
+    fn observe(passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit {}
+    fn closed(actor_id: Int, name: String, head: Region) -> Int {}
+    fn suite() -> Int {}
+    fn halt() -> Unit {}
+  }
 }

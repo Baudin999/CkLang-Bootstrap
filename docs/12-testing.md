@@ -57,6 +57,12 @@ effect Assert {
    fn check(cond: Bool, hint: String) -> Unit
    fn is_true(cond: Bool, hint: String) -> Unit
    fn equal<T>(a: T, b: T, hint: String) -> Unit
+
+   test {
+      fn check(cond: Bool, hint: String) -> Unit {}
+      fn is_true(cond: Bool, hint: String) -> Unit {}
+      fn equal<T>(a: T, b: T, hint: String) -> Unit {}
+   }
 }
 ```
 
@@ -109,8 +115,9 @@ to the run's verdict aggregator ([chapter 10](10-effects.md)).
 
 ## Mocks: `test { }` and `seed`
 
-An `effect` may declare its own in-memory mock, and an actor may declare one
-that stands in for its real receiver:
+An `effect` **must** declare its own in-memory mock ([chapter
+10](10-effects.md) · E0510), and an actor may declare one that stands in for its
+real receiver:
 
 ```ck
 effect Dir {
@@ -124,7 +131,8 @@ effect Dir {
 
 A `test { }` block may hold state, `seed` functions, `receive` slots and
 helpers. `test {}` — empty — is by far the commonest form: an actor with no mock
-still declares the block.
+still declares the block, and an effect whose mock is not written out yet
+satisfies E0510 with it.
 
 > **DESIGNED:** a **bodied** `test { }` block inside an actor is `E0307` today
 > (cell `actor_test_block_bodied`). The empty form is what the corpus uses.

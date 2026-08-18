@@ -576,9 +576,12 @@ impl<'a> EffectDecl<'a> {
     }
 
     /// The effect's bundled `test { … }` mock block, if one is present. Every
-    /// effect *must* declare one (effects.md · the test block), but the
-    /// parser accepts effects with or without — enforcing the rule is a
-    /// resolver-stage concern, not the parser's. N7 walks this accessor.
+    /// effect *must* declare one, but the parser accepts effects with or
+    /// without — enforcing the rule is a resolver-stage concern, not the
+    /// parser's. That enforcement now exists: `ck_resolve::effects` reads this
+    /// accessor on every declaration and refuses a `None` with **E0510**
+    /// (cell `effect_declaration_without_a_test_block`). N7 walks it too, for
+    /// the bodies inside a block that IS present.
     ///
     #[must_use]
     pub fn test_block(&self) -> Option<TestBlock<'a>> {

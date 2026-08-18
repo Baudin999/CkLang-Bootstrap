@@ -183,7 +183,7 @@ fn effect_operation_resolves_to_its_op_handle() {
     // `Log::info` — `Log` is a project effect, `info` one of its ops.
     let logging = (
         FileRole::Impl,
-        "mod Logging\n\neffect Log {\n  fn info(msg: String) -> Unit\n}\n",
+        "mod Logging\n\neffect Log {\n  fn info(msg: String) -> Unit\n  test {\n    fn info(msg: String) -> Unit {}\n  }\n}\n",
     );
     let app = (
         FileRole::Impl,
@@ -201,7 +201,7 @@ fn effect_operation_resolves_to_its_op_handle() {
 fn unknown_operation_on_known_effect_fires_e0301() {
     let logging = (
         FileRole::Impl,
-        "mod Logging\n\neffect Log {\n  fn info(msg: String) -> Unit\n}\n",
+        "mod Logging\n\neffect Log {\n  fn info(msg: String) -> Unit\n  test {\n    fn info(msg: String) -> Unit {}\n  }\n}\n",
     );
     let app = (
         FileRole::Impl,
@@ -221,7 +221,7 @@ fn effect_op_resolves_through_a_same_named_capability_module() {
     // the corpus `Log::info` / `Panic::raise` gap the closure exposed.)
     let logging = (
         FileRole::Impl,
-        "mod Log\n\neffect Log {\n  fn info(msg: String) -> Unit\n}\n",
+        "mod Log\n\neffect Log {\n  fn info(msg: String) -> Unit\n  test {\n    fn info(msg: String) -> Unit {}\n  }\n}\n",
     );
     let app = (
         FileRole::Impl,

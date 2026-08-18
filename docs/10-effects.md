@@ -19,6 +19,11 @@ effect Panic {
    /// <summary>Raise a payload with an AI-readable hint; never returns.</summary>
    fn raise<T>(payload: T, hint: String) -> Nothing
    fn raise<T, C>(payload: T, hint: String, cause: C) -> Nothing
+
+   test {
+      fn raise<T>(payload: T, hint: String) -> Nothing {}
+      fn raise<T, C>(payload: T, hint: String, cause: C) -> Nothing {}
+   }
 }
 ```
 
@@ -29,11 +34,37 @@ effect Assert {
    fn check(cond: Bool, hint: String) -> Unit
    fn is_true(cond: Bool, hint: String) -> Unit
    fn equal<T>(a: T, b: T, hint: String) -> Unit
+
+   test {
+      fn check(cond: Bool, hint: String) -> Unit {}
+      fn is_true(cond: Bool, hint: String) -> Unit {}
+      fn equal<T>(a: T, b: T, hint: String) -> Unit {}
+   }
 }
 ```
 
-An effect body holds operation signatures and, optionally, a `test { … }` block
-— the effect's own in-memory mock ([chapter 12](12-testing.md)).
+An effect body holds operation signatures **and** a `test { … }` block — the
+effect's own in-memory mock ([chapter 12](12-testing.md)). The block is
+mandatory, and an effect declared without one is refused *(DELIVERED — cell
+`effect_declaration_without_a_test_block`)*:
+
+```
+error[E0510]: effect `Store` declares no `test { … }` block. An effect body is
+operation signatures PLUS its bundled mock, and the mock is what every consumer
+resolving to `Store` gets under test — write `test { … }` mirroring the
+operations one for one, same signatures; the bodies may be empty
+```
+
+It is not a convenience. An effect's mock is the mock **every** consumer that
+resolves to that effect gets under test, so an effect without one is an
+interface nothing can be tested against — the mocks-as-parameters model has no
+mock to pass. The rule holds for a marker effect with no operations too: one
+law, no carve-out for the degenerate arity.
+
+Today the compiler checks the block's **presence** only. A mock's operations
+mirror the effect's — same names, same signatures, with bodies free to be empty
+— but that shape is not yet machine-checked *(DESIGNED)*, so an empty
+`test {}` satisfies E0510.
 
 Operations are called by qualified name:
 
@@ -120,6 +151,10 @@ mod Tally
 
 effect Tally {
   fn value() -> Int
+
+  test {
+    fn value() -> Int {}
+  }
 }
 ```
 

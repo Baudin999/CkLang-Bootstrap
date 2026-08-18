@@ -19,6 +19,10 @@ mod Tally
 
 effect Tally {
   fn bump(n: Int) -> Unit
+
+  test {
+    fn bump(n: Int) -> Unit {}
+  }
 }
 
 # page: /Counter.ck

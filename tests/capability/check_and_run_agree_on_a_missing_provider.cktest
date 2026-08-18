@@ -4,6 +4,10 @@ mod Beacon
 
 effect Beacon {
   fn ping() -> Unit
+
+  test {
+    fn ping() -> Unit {}
+  }
 }
 
 # page: /Main.ck

@@ -5,19 +5,24 @@ mod File
 effect File {
   fn read(p: Path) -> Bytes
   fn exists(p: Path) -> Bool
+
+  test {
+    fn read(p: Path) -> Bytes {}
+    fn exists(p: Path) -> Bool {}
+  }
 }
 
 # expected: cst
 
 /src/File.ck:
-SourceFile [0..83]
+SourceFile [0..164]
   ModuleHeader [0..8]
     [0..3]   Mod           "mod"
     [3..4]   Whitespace    " "
     [4..8]   Ident         "File"
   [8..9]   Newline       "\n"
   [9..10]   Newline       "\n"
-  EffectDecl [10..82]
+  EffectDecl [10..163]
     [10..16]   Effect        "effect"
     [16..17]   Whitespace    " "
     [17..21]   Ident         "File"
@@ -70,8 +75,72 @@ SourceFile [0..83]
           TypePath [76..80]
             [76..80]   Ident         "Bool"
     [80..81]   Newline       "\n"
-    [81..82]   RBrace        "}"
-  [82..83]   Newline       "\n"
+    [81..82]   Newline       "\n"
+    [82..84]   Whitespace    "  "
+    TestBlock [84..161]
+      [84..88]   Test          "test"
+      [88..89]   Whitespace    " "
+      [89..90]   LBrace        "{"
+      [90..91]   Newline       "\n"
+      [91..95]   Whitespace    "    "
+      FnDecl [95..123]
+        [95..97]   Fn            "fn"
+        [97..98]   Whitespace    " "
+        [98..102]   Ident         "read"
+        ParamList [102..111]
+          [102..103]   LParen        "("
+          Param [103..110]
+            [103..104]   Ident         "p"
+            [104..105]   Colon         ":"
+            [105..106]   Whitespace    " "
+            TypeExpr [106..110]
+              TypePath [106..110]
+                [106..110]   Ident         "Path"
+          [110..111]   RParen        ")"
+        ReturnType [111..120]
+          [111..112]   Whitespace    " "
+          [112..114]   Arrow         "->"
+          [114..115]   Whitespace    " "
+          TypeExpr [115..120]
+            TypePath [115..120]
+              [115..120]   Ident         "Bytes"
+        Block [120..123]
+          [120..121]   Whitespace    " "
+          [121..122]   LBrace        "{"
+          [122..123]   RBrace        "}"
+      [123..124]   Newline       "\n"
+      [124..128]   Whitespace    "    "
+      FnDecl [128..157]
+        [128..130]   Fn            "fn"
+        [130..131]   Whitespace    " "
+        [131..137]   Ident         "exists"
+        ParamList [137..146]
+          [137..138]   LParen        "("
+          Param [138..145]
+            [138..139]   Ident         "p"
+            [139..140]   Colon         ":"
+            [140..141]   Whitespace    " "
+            TypeExpr [141..145]
+              TypePath [141..145]
+                [141..145]   Ident         "Path"
+          [145..146]   RParen        ")"
+        ReturnType [146..154]
+          [146..147]   Whitespace    " "
+          [147..149]   Arrow         "->"
+          [149..150]   Whitespace    " "
+          TypeExpr [150..154]
+            TypePath [150..154]
+              [150..154]   Ident         "Bool"
+        Block [154..157]
+          [154..155]   Whitespace    " "
+          [155..156]   LBrace        "{"
+          [156..157]   RBrace        "}"
+      [157..158]   Newline       "\n"
+      [158..160]   Whitespace    "  "
+      [160..161]   RBrace        "}"
+    [161..162]   Newline       "\n"
+    [162..163]   RBrace        "}"
+  [163..164]   Newline       "\n"
 
 # expected: diagnostics
 

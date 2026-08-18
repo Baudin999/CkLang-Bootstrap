@@ -1,29 +1,29 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — the mandatory `test` block is not enforced; an `effect`
-//         declared with operation signatures and NO `test { }` compiles, links
-//         and runs.
+// STATUS: WORKS-AS-REFUSAL — E0510, at the effect's own name.
 // CELL: the effect-declaration completeness law, at the declaration itself.
 //
 // Law:     an `effect` declaration's body is operation signatures PLUS a
-//          mandatory `test` block, and the compiler refuses an effect without
-//          one. The block is not a convenience: the interface's mock IS the
-//          mock for every consumer that resolves to it, so an effect without a
-//          `test` block is an interface nobody can test against — the
+//          mandatory `test { }` block, and the compiler refuses an effect
+//          without one. The block is not a convenience: the interface's mock IS
+//          the mock for every consumer that resolves to it, so an effect
+//          without a `test` block is an interface nobody can test against — the
 //          "mocks-as-parameters" model has no mock to pass.
 // Position: a top-level `effect` in an app module, declaring one operation and
-//          no `test` block at all. The empty-block case is a separate position
-//          and is NOT this cell.
+//          no `test { }` block at all.
 //
 // Discriminates: the operation is DECLARED and never called, so nothing about
 // provider resolution or effect rows is in play — the only thing this program
 // can fail on is the completeness check on the declaration. The `41 + 1` body
-// keeps the exit code away from any value the front end produces by accident.
+// would have exited 42 had the program reached the entry, which is what this
+// cell pinned while the law went unenforced.
 //
-// When the check lands this cell fails and is rewritten to its `typecheck:`
-// line; the sibling position (an effect with an EMPTY `test { }`) should be
-// added at the same time, since "declared but inert" is the shape the law is
-// really aimed at.
+// The check is on PRESENCE only. A mock's operations mirror the effect's — same
+// names, same signatures, bodies free to be empty — but whether they do is a
+// separate law that does not exist yet, so `test {}` empty satisfies E0510.
+// That sibling position is a unit test, not a cell
+// (`ck_resolve::effects::tests::a_marker_effect_owes_a_test_block_too`), because
+// it discriminates nothing at the pipeline level: both halves stop here.
 
 mod Main
 
@@ -35,4 +35,4 @@ fn main() -> Int = 41 + 1
 
 # capability
 
-runs: 42
+typecheck: E0510

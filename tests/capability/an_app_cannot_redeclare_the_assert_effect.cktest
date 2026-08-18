@@ -37,6 +37,10 @@ mod Main
 
 effect Assert {
   fn check(cond: Bool, hint: String) -> Unit
+
+  test {
+    fn check(cond: Bool, hint: String) -> Unit {}
+  }
 }
 
 fn main() -> Int = 41 + 1

@@ -4,11 +4,20 @@ mod Telemetry
 
 effect Clock {
   fn now() -> Int
+
+  test {
+    fn now() -> Int {}
+  }
 }
 
 effect Log {
   fn info(msg: String) -> Unit
   fn warn(msg: String) -> Unit
+
+  test {
+    fn info(msg: String) -> Unit {}
+    fn warn(msg: String) -> Unit {}
+  }
 }
 
 # expected: diagnostics

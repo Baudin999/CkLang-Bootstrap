@@ -11,6 +11,10 @@ mod Tally
 
 effect Tally {
   fn bump(n: Int) -> Int
+
+  test {
+    fn bump(n: Int) -> Int {}
+  }
 }
 
 # page: /Counter.ckh

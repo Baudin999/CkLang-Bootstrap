@@ -10,6 +10,10 @@ mod Logging
 
 effect Log {
   fn info(msg: String) -> Unit
+
+  test {
+    fn info(msg: String) -> Unit {}
+  }
 }
 
 # page: /src/App.ck

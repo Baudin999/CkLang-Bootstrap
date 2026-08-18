@@ -4,6 +4,10 @@ mod RaisePayloadBad
 
 effect Panic {
   fn raise<T>(payload: T, hint: String) -> Nothing
+
+  test {
+    fn raise<T>(payload: T, hint: String) -> Nothing {}
+  }
 }
 
 fn f(n: Int) -> Int {
@@ -12,21 +16,26 @@ fn f(n: Int) -> Int {
 
 # trap
 
-E0702: 8, 16
+E0702: 12, 16
 
 # expected: diagnostics
 
-error[E0702]: argument has type `i64`, parameter declared with type `Error`
-  note: parameter declared here
- --> /src/RaisePayloadBad.ck:8:16
+note: parameter declared here
+ --> /src/RaisePayloadBad.ck:4:6
   |
 2 |
 3 | effect Panic {
 4 |   fn raise<T>(payload: T, hint: String) -> Nothing
   |      ^^^^^ note
-5 | }
-6 |
-7 | fn f(n: Int) -> Int {
-8 |   Panic::raise(n, "boom")
-  |                ^ E0702
-9 | }
+5 |
+6 |   test {
+
+error[E0702]: argument has type `i64`, parameter declared with type `Error`
+  note: parameter declared here
+  --> /src/RaisePayloadBad.ck:12:16
+   |
+10 |
+11 | fn f(n: Int) -> Int {
+12 |   Panic::raise(n, "boom")
+   |                ^ E0702
+13 | }

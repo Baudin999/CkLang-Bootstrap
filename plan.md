@@ -59,7 +59,7 @@ is now empty.
 
 | Ledger | Value | Direction |
 |---|---|---|
-| `CELL_COUNT` | 464 | equality |
+| `CELL_COUNT` | 465 | equality |
 | `BROKEN_CELL_COUNT` | 43 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 145 | down |
 | unbounded inventory | 22 components / 10 apps | shrink only |
@@ -300,6 +300,47 @@ composed trait is still a clause nothing reads back, and that is still a hole
 worth a cell.
 
 ### 4c. The 43 BROKEN cells (ruling 2)
+
+**Closed 2026-08-18, 43 → 42: an effect's mock was mandatory and unenforced.**
+`effect_declaration_without_a_test_block` is fixed and keeps its name — it names
+the position, and the position is what it still pins, now as a refusal. The
+tempting misreading is that the grammar settles it: `effect_decl` admits
+`effect_member{0,64}`, so a blockless effect PARSES. It parses because the
+grammar bounds what parses, and never claimed to bound what is well-formed. The
+rule was already written down one accessor away —
+`ck_syntax::EffectDecl::test_block`: "every effect *must* declare one …
+enforcing the rule is a resolver-stage concern, not the parser's." The cell was
+pinning a promise the tree made and no pass kept.
+
+**E0510** (`ck_resolve::effects`) is that refusal, anchored at the effect's own
+name. It runs inside `collect_project_effects` — the front-loaded, project-global
+walk that already owns E0501 — because declaration completeness is the same kind
+of fact as name uniqueness: a property of the declaration, knowable from the
+declaration alone, that must hold before any call site resolves. The effect still
+registers when the block is missing; refusing to would cascade unknown-op errors
+over every use of an effect whose only defect is at its declaration.
+
+The check is on **presence**, by ruling. A mock's operations mirror the effect's
+— same names, same signatures, bodies free to be empty — but that shape is not
+machine-checked, so an empty `test {}` satisfies E0510. A marker effect with no
+operations owes the block too: one law, no carve-out for the degenerate arity.
+
+What moved beside the check: `Panic`, `Assert` and `Verdict` — the three stdlib
+effects with no mock — now carry one, mirroring their operations with empty
+bodies. `-> Nothing` accepts an empty body, so `Panic::raise`, the operation
+that looked unmockable, was not. Its *overload* is another matter: an effect
+body is the one place CkLang allows an operation-name overload, and a `test { }`
+block's members share one flat scope, so the second `raise` is E0305. `Panic.ck`
+carries the arity-2 mirror and says why; the gap is pinned as the new BROKEN
+cell `an_effect_mock_cannot_mirror_an_overload` (`CELL_COUNT` 464 → 465,
+`BROKEN_CELL_COUNT` 42 → 43). Net: one cell closed, one opened, the queue the
+same length — a defect retired and an equally real one found underneath it.
+28 further blocks landed
+across the capability, resolve and types fixtures; `tests/lex` and `tests/parser`
+keep their blockless effects, since those stages do not run this pass and their
+fixtures pin token and CST shape. The book's two "optional" claims
+(`docs/10-effects.md`, `docs/12-testing.md`) were false the day the accessor was
+written and are corrected.
 
 **Closed 2026-08-18, 44 → 43: the entry ABI, refused at the wrong door.**
 `fn_main_declares_a_parameter` is fixed and keeps its name — it names the

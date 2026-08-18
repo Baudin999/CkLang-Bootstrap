@@ -4,6 +4,10 @@ mod Tally
 
 effect Tally {
   fn value() -> Int
+
+  test {
+    fn value() -> Int {}
+  }
 }
 
 # page: /Counter.ck

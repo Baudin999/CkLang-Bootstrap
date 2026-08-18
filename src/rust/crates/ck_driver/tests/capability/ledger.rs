@@ -122,7 +122,15 @@
 // MERGED, 2026-08-18. Three branches off one trunk (454), landing together and
 // composing rather than colliding: console +6, the `let` gate +1 (one added,
 // two renamed), the coercion tail +3 (three added, one renamed). 464.
-pub(crate) const CELL_COUNT: usize = 464;
+//
+// The effect mock, 2026-08-18: 464 -> 465. `an_effect_mock_cannot_mirror_an_overload`
+// is the one cell added while landing E0510, and it was walked into rather than
+// designed: `Panic` is the only stdlib effect that overloads an operation name,
+// so writing its mandatory mock is what found that a `test { }` block's members
+// share one flat scope and reject the second `raise` with E0305. The effect body
+// admits the overload; its mirror cannot. Pinned where the gap is, not papered
+// over in `Panic.ck`, which carries the arity-2 mirror and says why.
+pub(crate) const CELL_COUNT: usize = 465;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -505,6 +513,54 @@ pub(crate) const CELL_COUNT: usize = 464;
 //
 // Nothing else moved. No lowering arm was added, no `Floor` IR form grew: the
 // program stops before F1 now, so the arm that used to die never runs.
+//
+// The effect mock, 2026-08-18: 43 -> 42. `effect_declaration_without_a_test_block`
+// flipped BROKEN -> WORKS-AS-REFUSAL. The wrong reasoning was mine and it was
+// the cheap one: the grammar admits `effect_member{0,64}`, so I read the block
+// as optional and very nearly re-marked the cell BY DESIGN. The grammar bounds
+// what PARSES. It never claimed to bound what is well-formed, and the rule was
+// already written down one accessor away — `ck_syntax::EffectDecl::test_block`
+// says "every effect *must* declare one … enforcing the rule is a resolver-stage
+// concern, not the parser's". The cell was pinning a promise the tree had made
+// and no pass kept.
+//
+// **E0510**, `ck_resolve::effects`, anchored at the effect's own name. It runs
+// inside `collect_project_effects` — the front-loaded, project-global walk that
+// already owns E0501 — because effect-declaration completeness is the same kind
+// of fact as effect-name uniqueness: a property of the declaration, knowable
+// from the declaration alone, and one that must hold before any call site
+// resolves. The effect still REGISTERS when the block is missing; refusing to
+// would cascade unknown-op errors across every use of an effect whose only
+// defect is at its own declaration.
+//
+// The check is on PRESENCE, by ruling: a mock's operations mirror the effect's
+// (same names, same signatures, bodies free to be empty), but that shape is not
+// machine-checked, so `test {}` empty satisfies E0510. A marker effect with no
+// operations owes the block too — one law, no carve-out for the degenerate
+// arity, and `EffectDecl::operations` already calls
+// `effect Alloc<Ctx> { test { … } }` the canonical marker shape.
+//
+// What moved beside the check: the three stdlib effects that had no mock —
+// `Panic`, `Assert`, `Verdict` — now carry one, mirroring their operations with
+// empty bodies. `Panic` is the interesting one twice over: its two `raise`
+// overloads coexist in one mock without tripping the test-block duplicate rule
+// (E0305), and `-> Nothing` accepts an empty body, so the operation that looked
+// unmockable was not. 28 more blocks landed across the capability, resolve and
+// types fixtures. `tests/lex` and `tests/parser` keep their blockless effects:
+// those stages do not run this pass, and their fixtures pin token and CST shape.
+//
+// …and back up, 42 -> 43, in the same commit and for the cell that fix
+// uncovered. `an_effect_mock_cannot_mirror_an_overload` is BROKEN: an effect
+// body is the one place CkLang allows an operation-name overload, and the mock
+// that must mirror it cannot hold two members of one name. It does NOT block
+// E0510 — presence is satisfied by a partial mirror — so by the demand-driven
+// rule it stays a cell and the compiler is untouched. The fix is not small:
+// `collect_test_block_items` keys members by interned NAME, and admitting an
+// overload means keying by signature at a stage that has no types yet.
+//
+// Net for this commit: one BROKEN cell closed, one opened, 43 unchanged. The
+// number standing still is the honest reading — a defect was retired and an
+// equally real one was found underneath it, and the queue is the same length.
 pub(crate) const BROKEN_CELL_COUNT: usize = 43;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's

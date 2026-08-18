@@ -8,6 +8,20 @@
 //! duplicate detection — independent of provider / capability binding, which is
 //! a separate, later concern (`docs/impl/resolution/README.md`).
 //!
+//! The same walk carries the declaration's **completeness** law: an effect body
+//! is operation signatures PLUS a bundled `test { … }` mock block, and one
+//! declared without a block is refused with **E0510**. The rule and its home
+//! were both already written down — `ck_syntax::EffectDecl::test_block` says
+//! "every effect *must* declare one … enforcing the rule is a resolver-stage
+//! concern, not the parser's" — and this is that stage. The law sits beside
+//! E0501 because both are properties of the DECLARATION, knowable from the
+//! declaration alone, and both must hold before any call site resolves.
+//!
+//! The check is on the block's PRESENCE only. Whether the block mirrors the
+//! effect's operations one-for-one — same names, same signatures, bodies free
+//! to be empty — is the shape an author owes it, and a separate law that does
+//! not exist yet. Presence is what makes the mock reachable at all.
+//!
 //! It then walks the same closure a second time and resolves every written
 //! **effect row** — the `effect A, B` clause on a `fn`, an actor slot, a trait
 //! method or an effect operation — against the table it just built, emitting
@@ -165,6 +179,10 @@ pub fn collect_project_effects<'a>(
                 continue;
             }
 
+            if decl.test_block().is_none() {
+                diagnostics.push(effect_without_test_block(sym, name_tok.span, interner));
+            }
+
             let eid = interner.alloc_effect(EffectData {
                 name: sym,
                 span: name_tok.span,
@@ -260,6 +278,32 @@ fn collect_ops(
         .collect()
 }
 
+/// Build the **E0510** diagnostic: an `effect` declared with no bundled
+/// `test { … }` mock block.
+///
+/// Anchored at the effect's own NAME, because the defect is knowable from the
+/// declaration alone and the name is the text the author wrote — the same
+/// anchor E0501 uses for the same reason.
+///
+/// The message says what to write, not merely what is missing: a mock's
+/// operations mirror the effect's, signature for signature, and their bodies
+/// may be empty. An effect's mock IS the mock every consumer resolving to it
+/// gets under test, so an effect without one is an interface nothing can be
+/// tested against — the mocks-as-parameters model has no mock to pass.
+fn effect_without_test_block(name: Symbol, name_span: Span, interner: &Interner) -> Diagnostic {
+    let name = interner.resolve(name);
+    Diagnostic::error(
+        "E0510",
+        format!(
+            "effect `{name}` declares no `test {{ … }}` block. An effect body is operation \
+             signatures PLUS its bundled mock, and the mock is what every consumer resolving \
+             to `{name}` gets under test — write `test {{ … }}` mirroring the operations \
+             one for one, same signatures; the bodies may be empty"
+        ),
+        name_span,
+    )
+}
+
 /// Build the E0501 diagnostic: a primary error on the duplicate `effect`
 /// declaration plus a "first declared here" label on the original.
 fn duplicate_effect(
@@ -290,8 +334,63 @@ mod tests {
     }
 
     #[test]
+    fn effect_without_a_test_block_fires_e0510() {
+        // The completeness law on the DECLARATION: an effect body is operation
+        // signatures plus its bundled mock. This one has the signatures and no
+        // mock, so it is refused at the effect's own name.
+        let src = "mod M\n\neffect Store {\n  fn put(k: Int, v: Int) -> Unit\n}\n";
+        let tree = tree_of(FileId(0), src);
+        let mut interner = Interner::new();
+        let out = collect_project_effects([ModuleSource { tree: &tree, src }], &mut interner);
+
+        assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
+        assert_eq!(out.diagnostics[0].code, "E0510");
+        // Anchored at the name the author wrote, not at the body or the brace.
+        let span = out.diagnostics[0].span;
+        assert_eq!(&src[span.start.to_usize()..span.end.to_usize()], "Store");
+        // The effect still registers: the declaration is incomplete, not absent,
+        // and refusing to register it would cascade unknown-op errors over every
+        // call site.
+        assert!(out.table.effect(interner.intern("Store")).is_some());
+    }
+
+    #[test]
+    fn a_marker_effect_owes_a_test_block_too() {
+        // An effect with NO operations still owes the block — one law, no
+        // carve-out for the degenerate arity. `ck_syntax::EffectDecl::operations`
+        // calls `effect Alloc<Ctx> { test { … } }` the canonical marker shape,
+        // which is this rule already written down.
+        let bare = "mod M\n\neffect Alloc<Ctx> {}\n";
+        let tree = tree_of(FileId(0), bare);
+        let mut interner = Interner::new();
+        let out = collect_project_effects(
+            [ModuleSource {
+                tree: &tree,
+                src: bare,
+            }],
+            &mut interner,
+        );
+        assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
+        assert_eq!(out.diagnostics[0].code, "E0510");
+
+        // …and an empty block satisfies it: presence is the whole check.
+        let with = "mod M\n\neffect Alloc<Ctx> { test {} }\n";
+        let tree = tree_of(FileId(0), with);
+        let mut interner = Interner::new();
+        let out = collect_project_effects(
+            [ModuleSource {
+                tree: &tree,
+                src: with,
+            }],
+            &mut interner,
+        );
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    }
+
+    #[test]
     fn single_effect_registers_with_its_operations() {
-        let src = "mod M\n\neffect Log {\n  fn info(msg: String) -> Unit\n  fn warn(msg: String) -> Unit\n}\n";
+        let src = "mod M\n\neffect Log {\n  fn info(msg: String) -> Unit\n  fn warn(msg: String) -> Unit\n  \
+         test {\n    fn info(msg: String) -> Unit {}\n    fn warn(msg: String) -> Unit {}\n  }\n}\n";
         let tree = tree_of(FileId(0), src);
         let mut interner = Interner::new();
         let out = collect_project_effects([ModuleSource { tree: &tree, src }], &mut interner);
@@ -330,7 +429,10 @@ mod tests {
         // from spelling to `OpId` (`ck_driver::compile::assert_ops`).
         let src = "mod Assert\n\neffect Assert {\n  fn check(cond: Bool, hint: String) -> Unit\n  \
                    fn equal<T>(a: T, b: T, hint: String) -> Unit\n  \
-                   fn guard(cond: Bool, hint: String) -> Unit\n}\n";
+                   fn guard(cond: Bool, hint: String) -> Unit\n  test {\n    \
+                   fn check(cond: Bool, hint: String) -> Unit {}\n    \
+                   fn equal<T>(a: T, b: T, hint: String) -> Unit {}\n    \
+                   fn guard(cond: Bool, hint: String) -> Unit {}\n  }\n}\n";
         let tree = tree_of(FileId(0), src);
         let mut interner = Interner::new();
         let out = collect_project_effects([ModuleSource { tree: &tree, src }], &mut interner);
@@ -354,8 +456,8 @@ mod tests {
     fn a_second_assert_declaration_is_the_ordinary_duplicate() {
         // No carve-out survives: `Assert` collides under E0501 exactly as two
         // `Log`s do, and the FIRST declaration keeps the name.
-        let src0 = "mod Assert\n\neffect Assert {\n  fn check(c: Bool) -> Unit\n}\n";
-        let src1 = "mod M\n\neffect Assert {\n  fn check(c: Bool) -> Unit\n}\n";
+        let src0 = "mod Assert\n\neffect Assert {\n  fn check(c: Bool) -> Unit\n  test {\n    fn check(c: Bool) -> Unit {}\n  }\n}\n";
+        let src1 = "mod M\n\neffect Assert {\n  fn check(c: Bool) -> Unit\n  test {\n    fn check(c: Bool) -> Unit {}\n  }\n}\n";
         let tree0 = tree_of(FileId(0), src0);
         let tree1 = tree_of(FileId(1), src1);
         let mut interner = Interner::new();
@@ -402,7 +504,7 @@ mod tests {
         // dependency order — the same reason the uniqueness half needs no
         // topological loader.
         let src0 = "mod A\n\nfn f() -> Unit effect Log {\n}\n";
-        let src1 = "mod B\n\neffect Log {\n  fn info() -> Unit\n}\n";
+        let src1 = "mod B\n\neffect Log {\n  fn info() -> Unit\n  test {\n    fn info() -> Unit {}\n  }\n}\n";
         let tree0 = tree_of(FileId(0), src0);
         let tree1 = tree_of(FileId(1), src1);
         let mut interner = Interner::new();
@@ -427,7 +529,7 @@ mod tests {
     fn every_entry_of_a_multi_name_row_is_checked() {
         // The clause is a comma list; the walk reads each `Ident` token, so a
         // good name never masks a bad one beside it.
-        let src = "mod M\n\neffect Log {\n  fn info() -> Unit\n}\n\n\
+        let src = "mod M\n\neffect Log {\n  fn info() -> Unit\n  test {\n    fn info() -> Unit {}\n  }\n}\n\n\
                    fn f() -> Unit effect Log, Nope, Log {\n}\n";
         let tree = tree_of(FileId(0), src);
         let mut interner = Interner::new();
@@ -443,8 +545,8 @@ mod tests {
         // This is the genuine cross-module collision — the part a single-file
         // golden fixture cannot exercise until cross-file diagnostic rendering
         // lands (`docs/impl/08-diagnostics.md`).
-        let src0 = "mod A\n\neffect Log {\n  fn info() -> Unit\n}\n";
-        let src1 = "mod B\n\neffect Log {\n  fn info() -> Unit\n}\n";
+        let src0 = "mod A\n\neffect Log {\n  fn info() -> Unit\n  test {\n    fn info() -> Unit {}\n  }\n}\n";
+        let src1 = "mod B\n\neffect Log {\n  fn info() -> Unit\n  test {\n    fn info() -> Unit {}\n  }\n}\n";
         let tree0 = tree_of(FileId(0), src0);
         let tree1 = tree_of(FileId(1), src1);
         let mut interner = Interner::new();
@@ -477,8 +579,8 @@ mod tests {
 
     #[test]
     fn distinct_effects_across_modules_all_register() {
-        let src0 = "mod A\n\neffect Log {\n  fn info() -> Unit\n}\n";
-        let src1 = "mod B\n\neffect Clock {\n  fn now() -> Int\n}\n";
+        let src0 = "mod A\n\neffect Log {\n  fn info() -> Unit\n  test {\n    fn info() -> Unit {}\n  }\n}\n";
+        let src1 = "mod B\n\neffect Clock {\n  fn now() -> Int\n  test {\n    fn now() -> Int {}\n  }\n}\n";
         let tree0 = tree_of(FileId(0), src0);
         let tree1 = tree_of(FileId(1), src1);
         let mut interner = Interner::new();

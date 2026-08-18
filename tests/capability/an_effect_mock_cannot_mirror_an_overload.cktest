@@ -1,0 +1,53 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — an effect body is the one place CkLang allows an
+//         operation-name overload, but the `test { }` block that must mirror
+//         those operations cannot hold two members of one name: the block's
+//         members share one FLAT scope, so the second is E0305.
+// CELL: the effect mock's member scope, against the effect's own overload rule.
+//
+// Law:     an effect's operations may overload on signature — `ck_resolve`'s
+//          `collect_ops` says so in as many words ("Operation name *overloads*
+//          are the one place CkLang allows them"), and it collects repeated op
+//          names as distinct handles rather than rejecting them. The mock is
+//          that surface's stand-in under test, so whatever the effect may
+//          declare, the mock must be able to mirror. Anything the interface can
+//          say and the mock cannot is a surface with no test double.
+// Position: one effect, one operation name, two arities — the shape
+//          `tests/corpus/stdlib/Panic.ck` actually has — with a `test { }`
+//          block mirroring both.
+//
+// Discriminates: the effect's own body carries the same two signatures and is
+// accepted, so the overload rule itself is not in question; only the block's
+// scope is. Drop either mock member and the program compiles, which is what
+// makes E0305 here a statement about the mirror and not about the effect.
+//
+// Found while landing E0510 (the mock-presence law): `Panic` is the one stdlib
+// effect that overloads, so making the stdlib satisfy the new law is what
+// walked into this. It does NOT block E0510 — presence is satisfied by the
+// arity-2 mirror alone, which is what `Panic.ck` carries and says — so by the
+// demand-driven rule the cell stays BROKEN and the ratchet holds the count.
+//
+// The fix is not small and is not this cell's: `collect_test_block_items`
+// (`ck_resolve::test_blocks`) keys members by interned NAME, and admitting an
+// overload means keying by signature at a stage that has no types yet. The
+// alternative — the mock keys by name and the effect stops overloading — is a
+// language change, not a compiler one.
+
+mod Main
+
+effect Store {
+   fn put(k: Int) -> Unit
+   fn put(k: Int, v: Int) -> Unit
+
+   test {
+      fn put(k: Int) -> Unit {}
+      fn put(k: Int, v: Int) -> Unit {}
+   }
+}
+
+fn main() -> Int = 41 + 1
+
+# capability
+
+typecheck: E0305

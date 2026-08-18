@@ -93,6 +93,13 @@ effect Assert {
   /// <param name="cond">The predicate.</param>
   /// <param name="hint">A non-empty AI-readable explanation.</param>
   fn guard(cond: Bool, hint: String) -> Unit
+
+  test {
+    fn check(cond: Bool, hint: String) -> Unit {}
+    fn is_true(cond: Bool, hint: String) -> Unit {}
+    fn equal<T>(a: T, b: T, hint: String) -> Unit {}
+    fn guard(cond: Bool, hint: String) -> Unit {}
+  }
 }
 
 // The retargeted soft-assert sink: hand the observation to the run's verdict

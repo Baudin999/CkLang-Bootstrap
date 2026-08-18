@@ -63,6 +63,12 @@ effect Tally {
   fn bump(n: Int) -> Int
   fn probe(expected: Int) -> Int
   fn halt() -> Unit
+
+  test {
+    fn bump(n: Int) -> Int {}
+    fn probe(expected: Int) -> Int {}
+    fn halt() -> Unit {}
+  }
 }
 
 # page: /Counter.ck

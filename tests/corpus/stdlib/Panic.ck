@@ -21,4 +21,13 @@ effect Panic {
   /// <param name="hint">A non-empty AI-readable explanation. Required.</param>
   /// <param name="cause">The prior error value this one chains from.</param>
   fn raise<T, C>(payload: T, hint: String, cause: C) -> Nothing
+
+  // Mirrors the arity-2 `raise` only. The three-argument overload cannot be
+  // written beside it: an effect body is the one place CkLang allows an
+  // operation-name overload, but a `test { }` block's members share one FLAT
+  // scope, so a second `raise` is E0305 (duplicate binding). The mock owes both
+  // and can carry one — cell `an_effect_mock_cannot_mirror_an_overload`.
+  test {
+    fn raise<T>(payload: T, hint: String) -> Nothing {}
+  }
 }

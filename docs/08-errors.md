@@ -75,6 +75,11 @@ record Frame { fn_site: SourceLoc, call_site: SourceLoc }
 effect Panic {
    fn raise<T>(payload: T, hint: String) -> Nothing
    fn raise<T, C>(payload: T, hint: String, cause: C) -> Nothing
+
+   test {
+      fn raise<T>(payload: T, hint: String) -> Nothing {}
+      fn raise<T, C>(payload: T, hint: String, cause: C) -> Nothing {}
+   }
 }
 ```
 

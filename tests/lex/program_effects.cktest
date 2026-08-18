@@ -4,6 +4,10 @@ mod RuntimePanic provides Panic
 
 effect Panic {
   fn raise<T>(payload: T, hint: String) -> Nothing
+
+  test {
+    fn raise<T>(payload: T, hint: String) -> Nothing {}
+  }
 }
 
 fn boom() -> Nothing effect Panic {
@@ -12,7 +16,7 @@ fn boom() -> Nothing effect Panic {
 
 # trap
 
-E0702: 8, 16
+E0702: 12, 16
 
 # expected: tokens
 
@@ -56,53 +60,94 @@ E0702: 8, 16
   [90..91]   Whitespace    " "
   [91..98]   Ident         "Nothing"
   [98..99]   Newline       "\n"
-  [99..100]   RBrace        "}"
-  [100..101]   Newline       "\n"
-  [101..102]   Newline       "\n"
-  [102..104]   Fn            "fn"
-  [104..105]   Whitespace    " "
-  [105..109]   Ident         "boom"
-  [109..110]   LParen        "("
-  [110..111]   RParen        ")"
-  [111..112]   Whitespace    " "
-  [112..114]   Arrow         "->"
-  [114..115]   Whitespace    " "
-  [115..122]   Ident         "Nothing"
-  [122..123]   Whitespace    " "
-  [123..129]   Effect        "effect"
-  [129..130]   Whitespace    " "
-  [130..135]   Ident         "Panic"
-  [135..136]   Whitespace    " "
-  [136..137]   LBrace        "{"
-  [137..138]   Newline       "\n"
-  [138..140]   Whitespace    "  "
-  [140..145]   Ident         "Panic"
-  [145..147]   Colon2        "::"
-  [147..152]   Ident         "raise"
-  [152..153]   LParen        "("
-  [153..155]   IntLit        "42"
-  [155..156]   Comma         ","
-  [156..157]   Whitespace    " "
-  [157..163]   StringLit     "\"boom\""
-  [163..164]   RParen        ")"
+  [99..100]   Newline       "\n"
+  [100..102]   Whitespace    "  "
+  [102..106]   Test          "test"
+  [106..107]   Whitespace    " "
+  [107..108]   LBrace        "{"
+  [108..109]   Newline       "\n"
+  [109..113]   Whitespace    "    "
+  [113..115]   Fn            "fn"
+  [115..116]   Whitespace    " "
+  [116..121]   Ident         "raise"
+  [121..122]   LAngle        "<"
+  [122..123]   Ident         "T"
+  [123..124]   RAngle        ">"
+  [124..125]   LParen        "("
+  [125..132]   Ident         "payload"
+  [132..133]   Colon         ":"
+  [133..134]   Whitespace    " "
+  [134..135]   Ident         "T"
+  [135..136]   Comma         ","
+  [136..137]   Whitespace    " "
+  [137..141]   Ident         "hint"
+  [141..142]   Colon         ":"
+  [142..143]   Whitespace    " "
+  [143..149]   Ident         "String"
+  [149..150]   RParen        ")"
+  [150..151]   Whitespace    " "
+  [151..153]   Arrow         "->"
+  [153..154]   Whitespace    " "
+  [154..161]   Ident         "Nothing"
+  [161..162]   Whitespace    " "
+  [162..163]   LBrace        "{"
+  [163..164]   RBrace        "}"
   [164..165]   Newline       "\n"
-  [165..166]   RBrace        "}"
-  [166..167]   Newline       "\n"
-  [167..167]   Eof
+  [165..167]   Whitespace    "  "
+  [167..168]   RBrace        "}"
+  [168..169]   Newline       "\n"
+  [169..170]   RBrace        "}"
+  [170..171]   Newline       "\n"
+  [171..172]   Newline       "\n"
+  [172..174]   Fn            "fn"
+  [174..175]   Whitespace    " "
+  [175..179]   Ident         "boom"
+  [179..180]   LParen        "("
+  [180..181]   RParen        ")"
+  [181..182]   Whitespace    " "
+  [182..184]   Arrow         "->"
+  [184..185]   Whitespace    " "
+  [185..192]   Ident         "Nothing"
+  [192..193]   Whitespace    " "
+  [193..199]   Effect        "effect"
+  [199..200]   Whitespace    " "
+  [200..205]   Ident         "Panic"
+  [205..206]   Whitespace    " "
+  [206..207]   LBrace        "{"
+  [207..208]   Newline       "\n"
+  [208..210]   Whitespace    "  "
+  [210..215]   Ident         "Panic"
+  [215..217]   Colon2        "::"
+  [217..222]   Ident         "raise"
+  [222..223]   LParen        "("
+  [223..225]   IntLit        "42"
+  [225..226]   Comma         ","
+  [226..227]   Whitespace    " "
+  [227..233]   StringLit     "\"boom\""
+  [233..234]   RParen        ")"
+  [234..235]   Newline       "\n"
+  [235..236]   RBrace        "}"
+  [236..237]   Newline       "\n"
+  [237..237]   Eof
 
 # expected: diagnostics
 
-error[E0702]: argument has type `i64`, parameter declared with type `Error`
-  note: parameter declared here
- --> /src/main.ck:8:16
+note: parameter declared here
+ --> /src/main.ck:4:6
   |
 2 |
 3 | effect Panic {
 4 |   fn raise<T>(payload: T, hint: String) -> Nothing
   |      ^^^^^ note
-5 | }
-6 |
-7 | fn boom() -> Nothing effect Panic {
-8 |   Panic::raise(42, "boom")
-  |                ^^ E0702
-9 | }
+5 |
+6 |   test {
+
+error[E0702]: argument has type `i64`, parameter declared with type `Error`
+  note: parameter declared here
+  --> /src/main.ck:12:16
+   |
+10 |
+11 | fn boom() -> Nothing effect Panic {
+12 |   Panic::raise(42, "boom")
+   |                ^^ E0702
+13 | }
