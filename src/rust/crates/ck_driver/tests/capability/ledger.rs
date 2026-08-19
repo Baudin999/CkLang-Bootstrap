@@ -130,7 +130,15 @@
 // share one flat scope and reject the second `raise` with E0305. The effect body
 // admits the overload; its mirror cannot. Pinned where the gap is, not papered
 // over in `Panic.ck`, which carries the arity-2 mirror and says why.
-pub(crate) const CELL_COUNT: usize = 465;
+// The character surface, 2026-08-19: 465 -> 467. Two cells added, neither
+// designed and both walked into while landing `String::from_chars`. Writing the
+// one cell on record as blocking `ckc.ck` meant crossing a union return and a
+// union match, and each crossing was wrong in a way nothing pinned:
+// `a_union_return_from_a_bare_tail_carries_no_tag` and
+// `a_bare_capitalized_match_arm_is_a_catch_all_binder`. The fix steered around
+// both, which is why `string_char_surface` describes them in its point 4.
+// Describing a defect is not pinning it; these two pin it.
+pub(crate) const CELL_COUNT: usize = 467;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -595,7 +603,57 @@ pub(crate) const CELL_COUNT: usize = 465;
 // code regressed here. Reading it as 31 new defects is the misreading; reading
 // it as the first honest measurement of a queue that was always this long is
 // the right one.
-pub(crate) const BROKEN_CELL_COUNT: usize = 74;
+//
+// The character surface, 2026-08-19: 74 -> 75. One fix, two pins, net +1, and
+// the arithmetic is the honest part of this entry.
+//
+// FIXED, 74 -> 73: `string_char_surface`. `String::from_chars` is now in the
+// bootstrap stdlib (`tests/corpus/stdlib/String.ck`, `String.ckh`), so lexing a
+// string in CkLang is writable. Zero Rust changed. The wrong reading was that
+// the member needed a compiler change to construct a `String` at runtime; the
+// construction route already existed and already ran, in
+// `impl Concat<String<sa>, String<sb>, String<sa + sb>>` (`Prelude.ck`):
+// `Alloc::os_acquire` for the buffer, `Bytes::copy` to fill it, `Bytes::as_str`
+// to pair pointer with length. `from_chars` is that route with a per-character
+// stride. `mod String` sits beside `newtype String` on the resolver's
+// record-head module fallback, and this is the measurement that the fallback
+// holds for a NEWTYPE head and not only for the record heads it was written
+// against. The encode is UTF-8 and not ASCII: each `Char` goes through
+// `Show<Char>`, which is `Prelude::utf8_text`, so a codepoint above 127
+// contributes the 2, 3 or 4 bytes it actually is. The cell builds `hé€` from
+// three `Char`s and compares 6 bytes against the literal, so an implementation
+// that narrows with `Floor::ireduce::<i64, u8>` prints 7 rather than 42. The
+// gate discriminates a correct encoder from a truncating one, which is the only
+// reason the cell carries a non-ASCII character.
+//
+// PINNED, 73 -> 75: two silent defects at the two boundaries the fix had to
+// cross, neither previously recorded anywhere.
+// `a_union_return_from_a_bare_tail_carries_no_tag` — a `fn` returning an
+// `or`-union whose body ends in a bare expression never reaches
+// `lift_into_union` (`ck_lower::union_lower:64`, whose ONLY caller is the
+// match-arm path at `match_lower.rs:399`), so word 0 carries no tag, every arm
+// compare misses, and control falls into the residual `ud2`. Exit 132 is
+// 128 + SIGILL, not a value. Check is clean and it links.
+// `a_bare_capitalized_match_arm_is_a_catch_all_binder` — a bare `EmptyString ->`
+// arm binds a fresh local rather than testing a type
+// (`ck_resolve::bodies:601-603` binds every `Pat::Ident` with no case test, and
+// `ck_lower::match_test:339` short-circuits on `PatternKind::Binder` before any
+// tag compare), so it swallows every scrutinee and returns 7 where the source
+// says 42. `ck_types::match_check:277-281` already computes `Cover::All` for
+// that arm and cannot report it, because `is_unreachable` tests a `Cover::Tags`
+// arm against `covered` alone and a type-assert arm is exactly `Cover::Tags`.
+//
+// The second one is the load-bearing one. The bare spelling is the HOUSE
+// spelling: `tests/corpus_parked/route/Parser.ck` writes it four times (115,
+// 181, 194, 262) under a comment saying "the `EmptyString` arm is the only
+// place an empty name can be caught". It catches everything, so that parked
+// parser's whole error path is miscompiled today.
+//
+// This is a raise the ratchet rule permits and does not excuse. Nothing
+// regressed: both defects predate this commit and were found by walking into
+// them. What the rule forbids is brokenness accumulating silently, and the
+// answer to that is these two cells.
+pub(crate) const BROKEN_CELL_COUNT: usize = 75;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

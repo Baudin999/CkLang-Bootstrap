@@ -1,0 +1,107 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a bare capitalized name in match-arm position binds a fresh
+//         local instead of testing a type. It swallows every scrutinee that
+//         reaches it, the arms after it never run, and no diagnostic fires at
+//         any stage. This program returns 7 where the source says 42.
+// CELL: `EmptyString ->` written without its binder, over an `or`-union
+//       scrutinee, ahead of a type-asserting arm.
+//
+// Law:     `ck_parser/src/pattern.rs:21-23` states the contract in the grammar
+//          itself: a bare `Ident` not followed by `::`, `(`, or `{` parses as
+//          an `IdentPattern`, and "the resolver tells a binding from a
+//          no-payload variant by case + scope."
+//          `ck_lex/src/syntax_kind.rs:678-684` repeats it on the node. The
+//          parser is allowed to be blind here BECAUSE a later pass is promised
+//          to disambiguate. No pass does. That is a Law 3 defect before it is a
+//          codegen one: the code documents a discrimination it never performs.
+// Position: the resolve stage, at `bind_pattern` and pattern lowering.
+//
+// THE MECHANISM, as control flow, in four hops.
+//
+//   1. `ck_resolve/src/bodies/mod.rs:601-603` — `bind_pattern` introduces every
+//      `Pat::Ident` into the arm's frame: `Pat::Ident(p) => self.bind(p.name())`.
+//      No case test, no scope lookup. `EmptyString` becomes a local.
+//   2. `ck_resolve/src/lower/match_lower.rs:82-85` — that local is what
+//      `lower_pattern` finds, so the arm lowers to `PatternKind::Binder`.
+//      `ck_syntax/src/patterns.rs:53-56` even writes the deferral down:
+//      "the resolver treats every `IdentPattern` as a binder (disambiguating a
+//      bare no-payload variant reference needs variant collection, deferred to
+//      N4)."
+//   3. `ck_lower/src/lower/match_test.rs:339` — `arm_test` answers
+//      `PatternKind::Binder(local) => Ok(ArmTest::Binder(*local))` and returns.
+//      Only `PatternKind::TypeAssert` at `match_test.rs:344-346` reaches
+//      `union_arm_test`, which is where a tag compare would be built. The
+//      binder arm emits no compare, so it is the block control falls into.
+//   4. The type stage KNOWS. `ck_types/src/match_check.rs:277-281` returns
+//      `Cover::All` for a binder, with the comment "A bare binder matches
+//      anything." It just cannot report the arm the binder shadows:
+//      `accumulate` (`match_check.rs:134-137`) sets `covers_all` for a
+//      `Cover::All` arm WITHOUT adding any tag to `covered`, and
+//      `is_unreachable` (`match_check.rs:128`) tests a `Cover::Tags` arm
+//      against `covered` alone. A type-assert arm is exactly `Cover::Tags`. So
+//      the one arm shape a union match puts after the catch-all is the one
+//      shape E0721 cannot see.
+//
+// THE BOUNDARY, probed in both directions.
+//
+//   * It is not about naming a member of the scrutinee's union. `Zorkmid ->`,
+//     naming no type anywhere in the program, also returns 7. So does `Int ->`,
+//     naming a type outside the union. Any single-segment identifier does it.
+//   * It is not about capitalization either, which is the proof that this is a
+//     plain binder and not a broken type test: a lowercase `anything ->` in the
+//     same slot returns the same 7. Capitalization is what makes it a DEFECT,
+//     because a capitalized name reads as a type to every author who writes it.
+//   * It is a catch-all in ARM ORDER, not a global swallow. Put the bare arm
+//     SECOND, after `s: String ->`, and the program returns 42 correctly. The
+//     bare arm eats only what reaches it.
+//   * The residual arms E0721 CAN see, it reports. `EmptyString -> 7` followed
+//     by `_ -> 42` is E0721. Over a `data` union, `None -> 7` followed by
+//     `Some -> 42` is E0721 on the second arm, both being binders. The hole is
+//     precisely the type-assert follower.
+//   * `pick(false)` returns 7 as well. The bare arm is not discriminating in
+//     either direction; on the `EmptyString` input it is right by accident,
+//     which is how a defect this shape survives a test suite.
+//   * The bare arm ALONE, with no second arm, checks clean and runs 7. There is
+//     no exhaustiveness complaint to warn the author either.
+//   * A qualified `Main::EmptyString ->` is a different production entirely
+//     (`ConsPattern`, per `syntax_kind.rs:700-707`) and lands on
+//     `lower: MissingVariantTag`. Only the single-segment spelling is silent.
+//
+// WHY THIS IS NOT HYPOTHETICAL. The bare spelling is the HOUSE spelling.
+// `tests/corpus_parked/route/Parser.ck` writes it four times (lines 115, 181,
+// 194, 262), and the comment above `build_placeholder` states the intent it
+// does not get: "the `EmptyString` arm is the only place an empty name can be
+// caught." That arm catches everything, so the parked `route` parser's entire
+// error path is miscompiled and would report `Malformed` for every input the
+// day the rest of it lowers. `string_char_surface.cktest:48-53` describes this
+// behavior in prose and its author steered around it; describing a defect is
+// not pinning it, which is what this cell is for.
+//
+// WHAT IS NOT THIS CELL. `a_union_return_from_a_bare_tail_carries_no_tag` is
+// the value-side defect the same `string_char_surface` note describes, and the
+// two are independent: `pick` here ends in a `match`, so its arms lift
+// correctly and the scrutinee arriving at `main` IS tagged. Fixing either one
+// leaves the other standing.
+//
+// The correct outcome is 42.
+//
+// Probed 2026-08-19.
+
+mod Main
+
+fn pick(b: Bool) -> String or EmptyString =
+  match b {
+    true  -> { let s: String = "hi"; s },
+    false -> { let e: EmptyString = ""; e }
+  }
+
+fn main() -> Int =
+  match pick(true) {
+    EmptyString  -> 7
+    s: String    -> 42
+  }
+
+# capability
+
+runs: 7

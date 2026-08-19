@@ -60,8 +60,8 @@ is now empty.
 
 | Ledger | Value | Direction |
 |---|---|---|
-| `CELL_COUNT` | 465 | equality |
-| `BROKEN_CELL_COUNT` | 74 | down on a fix, up to pin a new bug |
+| `CELL_COUNT` | 467 | equality |
+| `BROKEN_CELL_COUNT` | 75 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 0 | closed — a new cell arrives marked |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -300,7 +300,23 @@ is expanded by `ck_load::derive` into a real `impl Equals<…>` (§4c). Every OT
 composed trait is still a clause nothing reads back, and that is still a hole
 worth a cell.
 
-### 4c. The 74 BROKEN cells (ruling 2)
+### 4c. The 75 BROKEN cells (ruling 2)
+
+**The character surface, 2026-08-19: one closed, two opened, 74 → 75.**
+`string_char_surface` is fixed. `String::from_chars` is in the bootstrap stdlib
+and encodes UTF-8 through `Show<Char>`, so lexing a string in CkLang is
+writable and the one cell on record as blocking `ckc.ck` no longer does. Zero
+Rust changed: the construction route is the one `impl Concat<String, String>`
+already ran. Landing it meant crossing a union return and a union match, and
+both crossings were wrong. `a_union_return_from_a_bare_tail_carries_no_tag`
+records a `fn` tail that returns a union member with no tag, so the caller
+traps on the residual `ud2` after a clean check (exit 132 is 128 + SIGILL).
+`a_bare_capitalized_match_arm_is_a_catch_all_binder` records a bare
+`EmptyString ->` arm binding a local instead of testing a type, returning 7
+where the source says 42. The second is the one that costs today:
+`corpus_parked/route/Parser.ck` writes the bare spelling four times, so its
+whole error path is miscompiled.
+
 
 **Closed 2026-08-18, 43 → 42: an effect's mock was mandatory and unenforced.**
 `effect_declaration_without_a_test_block` is fixed and keeps its name — it names

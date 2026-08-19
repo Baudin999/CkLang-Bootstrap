@@ -1,7 +1,19 @@
 # The BROKEN set, in dependency order
 
-74 cells, 12 classes (`problem_*.md`). This file is the **order the
+75 cells, 12 classes (`problem_*.md`). This file is the **order the
 dependencies force** — not a roadmap.
+
+**Wave 0 opened and the count went UP, 2026-08-19: 74 → 75.**
+`string_char_surface` is fixed (`String::from_chars`, pure stdlib, zero Rust),
+so the one cell this document called the only authorized starting point is
+closed. Landing it crossed two silent miscompiles that nothing pinned, and both
+are now cells: `a_union_return_from_a_bare_tail_carries_no_tag` (a union member
+crossing a `fn` return carries no tag; the caller traps on the residual `ud2`
+after a clean check) and `a_bare_capitalized_match_arm_is_a_catch_all_binder`
+(a bare `EmptyString ->` arm binds a local instead of testing a type, returning
+7 where the source says 42). Neither belongs to any of the twelve classes. That
+is the honest shape of this queue: fixing a cell is also how you find the cells
+nobody had written down.
 
 §2 of `CLAUDE.md` still governs: work happens here only when `ckc.ck` needs it.
 This document does not authorize speculative work. It answers a narrower
@@ -90,19 +102,26 @@ that class.
 
 Waves are ordered. Within a wave, order is free.
 
-### Wave 0 — unblocked, hours each · 9 cells · 74 → 65
+### Wave 0 — unblocked, hours each · 8 cells left · 75 → 67
 
-`problem_orphan_surface_forms.md` (2) + `problem_composed_but_unimplemented.md` (7).
+`problem_orphan_surface_forms.md` (2) + `problem_composed_but_unimplemented.md`
+(6). One of the original nine, `string_char_surface`, is closed.
 
-Nothing blocks these and they block nothing. Six of the nine are a parser arm
+Nothing blocks these and they block nothing. Five of the eight are a parser arm
 or a stdlib edit.
 
-**Start with `string_char_surface`, and here is why that overrides everything
-else in this document.** It is the ONE cell anywhere in the twelve class files
-marked as blocking `ckc.ck` (`problem_composed_but_unimplemented.md`: "Only
-cell in the class that BLOCKS `ckc.ck`; a self-hosted lexer needs it"). Under
-`CLAUDE.md` §2 that is the only fact that authorizes work at all. Dependency
-order picks the sequence once a cell is demanded; it never supplies the demand.
+**`string_char_surface` was the start, and it is DONE (2026-08-19).** It was
+the ONE cell anywhere in the twelve class files marked as blocking `ckc.ck`
+(`problem_composed_but_unimplemented.md`: "Only cell in the class that BLOCKS
+`ckc.ck`; a self-hosted lexer needs it"). Under `CLAUDE.md` §2 that was the only
+fact authorizing work at all. Dependency order picks the sequence once a cell is
+demanded; it never supplies the demand. **With this cell closed, no cell in the
+remaining 75 is on record as blocking `ckc.ck`**, so §2's demand rule now binds
+on every one of them: the next fix waits for the CkLang repo to hit it. The read
+half of the surface (`p.chars()`, E0728) is the natural next demand and has no
+cell of its own yet.
+
+Wave 0's other 8 cells are unchanged and remain unblocked.
 `unit_literal_in_argument` is the cheapest cell on the board, needing nothing
 but a parser production, and by the same rule it is the Wave 0 cell to do LAST,
 because nothing asks for it.
@@ -210,16 +229,17 @@ be fixed whenever it is demanded.
 
 | wave | class | cells | after |
 |---|---|---|---|
-| 0 | orphan forms + composed-but-unimplemented | 9 | 65 |
-| 1 | unchecked type positions | 9 | 56 |
-| 2 | payload layout | 11 | 45 |
-| 3 | tuples | 5 | 40 |
-| 4 | literal claims | 7 | 33 |
-| 5 | size generics | 3 | 30 |
-| 6 | closures | 5 | 25 |
-| 7 | collection construction | 6 | 19 |
-| 8 | aggregate layout + actor desugar | 13 | 6 |
-| 9 | self-declared syntax | 6 | 0 |
+| 0 | orphan forms + composed-but-unimplemented | 8 | 67 |
+| 1 | unchecked type positions | 9 | 58 |
+| 2 | payload layout | 11 | 47 |
+| 3 | tuples | 5 | 42 |
+| 4 | literal claims | 7 | 35 |
+| 5 | size generics | 3 | 32 |
+| 6 | closures | 5 | 27 |
+| 7 | collection construction | 6 | 21 |
+| 8 | aggregate layout + actor desugar | 13 | 8 |
+| 9 | self-declared syntax | 6 | 2 |
+| — | unclassed: the two union defects found on 2026-08-19 | 2 | 0 |
 
 The arithmetic is a dependency ledger, not a forecast. `BROKEN_CELL_COUNT`
 ratchets down only in the commit that earns it, and Wave 1 may raise it first.
@@ -227,9 +247,16 @@ ratchets down only in the commit that earns it, and Wave 1 may raise it first.
 Two things the table cannot show. A wave's cells do not all go green when that
 wave's fix lands: Wave 7's slot-write clears one of its six on its own, and the
 other three producers wait on Waves 3 and 6. And the "after" column assumes
-every wave runs, which §2 of `CLAUDE.md` does not authorize. Exactly one cell in
-the whole set is on record as blocking `ckc.ck` (`string_char_surface`, Wave 0).
-The other 73 are ordered here, not scheduled.
+every wave runs, which §2 of `CLAUDE.md` does not authorize. The one cell that
+was on record as blocking `ckc.ck` (`string_char_surface`, Wave 0) is now fixed,
+so **nothing in the remaining 75 carries a demand**. They are ordered here, not
+scheduled, and the ordering is worth exactly as much as the next defect
+`ckc.ck` hits.
+
+A third thing the table cannot show, learned by running Wave 0: closing a cell
+finds cells. Two of the current 75 were written on 2026-08-19 because
+`String::from_chars` could not be landed without walking into them, and neither
+is in any class file. Expect the arithmetic to drift upward as well as down.
 
 ## 5. What was corrected, 2026-08-19
 

@@ -1,49 +1,97 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — `String::from_chars` is sketched in the docs and absent from
-//         the stdlib, so lexing a string in CkLang cannot be written.
-// CELL: the `String` <-> `List<Char>` surface — `String::from_chars`.
+// STATUS: WORKS — `String::from_chars` is in the bootstrap stdlib
+//         (`tests/corpus/stdlib/String.ck`) and encodes every codepoint as
+//         UTF-8, so building a String out of Chars is writable in CkLang.
+// CELL: the `List<Char>` -> `String` half of the character surface,
+//       `String::from_chars`.
 //
 // Law:     lexing a string in CkLang needs two operations: view a `String` as
-//          its characters and rebuild one from characters. Both are SKETCHED,
-//          not landed (`docs/stdlib/type_strings.md` · "build strings by
-//          concatenation or by collecting into a list and joining";
-//          `docs/stdlib/type_primitives.md` · `Char`). Neither is in the
-//          bootstrap stdlib: `grep -rn "fn chars\|from_chars"
-//          tests/corpus/stdlib/*.ck` is empty.
-// Position: static path on `String`, resolve stage.
+//          its characters and rebuild one from characters. This cell is the
+//          rebuild. `Types.ck:47` makes `String` structurally non-empty, so the
+//          rebuild returns `String or EmptyString`, and `Prelude.ck`'s
+//          `Show<Char>` already carries the encoder every codepoint has to go
+//          through.
+// Position: static path on `String`, resolve stage, plus the union return the
+//           caller consumes.
 //
-// The two halves fail at DIFFERENT stages, which is why the cell writes the
-// resolve-stage one:
+// WHAT THIS PINS NOW: four things at once, and the exit code separates all
+// four.
 //
-//   `String::from_chars(cs)`  ->  E0301, cannot find `from_chars` in data type
-//                                 `String` (resolve — a static path);
-//   `p.chars()`               ->  E0728, no method `chars` on type `String<64>`
-//                                 (typecheck — a method call, so it is only
-//                                 reached once resolve is clean).
+//   1. `mod String` RESOLVES BESIDE `newtype String`. The refusal was E0301,
+//      "cannot find `from_chars` in data type `String`", because no `mod
+//      String` existed. The resolver's record-head module fallback
+//      (`ck_resolve`, paths.rs) is what admits it, and this cell is the
+//      measurement that the fallback holds for a NEWTYPE head and not only for
+//      the record heads it was written against (`mod Supervisor` beside
+//      `record Supervisor`). Nothing in Rust moved to make this true.
 //
-// Recorded T16 (2026-08-12) as the reproduced NEAR reason `corpus_parked/route`
-// stays parked. Its `Parser.ck` is a recursive descent over `List<Char>` and
-// leans on exactly these two, flagged PROVISIONAL at every use site in its own
-// header. After T16 fixed its stale arm separators, these four `from_chars`
-// sites are the ONLY diagnostics the whole app emits.
+//   2. THE BOUND IS CONCRETE, and that is a language fact, not a stylistic
+//      one. `fn from_chars(cs: List<Char, n>)` is `lower: UnsupportedMatch`,
+//      the wall `impl_method_signature_size_param` pins, so the 8 is written
+//      out. Eight codepoints are at most 32 UTF-8 bytes, half of bare
+//      `String`'s 64-byte bound, so a result can never outrun the type that
+//      returns it.
 //
-// The FAR reason is one stage deeper and already has its own cell: list
-// patterns parse in match-arm position but do not lower —
-// `list_cons_match_arm.cktest`, `LowerError::UnsupportedMatch`. Building this
-// string surface would move `route` onto that wall, not off it.
+//   3. UTF-8, NOT ASCII. `label(['h', 'é', '€'])` is compared byte for byte
+//      against the literal `"hé€"` at length 6: one byte, then two, then
+//      three. An implementation that narrows the codepoint with
+//      `Floor::ireduce::<i64, u8>` writes 3 bytes and this cell prints 7. That
+//      is the whole reason the cell carries a non-ASCII character instead of
+//      the `"hi"` it could have used.
+//
+//   4. BOTH UNION MEMBERS ARRIVE TAGGED. `label` is called twice, once with
+//      three characters and once with none, and the two calls take different
+//      arms. Two spellings make that work and neither is optional. The body of
+//      `from_chars` ENDS IN A MATCH: a union-returning function whose body is a
+//      bare `= expr` produces an untagged value that matches no arm, silently,
+//      with no diagnostic at any stage. And the arm here is `e: EmptyString ->`
+//      with its binder spelled: a bare capitalised `EmptyString ->` lowers as
+//      `PatternKind::Binder`, a CATCH-ALL that short-circuits before any type
+//      test (`ck_lower/src/lower/match_test.rs`, where only `TypeAssert`
+//      reaches `union_arm_test`), so it swallows the `String` member too. The
+//      previous version of this cell was written the bare way and would have
+//      passed on a broken implementation.
+//
+// The `"(empty)"` literal needs its width coerced through an annotated `let`.
+// A 7-byte literal is `String<8>`, `label` returns bare `String` = `String<64>`,
+// and a match whose arms disagree on the bound is E0723, "unhandled variant
+// `String<8>` in `String<8> or String<64>`". Bounds do not coerce across a
+// boundary in either direction; the annotation is where the coercion happens.
+//
+// STILL OPEN, and NOT this cell: the OTHER half of the surface, `p.chars()`,
+// is untouched. It is E0728, "no method `chars` on type `String<64>`", a
+// typecheck-stage method call rather than a resolve-stage static path, and
+// nothing here moves it. `corpus_parked/route` needs both halves plus list
+// patterns in match-arm position (`list_cons_match_arm.cktest`,
+// `LowerError::UnsupportedMatch`), so it stays parked; this cell moves it one
+// wall along, not off the wall.
+//
+// Probed 2026-08-12. Fixed 2026-08-19.
 
 mod Main
 
 fn label(cs: List<Char, 8>) -> String {
   match String::from_chars(cs) {
-    EmptyString -> "(empty)"
-    s: String   -> s
+    e: EmptyString -> { let t: String = "(empty)"; t }
+    s: String      -> s
   }
 }
 
-fn main() -> Int { 0 }
+fn same(a: String, b: String, len: Int) -> Bool =
+  Bytes::str_len(a) == len && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), len)
+
+fn main() -> Int {
+  let three: List<Char, 8> = ['h', 'é', '€'];
+  let none:  List<Char, 8> = [];
+  let text: String = "hé€";
+  let empty: String = "(empty)";
+  match same(label(three), text, 6) && same(label(none), empty, 7) {
+    true  -> 42
+    false -> 7
+  }
+}
 
 # capability
 
-typecheck: E0301
+runs: 42

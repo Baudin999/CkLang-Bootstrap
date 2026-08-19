@@ -1,8 +1,15 @@
 # Problem class: `composes` DECLARES a member no impl answers
 
-**Cells: 7** · **Declared ≠ delivered.**
+**Cells: 6** · **Declared ≠ delivered.**
 
-A `composes` clause is a promise: this type has these members. In seven cases
+**`string_char_surface` is CLOSED, 2026-08-19.** `String::from_chars` is in the
+stdlib (`tests/corpus/stdlib/String.ck`, `String.ckh`), UTF-8 encoded through
+`Show<Char>`, zero Rust changed. The class's own claim that this was a stdlib
+edit held. What it did not predict is that landing it crossed two silent
+miscompiles, now pinned as `a_union_return_from_a_bare_tail_carries_no_tag` and
+`a_bare_capitalized_match_arm_is_a_catch_all_binder`. Six cells remain here.
+
+A `composes` clause is a promise: this type has these members. In six cases
 the promise is made in `Types.ck` and nothing anywhere answers it, so the
 member is visible to the resolver, invisible to dispatch, and the program dies
 on a call the type's own declaration says is legal.
@@ -19,7 +26,7 @@ Two shapes, both "the declaration is ahead of the implementation":
 2. **A composed trait method with an impl the BACKEND cannot serve** →
    `codegen: Unsupported`. The dispatch resolves and the emission is missing.
 
-What makes these a class rather than seven separate gaps: the compiler is not
+What makes these a class rather than six separate gaps: the compiler is not
 *wrong* anywhere. It is telling the truth about a library that promised more
 than it shipped. The fix is almost always a stdlib change, not a compiler
 change — which is why this class can be cleared fast and should be cleared
@@ -34,7 +41,6 @@ first.
 | `string_ord_is_composed_but_never_implemented` | `typecheck: E0728` | `impl Ord<String<n>>` |
 | `collection_len_on_a_string_does_not_lower` | `codegen: Unsupported` | the emission behind a resolving `len` |
 | `list_size_field` | `codegen: Unsupported` | the emission for the `.size` field read |
-| `string_char_surface` | `typecheck: E0301` | `String::from_chars`, sketched in docs, absent from stdlib |
 | `composes_error_does_not_accept_its_required_hint` | `typecheck: E0718` | construction path for a trait-REQUIRED field |
 
 ## Worked examples
@@ -139,25 +145,30 @@ fn main() -> Int {
 emission for the read — and the value is a compile-time constant, so this is
 one of the easiest emissions in the compiler.
 
-### 4. A member that is sketched but never landed
+### 4. A member that was sketched, and is now landed (CLOSED 2026-08-19)
+
+Kept because the shape of the fix is the argument for the whole class. The
+member was written in CkLang, not in Rust:
 
 ```ck
-mod Main
+mod String
 
-fn label(cs: List<Char, 8>) -> String {
-  match String::from_chars(cs) {         // typecheck: E0301
-    EmptyString -> "(empty)"
-    s: String   -> s
+fn from_chars(cs: List<Char, 8>) -> String or EmptyString {
+  match cs.value.len == 0::usize {
+    true  -> { let empty: EmptyString = ""; empty }
+    false -> utf8_pack(cs)
   }
 }
-
-fn main() -> Int { 0 }
 ```
 
-`String::from_chars` appears in `docs/stdlib/type_strings.md` and in no `.ck`
-file. Consequence: **lexing a string in CkLang cannot be written**, which is a
-direct blocker for `ckc.ck` — the self-hosted compiler must be able to walk a
-source string as characters.
+Three things the fix had to get right, each of them a language fact rather than
+a preference. The bound is CONCRETE, because `cs: List<Char, n>` is
+`lower: UnsupportedMatch`. The body ENDS IN A MATCH, because a union-returning
+`fn` whose tail is a bare expression never reaches `lift_into_union` and traps
+the caller. The caller's arm SPELLS ITS BINDER (`e: EmptyString ->`), because a
+bare capitalized arm is a catch-all. The last two are pinned as their own cells
+now; the original version of this example, four lines up in the git history,
+was written the bare way and would have passed on a broken implementation.
 
 ### 5. A trait-REQUIRED field that cannot be supplied
 
@@ -193,8 +204,12 @@ compiler does not deliver.
 No shared mechanism — this class is a checklist, and that is its virtue. Land
 them in this order, cheapest and most-blocking first:
 
-1. **`string_char_surface`** — write `String::from_chars` into the stdlib.
-   Only cell in the class that BLOCKS `ckc.ck`; a self-hosted lexer needs it.
+1. ~~**`string_char_surface`**~~ — DONE 2026-08-19. `String::from_chars` is in
+   the stdlib, UTF-8 through `Show<Char>`, one concrete bound (`List<Char, 8>`;
+   a size-generic parameter is `lower: UnsupportedMatch`). The construction
+   route was already there in `impl Concat<String, String>`: `Alloc::os_acquire`,
+   `Bytes::copy`, `Bytes::as_str`. `mod String` sits beside `newtype String` on
+   the record-head module fallback, now measured for a newtype head.
 2. **`impl Sized<List<T, n>, n>` and `impl Sized<String<n>, n>`** — two impl
    blocks, both bodies are `= size`. Two cells for a handful of lines.
 3. **`impl Ord<String<n>>`** — a byte-wise comparison over the two-word

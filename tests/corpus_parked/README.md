@@ -115,13 +115,22 @@ That is the argument for the matrix and against a prose store, in one example.
 T16 fixed the stale spelling in place (arm separators in `Parser.ck` and
 `Route.ck`), which took the app from **98 diagnostics to 4**.
 
-What is left is one thing, reproduced:
+What is left, reproduced, is two things in the app plus one wall behind them:
 
-- **`String::from_chars` is not in the bootstrap stdlib.** `E0301` ×4, and the
-  only diagnostic the app now emits. Its sibling `String.chars()` is absent too
-  (`E0728`, one stage later). Both are flagged PROVISIONAL at every use site in
-  the app's own header — sketched in `docs/stdlib/type_strings.md` and
-  `type_primitives.md`, never built. Cell: `string_char_surface`.
+- **`String.chars()` is not in the bootstrap stdlib.** `E0728`, "no method
+  `chars` on type `String<64>`". Its sibling `String::from_chars` LANDED
+  2026-08-19 (`tests/corpus/stdlib/String.ck`, cell `string_char_surface`), so
+  the `E0301` ×4 this section used to record is gone and only the read half of
+  the surface is missing. Both are flagged PROVISIONAL at every use site in the
+  app's own header.
+
+- **Four `EmptyString ->` arms are miscompiled** (lines 115, 181, 194, 262). A
+  bare capitalized name in match-arm position binds a local instead of testing a
+  type, so it swallows every scrutinee and `resolve_type` would answer
+  `Malformed` for every input. The comment above `build_placeholder` states the
+  intent the arm does not get. Cell:
+  `a_bare_capitalized_match_arm_is_a_catch_all_binder`. Fix the spelling to
+  `e: EmptyString ->` when this app is revived, or fix the resolver.
 
 And behind it, one stage deeper: **list patterns parse but do not lower** —
 `LowerError::UnsupportedMatch`, cell `list_cons_match_arm`. `Parser.ck` is a

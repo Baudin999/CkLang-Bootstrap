@@ -1,0 +1,47 @@
+mod String
+
+"""
+The `List<Char>` -> `String` half of the character surface. Impl in String.ck.
+`from_chars` is the whole public surface; `utf8_pack` stays module-private.
+
+`mod String` SITS BESIDE `newtype String` (`Types.ck:61`). The law is the
+record-head module fallback in `ck_resolve` (paths.rs, `record_head_module_fallback`),
+the same one that lets `mod Supervisor` coexist with `record Supervisor`, and
+it holds for a NEWTYPE head too: `String::from_chars(cs)` resolves to this
+module while `String((| .. |))` still constructs the value type. Measured, not
+assumed (`tests/capability/string_char_surface.cktest`).
+
+ONE BOUND, WRITTEN OUT, NOT A FAMILY. The parameter is `List<Char, 8>` and the
+8 is a literal. A size-generic parameter (`cs: List<Char, n>`) is
+`lower: UnsupportedMatch`, the same wall `impl_method_signature_size_param`
+pins, so the bound cannot be free here. Eight is a choice with a reason: eight
+codepoints encode to at most 32 UTF-8 bytes, half the 64-byte capacity bare
+`String` declares (`type String = String<64>`, Types.ck:62), so no result can
+outrun the bound its own return type promises. Sixteen would sit exactly on
+that ceiling and seventeen would cross it silently. A second bound would be a
+second FUNCTION under a second name, because CkLang has no overloading; the
+family costs one name per bound and buys no law, so this unit ships one.
+
+EVERY CODEPOINT, NOT ASCII. Each `Char` is encoded through `Show<Char>`, which
+is `Prelude::utf8_text`, so a 2-, 3- or 4-byte codepoint contributes 2, 3 or 4
+bytes. There is no `Floor::ireduce::<i64, u8>` on a codepoint anywhere in this
+unit, which is the narrowing that would have made `from_chars` an ASCII
+function wearing a Unicode signature. The capability cell builds `hé€` from
+three `Char`s and compares it byte for byte against the string literal: 6
+bytes, equal. An ASCII implementation returns 3 and fails that cell.
+
+THE EMPTY CASE IS A DIFFERENT TYPE, which is why the return is a union.
+`String` is structurally non-empty (`Types.ck:47`) and `EmptyString` is its own
+newtype, so a `List<Char, 8>` of length 0 has no `String` to return. A caller
+consumes both members with a `match`, and each arm must SPELL its binder
+(`e: EmptyString ->`); a bare capitalised arm lowers as `PatternKind::Binder`,
+a catch-all that swallows the other member.
+"""
+
+/// <summary>Build a `String` from up to eight `Char`s, UTF-8 encoded: each
+/// codepoint contributes its own 1 to 4 bytes, in order. Returns `EmptyString`
+/// when the list is empty, because `String` is structurally non-empty. Result
+/// length is at most 32 bytes, within bare `String`'s 64-byte bound. A list
+/// whose live length exceeds 8 raises `IterationBound::Exceeded`; it never
+/// truncates and never spins.</summary>
+fn from_chars(cs: List<Char, 8>) -> String or EmptyString

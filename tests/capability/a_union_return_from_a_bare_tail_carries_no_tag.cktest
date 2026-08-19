@@ -1,0 +1,93 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — a `fn` returning an `or`-union whose body ends in a bare
+//         expression writes the MEMBER's own words into the caller's union
+//         frame with no tag in word 0. Check is clean, it links, and the
+//         caller's match falls past every arm into the residual `ud2`. 132 is
+//         128 + SIGILL, not a value.
+// CELL: one union member crossing a `fn` return whose tail is not a `match`.
+//
+// Law:     `assignable` case 2, `ck_types/src/assignable.rs:19-21`: a value of
+//          a member type may be used where the union is expected. The type
+//          stage is RIGHT to accept `s: String` against
+//          `-> String or EmptyString`; the defect is downstream of it.
+//          The frame law is `ck_lower/src/lower/union_lower.rs:5-8`: word 0 is
+//          the member's own `TypeId` tag, then the member's words at
+//          `PAYLOAD_OFFSET`. A value that reaches a caller with word 0
+//          unwritten is not a union value, whatever its type says.
+// Position: the lowering stage, at the `fn` return surface.
+//
+// THE MECHANISM, as control flow. `lift_into_union`
+// (`ck_lower/src/lower/union_lower.rs:64`) is the only routine in the compiler
+// that stores a union frame's tag, and it has exactly ONE caller:
+// `lift_arm_value` at `ck_lower/src/lower/match_lower.rs:399`. That caller is
+// the MATCH-ARM path. A `fn` tail that is not a match reaches no lift at all,
+// so the callee lowers `s` as the bare `String` it is and stores its two words
+// straight into the caller's sret buffer. The emitted `pick` is four
+// instructions:
+//
+//     lea 0xff5(%rip),%rsi   # the literal's data pointer
+//     mov %rsi,(%rdi)        # written at offset 0, where the TAG belongs
+//     movq $0x2,0x8(%rdi)    # the length, at the tag's payload offset
+//
+// The caller then loads `(%rsp)` as the tag and compares it against `0x5b`
+// (`EmptyString`) and `0x59` (`String`). It holds `0x402000`, the address of
+// `.Ldata0`. Neither compare takes, and control reaches the `ud2` the no-arm
+// residual emits. So this is not a wrong arm and not garbage arithmetic: it is
+// a hard trap in a program that type-checked clean. Changing the arm values
+// from 7 / 42 to 100 / 200 still exits 132, and so does an empty string in
+// place of `"hi"`; the exit is the signal, not a payload.
+//
+// THE BOUNDARY, probed in both directions.
+//
+//   * A tail that IS a `match` is CORRECT (42). Each arm lifts through
+//     `lift_arm_value`, word 0 gets `0x59`, and the caller's compare takes.
+//     That is why `string_char_surface`'s `String::from_chars` runs at all,
+//     and why its point 4 says the body "ENDS IN A MATCH" as a requirement.
+//   * The silent window is the returned MEMBER's repr, and it is one shape
+//     wide: a `String` / `EmptyString`, the two-word `(position, len)` pair.
+//     Every other member is LOUD. An `Int` member of `Int or String` is
+//     `codegen: Unsupported`; a `newtype Name = String` member is
+//     `codegen: Unsupported`; a union of two records is a Cranelift verifier
+//     error. `Int or String` returning its STRING member is 132, so it is the
+//     member's repr that decides, never the union's spelling.
+//   * The tail must be a REFERENCE TO A LET-BOUND LOCAL. `= "hi"` is E0722,
+//     `= hi()` is E0722, `= { let s: String = hi(); s }` is E0722, and
+//     `= { let s = "hi"; s }` (no annotation) is E0722. A parameter reference
+//     is E0702. The annotated `let` off a literal is the one initializer that
+//     produces a plain `String` where the return surface wants a member, and
+//     it chains: `let s: String = "hi"; let t: String = s; t` is also 132.
+//   * `return s;` in place of the implicit tail is `codegen: Unsupported`, and
+//     a same-`fn` `let u: String or EmptyString = { ...; s }` slot is
+//     `codegen: Unsupported`. The `fn` RETURN is the only boundary that is
+//     quiet about it.
+//   * Both arms are load-bearing in the probe. Dropping to a single
+//     `s: String ->` arm is E0719, so the wrong number cannot be shown without
+//     covering the union.
+//   * Splitting `pick` onto its own page behind a `.ckh` header reproduces
+//     identically. Nothing here needs one module or two.
+//
+// WHAT IS NOT THIS CELL. `record_literal_field_order_is_lost_crossing_a_fn` is
+// the other silent miscompile at a `fn` boundary, and it is a different
+// mechanism: there the frame is built and the OFFSETS are wrong, here the
+// frame is never built. `a_bare_capitalized_match_arm_is_a_catch_all_binder`
+// is the other half of what `string_char_surface` describes in prose and pins
+// neither; it is a pattern-side defect and fires with this one fixed.
+//
+// The correct outcome is 42.
+//
+// Probed 2026-08-19.
+
+mod Main
+
+fn pick() -> String or EmptyString = { let s: String = "hi"; s }
+
+fn main() -> Int =
+  match pick() {
+    e: EmptyString -> 7
+    s: String      -> 42
+  }
+
+# capability
+
+runs: 132
