@@ -20,6 +20,40 @@ The example lives at `CkLang:tests/examples/calculator2/`.
 
 ---
 
+## The experiment, stated once
+
+`init` is not a phase, and it is not a configuration step. It is **constant
+folding, extended to reach effects** — and the direction it runs in is the whole
+of the idea.
+
+`2 + 3` folds to `5` because the compiler can evaluate it before anything runs.
+*The widest file in this directory* folds to `111` for exactly the same reason,
+once the evaluator is allowed to call `getdents64`. The fence in `project.ck` is
+where that fold's result is written down, and `main` is then compiled against
+`111` precisely as it is compiled against `5`. Neither literal knows where it
+came from, and neither has to.
+
+So the split is one arrow, and it runs one way:
+
+```
+nondeterministic  ──▶   init   ──▶  six numbers  ──▶   main   ──▶  deterministic
+  a directory,                       the fence                      the artifact
+  an arena, unbounded loops                                         that flies
+```
+
+Everything else in this chapter is a consequence of that line. The four rules of
+a prep program are what keep the fold honest. The six `at >= n` checks are what
+make it safe to fold with an evaluator nobody proved. The manifest is the fold's
+result, checked in and diffed like any other source.
+
+It is also why the split needs **no new law.** A fold answers a constant, and a
+constant in a size position is Law 1 in its ordinary form — the compiler does not
+learn a new kind of number here, it learns one more way to compute one. The same
+is true of the fence: `init`'s return type is an ordinary record, so the build's
+check is ordinary type equality plus one comparison by value.
+
+---
+
 ## The language being compiled
 
 ```
@@ -59,6 +93,7 @@ constant-foldable.
 | may | walk a directory, hold a whole corpus | neither |
 | output | **one record**, which the build fences | an answer |
 | runs | at build time, never shipped | this is the artifact |
+| determinism | none, and none is claimed | total, and it is the whole purchase |
 | trusted | **no** | it is the proof |
 
 `project.ck` declares both roots, which is what gives `unspecified` a
@@ -77,6 +112,91 @@ reachable from both    ──  may not, and therefore serves both
 
 A prep program is not "the one you remember to run first." It is **everything
 reachable from `init`**, which makes the rule a check.
+
+### The four rules of a prep program
+
+1. **It may name unspecified effects.** `effect Dir unspecified` and
+   `effect Arena unspecified` — two operations between them, and they are the
+   only unbounded things in the tree. A bounded program that names one, or holds
+   a `?`-bounded plex, is a compile error. That is the whole enforcement.
+2. **It emits a measurement, never behavior.** `init` *answers* an `Extent` and
+   the build writes it down; prep has no way to write a file at all.
+3. **Nothing it says is believed.** The bounded phase re-checks every number it
+   was handed, exactly, both directions. Prep is a hint generator and the bounded
+   phase is the proof, which is what makes rule 1 safe.
+4. **It carries no claim.** No STEP count and no size claim — Laws 1 and 5 do not
+   reach prep, because prep is not the thing that flies. **In exchange it may
+   never state a behavioral result, only a measurement**, which rule 3 then
+   checks.
+
+Rule 4 is a trade and both halves are load-bearing. The exemption is paid for by
+the restriction: an `init` that could state a *result* would be an unproved phase
+making claims, and rule 3 would have nothing left to check it against.
+
+---
+
+## What is folded, and what is not
+
+The sentence to be careful with is "prep folds an unknown world into numbers."
+It does not, and the difference decides what the artifact is.
+
+There are two unknowns here and only one of them folds:
+
+- **Unknown to the author, known to the build.** The corpus is on disk when prep
+  runs. The fold is total, its answer is a constant, and everything above holds.
+  This is calculator2.
+- **Unknown to the build.** A source someone writes next year. There is no value
+  to fold, so nothing folds. A number measured on the corpus you had and imposed
+  on a world you never saw is a bet, not a fold.
+
+The honest statement is therefore not that the unknown world is folded away. It
+is that **the project declares an admissible world and refuses everything outside
+it.** `project.ck` already says so, above the fence, in the one place a number
+there is a choice rather than a measurement:
+
+```ck
+const MAX_SOURCES: Int = 8
+```
+
+Prep refuses a corpus wider than that. `Lex::keep` and `Parse::place` refuse a
+source wider than the fence. Refusal is the answer for the world outside the
+boundary, and for the domains in [chapter 1](01-laws.md) it is the answer you
+want: a program that *usually* fits is a program that failed.
+
+### Three conditions on the fold
+
+Constant folding is sound only when the evaluator is a function of its input.
+That does not stop being true because the evaluator reads a directory. Two of
+the three conditions are unchecked today.
+
+1. **The fold must be a function.** Same corpus, same numbers — order-
+   independent, idempotent, and monotone as the corpus grows. Break this and the
+   *build* is nondeterministic: two people compiling identical sources get two
+   different memory contracts, and "deterministic artifact" is true one level
+   down and false one level up. Maxima are commutative, so this holds today by
+   luck rather than by design.
+2. **The fold must use the right operator for each plex.** A plex that resets
+   between sources folds with `max`. A plex that lives for the whole run — an
+   intern pool, a module table, an error list — folds with `+`. `Extent` is six
+   `Int`s under a single operator and cannot say which of the two a field is, so
+   a fold with the wrong operator answers a well-typed number that is not a
+   bound. No type catches it. The calculator escapes it only because `main` folds
+   one source.
+3. **Refusal must be an acceptable answer.** It already is, by the six checks in
+   "Nothing prep says is believed" below. It is worth stating as a commitment
+   rather than leaving as a consequence.
+
+### What the fold delivers, and what it does not
+
+**Space, completely.** A fixed layout, no allocation, no growth, priced by
+`ckc sizes` before anything runs.
+
+**Time, not yet.** Law 5 wants a STEP count for every fn, receive and program,
+and the manifest is exactly what would make one computable — `while<N>`'s
+per-loop bound is what blocks it ([chapter 15](15-gaps.md), and open item 5 at
+the end of this chapter). Until that closes, "deterministic" in this chapter
+means deterministic *in space*. Law 5 is a peer of Law 1, so the claim does not
+get to ride on the space half alone.
 
 ---
 
@@ -304,12 +424,13 @@ not running.**
 
 ---
 
-## Five things still open
+## Six things still open
 
-1. **`init` must be a function of content, not enumeration order.** Directory
-   order varies by filesystem, and a manifest that depends on it is not
-   reproducible. Maxima are commutative so this happens to hold today — which is
-   luck, not design.
+1. **The fold must be a function of content, not enumeration order.** Condition 1
+   above, and nothing checks it: directory order varies by filesystem, and a
+   manifest that depends on it is not reproducible. Three cells would settle it —
+   prep over a shuffled corpus, prep twice over the same corpus, prep over the
+   corpus minus one file.
 2. **`init` may not read below the fence**, or the measurement depends on the
    last measurement and you have a fixpoint instead of a build.
 3. **Dependency composition.** If a project depends on `L`, prep must walk `L`'s
@@ -322,6 +443,16 @@ not running.**
 5. **Neither does `main`, and that one is not deliberate.** See
    [chapter 15](15-gaps.md) — the manifest is exactly what would make STEP counts
    computable, and what blocks it is `while<N>`'s per-loop bound.
+6. **`sources` is measured but sits outside the compared value.** The build
+   compares `init`'s returned `Extent` with the fenced one by value; the corpus
+   list is a `const` beside it that no comparison covers, so it can drift from
+   the directory prep actually walked. The v1 design had no such hole — prep
+   emitted `.ck` text and wrote the list itself — so this arrived with the change
+   that made prep unable to write at all. The stated reason for keeping it out
+   does not force it out, either: a record's field may not take its capacity from
+   a *sibling field*, and `List<String<64>, MAX_SOURCES>` takes its capacity from
+   a project const, so it can be a field of `Extent` with a `count: Int` beside
+   it.
 
 ---
 

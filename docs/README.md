@@ -106,7 +106,7 @@ Everything reproduced here was run against the pinned toolchain
 
 14. [Grammar](14-grammar.md) — every declaration and statement form
 15. [What is not delivered](15-gaps.md) — the honest ledger: gaps, broken cells, and the one defect with six faces
-16. [Worked example: the calculator](16-calculator.md) — a compiler whose memory is not a function of its input
+16. [Worked example: the calculator](16-calculator.md) — `init` as constant folding over effects: a nondeterministic build phase, six numbers, a deterministic artifact
 
 ---
 
