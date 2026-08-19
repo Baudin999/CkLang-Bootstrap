@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: dequeuing from a mailbox with nothing queued.
 //
 // Law:     empty is MISUSE, not a wait — `MailboxEmpty::NothingQueued`. The

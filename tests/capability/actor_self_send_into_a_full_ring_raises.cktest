@@ -1,5 +1,6 @@
 # page: /Full.ck
 
+// STATUS: WORKS
 // CELL: a batch that FILLS the ring is one resident batch — and a self-send
 // from inside it hits the one sanctioned mailbox crash.
 //

@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the TOTAL index the language intends, stopped at the `Option`
+//         payload layout.
 // CELL: `List::at` — the element at an index, or `None`.
 //
 // Law:     the TOTAL counterpart to `xs[i]`, which checks nothing.

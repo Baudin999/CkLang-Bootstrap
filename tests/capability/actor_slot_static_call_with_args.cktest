@@ -11,6 +11,8 @@ actor Foo {
 
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law: a slot is not a public static fn a caller
+//         may invoke, and the retirement is the point.
 // CELL: the three-segment `module::actor::slot` static call, with user args.
 //
 // Law:     an actor instance is brought to life through the ONE generated

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: arrival order read out of a slot array whose INDEX order differs.
 //
 // Law:     the slot index says nothing about arrival order — the stamp does.

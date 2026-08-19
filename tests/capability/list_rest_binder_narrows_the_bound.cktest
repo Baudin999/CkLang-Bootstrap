@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the narrowed tail cannot be handed back to its own parameter,
+//         which is why recursion over a list cannot be written today.
 // CELL: the `[v, ..rest]` tail handed back to the SAME-bound parameter.
 //
 // Law:     `match_list::list_rest_type` binds `rest` at `List<T, N - fixed>`

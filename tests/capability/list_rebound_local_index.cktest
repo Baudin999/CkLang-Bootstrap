@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: indexing a list through a SECOND binding of the same list.
 //
 // Law:     a list value is a buffer word (LC4), so `let ys = xs` copies the

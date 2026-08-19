@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a scalar list literal indexed by a RUNTIME value.
 //
 // Law:     `xs[i]` — the postfix index-read over a `List<T, N>` (LC4: the

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the 65th registration TRAPS — the table is bounded, and it is bounded
 // the way everything in CkLang is: it crashes rather than grows or forgets.
 //

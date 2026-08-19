@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a rep-bearing `newtype` as a record FIELD, read back through `.value`.
 //
 // Law:     the one declaration-read law does not care which `newtype` it is

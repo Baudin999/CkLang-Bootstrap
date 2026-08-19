@@ -1,5 +1,7 @@
 # page: /Sink.ck
 
+// STATUS: WORKS — refusing is the law: a message the target declared no
+//         `receive<T>` for could never be delivered.
 // CELL: a `send` whose message type names no `receive<T>` slot the target
 // actor declared.
 //

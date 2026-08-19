@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `List::tail` — everything after the first element. A VIEW.
 //
 // Law:     a list is a SPAN over memory — `(| position, len |)`, an address and

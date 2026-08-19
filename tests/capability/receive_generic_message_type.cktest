@@ -15,6 +15,8 @@ actor Store {
 
 # page: /Main.ck
 
+// STATUS: BROKEN — a generic message type parses, resolves and TYPE-CHECKS clean,
+//         then dies in the Cranelift verifier.
 // CELL: a GENERIC message type on a `receive` slot.
 //
 // Law:     the §2a desugar generates one send fn per message type, and its

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `match` in STATEMENT position — every arm body valueless.
 //
 // Law:     the same valueless-merge law the guard `if` rides, stated on the

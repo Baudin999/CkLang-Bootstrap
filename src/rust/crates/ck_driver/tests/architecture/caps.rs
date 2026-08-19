@@ -418,7 +418,9 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// still lands in this same row, which is where this raise should be paid
 /// back. If the owner would rather not carry it: the veto is to revert, and
 /// the fallback is the cell going back to `STATUS: BROKEN` with
-/// `BROKEN_CELL_COUNT` returning to 43.
+/// `BROKEN_CELL_COUNT` rising by one (74 -> 75). It read "returning to 43"
+/// until the 2026-08-19 marker retrofit re-based that count; the fallback is
+/// one cell either way, and the absolute number was never the point.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
     &[("ck_load/src", 9863), ("ck_load/src/desugar", 5232)];
 

@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law: an unpinned parameter is E0706, and the
+//         cell says WHICH one it cannot determine.
 // CELL: the CONTROL for `generic_record_literal_pinned_by_turbofish` — the
 // same literal with no turbofish.
 //

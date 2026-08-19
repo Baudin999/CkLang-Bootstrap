@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a list LITERAL used directly as a `++` operand.
 //
 // Law:     a list literal SELF-TYPES, exactly as a string literal does — its

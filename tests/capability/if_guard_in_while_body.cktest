@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a guard `if` inside a `while<N>` body, writing a `let mut`.
 //
 // Law:     the valueless merge NESTS. A loop body already threads every

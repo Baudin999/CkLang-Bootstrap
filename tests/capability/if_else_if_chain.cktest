@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: an `else if` chain.
 //
 // Law:     the parser nests an `IfExpr` inside the `ElseBranch` rather than

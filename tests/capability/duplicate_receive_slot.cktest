@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law: one handler per tag, checked before
+//         expansion.
 // CELL: an actor declares two `receive<T>` slots for the SAME message type.
 //
 // Law:     the per-actor dispatch is a tag → handler table with room for

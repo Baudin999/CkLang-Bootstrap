@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a list crossing a `fn` boundary, indexed inside the callee.
 //
 // Law:     a list is one buffer word (LC4), so it is a one-word argument —

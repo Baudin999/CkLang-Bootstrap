@@ -8,6 +8,7 @@ const tickInterval: Int = 300000
 
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `project.ck` declaring its own tick interval.
 //
 // Law:     the ENTRY project's `const tickInterval: Int` (nanoseconds) times

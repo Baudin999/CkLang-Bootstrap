@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a record VALUE as the result of a `match` arm.
 //
 // Law:     a `match` is typed to the union of its arm bodies (TY7); a record

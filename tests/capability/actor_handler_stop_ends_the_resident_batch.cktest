@@ -1,5 +1,6 @@
 # page: /Killer.ck
 
+// STATUS: WORKS
 // CELL: a handler that `stop()`s its own actor ends the pass, mid-batch.
 //
 // Law:     `stop` is the hard kill — deregister plus `munmap` of the WHOLE

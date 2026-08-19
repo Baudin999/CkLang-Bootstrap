@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: surface `if` / `else` as the RESULT of a function.
 //
 // Law:     `if` is sugar, not vocabulary — the resolver desugars it to

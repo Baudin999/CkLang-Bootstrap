@@ -23,6 +23,8 @@ actor Store {
 
 # page: /Main.ck
 
+// STATUS: WORKS — both halves of the mismatch fire, which is what makes the
+//         refusal precise.
 // CELL: sending a VARIANT of a union message to a `receive<Union>` slot.
 //
 // Law:     `h.send(Mod::Msg { … })` desugars to `Mod::ck_send_<Msg>(…)`, and

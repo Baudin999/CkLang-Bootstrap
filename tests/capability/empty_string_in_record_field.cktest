@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: an `EmptyString` field in a record, alongside a scalar.
 //
 // Law:     a record's frame is its fields' declared word sequence. An

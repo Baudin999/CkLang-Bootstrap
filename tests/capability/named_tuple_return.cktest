@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a NAMED TUPLE returned from a function, then projected.
 //
 // Law:     `(| a: Int, b: Int |)` in type position is the named tuple type —

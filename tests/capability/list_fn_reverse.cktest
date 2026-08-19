@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — accumulator-passing over a preserved bound, and it does not
+//         lower.
 // CELL: `List::reverse` — the elements in reverse order.
 //
 // Law:     the bound `n` is a MAXIMUM, so the function is generic in it and

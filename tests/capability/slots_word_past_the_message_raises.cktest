@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: staging a payload word outside the message's width.
 //
 // Law:     the payload is `slot_size - 8` bytes wide — the stamp word is NOT

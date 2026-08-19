@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `drop` more elements than the list holds — the span CLAMP.
 //
 // Law:     a view may narrow a window onto the live elements; it may never open

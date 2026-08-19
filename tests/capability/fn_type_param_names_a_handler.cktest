@@ -1,5 +1,8 @@
 # page: /Main.ck
 
+// STATUS: BY DESIGN — a function type is handed to a boundary that INLINES it;
+//         there is no closure conversion, and the no-fn-pointer lock says there
+//         will not be one.
 // CELL: the FUNCTION TYPE `Fn(T, U) -> R` in a parameter's type position.
 //
 // Law:     a function type may be NAMED at a boundary — that is what lets

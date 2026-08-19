@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — a page whose WRITTEN text does not parse keeps its own
+//         diagnostics instead of the desugar's cascade.
 // CELL: a genuine PARSE error inside a written `actor { }` block — a
 // `receive<…>` whose generic argument list never closes.
 //

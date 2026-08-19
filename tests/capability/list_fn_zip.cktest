@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — pairwise elements over a positional tuple, and it does not
+//         lower.
 // CELL: `List::zip` — pairwise elements of two lists.
 //
 // Law:     closure-free, and stops at the shorter input — so the result bound is

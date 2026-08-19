@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `newtype` whose declared representation is TWO FLOATS.
 //
 // Law:     the flat-descriptor law is the `newtype` law, not a `String` law

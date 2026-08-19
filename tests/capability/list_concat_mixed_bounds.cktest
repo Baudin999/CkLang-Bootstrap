@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `++` across DIFFERENT bounds — `List<Int, 4>` and `List<Int, 8>`.
 //
 // Law:     the impl head is `Concat<List<Int, sa>, List<Int, sb>,

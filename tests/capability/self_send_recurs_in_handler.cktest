@@ -25,6 +25,7 @@ actor Ticker {
 
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `self.send` made from INSIDE a `receive` handler recurs.
 //
 // Law:     the per-actor drive (owner decision D4, `ck_load/src/desugar/

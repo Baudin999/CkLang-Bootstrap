@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the three slot states, all in ONE word.
 //
 // Law:     a slot begins with one word, and its SIGN is its state (Slots.ckh):

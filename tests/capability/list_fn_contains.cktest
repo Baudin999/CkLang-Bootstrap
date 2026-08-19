@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — membership by `Equals`, stopped at the `Option` payload layout.
 // CELL: `List::contains` — membership, by `Equals`.
 //
 // Law:     a fold over the elements — no closure, just the `Equals` trait.

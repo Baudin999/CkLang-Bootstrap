@@ -1,5 +1,8 @@
 # page: /Main.ck
 
+// STATUS: OPEN — no length check fires and the read lands inside the reservation.
+//         Recorded as today's behaviour, not endorsed; whether a dynamic-length
+//         check should exist is an owner call.
 // CELL: an index BEYOND the elements written, but inside the type's bound.
 //
 // Law:     the bound sizes the RESERVATION (LC4: a list is a buffer-pointer

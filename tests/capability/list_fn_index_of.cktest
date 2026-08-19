@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — a cursor carried down the recursion, stopped at the same wall.
 // CELL: `List::index_of` — the position of the first equal element, or `None`.
 //
 // Law:     a cursor carried down the recursion, so absence needs no sentinel.

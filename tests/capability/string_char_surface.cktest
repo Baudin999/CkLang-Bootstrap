@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — `String::from_chars` is sketched in the docs and absent from
+//         the stdlib, so lexing a string in CkLang cannot be written.
 // CELL: the `String` <-> `List<Char>` surface — `String::from_chars`.
 //
 // Law:     lexing a string in CkLang needs two operations: view a `String` as

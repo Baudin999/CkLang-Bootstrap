@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — `all`'s dual, and the same wall.
 // CELL: `List::any` — whether ANY element satisfies a predicate.
 //
 // Law:     vacuously FALSE on the empty list — `all`'s dual.

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `Floor::tick` registration site that is NOT in `fn main`.
 //
 // Law:     a registration site is wherever the call is written. The compiler

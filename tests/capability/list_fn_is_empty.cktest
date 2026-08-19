@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `List::is_empty` — whether the list holds nothing.
 //
 // Law:     `len(xs) == 0` — a question about the LENGTH, never about the bound.

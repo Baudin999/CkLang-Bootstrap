@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the list half lowers now; the OPTION half has no payload
+//         layout.
 // CELL: `List::head` — the first element, or `None`.
 //
 // Law:     total by construction — `Option<T>` says "maybe", so no error is

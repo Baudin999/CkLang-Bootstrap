@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a view SHARES the original's buffer — the span law, proved by address.
 //
 // Law:     a list is a SPAN over memory, not a container (owner, 2026-08-12).

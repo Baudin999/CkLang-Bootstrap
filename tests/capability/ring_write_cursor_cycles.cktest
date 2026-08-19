@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: enqueuing past the last block — the cursor CYCLES, it never bumps.
 //
 // Law:     "cycle" is advance-in-a-fixed-ring; "bump" would mean allocate,

@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — `return` is the language's early-exit form and reaches codegen
+//         as `StmtKind::Unsupported`; `ckc check` calls the program clean first.
 // CELL: the explicit `return` STATEMENT — an early exit from a fn body.
 //
 // Law:     a CkLang fn's result is its tail expression. `return` is the

@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — an impl method body is checked by the code that checks a top-
+//         level `fn`. Before the fix, every one in every program went unchecked.
 // CELL: an ill-typed body inside an `impl` block, on the RUN path.
 //
 // Law:     an `impl` method is a function. It has an `FnId`, a lifted

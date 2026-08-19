@@ -14,6 +14,9 @@ actor Sink {
 
 # page: /Main.ck
 
+// STATUS: BROKEN — the desugar's receiver name `c` is not reserved at the surface,
+//         so an author's own `c` captures it and the type stage blames the
+//         author's line.
 // CELL: a `spawn`-body local named `c` collides with the generated receiver.
 //
 // Law:     the §2a desugar gives every actor fn the receiver parameter `c`

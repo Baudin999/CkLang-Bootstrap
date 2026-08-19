@@ -1,5 +1,6 @@
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: an actor with THREE `receive` fns.
 //
 // Law:     the actor's region is `header + sizeof(state) + Σ over receivers of

@@ -1,5 +1,6 @@
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: overrunning ONE receive's declared depth.
 //
 // Law:     a full mailbox does not block and does not allocate — it raises and

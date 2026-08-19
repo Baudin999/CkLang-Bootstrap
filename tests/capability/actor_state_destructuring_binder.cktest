@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law (E0312). Before it, the actor's whole state
+//         field vanished and the page checked CLEAN.
 // CELL: a DESTRUCTURING pattern where the §2a actor desugar consumes exactly
 // one written name — position 1 of 3, the actor-scope `let mut`.
 //

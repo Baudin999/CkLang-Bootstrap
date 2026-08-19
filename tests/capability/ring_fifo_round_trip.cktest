@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a value enqueued into `Ring` and read back out.
 //
 // Law:     `Ring.ck` is a bounded FIFO over a fixed set of fixed-size blocks.

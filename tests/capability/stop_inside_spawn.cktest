@@ -1,5 +1,6 @@
 # page: /Counter.ck
 
+// STATUS: WORKS
 // CELL: an actor that `stop()`s inside its OWN `spawn` — position 2 of 2 of
 // the lifecycle memory-safety law.
 //

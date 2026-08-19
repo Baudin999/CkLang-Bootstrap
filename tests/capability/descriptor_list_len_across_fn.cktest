@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a `List<T, n>` PARAMETER carries its length across a `fn` boundary.
 //
 // Law:     a `newtype` value crosses as its declared representation's words

@@ -7,8 +7,9 @@ what the owner has already ruled — written down so the next session does not
 re-derive it. Numbers are stamped with the date and commit they were measured
 at; a number without a measurement behind it does not belong in this file
 (Law 3). The ledger table in §1 was last reconciled against the live constants
-on **2026-08-18 at `c7ecf99a`**; the §4 sections carry their own stamps, and an
-older stamp is a re-measure waiting to happen, not a fact.
+on **2026-08-19**, over `dde13e39` plus the marker retrofit in the working tree;
+the §4 sections carry their own stamps, and an older stamp is a re-measure
+waiting to happen, not a fact.
 
 ---
 
@@ -60,8 +61,8 @@ is now empty.
 | Ledger | Value | Direction |
 |---|---|---|
 | `CELL_COUNT` | 465 | equality |
-| `BROKEN_CELL_COUNT` | 43 | down on a fix, up to pin a new bug |
-| `UNMARKED_CELL_COUNT` | 145 | down |
+| `BROKEN_CELL_COUNT` | 74 | down on a fix, up to pin a new bug |
+| `UNMARKED_CELL_COUNT` | 0 | closed — a new cell arrives marked |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
 | corpus apps | 36 | — |
@@ -299,7 +300,7 @@ is expanded by `ck_load::derive` into a real `impl Equals<…>` (§4c). Every OT
 composed trait is still a clause nothing reads back, and that is still a hole
 worth a cell.
 
-### 4c. The 43 BROKEN cells (ruling 2)
+### 4c. The 74 BROKEN cells (ruling 2)
 
 **Closed 2026-08-18, 43 → 42: an effect's mock was mandatory and unenforced.**
 `effect_declaration_without_a_test_block` is fixed and keeps its name — it names
@@ -580,9 +581,10 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
   refuses; Law 4 under-cover. Wants
   `money_a_number_fills_the_currency_tag_slot`, `runs: 42`, `STATUS: BROKEN`
   (`CELL_COUNT` +1, `BROKEN` +1).
-- **`impl_method_signature_size_param` is an unmarked broken cell.** Deliberately
-  left unmarked in `ec179d8a` so the decrement it would cancel stays visible.
-  Wants its own commit: `BROKEN` 46→47, `UNMARKED` 146→145.
+- ~~`impl_method_signature_size_param` is an unmarked broken cell.~~ **DONE
+  2026-08-19**, inside the marker retrofit rather than in its own commit — the
+  decrement it was being held back to keep visible stopped existing when
+  `UNMARKED` went to 0. It is `STATUS: BROKEN`, and it is one of the 31.
 - **`inner_match` matches only the leading class-and-quantifier** of a capture's
   inner pattern and drops the rest (`LiteralDSL.ck:364`). `<h: digit+ 'h'>`
   accepts bare digits and never checks the `h`, so **`24s` folds to 24 HOURS**.
@@ -647,14 +649,6 @@ false; correcting it is a one-line edit nobody has been asked for yet.
 
 ## 5. Facts that cost time to establish — do not re-derive
 
-- **`docs/` exists in NEITHER repo.** `07a49fef` deleted it here and it was never
-  added to `~/Projects/CkLang`. It is recoverable only from history at
-  `07a49fef^`. `ck_docs_linkchecker` was deleted (owner) because it could never
-  go green. CLAUDE.md §6 used to say the directory lives in the sibling; that
-  sentence was false and is **corrected** (2026-08-18). The count of dead links
-  in `src/` was recorded here as "two doc comments" and was in fact **124
-  occurrences across 29 files**; `tests/` carried 8 more. All now delinked (the
-  prose citation stays, the link is gone).
 - **The gate had no `--no-fail-fast`.** One stale red hid three live ones,
   including two architectural violations. Fixed in `e606c79b`; do not remove it.
 - **`--test capability` has no per-cell selection.** Two `#[test]` functions;

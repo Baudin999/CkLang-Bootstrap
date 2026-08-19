@@ -13,6 +13,8 @@ actor Bar {
 
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law: the payload is copied in at enqueue, and a
+//         bare scalar has no ABI row.
 // CELL: a SCALAR as a message type.
 //
 // Law:     a message payload is COPIED into the mailbox block at enqueue (the

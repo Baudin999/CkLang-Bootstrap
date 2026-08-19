@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the transform case with a closure; neither half lowers.
 // CELL: `List::filter` — the elements satisfying a predicate.
 //
 // Law:     same bound, fewer elements — the transform case, with a closure.

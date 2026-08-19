@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a two-word envelope into a one-word slot.
 //
 // Law:     the slot width is fixed at install and the writer is CHECKED

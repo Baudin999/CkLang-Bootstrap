@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: enqueuing into a ring whose every block is live.
 //
 // Law:     a full ring does NOT block and does NOT allocate — it raises

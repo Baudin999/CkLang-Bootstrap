@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: enqueuing one past `Mailbox`'s installed capacity.
 //
 // Law:     a send into a full mailbox raises `MailboxFull::NoFreeSlot` at the

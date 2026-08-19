@@ -1,5 +1,8 @@
 # page: /Main.ck
 
+// STATUS: BY DESIGN — `Ty::Fn` is unsizable, so there is no word a program could
+//         park a handler in. The refusal is what makes the no-fn-pointer lock
+//         unevadable.
 // CELL: a record field whose type is a FUNCTION TYPE.
 //
 // Law:     a function type has NO RUNTIME REPRESENTATION. `ck_types::arena_size`

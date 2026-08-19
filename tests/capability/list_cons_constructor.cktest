@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the CONS CONSTRUCTOR — a head and a tail put back together.
 //
 // Law:     `[v, ..rest]` in PATTERN position destructures; the inverse in

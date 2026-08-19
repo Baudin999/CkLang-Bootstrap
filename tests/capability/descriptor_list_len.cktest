@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: reading the LENGTH out of a `List<T, n>`'s descriptor.
 //
 // Law:     `List<T, size>` is `= (| position: usize, len: usize |)` — the SAME

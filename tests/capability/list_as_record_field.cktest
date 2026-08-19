@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the pass plans the projection and hands the backend a Floor IR
+//         shape it has no emission for.
 // CELL: a LIST as a RECORD FIELD, indexed through the projection.
 //
 // Law:     a record field stores its value INLINE at the field's offset

@@ -1,5 +1,6 @@
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: a `receive` handler that touches NOTHING of the actor — no actor-scope
 // binding, no `stop`, no send, no child start, and no `effect` row anywhere in
 // its reach — is still dispatched with the record.

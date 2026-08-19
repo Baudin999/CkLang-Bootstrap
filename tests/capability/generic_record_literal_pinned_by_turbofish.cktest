@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: constructing a GENERIC record and returning it at its parameterized
 // type, with the turbofish written at the literal.
 //

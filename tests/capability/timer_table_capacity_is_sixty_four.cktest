@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the program-wide timer table holds exactly 64 rows — the FULL table,
 // registered and still exiting.
 //

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a ring holding FEWER blocks than it was installed for.
 //
 // Law:     `capacity` is the RESERVATION, not the occupancy. `install`

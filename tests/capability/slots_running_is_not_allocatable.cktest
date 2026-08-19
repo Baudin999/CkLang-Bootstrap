@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: what a RUNNING slot is invisible to, and what still sees it.
 //
 // Law:     negating the stamp takes the slot out of TWO sets at once — the

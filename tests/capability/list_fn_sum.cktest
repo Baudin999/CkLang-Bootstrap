@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the bound-inference wall with no closure wall stacked on it,
+//         and it still does not lower.
 // CELL: `List::sum` — the total of an `Int` list.
 //
 // Law:     `reduce` with `+` named; `0` for the empty list.

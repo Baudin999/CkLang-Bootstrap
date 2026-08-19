@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `List::len` — the live element count.
 //
 // Law:     `len <= n` always; the count is dynamic, the bound is not.

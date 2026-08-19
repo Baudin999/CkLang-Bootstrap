@@ -7,6 +7,7 @@ config {
 
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: the region layout — state record and every mailbox in ONE region,
 // each mailbox typed to its own message.
 //

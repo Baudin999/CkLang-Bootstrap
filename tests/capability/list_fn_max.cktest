@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the `Option<T>` accumulator is the half that does not lower.
 // CELL: `List::max` — the largest element, or `None`.
 //
 // Law:     a fold whose accumulator is `Option<T>`, because the empty list has

@@ -1,5 +1,6 @@
 # page: /Chain.ck
 
+// STATUS: WORKS
 // CELL: a self-send chain DEEPER than the declared ring runs to completion.
 //
 // Law:     `concurrency N` is the RING SIZE — how many blocks are reserved, so

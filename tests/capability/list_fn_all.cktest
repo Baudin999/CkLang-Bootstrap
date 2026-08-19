@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — a stdlib `List` fold the language intends and the compiler does
+//         not lower.
 // CELL: `List::all` — whether EVERY element satisfies a predicate.
 //
 // Law:     vacuously TRUE on the empty list — the fold's identity, not a special case.

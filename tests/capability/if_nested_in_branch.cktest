@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: an `if` nested inside another `if`'s branch, each branch binding a
 // `let`.
 //

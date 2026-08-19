@@ -15,6 +15,8 @@ actor Bar {
 
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law; the surface was removed because the caller
+//         stopped having a decision to make.
 // CELL: `Mailbox::install::<T>()` and the `Mailbox<T>` newtype.
 //
 // Law:     a mailbox is not a value user code installs. One is generated PER

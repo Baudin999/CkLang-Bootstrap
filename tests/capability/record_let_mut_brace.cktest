@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a record-typed `let mut` local, mutated by the BRACE form of the
 // mutation operator, inside a `while<N>` loop head.
 //

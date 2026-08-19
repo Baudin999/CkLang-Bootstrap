@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Mailbox::install_raw` — the ring's two install parameters, and a
 // FIFO round trip over them.
 //

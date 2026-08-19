@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: what happens to a payload when its slot is released.
 //
 // Law:     "we never free — we over-write" (CLAUDE.md · the receive memory

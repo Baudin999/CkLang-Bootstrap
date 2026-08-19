@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a record VALUE as the result of an `if`.
 //
 // Law:     the sugar must carry every value shape the `match` it becomes

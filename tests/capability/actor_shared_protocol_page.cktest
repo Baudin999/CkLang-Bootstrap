@@ -51,6 +51,9 @@ actor Consumer {
 
 # page: /Main.ck
 
+// STATUS: OPEN — the escape fails because ROUTING IS KEYED TO THE SPELLING while
+//         the send fn lives with the receiver; moving it is a design change, not a
+//         fix.
 // CELL: the shared-protocol-page escape from the mutual-send cycle.
 //
 // Law:     `h.send(Mod::Msg { … })` desugars to `Mod::ck_send_Msg(…)`, and the

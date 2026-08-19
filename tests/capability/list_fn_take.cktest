@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `List::take` — the first `k` elements. A VIEW.
 //
 // Law:     fewer elements, SAME type: `k` is a runtime count, not a type-level

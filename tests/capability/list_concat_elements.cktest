@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the ELEMENTS a `++` produced — contents and ORDER, not just the count.
 //
 // Law:     `Concat` copies both operands' elements into a fresh buffer at the

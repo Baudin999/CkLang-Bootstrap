@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `List::concat` — one list appended to another. THE CONSTRUCTOR.
 //
 // Law:     the ONE bound here that moves — and it moves by ARITHMETIC in the

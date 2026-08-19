@@ -7,6 +7,7 @@ config {
 
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: the raise is a CALL DEEPER than the handler — it still reaches the tick
 // boundary and is still reported.
 //

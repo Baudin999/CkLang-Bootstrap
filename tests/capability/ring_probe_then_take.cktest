@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `peek` reads the oldest block WITHOUT releasing it.
 //
 // Law:     the reader is check-then-act, and the two halves are separate

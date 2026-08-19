@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a two-word envelope in ONE slot.
 //
 // Law:     the slot, not the word, is the unit of the ring. `enqueue2` puts

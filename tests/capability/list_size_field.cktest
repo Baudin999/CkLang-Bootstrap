@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — `xs.size` is declared by the bound's own law and types as
+//         `u16`; codegen has no emission for the read.
 // CELL: reading a list's bound as a value-level FIELD.
 //
 // Law:     the named lowercase parameter (docs/types.md · "How the bound is

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: filling a block WIDER than one word — stage, stage, commit.
 //
 // Law:     the block is the unit, not the word. `block_size` is fixed at

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — `max`'s dual, and the same wall.
 // CELL: `List::min` — the smallest element, or `None`.
 //
 // Law:     `max`'s dual, and the same `Option<T>` accumulator for the same reason.

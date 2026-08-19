@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the cons pattern IS the list's destructure, and list patterns
+//         do not lower.
 // CELL: a `[v, ..rest]` match arm, spelled so the TYPES agree.
 //
 // Law:     the cons pattern is the list's destructure; the narrowed tail

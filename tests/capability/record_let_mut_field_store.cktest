@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a record-typed `let mut` local, mutated through a FIELD PATH target
 // (`w.a with mut …`) rather than the brace patch.
 //

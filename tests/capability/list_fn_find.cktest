@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the short-circuiting fold the library is written from, and it
+//         does not lower.
 // CELL: `List::find` — the first element satisfying a predicate, or `None`.
 //
 // Law:     `filter` that stops at one — `Option<T>`, so absence is a value.

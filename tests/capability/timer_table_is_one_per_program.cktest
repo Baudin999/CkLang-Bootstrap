@@ -18,6 +18,7 @@ actor Child {
 
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: TWO actors, ONE table. An actor holds a ROW, not a table.
 //
 // Law:     every actor registers exactly one `Floor::tick` in its generated

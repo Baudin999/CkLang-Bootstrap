@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: reading the LENGTH out of a list's descriptor when the list is a
 // RECORD FIELD rather than a local.
 //

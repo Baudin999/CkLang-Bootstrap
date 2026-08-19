@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — a free size parameter in an impl method signature is never
+//         stamped; LC6 refuses with `NoInstantiation`.
 // CELL: a FREE SIZE PARAMETER written into an impl METHOD's signature.
 //
 // Law:     a bound is a TYPE-level fact, not a runtime one. A `List<Int, n>` and

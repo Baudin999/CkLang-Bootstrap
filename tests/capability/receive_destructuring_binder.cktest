@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law (E0312), and one code replaces ~20 parse
+//         errors whose carets pointed into generated source.
 // CELL: a DESTRUCTURING pattern where the §2a actor desugar consumes exactly
 // one written name — position 2 of 3, the `receive` slot's message binder.
 //

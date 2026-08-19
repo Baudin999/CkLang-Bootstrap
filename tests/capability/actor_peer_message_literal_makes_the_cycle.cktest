@@ -42,6 +42,8 @@ actor Ponger {
 
 # page: /Main.ck
 
+// STATUS: WORKS — the probe that LOCATES the edge: the peer literal alone raises
+//         E0601, while the typed peer ref alone is free.
 // CELL: what actually carries the module edge between two peer actors — the
 // message LITERAL, not the generated routing call.
 //

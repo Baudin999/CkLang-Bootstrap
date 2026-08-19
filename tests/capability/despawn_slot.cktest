@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the `despawn` lifecycle slot.
 //
 // Law:     the §2a desugar has a target for every member of an `actor` block,

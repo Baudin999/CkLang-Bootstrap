@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: naming a slot outside the declared `concurrency`.
 //
 // Law:     the slot index is 0-based and bounded by the capacity written at

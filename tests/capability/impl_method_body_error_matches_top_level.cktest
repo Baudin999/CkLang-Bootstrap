@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — the CONTROL half; where a function is written changes nothing
+//         about how it is checked.
 // CELL: the CONTROL for `impl_method_body_is_typechecked` — the identical
 // ill-typed body, written as a top-level `fn` instead of an `impl` method.
 //

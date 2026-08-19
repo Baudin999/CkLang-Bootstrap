@@ -18,6 +18,8 @@ actor Counter {
 
 # page: /Main.ck
 
+// STATUS: BROKEN — a lowering gap in the ordinary `let`, not an actor rule:
+//         destructuring over a block-valued initializer does not lower.
 // CELL: a DESTRUCTURING pattern on a child-start `let` — the site E0312 used
 // to have and no longer does.
 //

@@ -23,6 +23,8 @@ actor Store {
 
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law: a union has no single ABI row to copy, and
+//         no type for coherence to select a `Receive` row on.
 // CELL: a whole OR-UNION as the `receive` slot key — with no send at all.
 //
 // Law:     a message payload is copied into its mailbox block at enqueue (the

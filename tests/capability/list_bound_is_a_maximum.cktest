@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a list literal SHORTER than its declared bound.
 //
 // Law:     `List<T, N>` carries `N` as a **maximum**, not a length —

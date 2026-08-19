@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the general fold every numeric one is a call to; two closure
+//         parameters and no lowering for either.
 // CELL: `List::reduce` — the left fold.
 //
 // Law:     the general recursion this library's numeric folds are each one call to.

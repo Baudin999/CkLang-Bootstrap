@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: reading the LENGTH out of a `String<n>`'s descriptor.
 //
 // Law:     `String<size>` is declared `= (| position: usize, len: usize |)`

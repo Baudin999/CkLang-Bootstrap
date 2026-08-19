@@ -1,5 +1,8 @@
 # page: /Main.ck
 
+// STATUS: WORKS — the `state { … }` block was retired with the §2a re-
+//         architecture, and the diagnostic names the surviving member set
+//         outright.
 // CELL: the `state { … }` BLOCK inside an actor body.
 //
 // Law:     an actor's persistent state IS its actor-scope `let mut` bindings

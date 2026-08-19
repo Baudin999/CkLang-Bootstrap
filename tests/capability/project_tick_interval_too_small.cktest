@@ -8,6 +8,8 @@ const tickInterval: Int = 50000
 
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law: a period the kernel cannot honour is a spin
+//         wearing a period's name.
 // CELL: a `tickInterval` below the floor a park can actually deliver.
 //
 // Law:     `tickInterval` is refused below 100000 ns (E0605) — a period the

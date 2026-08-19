@@ -18,6 +18,7 @@ actor Counter {
 
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a receive-less root that BOTH starts children AND stops itself.
 //
 // Law:     generated code the compiler appends AFTER a user body may not be

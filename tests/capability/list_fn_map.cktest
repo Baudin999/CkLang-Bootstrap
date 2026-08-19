@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — LC9 names this exact function as the deliverable, and it names
+//         three walls at once.
 // CELL: `List::map` — every element through a function.
 //
 // Law:     the bound is preserved EXACTLY — `map` changes what is in each slot,

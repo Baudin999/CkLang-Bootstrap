@@ -34,6 +34,9 @@ actor Ponger {
 
 # page: /Main.ck
 
+// STATUS: OPEN — E0601 is the DAG rule firing correctly, but whether send routing
+//         should move to a post-discovery stage so two actors CAN message each
+//         other is an owner decision.
 // CELL: two actors that send to each other.
 //
 // Law:     a message type is declared in the RECEIVING actor's own module

@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the `Fn(T, U) -> R` spelling parses; the LAMBDA it names has no
+//         emission, so the type is ahead of the lowering.
 // CELL: the FUNCTION TYPE — how a parameter that receives a lambda is spelled.
 //
 // Law:     lambdas are values (docs/syntax.md:417 — "pass to higher-order

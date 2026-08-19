@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `++` with an EMPTY list as an operand.
 //
 // Law:     the length is a runtime count, not the type-level bound, so an empty

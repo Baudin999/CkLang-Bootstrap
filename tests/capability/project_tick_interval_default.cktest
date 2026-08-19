@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the per-actor drive's interval when `project.ck` declares none.
 //
 // Law:     `tickInterval` is a `project.ck` setting (owner ruling,

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `Floor::tick` — the ONE sanctioned non-1:1 floor grain
 // (`plan_intrinsics.md` §2a), in its simplest whole shape.
 //

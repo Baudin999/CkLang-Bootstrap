@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: which slot an arrival lands in.
 //
 // Law:     allocation is lowest-free-index — the CPU-ways discipline

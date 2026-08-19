@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: WORKS — refusing is the law: `concurrency` is a REAL bound, so both of
+//         its ends are refused rather than silently normalized.
 // CELL: a `concurrency N` outside the declarable range.
 //
 // Law:     `concurrency` is a REAL bound, so the two ends of it are refused

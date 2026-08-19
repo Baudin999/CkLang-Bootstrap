@@ -1,5 +1,6 @@
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: an actor with FOUR `receive` fns.
 //
 // Law:     each mailbox lies behind the ones AHEAD of it inside the actor's ONE

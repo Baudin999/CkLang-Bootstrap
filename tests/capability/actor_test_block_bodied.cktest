@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — a bodied actor `test { … }` declares the actor's MOCK, and the
+//         §2a desugar has no target for it yet.
 // CELL: a BODIED actor `test { … }` block.
 //
 // Law:     an empty `test {}` is fine (`corpus/calc` ships one). A bodied one

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: staging a word index outside the declared block width.
 //
 // Law:     block-local word indices are bounded by `block_size`, and the

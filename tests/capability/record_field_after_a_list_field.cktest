@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the record field that FOLLOWS a `List` field reads back correctly.
 //
 // Law:     a record's slots are contiguous in declaration order, each at the

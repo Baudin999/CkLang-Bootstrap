@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the one walk that cannot short-circuit, and it does not lower.
 // CELL: `List::last` — the final element, or `None`.
 //
 // Law:     a walk to the end; the bound prices the walk, the length ends it.

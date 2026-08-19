@@ -1,5 +1,6 @@
 # page: /Spread.ck
 
+// STATUS: WORKS
 // CELL: a message a handler enqueues DURING a drain waits for the next tick.
 //
 // Law:     one drain services the messages RESIDENT when the tick began. The

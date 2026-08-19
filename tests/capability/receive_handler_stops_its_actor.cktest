@@ -7,6 +7,7 @@ config {
 
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: a `receive` handler that stops the actor it belongs to.
 //
 // Law:     a slot is marked RUNNING while its handler executes and freed when

@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: a guard `if` whose body writes a `let mut` the merge must carry.
 //
 // Law:     a valueless match still threads every in-scope `let mut` local

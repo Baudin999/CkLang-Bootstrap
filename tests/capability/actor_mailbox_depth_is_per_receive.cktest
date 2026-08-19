@@ -1,5 +1,6 @@
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: overrunning one receive's depth while ANOTHER has headroom.
 //
 // Law:     one mailbox per `receive` fn (owner decision D1), each sized by its

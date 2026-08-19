@@ -16,6 +16,8 @@ actor Store {
 
 # page: /Main.ck
 
+// STATUS: BROKEN — `sender` is the reply half of the actor model in
+//         `docs/actors.md`, and the §2a desugar has no replacement for it.
 // CELL: `sender` — the REPLY half of the actor model.
 //
 // Law:     `docs/actors.md` · "`sender` — the actor that sent the current

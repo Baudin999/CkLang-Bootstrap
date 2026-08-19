@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `EmptyString` is a DESCRIPTOR, and its `len` is readable.
 //
 // Law:     `""` is a value type like every other, so it spells a

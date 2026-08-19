@@ -569,7 +569,33 @@ pub(crate) const CELL_COUNT: usize = 465;
 // Net for this commit: one BROKEN cell closed, one opened, 43 unchanged. The
 // number standing still is the honest reading — a defect was retired and an
 // equally real one was found underneath it, and the queue is the same length.
-pub(crate) const BROKEN_CELL_COUNT: usize = 43;
+//
+// The marker retrofit, 2026-08-19: 43 -> 74, and NOT ONE COMPILER CHANGE WENT
+// WITH IT. `UNMARKED_CELL_COUNT` went 145 -> 0 in the same commit, and this
+// number is what that decrement uncovered: the doc below has said since the
+// convention landed that an unmarked cell is invisible to the fix queue and
+// that this count therefore UNDERCOUNTS. It did, by 31. Every one of the 31 was
+// already failing exactly as it fails now; the only thing that changed is that
+// the queue can see them.
+//
+// Where they were hiding, and why they clustered: 25 of the 31 are cells that
+// park before they run (12 `codegen:`, 12 `lower:`, 1 `monomorphize:`), and 20
+// of those are the stdlib `List` surface — `map`, `filter`, `reduce`, `at`,
+// `head`, `contains` and the rest, each valid intended CkLang with no lowering.
+// A cell that never ran was never going to be marked WORKS, so the unmarked set
+// was where the parked cells accumulated. The remaining 6 refuse at typecheck
+// for a gap rather than a law: `()` has no parser production
+// (`unit_literal_in_argument`), `sender` has no §2a replacement, a bodied actor
+// `test { … }` has no desugar target, `String::from_chars` is absent from the
+// stdlib, `..rest` cannot be handed back to its own parameter, and the
+// desugar's receiver name `c` is not reserved at the surface.
+//
+// This is a raise the harness sanctions and the ratchet rule does not forbid:
+// the rule is that the number may not go up to make a REGRESSION lawful. No
+// code regressed here. Reading it as 31 new defects is the misreading; reading
+// it as the first honest measurement of a queue that was always this long is
+// the right one.
+pub(crate) const BROKEN_CELL_COUNT: usize = 74;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**
@@ -586,4 +612,19 @@ pub(crate) const BROKEN_CELL_COUNT: usize = 43;
 /// place (`ck_lower::mut_lower`), so the cell carries a `runs:` and a marker at
 /// last. Landed in the same merge as `const_generic_fn_call`'s marking, so the
 /// two decrements compose: 148 -> 146.
-pub(crate) const UNMARKED_CELL_COUNT: usize = 145;
+///
+/// **145 -> 0, 2026-08-19 (owner). The convention is universal; attrition is
+/// over.** Every remaining cell was read and marked in one pass: 108 WORKS, 31
+/// BROKEN, 3 BY DESIGN, 3 OPEN. The marker is authored per cell and carries its
+/// reason on the same line, because "not derivable from the declared outcome"
+/// is the whole point of the convention — 18 of the 108 WORKS cells refuse at
+/// typecheck and are RIGHT to, and 6 cells refuse at the same stage and are
+/// not, which no rule over the outcome line could have separated.
+///
+/// This constant is now a floor, not a queue. It may only ever be 0: a new cell
+/// arrives with its marker or it does not arrive. The three OPEN cells are the
+/// only ones whose marker records a question rather than a verdict
+/// (`actor_mutual_send_cycle`, `actor_shared_protocol_page`,
+/// `list_index_past_the_written_length`) — each names the owner decision it is
+/// waiting on.
+pub(crate) const UNMARKED_CELL_COUNT: usize = 0;

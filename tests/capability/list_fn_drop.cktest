@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `List::drop` — everything after the first `k` elements. A VIEW.
 //
 // Law:     `take`'s complement, and the same bound for the same reason.

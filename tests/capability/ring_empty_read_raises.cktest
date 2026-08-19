@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: dequeuing from a ring with no live block.
 //
 // Law:     an empty read is MISUSE, not a wait. The ring's contract is

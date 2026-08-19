@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: the EMPTY list's descriptor length.
 //
 // Law:     `len` is what was written; `size` is the type-level ceiling on the

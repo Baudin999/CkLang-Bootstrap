@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — `()` is the Unit type's only inhabitant by the docs' own words,
+//         and the parser has no production for it.
 // CELL: the `Unit` LITERAL, `()`, in argument position.
 //
 // Law:     `docs/types.md:188` — "the only inhabitant is written `()`". The

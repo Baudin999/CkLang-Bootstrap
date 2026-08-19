@@ -1,5 +1,6 @@
 # page: /Main.ck
 
+// STATUS: WORKS
 // CELL: `if` with no `else` — the guard form.
 //
 // Law:     an `else`-less `if` produces no value, and `Unit` is ABSENCE in the

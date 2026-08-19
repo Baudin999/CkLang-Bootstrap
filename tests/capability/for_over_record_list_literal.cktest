@@ -1,5 +1,7 @@
 # page: /Main.ck
 
+// STATUS: BROKEN — the iterable SHAPE is accepted and the element WIDTH is what
+//         stops it.
 // CELL: `for` over a list LITERAL of records.
 //
 // Law:     MA1.2b lowers two `for` iterables — a literal-endpoint integer

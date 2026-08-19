@@ -7,6 +7,7 @@ config {
 
 # page: /Sink.ck
 
+// STATUS: WORKS
 // CELL: an actor sends ITSELF a message of a type declared in its OWN
 // module — `self.send(Sink::Report { })` inside a `receive` body.
 //
