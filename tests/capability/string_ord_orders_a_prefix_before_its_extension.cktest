@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the LENGTH tie-break in `Ord<String<n>>` — a string that is a proper
+//       prefix of another orders before it.
+//
+// Law:     lexicographic order over the byte sequence. When the common prefix
+//          is equal for its whole length, the shorter string is the smaller
+//          one, so `"ab" < "abc"` and `"abc" < "ab"` is false.
+// Position: the `<` glyph, both directions, over two strings of DIFFERENT
+//          lengths whose common prefix is equal.
+//
+// This is the discriminating half of `string_ord_is_composed_but_never_
+// implemented`, whose own operands are `"ab"` and `"ac"` — equal lengths
+// differing in the last byte. A `str_cmp` that walked the common prefix and
+// then answered `0` would pass that cell and fail this one, which is the whole
+// reason this cell exists: the walk's fallthrough is `la - lb`, and nothing
+// else measures it.
+//
+// Landed 2026-08-20 with `impl Ord<String<n>>`.
+
+mod Main
+
+fn main() -> Int {
+  let a: String = "ab";
+  let b: String = "abc";
+  match a < b && !(b < a) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

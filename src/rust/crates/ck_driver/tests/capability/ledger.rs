@@ -157,7 +157,19 @@
 // A green cell is the cheap half of this matrix and this sweep leans on that:
 // it moves no ratchet, it cannot be argued with, and it is the only thing that
 // turns "we think that works" into a line the gate re-reads on every run.
-pub(crate) const CELL_COUNT: usize = 475;
+// String ordering, 2026-08-20: 475 -> 478. `impl Ord<String<n>>` landed and
+// its cell was the whole measurement, which was not enough: `"ab" < "ac"` is
+// equal-length and differs in the last byte, so an implementation that never
+// read a length passes it, and three of `Ord`'s four glyphs were run by
+// nothing. Three cells land with the impl —
+// `string_ord_orders_a_prefix_before_its_extension` (the `la - lb` fallthrough,
+// both directions), `string_ord_weighs_a_byte_before_a_length` (`"b" > "ab"`,
+// so the length never gets a vote once a byte differs), and
+// `string_ord_is_reflexive_on_its_weak_glyphs` (`<=` `>=` true and `<` `>`
+// false on equal operands, which is the only verdict the strict/weak split can
+// disagree about). All three are WORKS, so the BROKEN ratchet moves only for
+// the cell the impl actually fixed.
+pub(crate) const CELL_COUNT: usize = 478;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -705,7 +717,27 @@ pub(crate) const CELL_COUNT: usize = 475;
 //
 // Nothing regressed. All three predate this commit; the sweep is what wrote
 // them down.
-pub(crate) const BROKEN_CELL_COUNT: usize = 78;
+//
+// `Ord<String<n>>` was written, 2026-08-20: 78 -> 77.
+// `string_ord_is_composed_but_never_implemented` is fixed, and the fix is the
+// cell's own BROKEN text carried out: "lexicographic order is writable today …
+// nothing is blocked; the block was never written." Zero Rust changed. The
+// walk is `Equals<String<n>>`'s, a hundred lines up in the same file, with a
+// three-way verdict instead of a two-way one: `Bytes::at` over the common
+// prefix until the byte difference is non-zero, then `la - lb` for the tie.
+// The cursor is a `let mut` pair, not the scratch region `Bytes::byte_eq`
+// allocates for its counter, so rule M1's `Prelude.ck` row stays at 13.
+//
+// Its two Wave 0 siblings did NOT move and are now known not to be Wave 0 at
+// all. `impl Sized<List<T, n>, n>` and `impl Sized<String<n>, n>` were filed as
+// "two impl blocks, both bodies are `= size`"; `= size` is unwritable today.
+// The impl head's binders never enter body scope (`ck_resolve` pushes one
+// frame, the method's parameters), `c.size` needs the bound in the signature
+// and a bound in a method signature is `monomorphize: NoInstantiation`, and the
+// read would then stop where `list_size_field` already stops. Three walls, each
+// one an existing cell. What made `Ord` different is that its four methods take
+// no size parameter at all.
+pub(crate) const BROKEN_CELL_COUNT: usize = 77;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

@@ -1,6 +1,28 @@
 # Problem class: `composes` DECLARES a member no impl answers
 
-**Cells: 7** · **Declared ≠ delivered.**
+**Cells: 6** · **Declared ≠ delivered.**
+
+**`string_ord_is_composed_but_never_implemented` is CLOSED, 2026-08-20**, and
+the class's fix-order below was measured WRONG in the same hour. `impl
+Ord<String<n>>` is in `Prelude.ck`, four methods over a private `str_cmp`, zero
+Rust changed — the class rule holding for the second time. Three WORKS cells
+landed with it, because the fixed cell compares `"ab" < "ac"` and cannot
+discriminate: equal lengths, last byte differing, so a length-blind
+implementation passes it and three of `Ord`'s four glyphs run nowhere.
+
+**The two `size_of` cells are BLOCKED, and item 2 below is false.** "Two impl
+blocks, both bodies are `= size`" was never writable. `= size` names the
+TRAIT's parameter and `= n` the head's, and neither is in body scope:
+`resolve_impl_bodies` pushes exactly one frame per method, the method's
+parameters, and its own doc comment says the head's binders "would bind into
+the vacant item scope" — the deferred monomorphization sub-slice. The `= c.size`
+route needs the bound in the method signature, which is
+`monomorphize: NoInstantiation` (`impl_method_signature_size_param`), and would
+then stop where `list_size_field` stops. Three walls, three existing cells. No
+impl in the 43-unit stdlib reads a head-bound parameter as a value; the closest
+is `Concat`'s `sa + sb`, symbolic and confined to the head. `Ord` was different
+because its four methods take no size parameter at all — which is why it landed
+the same day the other two were struck from Wave 0.
 
 **`string_char_surface` is CLOSED, 2026-08-19.** `String::from_chars` is in the
 stdlib (`tests/corpus/stdlib/String.ck`, `String.ckh`), UTF-8 encoded through
@@ -65,9 +87,8 @@ first.
 
 | cell | observed | what is missing |
 |---|---|---|
-| `list_size_of_is_composed_but_never_implemented` | `typecheck: E0728` | `impl Sized<List<T, n>, n>` |
-| `string_size_of_is_composed_but_never_implemented` | `typecheck: E0728` | `impl Sized<String<n>, n>` |
-| `string_ord_is_composed_but_never_implemented` | `typecheck: E0728` | `impl Ord<String<n>>` |
+| `list_size_of_is_composed_but_never_implemented` | `typecheck: E0728` | `impl Sized<List<T, n>, n>` — BLOCKED, see above |
+| `string_size_of_is_composed_but_never_implemented` | `typecheck: E0728` | `impl Sized<String<n>, n>` — BLOCKED, see above |
 | `collection_len_on_a_string_does_not_lower` | `codegen: Unsupported` | the emission behind a resolving `len` |
 | `list_size_field` | `codegen: Unsupported` | the emission for the `.size` field read |
 | `composes_error_does_not_accept_its_required_hint` | `typecheck: E0718` | construction path for a trait-REQUIRED field |
@@ -239,10 +260,17 @@ them in this order, cheapest and most-blocking first:
    route was already there in `impl Concat<String, String>`: `Alloc::os_acquire`,
    `Bytes::copy`, `Bytes::as_str`. `mod String` sits beside `newtype String` on
    the record-head module fallback, now measured for a newtype head.
-2. **`impl Sized<List<T, n>, n>` and `impl Sized<String<n>, n>`** — two impl
-   blocks, both bodies are `= size`. Two cells for a handful of lines.
-3. **`impl Ord<String<n>>`** — a byte-wise comparison over the two-word
-   descriptor. One impl block, one cell.
+2. ~~**`impl Ord<String<n>>`**~~ — DONE 2026-08-20, and it was the byte-wise
+   comparison this list predicted: `Bytes::of_str` / `Bytes::at` /
+   `Bytes::str_len` over the common prefix, `la - lb` for the tie, a `let mut`
+   cursor so rule M1's `Prelude.ck` row does not move. One impl block, one
+   cell, and three WORKS cells beside it because the fixed cell discriminates
+   on neither length nor three of the four glyphs.
+3. ~~**`impl Sized<List<T, n>, n>` and `impl Sized<String<n>, n>`**~~ — NOT
+   two impl blocks and NOT a handful of lines. Both are BLOCKED behind
+   `impl_method_signature_size_param` and `list_size_field`, plus a capability
+   no class file lists: an impl-head binder scope in `ck_resolve` bodies. See
+   the header. They move when Wave 5 does.
 4. **`list_size_field`** — emit a compile-time constant for `.size`. Small
    codegen change, one cell.
 5. **`collection_len_on_a_string_does_not_lower`** — emit the `len` word out of

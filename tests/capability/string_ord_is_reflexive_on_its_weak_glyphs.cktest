@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: all FOUR `Ord<String<n>>` glyphs on two EQUAL strings — `<=` and `>=`
+//       hold, `<` and `>` do not.
+//
+// Law:     `Ord<T>` declares four methods (`Types.ck`, and the fifteen scalar
+//          ladders at `Prelude.ck`ff). On equal operands the weak pair is true
+//          and the strict pair is false, which for a string means the walk
+//          found no differing byte AND the lengths cancelled.
+// Position: `<=`, `>=`, `<`, `>`, over two separately-bound equal strings.
+//
+// THREE OF THE FOUR GLYPHS WERE RUN BY NOTHING before this cell. The cell that
+// pins the impl's existence uses `<` alone, so `le`, `gt` and `ge` were four
+// lines of stdlib nobody executed — the same defect the character-surface
+// sweep found on `Char`'s six operators. The verdict `0` is also the only one
+// the strict/weak split can disagree about, so equal operands are where a
+// wrong-way comparison in any single method shows up.
+//
+// The two strings are bound separately rather than compared to a literal, so
+// neither operand can ride a rodata shortcut. The four terms are parenthesised
+// in PAIRS because CkLang has no universal associativity: a bare
+// `a && b && c` is E0146, "no same-precedence chaining".
+//
+// Landed 2026-08-20 with `impl Ord<String<n>>`.
+
+mod Main
+
+fn main() -> Int {
+  let a: String = "ab";
+  let b: String = "ab";
+  match (a <= b && a >= b) && (!(a < b) && !(a > b)) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the PRECEDENCE rule in `Ord<String<n>>` — the first differing byte
+//       decides, and the lengths never get a vote.
+//
+// Law:     lexicographic order compares bytes left to right and stops at the
+//          first difference. `"b"` is one byte and `"ab"` is two, and `"b"` is
+//          nevertheless the GREATER: `0x62 > 0x61` at offset 0 settles it
+//          before the length is read at all.
+// Position: the `<` glyph, both directions, over a SHORTER string that must
+//          order LAST.
+//
+// The mirror of `string_ord_orders_a_prefix_before_its_extension`. That cell
+// pins the fallthrough; this one pins that the fallthrough is only reached
+// when the prefix walk found nothing. An implementation that compared lengths
+// first — the obvious wrong shortcut, and a cheap one — passes that cell and
+// answers 7 here.
+//
+// Landed 2026-08-20 with `impl Ord<String<n>>`.
+
+mod Main
+
+fn main() -> Int {
+  let a: String = "b";
+  let b: String = "ab";
+  match !(a < b) && b < a {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

@@ -143,7 +143,7 @@
 //   M18 = 2 @ tests/corpus/stdlib/Floor.ck:87 `where` clause · predicates in one `where` clause
 //   M19 = 17 @ tests/corpus/stdlib/Floor.ck:87 `or`-union · members of one `or`-union type
 //   M20 = 14 @ tests/corpus/algorithms_BFS_trapped/Main.ck:229 list literal · items in one list literal
-//   M21 = 210 @ tests/corpus/stdlib/Prelude.ck:769 · top-level declarations in one file
+//   M21 = 212 @ tests/corpus/stdlib/Prelude.ck:820 · top-level declarations in one file
 //   M22 = 3 @ tests/corpus/stdlib/Floor.ckh:24 `newtype` attribute block · entries in one attribute block
 //   M23 = 6 @ tests/corpus/stdlib/Floor.ck:178 · arguments in one `intrinsic.<op>(…)`
 //   M24 = 2 @ tests/corpus/calc/Main.ck:42 · `::` steps in one qualified path

@@ -1,47 +1,39 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — `String` composes `Ord` and no impl anywhere answers it, so
-//         `<` on two strings is E0728. Composing `Equals` in the same clause
-//         DOES land, which is what makes this a gap rather than a policy.
+// STATUS: WORKS
 // CELL: `a < b` — the ordering operator over two `String` values.
 //
 // Law:     `Types.ck:61` — `newtype String<size: Size> = … composes
 //          Sized<String, size>, Equals, Ord, Show, Concat`. Four of those five
-//          clauses are answered by a real impl: `Equals<String<n>>` is the
-//          length-then-bytes compare in `Prelude.ck:202`, `Concat<String<sa>,
-//          String<sb>, String<sa + sb>>` is the arena copy at `:453`, `Show` at
-//          `:669`ff, and `Sized` is the one the sibling cell
-//          (`string_size_of_is_composed_but_never_implemented`) pins. `Ord` is
-//          the fifth and it has no impl at all.
+//          clauses were answered by a real impl and `Ord` was not, so `<` on
+//          two strings was the ordinary no-such-trait-method E0728. The fifth
+//          clause is answered as of 2026-08-20: `impl Ord<String<n>>` in
+//          `Prelude.ck`, four methods over a private `str_cmp`.
 // Position: the `<` glyph, resolving through `Ord<T>`.
 //
-// `Prelude.ck:215-315` writes `impl Ord<…>` for every scalar leaf — the two
-// signedness ladders and the float family, fifteen blocks — and stops there.
-// `impl Ord<String<n>>` was never written, so the operator resolves to nothing
-// and the failure is the ordinary no-such-trait-method E0728, exactly as
-// `"a" + "b"` gives E0728 for a genuinely absent `Add<String, String, ?>`
-// (`string_plus_string_is_unresolved`).
+// THE FIX WAS THE CELL'S OWN DIAGNOSIS, TAKEN AT ITS WORD. The BROKEN text
+// here said "lexicographic order is writable today … nothing is blocked; the
+// block was never written", and that held exactly: `Bytes::of_str`,
+// `Bytes::at` and `Bytes::str_len` gave the byte access, and the walk is the
+// `Equals<String<n>>` walk a hundred lines up with a three-way verdict instead
+// of a two-way one. Zero Rust changed.
 //
-// THE DISCRIMINATOR BETWEEN THE TWO IS THE `composes` CLAUSE, and it is the
-// whole point of writing this cell beside that one. `Add` is absent from
-// `String`'s clause: `+` is purely numeric, the refusal is the law, and that
-// cell is marked WORKS. `Ord` IS in the clause: the declaration promises
-// ordering and the compiler never reads the promise back. Same diagnostic, one
-// is a law and one is a hole, and only the declaration line tells them apart —
-// which is Law 4's declared-direction obligation going unmet, the third face of
-// the same defect the `size_of` cells name: **a `composes` clause with no
-// matching impl is accepted in silence.**
+// `str_cmp` carries the cursor in a `let mut` pair rather than the scratch
+// region `Bytes::byte_eq` allocates for its counter, so rule M1's `Prelude.ck`
+// row (`CONDEMNED_ALLOC_SITES`, 13) does not move.
 //
-// LEXICOGRAPHIC ORDER IS WRITABLE TODAY, which is why this is a missing impl
-// and not a missing capability. `Bytes::of_str` / `Bytes::at` / `Bytes::str_len`
-// give the byte access, `Ord<u8>` gives the per-byte compare, and the
-// `Equals<String<n>>` impl one line above is the same walk with a different
-// verdict. Nothing is blocked; the block was never written.
+// THIS CELL CANNOT DISCRIMINATE ON ITS OWN, which is why three landed beside
+// it. `"ab"` and `"ac"` are equal-length and differ in the last byte, so an
+// implementation that ignored lengths entirely passes here. The length
+// tie-break is `string_ord_orders_a_prefix_before_its_extension`, the rule
+// that a byte outranks a length is `string_ord_weighs_a_byte_before_a_length`,
+// and `le` / `gt` / `ge` — three glyphs this cell runs not at all — are
+// `string_ord_is_reflexive_on_its_weak_glyphs`.
 //
-// `List` is in the same state (`a < b` over two `List<Int, 2>` is E0728,
-// measured), so a fix belongs in one place for both.
+// `List` is still in the state this one was: `a < b` over two `List<Int, 2>`
+// is E0728, and no cell holds that measurement yet.
 //
-// Probed 2026-08-18.
+// Probed 2026-08-18. Fixed 2026-08-20.
 
 mod Main
 
@@ -53,4 +45,4 @@ fn main() -> Int {
 
 # capability
 
-typecheck: E0728
+runs: 42

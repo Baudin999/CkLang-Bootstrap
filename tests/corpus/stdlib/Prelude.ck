@@ -316,6 +316,57 @@ impl Ord<f64> {
    fn ge(a: f64, b: f64) -> Bool = Floor::fge::<f64>(a, b)
 }
 
+// Lexicographic ordering over the two-word descriptor, in PURE CkLang — the
+// `Equals<String<n>>` walk a hundred lines up with a THREE-way verdict instead
+// of a two-way one. Module-PRIVATE: it is `Ord<String<n>>`'s engine, not
+// surface, so it is absent from `Prelude.ckh` exactly as `utf8_text` is.
+//
+// The cursor is a `let mut` pair, not the scratch region `Bytes::byte_eq` uses:
+// that unit predates the register law and pays two loads and two stores per
+// byte for its counter (`Bytes.ck:66`). This allocates nothing, so rule M1's
+// `Prelude.ck` row (`CONDEMNED_ALLOC_SITES`, 13) does not move.
+//
+// THE VERDICT IS A DIFFERENCE, NOT A BRANCH. `ba::Int - bb::Int` is in
+// [-255, 255] and is zero exactly when the bytes are equal, so the
+// common-prefix walk needs no match inside the loop; the `d == 0` guard is what
+// stops it at the FIRST differing byte, the same short-circuit `&&` gives
+// `byte_eq`. The bytes are read UNSIGNED, which is what makes the order the
+// byte order of UTF-8 and therefore codepoint order.
+//
+// Ties on the common prefix fall through to `la - lb`, so the shorter string
+// orders first: `"ab" < "abc"` and `"" < "a"`.
+fn str_cmp(a: String, b: String) -> Int {
+   let la = Bytes::str_len(a);
+   let lb = Bytes::str_len(b);
+   let common = match la < lb { true -> la, false -> lb };
+   let ra = Bytes::of_str(a);
+   let rb = Bytes::of_str(b);
+   let mut i: Int = 0;
+   let mut d: Int = 0;
+   while<65536> i < common && d == 0 {
+      d with mut Bytes::at(ra, i)::Int - Bytes::at(rb, i)::Int;
+      i with mut i + 1;
+   }
+   match d == 0 {
+      true  -> la - lb,
+      false -> d
+   }
+}
+
+// `Ord<String<n>>` — the fifth clause of `Types.ck:61`, answered. Homogeneous
+// in `n` like `Equals<String<n>>` above, so both operands carry the same bound.
+// The head is size-generic and THE SIGNATURES ARE BARE, the one shape rule the
+// `Concat` impls below spell out: the bound is a type-level fact, a String value
+// is two words whatever its maximum, and writing the free size parameter into a
+// method signature is `monomorphize: NoInstantiation`
+// (`impl_method_signature_size_param`).
+impl Ord<String<n>> {
+   fn lt(a: String, b: String) -> Bool = str_cmp(a, b) <  0
+   fn le(a: String, b: String) -> Bool = str_cmp(a, b) <= 0
+   fn gt(a: String, b: String) -> Bool = str_cmp(a, b) >  0
+   fn ge(a: String, b: String) -> Bool = str_cmp(a, b) >= 0
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  Bitwise — `&` `|` `^` `~`. `Op<A, B, R>` like the other binary ops; sign-blind
 //  over the integer / bit families. Impls are the homogeneous diagonal.

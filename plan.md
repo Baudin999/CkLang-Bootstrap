@@ -300,7 +300,36 @@ is expanded by `ck_load::derive` into a real `impl Equals<…>` (§4c). Every OT
 composed trait is still a clause nothing reads back, and that is still a hole
 worth a cell.
 
-### 4c. The 78 BROKEN cells (ruling 2)
+### 4c. The 77 BROKEN cells (ruling 2)
+
+**`Ord<String<n>>` was written, 2026-08-20: 475 → 478 cells, 78 → 77 BROKEN.**
+`string_ord_is_composed_but_never_implemented` is closed by carrying out its own
+BROKEN text — "lexicographic order is writable today … nothing is blocked; the
+block was never written." Zero Rust changed. `str_cmp` in `Prelude.ck` is the
+`Equals<String<n>>` walk a hundred lines up with a three-way verdict instead of
+a two-way one: `Bytes::at` over the common prefix until the byte difference is
+non-zero, then `la - lb` for the tie. The cursor is a `let mut` pair, not the
+scratch region `Bytes::byte_eq` allocates for its counter, so rule M1's
+`Prelude.ck` row stays at 13.
+
+Three WORKS cells landed with it because the fixed cell cannot discriminate:
+`"ab" < "ac"` is equal-length and differs in the last byte, so an implementation
+that never read a length passes it, and `le` / `gt` / `ge` were four lines of
+stdlib that nothing executed. The three pin the length tie-break, the rule that
+a differing byte outranks a length, and the strict/weak split on equal operands.
+Same discipline as the character sweep two commits back, and it found one thing:
+`a && b && c` is E0146, so the four-glyph cell parenthesises in pairs.
+
+**Wave 0 was read end to end in the same hour, and it is five cells, not nine**
+(`problems.md`). Two `size_of` cells moved to Wave 5 — `= size` reads a
+head-bound parameter as a value and no scope binds it. The composed-`Error`
+field moved behind Wave 1: its one-line-looking fix would paint the cell green
+over a value at offset 0 of a frame whose ABI row has zero slots. `return` and
+`s[i]` stay in Wave 0 and are real slices. "One wall, two spellings" for
+`collection_len` and `s[i]` is refuted: different refusal sites, different
+stages, different fixes; the gate keys on the error variant, which is why two
+defects looked like one.
+
 
 **The string surface, swept, 2026-08-20: 467 → 475 cells, 75 → 78 BROKEN.** Not
 a feature and not a fix: the character and byte surface MEASURED, after the
