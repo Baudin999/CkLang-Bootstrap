@@ -26,7 +26,7 @@ an ancestor of `master` or was abandoned. Do not resume one; branch fresh from
 This section used to say branch `worktree-agent-a7936c96325d2015b` (`ec179d8a`)
 was NOT merged and had never been observed by the capability gate. **Both halves
 were false by the time they were read**: it merged in `d9492c2e`, and the gate
-has since run all 440 cells green over it many times. What it carried — the
+has since run all 475 cells green over it many times. What it carried — the
 sixth `Capability` form `monomorphize: NoInstantiation`, and **E0757** split out
 of E0742 so one code stops carrying two disjoint admissible sets — is simply in
 the tree now, and is described where it belongs: the outcome forms in
@@ -42,7 +42,7 @@ a green over part of the tree. `cargo fmt` and `clippy --workspace
 --all-targets -D warnings` are not legs and are run separately.
 
 **Last run, 2026-08-18 at `c7ecf99a`:** three legs **ALL GREEN** — unit 1354
-passed / 0 ignored, corpus 106 apps, capability 440 cells. `fmt` clean, `clippy`
+passed / 0 ignored, corpus 106 apps, capability 440 cells (475 today). `fmt` clean, `clippy`
 **0 warnings**. The uncovered set was swept too (`cargo test --workspace
 --tests`): **1610 passed across 74 binaries, one red** —
 `architecture::r3_no_file_exceeds_loc_cap`, `ck_driver/src/lib.rs` at 1323 lines
@@ -60,8 +60,8 @@ is now empty.
 
 | Ledger | Value | Direction |
 |---|---|---|
-| `CELL_COUNT` | 467 | equality |
-| `BROKEN_CELL_COUNT` | 75 | down on a fix, up to pin a new bug |
+| `CELL_COUNT` | 475 | equality |
+| `BROKEN_CELL_COUNT` | 78 | down on a fix, up to pin a new bug |
 | `UNMARKED_CELL_COUNT` | 0 | closed — a new cell arrives marked |
 | unbounded inventory | 22 components / 10 apps | shrink only |
 | `door::CARRIER_COUNT` | 10 | shrink only |
@@ -94,7 +94,7 @@ The run came back **RED on 2 targets**, and every failure was real:
 
 - `grammar_structure` — M4's site row read `Types.ck:468`, the corpus measured
   `:467`. The header was the defect; fixed in `22f92ea0`.
-- `--test capability` — **3 cells of 440**, none of them a regression on correct
+- `--test capability` — **3 cells of 440** (475 today), none of them a regression on correct
   code:
   - `const_generic_fn_call` moved FORWARD (`typecheck: E0760` → `codegen:
     Unsupported`);
@@ -300,7 +300,25 @@ is expanded by `ck_load::derive` into a real `impl Equals<…>` (§4c). Every OT
 composed trait is still a clause nothing reads back, and that is still a hole
 worth a cell.
 
-### 4c. The 75 BROKEN cells (ruling 2)
+### 4c. The 78 BROKEN cells (ruling 2)
+
+**The string surface, swept, 2026-08-20: 467 → 475 cells, 75 → 78 BROKEN.** Not
+a feature and not a fix: the character and byte surface MEASURED, after the
+audit that followed `String::from_chars` found how little of it any gate ran.
+Five green cells cost the BROKEN ratchet nothing and are the point of the sweep
+— `Char`'s six operators (four were run by nothing), `c::Int` and back,
+`Show<Char>` at all four UTF-8 widths (the 4-byte branch was run by nothing),
+`from_chars` at `len == size` with every character four bytes wide, and
+`==`/`!=` between two computed strings (every other string equality
+in the repo has a literal on one side, and `!=` had no run at all). Three are
+BROKEN and all three predate this commit: `string_chars_view_has_no_method`
+(the read half, E0728, previously a sentence in three files and a number in
+none), `string_index_read_does_not_lower` (`s[i]` checks clean and dies at
+`codegen: Unsupported`), and `collection_at_on_a_string_does_not_lower`
+(`lower: MissingVariantTag`, where the same call on a `List` is
+`lower: PayloadLayout` — two receivers, one library function, two refusals).
+Reading a string now has three spellings on the board and each stops somewhere
+different; what runs is `Bytes::at(Bytes::of_str(s), i)`.
 
 **The character surface, 2026-08-19: one closed, two opened, 74 → 75.**
 `string_char_surface` is fixed. `String::from_chars` is in the bootstrap stdlib
@@ -668,7 +686,7 @@ false; correcting it is a one-line edit nobody has been asked for yet.
 - **The gate had no `--no-fail-fast`.** One stale red hid three live ones,
   including two architectural violations. Fixed in `e606c79b`; do not remove it.
 - **`--test capability` has no per-cell selection.** Two `#[test]` functions;
-  `capability_matrix_matches_the_compiler` runs all 440 cells with container
+  `capability_matrix_matches_the_compiler` runs all 475 cells with container
   executions. A filter selects test *functions*. Verify a cell by hand with
   `ckc check` instead.
 - **`BROKEN_CELL_COUNT` does not only ratchet down.** The harness's own

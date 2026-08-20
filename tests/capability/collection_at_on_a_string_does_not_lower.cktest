@@ -1,0 +1,53 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `Collection::at` on a `String` type-checks clean and stops
+//         at `lower: MissingVariantTag`, where the same call on a `List` stops
+//         at `lower: PayloadLayout`. Same stage, different refusal.
+// CELL: `Collection::at` applied to a `String` — the total, `Option`-returning
+//       index.
+//
+// Law:     `List.ck:336-340` — `fn at(i: usize, c: String<n>) -> Option<u8>`,
+//          `Some(c[i])` when `i < c.len` and `None` otherwise. That is the
+//          TOTAL index the language intends: no trap, no clamp, the absence in
+//          the type.
+// Position: LOWERING, reached because typecheck raised nothing — the `Option`
+//          frame, at a `String` receiver.
+//
+// THE VARIANT IS THE MEASUREMENT, and it is why this is not `list_fn_at` with a
+// different element type. `list_fn_at` stops at `lower: PayloadLayout` — "the
+// payload union has no expressible tagged-record frame yet". This stops at
+// `MissingVariantTag` — "no variant facts resolved for the match-arm pattern
+// (variant arms lower on the `fn main` path only)". Two different refusals from
+// two receivers over one library function, so a fix that clears the payload
+// layout does not automatically clear this, and the matrix has to hold both or
+// it will claim a half fix as a whole one.
+//
+// THREE SPELLINGS, TWO WALLS, and that ratio is why this is its own cell.
+// `Collection::len` and `s[i]` both reach `codegen: Unsupported`
+// (`collection_len_on_a_string_does_not_lower`,
+// `string_index_read_does_not_lower`), and `Collection::is_empty` makes three
+// at that variant. This one stops one stage earlier, in lowering. So the read
+// surface is not one gap counted three times: it is the descriptor read, which
+// the backend cannot emit, and the `Option` frame, which lowering cannot
+// resolve. The route that WORKS is `Bytes::at(Bytes::of_str(s), i)` — the
+// floor-level read under the same rep, and what every stdlib unit uses.
+//
+// Discriminates: the arms return 42 and 7, so a lowering that landed on the
+// wrong arm, or produced an untagged frame that fell through both, is separated
+// from one that reads byte 0 of "abc" and finds it present.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn main() -> Int {
+  let s: String = "abc";
+  match Collection::at(0::usize, s) {
+    Some(v) -> 42,
+    None    -> 7
+  }
+}
+
+# capability
+
+lower: MissingVariantTag

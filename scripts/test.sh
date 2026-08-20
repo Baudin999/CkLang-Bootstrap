@@ -7,7 +7,7 @@
 #
 #     scripts/test-unit-tests.sh        the crates' `#[cfg(test)]` + doctests
 #     scripts/test-corpus-test-run.sh   106 apps: one build, one container, one exec
-#     scripts/test-capability.sh        440 capability cells, no container
+#     scripts/test-capability.sh        475 capability cells, no container
 #     scripts/test-docs.sh              the book's DELIVERED claims, reconciled
 #
 # EVERY LEG RUNS, ALWAYS. A gate that stops at the first red reports "1 failure"

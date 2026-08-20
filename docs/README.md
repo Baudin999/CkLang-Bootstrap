@@ -148,7 +148,7 @@ docs/verify.sh
 ```
 
 ```
-the book: 38 expectation(s) held, 0 failed
+the book: 42 expectation(s) held, 0 failed
 ```
 
 A chapter says `record Boxed` is 9 bytes; the verifier runs `ckc sizes` and

@@ -1,7 +1,27 @@
 # The BROKEN set, in dependency order
 
-75 cells, 12 classes (`problem_*.md`). This file is the **order the
+78 cells, 12 classes (`problem_*.md`). This file is the **order the
 dependencies force** — not a roadmap.
+
+**The wave ladder was two off before this edit, and is now recomputed.** The
+per-wave headers below still counted down from 65 while the summary table
+counted down from 75: the table was updated on 2026-08-19 and the headers were
+not. Both now count 78 → 0, and they agree line by line.
+
+**The string surface was swept, 2026-08-20: 75 → 78, and none of the three is
+new brokenness.** `string_chars_view_has_no_method` is the read half of the
+character surface (`p.chars()`, E0728) — the cell this document's own §3 called
+"the natural next demand" with "no cell of its own yet". It is UNCLASSED: no
+`composes` clause promises `chars`, so it is not the composed-but-unimplemented
+mechanism, it is a plain absence. `string_index_read_does_not_lower` joins the
+composed class beside `collection_len_on_a_string_does_not_lower` (same wall,
+one reached through the trait method and one through the index sugar), and
+`collection_at_on_a_string_does_not_lower` is UNCLASSED for the reason it was
+almost filed under payload layout: it carries an `Option<u8>`, but it stops at
+`lower: MissingVariantTag` where the same call on a `List` (`list_fn_at`) stops
+at `lower: PayloadLayout`, so a payload-layout fix cannot be assumed to clear
+it. A cell that names the fixes which will not clear it does not get filed under
+one of them. Five green cells landed with them and move no ratchet.
 
 **Wave 0 opened and the count went UP, 2026-08-19: 74 → 75.**
 `string_char_surface` is fixed (`String::from_chars`, pure stdlib, zero Rust),
@@ -34,6 +54,7 @@ else is left unstated.
 | `tuples` → **`list_fn_zip`** | `List.ck` — `zip(other, c) -> List<Tuple<Int, Int>, n>`. The result element is a positional tuple in a list, which is `positional_tuple_list_element_index_read`. |
 | `size_generics` → **`list_fn_reduce`** | `List.ck:275`, `let mut acc: Acc = init` with `Acc` a method-level param. `mut_lower.rs:140-205` admits three binder shapes (record frame, list descriptor, `Int` word); an unstamped `Acc` is none of them. |
 | `closures` + `size_generics` → **`all`, `any`, `sum`** | `List.ck:264,268,292` — all three are `Foldable::reduce(…, lambda, c)`. They inherit both of `reduce`'s walls. |
+| `string_index_read_does_not_lower` ↔ **`collection_len_on_a_string_does_not_lower`** | one wall, two spellings: `List.ck:331-338` reads the same `(\| position, len \|)` rep through the trait method and through the index sugar, and both stop at `codegen: Unsupported`. Not an ordering edge — they go green together or the fix is half a fix. |
 | `collection_construction` → **`map`, `filter`, `reverse`, `zip`** | `List.ck:150-164` — the library's own comment: every producer is written recursively "because the right way is unwritable". |
 
 **Edges that do NOT exist**, and are worth knowing because they let work run in
@@ -102,12 +123,13 @@ that class.
 
 Waves are ordered. Within a wave, order is free.
 
-### Wave 0 — unblocked, hours each · 8 cells left · 75 → 67
+### Wave 0 — unblocked, hours each · 9 cells left · 78 → 69
 
 `problem_orphan_surface_forms.md` (2) + `problem_composed_but_unimplemented.md`
-(6). One of the original nine, `string_char_surface`, is closed.
+(7). One of the original nine, `string_char_surface`, is closed;
+`string_index_read_does_not_lower` joined the composed class on 2026-08-20.
 
-Nothing blocks these and they block nothing. Five of the eight are a parser arm
+Nothing blocks these and they block nothing. Five of the nine are a parser arm
 or a stdlib edit.
 
 **`string_char_surface` was the start, and it is DONE (2026-08-19).** It was
@@ -116,10 +138,11 @@ the ONE cell anywhere in the twelve class files marked as blocking `ckc.ck`
 `ckc.ck`; a self-hosted lexer needs it"). Under `CLAUDE.md` §2 that was the only
 fact authorizing work at all. Dependency order picks the sequence once a cell is
 demanded; it never supplies the demand. **With this cell closed, no cell in the
-remaining 75 is on record as blocking `ckc.ck`**, so §2's demand rule now binds
+remaining 78 is on record as blocking `ckc.ck`**, so §2's demand rule now binds
 on every one of them: the next fix waits for the CkLang repo to hit it. The read
-half of the surface (`p.chars()`, E0728) is the natural next demand and has no
-cell of its own yet.
+half of the surface is still the natural next demand, and since 2026-08-20 it is
+a cell rather than a sentence: `string_chars_view_has_no_method`, E0728,
+unclassed. Being a cell does not make it demanded — it makes it counted.
 
 Wave 0's other 8 cells are unchanged and remain unblocked.
 `unit_literal_in_argument` is the cheapest cell on the board, needing nothing
@@ -132,7 +155,7 @@ because nothing asks for it.
 > two `size_of` cells; if it is blocked, they move to Wave 5 and Wave 0 becomes
 > 7 cells.
 
-### Wave 1 — correctness · 9 cells · 65 → 56
+### Wave 1 — correctness · 9 cells · 69 → 60
 
 `problem_unchecked_type_positions.md`.
 
@@ -154,7 +177,7 @@ name-resolve type positions, then `assignable` on `let`, then `T::M`.
 > working, and `BROKEN_CELL_COUNT` may legitimately need a veto-and-raise in
 > that commit.
 
-### Wave 2 — the keystone · 11 cells · 56 → 45
+### Wave 2 — the keystone · 11 cells · 60 → 49
 
 `problem_payload_layout.md`.
 
@@ -173,26 +196,26 @@ there and already reachable, but only for structural `Ty::Union` arms;
 in the class file. Start at `grammar_form_set_payload_union_does_not_lower`,
 the mechanism naked, no library, no `Option`.
 
-### Wave 3 — tuples · 5 cells · 45 → 40
+### Wave 3 — tuples · 5 cells · 49 → 44
 
 `problem_tuples.md`. Unblocks Geo (Wave 4) and `list_fn_zip` (Wave 7).
 
-### Wave 4 — literals · 7 cells · 40 → 33
+### Wave 4 — literals · 7 cells · 44 → 37
 
 `problem_literal_claims.md`. Now unblocked in both directions: Color and
 TimeSpan by Wave 2, Geo by Wave 3. Debt #71 is 4 of the 7.
 
-### Wave 5 — the stamp · 3 cells · 33 → 30
+### Wave 5 — the stamp · 3 cells · 37 → 34
 
 `problem_size_generics.md`. Needed by `reduce`, and therefore by `all` / `any`
 / `sum` in Wave 6. Start at `const_generic_fn_call`.
 
-### Wave 6 — closures · 5 cells · 30 → 25
+### Wave 6 — closures · 5 cells · 34 → 29
 
 `problem_closures.md`. `list_fn_type_spelling` is the feature alone, in five
 lines of CkLang.
 
-### Wave 7 — building collections · 6 cells · 25 → 19
+### Wave 7 — building collections · 6 cells · 29 → 23
 
 `problem_collection_construction.md`. Land the **slot-write** (form (a) in that
 file), not the cons-pattern workaround. The library's own comment argues the
@@ -206,7 +229,7 @@ The two isolated probes (`list_cons_match_arm`,
 `list_rest_binder_narrows_the_bound`) have no dependencies and can be taken any
 time from Wave 0 onward.
 
-### Wave 8 — independent lanes · 13 cells · 19 → 6
+### Wave 8 — independent lanes · 13 cells · 23 → 10
 
 `problem_aggregate_layout.md` (6) + `problem_actor_desugar.md` (7). Neither
 blocks nor is blocked by the waves above; both are internally unordered. Two
@@ -217,7 +240,7 @@ here are worth pulling forward if anything in them is demanded early:
 - `a_floor_load_in_a_test_fn_body_does_not_lower` — a violation of owner ruling
   #41, not a feature gap. One form, two entries, two answers.
 
-### Wave 9 — design, not implementation · 6 cells · 6 → 0
+### Wave 9 — design, not implementation · 6 cells · 10 → 4
 
 `problem_self_declared_syntax.md`. Four of six need a decision before they need
 code, and §2's demand rule bites hardest here. The exception is
@@ -229,17 +252,17 @@ be fixed whenever it is demanded.
 
 | wave | class | cells | after |
 |---|---|---|---|
-| 0 | orphan forms + composed-but-unimplemented | 8 | 67 |
-| 1 | unchecked type positions | 9 | 58 |
-| 2 | payload layout | 11 | 47 |
-| 3 | tuples | 5 | 42 |
-| 4 | literal claims | 7 | 35 |
-| 5 | size generics | 3 | 32 |
-| 6 | closures | 5 | 27 |
-| 7 | collection construction | 6 | 21 |
-| 8 | aggregate layout + actor desugar | 13 | 8 |
-| 9 | self-declared syntax | 6 | 2 |
-| — | unclassed: the two union defects found on 2026-08-19 | 2 | 0 |
+| 0 | orphan forms + composed-but-unimplemented | 9 | 69 |
+| 1 | unchecked type positions | 9 | 60 |
+| 2 | payload layout | 11 | 49 |
+| 3 | tuples | 5 | 44 |
+| 4 | literal claims | 7 | 37 |
+| 5 | size generics | 3 | 34 |
+| 6 | closures | 5 | 29 |
+| 7 | collection construction | 6 | 23 |
+| 8 | aggregate layout + actor desugar | 13 | 10 |
+| 9 | self-declared syntax | 6 | 4 |
+| — | unclassed: two union defects (2026-08-19), the missing `chars` view and the `Option` index on a string (2026-08-20) | 4 | 0 |
 
 The arithmetic is a dependency ledger, not a forecast. `BROKEN_CELL_COUNT`
 ratchets down only in the commit that earns it, and Wave 1 may raise it first.
@@ -249,12 +272,12 @@ wave's fix lands: Wave 7's slot-write clears one of its six on its own, and the
 other three producers wait on Waves 3 and 6. And the "after" column assumes
 every wave runs, which §2 of `CLAUDE.md` does not authorize. The one cell that
 was on record as blocking `ckc.ck` (`string_char_surface`, Wave 0) is now fixed,
-so **nothing in the remaining 75 carries a demand**. They are ordered here, not
+so **nothing in the remaining 78 carries a demand**. They are ordered here, not
 scheduled, and the ordering is worth exactly as much as the next defect
 `ckc.ck` hits.
 
 A third thing the table cannot show, learned by running Wave 0: closing a cell
-finds cells. Two of the current 75 were written on 2026-08-19 because
+finds cells. Two of the current 78 were written on 2026-08-19 because
 `String::from_chars` could not be landed without walking into them, and neither
 is in any class file. Expect the arithmetic to drift upward as well as down.
 

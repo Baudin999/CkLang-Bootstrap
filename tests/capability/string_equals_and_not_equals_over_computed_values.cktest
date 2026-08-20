@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `==` and `!=` between two `String`s that are both COMPUTED — no literal
+//       on either side, no turbofish on either side.
+//
+// Law:     `Prelude.ck:202-207` — `impl Equals<String<n>>` is equal LENGTHS and
+//          then equal BYTES (`Bytes::str_len`, then the `Bytes::byte_eq` loop),
+//          `&&` short-circuiting so a length mismatch never runs the byte
+//          compare; `not_equals` is the negation. The impl is homogeneous in
+//          `n`, which is why both operands here carry the same bound.
+// Position: both operands are locals holding a value COMPUTED at run time by
+//          `++`, in an operator slot. The bounds are written, not inferred —
+//          `equals_repeated_value_param_conflict` is where the bound itself is
+//          only ever computed. What is computed here is the VALUE, so neither
+//          side is a rodata address with a compile-time length.
+//
+// EVERY OTHER STRING EQUALITY IN THE REPO HAS A LITERAL ON ONE SIDE.
+// `concat_computes_the_result_bound` compares against `"ab"::String<4>`,
+// `show_on_an_app_record_and_newtype` against `"pt"::String`, and
+// `tests/corpus_test_run/string_eq/Main.ck:31-32` reaches `Assert::equal` with
+// a literal as its second operand. A literal is a rodata address with a
+// compile-time length, so those cells cannot tell a real two-sided byte compare
+// from one that shortcuts through what it knows about a constant. And `!=` on a
+// `String` — `not_equals`, a distinct method on that impl — is run by nothing
+// in this repo at all.
+//
+// The refusing twin is `equals_repeated_value_param_conflict`: two strings of
+// DIFFERENT bounds are E0749, because the homogeneous impl has one `n` to fill
+// both slots. That cell is why this one writes `String<4>` three times.
+//
+// Discriminates: `c` has the SAME LENGTH as `a` and differs only in its last
+// byte, so an equality that compared lengths alone answers true, `a != c` is
+// then false, and the cell exits 7. Measured by mutation: `a == c` prints 7.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn main() -> Int {
+  let a: String<4> = "a" ++ "b";
+  let b: String<4> = "a" ++ "b";
+  let c: String<4> = "a" ++ "c";
+  match (a == b) && (a != c) {
+    true  -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

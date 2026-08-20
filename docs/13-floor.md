@@ -198,16 +198,17 @@ in. See [chapter 9](09-actors.md).
 Everything else is written in CkLang, over these leaves. Nothing above the floor
 is `= intrinsic`.
 
-This repo's oracle standard library (`tests/corpus/stdlib`) holds **42 units**:
+This repo's oracle standard library (`tests/corpus/stdlib`) holds **43 units**:
 
 ```
-Actor     Alloc      Arena        Assert     AssertActor  BootEntry
-Bootstrap Bounds     Bytes        Clock      Console      Floor
-Grammar   Http       List         LiteralDSL Log          Mailbox
-Mem       Meta       Net          Operators  Panic        Prelude
-Program   Ring       RouteParser  Slots      Stdio        StdioConsole
-StdoutLog Supervisor Tcp          Tensor     Test         TestBootstrap
-Tick      Time       Types        Udp        Verdict      Wayward
+Actor          Alloc   Arena        Assert      AssertActor  BootEntry
+Bootstrap      Bounds  Bytes        Clock       Console      Floor
+Grammar        Http    List         LiteralDSL  Log          Mailbox
+Mem            Meta    Net          Operators   Panic        Prelude
+Program        Ring    RouteParser  Slots       Stdio        StdioConsole
+StdoutLog      String  Supervisor   Tcp         Tensor       Test
+TestBootstrap  Tick    Time         Types       Udp          Verdict
+Wayward
 ```
 
 The tiers, and what each owns:
@@ -230,14 +231,18 @@ The tiers, and what each owns:
 | `Mem` | typed access to memory: `read`/`write`/`address` at a byte offset in a `Region`, over three `Floor` leaves. Depends on `Floor` and nothing else — which is the point, since it is what a unit that may not depend on `Alloc` uses instead |
 | `Alloc`, `Arena` | the allocation tier — see below |
 | `Net`, `Tcp`, `Udp`, `Http`, `RouteParser` | the network stack |
+| `String` | the `List<Char>` -> `String` half of the character surface: `from_chars`, UTF-8 through `Show<Char>`, one written-out bound. The view half does not exist ([chapter 3](03-types.md)) |
 | `Grammar.ckx`, `LiteralDSL` | the grammar and the literal DSL ([chapter 14](14-grammar.md)) |
 
 Three properties hold across the units this book cites, and each is stated in
 the module that owns it:
 
-- **Nothing acquires memory at run time.** Where a unit needs scratch — a
-  `timespec`, a wire staging buffer — that region is a **parameter**, owned and
-  placed by the caller.
+- **Nothing acquires memory at run time for scratch.** Where a unit needs
+  working space — a `timespec`, a wire staging buffer — that region is a
+  **parameter**, owned and placed by the caller. The exception is a value that
+  IS a region: `++` mmaps the string it returns (below), and `String::from_chars`
+  mmaps the one it builds. Those are the returned value's storage, not scratch,
+  and they are the reason `Alloc` is still here.
 - **Nothing holds a runtime cursor.** Walks are `fn rec<N>` with declared depth
   bounds.
 - **A module grows by demand, never speculatively.** `Meta` ships the events its
@@ -295,9 +300,11 @@ rather than `Prelude::show_i64`, which mmaps twice and releases one of them.
 **End of input is `-1`, and it could not have been anything else.** `String` is
 structurally non-empty ([chapter 3](03-types.md)), so a reader cannot say "the
 input is over" by returning `""` — that value does not exist, and if it did it
-would collide with an empty line. `match` over a union is not delivered either
-([chapter 15](15-gaps.md), probe `07`), so it cannot be an `Option`. What is left
-is an `Int` sentinel. Cell:
+would collide with an empty line. An `Option` is out for a different reason
+than this chapter used to give — union match does lower ([chapter
+5](05-control.md)); what is unbuilt is the PAYLOAD union's frame, so
+`Option<T>` is `lower: PayloadLayout` (cell `list_fn_at`). What is left is an
+`Int` sentinel. Cell:
 `tests/capability/stdio_read_line_reports_end_of_input`.
 
 **The length comes back through `ctl`, not through the call.** `Console::read_line`
@@ -354,7 +361,7 @@ reason is the one thing about this repo you have to hold in your head:
 
 | | `tests/corpus/stdlib` (here) | `CkLang:src/cklang/stdlib` (sibling) |
 |---|---|---|
-| units | 38 | 20 |
+| units | 43 | 20 |
 | whose oracle | **this repo's** — what `ckc` is proven against | the self-hosted compiler's |
 | `Alloc` / `Arena` | present | **excised** |
 | `Http` / `Net` / `Tcp` / `Udp` / `Tensor` | present | absent |

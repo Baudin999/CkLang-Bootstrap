@@ -85,7 +85,7 @@ pub const MAX_SWEEP_WORKERS: usize = 12;
 /// Run `job` over every item across a bounded worker pool and return the `Some`
 /// results **in item order**.
 ///
-/// Two gates sweep a large, independent fixture set — `capability` (437 cells)
+/// Two gates sweep a large, independent fixture set — `capability` (475 cells)
 /// and `sizes_pin` (37 corpus directories, eight of which are five-second
 /// drag-race benchmarks). Both were serial for the same non-reason: they were
 /// written as `for` loops, not because any item needed the one before it. Each

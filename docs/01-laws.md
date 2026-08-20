@@ -118,7 +118,7 @@ mode.
 **What it deletes.** Documentation as a source of truth. Including this book.
 
 A behavioral claim is a **cell**: a source file plus the outcome it must
-produce, run by a harness on every build. The bootstrap repository holds 440 of
+produce, run by a harness on every build. The bootstrap repository holds 475 of
 them in `tests/capability/`, each declaring exactly where the pipeline stops:
 
 ```

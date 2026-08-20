@@ -1,13 +1,42 @@
 # Problem class: `composes` DECLARES a member no impl answers
 
-**Cells: 6** · **Declared ≠ delivered.**
+**Cells: 7** · **Declared ≠ delivered.**
 
 **`string_char_surface` is CLOSED, 2026-08-19.** `String::from_chars` is in the
 stdlib (`tests/corpus/stdlib/String.ck`, `String.ckh`), UTF-8 encoded through
 `Show<Char>`, zero Rust changed. The class's own claim that this was a stdlib
 edit held. What it did not predict is that landing it crossed two silent
 miscompiles, now pinned as `a_union_return_from_a_bare_tail_carries_no_tag` and
-`a_bare_capitalized_match_arm_is_a_catch_all_binder`. Six cells remain here.
+`a_bare_capitalized_match_arm_is_a_catch_all_binder`. Six cells remained here.
+
+**A seventh joined on 2026-08-20: `string_index_read_does_not_lower`.** `s[i]`
+on a `String` type-checks clean, lowers, and dies at `codegen: Unsupported` —
+mechanism 2 below, and the same wall as
+`collection_len_on_a_string_does_not_lower` reached through the index sugar
+instead of the trait method. `List.ck:338` writes that exact spelling inside
+`impl Collection<String<n>, u8>`, so the library asks for a read the back end
+has no route for. `Collection::is_empty` reads the same field and stops at the
+same variant; it gets no cell, because the `len` cell already holds that
+measurement. The two go green together or the fix is half a fix.
+
+**THE CLASS RULE BELOW IS NARROWER THAN THIS CLASS ALREADY IS, and admitting
+the seventh cell is what forced that into the open.** "A `composes` clause is a
+promise" does not describe `collection_len_on_a_string_does_not_lower` either:
+`len` is declared by `Collection<T, size>` (`Types.ck:42`) and `Types.ck:61`
+does NOT compose `Collection` — that cell's own second defect is precisely that
+the call resolves anyway. What both cells actually share with the other five is
+one line wider: **the library promised more than the pipeline delivers**, and
+the promise is a `composes` clause in five cases and an impl block in two. The
+rule is corrected here rather than the members quietly stretched to fit it.
+
+Two neighbours landed the same day and stay OUT, because that wider rule still
+excludes them. `string_chars_view_has_no_method`: nothing anywhere promised
+`chars` — no clause, no impl, no declaration — so it is a plain absence and it
+is unclassed. `collection_at_on_a_string_does_not_lower`: the promise exists
+(`List.ck:336-340`) but it stops at `lower: MissingVariantTag`, one stage before
+the backend, and its own text refuses this class's company in as many words —
+"a fix that clears the payload layout does not automatically clear this". A cell
+that says which fixes will not clear it does not get filed under one of them.
 
 A `composes` clause is a promise: this type has these members. In six cases
 the promise is made in `Types.ck` and nothing anywhere answers it, so the
@@ -221,6 +250,9 @@ them in this order, cheapest and most-blocking first:
 6. **`composes_error_does_not_accept_its_required_hint`** — the real compiler
    change in this class: a composing type's literal must accept the composed
    trait's REQUIRED fields. Do last; it touches record construction.
+7. **`string_index_read_does_not_lower`** — lands with #5, not on its own:
+   `Collection::len` and `s[i]` are one wall and one fix. Counted separately
+   because the matrix counts measurements, not fixes.
 
-Six of seven are stdlib or single-emission work. This is the class to run when
+Seven of eight are stdlib or single-emission work. This is the class to run when
 you want the ratchet to move and the compiler to stay still.

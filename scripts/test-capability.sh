@@ -12,13 +12,13 @@
 #     4. reconcile the printed line against the declared `# capability` block
 #
 # NO DOCKER, deliberately (owner directive). The cells that assemble used to
-# link into the shared `ck-test` container and run there — 440 round trips to
-# read 440 exit codes. The emitted binary is `-nostdlib -static -no-pie` with an
+# link into the shared `ck-test` container and run there — one round trip
+# per cell to read one exit code per cell. The emitted binary is `-nostdlib -static -no-pie` with an
 # empty `NEEDED`, so it is the same binary either way (`link.rs`: "the same
 # binary runs host-side"), and the floor opens `meta.stream` at `AT_FDCWD`, so a
 # `tests:` tally reads back from the run's own scratch dir exactly as it read
 # back through the mount. `tests/corpus_test_run/` keeps the container, so the
-# Alpine/musl path stays proven by 106 apps rather than re-proven by 440 cells.
+# Alpine/musl path stays proven by 106 apps rather than re-proven by 475 cells.
 #
 # STRICT IN BOTH DIRECTIONS. A cell that starts WORKING fails exactly as loudly
 # as one that breaks: the declaration is updated in the same commit as the
@@ -196,7 +196,7 @@ ratchet() { # $1 = what, $2 = observed, $3 = declared, $4 = up-instruction, $5 =
 }
 
 if [[ "$subset" == "0" ]]; then
-    # ONE awk pass for all 440 cells rather than a `sed` per cell. `nextfile`
+    # ONE awk pass for every cell rather than a `sed` per cell. `nextfile`
     # after the first hit keeps the Rust rule exactly: a cell's marker is its
     # FIRST `// STATUS:` line, matched at line start, so a STATUS quoted inside
     # a cell's prose cannot be mistaken for the cell's own.
@@ -237,7 +237,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The declared blocks for every cell in ONE awk pass — 440 `awk`s became one.
+# The declared blocks for every cell in ONE awk pass — one `awk` per cell became one.
 # The array is keyed by cell, so the reconcile loop below forks nothing at all.
 declare -A DECL=()
 while IFS=$'\t' read -r cell line; do
@@ -248,7 +248,7 @@ done < <(awk -v FS='\n' '
     f && /^# [a-z]/ { f=0 }
     f && NF { print name "\t" $0 }' "$CELLS"/*.cktest)
 
-# Two batches, not 440 invocations: the entry is a per-INVOCATION flag, so the
+# Two batches, not one invocation per cell: the entry is a per-INVOCATION flag, so the
 # cells are partitioned by it and each partition is chunked across the pool. A
 # `tests:` outcome implies the test entry — it is observable nowhere else, and
 # the fixture is forbidden from also writing the line ("one spelling per fact").
@@ -321,7 +321,7 @@ canon() { # stdin: a raw `# capability` body -> canonical form on stdout
     done
     [[ "$seen" -eq 1 ]] || { echo "BAD: a \`# capability\` block holds exactly one outcome line, found $seen"; return 0; }
     # The sort pipeline is six processes; only a MULTI-code line owes one, and
-    # 416 of the 440 cells declare a single code or none.
+    # 450 of the 475 cells declare a single code or none.
     if [[ "$outcome" == typecheck:*,* ]]; then
         # `sed` per line, never `tr -d '[:space:]'`: tr would delete the
         # newlines this pipeline sorts ON, folding four codes into one lexeme.

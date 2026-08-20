@@ -28,7 +28,7 @@ speculative:
 bootstrap is wrong, the self-hosted compiler is already right, nobody touched
 Rust. That is the policy working, not debt being tolerated.
 
-**`BROKEN_CELL_COUNT` (`src/rust/crates/ck_driver/tests/capability.rs`) is a
+**`BROKEN_CELL_COUNT` (`src/rust/crates/ck_driver/tests/capability/ledger.rs`) is a
 queue, never a ledger that makes debt lawful.** It only ratchets down.
 
 ## 3. Cutting a pin (the only output this repo has)
@@ -113,7 +113,7 @@ authority (`Grammar.ckx`, the stdlib units, a capability cell, a trap file) or
 name a sibling-repo file in prose without linking it.
 
 **The book is gated against THIS repo's oracle** (`tests/corpus/stdlib`), a
-38-unit superset of the sibling's 20-unit self-hosted stdlib — `Floor.ckh` is
+43-unit superset of the sibling's 20-unit self-hosted stdlib — `Floor.ckh` is
 byte-identical, `Types.ck` and `Prelude.ck` are not, `Alloc`/`Arena` exist here
 and are excised there. Where a claim depends on which library is loaded, the
 chapter says which one (`docs/13-floor.md` · "Two standard libraries").

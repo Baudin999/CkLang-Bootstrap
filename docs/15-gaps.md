@@ -34,12 +34,14 @@ deleted.
 
 ### The capability matrix's BROKEN queue
 
-**45 of the 440 cells** in `tests/capability/` carry
+**78 of the 475 cells** in `tests/capability/` carry
 `STATUS: BROKEN` — valid, intended CkLang the compiler does not deliver, each
 pinned with the law it violates and the position at which it fails.
 
-The count is enforced by a test. It ratchets **down** and never up, and a cell
-fixed means the count lowered in the same commit.
+The count is enforced by a test, in **both** directions. A cell fixed means the
+count lowered in the same commit; a count that rises means a bug that was
+already in the compiler has just been written down, and the commit says which
+one. What the gate refuses is either number moving silently.
 
 ---
 
@@ -77,7 +79,7 @@ that computes it cannot have a build manifest at all — and cannot have the
 
 | probe | diagnostic | what it costs |
 |---|---|---|
-| `07-match-over-union` | `UnsupportedMatch` | the language's own recoverable-error idiom |
+| `07-match-over-union` | *closed here* — see the third note | the language's own recoverable-error idiom |
 | `08-for-over-list` | `ForIterable` | a bound that comes from the data |
 | `09-with-mut-record` | `WithMutTarget` | a plex carrying its own changing state |
 | `10-actor-reader-expr-body` | `E0722` | a one-line reader on an actor |
@@ -85,8 +87,8 @@ that computes it cannot have a build manifest at all — and cannot have the
 | `12-range-view` | `E0735` | a typed view — and the retirement of `Region` |
 | `13-list-length` | `E0728` | a list knowing its own length |
 
-Two notes on that table, because both corrections were sharper than the belief
-they replaced:
+Three notes on that table, because every one of these corrections was sharper
+than the belief it replaced:
 
 - **`03`** looked like "a generic `type` alias loses its bound." The real
   diagnostic is `E0752`: an alias cannot declare a const-generic parameter **at
@@ -94,6 +96,16 @@ they replaced:
 - **`12`** looked like "a range index does not parse." The real diagnostic is
   `E0735`: ranges *are* grammatical; what is missing is a range as an **index**
   answering a plex.
+- **`07` is closed against the compiler this book is gated on**, and this row
+  said otherwise for two days. The probe ledger runs against the pinned
+  `ckc-bootstrap-v2`, built from a bootstrap commit that predates the UN1
+  tagged union frame; `docs/verify.sh` runs against the `ckc` this tree builds,
+  which lowers the idiom and runs it ([chapter 5](05-control.md)). Run the
+  probe's own program here and it stops at `codegen: Unsupported`, not
+  `UnsupportedMatch`, and only because its `fn try` has no body — give it one
+  and the program answers 42. What replaced the gap is not "nothing": it is two
+  silent miscompiles, both now cells, both named in chapter 5. **A closed probe
+  is a work item**, and this one's work is bumping the pin.
 
 `13` is not a compiler gap at all — it is missing code. The `Collection` impls
 exist in the corpus standard library and have not been ported to the

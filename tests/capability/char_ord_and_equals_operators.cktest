@@ -1,0 +1,58 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the `<`, `<=`, `>`, `>=`, `==`, `!=` operators on `Char`, dispatched to
+//       its stdlib trait impls.
+//
+// Law:     `Floor.ckh:42` — `newtype Char { size: 32, signed: false, float:
+//          false }` — so a `Char` is a 32-bit UNSIGNED scalar, and
+//          `Prelude.ck:276` reads the consequence off it: "codepoints are
+//          non-negative -> unsigned". `impl Ord<Char>` is `ult`/`ule`/`ugt`/
+//          `uge` (`Prelude.ck:277-280`) and `impl Equals<Char>` is `ieq`/`ine`
+//          (`Prelude.ck:189`). The bare glyphs bind to those impls: no method
+//          call, no turbofish.
+// Position: operator operands that are both LOCALS — the same position
+//          `color_ord_and_equals_operators` pins for a packed newtype, and the
+//          same one-position-many-glyphs shape (that cell runs three glyphs;
+//          this one runs six, because six is what `Char` has).
+//
+// WHY A CHAR CELL, when `tests/corpus_test_run/char_scalar/Main.ck:48-49`
+// already runs `a == za` and `a < b`. Two reasons, neither of them coverage for
+// its own sake. Four of the six glyphs — `!=`, `<=`, `>`, `>=` — are run on a
+// `Char` by nothing in this repo. And that app compares 'A' with 'B', both
+// inside one byte, so it cannot see a repr narrowed below 32 bits; the operands
+// here do not fit in a byte.
+//
+// WHAT NO CELL CAN SEPARATE HERE, written down so a later reader does not try.
+// UTF-8 is order-preserving, so a byte-lexicographic compare and a codepoint
+// compare agree on every pair of characters: no operand pair tells those two
+// apart, and a cell claiming to would be claiming a measurement it does not
+// make. Signed against unsigned is the same story — every valid codepoint is
+// positive in i32, so `ult` and `slt` agree here too, and that measurement
+// belongs to `ord_selects_slt_for_signed_and_ult_for_unsigned`.
+//
+// Discriminates: the operands are 'a' (U+0061), 'é' (U+00E9) and '€' (U+20AC),
+// and the chain asserts 'a' < 'é' < '€'. An implementation narrowing the 32-bit
+// repr to its low byte answers '€' < 'é' (0xAC < 0xE9) and exits 7 — a real
+// failure mode for a type declared 32 bits wide and carried in registers, and
+// the one this cell kills. Measured by mutation: `match u < e` alone prints 7.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn main() -> Int {
+  let a: Char = 'a';
+  let e: Char = 'é';
+  let u: Char = '€';
+  let ordered: Bool = ((a < e) && (u > e)) && ((a <= a) && (u >= u));
+  let equated: Bool = (a == 'a') && (a != e);
+  match ordered && equated {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

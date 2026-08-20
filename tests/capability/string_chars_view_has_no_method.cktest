@@ -1,0 +1,69 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — the READ half of the character surface is not in the
+//         bootstrap stdlib. `p.chars()` is E0728, "no method `chars` on type
+//         `String<64>`", so a CkLang program can build a `String` out of
+//         characters and cannot take one apart.
+// CELL: `String.chars()` — viewing a `String` as its characters.
+//
+// Law:     lexing a string in CkLang needs two operations, and they are named
+//          together wherever the demand is written down:
+//          `tests/corpus_parked/route/Parser.ckh:41-42` declares both as
+//          provisional primitives — `String.chars() -> List<Char>` and
+//          `String::from_chars(List<Char>) -> String or EmptyString` — and
+//          `tests/corpus_parked/route/Parser.ck:32` calls `chars` "the first",
+//          and `:37` is the one call site: `match pattern.chars() {`.
+//          The rebuild landed 2026-08-19 (`String.ckh`, and the cell
+//          `string_char_surface`). The view did not.
+// Position: a METHOD CALL on a `String` receiver, typecheck stage.
+//
+// THE CODE MATTERS, and it is not the one its sibling raised. E0728 is method
+// resolution: `String<64>` resolves, the receiver is fine, and no trait
+// implemented for it declares `chars`. `String::from_chars` refused with E0301
+// — "cannot find `from_chars` in data type `String`" — because that is a static
+// path and no `mod String` existed to hold it. One was a missing module, this
+// is a missing method on an existing type, and the fix for the first (writing
+// `mod String` beside `newtype String`) is exactly where the second one goes.
+//
+// THE SIGNATURE HERE IS PROVISIONAL, and this cell says so rather than pretend
+// otherwise: the `List<Char>` annotation is copied from `Parser.ckh:41`, which
+// is a sketch, not a delivered contract. `from_chars` shipped with the bound
+// WRITTEN OUT (`List<Char, 8>`) because a size-generic parameter on a module
+// `fn` is `lower: UnsupportedMatch` — measured 2026-08-20 by rebuilding the
+// stdlib with `List<Char, n>` and re-running `string_char_surface`. That is a
+// NEIGHBOURING position to `impl_method_signature_size_param`, not the same
+// one: that cell is a free size parameter in an impl METHOD signature and stops
+// at `monomorphize: NoInstantiation`, a different stage. The view direction
+// meets the first of the two. So when `chars` lands,
+// this cell is rewritten to the delivered spelling in the same commit.
+//
+// WHY IT IS BROKEN AND NOT OPEN: nothing about this refusal is a design
+// decision the docs left unsettled. `tests/corpus_parked/README.md:120` already
+// measured the E0728, and `string_char_surface` carves this position out by
+// name as "STILL OPEN, and NOT this cell". This is the cell.
+//
+// ONE CALL SITE, not four. `Parser.ck` calls `String::from_chars` four times
+// (114, 180, 193, 261) and `pattern.chars()` once (37) — the four belongs to
+// the direction that LANDED, and reading it as this one's demand would borrow
+// weight from the wrong function. One is enough: it is the parser's entry, so
+// nothing else in that file is reachable without it.
+//
+// THE FIX THIS CELL IS WAITING FOR: a `chars` method on `String`, in the
+// stdlib, in CkLang — the rebuild direction needed no Rust and there is no
+// reason on the evidence to expect this one to. Then this cell fails, printing
+// its new outcome, and is rewritten to WORKS in the same commit.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn view(p: String) -> Int {
+  let cs: List<Char> = p.chars();
+  cs.value.len::Int
+}
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0728

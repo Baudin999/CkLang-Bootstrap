@@ -22,6 +22,15 @@
 // `Show` already pays everywhere it is called. The result region is
 // deliberately NOT released; it is the returned String's storage, exactly as
 // in the `Concat` impl.
+//
+// THAT ONE ACQUIRE IS PINNED, not tolerated. Architectural rule M1 freezes
+// every place a running program can ask for memory, and this unit's row is
+// ("tests/corpus/stdlib/String.ck", 1) in `CONDEMNED_ALLOC_SITES`
+// (src/rust/crates/ck_driver/tests/architecture/alloc.rs). A second acquire
+// here turns that gate RED. The ruling that admitted the first one, the two
+// alternatives that were measured and rejected, and the condition under which
+// it retires are written at the ratchet-history entry for 2026-08-20 beside
+// `CONDEMNED_ALLOC_SITES_COUNT` in the same file.
 
 mod String
 

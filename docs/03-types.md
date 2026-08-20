@@ -348,6 +348,55 @@ parameterized newtype.
 computed at compile time. `+` is purely numeric and never means concatenation;
 one symbol, one job.
 
+Two strings compare with `==` and `!=` when they carry **the same bound**:
+`Equals<String<n>>` is homogeneous, so one `n` fills both operand slots and a
+mismatched pair is `E0749` rather than a silent widening. Equality is length
+first, then bytes. *(DELIVERED — cells `string_equals_and_not_equals_over_computed_values`,
+`equals_repeated_value_param_conflict`.)*
+
+### The character surface
+
+A `Char` is a 32-bit unsigned codepoint (`Floor.ckh`), not a byte. It orders and
+compares through the unsigned ladder, so `'a' < 'é' < '€'` is a statement about
+codepoints and nothing about how many bytes each one encodes to. `c::Int` and
+`n::Char` convert, explicitly and only through the turbofish. `Show::show` on a
+`Char` is the UTF-8 encoder: one codepoint in, its own one to four bytes out.
+*(DELIVERED — cells `char_ord_and_equals_operators`, `char_int_round_trip`,
+`char_show_is_utf8_at_every_width`.)*
+
+Lexing needs the surface in both directions, and CkLang has one of them:
+
+```ck
+fn label(cs: List<Char, 8>) -> String {
+   match String::from_chars(cs) {
+      e: EmptyString -> { let t: String = "(empty)"; t }
+      s: String      -> s
+   }
+}
+```
+
+**`String::from_chars` rebuilds a string from characters.** The bound is written
+out rather than generic, because a size-generic parameter does not lower
+(`impl_method_signature_size_param`); eight codepoints are at most 32 UTF-8
+bytes, half of what bare `String` declares, so a result cannot outrun the type
+returning it. The empty list has no `String` to return — `String` is
+non-empty — which is why the return is a union and the caller answers both
+members. *(DELIVERED — `docs/examples/string_from_chars/`, and cells
+`string_char_surface`, `string_from_chars_at_the_declared_maximum`.)*
+
+**The other direction is missing.** `p.chars()` is `E0728`, "no method `chars`
+on type `String<64>`". A CkLang program can build a string out of characters and
+cannot take one apart, which is why the route parser in `tests/corpus_parked/`
+is parked. *(DESIGNED — `docs/examples/chars_has_no_method/`, and cell
+`string_chars_view_has_no_method`.)*
+
+**Reading a string by byte is missing too**, in all three of its spellings:
+`s[i]` and `Collection::len(s)` reach codegen and stop there, `Collection::at`
+stops a stage earlier. What runs today is the floor-level read every stdlib unit
+actually uses, `Bytes::at(Bytes::of_str(s), i)`. *(DESIGNED — cells
+`string_index_read_does_not_lower`, `collection_len_on_a_string_does_not_lower`,
+`collection_at_on_a_string_does_not_lower`.)*
+
 ---
 
 ## Unions of types

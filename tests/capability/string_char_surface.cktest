@@ -27,8 +27,11 @@
 //      `record Supervisor`). Nothing in Rust moved to make this true.
 //
 //   2. THE BOUND IS CONCRETE, and that is a language fact, not a stylistic
-//      one. `fn from_chars(cs: List<Char, n>)` is `lower: UnsupportedMatch`,
-//      the wall `impl_method_signature_size_param` pins, so the 8 is written
+//      one. `fn from_chars(cs: List<Char, n>)` is `lower: UnsupportedMatch`
+//      (measured 2026-08-20 by rebuilding the stdlib that way); the
+//      neighbouring `impl_method_signature_size_param` is the impl-method
+//      position and stops later, at `monomorphize: NoInstantiation`, so the
+//      two are one family and not one wall. The 8 is written
 //      out. Eight codepoints are at most 32 UTF-8 bytes, half of bare
 //      `String`'s 64-byte bound, so a result can never outrun the type that
 //      returns it.
@@ -42,16 +45,19 @@
 //
 //   4. BOTH UNION MEMBERS ARRIVE TAGGED. `label` is called twice, once with
 //      three characters and once with none, and the two calls take different
-//      arms. Two spellings make that work and neither is optional. The body of
-//      `from_chars` ENDS IN A MATCH: a union-returning function whose body is a
-//      bare `= expr` produces an untagged value that matches no arm, silently,
-//      with no diagnostic at any stage. And the arm here is `e: EmptyString ->`
-//      with its binder spelled: a bare capitalised `EmptyString ->` lowers as
-//      `PatternKind::Binder`, a CATCH-ALL that short-circuits before any type
-//      test (`ck_lower/src/lower/match_test.rs`, where only `TypeAssert`
-//      reaches `union_arm_test`), so it swallows the `String` member too. The
-//      previous version of this cell was written the bare way and would have
-//      passed on a broken implementation.
+//      arms. Two spellings make that work and neither is optional: the body of
+//      `from_chars` ENDS IN A MATCH, and the arm here is `e: EmptyString ->`
+//      with its binder spelled. Written the other way round, either spelling
+//      makes this program answer something other than 42 with no diagnostic at
+//      any stage.
+//
+//      WHY THAT IS TWO SENTENCES HERE AND NOT TWO PARAGRAPHS: each of those
+//      failure modes now has a cell of its own —
+//      `a_union_return_from_a_bare_tail_carries_no_tag` and
+//      `a_bare_capitalized_match_arm_is_a_catch_all_binder` — and those cells,
+//      not this one, are what would go red if either regressed. Describing a
+//      defect is not pinning it. This cell steers around both and says which
+//      cells hold them.
 //
 // The `"(empty)"` literal needs its width coerced through an annotated `let`.
 // A 7-byte literal is `String<8>`, `label` returns bare `String` = `String<64>`,
@@ -60,14 +66,21 @@
 // boundary in either direction; the annotation is where the coercion happens.
 //
 // STILL OPEN, and NOT this cell: the OTHER half of the surface, `p.chars()`,
-// is untouched. It is E0728, "no method `chars` on type `String<64>`", a
-// typecheck-stage method call rather than a resolve-stage static path, and
-// nothing here moves it. `corpus_parked/route` needs both halves plus list
-// patterns in match-arm position (`list_cons_match_arm.cktest`,
+// is untouched, and since 2026-08-20 it is a cell rather than a sentence —
+// `string_chars_view_has_no_method`, E0728. `corpus_parked/route` needs both
+// halves plus list patterns in match-arm position (`list_cons_match_arm`,
 // `LowerError::UnsupportedMatch`), so it stays parked; this cell moves it one
 // wall along, not off the wall.
 //
-// Probed 2026-08-12. Fixed 2026-08-19.
+// WHAT THIS CELL DOES NOT MEASURE, and which cell does. Three of eight leaves
+// the loop short of its declared bound and no character here is wider than
+// three bytes, so `string_from_chars_at_the_declared_maximum` carries the other
+// end: eight live elements with no spare slot, four bytes each. Neither cell
+// pins the size of the region `from_chars` acquires — nothing reads it — and
+// that cell says so rather than claiming otherwise.
+//
+// Probed 2026-08-12. Fixed 2026-08-19. Trimmed 2026-08-20, when the two
+// defects it describes became cells.
 
 mod Main
 

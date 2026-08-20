@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `Show::show` on a `Char`, at all four UTF-8 widths.
+//
+// Law:     `Prelude.ck:715-745` — `utf8_text` encodes one codepoint, branching
+//          at 128 / 2048 / 65536 into a 1-, 2-, 3- or 4-byte sequence — and
+//          `Prelude.ck:751` wires it as `impl Show<Char>`. `utf8_text` is
+//          module-private, so `Show::show` is the encoder's whole public route.
+// Position: a trait method on a `Char` in argument position — four literals
+//          through one helper — its result measured through `Bytes::str_len`
+//          (`Bytes.ckh:34`).
+//
+// THIS ISOLATES THE ENCODER. `string_char_surface` reaches it too, but through
+// `String::from_chars`, and reads it as six bytes of a three-character string:
+// that cell measures the surface, and a width fault inside `utf8_text` reaches
+// it only as a wrong total. Here one call is one width. The 4-byte branch is
+// run by nothing else in the repo — `string_char_surface` tops out at three
+// bytes ('€') and `tests/corpus_test_run/show_int/Main.ck:16-21` is integers
+// only.
+//
+// Discriminates: four widths in one chain, each named by its own number. The
+// failure mode is narrowing the CODEPOINT before encoding it — the
+// `Floor::ireduce::<i64, u8>(c::Int)` shortcut `String.ckh` argues against,
+// which answers 1 at every width and fails three of the four legs at once. Not
+// the `ireduce` calls inside `utf8_text` itself (`Prelude.ck:719-739`), which
+// narrow each finished BYTE for its store and are correct. Measured by
+// mutation: `width('😀') == 1` prints 7.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn width(c: Char) -> Int = Bytes::str_len(Show::show(c))
+
+fn main() -> Int {
+  match ((width('a') == 1) && (width('é') == 2)) && ((width('€') == 3) && (width('😀') == 4)) {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

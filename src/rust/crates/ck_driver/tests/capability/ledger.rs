@@ -138,7 +138,26 @@
 // `a_bare_capitalized_match_arm_is_a_catch_all_binder`. The fix steered around
 // both, which is why `string_char_surface` describes them in its point 4.
 // Describing a defect is not pinning it; these two pin it.
-pub(crate) const CELL_COUNT: usize = 467;
+// The string surface, swept, 2026-08-20: 467 -> 475. Eight cells, and not one
+// of them is a new feature: this is the character and byte surface MEASURED,
+// after `String::from_chars` landed and the audit that followed found how
+// little of it any gate actually ran. Five are green and cost the BROKEN
+// ratchet nothing — `char_ord_and_equals_operators` (four of the six glyphs
+// were run by nothing), `char_int_round_trip` (`c::Int` was reached only from
+// inside `Show<Char>`), `char_show_is_utf8_at_every_width` (the 4-byte branch
+// was run by nothing), `string_from_chars_at_the_declared_maximum` (the
+// list bound at `len == size` and the 4-byte encoder branch, neither of which
+// `string_char_surface` reaches at three characters of at most three bytes —
+// the REGION size it also set out to pin turned out to be unobservable at any
+// runtime position, and the cell records that rather than claim it), and
+// `string_equals_and_not_equals_over_computed_values` (every other string
+// equality in the repo has a literal on one side, and `!=` had no run at all).
+// Three are BROKEN and are counted below.
+//
+// A green cell is the cheap half of this matrix and this sweep leans on that:
+// it moves no ratchet, it cannot be argued with, and it is the only thing that
+// turns "we think that works" into a line the gate re-reads on every run.
+pub(crate) const CELL_COUNT: usize = 475;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -653,7 +672,40 @@ pub(crate) const CELL_COUNT: usize = 467;
 // regressed: both defects predate this commit and were found by walking into
 // them. What the rule forbids is brokenness accumulating silently, and the
 // answer to that is these two cells.
-pub(crate) const BROKEN_CELL_COUNT: usize = 75;
+//
+// The string surface, swept, 2026-08-20: 75 -> 78. Three gaps that existed
+// before this commit and were recorded in prose or nowhere.
+//
+// `string_chars_view_has_no_method` — the READ half of the character surface,
+// E0728, "no method `chars` on type `String<64>`". It was carved out by name in
+// `string_char_surface` ("STILL OPEN, and NOT this cell"), measured in
+// `tests/corpus_parked/README.md:120`, and called the natural next demand in
+// `problems.md`. None of those is a ratchet. `tests/corpus_parked/route/
+// Parser.ck` calls it ONCE, at its entry (`:37`); the four call sites in that
+// file belong to `from_chars`, the direction that landed. One call at the
+// entry is what parks the app. The demand was on the record; the number was
+// what was missing.
+//
+// `string_index_read_does_not_lower` — `s[i]` on a `String` checks clean,
+// lowers, and dies at `codegen: Unsupported`. `List.ck:338` writes that exact
+// spelling inside `impl Collection<String<n>, u8>`, so the library asks for a
+// read the back end has no route for. Its sibling `Collection::is_empty` reads
+// the same field and stops at the same variant; it gets no cell, because
+// `collection_len_on_a_string_does_not_lower` already holds that measurement.
+//
+// `collection_at_on_a_string_does_not_lower` — `lower: MissingVariantTag`,
+// where the same call on a `List` (`list_fn_at`) is `lower: PayloadLayout`. Two
+// receivers, one library function, two different refusals. Without both cells a
+// payload-layout fix would look like it cleared the string side too.
+//
+// Reading a string therefore has three spellings on the board and every one
+// stops somewhere different, which is the honest shape of the surface: what
+// runs today is `Bytes::at(Bytes::of_str(s), i)`, and that is what every stdlib
+// unit actually uses.
+//
+// Nothing regressed. All three predate this commit; the sweep is what wrote
+// them down.
+pub(crate) const BROKEN_CELL_COUNT: usize = 78;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

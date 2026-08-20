@@ -108,9 +108,25 @@ match t {
 }
 ```
 
-> **DESIGNED:** matching over an **`or`-union of types** — the language's own
-> recoverable-error idiom — does not lower (`UnsupportedMatch`, probe
-> `07-match-over-union`).
+> **DELIVERED, and two ways to write it wrong.** Matching over an **`or`-union
+> of types** — the language's own recoverable-error idiom — lowers and runs
+> (cells `union_return_match_binds_a_record_member`, `string_char_surface`, and
+> the fixture `docs/examples/string_from_chars/`). Two spellings are
+> load-bearing and **neither is checked**:
+>
+> - **Every arm spells its binder.** `e: EmptyString ->` tests a type; a bare
+>   capitalised `EmptyString ->` is a catch-all *binder* that swallows every
+>   member, silently, with no diagnostic at any stage (cell
+>   `a_bare_capitalized_match_arm_is_a_catch_all_binder`, which returns 7 where
+>   its source says 42).
+> - **The producing `fn` returns through a `match` or an `if`.** A union-typed
+>   `fn` whose body is a bare `= expr` writes the member's words with no tag, so
+>   every arm compare at the caller misses and control falls into the trap
+>   instruction (cell `a_union_return_from_a_bare_tail_carries_no_tag`, exit
+>   132 = 128 + SIGILL).
+>
+> Until those two are checked, this idiom is delivered the way a sharp tool is:
+> it works, and holding it wrong does not announce itself.
 
 ---
 

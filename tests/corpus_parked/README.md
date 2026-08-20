@@ -118,7 +118,10 @@ T16 fixed the stale spelling in place (arm separators in `Parser.ck` and
 What is left, reproduced, is two things in the app plus one wall behind them:
 
 - **`String.chars()` is not in the bootstrap stdlib.** `E0728`, "no method
-  `chars` on type `String<64>`". Its sibling `String::from_chars` LANDED
+  `chars` on type `String<64>`" — and since 2026-08-20 that is a cell rather
+  than this sentence: `string_chars_view_has_no_method`, which is the rule this
+  file states above ("each is now a cell rather than a claim in prose") applied
+  to the one row that was still prose. Its sibling `String::from_chars` LANDED
   2026-08-19 (`tests/corpus/stdlib/String.ck`, cell `string_char_surface`), so
   the `E0301` ×4 this section used to record is gone and only the read half of
   the surface is missing. Both are flagged PROVISIONAL at every use site in the

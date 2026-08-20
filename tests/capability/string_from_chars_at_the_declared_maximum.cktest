@@ -1,0 +1,69 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `String::from_chars` at `len == size`, every character the widest one
+//       — the list bound with no spare slot, and the 4-byte encoder at scale.
+//
+// Law:     `String.ck:39-45` and `:58-70` — `from_chars` walks the live
+//          characters under `while<8>` (`:62`), encoding each through
+//          `Show<Char>` and appending at a running offset, and returns
+//          `Bytes::as_str(dst, at)`: the buffer paired with the offset, not
+//          with the region's size. `String.ckh` argues the bound — eight
+//          codepoints are at most 32 UTF-8 bytes, half of bare `String`'s 64,
+//          "so no result can outrun the type that returns it".
+// Position: the fn call at `len == size` — `List<Char, 8>` holding eight live
+//          characters with no spare slot, every one of them four bytes.
+//
+// NOT `string_char_surface` WITH BIGGER NUMBERS, which is the reason this is a
+// second cell rather than a third length in the first one. That cell runs three
+// characters and zero. At three of eight the loop never reaches its declared
+// bound and no character is wider than three bytes, so two things it asserts in
+// prose are never exercised: that `while<8> i < n` takes its last admitted turn
+// on the eighth element rather than stopping one short, and that the four-byte
+// encoder branch composes at every stride. Both run here, and the exit code
+// separates them from a writer that stops early.
+//
+// WHAT THIS CELL CANNOT SEE, stated because the alternative is claiming it can.
+// It does NOT pin the region arithmetic. `String.ck:59` acquires 32 bytes for
+// the worst case, and this program cannot tell that number from a wrong one:
+// `Bytes::as_str(dst, at)` pairs the pointer with the running offset, nothing
+// ever reads the region's declared size, and the acquisition rounds to a page
+// anyway. MEASURED, not assumed: rebuild the stdlib with `8::usize` at
+// `String.ck:59` and this cell still answers 42. An undersized result region is
+// a silent overwrite of memory nobody has asked for yet, and no cell in this
+// matrix would notice. That is a real gap in what a runtime outcome can
+// observe, and it belongs in the record rather than in a sentence claiming the
+// opposite.
+//
+// Discriminates: 32 bytes, byte for byte, against the same eight codepoints
+// written as a literal. A writer stopping one stride early answers 28 bytes; a
+// codepoint narrowed to one byte before encoding answers 8. Both exit 7.
+// Measured by mutation: the same comparison at length 8 prints 7, and
+// `while<8> i < n - 1` prints 7.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn same(a: String, b: String, len: Int) -> Bool =
+  Bytes::str_len(a) == len && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), len)
+
+fn label(cs: List<Char, 8>) -> String {
+  match String::from_chars(cs) {
+    e: EmptyString -> { let t: String = "(empty)"; t }
+    s: String      -> s
+  }
+}
+
+fn main() -> Int {
+  let eight: List<Char, 8> = ['😀', '😀', '😀', '😀', '😀', '😀', '😀', '😀'];
+  let text: String = "😀😀😀😀😀😀😀😀";
+  match same(label(eight), text, 32) {
+    true  -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

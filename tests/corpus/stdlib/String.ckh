@@ -13,8 +13,11 @@ assumed (`tests/capability/string_char_surface.cktest`).
 
 ONE BOUND, WRITTEN OUT, NOT A FAMILY. The parameter is `List<Char, 8>` and the
 8 is a literal. A size-generic parameter (`cs: List<Char, n>`) is
-`lower: UnsupportedMatch`, the same wall `impl_method_signature_size_param`
-pins, so the bound cannot be free here. Eight is a choice with a reason: eight
+`lower: UnsupportedMatch` — measured 2026-08-20 by rebuilding this unit that
+way — so the bound cannot be free here. `impl_method_signature_size_param` pins
+the neighbouring position, a free size parameter in an impl METHOD signature,
+and stops one stage later at `monomorphize: NoInstantiation`; this file used to
+call them the same wall, and they are the same family at two stages. Eight is a choice with a reason: eight
 codepoints encode to at most 32 UTF-8 bytes, half the 64-byte capacity bare
 `String` declares (`type String = String<64>`, Types.ck:62), so no result can
 outrun the bound its own return type promises. Sixteen would sit exactly on

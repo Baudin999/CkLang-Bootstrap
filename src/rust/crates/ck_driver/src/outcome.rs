@@ -64,8 +64,8 @@ struct OutcomeArgs {
 /// The stdlib artifact — 64 files parsed, resolved and type-checked — is
 /// memoized per PROCESS ([`matcher_eval::build_matcher_and_claims`]). One app
 /// per process therefore pays that build every time: over
-/// `tests/capability/`'s 440 cells that is 440 cold stdlib builds to observe
-/// 440 tiny programs, and it dominates everything else by an order of
+/// `tests/capability/`'s 475 cells that is 475 cold stdlib builds to observe
+/// 475 tiny programs, and it dominates everything else by an order of
 /// magnitude. Handing a whole batch to one process is what the in-process Rust
 /// harness got for free, and it is the only reason this verb takes a list
 /// rather than a path.

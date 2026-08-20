@@ -83,10 +83,17 @@ const CONDEMNED_CALLS: &[&str] = &[
 /// The frozen inventory: repo-relative path → number of condemned call sites,
 /// sorted by path. **Shrink-only.** Scanned, not remembered (2026-08-13).
 ///
-/// Where the sites live today, for the reader's orientation:
-/// `tests/corpus/` apps 234 · `tests/corpus_test_run/` apps 72 ·
-/// `tests/corpus/stdlib/` 56 ·
-/// `tests/capability/` cells 15 · `ck_driver` fixtures 3.
+/// Where the sites live today, for the reader's orientation, recounted from the
+/// rows on 2026-08-20 (the previous census read 234 / 72 / 56 / 15 / 3, summed
+/// to 380, and had been stale since the console landed):
+/// `tests/corpus/` apps 260 · `tests/corpus_test_run/` apps 48 ·
+/// `tests/corpus/stdlib/` 57 · `tests/capability/` cells 25 ·
+/// `docs/examples/` 2 · `ck_driver` fixtures 3.
+///
+/// The rows are sorted by path again as of the same date. Six had drifted out
+/// of order (`tests/corpus/primes`, `primes_actor`, `tensor_cklang_micro_lm`,
+/// `ttt_selfplay` twice, and the `console_io` / `freestanding_mem` pair), each
+/// one an app renamed in place without moving its row.
 const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     ("docs/examples/console/Main.ck", 2),
     (
@@ -160,6 +167,8 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
         1,
     ),
     ("tests/corpus/ml_tictactoe/Main.ck", 2),
+    ("tests/corpus/primes/Main.ck", 4),
+    ("tests/corpus/primes_actor/Main.ck", 4),
     ("tests/corpus/primes_actor_garage/Main.ck", 14),
     ("tests/corpus/primes_actor_garage_bitwise/Main.ck", 14),
     ("tests/corpus/primes_actor_garage_bitwise_v2/Main.ck", 10),
@@ -176,6 +185,7 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     ("tests/corpus/stdlib/Prelude.ck", 13),
     ("tests/corpus/stdlib/Ring.ck", 1),
     ("tests/corpus/stdlib/RouteParser.ck", 2),
+    ("tests/corpus/stdlib/String.ck", 1),
     ("tests/corpus/stdlib/Test.ck", 4),
     ("tests/corpus/stdlib/Time.ck", 4),
     ("tests/corpus/stdlib/Types.ck", 3),
@@ -185,6 +195,7 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     ("tests/corpus/tensor_backprop/Probes.ck", 8),
     ("tests/corpus/tensor_bisect/Main.ck", 2),
     ("tests/corpus/tensor_bisect/Probes.ck", 10),
+    ("tests/corpus/tensor_cklang_micro_lm/Main.ck", 2),
     ("tests/corpus/tensor_compose/Main.ck", 2),
     ("tests/corpus/tensor_compose/Probes.ck", 8),
     ("tests/corpus/tensor_fed/Main.ck", 2),
@@ -205,6 +216,8 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     ("tests/corpus/tensor_unlearn/Probes.ck", 10),
     ("tests/corpus/tensor_xor/Main.ck", 2),
     ("tests/corpus/tensor_xor/Probes.ck", 8),
+    ("tests/corpus/ttt_selfplay/Main.ck", 2),
+    ("tests/corpus/ttt_selfplay/Probes.ck", 14),
     ("tests/corpus_test_run/alloc_named_tuple/Main.ck", 4),
     ("tests/corpus_test_run/alloc_roundtrip/Main.ck", 2),
     ("tests/corpus_test_run/alloc_rw_test_fn/Main.ck", 2),
@@ -213,24 +226,19 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
     ("tests/corpus_test_run/browser_emit/Main.ck", 6),
     ("tests/corpus_test_run/bytes_roundtrip/Main.ck", 2),
     ("tests/corpus_test_run/clock_tick/Main.ck", 1),
-    ("tests/corpus_test_run/freestanding_mem/Main.ck", 3),
     ("tests/corpus_test_run/console_io/Main.ck", 2),
+    ("tests/corpus_test_run/freestanding_mem/Main.ck", 3),
     ("tests/corpus_test_run/html_parse/Main.ck", 5),
     ("tests/corpus_test_run/http_loopback/Main.ck", 2),
     ("tests/corpus_test_run/io_file_wayward/Main.ck", 3),
     ("tests/corpus_test_run/io_tcp_wayward/Main.ck", 2),
     ("tests/corpus_test_run/io_udp_echo/Main.ck", 2),
     ("tests/corpus_test_run/mem_width_roundtrip/Main.ck", 1),
-    ("tests/corpus/primes/Main.ck", 4),
-    ("tests/corpus/primes_actor/Main.ck", 4),
     ("tests/corpus_test_run/raise_trap/Main.ck", 1),
     ("tests/corpus_test_run/reactive_dirty/Main.ck", 1),
     ("tests/corpus_test_run/route_parse/Main.ck", 2),
-    ("tests/corpus/tensor_cklang_micro_lm/Main.ck", 2),
     ("tests/corpus_test_run/tick_counts/Main.ck", 1),
     ("tests/corpus_test_run/tick_two/Main.ck", 1),
-    ("tests/corpus/ttt_selfplay/Main.ck", 2),
-    ("tests/corpus/ttt_selfplay/Probes.ck", 14),
     ("tests/corpus_test_run/u8_roundtrip/Main.ck", 1),
     ("tests/corpus_test_run/while_bound_exceeded/Main.ck", 1),
 ];
@@ -263,7 +271,51 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
 /// which excises `Alloc` entirely. These 14 sites are in what EXERCISES the
 /// console, never in the console. When the slot model gives a program placed
 /// memory, all 14 retire together and this ratchet moves down by 14.
-const CONDEMNED_ALLOC_SITES_COUNT: usize = 394;
+///
+/// 2026-08-20 — 395: `String::from_chars` lands (`52b447de`, which never ran
+/// this target, so M1 was red from that commit to this one) and the owner
+/// blessed ONE site, `Alloc::os_acquire(32::usize)` at
+/// `tests/corpus/stdlib/String.ck:59`. The rule's own remedy again: asked and
+/// granted, not table-edited.
+///
+/// WHY UNAVOIDABLE. That region is not scratch, it is the returned value. A
+/// `String` is the two-word `(position, len)` descriptor `Bytes::as_str` builds
+/// over a `Region`, so a function that returns a String nobody passed in must
+/// own storage that outlives the call, and `Alloc::os_acquire` is the only
+/// delivered way to get a writable `Region` (the 2026-08-18 finding above, and
+/// `Floor::mmap` is the same syscall with the gate's name filed off, so it is
+/// not an answer). This is the `Concat<String<sa>, String<sb>, String<sa + sb>>`
+/// shape at `tests/corpus/stdlib/Prelude.ck:458`, already pinned in the
+/// `Prelude.ck` row, with a per-character stride in place of a two-operand one.
+/// `docs/13-floor.md` states the same exception, and names both functions.
+///
+/// The two ways out were measured on 2026-08-20, not argued:
+///
+/// * FOLD `++` INSTEAD OF ACQUIRING, reusing the `Concat` sites already counted.
+///   Dead at two characters: `Show::show(a) ++ Show::show(b)` is a `String<128>`
+///   against the declared `String<64>` and the front end answers
+///   `typecheck: E0722`. Eight would be `String<512>`, and no runtime loop can
+///   accumulate a bound that lives in the type.
+/// * TAKE THE DESTINATION AS A PARAMETER, `from_chars(cs, dst)`. This does not
+///   remove the acquire, it relocates it into every caller, and the callers are
+///   `tests/capability/string_char_surface.cktest:88`,
+///   `tests/capability/string_from_chars_at_the_declared_maximum.cktest:52`,
+///   `docs/examples/string_from_chars/Main.ck:8`, and
+///   `tests/corpus_parked/route/Parser.ck` (four calls). One row becomes four,
+///   and one of the four is the parked route parser, which is code on its way
+///   to `ckc.ck`. The inventory would grow by 4 to buy a claim of 0.
+///
+/// The console's zero-sites-in-the-library constraint does not reach this unit,
+/// and the reason is worth the line. `Stdio.ck` holds no site so that it can
+/// port to the self-hosted stdlib. `String.ck` cannot port either way: it
+/// encodes through `Show<Char>`, which is `Prelude::utf8_text`, and the
+/// self-hosted `Prelude.ck` in the sibling repo records `Show<Char>`,
+/// `utf8_text`, the `show_*` engines and the `Concat` impls as EXCISED by owner
+/// ruling 2026-08-15, because they acquired regions at run time. This unit is
+/// bootstrap-only by construction, part of the superset `CLAUDE.md` §6
+/// describes. It retires with the `Concat` sites it copies, when the slot model
+/// hands a program placed memory, and this ratchet moves down by 1 with them.
+const CONDEMNED_ALLOC_SITES_COUNT: usize = 395;
 
 /// The string literals that, paired with a lookup marker, make a locate-by-name
 /// seam onto the condemned surface.

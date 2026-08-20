@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `c::Int` and `n::Char` — the coercion turbofish on a `Char`, in both
+//       directions.
+//
+// Law:     `Floor.ckh:42` — a `Char` is a 32-bit unsigned scalar, so the
+//          conversion to `Int` is a widening of the codepoint and nothing else.
+//          The turbofish is the ONLY spelling: `tests/corpus_test_run/
+//          char_scalar/Main.ck:8-9` carries the owner pin that a `Char`
+//          crossing to a number is always explicit, never implicit.
+// Position: `::` on a local, in an operand slot, at both ends of the
+//          conversion.
+//
+// `char_scalar` runs `a::u32` and `u::Char` out of a `u32`, which is the
+// 32-bit-to-32-bit pair. This cell is the `Int` pair, and `Int` is 64-bit
+// SIGNED, so it is a different conversion and not that app's law with a
+// different name. It is also the spelling the stdlib itself depends on:
+// `Prelude.ck:751`, `impl Show<Char> { fn show(x: Char) -> String =
+// utf8_text(x::Int) }`. Before this cell the only thing running that line
+// anywhere in the repo was `string_char_surface`, three walls further in.
+//
+// Discriminates: the round trip goes through 128512 (U+1F600), above the
+// 16-bit line on purpose. A conversion narrowing to u16 yields 0xF600 and to u8
+// yields 0, so `back == '😀'` fails and the cell exits 7. Measured by mutation:
+// `back == '€'` prints 7.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn main() -> Int {
+  let a: Char = 'a';
+  let u: Char = '€';
+  let n: Int = 128512;
+  let back: Char = n::Char;
+  match ((a::Int == 97) && (u::Int == 8364)) && (back == '😀') {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

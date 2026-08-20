@@ -1,0 +1,63 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `s[i]` on a `String` type-checks CLEAN, lowers, and dies at
+//         `codegen: Unsupported`. Reading one byte out of a string is the most
+//         ordinary thing a lexer does and there is no diagnostic anywhere on
+//         the way.
+// CELL: the index expression on a `String` value.
+//
+// Law:     the string rep is `(| position: usize, len: usize |)`
+//          (`Types.ck:61`), a region pointer and a length, so byte `i` is a
+//          load at `position + i`. The library already writes the spelling:
+//          `List.ck:338`, inside `impl Collection<String<n>, u8>`, is
+//          `Option::Some::<u8>(c[i])` — `c` a `String<n>`, `i` a `usize`. The
+//          element type is `u8`, not `Char`: this is the BYTE surface, and
+//          `Bytes::at` (`Bytes.ckh:21`) is the same read spelled as a call,
+//          which runs today.
+// Position: an index expression on a `String` local, in `fn main`, reached by
+//          the front end without complaint.
+//
+// THE SUGAR AND THE TRAIT METHOD ARE THE SAME WALL, and the matrix now holds
+// both ends of it. `collection_len_on_a_string_does_not_lower` reaches
+// `codegen: Unsupported` through `Collection::len(s)`, whose body is a FIELD
+// READ on the same rep; this cell reaches the same variant through the index
+// operator, which is not a trait call at all. `Collection::is_empty(s)` reads
+// that same field and stops at that same variant, which is why it gets no cell
+// of its own: the measurement is already on the board twice.
+//
+// What is NOT the wall: the index operator itself. `String.ck:63` indexes a
+// `List<Char, 8>` with `cs[i]` and runs (`string_char_surface`, `runs: 42`), so
+// index lowering exists and it is the `String` receiver that has no route.
+//
+// Discriminates: byte 0 and byte 2 are both read, against 97 and 99. A lowering
+// that produced the first byte regardless of the index, or the length word
+// instead of a byte, cannot reach 42.
+//
+// ON THE NAME: it says "does not lower" and the STATUS says the program LOWERS
+// and dies in codegen. That is the idiom `collection_len_on_a_string_does_not_
+// lower` established — "lower" meaning "reach a binary" — and this cell keeps
+// it because the two are one wall. Its neighbour
+// `collection_at_on_a_string_does_not_lower` carries the same suffix and really
+// does stop at `lower:`, which is a wart in a three-cell cluster and not worth
+// a rename that would break two ledger entries pointing here.
+//
+// THE FIX THIS CELL IS WAITING FOR: the same one `collection_len_on_a_string_
+// does_not_lower` waits for — a `String` receiver that lowers to the two-word
+// descriptor its own rep declares. Both cells go green together, or the fix is
+// half a fix.
+//
+// Probed 2026-08-20.
+
+mod Main
+
+fn main() -> Int {
+  let s: String = "abc";
+  match (s[0::usize] == 97::u8) && (s[2::usize] == 99::u8) {
+    true  -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+codegen: Unsupported

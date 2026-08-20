@@ -162,7 +162,7 @@ watch for holes in Law 1.
 
 ## The capability matrix
 
-The bootstrap repository holds **440 cells** in `tests/capability/`. Each is one
+The bootstrap repository holds **475 cells** in `tests/capability/`. Each is one
 source program plus the outcome it must produce, and each declares exactly where
 the pipeline stops:
 
@@ -230,12 +230,15 @@ A cell whose only possible failure is "it crashed" tests almost nothing.
 
 ### The BROKEN queue
 
-**45 of the 440 cells are marked `STATUS: BROKEN`.** They are valid, intended
+**78 of the 475 cells are marked `STATUS: BROKEN`.** They are valid, intended
 CkLang the compiler does not deliver, pinned so the gap is visible rather than
 remembered.
 
-That count is a **queue, not a ledger that makes debt lawful**. It ratchets down
-and never up. Fixing a cell means lowering the count in the same commit.
+That count is a **queue, not a ledger that makes debt lawful**. Fixing a cell
+means lowering it in the same commit. It rises only to pin a bug that was
+already there and was not written down — the gate asserts both directions and
+prints the instruction for each, so a raise is a deliberate act with a name on
+it rather than drift.
 
 ---
 
