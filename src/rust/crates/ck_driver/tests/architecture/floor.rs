@@ -92,6 +92,8 @@ const SANCTIONED_OPCODES: &[&str] = &[
     "getsockname",
     "setsockopt",
     "accept4",
+    // A file's size without a buffer: `lseek(fd, 0, SEEK_END)`.
+    "lseek",
     // §2a — the ONE sanctioned non-1:1 grain (the recurring tick). No second
     // grain is ever added.
     "tick",

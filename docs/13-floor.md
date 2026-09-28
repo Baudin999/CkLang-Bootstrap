@@ -2,8 +2,8 @@
 
 > **Status: DELIVERED throughout.** Every signature in this chapter is copied
 > from `tests/corpus/stdlib/Floor.ckh`, this repo's oracle floor — which is
-> **byte-identical** to the sibling repo's `CkLang:src/cklang/stdlib/Floor.ckh`
-> (verified). It is part of the closure every `--stdlib` build compiles, so if a
+> identical to the sibling repo's `CkLang:src/cklang/stdlib/Floor.ckh` but for
+> one line, `lseek`, added here first (verified with `diff`). It is part of the closure every `--stdlib` build compiles, so if a
 > row here were wrong, the stdlib would not check.
 
 At the bottom of the language there is a module called `Floor`, and it is the
@@ -157,6 +157,7 @@ fn read_bytes(fd: i64, buf: Region, len: i64) -> i64
 fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit
 fn openat(dirfd: i64, path: String, flags: i64, mode: i64) -> i64
 fn close(fd: i64) -> i64
+fn lseek(fd: i64, offset: i64, whence: i64) -> i64
 fn clock_gettime(clock_id: i64, out: Region) -> i64
 fn nanosleep(req: Region, rem: i64) -> i64
 ```
@@ -369,8 +370,10 @@ reason is the one thing about this repo you have to hold in your head:
 | `Types.ck` | 618 lines | 158 lines |
 | `Prelude.ck` | 769 lines | 488 lines |
 
-`Floor.ckh` is **byte-identical** between them — verified, and it is the reason
-this chapter can be read against either. The floor is the contract; everything
+`Floor.ckh` is identical between them but for `lseek`, which this repo gained
+first and the sibling gains with the next pin, since the pinned `ckc` there
+does not know the opcode. Verified with `diff`, and it is the reason this
+chapter can be read against either, `lseek` aside. The floor is the contract; everything
 above it is a tree under construction.
 
 The self-hosted library is the smaller one *on purpose*. The tier it excised —

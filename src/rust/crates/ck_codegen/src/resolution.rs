@@ -218,6 +218,8 @@ fn syscall_by_opcode(op: &str) -> Option<SyscallSpec> {
         "getsockname" => (51, Marshal::PassThrough),
         "setsockopt" => (54, Marshal::PassThrough),
         "accept4" => (288, Marshal::PassThrough),
+        // A file's size without a buffer: `lseek(fd, 0, SEEK_END)`.
+        "lseek" => (8, Marshal::PassThrough),
         _ => return None,
     };
     Some(SyscallSpec { nr, marshal })

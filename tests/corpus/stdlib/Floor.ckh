@@ -132,6 +132,7 @@ fn getsockname(fd: i64, addr: Region, addrlen: Region) -> i64
 fn setsockopt(fd: i64, level: i64, optname: i64, optval: Region, optlen: i64) -> i64
 fn sendto(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: i64) -> i64
 fn recvfrom(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: Region) -> i64
+fn lseek(fd: i64, offset: i64, whence: i64) -> i64
 
 // ── The one sanctioned non-1:1 grain — the recurring tick (`setInterval`) ──
 // Registers `handler` to fire every `interval` NANOSECONDS, indefinitely, and

@@ -169,7 +169,12 @@
 // false on equal operands, which is the only verdict the strict/weak split can
 // disagree about). All three are WORKS, so the BROKEN ratchet moves only for
 // the cell the impl actually fixed.
-pub(crate) const CELL_COUNT: usize = 478;
+//
+// `lseek`, 2026-09-28: 478 -> 479. The floor gains its first leaf that can
+// answer a file's size; `lseek_to_the_end_answers_the_file_size` writes 42
+// bytes, reopens, and reads nothing back, so its 42 can only be the kernel's
+// end offset. WORKS, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 479;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

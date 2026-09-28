@@ -177,6 +177,10 @@ fn getsockname(fd: i64, addr: Region, addrlen: Region) -> i64 = intrinsic.getsoc
 fn setsockopt(fd: i64, level: i64, optname: i64, optval: Region, optlen: i64) -> i64 = intrinsic.setsockopt(fd, level, optname, optval, optlen)
 fn sendto(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: i64) -> i64 = intrinsic.sendto(fd, buf, len, flags, addr, addrlen)
 fn recvfrom(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: Region) -> i64 = intrinsic.recvfrom(fd, buf, len, flags, addr, addrlen)
+// `lseek(fd, 0, 2)` (SEEK_END) answers a regular file's size in bytes — the one
+// question no other leaf can answer without a buffer and a loop bound that IS
+// the unknown size. Three integers in, one out: `PassThrough`.
+fn lseek(fd: i64, offset: i64, whence: i64) -> i64          = intrinsic.lseek(fd, offset, whence)
 
 // ── The one sanctioned non-1:1 grain — the recurring tick (setInterval / Timer.Start) ──
 // NOT a machine emission, and NOT a loop the program runs. It REGISTERS `handler`

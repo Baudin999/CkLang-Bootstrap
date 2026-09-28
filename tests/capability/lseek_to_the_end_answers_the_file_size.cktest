@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS — `Floor::lseek(fd, 0, 2)` answers the size of a file the
+// program just wrote, without reading it.
+// CELL: `Floor::lseek` with SEEK_END (2), on a file created by `openat` +
+//       `write_bytes` and reopened read-only.
+//
+// Law:     Floor.ck's `lseek` leaf — one syscall, `PassThrough`, number 8 in
+//          `ck_codegen::resolution`. The only leaf that can answer a file's
+//          size: counting by `read_bytes` needs a buffer and a loop whose
+//          bound IS the unknown size.
+// Position: `ckc check` then `ckc run` — the green path.
+//
+// Discriminates: 42 bytes are written and nothing is read back, so 42 can only
+// come from the kernel's end offset. A missing table row does not compile; a
+// wrong syscall number answers something else (`read` on a read-only fd at
+// offset 0 would answer 0 with no buffer); a failed create exits 101 and a
+// failed reopen 102.
+
+mod Main
+
+fn main() -> Int {
+   let size = 4096::usize;
+   let base = Floor::mmap(size);
+   let img = Region { offset: base, size: size };
+   let fd = Floor::openat(-100, "size.bin"::String, 577, 420);
+   if fd < 0 { Floor::munmap(base, size); 101 }
+   else {
+      Floor::write_bytes(fd, img, 42);
+      Floor::close(fd);
+      let rfd = Floor::openat(-100, "size.bin"::String, 0, 0);
+      if rfd < 0 { Floor::munmap(base, size); 102 }
+      else {
+         let end = Floor::lseek(rfd, 0, 2);
+         Floor::close(rfd);
+         Floor::munmap(base, size);
+         end::Int
+      }
+   }
+}
+
+# capability
+
+runs: 42
