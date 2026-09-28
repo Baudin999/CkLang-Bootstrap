@@ -187,20 +187,20 @@ Not from a literal you picked. Three sources, in order of preference:
 **1. The data's own type.**
 
 ```ck
-fn lex<n, m>(src: List<byte, n>, live: Int, into: List<Token, m>) -> Int {
-   while<n> at < live { … }
+fn lex(src: List<byte>, live: Int, into: List<Token>) -> Int {
+   while<src.size> at < live { … }
 }
 ```
 
-`n` is the source plex's capacity. A token needs at least one byte, so the
-source holds at most `n` of them. Exact both directions, and the obligation
-comes from the instantiation rather than from the code — the same source is
-unbounded when `n` is unknown and bounded when it is 111.
+`src.size` is the source plex's capacity. A token needs at least one byte, so
+the source holds at most `src.size` of them. That is exact in both directions,
+and the caller's argument supplies the number: the same `lex` is unbounded in a
+build that cannot see the source and bounded at 111 in one that can.
 
-*(**DESIGNED.** `while<n>` over a const-generic is `E0124` today, and a
-size-polymorphic `fn` reaches `codegen: Unsupported`. Write the literal and the
-capacity as two numbers until that closes — and know that you are then holding
-one fact in two places, which is exactly what the gap costs.)*
+*(**DESIGNED.** None of this compiles today. [Chapter 5](05-control.md) carries
+the three rulings and the fixture pinning each one's refusal. Until they close,
+write the literal and the capacity as two numbers, and know that you are then
+holding one fact in two places. That is what the gap costs.)*
 
 **2. A shape that removes the need for a bound.** In the calculator, the parser
 emits a node only after both its children, so every child's index is smaller
