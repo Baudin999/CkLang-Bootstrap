@@ -160,25 +160,72 @@ Indefinite work is not a loop in this language; it is an actor with a mailbox
 machinery: trappable like anything else, and untrapped it crashes the actor with
 a boundary report ([chapter 8](08-errors.md)).
 
-**Where good bounds come from.** Not from a literal you picked. From the plex:
+**Where good bounds come from.** Not from a literal you picked. From the plex.
+A lexer cannot take more steps than its source has bytes, so the source's
+capacity is the bound, and the loop reads it off the source:
 
 ```ck
-fn lex<n, m>(src: List<byte, n>, live: Int, into: List<Token, m>) -> Int {
+fn lex(src: List<byte>, live: Int, into: List<Token>) -> Int {
   let mut at: Int = 0;
-  while<n> at < live {
+  while<src.size> at < live {
      …
   }
+  at
 }
 ```
 
-`n` is the source plex's own capacity. A token needs at least one byte, so the
-source can hold at most `n` of them — exact in both directions, and the
-obligation comes from the instantiation rather than from the code. The same
-source is unbounded when `n` is unknown and bounded when it is 111.
+The signature says what arrives at run time: a list of bytes. The capacity is a
+fact about the argument's type, so the caller states it once, in
+`List<byte, 111>`, and nobody writes it a second time.
 
-> **DESIGNED:** `while<n>` over a **const-generic** rather than a literal is
-> `E0124` today (probe `05-while-const-generic`). Until it closes, a loop bound
-> and its plex's capacity are two places holding one number.
+`src.size` is not a word of the value. `List<T, size: Size>` composes
+`Sized<T, size>`, and a lowercase trait parameter is both a slot in the type and
+a field on every value of it (the Q4 lock, `tests/corpus/types/Bounded.ck`). No
+word of a `List` holds its bound, so reading `src.size` never touches memory. It
+is the `size` argument of `src`'s type, known at compile time. `src.len()` is
+its run-time twin, the live count.
+
+> **DESIGNED.** Three rulings make that loop compile. None is delivered.
+>
+> 1. **`while<…>` accepts `p.size` for a parameter `p`.** Today the bound
+>    takes a literal or a path, and a projection is `E0125`
+>    (`size_bound_does_not_parse`).
+> 2. **A bound-free parameter accepts every bound.** `List<byte>` as a
+>    parameter means what `c: List` already means in an impl method
+>    (`tests/corpus/stdlib/List.ck`): the runtime shape, bound supplied by the
+>    caller. Only a parameter may leave it off, because only a parameter has a
+>    caller to supply it. A bound-free `let` or field has no such caller and
+>    stays refused (Law 1). Today a `List<byte, 8>` argument is `E0702` against
+>    it (`bare_list_param_refuses_a_sized_list`).
+> 3. **`p.size` folds.** On a sized list, `xs.size` type-checks today and then
+>    does not lower, `codegen: Unsupported` (`size_field_does_not_lower`). On a
+>    bound-free parameter it is `E0718`, no field, because the type holding the
+>    number is the caller's (`size_field_on_a_bound_free_param`).
+>
+> A bound-free `fn` whose body reads `size` off a parameter is a template. The
+> compiler stamps one copy per distinct argument type, and in each copy
+> `p.size` is a literal (Law 1). A bound-free `fn` that reads nothing stays one
+> copy for every bound, as `List.ck` promises its methods.
+>
+> `Sized` still declares `fn size_of(c: T) -> Size`. Q4 already calls it
+> redundant with the field, and whether it stays is open (`Bounded.ck`).
+
+**When you still need a binder.** `size` names one plex's bound. A binder
+names a bound that two positions share:
+
+```ck
+fn dot<n: Size>(a: List<Int, n>, b: List<Int, n>) -> Int { … }
+fn reverse<n: Size>(xs: List<Int, n>) -> List<Int, n> { … }
+```
+
+Without `n`, `dot` cannot demand equal lengths and `reverse` cannot return a
+bound. The `: Size` is required. A bare `<n>` declares a type parameter, and
+`List<Int, n>` then refuses with `E0742`.
+
+> **DESIGNED:** a binder read in the body, `while<n>`, is `E0301` today
+> (`while_bound_names_a_size_binder`). The body's scope holds the value
+> parameters and not the binders. The call behind it does not stamp either
+> (capability cell `const_generic_fn_call`).
 
 ### `for`
 

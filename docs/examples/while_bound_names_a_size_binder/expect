@@ -1,0 +1,2 @@
+# ch.5 — DESIGNED: a size binder is not in scope in the body. This fixture FAILS when the gap closes.
+check E0301

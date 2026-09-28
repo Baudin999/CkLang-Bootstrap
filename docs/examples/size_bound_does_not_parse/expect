@@ -1,0 +1,2 @@
+# ch.5 — DESIGNED ruling 1: `while<…>` accepts `p.size`. This fixture FAILS when the gap closes.
+check E0125

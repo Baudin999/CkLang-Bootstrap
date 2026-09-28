@@ -1,0 +1,3 @@
+# ch.5 — DESIGNED ruling 3: `xs.size` type-checks on a sized list and does not lower. This fixture FAILS when the gap closes.
+check clean
+outcome codegen: Unsupported

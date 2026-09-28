@@ -1,17 +1,17 @@
 # Problem class: a type parameter is never stamped with its argument
 
-**Cells: 3** (plus two reached from other classes)
+**Cells: 5** (plus two reached from other classes)
 
 Monomorphization exists — `twice::<A>(…)` picks an impl, `Money::<USD>(…)`
 picks a tag. What is missing is the **stamp**: the pass that substitutes a
 concrete argument for a type or size parameter and gives the result a frame
-plan. Three cells probe it directly, and two more (`list_fn_reduce`'s
-accumulator, `receive_generic_message_type`'s message) reach the same wall from
+plan. Three cells probe it directly, two ask a value for its bound, and two
+more (`list_fn_reduce`'s accumulator, `receive_generic_message_type`'s message) reach the same wall from
 elsewhere.
 
 ## The mechanism
 
-Three positions where a parameter goes unsubstituted:
+Four positions where a parameter goes unsubstituted:
 
 1. **A call to a size-generic `fn`.** Nothing substitutes the literal bound for
    `n` at the call site, so the caller's footprint is unknown.
@@ -22,6 +22,8 @@ Three positions where a parameter goes unsubstituted:
 3. **A bounded generic whose body dispatches on the type variable.** The two
    mechanisms — generics and trait dispatch — type-check together and have no
    composed lowering.
+4. **A value asked for its own bound.** `xs.size` names the `size` argument of
+   `xs`'s type, and nothing folds it to that argument's number.
 
 Position 2 is not a guess: `List.ck:90-97` documents it as a live constraint
 the library codes around.
@@ -33,6 +35,33 @@ the library codes around.
 | `const_generic_fn_call` | `codegen: Unsupported` | 1 — the call site |
 | `impl_method_signature_size_param` | `monomorphize: NoInstantiation` | 2 — the method signature |
 | `bounded_generic_dispatch_does_not_lower` | `codegen: Unsupported` | 3 — generics × dispatch |
+| `list_size_of_is_composed_but_never_implemented` | `typecheck: E0728` | 4 — the bound read off a value |
+| `string_size_of_is_composed_but_never_implemented` | `typecheck: E0728` | 4 — the bound read off a value |
+
+Both `size_of` cells joined on 2026-08-20 (`problems.md` §"Four cells left
+Wave 0"). An impl body cannot write `= n`, because the head's binder is not in
+the method's scope.
+
+## Position 4, and the spelling that replaces `size_of`
+
+The bound a value answers is spelled `xs.size`, not `xs.size_of()`. Q4
+(`tests/corpus/types/Bounded.ck`) locked it on 2026-05-29: a lowercase trait
+parameter is a field on every value of the type. `docs/05-control.md` carries
+the rulings as DESIGNED, each pinned by a fixture that fails when it closes:
+
+| fixture | today |
+|---|---|
+| `docs/examples/size_field_does_not_lower` (`xs.size` on `List<Int, 8>`) | checks clean, `codegen: Unsupported` |
+| `docs/examples/size_field_on_a_bound_free_param` (`xs: List<Int>`) | `E0718` |
+| `docs/examples/bare_list_param_refuses_a_sized_list` | `E0702` |
+| `docs/examples/size_bound_does_not_parse` (`while<xs.size>`) | `E0125` |
+
+This position needs the same stamp as position 1, keyed differently. A
+bound-free `fn` that reads `p.size` is stamped per argument TYPE, and no binder
+has to be pinned. So it needs none of position 1's binder machinery: no size
+variable in the signature, no argument-pins-a-binder rule, and no body-scope
+entry for a binder. Its first user is `CkLang:tests/examples/calculator2`
+(`Resolve.ck:79`).
 
 Related, filed elsewhere: `list_fn_reduce` (`lower: MutLocalShape` on
 `let mut acc: Acc`, see `problem_closures.md`) and

@@ -15,6 +15,7 @@
 #     check clean              `ckc check` must report the project clean
 #     check E0146              `ckc check` output must contain this substring
 #     sizes <substring>        `ckc sizes` output must contain this substring
+#     outcome <substring>      `ckc outcome` row must contain this substring
 #
 # `#` lines are comments naming the chapter the fixture is cited from.
 #

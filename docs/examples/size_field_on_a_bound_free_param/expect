@@ -1,0 +1,2 @@
+# ch.5 — DESIGNED ruling 3: a bound-free parameter's `size` is its caller's bound. This fixture FAILS when the gap closes.
+check E0718

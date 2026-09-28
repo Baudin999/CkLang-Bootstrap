@@ -2,7 +2,9 @@
 //
 // Every collection type in CkLang carries its maximum size at the type
 // level (docs/types.md · "Collections carry a maximum size"). A bare
-// `List<T>` is never accepted. The mechanism that enforces this — the Q4
+// `List<T>` is accepted only as a parameter, where the caller's argument
+// supplies the bound; a bare field or `let` has no caller and is refused
+// (docs/05-control.md, DESIGNED). The mechanism that enforces this — the Q4
 // lock in temp.md (2026-05-29) — is the **named lowercase trait
 // parameter**: a lowercase parameter is both a type-identity slot and a
 // value-level field on every implementing value.

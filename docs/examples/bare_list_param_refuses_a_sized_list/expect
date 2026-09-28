@@ -1,0 +1,2 @@
+# ch.5 — DESIGNED ruling 2: a bound-free parameter accepts every bound. This fixture FAILS when the gap closes.
+check E0702
