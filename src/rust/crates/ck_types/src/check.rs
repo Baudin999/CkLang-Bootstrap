@@ -237,6 +237,7 @@ pub fn check_fn_body(
     interner: &mut ck_hir::Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> TypeckResults {
+    crate::param_bound::refuse_fn_value_binders(fn_decl, src, diagnostics);
     let return_type_span = fn_decl
         .return_type()
         .map_or(fn_decl_name_span(fn_decl), |t| t.node().span);

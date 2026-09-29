@@ -17,13 +17,12 @@
 // `impl Collection<List<Int, n>, Int>` binds `n` and every signature inside that
 // block may spell it. The module-level helpers below (`reverse_onto`,
 // `map_ints`, `filter_ints`, `zip_ints`, `reverse_bytes_onto`) sit under no such
-// head, so each declares the binder itself — `fn rec<64> reverse_onto<n: Size>(…)`.
-// The `<64>` is the RECURSION BOUND and the `<n: Size>` the binder list; they
-// are two different slots and both are the grammar's, not an extension.
-// Those five used to spell a free `n` and were read as an idiom. They were not:
-// nothing bound them, and the only reason it went unnoticed is that E0742's head
-// lookup missed a stdlib head. `a_free_size_name_in_a_value_slot_refuses` pins
-// the case that used to be silent.
+// head, and a fn binds no size of its own (`fn f<n: Size>` is E0768,
+// `const_generic_fn_call`). Each reads its bound off a parameter instead, as
+// every fn does (`docs/05-control.md`): a bound-free `xs: List<Int>` and
+// `List<Int, xs.size>` after it, or, for a `String`, which has no bound-free
+// spelling, a `Size` parameter. The `<64>` in `fn rec<64>` is the RECURSION
+// BOUND, a different slot.
 //
 // STATUS, measured: `ckc check` reports this module CLEAN — every trait, every
 // impl head, every signature and every body type-checks. That is the whole
@@ -160,21 +159,21 @@ impl Sliceable<List<Int, n>> {
 // one reservation, n stores — and the recursion reserves a fresh n-slot buffer
 // per level, O(n²) frame in a language that reserves for real.
 
-fn rec<64> reverse_onto<n: Size>(xs: List<Int, n>, acc: List<Int, n>) -> List<Int, n> =
+fn rec<64> reverse_onto(xs: List<Int>, acc: List<Int, xs.size>) -> List<Int, xs.size> =
   match xs {
     [] -> acc,
     [v, ..rest] -> reverse_onto(rest, [v] ++ acc)
   }
 
-fn rec<64> map_ints<n: Size>(f: Fn(Int) -> Int, xs: List<Int, n>) -> List<Int, n> =
+fn rec<64> map_ints(f: Fn(Int) -> Int, xs: List<Int>) -> List<Int, xs.size> =
   match xs {
-    [] -> []::<Int, n>,
+    [] -> []::List<Int, xs.size>,
     [v, ..rest] -> [f(v)] ++ map_ints(f, rest)
   }
 
-fn rec<64> filter_ints<n: Size>(keep: Fn(Int) -> Bool, xs: List<Int, n>) -> List<Int, n> =
+fn rec<64> filter_ints(keep: Fn(Int) -> Bool, xs: List<Int>) -> List<Int, xs.size> =
   match xs {
-    [] -> []::<Int, n>,
+    [] -> []::List<Int, xs.size>,
     [v, ..rest] ->
       match keep(v) {
         true -> [v] ++ filter_ints(keep, rest),
@@ -182,20 +181,20 @@ fn rec<64> filter_ints<n: Size>(keep: Fn(Int) -> Bool, xs: List<Int, n>) -> List
       }
   }
 
-fn rec<64> zip_ints<n: Size>(ys: List<Int, n>, xs: List<Int, n>) -> List<Tuple<Int, Int>, n> =
+fn rec<64> zip_ints(ys: List<Int>, xs: List<Int, ys.size>) -> List<Tuple<Int, Int>, ys.size> =
   match xs {
-    [] -> []::<Tuple<Int, Int>, n>,
+    [] -> []::<Tuple<Int, Int>, ys.size>,
     [x, ..xrest] ->
       match ys {
-        [] -> []::<Tuple<Int, Int>, n>,
+        [] -> []::<Tuple<Int, Int>, ys.size>,
         [y, ..yrest] -> [(| x, y |)] ++ zip_ints(yrest, xrest)
       }
   }
 
-fn rec<64> reverse_bytes_onto<n: Size>(s: String<n>, acc: String<n>) -> String<n> =
+fn rec<64> reverse_bytes_onto(n: Size, s: String<n>, acc: String<n>) -> String<n> =
   match s {
     [] -> acc,
-    [b, ..rest] -> reverse_bytes_onto(rest, [b] ++ acc)
+    [b, ..rest] -> reverse_bytes_onto(n, rest, [b] ++ acc)
   }
 
 impl Searchable<List<Int, n>, Int> {
@@ -360,7 +359,7 @@ impl Sliceable<String<n>> {
     String((| c.position + min_usize(k, c.len),
               c.len - min_usize(k, c.len) |))
 
-  fn reverse(c: String<n>) -> String<n> = reverse_bytes_onto(c, "")
+  fn reverse(c: String<n>) -> String<n> = reverse_bytes_onto(c.size, c, Sliceable::take(0::usize, c))
 }
 
 impl Searchable<String<n>, u8> {

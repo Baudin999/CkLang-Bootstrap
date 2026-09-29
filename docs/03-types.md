@@ -564,9 +564,10 @@ Type parameters go in `<…>`. A type declaration may also take a compile-time
 newtype String<size: Size> = …
 ```
 
-A `fn` takes no size parameter in `<…>`. A bound in its signature comes from a
-parameter: an earlier parameter's `.size`, or a parameter whose type is `Size`
-([chapter 5](05-control.md)):
+A `fn` takes no size parameter in `<…>`: `fn sum<n: Size>(…)` is `E0768`
+*(DELIVERED — fixture `docs/examples/size_binder_on_a_fn_refuses`)*. A bound in
+its signature comes from a parameter: an earlier parameter's `.size`, or a
+parameter whose type is `Size` ([chapter 5](05-control.md)):
 
 ```ck
 fn sum(xs: List<Int>, count: Int) -> Int { … }

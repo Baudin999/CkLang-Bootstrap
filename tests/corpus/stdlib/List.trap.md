@@ -84,19 +84,16 @@ This section used to open *"Every call — E0706"* and claim **"the bound-generi
 call is the load-bearing gap for this library; everything else is behind it."*
 That is withdrawn. **Not one `list_fn_*` cell reads E0706 today.**
 
-The diagnostic is real and still reproducible, but only for the shape this
-library stopped using:
+The shape that drew it is now refused where it is declared:
 
 ```
 fn count<n: Size>(xs: List<Int, n>) -> usize = xs.value.len
-count(xs)   // error[E0706]: cannot determine type argument `n` for `count`
+//       ^ error[E0768]: `n` is a value binder on a fn, and a fn binds types only
 ```
 
-Inference is synthesis-only, so `n` is not recovered from the argument's type
-even though the argument is literally a `List<Int, 8>`, and the turbofish does
-not rescue it — `count::<Int, 8>(xs)` adds **E0708** (a value argument counts as
-zero type arguments), the pair `algorithms_BFS_trapped/trap.md` re-measured for
-`fn offer<n: Size>`.
+A fn binds no size (R13, `redesign_lists.md`; cell `const_generic_fn_call`).
+The same function is `fn count(xs: List<Int>) -> usize`, a bound-free
+parameter that accepts every bound (`docs/05-control.md`, ruling 2).
 
 **The trait shape dissolves it**, which is exactly what `List.ck`'s header always
 said the trait rewrite was for: an impl head BINDS the bound, so
@@ -119,8 +116,8 @@ head conforms.
 
 The walls that actually remain are the ones §1 used to say nothing ever reached:
 the Option payload layout (`lower: PayloadLayout` — `at`, `head`, `last`), the
-cons match pattern (`lower: UnsupportedMatch` — `reverse`, `map`, `filter`,
-`zip`), and the `let mut` local shape (`lower: MutLocalShape` — `find`,
+cons match pattern (`reverse`, `map`, `filter`, `zip`, behind the unstamped
+method body of item 4 in §6), and the `let mut` local shape (`lower: MutLocalShape` — `find`,
 `index_of`, `reduce`). None of the three is list-shaped.
 
 ## 2 · `rec<n>` does not parse — E0121
@@ -222,7 +219,10 @@ and **none of it is list-shaped any more**:
 - **3. the Option payload lowers** (`lower: PayloadLayout`) — `at`, `head`,
   `last`. They return `Option<Int>`; the list half of each already works.
 - **4. the cons pattern lowers** (`lower: UnsupportedMatch`,
-  `list_cons_match_arm`) — `reverse`, `map`, `filter`, `zip`. Note this is the
+  `list_cons_match_arm`) — `reverse`, `map`, `filter`, `zip`. Those four stop
+  one wall earlier today, `monomorphize: BoundFreeArgument`: each method hands
+  the impl head's `n` to a bound-free helper, and a method body is not stamped
+  per head, so `n` has no number. Note this is the
   DESTRUCTURING side; constructing is done. The `rest` binder is a view at run
   time, `position + stride` and `len - 1`, and its type is `List<T, n-1>`
   (R14, `redesign_lists.md`), so a recursion takes a bound-free parameter;
@@ -233,9 +233,11 @@ and **none of it is list-shaped any more**:
 - **6. static specialisation of a `Fn(..)`-typed parameter** — `map`, `filter`,
   `all`, `any`, `reduce`, `find`. The callee is known at the call site, so it
   becomes a direct call.
-- **7. a slot-write spelling** — not a wall, a cost. Without `out[i] = v` (E0036)
-  the four element-placing producers must recurse where one reservation and n
-  stores is the right shape (docs/lowering.md LC9).
+- **7. an empty reservation** — not a wall, a cost. The slot write exists,
+  `out[i] with mut v` (`list_element_store_at_the_length_appends`), but
+  `let mut out: List<Int, n> = []` does not lower
+  (`list_index_into_an_empty_literal`), so the four element-placing producers
+  recurse where one reservation and n stores is the right shape.
 
 Item 6 previously read "**LC8 closure conversion**". **That was wrong**, and it
 is corrected rather than quietly edited because the error had a direction: it

@@ -802,7 +802,7 @@ pub use matches::{e0719, e0719_existential, e0719_list, e0721};
 mod values;
 pub use values::{
     e0741, e0742, e0745, e0746, e0747, e0748, e0749, e0752, e0757, e0764, e0765, e0766, e0767,
-    e0767_in_body,
+    e0767_in_body, e0768,
 };
 
 mod traits;

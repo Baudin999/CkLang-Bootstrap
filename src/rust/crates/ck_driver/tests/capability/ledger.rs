@@ -366,7 +366,18 @@ pub(crate) const CELL_COUNT: usize = 585;
 // outcome was always `typecheck: E0702`, and
 // `list_rest_binder_narrows_the_bound` moves from BROKEN to WORKS on the
 // ruling. CELL_COUNT holds.
-pub(crate) const BROKEN_CELL_COUNT: usize = 73;
+//
+//
+// A fn binds no size, 2026-09-29: 73 -> 72. Ruling R13: `fn total<n: Size>`
+// drew no variable, nothing at a call supplied its number, and the fn lowered
+// as a plain fn to `codegen: Unsupported`. The binder is now E0768 where it is
+// declared, and `const_generic_fn_call` moves BROKEN -> WORKS-AS-REFUSAL.
+// List.ck's five helpers read their bound off a parameter instead, so four
+// BROKEN cells move one wall earlier, `lower: UnsupportedMatch` ->
+// `monomorphize: BoundFreeArgument` (the impl method that calls the helper is
+// not stamped): `list_fn_map`, `list_fn_filter`, `list_fn_reverse`,
+// `list_fn_zip`. CELL_COUNT holds.
+pub(crate) const BROKEN_CELL_COUNT: usize = 72;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

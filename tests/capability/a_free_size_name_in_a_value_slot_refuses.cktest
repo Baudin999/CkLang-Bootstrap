@@ -26,9 +26,10 @@
 // The blind spot could not be closed alone. Closing it while the compiler still
 // had no notion of a BOUND size name turned 46 stdlib signatures into E0742,
 // including every `impl Collection<List<Int, n>, Int>` method — correct CkLang,
-// refused. The two halves land together: `const_generic_fn_call` and
-// `impl_method_signature_size_param` are the bound spellings, this is the free
-// one, and the rule that separates them mentions no position.
+// refused. The two halves landed together: `impl_method_signature_size_param`
+// is the bound spelling, this is the free one, and the rule that separates them
+// mentions no position. (A fn's own binder list was the other bound spelling;
+// a fn binds no size now, E0768, `const_generic_fn_call`.)
 
 mod Main
 

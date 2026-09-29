@@ -145,18 +145,10 @@ stamped once per argument type (`size_field_of_a_bound_free_param`). A type
 bounded by an earlier parameter's `.size` or by a `Size` parameter is stamped
 once per call's bound (`size_of_an_earlier_param_bounds_a_later_one`,
 `size_param_bounds_the_return_type`). What does not compile is
-`while<p.size>`, ruling 1. The bootstrap's older binder spelling checks and
-stops in codegen:
-
-```ck
-fn total<n: Size>(xs: List<Int, n>) -> Int { xs[0] }
-```
-
-```
-codegen: Unsupported
-```
-
-*(cells `const_generic_fn_call`, `bounded_generic_dispatch_does_not_lower`)*. A
+`while<p.size>`, ruling 1. The bootstrap's older binder spelling,
+`fn total<n: Size>(…)`, is refused at the binder, `E0768` *(DELIVERED —
+fixture `size_binder_on_a_fn_refuses`)*. Bounded generic dispatch does not
+lower *(DESIGNED — cell `bounded_generic_dispatch_does_not_lower`)*. A
 generic reached with no manifest instantiation gets its own stage word —
 `monomorphize: NoInstantiation` — because it is a template nobody asked to be
 stamped, not a construct the backend cannot emit.

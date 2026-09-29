@@ -1,6 +1,7 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — the transform case with a closure; neither half lowers.
+// STATUS: BROKEN — the transform case with a closure; the impl method that
+//         calls the helper is not stamped, so the helper's bound is unknown.
 // CELL: `List::filter` — the elements satisfying a predicate.
 //
 // Law:     same bound, fewer elements — the transform case, with a closure.
@@ -10,7 +11,11 @@
 // `algorithms_BFS_trapped`'s `out_edges` is one call to this
 // (`g.edges.filter((e: Edge) => e.src == v)`), and it is the single place either
 // search in that app touches the edge list. E0728 there; here, the walls the
-// free function hits.
+// free function hits. The first: `filter` hands its `c: List<Int, n>` to the
+// bound-free helper `filter_ints`, a template stamped per argument bound, and
+// the method body is lowered once, unstamped, so `n` has no number
+// (`monomorphize: BoundFreeArgument`). Behind it, the `[v, ..rest]` pattern the
+// helper recurses over does not lower (`list_cons_match_arm`).
 
 mod Main
 
@@ -22,4 +27,4 @@ fn main() -> Int {
 
 # capability
 
-lower: UnsupportedMatch
+monomorphize: BoundFreeArgument

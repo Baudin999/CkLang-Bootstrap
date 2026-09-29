@@ -1,0 +1,3 @@
+# ch.5 — DELIVERED: a fn binds types only; a size binder on a fn is E0768 at the binder (R13).
+check E0768
+outcome typecheck: E0768

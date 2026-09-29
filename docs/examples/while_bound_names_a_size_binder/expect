@@ -1,2 +1,0 @@
-# ch.5 — the bootstrap's binder spelling: a binder is not in scope in the body. The book has no fn binders; this pins what the bootstrap does with them. FAILS when the gap closes.
-check E0301

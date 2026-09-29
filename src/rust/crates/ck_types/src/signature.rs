@@ -32,8 +32,10 @@
 //!
 //! A binder is a type binder **iff it carries no `: Type` ascription**. The same
 //! `<…>` production every declaration uses admits `fn f<n: Size>(…)`, and that
-//! binder binds a VALUE: it draws no type variable and awaits a literal at
-//! monomorphisation. This pass used to allocate one unconditionally, because
+//! binder binds a VALUE: it draws no type variable. A fn binds no size, so the
+//! checker refuses it (E0768, `param_bound`); it is still lifted as a value
+//! binder, so the signature's uses of it draw nothing further. This pass used
+//! to allocate one unconditionally, because
 //! `FnDecl::generic_params()` yielded bare name tokens and discarded the
 //! ascription the parser had already produced — so a `fn`'s size binder became a
 //! type variable, and the diagnostics downstream said "type parameter" about a

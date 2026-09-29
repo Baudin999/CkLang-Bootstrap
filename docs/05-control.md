@@ -332,12 +332,11 @@ the parameter itself when its type is `Size`. There are no size binders on a
 > parses and is `E0742` (`size_arithmetic_over_a_param_does_not_fold`). A
 > method's signature, in an `impl` or a `trait`, cannot read a bound off its
 > parameters: the method-call path does not stamp per call, so the type keeps
-> its `E0742`
-> (`size_param_in_a_method_signature_refuses`). The bootstrap's older binder
-> spelling, `fn total<n: Size>(xs: List<Int, n>)`, still checks and stops at
-> `codegen: Unsupported` (cell `const_generic_fn_call`), and a binder read in
-> the body is `E0301` (`while_bound_names_a_size_binder`). It was not
-> extended.
+> its `E0742` (`size_param_in_a_method_signature_refuses`).
+
+**DELIVERED.** A size binder on a `fn`, `fn total<n: Size>(xs: List<Int, n>)`,
+is `E0768` at the binder (`size_binder_on_a_fn_refuses`, cell
+`const_generic_fn_call`). A fn's `<…>` list binds types only.
 
 ### `for`
 

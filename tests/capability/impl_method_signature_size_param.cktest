@@ -53,10 +53,9 @@
 // size-generic parameters in general. A `List<Int, n>` is used here because that
 // is where the next author will meet it.
 //
-// `const_generic_fn_call` is the same boundary reached through a `fn`'s own
-// binder list instead of an impl head, and it gets FURTHER — to
-// `codegen: Unsupported` — which is the measured difference between the two
-// spellings today.
+// `const_generic_fn_call` reached the same boundary through a `fn`'s own
+// binder list; that spelling is refused now (E0768), and the impl head is the
+// one binding site a method's size can come from.
 
 mod Main
 

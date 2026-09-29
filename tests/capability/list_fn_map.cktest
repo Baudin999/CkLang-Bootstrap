@@ -1,7 +1,7 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — the library's `map`, stopped at the list pattern its helper
-//         recurses over.
+// STATUS: BROKEN — the library's `map`; the impl method that calls the helper
+//         is not stamped, so the helper's bound is unknown.
 // CELL: `List::map` — every element through a function.
 //
 // Law:     the bound is preserved EXACTLY — `map` changes what is in each slot,
@@ -11,10 +11,12 @@
 //
 // The first higher-order cell, and the one that names three walls at once. The
 // `Fn(Int) -> Int` spelling parses (`list_fn_type_spelling`) and the impl head
-// binds `n`; the lambda types as `Fn(Int) -> Int` and fills the slot. The walls:
-// `f(v)` calls an `Fn` parameter nothing stamps, and `map_ints` recurses over
-// `[v, ..rest]`, a list pattern with no lowering arm, which is the stage this
-// cell stops at.
+// binds `n`; the lambda types as `Fn(Int) -> Int` and fills the slot. The walls,
+// in pipeline order: `map` hands its `c: List<Int, n>` to the bound-free helper
+// `map_ints`, a template stamped per argument bound, and the method is lowered
+// once, unstamped, so `n` has no number (`monomorphize: BoundFreeArgument`,
+// where this cell stops); `f(v)` calls an `Fn` parameter nothing stamps; and
+// `map_ints` recurses over `[v, ..rest]`, a list pattern with no lowering arm.
 
 mod Main
 
@@ -26,4 +28,4 @@ fn main() -> Int {
 
 # capability
 
-lower: UnsupportedMatch
+monomorphize: BoundFreeArgument

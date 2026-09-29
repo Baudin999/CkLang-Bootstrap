@@ -1,65 +1,24 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — calling a size-generic `fn` is valid, intended CkLang and
-// the bootstrap does not deliver it: nothing substitutes a literal for `n` at
-// the call, so the caller's footprint is not provable. The marker is new; the
-// gap is not. (Marking it moves `UNMARKED_CELL_COUNT` down and
-// `BROKEN_CELL_COUNT` up — the convention's own migration, not a regression.)
-// CELL: calling a function generic over a CONST (size) parameter.
+// STATUS: WORKS-AS-REFUSAL — a fn binds no size: `fn total<n: Size>` is E0768
+//         at the binder (R13, `redesign_lists.md`).
+// CELL: a size binder in a fn's own `<…>` list.
 //
-// Law:     Law 1 — every size is a number the compiler computes from source —
-//          and Law 2, which decides which diagnostic gets to say so. `n: Size`
-//          is a VALUE binder: the annotation is what fixes the kind, at every
-//          binding site alike. Declaring it is legal and spelling it in the
-//          signature is legal, because the binder is BOUND. What is missing is
-//          the substitution: nothing monomorphises `n` to the caller's `3`, so
-//          `List<Int, n>` holds no number and `fn main`'s footprint is not
-//          provable before it runs.
-// Position: the call site, and then `fn main`'s footprint.
+// Law:     Law 2, and chapter 5's "A bound may be an argument": every bound in
+//          a signature comes from a parameter, an earlier parameter's `.size`
+//          or a parameter of type `Size`. A fn's binder list binds types only.
+// Position: the fn's `<…>` list; the call site is ordinary.
 //
-// It used to be **E0706**, "the generic type parameter `n` was not pinned", and
-// that was a Law 2 breach hiding in plain sight: `n` is not a type parameter,
-// and the only reason the compiler said so is that `FnDecl::generic_params()`
-// threw the `: Size` ascription away and the signature pass allocated every
-// binder a `TypeVarId` unconditionally. A value binder wearing a type variable
-// draws a type-parameter diagnostic. One name, one meaning: a size binder is a
-// size binder, and the thing it is waiting for is a literal, not a turbofish.
+// This cell was BROKEN: the binder drew no type variable, nothing at a call
+// supplied its number (`total::<3>(xs)` was E0708, "provides 0 type
+// arguments"), and the fn lowered as a plain fn to `codegen: Unsupported`. Two
+// spellings meant one thing, and only the parameter spelling was ever stamped.
+// The same function is `fn total(xs: List<Int>) -> Int`
+// (`a_bound_free_param_that_reads_no_bound_takes_every_bound`).
 //
-// WHY IT MOVED — and it is not what this tree's three compiler slices did.
-// Measured by rebuilding `ckc` at every commit from `b5668540` forward and
-// re-running this program: the type-cascade reorder (`fa9b793c`), the newtype
-// rep-type fix (`e514762c`) and the literal scan-window fix (`3b913301`) each
-// leave it exactly where it already was. The one commit that moved it is
-// `2237a6a4` — the size-binder slice, which is ALSO the commit that wrote the
-// `typecheck: E0760` line below. That line was never true of the entry the
-// matrix observes:
-//
-//   - **E0760 is the FOOTPRINT DOOR**, and the door has exactly one call site:
-//     `ck_driver::load::closure_check_diagnostics` (`ck_driver/src/load.rs:403`)
-//     — the `ckc check` projection.
-//   - **The matrix observes `ckc run`**, whose front-end gate is
-//     `render_closure_diagnostics` (`ck_driver/src/compile/mod.rs:267`) and does
-//     not include the door.
-//
-// So `ckc check` refuses this program (E0760, "no provable memory footprint —
-// unresolved type") while `ckc run` walks straight past the front end and dies
-// in F2. Both are measured at HEAD. The declaration was read off the wrong
-// command, and only re-running `--test capability` could catch it — which is
-// what happened.
-//
-// That the two commands disagree about this program is itself a defect, and it
-// is UNPINNED: `entry:` admits `run` and `test`, and neither is `check`, so no
-// cell in this directory can hold the compiler to it. Naming it in prose here is
-// the weakest possible record and is not a substitute for one — the fix is a
-// `check` entry, and until that exists this line is a pointer, not evidence.
-//
-// `impl_method_signature_size_param` is the same boundary reached through an
-// impl head instead of a binder list — and it stops EARLIER, at LC6 stamping
-// (`monomorphize: NoInstantiation`), because its head really is the binding
-// site, so nothing is left for F2 to refuse; the driver simply has no stamp.
-// That is the measured difference between the two spellings today.
-// `a_free_size_name_in_a_value_slot_refuses` is the case below this one: the
-// same signature with no binder at all.
+// A type declaration keeps its value binder, `newtype List<T, size: Size>`,
+// because that is where `.size` comes from; an impl head binds by appearance.
+// Neither is a fn's list, and neither is refused here.
 
 mod Main
 
@@ -74,4 +33,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+typecheck: E0768

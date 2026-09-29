@@ -24,12 +24,34 @@
 //!
 //! Nothing is inferred from where the result goes: the only inputs are the
 //! arguments.
+//!
+//! So a `fn` has no other source of a bound. A value binder in its `<…>` list,
+//! `fn total<n: Size>(…)`, is refused where it is declared, E0768
+//! ([`refuse_fn_value_binders`]): nothing at a call would supply its number.
 
+use ck_diag::Diagnostic;
 use ck_hir::{ExprId, ExprKind, Resolution, Symbol};
 use ck_span::Span;
+use ck_syntax::FnDecl;
 
 use crate::check::Walker;
 use crate::{BoundRead, ConstValue, ParamBound, Ty};
+
+/// Refuse every value binder in `fn_decl`'s own `<…>` list (**E0768**). A type
+/// binder stays; an `impl` head's binders are the head's, not the method's, and
+/// are not read here.
+pub(crate) fn refuse_fn_value_binders(
+    fn_decl: FnDecl<'_>,
+    src: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for binder in fn_decl.generic_params() {
+        if binder.annotation().is_some() {
+            let name = binder.name();
+            diagnostics.push(crate::diag::e0768(name.text(src), name.span));
+        }
+    }
+}
 
 /// Every [`ParamBound`] `ty` mentions, pushed onto `out` in walk order.
 pub(crate) fn collect_param_bounds(ty: &Ty, out: &mut Vec<ParamBound>) {

@@ -1,7 +1,7 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — accumulator-passing over a preserved bound, and it does not
-//         lower.
+// STATUS: BROKEN — accumulator-passing over a preserved bound; the impl method
+//         that calls the helper is not stamped, so the helper's bound is unknown.
 // CELL: `List::reverse` — the elements in reverse order.
 //
 // Law:     the bound `n` is a MAXIMUM, so the function is generic in it and
@@ -12,6 +12,12 @@
 // Accumulator-passing, so it is one pass rather than a concat per element. The
 // accumulator carries the SAME bound throughout — a reversed prefix can never
 // need more slots than the whole list has.
+//
+// The first wall is the method body: `reverse` hands its `c: List<Int, n>` to
+// the bound-free helper `reverse_onto`, a template stamped per argument bound,
+// and the method is lowered once, unstamped, so `n` has no number
+// (`monomorphize: BoundFreeArgument`). Behind it, the `[v, ..rest]` pattern
+// does not lower (`list_cons_match_arm`).
 
 mod Main
 
@@ -23,4 +29,4 @@ fn main() -> Int {
 
 # capability
 
-lower: UnsupportedMatch
+monomorphize: BoundFreeArgument

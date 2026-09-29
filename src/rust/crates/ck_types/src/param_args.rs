@@ -16,10 +16,12 @@
 //! `const` that derives it); ARITHMETIC over those (`Name<PAGE + 1>`,
 //! `List<byte, 64 * 2>`), which reads one number out of one frame
 //! (`ck_resolve::const_values`); and a **bound binder** (`List<Int, n>` inside
-//! `impl Collection<List<Int, n>, Int>`, or `fn f<n: Size>(xs: List<Int, n>)`),
-//! whose number arrives when monomorphisation substitutes a literal at each
-//! concrete instantiation — so every concrete layout is still a number the
-//! compiler computed from source.
+//! `impl Collection<List<Int, n>, Int>`), whose number arrives when
+//! monomorphisation substitutes a literal at each concrete instantiation — so
+//! every concrete layout is still a number the compiler computed from source.
+//! A `fn`'s own value binder, `fn f<n: Size>`, is refused where it is declared
+//! (E0768, [`crate::param_bound::refuse_fn_value_binders`]); it still binds
+//! here, so its uses draw no second diagnostic for the one cause.
 //!
 //! Anything else — a FREE binder (`Name<n>` with `n` bound nowhere), a type
 //! (`Name<Int>`, and a TYPE binder in a value slot is the same mistake), a
@@ -780,12 +782,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_fn_that_declares_its_size_binder_may_spell_it() {
+    fn a_fn_size_binder_is_not_also_free_at_its_uses() {
         // `fn f<n: Size>(s: Name<n>)` — the binder list is the SAME production
         // every type declaration uses, and the `: Size` ascription is what makes
-        // `n` a value binder. The parser always produced it here; the `fn`
-        // consumer used to throw it away and allocate a type variable instead,
-        // which is why a declared size binder still read as free.
+        // `n` a value binder. A fn binds no size, so the binder is E0768 where
+        // it is declared (`param_bound`); this walk still reads it as bound, so
+        // one cause draws one diagnostic, not an E0742 at every use as well.
         let clean = diagnostics_for("mod M\nfn f<n: Size>(s: Name<n>) -> Name<n> { s }\n");
         assert!(clean.is_empty(), "a declared binder is bound: {clean:?}");
         // Arithmetic over a declared binder is bound for the same reason each of

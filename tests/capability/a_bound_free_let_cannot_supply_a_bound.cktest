@@ -11,8 +11,7 @@
 //
 // The run path refuses it at stamping (`MonoError::BoundFreeArgument`).
 // `ckc check` refuses the `let` itself earlier, E0760 at `fn main`: the
-// footprint door, which `ckc run` does not consult (see
-// `const_generic_fn_call` on that split).
+// footprint door, which `ckc run` does not consult.
 
 mod Main
 

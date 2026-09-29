@@ -373,3 +373,22 @@ pub fn e0767_in_body(param: &str, primary: Span, decl: Span) -> Diagnostic {
     )
     .with_label(decl, "parameter declared here")
 }
+
+/// **E0768** — a `fn` declares a value binder, `fn total<n: Size>(…)` (R13,
+/// `docs/05-control.md`, "A bound may be an argument"). A fn's `<…>` list binds
+/// types only: nothing at a call supplies a number for a fn's value binder, so
+/// the fn would lower with its size unknown. A bound in a signature comes from
+/// a parameter, an earlier parameter's `.size` or a parameter of type `Size`.
+/// Span on the binder.
+#[must_use]
+pub fn e0768(binder: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0768",
+        format!(
+            "`{binder}` is a value binder on a fn, and a fn binds types only; a bound in \
+             its signature comes from a parameter: an earlier parameter's `.size`, or a \
+             parameter of type `Size`"
+        ),
+        primary,
+    )
+}
