@@ -27,12 +27,13 @@ use crate::user_fns::LoweredUserFn;
 use super::cross_module::lower_cross_module_fns;
 use super::maps::build_variant_facts;
 use super::{
-    ClosureAnalysis, CompileError, SeamFacts, Tables, build_variant_tags, find_fn_main, typecheck,
+    ClosureAnalysis, CompileError, SeamFacts, Tables, build_variant_tags, find_fn, typecheck,
     user_fn_refs,
 };
 
-/// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
-/// means this file has no `fn main`; `Ok(Some(program))` is the emitted object
+/// Try to emit `f`'s fn `name` (if it declares one) as the run entry: the
+/// program's entry fn, or a shell's `fn main`. `Ok(None)` means this file has
+/// no such fn; `Ok(Some(program))` is the emitted object
 /// plus the per-fn frame reconciliation measured while emitting it
 /// ([`super::frames`]); `Err` is a real failure (an un-bodied `main`, a
 /// resolution error, a codegen error).
@@ -43,7 +44,7 @@ use super::{
 /// choice + emit to [`emit_by_link_mode`].
 #[allow(clippy::too_many_arguments)] // the FS3 entry-emit context plus the slice-8d·i·b exotic-literal fold map, threaded to `main`'s body lowering.
 pub(super) fn try_emit_fn_main<'a>(
-    f: &'a LoadedFile,
+    (f, name): (&'a LoadedFile, &str),
     unit: (&'a LoadedProject, &Path),
     analysis: &'a ClosureAnalysis,
     config: &EnvConfig,
@@ -62,7 +63,7 @@ pub(super) fn try_emit_fn_main<'a>(
     let seam = super::arena::seam_facts(analysis, wiring, interner, trail);
     let mut mono = super::mono::MonoTable::new(tables.bound_templates.clone());
     let resolved_main = resolve_fn_main(
-        f,
+        (f, name),
         analysis,
         tables,
         typed_literals,
@@ -106,7 +107,7 @@ pub(super) fn try_emit_fn_main<'a>(
     all_user_fns.extend(user_fn_refs(&arena_fns));
     let variants = build_variant_tags(interner);
     // FS4: an `Int` return makes `main`'s body value the exit code.
-    let main_returns_int = main_returns_int(scope, tables, interner);
+    let main_returns_int = main_returns_int(scope, name, tables, interner);
 
     let emitted = emit_freestanding_entry(
         &floor,
@@ -391,8 +392,13 @@ pub(super) fn body_references_fn(body: &floor_ir::Body, target: FnId) -> bool {
 /// the process exit code, so a `-> Int` `fn main` emits its body as a value and
 /// returns it rather than exiting `0`. Read off the project-global signature
 /// table (LC1 — no per-module re-lift).
-fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interner) -> bool {
-    let main_sym = interner.intern("main");
+fn main_returns_int(
+    scope: &ModuleScope,
+    name: &str,
+    tables: &Tables,
+    interner: &mut Interner,
+) -> bool {
+    let main_sym = interner.intern(name);
     let Some(ItemRef::Fn(fn_id)) = scope.lookup(main_sym).map(|e| e.item) else {
         return false;
     };
@@ -613,7 +619,7 @@ type ResolvedMain<'a> = (
 /// (the discovery worklist's seed).
 #[allow(clippy::too_many_arguments)] // the resolve-main context plus the exotic-literal fold map threaded to `lower_main_floor` (slice 8d·i·b).
 fn resolve_fn_main<'a>(
-    f: &'a LoadedFile,
+    (f, name): (&'a LoadedFile, &str),
     analysis: &'a ClosureAnalysis,
     tables: &Tables,
     typed_literals: &HashMap<Span, (TypeId, i64)>,
@@ -621,7 +627,7 @@ fn resolve_fn_main<'a>(
     mono: &mut super::mono::MonoTable,
     seam: SeamFacts,
 ) -> Result<Option<ResolvedMain<'a>>, CompileError> {
-    let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
+    let Some(fn_decl) = find_fn(&f.tree, &f.src, name) else {
         return Ok(None);
     };
     let Some(module_id) = f
@@ -633,7 +639,7 @@ fn resolve_fn_main<'a>(
     let Some(scope) = analysis.linked.modules.scope(module_id) else {
         return Ok(None);
     };
-    let main_sym = interner.intern("main");
+    let main_sym = interner.intern(name);
     let Some(ItemRef::Fn(fn_id)) = scope.lookup(main_sym).map(|e| e.item) else {
         return Ok(None);
     };

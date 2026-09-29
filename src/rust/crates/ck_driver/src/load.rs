@@ -571,6 +571,9 @@ fn closure_load_impl(
     let mut diags = closure_diags;
     diags.extend(parse_diagnostics_under(&loaded, app_root));
     diags.extend(config::check(&loaded, app_root, &linked, &mut interner));
+    diags.extend(crate::compile::entry_abi::entry_refusals(
+        &loaded, app_root, tests,
+    ));
     let (body_diags, interface_ops) =
         resolve_app_bodies(&loaded, app_root, &linked, &effects.table, &mut interner);
     diags.extend(body_diags);

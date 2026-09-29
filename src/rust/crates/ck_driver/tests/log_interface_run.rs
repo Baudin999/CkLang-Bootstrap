@@ -26,12 +26,12 @@ mod common;
 
 use common::ck_binary;
 
-/// `mod App` with a `-> Unit` `fn main` that prints `text` through the **`Log`
+/// `mod Main` with a `-> Unit` `fn main` that prints `text` through the **`Log`
 /// interface** op — `Log::info`, resolved to `StdoutLog` by compile-time
 /// sole-impl dispatch (no concrete provider named here). `{text}` is interpolated
 /// verbatim into the literal.
 fn app_src(text: &str) -> String {
-    format!("mod App\n\nfn main() -> Unit effect Log {{ Log::info(\"{text}\") }}\n")
+    format!("mod Main\n\nfn main() -> Unit effect Log {{ Log::info(\"{text}\") }}\n")
 }
 
 /// `fn main` calling the interface op `Log::info("dispatched")` writes exactly
@@ -129,14 +129,14 @@ fn unique_name(prefix: &str) -> String {
     format!("{prefix}-{}-{seq}", std::process::id())
 }
 
-/// Write a single `App.ck` into a fresh per-call temp project directory and
+/// Write a single `Main.ck` into a fresh per-call temp project directory and
 /// return that directory.
 fn write_project(source: &str) -> PathBuf {
     static SEQ: AtomicU32 = AtomicU32::new(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("ck-log-iface-{}-{seq}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create project temp dir");
-    std::fs::write(dir.join("App.ck"), source).expect("write App.ck");
+    std::fs::write(dir.join("Main.ck"), source).expect("write Main.ck");
     dir
 }
 

@@ -213,7 +213,17 @@
 // `config_instances_boot_an_actor_provider` (runs 132, roster and binding in
 // one block) and `config_environment_overrides_the_instances` (runs 132; the
 // default alone is E0504). No BROKEN cell pinned it, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 555;
+//
+// The entry is `config`'s `main`, else `Main::main`, 2026-09-29: 555 -> 561
+// (owner rulings). The first `fn main` in file order is no longer the entry.
+// Six cells, all WORKS: `config_main_enters_at_the_named_fn` (runs 11),
+// `entry_defaults_to_main_main` (runs 5), `config_main_is_called_by_the_boot_shell`
+// (runs 132), and the refusals `entry_fn_main_outside_mod_main_refuses`
+// (E0614) and `config_main_entry_is_not_exported` (E0608). The sixth,
+// `a_comment_naming_a_boot_site_is_not_a_shell` (runs 6), pins a defect found
+// on the way: a comment naming `Program::entry` made its page a shell. No
+// BROKEN cell pinned any of it, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 561;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

@@ -222,7 +222,21 @@ fn loaded_sizes(loaded: &LoadedProject, app_root: &Path) -> Result<SizesOutcome,
     let inputs = allocs::LowerInputs::new(&analysis, &tables, &mut interner);
     let mut stamps = stamps::Stamps::new(&tables, &analysis.intrinsics);
     let mut plans: Vec<FilePlan<'_>> = app_module_files(loaded, app_root)
-        .filter_map(|f| plan_file(f, &analysis, (&inputs, &tables, &mut stamps), &mut interner))
+        .filter_map(|f| {
+            // The entry fn, when this page declares it (`LoadedProject::entry`).
+            let entry = loaded
+                .entry
+                .as_ref()
+                .filter(|(m, _)| f.module_name() == Some(m));
+            let ctx = (&inputs, &tables, &mut stamps);
+            plan_file(
+                f,
+                entry.map(|(_, func)| func.as_str()),
+                &analysis,
+                ctx,
+                &mut interner,
+            )
+        })
         .collect();
     plan_all_stamps(
         loaded,
@@ -344,6 +358,7 @@ struct FilePlan<'a> {
 /// file's module did not link (it has no scope to resolve names against).
 fn plan_file<'a>(
     f: &'a LoadedFile,
+    entry: Option<&str>,
     analysis: &ClosureAnalysis,
     ctx: (&allocs::LowerInputs, &Tables, &mut stamps::Stamps),
     interner: &mut Interner,
@@ -369,7 +384,7 @@ fn plan_file<'a>(
         registers_tick: program::registers_tick(&resolved, &analysis.intrinsics),
         decls: decls::plan(f, scope, interner, &tables.seat_consts),
         fns: fns::plan(
-            f,
+            (f, entry),
             scope,
             &resolved,
             (inputs, &facts, tables),

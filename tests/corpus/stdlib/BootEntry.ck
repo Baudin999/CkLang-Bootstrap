@@ -20,8 +20,8 @@
 // `program_boot_does_not_reach_a_fn_main_entry` pinned). The fix is the one the
 // ruling names: the app's `fn main` becomes something the shell CALLS rather
 // than something that replaces it. `Program::entry()` is that call —
-// `ck_load::desugar::boot` replaces it with a plain `Mod::main()` naming
-// whichever app module declares the entry.
+// `ck_load::desugar::boot` replaces it with a plain call of the program's
+// entry: `config`'s `main`, else `Main::main`.
 //
 // OPT-IN, UNCHANGED. This shell is selected only when the program declares at
 // least one instance. An app with no `instances` key (or an empty one)

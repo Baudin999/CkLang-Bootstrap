@@ -10,8 +10,9 @@
 > `project_const_field_bounds_a_list`). The roots in its `config` block are
 > parsed, resolved and type-checked against the stdlib's `record Config`
 > (DELIVERED, [chapter 2](02-programs.md#the-two-roots), cell
-> `config_names_both_roots`). Running `init` at build time, writing the
-> fence, and entering at `main` are DESIGNED; so is `List<T, ?>`. Probes
+> `config_names_both_roots`), and the program enters at `main` (DELIVERED,
+> cell `config_main_enters_at_the_named_fn`). Running `init` at build time
+> and writing the fence are DESIGNED; so is `List<T, ?>`. Probes
 > `02` (a projection in a size) and `14` (`Project::`) in `CkLang:tests/gaps/`
 > were measured against the pinned compiler; this repo's `ckc` closes both,
 > and the sibling sees it with the next pin. The signature `read`
@@ -55,7 +56,8 @@ const measured: Sizes = Sizes {
 The build runs `Setup::measure`, takes the `Sizes` it returns, and writes it
 below the fence. Then it compiles the application, where
 `Project::measured.myfile` is a const like any other. Without a `main` key
-the entry is `Main::main` ([chapter 2](02-programs.md)). A `config.{env}.ck`
+the entry is `Main::main` (DELIVERED, [chapter 2](02-programs.md#the-two-roots),
+cell `entry_defaults_to_main_main`). A `config.{env}.ck`
 may name other roots for one environment; its keys win over `project.ck`'s.
 
 `Setup::measure` is an ordinary function. The field is a `Size`, because it

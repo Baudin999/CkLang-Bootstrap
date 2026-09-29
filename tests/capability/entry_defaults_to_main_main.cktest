@@ -1,0 +1,31 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "entry_defaults_to_main_main";
+const deps: List<String> = [];
+
+# page: /App.ck
+
+// STATUS: WORKS
+// CELL: no `main` key enters at `Main::main`.
+//
+// Law:     without a `main` key the entry is `Main::main` (owner ruling,
+//          2026-09-29). Nothing is chosen by file order.
+// Position: `App.ck` sorts before `Main.ck` and declares a `fn main` of its
+//          own. The rule this replaces took the first `fn main` in file order
+//          and exited 9; the default exits 5. `App::main` is an ordinary fn.
+
+mod App
+
+fn main() -> Int = 9
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int = 5
+
+# capability
+
+runs: 5

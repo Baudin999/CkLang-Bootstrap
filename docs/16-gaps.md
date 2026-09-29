@@ -199,8 +199,9 @@ The `init` and `main` roots are named in `project.ck`'s `config` block and
 checked against the stdlib's `record Config`, and the manifest is the module
 `Project`, so `Project::measured.myfile` is a bound a call and a type can name
 (DELIVERED, [chapters 2](02-programs.md#the-two-roots) and [12](12-init.md)).
-Running `init`, writing the fence, entering at `main`, and `List<T, ?>` are
-designed and not implemented. See [chapters 12](12-init.md) and
+The program enters at `main` (DELIVERED, cell
+`config_main_enters_at_the_named_fn`). Running `init`, writing the fence, and
+`List<T, ?>` are designed and not implemented. See [chapters 12](12-init.md) and
 [17](17-calculator.md).
 
 ### `heap<N>`, `List<T, ?>` and `effect Heap`

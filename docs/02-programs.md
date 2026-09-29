@@ -190,13 +190,26 @@ A valid block checks clean (`config_names_the_entry`, cell
 `config.dev.ck` wins over `project.ck`'s (cell
 `config_environment_key_overrides_the_manifest`).
 
-*(DESIGNED)* Acting on the roots. `main` is the program: today the bootstrap
-still takes the first `fn main` in any module of the app
-(`ck_load/src/loader.rs`, `app_entry`), whatever `main` names. `init` runs
-first, at build time, and measures what the source cannot know, such as a
-file's size. The build writes its answer into `project.ck` below a fence, and
-the program reads it as an ordinary const. [Chapter 12](12-init.md) is the
-whole of it.
+*(DELIVERED)* `main` is the program's entry. Without the key the entry is
+`Main::main`; nothing is chosen by file order.
+
+| program | enters at | cell |
+|---|---|---|
+| `config { main: App::run }` | `App::run`, even beside a `Main::main` | `config_main_enters_at_the_named_fn` (runs 11) |
+| no key, `Main::main` declared | `Main::main`, even when `App.ck` sorts first and declares a `fn main` | `entry_defaults_to_main_main` (runs 5) |
+| no key, no `Main::main`, a `fn main` in `mod App` | refused, `E0614` | `entry_fn_main_outside_mod_main_refuses` |
+| instances declared | the boot shell calls the named entry | `config_main_is_called_by_the_boot_shell` (runs 132) |
+| instances declared, entry not in its module's header | refused, `E0608` | `config_main_entry_is_not_exported` |
+
+The fixture `config_main_names_the_entry` runs `main: App::run` to its exit
+code. An actor app with no entry fn is the other shape: `Bootstrap.ck` spawns
+`Main::Main` and runs its lifecycle. With instances declared, the boot shell
+discards the entry's answer and the program exits 0.
+
+*(DESIGNED)* Acting on `init`. It runs first, at build time, and measures what
+the source cannot know, such as a file's size. The build writes its answer
+into `project.ck` below a fence, and the program reads it as an ordinary
+const. [Chapter 12](12-init.md) is the whole of it.
 
 ## The instance roster
 

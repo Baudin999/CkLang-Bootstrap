@@ -52,7 +52,7 @@ mod cross_module;
 mod di;
 /// The **E0763** entry-ABI arity refusal — `crt/ck_start.s` calls the entry
 /// with no arguments, so `fn main` may declare no parameter.
-mod entry_abi;
+pub(crate) mod entry_abi;
 mod fn_main;
 /// The per-fn frame reconciliation the emit path measures (`plan_call_stack`).
 pub mod frames;
@@ -451,33 +451,33 @@ fn emit_app_fn_main(
         literal_claims::build_typed_literal_map(loaded, app_root, matcher, claims, &mut interner);
 
     // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
-    // provider lowering, FS3), so find the entry `fn main` file first, then emit
-    // with the closure in hand. There is ONE entry shape (docs/bootstrap.md §1):
-    // a bare `fn main`. The app's OWN `fn main` always wins — it is the program's
-    // supervisor, and spawning an actor is nothing special (allocate the actor's
-    // region, then run its `spawn` init slot — a plain `Module::Actor::spawn(…)`
-    // static call, the slot-fn law). Only when an actor app declares NO `fn main`
-    // of its own does the entry fall back to the stdlib `Bootstrap.ck`'s `fn
-    // main` — the default supervisor that starts one actor and runs its
-    // lifecycle. (Owner, 2026-07-22: "spinning up an actor by allocating its
-    // memory is what a supervisor does, for any actor; `spawn` is just the init
-    // we run after. Bootstrap must not hard-wire one actor.")
-    let app_main = loaded
-        .module_files()
-        .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
+    // provider lowering, FS3), so find the entry file first, then emit with the
+    // closure in hand. The entry is `config`'s `main`, else `Main::main` (owner
+    // rulings, 2026-09-29), as the loader decided it (`LoadedProject::entry`).
+    // Only an actor app with no entry fn falls back to the stdlib
+    // `Bootstrap.ck`'s `fn main`, the default supervisor that spawns
+    // `Main::Main` and runs its lifecycle (owner, 2026-07-22).
+    let app_main = loaded.entry.as_ref().and_then(|(module, func)| {
+        let f = loaded.module_files().find(|f| {
+            matches!(f.kind, LoadedKind::Module { is_header: false })
+                && f.path.starts_with(app_root)
+                && f.module_name() == Some(module.as_str())
+        })?;
+        Some((f, func.as_str()))
+    });
     // Ruling #34 (2026-08-13): "entry (fn main or actor topology) is an entry,
     // not a topology class." A program that DECLARES instances boots them
-    // before its entry whatever that entry's shape is, so an app with its own
-    // `fn main` and a non-empty roster runs through `BootEntry.ck` — the shell
-    // that starts the Supervisor, boots the roster, then CALLS that `fn main`.
-    // Without a roster nothing changes: the app's own `fn main` still wins
-    // outright, which is the opt-in law and what keeps every existing program
-    // byte-identical.
+    // before its entry whatever that entry's shape is, so an app with an entry
+    // fn and a non-empty roster runs through `BootEntry.ck`, the shell that
+    // starts the Supervisor, boots the roster, then CALLS the entry. Without a
+    // roster the entry fn is emitted outright, which is the opt-in law.
     let boot_entry = (!loaded.roster.is_empty() && app_main.is_some())
         .then(|| entry_shell(loaded, "BootEntry"))
-        .flatten();
+        .flatten()
+        .map(|f| (f, "main"));
     let entry = boot_entry.or(app_main).or_else(|| {
-        app_declares_actor(loaded, app_root).then(|| entry_shell(loaded, "Bootstrap"))?
+        let shell = entry_shell(loaded, "Bootstrap").map(|f| (f, "main"));
+        app_declares_actor(loaded, app_root).then_some(shell)?
     });
     if let Some(f) = entry
         && let Some(emitted) = fn_main::try_emit_fn_main(
@@ -493,7 +493,8 @@ fn emit_app_fn_main(
         return Ok(emitted);
     }
     Err(CompileError::NoMain(format!(
-        "ckc: no `actor` or `fn main` declared in the app at `{}` to run",
+        "ckc: nothing to run in the app at `{}`: no `config` `main` key, no `Main::main`, \
+         and no `actor`",
         app_root.display()
     )))
 }
@@ -505,7 +506,7 @@ fn emit_app_fn_main(
 fn entry_shell<'a>(loaded: &'a LoadedProject, module: &str) -> Option<&'a LoadedFile> {
     loaded
         .module_files()
-        .find(|f| f.module_name() == Some(module) && find_fn_main(&f.tree, &f.src).is_some())
+        .find(|f| f.module_name() == Some(module) && find_fn(&f.tree, &f.src, "main").is_some())
 }
 
 /// The first `fn main` declaration in `tree`, in source order, if any. Mirrors
@@ -520,11 +521,11 @@ fn local_binder_names(resolved: &ResolvedBody) -> Vec<Symbol> {
     resolved.locals.iter().map(|l| l.name).collect()
 }
 
-fn find_fn_main<'a>(tree: &'a SyntaxNode, src: &str) -> Option<FnDecl<'a>> {
+fn find_fn<'a>(tree: &'a SyntaxNode, src: &str, name: &str) -> Option<FnDecl<'a>> {
     child_nodes(tree)
         .filter_map(DeclHead::from_node)
         .find_map(|d| match d {
-            DeclHead::Fn(f) if f.name().is_some_and(|n| n.text(src) == "main") => Some(f),
+            DeclHead::Fn(f) if f.name().is_some_and(|n| n.text(src) == name) => Some(f),
             _ => None,
         })
 }

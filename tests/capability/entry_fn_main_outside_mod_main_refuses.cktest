@@ -1,0 +1,27 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "entry_fn_main_outside_mod_main_refuses";
+const deps: List<String> = [];
+
+# page: /App.ck
+
+// STATUS: WORKS
+// CELL: a `fn main` outside `mod Main`, with no `main` key, is refused.
+//
+// Law:     the entry is `config`'s `main`, else `Main::main` (owner ruling,
+//          2026-09-29). This app has neither. Its `App::main` looks like an
+//          entry and is not one, so running it silently would be the old
+//          first-`fn main` rule by another name, and exiting with nothing to
+//          run would hide the author's intent. E0614 names both fixes: the key
+//          `main: App::main`, or the move to `mod Main`.
+// Position: the one `fn main` of the app, in `mod App`.
+
+mod App
+
+fn main() -> Int = 3
+
+# capability
+
+typecheck: E0614

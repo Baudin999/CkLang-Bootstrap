@@ -1,0 +1,4 @@
+# ch.2 — `config { main: App::run }` enters at `App::run`, beside a `Main::main`
+# that would exit 7. Mirrors cell `config_main_enters_at_the_named_fn`.
+check clean
+outcome runs: 11

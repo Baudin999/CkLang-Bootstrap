@@ -93,7 +93,9 @@ config {
 ```
 
 The compiler checks both names against the stdlib's `record Config`
-(DELIVERED); it runs neither yet (DESIGNED).
+(DELIVERED) and enters at `main` (DELIVERED, cell
+`config_main_enters_at_the_named_fn`); running `init` at build time is
+DESIGNED.
 
 [Chapter 12](12-init.md) defines `init` on one file. This chapter scales it:
 prep walks a directory and answers six numbers instead of one, and each is

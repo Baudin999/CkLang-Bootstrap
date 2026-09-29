@@ -57,7 +57,7 @@ pub fn load_project_resumed(
         // Read below, once `root` is normalized — and then applied BACKWARD
         // over `prior`'s files, which were ingested when no roster existed.
         roster: crate::program::Roster::default(),
-        tests: false,
+        main: None,
     };
     let root = normalize(root);
     // The run's own instances first (roster position 1 onward), then the app's:

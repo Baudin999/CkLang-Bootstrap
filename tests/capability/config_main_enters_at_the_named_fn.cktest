@@ -1,0 +1,37 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_main_enters_at_the_named_fn";
+const deps: List<String> = [];
+
+config {
+  main: App::run,
+}
+
+# page: /App.ck
+
+// STATUS: WORKS
+// CELL: `config { main: App::run }` enters at `App::run`.
+//
+// Law:     the entry is `config`'s `main` key (owner ruling, 2026-09-29);
+//          `Main::main` is only the default when the key is absent. Before
+//          this the bootstrap took the first `fn main` in any app module and
+//          ignored the key.
+// Position: the key names a fn that is not called `main`, and the app also
+//          declares a `Main::main`. `runs: 11` is `App::run`'s answer; the
+//          default would exit 7.
+
+mod App
+
+fn run() -> Int = 11
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+runs: 11

@@ -450,8 +450,14 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// name, its `const` reader, and the per-file manifest ingest go; the rows are
 /// read off `config`'s `instances` value (`ck_syntax::config_value`). This is
 /// not F3: `boot.rs`'s site finders and the whole-closure re-parse stand.
+///
+/// The entry is `config`'s `main` (2026-09-29) — a SHRINK, 9993 -> 9964. The
+/// loader keeps only the entry itself (`loader/entry.rs`), because the boot
+/// shell's hand-off is expanded at load time; E0608 and the new E0614 moved
+/// to `ck_driver::compile::entry_abi` beside E0763, and the `tests` flag that
+/// only E0608 read went with them. `desugar` holds at 5232.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 9993), ("ck_load/src/desugar", 5232)];
+    &[("ck_load/src", 9964), ("ck_load/src/desugar", 5232)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {

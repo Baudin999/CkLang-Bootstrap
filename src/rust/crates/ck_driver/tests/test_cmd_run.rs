@@ -30,7 +30,7 @@ use common::ck_binary;
 /// predicate is deliberately FALSE. Both are discovered by KIND (`test fn`), and
 /// nothing about their names matters.
 const TWO_TESTS: &str = "\
-mod App
+mod Main
 
 fn main() -> Int { 0 }
 
@@ -45,11 +45,11 @@ test fn a_deliberately_false_predicate() -> Unit effect Assert {
 
 /// An app with a `fn main` and no `test fn` at all — `ckc test` has nothing to
 /// run and must say so rather than emit an empty green suite.
-const NO_TESTS: &str = "mod App\n\nfn main() -> Int { 0 }\n";
+const NO_TESTS: &str = "mod Main\n\nfn main() -> Int { 0 }\n";
 
 /// An app whose single `test fn` holds — the exit-0 half of the suite verdict.
 const ALL_PASSING: &str = "\
-mod App
+mod Main
 
 fn main() -> Int { 0 }
 
@@ -208,13 +208,13 @@ fn unique_key() -> String {
     format!("ck-testcmd-{}-{seq}", std::process::id())
 }
 
-/// Write a single `App.ck` into a fresh per-call temp project directory.
+/// Write a single `Main.ck` into a fresh per-call temp project directory.
 fn write_project(source: &str) -> PathBuf {
     static SEQ: AtomicU32 = AtomicU32::new(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("ck-testcmd-{}-{seq}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create project temp dir");
-    std::fs::write(dir.join("App.ck"), source).expect("write App.ck");
+    std::fs::write(dir.join("Main.ck"), source).expect("write Main.ck");
     dir
 }
 

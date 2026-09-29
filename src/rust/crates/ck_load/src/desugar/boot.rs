@@ -109,24 +109,23 @@ const ROOT_SITE: &str = "Actor::start";
 /// The entry hand-off site — the second half of ruling #34's "entry is an
 /// entry, not a topology class".
 ///
-/// `Program::entry()` is written by the entry shell an app with its OWN
-/// `fn main` boots through (`BootEntry.ck`). It expands to a plain call of that
-/// `fn main`, so the app's entry becomes something the shell CALLS rather than
-/// something that REPLACES the shell — which is what lets the boot run first
-/// for this app shape too.
+/// `Program::entry()` is written by the entry shell a program with an entry fn
+/// boots through (`BootEntry.ck`). It expands to a plain call of that fn, so the
+/// entry is something the shell CALLS rather than something that REPLACES the
+/// shell, which is what lets the boot run first for this app shape too.
 const ENTRY_SITE: &str = "Program::entry";
 
 /// What the shell expansion knows: the declared roster, which roster paths
 /// REGISTER when they start (and therefore hold a placed field —
 /// `Roster::instance_ids`'s `registered` input, the closure-wide set the
-/// loader assembles from every page's `registered_actors`), and the module
-/// holding the app's own free `fn main` (`None` when the app declares none,
-/// and in the stdlib-only closure, which has no app at all).
+/// loader assembles from every page's `registered_actors`), and the program's
+/// entry fn `(module, fn)` (`None` when the app declares none, and in the
+/// stdlib-only closure, which has no app at all).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Shell<'a> {
     pub roster: &'a Roster,
     pub registered: &'a [String],
-    pub entry_module: Option<&'a str>,
+    pub entry: Option<(&'a str, &'a str)>,
 }
 
 /// One generated `0::usize` placement placeholder — a byte range into the
@@ -172,22 +171,22 @@ pub(crate) struct Expanded {
 /// Whether `src` is an entry SHELL — a page that WROTE one of this pass's
 /// sites.
 ///
-/// It is the same question [`expand`] asks and it is answered off the same
-/// text, because a shell is not a page the compiler knows: it is whichever page
-/// wrote `Program::boot` / `Program::entry`. Callers use it to tell a shell's
-/// own `fn main` (the boot's) from the APP's — the two are indistinguishable by
-/// declaration kind, and a shell that handed off to itself is the degenerate
-/// the E0608 obligation must not read as an app forgetting to export its entry.
+/// It is the question [`expand`] asks, answered off the same CALLS; a comment
+/// naming a site is not one (it made a page a shell, and lost its entry).
+/// Callers use it to tell a shell's own `fn main` (the boot's) from the APP's
+/// entry, which are indistinguishable by declaration kind.
 #[must_use]
-pub(crate) fn is_shell(src: &str) -> bool {
-    src.contains(BOOT_SITE) || src.contains(ENTRY_SITE)
+pub(crate) fn is_shell(src: &str, tree: &SyntaxNode) -> bool {
+    [BOOT_SITE, ENTRY_SITE]
+        .into_iter()
+        .any(|site| find_call(src, tree, site).is_some())
 }
 
 /// Expand an entry shell's sites in `src`, returning the regenerated page — or
 /// `None` if the page carries none of them, which is every page but a shell.
 ///
 /// Every site SELF-DELETES when it has nothing to say: an empty roster emits no
-/// `ck_start` and places no root, and an absent `fn main` emits no hand-off.
+/// `ck_start` and places no root, and an absent entry fn emits no hand-off.
 /// That is the opt-in law as a property of the text, and it is why a page
 /// carrying a site still compiles in a closure that supplies neither fact.
 pub(crate) fn expand(src: &str, tree: &SyntaxNode, shell: Shell<'_>) -> Option<Expanded> {
@@ -201,7 +200,7 @@ pub(crate) fn expand(src: &str, tree: &SyntaxNode, shell: Shell<'_>) -> Option<E
     for (name, emitter) in [
         (ROOT_SITE, Emitter::Root(!shell.roster.is_empty())),
         (BOOT_SITE, Emitter::Boot(shell.roster, shell.registered)),
-        (ENTRY_SITE, Emitter::Entry(shell.entry_module)),
+        (ENTRY_SITE, Emitter::Entry(shell.entry)),
     ] {
         let src = out.as_deref().unwrap_or(src);
         // Re-parse between sites: an earlier expansion moved every byte after
@@ -243,8 +242,8 @@ enum Emitter<'a> {
     /// The declared instances, one start statement each, against the closure's
     /// registered-actor set (which start is placed and which is transient).
     Boot(&'a Roster, &'a [String]),
-    /// The app's own `fn main`, called by the shell.
-    Entry(Option<&'a str>),
+    /// The program's entry fn, `(module, fn)`, called by the shell.
+    Entry(Option<(&'a str, &'a str)>),
 }
 
 impl Emitter<'_> {
@@ -285,7 +284,7 @@ impl Emitter<'_> {
                 (src, seats, None)
             }
             Self::Entry(None) => (String::new(), Vec::new(), None),
-            Self::Entry(Some(module)) => (format!("{indent}{module}::main();\n"), Vec::new(), None),
+            Self::Entry(Some((m, f))) => (format!("{indent}{m}::{f}();\n"), Vec::new(), None),
         }
     }
 }
@@ -486,26 +485,26 @@ mod tests {
     fn shell_page(
         body: &str,
         roster: &Roster,
-        entry_module: Option<&str>,
+        entry: Option<(&str, &str)>,
     ) -> Option<(String, Vec<PlexSeat>)> {
         let registered: Vec<String> = roster.instances.iter().map(|i| i.actor.clone()).collect();
-        expand_with(body, roster, &registered, entry_module)
+        expand_with(body, roster, &registered, entry)
     }
 
     fn expand_with(
         body: &str,
         roster: &Roster,
         registered: &[String],
-        entry_module: Option<&str>,
+        entry: Option<(&str, &str)>,
     ) -> Option<(String, Vec<PlexSeat>)> {
-        expand_src(&page(body), roster, registered, entry_module).map(|e| (e.src, e.plex_seats))
+        expand_src(&page(body), roster, registered, entry).map(|e| (e.src, e.plex_seats))
     }
 
     fn expand_src(
         src: &str,
         roster: &Roster,
         registered: &[String],
-        entry_module: Option<&str>,
+        entry: Option<(&str, &str)>,
     ) -> Option<Expanded> {
         let file = FileId(0);
         let tree = parse(file, lex(file, src)).tree;
@@ -515,7 +514,7 @@ mod tests {
             Shell {
                 roster,
                 registered,
-                entry_module,
+                entry,
             },
         )
     }
@@ -706,7 +705,8 @@ mod tests {
 
     #[test]
     fn the_entry_site_calls_the_apps_own_fn_main() {
-        let (out, _) = shell_page("  Program::entry();\n", &roster(&[]), Some("Main")).unwrap();
+        let main = Some(("Main", "main"));
+        let (out, _) = shell_page("  Program::entry();\n", &roster(&[]), main).unwrap();
         assert_eq!(out, page("  Main::main();\n"));
     }
 
@@ -725,7 +725,7 @@ mod tests {
         let (out, seats) = shell_page(
             "  Program::boot(sup.id);\n  Program::entry();\n",
             &roster(&[("W::W", 2)]),
-            Some("App"),
+            Some(("App", "run")),
         )
         .unwrap();
         assert_eq!(
@@ -733,7 +733,7 @@ mod tests {
             page(
                 "  W::ck_start_at(sup.id, 0::usize);\n  \
                  W::ck_start_at(sup.id, 0::usize);\n  \
-                 App::main();\n"
+                 App::run();\n"
             )
         );
         // THE RANGE INVARIANT: the boot site is expanded LAST, so its seats

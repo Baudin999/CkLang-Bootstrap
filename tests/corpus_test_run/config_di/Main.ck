@@ -1,4 +1,4 @@
-// App — config-driven provider selection (slice E1), the runnable case.
+// Main — config-driven provider selection (slice E1), the runnable case.
 //
 // `Log::info` names the `Log` *interface* (docs/stdlib/effect_log.md), and this
 // app's build closure has TWO providers of `Log`: the stdlib `StdoutLog` sink
@@ -14,7 +14,7 @@
 // dispatch golden (ck_driver/tests/log_interface_run.rs); the only new thing
 // here is the second provider that forces the config tie-break.
 
-mod App
+mod Main
 
 fn main() -> Unit effect Log {
   Log::info("config selected StdoutLog")

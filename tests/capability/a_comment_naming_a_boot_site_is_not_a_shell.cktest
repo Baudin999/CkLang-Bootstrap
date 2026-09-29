@@ -1,0 +1,30 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "a_comment_naming_a_boot_site_is_not_a_shell";
+const deps: List<String> = [];
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a page whose comment names `Program::entry()` and
+//       `Program::boot(sup.id)` is still the app's entry page.
+//
+// Law:     an entry shell is a page that WRITES a boot site as a call
+//          (`ck_load::desugar::boot`). The check used to be a substring match
+//          over the whole text, comments included, so this page counted as a
+//          shell and its `fn main` was never the entry: with a roster the
+//          program booted and exited 0 without running it. Found while writing
+//          `config_main_is_called_by_the_boot_shell`, whose own comment named
+//          the site. `Program` is an ordinary module name now, which makes the
+//          text match a trap for any page that mentions it.
+// Position: no roster, one `fn main`, the two site names in a comment.
+
+mod Main
+
+fn main() -> Int = 6
+
+# capability
+
+runs: 6

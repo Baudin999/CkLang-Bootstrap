@@ -46,7 +46,7 @@ use ck_diag::Diagnostic;
 use ck_lex::{LiteralMatcher, TypedLiteral, lex, lex_with_matcher};
 use ck_parser::parse;
 use ck_span::{FileId, Span};
-use ck_syntax::{DeclHead, ModuleHeader, SyntaxNode, child_nodes};
+use ck_syntax::{ModuleHeader, SyntaxNode, child_nodes};
 
 use crate::FileSystem;
 use crate::manifest::{self, Manifest};
@@ -228,6 +228,10 @@ pub struct LoadedProject {
     /// already exists) and so a later slice can resolve a config's
     /// `Effect <- Provider` to the DECLARED INSTANCE (owner ruling #31).
     pub roster: crate::program::Roster,
+    /// The program's entry fn, `(module, fn)`: `config`'s `main`, else
+    /// `Main::main`, when the app declares it. `None` for an actor app entered
+    /// by `Bootstrap.ck`, and for a program with no entry.
+    pub entry: Option<(String, String)>,
 }
 
 impl LoadedProject {
@@ -350,9 +354,6 @@ pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
     // expansion because that pass regenerates a page from its `written_src`,
     // which would discard a generated impl appended before it.
     ctx.derive_equals();
-    if let Some(d) = ctx.check_entry_is_exported() {
-        ctx.diagnostics.push(d);
-    }
     for d in check_unhandled_sends(&ctx.files) {
         if !ctx.diagnostics.contains(&d) {
             ctx.diagnostics.push(d);
@@ -363,11 +364,13 @@ pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
             ctx.diagnostics.push(d);
         }
     }
+    let entry = ctx.app_entry();
     LoadedProject {
         files: ctx.files,
         diagnostics: ctx.diagnostics,
         visited: ctx.visited,
         roster: ctx.roster,
+        entry,
     }
 }
 
@@ -429,15 +432,9 @@ pub(crate) struct Ctx<'a> {
     /// Empty is the opt-in boundary: no `instances` key and an empty one are
     /// deliberately the same state (`crate::program::Roster`).
     pub(crate) roster: crate::program::Roster,
-    /// Whether this closure is being loaded to build a **test binary**
-    /// (`ckc test`) — set by [`read_test_roster`].
-    ///
-    /// It buys exactly one thing beyond the extra manifest: the entry shell of
-    /// a test run is `TestBootstrap.ck`, which never hands off to the app's own
-    /// `fn main`, so the E0608 export obligation
-    /// ([`Ctx::check_entry_is_exported`]) — whose whole premise is "the shell
-    /// must CALL your entry" — does not arise.
-    pub(crate) tests: bool,
+    /// The entry project's `main` key as written, `["Module", "fn"]`, read
+    /// with the roster; `None` when neither configuration page writes it.
+    pub(crate) main: Option<Vec<String>>,
 }
 
 impl Ctx<'_> {
@@ -589,10 +586,10 @@ impl Ctx<'_> {
         // a shell's own `fn main` from the app's, and a shell is whichever page
         // wrote the site (never a page the compiler knows by name).
         for f in &mut self.files {
-            f.entry_shell = crate::desugar::boot::is_shell(&f.written_src);
+            f.entry_shell = crate::desugar::boot::is_shell(&f.src, &f.tree);
         }
         let roster = self.roster.clone();
-        let entry_module = self.app_entry_module();
+        let entry = self.app_entry();
         // Which `Module::Actor` paths REGISTER when they start — the fact
         // deciding which starts are PLACED (#43): a transient row holds no
         // field. `Roster::instance_ids`'s `registered` input, one derivation.
@@ -608,7 +605,7 @@ impl Ctx<'_> {
         let shell = crate::desugar::boot::Shell {
             roster: &roster,
             registered: &registered,
-            entry_module: entry_module.as_deref(),
+            entry: entry.as_ref().map(|(m, f)| (m.as_str(), f.as_str())),
         };
         for i in 0..self.files.len() {
             // An actor page is the desugar's output; a config file is not a
@@ -669,86 +666,6 @@ impl Ctx<'_> {
             f.parse_diagnostics = parsed.diagnostics;
         }
     }
-
-    /// The module holding the app's own free `fn main`, if it declares one.
-    ///
-    /// This is the fact that decides an app's entry SHAPE, and ruling #34 is
-    /// that the shape does not decide whether the boot runs: "entry (fn main or
-    /// actor topology) is an entry, not a topology class." So the shell that
-    /// boots a `fn main` app hands off to exactly this module.
-    ///
-    /// App-owned impl pages only: the stdlib's own shells declare `fn main`
-    /// too, and a shell handing off to another shell is a loop, not an entry.
-    fn app_entry_module(&self) -> Option<String> {
-        self.app_entry().map(|(module, _)| module)
-    }
-
-    /// The app's entry module and the span of its `fn main` name.
-    fn app_entry(&self) -> Option<(String, Span)> {
-        let root = self.app_root.as_ref()?;
-        self.files
-            .iter()
-            .filter(|f| {
-                matches!(f.kind, LoadedKind::Module { is_header: false })
-                    && f.path.starts_with(root)
-                    && !f.entry_shell
-            })
-            .find_map(|f| Some((f.module_name()?.to_owned(), fn_main_span(&f.tree, &f.src)?)))
-    }
-
-    /// **E0608** — an app that declares instances AND its own `fn main` must
-    /// EXPORT that `fn main` from its header.
-    ///
-    /// The boot for this app shape runs through `BootEntry.ck`, which CALLS the
-    /// app's `fn main` (ruling #34). A call across a module boundary reaches
-    /// only what the callee's header declares — the two-file law, no different
-    /// here than for any other cross-module fn. So the entry becomes public
-    /// surface the moment something else has to call it, and the header is
-    /// where this language spells public surface.
-    ///
-    /// Checked rather than synthesized: a header the compiler wrote would be
-    /// public API the author never declared. Without the check the mistake
-    /// reached codegen and reported `unsupported Floor IR form` against a span
-    /// in the SHELL — a diagnostic naming neither the app nor the fix.
-    fn check_entry_is_exported(&self) -> Option<Diagnostic> {
-        if self.tests {
-            return None; // the TEST shell calls no app `fn main` — nothing to export to.
-        }
-        if self.roster.is_empty() {
-            return None; // no boot phase, so nothing calls the entry.
-        }
-        let (module, span) = self.app_entry()?;
-        let exported = self.files.iter().any(|f| {
-            matches!(f.kind, LoadedKind::Module { is_header: true })
-                && f.module_name() == Some(module.as_str())
-                && fn_main_span(&f.tree, &f.src).is_some()
-        });
-        (!exported).then(|| entry_not_exported(&module, span))
-    }
-}
-
-/// The span of a top-level `fn main`'s name in `tree`, if it declares one.
-fn fn_main_span(tree: &SyntaxNode, src: &str) -> Option<Span> {
-    child_nodes(tree).find_map(|n| match DeclHead::from_node(n) {
-        Some(DeclHead::Fn(f)) => f.name().filter(|t| t.text(src) == "main").map(|t| t.span),
-        _ => None,
-    })
-}
-
-/// **E0608** — the app's `fn main` is not exported, but the boot must call it.
-fn entry_not_exported(module: &str, span: Span) -> Diagnostic {
-    Diagnostic::error(
-        "E0608",
-        format!(
-            "`Program.ck` declares instances, so this app boots through the entry shell — and \
-             the shell CALLS this `fn main` instead of being replaced by it (owner ruling #34: \
-             entry is an entry, not a topology class). A call across a module boundary reaches \
-             only what the callee's header declares, so the entry is public surface now. \
-             Declare it in `{module}.ckh`:\n\n    mod {module}\n\n    fn main() -> Unit\n\n\
-             Or declare no instances, and this app keeps its `fn main` as the entry outright"
-        ),
-        span,
-    )
 }
 
 /// Load one unit (project or dependency) and recurse into its dependencies.
@@ -840,6 +757,9 @@ fn dependency_absent(path: &str, span: Span) -> Diagnostic {
 #[path = "loader/discovery.rs"]
 mod discovery;
 use discovery::{discover_modules, module_header_name, read_env_configs};
+
+#[path = "loader/entry.rs"]
+mod entry;
 
 #[path = "loader/send_check.rs"]
 mod send_check;

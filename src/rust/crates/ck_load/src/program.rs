@@ -471,9 +471,9 @@ mod instance_id_tests {
     }
 }
 
-/// Read the entry project's roster into [`Ctx::roster`]: `instances` from
-/// `<root>/project.ck`, overridden by the active environment's
-/// `config.{env}.ck` when that page writes the key.
+/// Read the entry project's roster into [`Ctx::roster`], and its `main` key
+/// into [`Ctx::main`]: from `<root>/project.ck`, each overridden by the active
+/// environment's `config.{env}.ck` when that page writes the key.
 ///
 /// It runs before the entry unit's modules are ingested (the `roster` field
 /// says why), so both pages are ingested here, `project.ck` as `manifest` (the
@@ -494,6 +494,9 @@ pub(crate) fn read_roster(
         };
         let stored = &ctx.files[file.0 as usize];
         roster = extract(&stored.tree, &stored.src).or(roster);
+        let block = ck_syntax::read_config(&stored.tree, &stored.src);
+        let main = block.entries.into_iter().rev().find(|e| e.key == "main");
+        ctx.main = main.map(|e| e.path.unwrap_or_default()).or(ctx.main.take());
     }
     add_rows(ctx, roster.unwrap_or_default());
 }
@@ -513,7 +516,6 @@ pub(crate) fn read_roster(
 /// stdlib's roster is never consulted, so every non-test program keeps the
 /// byte-identical binary ruling #34's opt-in law promises.
 pub(crate) fn read_test_roster(fs: &dyn FileSystem, stdlib: &Path, ctx: &mut Ctx<'_>) {
-    ctx.tests = true;
     let Some(file) = ctx.page(fs, stdlib.join("project.ck"), LoadedKind::Manifest) else {
         return;
     };

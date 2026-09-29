@@ -171,7 +171,7 @@ pub(super) struct FnPlan {
 
 /// Plan every `fn`, `test fn` and impl method of `f`, in source order.
 pub(super) fn plan(
-    f: &LoadedFile,
+    (f, entry): (&LoadedFile, Option<&str>),
     scope: &ModuleScope,
     resolved: &ResolvedModule,
     ctx: (&allocs::LowerInputs, &allocs::FileFacts, &Tables),
@@ -179,13 +179,16 @@ pub(super) fn plan(
     interner: &mut Interner,
 ) -> Vec<FnPlan> {
     let rows = collect_rows(f, scope, interner);
-    // The run entry, located the one way the driver already locates it
-    // (`fn_main.rs`: `scope.lookup(intern("main"))`) — the language's own
-    // entry-point rule, not a second name probe invented here. An actor page
+    // The run entry, the fn the loader decided (`config`'s `main`, else
+    // `Main::main`) when this page declares it, looked up the way
+    // `fn_main.rs` does — not a second name probe invented here. An actor page
     // has no `main`; its roots are `spawn`/`receive`, which need the arena-root
     // marker plan_call_stack owns (ruling #40), so they are not entries YET and
     // this is the gap DET-2's retirement note records.
-    let main_id = match scope.lookup(interner.intern("main")).map(|e| e.item) {
+    let main_id = match entry
+        .and_then(|e| scope.lookup(interner.intern(e)))
+        .map(|e| e.item)
+    {
         Some(ck_hir::ItemRef::Fn(id)) => Some(id),
         _ => None,
     };

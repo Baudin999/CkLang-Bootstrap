@@ -26,7 +26,7 @@ mod common;
 
 use common::ck_binary;
 
-/// `mod App` with a `-> Unit` `fn main` that prints `text` through the concrete
+/// `mod Main` with a `-> Unit` `fn main` that prints `text` through the concrete
 /// `StdoutLog` provider (a direct provider call — no `Log`-interface dispatch,
 /// which is a later slice). `{text}` is interpolated verbatim into the literal.
 fn app_src(text: &str) -> String {
@@ -35,7 +35,7 @@ fn app_src(text: &str) -> String {
     // boundary — values V4: a string literal buckets to a tight `String<N>`, and
     // §1a coerces nothing implicitly. `String` is bare because the alias carries
     // its bound (`String` IS `String<64>`).
-    format!("mod App\n\nfn main() -> Unit {{ StdoutLog::info(\"{text}\"::String) }}\n")
+    format!("mod Main\n\nfn main() -> Unit {{ StdoutLog::info(\"{text}\"::String) }}\n")
 }
 
 /// `fn main` printing `"hello, world"` writes exactly those bytes to stdout —
@@ -130,14 +130,14 @@ fn unique_name(prefix: &str) -> String {
     format!("{prefix}-{}-{seq}", std::process::id())
 }
 
-/// Write a single `App.ck` into a fresh per-call temp project directory and
+/// Write a single `Main.ck` into a fresh per-call temp project directory and
 /// return that directory.
 fn write_project(source: &str) -> PathBuf {
     static SEQ: AtomicU32 = AtomicU32::new(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("ck-stdout-{}-{seq}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create project temp dir");
-    std::fs::write(dir.join("App.ck"), source).expect("write App.ck");
+    std::fs::write(dir.join("Main.ck"), source).expect("write Main.ck");
     dir
 }
 

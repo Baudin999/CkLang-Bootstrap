@@ -16,20 +16,29 @@ Re-measured the same day on the commit that delivered chapter 5's bounds read
 off parameters: the same 1 error, the same block. Re-measured on the commit
 that moved the roots into `project.ck`'s `config` block: 2 errors, the new one
 in `project.ck`. Re-measured on the commit that made `project.ck` the module
-`Project`: 1 error, in `project.ck`; `Setup.ck`'s `E0301` closed.
-The block below matches that output exactly, both ways, under the
-`parse_trap_md` rules of `ck_driver/tests/corpus.rs`. A file with no block drew
-no diagnostic, and that is not a claim that it is clean: `check` stops at name
-resolution and never type-checks the other files.
+`Project`: 1 error, in `project.ck`; `Setup.ck`'s `E0301` closed. Re-measured
+on the commit that made `Program.ck` an ordinary module and entered at
+`config`'s `main`: `--traps` prints nothing, so this file has no block. Under
+the `parse_trap_md` rules of `ck_driver/tests/corpus.rs` that is the clean
+state. A file with no block drew no diagnostic, and that is not a claim that it
+is clean: `--traps` stops at name resolution and never type-checks.
+
+Plain `ckc check` goes one stage further and prints one error, the type-stage
+`E0760` of row 4, on the entry:
+
+| where | error | gap |
+|---|---|---|
+| `Program.ck:23:4`, `fn start`, from the `let myfile` at `:29` | `E0760`, "unresolved type" | an operation's result bound by an unannotated `let`, written bare as chapter 12 writes it; cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
 
 **The block is not the whole debt.** It lists what `check` reports, and
 `check` stops at the first stage that reports. The sections after it list what it hides,
 each one measured by peeling a scratch copy of this example one layer at a
 time.
 
-`ckc build` stops at the same error. Since `read` answers its plex (chapter 5,
-"A bound may be an argument"), no layer below builds either: the deepest one
-stops at stamping, `monomorphize: UnstampedTemplate`. The previous shape,
+`ckc build` on this directory stops at stamping, `monomorphize:
+UnstampedTemplate`, "`read` is a bound template" (row 3). Since `read` answers
+its plex (chapter 5, "A bound may be an argument"), no layer below builds
+either. The previous shape,
 `read(path, into)`, built and copied the file at its layer 4; that result is
 kept under "Measured on the previous shape".
 
@@ -40,19 +49,11 @@ kept under "Measured on the previous shape".
 
 ### project.ck
 
-```trap
-E0610: 25, 9
-```
-
-| trap | source | gap |
-|---|---|---|
-| `E0610: 25, 9` | `main: Program::start` | the named fn is not in the closure: the loader reserves `Program.ck` for the instance manifest and never compiles it (see "Known issue" below) |
-
-`init: Setup::measure` resolves. Its signature check, `Fn() -> Measured`,
-runs in the type stage, which does not run while resolution reports errors.
-With the `main` line removed on a scratch copy, `check` calls the copy
-clean: `Setup::measure` answers `Project::Sizes`, a record `project.ck`
-declares, as the schema requires.
+No block. `main: Program::start` was `E0610: 25, 9` until `Program.ck` became
+an ordinary module (cell `program_page_is_an_ordinary_module`); it resolves
+now, and it is the entry (cell `config_main_enters_at_the_named_fn`).
+`init: Setup::measure` resolves and type-checks: `Setup::measure` answers
+`Project::Sizes`, a record `project.ck` declares, as the schema requires.
 
 ### What check hides
 
@@ -72,21 +73,12 @@ type. That is delivered now (fixture `size_param_bounds_the_return_type`), and
 type-checks: `from` is a bound-free parameter and its `size` is the caller's
 bound (chapter 5 ruling 3, fixture `size_field_of_a_bound_free_param`).
 
-**Layer 2: `Program.ck` compiled as `App.ck`, and no `main` root.** The copy
-drops `main: Program::start` from the `config` block, renames the page
-`mod App`, adds `App.ckh` declaring `start`, and adds `Main.ck` with
-`fn main() -> Int { App::start() }` (see "Known issue" below). Re-measured on
-the commit that made `project.ck` the module `Project`: the two `E0301` at
-`Program.ck:26`, `:29` are gone, because `Project::measured.myfile` is a
-number the compiler has (cell `project_const_field_is_a_size_argument`).
-`check` prints one error, the one layer 3 used to reach:
-
-| where | error | gap |
-|---|---|---|
-| `fn main`, from `Program.ck:29` | `E0760`, "unresolved type" | `let myfile = File::read(…)`: an operation's result bound by an unannotated `let`, written bare as chapter 12 writes it; cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
-
-`build` on that copy stops at `monomorphize: UnstampedTemplate`, "`read` is a
-bound template", as layer 4 describes.
+**Layer 2 is this directory now.** It used to be a scratch copy that renamed
+`Program.ck` to `App.ck` and called `App::start` from a `Main.ck`, because the
+loader never compiled `Program.ck`. Since the commit that made `Program.ck` a
+module and `main` the entry, the directory as written is that layer: plain
+`check` prints the one `E0760` above, and `build` stops at
+`monomorphize: UnstampedTemplate`, as layer 4 describes.
 
 **Layer 3** was `(68)::Size` in place of `Project::measured.myfile`. It is
 the same as layer 2 now, since the projection folds.
@@ -108,11 +100,10 @@ form", at `File::read(path, (68)::Size)`: an effect operation that answers a
 stop is behind the stamping one now and was not re-measured. No capability
 cell pins it.
 
-So `Program.ck` being uncompiled (row 6, an owner decision) stands between
-this directory and `check` clean, then `E0760` on the bare `let myfile`, and
-two more between `check` and a binary: a template provider reached through
-dispatch, and a list returned through an effect. `Project::` (probe `14`) is
-closed.
+So `E0760` on the bare `let myfile` stands between this directory and plain
+`check` clean, and two more between `check` and a binary: a template provider
+reached through dispatch, and a list returned through an effect. `Project::`
+(probe `14`) and the uncompiled `Program.ck` (row 6) are closed.
 
 ### Measured on the previous shape
 
@@ -161,25 +152,21 @@ the rename.
 
 So the mock's `false` answer is written and checks, and no test reaches it.
 
-### Known issue: `Program.ck`
+### Closed: `Program.ck`
 
-The loader reserves that file name for the instance manifest
-(`ck_load/src/program.rs:60`) and excludes it from the module closure
-(`ck_load/src/loader/discovery.rs:84`). It reads only a `const instances` from
-it. So `Program.ck`'s body draws no diagnostic here, and every finding for it
-above comes from the `App.ck` copy. A `Program.ckh` would be discovered, and a
-header that declares a `fn` with no paired impl file is `E0404`. The name
-stays by owner ruling, and it is the one thing between this directory and a
-running binary that no compiler fix removes.
+The loader used to reserve that file name for the instance manifest and never
+compile it, so `main: Program::start` named nothing. The roster is `config`'s
+`instances` key now, and `Program.ck` is an ordinary module (cell
+`program_page_is_an_ordinary_module`).
 
 ### Roots and headers
 
-The roots are `project.ck`'s `config` block now, typed by the stdlib's
+The roots are `project.ck`'s `config` block, typed by the stdlib's
 `record Config` (`Config.ckh`). `check` resolves both names and type-checks
-them against the schema: `main: Program::start` is the `E0610` above.
-Nothing acts on them yet. The bootstrap still looks for `fn main` or an actor:
-the layer 4 copy without `Main.ck` answers "no `actor` or `fn main` declared
-in the app" at `build`.
+them against the schema. `main` is acted on: the program enters at
+`Program::start` (cell `config_main_enters_at_the_named_fn`), and the `E0760`
+above is reported on it. `init` is not acted on yet: nothing runs
+`Setup::measure` at build time, and the fence is hand-measured.
 
 Neither root module has a `.ckh`. `E0302` fires only when another module calls
 the function, which the scratch `Main` does and `project.ck` does not. The

@@ -1,0 +1,58 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_main_is_called_by_the_boot_shell";
+const deps: List<String> = [];
+
+config {
+  main: App::run,
+  instances: [
+    (| Worker::Worker, 1 |),
+  ],
+}
+
+# page: /Worker.ck
+
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# page: /App.ckh
+
+mod App
+
+fn run() -> Int
+
+# page: /App.ck
+
+// STATUS: WORKS
+// CELL: the boot shell hands off to the entry `config`'s `main` names.
+//
+// Law:     `BootEntry.ck`'s `Program::entry()` expands to a call of the
+//          program's entry (owner ruling #34), and the entry is `config`'s
+//          `main` (owner ruling, 2026-09-29).
+// Position: `main: App::run` with one declared instance, so the program boots
+//          through the shell. `runs: 132` is the machine trap of `1 / z` with
+//          `z` zero (`integer_division_by_zero_traps`), reached only inside
+//          `App::run`. A shell that called nothing, or called `Main::main`,
+//          would exit 0: the shell discards the entry's value.
+
+mod App
+
+fn run() -> Int {
+  let z: Int = 0;
+  let q: Int = 1 / z;
+  q
+}
+
+# capability
+
+runs: 132

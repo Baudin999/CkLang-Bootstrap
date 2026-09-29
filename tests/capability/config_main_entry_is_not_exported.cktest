@@ -1,0 +1,46 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_main_entry_is_not_exported";
+const deps: List<String> = [];
+
+config {
+  main: App::run,
+  instances: [
+    (| Worker::Worker, 1 |),
+  ],
+}
+
+# page: /Worker.ck
+
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# page: /App.ck
+
+// STATUS: WORKS
+// CELL: a configured entry the boot shell must call, but not exported.
+//
+// Law:     a program that declares instances boots through `BootEntry.ck`,
+//          which CALLS the entry (owner ruling #34), and a call across a module
+//          boundary reaches only what the header declares. E0608 held for
+//          `Main::main` (`program_fn_main_entry_is_not_exported`); it holds
+//          for the entry `config`'s `main` names.
+// Position: `main: App::run`, one declared instance, no `App.ckh`.
+
+mod App
+
+fn run() -> Int = 0
+
+# capability
+
+typecheck: E0608

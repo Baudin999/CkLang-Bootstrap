@@ -1,6 +1,6 @@
 // NullLog — a no-op `Log` sink (see config_di/NullLog.ck for the full note). It
 // exists here only to make `Log` a two-provider interface, so that — with no
-// `config.{env}.ck` to break the tie — the `Log::info` call in App.ck is a
+// `config.{env}.ck` to break the tie — the `Log::info` call in Main.ck is a
 // genuine E0504 ambiguity.
 
 mod NullLog provides Log
