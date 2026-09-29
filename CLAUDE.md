@@ -118,7 +118,7 @@ name a sibling-repo file in prose without linking it.
 
 **The book is gated against THIS repo's oracle** (`tests/corpus/stdlib`), a
 44-unit superset of the sibling's 20-unit self-hosted stdlib — `Floor.ckh` is
-identical but for `lseek`, which reaches the sibling with the next pin,
+identical but for `lseek` and `imul_mod`, which reach the sibling with the next pin,
 `Types.ck` and `Prelude.ck` are not, `Alloc`/`Arena` and `Config` exist here
 and are excised there. Where a claim depends on which library is loaded, the
 chapter says which one (`docs/14-floor.md` · "Two standard libraries").

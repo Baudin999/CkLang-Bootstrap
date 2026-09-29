@@ -29,10 +29,11 @@ one.
 
 ## Order
 
-V2, V3, V4, V5. V5 is in flight.
+V2, V3, V4. V2 and V4 are waiting for review.
 
 ## Done
 
+- [x] **V5. Integers have one semantics.** One exact fold at the program's own scalar for every compile-time evaluator; every overflow, narrowing, shift and division by zero at run time is a trappable `IntegerBound` raise; operands run in source order; every call is checked where it stands, a guard outside the may-raise set is a lowering error; `Floor::imul_mod` for the one modular product. `db599e5a`..`f125f2ff`
 - [x] **V1. A list works in every position.** One guarded element read and one place walk for every position, `len` in the descriptor, layout and reservation from the type, deep copies wherever a value is stored or read out of memory, E0746 at the root of any write path; the codegen list tier, the mock-state tier and the `len` register deleted. `a700d41e`
 - [x] **G. Generics that stamp.** One method channel stamped per call across modules, with one capture walk and `impl<T>` refusals; lambdas typed; no fn size binder (E0768); arguments pin type parameters; the stdlib type-checks under a new gate leg. `eda5b1ce`..`6aa290a9`
 - [x] **R1. The write guard knows the capacity.** A write needs `i <= len` and `i < N`, an append is one add, a store evaluates index, value, `len`, guard in that order, and a reservation that overflows refuses; closes the out-of-bounds write `634e05c5` left. `a6a27e41`
@@ -172,32 +173,14 @@ The work:
   `collection_at_on_a_string_does_not_lower` → WORKS.
 - `tests/examples/compiler001` rewritten against V1 to V4 and `check`ed.
 
-## V5. Integers have one semantics
+## Gates that no gate runs
 
-Acceptance: a literal, a `const` fold, a compile-time evaluation and the
-running binary give the same answer or the same refusal for the same
-arithmetic, including at every overflow edge.
-
-The work:
-- The exact fold, cleaned (the review of `1d5d77c7`): no heap allocation per
-  leaf (`bounded_eval_model.rs:632`, `:637`); `Floor::address_at` gets its
-  unsigned repr and the either-reading fallback goes; each literal folds once
-  (`literal_lex.rs:267` and `literal_claims.rs` share one map); `DataSize`
-  folds in `u64` and E0758 names the leaf that overflowed.
-- One exact fold for `const_eval::fold_opcode` (`const_eval.rs:495-497`),
-  `ck_resolve::fold_arith` and the bounded evaluator; codegen refuses
-  overflow at run time (Law 4) instead of wrapping (`format.rs:235`, `:245`).
-- `ishl` semantics decided from `Floor.ck` and matched everywhere.
-
-Follow-ups (V5 review):
-- A `u64` past 2^63 is not known to a `const` or the known-value walk, which
-  carry an `i64` (R19): `const BIG: u64 = 9223372036854775808` does not fold,
-  and an operator over one is checked at run time only. The fix carries the
-  held word and its repr, as the bounded evaluator does.
-- `Floor::address_at` is `intrinsic.iadd(base.offset, offset)` over a
-  projected operand, a reshaped leaf the integer guard does not read, so a sum
-  past `usize` wraps to a low address. It needs the guard its `iadd` would
-  have, with the `usize` repr it already folds at.
+`frame_reconcile` drifted from 223 to 273 shortfalls between August and V5
+because nothing ran it; V5 re-established it at 266. `conformance` fails 20
+parser fixtures on master since `2801d619`, and `literal_claims_settle` wants 8
+claims and sees 9. A ratchet no gate runs is a ceiling.
+- [ ] Each target that runs in seconds joins `./scripts/test.sh` as a leg, fixed
+      green first; the rest are named in `CLAUDE.md` §4 as ungated, with why.
 
 ## Before the next pin
 
