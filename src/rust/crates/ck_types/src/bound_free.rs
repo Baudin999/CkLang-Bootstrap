@@ -163,13 +163,9 @@ pub(crate) fn param_bound_read(
     if matches!(declared, Ty::Unknown) {
         return None;
     }
-    cx.results.bound_reads.insert(
-        access,
-        BoundRead::Param {
-            local,
-            name: field,
-        },
-    );
+    cx.results
+        .bound_reads
+        .insert(access, BoundRead::Param { local, name: field });
     Some(declared)
 }
 

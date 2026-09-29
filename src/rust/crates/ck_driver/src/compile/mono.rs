@@ -492,8 +492,7 @@ pub(crate) fn stamps_for_body(
         let ExprKind::Call { callee, args } = &expr.kind else {
             continue;
         };
-        let Some((fn_id, key)) = stamp_key(*callee, args, table, (hir, types, interner))?
-        else {
+        let Some((fn_id, key)) = stamp_key(*callee, args, table, (hir, types, interner))? else {
             continue;
         };
         if intrinsics.contains(fn_id) {
