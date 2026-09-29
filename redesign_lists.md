@@ -21,7 +21,7 @@ built before `634e05c5`, so a phase re-measures before it trusts one.
 
 Phases run in this order, one at a time, each merged before the next starts:
 
-R1, G0, G1, G2, G5a, G8, R2, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
+G0, G1, G2, G5a, G8, R2, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
 11, 12, 13, 14, I1.
 
 G5a comes before 1 because phase 1's element-generic impls (R10) need the
@@ -41,6 +41,7 @@ in the same commit. `BROKEN_CELL_COUNT` only goes down.
 
 ## Done
 
+- [x] **R1. The write guard knows the capacity.** A write needs `i <= len` and `i < N`, an append is one add, a store evaluates index, value, `len`, guard in that order, and a reservation that overflows refuses; closes the out-of-bounds write `634e05c5` left. `a6a27e41`
 - [x] **2. The index bound folds both ways.** E0756 folds the index through `known_int`, so a const, arithmetic or a negative index is refused below zero and at or past `size`; the literal-only reader is deleted. `6789b424`
 
 ## Rulings
@@ -307,33 +308,6 @@ Nothing stops a second list path from growing back.
 - [ ] The `architecture` target joins `./scripts/test.sh`, so the rule is a
       gate and not a hope. Every existing failure is fixed first, including
       `lower_provider_fn` (phase 12).
-- [ ] `./scripts/test.sh` green.
-
-## R1. The write guard knows the capacity
-
-A quality review of the merged `634e05c5` found a memory-safety hole: the
-write guard checks `i <= len` and never `i < N` (`list_len.rs:110-112`,
-`list_slot.rs:367-372`). With a run-time index at `len == N`, `xs[N] with mut
-v` appends one slot past the reservation and grows `len` to `N + 1`, so later
-reads past the buffer pass `i < len`. Independent of every other phase; it
-survives phase 5, which moves `len` but not what the guard compares.
-
-- [ ] The write guard is `i <= len && i < N`, `N` from the binder's type
-      (`list_bound_of_ty`); refusing raises `IndexBound::WritePastLength`.
-- [ ] `grow_on_append` (`list_len.rs:163`): one `len + zext(idx == len)`
-      ScalarOp instead of a three-block diamond per store.
-- [ ] `list_slot.rs:370`: lower the stored value before reading `len`.
-- [ ] Cells: an append in a `while` loop one past `N` raises; an append in one
-      `match` arm only, then `len` read after the merge. The two
-      `_is_trappable` cells match the raise's variant, so a wrong raise fails
-      them.
-- [ ] A `ck_lower` unit test for `IndexUnguarded`, twin of
-      `while_without_the_bounds_unit_is_an_honest_error`.
-- [ ] Stale names and comments: `bounds_facts` docs (`lower.rs:115`,
-      `entry.rs:102`), `arena_fn` → `stdlib_fn` (`arena.rs:121`),
-      `armed()`/`with_index()` (`bounds_facts.rs:44`, `:54`), "three users"
-      (`list_slot.rs:7-11`), the literal `1` at `list_len.rs:182`, and one `len`
-      repr for both `list_len.rs:122` and `grow_on_append`.
 - [ ] `./scripts/test.sh` green.
 
 ## R2. The exact fold, cleaned
