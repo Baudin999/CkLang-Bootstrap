@@ -89,9 +89,10 @@ init X::f    requires   f : () -> T   for a record T declared in the manifest
 the fence    holds      one const of that same T
 ```
 
-That costs ordinary type equality plus one arity rule on a root. The build
-compares the returned `T` with the fenced `T` **by value**: no serialization
-schema, no field mapping, and a disagreement names the field that moved.
+`init` runs only when `project.ck` names it, and the type checker is the whole
+gate: `f` must exist and answer `T`. The build runs it and writes the `T` it
+returns below the fence as a const. No serialization schema and no field
+mapping: the value is written in the same record syntax it was declared in.
 
 What may be a field of `T` needs no rule of its own. A record's field cannot
 take its capacity from another field, so a measured list cannot live inside

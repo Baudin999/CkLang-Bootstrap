@@ -23,8 +23,8 @@ main Program::start
 
 // ── the shape of what init returns ────────────────────────────────────────
 //
-// `init X::f` type-checks when `f : () -> Sizes`. The build runs it, gets a
-// `Sizes`, and compares it by value with the fenced one below.
+// `init X::f` type-checks when `f : () -> Sizes`. The build runs it and writes
+// the `Sizes` it returns below the fence (chapter 12).
 
 record Sizes {
   myfile: Size,     // bytes in myfile.md; a plex bound, so a `Size`
@@ -33,9 +33,9 @@ record Sizes {
 // ═══════════════════════════════════════════════════════════════════════════
 //  MEASURED BY INIT — do not edit below this fence.
 //
-//  `ckc` re-measures on build and refuses if a number here disagrees with the
-//  file. Until `init` runs in the bootstrap, this number is HAND-MEASURED
-//  (`wc -c < myfile.md`), which is the thing this fence exists to abolish.
+//  Written by the build from what `Setup::measure` returns. Until `init` runs
+//  in the bootstrap, this number is HAND-MEASURED (`wc -c < myfile.md`), which
+//  is the thing this fence exists to abolish.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const measured: Sizes = Sizes {

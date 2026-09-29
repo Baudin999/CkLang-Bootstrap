@@ -327,10 +327,10 @@ not running.**
 5. **Neither does `main`, and that one is not deliberate.** See
    [chapter 16](16-gaps.md) — the manifest is exactly what would make STEP counts
    computable, and what blocks it is `while<N>`'s per-loop bound.
-6. **`sources` is measured but sits outside the compared value.** The build
-   compares `init`'s returned `Extent` with the fenced one by value; the corpus
-   list is a `const` beside it that no comparison covers, so it can drift from
-   the directory prep actually walked. The v1 design had no such hole — prep
+6. **`sources` is measured but `init` does not return it.** The build writes
+   `init`'s returned `Extent` below the fence; the corpus list is a `const`
+   beside it that `init` never writes, so it can drift from the directory prep
+   actually walked. The v1 design had no such hole — prep
    emitted `.ck` text and wrote the list itself — so this arrived with the change
    that made prep unable to write at all. The stated reason for keeping it out
    does not force it out, either: a record's field may not take its capacity from
