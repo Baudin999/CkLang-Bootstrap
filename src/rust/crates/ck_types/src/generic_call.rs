@@ -24,7 +24,7 @@ use crate::diag::{e0701, e0702, e0706};
 use crate::instantiate::Instantiation;
 use crate::signature::FnSignature;
 use crate::turbofish::read_turbofish_bindings;
-use crate::{GenericInst, Ty, assignable};
+use crate::{GenericInst, Ty};
 use ck_hir::ExprId;
 
 impl Walker<'_> {
@@ -212,7 +212,7 @@ impl Walker<'_> {
             let arg_ty = self.synth(*arg);
             let final_param = inst.apply(&params[idx]);
             let softened = soften_unbound(&final_param);
-            if !assignable(&arg_ty, &softened) {
+            if !crate::param_accepts(&arg_ty, &softened) {
                 self.diagnostics.push(e0702(
                     &arg_ty,
                     &final_param,

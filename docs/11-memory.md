@@ -197,9 +197,10 @@ the source holds at most `src.size` of them. That is exact in both directions,
 and the caller's argument supplies the number: the same `lex` is unbounded in a
 build that cannot see the source and bounded at 111 in one that can.
 
-*(**DESIGNED.** None of this compiles today. [Chapter 5](05-control.md) carries
-the three rulings and the fixture pinning each one's refusal. Until they close,
-write the literal and the capacity as two numbers, and know that you are then
+*(**DESIGNED.** This loop does not compile today. [Chapter 5](05-control.md)
+carries the three rulings. Two are delivered: `lex` accepts a `List<byte, 111>`
+and `src.size` reads 111 in its stamp. The third, `while<src.size>`, is still
+`E0125`, so write the loop bound as a literal and know that you are then
 holding one fact in two places. That is what the gap costs.)*
 
 **2. A shape that removes the need for a bound.** In the calculator, the parser

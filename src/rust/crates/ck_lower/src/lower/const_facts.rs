@@ -65,6 +65,36 @@ pub fn read_bool_literal(src: &str, span: Span) -> Result<i64, LowerError> {
 }
 
 impl Lowering<'_> {
+    /// Lower a read of a type's value parameter (`xs.size`,
+    /// `docs/05-control.md` ruling 3) to the immediate the checker settled:
+    /// the number is a fact of the receiver's TYPE, so the receiver is never
+    /// evaluated and no word of it is read.
+    ///
+    /// A read off a bound-free parameter that no stamp settled has no number.
+    /// It stays a spanned `Unsupported` node, the pass's honest placeholder:
+    /// codegen refuses it, and a size walk sees an immediate that allocates
+    /// nothing, which is what every stamp of it is. The emit paths never hand
+    /// codegen such a body: a template reached unstamped is refused first
+    /// (`MonoError::NoInstantiation`).
+    pub(super) fn lower_bound_read(&mut self, hid: HirExprId, read: ck_types::BoundRead) -> ExprId {
+        let span = self.hir.expr(hid).span;
+        let kind = match read {
+            ck_types::BoundRead::Folded(value) => match i64::try_from(value) {
+                Ok(bits) => ExprKind::Const(ConstVal::Int {
+                    bits,
+                    ty: self
+                        .leaf_ty_of(hid)
+                        .unwrap_or_else(ck_hir::LeafRepr::word_int),
+                }),
+                Err(_) => ExprKind::Unsupported,
+            },
+            ck_types::BoundRead::Param { .. } => ExprKind::Unsupported,
+        };
+        let id = self.builder.alloc(kind, span);
+        self.record_type(id, hid);
+        id
+    }
+
     /// Lower a reference to a module `const` (T4): the driver-folded
     /// [`ConstVal`] becomes the same immediate node its literal would be,
     /// riding the ONE `coerce` entry exactly as [`Self::lower_lit`]'s `Int`

@@ -48,16 +48,20 @@ removed. None of these diagnostics is in a trap block, because `check` on this
 directory never emits them.
 
 **Layer 1: `Setup` builds a local `record Sizes { myfile: Size }`.** `--traps`
-then calls the copy clean, and plain `check` prints 6 errors. A trap block
-cannot declare them.
+then calls the copy clean, and plain `check` prints 4 errors. A trap block
+cannot declare them. Re-measured 2026-09-29 on the commit that delivered
+chapter 5 rulings 2 and 3; it printed 6 before.
 
 | where | error | gap |
 |---|---|---|
 | `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | `E0742` ×4 | `List<byte, bytes>`: a `Size` parameter bounding a type; fixture `size_param_in_a_type_refuses` |
-| `FileSystem.ck:72`, `:73` | `E0718` ×2 | `from.size` on a bound-free parameter; chapter 5 ruling 3, fixture `size_field_on_a_bound_free_param` |
 
-**Layer 2: `List<byte, 68>` for `List<byte, bytes>`, `68` for `from.size`,
-`Program.ck` compiled as `App.ck`.** The copy renames it `mod App`, adds
+`from.size` at `FileSystem.ck:72`, `:73` was `E0718` ×2 here. It type-checks
+now: `from` is a bound-free parameter and its `size` is the caller's bound
+(chapter 5 ruling 3, fixture `size_field_of_a_bound_free_param`).
+
+**Layer 2: `List<byte, 68>` for `List<byte, bytes>`, `Program.ck` compiled
+as `App.ck`.** The copy renames it `mod App`, adds
 `App.ckh` declaring `start`, and adds `Main.ck` with
 `fn main() -> Int { App::start() }` (see "Known issue" below).
 
@@ -79,9 +83,17 @@ Dropping the `Size` parameter changes nothing: an effect operation that
 answers a `List` does not lower. A plain `fn` answering `List<Int, 4>` does,
 so the gap is the dispatched return. No capability cell pins it.
 
-So three compiler gaps stand between this directory and `check` clean
-(`E0742`, `E0718`, probe `14`), plus `E0760` on the bare `let myfile`, and
-one more between `check` and a binary: a list returned through an effect.
+**`from.size` past check.** With `from.size` left as written, layer 4 stops
+before codegen: `monomorphize: UnstampedTemplate`. `FileSystem::write` reads
+its parameter's bound, so it is stamped once per argument type, and
+`File::write(…, myfile)` reaches it through effect dispatch, which binds one
+provider fn per operation, not per call. Replacing `from.size` with `68`
+brings back the codegen stop above. No capability cell pins either.
+
+So two compiler gaps stand between this directory and `check` clean
+(`E0742`, probe `14`), plus `E0760` on the bare `let myfile`, and two more
+between `check` and a binary: a template provider reached through dispatch,
+and a list returned through an effect.
 
 ### Measured on the previous shape
 
@@ -103,9 +115,9 @@ protect `copy.md` today. No capability cell pins this.
 
 **A sized list passed to an effect operation checks clean.**
 `File::write(…, myfile)` passes `List<byte, 68>` to `from: List<byte>` and
-draws no `E0702` at layer 4 above. The same call to an ordinary `fn` is `E0702`,
-chapter 5 ruling 2, fixture `bare_list_param_refuses_a_sized_list`. The ruling
-says both should be accepted; only the effect path already is.
+draws no `E0702` at layer 4 above. The same call to an ordinary `fn` was
+`E0702` until 2026-09-29; chapter 5 ruling 2 now accepts it on both paths
+(fixture `bare_list_param_takes_a_sized_list`).
 
 **An unannotated `let` bound to an operation's result.** `let fresh =
 File::verify(…)` without `: Bool` is `E0760`, "unresolved type", on `fn main`;

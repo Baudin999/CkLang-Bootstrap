@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a bound-free `let` passed to a fn that reads its parameter's bound.
+//
+// Law:     Law 1, and `docs/05-control.md` ruling 2's limit. Only a parameter
+//          may leave its bound off, because only a parameter has a caller to
+//          supply it. A `let xs: List<Int>` has none, so no stamp of `cap` can
+//          be keyed by it.
+// Position: the argument `xs` at the template call `cap(xs)`.
+//
+// The run path refuses it at stamping (`MonoError::BoundFreeArgument`).
+// `ckc check` refuses the `let` itself earlier, E0760 at `fn main`: the
+// footprint door, which `ckc run` does not consult (see
+// `const_generic_fn_call` on that split).
+
+mod Main
+
+fn cap(xs: List<Int>) -> Int = (xs.size)::Int
+
+fn main() -> Int {
+  let xs: List<Int> = [1, 2, 3];
+  cap(xs)
+}
+
+# capability
+
+monomorphize: BoundFreeArgument

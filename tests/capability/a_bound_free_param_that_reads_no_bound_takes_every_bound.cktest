@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a bound-free parameter that never reads its bound, given two bounds.
+//
+// Law:     `docs/05-control.md` ruling 2. A bound-free parameter accepts every
+//          bound; `List<Int>` as a parameter is the runtime shape, and the
+//          caller's argument type supplies the bound.
+// Position: the call argument, `List<Int, 4>` into `xs: List<Int>`.
+//
+// `first` reads no `.size`, so it is not a template: one copy serves every
+// bound, and its frame holds the parameter's `(| position, len |)` shape, 16
+// bytes, since the elements live in the caller's plex (`ckc sizes`: 24 B). The
+// unused `b` keeps a second bound in the program. Before 2026-09-29 the
+// argument was E0702.
+//
+// Discriminates: 42 is `a[0]`. A descriptor passed wrong reads 0 or 7.
+
+mod Main
+
+fn first(xs: List<Int>) -> Int = xs[0]
+
+fn main() -> Int {
+  let a: List<Int, 4> = [42, 0, 0, 0];
+  let b: List<Int, 2> = [7, 7];
+  first(a)
+}
+
+# capability
+
+runs: 42

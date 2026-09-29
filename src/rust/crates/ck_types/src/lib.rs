@@ -26,6 +26,8 @@
 // ---- the type IR (one concern per file) ------------------------------------
 mod assignable;
 pub use assignable::assignable;
+mod bound_free;
+pub use bound_free::{BoundRead, bound_free_slots, param_accepts};
 mod const_value;
 pub use const_value::{ConstExpr, ConstValue};
 mod bounded_eval;
@@ -59,6 +61,7 @@ mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod check;
+mod stamp;
 mod check_block;
 mod check_lit;
 mod check_util;

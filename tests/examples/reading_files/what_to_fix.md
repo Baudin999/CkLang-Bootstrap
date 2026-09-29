@@ -15,13 +15,13 @@ that shape builds yet; `trap.md` has the peel.
 |---|---|---|---|
 | 1 | row 1, `Project::` not in scope, in `Setup.ck` and as `read`'s argument | bootstrap: make the manifest a module code can name | probe `14` |
 | 2 | row 2, `List<byte, bytes>` refused | bootstrap: a `Size` parameter bounds a type | fixture `size_param_in_a_type_refuses` |
-| 3 | row 3, `from.size` on a bound-free parameter | bootstrap: chapter 5 ruling 3, one copy per argument type | fixture `size_field_on_a_bound_free_param` |
+| 3 | row 3, `from.size` reached through effect dispatch | bootstrap: stamp a template provider per call, not per operation. The type-stage half, `E0718`, closed on 2026-09-29 | `monomorphize: UnstampedTemplate` on the layer 4 copy; needs a capability cell first |
 | 4 | row 4, `let myfile = File::read(…)` is `E0760` | bootstrap: resolve an operation's result type in the size walk. The example leaves it bare, as chapter 12 writes it; an annotation would state the bound twice | cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
 | 5 | row 5, a `List` answered by an effect operation does not lower | bootstrap codegen | measured; needs a capability cell first |
 | 6 | row 6, `Program.ck` never compiled | owner decision: the name stays by ruling today | `ck_load/src/program.rs:60` |
 | 7 | row 7, `main Program::start` ignored | bootstrap: honour the `main` root in `project.ck` | `build`: "no `actor` or `fn main` declared" |
 
-Steps 1 to 4 get `check` clean; 5 gets a binary. Every bootstrap step is Rust in this repo, and
+Steps 1, 2 and 4 get `check` clean; 3 and 5 get a binary. Every bootstrap step is Rust in this repo, and
 CLAUDE.md §2 reserves that for work `ckc.ck` needs.
 
 ## Reported by `ckc check` (1 error)
@@ -35,7 +35,7 @@ CLAUDE.md §2 reserves that for work `ckc.ck` needs.
 | # | where | error | gap |
 |---|---|---|---|
 | 2 | `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | `E0742` ×4 | a `Size` parameter bounding a type |
-| 3 | `FileSystem.ck:72`, `:73` | `E0718` ×2 | `.size` on a bound-free parameter (chapter 5, ruling 3) |
+| 3 | `FileSystem.ck:72`, `:73` | `monomorphize: UnstampedTemplate` | `.size` on a bound-free parameter type-checks since chapter 5 ruling 3 landed (was `E0718` ×2); `write` is a template and dispatch has no argument type to stamp it with |
 | 4 | `Program.ck:29` | `E0760` | an unannotated `let` bound to an operation's result |
 | 5 | `Program.ck:29` | codegen: unsupported | an effect operation answering a `List` |
 | 6 | `Program.ck` | none | the loader reserves the name for the instance manifest and never compiles it |
@@ -49,7 +49,7 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 | # | what was measured | why it matters |
 |---|---|---|
 | 7 | after a provider operation raises, the caller keeps running: a `Stdio::line` after `File::read` prints, and `File::write` creates `copy.md` before exit 101 | the short-read refusal in `FileSystem::read` cannot stop the write |
-| 8 | `File::write(…, myfile)` passes `List<byte, 68>` to `from: List<byte>` with no `E0702`; the same call to a plain `fn` is `E0702` | chapter 5 ruling 2 holds on one path and not the other |
+| 8 | `File::write(…, myfile)` passes `List<byte, 68>` to `from: List<byte>` with no `E0702`; the same call to a plain `fn` was `E0702` | fixed 2026-09-29: chapter 5 ruling 2 holds on both paths, fixture `bare_list_param_takes_a_sized_list` |
 | 9 | a `List<byte, 4>` from a literal: `Backend` in codegen alone, and 0 instead of 3 when returned from a `fn`; the `Int` twin is right | a silent wrong answer; no cell pins it |
 
 ## Decisions for the owner

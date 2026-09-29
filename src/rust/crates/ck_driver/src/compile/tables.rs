@@ -76,4 +76,9 @@ pub(crate) struct Tables {
     /// the footprint report's input (`sizes::program`). Empty for every
     /// program that declares no registered instance.
     pub(crate) plex: placement::ProgramPlex,
+    /// The `fn`s whose bodies need their caller's bound
+    /// (`docs/05-control.md` ruling 3), each with its bound-free parameter
+    /// positions: LC6 stamps one copy of each per distinct argument type.
+    /// Settled by `super::bound_templates`; empty on the single-file path.
+    pub(crate) bound_templates: super::bound_templates::BoundTemplates,
 }

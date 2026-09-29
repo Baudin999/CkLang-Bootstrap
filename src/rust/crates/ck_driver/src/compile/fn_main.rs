@@ -60,7 +60,7 @@ pub(super) fn try_emit_fn_main<'a>(
     let wiring = super::arena::arena_wiring(analysis, interner);
     let trail = super::sizes::loaded_trail_capacity(loaded, app_root);
     let seam = super::arena::seam_facts(analysis, wiring, interner, trail);
-    let mut mono = super::mono::MonoTable::new();
+    let mut mono = super::mono::MonoTable::new(tables.bound_templates.clone());
     let resolved_main = resolve_fn_main(
         f,
         analysis,

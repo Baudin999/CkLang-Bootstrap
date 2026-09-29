@@ -151,7 +151,7 @@ pub(crate) fn check_arg_types(
             continue;
         };
         if let Some(param) = params.get(idx)
-            && !assignable(synth, param)
+            && !crate::param_accepts(synth, param)
         {
             // TY8 caller-must-consume: a `T or E…` argument narrowed to a member
             // routes to E0723 (match-it-first); any other mismatch is E0702.

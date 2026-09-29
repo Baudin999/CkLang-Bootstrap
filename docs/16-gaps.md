@@ -129,10 +129,12 @@ and any function reaching it fails `E0760`. **Write `while<N>`.**
 
 ### Generic instantiation through the backend
 
-Traits and impls over concrete types are delivered. Size-polymorphic functions
-do not reach the container. The book spells them with a bound-free parameter
-([chapter 5](05-control.md)), which a sized argument meets with `E0702` today
-(`bare_list_param_refuses_a_sized_list`). The bootstrap's older binder
+Traits and impls over concrete types are delivered. So is the book's spelling
+of a size-polymorphic function, the bound-free parameter
+([chapter 5](05-control.md)): a sized argument passes
+(`bare_list_param_takes_a_sized_list`), and a body that reads `.size` is
+stamped once per argument type (`size_field_of_a_bound_free_param`). What does
+not compile is `while<p.size>`, ruling 1. The bootstrap's older binder
 spelling checks and stops in codegen:
 
 ```ck

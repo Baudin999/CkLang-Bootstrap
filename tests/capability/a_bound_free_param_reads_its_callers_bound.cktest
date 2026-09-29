@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `xs.size` read off a bound-free parameter, called at two bounds.
+//
+// Law:     Law 1. `xs.size` is the `size` argument of `xs`'s type, a number
+//          the compiler computes, never a word of the value. On `xs: List<byte>`
+//          the caller's argument type holds it (`docs/05-control.md` ruling 3).
+// Position: the parameter projection `xs.size`, widened with `(xs.size)::Int`.
+//
+// `count` reads the bound, so it is a template: the driver stamps one copy per
+// distinct argument type (`ck_driver::compile::bound_templates`), and in each
+// copy the read lowers to a literal. `a` is `List<byte, 8>` and `b` is
+// `List<byte, 32>`, two stamps. Before 2026-09-29 the argument was E0702 and
+// the read was E0718.
+//
+// Discriminates: 40 is 8 + 32. One shared copy would answer one number twice
+// (16 or 64), and reading the live count would answer 3 + 0.
+
+mod Main
+
+fn count(xs: List<byte>) -> Int = (xs.size)::Int
+
+fn main() -> Int {
+  let a: List<byte, 8> = [1, 2, 3];
+  let b: List<byte, 32> = [];
+  count(a) + count(b)
+}
+
+# capability
+
+runs: 40

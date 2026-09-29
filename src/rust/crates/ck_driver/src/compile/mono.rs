@@ -23,9 +23,9 @@
 //! defensive per-template stamp cap as the backstop for indirect cycles.
 
 use ck_codegen::IntrinsicTargets;
-use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner};
+use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner, ItemRef, Resolution};
 use ck_lower::{GenericStamps, MethodImpls};
-use ck_types::{Ty, TypeckResults};
+use ck_types::{Ty, TypeckResults, bound_free_slots};
 
 use super::{CompileError, Tables};
 
@@ -57,6 +57,14 @@ pub enum MonoError {
     /// the defensive backstop for an indirect cross-instantiation cycle.
     /// Carries the template's name and the minting call site's span.
     StampCap(String, ck_span::Span),
+    /// A call to a bound TEMPLATE (`docs/05-control.md` ruling 3) whose
+    /// argument carries no bound to stamp it with: a bound-free value that is
+    /// not the calling template's own parameter. Carries the argument's span.
+    BoundFreeArgument(ck_span::Span),
+    /// A bound template reached as itself, on a path that has no argument
+    /// type to stamp it with: an effect operation's provider, which dispatch
+    /// binds per operation rather than per call. Carries the template's name.
+    UnstampedTemplate(String),
 }
 
 impl MonoError {
@@ -70,6 +78,8 @@ impl MonoError {
             Self::UnsubstitutedVar(_) => "UnsubstitutedVar",
             Self::SelfRecursion(_) => "SelfRecursion",
             Self::StampCap(..) => "StampCap",
+            Self::BoundFreeArgument(_) => "BoundFreeArgument",
+            Self::UnstampedTemplate(_) => "UnstampedTemplate",
         }
     }
 }
@@ -101,6 +111,18 @@ impl std::fmt::Display for MonoError {
                 "ckc: monomorphization failed: `{name}` exceeded {MAX_STAMPS_PER_TEMPLATE} \
                  distinct instantiations (at {span:?}) — likely an indirect \
                  cross-instantiation recursion, which is outside LC6's frame"
+            ),
+            Self::UnstampedTemplate(name) => write!(
+                f,
+                "ckc: `{name}` reads a bound-free parameter's bound, so it is stamped once \
+                 per argument type, and this path reached it with no argument type to stamp \
+                 it with (an effect operation's provider is bound per operation, not per call)"
+            ),
+            Self::BoundFreeArgument(span) => write!(
+                f,
+                "ckc: monomorphization failed: the argument at {span:?} leaves its bound \
+                 off, and the fn it is passed to reads that bound (a bound-free type is a \
+                 parameter's alone; its caller supplies the number)"
             ),
         }
     }
@@ -324,12 +346,77 @@ struct StampEntry {
 /// deterministic by construction.
 pub(crate) struct MonoTable {
     stamps: Vec<StampEntry>,
+    /// The closure's bound templates (`super::bound_templates`): a call to
+    /// one is stamped per argument type even with no turbofish.
+    templates: super::bound_templates::BoundTemplates,
 }
 
 impl MonoTable {
-    /// An empty registry.
-    pub(crate) fn new() -> Self {
-        Self { stamps: Vec::new() }
+    /// An empty registry over the closure's bound `templates`.
+    pub(crate) fn new(templates: super::bound_templates::BoundTemplates) -> Self {
+        Self {
+            stamps: Vec::new(),
+            templates,
+        }
+    }
+
+    /// Whether `fn_id` is a bound template, which never lowers as itself.
+    pub(crate) fn is_bound_template(&self, fn_id: FnId) -> bool {
+        self.templates.contains_key(&fn_id)
+    }
+
+    /// A stamp's bound-free parameters, each paired with the argument type the
+    /// stamp was minted for: the tail of `args` after the `n_type_params`
+    /// turbofish pins, in parameter order. Empty unless `orig` is a template.
+    pub(crate) fn stamp_bounds(
+        &self,
+        orig: FnId,
+        args: &[Ty],
+        n_type_params: usize,
+    ) -> Vec<(usize, Ty)> {
+        self.templates.get(&orig).map_or_else(Vec::new, |params| {
+            params
+                .iter()
+                .copied()
+                .zip(args.iter().skip(n_type_params).cloned())
+                .collect()
+        })
+    }
+
+    /// The bound half of a call's stamp key: the argument type at each of the
+    /// template's bound-free parameters. `Ok(None)` when `target` is no
+    /// template.
+    ///
+    /// # Errors
+    /// [`MonoError::BoundFreeArgument`] for an argument that is itself
+    /// bound-free, which no stamp can be keyed by.
+    fn bound_args(
+        &self,
+        target: FnId,
+        args: &[ck_hir::ExprId],
+        cx: (&ck_hir::Body, &TypeckResults, &Interner),
+    ) -> Result<Option<Vec<Ty>>, CompileError> {
+        let (hir, types, interner) = cx;
+        let Some(params) = self.templates.get(&target) else {
+            return Ok(None);
+        };
+        let mut out = Vec::with_capacity(params.len());
+        for &i in params {
+            let Some(&arg) = args.get(i) else {
+                return Ok(None);
+            };
+            match types.types.get(&arg) {
+                Some(ty @ Ty::Nominal { .. }) if bound_free_slots(ty, interner).is_empty() => {
+                    out.push(ty.clone());
+                }
+                _ => {
+                    return Err(CompileError::Monomorphize(MonoError::BoundFreeArgument(
+                        hir.expr(arg).span,
+                    )));
+                }
+            }
+        }
+        Ok(Some(out))
     }
 
     /// The stamp already minted for `(orig, args)`, if any.
@@ -402,34 +489,66 @@ pub(crate) fn stamps_for_body(
     let mut stamps = GenericStamps::new();
     // HIR arena order — deterministic; never a HashMap iteration.
     for expr in hir.iter() {
-        let ExprKind::Call { callee, .. } = &expr.kind else {
+        let ExprKind::Call { callee, args } = &expr.kind else {
             continue;
         };
-        let Some(inst) = types.generic_insts.get(callee) else {
+        let Some((fn_id, key)) = stamp_key(*callee, args, table, (hir, types, interner))?
+        else {
             continue;
         };
-        if intrinsics.contains(inst.fn_id) {
+        if intrinsics.contains(fn_id) {
             continue;
         }
         let span = hir.expr(*callee).span;
-        if inst.args.iter().any(contains_var) {
+        if key.iter().any(contains_var) {
             return Err(CompileError::Monomorphize(MonoError::UnsubstitutedVar(
                 span,
             )));
         }
         if let Some((cur_fn, cur_args)) = current
-            && inst.fn_id == cur_fn
-            && inst.args != cur_args
+            && fn_id == cur_fn
+            && key != cur_args
         {
             return Err(CompileError::Monomorphize(MonoError::SelfRecursion(span)));
         }
-        let stamped = match table.lookup(inst.fn_id, &inst.args) {
+        let stamped = match table.lookup(fn_id, &key) {
             Some(existing) => existing,
-            None => mint_stamp(inst.fn_id, &inst.args, span, interner, table, pending)?,
+            None => mint_stamp(fn_id, &key, span, interner, table, pending)?,
         };
         stamps.insert(span, stamped);
     }
     Ok(stamps)
+}
+
+/// One call's stamp key: the `fn` it stamps and its arguments — the
+/// turbofish's type arguments (LC6, `types.generic_insts`), then, for a bound
+/// template, the argument type at each bound-free parameter (ruling 3).
+/// `Ok(None)` for a call that stamps nothing.
+fn stamp_key(
+    callee: ck_hir::ExprId,
+    args: &[ck_hir::ExprId],
+    table: &MonoTable,
+    cx: (&ck_hir::Body, &TypeckResults, &Interner),
+) -> Result<Option<(FnId, Vec<Ty>)>, CompileError> {
+    let (hir, types, _) = cx;
+    let generic = types
+        .generic_insts
+        .get(&callee)
+        .map(|inst| (inst.fn_id, inst.args.clone()));
+    let target = match (&generic, &hir.expr(callee).kind) {
+        (Some((fn_id, _)), _) => *fn_id,
+        (None, ExprKind::Ref(Resolution::Item(ItemRef::Fn(id)))) => *id,
+        (None, _) => return Ok(None),
+    };
+    let bounds = table.bound_args(target, args, cx)?;
+    Ok(match (generic, bounds) {
+        (None, None) => None,
+        (generic, bounds) => {
+            let mut key = generic.map_or_else(Vec::new, |(_, a)| a);
+            key.extend(bounds.unwrap_or_default());
+            Some((target, key))
+        }
+    })
 }
 
 /// Mint a fresh stamped [`FnId`] for `(orig, args)`: allocate an interner fn
@@ -478,6 +597,32 @@ fn mint_stamp(
         args: args.to_vec(),
     });
     Ok(stamped)
+}
+
+/// Ruling 3 (`docs/05-control.md`): the checked results one stamped copy
+/// lowers with, its bound-free parameters retyped to the argument types in
+/// `bounds` (`MonoTable::stamp_bounds`). A copy with no bounds is returned
+/// untouched.
+pub(crate) fn apply_bound_stamp(
+    types: TypeckResults,
+    hir: &ck_hir::Body,
+    bounds: &[(usize, Ty)],
+) -> TypeckResults {
+    if bounds.is_empty() {
+        return types;
+    }
+    let locals: Vec<(ck_hir::LocalId, Ty)> = bounds
+        .iter()
+        .filter_map(|(i, ty)| {
+            types
+                .param_locals
+                .get(*i)
+                .copied()
+                .flatten()
+                .map(|l| (l, ty.clone()))
+        })
+        .collect();
+    types.bound_stamped(hir, &locals)
 }
 
 /// Whether `ty` still contains a type variable anywhere — the "not concrete"

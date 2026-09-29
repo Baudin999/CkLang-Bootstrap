@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a bound-free fn that hands its parameter to a template.
+//
+// Law:     `docs/05-control.md` ruling 3. A fn that reads `size` off a
+//          parameter is stamped per argument type; so is one that passes the
+//          parameter to such a fn, because only a stamped copy has a sized
+//          argument to stamp the inner call with.
+// Position: the argument `ys` of the inner call `cap(ys)`, inside `outer`.
+//
+// `outer` reads nothing itself. `ck_driver::compile::bound_templates` marks it
+// a template because it passes a bound-free value to `cap`, and each stamp of
+// `outer` retypes `ys` to its caller's `List<Int, 8>` or `List<Int, 3>`.
+//
+// Discriminates: 91 is 8 * 10 + 3 * 1 + 8. A shared `outer` would need one
+// bound for both calls and could not answer 80 and 3.
+
+mod Main
+
+fn cap(xs: List<Int>) -> Int = (xs.size)::Int
+
+fn outer(ys: List<Int>, k: Int) -> Int = cap(ys) * k
+
+fn main() -> Int {
+  let a: List<Int, 8> = [1];
+  let b: List<Int, 3> = [1];
+  (outer(a, 10) + outer(b, 1)) + cap(a)
+}
+
+# capability
+
+runs: 91

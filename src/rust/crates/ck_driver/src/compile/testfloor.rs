@@ -160,7 +160,7 @@ pub(super) fn compile_tests_freestanding(
     // through to the cross-module emit below — the `fn main` discipline: one
     // `mono` from lowering through emission, never a fresh table that forgets
     // the entry-minted stamps.
-    let mut mono = super::mono::MonoTable::new();
+    let mut mono = super::mono::MonoTable::new(tables.bound_templates.clone());
     let lowered = lower_all_tests(
         loaded,
         app_root,

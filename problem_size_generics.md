@@ -23,7 +23,7 @@ Four positions where a parameter goes unsubstituted:
    mechanisms — generics and trait dispatch — type-check together and have no
    composed lowering.
 4. **A value asked for its own bound.** `xs.size` names the `size` argument of
-   `xs`'s type, and nothing folds it to that argument's number.
+   `xs`'s type. Since 2026-09-29 `xs.size` folds; the method `size_of` still does not.
 
 Position 2 is not a guess: `List.ck:90-97` documents it as a live constraint
 the library codes around.
@@ -47,18 +47,20 @@ the method's scope.
 The bound a value answers is spelled `xs.size`, not `xs.size_of()`. Q4
 (`tests/corpus/types/Bounded.ck`) locked it on 2026-05-29: a lowercase trait
 parameter is a field on every value of the type. `docs/05-control.md` carries
-the rulings as DESIGNED, each pinned by a fixture that fails when it closes:
+three rulings. Rulings 2 and 3 were delivered on 2026-09-29; ruling 1 is still
+DESIGNED:
 
 | fixture | today |
 |---|---|
-| `docs/examples/size_field_does_not_lower` (`xs.size` on `List<Int, 8>`) | checks clean, `codegen: Unsupported` |
-| `docs/examples/size_field_on_a_bound_free_param` (`xs: List<Int>`) | `E0718` |
-| `docs/examples/bare_list_param_refuses_a_sized_list` | `E0702` |
+| `docs/examples/size_field_folds_on_a_sized_list` (`xs.size` on `List<Int, 8>`) | runs, 8 |
+| `docs/examples/size_field_of_a_bound_free_param` (`xs: List<Int>`) | runs, 40 |
+| `docs/examples/bare_list_param_takes_a_sized_list` | runs, 3 |
 | `docs/examples/size_bound_does_not_parse` (`while<xs.size>`) | `E0125` |
 
-This position needs the same stamp as position 1, keyed differently. A
-bound-free `fn` that reads `p.size` is stamped per argument TYPE, and no binder
-has to be pinned. So it needs none of position 1's binder machinery: no size
+The stamp is keyed by argument TYPE, as this section predicted, and needed no
+binder: `ck_driver::compile::bound_templates` finds the fns that read a bound
+off a bound-free parameter, and LC6 mints one copy per distinct argument type
+beside its turbofish stamps (`compile::mono::stamps_for_body`). No size
 variable in the signature, no argument-pins-a-binder rule, and no body-scope
 entry for a binder. Its first user is `CkLang:tests/examples/calculator2`
 (`Resolve.ck:79`).

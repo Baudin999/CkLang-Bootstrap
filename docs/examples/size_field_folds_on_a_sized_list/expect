@@ -1,0 +1,3 @@
+# ch.5 — DELIVERED ruling 3: `xs.size` on a sized list is the type's number, emitted as a literal.
+check clean
+outcome runs: 8

@@ -209,7 +209,7 @@ pub(crate) fn collect_user_fns<'src>(
             continue;
         }
         let Some((fn_decl, body_idx, subst, params, ret)) =
-            resolve_work(fn_id, stamp, &decls, cx, interner)?
+            resolve_work(fn_id, stamp, &decls, cx, (interner, &*mono))?
         else {
             continue;
         };
@@ -293,8 +293,9 @@ fn resolve_work<'t>(
     stamp: Option<&PendingStamp>,
     decls: &HashMap<FnId, FnDecl<'t>>,
     cx: &DiscoveryCx<'_, '_>,
-    interner: &Interner,
+    registry: (&Interner, &MonoTable),
 ) -> Result<Option<WorkParts<'t>>, CompileError> {
+    let (interner, mono) = registry;
     let Some(fn_decl) = decls.get(&fn_id) else {
         // Cross-module (plain callee OR a stamp whose template lives in another
         // module): skip WITHOUT marking visited. A plain cross-module callee is
@@ -316,6 +317,12 @@ fn resolve_work<'t>(
             .into_iter()
             .zip(s.args.iter().cloned())
             .collect(),
+        None if mono.is_bound_template(fn_id) => {
+            let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
+            return Err(CompileError::Monomorphize(
+                crate::compile::MonoError::UnstampedTemplate(name),
+            ));
+        }
         None if signature.type_params.is_empty() => Vec::new(),
         None => {
             let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
@@ -324,11 +331,20 @@ fn resolve_work<'t>(
             ));
         }
     };
-    let params: Vec<Ty> = signature
+    let mut params: Vec<Ty> = signature
         .params
         .iter()
         .map(|p| ck_types::substitute_ty(p, &subst))
         .collect();
+    // Ruling 3: a bound stamp's parameters are the argument types it was
+    // minted for.
+    if let Some(s) = stamp {
+        for (i, ty) in mono.stamp_bounds(fn_id, &s.args, subst.len()) {
+            if let Some(p) = params.get_mut(i) {
+                *p = ty;
+            }
+        }
+    }
     let ret = ck_types::substitute_ty(&signature.ret, &subst);
     // FC-a: a return type's crossing shape (`Unit` void, a scalar word, a
     // record's flattened word sequence, a union's tag/frame) is codegen's ABI
@@ -376,7 +392,10 @@ fn lower_callee_body(
     // substituted throughout the checked results — deterministic template
     // stamping, never a re-check (plan.md §5).
     let types = match stamp {
-        Some((subst, _)) => types.substituted(subst),
+        Some((subst, args)) => {
+            let bounds = mono.stamp_bounds(fn_id, args, subst.len());
+            crate::compile::mono::apply_bound_stamp(types.substituted(subst), &hir, &bounds)
+        }
         None => types,
     };
     let mut new_pending = Vec::new();

@@ -117,6 +117,19 @@ pub struct TypeckResults {
     /// instantiation has a source that was recorded by the walk that knew the
     /// answer, rather than re-derived by a second one.
     pub impl_insts: BTreeSet<ImplInst>,
+    /// Chapter 5 ruling 3: every `x.size`-shaped read the walker resolved to a
+    /// VALUE PARAMETER of `x`'s type, keyed by the `FieldAccess`. Lowering
+    /// reads only this table, so a read no stamp settled is refused there,
+    /// never guessed ([`crate::BoundRead`]).
+    pub bound_reads: HashMap<ExprId, crate::BoundRead>,
+    /// The parameters' [`LocalId`]s in declaration order (`None` for one the
+    /// resolver bound no local for): where a bound stamp writes its argument
+    /// types ([`Self::bound_stamped`]).
+    pub param_locals: Vec<Option<LocalId>>,
+    /// Each bound-free parameter's local, mapped to its type's runtime shape
+    /// (`List`'s `(| position, len |)`): the slot the frame holds, because
+    /// the caller's plex holds the elements ([`Self::frame_slots`]).
+    pub bound_free_params: HashMap<LocalId, Ty>,
 }
 
 /// One `impl` head's closed instantiation at a resolved method call — the impl
@@ -185,55 +198,14 @@ impl TypeckResults {
     /// `i` at the same offset or they are not talking about the same frame.
     #[must_use]
     pub fn frame_slots(&self) -> Vec<Ty> {
-        let mut slots: Vec<(LocalId, &Ty)> = self.locals.iter().map(|(i, t)| (*i, t)).collect();
+        // A bound-free parameter's slot is its runtime shape (ruling 2).
+        let mut slots: Vec<(LocalId, &Ty)> = self
+            .locals
+            .iter()
+            .map(|(i, t)| (*i, self.bound_free_params.get(i).unwrap_or(t)))
+            .collect();
         slots.sort_by_key(|(id, _)| id.0);
         slots.into_iter().map(|(_, ty)| ty.clone()).collect()
-    }
-
-    /// LC6 — a **substituted view** of these results: every recorded type
-    /// (expressions, locals, and the type arguments of nested
-    /// [`GenericInst`]s) with `subst`'s `Var`s rewritten to their pinned
-    /// types. This is the whole of template stamping's type work: a generic
-    /// body is checked ONCE against its closed template (its params typed as
-    /// its own canonical `Var`s), and each monomorphized copy lowers with
-    /// this deterministic rewrite — no re-inference, no solving (plan.md §5).
-    #[must_use]
-    pub fn substituted(&self, subst: &[(crate::TypeVarId, Ty)]) -> TypeckResults {
-        let sub = |t: &Ty| crate::instantiate::subst_vars(t, subst);
-        TypeckResults {
-            types: self.types.iter().map(|(&k, v)| (k, sub(v))).collect(),
-            locals: self.locals.iter().map(|(&k, v)| (k, sub(v))).collect(),
-            mut_locals: self.mut_locals.clone(),
-            leaf_reprs: self.leaf_reprs.clone(),
-            resolved_method: self.resolved_method.clone(),
-            // The impl instantiations substitute exactly as the generic ones
-            // do — a symbolic head arg is the caller's own `Var`, and a stamp
-            // pins it. Re-collected rather than mapped in place: substitution
-            // can make two rows equal (`Box<T>` and `Box<Int>` under `T =
-            // Int`), and a set holding both would be claiming two
-            // instantiations where the program has one.
-            impl_insts: self
-                .impl_insts
-                .iter()
-                .map(|inst| ImplInst {
-                    trait_id: inst.trait_id,
-                    args: inst.args.iter().map(&sub).collect(),
-                })
-                .collect(),
-            generic_insts: self
-                .generic_insts
-                .iter()
-                .map(|(&k, gi)| {
-                    (
-                        k,
-                        GenericInst {
-                            fn_id: gi.fn_id,
-                            args: gi.args.iter().map(&sub).collect(),
-                        },
-                    )
-                })
-                .collect(),
-        }
     }
 }
 
@@ -425,15 +397,21 @@ impl Walker<'_> {
     /// resolver's local table.
     fn seed_parameters(&mut self, fn_decl: FnDecl<'_>, signature: &FnSignature) {
         for (idx, param) in fn_decl.params().enumerate() {
-            let Some(name) = param.name() else { continue };
             // Find the parameter's `LocalId` by matching its name-span against
             // the body's local table. The resolver allocates parameters first
             // (before any body `let`), so position-by-position pairing is
             // also safe, but the span match is robust to that ordering changing.
-            let Some(local_id) = local_for_span(&self.resolved.locals, name.span) else {
-                continue;
-            };
+            let local = param
+                .name()
+                .and_then(|name| local_for_span(&self.resolved.locals, name.span));
+            self.results.param_locals.push(local);
+            let Some(local_id) = local else { continue };
             let ty = signature.params.get(idx).cloned().unwrap_or(Ty::Unknown);
+            if let Some(shape) =
+                crate::bound_free::runtime_shape(&ty, self.field_types, self.interner)
+            {
+                self.results.bound_free_params.insert(local_id, shape);
+            }
             self.results.locals.insert(local_id, ty);
         }
     }
@@ -534,7 +512,7 @@ impl Walker<'_> {
             ExprKind::FieldAccess {
                 receiver,
                 field_name,
-            } => crate::field_access::synth_field_access(self, *receiver, *field_name, expr.span),
+            } => crate::field_access::synth_field_access(self, id, *receiver, *field_name),
             ExprKind::MethodCall {
                 receiver,
                 method,

@@ -185,30 +185,61 @@ word of a `List` holds its bound, so reading `src.size` never touches memory. It
 is the `size` argument of `src`'s type, known at compile time. `src.len()` is
 its run-time twin, the live count.
 
-> **DESIGNED.** Three rulings make that loop compile. None is delivered.
->
-> 1. **`while<…>` accepts `p.size` for a parameter `p`.** Today the bound
->    takes a literal or a path, and a projection is `E0125`
->    (`size_bound_does_not_parse`).
-> 2. **A bound-free parameter accepts every bound.** `List<byte>` as a
->    parameter means what `c: List` already means in an impl method
->    (`tests/corpus/stdlib/List.ck`): the runtime shape, bound supplied by the
->    caller. Only a parameter may leave it off, because only a parameter has a
->    caller to supply it. A bound-free `let` or field has no such caller and
->    stays refused (Law 1). Today a `List<byte, 8>` argument is `E0702` against
->    it (`bare_list_param_refuses_a_sized_list`).
-> 3. **`p.size` folds.** On a sized list, `xs.size` type-checks today and then
->    does not lower, `codegen: Unsupported` (`size_field_does_not_lower`). On a
->    bound-free parameter it is `E0718`, no field, because the type holding the
->    number is the caller's (`size_field_on_a_bound_free_param`).
->
-> A bound-free `fn` whose body reads `size` off a parameter is a template. The
-> compiler stamps one copy per distinct argument type, and in each copy
-> `p.size` is a literal (Law 1). A bound-free `fn` that reads nothing stays one
-> copy for every bound, as `List.ck` promises its methods.
->
-> `Sized` still declares `fn size_of(c: T) -> Size`. Q4 already calls it
-> redundant with the field, and whether it stays is open (`Bounded.ck`).
+Three rulings make that loop compile. Rulings 2 and 3 are delivered; ruling 1
+is not, so the loop above still does not compile.
+
+> **DESIGNED.** 1. **`while<…>` accepts `p.size` for a parameter `p`.** Today
+> the bound takes a literal or a path, and a projection is `E0125`
+> (`size_bound_does_not_parse`). The bound is settled before types are
+> checked, so it cannot yet read a number that lives in a parameter's type.
+
+**DELIVERED.** 2. **A bound-free parameter accepts every bound.** `List<byte>`
+as a parameter is the runtime shape, `(| position, len |)`, and the caller's
+argument type supplies the bound (`bare_list_param_takes_a_sized_list`, cell
+`a_bound_free_param_that_reads_no_bound_takes_every_bound`):
+
+```ck
+fn first(xs: List<Int>) -> Int = xs[0]
+
+let a: List<Int, 4> = [42, 0, 0, 0];
+first(a)                          // 42
+```
+
+Only a parameter may leave the bound off, because only a parameter has a
+caller to supply it. A bound-free `let` has no such caller and stays refused
+(Law 1): `ckc check` answers `E0760`, no provable footprint
+(`bound_free_let_refuses`), and passing one to a fn that reads its bound is
+`monomorphize: BoundFreeArgument` (cell `a_bound_free_let_cannot_supply_a_bound`).
+A bound-free parameter's frame slot is its runtime shape, 16 bytes; the
+elements stay in the caller's plex.
+
+**DELIVERED.** 3. **`p.size` folds.** On a sized list, `xs.size` is the type's
+number, emitted as a literal (`size_field_folds_on_a_sized_list`, cell
+`list_size_field`). On a bound-free parameter it is the caller's number
+(`size_field_of_a_bound_free_param`):
+
+```ck
+fn count(xs: List<byte>) -> Int = (xs.size)::Int
+
+let a: List<byte, 8> = [1, 2, 3];
+let b: List<byte, 32> = [];
+count(a) + count(b)               // 40
+```
+
+A bound-free `fn` whose body reads `size` off a parameter is a template. The
+compiler stamps one copy per distinct argument type, and in each copy `p.size`
+is a literal (Law 1, cell `a_bound_free_param_reads_its_callers_bound`). A
+`fn` that passes such a parameter on to a template is stamped the same way
+(cell `a_bound_template_passes_its_parameter_on`). A bound-free `fn` that
+reads nothing stays one copy for every bound, as `List.ck` promises its
+methods. `.size` reads off a parameter only: on a bound-free `let` it is still
+`E0718` (cell `a_bound_free_let_has_no_size_to_read`).
+
+`.size` has the parameter's declared type, `Size`, which is `u16`
+([chapter 3](03-types.md)), so an `Int` result widens it with `(xs.size)::Int`.
+
+`Sized` still declares `fn size_of(c: T) -> Size`. Q4 already calls it
+redundant with the field, and whether it stays is open (`Bounded.ck`).
 
 **A type may name an earlier parameter.** `size` names one plex's bound. When
 two positions must share a bound, the second reads it off the first:

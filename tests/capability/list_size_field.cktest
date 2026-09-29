@@ -1,7 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — `xs.size` is declared by the bound's own law and types as
-//         `u16`; codegen has no emission for the read.
+// STATUS: WORKS
 // CELL: reading a list's bound as a value-level FIELD.
 //
 // Law:     the named lowercase parameter (docs/types.md · "How the bound is
@@ -11,14 +10,14 @@
 //          list an `xs.size`.
 // Position: the PROJECTION is the lowercase parameter, on a list local.
 //
-// The type checker honours the second half: `xs.size` types as `u16` — that
-// is how the refusal below is reached at all, rather than an E0718 "no field".
-// Codegen has no emission for it.
+// The type checker types `xs.size` as `u16` and, since 2026-09-29, records the
+// number the type carries (`TypeckResults::bound_reads`). Lowering emits that
+// number as an immediate, so no word of `xs` is read (`docs/05-control.md`
+// ruling 3). Until then codegen had no emission for the read:
+// `codegen: Unsupported`.
 //
-// This is the cell to watch when the tail-narrowing question is settled. If
-// `..rest` stops narrowing the type-level bound, `size` is where a value's
-// actual length would have to be read instead — the field is already declared,
-// already typed, and does not run.
+// Discriminates: the bound is 8 and the live count is 2, so reading `len`
+// instead of the bound answers 7.
 
 mod Main
 
@@ -32,4 +31,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

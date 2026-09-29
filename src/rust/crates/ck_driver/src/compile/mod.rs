@@ -43,6 +43,8 @@ use ck_types::{
 };
 
 mod arena;
+/// Which `fn`s are bound templates (`docs/05-control.md` ruling 3).
+mod bound_templates;
 mod const_fold;
 mod cross_module;
 /// The compile-time DI dispatch over an entry's lowered bodies — split from
@@ -674,6 +676,9 @@ fn build_tables(
         seat_consts: std::collections::HashMap::new(),
         plex_seats: std::collections::HashMap::new(),
         plex: placement::ProgramPlex::default(),
+        // One page settles no whole-closure template set; a read no stamp
+        // settles is refused at lowering (`UnstampedBound`), never guessed.
+        bound_templates: bound_templates::BoundTemplates::new(),
     }
 }
 

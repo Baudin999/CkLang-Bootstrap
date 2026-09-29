@@ -184,7 +184,17 @@
 // `a_byte_list_literal_reads_back_its_element`,
 // `a_byte_list_returned_from_a_fn_reads_at_its_own_stride` and
 // `a_mut_byte_list_element_store_leaves_its_neighbours`. BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 482;
+//
+// Bound-free parameters, 2026-09-29: 482 -> 487. `docs/05-control.md`
+// rulings 2 and 3 land: a `List<byte>` parameter accepts every bound, and a
+// fn that reads `.size` off one is stamped per argument type. Five cells land
+// with the fix, all WORKS: `a_bound_free_param_reads_its_callers_bound` (8 +
+// 32 from two stamps), `a_bound_free_param_that_reads_no_bound_takes_every_bound`
+// (one copy), `a_bound_template_passes_its_parameter_on` (a template by
+// passing, not reading), and the two limits a `let` keeps,
+// `a_bound_free_let_cannot_supply_a_bound` and
+// `a_bound_free_let_has_no_size_to_read`.
+pub(crate) const CELL_COUNT: usize = 487;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -752,7 +762,14 @@ pub(crate) const CELL_COUNT: usize = 482;
 // read would then stop where `list_size_field` already stops. Three walls, each
 // one an existing cell. What made `Ord` different is that its four methods take
 // no size parameter at all.
-pub(crate) const BROKEN_CELL_COUNT: usize = 77;
+//
+// `.size` folds, 2026-09-29: 77 -> 76. `list_size_field` read `xs.size` on a
+// `List<Int, 8>` local, typed it `u16`, and died at `codegen: Unsupported`.
+// The checker now records the number the type carries and lowering emits it
+// as an immediate, so the cell runs 42. The same commit delivers the
+// bound-free parameter's read (`docs/05-control.md` ruling 3), which is why
+// the fold lives in one table the stamps also write.
+pub(crate) const BROKEN_CELL_COUNT: usize = 76;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

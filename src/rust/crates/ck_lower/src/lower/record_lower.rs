@@ -195,6 +195,10 @@ impl Lowering<'_> {
         receiver: HirExprId,
         field_name: Symbol,
     ) -> Result<ExprId, LowerError> {
+        // A value parameter's read (`xs.size`) is a number in the type.
+        if let Some(read) = self.types.bound_reads.get(&hid).copied() {
+            return Ok(self.lower_bound_read(hid, read));
+        }
         if self.hir_record_like(receiver) {
             return self.lower_record_field(hid, receiver, field_name);
         }

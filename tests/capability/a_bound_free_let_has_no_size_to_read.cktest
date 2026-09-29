@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `.size` read off a bound-free `let`.
+//
+// Law:     `docs/05-control.md` ruling 3 reads a bound off a PARAMETER. A
+//          `let xs: List<Int>` has no caller whose type holds the number, so it
+//          has no `size` field.
+// Position: the projection `xs.size` on a local that is not a parameter.
+//
+// The checker admits the read only when the receiver is a direct reference to
+// one of the fn's own parameters (`ck_types::bound_free::param_bound_read`).
+// Anything else keeps E0718.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int> = [1, 2, 3];
+  (xs.size)::Int
+}
+
+# capability
+
+typecheck: E0718

@@ -180,6 +180,10 @@ fn run_type_cascade(
     check_app_fn_bodies(
         loaded, app_root, linked, effects, &tables, surface, interner, &mut diags,
     );
+    // Ruling 3: which bodies need their caller's bound, settled once the
+    // tables they are checked against are complete.
+    tables.bound_templates =
+        super::bound_templates::find_bound_templates(loaded, linked, effects, &tables, interner);
     // Keep only diagnostics landing in an app-owned file: the injected stdlib
     // reconciles against its own `trap.md`, so its internal gaps are not the
     // app's error (mirrors `crate::load::closure_load`).
@@ -349,6 +353,7 @@ fn build_closure_tables(
         seat_consts: std::collections::HashMap::new(),
         plex_seats: std::collections::HashMap::new(),
         plex: super::placement::ProgramPlex::default(),
+        bound_templates: super::bound_templates::BoundTemplates::new(),
     }
 }
 

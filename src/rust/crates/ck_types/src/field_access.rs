@@ -45,10 +45,11 @@ use crate::{ExistentialKind, Ty, TypeVarId};
 /// R3 cap, mirroring [`crate::method_call::synth_method_call`].
 pub(crate) fn synth_field_access(
     cx: &mut Walker<'_>,
+    access: ExprId,
     receiver: ExprId,
     field_name: Symbol,
-    span: Span,
 ) -> Ty {
+    let span = cx.body.expr(access).span;
     // A type name in value position denotes its ATTRIBUTE RECORD
     // (`plan_sizes.md` §1.3): `u64.size` reads a member off `u64`'s
     // `{ bits, signed, float }` block, so `.` keeps its exact `docs/syntax.md`
@@ -82,7 +83,22 @@ pub(crate) fn synth_field_access(
     };
     match outcome {
         FieldOutcome::Found(ty) => ty,
+        // A value parameter the receiver's type fills (`xs.size` on a
+        // `List<Int, 8>`): the number is in the type, so the read folds.
+        FieldOutcome::Bound(ty, value) => {
+            cx.results
+                .bound_reads
+                .insert(access, crate::BoundRead::Folded(value));
+            ty
+        }
         FieldOutcome::Missing => {
+            // Ruling 3: the value parameter a bound-free PARAMETER's type
+            // leaves off is its caller's number, read per stamp.
+            if let Some(ty) =
+                crate::bound_free::param_bound_read(cx, access, receiver, &recv_ty, field_name)
+            {
+                return ty;
+            }
             let name = cx.interner.resolve(field_name).to_owned();
             cx.diagnostics
                 .push(e0718(&name, &recv_ty, span, cx.interner));
@@ -119,6 +135,9 @@ fn type_attr_access(cx: &mut Walker<'_>, id: TypeId, field_name: Symbol, span: S
 /// [`Ty::Unknown`], an unbound variable, a primitive, …).
 pub(crate) enum FieldOutcome {
     Found(Ty),
+    /// A value parameter filled with an integer (`size` on `List<Int, 8>`):
+    /// its declared type and the number (`docs/05-control.md` ruling 3).
+    Bound(Ty, u64),
     Missing,
     Opaque,
 }
@@ -264,10 +283,13 @@ pub(crate) fn newtype_rep_ty(
 /// [`Missing`](FieldOutcome::Missing) (E0718).
 fn value_param_field(args: &[Ty], field_name: Symbol) -> FieldOutcome {
     for arg in args {
-        if let Ty::Value { name, ty, .. } = arg
+        if let Ty::Value { name, ty, value } = arg
             && *name == field_name
         {
-            return FieldOutcome::Found((**ty).clone());
+            return match value {
+                crate::ConstValue::Int(v) => FieldOutcome::Bound((**ty).clone(), *v),
+                _ => FieldOutcome::Found((**ty).clone()),
+            };
         }
     }
     FieldOutcome::Missing
@@ -510,10 +532,14 @@ mod tests {
                 value: ConstValue::Int(64),
             }],
         };
-        // `s.size` yields the parameter's DECLARED type (`Size`), not the literal.
+        // `s.size` yields the parameter's DECLARED type (`Size`), and the
+        // literal rides beside it for lowering to fold (ruling 3).
         match read_field(&recv, size, &scope, &ft, &[], &interner) {
-            FieldOutcome::Found(ty) => assert_eq!(ty, declared),
-            FieldOutcome::Missing | FieldOutcome::Opaque => panic!("expected Found(Size)"),
+            FieldOutcome::Bound(ty, value) => {
+                assert_eq!(ty, declared);
+                assert_eq!(value, 64);
+            }
+            _ => panic!("expected Bound(Size, 64)"),
         }
         // A genuinely-missing name still misses (E0718).
         let missing = interner.intern("bogus");
@@ -618,6 +644,7 @@ mod tests {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             match self.0 {
                 FieldOutcome::Found(_) => f.write_str("Found(<non-named-tuple>)"),
+                FieldOutcome::Bound(..) => f.write_str("Bound"),
                 FieldOutcome::Missing => f.write_str("Missing"),
                 FieldOutcome::Opaque => f.write_str("Opaque"),
             }
