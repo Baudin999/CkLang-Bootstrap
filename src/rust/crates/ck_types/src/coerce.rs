@@ -203,7 +203,8 @@ pub(crate) fn coerce_container_into(
 ///
 /// One clause for every spelling of the one coercion: the `let` slot
 /// (`let x: u8 = 258`), the `::` surface (`258::u8`, `(250 + 8)::u8`), and each
-/// element of a list literal ([`coerce_list_literal`]). The fit test itself is
+/// element of a list literal ([`coerce_list_literal`]), and an operator whose
+/// known exact answer does not fit its own type. The fit test itself is
 /// [`ck_hir::LeafRepr::holds_int`], the law the `const` admission reads too.
 pub(crate) fn refuse_unfit_known(
     value: i128,
@@ -221,7 +222,7 @@ pub(crate) fn refuse_unfit_known(
     let Some(range) = repr.int_range() else {
         return false;
     };
-    if i64::try_from(value).is_ok_and(|v| repr.holds_int(v)) {
+    if repr.holds_int(value) {
         return false;
     }
     diagnostics.push(e0764(value, target, range, span, interner));
@@ -304,7 +305,7 @@ fn coerce_element(
     }
     if crate::assignable(from, to) || scalar::same_class(from, to, interner) {
         if let Some(value) = element.known {
-            refuse_unfit_known(value.into(), to, element.span, interner, diagnostics);
+            refuse_unfit_known(i128::from(value), to, element.span, interner, diagnostics);
         }
         return;
     }

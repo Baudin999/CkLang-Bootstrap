@@ -4,8 +4,8 @@
 // CELL: `const X: Int = -1;`, read in a body.
 //
 // Law:     the module-`const` fold (`ck_resolve::const_values`) folds a
-//          prefix `-` under checked arithmetic (`fold_prefix`), the same
-//          function the checker's known-value walk calls, so a negative
+//          prefix `-` through the one exact integer fold (`ck_hir::fold_neg`),
+//          the fold the checker's known-value walk calls, so a negative
 //          `const` is a compile-time value exactly as `const X: Int = 0 - 1`
 //          always was. Owner ruling 2026-09-29 accepted this consequence of
 //          "`-1` is as known as `258`".

@@ -493,42 +493,30 @@ fn e0755_no_marker(type_key: &str, primary: Span) -> Diagnostic {
 /// The exotic-literal **fold map** for the app-owned files (`plan_literals` §5,
 /// slice 8d-i·b): each `TypedLit` side-record's span → the `(TypeId, bits)` its
 /// claim folds to. The `bits` are the claim's `from_literal` const-fold over the
-/// matched captures (run in the harness interner via `matcher`); the `TypeId` is
-/// the claimed newtype re-resolved in THIS emit `interner` (the harness id would
-/// be foreign to the lowered body). A literal whose fold or type-resolution does
-/// not land is left out — it lowers fail-soft to `Unsupported` (never a silent
-/// zero).
+/// matched captures, folded once for the whole compile
+/// ([`crate::literal_lex::AppLiteralFolds`]); the `TypeId` is the claimed
+/// newtype re-resolved in THIS emit `interner` (the harness id would be foreign
+/// to the lowered body). A literal whose fold or type-resolution does not land
+/// is left out — it lowers fail-soft to `Unsupported` (never a silent zero).
 ///
 /// Lives here, beside the settle pass whose claims it reads, rather than in the
 /// compile root: it is literal-claim machinery, and the root is the entry-emit
 /// spine.
 pub(super) fn build_typed_literal_map(
-    loaded: &LoadedProject,
-    app_root: &Path,
-    matcher: &crate::literal_lex::ClaimMatcher<'_>,
+    folds: &crate::literal_lex::AppLiteralFolds,
     claims: &LiteralClaimTable,
     interner: &mut Interner,
 ) -> HashMap<Span, (TypeId, i64)> {
     let mut map = HashMap::new();
-    for f in loaded.module_files() {
-        if !f.path.starts_with(app_root) {
+    for (&span, &(claim, bits)) in &folds.words {
+        let Some(tid) = claims
+            .claims()
+            .get(claim)
+            .and_then(|claim| resolve_claim_type(&claim.type_key, interner))
+        else {
             continue;
-        }
-        for tl in &f.typed_literals {
-            let Some(claim) = claims.claims().get(tl.claim as usize) else {
-                continue;
-            };
-            let lexeme = &f.src[tl.span.start.to_usize()..tl.span.end.to_usize()];
-            // An `Overflow` never reaches here: E0758 stopped the build at the
-            // front end (`ClaimMatcher::add_fold_overflow_refusals`).
-            let (Ok(bits), Some(tid)) = (
-                matcher.fold(lexeme, claim),
-                resolve_claim_type(&claim.type_key, interner),
-            ) else {
-                continue;
-            };
-            map.insert(tl.span, (tid, bits));
-        }
+        };
+        map.insert(span, (tid, bits));
     }
     map
 }

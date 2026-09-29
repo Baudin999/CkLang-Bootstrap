@@ -1,27 +1,25 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: a `DataSize` literal whose byte count is past `i64::MAX`,
-//       `8388608TiB` = 2^63 bytes.
+// CELL: a `DataSize` literal whose byte count is past `u64::MAX`,
+//       `16777216TiB` = 2^64 bytes.
 //
 // Law:     Law 4, nothing truncates. `impl Literal<DataSize>` (Types.ck)
-//          folds `x.n * 1099511627776` in `Int`, and `Floor::imul::<i64>`
-//          has no 2^63. The bounded evaluator computes the product exactly
-//          and refuses it (E0758) instead of handing back the wrapped word.
-// Position: a `let` at the claimed type, the value projected and tested
-//          for sign.
+//          folds `x.n * 1099511627776` in `u64`, and `Floor::imul::<u64>`
+//          has no 2^64. The bounded evaluator computes the product exactly
+//          and refuses it (E0758, naming `imul` at `u64`) instead of handing
+//          back the wrapped word, 0.
+// Position: a `let` at the claimed type, the value compared against zero.
 //
-// Before the fix the fold wrapped to -2^63 and the program ran to 7. A
-// refusal is the only exact outcome: the fold computes in `Int`, so the
-// `u64` payload never gets to hold 2^63. The sibling cell
-// `datasize_literal_at_the_fold_type_edge` is the largest `TiB` that fits.
+// A fold that wrapped would answer 0 and the program would run to 7. The
+// sibling cell `datasize_literal_at_the_fold_type_edge` is the largest `TiB`
+// that fits.
 
 mod Main
 
 fn main() -> Int {
-  let d: DataSize = 8388608TiB;
-  let v: Int = (d.value)::Int;
-  match v < 0 { true -> 7, false -> 42 }
+  let d: DataSize = 16777216TiB;
+  match d.value == 0::u64 { true -> 7, false -> 42 }
 }
 
 # capability

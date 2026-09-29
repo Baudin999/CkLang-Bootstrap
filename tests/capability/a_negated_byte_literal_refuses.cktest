@@ -13,9 +13,10 @@
 //           ran only at the outer coercion would accept the program and the
 //           run would widen the wrapped byte to 255.
 //
-// A negation folds at every integer width, unlike `+ - * / %`, which fold
-// only at the `Int` word: a negation's exact answer and the machine op's agree
-// whenever the answer fits the type, and when it does not this is the refusal.
+// A negation folds at every integer width, and since V5 so does every other
+// operator (`a_known_byte_sum_past_the_byte_refuses`): the exact answer and
+// the machine op's agree whenever the answer fits the type, and when it does
+// not this is the refusal.
 //
 // Discriminates: before the fold had a negation this ran to 255.
 

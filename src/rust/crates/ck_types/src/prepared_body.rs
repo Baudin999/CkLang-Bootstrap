@@ -25,13 +25,12 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{
-    Body, ExprId, ExprKind, FnId, LeafRepr, LocalId, Pattern, PatternKind, Stmt, StmtKind, TypeId,
-};
+use ck_hir::{Body, ExprId, ExprKind, FnId, LocalId, Pattern, PatternKind, Stmt, StmtKind, TypeId};
 use ck_span::Span;
 
 use crate::bounded_eval_model::{
-    EvalError, LeafOp, Value, classify_literal_text, construction_head, fn_of, parse_lit, span_text,
+    CallScalar, EvalError, LeafOp, Value, classify_literal_text, construction_head, fn_of,
+    parse_lit, span_text,
 };
 
 /// One callee slot's contents: whichever of the floor-leaf opcode and the
@@ -57,16 +56,17 @@ pub(crate) enum Callee {
     /// keyed on the resolution SHAPE alone (the one generic construction law).
     Construct(TypeId),
     /// A resolved callee fn, as its **provider slot**: the index of the entry
-    /// holding that fn's leaf opcode and/or prepared body. `repr` is the scalar
-    /// the call site's turbofish names, settled for a floor-leaf call written
-    /// with one and `None` otherwise.
+    /// holding that fn's leaf opcode and/or prepared body. `scalar` is the
+    /// scalar a floor-leaf call runs at, settled by the provider, and `None`
+    /// for every other call.
     Fn {
         /// The callee's provider-entry index.
         slot: u32,
-        /// The call's turbofish scalar, if the provider settled one: its byte
-        /// width moves a `load`/`store`, its `{ size, signed }` bounds an
-        /// arithmetic leaf's exact result.
-        repr: Option<LeafRepr>,
+        /// The callee itself, which a refusing leaf names.
+        fn_id: FnId,
+        /// The call's scalar, if the provider settled one: its byte width moves
+        /// a `load`/`store`, its `{ size, signed }` bounds an integer leaf.
+        scalar: Option<CallScalar>,
     },
     /// No callee resolution — an indirect callee, or a `MethodCall` the checker
     /// never resolved. The evaluator errors here, before evaluating arguments.
@@ -173,8 +173,8 @@ impl SlotTable {
 pub(crate) struct BodyFacts<'a> {
     /// Each `MethodCall`'s resolved impl target.
     pub(crate) targets: Option<&'a HashMap<ExprId, FnId>>,
-    /// Each floor-leaf `Call`'s turbofish scalar.
-    pub(crate) reprs: Option<&'a HashMap<ExprId, LeafRepr>>,
+    /// Each floor-leaf `Call`'s scalar.
+    pub(crate) scalars: Option<&'a HashMap<ExprId, CallScalar>>,
     /// Each variant arm-pattern's head type.
     pub(crate) heads: Option<&'a HashMap<Span, TypeId>>,
 }
@@ -198,8 +198,8 @@ pub(crate) fn prepare_body(
         nodes.push(match &expr.kind {
             ExprKind::Lit(kind) => Node::Lit(parse_lit(*kind, span_text(src, expr.span))),
             ExprKind::Call { callee, .. } => {
-                let repr = facts.reprs.and_then(|r| r.get(&id)).copied();
-                Node::Callee(call_callee(&body, *callee, repr, slots))
+                let scalar = facts.scalars.and_then(|r| r.get(&id)).copied();
+                Node::Callee(call_callee(&body, *callee, scalar, slots))
             }
             ExprKind::MethodCall { .. } => Node::Callee(method_callee(facts.targets, id, slots)),
             ExprKind::Ref(ck_hir::Resolution::Local(local)) => {
@@ -249,7 +249,7 @@ pub(crate) fn prepare_body(
 fn call_callee(
     body: &Body,
     callee: ExprId,
-    repr: Option<LeafRepr>,
+    scalar: Option<CallScalar>,
     slots: &mut SlotTable,
 ) -> Callee {
     if let ExprKind::Ref(res) = &body.expr(callee).kind
@@ -260,7 +260,8 @@ fn call_callee(
     match fn_of(body, callee) {
         Ok(f) => Callee::Fn {
             slot: slots.slot_of(f),
-            repr,
+            fn_id: f,
+            scalar,
         },
         Err(_) => Callee::Unresolved,
     }
@@ -276,7 +277,8 @@ fn method_callee(
     match targets.and_then(|t| t.get(&id)) {
         Some(&target) => Callee::Fn {
             slot: slots.slot_of(target),
-            repr: None,
+            fn_id: target,
+            scalar: None,
         },
         None => Callee::Unresolved,
     }

@@ -31,14 +31,15 @@
     clippy::cast_sign_loss
 )]
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use ck_diag::Diagnostic;
-use ck_hir::{FnId, Symbol};
+use ck_hir::{FnId, IntRefusal, Symbol};
 use ck_lex::{LiteralMatch, LiteralMatcher};
 use ck_load::LoadedProject;
 use ck_span::Span;
-use ck_types::{BoundedEvaluator, EvalError, Ty, Value};
+use ck_types::{BoundedEvaluator, EvalError, LeafRefusal, Ty, Value};
 
 use crate::compile::literal_claims::{LiteralClaim, LiteralClaimTable, shape_tags};
 use crate::load::FileDiagnostics;
@@ -50,9 +51,53 @@ pub enum FoldRefusal {
     /// The fold is outside what the bounded evaluator runs today. The literal
     /// lowers fail-soft (`codegen: Unsupported`); the debt is the evaluator's.
     Parked,
-    /// The fold ran and its integer arithmetic overflowed the type it computes
-    /// in. The debt is the literal's: it names a value no word holds (E0758).
-    Overflow,
+    /// The fold ran and one of its integer leaves had no answer at the scalar
+    /// it runs at. The debt is the literal's: it names a value no word holds
+    /// (E0758).
+    Refused(LeafRefusal),
+}
+
+/// Every app-owned claimed literal, folded ONCE per compile
+/// ([`ClaimMatcher::fold_app_literals`]): the words, for the emit to lower, and
+/// the E0758 refusals, for the front end to report. The build, `ckc check` and
+/// the test build each read the one fold rather than folding again.
+pub(crate) struct AppLiteralFolds {
+    /// Each folded literal's span → its claim's index and representation word.
+    pub(crate) words: HashMap<Span, (usize, i64)>,
+    /// Each refused literal's file and its E0758.
+    refused: Vec<(PathBuf, Diagnostic)>,
+}
+
+impl AppLiteralFolds {
+    /// **E0758**: add every refusal to the front-end `diagnostics`, into its
+    /// file's bucket. `$92233720368547759.00` is a `Money<USD>` whose
+    /// minor-unit count is past `i64::MAX`: the literal names a value no word
+    /// holds, so the program stops here rather than run on a wrapped one
+    /// (Law 4).
+    pub(crate) fn add_refusals(
+        &self,
+        diagnostics: &mut Vec<FileDiagnostics>,
+        loaded: &LoadedProject,
+    ) {
+        for (path, refusal) in &self.refused {
+            if let Some(file) = diagnostics.iter_mut().find(|d| &d.path == path) {
+                file.diagnostics.push(refusal.clone());
+                continue;
+            }
+            // A clean file carries no entry, so its bucket is created here.
+            let Some(f) = loaded.module_files().find(|f| &f.path == path) else {
+                continue;
+            };
+            diagnostics.push(FileDiagnostics {
+                path: f.path.clone(),
+                src: f.src.clone(),
+                written_src: f.written_src.clone(),
+                diagnostics: vec![refusal.clone()],
+            });
+        }
+        // Every consumer walks the list in path order.
+        diagnostics.sort_by(|a, b| a.path.cmp(&b.path));
+    }
 }
 
 /// A claim matcher over one settled table + harness. Borrows both, so the SAME
@@ -191,8 +236,8 @@ impl<'a> ClaimMatcher<'a> {
     /// the representation bits. Content stays in CkLang: the shapes come from the
     /// matcher, the fold IS the `from_literal` body, and Rust only moves bytes.
     ///
-    /// [`FoldRefusal::Overflow`] when the fold's integer arithmetic leaves the
-    /// type it computes in: `$92233720368547759.00`'s `whole * 100` is past
+    /// [`FoldRefusal::Refused`] when one of the fold's integer leaves has no
+    /// answer at its scalar: `$92233720368547759.00`'s `whole * 100` is past
     /// `i64::MAX`, and no word stands for it. The caller turns that into E0758.
     ///
     /// [`FoldRefusal::Parked`] when any step is outside the folded set, so the
@@ -223,7 +268,7 @@ impl<'a> ClaimMatcher<'a> {
                 [Value::Int(n)] => Ok(*n),
                 _ => Err(FoldRefusal::Parked),
             },
-            Err(EvalError::Overflow) => Err(FoldRefusal::Overflow),
+            Err(EvalError::Refused(refusal)) => Err(FoldRefusal::Refused(refusal)),
             _ => Err(FoldRefusal::Parked),
         }
     }
@@ -258,48 +303,55 @@ impl<'a> ClaimMatcher<'a> {
         Some((*claim.fold_fns.first()?, record))
     }
 
-    /// **E0758**: every app-owned claimed literal whose fold overflows
-    /// ([`FoldRefusal::Overflow`]), added to the front-end `diagnostics`.
-    /// `$92233720368547759.00` is a `Money<USD>` whose minor-unit count is past
-    /// `i64::MAX`: the literal names a value no word holds, so the program stops
-    /// here rather than run on a wrapped one (Law 4). `ckc check` and the build
-    /// both call this, so the two agree on the refusal.
-    pub(crate) fn add_fold_overflow_refusals(
+    /// Fold every app-owned claimed literal once: the words the emit lowers
+    /// and the E0758 refusals the front end reports ([`AppLiteralFolds`]). A
+    /// parked literal is in neither; it lowers fail-soft.
+    pub(crate) fn fold_app_literals(
         &self,
-        diagnostics: &mut Vec<FileDiagnostics>,
         loaded: &LoadedProject,
         app_root: &Path,
-    ) {
+    ) -> AppLiteralFolds {
+        let mut folds = AppLiteralFolds {
+            words: HashMap::new(),
+            refused: Vec::new(),
+        };
         for f in loaded.module_files() {
             if !f.path.starts_with(app_root) {
                 continue;
             }
-            let mut refused = Vec::new();
             for tl in &f.typed_literals {
-                let Some(claim) = self.claims.get(tl.claim as usize) else {
+                let index = tl.claim as usize;
+                let Some(claim) = self.claims.get(index) else {
                     continue;
                 };
                 let lexeme = &f.src[tl.span.start.to_usize()..tl.span.end.to_usize()];
-                if self.fold(lexeme, claim) == Err(FoldRefusal::Overflow) {
-                    refused.push(e0758_fold_overflow(lexeme, &claim.type_key, tl.span));
+                match self.fold(lexeme, claim) {
+                    Ok(bits) => {
+                        folds.words.insert(tl.span, (index, bits));
+                    }
+                    Err(FoldRefusal::Refused(refusal)) => {
+                        let why = self.describe(refusal);
+                        let e0758 = e0758_fold_refused(lexeme, &claim.type_key, &why, tl.span);
+                        folds.refused.push((f.path.clone(), e0758));
+                    }
+                    Err(FoldRefusal::Parked) => {}
                 }
             }
-            if refused.is_empty() {
-                continue;
-            }
-            match diagnostics.iter_mut().find(|d| d.path == f.path) {
-                Some(file) => file.diagnostics.extend(refused),
-                // A clean file carries no entry, so its bucket is created here.
-                None => diagnostics.push(FileDiagnostics {
-                    path: f.path.clone(),
-                    src: f.src.clone(),
-                    written_src: f.written_src.clone(),
-                    diagnostics: refused,
-                }),
-            }
         }
-        // Every consumer walks the list in path order.
-        diagnostics.sort_by(|a, b| a.path.cmp(&b.path));
+        folds
+    }
+
+    /// A refused leaf, named for a diagnostic: "`imul` at `i64` overflows".
+    fn describe(&self, refusal: LeafRefusal) -> String {
+        let interner = &self.harness.interner;
+        let leaf = interner.resolve(interner.fn_data(refusal.leaf).name);
+        let scalar = interner.resolve(interner.type_data(refusal.scalar).name);
+        let what = match refusal.why {
+            IntRefusal::Overflow => "has no answer that fits",
+            IntRefusal::ShiftPastWidth => "shifts past the width of",
+            IntRefusal::DivideByZero => "divides by zero at",
+        };
+        format!("`{leaf}` {what} `{scalar}`")
     }
 
     /// The literal BODY the pattern matches — for the first marker that fits
@@ -331,14 +383,15 @@ impl<'a> ClaimMatcher<'a> {
     }
 }
 
-/// **E0758** — a claimed literal whose `from_literal` fold overflows the
-/// integer type it computes in.
-fn e0758_fold_overflow(lexeme: &str, type_key: &str, primary: Span) -> Diagnostic {
+/// **E0758** — a claimed literal whose `from_literal` fold reaches an integer
+/// leaf with no answer at its scalar, named by `why` ("`imul` has no answer
+/// that fits `i64`").
+fn e0758_fold_refused(lexeme: &str, type_key: &str, why: &str, primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0758",
         format!(
-            "literal `{lexeme}` is out of range for `{type_key}`: its `from_literal` fold \
-             overflows the integer type it computes in"
+            "literal `{lexeme}` is out of range for `{type_key}`: in its `from_literal` \
+             fold, {why}"
         ),
         primary,
     )

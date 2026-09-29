@@ -21,9 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use ck_hir::{
-    ExprId, ExprKind, FnId, Interner, ItemRef, LeafRepr, ModuleScope, Resolution, Symbol,
-};
+use ck_hir::{ExprId, ExprKind, FnId, Interner, ItemRef, ModuleScope, Resolution, Symbol};
 use ck_load::{DiskFs, LoadedFile, LoadedProject, load_project, unit_fingerprint};
 use ck_resolve::{
     LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
@@ -31,9 +29,9 @@ use ck_resolve::{
 };
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
-    ConstEvalBodies, FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable,
-    SignatureTable, TraitMethodTable, Ty, build_coherence_table, build_field_types,
-    build_payload_types, build_trait_methods, check_fn_body, lift_signatures,
+    CallScalar, ConstEvalBodies, FieldTypeTable, ParsedModule, PayloadTypeTable,
+    ProjectCoherenceTable, SignatureTable, TraitMethodTable, Ty, build_coherence_table,
+    build_field_types, build_payload_types, build_trait_methods, check_fn_body, lift_signatures,
     read_call_turbofish_type,
 };
 
@@ -538,8 +536,10 @@ fn capture_one(
             provider.insert_method_target(fn_id, *expr_id, dispatch.fn_id);
         }
     }
-    // Floor-leaf turbofish scalars: `Floor::load::<u8>` moves one byte, and
-    // `Floor::imul::<i64>` must land inside `i64` or the fold refuses.
+    // Floor-leaf scalars: `Floor::load::<u8>` moves one byte, and
+    // `Floor::imul::<i64>` must land inside `i64` or the fold refuses. A leaf
+    // with no turbofish runs at its result type: `Floor::address_at` answers an
+    // `Address`, a `usize` word, so its `iadd` is unsigned.
     for (i, expr) in body.iter().enumerate() {
         let ExprKind::Call { callee, .. } = &expr.kind else {
             continue;
@@ -551,12 +551,14 @@ fn capture_one(
         if !opcodes.contains_key(callee_fn) {
             continue;
         }
+        let Ok(idx) = u32::try_from(i) else {
+            continue;
+        };
         let callee_span = body.expr(*callee).span;
-        if let Some(ty) = read_call_turbofish_type(&f.tree, callee_span, &f.src, scope, interner)
-            && let Some(repr) = scalar_of(&ty, interner)
-            && let Ok(idx) = u32::try_from(i)
-        {
-            provider.insert_call_repr(fn_id, ExprId(idx), repr);
+        let ty = read_call_turbofish_type(&f.tree, callee_span, &f.src, scope, interner)
+            .or_else(|| results.types.get(&ExprId(idx)).cloned());
+        if let Some(scalar) = ty.and_then(|ty| scalar_of(&ty, interner)) {
+            provider.insert_call_scalar(fn_id, ExprId(idx), scalar);
         }
     }
 }
@@ -596,11 +598,13 @@ fn fn_decls<'a>(
     out
 }
 
-/// The scalar-leaf repr of a turbofish type (`u8` → `{ 8, unsigned }`,
-/// `Int` → `{ 64, signed }`), or `None` for a non-scalar.
-fn scalar_of(ty: &Ty, interner: &Interner) -> Option<LeafRepr> {
+/// The scalar a leaf call runs at, for a scalar type (`u8` → `{ 8, unsigned }`,
+/// `Int` → `{ 64, signed }`, `Address` → its `usize` word), or `None` for a
+/// non-scalar.
+fn scalar_of(ty: &Ty, interner: &Interner) -> Option<CallScalar> {
     let Ty::Nominal { id, .. } = ty else {
         return None;
     };
-    interner.leaf_repr(*id)
+    let repr = interner.leaf_repr(*id)?;
+    Some(CallScalar { ty: *id, repr })
 }

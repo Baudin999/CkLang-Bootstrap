@@ -20,10 +20,13 @@
 //! - `Int`, `Bool` and `String` literals;
 //! - references to other consts, same-module (`W`) or qualified (`Widths::W`);
 //! - parentheses;
-//! - the integer operators `+ - * / %`, evaluated with CHECKED arithmetic — an
-//!   overflow, a division by zero, or a reference cycle does not fold;
-//! - the prefix negation `-x`, CHECKED the same way: `-(i64::MIN)` does not
-//!   fold (owner ruling 2026-09-29, "`-1` is as known as `258`").
+//! - the integer operators `+ - * / %` and the prefix negation `-x`, each
+//!   through the one exact integer fold (`ck_hir::fold_int`) AT THE CONST'S
+//!   DECLARED SCALAR: `const B: u8 = 200 + 100 - 100` does not fold, because
+//!   its first step has no `u8` answer, exactly as the program's own `u8`
+//!   arithmetic would refuse it. An overflow, a division by zero, or a
+//!   reference cycle does not fold (owner ruling 2026-09-29, "`-1` is as
+//!   known as `258`").
 //!
 //! A `String` folds to its DECODED bytes, read by `ck_hir::decode_str_literal`
 //! — the one escape table the lexer, the checker's measure and body lowering
@@ -40,7 +43,7 @@
 //! The frame has a **second entry point** and no second evaluator:
 //! [`fold_generic_value_expr`] settles a type-level value expression
 //! (`List<byte, 64 * 2>`, `Slot<PAGE + 1>`) through the same [`arith_method`] /
-//! [`fold_arith`] / [`read_int_text`] core. A `GenericValueExpr` tree is just
+//! [`fold_step`] / [`read_int_text`] core. A `GenericValueExpr` tree is just
 //! the parser's other shape for this same closed arithmetic; only the leaf's
 //! name lookup differs, and only because by the time a type slot is read the
 //! initializer fold has already run and the answer is in the registry.
@@ -63,18 +66,22 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ck_hir::{ConstId, ConstScalar, Interner, ItemRef, ModuleId, ModuleScope};
+use ck_hir::{
+    Arity, ConstId, ConstScalar, IntOp, Interner, ItemRef, LeafRepr, ModuleId, ModuleScope,
+};
 use ck_parser::Desugar;
 use ck_syntax::{DeclHead, SyntaxChild, SyntaxKind, SyntaxNode, child_nodes};
 
 use crate::ProjectModuleTable;
 
 /// One `const` declaration's foldable text: the initializer node, the source it
-/// spans, and the module whose scope its references resolve against.
+/// spans, the module whose scope its references resolve against, and the
+/// scalar its arithmetic runs at.
 struct Init<'a> {
     value: &'a SyntaxNode,
     src: &'a str,
     module: ModuleId,
+    repr: LeafRepr,
 }
 
 /// The maximum reference-chain depth a fold walks. The bounded-everything cap:
@@ -118,7 +125,19 @@ pub(crate) fn fold_module_consts<'a>(
             let owner = interner.resolve(interner.module_data(module).name);
             let qualified = interner.intern(&format!("{owner}::{}", name.text(src)));
             interner.register_qualified_const(qualified, id);
-            inits.insert(id, Init { value, src, module });
+            let repr = decl
+                .ty()
+                .and_then(|ty| declared_scalar(ty.node(), src, interner))
+                .unwrap_or_else(LeafRepr::word_int);
+            inits.insert(
+                id,
+                Init {
+                    value,
+                    src,
+                    module,
+                    repr,
+                },
+            );
         }
     }
     // Phase 2 — evaluate every collected initializer, memoized. A cycle is
@@ -192,10 +211,12 @@ fn eval_field(
     if !visiting.insert(target) {
         return None;
     }
+    // A field's own declared scalar lives on the record, which linking has
+    // not typed yet: its arithmetic runs at the default word.
     let result = eval_expr(
         value,
         init.src,
-        init.module,
+        (init.module, LeafRepr::word_int()),
         inits,
         modules,
         interner,
@@ -227,7 +248,7 @@ fn eval_const(
         eval_expr(
             init.value,
             init.src,
-            init.module,
+            (init.module, init.repr),
             inits,
             modules,
             interner,
@@ -241,7 +262,8 @@ fn eval_const(
     result
 }
 
-/// Evaluate one initializer expression node. Every arm is exact or `None`.
+/// Evaluate one initializer expression node, its arithmetic at `repr`. Every
+/// arm is exact or `None`.
 #[allow(clippy::too_many_arguments)]
 // Reason: the fold threads its collected initializers, the module table, the
 // interner, and the memo + cycle sets through one recursive walk; bundling them
@@ -249,7 +271,7 @@ fn eval_const(
 fn eval_expr(
     node: &SyntaxNode,
     src: &str,
-    module: ModuleId,
+    (module, repr): (ModuleId, LeafRepr),
     inits: &HashMap<ConstId, Init<'_>>,
     modules: &ProjectModuleTable,
     interner: &mut Interner,
@@ -265,7 +287,15 @@ fn eval_expr(
         SyntaxKind::ParenExpr => {
             let inner = child_nodes(node).next()?;
             eval_expr(
-                inner, src, module, inits, modules, interner, memo, visiting, depth,
+                inner,
+                src,
+                (module, repr),
+                inits,
+                modules,
+                interner,
+                memo,
+                visiting,
+                depth,
             )
         }
         SyntaxKind::PathExpr => {
@@ -297,7 +327,7 @@ fn eval_expr(
             let value = int_word(&eval_expr(
                 operand,
                 src,
-                module,
+                (module, repr),
                 inits,
                 modules,
                 interner,
@@ -305,7 +335,7 @@ fn eval_expr(
                 visiting,
                 depth + 1,
             )?)?;
-            fold_prefix(op, value).map(ConstScalar::Int)
+            fold_step(op, repr, value, 0).map(ConstScalar::Int)
         }
         SyntaxKind::BinaryExpr => {
             let mut operands = child_nodes(node);
@@ -314,7 +344,7 @@ fn eval_expr(
             let lhs = int_word(&eval_expr(
                 lhs,
                 src,
-                module,
+                (module, repr),
                 inits,
                 modules,
                 interner,
@@ -325,7 +355,7 @@ fn eval_expr(
             let rhs = int_word(&eval_expr(
                 rhs,
                 src,
-                module,
+                (module, repr),
                 inits,
                 modules,
                 interner,
@@ -333,7 +363,7 @@ fn eval_expr(
                 visiting,
                 depth + 1,
             )?)?;
-            fold_arith(op, lhs, rhs).map(ConstScalar::Int)
+            fold_step(op, repr, lhs, rhs).map(ConstScalar::Int)
         }
         _ => None,
     }
@@ -463,49 +493,34 @@ fn prefix_method(node: &SyntaxNode) -> Option<&'static str> {
     }
 }
 
-/// Apply one prefix method to a word, with CHECKED arithmetic: `neg` of
-/// `i64::MIN` has no `i64` answer and refuses the fold rather than wrapping,
-/// and every other prefix method (`~`, `!`) is outside the integer frame.
-///
-/// Public for the same reason as [`fold_arith`]: the checker's known-value
-/// walk (`ck_types::known_value`) folds `let x: u8 = -1` through this same
-/// function, so `-1` is known by one definition wherever the compiler asks.
-#[must_use]
-pub fn fold_prefix(method: &str, value: i64) -> Option<i64> {
-    match method {
-        "neg" => value.checked_neg(),
-        _ => None,
+/// One step of the frame's integer arithmetic: `method` (an operator's trait
+/// method, `add` for `+`, `neg` for a prefix `-`, which reads `lhs` alone) over
+/// known values at `repr`, through the one exact integer fold
+/// ([`ck_hir::fold_int`]). `None` when the method is outside the integer set,
+/// when the step has no answer at `repr` (`i64::MAX + 1`, `0 - 1` at `u8`, a
+/// division by zero), and when the answer is a `u64` past `2^63`, which the
+/// frame's `i64` word cannot carry.
+fn fold_step(method: &str, repr: LeafRepr, lhs: i64, rhs: i64) -> Option<i64> {
+    let (op, arity) = IntOp::of_method(method)?;
+    let held = |v: i64| repr.hold(i128::from(v)).ok();
+    let word = match arity {
+        Arity::Binary => ck_hir::fold_int(op, repr, held(lhs)?, held(rhs)?),
+        Arity::Negation => ck_hir::fold_neg(repr, held(lhs)?),
     }
+    .ok()?;
+    i64::try_from(repr.read(word)).ok()
 }
 
-/// Apply one arithmetic method to a pair of words, with CHECKED arithmetic: an
-/// overflow, a division by zero, or a method outside the closed integer set
-/// (`+ - * / %`) refuses the fold rather than wrapping or trapping.
-///
-/// Public because the frame has a THIRD entry and still one evaluator: the
-/// checker folds a body expression (`let x: u8 = 250 + 8`) through this same
-/// table (`ck_types::known_value`), so a value is "known at compile time" by one
-/// definition wherever the compiler asks.
-#[must_use]
-pub fn fold_arith(method: &str, lhs: i64, rhs: i64) -> Option<i64> {
-    fold_arith_exact(method, lhs, rhs).and_then(|v| i64::try_from(v).ok())
-}
-
-/// The EXACT answer of one arithmetic method, in `i128`, where no word pair
-/// overflows; `None` for a division by zero or a method outside `+ - * / %`.
-/// The checker reads it (`ck_types::known_value`) to refuse an operator whose
-/// known value its type does not hold, E0764: `200::u8 + 100::u8` is 300.
-#[must_use]
-pub fn fold_arith_exact(method: &str, lhs: i64, rhs: i64) -> Option<i128> {
-    let (lhs, rhs) = (i128::from(lhs), i128::from(rhs));
-    match method {
-        "add" => Some(lhs + rhs),
-        "sub" => Some(lhs - rhs),
-        "mul" => Some(lhs * rhs),
-        "div" => lhs.checked_div(rhs),
-        "rem" => lhs.checked_rem(rhs),
-        _ => None,
-    }
+/// The scalar a `const`'s ascription names (`u8`, `Int`, `Size`), resolved
+/// through the well-known-scalar registry every leaf and alias spelling lands
+/// in. `None` for any other ascription (a record, `Bool`, `String`).
+fn declared_scalar(ty: &SyntaxNode, src: &str, interner: &mut Interner) -> Option<LeafRepr> {
+    let text = src
+        .get(ty.span.start.to_usize()..ty.span.end.to_usize())?
+        .trim();
+    let sym = interner.intern(text);
+    let id = interner.well_known_scalar(sym)?;
+    interner.leaf_repr(id).filter(|repr| !repr.float)
 }
 
 /// The number a **type-level value expression** in a generic value slot names —
@@ -515,8 +530,9 @@ pub fn fold_arith_exact(method: &str, lhs: i64, rhs: i64) -> Option<i128> {
 /// A [`SyntaxKind::GenericValueExpr`] tree is the parser's shape for the SAME
 /// closed arithmetic a `const` initializer may spell, so it folds through the
 /// SAME frame: [`arith_method`] reaches an operator's method name off the
-/// settled operator table (never a glyph matched in Rust), [`fold_arith`] does
-/// the CHECKED integer arithmetic, and [`read_int_text`] reads a literal. Only
+/// settled operator table (never a glyph matched in Rust), [`fold_step`] does
+/// the exact integer arithmetic at the slot's own scalar `repr` (`Size`), and
+/// [`read_int_text`] reads a literal. Only
 /// the LEAVES differ, and only in where a name's number comes from: an
 /// initializer walks to the referenced const's own initializer, while a type
 /// slot reads the already-settled [`Interner::const_int`] registry this same
@@ -534,10 +550,10 @@ pub fn fold_arith_exact(method: &str, lhs: i64, rhs: i64) -> Option<i128> {
 pub fn fold_generic_value_expr(
     node: &SyntaxNode,
     src: &str,
-    scope: &ModuleScope,
+    (scope, repr): (&ModuleScope, LeafRepr),
     interner: &mut Interner,
 ) -> Option<i64> {
-    fold_value_expr(node, src, scope, interner, 0)
+    fold_value_expr(node, src, (scope, repr), interner, 0)
 }
 
 /// One node of a [`SyntaxKind::GenericValueExpr`] tree, by shape: two child
@@ -547,7 +563,7 @@ pub fn fold_generic_value_expr(
 fn fold_value_expr(
     node: &SyntaxNode,
     src: &str,
-    scope: &ModuleScope,
+    (scope, repr): (&ModuleScope, LeafRepr),
     interner: &mut Interner,
     depth: u32,
 ) -> Option<i64> {
@@ -558,11 +574,13 @@ fn fold_value_expr(
     match (operands.next(), operands.next(), operands.next()) {
         (Some(lhs), Some(rhs), None) => {
             let op = arith_method(node)?;
-            let lhs = fold_value_expr(lhs, src, scope, interner, depth + 1)?;
-            let rhs = fold_value_expr(rhs, src, scope, interner, depth + 1)?;
-            fold_arith(op, lhs, rhs)
+            let lhs = fold_value_expr(lhs, src, (scope, repr), interner, depth + 1)?;
+            let rhs = fold_value_expr(rhs, src, (scope, repr), interner, depth + 1)?;
+            fold_step(op, repr, lhs, rhs)
         }
-        (Some(inner), None, None) => fold_value_expr(inner, src, scope, interner, depth + 1),
+        (Some(inner), None, None) => {
+            fold_value_expr(inner, src, (scope, repr), interner, depth + 1)
+        }
         // A projection is a const record's field when its head names a const
         // (`measured.myfile`, `Project::measured.myfile`); `a.size` over a
         // parameter names a bound no `const` frame holds, and reads `None`.
@@ -636,227 +654,5 @@ fn fold_value_atom(
 }
 
 #[cfg(test)]
-mod tests {
-    //! The fold's **frame gate**: exactly which initializers settle to a number
-    //! and which do not. Every arm here is a law a size position depends on —
-    //! a const that folds may spell a `List<byte, N>` bound or a `while<N>`
-    //! count, and one that does not must stay absent so the reader refuses
-    //! rather than guessing.
-
-    use ck_hir::{ConstScalar, Interner, ItemRef};
-    use ck_lex::lex;
-    use ck_parser::parse;
-    use ck_span::FileId;
-    use ck_syntax::SyntaxNode;
-
-    use crate::{FileRole, ModuleFile, link_project};
-
-    /// Link one page and return `(the value of each named const, interner)`.
-    /// The fold runs inside `link_project`, so this exercises the real seam.
-    fn folded(src: &str, names: &[&str]) -> Vec<Option<ConstScalar>> {
-        let tree: SyntaxNode = parse(FileId(0), lex(FileId(0), src)).tree;
-        let mut interner = Interner::new();
-        let linked = link_project(
-            [ModuleFile {
-                tree: &tree,
-                src,
-                role: FileRole::Impl,
-            }],
-            &mut interner,
-        );
-        let (module, _) = linked.modules.iter().next().expect("one module");
-        names
-            .iter()
-            .map(|name| {
-                let sym = interner.intern(name);
-                let entry = linked
-                    .modules
-                    .scope(module)
-                    .expect("scope")
-                    .lookup(sym)
-                    .expect("declared const");
-                let ItemRef::Const(id) = entry.item else {
-                    panic!("`{name}` is not a const");
-                };
-                interner.const_value(id)
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_literal_initializer_folds() {
-        assert_eq!(
-            folded("mod M\nconst N: Int = 4096;\n", &["N"]),
-            vec![Some(ConstScalar::Int(4096))]
-        );
-    }
-
-    #[test]
-    fn a_string_initializer_folds_to_its_decoded_bytes() {
-        // `project.ck`'s `const name: String = "…"` is the most common const
-        // the language has, and until 2026-08-18 it lowered only because
-        // nothing read it (`tests/capability/module_const_string_is_read`).
-        assert_eq!(
-            folded("mod M\nconst TAG: String = \"ab\";\n", &["TAG"]),
-            vec![Some(ConstScalar::Str("ab".into()))]
-        );
-    }
-
-    #[test]
-    fn a_string_initializer_folds_its_escapes_not_its_spelling() {
-        // The bytes the registry carries are the bytes codegen emits, because
-        // both sides read `ck_hir::decode_str_literal`. A six-character source
-        // spelling is four bytes of rodata.
-        assert_eq!(
-            folded("mod M\nconst NL: String = \"a\\nb\\t\";\n", &["NL"]),
-            vec![Some(ConstScalar::Str("a\nb\t".into()))]
-        );
-    }
-
-    #[test]
-    fn parenthesized_arithmetic_over_other_consts_folds() {
-        // The whole point of the table: `WINDOW` is a derivation, and a size
-        // slot may be spelled by it instead of by a hand-copied 4607.
-        let out = folded(
-            "mod M\nconst PAGE: Int = 4096;\nconst LEXEME: Int = 512;\n\
-             const WINDOW: Int = (PAGE - 1) + LEXEME;\n",
-            &["WINDOW"],
-        );
-        assert_eq!(out, vec![Some(ConstScalar::Int(4607))]);
-    }
-
-    #[test]
-    fn a_forward_reference_folds_regardless_of_declaration_order() {
-        // The fold runs after every scope exists, so `A` may name `B` even
-        // though `B` is declared below it.
-        let out = folded(
-            "mod M\nconst A: Int = B * 2;\nconst B: Int = 21;\n",
-            &["A", "B"],
-        );
-        assert_eq!(
-            out,
-            vec![Some(ConstScalar::Int(42)), Some(ConstScalar::Int(21))]
-        );
-    }
-
-    #[test]
-    fn each_of_the_five_integer_operators_folds() {
-        let out = folded(
-            "mod M\nconst A: Int = 7 + 2;\nconst B: Int = 7 - 2;\nconst C: Int = 7 * 2;\n\
-             const D: Int = 7 / 2;\nconst E: Int = 7 % 2;\n",
-            &["A", "B", "C", "D", "E"],
-        );
-        assert_eq!(
-            out,
-            vec![
-                Some(ConstScalar::Int(9)),
-                Some(ConstScalar::Int(5)),
-                Some(ConstScalar::Int(14)),
-                Some(ConstScalar::Int(3)),
-                Some(ConstScalar::Int(1)),
-            ],
-            "operand order is not commutative for `-` / `/` / `%`",
-        );
-    }
-
-    #[test]
-    fn a_bool_literal_folds_and_is_not_an_integer() {
-        // A boolean is a compile-time value but names no size: `const_int`
-        // must refuse it so a `while<FLAG>` cannot become `while<1>`.
-        let tree: SyntaxNode = parse(
-            FileId(0),
-            lex(FileId(0), "mod M\nconst FLAG: Bool = true;\n"),
-        )
-        .tree;
-        let src = "mod M\nconst FLAG: Bool = true;\n";
-        let mut interner = Interner::new();
-        let linked = link_project(
-            [ModuleFile {
-                tree: &tree,
-                src,
-                role: FileRole::Impl,
-            }],
-            &mut interner,
-        );
-        let (module, _) = linked.modules.iter().next().expect("one module");
-        let sym = interner.intern("FLAG");
-        let ItemRef::Const(id) = linked
-            .modules
-            .scope(module)
-            .expect("scope")
-            .lookup(sym)
-            .expect("declared")
-            .item
-        else {
-            panic!("not a const");
-        };
-        assert_eq!(interner.const_value(id), Some(ConstScalar::Bool(true)));
-        assert_eq!(interner.const_int(id), None, "a boolean names no size");
-    }
-
-    #[test]
-    fn a_comparison_is_outside_the_frame() {
-        // The frame's outer edge, pinned by
-        // `tests/capability/bool_const_comparison_initializer_refuses_at_reference`.
-        assert_eq!(
-            folded("mod M\nconst A: Bool = 1 < 2;\n", &["A"]),
-            vec![None]
-        );
-    }
-
-    #[test]
-    fn a_reference_cycle_folds_to_nothing() {
-        assert_eq!(
-            folded("mod M\nconst A: Int = B;\nconst B: Int = A;\n", &["A", "B"]),
-            vec![None, None]
-        );
-    }
-
-    #[test]
-    fn overflowing_arithmetic_refuses_rather_than_wrapping() {
-        let out = folded(
-            "mod M\nconst BIG: Int = 9223372036854775807;\nconst OVER: Int = BIG + 1;\n",
-            &["OVER"],
-        );
-        assert_eq!(out, vec![None], "checked arithmetic, never a wrap");
-    }
-
-    #[test]
-    fn a_negation_folds_and_negating_the_minimum_refuses() {
-        // `-1` is as known as `258` (owner ruling 2026-09-29), and the
-        // negation is CHECKED: `-(i64::MIN)` has no `i64` answer.
-        let out = folded(
-            "mod M\nconst A: Int = -1;\nconst B: Int = -(2 - 5);\n\
-             const MIN: Int = -9223372036854775807 - 1;\nconst C: Int = -MIN;\n",
-            &["A", "B", "MIN", "C"],
-        );
-        assert_eq!(
-            out,
-            vec![
-                Some(ConstScalar::Int(-1)),
-                Some(ConstScalar::Int(3)),
-                Some(ConstScalar::Int(i64::MIN)),
-                None,
-            ],
-        );
-    }
-
-    #[test]
-    fn division_by_zero_refuses() {
-        assert_eq!(folded("mod M\nconst A: Int = 1 / 0;\n", &["A"]), vec![None]);
-    }
-
-    #[test]
-    fn an_initializer_outside_the_frame_stays_out_of_the_table() {
-        // A list is the other half of every `project.ck` and is NOT foldable:
-        // the frame carries values whose immediate is a fixed number of words,
-        // and absence here is what a reader turns into a spanned refusal.
-        // (This test read `const S: String = "hi"` until 2026-08-18, when a
-        // `String` const became readable — see
-        // `tests/capability/module_const_string_is_read`.)
-        assert_eq!(
-            folded("mod M\nconst DEPS: List<String> = [];\n", &["DEPS"]),
-            vec![None]
-        );
-    }
-}
+#[path = "const_values/tests.rs"]
+mod tests;

@@ -413,7 +413,9 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
         diagnostics: load.diagnostics,
         stdlib: load.stdlib,
     };
-    matcher.add_fold_overflow_refusals(&mut checked.diagnostics, &load.loaded, app_root);
+    matcher
+        .fold_app_literals(&load.loaded, app_root)
+        .add_refusals(&mut checked.diagnostics, &load.loaded);
     crate::door::add_footprint_refusals(&mut checked, &load.loaded, app_root, stdlib_root);
     checked
 }

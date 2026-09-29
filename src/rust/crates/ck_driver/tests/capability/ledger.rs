@@ -456,7 +456,17 @@
 // R6 keeps refused. `list_element_store_into_a_plain_let_refuses` refuses at
 // `typecheck: E0746` now, the root of its place path (R16). See
 // `BROKEN_CELL_COUNT` for the six that closed.
-pub(crate) const CELL_COUNT: usize = 665;
+//
+// One exact integer fold, 2026-09-29: 665 -> 666 (V5). Four evaluators did
+// their own integer arithmetic: the `const` fold and the known-value walk in
+// `i64`, the size engine wrapping `iadd`/`imul` and clamping `isub`, the
+// literal evaluator exactly. Each now runs `ck_hir::fold_int` at the scalar
+// the program runs the step at (`ck_resolve::fold_arith_exact` is deleted with
+// the rest). One cell, WORKS-AS-REFUSAL, measured at f8e65967:
+// `a_const_whose_step_leaves_its_type_does_not_fold` (ConstUnfoldable, was
+// runs 200). `DataSize` folds in `u64`, so its two edge cells move from
+// 8388607/8388608 `TiB` to 16777215/16777216, outcomes unmoved. BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 666;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

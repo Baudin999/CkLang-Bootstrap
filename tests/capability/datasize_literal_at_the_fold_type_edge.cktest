@@ -2,24 +2,27 @@
 
 // STATUS: WORKS
 // CELL: the largest whole-`TiB` `DataSize` literal the fold holds,
-//       `8388607TiB` = 2^63 - 2^40 bytes.
+//       `16777215TiB` = 2^64 - 2^40 bytes.
 //
 // Law:     Law 4 in the other direction: the overflow check must refuse
-//          only what does not fit. `x.n * 1099511627776` at
-//          `Floor::imul::<i64>` is 9223370937343148032, inside `i64`.
-// Position: a `let` at the claimed type, the value compared against the
-//          exact byte count.
+//          only what does not fit. `impl Literal<DataSize>` (Types.ck)
+//          multiplies in `u64`, the type `DataSize` holds, so
+//          `x.n * 1099511627776` at `Floor::imul::<u64>` is
+//          18446742974197923840, past `i64::MAX` and inside `u64`.
+// Position: a `let` at the claimed type, the value divided back into whole
+//          `TiB` and compared.
 //
-// One `TiB` below `datasize_literal_past_the_fold_type_refuses`. A check
-// that refused early, at the `u32` or `i32` range or at any bound tighter
-// than the fold's own `i64`, refuses this literal too; a fold that wrapped
-// would miss the compare and land on 7.
+// One `TiB` below `datasize_literal_past_the_fold_type_refuses`. A fold that
+// multiplied in `Int` (it did until V5) refuses this literal too, at the
+// `i64` edge; a fold that wrapped would miss the compare and land on 7. The
+// byte count itself is past what an integer literal can spell, so the compare
+// runs on the quotient.
 
 mod Main
 
 fn main() -> Int {
-  let d: DataSize = 8388607TiB;
-  match d.value == 9223370937343148032::u64 { true -> 42, false -> 7 }
+  let d: DataSize = 16777215TiB;
+  match (d.value / 1099511627776::u64) == 16777215::u64 { true -> 42, false -> 7 }
 }
 
 # capability

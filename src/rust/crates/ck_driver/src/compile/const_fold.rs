@@ -353,9 +353,9 @@ impl DeclaredShape {
     fn admit(self, v: ConstScalar) -> Option<ConstVal> {
         match (self, v) {
             (Self::Bool, ConstScalar::Bool(b)) => Some(ConstVal::Bool(b)),
-            (Self::Int(ty), ConstScalar::Int(bits)) => {
-                ty.holds_int(bits).then_some(ConstVal::Int { bits, ty })
-            }
+            (Self::Int(ty), ConstScalar::Int(bits)) => ty
+                .holds_int(i128::from(bits))
+                .then_some(ConstVal::Int { bits, ty }),
             (Self::Str, ConstScalar::Str(text)) => Some(ConstVal::Str(text)),
             // Declared != actual — the fold refuses rather than reinterpreting.
             (Self::Bool, ConstScalar::Int(_) | ConstScalar::Str(_))

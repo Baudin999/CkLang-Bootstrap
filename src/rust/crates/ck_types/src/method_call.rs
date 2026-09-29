@@ -468,8 +468,8 @@ fn capture_and_subst(
                         ev,
                     ) {
                         Ok(ty) => ty,
-                        Err(ConstEvalErr::Overflow(value)) => {
-                            diag.get_or_insert_with(|| e0748(value, method_span));
+                        Err(ConstEvalErr::Overflow) => {
+                            diag.get_or_insert_with(|| e0748(method_span));
                             Ty::Unknown
                         }
                         Err(_) => Ty::Unknown,

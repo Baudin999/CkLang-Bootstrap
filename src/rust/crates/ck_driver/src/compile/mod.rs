@@ -235,7 +235,10 @@ pub(crate) fn compile_closure(
     let files = init.as_ref().map_or(crate::load::Files::RUN, |i| i.0);
     let mut load =
         crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files, files);
-    matcher.add_fold_overflow_refusals(&mut load.diagnostics, &load.loaded, app_root);
+    // Each claimed literal folds here, once: the refusals stop the front end,
+    // the words are what the emit lowers.
+    let folds = matcher.fold_app_literals(&load.loaded, app_root);
+    folds.add_refusals(&mut load.diagnostics, &load.loaded);
     if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
@@ -254,7 +257,7 @@ pub(crate) fn compile_closure(
     // `fn main`; an actor app runs the stdlib `Bootstrap.ck`'s `fn main`, which
     // spawns the first actor and drives its lifecycle over the CkLang
     // `Supervisor.ck` / `Meta.ck` floor. `emit_app_fn_main` chooses between them.
-    emit_app_fn_main(&loaded, app_root, opt, &matcher, &claims)
+    emit_app_fn_main(&loaded, app_root, opt, &folds, &claims)
 }
 
 /// The whole-closure analysis the two entry-emit paths share: the cross-module
@@ -408,7 +411,7 @@ fn emit_app_fn_main(
     loaded: &LoadedProject,
     app_root: &Path,
     opt: BackendOpt,
-    matcher: &crate::literal_lex::ClaimMatcher<'_>,
+    folds: &crate::literal_lex::AppLiteralFolds,
     claims: &literal_claims::LiteralClaimTable,
 ) -> Result<frames::EmittedProgram, CompileError> {
     let mut interner = Interner::new();
@@ -431,8 +434,7 @@ fn emit_app_fn_main(
     // its claimed `(TypeId, from_literal-folded bits)`, in THIS emit interner.
     // Empty when the app carries no claimed literal — then the lowering path is a
     // byte-identical no-op.
-    let typed_bits =
-        literal_claims::build_typed_literal_map(loaded, app_root, matcher, claims, &mut interner);
+    let typed_bits = literal_claims::build_typed_literal_map(folds, claims, &mut interner);
 
     // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
     // provider lowering, FS3), so find the entry file first, then emit with the

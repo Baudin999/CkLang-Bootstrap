@@ -7,8 +7,8 @@
 // Law:     Law 4, both directions. Owner ruling 2026-09-29: a value known at
 //          compile time that does not fit its target type is a compile-time
 //          error, and "`-1` is as known as `258`". The known-value walk
-//          (`ck_types::known_value`) folds a prefix `-` through
-//          `ck_resolve::fold_prefix`, the function the `const` fold calls, so
+//          (`ck_types::known_value`) folds a prefix `-` through the one exact
+//          integer fold (`ck_hir::exact_int`) the `const` fold calls too, so
 //          the slot's `refuse_unfit_known` sees -1 and `u8` holds 0 to 255.
 // Position: the `let` annotation, over a prefix minus on a bare literal.
 //

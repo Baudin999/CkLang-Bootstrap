@@ -7,7 +7,7 @@
 // The same 64-bit word as the interpreter: a scalar value is a
 // two's-complement `i64`, a memory address a `u64`, and the two reinterpret
 // freely. Sign/width reinterpretation is the intended value-vs-address
-// semantics, not a bug (global rule 4); arithmetic never wraps (`fold_exact`).
+// semantics, not a bug (global rule 4); arithmetic never wraps (`fold_int`).
 #![allow(
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
@@ -15,8 +15,8 @@
 )]
 
 use ck_hir::{
-    Body, ExprId, ExprKind, FnId, ItemRef, LeafRepr, Lit, LocalId, Pattern, PatternKind,
-    Resolution, Symbol, TypeId,
+    Arity, Body, ExprId, ExprKind, FnId, IntOp, IntRefusal, ItemRef, LeafRepr, Lit, LocalId,
+    Pattern, PatternKind, Resolution, Symbol, TypeId, fold_int, fold_neg,
 };
 use ck_span::Span;
 
@@ -103,10 +103,10 @@ pub enum EvalError {
     /// missing body, an unresolved `MethodCall` target, an unknown opcode, a
     /// missing turbofish width, or an unresolved variant head.
     Unresolved,
-    /// An integer leaf whose exact result does not fit the type its call site
-    /// names (`Floor::imul::<i64>` past `i64::MAX`, `Floor::iadd::<u8>` past
+    /// An integer leaf whose operation has no answer at the scalar its call
+    /// runs at (`Floor::imul::<i64>` past `i64::MAX`, `Floor::iadd::<u8>` past
     /// 255). The fold refuses rather than hand back a wrapped word (Law 4).
-    Overflow,
+    Refused(LeafRefusal),
 }
 
 /// The synthetic flat address space — the compile-time stand-in for the OS
@@ -427,26 +427,18 @@ pub(crate) enum LeafOp {
     Munmap,
     Load,
     Store,
-    /// The unary scalar leaves.
-    INeg,
+    /// An integer operation whose answer can leave its type — the leaves the
+    /// exact fold ([`ck_hir::fold_int`]) computes, at the call's scalar.
+    Int(IntOp, Arity),
+    /// The unary scalar leaves whose answer is always a value of the type.
     BNot,
     IReduce,
     SExtend,
     UExtend,
-    /// The binary scalar leaves.
-    IAdd,
-    ISub,
-    IMul,
-    SDiv,
-    UDiv,
-    SRem,
-    URem,
+    /// The binary scalar leaves whose answer is always a value of the type.
     BAnd,
     BOr,
     BXor,
-    IShl,
-    SShr,
-    UShr,
     IcmpEq,
     IcmpNe,
     IcmpSlt,
@@ -463,32 +455,25 @@ pub(crate) enum LeafOp {
 }
 
 /// Resolve a floor leaf's opcode string to its [`LeafOp`] tag. The whole
-/// content-free contract of the evaluator lives in this one map: an opcode in,
-/// a tag out, no name / glyph / type ever consulted.
+/// content-free contract of the evaluator lives in this one map, and the
+/// integer arithmetic half of it is [`IntOp::of_opcode`], the map the run-time
+/// guard reads too: an opcode in, a tag out, no name / glyph / type consulted.
 pub(crate) fn leaf_op(opcode: &str) -> LeafOp {
+    if let Some((op, arity)) = IntOp::of_opcode(opcode) {
+        return LeafOp::Int(op, arity);
+    }
     match opcode {
         "mmap" => LeafOp::Mmap,
         "munmap" => LeafOp::Munmap,
         "load" => LeafOp::Load,
         "store" => LeafOp::Store,
-        "ineg" => LeafOp::INeg,
         "bnot" => LeafOp::BNot,
         "ireduce" => LeafOp::IReduce,
         "sextend" => LeafOp::SExtend,
         "uextend" => LeafOp::UExtend,
-        "iadd" => LeafOp::IAdd,
-        "isub" => LeafOp::ISub,
-        "imul" => LeafOp::IMul,
-        "sdiv" => LeafOp::SDiv,
-        "udiv" => LeafOp::UDiv,
-        "srem" => LeafOp::SRem,
-        "urem" => LeafOp::URem,
         "band" => LeafOp::BAnd,
         "bor" => LeafOp::BOr,
         "bxor" => LeafOp::BXor,
-        "ishl" => LeafOp::IShl,
-        "sshr" => LeafOp::SShr,
-        "ushr" => LeafOp::UShr,
         "icmp_eq" => LeafOp::IcmpEq,
         "icmp_ne" => LeafOp::IcmpNe,
         "icmp_slt" => LeafOp::IcmpSlt,
@@ -503,26 +488,63 @@ pub(crate) fn leaf_op(opcode: &str) -> LeafOp {
     }
 }
 
-/// The one sanctioned per-opcode scalar fold, over the evaluator's wide
-/// two's-complement `i64` domain. `repr` is the scalar the call site's
-/// turbofish names (`Floor::iadd::<u8>`), `None` for a leaf reached without one.
+/// The scalar a floor-leaf call runs at: the type its turbofish names
+/// (`Floor::imul::<i64>`), or for a leaf with none its result type
+/// (`Floor::address_at` answers an `Address`, a `usize` word). The type names
+/// a refusal; its repr moves a `load`/`store` and bounds an integer leaf.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CallScalar {
+    /// The scalar's type.
+    pub ty: TypeId,
+    /// That type's machine repr.
+    pub repr: LeafRepr,
+}
+
+/// A floor-leaf call the fold refused: which leaf, at which scalar, and why.
+/// `8388608TiB`'s `from_literal` is refused at `imul` over `i64`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LeafRefusal {
+    /// Why the operation has no answer.
+    pub why: IntRefusal,
+    /// The refusing floor leaf.
+    pub leaf: FnId,
+    /// The scalar it ran at.
+    pub scalar: TypeId,
+}
+
+/// The one sanctioned per-opcode scalar fold, over the evaluator's held `i64`
+/// words. `site` is the leaf and the scalar the call runs at, `None` for a
+/// leaf reached with no call site.
 ///
-/// The integer arithmetic leaves (`iadd` `isub` `imul` `ineg` `ishl` `sdiv`)
-/// are **exact**: the result is computed without wrapping and must fit the
-/// operand type, or the fold is [`EvalError::Overflow`]. `0 - 1` folds to `-1`
-/// at a signed type and refuses at an unsigned one; a `u64` above 2^63 is held
-/// as its bit pattern and read back unsigned ([`fold_exact`]). Comparisons
-/// return a truth word; conversions are value-domain identities (width is a
+/// An integer operation ([`LeafOp::Int`]) runs through the exact fold at the
+/// site's scalar and is [`EvalError::Refused`] where that fold refuses: `0 - 1`
+/// is `-1` at `i64` and a refusal at `u8`. It needs the site, so without one it
+/// is [`EvalError::Unresolved`], never a guess at a width. Comparisons return a
+/// truth word; conversions are value-domain identities (width is a
 /// `load`/`store` concern). A leaf outside the scalar set — the memory family,
 /// or an [`LeafOp::Unknown`] opcode — is [`EvalError::Unresolved`] (fail-soft,
 /// no fabricated value).
 pub(crate) fn fold_scalar_op(
     op: LeafOp,
     args: &[Value],
-    repr: Option<LeafRepr>,
+    site: Option<(FnId, CallScalar)>,
 ) -> Result<Value, EvalError> {
-    if let Some(exact) = fold_exact(op, args, repr) {
-        return exact.map(Value::Int);
+    if let LeafOp::Int(int, arity) = op {
+        let (leaf, scalar) = site
+            .filter(|(_, s)| !s.repr.float)
+            .ok_or(EvalError::Unresolved)?;
+        let held = match (arity, args) {
+            (Arity::Binary, [a, b]) => fold_int(int, scalar.repr, a.as_int()?, b.as_int()?),
+            (Arity::Negation, [a]) => fold_neg(scalar.repr, a.as_int()?),
+            _ => return Err(EvalError::BadOperand),
+        };
+        return held.map(Value::Int).map_err(|why| {
+            EvalError::Refused(LeafRefusal {
+                why,
+                leaf,
+                scalar: scalar.ty,
+            })
+        });
     }
     // Unary leaves.
     if let [a] = args {
@@ -540,15 +562,9 @@ pub(crate) fn fold_scalar_op(
     };
     let (a, b) = (a.as_int()?, b.as_int()?);
     let out = match op {
-        LeafOp::UDiv if b != 0 => ((a as u64) / (b as u64)) as i64,
-        // `i64::MIN % -1` is exactly 0, which is what `wrapping_rem` answers.
-        LeafOp::SRem if b != 0 => a.wrapping_rem(b),
-        LeafOp::URem if b != 0 => ((a as u64) % (b as u64)) as i64,
         LeafOp::BAnd => a & b,
         LeafOp::BOr => a | b,
         LeafOp::BXor => a ^ b,
-        LeafOp::SShr => a.wrapping_shr(b as u32),
-        LeafOp::UShr => ((a as u64).wrapping_shr(b as u32)) as i64,
         LeafOp::IcmpEq => i64::from(a == b),
         LeafOp::IcmpNe => i64::from(a != b),
         LeafOp::IcmpSlt => i64::from(a < b),
@@ -564,191 +580,52 @@ pub(crate) fn fold_scalar_op(
     Ok(Value::Int(out))
 }
 
-/// One reading of a 64-bit held value: the bit width and signedness an
-/// operand is interpreted at.
-#[derive(Clone, Copy)]
-struct Reading {
-    size: u32,
-    signed: bool,
-}
-
-impl Reading {
-    /// The value `held` names at this reading: its low `size` bits,
-    /// sign-extended when signed. That is the machine's own view of an operand
-    /// in a `size`-bit register, so a byte loaded zero-extended as `255` reads
-    /// back `-1` at `i8`.
-    fn read(self, held: i64) -> i128 {
-        let spare = 64 - self.size;
-        let bits = ((held as u64) << spare) >> spare;
-        if self.signed {
-            i128::from(((bits << spare) as i64) >> spare)
-        } else {
-            i128::from(bits)
-        }
-    }
-
-    /// Whether `exact` is a value of this reading's type.
-    fn holds(self, exact: i128) -> bool {
-        if self.signed {
-            let half = 1i128 << (self.size - 1);
-            (-half..half).contains(&exact)
-        } else {
-            (0..1i128 << self.size).contains(&exact)
-        }
-    }
-
-    /// `exact`, already known to fit, held canonically: a signed value as
-    /// itself, an unsigned one as its bit pattern (a `u64` past 2^63 is a
-    /// negative `i64`).
-    fn hold(self, exact: i128) -> i64 {
-        if self.signed {
-            exact as i64
-        } else {
-            exact as u64 as i64
-        }
-    }
-}
-
-/// The exact fold of an integer arithmetic leaf, or `None` when `op` is not
-/// one (the caller's plain fold takes it). `Some(Err(Overflow))` when no
-/// admitted reading holds the exact result.
-///
-/// With a turbofish scalar the reading is that scalar's `{ size, signed }`.
-/// Without one (`Floor::address_at`, whose body is a bare `intrinsic.iadd`, or
-/// a leaf reached as a method target) the operands are a 64-bit word of either
-/// signedness, and the fold refuses only a result neither reading holds.
-/// `sdiv` is signed by definition, so it is only ever read signed.
-fn fold_exact(
-    op: LeafOp,
-    args: &[Value],
-    repr: Option<LeafRepr>,
-) -> Option<Result<i64, EvalError>> {
-    if !matches!(
-        op,
-        LeafOp::IAdd | LeafOp::ISub | LeafOp::IMul | LeafOp::INeg | LeafOp::IShl | LeafOp::SDiv
-    ) {
-        return None;
-    }
-    let held: Vec<i64> = match args.iter().map(Value::as_int).collect() {
-        Ok(held) => held,
-        Err(e) => return Some(Err(e)),
-    };
-    let word = |signed| Reading { size: 64, signed };
-    let readings = match repr {
-        Some(r) if !r.float && (1..=64).contains(&r.size) => vec![Reading {
-            size: r.size as u32,
-            signed: r.signed,
-        }],
-        _ if op == LeafOp::SDiv => vec![word(true)],
-        _ => vec![word(true), word(false)],
-    };
-    for reading in readings {
-        match exact_at(op, &held, reading) {
-            Err(e) => return Some(Err(e)),
-            Ok(Some(v)) if reading.holds(v) => return Some(Ok(reading.hold(v))),
-            Ok(_) => {}
-        }
-    }
-    Some(Err(EvalError::Overflow))
-}
-
-/// `op` over `held` read at `reading`, computed exactly in `i128`. `Ok(None)`
-/// when even `i128` cannot hold it (a `u64 x u64` product) or a shift count is
-/// not below the width: a result no reading holds.
-fn exact_at(op: LeafOp, held: &[i64], reading: Reading) -> Result<Option<i128>, EvalError> {
-    match (op, held) {
-        (LeafOp::INeg, [a]) => Ok(reading.read(*a).checked_neg()),
-        (LeafOp::IAdd, [a, b]) => Ok(reading.read(*a).checked_add(reading.read(*b))),
-        (LeafOp::ISub, [a, b]) => Ok(reading.read(*a).checked_sub(reading.read(*b))),
-        (LeafOp::IMul, [a, b]) => Ok(reading.read(*a).checked_mul(reading.read(*b))),
-        (LeafOp::SDiv, [a, b]) => match reading.read(*b) {
-            0 => Err(EvalError::Unresolved),
-            d => Ok(reading.read(*a).checked_div(d)),
-        },
-        (LeafOp::IShl, [a, n]) => {
-            let n = reading.read(*n);
-            Ok((0..i128::from(reading.size))
-                .contains(&n)
-                .then(|| reading.read(*a).checked_mul(1i128 << n))
-                .flatten())
-        }
-        _ => Err(EvalError::BadOperand),
-    }
-}
-
 #[cfg(test)]
-mod exact_fold_tests {
-    //! The exact integer fold: every arithmetic leaf lands inside the scalar its
-    //! call site names or refuses, and nothing in range is refused.
-    use super::{EvalError, LeafOp, LeafRepr, Value, fold_scalar_op};
+mod int_leaf_tests {
+    //! An integer leaf folds through the exact fold at its call's scalar, names
+    //! itself when it refuses, and folds nothing without a scalar.
+    use super::{CallScalar, EvalError, LeafOp, LeafRefusal, Value, fold_scalar_op, leaf_op};
+    use ck_hir::{FnId, IntRefusal, LeafRepr, TypeId};
 
-    const I64: LeafRepr = LeafRepr {
-        size: 64,
-        signed: true,
-        float: false,
-    };
-    const I8: LeafRepr = LeafRepr {
-        size: 8,
-        signed: true,
-        float: false,
+    const LEAF: FnId = FnId(7);
+    const U8: CallScalar = CallScalar {
+        ty: TypeId(3),
+        repr: LeafRepr {
+            size: 8,
+            signed: false,
+            float: false,
+        },
     };
 
-    fn fold(op: LeafOp, args: &[i64], repr: Option<LeafRepr>) -> Result<Value, EvalError> {
+    fn fold(
+        opcode: &str,
+        args: &[i64],
+        site: Option<(FnId, CallScalar)>,
+    ) -> Result<Value, EvalError> {
         let args: Vec<Value> = args.iter().map(|&n| Value::Int(n)).collect();
-        fold_scalar_op(op, &args, repr)
+        fold_scalar_op(leaf_op(opcode), &args, site)
     }
 
     #[test]
-    fn a_signed_result_below_zero_folds() {
-        assert_eq!(fold(LeafOp::ISub, &[0, 1], Some(I64)), Ok(Value::Int(-1)));
-    }
-
-    #[test]
-    fn a_result_past_the_type_refuses() {
-        let over = Err(EvalError::Overflow);
-        assert_eq!(fold(LeafOp::IAdd, &[i64::MAX, 1], Some(I64)), over);
-        assert_eq!(fold(LeafOp::IMul, &[1 << 23, 1 << 40], Some(I64)), over);
-        assert_eq!(fold(LeafOp::INeg, &[i64::MIN], Some(I64)), over);
-        assert_eq!(fold(LeafOp::SDiv, &[i64::MIN, -1], Some(I64)), over);
-        assert_eq!(fold(LeafOp::IShl, &[1, 63], Some(I64)), over);
-        assert_eq!(fold(LeafOp::IShl, &[1, 64], Some(I64)), over);
-        let u8 = LeafRepr::unsigned_word(8);
-        assert_eq!(fold(LeafOp::IAdd, &[255, 1], Some(u8)), over);
-        assert_eq!(fold(LeafOp::ISub, &[0, 1], Some(u8)), over);
-    }
-
-    #[test]
-    fn a_u64_past_two_to_the_63_is_held_as_its_bit_pattern() {
-        let u64 = LeafRepr::unsigned_word(64);
-        let half = i64::MIN; // 2^63 as a bit pattern
+    fn a_refusal_names_the_leaf_and_its_scalar() {
         assert_eq!(
-            fold(LeafOp::IAdd, &[half, 1], Some(u64)),
-            Ok(Value::Int(half + 1))
+            fold("iadd", &[254, 1], Some((LEAF, U8))),
+            Ok(Value::Int(255))
         );
         assert_eq!(
-            fold(LeafOp::IAdd, &[-1, 1], Some(u64)),
-            Err(EvalError::Overflow)
+            fold("iadd", &[255, 1], Some((LEAF, U8))),
+            Err(EvalError::Refused(LeafRefusal {
+                why: IntRefusal::Overflow,
+                leaf: LEAF,
+                scalar: U8.ty,
+            }))
         );
+        assert_eq!(fold("ineg", &[0], Some((LEAF, U8))), Ok(Value::Int(0)));
     }
 
     #[test]
-    fn a_sub_word_operand_reads_its_own_bits() {
-        // A byte loaded zero-extended as 255 is -1 at `i8`.
-        assert_eq!(fold(LeafOp::IAdd, &[255, 1], Some(I8)), Ok(Value::Int(0)));
-        assert_eq!(
-            fold(LeafOp::IAdd, &[127, 1], Some(I8)),
-            Err(EvalError::Overflow)
-        );
-    }
-
-    #[test]
-    fn a_word_without_a_turbofish_refuses_only_what_no_reading_holds() {
-        assert_eq!(fold(LeafOp::ISub, &[0, 1], None), Ok(Value::Int(-1)));
-        let top = u64::MAX as i64;
-        assert_eq!(fold(LeafOp::IAdd, &[top - 1, 1], None), Ok(Value::Int(top)));
-        assert_eq!(
-            fold(LeafOp::IMul, &[i64::MIN, 2], None),
-            Err(EvalError::Overflow)
-        );
+    fn an_integer_leaf_without_a_scalar_folds_nothing() {
+        assert_eq!(fold("isub", &[0, 1], None), Err(EvalError::Unresolved));
+        assert!(matches!(leaf_op("band"), LeafOp::BAnd));
     }
 }

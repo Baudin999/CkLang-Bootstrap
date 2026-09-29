@@ -348,9 +348,16 @@ pub(crate) fn value_slot_expr(
     if node.kind != SyntaxKind::GenericValueExpr {
         return None;
     }
-    let folded = ck_resolve::fold_generic_value_expr(node, src, scope, interner)?;
-    let value = u64::try_from(folded).ok()?;
     let (name, ty) = value_param_binding(param, scope, interner);
+    // The arithmetic runs at the slot's own scalar (`Size`), the type the
+    // number is a value of.
+    let repr = match &ty {
+        Ty::Nominal { id, .. } => interner.leaf_repr(*id),
+        _ => None,
+    }
+    .filter(|repr| !repr.float)?;
+    let folded = ck_resolve::fold_generic_value_expr(node, src, (scope, repr), interner)?;
+    let value = u64::try_from(folded).ok()?;
     Some(Ty::Value {
         name,
         ty: Box::new(ty),

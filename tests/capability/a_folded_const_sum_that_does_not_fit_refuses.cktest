@@ -7,10 +7,10 @@
 // Law:     owner ruling 2026-09-29: the rule covers "anything that folds to a
 //          constant at compile time". Known means one thing in this compiler,
 //          the module-`const` frame of `ck_resolve::const_values` (literals,
-//          folded `const`s, parentheses, `+ - * / %` under checked
-//          arithmetic). The checker walks the HIR shape of that frame
-//          (`ck_types::known_value`) and hands the arithmetic back to
-//          `ck_resolve::fold_arith`, so 256 is the number a `const` initializer
+//          folded `const`s, parentheses, `+ - * / %` through the one exact
+//          integer fold). The checker walks the HIR shape of that frame
+//          (`ck_types::known_value`) and does the arithmetic by the same fold
+//          (`ck_hir::exact_int`), so 256 is the number a `const` initializer
 //          spelling the same sum would fold to.
 // Position: the general postfix coercion over a `+` of a `const` and a
 //           literal.

@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — the `const` does not fold, and its use refuses.
+// CELL: a `u8` const whose final answer, 200, is a byte, but whose first
+//       step, 200 + 100, is not.
+//
+// Law:     V5, "integers have one semantics": the module-`const` fold runs
+//          each step at the const's declared scalar through the one exact
+//          integer fold, as the program's own `u8` arithmetic would. That
+//          arithmetic refuses at 300, so the fold has no answer, and a
+//          reference to the const is `ConstUnfoldable` rather than a number
+//          the program could not have computed.
+// Position: a `const` initializer, read back through a coercion.
+//
+// Discriminates: before V5 the fold computed the whole expression in `i64`,
+// settled 200, and the program ran to 200.
+
+mod Main
+
+const B: u8 = (200 + 100) - 100;
+
+fn main() -> Int {
+  (B)::Int
+}
+
+# capability
+
+lower: ConstUnfoldable

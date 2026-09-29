@@ -33,7 +33,7 @@ pub use const_value::{ConstExpr, ConstValue, ParamBound};
 mod bounded_eval;
 mod bounded_eval_model;
 pub use bounded_eval::BoundedEvaluator;
-pub use bounded_eval_model::{EvalError, Value};
+pub use bounded_eval_model::{CallScalar, EvalError, LeafRefusal, Value};
 mod const_eval;
 mod prepared_body;
 pub use const_eval::ConstEvalBodies;

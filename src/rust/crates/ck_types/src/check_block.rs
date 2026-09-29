@@ -374,7 +374,7 @@ impl Walker<'_> {
         }
         if let Some(known) = self.known_int(value) {
             crate::coerce::refuse_unfit_known(
-                known.into(),
+                i128::from(known),
                 ann,
                 span,
                 self.interner,

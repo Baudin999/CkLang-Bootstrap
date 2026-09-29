@@ -91,46 +91,6 @@ impl LeafRepr {
         !self.float && self.size == 64
     }
 
-    /// The inclusive integer range this repr holds, or `None` for a float repr,
-    /// which holds no integer by this law. A signed repr of `size` bits holds
-    /// `-2^(size-1) ..= 2^(size-1) - 1`; an unsigned one holds `0 ..= 2^size - 1`,
-    /// capped at the `i64` word the compiler folds in, so `u64` answers the
-    /// non-negative half of the word.
-    #[must_use]
-    pub const fn int_range(self) -> Option<(i64, i64)> {
-        if self.float {
-            return None;
-        }
-        if self.size >= 64 {
-            return Some(if self.signed {
-                (i64::MIN, i64::MAX)
-            } else {
-                (0, i64::MAX)
-            });
-        }
-        let span = 1i64 << self.size;
-        Some(if self.signed {
-            (-(span / 2), span / 2 - 1)
-        } else {
-            (0, span - 1)
-        })
-    }
-
-    /// Whether a value the compiler KNOWS (a literal, a folded `const`, a
-    /// folded expression over them) fits this repr exactly. The ONE fit law
-    /// of Law 4 at compile time, owner ruling 2026-09-29: a known value that
-    /// does not fit its target is refused, never truncated. The `const`
-    /// admission (`ck_driver::compile::const_fold`) and the checker's two
-    /// coercion spellings (`let x: u8 = 258`, `258::u8`, and element-wise for a
-    /// list literal) all ask this one question.
-    #[must_use]
-    pub const fn holds_int(self, bits: i64) -> bool {
-        match self.int_range() {
-            Some((lo, hi)) => bits >= lo && bits <= hi,
-            None => false,
-        }
-    }
-
     /// The repr's byte footprint in the static frame layout — the width half
     /// of the ONE generic `(float, size)` law: an int of ≤8 bits (incl. `bit`)
     /// is one byte, ≤16 two, ≤32 four, else eight; a float of ≤32 bits rides
@@ -425,42 +385,5 @@ impl Interner {
             default_int_leaf: self.default_int_leaf(),
             word_leaf: self.word_leaf(),
         }
-    }
-}
-
-#[cfg(test)]
-mod fit_tests {
-    use super::LeafRepr;
-
-    const fn int(size: u64, signed: bool) -> LeafRepr {
-        LeafRepr {
-            size,
-            signed,
-            float: false,
-        }
-    }
-
-    /// The edges of each class, both sides: the last value in, the first out.
-    #[test]
-    fn a_known_value_fits_exactly_its_repr_range() {
-        let u8 = int(8, false);
-        assert!(u8.holds_int(0) && u8.holds_int(255));
-        assert!(!u8.holds_int(256) && !u8.holds_int(-1));
-        let i8 = int(8, true);
-        assert!(i8.holds_int(-128) && i8.holds_int(127));
-        assert!(!i8.holds_int(128) && !i8.holds_int(-129));
-        let bit = int(1, false);
-        assert!(bit.holds_int(1) && !bit.holds_int(2));
-        let u64 = int(64, false);
-        assert!(u64.holds_int(i64::MAX) && !u64.holds_int(-1));
-        assert!(int(64, true).holds_int(i64::MIN));
-    }
-
-    /// A float repr holds no integer by this law: int into float is a
-    /// cross-class conversion, never a fit question.
-    #[test]
-    fn a_float_repr_holds_no_integer() {
-        assert_eq!(LeafRepr::word_float().int_range(), None);
-        assert!(!LeafRepr::word_float().holds_int(0));
     }
 }

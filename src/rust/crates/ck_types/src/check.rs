@@ -520,12 +520,9 @@ impl Walker<'_> {
                     method_span,
                     &args,
                 );
-                // An operator over known operands must fit its own type.
-                match args.as_slice() {
-                    [] => self.refuse_unfit_negation(method, receiver, ty, expr.span),
-                    &[lhs] => self.refuse_unfit_infix(method, lhs, receiver, ty, expr.span),
-                    _ => ty,
-                }
+                // An operator over known operands must have an answer at its
+                // own type.
+                self.refuse_unfit_known_op(id, ty, expr.span)
             }
             ExprKind::List { elements } => self.synth_list_at(elements, expr.span),
             // The structural `Tuple` literal synthesizes `(| T1, T2 |)` over its

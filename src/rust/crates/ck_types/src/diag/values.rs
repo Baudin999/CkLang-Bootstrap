@@ -229,18 +229,17 @@ pub fn e0752(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
 
 /// **E0748** — a **computed size overflow** (const-parameterised impl generics,
 /// OQ#25 / `plan_parameters.md` §5). A size-generic impl head's result arithmetic
-/// evaluated to a value above `Size::MAX` (`u16`, 65535) at this call — e.g. a
-/// `++` whose operand bounds sum past the ceiling. The computed bound is exact
-/// (constraint C), never bucketed, so the overflow is a hard error at the
-/// instantiation site rather than a silent truncation.
+/// has a step with no `Size` answer at this call — a `++` whose operand bounds
+/// sum past 65535, or a difference below zero. The size is folded by the one
+/// exact integer fold at `Size`'s own scalar, so the refusal is the one the
+/// program's `Size` arithmetic would meet, at the instantiation site rather
+/// than a silent wrap.
 #[must_use]
-pub fn e0748(value: u64, primary: Span) -> Diagnostic {
+pub fn e0748(primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0748",
-        format!(
-            "this computes a size of {value}, over the `Size` maximum of 65535 \
-             (`u16`); a computed bound is exact, never truncated"
-        ),
+        "this size arithmetic leaves `Size` (`u16`, 0 to 65535); a computed bound is \
+         exact, never wrapped or truncated",
         primary,
     )
 }
@@ -276,8 +275,9 @@ pub fn e0749(
 /// coerced into (owner ruling 2026-09-29: "we need to be explicit"). The value
 /// is an integer literal or a fold over literals and `const`s
 /// ([`crate::known_value`]); the target is the type of a `let` slot, a `::`
-/// coercion, a list slot's element type, or the type an operator over known
-/// values computes in (`200::u8 + 100::u8` is 300, no `u8`). Law 4 both directions: nothing
+/// coercion, a list slot's element type, or an operator's own type, where the
+/// value is the operator's exact answer (`9223372036854775807 + 1` is 2^63, and
+/// `Int` holds no such value). Law 4 both directions: nothing
 /// truncates, so `let x: u8 = 258;` is refused rather than holding 2. The range
 /// is the target leaf's own ([`ck_hir::LeafRepr::int_range`]). Runtime
 /// narrowing of a value the compiler cannot see (`(n)::u8`) never reaches here.
@@ -286,7 +286,7 @@ pub fn e0749(
 pub fn e0764(
     value: i128,
     target: &Ty,
-    range: (i64, i64),
+    range: (i128, i128),
     primary: Span,
     interner: &Interner,
 ) -> Diagnostic {

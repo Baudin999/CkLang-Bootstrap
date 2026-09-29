@@ -5,9 +5,9 @@
 // CELL: a `const` whose initializer negates `i64::MIN`.
 //
 // Law:     Law 4: the fold is exact or absent. `-(i64::MIN)` has no `Int`
-//          answer, so `ck_resolve::fold_prefix` uses `checked_neg` and the
-//          const stays out of the table, exactly as `const M: Int =
-//          9223372036854775807 + 1` does through `fold_arith`. A reference to
+//          answer at `Int`, so the one exact integer fold (`ck_hir::fold_neg`)
+//          refuses it and the const stays out of the table, exactly as
+//          `const M: Int = 9223372036854775807 + 1` does. A reference to
 //          it is the spanned `LowerError::ConstUnfoldable`, never a wrapped
 //          `i64::MIN`.
 // Position: the use site; the declaration alone refuses nothing.

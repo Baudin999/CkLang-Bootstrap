@@ -15,7 +15,7 @@ use ck_hir::{
     PatternKind, Resolution, Stmt, StmtKind, Symbol, TypeId,
 };
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{BoundedEvaluator, ConstEvalBodies, EvalError, Value};
+use ck_types::{BoundedEvaluator, CallScalar, ConstEvalBodies, EvalError, Value};
 
 /// A source accumulator: appends a literal's text and hands back the span that
 /// covers it, so the evaluator can read the value back from the span (the HIR
@@ -44,6 +44,13 @@ const IADD: FnId = FnId(10);
 const ADD_IMPL: FnId = FnId(11);
 const STORE: FnId = FnId(12);
 const LOAD: FnId = FnId(13);
+
+/// The `Int` word an integer leaf runs at: the scalar a real compile settles
+/// for every floor-leaf call from its turbofish or its result type.
+const WORD: CallScalar = CallScalar {
+    ty: TypeId(0),
+    repr: LeafRepr::word_int(),
+};
 
 /// A leaf provider carrying the scalar-arithmetic + memory opcodes the tests
 /// fold through.
@@ -76,10 +83,39 @@ fn scalar_call_over_literals_folds_by_opcode() {
     );
     p.insert_body(CALLER, b.finish(call));
     p.insert_src(CALLER, src.finish());
+    p.insert_call_scalar(CALLER, call, WORD);
 
     p.prepare();
     let mut ev = BoundedEvaluator::new(&p);
     assert_eq!(ev.evaluate(CALLER, vec![]), Ok(Value::Int(7)));
+}
+
+/// The same `iadd` with no scalar settled for its call folds nothing: an
+/// integer leaf runs at a type, and the evaluator never guesses one.
+#[test]
+fn an_integer_leaf_with_no_scalar_folds_nothing() {
+    let mut p = base_provider();
+    let mut src = Src::default();
+    let mut b = BodyBuilder::new();
+    let a = b.alloc(ExprKind::Lit(Lit::Int), src.span("3"));
+    let c = b.alloc(ExprKind::Lit(Lit::Int), src.span("4"));
+    let callee = b.alloc(
+        ExprKind::Ref(Resolution::Item(ItemRef::Fn(IADD))),
+        src.span("iadd"),
+    );
+    let call = b.alloc(
+        ExprKind::Call {
+            callee,
+            args: vec![a, c],
+        },
+        src.span("call"),
+    );
+    p.insert_body(CALLER, b.finish(call));
+    p.insert_src(CALLER, src.finish());
+
+    p.prepare();
+    let mut ev = BoundedEvaluator::new(&p);
+    assert_eq!(ev.evaluate(CALLER, vec![]), Err(EvalError::Unresolved));
 }
 
 /// `a + b` — a data-last `MethodCall` — resolves through its recorded impl
@@ -103,6 +139,7 @@ fn method_call_resolves_data_last() {
     );
     p.insert_body(ADD_IMPL, ib.finish(icall));
     p.insert_src(ADD_IMPL, Arc::from(""));
+    p.insert_call_scalar(ADD_IMPL, icall, WORD);
 
     // caller: `5 + 9` → MethodCall{ receiver: 9, args: [5] }.
     let mut src = Src::default();
@@ -261,9 +298,12 @@ fn memory_store_load_roundtrips_a_word() {
     );
     p.insert_body(CALLER, b.finish(block));
     p.insert_src(CALLER, src.finish());
-    // Both memory calls move a full 8-byte word.
-    p.insert_call_repr(CALLER, store_call, LeafRepr::word_int());
-    p.insert_call_repr(CALLER, load_call, LeafRepr::word_int());
+    // Both memory calls move a full 8-byte word, and each handle's `iadd`
+    // runs at the address word.
+    p.insert_call_scalar(CALLER, store_call, WORD);
+    p.insert_call_scalar(CALLER, load_call, WORD);
+    p.insert_call_scalar(CALLER, h_store, WORD);
+    p.insert_call_scalar(CALLER, h_load, WORD);
 
     p.prepare();
     let mut ev = BoundedEvaluator::new(&p);

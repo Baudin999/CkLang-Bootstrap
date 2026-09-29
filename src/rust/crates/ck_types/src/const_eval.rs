@@ -17,12 +17,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use ck_hir::{
-    Body, ExprId, ExprKind, FnId, Interner, ItemRef, LeafRepr, LocalId, Resolution, Symbol, TypeId,
+    Arity, Body, ExprId, ExprKind, FnId, IntOp, IntRefusal, Interner, ItemRef, LeafRepr, LocalId,
+    Resolution, Symbol, TypeId, fold_int, fold_neg,
 };
 use ck_span::Span;
 
 use crate::Ty;
-use crate::bounded_eval_model::leaf_op;
+use crate::bounded_eval_model::{CallScalar, leaf_op};
 use crate::coherence::ProjectCoherenceTable;
 use crate::coherence_key::SlotKey;
 use crate::const_value::{ConstExpr, ConstValue};
@@ -33,10 +34,6 @@ use crate::trait_methods::TraitMethodTable;
 /// over the fold chain (`add` impl body → `Floor::iadd` leaf is depth 2). Over
 /// it → [`ConstEvalErr::Unresolvable`].
 const MAX_FOLD_DEPTH: u32 = 32;
-
-/// The upper bound of a `Size` value (`u16::MAX`) — a computed size above it is
-/// the overflow error (**E0748**, constraint B).
-pub(crate) const SIZE_MAX: u64 = u16::MAX as u64;
 
 /// The lowered bodies + floor opcodes the const-eval engine folds through,
 /// gathered project-globally (across every page) so a cross-page impl / floor
@@ -76,11 +73,12 @@ pub struct ConstEvalBodies {
     /// through the selected `add` impl. Empty for the size-arith fold path,
     /// which never interprets a `MethodCall`.
     method_targets: HashMap<FnId, HashMap<ExprId, FnId>>,
-    /// Per-fn turbofish scalars: within fn `F`, the floor-leaf `Call` at
-    /// [`ExprId`] `e` (`Floor::load::<u8>`, `Floor::iadd::<i64>`) is at scalar
-    /// `r`. A memory leaf moves `r.byte_width()` bytes; an arithmetic leaf's
-    /// exact result must fit `r`. The HIR `Call` node carries no turbofish.
-    call_reprs: HashMap<FnId, HashMap<ExprId, LeafRepr>>,
+    /// Per-fn floor-leaf scalars: within fn `F`, the floor-leaf `Call` at
+    /// [`ExprId`] `e` (`Floor::load::<u8>`, `Floor::iadd::<i64>`,
+    /// `Floor::address_at`) runs at scalar `s`. A memory leaf moves
+    /// `s.repr.byte_width()` bytes; an integer leaf's exact result must be a
+    /// value of `s`. The HIR `Call` node carries no turbofish.
+    call_scalars: HashMap<FnId, HashMap<ExprId, CallScalar>>,
     /// Per-fn variant-arm heads: within fn `F`, the variant match-arm pattern
     /// at [`Span`] `s` names variant [`TypeId`] `t`. The head is read off the
     /// CST (`read_variant_pattern_head`) — it is not in the HIR pattern — so
@@ -130,10 +128,13 @@ impl ConstEvalBodies {
             .insert(call, target);
     }
 
-    /// Record that the floor-leaf `Call` at `call` inside fn `fn_id` names the
-    /// turbofish scalar `repr`.
-    pub fn insert_call_repr(&mut self, fn_id: FnId, call: ExprId, repr: LeafRepr) {
-        self.call_reprs.entry(fn_id).or_default().insert(call, repr);
+    /// Record that the floor-leaf `Call` at `call` inside fn `fn_id` runs at
+    /// `scalar`.
+    pub fn insert_call_scalar(&mut self, fn_id: FnId, call: ExprId, scalar: CallScalar) {
+        self.call_scalars
+            .entry(fn_id)
+            .or_default()
+            .insert(call, scalar);
     }
 
     /// Record that the variant match-arm pattern at `span` inside fn `fn_id`
@@ -175,7 +176,7 @@ impl ConstEvalBodies {
             let slot = slots.slot_of(fn_id);
             let facts = BodyFacts {
                 targets: self.method_targets.get(&fn_id),
-                reprs: self.call_reprs.get(&fn_id),
+                scalars: self.call_scalars.get(&fn_id),
                 heads: self.variant_heads.get(&fn_id),
             };
             let src = srcs.get(&fn_id).map_or("", AsRef::as_ref);
@@ -297,7 +298,7 @@ pub(crate) struct ConstEvalCtx<'a> {
 }
 
 /// A const-fold failure — a non-constant parameter, an unresolvable fold step
-/// (outside the closed foldable set), or a computed size over [`SIZE_MAX`].
+/// (outside the closed foldable set), or a computed size `Size` does not hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ConstEvalErr {
     /// A parameter reference with no binding in the capture env.
@@ -305,8 +306,9 @@ pub(crate) enum ConstEvalErr {
     /// The fold reached a shape outside the closed foldable set (a body the
     /// engine cannot interpret, an unresolved method, a missing body).
     Unresolvable,
-    /// The computed value exceeded [`SIZE_MAX`] (**E0748**). Carries the value.
-    Overflow(u64),
+    /// A step of the size arithmetic has no answer at the size's scalar
+    /// (**E0748**): `40000 + 40000` at `Size`, or `0 - 1`.
+    Overflow,
 }
 
 /// Rebuild `ty`, const-evaluating every symbolic value argument
@@ -328,9 +330,6 @@ pub(crate) fn subst_and_eval_ty(
         } => {
             let arith_id = scalar_id(decl_ty);
             let v = eval(expr, env, arith_id, cx)?;
-            if v > SIZE_MAX {
-                return Err(ConstEvalErr::Overflow(v));
-            }
             Ok(Ty::Value {
                 name: *name,
                 ty: decl_ty.clone(),
@@ -359,7 +358,8 @@ fn scalar_id(decl_ty: &Ty) -> Option<TypeId> {
 
 /// Evaluate one symbolic value expression to a concrete `u64` over the capture
 /// `env`. `arith_id` is the scalar type the arithmetic ranges over (`u16` for a
-/// `Size`), used to select the operator impl by its operand pair.
+/// `Size`), used to select the operator impl by its operand pair and to run
+/// every step of it at that scalar's repr.
 fn eval(
     expr: &ConstExpr,
     env: &[(Symbol, u64)],
@@ -379,8 +379,12 @@ fn eval(
                 .map(|a| eval(a, env, arith_id, cx))
                 .collect::<Result<_, _>>()?;
             let arith_id = arith_id.ok_or(ConstEvalErr::Unresolvable)?;
+            let repr = cx
+                .interner
+                .leaf_repr(arith_id)
+                .ok_or(ConstEvalErr::Unresolvable)?;
             let fn_id = resolve_method_impl(*method, arith_id, vals.len(), cx)?;
-            interpret_fn(fn_id, &vals, cx, 0)
+            interpret_fn(fn_id, &vals, repr, cx, 0)
         }
     }
 }
@@ -416,12 +420,14 @@ fn resolve_method_impl(
         .ok_or(ConstEvalErr::Unresolvable)
 }
 
-/// Interpret a resolved fn over concrete argument values. An intrinsic fn folds
-/// by its opcode; any other fn interprets its lowered body (a `Floor::iadd(a,
-/// b)` call chain), its parameters bound positionally to `args`.
+/// Interpret a resolved fn over concrete argument values, every integer step at
+/// `repr`. An intrinsic fn folds by its opcode; any other fn interprets its
+/// lowered body (a `Floor::iadd(a, b)` call chain), its parameters bound
+/// positionally to `args`.
 fn interpret_fn(
     fn_id: FnId,
     args: &[u64],
+    repr: LeafRepr,
     cx: &ConstEvalCtx<'_>,
     depth: u32,
 ) -> Result<u64, ConstEvalErr> {
@@ -429,10 +435,10 @@ fn interpret_fn(
         return Err(ConstEvalErr::Unresolvable);
     }
     if let Some(opcode) = cx.bodies.opcode(fn_id) {
-        return fold_opcode(opcode, args);
+        return fold_opcode(opcode, args, repr);
     }
     let body = cx.bodies.body(fn_id).ok_or(ConstEvalErr::Unresolvable)?;
-    interpret_expr(body, body.root(), args, cx, depth + 1)
+    interpret_expr(body, body.root(), args, repr, cx, depth + 1)
 }
 
 /// Interpret one expression of a lowered body over the fn's parameter values.
@@ -443,6 +449,7 @@ fn interpret_expr(
     body: &Body,
     id: ck_hir::ExprId,
     params: &[u64],
+    repr: LeafRepr,
     cx: &ConstEvalCtx<'_>,
     depth: u32,
 ) -> Result<u64, ConstEvalErr> {
@@ -458,14 +465,14 @@ fn interpret_expr(
             let callee_fn = fn_of(body, *callee)?;
             let arg_vals: Vec<u64> = args
                 .iter()
-                .map(|a| interpret_expr(body, *a, params, cx, depth + 1))
+                .map(|a| interpret_expr(body, *a, params, repr, cx, depth + 1))
                 .collect::<Result<_, _>>()?;
-            interpret_fn(callee_fn, &arg_vals, cx, depth + 1)
+            interpret_fn(callee_fn, &arg_vals, repr, cx, depth + 1)
         }
         ExprKind::Block {
             stmts,
             tail: Some(tail),
-        } if stmts.is_empty() => interpret_expr(body, *tail, params, cx, depth + 1),
+        } if stmts.is_empty() => interpret_expr(body, *tail, params, repr, cx, depth + 1),
         _ => Err(ConstEvalErr::Unresolvable),
     }
 }
@@ -480,24 +487,31 @@ fn fn_of(body: &Body, callee: ck_hir::ExprId) -> Result<FnId, ConstEvalErr> {
     }
 }
 
-/// The one sanctioned per-opcode fold table — the same 1:1 opcode map codegen
-/// emits (`ck_lower`'s `ScalarBinOp`), keyed by the floor opcode string. Wide
-/// `u64` arithmetic (no `u16` wrap), so a sum over `Size::MAX` surfaces as the
-/// overflow the caller gates on (E0748), never a silent wrap. Only the scalar
-/// arithmetic opcodes size expressions reach are folded; any other opcode is
-/// [`ConstEvalErr::Unresolvable`] (fail-soft, no fabricated value).
-fn fold_opcode(opcode: &str, args: &[u64]) -> Result<u64, ConstEvalErr> {
-    let [a, b] = args else {
-        return Err(ConstEvalErr::Unresolvable);
+/// A floor leaf's step of the size arithmetic, through the one exact integer
+/// fold ([`ck_hir::fold_int`]) at the size scalar's `repr`: a size is the
+/// number the program's own `Size` arithmetic computes, so a step past the
+/// scalar's maximum or below zero is [`ConstEvalErr::Overflow`] (E0748), never
+/// a wrap or a clamp. A leaf outside the integer set, or a division by zero,
+/// is [`ConstEvalErr::Unresolvable`] (fail-soft, no fabricated value).
+fn fold_opcode(opcode: &str, args: &[u64], repr: LeafRepr) -> Result<u64, ConstEvalErr> {
+    let (op, arity) = IntOp::of_opcode(opcode).ok_or(ConstEvalErr::Unresolvable)?;
+    // An operand the scalar does not hold is a size no step of this arithmetic
+    // could have produced.
+    let held = |v: &u64| {
+        repr.hold(i128::from(*v))
+            .map_err(|_| ConstEvalErr::Overflow)
     };
-    let (a, b) = (*a, *b);
-    match opcode {
-        "iadd" => Ok(a.wrapping_add(b)),
-        "isub" => Ok(a.saturating_sub(b)),
-        "imul" => Ok(a.wrapping_mul(b)),
-        "udiv" | "sdiv" if b != 0 => Ok(a / b),
-        "urem" | "srem" if b != 0 => Ok(a % b),
-        _ => Err(ConstEvalErr::Unresolvable),
+    let answer = match (arity, args) {
+        (Arity::Binary, [a, b]) => fold_int(op, repr, held(a)?, held(b)?),
+        (Arity::Negation, [a]) => fold_neg(repr, held(a)?),
+        _ => return Err(ConstEvalErr::Unresolvable),
+    };
+    match answer {
+        // A size is never negative: a signed size scalar's negative step is
+        // outside every size.
+        Ok(word) => u64::try_from(repr.read(word)).map_err(|_| ConstEvalErr::Overflow),
+        Err(IntRefusal::DivideByZero) => Err(ConstEvalErr::Unresolvable),
+        Err(IntRefusal::Overflow | IntRefusal::ShiftPastWidth) => Err(ConstEvalErr::Overflow),
     }
 }
 

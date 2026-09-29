@@ -426,6 +426,10 @@ pub(crate) mod tests {
         Span::new(FileId(0), BytePos(0), BytePos(0))
     }
 
+    fn type_data(name: Symbol) -> TypeData {
+        TypeData { name, span: span() }
+    }
+
     fn type_entry(name: Symbol, id: ck_hir::TypeId) -> SymbolEntry {
         SymbolEntry {
             name,
@@ -449,12 +453,12 @@ pub(crate) mod tests {
         let size_sym = interner.intern("Size");
         let size_param = interner.intern("size");
         let t_sym = interner.intern("T");
+        // `Size` is the `u16` leaf a value slot's arithmetic runs at.
+        let size_id = interner.alloc_type(type_data(size_sym));
+        interner.register_leaf(size_id, size_sym, ck_hir::LeafRepr::unsigned_word(16));
         let mut scope = ModuleScope::new(module);
         let name_sym = interner.intern("Name");
-        let name_id = interner.alloc_type(TypeData {
-            name: name_sym,
-            span: span(),
-        });
+        let name_id = interner.alloc_type(type_data(name_sym));
         interner.register_type_params(
             name_id,
             vec![GenericParamDecl {
@@ -464,10 +468,7 @@ pub(crate) mod tests {
         );
         scope.insert(type_entry(name_sym, name_id)).unwrap();
         let pair_sym = interner.intern("Pair");
-        let pair_id = interner.alloc_type(TypeData {
-            name: pair_sym,
-            span: span(),
-        });
+        let pair_id = interner.alloc_type(type_data(pair_sym));
         interner.register_type_params(
             pair_id,
             vec![
@@ -487,10 +488,7 @@ pub(crate) mod tests {
         // advance, because a dropped first argument re-reads the second against
         // slot 0 and blames a type argument for the value parameter.
         let value_first_sym = interner.intern("Pair2");
-        let value_first_id = interner.alloc_type(TypeData {
-            name: value_first_sym,
-            span: span(),
-        });
+        let value_first_id = interner.alloc_type(type_data(value_first_sym));
         interner.register_type_params(
             value_first_id,
             vec![

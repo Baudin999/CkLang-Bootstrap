@@ -492,7 +492,9 @@ impl Ord<Geo> {
 //    alike and differ by 4.8% at `M`, and a budget off by 4.8% is a quiet lie
 //    (Law 4). One marker, `iB`, and the prefix letter is a Char capture — no
 //    optional group, so the claim is clear of the optional-capture park
-//    (debt #71). A bare byte count is the ctor, `DataSize(4096)`. ──
+//    (debt #71). A bare byte count is the ctor, `DataSize(4096)`. The fold
+//    multiplies in `u64`, the type it answers: `16777215TiB` is a byte count
+//    `DataSize` holds, and `16777216TiB` (2^64) is refused, E0758. ──
 newtype DataSize = u64 composes Literal, Add, Ord, Equals
 
 impl Literal<DataSize> {
@@ -500,7 +502,7 @@ impl Literal<DataSize> {
    const pattern = `<n: digit+> <p: IEC>`                                  // 100MiB
    // 'K'=75 'M'=77 'G'=71; `IEC` admits exactly four letters, so the
    // wildcard arm is 'T'=84.
-   fn from_literal(x: (| n: Int, p: Char |)) -> DataSize = DataSize((x.n * match x.p::Int {
+   fn from_literal(x: (| n: Int, p: Char |)) -> DataSize = DataSize((x.n)::u64 * (match x.p::Int {
       75 -> 1024,
       77 -> 1048576,
       71 -> 1073741824,

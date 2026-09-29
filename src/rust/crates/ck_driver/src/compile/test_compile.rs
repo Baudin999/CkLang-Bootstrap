@@ -78,7 +78,9 @@ pub fn compile_tests_object(
         stdlib_files,
         crate::load::Files::TESTS,
     );
-    matcher.add_fold_overflow_refusals(&mut load.diagnostics, &load.loaded, app_root);
+    matcher
+        .fold_app_literals(&load.loaded, app_root)
+        .add_refusals(&mut load.diagnostics, &load.loaded);
     if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
