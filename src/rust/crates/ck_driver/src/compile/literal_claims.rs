@@ -522,7 +522,9 @@ pub(super) fn build_typed_literal_map(
                 continue;
             };
             let lexeme = &f.src[tl.span.start.to_usize()..tl.span.end.to_usize()];
-            let (Some(bits), Some(tid)) = (
+            // An `Overflow` never reaches here: E0758 stopped the build at the
+            // front end (`ClaimMatcher::add_fold_overflow_refusals`).
+            let (Ok(bits), Some(tid)) = (
                 matcher.fold(lexeme, claim),
                 resolve_claim_type(&claim.type_key, interner),
             ) else {

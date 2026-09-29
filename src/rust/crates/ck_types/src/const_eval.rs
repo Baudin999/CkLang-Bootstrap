@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use ck_hir::{
-    Body, ExprId, ExprKind, FnId, Interner, ItemRef, LocalId, Resolution, Symbol, TypeId,
+    Body, ExprId, ExprKind, FnId, Interner, ItemRef, LeafRepr, LocalId, Resolution, Symbol, TypeId,
 };
 use ck_span::Span;
 
@@ -76,11 +76,11 @@ pub struct ConstEvalBodies {
     /// through the selected `add` impl. Empty for the size-arith fold path,
     /// which never interprets a `MethodCall`.
     method_targets: HashMap<FnId, HashMap<ExprId, FnId>>,
-    /// Per-fn turbofish byte-widths: within fn `F`, the memory `Call` at
-    /// [`ExprId`] `e` (`Floor::load::<u8>` / `store::<Int>`) moves `w` bytes.
-    /// The width is the call's type argument (`generic_insts`), read to the
-    /// scalar leaf's `byte_width`; the HIR `Call` node carries no turbofish.
-    call_widths: HashMap<FnId, HashMap<ExprId, u32>>,
+    /// Per-fn turbofish scalars: within fn `F`, the floor-leaf `Call` at
+    /// [`ExprId`] `e` (`Floor::load::<u8>`, `Floor::iadd::<i64>`) is at scalar
+    /// `r`. A memory leaf moves `r.byte_width()` bytes; an arithmetic leaf's
+    /// exact result must fit `r`. The HIR `Call` node carries no turbofish.
+    call_reprs: HashMap<FnId, HashMap<ExprId, LeafRepr>>,
     /// Per-fn variant-arm heads: within fn `F`, the variant match-arm pattern
     /// at [`Span`] `s` names variant [`TypeId`] `t`. The head is read off the
     /// CST (`read_variant_pattern_head`) — it is not in the HIR pattern — so
@@ -130,13 +130,10 @@ impl ConstEvalBodies {
             .insert(call, target);
     }
 
-    /// Record that the memory `Call` at `call` inside fn `fn_id` moves `width`
-    /// bytes (its turbofish scalar's `byte_width`).
-    pub fn insert_call_width(&mut self, fn_id: FnId, call: ExprId, width: u32) {
-        self.call_widths
-            .entry(fn_id)
-            .or_default()
-            .insert(call, width);
+    /// Record that the floor-leaf `Call` at `call` inside fn `fn_id` names the
+    /// turbofish scalar `repr`.
+    pub fn insert_call_repr(&mut self, fn_id: FnId, call: ExprId, repr: LeafRepr) {
+        self.call_reprs.entry(fn_id).or_default().insert(call, repr);
     }
 
     /// Record that the variant match-arm pattern at `span` inside fn `fn_id`
@@ -178,7 +175,7 @@ impl ConstEvalBodies {
             let slot = slots.slot_of(fn_id);
             let facts = BodyFacts {
                 targets: self.method_targets.get(&fn_id),
-                widths: self.call_widths.get(&fn_id),
+                reprs: self.call_reprs.get(&fn_id),
                 heads: self.variant_heads.get(&fn_id),
             };
             let src = srcs.get(&fn_id).map_or("", AsRef::as_ref);

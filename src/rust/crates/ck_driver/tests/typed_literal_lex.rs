@@ -115,7 +115,7 @@ fn a_grouped_money_literal_lexes_whole_and_folds_past_its_separator() {
         assert_eq!(claim.type_key, type_key);
         assert_eq!(
             matcher.fold(text, claim),
-            Some(100_050),
+            Ok(100_050),
             "{spelling}: the grouping separator is stripped by the decode, then \
              `(whole * 100) + cents`"
         );

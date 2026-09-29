@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `Money<USD>` literal whose minor-unit count is past `i64::MAX`,
+//       `$92233720368547759.00`.
+//
+// Law:     Law 4, nothing truncates. `impl Literal<Money<USD>>` (Types.ck)
+//          folds `(m.whole * 100) + m.cents`; the whole part fits `Int`, the
+//          product does not. `Floor::imul::<i64>` refuses it at compile time
+//          (E0758), naming the literal.
+// Position: a `let` at the claimed type, the representation read back
+//          through `.value`.
+//
+// Before the fix the product wrapped negative and the program ran to 7: a
+// balance of 92 quadrillion dollars folded to a debt. The capture itself
+// decodes cleanly, so this is the fold's overflow and nothing earlier.
+
+mod Main
+
+fn main() -> Int {
+  let m: Money<USD> = $92233720368547759.00;
+  let v: Int = m.value;
+  match v < 0 { true -> 7, false -> 42 }
+}
+
+# capability
+
+typecheck: E0758

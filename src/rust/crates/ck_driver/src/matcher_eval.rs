@@ -4,7 +4,7 @@
 //! The bounded evaluator ([`ck_types::BoundedEvaluator`]) interprets a resolved
 //! HIR body but needs three type-checker facts the HIR does not carry, keyed by
 //! `ExprId` / `Span`: a `MethodCall`'s resolved impl target (`a + b` → the `add`
-//! impl), a memory `Call`'s turbofish byte-width (`load::<u8>` → 1), and each
+//! impl), a floor-leaf `Call`'s turbofish scalar (`load::<u8>` → 1 byte), and each
 //! fn's source (to decode a literal from its span). This harness compiles the
 //! stdlib closure, type-checks every fn body, and fills those side-tables into a
 //! [`ConstEvalBodies`] provider — so `LiteralDSL::match_literal` / `capture_shape`
@@ -42,7 +42,7 @@ use crate::compile::literal_claims::{
 };
 
 /// A compiled stdlib closure with its bounded-evaluator provider — the bodies,
-/// opcodes, sources, method targets, and turbofish widths a run of
+/// opcodes, sources, method targets, and turbofish scalars a run of
 /// `LiteralDSL::match_literal` needs — plus the fn-id and region-field lookups a
 /// caller drives the evaluator with.
 pub struct MatcherHarness {
@@ -450,7 +450,7 @@ fn capture_opcodes(
 }
 
 /// Body pass: lower + type-check each non-leaf fn, capturing its body, source,
-/// method targets, and memory-call widths into the provider.
+/// method targets, and floor-leaf turbofish scalars into the provider.
 fn capture_bodies(
     files: &[&LoadedFile],
     linked: &LinkedProject,
@@ -484,7 +484,7 @@ fn capture_bodies(
 }
 
 /// Capture one non-leaf fn: its lowered body + source, its `MethodCall` targets,
-/// and its memory-call turbofish widths.
+/// and its floor-leaf turbofish scalars.
 #[allow(clippy::too_many_arguments)]
 // Reason: the irreducible per-fn capture context — the page, its scope and
 // resolved bodies, the decl/id, the type tables, the opcode map, and the two
@@ -540,7 +540,8 @@ fn capture_one(
             provider.insert_method_target(fn_id, *expr_id, target);
         }
     }
-    // Memory-call widths: each `load`/`store` call's turbofish byte-width.
+    // Floor-leaf turbofish scalars: `Floor::load::<u8>` moves one byte, and
+    // `Floor::imul::<i64>` must land inside `i64` or the fold refuses.
     for (i, expr) in body.iter().enumerate() {
         let ExprKind::Call { callee, .. } = &expr.kind else {
             continue;
@@ -549,18 +550,15 @@ fn capture_one(
         else {
             continue;
         };
-        if !matches!(
-            opcodes.get(callee_fn).map(String::as_str),
-            Some("load" | "store")
-        ) {
+        if !opcodes.contains_key(callee_fn) {
             continue;
         }
         let callee_span = body.expr(*callee).span;
         if let Some(ty) = read_call_turbofish_type(&f.tree, callee_span, &f.src, scope, interner)
-            && let Some(width) = width_of(&ty, interner)
+            && let Some(repr) = scalar_of(&ty, interner)
             && let Ok(idx) = u32::try_from(i)
         {
-            provider.insert_call_width(fn_id, ExprId(idx), width);
+            provider.insert_call_repr(fn_id, ExprId(idx), repr);
         }
     }
 }
@@ -600,13 +598,13 @@ fn fn_decls<'a>(
     out
 }
 
-/// The byte-width of a scalar-leaf turbofish type (`u8` → 1, `Int`/`usize` → 8),
-/// or `None` for a non-scalar.
-fn width_of(ty: &Ty, interner: &Interner) -> Option<u32> {
+/// The scalar-leaf repr of a turbofish type (`u8` → `{ 8, unsigned }`,
+/// `Int` → `{ 64, signed }`), or `None` for a non-scalar.
+fn scalar_of(ty: &Ty, interner: &Interner) -> Option<LeafRepr> {
     let Ty::Nominal { id, .. } = ty else {
         return None;
     };
-    interner.leaf_repr(*id).map(LeafRepr::byte_width)
+    interner.leaf_repr(*id)
 }
 
 /// A `.ckh` page is a module header; every other loaded `.ck` is an impl.

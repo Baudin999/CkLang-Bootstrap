@@ -34,7 +34,7 @@
 //! move their turbofish width of bytes little-endian. A `Region` is an ordinary
 //! record [`Value`]; a `Handle` is just an integer address.
 
-// The evaluator works in a deliberate wraparound domain: a scalar value is a
+// The evaluator holds every scalar as a 64-bit word: a value is a
 // two's-complement `i64`, a memory address a `u64`, and the two reinterpret
 // freely (a `Handle` is an address held as `i64`; a `store`d `-1` reads back
 // exact). Sign/width reinterpretation IS the intended semantics here — the
@@ -47,7 +47,8 @@
 )]
 
 use ck_hir::{
-    Arm, ExprId, ExprKind, FnId, LocalId, Pattern, PatternKind, Resolution, StmtKind, Symbol,
+    Arm, ExprId, ExprKind, FnId, LeafRepr, LocalId, Pattern, PatternKind, Resolution, StmtKind,
+    Symbol,
 };
 
 use crate::ConstEvalBodies;
@@ -200,8 +201,9 @@ impl<'a> BoundedEvaluator<'a> {
         let entry: &'a Entry = provider.entry(slot).ok_or(EvalError::Unresolved)?;
         // A leaf reached as a callee folds by opcode; memory ops are never
         // reached here (they fold at the call site, where the width lives).
+        // No call site means no turbofish scalar: arithmetic reads the word.
         if let Some(op) = entry.op {
-            return fold_scalar_op(op, &args);
+            return fold_scalar_op(op, &args, None);
         }
         let prep: &'a PreparedBody = entry.body.as_ref().ok_or(EvalError::Unresolved)?;
         let mut env = Env::with_slots(prep.slots());
@@ -423,7 +425,7 @@ impl<'a> BoundedEvaluator<'a> {
             Node::Callee(callee) => *callee,
             _ => return Err(EvalError::Unresolved),
         };
-        let (slot, width) = match callee {
+        let (slot, repr) = match callee {
             Callee::Construct(ty) => {
                 let mut payload = Vec::with_capacity(args.len());
                 for a in args {
@@ -431,7 +433,7 @@ impl<'a> BoundedEvaluator<'a> {
                 }
                 return Ok(Value::Variant { ty, payload });
             }
-            Callee::Fn { slot, width } => (slot, width),
+            Callee::Fn { slot, repr } => (slot, repr),
             Callee::Unresolved => return Err(EvalError::Unresolved),
         };
         let mut arg_vals = Vec::with_capacity(args.len());
@@ -440,18 +442,19 @@ impl<'a> BoundedEvaluator<'a> {
         }
         let provider: &'a ConstEvalBodies = self.provider;
         if let Some(op) = provider.entry(slot).and_then(|e| e.op) {
-            return self.fold_call_op(op, width, &arg_vals);
+            return self.fold_call_op(op, repr, &arg_vals);
         }
         self.enter(slot, arg_vals, depth + 1)
     }
 
     /// Fold a floor-leaf `Call`: the memory family (`mmap`/`munmap`/`load`/
-    /// `store`) needs the call-site turbofish width the prepare walk carried;
-    /// every other leaf is a pure scalar fold. Keyed on the opcode tag ONLY.
+    /// `store`) needs the byte width of the call-site turbofish scalar the
+    /// prepare walk carried; every other leaf is a scalar fold, whose integer
+    /// arithmetic must fit that same scalar. Keyed on the opcode tag ONLY.
     fn fold_call_op(
         &mut self,
         op: LeafOp,
-        width: Option<u32>,
+        repr: Option<LeafRepr>,
         args: &[Value],
     ) -> Result<Value, EvalError> {
         match op {
@@ -467,18 +470,22 @@ impl<'a> BoundedEvaluator<'a> {
                 let [at] = args else {
                     return Err(EvalError::BadOperand);
                 };
-                let width = width.ok_or(EvalError::Unresolved)?;
+                let width = repr
+                    .map(LeafRepr::byte_width)
+                    .ok_or(EvalError::Unresolved)?;
                 Ok(Value::Int(self.mem.load(at.as_int()? as u64, width)))
             }
             LeafOp::Store => {
                 let [at, val] = args else {
                     return Err(EvalError::BadOperand);
                 };
-                let width = width.ok_or(EvalError::Unresolved)?;
+                let width = repr
+                    .map(LeafRepr::byte_width)
+                    .ok_or(EvalError::Unresolved)?;
                 self.mem.store(at.as_int()? as u64, width, val.as_int()?)?;
                 Ok(Value::Unit)
             }
-            other => fold_scalar_op(other, args),
+            other => fold_scalar_op(other, args, repr),
         }
     }
 

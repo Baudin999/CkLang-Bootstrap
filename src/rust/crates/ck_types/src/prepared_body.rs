@@ -12,7 +12,7 @@
 //!
 //! * a `Call` / `MethodCall`'s callee — a construction head, or the callee fn's
 //!   **provider slot** (an array index, so evaluation does no map lookup at
-//!   all), carrying the call site's memory turbofish width;
+//!   all), carrying the scalar its turbofish names;
 //! * a `Lit`'s [`Value`], decoded from its source span (so the source text
 //!   leaves the hot path entirely);
 //! * a literal pattern's [`Value`] and a variant arm's head, keyed by span;
@@ -25,7 +25,9 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{Body, ExprId, ExprKind, FnId, LocalId, Pattern, PatternKind, Stmt, StmtKind, TypeId};
+use ck_hir::{
+    Body, ExprId, ExprKind, FnId, LeafRepr, LocalId, Pattern, PatternKind, Stmt, StmtKind, TypeId,
+};
 use ck_span::Span;
 
 use crate::bounded_eval_model::{
@@ -55,14 +57,16 @@ pub(crate) enum Callee {
     /// keyed on the resolution SHAPE alone (the one generic construction law).
     Construct(TypeId),
     /// A resolved callee fn, as its **provider slot**: the index of the entry
-    /// holding that fn's leaf opcode and/or prepared body. `width` is the call
-    /// site's turbofish byte-width, settled for a memory leaf and `None`
-    /// otherwise.
+    /// holding that fn's leaf opcode and/or prepared body. `repr` is the scalar
+    /// the call site's turbofish names, settled for a floor-leaf call written
+    /// with one and `None` otherwise.
     Fn {
         /// The callee's provider-entry index.
         slot: u32,
-        /// The call's memory turbofish byte-width, if the provider settled one.
-        width: Option<u32>,
+        /// The call's turbofish scalar, if the provider settled one: its byte
+        /// width moves a `load`/`store`, its `{ size, signed }` bounds an
+        /// arithmetic leaf's exact result.
+        repr: Option<LeafRepr>,
     },
     /// No callee resolution — an indirect callee, or a `MethodCall` the checker
     /// never resolved. The evaluator errors here, before evaluating arguments.
@@ -169,8 +173,8 @@ impl SlotTable {
 pub(crate) struct BodyFacts<'a> {
     /// Each `MethodCall`'s resolved impl target.
     pub(crate) targets: Option<&'a HashMap<ExprId, FnId>>,
-    /// Each memory `Call`'s turbofish byte-width.
-    pub(crate) widths: Option<&'a HashMap<ExprId, u32>>,
+    /// Each floor-leaf `Call`'s turbofish scalar.
+    pub(crate) reprs: Option<&'a HashMap<ExprId, LeafRepr>>,
     /// Each variant arm-pattern's head type.
     pub(crate) heads: Option<&'a HashMap<Span, TypeId>>,
 }
@@ -194,8 +198,8 @@ pub(crate) fn prepare_body(
         nodes.push(match &expr.kind {
             ExprKind::Lit(kind) => Node::Lit(parse_lit(*kind, span_text(src, expr.span))),
             ExprKind::Call { callee, .. } => {
-                let width = facts.widths.and_then(|w| w.get(&id)).copied();
-                Node::Callee(call_callee(&body, *callee, width, slots))
+                let repr = facts.reprs.and_then(|r| r.get(&id)).copied();
+                Node::Callee(call_callee(&body, *callee, repr, slots))
             }
             ExprKind::MethodCall { .. } => Node::Callee(method_callee(facts.targets, id, slots)),
             ExprKind::Ref(ck_hir::Resolution::Local(local)) => {
@@ -242,7 +246,12 @@ pub(crate) fn prepare_body(
 
 /// A direct `Call`'s callee: a construction head (by resolution SHAPE), else
 /// the callee fn's slot, else unresolved (an indirect callee).
-fn call_callee(body: &Body, callee: ExprId, width: Option<u32>, slots: &mut SlotTable) -> Callee {
+fn call_callee(
+    body: &Body,
+    callee: ExprId,
+    repr: Option<LeafRepr>,
+    slots: &mut SlotTable,
+) -> Callee {
     if let ExprKind::Ref(res) = &body.expr(callee).kind
         && let Some(ty) = construction_head(*res)
     {
@@ -251,7 +260,7 @@ fn call_callee(body: &Body, callee: ExprId, width: Option<u32>, slots: &mut Slot
     match fn_of(body, callee) {
         Ok(f) => Callee::Fn {
             slot: slots.slot_of(f),
-            width,
+            repr,
         },
         Err(_) => Callee::Unresolved,
     }
@@ -267,7 +276,7 @@ fn method_callee(
     match targets.and_then(|t| t.get(&id)) {
         Some(&target) => Callee::Fn {
             slot: slots.slot_of(target),
-            width: None,
+            repr: None,
         },
         None => Callee::Unresolved,
     }

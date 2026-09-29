@@ -31,12 +31,29 @@
     clippy::cast_sign_loss
 )]
 
+use std::path::Path;
+
+use ck_diag::Diagnostic;
 use ck_hir::{FnId, Symbol};
 use ck_lex::{LiteralMatch, LiteralMatcher};
-use ck_types::{BoundedEvaluator, Ty, Value};
+use ck_load::LoadedProject;
+use ck_span::Span;
+use ck_types::{BoundedEvaluator, EvalError, Ty, Value};
 
 use crate::compile::literal_claims::{LiteralClaim, LiteralClaimTable, shape_tags};
+use crate::load::FileDiagnostics;
 use crate::matcher_eval::MatcherHarness;
+
+/// Why [`ClaimMatcher::fold`] returned no word.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FoldRefusal {
+    /// The fold is outside what the bounded evaluator runs today. The literal
+    /// lowers fail-soft (`codegen: Unsupported`); the debt is the evaluator's.
+    Parked,
+    /// The fold ran and its integer arithmetic overflowed the type it computes
+    /// in. The debt is the literal's: it names a value no word holds (E0758).
+    Overflow,
+}
 
 /// A claim matcher over one settled table + harness. Borrows both, so the SAME
 /// harness serves settle, lex, and (later) the fold — the shared seam debt #72
@@ -174,8 +191,13 @@ impl<'a> ClaimMatcher<'a> {
     /// the representation bits. Content stays in CkLang: the shapes come from the
     /// matcher, the fold IS the `from_literal` body, and Rust only moves bytes.
     ///
-    /// `None` when any step is outside the folded set, so the caller lowers the
-    /// literal fail-soft. Three ways that happens today, all measured:
+    /// [`FoldRefusal::Overflow`] when the fold's integer arithmetic leaves the
+    /// type it computes in: `$92233720368547759.00`'s `whole * 100` is past
+    /// `i64::MAX`, and no word stands for it. The caller turns that into E0758.
+    ///
+    /// [`FoldRefusal::Parked`] when any step is outside the folded set, so the
+    /// caller lowers the literal fail-soft. Three ways that happens today, all
+    /// measured:
     ///
     /// - an OPTIONAL capture (debt #71) — `tag_to_ty` types it `Ty::Unknown` and
     ///   `Ty::named_tuple` then poisons the whole synthesized record, so the
@@ -185,8 +207,35 @@ impl<'a> ClaimMatcher<'a> {
     /// - a fold BODY the bounded evaluator has no form for — `Geo`'s named-tuple
     ///   construction is `NotEvaluable("expr")`, though its float arithmetic
     ///   (`Types::signed`) runs clean.
-    #[must_use]
-    pub fn fold(&self, lexeme: &str, claim: &LiteralClaim) -> Option<i64> {
+    ///
+    /// # Errors
+    /// The [`FoldRefusal`] saying why no word came back.
+    pub fn fold(&self, lexeme: &str, claim: &LiteralClaim) -> Result<i64, FoldRefusal> {
+        let (fold_fn, record) = self.fold_input(lexeme, claim).ok_or(FoldRefusal::Parked)?;
+        let mut ev = BoundedEvaluator::new(&self.harness.provider);
+        let (off, size) = self.harness.region_fields();
+        ev.set_region_fields(off, size);
+        match ev.evaluate(fold_fn, vec![Value::Record(record)]) {
+            // A bare scalar fold, or a newtype-ctor wrap (`Date(days)`) whose one
+            // payload word IS the representation (`plan_literals` §5).
+            Ok(Value::Int(n)) => Ok(n),
+            Ok(Value::Variant { payload, .. }) => match payload.as_slice() {
+                [Value::Int(n)] => Ok(*n),
+                _ => Err(FoldRefusal::Parked),
+            },
+            Err(EvalError::Overflow) => Err(FoldRefusal::Overflow),
+            _ => Err(FoldRefusal::Parked),
+        }
+    }
+
+    /// The claim's fold fn and the `from_literal` param record built from
+    /// `lexeme`'s captures, or `None` when the literal parks before its fold
+    /// runs (see [`Self::fold`]).
+    fn fold_input(
+        &self,
+        lexeme: &str,
+        claim: &LiteralClaim,
+    ) -> Option<(FnId, Vec<(Symbol, Value)>)> {
         let (body, spans) = self.body_and_spans(lexeme, claim)?;
         let tags = shape_tags(self.harness, &claim.pattern)?;
         // The synthesized captures record carries the field symbols already
@@ -206,20 +255,51 @@ impl<'a> ClaimMatcher<'a> {
             let value = decode_capture(tag, body.get(off..off + len)?)?;
             record.push((fields[i].0, value));
         }
-        let fold_fn = *claim.fold_fns.first()?;
-        let mut ev = BoundedEvaluator::new(&self.harness.provider);
-        let (off, size) = self.harness.region_fields();
-        ev.set_region_fields(off, size);
-        match ev.evaluate(fold_fn, vec![Value::Record(record)]).ok()? {
-            // A bare scalar fold, or a newtype-ctor wrap (`Date(days)`) whose one
-            // payload word IS the representation (`plan_literals` §5).
-            Value::Int(n) => Some(n),
-            Value::Variant { payload, .. } => match payload.as_slice() {
-                [Value::Int(n)] => Some(*n),
-                _ => None,
-            },
-            _ => None,
+        Some((*claim.fold_fns.first()?, record))
+    }
+
+    /// **E0758**: every app-owned claimed literal whose fold overflows
+    /// ([`FoldRefusal::Overflow`]), added to the front-end `diagnostics`.
+    /// `$92233720368547759.00` is a `Money<USD>` whose minor-unit count is past
+    /// `i64::MAX`: the literal names a value no word holds, so the program stops
+    /// here rather than run on a wrapped one (Law 4). `ckc check` and the build
+    /// both call this, so the two agree on the refusal.
+    pub(crate) fn add_fold_overflow_refusals(
+        &self,
+        diagnostics: &mut Vec<FileDiagnostics>,
+        loaded: &LoadedProject,
+        app_root: &Path,
+    ) {
+        for f in loaded.module_files() {
+            if !f.path.starts_with(app_root) {
+                continue;
+            }
+            let mut refused = Vec::new();
+            for tl in &f.typed_literals {
+                let Some(claim) = self.claims.get(tl.claim as usize) else {
+                    continue;
+                };
+                let lexeme = &f.src[tl.span.start.to_usize()..tl.span.end.to_usize()];
+                if self.fold(lexeme, claim) == Err(FoldRefusal::Overflow) {
+                    refused.push(e0758_fold_overflow(lexeme, &claim.type_key, tl.span));
+                }
+            }
+            if refused.is_empty() {
+                continue;
+            }
+            match diagnostics.iter_mut().find(|d| d.path == f.path) {
+                Some(file) => file.diagnostics.extend(refused),
+                // A clean file carries no entry, so its bucket is created here.
+                None => diagnostics.push(FileDiagnostics {
+                    path: f.path.clone(),
+                    src: f.src.clone(),
+                    written_src: f.written_src.clone(),
+                    diagnostics: refused,
+                }),
+            }
         }
+        // Every consumer walks the list in path order.
+        diagnostics.sort_by(|a, b| a.path.cmp(&b.path));
     }
 
     /// The literal BODY the pattern matches — for the first marker that fits
@@ -249,6 +329,19 @@ impl<'a> ClaimMatcher<'a> {
         }
         None
     }
+}
+
+/// **E0758** — a claimed literal whose `from_literal` fold overflows the
+/// integer type it computes in.
+fn e0758_fold_overflow(lexeme: &str, type_key: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0758",
+        format!(
+            "literal `{lexeme}` is out of range for `{type_key}`: its `from_literal` fold \
+             overflows the integer type it computes in"
+        ),
+        primary,
+    )
 }
 
 /// Decode one capture's body text to a [`Value`] by its shape tag (`LiteralDSL`'s

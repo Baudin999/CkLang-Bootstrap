@@ -394,12 +394,12 @@ pub(crate) fn closure_check_diagnostics(app_root: &Path, stdlib_root: &Path) -> 
         (Some(stdlib_files), Some(&*harness)),
         false,
     );
-    let app_file_count = app_file_count(&load.loaded, app_root);
     let mut checked = CheckedClosure {
-        app_file_count,
+        app_file_count: app_file_count(&load.loaded, app_root),
         diagnostics: load.diagnostics,
         stdlib: load.stdlib,
     };
+    matcher.add_fold_overflow_refusals(&mut checked.diagnostics, &load.loaded, app_root);
     crate::door::add_footprint_refusals(&mut checked, &load.loaded, app_root, stdlib_root);
     checked
 }

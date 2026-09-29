@@ -11,8 +11,8 @@
 use std::sync::Arc;
 
 use ck_hir::{
-    Arm, BodyBuilder, ExprKind, FieldInit, FnId, ItemRef, Lit, LocalId, Pattern, PatternKind,
-    Resolution, Stmt, StmtKind, Symbol, TypeId,
+    Arm, BodyBuilder, ExprKind, FieldInit, FnId, ItemRef, LeafRepr, Lit, LocalId, Pattern,
+    PatternKind, Resolution, Stmt, StmtKind, Symbol, TypeId,
 };
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{BoundedEvaluator, ConstEvalBodies, EvalError, Value};
@@ -262,8 +262,8 @@ fn memory_store_load_roundtrips_a_word() {
     p.insert_body(CALLER, b.finish(block));
     p.insert_src(CALLER, src.finish());
     // Both memory calls move a full 8-byte word.
-    p.insert_call_width(CALLER, store_call, 8);
-    p.insert_call_width(CALLER, load_call, 8);
+    p.insert_call_repr(CALLER, store_call, LeafRepr::word_int());
+    p.insert_call_repr(CALLER, load_call, LeafRepr::word_int());
 
     p.prepare();
     let mut ev = BoundedEvaluator::new(&p);

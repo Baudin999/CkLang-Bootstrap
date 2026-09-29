@@ -71,8 +71,9 @@ pub fn compile_tests_object(
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
     // `true`: a test binary boots the run's own declared instances
     // (`TestProgram.ck`, owner rulings #41/#43) through `TestBootstrap.ck`.
-    let load =
+    let mut load =
         crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files, true);
+    matcher.add_fold_overflow_refusals(&mut load.diagnostics, &load.loaded, app_root);
     if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }

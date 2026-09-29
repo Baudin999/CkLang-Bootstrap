@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the largest whole-`TiB` `DataSize` literal the fold holds,
+//       `8388607TiB` = 2^63 - 2^40 bytes.
+//
+// Law:     Law 4 in the other direction: the overflow check must refuse
+//          only what does not fit. `x.n * 1099511627776` at
+//          `Floor::imul::<i64>` is 9223370937343148032, inside `i64`.
+// Position: a `let` at the claimed type, the value compared against the
+//          exact byte count.
+//
+// One `TiB` below `datasize_literal_past_the_fold_type_refuses`. A check
+// that refused early, at the `u32` or `i32` range or at any bound tighter
+// than the fold's own `i64`, refuses this literal too; a fold that wrapped
+// would miss the compare and land on 7.
+
+mod Main
+
+fn main() -> Int {
+  let d: DataSize = 8388607TiB;
+  match d.value == 9223370937343148032::u64 { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42

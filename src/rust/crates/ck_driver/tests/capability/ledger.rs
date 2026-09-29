@@ -219,7 +219,19 @@
 // (was `runs: 0` before the lowering read the literal's own type), and
 // `a_runtime_list_literal_element_narrows_like_a_scalar_slot`, which pins the
 // ruling's boundary. No BROKEN cell pinned any of this, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 499;
+//
+// The exact literal fold, 2026-09-29: 499 -> 503. The bounded evaluator
+// wrapped `iadd`/`isub`/`imul`, so `8388608TiB` folded to -2^63 and
+// `$92233720368547759.00` to a negative balance, both silently. Each integer
+// arithmetic leaf now computes exactly and must fit the scalar its call-site
+// turbofish names; a literal whose fold does not is E0758. Four cells land
+// with it, all WORKS: the two refusals
+// `datasize_literal_past_the_fold_type_refuses` and
+// `money_literal_past_the_minor_unit_word_refuses`, and the two guards that
+// the check refuses nothing it should hold,
+// `datasize_literal_at_the_fold_type_edge` and
+// `date_literal_before_the_epoch_folds_negative`. BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 503;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

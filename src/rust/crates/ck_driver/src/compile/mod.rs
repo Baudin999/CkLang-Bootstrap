@@ -267,8 +267,9 @@ pub fn compile_project_program(
     let (harness, claims, stdlib_files) =
         crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
-    let load =
+    let mut load =
         crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files, false);
+    matcher.add_fold_overflow_refusals(&mut load.diagnostics, &load.loaded, app_root);
     if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }

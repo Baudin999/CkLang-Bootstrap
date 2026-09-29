@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `Date` literal one day before the epoch, `1969-12-31`, folding to
+//       day -1.
+//
+// Law:     the fold's integer arithmetic is exact at the type each leaf
+//          names, not refused for going below zero. `days_from_civil`
+//          (Types.ck) ends in `... - 719468` through `Floor::isub::<i64>`,
+//          and -1 is an `i64`.
+// Position: a `let` at the claimed type, `.value` compared against `0 - 1`.
+//
+// The guard for the overflow check: one that treated a negative result as
+// overflow, or read every operand unsigned, refuses this literal. It must
+// fold, and to exactly -1.
+
+mod Main
+
+fn main() -> Int {
+  let d: Date = 1969-12-31;
+  match d.value == (0 - 1) { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42
