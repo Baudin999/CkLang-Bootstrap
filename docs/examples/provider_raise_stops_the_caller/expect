@@ -1,0 +1,3 @@
+# ch.8, DELIVERED: a raise inside a provider stops the caller at the statement.
+check clean
+outcome runs: 101

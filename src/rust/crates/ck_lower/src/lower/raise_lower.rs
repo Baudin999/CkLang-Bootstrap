@@ -238,11 +238,15 @@ impl Lowering<'_> {
         let hir::ExprKind::Call { callee, .. } = &self.hir.expr(hid).kind else {
             return false;
         };
-        matches!(
-            self.hir.expr(*callee).kind,
-            hir::ExprKind::Ref(hir::Resolution::Item(ItemRef::Fn(f)))
-                if self.raise_facts.fn_may_raise(f)
-        )
+        // A dispatched operation raises when its provider does
+        // (`docs/08-errors.md`): the caller cannot tell a provider from a `fn`.
+        match self.hir.expr(*callee).kind {
+            hir::ExprKind::Ref(hir::Resolution::Item(ItemRef::Fn(f))) => {
+                self.raise_facts.fn_may_raise(f)
+            }
+            hir::ExprKind::Ref(hir::Resolution::Op(op)) => self.raise_facts.op_may_raise(op),
+            _ => false,
+        }
     }
 
     /// Finalize a popped scope: run the normal-exit defers (reverse order,

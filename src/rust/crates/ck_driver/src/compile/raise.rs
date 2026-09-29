@@ -52,10 +52,10 @@ pub(crate) fn build_raise_facts(
     interner: &Interner,
     field_types: &FieldTypeTable,
     resolved: &ResolvedModule,
-    closure_may_raise: &HashSet<FnId>,
+    closure_may_raise: &MayRaise,
 ) -> RaiseFacts {
     let raise_ops = collect_raise_ops(interner, resolved);
-    if raise_ops.is_empty() && closure_may_raise.is_empty() {
+    if raise_ops.is_empty() && closure_may_raise.fns.is_empty() {
         return RaiseFacts::default();
     }
     let mut facts = RaiseFacts::new();
@@ -65,8 +65,11 @@ pub(crate) fn build_raise_facts(
     for f in may_raise_fns(&raise_ops, resolved) {
         facts.insert_may_raise(f);
     }
-    for &f in closure_may_raise {
+    for &f in &closure_may_raise.fns {
         facts.insert_may_raise(f);
+    }
+    for &op in &closure_may_raise.ops {
+        facts.insert_may_raise_op(op);
     }
     insert_type_facts(interner, field_types, &mut facts);
     facts
@@ -83,9 +86,8 @@ pub(crate) fn closure_may_raise(
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     interner: &mut Interner,
-) -> HashSet<FnId> {
-    let mut edges: HashMap<FnId, Vec<FnId>> = HashMap::new();
-    let mut may_raise: HashSet<FnId> = HashSet::new();
+) -> MayRaise {
+    let mut out = MayRaise::default();
     for f in loaded.module_files() {
         let Some(module) = f
             .module_name()
@@ -100,30 +102,75 @@ pub(crate) fn closure_may_raise(
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
         for (&fn_id, &idx) in &resolved.bodies_by_fn {
             let body = &resolved.bodies[idx];
-            let callees = edges.entry(fn_id).or_default();
+            let callees = out.edges.entry(fn_id).or_default();
             for res in body.resolutions.values() {
                 match res {
                     Resolution::Op(op) if ck_types::is_raise_op(interner, *op) => {
-                        may_raise.insert(fn_id);
+                        out.seeds.insert(fn_id);
                     }
+                    Resolution::Op(op) => out.op_edges.entry(fn_id).or_default().push(*op),
                     Resolution::Item(ItemRef::Fn(callee)) => callees.push(*callee),
                     _ => {}
                 }
             }
         }
     }
-    // Fixed point: a fn may raise if any fn it references may raise.
-    loop {
-        let mut grew = false;
-        for (&fn_id, callees) in &edges {
-            if !may_raise.contains(&fn_id) && callees.iter().any(|c| may_raise.contains(c)) {
-                may_raise.insert(fn_id);
-                grew = true;
+    out.settle_dispatch(&HashMap::new());
+    out
+}
+
+/// The closure-global may-raise facts: which `fn`s may raise, and which effect
+/// operations may, because the provider a call dispatches to may. Built once
+/// per compile over the "references" graph ([`closure_may_raise`]); an emit
+/// path that knows its environment settles the operation edges against the
+/// providers its dispatch picks ([`Self::settle_dispatch`]), so a caller of
+/// `File::read` gets the post-call check a caller of `FileSystem::read` gets
+/// (`docs/08-errors.md`).
+#[derive(Debug, Default, Clone)]
+pub(crate) struct MayRaise {
+    /// The `fn`s that may raise.
+    pub(crate) fns: HashSet<FnId>,
+    /// The operations whose dispatched provider may raise.
+    pub(crate) ops: HashSet<OpId>,
+    /// The `fn`s whose bodies reference `Panic::raise`.
+    seeds: HashSet<FnId>,
+    /// Each `fn`'s referenced `fn`s.
+    edges: HashMap<FnId, Vec<FnId>>,
+    /// Each `fn`'s referenced effect operations.
+    op_edges: HashMap<FnId, Vec<OpId>>,
+}
+
+impl MayRaise {
+    /// Solve the fixed point with each operation standing for the provider
+    /// `providers` maps it to: a `fn` may raise if it references a raise, a
+    /// may-raise `fn`, or an operation whose provider may raise. An operation
+    /// with no entry (compiler-lowered, or undecided) is no edge.
+    pub(crate) fn settle_dispatch(&mut self, providers: &HashMap<OpId, FnId>) {
+        let mut fns = self.seeds.clone();
+        loop {
+            let mut grew = false;
+            for (&fn_id, callees) in &self.edges {
+                let via_op = || {
+                    self.op_edges.get(&fn_id).is_some_and(|ops| {
+                        ops.iter()
+                            .any(|op| providers.get(op).is_some_and(|p| fns.contains(p)))
+                    })
+                };
+                if !fns.contains(&fn_id) && (callees.iter().any(|c| fns.contains(c)) || via_op()) {
+                    fns.insert(fn_id);
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
             }
         }
-        if !grew {
-            return may_raise;
-        }
+        self.ops = providers
+            .iter()
+            .filter(|(_, p)| fns.contains(p))
+            .map(|(op, _)| *op)
+            .collect();
+        self.fns = fns;
     }
 }
 

@@ -10,7 +10,8 @@ ordinary module and entered at `config`'s `main`, which closed row 6 and the
 `main` half of row 7, and on the commit that typed an operation call by its
 declared signature, which closed row 4, and on the commit that stamped a
 template provider per dispatched call, which closed row 3. Row 5 closed with
-row 4 and was measured closed afterwards. `trap.md` holds the same facts with the peeling steps
+row 4 and was measured closed afterwards. The commit that made a provider's
+raise stop its caller fixed defect 7. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
@@ -32,7 +33,9 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 
 `check` is clean and `build` produces a binary (1 to 6 are done).
 Run natively in this directory, the binary exits 0 and `copy.md` is
-byte-identical to `myfile.md`. Row 5 is closed too. Every bootstrap step is Rust in this repo, and
+byte-identical to `myfile.md`; with one byte appended to a scratch copy of
+`myfile.md` it exits 101 on `Refusal::Stale` and writes nothing. Row 5 is
+closed too. Every bootstrap step is Rust in this repo, and
 CLAUDE.md §2 lands each with its capability cell.
 
 ## Reported by `ckc check` (0 errors)
@@ -59,9 +62,9 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 
 | # | what was measured | why it matters |
 |---|---|---|
-| 7 | after a provider operation raises, the caller keeps running: a `Stdio::line` after `File::read` prints, and `File::write` creates `copy.md` before exit 101 | the short-read refusal in `FileSystem::read` cannot stop the write |
+| 7 | after a provider operation raised, the caller kept running: a `Stdio::line` after `File::read` printed, and `File::write` created `copy.md` before exit 101 | fixed 2026-09-29: an operation may raise when its provider may, and gets the post-call tag check; cells `a_provider_raise_at_a_statement_stops_the_next_statement`, `a_provider_raise_in_a_let_initializer_stops_the_binding`, `a_provider_raise_inside_a_match_arm_stops_the_arm`, `a_may_raise_operation_as_an_operand_refuses` |
 | 8 | `File::write(…, myfile)` passes `List<byte, 68>` to `from: List<byte>` with no `E0702`; the same call to a plain `fn` was `E0702` | fixed 2026-09-29: chapter 5 ruling 2 holds on both paths, fixture `bare_list_param_takes_a_sized_list` |
-| 9 | a `List<byte, 4>` from a literal: `Backend` in codegen alone, and 0 instead of 3 when returned from a `fn`; the `Int` twin is right | a silent wrong answer; no cell pins it |
+| 9 | a `List<byte, 4>` from a literal: `Backend` in codegen alone, and 0 instead of 3 when returned from a `fn`; the `Int` twin is right | fixed 2026-09-29, cells `a_byte_list_literal_reads_back_its_element`, `a_byte_list_returned_from_a_fn_reads_at_its_own_stride` |
 
 ## Decisions for the owner
 
@@ -71,7 +74,7 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 | 11 | `Program::start`'s `false` arm is untestable with any mock that holds one size, because `start` always asks for `Project::measured.myfile` | accept it, or let a test choose the mock's size once mock state can be set per test |
 | 12 | `Setup` and `Program` have no `.ckh`; `E0302` fires only when another module calls them, and `calculator2` gives its roots none | confirm that a root named by `project.ck` needs no header |
 | 13 | `Floor::write_bytes` returns `Unit`, so a short write or a full disk is invisible | a floor leaf that answers a count, in the stdlib |
-| 14 | after `read` fills `out` through a `Region`, nothing sets `out.value.len`, so the list claims to hold 0 bytes (read off the code, not measured) | a floor leaf or list operation that sets the length after a raw fill |
+| 14 | after `read` fills `out` through a `Region`, nothing sets `out.value.len`, so the list claims to hold 0 bytes (read off the code, not measured). The copy is still right: `write` writes `from.size` bytes | a floor leaf or list operation that sets the length after a raw fill |
 
 ## Fixed
 

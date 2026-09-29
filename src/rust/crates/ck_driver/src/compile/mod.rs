@@ -320,7 +320,7 @@ struct ClosureAnalysis {
     /// `MA3a`): unioned into every per-module [`ck_lower::RaiseFacts`] so a
     /// cross-module call to a raising fn (`Mailbox::enqueue`) gets its
     /// post-call cell check.
-    may_raise: std::collections::HashSet<ck_hir::FnId>,
+    may_raise: raise::MayRaise,
     /// The roster ↔ provider-actor join (owner rulings #31/#38): which declared
     /// instance a stateful provider's operations resolve to. Built here because
     /// this is the one chokepoint every emit path funnels through, exactly as
@@ -338,6 +338,20 @@ struct ClosureAnalysis {
     /// a lowering fact — it changes only the Cranelift `opt_level`, never the
     /// Floor IR the analysis feeds (owner ruling, 2026-07-18).
     opt: BackendOpt,
+}
+
+impl ClosureAnalysis {
+    /// Settle the may-raise facts against the providers `config` picks: an
+    /// operation call may raise when its provider may ([`raise::MayRaise`]).
+    fn settle_dispatch(&mut self, config: &config::EnvConfig, interner: &Interner) {
+        let decided = crate::dispatch::decided_providers(
+            (&self.providers, &self.instances),
+            config,
+            interner,
+            &self.lowered,
+        );
+        self.may_raise.settle_dispatch(&decided);
+    }
 }
 
 /// Run N2 effects + link + the intrinsic and provider collectors over the whole
@@ -429,8 +443,9 @@ fn emit_app_fn_main(
     claims: &literal_claims::LiteralClaimTable,
 ) -> Result<frames::EmittedProgram, CompileError> {
     let mut interner = Interner::new();
-    let analysis = analyze_closure(loaded, &mut interner, opt);
+    let mut analysis = analyze_closure(loaded, &mut interner, opt);
     let env_config = config::EnvConfig::from_loaded(loaded, app_root, config::DEFAULT_ENV);
+    analysis.settle_dispatch(&env_config, &interner);
     // The run path injects the default stdlib and app-filters stdlib-internal
     // diagnostics, so a stdlib `Literal`-claim reconciliation is never surfaced
     // here — `None` skips the (heavy) capture-synthesis harness on every run.

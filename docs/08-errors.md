@@ -129,6 +129,18 @@ Any other position is refused at lowering with
 as a rule — it is what makes the error-return transform below possible without a
 second control-flow mechanism.
 
+A call to an effect operation is such a call when the provider its dispatch
+picks may raise: the caller names the effect ([chapter 10](10-effects.md)) and
+cannot tell a provider from a `fn`, so it gets the same check at the same three
+positions and the same refusal anywhere else *(DELIVERED, fixture
+`docs/examples/provider_raise_stops_the_caller`, cells
+`a_provider_raise_at_a_statement_stops_the_next_statement`,
+`a_provider_raise_in_a_let_initializer_stops_the_binding`,
+`a_provider_raise_inside_a_match_arm_stops_the_arm` and
+`a_may_raise_operation_as_an_operand_refuses`)*. Until 2026-09-29 no check
+followed a dispatched call, and the statement after a refused `File::read`
+ran.
+
 ### How a raise actually travels
 
 There is no unwinding and no exception table. `Panic::raise` **stores into the

@@ -1,0 +1,66 @@
+# page: /Source.ck
+
+mod Source
+
+effect Source {
+  fn take(bytes: Size) -> List<byte, bytes>
+
+  test {
+    fn take(bytes: Size) -> List<byte, bytes> = []
+  }
+}
+
+# page: /Short.ck
+
+mod Short provides Source
+
+data Refused composes Error {
+  ShortRead,
+}
+
+fn take(bytes: Size) -> List<byte, bytes> effect Panic {
+  let out: List<byte, bytes> = [];
+  if (bytes)::Int > 0 {
+    Panic::raise(Refused::ShortRead, "fewer bytes arrived than the call named");
+  }
+  out
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a provider raises inside an effect operation called in a `match`
+//       arm's block, the shape of `tests/examples/reading_files`'s
+//       `Program::start`.
+//
+// Law:     docs/08-errors.md: a raise inside a callee propagates, and the
+//          post-call tag check at the `let` stops the arm. The provider is a
+//          template stamped for this call (`docs/05-control.md`), so the call
+//          lowers to its stamp; the check reads the OPERATION, whatever the
+//          call lowers to.
+// Position: `let xs = Source::take(4::Size);` inside the `true` arm, the
+//          next statement a division by zero.
+//
+// `runs: 101` is the raise reaching the entry boundary. Until 2026-09-29 the
+// arm ran on and `boom(0)` died at 132: in reading_files that was
+// `File::write` creating `copy.md` after `FileSystem::read` refused a short
+// file.
+
+mod Main
+
+fn boom(z: Int) -> Int = 1 / z
+
+fn main() -> Int effect Source {
+  let fresh = true;
+  match fresh {
+    true -> {
+      let xs = Source::take(4::Size);
+      boom(0)
+    }
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 101

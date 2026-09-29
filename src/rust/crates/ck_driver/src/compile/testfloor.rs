@@ -123,7 +123,8 @@ pub(super) fn compile_tests_freestanding(
     opt: ck_codegen::BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
-    let analysis = analyze_closure(loaded, &mut interner, opt);
+    let mut analysis = analyze_closure(loaded, &mut interner, opt);
+    analysis.settle_dispatch(&crate::config::EnvConfig::default(), &interner);
     let Some(wiring) = test_wiring(&analysis, &mut interner) else {
         return Err(missing_floor(
             "TestBootstrap.ck/Test.ck/Assert.ck (the CkLang test floor)",

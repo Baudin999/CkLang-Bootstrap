@@ -39,7 +39,9 @@ time.
 `ckc build` on this directory produces a binary since the commit that
 stamped a template provider per dispatched call (row 3). Run natively with
 this directory as its working directory, it exits 0 and `copy.md` is
-byte-identical to `myfile.md` (`cmp` silent). Until that commit `build`
+byte-identical to `myfile.md` (`cmp` silent). Run in a scratch directory
+whose `myfile.md` has one byte appended, it prints the `Refusal::Stale` hint,
+exits 101 and writes no `copy.md`. Until that commit `build`
 stopped at `monomorphize: UnstampedTemplate`, "`read` is a bound template".
 
 `Setup.ck` has no block since `project.ck` became the module `Project`:
@@ -121,13 +123,17 @@ On that shape, with `.size` and the projection replaced by `68`, the program
 built and ran with the real floor calls: `copy.md` byte-identical at exit 0,
 and `Refusal::Stale` at exit 101 with one byte appended to `myfile.md`.
 
-**A raise inside a provider does not stop the caller.** On the layer 4 copy
-with `FileSystem::read` forced to raise `ShortRead` and a `Stdio::line` after
-the read, the line prints, `File::write` creates `copy.md`,
-and only then does the entry boundary exit 101. Chapter 8 requires the
-post-call tag check at a statement; the bootstrap does not emit it after a
-dispatched operation. So the short-read refusal in `FileSystem::read` cannot
-protect `copy.md` today. No capability cell pins this.
+**A raise inside a provider stops the caller; fixed 2026-09-29.** Measured on
+a scratch copy of this directory as it is now, with `FileSystem::read` forced
+to raise `ShortRead` and a `Stdio::line` after the read. Before the fix the
+line printed, `File::write` created `copy.md`, and only then did the entry
+boundary exit 101: no post-call tag check followed a dispatched operation.
+Now the program prints the `ShortRead` hint, exits 101, prints no line and
+creates no `copy.md`. An operation may raise when the provider its dispatch
+picks may (cells `a_provider_raise_at_a_statement_stops_the_next_statement`,
+`a_provider_raise_in_a_let_initializer_stops_the_binding`,
+`a_provider_raise_inside_a_match_arm_stops_the_arm`,
+`a_may_raise_operation_as_an_operand_refuses`).
 
 **A sized list passed to an effect operation checks clean.**
 `File::write(…, myfile)` passes `List<byte, 68>` to `from: List<byte>` and
@@ -188,7 +194,9 @@ header is private.
   measured. `FileSystem::read` fills `out` through a `Region`, and nothing
   sets `out.value.len`, so the plex it answers claims to hold nothing. It is
   also the one write in the project that `with mut` does not show. No floor
-  leaf answers a filled list.
+  leaf answers a filled list. It does not spoil the copy: `FileSystem::write`
+  writes `from.size` bytes, the bound, not the length, and `copy.md` is
+  byte-identical.
 - **A `List<byte, 4>` from a literal miscompiled; fixed 2026-09-29.** Found
   while isolating layer 4, not in this example's code:
   `let xs: List<byte, 4> = [1, 2, 3, 4];` alone failed in codegen with

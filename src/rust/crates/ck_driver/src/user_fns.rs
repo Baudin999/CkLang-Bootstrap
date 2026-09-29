@@ -102,7 +102,7 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
     /// The closure-global may-raise fn set (LC10, cross-module since `MA3a`) —
     /// unioned into the per-walk raise facts so a discovered body's call to
     /// another module's raising fn gets its post-call cell check.
-    pub may_raise: &'a HashSet<FnId>,
+    pub may_raise: &'a crate::compile::raise::MayRaise,
     /// The entry file — the §2a-generated region seats (`compile::seat_facts_for`)
     /// read off it per discovered body.
     pub file: &'a ck_load::LoadedFile,
@@ -132,7 +132,7 @@ pub(crate) fn discover_main_user_fns<'a>(
     stamping: (&mut MonoTable, Vec<PendingStamp>),
     seam: crate::compile::SeamFacts,
     consts: &'a ck_lower::ConstFacts,
-    may_raise: &'a HashSet<FnId>,
+    may_raise: &'a crate::compile::raise::MayRaise,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let (mono, pending) = stamping;
     let cx = DiscoveryCx {

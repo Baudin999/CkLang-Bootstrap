@@ -22,6 +22,9 @@ pub struct RaiseFacts {
     raise_ops: HashSet<OpId>,
     types: HashMap<TypeId, ErrTypeFacts>,
     may_raise: HashSet<FnId>,
+    /// Effect operations whose dispatched provider may raise: a call to one
+    /// gets the post-call check a call to a may-raise `fn` gets.
+    may_raise_ops: HashSet<OpId>,
 }
 
 impl RaiseFacts {
@@ -46,6 +49,11 @@ impl RaiseFacts {
         self.may_raise.insert(f);
     }
 
+    /// Register an effect operation whose dispatched provider may raise.
+    pub fn insert_may_raise_op(&mut self, op: OpId) {
+        self.may_raise_ops.insert(op);
+    }
+
     /// Whether the table is inert — no `Panic::raise` op AND no may-raise fn
     /// was registered, so LC10 lowering stays out of the way entirely. A
     /// module that raises nothing itself but calls a may-raise fn from
@@ -54,7 +62,7 @@ impl RaiseFacts {
     /// such a call must register.
     #[must_use]
     pub fn is_inert(&self) -> bool {
-        self.raise_ops.is_empty() && self.may_raise.is_empty()
+        self.raise_ops.is_empty() && self.may_raise.is_empty() && self.may_raise_ops.is_empty()
     }
 
     pub(super) fn is_raise_op(&self, op: OpId) -> bool {
@@ -63,6 +71,10 @@ impl RaiseFacts {
 
     pub(super) fn fn_may_raise(&self, f: FnId) -> bool {
         self.may_raise.contains(&f)
+    }
+
+    pub(super) fn op_may_raise(&self, op: OpId) -> bool {
+        self.may_raise_ops.contains(&op)
     }
 
     pub(super) fn type_facts(&self, id: TypeId) -> Option<&ErrTypeFacts> {

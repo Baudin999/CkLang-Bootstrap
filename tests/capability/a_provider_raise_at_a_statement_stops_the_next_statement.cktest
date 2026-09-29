@@ -1,0 +1,59 @@
+# page: /Guard.ck
+
+mod Guard
+
+effect Guard {
+  fn admit(n: Int) -> Int
+
+  test {
+    fn admit(n: Int) -> Int = n
+  }
+}
+
+# page: /Strict.ck
+
+mod Strict provides Guard
+
+data Refused composes Error {
+  TooBig,
+}
+
+fn admit(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true  -> Panic::raise(Refused::TooBig, "a positive number is refused")
+    false -> n
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a provider raises inside an effect operation called as a statement.
+//
+// Law:     docs/08-errors.md, "The three sanctioned positions": a statement is
+//          a place the compiler puts the post-call tag check, and a raise
+//          inside the callee stops the caller there. A dispatched operation is
+//          a call like any other; the caller cannot tell a provider from a fn.
+// Position: `Guard::admit(1);` as a statement in `fn main`, with a division
+//          by zero as the next statement.
+//
+// `runs: 101` is the untrapped raise reaching the entry boundary. If the
+// statement after the call runs, `boom(0)` divides by zero and the program
+// dies at 132 first. Until 2026-09-29 it did: the post-call check was emitted
+// only after a call to a may-raise `fn`, and an operation call was never one,
+// so `File::write` in `tests/examples/reading_files` created `copy.md` after
+// `File::read` had refused. An operation now may raise when the provider its
+// dispatch picks may.
+
+mod Main
+
+fn boom(z: Int) -> Int = 1 / z
+
+fn main() -> Int effect Guard {
+  Guard::admit(1);
+  boom(0)
+}
+
+# capability
+
+runs: 101

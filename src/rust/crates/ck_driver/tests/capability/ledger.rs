@@ -276,7 +276,20 @@
 // the cell at the position it was measured at,
 // `an_operation_answering_a_list_is_read_back_by_its_caller` (runs 34), WORKS.
 // BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 573;
+//
+// A raise inside a provider stops the caller, 2026-09-29: 573 -> 577. The
+// post-call tag check (`docs/08-errors.md`) followed a call to a may-raise
+// `fn` only, and an operation call was never one: the statement after a
+// raising `File::read` ran. An operation now may raise when the provider its
+// dispatch picks may, settled per emit path against the providers it picks
+// (`compile::raise::MayRaise`). Four cells, all WORKS, measured before at
+// the previous commit: `a_provider_raise_at_a_statement_stops_the_next_statement`,
+// `a_provider_raise_in_a_let_initializer_stops_the_binding` and
+// `a_provider_raise_inside_a_match_arm_stops_the_arm` (runs 101, each was
+// 132: the next statement divided by zero), and the refusal
+// `a_may_raise_operation_as_an_operand_refuses` (`lower: RaiseCallPosition`,
+// was runs 1). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 577;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
