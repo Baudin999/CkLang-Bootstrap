@@ -49,6 +49,25 @@ stopped at `monomorphize: UnstampedTemplate`, "`read` is a bound template".
 (cells `project_record_is_a_type_and_a_literal`,
 `project_manifest_is_the_module_project`).
 
+### Built by `init`
+
+Measured 2026-09-29 on the commit that ran `init` at build time. The fence is
+no longer measured by hand. `ckc build .` from this directory compiles the
+project entered at `Setup::measure`, runs it here, and writes the `Sizes` it
+answers below the marker line in `project.ck`; then it compiles
+`Program::start` against that file.
+
+- Fresh build of this directory: exit 0. The fence already held 68, so
+  `project.ck` is byte-identical afterwards and its mtime unchanged. The
+  binary, run here, exits 0 and `copy.md` is byte-identical to `myfile.md`.
+- On a scratch copy whose fence was set to `myfile: 1`, the build rewrote it
+  to `myfile: 68` and said so on stderr (`ckc: init wrote the fence in …`).
+- Rebuild with nothing changed: byte-identical `project.ck`, same mtime.
+- On a scratch copy with 44 bytes appended to `myfile.md` (68 to 112), the
+  rebuild wrote `myfile: 112`, and the new binary copied all 112 bytes
+  (`cmp` silent). The stale-manifest refusal above is now what a binary built
+  before the file grew answers, not what a rebuild answers.
+
 ### project.ck
 
 No block. `main: Program::start` was `E0610: 25, 9` until `Program.ck` became
@@ -175,8 +194,10 @@ compile it, so `main: Program::start` named nothing. The roster is `config`'s
 The roots are `project.ck`'s `config` block, typed by the stdlib's
 `record Config` (`Config.ckh`). `check` resolves both names and type-checks
 them against the schema. `main` is acted on: the program enters at
-`Program::start` (cell `config_main_enters_at_the_named_fn`). `init` is not acted on yet: nothing runs
-`Setup::measure` at build time, and the fence is hand-measured.
+`Program::start` (cell `config_main_enters_at_the_named_fn`). `init` is
+acted on too, since the commit that ran it at build time: `ckc build` runs
+`Setup::measure` in this directory and writes its answer below the fence
+(section "Built by `init`" above).
 
 Neither root module has a `.ckh`. `E0302` fires only when another module calls
 the function, which the scratch `Main` does and `project.ck` does not. The

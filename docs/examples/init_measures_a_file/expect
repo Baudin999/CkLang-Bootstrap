@@ -1,0 +1,7 @@
+# ch.12 — `init: Setup::measure` sizes `data.txt` at build time, and the
+# build writes the 5 it answers below the fence, which already holds 5, so the
+# gate rewrites nothing. The cells that show the fence moving are
+# `init_answer_is_written_below_the_fence_before_main_compiles` and
+# `init_runs_in_the_project_directory`.
+check clean
+outcome runs: 5

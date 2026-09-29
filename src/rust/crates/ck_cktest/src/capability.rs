@@ -13,7 +13,7 @@
 //! runs: 42
 //! ```
 //!
-//! One outcome line, one of six forms — the places the pipeline can stop —
+//! One outcome line, one of seven forms — the places the pipeline can stop —
 //! optionally preceded by the `entry:` line documented below:
 //!
 //! | line | meaning |
@@ -22,6 +22,7 @@
 //! | `lower: WithMutTarget`    | F1 rejects it with this `ck_lower::LowerError` variant |
 //! | `monomorphize: NoInstantiation` | LC6 stamping rejects it with this `ck_driver::compile::MonoError` variant |
 //! | `codegen: Unsupported`    | F2 rejects it with this `ck_codegen::CodegenError` variant |
+//! | `init: 101`               | the build ran `config`'s `init`, which exited with this nonzero code |
 //! | `runs: 42`                | it compiles, links, and exits with this code |
 //! | `tests: 1 passed, 0 failed` | `ckc test` compiles + runs its `test fn`s to this reconciled tally |
 //!
@@ -36,6 +37,13 @@
 //! failure text ("give it its own `# capability` form rather than forcing it
 //! into an existing one"); `impl_method_signature_size_param` is the cell that
 //! made the gap measurable.
+//!
+//! **Why `init:` is its own form** (added 2026-09-29). A project whose
+//! `config` names `init` runs it at build time, before `main` is compiled
+//! (`docs/12-init.md`). When `init` exits nonzero the build stops there: the
+//! program compiled, linked and ran, but it was not the program `runs:`
+//! observes, and `main` was never compiled. The code is `init`'s own exit code,
+//! 101 for a raise.
 //!
 //! **What `tests:` adds, and why it is a separate form** (added 2026-08-13 with
 //! the `ckc test` revival). `runs:` drives `ckc run`, which by design ignores
@@ -72,7 +80,7 @@
 //!   any other value. Values are added when a real entry point needs one, never
 //!   speculatively.
 //! - It is **orthogonal to the outcome form**: it changes nothing about what an
-//!   outcome MEANS, only where it is observed. All six outcome forms keep their
+//!   outcome MEANS, only where it is observed. All seven outcome forms keep their
 //!   meaning under either entry, and the observer still reports the REAL stage
 //!   the compiler stopped at — a test-entry cell that dies in F1 reports its
 //!   `lower:` line and fails loudly, in both directions, like every other cell.
@@ -113,6 +121,8 @@ pub enum Stage {
     Monomorphize,
     /// F2 codegen (Floor IR → Cranelift → object) rejected it.
     Codegen,
+    /// The build-time `init` ran and exited nonzero, so `main` never compiled.
+    Init,
     /// It compiled, linked, and ran.
     ///
     /// `Runs` and `Tests` are the two *entry points*, not two depths: they sit
@@ -133,6 +143,7 @@ impl Stage {
             Self::Lower => "lower",
             Self::Monomorphize => "monomorphize",
             Self::Codegen => "codegen",
+            Self::Init => "init",
             Self::Runs => "runs",
             Self::Tests => "tests",
         }
@@ -215,6 +226,8 @@ pub enum Capability {
     Monomorphize(String),
     /// F2 codegen rejected it with this `ck_codegen::CodegenError` variant name.
     Codegen(String),
+    /// The build ran `config`'s `init`, which exited with this nonzero code.
+    Init(i32),
     /// It compiled, linked, and exited with this process exit code.
     Runs(i32),
     /// `ckc test` compiled, linked, and ran the app's `test fn`s to this
@@ -238,6 +251,7 @@ impl Capability {
             Self::Lower(_) => Stage::Lower,
             Self::Monomorphize(_) => Stage::Monomorphize,
             Self::Codegen(_) => Stage::Codegen,
+            Self::Init(_) => Stage::Init,
             Self::Runs(_) => Stage::Runs,
             Self::Tests { .. } => Stage::Tests,
         }
@@ -260,6 +274,7 @@ impl fmt::Display for Capability {
             Self::Lower(kind) => write!(f, "lower: {kind}"),
             Self::Monomorphize(kind) => write!(f, "monomorphize: {kind}"),
             Self::Codegen(kind) => write!(f, "codegen: {kind}"),
+            Self::Init(code) => write!(f, "init: {code}"),
             Self::Runs(code) => write!(f, "runs: {code}"),
             Self::Tests { passed, failed } => {
                 write!(f, "tests: {passed} passed, {failed} failed")
@@ -269,7 +284,7 @@ impl fmt::Display for Capability {
 }
 
 /// Parse the body of a `# capability` block — an optional `entry:` line
-/// followed by exactly one outcome line, in one of the six forms documented on
+/// followed by exactly one outcome line, in one of the seven forms documented on
 /// this module.
 ///
 /// # Errors
@@ -347,6 +362,13 @@ fn parse_outcome(line: &str, lineno: usize) -> Result<Capability, ParseError> {
         "lower" => parse_variant(Capability::Lower, payload, "lower", lineno),
         "monomorphize" => parse_variant(Capability::Monomorphize, payload, "monomorphize", lineno),
         "codegen" => parse_variant(Capability::Codegen, payload, "codegen", lineno),
+        "init" => match payload.parse::<i32>() {
+            Ok(code) if code != 0 => Ok(Capability::Init(code)),
+            _ => Err(bad(
+                lineno,
+                format!("`init:` needs `init`'s nonzero exit code, got `{payload}`"),
+            )),
+        },
         "runs" => payload.parse::<i32>().map(Capability::Runs).map_err(|_| {
             bad(
                 lineno,
@@ -358,7 +380,7 @@ fn parse_outcome(line: &str, lineno: usize) -> Result<Capability, ParseError> {
             lineno,
             format!(
                 "unknown `# capability` stage `{other}`; expected one of \
-                 typecheck / lower / monomorphize / codegen / runs / tests"
+                 typecheck / lower / monomorphize / codegen / init / runs / tests"
             ),
         )),
     }
@@ -591,6 +613,18 @@ mod tests {
                 .report()
                 .contains("FORWARD")
         );
+    }
+
+    /// `init:` round-trips, orders between `codegen:` and `runs:`, and holds
+    /// only a nonzero code: an `init` that exits 0 lets the build go on.
+    #[test]
+    fn init_is_the_stage_between_codegen_and_runs() {
+        let cell = parse_capability("init: 101\n", 1).unwrap();
+        assert_eq!(cell, on_run(Capability::Init(101)));
+        assert_eq!(cell.to_string(), "init: 101");
+        assert!(Stage::Codegen < Stage::Init && Stage::Init < Stage::Runs);
+        assert!(parse_capability("init: 0\n", 1).is_err());
+        assert!(parse_capability("init: raised\n", 1).is_err());
     }
 
     /// The `entry:` axis is ORTHOGONAL: every outcome form keeps its identity

@@ -289,7 +289,19 @@
 // 132: the next statement divided by zero), and the refusal
 // `a_may_raise_operation_as_an_operand_refuses` (`lower: RaiseCallPosition`,
 // was runs 1). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 577;
+//
+// `init` runs at build time, 2026-09-29: 577 -> 581. `config`'s `init` was
+// parsed and type-checked and never run; the fence was written by hand.
+// `build`, `run` and `outcome`'s run entry now run it in the project
+// directory and write its answer below the fence before `main` compiles, and
+// a failing `init` is the new outcome form `init: <code>`. Four cells, all
+// WORKS. Before this commit no build ran `init`, so each compiled its fence
+// as written, and the "was" values follow from that rather than from a run:
+// `init_answer_is_written_below_the_fence_before_main_compiles` (runs 68, was
+// runs 1), `init_runs_in_the_project_directory` (runs 42, was 7),
+// `init_raising_stops_the_build` (`init: 101`, was runs 7) and
+// `init_not_named_runs_nothing` (runs 7 either way: the guard). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 581;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

@@ -1,0 +1,58 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "init_runs_in_the_project_directory";
+const deps: List<String> = [];
+
+config {
+  init: Setup::look,
+}
+
+record Seen {
+  found: Bool,
+}
+
+// ═══ written by the build: do not edit below this fence ═══
+
+const measured: Seen = Seen {
+  found: false,
+};
+
+# page: /Setup.ck
+
+mod Setup
+
+/// Open `Main.ck` relative to the working directory and seek to its end. In
+/// the project directory that is the page below; anywhere else `openat`
+/// fails, and the seek on a failed descriptor answers no size.
+fn look() -> Project::Seen {
+  let fd = Floor::openat(-100, "Main.ck"::String, 0, 0);
+  let end = Floor::lseek(fd, 0, 2);
+  Floor::close(fd);
+  Project::Seen { found: end > 0 }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the build runs `init` with the project directory as its working
+//       directory.
+//
+// Law:     `init` asks the machine what the source cannot know, and the files
+//          it asks about sit beside `project.ck` (docs/12-init.md): the build
+//          runs it in the project directory, not where the compiler or the
+//          linked binary lives.
+// Position: a `Bool` field, `init` opening one of the project's own pages by
+//          a relative path.
+//
+// `runs: 42` is `init` finding `Main.ck`. Run anywhere else it answers
+// `false` and the program exits 7.
+
+mod Main
+
+fn main() -> Int = match Project::measured.found { true -> 42  false -> 7 }
+
+# capability
+
+runs: 42

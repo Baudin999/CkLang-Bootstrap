@@ -211,10 +211,21 @@ answering 42 exits 42 (fixture `boot_shell_answers_the_entrys_exit_code`, cell
 `the_boot_shell_answers_the_entrys_exit_code`). An entry answering `Unit`
 exits 0 either way (cell `program_boot_reaches_a_fn_main_entry`).
 
-*(DESIGNED)* Acting on `init`. It runs first, at build time, and measures what
-the source cannot know, such as a file's size. The build writes its answer
-into `project.ck` below a fence, and the program reads it as an ordinary
-const. [Chapter 12](12-init.md) is the whole of it.
+*(DELIVERED)* Acting on `init`. `ckc build` and `ckc run` run it first, at
+build time, in the project directory, where it measures what the source
+cannot know, such as a file's size. The build writes its answer into
+`project.ck` below a fence, and the program reads it as an ordinary const.
+`ckc check` never runs it.
+
+| program | the build | cell |
+|---|---|---|
+| `init` answers 68, the fence holds 1 | writes 68, then compiles `main` | `init_answer_is_written_below_the_fence_before_main_compiles` (runs 68) |
+| `init` opens a page by a relative path | runs it in the project directory | `init_runs_in_the_project_directory` (runs 42) |
+| `init` raises | stops, fence untouched | `init_raising_stops_the_build` (`init: 101`) |
+| no `init` key | runs nothing, writes nothing | `init_not_named_runs_nothing` (runs 7) |
+
+The fixture `init_measures_a_file` sizes a file at build time.
+[Chapter 12](12-init.md) is the whole of it.
 
 ## The instance roster
 

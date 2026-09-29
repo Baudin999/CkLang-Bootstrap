@@ -47,6 +47,8 @@ mod arena;
 mod bound_templates;
 mod const_fold;
 mod cross_module;
+mod error;
+pub use error::CompileError;
 /// The compile-time DI dispatch over an entry's lowered bodies — split from
 /// this file for the R3 cap when the provider call surface widened it.
 mod di;
@@ -88,56 +90,6 @@ pub use sizes::{
     app_trail_capacity,
 };
 pub use test_compile::compile_tests_object;
-
-/// A failure to compile a `.ck` file to object bytes.
-#[derive(Debug)]
-pub enum CompileError {
-    /// The file could not be read, or the front-end / type-check cascade raised
-    /// diagnostics. Carries a rendered, ready-to-print message.
-    FrontEnd(String),
-    /// The file resolved cleanly but declares no `main` function to run.
-    NoMain(String),
-    /// A driver-level monomorphization / stamping failure (LC6): a generic call
-    /// with no manifest instantiation, an unsubstituted type variable, a
-    /// cross-instantiation self-recursion, or a stamp explosion. A *driver*
-    /// decision, not a backend one — split out of [`Self::Codegen`] so that
-    /// variant can carry the real `ck_codegen::CodegenError`. Carries the pass
-    /// error **itself**, not its rendered text, for the same reason
-    /// [`Self::Lowering`] does: the capability matrix pins the cell to
-    /// [`MonoError::kind`], never to a substring of the message.
-    Monomorphize(MonoError),
-    /// F1 lowering (HIR → Floor IR) refused a construct. Carries the pass error
-    /// **itself**, not its rendered text, so a caller can match on the reason
-    /// (`ck_lower::LowerError::kind`) rather than on prose — the capability
-    /// matrix (`tests/capability/`) pins cells to the variant.
-    Lowering(ck_lower::LowerError),
-    /// `main`'s body is outside the F2 Cranelift subset (or another codegen
-    /// failure). Carries the backend error itself, for the same reason
-    /// [`Self::Lowering`] does.
-    Codegen(ck_codegen::CodegenError),
-    /// A single `.ck` file declares an `actor`: the actor lifecycle is the
-    /// stdlib's CkLang floor, which a single-file compile has no closure to
-    /// resolve. (`ckc test` no longer lands here — the test path compiles
-    /// again; see [`test_compile::compile_tests_object`].)
-    ActorRuntimeRemoved,
-}
-
-impl std::fmt::Display for CompileError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::FrontEnd(m) | Self::NoMain(m) => write!(f, "{m}"),
-            Self::Monomorphize(e) => write!(f, "{e}"),
-            Self::Lowering(e) => write!(f, "ckc: lowering failed: {e}"),
-            Self::Codegen(e) => write!(f, "ckc: codegen failed: {e}"),
-            Self::ActorRuntimeRemoved => write!(
-                f,
-                "ckc: the actor runtime is being re-expressed in CkLang and does not run yet"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for CompileError {}
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
 ///
@@ -256,6 +208,17 @@ pub fn compile_project_program(
     stdlib_root: &Path,
     opt: BackendOpt,
 ) -> Result<frames::EmittedProgram, CompileError> {
+    compile_closure(app_root, stdlib_root, opt, None)
+}
+
+/// [`compile_project_program`], or with `init` the build-time `init` program
+/// (`crate::init`): the closure read through `init.0`, entered at `init.1`.
+pub(crate) fn compile_closure(
+    app_root: &Path,
+    stdlib_root: &Path,
+    opt: BackendOpt,
+    init: Option<(crate::load::Files<'_>, (String, String))>,
+) -> Result<frames::EmittedProgram, CompileError> {
     // Build the exotic-literal matcher ONCE (the unified builder, debt #72): the
     // harness + settled claims share one interner, so a claimed literal both lexes
     // to a `TypedLit` token AND const-folds to its representation word. The whole
@@ -267,13 +230,17 @@ pub fn compile_project_program(
     let (harness, claims, stdlib_files) =
         crate::matcher_eval::build_matcher_and_claims(stdlib_root);
     let matcher = crate::literal_lex::ClaimMatcher::new(&claims, &harness);
+    let files = init.as_ref().map_or(crate::load::Files::RUN, |i| i.0);
     let mut load =
-        crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files, false);
+        crate::load::closure_load_resumed(app_root, stdlib_root, &matcher, stdlib_files, files);
     matcher.add_fold_overflow_refusals(&mut load.diagnostics, &load.loaded, app_root);
     if let Some(rendered) = render_closure_diagnostics(&load) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    let loaded = load.loaded;
+    let mut loaded = load.loaded;
+    if let Some((_, entry)) = init {
+        loaded.entry = Some(entry);
+    }
     // FS5.2 — enforce the recursion-safety rule: every call cycle must declare a
     // `rec<N>` depth bound (E0901), and a `rec<N>` on a non-recursive fn is
     // rejected (E0902). Runs on the front-end-clean closure just loaded above —
@@ -536,7 +503,7 @@ fn local_binder_names(resolved: &ResolvedBody) -> Vec<Symbol> {
     resolved.locals.iter().map(|l| l.name).collect()
 }
 
-fn find_fn<'a>(tree: &'a SyntaxNode, src: &str, name: &str) -> Option<FnDecl<'a>> {
+pub(crate) fn find_fn<'a>(tree: &'a SyntaxNode, src: &str, name: &str) -> Option<FnDecl<'a>> {
     child_nodes(tree)
         .filter_map(DeclHead::from_node)
         .find_map(|d| match d {

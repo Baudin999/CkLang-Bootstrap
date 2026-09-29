@@ -34,13 +34,14 @@ record Sizes {
   myfile: Size,     // bytes in myfile.md; a plex bound, so a `Size`
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-//  MEASURED BY INIT — do not edit below this fence.
+// ── the fence ─────────────────────────────────────────────────────────────
 //
-//  Written by the build from what `Setup::measure` returns. Until `init` runs
-//  in the bootstrap, this number is HAND-MEASURED (`wc -c < myfile.md`), which
-//  is the thing this fence exists to abolish.
-// ═══════════════════════════════════════════════════════════════════════════
+// `ckc build` runs `Setup::measure` in this directory and writes the `Sizes`
+// it returns below the marker line as `const measured`. Nobody measures by
+// hand: grow `myfile.md`, rebuild, and the number below follows the file.
+// Everything above the marker is ours; the build rewrites only what is below.
+
+// ═══ written by the build: do not edit below this fence ═══
 
 const measured: Sizes = Sizes {
   myfile: 68,

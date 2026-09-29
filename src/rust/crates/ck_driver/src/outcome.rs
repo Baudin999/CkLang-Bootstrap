@@ -34,6 +34,7 @@ struct OutcomeArgs {
 /// typecheck: E0706, E0708      the front end refused it, with this code multiset
 /// lower: WithMutTarget         F1 refused it, naming the `LowerError` variant
 /// codegen: Unsupported         F2 refused it, naming the `CodegenError` variant
+/// init: 101                    `config`'s `init` ran at build time and exited nonzero
 /// runs: 42                     it compiled, linked and exited with this code
 /// tests: 2 passed, 1 failed    `ckc test` ran its `test fn`s to this tally
 /// ```
@@ -136,6 +137,24 @@ fn observe_outcome(
 ) -> Result<ck_cktest::CapabilityCell, String> {
     let path = resolve_arg_path(path)?;
     let test_entry = entry == ck_cktest::Entry::Test;
+    // The run entry asks what `ckc run` does, and `run` settles `init` first
+    // (`crate::init`); a failed `init` is where the build stopped.
+    if !test_entry {
+        match crate::init::settle(&path, stdlib, opt) {
+            Ok(_) => {}
+            Err(crate::init::InitError::Failed { code, .. }) => {
+                return Ok(ck_cktest::CapabilityCell::new(
+                    entry,
+                    ck_cktest::Capability::Init(code),
+                ));
+            }
+            Err(crate::init::InitError::Compile(error)) => {
+                let outcome = classify_compile_failure(error, &path, stdlib)?;
+                return Ok(ck_cktest::CapabilityCell::new(entry, outcome));
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+    }
     let object = if test_entry {
         compile::compile_tests_object(&path, stdlib, opt)
     } else {

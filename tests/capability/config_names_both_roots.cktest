@@ -14,6 +14,8 @@ record Sizes {
   myfile: Size,
 }
 
+// ═══ written by the build: do not edit below this fence ═══
+
 const measured: Sizes = Sizes {
   myfile: 68,
 };
@@ -36,8 +38,10 @@ fn measure() -> Project::Sizes = Project::Sizes { myfile: 68::Size }
 //          linked as `Project`; `Main::main` answers `Int`. Both check.
 // Position: the manifest's `config` block with both fixed keys.
 //
-// Nothing runs `init` yet and the entry is still the app's `fn main`
-// (DESIGNED, `docs/12-init.md`), so the run is `Main::main`'s.
+// Both roots are acted on: the build runs `init`, which answers the 68 the
+// fence already holds, so nothing is rewritten, and the program enters at
+// `Main::main`. The run is `Main::main`'s. `init` writing a value the fence
+// did not hold is `init_answer_is_written_below_the_fence_before_main_compiles`.
 
 mod Main
 

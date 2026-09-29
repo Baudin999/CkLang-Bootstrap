@@ -30,7 +30,7 @@
 //! the `E####` diagnostic codes) and never on a substring of a rendered message.
 //! Rewording a diagnostic must not move a cell.
 //!
-//! **Six outcome forms, one per place the pipeline can stop** — and LC6
+//! **Seven outcome forms, one per place the pipeline can stop** — and LC6
 //! monomorphization is one of them (`monomorphize: NoInstantiation`). It runs in
 //! the DRIVER, after F1 lowered the entry body and before F2 sees anything, so
 //! it is a stage in its own right; folding it into `codegen:` would make one
@@ -73,6 +73,7 @@ use ck_cktest::{Capability, CapabilityCell, Entry, parse, reconcile_capability};
 mod common;
 use ck_codegen::{BackendOpt, CodegenError};
 use ck_driver::compile::CompileError;
+use ck_driver::init::InitError;
 use ck_driver::run::RunError;
 
 // The three ratchets and their dated provenance. Data, not harness: this file
@@ -211,6 +212,12 @@ fn observe_tests(app: &Path, stdlib: &Path, work_key: &str) -> Result<Capability
 /// broken cell reports.
 fn classify_failure(app: &Path, stdlib: &Path, error: RunError) -> Result<Capability, String> {
     match error {
+        // `init` at build time: its exit code is the outcome, and a compile
+        // failure of the init program classifies like `main`'s.
+        RunError::Init(InitError::Failed { code, .. }) => Ok(Capability::Init(code)),
+        RunError::Init(InitError::Compile(e)) => {
+            classify_failure(app, stdlib, RunError::Compile(e))
+        }
         RunError::Compile(CompileError::FrontEnd(rendered)) => front_end_codes(app, stdlib)
             .ok_or_else(|| {
                 format!(

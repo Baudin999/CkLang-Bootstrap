@@ -200,9 +200,14 @@ checked against the stdlib's `record Config`, and the manifest is the module
 `Project`, so `Project::measured.myfile` is a bound a call and a type can name
 (DELIVERED, [chapters 2](02-programs.md#the-two-roots) and [12](12-init.md)).
 The program enters at `main` (DELIVERED, cell
-`config_main_enters_at_the_named_fn`). Running `init`, writing the fence, and
-`List<T, ?>` are designed and not implemented. See [chapters 12](12-init.md) and
-[17](17-calculator.md).
+`config_main_enters_at_the_named_fn`). `build` and `run` run `init` in the
+project directory and write its answer below the fence before `main`
+compiles (DELIVERED, [chapter 12](12-init.md#what-the-build-does), cells
+`init_answer_is_written_below_the_fence_before_main_compiles`,
+`init_raising_stops_the_build`). What is left is DESIGNED: `List<T, ?>` in
+`init` and the reachability check that keeps it out of `main`, and fence
+fields beyond the scalars the bootstrap carries (`Int`, `Size`, `u8` to
+`u64`, `Bool`). See [chapters 12](12-init.md) and [17](17-calculator.md).
 
 ### `heap<N>`, `List<T, ?>` and `effect Heap`
 

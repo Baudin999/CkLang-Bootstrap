@@ -94,8 +94,12 @@ config {
 
 The compiler checks both names against the stdlib's `record Config`
 (DELIVERED) and enters at `main` (DELIVERED, cell
-`config_main_enters_at_the_named_fn`); running `init` at build time is
-DESIGNED.
+`config_main_enters_at_the_named_fn`). The build runs `init` and writes the
+record it returns below the fence (DELIVERED,
+[chapter 12](12-init.md#what-the-build-does)), and `Extent` is a record it can
+write: six `Int` fields, each a scalar the bootstrap carries. What does not run
+is prep itself, which walks a directory into an arena and holds a
+`List<T, ?>`, and both are DESIGNED.
 
 [Chapter 12](12-init.md) defines `init` on one file. This chapter scales it:
 prep walks a directory and answers six numbers instead of one, and each is
@@ -161,9 +165,9 @@ record Extent {              const measured: Extent = Extent {
 }                            };
 ```
 
-The record's name, the fence, and the by-value comparison are
-[chapter 12](12-init.md#the-fence)'s; nothing about them is particular to the
-calculator.
+The record's name, the fence, and the rule that the build writes what `init`
+returns without comparing it are [chapter 12](12-init.md#the-fence)'s; nothing
+about them is particular to the calculator.
 
 ### One field per plex
 

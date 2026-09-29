@@ -17,9 +17,8 @@
 //!   `init` and `main`, and `roots.rs` checks them: every key is a declared field
 //!   (**E0609**), every value names a function as `Module::fn` (**E0612**)
 //!   that exists (**E0610**) and whose lifted signature is the field's `Fn`
-//!   type (**E0611**, in the type stage). Acting on them, running `init` at
-//!   build time and entering at `main`, is a later step; the entry is still
-//!   chosen by `ck_load`'s `app_entry`.
+//!   type (**E0611**, in the type stage). `ck_load`'s `app_entry` enters the
+//!   program at `main`, and [`crate::init`] runs `init` at build time.
 
 use std::collections::HashMap;
 use std::path::Path;

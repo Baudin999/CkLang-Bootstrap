@@ -339,8 +339,9 @@ stage_rank() {
         lower:*)        printf 2 ;;
         monomorphize:*) printf 3 ;;
         codegen:*)      printf 4 ;;
-        runs:*)         printf 5 ;;
-        tests:*)        printf 6 ;;
+        init:*)         printf 5 ;;
+        runs:*)         printf 6 ;;
+        tests:*)        printf 7 ;;
         *)              printf 0 ;;
     esac
 }

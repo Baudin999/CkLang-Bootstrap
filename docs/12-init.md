@@ -1,6 +1,6 @@
 # 12. `init`
 
-> **Status: DESIGNED, with the compile-time half DELIVERED.** `project.ck` is
+> **Status: DELIVERED, but for `List<T, ?>` and the reachability check.** `project.ck` is
 > the module `Project`, so the program names its record and its fence:
 > `Project::Sizes` is a type and a literal, and `Project::measured.myfile` is
 > a number the compiler has, as a `Size` argument and inside `List<byte, …>`
@@ -11,8 +11,14 @@
 > parsed, resolved and type-checked against the stdlib's `record Config`
 > (DELIVERED, [chapter 2](02-programs.md#the-two-roots), cell
 > `config_names_both_roots`), and the program enters at `main` (DELIVERED,
-> cell `config_main_enters_at_the_named_fn`). Running `init` at build time
-> and writing the fence are DESIGNED; so is `List<T, ?>`. Probes
+> cell `config_main_enters_at_the_named_fn`). `build` and `run` run `init`
+> in the project directory and write what it returns below the fence before
+> `main` compiles (DELIVERED, [below](#what-the-build-does), fixture
+> `init_measures_a_file`, cells
+> `init_answer_is_written_below_the_fence_before_main_compiles`,
+> `init_runs_in_the_project_directory`, `init_raising_stops_the_build`,
+> `init_not_named_runs_nothing`). `List<T, ?>` in `init`, and the check that
+> keeps it out of `main`, are DESIGNED. Probes
 > `02` (a projection in a size) and `14` (`Project::`) in `CkLang:tests/gaps/`
 > were measured against the pinned compiler; this repo's `ckc` closes both,
 > and the sibling sees it with the next pin. The signature `read`
@@ -55,7 +61,8 @@ const measured: Sizes = Sizes {
 
 The build runs `Setup::measure`, takes the `Sizes` it returns, and writes it
 below the fence. Then it compiles the application, where
-`Project::measured.myfile` is a const like any other. Without a `main` key
+`Project::measured.myfile` is a const like any other (DELIVERED,
+[below](#what-the-build-does)). Without a `main` key
 the entry is `Main::main` (DELIVERED, [chapter 2](02-programs.md#the-two-roots),
 cell `entry_defaults_to_main_main`). A `config.{env}.ck`
 may name other roots for one environment; its keys win over `project.ck`'s.
@@ -116,8 +123,56 @@ The type checker is the whole gate, and it is DELIVERED: `f` must exist
 (`E0610`) and answer `T` (`E0611`, cell
 `config_init_answering_no_manifest_record_refuses`). `init` runs only when
 `project.ck` names it; the build runs it and writes the `T` it returns below
-the fence as a const, which is DESIGNED. No serialization schema and no field
+the fence as a const, which is DELIVERED. No serialization schema and no field
 mapping: the value is written in the same record syntax it was declared in.
+Nothing compares the answer with the value already there. The build writes
+what `init` returns.
+
+### What the build does
+
+*(DELIVERED)* The fence is one comment line, spelled once in the compiler
+(`ck_driver::init::MARKER`):
+
+```ck
+// ═══ written by the build: do not edit below this fence ═══
+```
+
+Everything above it is the author's and the build never touches it. Below it
+the build owns one declaration, `const measured: T = T { … };`, named for what
+the program reads, `Project::measured`. `ckc build <dir>` and `ckc run <dir>`,
+when `config` names `init`:
+
+1. compile the project with `init`'s page extended, in memory only, by a
+   reporter fn that calls `init` and writes each field of its answer to
+   standard output, and enter the program there instead of at `main`;
+2. run it natively with the project directory as its working directory, so
+   `init` reads the files beside `project.ck` (cell
+   `init_runs_in_the_project_directory`, runs 42);
+3. stop the build when it exits nonzero, with `init`'s own output, and leave
+   `project.ck` alone (cell `init_raising_stops_the_build`, `init: 101`; `ck_driver`
+   unit test `settle_writes_only_what_init_answers_and_only_when_it_ran`);
+4. otherwise write the answer below the marker, and only when it differs from
+   what is there, so a rebuild over unchanged files leaves `project.ck`
+   byte-identical and its mtime alone (the same unit test);
+5. compile `main` against the file as it now stands (cell
+   `init_answer_is_written_below_the_fence_before_main_compiles`: the fence
+   holds 1, `init` answers 68, the program exits 68).
+
+A project with no `init` key runs nothing and writes nothing (cell
+`init_not_named_runs_nothing`). `ckc check` never runs `init`: it answers what
+the source says as it stands, and running a program or writing a file is no
+part of that. `ckc test` does not either, because a test run binds its own
+providers and `init` would reach the production ones.
+
+The bootstrap refuses by name what it cannot carry, and guesses nothing. A
+field of `T` must be written `Int`, `Size`, `u8`, `u16`, `u32`, `u64` or
+`Bool`. A project with no marker line, a second marker, or anything below the
+marker but the build's one const is refused with the line named; move it above
+the marker. A project that declares `instances` is refused, because the init
+program runs without the boot that starts them. `init` is compiled with the
+whole closure, `main` included, so the fence must type-check before `init`
+can run: add a field to `T` and the old const is missing it until you add it
+by hand once.
 
 What may be a field of `T` needs no rule of its own. A record's field cannot
 take its capacity from another field, so a measured list cannot live inside
@@ -168,7 +223,9 @@ through the `File` effect: `let myfile` takes the operation's declared type,
 and the template provider `FileSystem::read` is stamped for the call's 68
 (cells `an_unannotated_let_takes_a_size_bounded_operations_declared_type`,
 `a_size_template_provider_is_stamped_per_dispatched_call`).
-`tests/examples/reading_files` builds and copies its 68 bytes. *(DESIGNED)*
+`tests/examples/reading_files` builds, `init` writes the 68 it measures, and
+the program copies its 68 bytes; grow `myfile.md` and rebuild, and the fence
+and the copy follow the file (its `trap.md`). *(DESIGNED)*
 `myfile.len` after the read: that example's provider fills the plex through a
 `Region`, and nothing sets the length (its `trap.md`, "Past check").
 
@@ -176,7 +233,9 @@ and the template provider `FileSystem::read` is stamped for the call's 68
 
 ## What `init` may do that `main` may not
 
-`init` is not shipped. Laws 1 and 5 bound what ships, so `init` may hold a
+`init` is not shipped. *(DELIVERED)* The init program is linked into a
+scratch directory, run there against the project directory, and deleted; the
+binary `build` writes is `main`'s. Laws 1 and 5 bound what ships, so `init` may hold a
 `List<T, ?>`, a plex with no compile-time bound: a directory listing, a whole
 corpus. Nothing reachable from `main` may, outside the state of a `heap<N>`
 actor, which is a written budget and DESIGNED only
@@ -185,7 +244,9 @@ actor, which is a written budget and DESIGNED only
 ([chapter 17](17-calculator.md)).
 
 This is a reachability check over the call graph, not a convention. The effect
-rows ([chapter 10](10-effects.md)) make it a decidable walk.
+rows ([chapter 10](10-effects.md)) make it a decidable walk. *(DESIGNED)*
+Neither `List<T, ?>` nor the check exists yet: today `init` is held to
+`main`'s rules.
 
 ---
 

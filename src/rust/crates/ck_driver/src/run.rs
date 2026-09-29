@@ -40,6 +40,8 @@ pub struct RunOutcome {
 pub enum RunError {
     /// The file failed to compile (front-end / type-check / codegen).
     Compile(compile::CompileError),
+    /// The build-time `init` did not settle the fence (`crate::init`).
+    Init(crate::init::InitError),
     /// Linking the object into a runnable binary failed.
     Link(link::LinkError),
     /// A `docker` orchestration step failed.
@@ -62,6 +64,7 @@ impl std::fmt::Display for RunError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Compile(e) => write!(f, "{e}"),
+            Self::Init(e) => write!(f, "{e}"),
             Self::Link(e) => write!(f, "ckc: {e}"),
             Self::Container(e) => write!(f, "ckc: {e}"),
             Self::Io(e) => write!(f, "ckc: could not create the work directory: {e}"),
@@ -134,6 +137,7 @@ pub fn run_project(
 ) -> Result<RunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
+    crate::init::settle_and_echo(&dir, &stdlib_root, opt).map_err(RunError::Init)?;
     progress::compiling();
     let compile_start = Instant::now();
     let object =
@@ -151,7 +155,9 @@ pub fn run_project(
 /// [`run_project`], but with the **compile** done by a resident `ckc serve` at
 /// `socket` instead of in this process (`ckc run <dir> --serve`).
 ///
-/// Only the compile moves. Linking, the container, the work dir and the meta
+/// Only `main`'s compile moves. `init` settles the fence here, as in
+/// [`run_project`], because it reads and writes the project directory, which
+/// is this process's. Linking, the container, the work dir and the meta
 /// stream stay here, because none of them has in-process state for residency to
 /// hold: the linker is a fresh subprocess per call, and the container is where
 /// the *user* is, not where the compiler is. So this function is [`run_project`]
@@ -178,6 +184,7 @@ pub fn run_project_served(
 ) -> Result<RunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
+    crate::init::settle_and_echo(&dir, &stdlib_root, opt).map_err(RunError::Init)?;
     progress::compiling();
     let compile_start = Instant::now();
     let answer = crate::serve::request_object(socket, &dir, &stdlib_root, opt)

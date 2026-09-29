@@ -1,0 +1,49 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "init_not_named_runs_nothing";
+const deps: List<String> = [];
+
+config {
+  main: Main::main,
+}
+
+record Sizes {
+  myfile: Size,
+}
+
+// ═══ written by the build: do not edit below this fence ═══
+
+const measured: Sizes = Sizes {
+  myfile: 7,
+};
+
+# page: /Setup.ck
+
+mod Setup
+
+fn measure() -> Project::Sizes = Project::Sizes { myfile: 68::Size }
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a project whose `config` names no `init` runs nothing at build time
+//       and writes nothing below its fence.
+//
+// Law:     `init` runs only when `project.ck` names it (owner ruling,
+//          2026-09-29). A fn that looks like one, answering the manifest's
+//          record, is an ordinary fn until the key names it.
+// Position: a fenced manifest with a `main` key and no `init` key, beside a
+//          `Setup::measure` that would answer 68.
+//
+// `runs: 7` is the fence as written. A build that ran `Setup::measure`
+// anyway would exit 68.
+
+mod Main
+
+fn main() -> Int = (Project::measured.myfile)::Int
+
+# capability
+
+runs: 7

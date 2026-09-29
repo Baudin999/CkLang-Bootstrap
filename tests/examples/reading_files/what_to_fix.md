@@ -11,7 +11,8 @@ ordinary module and entered at `config`'s `main`, which closed row 6 and the
 declared signature, which closed row 4, and on the commit that stamped a
 template provider per dispatched call, which closed row 3. Row 5 closed with
 row 4 and was measured closed afterwards. The commit that made a provider's
-raise stop its caller fixed defect 7. `trap.md` holds the same facts with the peeling steps
+raise stop its caller fixed defect 7, and the commit that ran `init` at build
+time closed the rest of row 7. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
@@ -29,13 +30,14 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 | 4 | row 4, `let myfile = File::read(…)` was `E0760` | closed 2026-09-29: an operation call is typed by the operation's declared signature, and `bytes` bounds the result per call | cells `an_unannotated_let_takes_an_int_operations_declared_type`, `an_unannotated_let_takes_a_bool_operations_declared_type`, `an_unannotated_let_takes_a_size_bounded_operations_declared_type` |
 | 5 | row 5, a `List` answered by an effect operation did not lower | closed 2026-09-29 with row 4: the call was typed `Unknown`, and typing it by the operation's declaration lets codegen lay out the result | cell `an_operation_answering_a_list_is_read_back_by_its_caller` |
 | 6 | row 6, `Program.ck` never compiled | closed 2026-09-29: the roster is `config`'s `instances` key and `Program.ck` is an ordinary module | cell `program_page_is_an_ordinary_module` |
-| 7 | row 7, the roots are not acted on | `main` closed 2026-09-29: the program enters at `Program::start`. Left: running `init` at build time and writing the fence | cell `config_main_enters_at_the_named_fn`; `init` is DESIGNED, chapter 12 |
+| 7 | row 7, the roots are not acted on | closed 2026-09-29: the program enters at `Program::start`, and `ckc build` runs `Setup::measure` here and writes its answer below the fence before compiling it | cells `config_main_enters_at_the_named_fn`, `init_answer_is_written_below_the_fence_before_main_compiles`, `init_runs_in_the_project_directory`, `init_raising_stops_the_build`; chapter 12, "What the build does" |
 
-`check` is clean and `build` produces a binary (1 to 6 are done).
+`check` is clean and `build` produces a binary (1 to 7 are done).
 Run natively in this directory, the binary exits 0 and `copy.md` is
-byte-identical to `myfile.md`; with one byte appended to a scratch copy of
-`myfile.md` it exits 101 on `Refusal::Stale` and writes nothing. Row 5 is
-closed too. Every bootstrap step is Rust in this repo, and
+byte-identical to `myfile.md`. The fence is written by `init`, not by hand:
+with bytes appended to a scratch copy of `myfile.md`, a rebuild writes the new
+size and the new binary copies the longer file exactly, while a binary built
+before the file grew exits 101 on `Refusal::Stale` and writes nothing. Every bootstrap step is Rust in this repo, and
 CLAUDE.md §2 lands each with its capability cell.
 
 ## Reported by `ckc check` (0 errors)
@@ -53,7 +55,7 @@ closed the same day.
 | 2 | `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | none since 2026-09-29, was `E0742` ×4 | a `Size` parameter bounding a type: delivered, chapter 5 |
 | 3 | `FileSystem.ck:47`, `:72`, `:73` | none since 2026-09-29, was `monomorphize: UnstampedTemplate` | `read` bounds its result by `bytes` and `write` reads `from.size`; each dispatched call now stamps its provider |
 | 5 | `Program.ck:29` | none since 2026-09-29, was codegen: unsupported | an effect operation answering a `List`; closed with row 4 (cell `an_operation_answering_a_list_is_read_back_by_its_caller`) |
-| 7 | `project.ck` `config` block | none | `init` is parsed and checked but not acted on: it never runs and nothing compares the fence. `main` is the entry since 2026-09-29 |
+| 7 | `project.ck` `config` block | none since 2026-09-29 | `init` runs at build time and writes the fence; `main` is the entry. Nothing compares the answer with the fence's old value, by ruling |
 
 ## Compiler defects found on the way
 
@@ -75,8 +77,14 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 | 12 | `Setup` and `Program` have no `.ckh`; `E0302` fires only when another module calls them, and `calculator2` gives its roots none | confirm that a root named by `project.ck` needs no header |
 | 13 | `Floor::write_bytes` returns `Unit`, so a short write or a full disk is invisible | a floor leaf that answers a count, in the stdlib |
 | 14 | after `read` fills `out` through a `Region`, nothing sets `out.value.len`, so the list claims to hold 0 bytes (read off the code, not measured). The copy is still right: `write` writes `from.size` bytes | a floor leaf or list operation that sets the length after a raw fill |
+| 15 | the init program is the whole closure, so `Program.ck` must type-check before `Setup::measure` can run: add a field to `Sizes` and the fence's old const lacks it until someone adds it by hand once | compile `init` from its reachable closure only (chapter 12's reachability walk), or accept the one hand edit |
 
 ## Fixed
+
+- The fence was HAND-MEASURED (`wc -c < myfile.md`), which is what it exists
+  to abolish. `ckc build` now runs `Setup::measure` in this directory and
+  writes the `Sizes` it answers below the marker line; a rebuild over an
+  unchanged file rewrites nothing.
 
 - `Program.ck` was reserved for the instance manifest and never compiled, so
   `main: Program::start` was `E0610`. The roster is `config`'s `instances`

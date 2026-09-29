@@ -184,7 +184,7 @@ fn main() -> Int {
 runs: 42
 ```
 
-Six outcome forms, one per place the pipeline can stop:
+Seven outcome forms, one per place the pipeline can stop:
 
 | form | meaning |
 |---|---|
@@ -192,6 +192,7 @@ Six outcome forms, one per place the pipeline can stop:
 | `lower: WithMutTarget` | the lowering pass rejects it with this variant |
 | `monomorphize: NoInstantiation` | stamping rejects it — a generic template nobody asked to instantiate |
 | `codegen: Unsupported` | the backend cannot emit it |
+| `init: 101` | the build ran `config`'s `init` and it exited with this code, so `main` never compiled ([chapter 12](12-init.md#what-the-build-does)) |
 | `runs: 42` | it compiles, links, and exits with this code |
 | `tests: 2 passed, 1 failed` | `ckc test` runs its `test fn`s to this tally |
 

@@ -1,0 +1,49 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "init_answer_is_written_below_the_fence_before_main_compiles";
+const deps: List<String> = [];
+
+config {
+  init: Setup::measure,
+}
+
+record Sizes {
+  myfile: Size,
+}
+
+// ═══ written by the build: do not edit below this fence ═══
+
+const measured: Sizes = Sizes {
+  myfile: 1,
+};
+
+# page: /Setup.ck
+
+mod Setup
+
+fn measure() -> Project::Sizes = Project::Sizes { myfile: 68::Size }
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the build runs `init` and writes the record it answers below the
+//       fence, then compiles `main` against it.
+//
+// Law:     `init` runs at build time when `config` names it, and the build
+//          writes what it returns below the fence as `const measured`, in the
+//          record syntax it is declared in (docs/12-init.md, owner ruling
+//          2026-09-29: no comparison with the value already there).
+// Position: a one-field record; the fence holds 1 and `init` answers 68.
+//
+// `runs: 68` is `init`'s answer reaching `main`. A build that did not run
+// `init`, or compiled `main` before writing the fence, would exit 1.
+
+mod Main
+
+fn main() -> Int = (Project::measured.myfile)::Int
+
+# capability
+
+runs: 68

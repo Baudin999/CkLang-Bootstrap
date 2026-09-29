@@ -47,6 +47,9 @@ mod dispatch;
 pub mod door;
 mod effect_rows;
 pub mod harness;
+/// `init` at build time: run the root `config` names and write its answer
+/// below the fence in `project.ck` (`docs/12-init.md`).
+pub mod init;
 /// The roster ↔ provider-actor join (owner rulings #31/#38): which declared
 /// instance a stateful provider's operations resolve to.
 mod instances;
@@ -96,13 +99,16 @@ usage:
             [-o <out>]       to `out` (default: the app's stem in the cwd). No
             [--opt <level>]  container, nothing is run: the verb that lets a batch
                              runner get N binaries into a mount and then exec them
-                             all in ONE `docker exec`.
+                             all in ONE `docker exec`. When `project.ck`'s
+                             `config` names `init`, `build` (and `run`) first
+                             run it in the project directory and write what it
+                             returns below the fence (docs/12-init.md).
   ckc outcome <dir>...       print one ROW per app: how far the compiler got with it
             [--entry test]   and what it produced there — the `# capability`
             [--opt <level>]  vocabulary the compiler states about itself:
                                typecheck: E0706, E0708 | lower: WithMutTarget |
                                monomorphize: NoInstantiation |
-                               codegen: Unsupported | runs: 42 |
+                               codegen: Unsupported | init: 101 | runs: 42 |
                                tests: 2 passed, 1 failed
                              `--entry test` asks `ckc test` instead of `ckc run`
                              (`run` is the unwritable default). Runs the linked
@@ -458,6 +464,11 @@ fn build_cmd(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+        // `init` runs first, so `main` compiles against the fence it writes.
+        if let Err(error) = init::settle_and_echo(&path, &stdlib, parsed.opt) {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
         compile::compile_project_object(&path, &stdlib, parsed.opt)
     } else {
         compile::compile_main_object(&path, parsed.opt)

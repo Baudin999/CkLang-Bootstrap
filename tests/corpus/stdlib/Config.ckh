@@ -29,8 +29,9 @@ chosen at a use site. It is the record the project's manifest declares for
 
 Nothing here is lowered. A `Fn` field has no runtime representation
 (capability cell `fn_type_as_record_field`), and no program constructs a
-`Config`: the checker reads the declaration. Acting on the two roots, running
-`init` at build time and entering at `main`, is DESIGNED.
+`Config`: the checker reads the declaration. Both roots are acted on: `ckc
+build` runs `init` and writes its answer below the fence in `project.ck`
+(`ck_driver::init`), and the program enters at `main`.
 """
 
 /// <summary>The fixed keys of a `config` block.</summary>

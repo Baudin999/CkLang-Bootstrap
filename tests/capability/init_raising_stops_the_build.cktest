@@ -1,0 +1,64 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "init_raising_stops_the_build";
+const deps: List<String> = [];
+
+config {
+  init: Setup::measure,
+}
+
+record Sizes {
+  myfile: Size,
+}
+
+// ═══ written by the build: do not edit below this fence ═══
+
+const measured: Sizes = Sizes {
+  myfile: 7,
+};
+
+# page: /Setup.ck
+
+mod Setup
+
+data Refusal composes Error {
+  Nothing,
+}
+
+fn refuse(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true  -> Panic::raise(Refusal::Nothing, "there is nothing to measure")
+    false -> n
+  }
+}
+
+fn measure() -> Project::Sizes {
+  let n: Int = refuse(1);
+  Project::Sizes { myfile: (n)::Size }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `init` raising at build time stops the build before `main` compiles.
+//
+// Law:     a failing `init` fails the build with its own message, and the
+//          fence is not touched (docs/12-init.md). The build never writes a
+//          value `init` did not answer.
+// Position: `init` binds a raising call's answer with `let`, one of the three
+//          sanctioned positions (docs/08-errors.md), so the raise reaches the
+//          init program's entry boundary.
+//
+// `init: 101` is the init program's exit code, a raise. `runs: 7` would mean
+// the build went on to `main` over the fence as written; `runs: 1` would mean
+// it wrote the raising frame's answer.
+
+mod Main
+
+fn main() -> Int = (Project::measured.myfile)::Int
+
+# capability
+
+init: 101
