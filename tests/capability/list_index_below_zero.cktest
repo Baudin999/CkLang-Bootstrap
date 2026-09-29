@@ -1,10 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — E0756 covers only the upper direction; a folding index
-// below zero is refused at RUN time by the length guard instead of at
-// compile time (Law 1 asymmetry; the selfhost refuses both directions at
-// compile time, err 15).
-//
+// STATUS: WORKS — the refusal IS the behaviour (Law 1).
 // CELL: an index BELOW the first slot, written in source as a folding
 // expression.
 //
@@ -15,21 +11,20 @@
 // Position: the INDEX is the OTHER side of the same envelope — `0 - 1` folds
 //          to a number the compiler has, and it names no slot either.
 //
-// What this cell pins: **no compile-time refusal fires.** The index law is
-// exact above and lax below. Until 2026-09-29 the read then landed one word
-// BEFORE the reservation and the program ran to exit 0. The length guard
-// (owner ruling, 2026-09-29: a read is lawful only for `i < len`) compares
-// the index UNSIGNED, so `-1` is past the length and the read raises
-// `IndexBound::ReadPastLength`; untrapped, the process dies with 101. No
-// memory outside the list is read any more, which is why the pinned outcome
-// moved, but the refusal is a run-time raise for a number the compiler
-// already has. The day E0756 covers both directions this cell moves to
-// `typecheck: E0756`, and moving it is the point.
+// E0756 reads the index through the checker's one known-value fold
+// (`known_int`), the frame a `const` initializer folds in, so `0 - 1` is -1
+// and -1 is outside `0..4`. Same code as the upper side: below zero and at or
+// past `size` are one fact, a location outside the reservation.
 //
-// The self-hosted compiler already answers the closed law: its fold refuses
-// every index outside `0..N-1` on the shared table's envelope row (err 15,
-// driver code 78), both directions, which is why this program is no corpus
-// row — the two compilers disagree until this side closes.
+// Until 2026-09-29 the check read decimal literals only, so this program
+// reached the run-time length guard and died there with 101, a run-time raise
+// for a number the compiler already had. An index the compiler does NOT know
+// still meets that guard, unsigned, which is
+// `list_index_below_zero_at_run_time`.
+//
+// The self-hosted compiler answers the same: its fold refuses every index
+// outside `0..N-1` on the shared table's envelope row (err 15, driver code
+// 78), both directions.
 
 mod Main
 
@@ -40,4 +35,4 @@ fn main() -> Int {
 
 # capability
 
-runs: 101
+typecheck: E0756

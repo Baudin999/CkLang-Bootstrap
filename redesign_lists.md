@@ -220,6 +220,18 @@ die in codegen, and `xs.len() == 3` is E0702. Applies R4.
       (`ck_hir/src/leaf.rs:328`), and a duplicate trait name across modules
       raises nothing (`ck_resolve/src/lib.rs:341`). Keep one, delete the
       other, and refuse the duplicate.
+- [ ] E0756 reads the index through `known_int` (phase 2), which folds an
+      operator only when its node types as the word `Int`
+      (`known_value.rs:70`). Once the slot is `usize`, `xs[K - 1]` stops
+      folding and E0756 goes silent on it: the fold must take the index's
+      `usize` arithmetic too, one frame, not a second reader.
+- [ ] Under R4 `xs[0 - 1]` is a known -1 that does not fit `usize`.
+      `list_index_below_zero` and `list_element_store_below_zero_refuses`
+      then answer E0764 or E0756, never both: pick the one code by Law 2 and
+      move the cells. `list_index_below_zero_at_run_time` passes an `Int`
+      parameter as the index and becomes E0702; rewrite it or retire it with
+      the `docs/03-types.md` sentence it backs ("a negative index the
+      compiler does not know is past the length").
 - [ ] New cells: `xs[true]` and `g[0]` refused at typecheck, `xs.len() == 3`
       with a literal runs.
 - [ ] `./scripts/test.sh` green.

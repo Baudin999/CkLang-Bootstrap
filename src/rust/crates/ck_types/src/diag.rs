@@ -786,13 +786,15 @@ pub fn e0754(guard_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
 }
 
 /// **E0756** — a **provable index outside a bounded container's bound**:
-/// `xs[4]` over a `List<T, 4>`, in a read or in a `with mut` store alike.
+/// `xs[4]` or `xs[0 - 1]` over a `List<T, 4>`, in a read or in a `with mut`
+/// store alike.
 ///
 /// Law 1 — every location is a number the compiler computes from source. When
-/// both numbers are written (the index is a literal, the bound is the type's
+/// both numbers are known (the index folds to a value, the bound is the type's
 /// value argument), whether the location exists is a fact the compiler already
 /// holds, so it is a compile ERROR: never a runtime range check, never a
-/// report, never a silent read of whatever byte follows the reservation.
+/// report, never a silent read of whatever byte sits outside the reservation.
+/// Below zero and at or past the bound are one fact, so they are one code.
 ///
 /// One code for both positions, because `xs[i]` is one construct: a store that
 /// refused where the identical read did not would be a per-position carve-out
@@ -800,7 +802,7 @@ pub fn e0754(guard_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
 /// measure-vs-bound fact, and it says nothing about the fill LEVEL, which is
 /// dynamic (`0..=N`) and therefore not provable here. Single span on the index.
 #[must_use]
-pub fn e0756(index: u64, bound: u64, primary: Span) -> Diagnostic {
+pub fn e0756(index: i64, bound: u64, primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0756",
         format!(

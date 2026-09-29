@@ -191,7 +191,19 @@
 // `config_names_both_roots` (runs 68: `init` answers a manifest record), and
 // the refusal `project_name_it_does_not_declare_refuses` (E0301). No BROKEN
 // cell pinned any of it, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 548;
+//
+// The index bound folds both ways, 2026-09-29: 548 -> 552. E0756 read the
+// index only as a decimal literal, so `xs[K]` with a const `K` past the bound
+// and `xs[0 - 1]` passed the checker and met the run-time length guard. It
+// now reads the index through `known_int`, the checker's one known-value
+// fold, and refuses below zero as well as at or past `size`. Four cells land,
+// all WORKS: `list_index_past_the_bound_through_a_const_refuses`,
+// `list_element_store_below_zero_refuses`, the guard
+// `list_index_known_inside_the_bound_reads`, and
+// `list_index_below_zero_at_run_time`, which keeps the unsigned guard's
+// answer for an index the compiler does not know. The BROKEN cell
+// `list_index_below_zero` is the fifth, see `BROKEN_CELL_COUNT`.
+pub(crate) const CELL_COUNT: usize = 552;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -232,7 +244,12 @@ pub(crate) const CELL_COUNT: usize = 548;
 // 42. It is now E0702 at check and WORKS-AS-REFUSAL, renamed
 // `let_annotation_is_compared_to_its_initializer`, with `= 1` and a
 // `match` that reads the binding.
-pub(crate) const BROKEN_CELL_COUNT: usize = 75;
+//
+// The index bound folds both ways, 2026-09-29: 75 -> 74.
+// `list_index_below_zero` ran `xs[0 - 1]` to the length guard's 101. E0756
+// now reads the index through `known_int` and refuses it at check, so the cell
+// is WORKS at `typecheck: E0756`.
+pub(crate) const BROKEN_CELL_COUNT: usize = 74;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a known index INSIDE the bound, spelled as `const` arithmetic.
+//
+// Law:     Law 1 — E0756 refuses a known index outside `0..size`, and only
+//          that. The guard for `list_index_below_zero` and
+//          `list_index_past_the_bound_through_a_const_refuses`: folding the
+//          index must not refuse a slot that exists.
+// Position: the INDEX is `K - 1` with `const K: Int = 4`, the last slot.
+//
+// It folds to 3, inside `0..4`, so the checker is silent and the read runs.
+
+mod Main
+
+const K: Int = 4;
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [10, 11, 12, 42];
+  xs[K - 1]
+}
+
+# capability
+
+runs: 42

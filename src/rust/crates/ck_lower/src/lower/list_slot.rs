@@ -40,8 +40,9 @@
 //! (`IndexBound::ReadPastLength` / `IndexBound::WritePastLength`), the
 //! `while<N>` guard's shape: an ordinary call, trappable, and untrapped it
 //! crashes at the boundary. The compare is UNSIGNED, so a negative index is
-//! past the length too. The capacity check (E0756, `ck_types`) is unchanged
-//! and sits beside it.
+//! past the length too. The capacity check (E0756, `ck_types`) sits beside
+//! it: an index whose value the checker knows never reaches here outside
+//! `0..size`.
 //!
 //! The **writable bounded collection** (D1, `plan.md` §1 / `gap_selfhost.md`)
 //! is the write half. The mutability decides three things, and nothing

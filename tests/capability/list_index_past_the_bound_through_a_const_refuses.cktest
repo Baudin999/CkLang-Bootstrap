@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal IS the behaviour (Law 1).
+// CELL: an index past the declared bound, spelled as a module `const`.
+//
+// Law:     Law 1 — a location the compiler can prove does not exist is a
+//          compile ERROR (E0756, `list_index_past_the_bound_refuses`).
+// Position: the INDEX is a reference to a folded `const`, not a literal.
+//
+// `K` folds to 4 before any body is checked, so `xs[K]` names slot 4 of a
+// `List<Int, 4>` exactly as `xs[4]` does. Until 2026-09-29 E0756 read decimal
+// literals only; this program passed the checker and was refused at run time
+// by the length guard, for a number the compiler already had.
+
+mod Main
+
+const K: Int = 4;
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [10, 11, 12, 9];
+  xs[K]
+}
+
+# capability
+
+typecheck: E0756

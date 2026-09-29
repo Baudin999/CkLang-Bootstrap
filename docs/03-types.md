@@ -433,12 +433,17 @@ beside `while<N>`'s `IterationBound`. They are ordinary raises: a `trap` catches
 them *(DELIVERED — capability cells
 `list_index_past_the_written_length_is_trappable` and
 `list_element_store_past_the_written_length_is_trappable`)*, and untrapped the
-program exits 101. The index is compared unsigned, so a negative index is past
-the length too *(DELIVERED — capability cell `list_index_below_zero`)*.
+program exits 101. The index is compared unsigned, so a negative index the
+compiler does not know is past the length too *(DELIVERED — capability cell
+`list_index_below_zero_at_run_time`)*.
 
-The capacity check is separate and stays where it was: an index written as a
-literal at or past `size` is `E0756` at compile time *(DELIVERED — capability
-cell `list_index_past_the_bound_refuses`)*.
+The capacity check is separate and runs at compile time. An index whose value
+the compiler knows, a literal, a `const`, or arithmetic over them, is `E0756`
+when it is below zero or at or past `size`: both sides name a slot outside the
+reservation, so both carry one code *(DELIVERED — fixture
+`docs/examples/list_index_outside_the_bound_refuses`, and capability cells
+`list_index_past_the_bound_refuses`, `list_index_below_zero` and
+`list_index_past_the_bound_through_a_const_refuses`)*.
 
 > **A note on which standard library you are reading.** This works against **this
 > repo's oracle** (`tests/corpus/stdlib`), which carries the `Collection` impls.

@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an index below zero the compiler does NOT know.
+//
+// Law:     owner ruling 2026-09-29 — a read `xs[i]` is lawful only for
+//          `i < len`, and the length guard compares UNSIGNED, so -1 is past
+//          the length. Untrapped, `IndexBound::ReadPastLength` exits 101.
+// Position: the INDEX is a parameter, so no fold reaches it and E0756 is
+//          silent; the refusal is the run-time guard's.
+//
+// The known twin is `list_index_below_zero`, refused at compile time. No
+// memory outside the list is read: before the guard, this shape landed one
+// word before the reservation.
+
+mod Main
+
+fn at(xs: List<Int, 4>, i: Int) -> Int {
+  xs[i]
+}
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [42, 0, 0, 0];
+  at(xs, 0 - 1)
+}
+
+# capability
+
+runs: 101
