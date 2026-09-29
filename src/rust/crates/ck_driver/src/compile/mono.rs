@@ -23,6 +23,8 @@
 //! defensive per-template stamp cap as the backstop for indirect cycles.
 
 use ck_codegen::IntrinsicTargets;
+use std::collections::HashMap;
+
 use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner, ItemRef, Resolution};
 use ck_lower::{GenericStamps, MethodImpls};
 use ck_types::{ConstValue, ParamBound, Ty, TypeckResults, bound_free_slots};
@@ -361,6 +363,10 @@ pub(crate) struct MonoTable {
     /// The closure's bound templates (`super::bound_templates`): a call to
     /// one is stamped per argument type even with no turbofish.
     templates: super::bound_templates::BoundTemplates,
+    /// Each effect operation whose provider is one of `templates`, mapped to
+    /// that provider (`crate::dispatch::template_providers`). A call to such an
+    /// operation is stamped per call, as a direct call to the template is.
+    op_providers: HashMap<ck_hir::OpId, FnId>,
 }
 
 impl MonoTable {
@@ -369,7 +375,14 @@ impl MonoTable {
         Self {
             stamps: Vec::new(),
             templates,
+            op_providers: HashMap::new(),
         }
+    }
+
+    /// Stamp every call to an operation in `op_providers` at its provider.
+    /// Set on the emit paths, which know the environment the decision reads.
+    pub(crate) fn dispatch_templates(&mut self, op_providers: HashMap<ck_hir::OpId, FnId>) {
+        self.op_providers = op_providers;
     }
 
     /// Whether `fn_id` is a bound template, which never lowers as itself.
@@ -450,7 +463,12 @@ impl MonoTable {
             .get(&callee)
             .map_or(&[][..], Vec::as_slice);
         for bound in &key.sizes {
-            match supplied.iter().find(|(b, _)| b == bound) {
+            // By position: an operation's signature and its provider's name
+            // the same parameter, and only the position is the contract.
+            match supplied
+                .iter()
+                .find(|(b, _)| b.index == bound.index && b.field == bound.field)
+            {
                 Some((_, value @ ConstValue::Int(_))) => out.push(Ty::Value {
                     name: bound.name,
                     ty: Box::new(Ty::Unit),
@@ -614,6 +632,12 @@ fn stamp_key(
     let target = match (&generic, &hir.expr(callee).kind) {
         (Some((fn_id, _)), _) => *fn_id,
         (None, ExprKind::Ref(Resolution::Item(ItemRef::Fn(id)))) => *id,
+        // An operation whose provider is a template: the call names the
+        // effect, and its stamp is the provider's, keyed by this call.
+        (None, ExprKind::Ref(Resolution::Op(op))) => match table.op_providers.get(op) {
+            Some(provider) => *provider,
+            None => return Ok(None),
+        },
         (None, _) => return Ok(None),
     };
     let bounds = table.bound_args(target, callee, args, cx)?;

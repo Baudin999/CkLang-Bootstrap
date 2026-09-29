@@ -1,0 +1,53 @@
+# page: /Source.ck
+
+mod Source
+
+effect Source {
+  fn take(bytes: Size) -> List<byte, bytes>
+
+  test {
+    fn take(bytes: Size) -> List<byte, bytes> = []
+  }
+}
+
+# page: /Zeros.ck
+
+mod Zeros provides Source
+
+fn take(bytes: Size) -> List<byte, bytes> {
+  let out: List<byte, bytes> = [];
+  out
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an effect operation whose provider bounds its result by a `Size`
+//       parameter, called twice through dispatch with two different bounds.
+//
+// Law:     docs/05-control.md, "A bound may be an argument": a `fn` whose
+//          signature names a `Size` parameter is a template stamped per call.
+//          docs/10-effects.md: the caller names the effect, and which provider
+//          answers is a compile-time fact. Both hold at once: the provider is
+//          stamped per call, keyed exactly as a direct call to it would be.
+// Position: two `Source::take` calls from `fn main`, at 4 and at 8.
+//
+// Until 2026-09-29 this stopped at `monomorphize: UnstampedTemplate`: effect
+// dispatch bound ONE provider fn per operation, so the template `Zeros::take`
+// was reached with no call to stamp it from. Now a call to an operation whose
+// provider is a template is stamped at that provider and lowers to the stamp.
+//
+// `runs: 12` is `4 + 8`: each binding carries its own stamp's bound. One stamp
+// shared by both calls would answer 8 or 16.
+
+mod Main
+
+fn main() -> Int effect Source {
+  let small = Source::take(4::Size);
+  let large = Source::take(8::Size);
+  (small.size)::Int + (large.size)::Int
+}
+
+# capability
+
+runs: 12

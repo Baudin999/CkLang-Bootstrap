@@ -160,6 +160,15 @@ pub(super) fn compile_tests_freestanding(
     // `mono` from lowering through emission, never a fresh table that forgets
     // the entry-minted stamps.
     let mut mono = super::mono::MonoTable::new(tables.bound_templates.clone());
+    // The test path dispatches under the empty config (`merged_dispatch`), so
+    // its template providers are decided under it too.
+    mono.dispatch_templates(crate::dispatch::template_providers(
+        (&analysis.providers, &analysis.instances),
+        &crate::config::EnvConfig::default(),
+        &interner,
+        &analysis.lowered,
+        &|id| tables.bound_templates.contains_key(&id),
+    ));
     let lowered = lower_all_tests(
         loaded,
         app_root,

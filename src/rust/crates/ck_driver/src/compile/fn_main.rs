@@ -62,6 +62,13 @@ pub(super) fn try_emit_fn_main<'a>(
     let trail = super::sizes::loaded_trail_capacity(loaded, app_root);
     let seam = super::arena::seam_facts(analysis, wiring, interner, trail);
     let mut mono = super::mono::MonoTable::new(tables.bound_templates.clone());
+    mono.dispatch_templates(crate::dispatch::template_providers(
+        (&analysis.providers, &analysis.instances),
+        config,
+        interner,
+        &analysis.lowered,
+        &|id| tables.bound_templates.contains_key(&id),
+    ));
     let resolved_main = resolve_fn_main(
         (f, name),
         analysis,

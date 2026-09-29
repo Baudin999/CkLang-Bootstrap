@@ -36,12 +36,11 @@ codegen. The sections after this list what it hides,
 each one measured by peeling a scratch copy of this example one layer at a
 time.
 
-`ckc build` on this directory stops at stamping, `monomorphize:
-UnstampedTemplate`, "`read` is a bound template" (row 3). Since `read` answers
-its plex (chapter 5, "A bound may be an argument"), no layer below builds
-either. The previous shape,
-`read(path, into)`, built and copied the file at its layer 4; that result is
-kept under "Measured on the previous shape".
+`ckc build` on this directory produces a binary since the commit that
+stamped a template provider per dispatched call (row 3). Run natively with
+this directory as its working directory, it exits 0 and `copy.md` is
+byte-identical to `myfile.md` (`cmp` silent). Until that commit `build`
+stopped at `monomorphize: UnstampedTemplate`, "`read` is a bound template".
 
 `Setup.ck` has no block since `project.ck` became the module `Project`:
 `Project::Sizes { myfile: (myfile)::Size }` was `E0301: 15, 3` until then
@@ -79,22 +78,26 @@ bound (chapter 5 ruling 3, fixture `size_field_of_a_bound_free_param`).
 loader never compiled `Program.ck`. Since the commit that made `Program.ck` a
 module and `main` the entry, the directory as written is that layer: plain
 `check` is clean (it printed row 4's `E0760` until operation calls were
-typed), and `build` stops at `monomorphize: UnstampedTemplate`, as layer 4
-describes.
+typed), and `build` produces a binary (it stopped at
+`monomorphize: UnstampedTemplate` until template providers were stamped per
+call).
 
 **Layer 3** was `(68)::Size` in place of `Project::measured.myfile`. It is
 the same as layer 2 now, since the projection folds.
 
 **Layer 4: `let myfile: List<byte, 68> = File::read(…)`, annotated on the copy only.**
 Since operation calls are typed, the directory as written is this layer too.
-`check` and `--traps` call every file clean. `build` stops before codegen:
-`monomorphize: UnstampedTemplate`, "`read` is a bound template". Both
-providers are templates now. `FileSystem::read` bounds its result by its
+`check` and `--traps` call every file clean, and `build` produces a binary.
+Both providers are templates. `FileSystem::read` bounds its result by its
 `Size` parameter `bytes`, so it is stamped once per call's `bytes`;
 `FileSystem::write` reads `from.size`, so it is stamped once per argument
-type. Effect dispatch binds one provider fn per operation, not per call, so
-neither has a call to be stamped from. Replacing `from.size` with `68` leaves
-`read`'s stop as it is. No capability cell pins it.
+type. Effect dispatch bound one provider fn per operation, so until
+2026-09-29 neither had a call to be stamped from and `build` stopped at
+`monomorphize: UnstampedTemplate`. A call to an operation whose provider is a
+template is now stamped at that provider, keyed as a direct call is (cells
+`a_size_template_provider_is_stamped_per_dispatched_call`,
+`a_bound_free_template_provider_is_stamped_per_dispatched_call`,
+`a_template_provider_is_stamped_on_the_test_entry`).
 
 Until 2026-09-29 `read` was no template (its signature was `E0742`), and with
 `from.size` replaced this layer stopped in codegen, "unsupported Floor IR
@@ -103,9 +106,8 @@ form", at `File::read(path, (68)::Size)`: an effect operation that answers a
 stop is behind the stamping one now and was not re-measured. No capability
 cell pins it.
 
-So two gaps stand between `check` and a binary: a template provider reached
-through dispatch, and a list returned through an effect. Row 4's `E0760` on
-the bare `let myfile` is closed. `Project::`
+Nothing stands between `check` and a binary now. Row 4's `E0760` on the bare
+`let myfile` and row 3's unstamped template provider are closed. `Project::`
 (probe `14`) and the uncompiled `Program.ck` (row 6) are closed.
 
 ### Measured on the previous shape

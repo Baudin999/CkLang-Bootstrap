@@ -1,0 +1,49 @@
+# page: /Sink.ck
+
+mod Sink
+
+effect Sink {
+  fn count(from: List<byte>) -> Int
+
+  test {
+    fn count(from: List<byte>) -> Int = 0
+  }
+}
+
+# page: /Counter.ck
+
+mod Counter provides Sink
+
+fn count(from: List<byte>) -> Int = (from.size)::Int
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an effect operation with a bound-free parameter, whose provider reads
+//       `.size` off it, called through dispatch with two different bounds.
+//
+// Law:     docs/05-control.md ruling 3: a `fn` reading `.size` off a
+//          bound-free parameter is stamped per argument type. The provider is
+//          such a `fn`, and dispatch does not change that: each call is keyed
+//          by its argument type, as a direct call to `Counter::count` is
+//          (`a_bound_free_param_reads_its_callers_bound`, runs 40).
+// Position: two `Sink::count` calls from `fn main`, with `List<byte, 8>` and
+//          `List<byte, 32>`.
+//
+// Until 2026-09-29 this stopped at `monomorphize: UnstampedTemplate`: the one
+// provider fn dispatch bound for the operation was the template itself. It is
+// the shape of `tests/examples/reading_files`'s `File::write`.
+//
+// `runs: 40` is `8 + 32`: each stamp read its own caller's bound.
+
+mod Main
+
+fn main() -> Int effect Sink {
+  let a: List<byte, 8> = [1, 2, 3];
+  let b: List<byte, 32> = [];
+  Sink::count(a) + Sink::count(b)
+}
+
+# capability
+
+runs: 40

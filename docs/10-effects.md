@@ -88,8 +88,16 @@ fn main() -> Int effect Meter {
 
 An operation whose return type names a `Size` parameter is bounded by the
 call's argument, as a `fn`'s is ([chapter 5](05-control.md)):
-`Source::take(4::Size)` answers `List<byte, 4>` *(DELIVERED at check, cell
-`an_unannotated_let_takes_a_size_bounded_operations_declared_type`)*. The
+`Source::take(4::Size)` answers `List<byte, 4>` *(DELIVERED, cell
+`an_unannotated_let_takes_a_size_bounded_operations_declared_type`)*. A
+provider whose signature makes it a template, a `Size` parameter or a
+bound-free `List<byte>` it reads `.size` off, is stamped once per call, keyed
+exactly as a direct call to it would be, so `take(4::Size)` and `take(8::Size)`
+reach two copies *(DELIVERED, fixture
+`docs/examples/template_provider_stamped_per_call`, cells
+`a_size_template_provider_is_stamped_per_dispatched_call`,
+`a_bound_free_template_provider_is_stamped_per_dispatched_call` and
+`a_template_provider_is_stamped_on_the_test_entry`)*. The
 arguments themselves are not yet checked against the operation's parameters
 *(DESIGNED)*. `Assert::check(2 == 2, "two is two")` passes a `String<16>`
 literal to a `String<64>` parameter, which a `fn` boundary refuses with

@@ -610,10 +610,13 @@ impl Interner {
     /// pass ran more than once over the same interner; the signature lift gives
     /// each the same signature.
     pub fn ops_named_at(&self, span: Span) -> impl Iterator<Item = OpId> + '_ {
-        (0u32..)
-            .zip(&self.ops)
-            .filter(move |(_, d)| d.span == span)
-            .map(|(i, _)| OpId(i))
+        self.op_ids()
+            .filter(move |id| self.op_data(*id).span == span)
+    }
+
+    /// Every [`OpId`] this interner allocated, in allocation order.
+    pub fn op_ids(&self) -> impl Iterator<Item = OpId> + '_ {
+        (0u32..).zip(&self.ops).map(|(i, _)| OpId(i))
     }
 
     /// The data behind a [`TraitId`].

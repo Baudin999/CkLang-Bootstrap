@@ -1,0 +1,51 @@
+# page: /Source.ck
+
+mod Source
+
+effect Source {
+  fn take(bytes: Size) -> List<byte, bytes>
+
+  test {
+    fn take(bytes: Size) -> List<byte, bytes> = []
+  }
+}
+
+# page: /Zeros.ck
+
+mod Zeros provides Source
+
+fn take(bytes: Size) -> List<byte, bytes> {
+  let out: List<byte, bytes> = [];
+  out
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a template provider reached through dispatch from a `test fn`.
+//
+// Law:     a test binary IS a program (owner ruling #41), so a `test fn`
+//          stamps a template provider per call exactly as `fn main` does
+//          (`a_size_template_provider_is_stamped_per_dispatched_call`).
+// Position: the `ckc test` entry, which dispatches under the empty config.
+//
+// The call reaches `Zeros`, not the bundled mock: on this entry the mock is
+// declared, not dispatched to (docs/14-floor.md). So this pins the provider's
+// stamp on the test path; the mock's own `take`, a template too, is never
+// lowered, and a mock dispatch would stamp it by the same key.
+//
+// `1 passed` needs the stamp's bound: `xs.size == 4` is false under any other
+// stamp, and an unstamped template stops the compile before any tally.
+
+mod Main
+
+fn main() -> Int { 0 }
+
+test fn a_template_provider_from_a_test() -> Unit effect Assert, Source {
+  let xs = Source::take(4::Size);
+  Assert::check((xs.size)::Int == 4, "the stamp carries the call's bound");
+}
+
+# capability
+
+tests: 1 passed, 0 failed

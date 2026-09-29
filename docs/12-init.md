@@ -163,9 +163,14 @@ bytes that arrived.
 *(DELIVERED)* Both spellings of the bound check: a field of a const record
 whose initializer folds is a known value, so `Project::measured.myfile` is 68
 in the argument and in the type (cells `project_const_field_is_a_size_argument`,
-`project_const_field_bounds_a_list`). What `File::read` does when it is reached
-through the `File` effect is a separate gap (`tests/examples/reading_files`,
-`what_to_fix.md`).
+`project_const_field_bounds_a_list`). *(DELIVERED)* The first spelling runs
+through the `File` effect: `let myfile` takes the operation's declared type,
+and the template provider `FileSystem::read` is stamped for the call's 68
+(cells `an_unannotated_let_takes_a_size_bounded_operations_declared_type`,
+`a_size_template_provider_is_stamped_per_dispatched_call`).
+`tests/examples/reading_files` builds and copies its 68 bytes. *(DESIGNED)*
+`myfile.len` after the read: that example's provider fills the plex through a
+`Region`, and nothing sets the length (its `trap.md`, "Past check").
 
 ---
 

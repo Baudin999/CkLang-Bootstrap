@@ -357,7 +357,7 @@ impl OpDispatch {
 
     /// The provider [`FnId`] bound to operation `op`, if the driver resolved one.
     #[must_use]
-    pub(super) fn lookup(&self, op: OpId) -> Option<FnId> {
+    pub fn lookup(&self, op: OpId) -> Option<FnId> {
         self.by_op.get(&op).copied()
     }
 

@@ -255,7 +255,19 @@
 // `codegen: Backend`) and
 // `an_unannotated_let_takes_a_size_bounded_operations_declared_type` (E0702,
 // the `4` reached the binding). No BROKEN cell pinned it, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 569;
+//
+// A template provider is stamped per dispatched call, 2026-09-29: 569 -> 572.
+// Effect dispatch bound one provider fn per operation, so a provider that is a
+// bound template (`docs/05-control.md`) was reached with no call to stamp it
+// from: `monomorphize: UnstampedTemplate`. A call to such an operation is now
+// stamped at its provider, keyed as a direct call is, and lowers to the stamp.
+// Three cells, all WORKS: `a_size_template_provider_is_stamped_per_dispatched_call`
+// (runs 12, was UnstampedTemplate),
+// `a_bound_free_template_provider_is_stamped_per_dispatched_call` (runs 40,
+// was UnstampedTemplate) and
+// `a_template_provider_is_stamped_on_the_test_entry` (1 passed, was
+// UnstampedTemplate). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 572;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

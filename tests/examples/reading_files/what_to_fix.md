@@ -8,7 +8,8 @@ row 6 a diagnostic, on the commit that made `project.ck` the module
 `Project`, which closed row 1, and on the commit that made `Program.ck` an
 ordinary module and entered at `config`'s `main`, which closed row 6 and the
 `main` half of row 7, and on the commit that typed an operation call by its
-declared signature, which closed row 4. `trap.md` holds the same facts with the peeling steps
+declared signature, which closed row 4, and on the commit that stamped a
+template provider per dispatched call, which closed row 3. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
@@ -22,16 +23,17 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 |---|---|---|---|
 | 1 | row 1, `Project::` not in scope, in `Setup.ck` and as `read`'s argument | closed 2026-09-29: the entry `project.ck` is the module `Project`, and a const record's field is a known value | cells `project_manifest_is_the_module_project`, `project_const_field_is_a_size_argument` |
 | 2 | row 2, `List<byte, bytes>` refused | closed 2026-09-29: a `Size` parameter bounds a type, and `read` is stamped per call | fixture `size_param_bounds_the_return_type` |
-| 3 | row 3, `read` and `write` reached through effect dispatch | bootstrap: stamp a template provider per call, not per operation. The type-stage half closed on 2026-09-29 (`E0718` on `from.size`, `E0742` on `bytes`) | `monomorphize: UnstampedTemplate` on `read`, layer 4 copy; needs a capability cell first. The next stop |
+| 3 | row 3, `read` and `write` reached through effect dispatch | closed 2026-09-29: a call to an operation whose provider is a template is stamped at that provider, keyed as a direct call is | cells `a_size_template_provider_is_stamped_per_dispatched_call`, `a_bound_free_template_provider_is_stamped_per_dispatched_call`, `a_template_provider_is_stamped_on_the_test_entry` |
 | 4 | row 4, `let myfile = File::read(…)` was `E0760` | closed 2026-09-29: an operation call is typed by the operation's declared signature, and `bytes` bounds the result per call | cells `an_unannotated_let_takes_an_int_operations_declared_type`, `an_unannotated_let_takes_a_bool_operations_declared_type`, `an_unannotated_let_takes_a_size_bounded_operations_declared_type` |
 | 5 | row 5, a `List` answered by an effect operation does not lower | bootstrap codegen | measured; needs a capability cell first |
 | 6 | row 6, `Program.ck` never compiled | closed 2026-09-29: the roster is `config`'s `instances` key and `Program.ck` is an ordinary module | cell `program_page_is_an_ordinary_module` |
 | 7 | row 7, the roots are not acted on | `main` closed 2026-09-29: the program enters at `Program::start`. Left: running `init` at build time and writing the fence | cell `config_main_enters_at_the_named_fn`; `init` is DESIGNED, chapter 12 |
 
-`check` is clean (1, 2, 4 and 6 are done); 3 and 5 get a binary. The next
-stop is step 3: `build` stops at `monomorphize: UnstampedTemplate`. Every
-bootstrap step is Rust in this repo, and CLAUDE.md §2 lands each with its
-capability cell.
+`check` is clean and `build` produces a binary (1, 2, 3, 4 and 6 are done).
+Run natively in this directory, the binary exits 0 and `copy.md` is
+byte-identical to `myfile.md`. Row 5 does not show here: each `File::read`
+call lowers to its own stamp. Every bootstrap step is Rust in this repo, and
+CLAUDE.md §2 lands each with its capability cell.
 
 ## Reported by `ckc check` (0 errors)
 
@@ -46,8 +48,8 @@ closed the same day.
 | # | where | error | gap |
 |---|---|---|---|
 | 2 | `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | none since 2026-09-29, was `E0742` ×4 | a `Size` parameter bounding a type: delivered, chapter 5 |
-| 3 | `FileSystem.ck:47`, `:72`, `:73` | `monomorphize: UnstampedTemplate` | `read` bounds its result by `bytes` and `write` reads `from.size`, so both are templates stamped per call, and dispatch has no call to stamp them from. `read` is reported first |
-| 5 | `Program.ck:29` | codegen: unsupported | an effect operation answering a `List`; measured before row 3 covered `read`, now behind it |
+| 3 | `FileSystem.ck:47`, `:72`, `:73` | none since 2026-09-29, was `monomorphize: UnstampedTemplate` | `read` bounds its result by `bytes` and `write` reads `from.size`; each dispatched call now stamps its provider |
+| 5 | `Program.ck:29` | none here | an effect operation answering a `List`; `read`'s calls lower to their stamps, so the dispatched path this row measured is not reached |
 | 7 | `project.ck` `config` block | none | `init` is parsed and checked but not acted on: it never runs and nothing compares the fence. `main` is the entry since 2026-09-29 |
 
 ## Compiler defects found on the way

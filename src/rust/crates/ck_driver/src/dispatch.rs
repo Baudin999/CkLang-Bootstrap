@@ -81,6 +81,44 @@ pub(crate) fn build_op_dispatch(
     )
 }
 
+/// The operations whose provider `fn` is a bound TEMPLATE (`docs/05-control.md`),
+/// each mapped to that template: the provider the decision below picks, asked
+/// once per operation in the closure. A template never lowers as itself, so a
+/// call to one of these operations is stamped per call, keyed exactly as a
+/// direct call to the template would be (`compile::mono::stamp_key`), and the
+/// call lowers to its stamp. The decision's diagnostics are dropped here: the
+/// dispatch built over the lowered bodies reports them at the call.
+pub(crate) fn template_providers(
+    providers: (&ProviderTable, &ProviderInstances),
+    config: &EnvConfig,
+    interner: &Interner,
+    lowered: &std::collections::HashSet<ck_hir::OpId>,
+    is_template: &dyn Fn(FnId) -> bool,
+) -> std::collections::HashMap<ck_hir::OpId, FnId> {
+    let no_mocks = std::collections::HashMap::new();
+    let calls: Vec<OpCall> = interner
+        .op_ids()
+        .map(|op| OpCall {
+            op,
+            span: interner.op_data(op).span,
+        })
+        .collect();
+    let (dispatch, _) = resolve_ops(
+        calls.iter().copied(),
+        providers.0,
+        providers.1,
+        config,
+        interner,
+        lowered,
+        &no_mocks,
+    );
+    calls
+        .iter()
+        .filter_map(|c| dispatch.lookup(c.op).map(|f| (c.op, f)))
+        .filter(|(_, f)| is_template(*f))
+        .collect()
+}
+
 /// The **shared DI decision**, over any source of `(OpId, call span)` pairs.
 ///
 /// Two callers feed it, and the whole point is that they cannot disagree:
