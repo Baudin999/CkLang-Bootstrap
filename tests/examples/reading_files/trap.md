@@ -165,8 +165,11 @@ header is private.
   sets `out.value.len`, so the plex it answers claims to hold nothing. It is
   also the one write in the project that `with mut` does not show. No floor
   leaf answers a filled list.
-- **A `List<byte, 4>` from a literal miscompiles.** Found while isolating
-  layer 4, not in this example's code: `let xs: List<byte, 4> = [1, 2, 3, 4];`
-  alone fails in codegen with `Backend`, and the same literal returned from a
-  `fn` runs and answers 0 for `xs[2]` instead of 3. The `Int` twin answers
-  correctly. No capability cell pins either.
+- **A `List<byte, 4>` from a literal miscompiled; fixed 2026-09-29.** Found
+  while isolating layer 4, not in this example's code:
+  `let xs: List<byte, 4> = [1, 2, 3, 4];` alone failed in codegen with
+  `Backend`, and the same literal returned from a `fn` answered 0 for `xs[2]`
+  instead of 3. The literal was laid out at its elements' `Int` stride under a
+  `byte` binding. Pinned WORKS by
+  `tests/capability/a_byte_list_literal_reads_back_its_element.cktest` and
+  `tests/capability/a_byte_list_returned_from_a_fn_reads_at_its_own_stride.cktest`.

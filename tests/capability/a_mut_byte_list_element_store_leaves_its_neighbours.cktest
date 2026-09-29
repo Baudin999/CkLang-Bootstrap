@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `xs[i] with mut v` over a `let mut` `List<byte, 4>`, the NEIGHBOUR
+//       slots read back.
+//
+// Law:     a store lands at `position + i * stride` and nowhere else, and the
+//          stride is the SLOT's element width. The literal's `Int` elements
+//          are coerced into `byte` as they are written (`list_lower`), so the
+//          buffer, the store and the reads all use the one 1-byte stride.
+// Position: the mutation TARGET is slot 1; the sum reads all four slots,
+//          three of which the store does not name.
+//
+// The `byte` twin of `list_element_store_leaves_its_neighbours`, and the
+// smallest case that catches the 2026-09-29 layout defect on the WRITE side:
+// before the fix the literal was laid out at `Int`'s 8-byte stride under a
+// `byte`-typed binding, and the program died at `codegen: Backend`.
+//
+// Discriminates: 10 + 0 + 23 + 9 = 42, with slot 1's 99 overwritten by 0. A
+// store that missed its slot keeps the 99 (141); one that smeared into a
+// neighbour loses that neighbour's value; reads at a stride the buffer was not
+// written at answer neither.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<byte, 4> = [10, 99, 23, 9];
+  xs[1] with mut 0::byte;
+  (((xs[0])::Int + (xs[1])::Int) + (xs[2])::Int) + (xs[3])::Int
+}
+
+# capability
+
+runs: 42

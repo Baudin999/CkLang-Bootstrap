@@ -253,8 +253,12 @@ impl Lowering<'_> {
     }
 
     /// The one list-local binding: materialize the literal's buffer over
-    /// `reserve` slots, bind the local to the `(position, len)` descriptor, and
-    /// record the element shape so `local[i]` desugars off it.
+    /// `reserve` slots, with every element coerced into the element type the
+    /// binder's slot WROTE, bind the local to the `(position, len)`
+    /// descriptor, and record the element shape so `local[i]` desugars off it.
+    /// The shape recorded here and the one `seed_lists` reads off the binder's
+    /// type are then the same shape, which is what lets the list cross a `let`
+    /// or a `fn` result and still be read at the stride it was written at.
     fn bind_list_local(
         &mut self,
         local: LocalId,
@@ -262,7 +266,12 @@ impl Lowering<'_> {
         reserve: Option<u32>,
         span: Span,
     ) -> Result<(), LowerError> {
-        let (buffer, count, shape) = self.lower_list_buffer(value, reserve)?;
+        let slot_elem = self
+            .types
+            .locals
+            .get(&local)
+            .and_then(|ty| self.list_element_ty(ty));
+        let (buffer, count, shape) = self.lower_list_buffer(value, (reserve, slot_elem))?;
         let descriptor = self.list_descriptor((buffer, count), span)?;
         self.record_type(descriptor, value);
         self.push_stmt(

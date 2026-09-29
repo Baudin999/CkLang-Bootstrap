@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `List<byte, 4>` built from a literal in one `fn`, returned, and
+//       indexed in the caller.
+//
+// Law:     a list is one layout wherever it is read. The writer (`make`'s
+//          literal, coerced element-wise into its `let` slot's `byte`) and
+//          the reader (`main`'s binding, whose shape comes off its declared
+//          type in `seed_lists`) must agree on the element stride, and the
+//          only number both can see is the one the type states: 1 byte.
+// Position: the `fn` result boundary. `make` returns the descriptor; `main`
+//          reads element 2 of it.
+//
+// This was a SILENT WRONG ANSWER until 2026-09-29: `runs: 0`. `make` laid the
+// buffer out at the literal's self-typed `Int` stride, 8 bytes per element,
+// and `main` read it at `byte`'s stride, 1. Byte offset 2 of that buffer is
+// the third byte of the little-endian `1`, which is 0. No gate refused it, and
+// the same program over `List<Int, 4>` answered correctly, which is why the
+// defect was invisible.
+//
+// Discriminates: 3 is the third element. The pre-fix layout answers 0.
+
+mod Main
+
+fn make() -> List<byte, 4> {
+  let out: List<byte, 4> = [1, 2, 3, 4];
+  out
+}
+
+fn main() -> Int {
+  let xs: List<byte, 4> = make();
+  (xs[2])::Int
+}
+
+# capability
+
+runs: 3

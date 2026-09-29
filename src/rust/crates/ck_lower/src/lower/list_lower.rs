@@ -185,7 +185,7 @@ impl Lowering<'_> {
         &mut self,
         hid: HirExprId,
     ) -> Result<(LocalId, u32, ListShape), LowerError> {
-        self.lower_list_buffer(hid, None)
+        self.lower_list_buffer(hid, (None, None))
     }
 
     /// [`Self::lower_list_literal`] over an explicit **reservation**: `reserve`
@@ -198,11 +198,23 @@ impl Lowering<'_> {
     /// be written at any slot below its declared bound, so its reservation IS
     /// that bound. The element count still becomes the descriptor's `len` —
     /// the FILL LEVEL, distinct from the bound (`gap_selfhost.md` D1).
+    ///
+    /// `slot` is `(reserve, the slot's element type)`. The element type is the
+    /// one a `let` slot WROTE (`List<byte, 4>`), and when present every scalar
+    /// element rides the ONE [`Self::coerce`] entry into it before it is
+    /// stored: the `let` slot is a coercion surface (§1.3), and for a list the
+    /// coercion is element-wise. The literal self-types its elements (`[1, 2]`
+    /// is `List<Int, 2>`), so without this the buffer was laid out at the
+    /// SELF-type's stride (8) while every other reader of the binding (a later
+    /// `let ys = xs`, a parameter, a `fn` result) reads it at the SLOT's
+    /// (`seed_lists`, stride 1): two layouts for one list, and a silent wrong
+    /// answer at the first boundary.
     pub(super) fn lower_list_buffer(
         &mut self,
         hid: HirExprId,
-        reserve: Option<u32>,
+        slot: (Option<u32>, Option<Ty>),
     ) -> Result<(LocalId, u32, ListShape), LowerError> {
+        let (reserve, slot_elem) = slot;
         let hir = self.hir;
         let node = hir.expr(hid);
         let span = node.span;
@@ -211,7 +223,8 @@ impl Lowering<'_> {
         };
         let mut lowered = Vec::with_capacity(elements.len());
         for &element in elements {
-            lowered.push(self.lower_element(element)?);
+            let elem = self.lower_element(element)?;
+            lowered.push(self.coerce_element(element, elem, slot_elem.as_ref()));
         }
         let shape = self.plan_shape(lowered.first())?;
         let stride = shape.stride();
@@ -279,6 +292,38 @@ impl Lowering<'_> {
             }
             _ => Ok(Elem::Value(self.lower_expr(element)?, node.span)),
         }
+    }
+
+    /// Carry one lowered scalar element into the slot's element type `to` —
+    /// the element-wise half of the `let` slot's coercion
+    /// ([`Self::lower_list_buffer`]). A record element, or no written slot
+    /// type, passes through untouched; a non-leaf pair folds to identity inside
+    /// [`Self::coerce`] itself.
+    fn coerce_element(&mut self, element: HirExprId, elem: Elem, to: Option<&Ty>) -> Elem {
+        let Elem::Value(value, span) = elem else {
+            return elem;
+        };
+        let from = self
+            .types
+            .types
+            .get(&element)
+            .and_then(|t| self.leaf_repr_of_ty(t));
+        Elem::Value(self.coerce(value, from, to.cloned(), span), span)
+    }
+
+    /// The element type `T` of a `List<T, n>` type: its first non-value
+    /// argument (the `n` is a `Ty::Value` size and names no element). `None`
+    /// for any type that is not the `List` nominal.
+    pub(super) fn list_element_ty(&self, ty: &Ty) -> Option<Ty> {
+        let Ty::Nominal { id, args } = ty else {
+            return None;
+        };
+        if Some(*id) != self.builder.list_id() {
+            return None;
+        }
+        args.iter()
+            .find(|a| !matches!(a, Ty::Value { .. }))
+            .cloned()
     }
 
     /// The frame one **record element** lays out under: its element type's
@@ -371,27 +416,18 @@ impl Lowering<'_> {
     /// row-less element type (a tuple, a `newtype`'s flat descriptor) keeps the
     /// `Scalar` seed over its repr, which is the shape its literal takes too.
     pub(super) fn seed_lists(&mut self) {
-        let Some(list_id) = self.builder.list_id() else {
-            return; // roster unloaded — no id matches, the honest degradation
-        };
+        // A roster with no `List` loaded matches no type in
+        // `list_element_ty`, the honest degradation: nothing is seeded.
         let seeds: Vec<(LocalId, ListShape)> = self
             .types
             .locals
             .iter()
             .filter_map(|(&local, ty)| {
-                let Ty::Nominal { id, args } = ty else {
-                    return None;
-                };
-                if *id != list_id {
-                    return None;
-                }
-                // `List<T, n>` — the element is the first non-value argument;
-                // the `n` is a `Ty::Value` size and carries no repr.
-                let elem = args.iter().find(|a| !matches!(a, Ty::Value { .. }))?;
-                if let Some(row) = self.record_layout_of_ty(elem) {
+                let elem = self.list_element_ty(ty)?;
+                if let Some(row) = self.record_layout_of_ty(&elem) {
                     return Some((local, ListShape::Record(row)));
                 }
-                let repr = crate::layout::value_repr_of_ty(&self.builder, elem)?;
+                let repr = crate::layout::value_repr_of_ty(&self.builder, &elem)?;
                 Some((local, ListShape::Scalar(repr)))
             })
             .collect();

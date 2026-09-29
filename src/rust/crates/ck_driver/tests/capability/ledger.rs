@@ -174,7 +174,17 @@
 // answer a file's size; `lseek_to_the_end_answers_the_file_size` writes 42
 // bytes, reopens, and reads nothing back, so its 42 can only be the kernel's
 // end offset. WORKS, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 479;
+//
+// `byte` list literals, 2026-09-29: 479 -> 482. A list literal bound into a
+// `let xs: List<byte, N>` slot was laid out at its elements' self-typed `Int`
+// stride while every other reader of the binding used `byte`'s. Read in place
+// it died at `codegen: Backend`; returned from a `fn` it answered 0, a silent
+// wrong answer. The literal's elements now ride the one `coerce` entry into
+// the slot's element type. Three cells land with the fix, all WORKS:
+// `a_byte_list_literal_reads_back_its_element`,
+// `a_byte_list_returned_from_a_fn_reads_at_its_own_stride` and
+// `a_mut_byte_list_element_store_leaves_its_neighbours`. BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 482;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

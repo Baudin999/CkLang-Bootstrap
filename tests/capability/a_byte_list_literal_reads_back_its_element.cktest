@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `List<byte, 4>` bound from a list literal, one element read back.
+//
+// Law:     the `let` slot is a coercion surface (`docs/03-types.md`), and for
+//          a list the coercion is element-wise: the literal self-types
+//          `List<Int, 4>`, so each `Int` element rides the one `coerce` entry
+//          into `byte` before it is stored, and the buffer is laid out at the
+//          SLOT's stride, 1 byte, the stride every reader of the binding uses.
+// Position: the element read `xs[2]`, widened back with `(xs[2])::Int`.
+//
+// Until 2026-09-29 the buffer was laid out at the element's SELF-type stride
+// (8) and the binding recorded that `Int` shape, while the checker typed
+// `xs[2]` as `byte`. The explicit `::Int` then asked for a `byte -> Int`
+// widening of a value that was already an `i64`, and Cranelift's verifier
+// refused it: `codegen: Backend`. Its twin
+// `a_byte_list_returned_from_a_fn_reads_at_its_own_stride` is the same defect
+// where it did NOT crash.
+//
+// Discriminates: 3 is the third element. A read at stride 8 over a 1-byte
+// buffer would land past it; a read at stride 1 over an 8-byte buffer reads
+// the high bytes of `1` and answers 0.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<byte, 4> = [1, 2, 3, 4];
+  (xs[2])::Int
+}
+
+# capability
+
+runs: 3
