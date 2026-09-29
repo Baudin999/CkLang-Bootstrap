@@ -21,8 +21,8 @@ built before `634e05c5`, so a phase re-measures before it trusts one.
 
 Phases run in this order, one at a time, each merged before the next starts:
 
-G0, G1, G2, G5a, G8, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
-11, 12, 13, 14.
+R1, G0, G1, G2, G5a, G8, R2, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
+11, 12, 13, 14, I1.
 
 G5a comes before 1 because phase 1's element-generic impls (R10) need the
 method channel to stamp. G3 needs 1's type-argument key. G4 is the law of
@@ -295,6 +295,66 @@ Nothing stops a second list path from growing back.
 - [ ] The `architecture` target joins `./scripts/test.sh`, so the rule is a
       gate and not a hope. Every existing failure is fixed first, including
       `lower_provider_fn` (phase 12).
+- [ ] `./scripts/test.sh` green.
+
+## R1. The write guard knows the capacity
+
+A quality review of the merged `634e05c5` found a memory-safety hole: the
+write guard checks `i <= len` and never `i < N` (`list_len.rs:110-112`,
+`list_slot.rs:367-372`). With a run-time index at `len == N`, `xs[N] with mut
+v` appends one slot past the reservation and grows `len` to `N + 1`, so later
+reads past the buffer pass `i < len`. Independent of every other phase; it
+survives phase 5, which moves `len` but not what the guard compares.
+
+- [ ] The write guard is `i <= len && i < N`, `N` from the binder's type
+      (`list_bound_of_ty`); refusing raises `IndexBound::WritePastLength`.
+- [ ] `grow_on_append` (`list_len.rs:163`): one `len + zext(idx == len)`
+      ScalarOp instead of a three-block diamond per store.
+- [ ] `list_slot.rs:370`: lower the stored value before reading `len`.
+- [ ] Cells: an append in a `while` loop one past `N` raises; an append in one
+      `match` arm only, then `len` read after the merge. The two
+      `_is_trappable` cells match the raise's variant, so a wrong raise fails
+      them.
+- [ ] A `ck_lower` unit test for `IndexUnguarded`, twin of
+      `while_without_the_bounds_unit_is_an_honest_error`.
+- [ ] Stale names and comments: `bounds_facts` docs (`lower.rs:115`,
+      `entry.rs:102`), `arena_fn` → `stdlib_fn` (`arena.rs:121`),
+      `armed()`/`with_index()` (`bounds_facts.rs:44`, `:54`), "three users"
+      (`list_slot.rs:7-11`), the literal `1` at `list_len.rs:182`, and one `len`
+      repr for both `list_len.rs:122` and `grow_on_append`.
+- [ ] `./scripts/test.sh` green.
+
+## R2. The exact fold, cleaned
+
+The same review of `1d5d77c7`: right design, three defects.
+
+- [ ] `bounded_eval_model.rs:632`, `:637`: no heap allocation per arithmetic
+      leaf; stack arrays. `Floor::address_at` gets its unsigned repr and the
+      either-reading fallback goes, so the line-10 "never wraps" comment is
+      true.
+- [ ] Fold each literal once: one `Span → Result<i64, FoldRefusal>` map feeds
+      both `add_fold_overflow_refusals` (`literal_lex.rs:267`) and
+      `build_typed_literal_map` (`literal_claims.rs`); delete the second walker.
+- [ ] `Types.ck:503`: `DataSize` folds in `u64`. E0758 names the leaf that
+      overflowed, not the claimed type. Move the `datasize_literal_*` cells to
+      the real `u64` edge.
+- [ ] `ishl` at compile time: decide, from `Floor.ck`, whether shl is exact or
+      a bit op, and make the evaluator match the binary.
+- [ ] Split `bounded_eval_model.rs` (754 LOC) and `lower/error.rs` (525 LOC).
+- [ ] Cells: an overflowing literal in a `test fn` under `ckc test`;
+      `exact_fold_tests` gain `sdiv` by zero, unsigned `ineg`, negative shift.
+- [ ] `./scripts/test.sh` green.
+
+## I1. One integer semantics
+
+Arithmetic has four semantics: codegen wraps (`format.rs:235`, `:245`),
+`const_eval::fold_opcode` wraps and saturates (`const_eval.rs:495-497`), the
+bounded evaluator is exact, `ck_resolve::fold_arith` checks. Law 2 says one.
+After R2.
+
+- [ ] Decide from the Laws what run-time overflow is (Law 4: a refusal, never a
+      wrap), then route every compile-time fold through one exact fold and make
+      codegen agree.
 - [ ] `./scripts/test.sh` green.
 
 ## G0. The truth pass
