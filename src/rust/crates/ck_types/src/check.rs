@@ -594,6 +594,9 @@ impl Walker<'_> {
             // de-keyworded; the slot is an ordinary fn — the slot-fn law), so it
             // type-checks against the slot's lifted signature through the normal
             // call path. No bespoke `Spawn` arm.
+            ExprKind::Lambda { params, body } => {
+                crate::lambda::synth_lambda(self, params, *body, expr.span)
+            }
             ExprKind::Unsupported => Ty::Unknown,
         }
     }

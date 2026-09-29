@@ -25,8 +25,9 @@ use ck_hir::{
 };
 use ck_span::Span;
 use ck_syntax::{
-    CallExpr, CoercionExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr,
-    RecordExpr, RecordExprField, SyntaxChild, SyntaxKind, SyntaxNode, TupleExpr, child_nodes,
+    CallExpr, CoercionExpr, LambdaExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr,
+    PathExpr, RecordExpr, RecordExprField, SyntaxChild, SyntaxKind, SyntaxNode, TupleExpr,
+    child_nodes,
 };
 
 use crate::bodies::ResolvedBody;
@@ -159,6 +160,7 @@ impl Lowering<'_> {
             SyntaxKind::WhileStmt => self.lower_while(node, span),
             SyntaxKind::ForStmt => self.lower_for(node, span),
             SyntaxKind::RangeExpr => self.lower_range(node, span),
+            SyntaxKind::LambdaExpr => self.lower_lambda(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
             SyntaxKind::ParenExpr => match ParenExpr::from_node(node).and_then(|p| p.inner()) {
                 Some(inner) => self.lower_expr(inner),
@@ -166,6 +168,29 @@ impl Lowering<'_> {
             },
             _ => self.builder.alloc(ExprKind::Unsupported, span),
         }
+    }
+
+    /// Lower a `(p: T, …) => body` lambda to [`ExprKind::Lambda`]: each
+    /// parameter is its binder, the local name resolution opened for it, and
+    /// its node's span, where the checker reads its annotation. A parameter
+    /// resolution bound no local for (a malformed one, already diagnosed)
+    /// gets a fresh one, so no later parameter moves up a position.
+    fn lower_lambda(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let Some(lambda) = LambdaExpr::from_node(node) else {
+            return self.builder.alloc(ExprKind::Unsupported, span);
+        };
+        let params = lambda
+            .params()
+            .map(|p| {
+                let local = p.name().and_then(|n| self.binder_for_span(n.span));
+                (local.unwrap_or_else(|| self.fresh_local()), p.span())
+            })
+            .collect();
+        let body = match lambda.body() {
+            Some(b) => self.lower_expr(b),
+            None => self.builder.alloc(ExprKind::Unsupported, span),
+        };
+        self.builder.alloc(ExprKind::Lambda { params, body }, span)
     }
 
     fn lower_call(&mut self, node: &SyntaxNode, span: Span) -> ExprId {

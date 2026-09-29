@@ -1,0 +1,19 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a two-parameter lambda does not fill a
+//         one-parameter `Fn` slot: E0702 at the argument.
+// CELL: a lambda with more parameters than its slot's `Fn` type.
+//
+// Law:     `Fn(Int, Int) -> Int` and `Fn(Int) -> Int` are two types; nothing
+//          drops a parameter to make them one.
+// Position: the argument of `apply`.
+
+mod Main
+
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int = x
+
+fn main() -> Int = apply((a: Int, b: Int) => a, 32)
+
+# capability
+
+typecheck: E0702

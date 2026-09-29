@@ -84,6 +84,7 @@ mod seat_types;
 pub use impl_conformance::check_impl_conformance;
 mod instantiate;
 mod known_value;
+mod lambda;
 mod let_pattern;
 mod loops;
 mod match_check;

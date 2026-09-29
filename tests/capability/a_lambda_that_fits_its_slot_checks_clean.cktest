@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a lambda whose annotation and body type fill an `Fn(Int) -> Int` slot.
+//
+// Law:     a lambda types as `Fn(T, …) -> R` from its annotations and its body
+//          (`ck_types::lambda`), and a matching `Fn` slot accepts it.
+// Position: the argument of `apply` inside `unused`, a fn nothing calls.
+//
+// The guard beside the refusals: the program checks clean, which is what the
+// run shows. `unused` is never reached, so no lambda is lowered (a lambda has
+// no lowering until `Fn` parameters are stamped); only the type check sees it.
+
+mod Main
+
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int = x
+
+fn unused() -> Int = apply((n: Int) => n + 1, 32)
+
+fn main() -> Int = 42
+
+# capability
+
+runs: 42

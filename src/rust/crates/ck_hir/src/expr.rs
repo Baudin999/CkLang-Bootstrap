@@ -379,6 +379,19 @@ pub enum ExprKind {
         /// `true` for the inclusive `..=` form.
         inclusive: bool,
     },
+    /// `(p: T, …) => body` — a lambda literal. It types as `Fn(T, …) -> R`,
+    /// with `R` its body's type. Each parameter's annotation is mandatory
+    /// (E0112 at parse) and is re-read off the CST at check time, the
+    /// manifest-read discipline a `let` annotation and a `trap` binder use, so
+    /// nothing in the HIR names a type.
+    Lambda {
+        /// Each parameter, in order: its binder and the span of its
+        /// `LambdaParam` node, where its annotation is read. Every parameter
+        /// is here, so the `i`-th binder is always the `i`-th annotation.
+        params: Vec<(LocalId, Span)>,
+        /// The body expression, checked with every parameter in scope.
+        body: ExprId,
+    },
     /// A surface form not yet lowered. Still spanned, so the projection holds
     /// and nothing is silently dropped; a later slice replaces it.
     Unsupported,

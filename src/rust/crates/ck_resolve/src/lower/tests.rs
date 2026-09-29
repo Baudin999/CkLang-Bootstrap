@@ -156,15 +156,36 @@ fn lowers_empty_list_literal() {
 
 #[test]
 fn unlowered_form_becomes_a_spanned_placeholder() {
-    // A lambda is outside this slice's frame: it lowers to Unsupported, but is
-    // still a real spanned node — nothing is silently dropped. (`if` was this
-    // test's example until the desugar in `lower/if_lower.rs` landed; the
-    // property under test is the placeholder, not the form illustrating it.)
-    let body = lower_first_fn("mod M\nfn f() -> Int { (x) => x }\n");
+    // `state` outside an actor is outside this pass's frame: it lowers to
+    // Unsupported, but is still a real spanned node — nothing is silently
+    // dropped. (`if`, then the lambda, were this test's example until each
+    // lowered; the property under test is the placeholder, not the form
+    // illustrating it.)
+    let body = lower_first_fn("mod M\nfn f() -> Int { state }\n");
     let (_, tail) = root_block(&body);
-    let tail = tail.expect("trailing lambda");
+    let tail = tail.expect("trailing `state`");
     assert_eq!(body.expr(tail).kind, ExprKind::Unsupported);
     assert!(body.expr(tail).span.start < body.expr(tail).span.end);
+}
+
+#[test]
+fn lowers_a_lambda_with_its_parameter_binder() {
+    // `(x: Int) => x` is a `Lambda` whose one parameter is the local its body
+    // reads; the annotation stays in the CST for the checker.
+    let body = lower_first_fn("mod M\nfn f() -> Int { (x: Int) => x }\n");
+    let (_, tail) = root_block(&body);
+    let ExprKind::Lambda {
+        params,
+        body: inner,
+    } = &body.expr(tail.expect("lambda")).kind
+    else {
+        panic!("expected a lambda");
+    };
+    assert_eq!(params.len(), 1);
+    assert_eq!(
+        body.expr(*inner).kind,
+        ExprKind::Ref(Resolution::Local(params[0].0))
+    );
 }
 
 /// A desugared operator's `(method-name, receiver, args)` off `MethodCall` `id`.

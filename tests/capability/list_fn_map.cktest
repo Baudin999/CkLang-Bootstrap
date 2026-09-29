@@ -11,10 +11,10 @@
 //
 // The first higher-order cell, and the one that names three walls at once. The
 // `Fn(Int) -> Int` spelling parses (`list_fn_type_spelling`) and the impl head
-// binds `n`; neither is a wall. The walls: the lambda is never lowered to HIR,
-// so it types as unknown and its body is not checked; `f(v)` calls an `Fn`
-// parameter nothing stamps; and `map_ints` recurses over `[v, ..rest]`, a list
-// pattern with no lowering arm, which is the stage this cell stops at.
+// binds `n`; the lambda types as `Fn(Int) -> Int` and fills the slot. The walls:
+// `f(v)` calls an `Fn` parameter nothing stamps, and `map_ints` recurses over
+// `[v, ..rest]`, a list pattern with no lowering arm, which is the stage this
+// cell stops at.
 
 mod Main
 

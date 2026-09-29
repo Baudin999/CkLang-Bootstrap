@@ -1,0 +1,22 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a lambda taking `Bool` does not fill a slot that
+//         passes it `Int`: E0702 at the argument.
+// CELL: a lambda whose parameter annotation differs from its slot's.
+//
+// Law:     a lambda's type is read off its own annotations; `(n: Bool) => 1` is
+//          `Fn(Bool) -> Int`, and `Fn(Int) -> Int` is another type.
+// Position: the argument of `apply`.
+//
+// Each parameter's annotation is read off its own node, keyed by the span the
+// HIR carries for it, so the type can only come from the parameter written.
+
+mod Main
+
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int = x
+
+fn main() -> Int = apply((n: Bool) => 1, 32)
+
+# capability
+
+typecheck: E0702

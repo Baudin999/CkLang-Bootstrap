@@ -301,7 +301,18 @@
 // runs 1), `init_runs_in_the_project_directory` (runs 42, was 7),
 // `init_raising_stops_the_build` (`init: 101`, was runs 7) and
 // `init_not_named_runs_nothing` (runs 7 either way: the guard). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 581;
+//
+// Lambdas become HIR, 2026-09-29: 581 -> 585. A lambda lowered to the
+// `Unsupported` placeholder and typed as unknown, so its body was never
+// checked and `apply((n: Int) => true, 32)` against `f: Fn(Int) -> Int`
+// checked clean. It is now `ExprKind::Lambda`, typed `Fn(T, …) -> R` from its
+// annotations and its body, each parameter's annotation read off its own CST
+// node. Four cells land: `a_lambda_is_typed_by_its_annotations_and_body`
+// (E0702 on the body), `a_lambda_whose_parameter_is_another_type_refuses`
+// (E0702 on `(n: Bool) =>` into `Fn(Int)`), `a_lambda_of_another_arity_refuses`
+// (E0702), and their guard `a_lambda_that_fits_its_slot_checks_clean` (WORKS,
+// runs 42). No BROKEN cell moved, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 585;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

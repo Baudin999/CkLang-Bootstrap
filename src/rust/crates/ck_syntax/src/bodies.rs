@@ -580,6 +580,12 @@ impl<'a> TypeTestExpr<'a> {
 pub struct LambdaExpr<'a>(&'a SyntaxNode);
 
 impl<'a> LambdaExpr<'a> {
+    /// View `node` as a lambda, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::LambdaExpr).then_some(Self(node))
+    }
+
     /// The lambda's parameters, in order.
     pub fn params(&self) -> impl Iterator<Item = LambdaParam<'a>> {
         node_of_kind(self.0, SyntaxKind::LambdaParamList)
@@ -596,15 +602,34 @@ impl<'a> LambdaExpr<'a> {
     }
 }
 
-/// One lambda parameter — a bare binder (`x`), no type annotation in v0.
+/// One lambda parameter — a binder and its mandatory annotation, `x: Int`.
 #[derive(Debug, Clone, Copy)]
 pub struct LambdaParam<'a>(&'a SyntaxNode);
 
-impl LambdaParam<'_> {
+impl<'a> LambdaParam<'a> {
     /// The bound parameter name, or `None` if malformed.
     #[must_use]
     pub fn name(&self) -> Option<NameToken> {
         first_ident_token(self.0)
+    }
+
+    /// The parameter's type annotation, the [`TypeRef`] after `:`. `None` only
+    /// when it is missing, which the parser already reported (E0112).
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        type_ref_child(self.0)
+    }
+
+    /// View `node` as a lambda parameter, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::LambdaParam).then_some(Self(node))
+    }
+
+    /// The parameter node's span, the key its annotation is found by.
+    #[must_use]
+    pub const fn span(&self) -> ck_span::Span {
+        self.0.span
     }
 }
 

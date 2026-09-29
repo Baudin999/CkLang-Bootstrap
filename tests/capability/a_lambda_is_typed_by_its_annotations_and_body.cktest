@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a lambda answering `Bool` does not fill a
+//         `Fn(Int) -> Int` slot: E0702 at the argument.
+// CELL: a lambda argument whose body's type is not the slot's result type.
+//
+// Law:     a lambda is as self-describing as a `fn`. `(n: Int) => true` types
+//          as `Fn(Int) -> Bool`, from its annotation and its body
+//          (`ck_types::lambda`), and a value flows into a parameter only by
+//          the one assignability relation.
+// Position: the ARGUMENT is the lambda; the PARAMETER is `f: Fn(Int) -> Int`.
+//
+// `apply` never calls `f`, so nothing downstream would catch the mismatch:
+// the refusal can only come from typing the lambda itself.
+//
+// Discriminates: before the lambda was lowered to HIR it typed as unknown,
+// its body was never checked, and this program checked clean.
+
+mod Main
+
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int = x
+
+fn main() -> Int = apply((n: Int) => true, 32)
+
+# capability
+
+typecheck: E0702
