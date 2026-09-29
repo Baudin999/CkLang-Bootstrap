@@ -119,9 +119,14 @@ impl Walker<'_> {
     /// ([`crate::value_turbofish::synth_coercion`]), which reads the written
     /// target off the CST and applies the ONE §1.4 coercion law. The receiver's
     /// own type is recorded by the `synth` call; this node's type is the target.
+    ///
+    /// A receiver whose value the compiler knows (`(250 + 8)::u8`,
+    /// `(LIMIT)::u8`) must fit the target: E0764 otherwise, owner ruling
+    /// 2026-09-29 ([`crate::coerce::refuse_unfit_known`]). A runtime receiver
+    /// narrows as it always has.
     pub(crate) fn synth_coerce_at(&mut self, value: ExprId, span: Span) -> Ty {
         let value_ty = self.synth(value);
-        crate::value_turbofish::synth_coercion(
+        let target = crate::value_turbofish::synth_coercion(
             value_ty,
             span,
             self.body_cst,
@@ -130,7 +135,8 @@ impl Walker<'_> {
             self.caller_generics,
             self.interner,
             self.diagnostics,
-        )
+        );
+        self.refuse_known_unless_it_fits(self.known_int(value), target, self.body.expr(value).span)
     }
 
     /// Synthesize a numeric literal honoring any turbofish.
@@ -138,9 +144,10 @@ impl Walker<'_> {
     /// Delegates to [`crate::value_turbofish::synth_numeric_literal`]; the
     /// reader lives there so the variant-ref + numeric-literal turbofish
     /// machinery sits in one module rather than threaded through the body
-    /// walker.
+    /// walker. An integer literal's value must then fit the type it coerced
+    /// into: `258::u8` is E0764, never 2 (owner ruling 2026-09-29).
     fn synth_numeric_literal(&mut self, lit: Lit, span: Span) -> Ty {
-        crate::value_turbofish::synth_numeric_literal(
+        let ty = crate::value_turbofish::synth_numeric_literal(
             lit,
             span,
             self.body_cst,
@@ -149,7 +156,32 @@ impl Walker<'_> {
             self.caller_generics,
             self.interner,
             self.diagnostics,
-        )
+        );
+        let known = match lit {
+            Lit::Int => self.int_literal_value(span),
+            _ => None,
+        };
+        self.refuse_known_unless_it_fits(known, ty, span)
+    }
+
+    /// The coerced type `ty`, or `Unknown` (absorbing the cascade) when a
+    /// `known` value does not fit it: the known-value clause applied at a `::`
+    /// surface.
+    fn refuse_known_unless_it_fits(&mut self, known: Option<i64>, ty: Ty, span: Span) -> Ty {
+        match known {
+            Some(value)
+                if crate::coerce::refuse_unfit_known(
+                    value,
+                    &ty,
+                    span,
+                    self.interner,
+                    self.diagnostics,
+                ) =>
+            {
+                Ty::Unknown
+            }
+            _ => ty,
+        }
     }
 
     /// Synthesize a string literal honoring any `::<String<N>>` coercion
@@ -176,11 +208,12 @@ impl Walker<'_> {
     /// diagnostics to [`crate::value_turbofish::synth_list_literal`], which
     /// reads the optional `::<Elem, Bound>` turbofish off the CST.
     pub(crate) fn synth_list_at(&mut self, elements: &[ExprId], span: Span) -> Ty {
-        let elem_tys: Vec<Ty> = elements.iter().map(|e| self.synth(*e)).collect();
-        let elem_spans: Vec<Span> = elements.iter().map(|e| self.body.expr(*e).span).collect();
+        for e in elements {
+            self.synth(*e);
+        }
+        let facts = self.literal_elements(elements);
         crate::value_turbofish::synth_list_literal(
-            &elem_tys,
-            &elem_spans,
+            &facts,
             span,
             self.body_cst,
             self.src,

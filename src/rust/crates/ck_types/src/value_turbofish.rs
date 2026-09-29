@@ -27,6 +27,7 @@ use ck_hir::{Interner, ModuleScope, TypeId};
 use ck_span::Span;
 use ck_syntax::{NameToken, PathExpr, SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
+use crate::coerce::LiteralElement;
 use crate::diag::{e0708, e0713, e0714, e0715, e0739, e0747};
 use crate::lift::{
     GenericParam, bucket, empty_string_nominal, expand_data_type, lift_required_type_ref,
@@ -61,8 +62,7 @@ use ck_hir::Lit;
 // root, source, scope, caller generics, interner, and diagnostic sink — plus
 // its own value facts; bundling them would only move the unpacking inward.
 pub(crate) fn synth_list_literal(
-    elem_tys: &[Ty],
-    elem_spans: &[Span],
+    elements: &[LiteralElement],
     list_span: Span,
     body_cst: Option<&SyntaxNode>,
     src: &str,
@@ -81,8 +81,7 @@ pub(crate) fn synth_list_literal(
     // The `::<Elem, Bound>` SPECIALIZATION form below (`[]::<Int>`) is untouched.
     if let Some(target_ref) = list_node.and_then(coercion_target_ref) {
         return synth_list_coercion(
-            elem_tys,
-            elem_spans,
+            elements,
             target_ref,
             src,
             scope,
@@ -100,9 +99,9 @@ pub(crate) fn synth_list_literal(
             .next()
             .map(|tref| lift_required_type_ref(tref, src, scope, interner, caller_generics))
     });
-    let elem_ty = match (pinned_elem, elem_tys.first()) {
+    let elem_ty = match (pinned_elem, elements.first()) {
         (Some(pinned), _) => pinned,
-        (None, Some(first)) => first.clone(),
+        (None, Some(first)) => first.ty.clone(),
         (None, None) => {
             // Bare `[]` — nothing to synthesize the element type or bound from.
             diagnostics.push(e0713(list_span));
@@ -111,9 +110,9 @@ pub(crate) fn synth_list_literal(
     };
 
     // Every element must be assignable to the element type (homogeneity).
-    for (ty, span) in elem_tys.iter().zip(elem_spans) {
-        if !crate::assignable(ty, &elem_ty) {
-            diagnostics.push(e0714(ty, &elem_ty, *span, interner));
+    for element in elements {
+        if !crate::assignable(&element.ty, &elem_ty) {
+            diagnostics.push(e0714(&element.ty, &elem_ty, element.span, interner));
         }
     }
 
@@ -123,27 +122,27 @@ pub(crate) fn synth_list_literal(
     let pinned_bound = turbofish.and_then(|tf| list_turbofish_bound(tf, src));
     let bound = match pinned_bound {
         Some(bound) => {
-            if elem_tys.len() as u64 > bound {
-                diagnostics.push(e0715(elem_tys.len(), bound, list_span));
+            if elements.len() as u64 > bound {
+                diagnostics.push(e0715(elements.len(), bound, list_span));
             }
             bound
         }
-        None => crate::lift::bucket(elem_tys.len() as u64),
+        None => crate::lift::bucket(elements.len() as u64),
     };
 
     list_literal_nominal(elem_ty, bound, scope, interner)
 }
 
-/// Coerce a list literal into a written `List<Elem, N>` target — the letter-led
-/// coercion surface `[…]::List<Elem, N>` (§1b, one-way re-bound). Lifts the
-/// target, checks element homogeneity against `Elem` (E0714), and fit-gates the
-/// element count against `N` (E0715 over-capacity). A non-`List<Elem, N>` target
-/// is a stale / wrong-class coercion (E0739, `Unknown` absorbs the cascade).
-#[allow(clippy::too_many_arguments)]
-// Reason: the same shared §1b lift context as `synth_list_literal`.
+/// Coerce a list literal into a written `List<Elem, N>` target, the
+/// letter-led coercion surface `[…]::List<Elem, N>` (§1b). Lifts the target and
+/// hands the elements to the ONE element-wise law the `let` slot also rides
+/// ([`crate::coerce::coerce_list_literal`], owner rulings 2026-09-29), so
+/// `[1, 2, 3, 4]::List<byte, 4>` is accepted exactly when
+/// `let xs: List<byte, 4> = [1, 2, 3, 4]` is, and refused with the same codes.
+/// A non-nominal target is a stale / wrong-class coercion (E0739, `Unknown`
+/// absorbs the cascade).
 fn synth_list_coercion(
-    elem_tys: &[Ty],
-    elem_spans: &[Span],
+    elements: &[LiteralElement],
     target_ref: TypeRef<'_>,
     src: &str,
     scope: &ModuleScope,
@@ -152,37 +151,18 @@ fn synth_list_coercion(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
     let target = lift_required_type_ref(target_ref, src, scope, interner, caller_generics);
-    let Ty::Nominal { args, .. } = &target else {
+    if !matches!(target, Ty::Nominal { .. }) {
         let name = single_type_head_name(target_ref, src).unwrap_or("<type>");
         diagnostics.push(e0739(name, target_ref.node().span));
         return Ty::Unknown;
-    };
-    // Element type = the first non-value argument; bound = the value argument
-    // (`List<Elem, N>` carries `[Elem, Value(N)]`, per `list_literal_nominal`).
-    // The bound is read through the ONE shared reader so the `String` surface
-    // below, this list surface, and the `let` slot all agree on what a bound is.
-    let elem_ty = args
-        .iter()
-        .find(|a| !matches!(a, Ty::Value { .. }))
-        .cloned();
-    let bound = crate::coerce::container_bound(args);
-    let (Some(elem_ty), Some(bound)) = (elem_ty, bound) else {
-        // Not a bounded collection target — fail-soft to the lifted type.
-        return target;
-    };
-    // Homogeneity: every element must be assignable to the target element type.
-    for (ty, span) in elem_tys.iter().zip(elem_spans) {
-        if !crate::assignable(ty, &elem_ty) {
-            diagnostics.push(e0714(ty, &elem_ty, *span, interner));
-        }
     }
-    // Fit gate: the element count must not exceed the declared bound (the §1.4
-    // exact-measure law — a 3-list fits a 12-list, a 4-list never a 3-list).
-    if elem_tys.len() as u64 > bound {
-        diagnostics.push(e0715(elem_tys.len(), bound, target_ref.node().span));
-        return Ty::Unknown;
-    }
-    target
+    crate::coerce::coerce_list_literal(
+        elements,
+        &target,
+        target_ref.node().span,
+        interner,
+        diagnostics,
+    )
 }
 
 /// The coercion target [`TypeRef`] inside a `CoercionTarget` child of `node` —
@@ -318,7 +298,13 @@ pub(crate) fn synth_local_ref(
             // instructions). Both clauses live behind their own single law
             // (`crate::coerce` / `coerce_scalar_into`), and a pair neither
             // governs comes back unchanged.
-            return crate::coerce::coerce_container_into(local_ty, &pinned, span, diagnostics);
+            return crate::coerce::coerce_container_into(
+                local_ty,
+                &pinned,
+                span,
+                interner,
+                diagnostics,
+            );
         }
         // The §1.4 same-class scalar coercion, applied through the ONE law
         // (`coerce_scalar_into`) the general postfix surface (`(e)::u8`) also
@@ -356,11 +342,8 @@ fn coerce_scalar_into(
     interner: &Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
-    let from_float = scalar::is_float_scalar(&from_ty, interner);
-    let from_intlike = scalar::is_intlike(&from_ty, interner);
     match target {
-        p if from_float && scalar::is_float_scalar(p, interner) => p.clone(),
-        p if from_intlike && scalar::is_intlike(p, interner) => p.clone(),
+        p if scalar::same_class(&from_ty, p, interner) => p.clone(),
         Ty::Unknown => {
             diagnostics.push(e0739(target_name, target_span));
             Ty::Unknown
@@ -422,6 +405,7 @@ pub(crate) fn synth_coercion(
             value_ty,
             &target,
             target_ref.node().span,
+            interner,
             diagnostics,
         );
     }

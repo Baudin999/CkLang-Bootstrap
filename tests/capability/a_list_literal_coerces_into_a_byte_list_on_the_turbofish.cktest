@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `[1, 2, 3, 4]::List<byte, 4>`, one element read back as `Int`.
+//
+// Law:     owner ruling 2026-09-29: the `::` surface accepts a list literal
+//          exactly when the `let` slot does, because every element fits a
+//          byte. `a_byte_list_literal_reads_back_its_element` is the `let`
+//          spelling of the same conversion; both check through
+//          `ck_types::coerce::coerce_list_literal`.
+// Position: the letter-led coercion on a list literal, bound by an
+//           unannotated `let`.
+//
+// Until 2026-09-29 this was `typecheck: E0714, E0714, E0714, E0714`: the `::`
+// surface demanded each element already BE a `byte`, while the `let` slot
+// converted the same literal element by element. One operation, two answers.
+//
+// Discriminates: 3 is the third element. E0714 is the old refusal; a buffer
+// laid out at the literal's self-typed `Int` stride and read at `byte` stride
+// answers 0.
+
+mod Main
+
+fn main() -> Int {
+  let xs = [1, 2, 3, 4]::List<byte, 4>;
+  (xs[2])::Int
+}
+
+# capability
+
+runs: 3

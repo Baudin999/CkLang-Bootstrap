@@ -1,0 +1,2 @@
+# ch.3 — a list value of another element type does not coerce; only a literal does
+check E0765

@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a list literal whose element the compiler cannot see, bound into a
+//       narrower element type: `let xs: List<byte, 2> = [idInt(258), 1]`.
+//
+// Law:     owner ruling 2026-09-29 scopes the refusal to values known at
+//          compile time; runtime narrowing is left as it is. A list literal
+//          coerces element by element under the scalar law, so a runtime
+//          element narrows exactly as `let m: u8 = big` does
+//          (`tests/corpus_test_run/annotated_let`, check 8): one `ireduce`.
+// Position: element 0 of a literal in a `let` slot, a call result.
+//
+// This pins the boundary of the ruling, not a new behaviour: the element-wise
+// store has narrowed runtime elements since c7973f7a. If the owner rules that
+// a runtime element must be refused too, this cell is where that lands.
+//
+// Discriminates: 2 is 258's low byte, stored at a 1-byte stride and read back.
+// A refusal would be a `typecheck:` line.
+
+mod Main
+
+fn idInt(v: Int) -> Int { v }
+
+fn main() -> Int {
+  let xs: List<byte, 2> = [idInt(258), 1];
+  (xs[0])::Int
+}
+
+# capability
+
+runs: 2

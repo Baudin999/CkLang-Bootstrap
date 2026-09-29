@@ -368,9 +368,10 @@ impl Lowering<'_> {
         let value = self.lower_expr(value)?;
         // The `let` slot is the second coercion surface (§1.3/§1.5): the ONE
         // `coerce` entry carries the initializer's value into the binder's
-        // written type (`types.locals`), so `let x: u8 = 258` truly holds
-        // `258 & 0xFF` — no guard, no range error. Identity-folds when the
-        // types already agree (every unannotated `let`).
+        // written type (`types.locals`): one `ireduce` for a runtime value.
+        // A known value that does not fit was refused at check time (E0764,
+        // owner ruling 2026-09-29). Identity-folds when the types already
+        // agree (every unannotated `let`).
         let from = self
             .builder
             .type_of(value)

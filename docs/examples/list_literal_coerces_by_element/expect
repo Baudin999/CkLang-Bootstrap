@@ -1,0 +1,3 @@
+# ch.3 — a list literal coerces element by element, on both spellings
+check clean
+outcome runs: 3

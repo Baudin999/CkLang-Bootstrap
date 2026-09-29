@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `258::u8` is E0764.
+// CELL: the `::` spelling of the coercion over an integer literal whose value
+//       does not fit the target.
+//
+// Law:     owner ruling 2026-09-29, Law 4: a known value that does not fit its
+//          target is refused, never truncated. `expr::Type` and the `let` slot
+//          are one operation; `let_slot_refuses_a_known_value_that_does_not_fit`
+//          is the other spelling, and both call
+//          `ck_types::coerce::refuse_unfit_known`.
+// Position: the letter-led coercion on a bare literal, `258::u8`.
+//
+// Until 2026-09-29 the literal lowered at its own width and rode one
+// `ireduce` into the byte: 2.
+//
+// Discriminates: truncation answers `runs: 2`; the refusal is the only exact
+// outcome.
+
+mod Main
+
+fn main() -> Int {
+  let x = 258::u8;
+  (x)::Int
+}
+
+# capability
+
+typecheck: E0764

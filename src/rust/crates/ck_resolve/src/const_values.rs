@@ -284,8 +284,10 @@ fn read_literal(node: &SyntaxNode, src: &str) -> Option<ConstScalar> {
 /// The `i64` an integer literal's source text names, `_` digit separators
 /// ignored. The one integer reader of this frame, so a literal spelled
 /// `1_000` settles to the same number wherever the fold meets it — a `const`
-/// initializer or a type-level value expression.
-fn read_int_text(text: &str) -> Option<i64> {
+/// initializer, a type-level value expression, or the checker's HIR entry
+/// (`ck_types::known_value`), which reads a body literal by this same law.
+#[must_use]
+pub fn read_int_text(text: &str) -> Option<i64> {
     let cleaned: String = text.chars().filter(|c| *c != '_').collect();
     cleaned.parse().ok()
 }
@@ -342,7 +344,13 @@ fn arith_method(node: &SyntaxNode) -> Option<&'static str> {
 /// Apply one arithmetic method to a pair of words, with CHECKED arithmetic: an
 /// overflow, a division by zero, or a method outside the closed integer set
 /// (`+ - * / %`) refuses the fold rather than wrapping or trapping.
-fn fold_arith(method: &str, lhs: i64, rhs: i64) -> Option<i64> {
+///
+/// Public because the frame has a THIRD entry and still one evaluator: the
+/// checker folds a body expression (`let x: u8 = 250 + 8`) through this same
+/// table (`ck_types::known_value`), so a value is "known at compile time" by one
+/// definition wherever the compiler asks.
+#[must_use]
+pub fn fold_arith(method: &str, lhs: i64, rhs: i64) -> Option<i64> {
     match method {
         "add" => lhs.checked_add(rhs),
         "sub" => lhs.checked_sub(rhs),

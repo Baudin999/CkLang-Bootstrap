@@ -28,8 +28,8 @@ use ck_diag::Diagnostic;
 use ck_hir::Interner;
 use ck_span::Span;
 
-use crate::diag::e0715;
-use crate::{ConstValue, Ty};
+use crate::diag::{e0714, e0715, e0764, e0765};
+use crate::{ConstValue, Ty, scalar};
 
 /// The bound `N` of a bounded container type — the sole [`Ty::Value`] argument
 /// of `String<N>` / `List<Elem, N>` (and of any future bounded container: this
@@ -169,8 +169,15 @@ pub(crate) fn coerce_container_into(
     source: Ty,
     target: &Ty,
     target_span: Span,
+    interner: &Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
+    // A value is never a literal here (a literal list reads its own target,
+    // `coerce_list_literal`), so a differing element type has no operation.
+    if element_mismatch(&source, target) {
+        diagnostics.push(e0765(&source, target, target_span, interner));
+        return Ty::Unknown;
+    }
     let (Some(bound), Some(measure)) = (
         rebound_target_bound(&source, target),
         declared_measure(&source),
@@ -186,6 +193,164 @@ pub(crate) fn coerce_container_into(
         return Ty::Unknown;
     }
     target.clone()
+}
+
+/// The **known-value clause** (owner ruling 2026-09-29): a value the compiler
+/// knows ([`crate::known_value`]) coerced into an integer scalar `target` must
+/// fit it. Pushes **E0764** and returns `true` when it does not; returns
+/// `false` when the value fits or `target` is no integer-accepting leaf (a
+/// float, `Bool`, a nominal: another clause's business).
+///
+/// One clause for every spelling of the one coercion: the `let` slot
+/// (`let x: u8 = 258`), the `::` surface (`258::u8`, `(250 + 8)::u8`), and each
+/// element of a list literal ([`coerce_list_literal`]). The fit test itself is
+/// [`ck_hir::LeafRepr::holds_int`], the law the `const` admission reads too.
+pub(crate) fn refuse_unfit_known(
+    value: i64,
+    target: &Ty,
+    span: Span,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> bool {
+    if !scalar::accepts_int_literal(target, interner) {
+        return false;
+    }
+    let Some(repr) = scalar::leaf_repr_of(target, interner) else {
+        return false;
+    };
+    let Some(range) = repr.int_range() else {
+        return false;
+    };
+    if repr.holds_int(value) {
+        return false;
+    }
+    diagnostics.push(e0764(value, target, range, span, interner));
+    true
+}
+
+/// What the element-wise coercion reads off one element of a list literal.
+pub(crate) struct LiteralElement {
+    /// The element's synthesized (self-)type.
+    pub(crate) ty: Ty,
+    /// The element's source span, where its refusal lands.
+    pub(crate) span: Span,
+    /// The element's value when the compiler knows it.
+    pub(crate) known: Option<i64>,
+    /// The element's exact §2 measure when it is a literal container.
+    pub(crate) measure: Option<u64>,
+}
+
+/// The element type `T` of a bounded container type `List<T, N>`: its first
+/// non-value argument. `None` for a type with no element (`String<N>`), and
+/// for anything that is not a nominal.
+pub(crate) fn element_ty(ty: &Ty) -> Option<&Ty> {
+    let Ty::Nominal { args, .. } = ty else {
+        return None;
+    };
+    element_args(args).into_iter().next()
+}
+
+/// Coerce a **list literal** into a written `List<T, N>` target, element by
+/// element (owner rulings 2026-09-29): the ONE law behind both spellings,
+/// `let xs: List<byte, 4> = [1, 2, 3, 4]` and `[1, 2, 3, 4]::List<byte, 4>`.
+///
+/// Each element coerces into `T` exactly as a scalar coerces into its slot:
+/// an element already of type `T` passes; a same-class scalar converts
+/// ([`scalar::same_class`]) and, when its value is known, must fit
+/// ([`refuse_unfit_known`], **E0764**); a container re-binds under
+/// [`over_measured_bound`] (**E0715**); anything else has no operation and is
+/// **E0714**. The element count must fit `N` (**E0715**, on `fit_span`).
+///
+/// Returns the written `target`, or `Ty::Unknown` on over-measure. A target
+/// that is no bounded container is returned as written: the caller decides
+/// what a wrong-class target means on its surface.
+pub(crate) fn coerce_list_literal(
+    elements: &[LiteralElement],
+    target: &Ty,
+    fit_span: Span,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let (Some(elem_ty), Some(bound)) = (
+        element_ty(target),
+        match target {
+            Ty::Nominal { args, .. } => container_bound(args),
+            _ => None,
+        },
+    ) else {
+        return target.clone();
+    };
+    for element in elements {
+        coerce_element(element, elem_ty, interner, diagnostics);
+    }
+    if elements.len() as u64 > bound {
+        diagnostics.push(e0715(elements.len(), bound, fit_span));
+        return Ty::Unknown;
+    }
+    target.clone()
+}
+
+/// One element of [`coerce_list_literal`]. An `Unknown` element already
+/// carries its own diagnostic and absorbs.
+fn coerce_element(
+    element: &LiteralElement,
+    to: &Ty,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let from = &element.ty;
+    if matches!(from, Ty::Unknown) {
+        return;
+    }
+    if crate::assignable(from, to) || scalar::same_class(from, to, interner) {
+        if let Some(value) = element.known {
+            refuse_unfit_known(value, to, element.span, interner, diagnostics);
+        }
+        return;
+    }
+    if rebound_target_bound(from, to).is_some() {
+        if let Some(measure) = slot_measure(element.measure, from)
+            && let Some(bound) = over_measured_bound(from, measure, to)
+        {
+            diagnostics.push(e0715(
+                usize::try_from(measure).unwrap_or(usize::MAX),
+                bound,
+                element.span,
+            ));
+        }
+        return;
+    }
+    diagnostics.push(e0714(from, to, element.span, interner));
+}
+
+/// Whether `source` and `target` are the same container constructor with
+/// element types that differ (`List<Int, 4>` against `List<byte, 4>`). No
+/// operation converts such a value unless it is a literal
+/// ([`coerce_list_literal`]); the surfaces refuse it with **E0765**. `false`
+/// for any other pair, including an element that is merely assignable.
+pub(crate) fn element_mismatch(source: &Ty, target: &Ty) -> bool {
+    let (
+        Ty::Nominal {
+            id: from,
+            args: from_args,
+        },
+        Ty::Nominal {
+            id: to,
+            args: to_args,
+        },
+    ) = (source, target)
+    else {
+        return false;
+    };
+    if from != to {
+        return false;
+    }
+    let (from_elems, to_elems) = (element_args(from_args), element_args(to_args));
+    from_elems.len() != to_elems.len()
+        || from_elems
+            .iter()
+            .zip(&to_elems)
+            .any(|(f, t)| !crate::assignable(f, t))
 }
 
 /// The remedy clause for a boundary refusal whose two types differ **only in
@@ -345,7 +510,7 @@ mod tests {
         let short = Ty::nominal(string_id, vec![value(2)]);
         let long = Ty::nominal(string_id, vec![value(64)]);
         let mut diagnostics = Vec::new();
-        let got = coerce_container_into(short, &long, span(), &mut diagnostics);
+        let got = coerce_container_into(short, &long, span(), &Interner::new(), &mut diagnostics);
         assert_eq!(got, long);
         assert!(diagnostics.is_empty());
     }
@@ -359,7 +524,7 @@ mod tests {
         let wide = Ty::nominal(string_id, vec![value(128)]);
         let narrow = Ty::nominal(string_id, vec![value(64)]);
         let mut diagnostics = Vec::new();
-        let got = coerce_container_into(wide, &narrow, span(), &mut diagnostics);
+        let got = coerce_container_into(wide, &narrow, span(), &Interner::new(), &mut diagnostics);
         assert_eq!(got, Ty::Unknown);
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].code, "E0715");
@@ -375,7 +540,13 @@ mod tests {
         let source = list(list_id, Ty::nominal(elem_id, Vec::new()), 4);
         let target = Ty::nominal(string_id, vec![value(64)]);
         let mut diagnostics = Vec::new();
-        let got = coerce_container_into(source.clone(), &target, span(), &mut diagnostics);
+        let got = coerce_container_into(
+            source.clone(),
+            &target,
+            span(),
+            &Interner::new(),
+            &mut diagnostics,
+        );
         assert_eq!(got, source);
         assert!(diagnostics.is_empty());
     }
@@ -475,5 +646,32 @@ mod tests {
         assert_eq!(over_measured_bound(&short, 2, &long), None);
         // 11 bytes into `String<2>`: over-measure.
         assert_eq!(over_measured_bound(&long, 11, &short), Some(2));
+    }
+
+    /// Owner ruling 2026-09-29: a `List<Int, 4>` VALUE into a `List<byte, 4>`
+    /// slot has no operation, so the pair is a mismatch both surfaces refuse
+    /// (E0765; the rendered refusal is pinned by the capability cells, which
+    /// have the type names these hand-built ids lack).
+    #[test]
+    fn a_list_value_of_another_element_type_is_a_mismatch() {
+        let (list_id, elem_id) = ids();
+        let source = list(list_id, Ty::nominal(elem_id, Vec::new()), 4);
+        let target = list(list_id, Ty::nominal(TypeId(2), Vec::new()), 4);
+        assert!(element_mismatch(&source, &target));
+    }
+
+    /// The bound-only re-bound and a different constructor are NOT element
+    /// mismatches: the first is §1.4's container clause, the second is no
+    /// container pair at all.
+    #[test]
+    fn a_bound_only_rebound_is_no_element_mismatch() {
+        let (list_id, elem_id) = ids();
+        let elem = Ty::nominal(elem_id, Vec::new());
+        let four = list(list_id, elem.clone(), 4);
+        assert!(!element_mismatch(&four, &list(list_id, elem, 8)));
+        assert!(!element_mismatch(
+            &four,
+            &Ty::nominal(TypeId(3), vec![value(4)])
+        ));
     }
 }

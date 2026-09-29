@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `ints()::List<byte, 4>` is E0765.
+// CELL: the `::` spelling of a list coercion that changes the element type of
+//       a value that is not a literal.
+//
+// Law:     owner ruling 2026-09-29, the same rule as
+//          `a_list_value_of_another_element_type_does_not_coerce_into_a_let_slot`:
+//          only a literal's elements coerce. Both spellings refuse through
+//          `ck_types::coerce::element_mismatch`, the `::` surface inside
+//          `coerce_container_into`.
+// Position: the general postfix coercion over a call result.
+//
+// Until 2026-09-29 the container clause said nothing about a pair whose
+// element types differ, so the coercion kept the source type and the program
+// reached lowering with a `List<Int, 4>` where a `List<byte, 4>` was written.
+//
+// Discriminates: a silent pass, or a later-stage variant, is the old hole.
+
+mod Main
+
+fn ints() -> List<Int, 4> = [1, 2, 3, 4]
+
+fn main() -> Int {
+  let xs = ints()::List<byte, 4>;
+  (xs[2])::Int
+}
+
+# capability
+
+typecheck: E0765

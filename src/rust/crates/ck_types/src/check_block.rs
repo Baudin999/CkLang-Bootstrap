@@ -336,10 +336,40 @@ impl Walker<'_> {
     /// [`crate::coerce::slot_measure`], so "which measure does a slot gate on"
     /// is answered in the clause's own home rather than in this walk.
     ///
-    /// A scalar coercion is total by construction (`ireduce` never fails, §1.5)
-    /// and an unbounded source has no measure at all; both still pass silently.
+    /// Three more clauses, owner rulings 2026-09-29, each the SAME function the
+    /// `::` surface calls, so the two spellings accept and refuse alike:
+    ///
+    /// - a value the compiler KNOWS must fit a scalar slot
+    ///   ([`crate::coerce::refuse_unfit_known`], **E0764**): `let x: u8 = 258`
+    ///   is refused, never 2. A runtime value narrows as before (§1.5).
+    /// - a list literal coerces element by element
+    ///   ([`crate::coerce::coerce_list_literal`]), so `let xs: List<byte, 4> =
+    ///   [1, 2, 3, 4]` is legal and `[258, 1]` in a `List<byte, 2>` slot is not.
+    /// - any other list whose element type differs from the slot's has no
+    ///   operation (**E0765**): an `Int` buffer read at a `byte` stride is a
+    ///   wrong answer, not a coercion.
     fn coerce_into_slot(&mut self, value: ExprId, synth: &Ty, annotation: Option<&Ty>) {
         let Some(ann) = annotation else { return };
+        if matches!(synth, Ty::Unknown) {
+            return; // already refused where it was synthesized
+        }
+        let span = self.body.expr(value).span;
+        if let Some(known) = self.known_int(value) {
+            crate::coerce::refuse_unfit_known(known, ann, span, self.interner, self.diagnostics);
+            return;
+        }
+        if let ExprKind::List { elements } = &self.body.expr(value).kind
+            && crate::coerce::element_ty(ann).is_some()
+        {
+            let facts = self.literal_elements(elements);
+            crate::coerce::coerce_list_literal(&facts, ann, span, self.interner, self.diagnostics);
+            return;
+        }
+        if crate::coerce::element_mismatch(synth, ann) {
+            self.diagnostics
+                .push(crate::diag::e0765(synth, ann, span, self.interner));
+            return;
+        }
         let Some(measure) = crate::coerce::slot_measure(self.literal_measure(value), synth) else {
             return;
         };

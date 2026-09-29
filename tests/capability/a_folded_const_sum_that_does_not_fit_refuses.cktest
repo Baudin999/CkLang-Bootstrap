@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `(LIMIT + 6)::u8` with `LIMIT = 250` is E0764.
+// CELL: a value the compiler folds, not spells: a `const` plus a literal,
+//       coerced into a byte.
+//
+// Law:     owner ruling 2026-09-29: the rule covers "anything that folds to a
+//          constant at compile time". Known means one thing in this compiler,
+//          the module-`const` frame of `ck_resolve::const_values` (literals,
+//          folded `const`s, parentheses, `+ - * / %` under checked
+//          arithmetic). The checker walks the HIR shape of that frame
+//          (`ck_types::known_value`) and hands the arithmetic back to
+//          `ck_resolve::fold_arith`, so 256 is the number a `const` initializer
+//          spelling the same sum would fold to.
+// Position: the general postfix coercion over a `+` of a `const` and a
+//           literal.
+//
+// Out of the frame, and so still a runtime narrowing: a `let` local
+// (`tests/corpus_test_run/coerce_postfix` narrows `(a + b)::u8` over two
+// locals), a call result, a unary minus.
+//
+// Discriminates: truncation answers `runs: 0` (256 & 0xFF); a fold that did not
+// reach the `const` would say nothing and run.
+
+mod Main
+
+const LIMIT: Int = 250;
+
+fn main() -> Int {
+  let x = (LIMIT + 6)::u8;
+  (x)::Int
+}
+
+# capability
+
+typecheck: E0764

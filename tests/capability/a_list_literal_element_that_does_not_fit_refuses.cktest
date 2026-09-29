@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let xs: List<byte, 2> = [258, 1];` is E0764,
+// on the element.
+// CELL: a list literal bound into a slot of a narrower element type, with one
+//       element that does not fit it.
+//
+// Law:     owner rulings 2026-09-29: a list literal coerces into its slot
+//          element by element, each element under the scalar law, so a known
+//          element that does not fit the slot's element type is refused
+//          exactly as `let x: byte = 258` is. One function carries it for both
+//          spellings, `ck_types::coerce::coerce_list_literal`.
+// Position: the `let` annotation, element 0 of the literal.
+//
+// Until 2026-09-29 the literal lowered each element through `coerce` into the
+// slot's element type (c7973f7a) and stored 2.
+//
+// Discriminates: truncation answers `runs: 2`; the refusal names the element,
+// not the list, so a count-only gate (E0715) would be the wrong code.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<byte, 2> = [258, 1];
+  (xs[0])::Int
+}
+
+# capability
+
+typecheck: E0764

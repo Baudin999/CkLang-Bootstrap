@@ -57,8 +57,10 @@ pub(crate) fn is_bool_ty(ty: &Ty, interner: &Interner) -> bool {
 
 /// Whether an **integer** literal may coerce to `ty` (the `21::<u8>` turbofish
 /// surface, `plan_values_02.md` §1b/§1.4) — any integer-repr scalar leaf,
-/// `Char` and `bit` included (`ireduce`/extend is total over the whole class;
-/// `5::<bit>` truncates, no domain gate — §1.6). Only `Bool` is out: a digit is
+/// `Char` and `bit` included. The literal's VALUE must still fit the leaf
+/// (owner ruling 2026-09-29: `5::bit` and `258::u8` are refused, never
+/// truncated; [`crate::coerce::refuse_unfit_known`]); this answers only whether
+/// the class admits an integer at all. Only `Bool` is out: a digit is
 /// not a truth value (`true`/`false` are its literals), the same
 /// truth-converts-to-nothing line [`is_intlike`] draws. Cross-class int↔float
 /// stays rejected — no `ireduce` exists between the families.
@@ -81,6 +83,18 @@ pub(crate) fn is_intlike(ty: &Ty, interner: &Interner) -> bool {
         return false;
     };
     !repr.float && repr.size > 1 && !is_bool_ty(ty, interner)
+}
+
+/// Whether a scalar of type `from` coerces into the scalar type `to` by §1.4's
+/// scalar clause: float into float, or integral into integral
+/// ([`is_intlike`], `Char` included). The ONE class test, shared by the
+/// coercion surfaces (`value_turbofish::coerce_scalar_into`) and the
+/// element-wise coercion of a list literal ([`crate::coerce`]), so a list
+/// element converts under exactly the law a scalar does.
+#[must_use]
+pub(crate) fn same_class(from: &Ty, to: &Ty, interner: &Interner) -> bool {
+    (is_float_scalar(from, interner) && is_float_scalar(to, interner))
+        || (is_intlike(from, interner) && is_intlike(to, interner))
 }
 
 /// The declared `Bool` leaf as a [`Ty`] — what a `true`/`false` literal, a

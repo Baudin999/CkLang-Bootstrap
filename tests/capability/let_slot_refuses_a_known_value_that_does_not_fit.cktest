@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let x: u8 = 258;` is E0764, never a slot that
+// holds 2.
+// CELL: an integer literal that does not fit the scalar type its `let` slot
+//       wrote.
+//
+// Law:     Law 4, both directions: nothing truncates. Owner ruling 2026-09-29:
+//          a value known at compile time that does not fit its target type is
+//          a compile-time error ("we need to be explicit"). The `let` slot and
+//          `expr::Type` are one coercion with two spellings, so both refuse it
+//          through `ck_types::coerce::refuse_unfit_known`, and the fit test is
+//          `ck_hir::LeafRepr::holds_int`, the one a `const` admission reads.
+// Position: the `let` annotation, over a bare literal.
+//
+// Until 2026-09-29 this compiled and ran to 2 (258 & 0xFF), pinned by
+// `tests/corpus_test_run/annotated_let` as "a total op never guards". The
+// ruling overrides that for values the compiler knows. A runtime value still
+// narrows: `let m: u8 = big` over a fn-crossed `Int` is that app's check 8.
+//
+// Discriminates: a compiler that still truncated would answer `runs: 2`; one
+// that refused later than the checker would name a lowering or codegen
+// variant, and `ckc check` would call the program clean.
+
+mod Main
+
+fn main() -> Int {
+  let x: u8 = 258;
+  (x)::Int
+}
+
+# capability
+
+typecheck: E0764

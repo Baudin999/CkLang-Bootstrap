@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `fn bytes() -> List<byte, 4> { [1, 2, 3, 4]::List<byte, 4> }`,
+//       indexed in the caller.
+//
+// Law:     the literal is laid out at its CHECKED element type, whatever
+//          binds it. `ck_lower`'s `lower_list_literal` reads the literal's own
+//          checked type, which is the written target once the checker accepted
+//          the coercion element by element (owner ruling 2026-09-29), so the
+//          buffer is 1 byte per element and the caller reads it at the stride
+//          it was written at.
+// Position: a coerced list literal as a block's tail value, never bound by a
+//           `let`.
+//
+// Twin of `a_byte_list_returned_from_a_fn_reads_at_its_own_stride`, where a
+// `let` slot supplies the element type. Here no `let` exists: before the
+// lowering read the literal's own type, a value-position literal was laid out
+// at its elements' self-typed `Int` stride.
+//
+// The block is load-bearing. An EXPRESSION body, `fn bytes() -> List<byte, 4> =
+// [ … ]`, is a bare body root, and `lower_list_expr` hands a bare-root list
+// literal to the transitional mock-region tier whole. That path dies at
+// `codegen: Backend` for a plain `List<Int, 4>` too, measured 2026-09-29; it is
+// a different defect from the one this cell pins.
+//
+// Discriminates: 3 is the third element. An 8-byte stride read at 1 byte
+// answers the high bytes of `1`, which are 0.
+
+mod Main
+
+fn bytes() -> List<byte, 4> { [1, 2, 3, 4]::List<byte, 4> }
+
+fn main() -> Int {
+  let xs = bytes();
+  (xs[2])::Int
+}
+
+# capability
+
+runs: 3

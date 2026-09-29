@@ -3,10 +3,12 @@
 // the initializer. The literal keeps its self-type (`1 : Int`); the binding
 // coerces the value into the slot through the ONE value-level coercion — the
 // same `ScalarConvert` the coercion turbofish rides — so `let x: u8 = 1`
-// defines a genuine 1-byte binding and `let t: u8 = 258` truly holds 2
-// (258 & 0xFF; a total op never guards, never range-errors — §1.5). No pin, no
-// per-type arm, no floor leaf: Cranelift constant-folds the wrapped const, and
-// a runtime source (`let m: u8 = n`) is a genuine runtime `ireduce`.
+// defines a genuine 1-byte binding and `let t: u8 = 255` holds the byte's top
+// value. A value the compiler KNOWS must fit its slot: `let t: u8 = 258` is
+// E0764, refused rather than truncated to 2 (owner ruling 2026-09-29; the
+// refusal is the cell `let_slot_refuses_a_known_value_that_does_not_fit`). No
+// pin, no per-type arm, no floor leaf, and a runtime source (`let m: u8 = n`)
+// is still a genuine runtime `ireduce`.
 //
 // This corpus uses ONLY the annotated definition form — NO turbofish anywhere —
 // so a green exit 42 proves the SLOT does the coercing (not `::<T>`).
@@ -31,10 +33,10 @@
 //      byte-exact as one 4-byte `I32` word (the one generic scalar ABI). The
 //      boundary itself coerces NOTHING (§1a): `w`'s slot type already equals the
 //      param type.
-//   7. TRUNCATION is real (§1.5)  `t == t2` — `let t: u8 = 258` coerces into the
-//      byte slot (`ireduce`: 258 & 0xFF = 2), compared against an independent
-//      `let t2: u8 = 2`. No guard, no warning, no range error — the low byte was
-//      asked for. An unconverted 258 would flip this check (exit 7).
+//   7. the byte's TOP value fits  `(t)::Int == 255` — `let t: u8 = 255` is the
+//      largest value the slot holds, so it is admitted, and widened back it
+//      reads 255. A slot that lost the top bit, or a fit test off by one, flips
+//      this check (exit 7).
 //   8. runtime coercion  `m == t2` — `let m: u8 = big` narrows a RUNTIME `Int`
 //      local (258, crossed through `fn idInt` so no constant remains) via a
 //      genuine runtime `ireduce` into the byte slot: m = 2 (exit 8 on failure).
@@ -60,7 +62,7 @@ fn main() -> Int {
   let flag: Bool = true;
   let flag2: Bool = true;
   let crossed = id32(w);
-  let t: u8 = 258;
+  let t: u8 = 255;
   let t2: u8 = 2;
   let big = idInt(258);
   let m: u8 = big;
@@ -70,7 +72,7 @@ fn main() -> Int {
         true -> match c == c2 {
           true -> match flag == flag2 {
             true -> match crossed == w2 {
-              true -> match t == t2 {
+              true -> match (t)::Int == 255 {
                 true -> match m == t2 {
                   true -> 42
                   false -> 8

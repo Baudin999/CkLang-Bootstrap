@@ -16,8 +16,9 @@
 //!   node the checker typed at the target while the operand keeps its own
 //!   type/width;
 //! - the **`let` slot** `let x: T = e` (`lower_let_binder`) — the binder's
-//!   type from `types.locals`, so `let x: u8 = 258` truly holds `258 & 0xFF`
-//!   (§1.5 — a total op never guards, never range-errors).
+//!   type from `types.locals`, so `let m: u8 = n` over a runtime `n` is one
+//!   `ireduce`. A value the checker KNOWS never reaches here unfitted:
+//!   `let x: u8 = 258` is E0764 at check time (owner ruling 2026-09-29).
 //!
 //! The coercion is **type-directed** — source and target are checked types;
 //! membership lives on the leaf repr (the settled `LeafReprs` snapshot), never

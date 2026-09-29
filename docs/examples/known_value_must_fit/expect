@@ -1,0 +1,2 @@
+# ch.3 — a value the compiler knows must fit its target; 258 is not a byte
+check E0764

@@ -314,7 +314,7 @@ impl DeclaredShape {
         match (self, v) {
             (Self::Bool, ConstScalar::Bool(b)) => Some(ConstVal::Bool(b)),
             (Self::Int(ty), ConstScalar::Int(bits)) => {
-                fits(bits, ty).then_some(ConstVal::Int { bits, ty })
+                ty.holds_int(bits).then_some(ConstVal::Int { bits, ty })
             }
             (Self::Str, ConstScalar::Str(text)) => Some(ConstVal::Str(text)),
             // Declared != actual — the fold refuses rather than reinterpreting.
@@ -322,22 +322,6 @@ impl DeclaredShape {
             | (Self::Int(_), ConstScalar::Bool(_) | ConstScalar::Str(_))
             | (Self::Str, ConstScalar::Int(_) | ConstScalar::Bool(_)) => None,
         }
-    }
-}
-
-/// Whether `bits` fits the declared integer repr — the literal-range law.
-fn fits(bits: i64, ty: LeafRepr) -> bool {
-    if ty.size >= 64 {
-        // The 64-bit class: every i64 word fits `i64`; an unsigned 64-bit
-        // declaration admits the non-negative half the i64 word can spell.
-        return ty.signed || bits >= 0;
-    }
-    let span = 1i64 << ty.size;
-    if ty.signed {
-        let half = span / 2;
-        bits >= -half && bits < half
-    } else {
-        bits >= 0 && bits < span
     }
 }
 

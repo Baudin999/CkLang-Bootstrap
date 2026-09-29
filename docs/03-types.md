@@ -147,6 +147,58 @@ descriptor through the newtype constructor — the round-trip `Types.ck` uses in
 `date_text`, `money_text` and `span_text`. That is an assertion by the author,
 which is the right shape for a fact the compiler cannot check.
 
+### A value the compiler knows must fit
+
+*(DELIVERED — fixture `docs/examples/known_value_must_fit`.)* The same law
+holds for a scalar whose value is written down. `258` is not a byte, and the
+compiler knows it, so neither spelling of the coercion accepts it:
+
+```ck
+let slotted: u8 = 258;    // E0764
+let written = 258::u8;    // E0764, the same refusal on the other surface
+```
+
+```
+error[E0764]: the value 258 does not fit `u8`, which holds 0 to 255; a value
+              known at compile time is refused, never truncated
+```
+
+Before owner ruling 2026-09-29 both lines compiled and held 2, the low byte.
+That is a number nobody wrote. "Known" means what the `const` fold can settle:
+an integer literal, a folded `const`, parentheses, and `+ - * / %` over them,
+so `(LIMIT + 6)::u8` with `LIMIT = 250` is refused too. A `let` local is not in
+that set, whatever its initializer, and neither is a call result: narrowing
+one of those is a runtime operation, and this rule does not reach it.
+
+### A list converts element by element, and only as a literal
+
+*(DELIVERED — fixture `docs/examples/list_literal_coerces_by_element`.)* A
+list literal coerces into another element type one element at a time, each
+under the scalar law above. Every element of `[1, 2, 3, 4]` fits a byte, so
+both spellings accept it and lay the buffer out one byte per element:
+
+```ck
+let written = [1, 2, 3, 4]::List<byte, 4>;
+let slotted: List<byte, 4> = [1, 2, 3, 4];
+(written[2])::Int         // 3
+```
+
+An element that does not fit is refused on its own span: `[258, 1]` in a
+`List<byte, 2>` slot is E0764 on the `258`, and the fixture of the section
+above carries that line too.
+
+*(DELIVERED — fixture `docs/examples/list_value_does_not_coerce`.)* A list that
+is not a literal has no such operation. Its buffer is already laid out at its
+own element type, and reading an `Int` buffer at a `byte` stride answers a
+wrong number, so both surfaces refuse it:
+
+```ck
+fn ints() -> List<Int, 4> { … }
+
+let slotted: List<byte, 4> = ints();    // E0765
+let written = ints()::List<byte, 4>;    // E0765
+```
+
 ---
 
 ## Declaring types

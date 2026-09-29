@@ -255,3 +255,54 @@ pub fn e0749(param: &str, first: u64, second: u64, primary: Span) -> Diagnostic 
         primary,
     )
 }
+
+/// **E0764** — a value the compiler KNOWS does not fit the scalar type it is
+/// coerced into (owner ruling 2026-09-29: "we need to be explicit"). The value
+/// is an integer literal or a fold over literals and `const`s
+/// ([`crate::known_value`]); the target is the type of a `let` slot, a `::`
+/// coercion, or a list slot's element type. Law 4 both directions: nothing
+/// truncates, so `let x: u8 = 258;` is refused rather than holding 2. The range
+/// is the target leaf's own ([`ck_hir::LeafRepr::int_range`]). Runtime
+/// narrowing of a value the compiler cannot see (`(n)::u8`) never reaches here.
+/// Single span on the value.
+#[must_use]
+pub fn e0764(
+    value: i64,
+    target: &Ty,
+    range: (i64, i64),
+    primary: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let (lo, hi) = range;
+    Diagnostic::error(
+        "E0764",
+        format!(
+            "the value {value} does not fit `{ty}`, which holds {lo} to {hi}; a value \
+             known at compile time is refused, never truncated",
+            ty = render_ty(target, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0765** — a list whose element type differs from its slot's, and which is
+/// not a literal (owner ruling 2026-09-29). Only a list LITERAL coerces into
+/// another element type, element by element, each element under the scalar
+/// law ([`crate::coerce::coerce_list_literal`]). A list the compiler cannot
+/// read element by element (a local, a call result) has no operation that
+/// converts it: reading an `Int` buffer at a `byte` stride answers a wrong
+/// number, so the coercion is refused at the `let` slot and on the `::`
+/// surface alike. Single span on the value.
+#[must_use]
+pub fn e0765(source: &Ty, target: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0765",
+        format!(
+            "a `{from}` does not coerce into `{to}`: only a list literal's elements \
+             coerce, one by one; no operation converts the elements of a list value",
+            from = render_ty(source, interner),
+            to = render_ty(target, interner),
+        ),
+        primary,
+    )
+}

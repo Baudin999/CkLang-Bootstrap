@@ -181,11 +181,22 @@ impl Lowering<'_> {
     /// type — manifest typing), `Alloc` the buffer (typed with the list's
     /// checked type, for the arena-footprint walk), and store each element at
     /// its strided offset. Returns the buffer's synthetic local + the shape.
+    ///
+    /// The element type is the literal's own CHECKED one: its self-type for a
+    /// bare `[1, 2]` (every element coerces by identity), and the written
+    /// target for `[1, 2, 3, 4]::List<byte, 4>`, which the checker accepted
+    /// element by element. So a coerced literal is laid out at the target's
+    /// stride wherever it lands, a `let`, an argument or a `fn` result.
     pub(super) fn lower_list_literal(
         &mut self,
         hid: HirExprId,
     ) -> Result<(LocalId, u32, ListShape), LowerError> {
-        self.lower_list_buffer(hid, (None, None))
+        let own = self
+            .types
+            .types
+            .get(&hid)
+            .and_then(|ty| self.list_element_ty(ty));
+        self.lower_list_buffer(hid, (None, own))
     }
 
     /// [`Self::lower_list_literal`] over an explicit **reservation**: `reserve`
@@ -200,7 +211,8 @@ impl Lowering<'_> {
     /// the FILL LEVEL, distinct from the bound (`gap_selfhost.md` D1).
     ///
     /// `slot` is `(reserve, the slot's element type)`. The element type is the
-    /// one a `let` slot WROTE (`List<byte, 4>`), and when present every scalar
+    /// one a `let` slot WROTE (`List<byte, 4>`), or the literal's own checked
+    /// type off a `::` coercion ([`Self::lower_list_literal`]), and when present every scalar
     /// element rides the ONE [`Self::coerce`] entry into it before it is
     /// stored: the `let` slot is a coercion surface (§1.3), and for a list the
     /// coercion is element-wise. The literal self-types its elements (`[1, 2]`

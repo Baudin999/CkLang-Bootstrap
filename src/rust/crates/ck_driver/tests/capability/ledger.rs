@@ -202,7 +202,24 @@
 // `datasize_literal_folds_each_binary_prefix`,
 // `datasize_adds_and_orders_by_its_byte_count`, and the refusal
 // `datasize_decimal_suffix_does_not_lex`. BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 490;
+//
+// Coercion rulings, 2026-09-29: 490 -> 499. Owner rulings: a value known at
+// compile time that does not fit its target is refused (E0764); a list value
+// whose element type differs from its slot's is refused unless it is a literal
+// (E0765); `[1, 2, 3, 4]::List<byte, 4>` is accepted exactly as the `let` slot
+// accepts it. Nine cells land with the fix, all WORKS or WORKS-AS-REFUSAL:
+// `let_slot_refuses_a_known_value_that_does_not_fit`,
+// `coercion_turbofish_refuses_a_known_value_that_does_not_fit`,
+// `a_folded_const_sum_that_does_not_fit_refuses`,
+// `a_list_literal_element_that_does_not_fit_refuses`,
+// `a_list_value_of_another_element_type_does_not_coerce_into_a_let_slot`,
+// `list_value_coercion_turbofish_refuses_another_element_type`,
+// `a_list_literal_coerces_into_a_byte_list_on_the_turbofish` (was E0714 x4),
+// `a_coerced_byte_list_literal_returned_from_a_fn_reads_at_its_own_stride`
+// (was `runs: 0` before the lowering read the literal's own type), and
+// `a_runtime_list_literal_element_narrows_like_a_scalar_slot`, which pins the
+// ruling's boundary. No BROKEN cell pinned any of this, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 499;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

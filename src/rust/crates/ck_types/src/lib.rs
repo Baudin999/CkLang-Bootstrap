@@ -61,7 +61,6 @@ mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod check;
-mod stamp;
 mod check_block;
 mod check_lit;
 mod check_util;
@@ -70,6 +69,7 @@ mod coherence;
 mod coherence_key;
 mod construct;
 mod diag;
+mod stamp;
 /// **E0760**, the PROOF family's first code. Re-exported because it is the one
 /// diagnostic in this module raised from OUTSIDE `ck_types`: the composed
 /// footprint it refuses is assembled by the driver's size query, while the code
@@ -83,6 +83,7 @@ mod impl_conformance;
 mod seat_types;
 pub use impl_conformance::check_impl_conformance;
 mod instantiate;
+mod known_value;
 mod let_pattern;
 mod loops;
 mod match_check;

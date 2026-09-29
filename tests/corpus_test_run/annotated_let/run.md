@@ -7,8 +7,11 @@ annotation is the type of the VARIABLE (the slot), never of the initializer.
 The literal keeps its self-type (§1.1) and the binding coerces the value into
 the slot through the ONE value-level coercion — the same `ScalarConvert` the
 coercion turbofish rides — so `let x: u8 = 1` defines a genuine 1-byte
-binding, `let t: u8 = 258` truly holds 2 (`258 & 0xFF`, §1.5 — no guard, no
-range error), and a runtime source narrows via a genuine runtime `ireduce`.
+binding, `let t: u8 = 255` holds the byte's top value, and a runtime source
+narrows via a genuine runtime `ireduce`. A value the compiler knows must fit
+its slot: `let t: u8 = 258` is E0764 since the owner ruling of 2026-09-29, so
+this app no longer spells it (the refusal is the capability cell
+`let_slot_refuses_a_known_value_that_does_not_fit`).
 No pin channel, no per-type arm, no floor leaf.
 
 One fixture, exiting **42**, using ONLY the annotated definition form (NO
@@ -20,8 +23,8 @@ independent twins), proving each scalar family's slot receives its value at
 the genuine width by a full-width `==` in a `match` (300 and 70000 exceed
 a byte / a `u16`, so a mis-width would flip a check). The `u32`-slotted `w`
 crosses `fn id32(v: u32) -> u32` (param + return, one 4-byte word; the
-boundary itself coerces nothing — §1a). `let t: u8 = 258` proves §1.5
-truncation (`t == 2`), and `let m: u8 = big` proves the runtime `ireduce`
+boundary itself coerces nothing — §1a). `let t: u8 = 255` proves the top
+value fits (`(t)::Int == 255`), and `let m: u8 = big` proves the runtime `ireduce`
 over a fn-crossed `Int`. All eight checks true complete the exit-42 chain;
 mutating one operand flips a distinct non-42 exit.
 

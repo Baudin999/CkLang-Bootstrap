@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let xs: List<byte, 4> = ints();` is E0765.
+// CELL: a `List<Int, 4>` call result bound into a `List<byte, 4>` slot.
+//
+// Law:     owner ruling 2026-09-29: a list whose element type differs from the
+//          slot's is refused unless it is a literal whose every element fits.
+//          A list value is a `(position, len)` descriptor over a buffer laid
+//          out at its own stride; no operation converts it, so the only
+//          coercion that exists is the literal's, element by element
+//          (`a_list_literal_coerces_into_a_byte_list_on_the_turbofish`).
+// Position: the `let` annotation over a call result.
+//
+// Until 2026-09-29 the checker only compared bounds, and only when the element
+// types matched, so this pair passed in silence. Returned from a `fn` and
+// indexed in the caller, the `Int` buffer was read at `byte` stride and
+// answered 0, a silent wrong answer; indexed in place it died at
+// `codegen: Backend`. `list_value_coercion_turbofish_refuses_another_element_type`
+// is the `::` spelling.
+//
+// Discriminates: any `runs:` line is the old wrong answer; E0714 would claim a
+// literal element that is not there.
+
+mod Main
+
+fn ints() -> List<Int, 4> = [1, 2, 3, 4]
+
+fn main() -> Int {
+  let xs: List<byte, 4> = ints();
+  (xs[2])::Int
+}
+
+# capability
+
+typecheck: E0765
