@@ -1,0 +1,54 @@
+# page: /Source.ck
+
+mod Source
+
+effect Source {
+  fn take(bytes: Size) -> List<byte, bytes>
+
+  test {
+    fn take(bytes: Size) -> List<byte, bytes> = []
+  }
+}
+
+# page: /Zeros.ck
+
+mod Zeros provides Source
+
+fn take(bytes: Size) -> List<byte, bytes> {
+  let out: List<byte, bytes> = [];
+  out
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal is the proof.
+// CELL: an unannotated `let` bound to the result of an effect operation whose
+//       return type is bounded by its `Size` parameter, called with a known
+//       `bytes`.
+//
+// Law:     docs/05-control.md, "A bound may be an argument": the call names the
+//          bound, so `Source::take(4::Size)` answers `List<byte, 4>`. And
+//          docs/10-effects.md: that type is the OPERATION's, whichever
+//          provider answers.
+// Position: `let xs = Source::take(4::Size);`, no annotation, then passed
+//          to a parameter declared `List<byte, 8>`.
+//
+// E0702 is reachable only if `xs` is `List<byte, 4>`: a bound of 8 would
+// check clean, and an `Unknown` binding, what every operation result was until
+// 2026-09-29, draws no E0702 at all (`ckc check` refused the entry at E0760,
+// and the build stopped at `monomorphize: UnstampedTemplate`).
+// So the refusal pins both halves: the operation's declared return type
+// reached the binding, and the call's `4` was substituted for `bytes`.
+
+mod Main
+
+fn wants_eight(xs: List<byte, 8>) -> Int = 0
+
+fn main() -> Int effect Source {
+  let xs = Source::take(4::Size);
+  wants_eight(xs)
+}
+
+# capability
+
+typecheck: E0702

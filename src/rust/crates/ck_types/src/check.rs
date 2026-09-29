@@ -281,7 +281,7 @@ pub(crate) struct Walker<'a> {
     /// turbofish" silently in that case.
     pub(crate) body_cst: Option<&'a SyntaxNode>,
     pub(crate) resolved: &'a ResolvedBody,
-    signatures: &'a SignatureTable,
+    pub(crate) signatures: &'a SignatureTable,
     /// The project-global coherence table (`TY4a`). The `TY4b` `T is Trait`
     /// predicate leaf is one [`ProjectCoherenceTable::implements`] probe of it.
     pub(crate) coherence: &'a ProjectCoherenceTable,
@@ -696,9 +696,14 @@ impl Walker<'_> {
                 .const_type(id)
                 .cloned()
                 .unwrap_or(Ty::Unknown),
+            // An operation reference is typed by the operation's declared
+            // signature, whichever provider services it (`docs/10-effects.md`).
+            Resolution::Op(op) => self.signatures.op_signature(op).map_or(Ty::Unknown, |sig| {
+                Ty::func(sig.params.clone(), sig.ret.clone())
+            }),
             // N4 already rejected type/module heads at value position with
             // E0303; lift to Unknown defensively so a stray case never panics.
-            Resolution::Item(_) | Resolution::Op(_) | Resolution::Unresolved => Ty::Unknown,
+            Resolution::Item(_) | Resolution::Unresolved => Ty::Unknown,
         }
     }
     /// Type a call expression. If the callee is a generic `fn` (its signature
@@ -710,6 +715,9 @@ impl Walker<'_> {
         // through (effect-op signatures unlifted), result is `Nothing`.
         if crate::panic_raise::callee_is_raise(self, callee) {
             return crate::panic_raise::synth_panic_raise(self, callee, args);
+        }
+        if let ExprKind::Ref(Resolution::Op(op)) = self.body.expr(callee).kind {
+            return self.synth_op_call(callee, op, args);
         }
 
         // Generic-callee fast path: if the callee resolves to a `fn` with
@@ -838,6 +846,7 @@ impl Walker<'_> {
             // A constructor call's "callee declared here" is the variant's
             // declaration inside its parent `data` (`crate::variant_ctor`).
             ExprKind::Ref(Resolution::Variant(id)) => self.interner.type_data(*id).span,
+            ExprKind::Ref(Resolution::Op(id)) => self.interner.op_data(*id).span,
             _ => self.body.expr(callee).span,
         }
     }

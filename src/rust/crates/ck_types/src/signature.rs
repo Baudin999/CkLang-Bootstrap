@@ -17,12 +17,11 @@
 //! exactly as the literal the driver folds it to would be — Law 2, no carve-out
 //! for the const case.
 //!
-//! Effect operations (`OpId`) are not yet lifted: the current corpus and TY2's
-//! gating fixtures do not exercise them, and the body walker treats an absent
-//! entry as `Ty::Unknown` (the fail-soft sentinel), keeping diagnostics quiet
-//! until that slice lands. See
-//! TY2's "What's open" entry on lazy vs eager signature
-//! caching.
+//! Effect operations (`OpId`) lift here too, from the `effect` body, by the
+//! same law a `fn` lifts by: a call `File::read(path, n)` is typed by the
+//! operation it names, never by the provider that services it
+//! (`docs/10-effects.md`). An operation whose signature does not lift reads as
+//! `Ty::Unknown` at the reference, the fail-soft sentinel.
 //!
 //! **TY3 extension — generic parameters.** A `fn map<A, B>(…)` allocates one
 //! [`TypeVarId`] per **type** binder in declaration order; the [`FnSignature`]
@@ -48,7 +47,7 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{ConstId, FnId, Interner, ItemRef, ModuleScope};
+use ck_hir::{ConstId, FnId, Interner, ItemRef, ModuleScope, OpId};
 use ck_resolve::ProjectModuleTable;
 use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
 
@@ -127,6 +126,11 @@ pub struct SignatureTable {
     /// `Item(ItemRef::Const(_))` arm exactly as a fn reference reads
     /// [`Self::fn_signature`].
     consts: HashMap<ConstId, Ty>,
+    /// Each effect operation's declared signature, lifted from the `effect`
+    /// body by the law a `fn`'s is. A call names the effect, never the
+    /// provider (`docs/10-effects.md`), so this is the type a call's result
+    /// has, whichever provider services it.
+    ops: HashMap<OpId, FnSignature>,
     /// The first [`TypeVarId`] not allocated by [`lift_signatures`]. The body
     /// walker forks its per-call instantiation counter from this value so
     /// fresh instantiation `Var`s do not collide with the ones in any
@@ -142,12 +146,18 @@ impl SignatureTable {
     }
 
     /// The signature lifted for `id`, if any. Absence is intentional — a
-    /// declaration whose signature TY2 could not lift (a forward-declared
-    /// effect operation, today; later slices add more) reads as if its callee
+    /// declaration whose signature TY2 could not lift reads as if its callee
     /// type were [`Ty::Unknown`], so the call types vacuously.
     #[must_use]
     pub fn fn_signature(&self, id: FnId) -> Option<&FnSignature> {
         self.fns.get(&id)
+    }
+
+    /// The declared signature of the effect operation `id`, if its
+    /// declaration lifted.
+    #[must_use]
+    pub fn op_signature(&self, id: OpId) -> Option<&FnSignature> {
+        self.ops.get(&id)
     }
 
     /// The declared type lifted for the module `const` `id`, if the
@@ -226,6 +236,7 @@ pub fn lift_signatures<'a>(
         // instead of `Unknown`, so an operator ON a const ref selects its impl
         // exactly as one on a literal does.
         lift_page_const_types(page, scope, interner, &mut table);
+        lift_page_op_signatures(page, scope, interner, &mut table);
     }
     table
 }
@@ -289,9 +300,72 @@ fn lift_fn_signature_for(
     // substitutes a literal, which is precisely why it must not become a type
     // variable.
     let mut next_var = table.next_var;
-    let mut binders: Vec<GenericParam> = f.enclosing_impl.map_or_else(Vec::new, |i| {
+    let binders: Vec<GenericParam> = f.enclosing_impl.map_or_else(Vec::new, |i| {
         crate::lift::decl_binders(i.node(), src, scope, interner, &mut next_var)
     });
+    table.next_var = next_var;
+    // A method's parameters bind nothing (`param_scope`, `in_methods`).
+    let sig = lift_decl_signature(
+        fn_decl,
+        (binders, f.enclosing_impl.is_none()),
+        src,
+        scope,
+        interner,
+        table,
+    );
+    table.fns.insert(id, sig);
+}
+
+/// Lift every effect operation `page` declares into `table.ops`, under each
+/// [`ck_hir::OpId`] the effect pass allocated for it. An operation is a `fn`
+/// signature with no body (`ck_syntax::EffectOp::signature`), so it lifts by
+/// the one law a free `fn`'s does: its parameters bind the later ones and the
+/// return type, which is how `fn read(path: String<64>, bytes: Size) ->
+/// List<byte, bytes>` names its bound (`docs/05-control.md`).
+fn lift_page_op_signatures(
+    page: ParsedModule<'_>,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    table: &mut SignatureTable,
+) {
+    for node in child_nodes(page.tree) {
+        let Some(decl) = ck_syntax::EffectDecl::from_node(node) else {
+            continue;
+        };
+        for op in decl.operations() {
+            let Some(name) = op.name() else { continue };
+            let ids: Vec<ck_hir::OpId> = interner.ops_named_at(name.span).collect();
+            if ids.is_empty() || ids.iter().all(|id| table.ops.contains_key(id)) {
+                continue;
+            }
+            let sig = lift_decl_signature(
+                op.signature(),
+                (Vec::new(), true),
+                page.src,
+                scope,
+                interner,
+                table,
+            );
+            for id in ids {
+                table.ops.entry(id).or_insert_with(|| sig.clone());
+            }
+        }
+    }
+}
+
+/// The one signature law, over a declaration's CST: `outer` is the binder scope
+/// enclosing the declaration (an `impl` head's) and whether its parameters bind
+/// names for the later ones.
+fn lift_decl_signature(
+    fn_decl: ck_syntax::FnDecl<'_>,
+    outer: (Vec<GenericParam>, bool),
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    table: &mut SignatureTable,
+) -> FnSignature {
+    let (mut binders, params_bind) = outer;
+    let mut next_var = table.next_var;
     binders.extend(crate::lift::binder_list(
         fn_decl.generic_params(),
         src,
@@ -308,9 +382,8 @@ fn lift_fn_signature_for(
     for (index, p) in fn_decl.params().enumerate() {
         let scope_here = [binders.as_slice(), &param_binders].concat();
         params.push(lift_type_ref(p.ty(), src, scope, interner, &scope_here));
-        // A method's parameters bind nothing (`param_scope`, `in_methods`).
         if let Some(name) = p.name()
-            && f.enclosing_impl.is_none()
+            && params_bind
         {
             let sym = interner.intern(name.text(src));
             param_binders.push(GenericParam::param(sym, index, name.span));
@@ -323,14 +396,11 @@ fn lift_fn_signature_for(
     // each constrained side resolves to a canonical `Ty::Var`.
     let predicates =
         crate::predicate::lift_where_predicates(fn_decl, src, scope, interner, &binders);
-    table.fns.insert(
-        id,
-        FnSignature {
-            params,
-            ret,
-            type_params: binders,
-            predicates,
-            param_binders,
-        },
-    );
+    FnSignature {
+        params,
+        ret,
+        type_params: binders,
+        predicates,
+        param_binders,
+    }
 }

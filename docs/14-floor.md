@@ -310,13 +310,16 @@ than this chapter used to give — union match does lower ([chapter
 `tests/capability/stdio_read_line_reports_end_of_input`.
 
 **The length comes back through `ctl`, not through the call.** `Console::read_line`
-returns `Unit`. Binding an effect operation's *result* in a free `fn` gives that
-frame a slot the size walk cannot resolve, and an entry with an unbounded
-footprint is refused at the `E0760` door — the cell
-`a_stateful_provider_operation_dispatches_from_a_free_fn` discards its own
-results for exactly this reason. So the operation reports its length the way
-everything else bounded here reports one: through a region the caller already
-owns. Cell: `console_effect_reports_its_length_through_the_control_block`.
+returns `Unit` and writes the count into a region the caller owns. That shape
+was forced: until 2026-09-29 binding an effect operation's *result* gave the
+frame a slot the size walk could not resolve, and the entry was refused at the
+`E0760` door. The gap is closed. An operation's result has the type the
+operation declares, so `let n = Meter::reading(40);` binds an `Int`
+(**DELIVERED**, cells `an_unannotated_let_takes_an_int_operations_declared_type`,
+`an_unannotated_let_takes_a_bool_operations_declared_type` and
+`an_unannotated_let_takes_a_size_bounded_operations_declared_type`). `read_line`
+keeps its region contract until someone changes the effect. Cell:
+`console_effect_reports_its_length_through_the_control_block`.
 
 **One `read`(2) is not one line.** A terminal hands over a line per call; a pipe
 hands over the whole input in one. `Stdio` refills its chunk only when the cursor

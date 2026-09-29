@@ -7,7 +7,8 @@ commit that moved the roots into `project.ck`'s `config` block, which gave
 row 6 a diagnostic, on the commit that made `project.ck` the module
 `Project`, which closed row 1, and on the commit that made `Program.ck` an
 ordinary module and entered at `config`'s `main`, which closed row 6 and the
-`main` half of row 7. `trap.md` holds the same facts with the peeling steps
+`main` half of row 7, and on the commit that typed an operation call by its
+declared signature, which closed row 4. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
@@ -22,28 +23,23 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 | 1 | row 1, `Project::` not in scope, in `Setup.ck` and as `read`'s argument | closed 2026-09-29: the entry `project.ck` is the module `Project`, and a const record's field is a known value | cells `project_manifest_is_the_module_project`, `project_const_field_is_a_size_argument` |
 | 2 | row 2, `List<byte, bytes>` refused | closed 2026-09-29: a `Size` parameter bounds a type, and `read` is stamped per call | fixture `size_param_bounds_the_return_type` |
 | 3 | row 3, `read` and `write` reached through effect dispatch | bootstrap: stamp a template provider per call, not per operation. The type-stage half closed on 2026-09-29 (`E0718` on `from.size`, `E0742` on `bytes`) | `monomorphize: UnstampedTemplate` on `read`, layer 4 copy; needs a capability cell first. The next stop |
-| 4 | row 4, `let myfile = File::read(…)` is `E0760` | bootstrap: resolve an operation's result type in the size walk. The example leaves it bare, as chapter 12 writes it; an annotation would state the bound twice | cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
+| 4 | row 4, `let myfile = File::read(…)` was `E0760` | closed 2026-09-29: an operation call is typed by the operation's declared signature, and `bytes` bounds the result per call | cells `an_unannotated_let_takes_an_int_operations_declared_type`, `an_unannotated_let_takes_a_bool_operations_declared_type`, `an_unannotated_let_takes_a_size_bounded_operations_declared_type` |
 | 5 | row 5, a `List` answered by an effect operation does not lower | bootstrap codegen | measured; needs a capability cell first |
 | 6 | row 6, `Program.ck` never compiled | closed 2026-09-29: the roster is `config`'s `instances` key and `Program.ck` is an ordinary module | cell `program_page_is_an_ordinary_module` |
 | 7 | row 7, the roots are not acted on | `main` closed 2026-09-29: the program enters at `Program::start`. Left: running `init` at build time and writing the fence | cell `config_main_enters_at_the_named_fn`; `init` is DESIGNED, chapter 12 |
 
-Step 4 gets `check` clean (1, 2 and 6 are done); 3 and 5 get a binary. The
-next stop is step 4: plain `check` reports one error, `E0760` on
-`fn start` from the bare `let myfile` at `Program.ck:29`, and `build` stops at
-step 3's `monomorphize: UnstampedTemplate`. Every bootstrap step is Rust in
-this repo, and CLAUDE.md §2 lands each with its capability cell.
+`check` is clean (1, 2, 4 and 6 are done); 3 and 5 get a binary. The next
+stop is step 3: `build` stops at `monomorphize: UnstampedTemplate`. Every
+bootstrap step is Rust in this repo, and CLAUDE.md §2 lands each with its
+capability cell.
 
-## Reported by `ckc check` (1 error)
+## Reported by `ckc check` (0 errors)
 
-`--traps` is clean; plain `check` type-checks and reports:
-
-| # | where | error | gap |
-|---|---|---|---|
-| 4 | `Program.ck:23:4` | `E0760` | `fn start`, the entry, has no provable footprint: `let myfile = File::read(…)` at `:29` is an unannotated `let` bound to an operation's result |
-
-Row 1, `Setup.ck:15:3` `E0301` (`Project::` not a module), and row 6,
-`project.ck:25:9` `E0610` (`Program.ck` never compiled), closed on
-2026-09-29.
+`--traps` and plain `check` are clean. Row 4, `Program.ck:23:4` `E0760` (`fn
+start` had no provable footprint because the bare `let myfile` had no type),
+closed on 2026-09-29. Row 1, `Setup.ck:15:3` `E0301` (`Project::` not a
+module), and row 6, `project.ck:25:9` `E0610` (`Program.ck` never compiled),
+closed the same day.
 
 ## Hidden behind it
 
@@ -118,9 +114,10 @@ cell before anyone can decide whether it blocks `ckc.ck`.
   into one. `FileSystem` now builds it from `value.position` and the list's
   bound, the way `Bytes::of_str` does from a `String`. With `.size` stubbed the
   real floor calls copy `myfile.md` byte for byte.
-- `E0760` on `let fresh = File::verify(…)`: the three `let`s bound to an
-  operation or provider result now carry their type, and `check` on the layer 3
-  copy is clean.
+- `E0760` on `let fresh = File::verify(…)`: the `let`s bound to an
+  operation result carried their type to route around it. The checker now
+  types an operation call by its declared signature, so
+  `let myfile = File::read(…)` is bare and checks.
 - `Floor::lseek` did not exist, so nothing could ask a file's size. Added in
   `b9f700d9`, pinned by capability cell
   `lseek_to_the_end_answers_the_file_size`.

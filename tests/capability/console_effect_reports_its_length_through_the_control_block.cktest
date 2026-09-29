@@ -4,14 +4,13 @@
 // CELL: the `Console` effect's `read_line` — a `Unit`-returning operation
 //       carrying a `Region` across the boundary and answering through it.
 //
-// Law:     binding an effect operation's RESULT in a free `fn` gives that frame
-//          a slot whose type the size walk leaves unresolved, and an entry with
-//          an unbounded footprint is refused at the E0760 door — pinned by
-//          `a_stateful_provider_operation_dispatches_from_a_free_fn`, which
-//          discards its own results for that reason. An operation that must
-//          report a length therefore cannot RETURN one, and reports it the way
-//          every other bounded thing here does: through a region the caller
-//          owns. This cell is that design decision, observable.
+// Law:     an operation that reports a length through a region the caller
+//          owns. The shape was forced: until 2026-09-29 binding an effect
+//          operation's RESULT gave the frame a slot the size walk left
+//          unresolved, and the E0760 door refused the entry. That gap is closed
+//          (`an_unannotated_let_takes_an_int_operations_declared_type`); the
+//          region contract stands until `Console` itself changes. This cell
+//          pins the contract as it is.
 // Position: three `Region` arguments across one operation boundary (six words,
 //          each argument two — the ABI ceiling `Wayward.ckh` names), dispatched
 //          to the effect's only provider, `StdioConsole`.

@@ -163,6 +163,22 @@ impl Walker<'_> {
         sig: (&[Ty], &Ty),
         secondary: Span,
     ) -> Ty {
+        let (arg_tys, params, ret) = self.supply_param_bounds(callee, args, sig, secondary);
+        crate::method_call::check_arg_types(self, args, &arg_tys, &params, secondary);
+        ret
+    }
+
+    /// Read every bound `sig` names off this call's arguments, record them for
+    /// the stamp (`param_bound_args`), and answer the synthesized argument
+    /// types beside the substituted parameters and return type. Checks no
+    /// argument against its parameter: that is the caller's decision.
+    pub(crate) fn supply_param_bounds(
+        &mut self,
+        callee: ExprId,
+        args: &[ExprId],
+        sig: (&[Ty], &Ty),
+        secondary: Span,
+    ) -> (Vec<Ty>, Vec<Ty>, Ty) {
         let (params, ret) = sig;
         let arg_tys: Vec<Ty> = args
             .iter()
@@ -220,9 +236,8 @@ impl Walker<'_> {
         };
         let params: Vec<Ty> = params.iter().map(settle).collect();
         let ret = settle(ret);
-        crate::method_call::check_arg_types(self, args, &arg_tys, &params, secondary);
         self.results.param_bound_args.insert(callee, supplied);
-        ret
+        (arg_tys, params, ret)
     }
 
     /// `ty` as the enclosing template sees it: a bound-free parameter passed as

@@ -53,12 +53,13 @@ const deps: List<String> = [];
 // outcomes are 132 (correct) and 0 (any mis-dispatch) — both terminating, which
 // is why the cell cannot hang the gate in either direction.
 //
-// WHY NO RESULT IS BOUND. `let a = Tally::bump(3)` would give `fn main` a frame
-// slot whose type the size walk leaves unresolved (a gap of the SIZE WALK, not
-// of this law: it is what a free `fn` binding ANY effect operation's result
-// hits, stateless providers included), and a `fn main` entry with an unbounded
-// footprint is refused by the E0760 door. Discarding the results keeps this
-// cell about DISPATCH; the provider's own handler holds the discriminator.
+// WHY NO RESULT IS BOUND. Until 2026-09-29 `let a = Tally::bump(3)` gave
+// `fn main` a frame slot the size walk left unresolved, and the E0760 door
+// refused the entry. That gap is closed (an operation call is typed by its
+// declared signature, cell
+// `an_unannotated_let_takes_an_int_operations_declared_type`). The results are
+// still discarded because this cell is about DISPATCH: the provider's own
+// handler holds the discriminator.
 //
 // WHY `halt` EXISTS: program exit is the registry emptying (§3a), and a
 // registered provider drives its own tick forever. Ruling #39 names the shape —

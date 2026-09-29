@@ -73,6 +73,28 @@ Verdict::observe(passed, text, hint, site_file, site_start, site_end);
 Panic::raise(Refusal::Inexact, "…");
 ```
 
+A call's result has the type the **operation** declares, whichever provider
+answers it, so a bare `let` binds it *(DELIVERED, fixture
+`docs/examples/operation_result_binds_bare`, cells
+`an_unannotated_let_takes_an_int_operations_declared_type` and
+`an_unannotated_let_takes_a_bool_operations_declared_type`)*:
+
+```ck
+fn main() -> Int effect Meter {
+  let n = Meter::reading(40);   // Int, from `fn reading(base: Int) -> Int`
+  n + 1
+}
+```
+
+An operation whose return type names a `Size` parameter is bounded by the
+call's argument, as a `fn`'s is ([chapter 5](05-control.md)):
+`Source::take(4::Size)` answers `List<byte, 4>` *(DELIVERED at check, cell
+`an_unannotated_let_takes_a_size_bounded_operations_declared_type`)*. The
+arguments themselves are not yet checked against the operation's parameters
+*(DESIGNED)*. `Assert::check(2 == 2, "two is two")` passes a `String<16>`
+literal to a `String<64>` parameter, which a `fn` boundary refuses with
+`E0702`; checking operation arguments today would refuse every such call.
+
 ---
 
 ## Effect rows

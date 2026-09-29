@@ -604,12 +604,22 @@ impl<'a> EffectDecl<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct EffectOp<'a>(&'a SyntaxNode);
 
-impl EffectOp<'_> {
+impl<'a> EffectOp<'a> {
     /// The operation name token (first direct `Ident`, after `fn`), or `None`
     /// if the operation is malformed and has no name.
     #[must_use]
     pub fn name(&self) -> Option<NameToken> {
         first_ident_token(self.0)
+    }
+
+    /// The operation's signature projected as a [`FnDecl`], the way
+    /// [`TraitDecl::methods`] projects a bodyless trait method: the parser
+    /// builds both from the shared signature productions, so `params()`,
+    /// `return_type()` and `generic_params()` read an operation exactly as
+    /// they read a module `fn`. `body()` is `None`.
+    #[must_use]
+    pub const fn signature(self) -> FnDecl<'a> {
+        FnDecl(self.0)
     }
 }
 

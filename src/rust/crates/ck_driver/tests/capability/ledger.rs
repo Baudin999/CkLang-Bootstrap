@@ -242,7 +242,20 @@
 // Two cells, both WORKS: `the_boot_shell_answers_the_entrys_exit_code`
 // (runs 42) and its guard `the_boot_shell_answers_zero_when_the_entry_does`
 // (runs 0). No cell pinned the wrong code, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 566;
+//
+// An operation call is typed by its declaration, 2026-09-29: 566 -> 569. The
+// signature pass never lifted an `effect` body, so every operation call typed
+// `Unknown` and a bare `let` bound to one left its frame slot unresolved:
+// E0760 at `ckc check`, and a build that stopped in codegen. Operation
+// signatures now lift by the `fn` law, and a `Size` parameter bounds the
+// result per call. Three cells, all WORKS:
+// `an_unannotated_let_takes_an_int_operations_declared_type` (runs 43, was
+// `codegen: Unsupported`),
+// `an_unannotated_let_takes_a_bool_operations_declared_type` (E0702, was
+// `codegen: Backend`) and
+// `an_unannotated_let_takes_a_size_bounded_operations_declared_type` (E0702,
+// the `4` reached the binding). No BROKEN cell pinned it, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 569;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

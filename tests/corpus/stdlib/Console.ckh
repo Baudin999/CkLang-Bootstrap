@@ -27,16 +27,14 @@ not repeated here. A project that needs its console captured or silenced under
 test writes a second provider and binds it in `config.test.ck`, which is
 delivered and is the honest route today.
 
-EVERY OPERATION RETURNS `Unit`, AND THAT IS NOT A STYLE CHOICE. Binding an
-effect operation's result in a free `fn` gives the frame a slot whose type the
-size walk leaves unresolved, and an entry with an unbounded footprint is
-refused at the E0760 door — pinned by
-`tests/capability/a_stateful_provider_operation_dispatches_from_a_free_fn`,
-which discards its own results for exactly this reason. So `read_line` reports
-its length the way every other bounded thing in this tree reports one: through
-a caller-owned region. `ctl[32]` holds the byte count after the call, or `-1`
-at end of input. When that gap closes, an `-> Int` operation becomes spellable
-and this paragraph is the thing to delete.
+`read_line` REPORTS ITS LENGTH THROUGH `ctl`, NOT ITS RESULT. `ctl[32]` holds
+the byte count after the call, or `-1` at end of input. That shape was forced:
+until 2026-09-29 an operation's result bound by a `let` had no type, and the
+entry was refused at the E0760 door. The gap is closed, and an `-> Int`
+operation binds like a `fn`'s result (cell
+`tests/capability/an_unannotated_let_takes_an_int_operations_declared_type`).
+Moving the count into the result is a change to this effect's contract that
+nobody has made yet.
 
 INPUT NEEDS NO MOCK, WHICH IS WHY THE `test` BLOCK ONLY CAPTURES OUTPUT.
 `Stdio::read_line` refills from fd 0 only when the buffered chunk is spent, so

@@ -92,6 +92,7 @@ mod match_list;
 mod method_call;
 mod narrow;
 mod newtype_ctor;
+mod op_call;
 mod panic_raise;
 mod param_args;
 mod param_bound;

@@ -1,0 +1,49 @@
+# page: /Meter.ck
+
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+
+  test {
+    fn reading(base: Int) -> Int = 0
+  }
+}
+
+# page: /Gauge.ck
+
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an unannotated `let` bound to the result of an effect operation
+//       declared `-> Int`, in a free `fn`.
+//
+// Law:     docs/10-effects.md, a caller names the effect and never the
+//          provider, so the call's result has the type the OPERATION declares.
+// Position: `let n = Meter::reading(40);`, no annotation, read by `+` in the
+//          entry's tail.
+//
+// Until 2026-09-29 the checker typed every operation call `Unknown`: the
+// signature pass never lifted an `effect` body. The binding's frame slot had
+// no type, the size walk printed `_ — unresolved type`, `ckc check` refused
+// the entry at E0760, and the build stopped at `codegen: Unsupported` on the
+// untyped `n + 1`. Now the operation's declared signature types the call, so
+// the slot is `Int` whichever provider answers.
+//
+// `runs: 43` is `40 + 2` from the provider plus the caller's `1`: the value
+// crossed the dispatch and the binding holds it.
+
+mod Main
+
+fn main() -> Int effect Meter {
+  let n = Meter::reading(40);
+  n + 1
+}
+
+# capability
+
+runs: 43

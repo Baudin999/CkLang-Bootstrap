@@ -23,15 +23,16 @@ the `parse_trap_md` rules of `ck_driver/tests/corpus.rs` that is the clean
 state. A file with no block drew no diagnostic, and that is not a claim that it
 is clean: `--traps` stops at name resolution and never type-checks.
 
-Plain `ckc check` goes one stage further and prints one error, the type-stage
-`E0760` of row 4, on the entry:
+Plain `ckc check` goes one stage further and is clean too, since the commit
+that typed an operation call by its declared signature. Until then it printed
+one error, the type-stage `E0760` of row 4, on `fn start`: the bare
+`let myfile = File::read(…)` had no type. Closed by cells
+`an_unannotated_let_takes_an_int_operations_declared_type`,
+`an_unannotated_let_takes_a_bool_operations_declared_type` and
+`an_unannotated_let_takes_a_size_bounded_operations_declared_type`.
 
-| where | error | gap |
-|---|---|---|
-| `Program.ck:23:4`, `fn start`, from the `let myfile` at `:29` | `E0760`, "unresolved type" | an operation's result bound by an unannotated `let`, written bare as chapter 12 writes it; cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
-
-**The block is not the whole debt.** It lists what `check` reports, and
-`check` stops at the first stage that reports. The sections after it list what it hides,
+**A clean `check` is not the whole debt.** `check` stops before stamping and
+codegen. The sections after this list what it hides,
 each one measured by peeling a scratch copy of this example one layer at a
 time.
 
@@ -77,14 +78,16 @@ bound (chapter 5 ruling 3, fixture `size_field_of_a_bound_free_param`).
 `Program.ck` to `App.ck` and called `App::start` from a `Main.ck`, because the
 loader never compiled `Program.ck`. Since the commit that made `Program.ck` a
 module and `main` the entry, the directory as written is that layer: plain
-`check` prints the one `E0760` above, and `build` stops at
-`monomorphize: UnstampedTemplate`, as layer 4 describes.
+`check` is clean (it printed row 4's `E0760` until operation calls were
+typed), and `build` stops at `monomorphize: UnstampedTemplate`, as layer 4
+describes.
 
 **Layer 3** was `(68)::Size` in place of `Project::measured.myfile`. It is
 the same as layer 2 now, since the projection folds.
 
-**Layer 4: `let myfile: List<byte, 68> = File::read(…)`, annotated on the copy only.** `check` and
-`--traps` call every file clean. `build` stops before codegen:
+**Layer 4: `let myfile: List<byte, 68> = File::read(…)`, annotated on the copy only.**
+Since operation calls are typed, the directory as written is this layer too.
+`check` and `--traps` call every file clean. `build` stops before codegen:
 `monomorphize: UnstampedTemplate`, "`read` is a bound template". Both
 providers are templates now. `FileSystem::read` bounds its result by its
 `Size` parameter `bytes`, so it is stamped once per call's `bytes`;
@@ -100,9 +103,9 @@ form", at `File::read(path, (68)::Size)`: an effect operation that answers a
 stop is behind the stamping one now and was not re-measured. No capability
 cell pins it.
 
-So `E0760` on the bare `let myfile` stands between this directory and plain
-`check` clean, and two more between `check` and a binary: a template provider
-reached through dispatch, and a list returned through an effect. `Project::`
+So two gaps stand between `check` and a binary: a template provider reached
+through dispatch, and a list returned through an effect. Row 4's `E0760` on
+the bare `let myfile` is closed. `Project::`
 (probe `14`) and the uncompiled `Program.ck` (row 6) are closed.
 
 ### Measured on the previous shape
@@ -129,11 +132,10 @@ draws no `E0702` at layer 4 above. The same call to an ordinary `fn` was
 `E0702` until 2026-09-29; chapter 5 ruling 2 now accepts it on both paths
 (fixture `bare_list_param_takes_a_sized_list`).
 
-**An unannotated `let` bound to an operation's result.** `let fresh =
-File::verify(…)` without `: Bool` is `E0760`, "unresolved type", on `fn main`;
-chapter 14, cell `a_stateful_provider_operation_dispatches_from_a_free_fn`.
-Every such `let` in this example carries its type, so the gap does not show.
-Measured on a scratch copy before the annotations went in.
+**An unannotated `let` bound to an operation's result.** Was `E0760`,
+"unresolved type"; closed on the commit that typed an operation call by its
+declared signature. `let myfile = File::read(…)` in `Program.ck` is bare and
+checks.
 
 ### The mock
 
@@ -164,8 +166,7 @@ compile it, so `main: Program::start` named nothing. The roster is `config`'s
 The roots are `project.ck`'s `config` block, typed by the stdlib's
 `record Config` (`Config.ckh`). `check` resolves both names and type-checks
 them against the schema. `main` is acted on: the program enters at
-`Program::start` (cell `config_main_enters_at_the_named_fn`), and the `E0760`
-above is reported on it. `init` is not acted on yet: nothing runs
+`Program::start` (cell `config_main_enters_at_the_named_fn`). `init` is not acted on yet: nothing runs
 `Setup::measure` at build time, and the fence is hand-measured.
 
 Neither root module has a `.ckh`. `E0302` fires only when another module calls

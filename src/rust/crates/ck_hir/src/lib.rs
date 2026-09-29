@@ -605,6 +605,17 @@ impl Interner {
         &self.ops[id.0 as usize]
     }
 
+    /// Every [`OpId`] whose name token is `span`: the handles the effect pass
+    /// allocated for the one operation written there. More than one when the
+    /// pass ran more than once over the same interner; the signature lift gives
+    /// each the same signature.
+    pub fn ops_named_at(&self, span: Span) -> impl Iterator<Item = OpId> + '_ {
+        (0u32..)
+            .zip(&self.ops)
+            .filter(move |(_, d)| d.span == span)
+            .map(|(i, _)| OpId(i))
+    }
+
     /// The data behind a [`TraitId`].
     ///
     /// # Panics

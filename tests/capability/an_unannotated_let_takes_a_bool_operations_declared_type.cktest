@@ -1,0 +1,49 @@
+# page: /Gate.ck
+
+mod Gate
+
+effect Gate {
+  fn open(code: Int) -> Bool
+
+  test {
+    fn open(code: Int) -> Bool = false
+  }
+}
+
+# page: /Door.ck
+
+mod Door provides Gate
+
+fn open(code: Int) -> Bool = code == 7
+
+# page: /Main.ck
+
+// STATUS: WORKS — the refusal is the proof.
+// CELL: an unannotated `let` bound to the result of an effect operation
+//       declared `-> Bool`.
+//
+// Law:     docs/10-effects.md, the call's result has the type the OPERATION
+//          declares, whichever provider answers.
+// Position: `let ok = Gate::open(7);`, no annotation, then passed to a
+//          parameter declared `Int`.
+//
+// E0702 ("argument has type `Bool`") is reachable only if `ok` is `Bool`.
+// Until 2026-09-29 `ok` was `Unknown`: `ckc check` refused the entry at E0760
+// (`_ — unresolved type` in `ckc sizes`), and this program died at
+// `codegen: Backend`. A RUN does not discriminate here: a `match`
+// on the untyped binding ran to the right arm before and after, which is why
+// this cell observes the type and not a run. The `Int` sibling,
+// `an_unannotated_let_takes_an_int_operations_declared_type`, observes a run.
+
+mod Main
+
+fn wants_int(n: Int) -> Int = n
+
+fn main() -> Int effect Gate {
+  let ok = Gate::open(7);
+  wants_int(ok)
+}
+
+# capability
+
+typecheck: E0702
