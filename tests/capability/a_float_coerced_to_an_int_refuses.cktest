@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `(half())::Int` over `fn half() -> f64` is E0702.
+// CELL: the general postfix `::` from a float call result to an integer leaf,
+//       the other direction of `a_call_result_coerced_to_a_float_refuses`.
+//
+// Law:     a float becomes an integer through `Convert`, which says how it
+//          rounds; `::` names no rounding and does not cross the class.
+// Position: `(call)::Int`.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: the silent arm answers `runs: 7`.
+
+mod Main
+
+fn half() -> f64 = 0.5
+
+fn main() -> Int {
+  let n = (half())::Int;
+  7
+}
+
+# capability
+
+typecheck: E0702

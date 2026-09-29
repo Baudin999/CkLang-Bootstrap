@@ -62,6 +62,23 @@ machine" defects lives there. Cross-*class* conversion — integer to float — 
 no coercion at all: it goes through an explicit `Convert` trait call
 ([chapter 7](07-traits.md)).
 
+*(DELIVERED — fixture `docs/examples/coercion_crosses_no_class`.)* So `::`
+refuses a target of another class with E0702, the code the annotated `let`
+below gives the same crossing, whether the value is a call result, a literal
+or a local:
+
+```ck
+fn one() -> Int = 1
+
+let f = (one())::f64;     // E0702: Int into f64 is a Convert, not a `::`
+let g = 7::f64;           // E0702
+let t = (true)::Int;      // E0702: truth is a class of its own
+let b = (one())::u8;      // fine: one class, narrowed at run time
+```
+
+Until 2026-09-29 the first line compiled and `f` was an `Int` under a float's
+name.
+
 ### A bound does not widen by itself either
 
 *(DELIVERED — fixture `docs/examples/bounded_coercion_is_written`.)* A bound is

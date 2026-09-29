@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `(true)::Int` is E0702.
+// CELL: the general postfix `::` from the truth class to an integer leaf.
+//
+// Law:     `Bool` is its own scalar class (`scalar::crosses_class`); no `::`
+//          makes it a number. A `Bool` receiver used to skip the scalar law
+//          altogether, because only a float or an integral receiver was
+//          routed to it; every scalar leaf is now.
+// Position: `(literal)::Int` over `true`.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9): `n` kept the `Bool` type under an `Int` name.
+//
+// Discriminates: the silent receiver answers `runs: 7`.
+
+mod Main
+
+fn main() -> Int {
+  let n = (true)::Int;
+  7
+}
+
+# capability
+
+typecheck: E0702

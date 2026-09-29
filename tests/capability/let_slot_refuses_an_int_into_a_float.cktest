@@ -13,9 +13,8 @@
 // Before: check clean and the program ran to 7, with a word in an `f64`
 // slot nobody asked to convert (measured 2026-09-29).
 //
-// Not changed here: `(one())::f64` on a call result still keeps its `Int`
-// type silently at the `::` surface (`value_turbofish::coerce_scalar_into`'s
-// "other numeric class" arm). That is the turbofish's clause, not the slot's.
+// The `::` surface gives the same refusal since 2026-09-29:
+// `a_call_result_coerced_to_a_float_refuses` (`(one())::f64`, E0702).
 //
 // Discriminates: a slot that still said nothing answers `runs: 7`.
 

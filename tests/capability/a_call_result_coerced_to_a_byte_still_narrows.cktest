@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the guard of the `::` class refusal: `(big())::u8` over
+//       `fn big() -> Int = 258` stays within the integral class.
+//
+// Law:     `::` converts within a class, and narrowing a value the compiler
+//          does not know is a run-time operation (owner ruling 2026-09-29
+//          scopes the fit refusal to known values). 258's low byte is 2.
+// Position: `(call)::u8`.
+//
+// Discriminates: a class test that refused every `::` answers a `typecheck:`
+// line; a fit test that reached a call result answers E0764.
+
+mod Main
+
+fn big() -> Int = 258
+
+fn main() -> Int {
+  let b = (big())::u8;
+  (b)::Int
+}
+
+# capability
+
+runs: 2

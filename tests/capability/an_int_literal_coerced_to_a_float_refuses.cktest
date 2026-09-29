@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `7::f64` is E0702.
+// CELL: the literal's own `::` surface, from an integer literal to a float
+//       leaf.
+//
+// Law:     the literal surface reads its target off its own CST child and
+//          admitted only a target of its class (`numeric_pin_matches`). A
+//          target of another class typed the literal `Unknown` with no
+//          diagnostic of its own; it now goes through the same
+//          `coerce_scalar_into` the other surfaces ride, which says E0702.
+// Position: `literal::f64`.
+//
+// Before: no typecheck diagnostic (measured 2026-09-29 at 66cf9eb9): the
+// silent `Unknown` reached `ckc check` only as E0760 on `fn main`'s frame,
+// and `ckc outcome` answered `runs: 7`.
+//
+// Discriminates: the silent `Unknown` answers `runs: 7`.
+
+mod Main
+
+fn main() -> Int {
+  let f = 7::f64;
+  7
+}
+
+# capability
+
+typecheck: E0702

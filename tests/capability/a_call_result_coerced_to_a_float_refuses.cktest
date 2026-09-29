@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `(one())::f64` over `fn one() -> Int` is E0702.
+// CELL: the general postfix `::` from an integer call result to a float leaf.
+//
+// Law:     `::` converts within a scalar class and never across one
+//          (`docs/03-types.md`, "Nothing widens by itself"): an integer
+//          becomes a float through `Convert`. The `let` slot refuses the same
+//          crossing with E0702 (`let_slot_refuses_an_int_into_a_float`), and
+//          the `::` surface now gives the same refusal through the same test,
+//          `ck_types::scalar::crosses_class`, in
+//          `value_turbofish::coerce_scalar_into`.
+// Position: `(call)::f64`, the general postfix surface.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9): the arm for "a scalar of the other numeric class" kept the
+// `Int` type, so `f` was an `Int` under a float's name.
+//
+// Discriminates: the silent arm answers `runs: 7`.
+
+mod Main
+
+fn one() -> Int = 1
+
+fn main() -> Int {
+  let f = (one())::f64;
+  7
+}
+
+# capability
+
+typecheck: E0702

@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `x::f64` over an `Int` local is E0702.
+// CELL: the local-path `::` surface, from an integer local to a float leaf.
+//
+// Law:     as `a_call_result_coerced_to_a_float_refuses`, on the third
+//          spelling: `x::f64` is a two-segment path the checker reads as a
+//          coercion (`value_turbofish::synth_local_ref`), and it rides the same
+//          `coerce_scalar_into`.
+// Position: `local::f64`.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: the silent arm answers `runs: 7`.
+
+mod Main
+
+fn one() -> Int = 1
+
+fn main() -> Int {
+  let x = one();
+  let f = x::f64;
+  7
+}
+
+# capability
+
+typecheck: E0702

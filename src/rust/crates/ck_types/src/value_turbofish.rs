@@ -28,7 +28,7 @@ use ck_span::Span;
 use ck_syntax::{NameToken, PathExpr, SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
 use crate::coerce::LiteralElement;
-use crate::diag::{e0708, e0713, e0714, e0715, e0739, e0747};
+use crate::diag::{e0702, e0708, e0713, e0714, e0715, e0739, e0747};
 use crate::lift::{
     GenericParam, bucket, empty_string_nominal, expand_data_type, lift_required_type_ref,
     lift_type_name, list_literal_nominal, parse_int_literal, single_type_head_name,
@@ -291,7 +291,7 @@ pub(crate) fn synth_local_ref(
     if let Some(target) = coercion_target_segment(path_node, src) {
         let (name, span) = target;
         let pinned = lift_type_name(name, src, scope, interner, caller_generics);
-        if !from_float && !from_intlike {
+        if scalar::leaf_repr_of(&local_ty, interner).is_none() {
             // A non-scalar local carries no WIDTH conversion — but §1.4 has a
             // second clause, and a bounded container is what it governs: the
             // bound-only re-bound `x::String` (§5's identity retype, zero
@@ -309,7 +309,14 @@ pub(crate) fn synth_local_ref(
         // The §1.4 same-class scalar coercion, applied through the ONE law
         // (`coerce_scalar_into`) the general postfix surface (`(e)::u8`) also
         // rides — never a per-surface reimplementation.
-        return coerce_scalar_into(local_ty, &pinned, name, span, interner, diagnostics);
+        return coerce_scalar_into(
+            local_ty,
+            &pinned,
+            (name, span),
+            ref_span,
+            interner,
+            diagnostics,
+        );
     }
 
     // A `::<…>` SPECIALIZATION turbofish on a scalar local is ill-formed (§1b):
@@ -330,15 +337,16 @@ pub(crate) fn synth_local_ref(
 /// [`synth_coercion`]) ride, so no expression kind carries its own rule.
 /// A float→float or integral-class (integer widths AND `Char`) target is the
 /// coerced value's type; an unresolvable target (`Unknown`) is an honest
-/// **E0739**; a resolvable target in the *other* class (or a generic / nominal
-/// `Region`) leaves the source type unchanged — a cross float↔integral
-/// conversion has no machine op, out of scope here. Membership lives on the leaf
-/// repr ([`crate::scalar`]), never a type name.
+/// **E0739**; a scalar target in another class (`(one())::f64`,
+/// `(half())::Int`, `(one())::Bool`) is **E0702** at `value_span`, the refusal
+/// the `let` slot gives the same crossing ([`scalar::crosses_class`]): an
+/// integer becomes a float through `Convert`, never a coercion. Membership
+/// lives on the leaf repr ([`crate::scalar`]), never a type name.
 fn coerce_scalar_into(
     from_ty: Ty,
     target: &Ty,
-    target_name: &str,
-    target_span: Span,
+    (target_name, target_span): (&str, Span),
+    value_span: Span,
     interner: &Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
@@ -348,15 +356,22 @@ fn coerce_scalar_into(
             diagnostics.push(e0739(target_name, target_span));
             Ty::Unknown
         }
+        // A scalar of another class has no operation the `::` performs. Until
+        // 2026-09-29 this arm kept the source type in silence, so `(one())::f64`
+        // was an `Int` wearing a float's name.
+        p if scalar::leaf_repr_of(p, interner).is_some()
+            && scalar::crosses_class(&from_ty, p, interner) =>
+        {
+            diagnostics.push(e0702(&from_ty, p, value_span, target_span, interner));
+            Ty::Unknown
+        }
         // A resolvable NON-SCALAR target (`String`, a `record`, `Region`, a list)
         // is a cross-class coercion the floor has no machine op for — REFUSED
         // (values_02 §3). This is the hole that let `state.index::String` type as
         // `u8` and miscompile: a scalar cannot coerce to `String` (render with
-        // `Show::show`). A `Ty::Var` (a generic parameter) is exempt — it names no
-        // concrete class to refuse — as is a scalar of the OTHER numeric class
-        // (int↔float), which keeps the source type until its explicit `Convert`
-        // call is written (the machine op is out of scope for a coercion, not an
-        // error here). `leaf_repr_of` is `Some` for exactly the scalar leaves.
+        // `Show::show`). A `Ty::Var` (a generic parameter) is exempt: it names no
+        // concrete class to refuse. `leaf_repr_of` is `Some` for exactly the
+        // scalar leaves.
         p if !matches!(p, Ty::Var(_)) && scalar::leaf_repr_of(p, interner).is_none() => {
             diagnostics.push(e0739(target_name, target_span));
             Ty::Unknown
@@ -399,8 +414,9 @@ pub(crate) fn synth_coercion(
     // Only a scalar receiver carries a width/repr conversion; a bounded
     // container carries §1.4's OTHER clause instead — the bound-only re-bound,
     // which is §5's identity retype and costs nothing to lower. A receiver that
-    // is neither keeps its type, exactly as before.
-    if !scalar::is_float_scalar(&value_ty, interner) && !scalar::is_intlike(&value_ty, interner) {
+    // is neither keeps its type, exactly as before. Every scalar leaf, `Bool`
+    // included, rides the scalar law, so `(true)::Int` crosses a class (E0702).
+    if scalar::leaf_repr_of(&value_ty, interner).is_none() {
         return crate::coerce::coerce_container_into(
             value_ty,
             &target,
@@ -413,8 +429,8 @@ pub(crate) fn synth_coercion(
     coerce_scalar_into(
         value_ty,
         &target,
-        name,
-        target_ref.node().span,
+        (name, target_ref.node().span),
+        coerce_span,
         interner,
         diagnostics,
     )
@@ -451,8 +467,9 @@ fn coercion_target_segment<'a>(path_node: &'a SyntaxNode, src: &'a str) -> Optio
 /// (Cranelift constant-folds the wrap, so `21::<u8>` is one `iconst.i8`).
 /// The target must be same-class ([`numeric_pin_matches`]): an int literal
 /// coerces to the integer-repr scalars (`Char`/`bit` included), a float
-/// literal to the float family; cross-class int↔float has no machine op and
-/// lifts to `Unknown` so the absorbing-`Unknown` rule suppresses cascades.
+/// literal to the float family; a cross-class target (`7::f64`) is E0702, the
+/// scalar law's refusal ([`coerce_scalar_into`]), and the literal lifts to
+/// `Unknown` so the absorbing-`Unknown` rule suppresses cascades.
 #[allow(clippy::too_many_arguments)]
 // Reason: the same shared §1b lift context as `synth_list_literal`.
 pub(crate) fn synth_numeric_literal(
@@ -476,11 +493,15 @@ pub(crate) fn synth_numeric_literal(
     // `CoercionTarget` child. Lift it and coerce when it is a same-class leaf.
     if let Some(target_ref) = coercion_target_ref(lit_node) {
         let pinned = lift_required_type_ref(target_ref, src, scope, interner, caller_generics);
-        return if numeric_pin_matches(lit, &pinned, interner) {
-            pinned
-        } else {
-            Ty::Unknown
-        };
+        if numeric_pin_matches(lit, &pinned, interner) {
+            return pinned;
+        }
+        // Not this literal's class: the one scalar law says why (`7::f64` is
+        // E0702, `7::Nope` E0739), and the literal absorbs as `Unknown`.
+        let name = single_type_head_name(target_ref, src).unwrap_or("<type>");
+        let target = (name, target_ref.node().span);
+        coerce_scalar_into(default, &pinned, target, lit_span, interner, diagnostics);
+        return Ty::Unknown;
     }
     // A `::<…>` SPECIALIZATION turbofish on a non-generic literal is ill-formed
     // (§1b): a bare `8` has no open generic to fill — the letter coercion `8::T`

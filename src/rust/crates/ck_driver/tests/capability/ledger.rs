@@ -368,7 +368,21 @@
 // `a_coerced_const_in_a_byte_sum_is_known` (was runs 4), the guard
 // `a_known_byte_sum_inside_the_byte_reads_back` (runs 200) and the boundary
 // `a_run_time_byte_sum_keeps_the_machine_op` (runs 44). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 609;
+//
+// `::` crosses no class, 2026-09-29: 609 -> 616. `(one())::f64` kept its
+// `Int` type in silence: `value_turbofish::coerce_scalar_into` let a scalar
+// target of the other numeric class fall through to the source type, a
+// `Bool` receiver never reached the scalar law, and `7::f64` typed `Unknown`
+// with no diagnostic. All three surfaces now refuse a class crossing with
+// E0702 (`scalar::crosses_class`), as the `let` slot does. Seven cells, all
+// WORKS, each refusal measured `runs: 7` at 66cf9eb9:
+// `a_call_result_coerced_to_a_float_refuses`,
+// `an_int_literal_in_parens_coerced_to_a_float_refuses`,
+// `an_int_literal_coerced_to_a_float_refuses`,
+// `a_local_coerced_to_a_float_refuses`, `a_float_coerced_to_an_int_refuses`,
+// `a_bool_coerced_to_an_int_refuses`, and the guard
+// `a_call_result_coerced_to_a_byte_still_narrows` (runs 2). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 616;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
