@@ -20,6 +20,13 @@
 #      the hardware-canary property: failures that cluster on rotations
 #      INCLUDING a given core name that core as the next cpu_broken.md
 #      candidate.
+#   3. E-cores only (owner, 2026-09-29). The degradation is driven by
+#      sustained high-voltage load on the P-cores; the E-cores run on a lower
+#      rail and are not the part that fails. So the mask is drawn from the
+#      kernel's E-core list (`/sys/devices/cpu_atom/cpus`), the process is
+#      niced, and it takes the build lock `scripts/cargo-guard.sh` takes, so a
+#      gate and any other agent's build never run at once. Rotation (2) now
+#      spreads the wear across the E-cores.
 #
 # The index lives in /tmp/ck-test-rotate.idx (flock-guarded, shared by every
 # caller — the legs advance one rotation between them; resets on reboot,
@@ -35,6 +42,8 @@ ROTATE_BAD_CPUS=(8 9)
 
 ROTATE_STATE=/tmp/ck-test-rotate.idx
 ROTATE_LOCK=/tmp/ck-test-rotate.lock
+ROTATE_ECORES=/sys/devices/cpu_atom/cpus
+BUILD_LOCK="/run/user/$(id -u)/cargo-guard.lock"
 
 refuse_if_bad_cpus_online() {
     local label="$1" c online_f
@@ -50,13 +59,39 @@ refuse_if_bad_cpus_online() {
     done
 }
 
+# The E-cores, expanded from the kernel's range list ("16-31"), one per line.
+ecore_cpus() {
+    local part lo hi
+    [[ -r "$ROTATE_ECORES" ]] || {
+        echo "rotate-cpus: REFUSING — no E-core list at $ROTATE_ECORES; gated work runs on E-cores only" >&2
+        return 78 # EX_CONFIG
+    }
+    local IFS=,
+    for part in $(cat "$ROTATE_ECORES"); do
+        lo="${part%-*}"; hi="${part#*-}"
+        seq "$lo" "$hi"
+    done
+}
+
+# Nice this process and take the build lock, once per process tree: a leg
+# that runs `docs/verify.sh` would otherwise wait on its own lock.
+take_build_lock() {
+    renice -n 19 -p $$ >/dev/null
+    [[ -n "${CK_BUILD_LOCK_HELD:-}" ]] && return 0
+    exec {_ck_build_lock_fd}>"$BUILD_LOCK"
+    flock "$_ck_build_lock_fd"
+    export CK_BUILD_LOCK_HELD=1
+}
+
 compute_rotating_mask() {
-    # Group the ONLINE logical CPUs by physical core (topology from sysfs,
-    # never hardcoded — survives the RMA and any BIOS change).
-    local path cpu online_f core_id
+    # Group the ONLINE E-cores by physical core (topology from sysfs, never
+    # hardcoded — survives the RMA and any BIOS change).
+    local path cpu online_f core_id ecores
+    ecores=" $(ecore_cpus | tr '\n' ' ')" || return $?
     declare -gA _rotate_core_cpus=()
     for path in /sys/devices/system/cpu/cpu[0-9]*; do
         cpu="${path##*/cpu}"
+        [[ "$ecores" == *" $cpu "* ]] || continue
         online_f="$path/online"
         [[ -f "$online_f" && "$(cat "$online_f")" == "0" ]] && continue
         core_id="$(cat "$path/topology/core_id" 2>/dev/null)" || continue
@@ -85,4 +120,5 @@ compute_rotating_mask() {
     done
     local IFS=,
     cpu_list="${cpus[*]}"
+    take_build_lock
 }

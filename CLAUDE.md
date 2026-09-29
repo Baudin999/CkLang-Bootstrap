@@ -73,11 +73,14 @@ downward, in the commit that earns them.
 
 32 cores, one owner, sibling agents, a broken core — **shared with the CkLang
 repo, which may be building at the same time.** Never generate synthetic load.
-Every sustained workload runs on the shared rotating mask
-(`scripts/lib/rotate-cpus.sh`: `refuse_if_bad_cpus_online` then
-`compute_rotating_mask`, then `taskset -c "$cpu_list"`) — every gate script does
-this itself. Builds honour `src/rust/.cargo/config.toml` `[build] jobs`; never
-raise it. See `cpu_broken.md`.
+Gated work runs on the **E-cores only** (owner, 2026-09-29): the P-cores are
+the part that degrades. Every gate script computes the shared rotating mask
+itself (`scripts/lib/rotate-cpus.sh`: `refuse_if_bad_cpus_online` then
+`compute_rotating_mask`, then `taskset -c "$cpu_list"`), which draws from the
+kernel's E-core list, nices the leg and takes the build lock. A build outside a
+gate runs through `scripts/cargo-guard.sh <cargo args>`, which pins to the
+E-cores and takes the same lock. Builds honour `src/rust/.cargo/config.toml`
+`[build] jobs`; never raise it. See `cpu_broken.md`.
 
 ## 6. `docs/`, and what is deliberately NOT here
 

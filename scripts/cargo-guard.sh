@@ -22,7 +22,10 @@ root="$(cd "$here/.." && pwd)"
 . "$here/lib/rotate-cpus.sh"
 refuse_if_bad_cpus_online "cargo-guard"
 
-lock="/run/user/$(id -u)/cargo-guard.lock"
-
 cd "$root/src/rust"
-exec flock "$lock" nice -n 19 taskset -c 16-31 cargo "$@"
+# Inside a gate leg the lock is already held by this process tree
+# (`take_build_lock`); taking it again would wait on itself.
+if [[ -n "${CK_BUILD_LOCK_HELD:-}" ]]; then
+    exec nice -n 19 taskset -c 16-31 cargo "$@"
+fi
+exec flock "$BUILD_LOCK" nice -n 19 taskset -c 16-31 cargo "$@"
