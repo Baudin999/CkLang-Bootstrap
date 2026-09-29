@@ -206,7 +206,7 @@ pub(crate) fn coerce_container_into(
 /// element of a list literal ([`coerce_list_literal`]). The fit test itself is
 /// [`ck_hir::LeafRepr::holds_int`], the law the `const` admission reads too.
 pub(crate) fn refuse_unfit_known(
-    value: i64,
+    value: i128,
     target: &Ty,
     span: Span,
     interner: &Interner,
@@ -221,7 +221,7 @@ pub(crate) fn refuse_unfit_known(
     let Some(range) = repr.int_range() else {
         return false;
     };
-    if repr.holds_int(value) {
+    if i64::try_from(value).is_ok_and(|v| repr.holds_int(v)) {
         return false;
     }
     diagnostics.push(e0764(value, target, range, span, interner));
@@ -304,7 +304,7 @@ fn coerce_element(
     }
     if crate::assignable(from, to) || scalar::same_class(from, to, interner) {
         if let Some(value) = element.known {
-            refuse_unfit_known(value, to, element.span, interner, diagnostics);
+            refuse_unfit_known(value.into(), to, element.span, interner, diagnostics);
         }
         return;
     }

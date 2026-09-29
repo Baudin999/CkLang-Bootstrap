@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `9223372036854775807 + 1` in a fn body is E0764.
+// CELL: an infix operator over two literals whose exact answer no `Int` holds.
+//
+// Law:     owner ruling 2026-09-29: a value known at compile time that does
+//          not fit its type is refused, never truncated. An operator's known
+//          value is its exact answer (`ck_resolve::fold_arith_exact`), and it
+//          must fit the type the operator computes in, the node's own type
+//          (`ck_types::known_value`, `refuse_unfit_infix`). 2^63 is not an
+//          `Int`, so the add is refused where it stands, with the code a
+//          negation that does not fit already draws.
+// Position: a `+` of two literals, bound to an unannotated `let`.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9); the add was a machine `iadd` that wrapped to -2^63.
+//
+// Discriminates: a checker that folds only into a slot says nothing here,
+// because the `let` carries no annotation; it answers `runs: 7`.
+
+mod Main
+
+fn main() -> Int {
+  let a = 9223372036854775807 + 1;
+  7
+}
+
+# capability
+
+typecheck: E0764

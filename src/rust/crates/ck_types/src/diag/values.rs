@@ -276,14 +276,15 @@ pub fn e0749(
 /// coerced into (owner ruling 2026-09-29: "we need to be explicit"). The value
 /// is an integer literal or a fold over literals and `const`s
 /// ([`crate::known_value`]); the target is the type of a `let` slot, a `::`
-/// coercion, or a list slot's element type. Law 4 both directions: nothing
+/// coercion, a list slot's element type, or the type an operator over known
+/// values computes in (`200::u8 + 100::u8` is 300, no `u8`). Law 4 both directions: nothing
 /// truncates, so `let x: u8 = 258;` is refused rather than holding 2. The range
 /// is the target leaf's own ([`ck_hir::LeafRepr::int_range`]). Runtime
 /// narrowing of a value the compiler cannot see (`(n)::u8`) never reaches here.
 /// Single span on the value.
 #[must_use]
 pub fn e0764(
-    value: i64,
+    value: i128,
     target: &Ty,
     range: (i64, i64),
     primary: Span,

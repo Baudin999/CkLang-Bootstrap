@@ -372,7 +372,13 @@ impl Walker<'_> {
             return;
         }
         if let Some(known) = self.known_int(value) {
-            crate::coerce::refuse_unfit_known(known, ann, span, self.interner, self.diagnostics);
+            crate::coerce::refuse_unfit_known(
+                known.into(),
+                ann,
+                span,
+                self.interner,
+                self.diagnostics,
+            );
             return;
         }
         if let ExprKind::List { elements } = &self.body.expr(value).kind

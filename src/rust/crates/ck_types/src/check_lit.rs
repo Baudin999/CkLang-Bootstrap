@@ -136,7 +136,8 @@ impl Walker<'_> {
             self.interner,
             self.diagnostics,
         );
-        self.refuse_known_unless_it_fits(self.known_int(value), target, self.body.expr(value).span)
+        let known = self.known_int(value).map(i128::from);
+        self.refuse_known_unless_it_fits(known, target, self.body.expr(value).span)
     }
 
     /// Synthesize a numeric literal honoring any turbofish.
@@ -158,7 +159,7 @@ impl Walker<'_> {
             self.diagnostics,
         );
         let known = match lit {
-            Lit::Int => self.int_literal_value(span),
+            Lit::Int => self.int_literal_value(span).map(i128::from),
             _ => None,
         };
         self.refuse_known_unless_it_fits(known, ty, span)
@@ -169,7 +170,7 @@ impl Walker<'_> {
     /// surface.
     pub(crate) fn refuse_known_unless_it_fits(
         &mut self,
-        known: Option<i64>,
+        known: Option<i128>,
         ty: Ty,
         span: Span,
     ) -> Ty {

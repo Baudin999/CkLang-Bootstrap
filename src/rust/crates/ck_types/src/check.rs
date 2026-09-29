@@ -512,9 +512,10 @@ impl Walker<'_> {
                     method_span,
                     &args,
                 );
-                // A prefix operator over a known operand must fit its own type.
+                // An operator over known operands must fit its own type.
                 match args.as_slice() {
                     [] => self.refuse_unfit_negation(method, receiver, ty, expr.span),
+                    &[lhs] => self.refuse_unfit_infix(method, lhs, receiver, ty, expr.span),
                     _ => ty,
                 }
             }

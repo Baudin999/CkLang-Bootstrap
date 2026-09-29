@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS — `100::u8 + 100::u8` is 200, a byte, and reads back as 200.
+// CELL: the guard of `a_known_byte_sum_past_the_byte_refuses`: a known add at
+//       `u8` whose exact answer fits.
+//
+// Law:     the rule refuses only an answer the leaf does not hold. 200 fits
+//          `u8`, the machine add gives the same 200, and `(b)::Int` widens it
+//          within the integral class.
+// Position: a `+` of two `::u8` literals, read back through `::Int`.
+//
+// Discriminates: a checker that refused every narrow add answers a
+// `typecheck:` line; a read that sign-extended the byte answers -56.
+
+mod Main
+
+fn main() -> Int {
+  let b = 100::u8 + 100::u8;
+  (b)::Int
+}
+
+# capability
+
+runs: 200

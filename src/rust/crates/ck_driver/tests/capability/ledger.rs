@@ -355,7 +355,20 @@
 // behaviour: no argument names the union) and its guard
 // `a_generic_call_pinned_by_a_variant_and_its_union_takes_the_union` (WORKS,
 // runs 42). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 604;
+//
+// An operator over known values must fit its type, 2026-09-29: 604 -> 609.
+// `let a = 9223372036854775807 + 1;` and `let b = 200::u8 + 100::u8;` checked
+// clean and ran, the second to 44: the known-value walk folded only at the
+// `Int` word and only a slot or a `::` compared the answer. An infix operator
+// now folds at its own integer leaf, exactly (`ck_resolve::fold_arith_exact`),
+// and an answer the leaf does not hold is E0764 where it stands; a `::` of a
+// known value is known. Five cells, all WORKS:
+// `a_known_word_sum_past_the_word_refuses` (was runs 7),
+// `a_known_byte_sum_past_the_byte_refuses` (was runs 44),
+// `a_coerced_const_in_a_byte_sum_is_known` (was runs 4), the guard
+// `a_known_byte_sum_inside_the_byte_reads_back` (runs 200) and the boundary
+// `a_run_time_byte_sum_keeps_the_machine_op` (runs 44). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 609;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

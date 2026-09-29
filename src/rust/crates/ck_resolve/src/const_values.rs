@@ -488,10 +488,20 @@ pub fn fold_prefix(method: &str, value: i64) -> Option<i64> {
 /// definition wherever the compiler asks.
 #[must_use]
 pub fn fold_arith(method: &str, lhs: i64, rhs: i64) -> Option<i64> {
+    fold_arith_exact(method, lhs, rhs).and_then(|v| i64::try_from(v).ok())
+}
+
+/// The EXACT answer of one arithmetic method, in `i128`, where no word pair
+/// overflows; `None` for a division by zero or a method outside `+ - * / %`.
+/// The checker reads it (`ck_types::known_value`) to refuse an operator whose
+/// known value its type does not hold, E0764: `200::u8 + 100::u8` is 300.
+#[must_use]
+pub fn fold_arith_exact(method: &str, lhs: i64, rhs: i64) -> Option<i128> {
+    let (lhs, rhs) = (i128::from(lhs), i128::from(rhs));
     match method {
-        "add" => lhs.checked_add(rhs),
-        "sub" => lhs.checked_sub(rhs),
-        "mul" => lhs.checked_mul(rhs),
+        "add" => Some(lhs + rhs),
+        "sub" => Some(lhs - rhs),
+        "mul" => Some(lhs * rhs),
         "div" => lhs.checked_div(rhs),
         "rem" => lhs.checked_rem(rhs),
         _ => None,

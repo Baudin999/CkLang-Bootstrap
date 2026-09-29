@@ -1,0 +1,3 @@
+# ch.3 — a known add that fits is accepted; an unknown operand keeps the machine op
+check clean
+outcome runs: 244

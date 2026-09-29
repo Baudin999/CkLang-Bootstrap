@@ -178,9 +178,9 @@ error[E0764]: the value 258 does not fit `u8`, which holds 0 to 255; a value
 
 Before owner ruling 2026-09-29 both lines compiled and held 2, the low byte.
 That is a number nobody wrote. "Known" means what the `const` fold can settle:
-an integer literal, a folded `const`, parentheses, `+ - * / %` over them, and a
-prefix `-`, so `(LIMIT + 6)::u8` with `LIMIT = 250` is refused too, and so is
-`-1` into a byte:
+an integer literal, a folded `const`, parentheses, `+ - * / %` over them, a
+`::` of any of them, and a prefix `-`, so `(LIMIT + 6)::u8` with `LIMIT = 250`
+is refused too, and so is `-1` into a byte:
 
 ```ck
 let negated: u8 = -1;     // E0764, never 255
@@ -191,6 +191,25 @@ let lowest: i8 = -128;    // fits, and reads back -128
 A `let` local is not in that set, whatever its initializer, and neither is a
 call result: narrowing one of those is a runtime operation, and this rule does
 not reach it.
+
+*(DELIVERED — fixtures `docs/examples/known_arithmetic_must_fit` and
+`docs/examples/known_arithmetic_fits_or_runs`.)* An operator over known values
+is itself a known value, and it must fit the type it computes in, with no slot
+in sight. The compiler takes the exact answer and refuses it when the
+operator's own type does not hold it:
+
+```ck
+let word = 9223372036854775807 + 1;   // E0764: 2^63 is not an Int
+let byte = 200::u8 + 100::u8;         // E0764: a u8 add, and 300 is no byte
+let fits = 100::u8 + 100::u8;         // fine: 200, and it reads back 200
+let cast = (LIMIT)::u8 + 10::u8;      // E0764 with LIMIT = 250: the `::` of a
+                                      // known value is known, and 260 is no byte
+```
+
+Before this rule the first two compiled, and the machine add wrapped them to
+-2^63 and 44. An operand the compiler does not know, a parameter or a call
+result, keeps the machine operation: `fn add(a: u8, b: u8) -> u8 = a + b`
+called with 200 and 100 answers 44 at run time.
 
 ### A list converts element by element, and only as a literal
 

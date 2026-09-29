@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `(L)::u8 + 10::u8` with `L = 250` is E0764.
+// CELL: a `::` coercion of a known value, as an operand.
+//
+// Law:     a coercion of a known value is that value in its target type
+//          (`ck_types::known_value`, the `Coerce` arm). `(L)::u8` is 250, a
+//          byte; plus 10 is 260, which no byte holds.
+// Position: the left operand of a `u8` add is `(L)::u8` over a module
+//           `const`.
+//
+// Before: check clean and the program ran to 4, 260's low byte (measured
+// 2026-09-29 at 66cf9eb9).
+//
+// Discriminates: a walk that stops at the `::` node leaves the add unknown and
+// answers `runs: 4`.
+
+mod Main
+
+const L: Int = 250;
+
+fn main() -> Int {
+  let b = (L)::u8 + 10::u8;
+  (b)::Int
+}
+
+# capability
+
+typecheck: E0764

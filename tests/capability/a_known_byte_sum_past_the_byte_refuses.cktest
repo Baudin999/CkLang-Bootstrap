@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `200::u8 + 100::u8` is E0764: 300 is no byte.
+// CELL: an infix operator over two known bytes, computed in `u8`.
+//
+// Law:     owner ruling 2026-09-29, one rule for every known value: the add
+//          computes in `u8`, its exact answer is 300, and `u8` holds 0 to
+//          255. The known-value walk now folds at every integer leaf, not only
+//          the `Int` word, and refuses an answer its leaf does not hold
+//          (`ck_types::known_value::refuse_unfit_infix`).
+// Position: a `+` of two `::u8` literals.
+//
+// Before: check clean and the program ran to 44, 300's low byte (measured
+// 2026-09-29 at 66cf9eb9).
+//
+// Discriminates: the wrap answers `runs: 44`; only the refusal is exact.
+
+mod Main
+
+fn main() -> Int {
+  let b = 200::u8 + 100::u8;
+  (b)::Int
+}
+
+# capability
+
+typecheck: E0764
