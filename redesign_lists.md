@@ -29,10 +29,11 @@ one.
 
 ## Order
 
-G, V1, V2, V3, V4, V5. G is in flight.
+V1, V2, V3, V4, V5. V1 and V5 are in flight.
 
 ## Done
 
+- [x] **G. Generics that stamp.** One method channel stamped per call across modules, with one capture walk and `impl<T>` refusals; lambdas typed; no fn size binder (E0768); arguments pin type parameters; the stdlib type-checks under a new gate leg. `eda5b1ce`..`6aa290a9`
 - [x] **R1. The write guard knows the capacity.** A write needs `i <= len` and `i < N`, an append is one add, a store evaluates index, value, `len`, guard in that order, and a reservation that overflows refuses; closes the out-of-bounds write `634e05c5` left. `a6a27e41`
 - [x] **2. The index bound folds both ways.** E0756 folds the index through `known_int`, so a const, arithmetic or a negative index is refused below zero and at or past `size`; the literal-only reader is deleted. `6789b424`
 
@@ -67,15 +68,6 @@ them; a veto rewrites the phases that cite it.
 - Every book claim a vertical changes is re-marked in the same commit, with a
   fixture.
 - Builds run through `scripts/cargo-guard.sh`; gates run on E-cores only.
-
-## G. Generics that stamp (in flight)
-
-The generics agent's branch: G0 truth pass, G1 lambdas typed, G2 no fn size
-binder, G5a one method channel stamped per call across modules, G8 arguments
-pin type parameters. Being fixed after its review: the stdlib type-checks
-again under a new gate, one capture walk, `impl<T>` refusals. Merged as one
-vertical: after it, an element-generic impl written in an app stamps per
-element.
 
 ## V1. A list works in every position
 

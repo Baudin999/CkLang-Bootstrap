@@ -62,8 +62,10 @@ be reproduced from, which is what `CKC_BOOTSTRAP_COMMIT` is for.
 ## 4. Gates
 
 `./scripts/test.sh` sequences the legs (`test-unit-tests.sh`,
-`test-corpus-test-run.sh`, `test-capability.sh`, `test-docs.sh`) and runs every
-one even when an earlier leg is red. Each leg computes the shared rotating CPU
+`test-corpus-test-run.sh`, `test-capability.sh`, `test-docs.sh`,
+`test-stdlib.sh`) and runs every one even when an earlier leg is red. The
+stdlib leg fails when the oracle stdlib itself does not type-check, which no
+app-level cell can see. Each leg computes the shared rotating CPU
 mask itself and refuses if the degraded core is back online.
 
 Every quality gate is an ERROR; warnings do not exist. Ratchets move only
