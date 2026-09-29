@@ -105,7 +105,8 @@ pub enum LowerError {
     /// representation is outside the [`crate::layout`] frame law, or an
     /// index-read with no scalar element to load (an empty list, or a
     /// record-element list indexed outside a field projection — the shapes
-    /// codegen already rejected pre-LC4).
+    /// codegen already rejected pre-LC4), a reservation whose byte count
+    /// overflows a `u32`, or an unsettled `usize` / `Bool` leaf.
     ListLayout(Span),
     /// A `Panic::raise` outside the LC10 frame: the three-arg cause overload
     /// (the cause chain rides the FS6 meta work), or a payload that is
@@ -134,8 +135,8 @@ pub enum LowerError {
     /// the live stdlib's `Bounds.ck` index raises (an UNARMED
     /// [`super::BoundsFacts`]). The length guard cannot call its raise, and
     /// an unguarded read past the length answers with whatever bytes sit in
-    /// a slot nobody wrote (owner ruling, 2026-09-29). Carries the index
-    /// expression's span.
+    /// a slot nobody wrote (owner ruling, 2026-09-29). Carries the indexing
+    /// expression's span: the read `xs[i]`, or the whole `with mut` store.
     IndexUnguarded(Span),
     /// A `for` iterable (or binder) outside the MA1.2b lowered frame. Two
     /// iterable shapes lower — a literal-endpoint integer range and a list
@@ -384,7 +385,7 @@ fn write_index_unguarded(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fm
         "the list index at {span:?} does not lower: an index lowers only \
          against a closure with the live stdlib's `Bounds.ck` (the list's \
          length is ENFORCED — a read past it calls `Bounds::read_past_length`, \
-         a write past it `Bounds::write_past_length`)"
+         a write past it or past the capacity `Bounds::write_past_length`)"
     )
 }
 

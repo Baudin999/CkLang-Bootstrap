@@ -182,15 +182,15 @@ impl Lowering<'_> {
         // The generic `let mut` LIST local (D1, plan.md §1): a list value is a
         // two-word `(position, len)` descriptor over a reserved buffer, not a
         // register word, so it rides MEMORY exactly as the record above does.
-        // The declared bound is the reservation; the literal's count is the
-        // fill level (`list_lower`). Judged on the BINDER's type — the one
-        // place the bound is written.
+        // The declared bound is the reservation and the write guard's capacity;
+        // the literal's count is the fill level (`list_lower`). Judged on the
+        // BINDER's type, the one place the bound is written.
         // Its LENGTH, the one word an append moves, rides a hidden `let mut`
         // key by the register law below (`list_len`, owner ruling 2026-09-29).
         if to.as_ref().is_some_and(|ty| self.is_list_ty(ty)) {
             let bound = to.as_ref().and_then(Self::list_bound_of_ty);
             let (buffer, count) = self.lower_let_mut_list_binder(user, value, bound, span)?;
-            self.declare_mut_list(user, buffer, count, span);
+            self.declare_mut_list(user, (buffer, bound.unwrap_or(count)), count, span)?;
             return Ok(());
         }
         let ok = to

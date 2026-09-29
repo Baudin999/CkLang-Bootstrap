@@ -242,7 +242,12 @@ impl Lowering<'_> {
         let stride = shape.stride();
         let count = u32::try_from(elements.len()).unwrap_or(u32::MAX);
         let slots = reserve.unwrap_or(count).max(count);
-        let total = stride.saturating_mul(slots).max(1);
+        // Law 1: a reservation the byte count cannot hold is refused, never
+        // truncated, or the write guard's capacity would outrun the buffer.
+        let total = stride
+            .checked_mul(slots)
+            .ok_or(LowerError::ListLayout(span))?
+            .max(1);
         let buffer = self.bind_alloc_const(hid, total, span)?;
         for (i, element) in lowered.iter().enumerate() {
             let base = u32::try_from(i).unwrap_or(u32::MAX).saturating_mul(stride);

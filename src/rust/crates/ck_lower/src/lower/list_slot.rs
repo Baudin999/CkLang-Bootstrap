@@ -4,11 +4,12 @@
 //! which is construction: that file WRITES a buffer's bytes, this one names and
 //! re-reads them.
 //!
-//! One address, three users. [`Lowering::element_address`] is
+//! One address, two users. [`Lowering::element_address`] is
 //! `position + i * stride` off the descriptor's address half, and an element
-//! READ, an element STORE, and the `xs[i].f` projection are all taken from it —
-//! which is why `xs[i]` names one location in every position it appears in
-//! rather than three that happen to agree.
+//! READ and an element STORE are both taken from it (the `xs[i].f` projection
+//! is a read: a record element's value IS that address). That is why `xs[i]`
+//! names one location in every position it appears in rather than two that
+//! happen to agree.
 //!
 //! The read is four steps, each one place:
 //!
@@ -35,8 +36,11 @@
 //! someone stored, so it would hide the bug that caused it (Law 4). A write
 //! `xs[i] with mut v` is lawful only for `i <= len`: below overwrites, at
 //! appends and grows `len` by one, above would leave a hole of unwritten
-//! slots. Neither length is known to the checker, so both refusals are
-//! run-time raises through the live stdlib's `Bounds.ck`
+//! slots. It is also lawful only for `i < size`: a full list has
+//! `len == size`, and its append would land past the reservation (cell
+//! `list_append_past_the_capacity_in_a_loop_raises`). Neither length is
+//! known to the checker, so both refusals are run-time raises through the
+//! live stdlib's `Bounds.ck`
 //! (`IndexBound::ReadPastLength` / `IndexBound::WritePastLength`), the
 //! `while<N>` guard's shape: an ordinary call, trappable, and untrapped it
 //! crashes at the boundary. The compare is UNSIGNED, so a negative index is
@@ -185,7 +189,8 @@ impl Lowering<'_> {
         if matches!(shape, ListShape::Empty) {
             return Err(LowerError::ListLayout(span));
         }
-        let idx = self.guarded_index(index, len, IndexGuard::Read, span)?;
+        let idx = self.bind_index(index, span)?;
+        self.guarded_index(idx, len, IndexGuard::Read, span)?;
         let address = self.element_address(base, idx, (shape.stride(), span));
         let id = match shape {
             ListShape::Scalar(repr) => self.builder.alloc(
@@ -330,11 +335,18 @@ impl Lowering<'_> {
     }
 
     /// Lower `xs[i] with mut e` over a **`let mut` list local**: the write
-    /// guard (`i <= len`, `guarded_index` in `list_len`), the element's strided
-    /// address, one [`crate::floor_ir::ExprKind::Store`] of the value's
-    /// word(s) — the index twin of the record field path's in-place store
-    /// (`mut_lower`) — and, when `i == len`, the append's grown length
-    /// (`grow_on_append`, `list_len`).
+    /// guard (`i <= len` and `i < size`, `guarded_index` in `list_len`), the
+    /// element's strided address, one [`crate::floor_ir::ExprKind::Store`] of
+    /// the value's word(s) — the index twin of the record field path's
+    /// in-place store (`mut_lower`) — and, when `i == len`, the append's grown
+    /// length (`grow_on_append`, `list_len`).
+    ///
+    /// The order is source order, then the check: the index is evaluated and
+    /// bound, then the value is evaluated and bound, then the length is read,
+    /// then the guard runs, then the store. Either operand may append to the
+    /// same list (a block), so the length is read only after both, and the
+    /// value is bound so none of it runs after the guard (cell
+    /// `list_store_evaluates_its_index_then_its_value`).
     ///
     /// The address is [`Lowering::element_address`], the same arithmetic the
     /// index-READ takes, so a store and a read of `xs[i]` name the one location
@@ -363,13 +375,23 @@ impl Lowering<'_> {
             .get(&local)
             .copied()
             .ok_or(LowerError::ListLayout(span))?;
+        let idx = self.bind_index(index, span)?;
+        let stored = self.lower_mut_init(value, None, span)?;
+        let stored_ty = self.builder.type_of(stored).cloned();
+        let stored = self.bind_temp(stored, span);
         let len = self.mut_list_len(list, span);
-        let idx = self.guarded_index(index, len, IndexGuard::Write, span)?;
+        let guard = IndexGuard::Write {
+            capacity: list.capacity,
+        };
+        self.guarded_index(idx, len, guard, span)?;
         let base = self.local_ref(list.buffer, span);
         let address = self.element_address(base, idx, (shape.stride(), span));
-        let value_id = self.lower_mut_init(value, None, span)?;
-        self.push_store_at(address, 0, value_id, span);
-        self.grow_on_append(list, idx, span);
+        let stored = self.local_ref(stored, span);
+        if let Some(ty) = stored_ty {
+            self.builder.record_type(stored, ty);
+        }
+        self.push_store_at(address, 0, stored, span);
+        self.grow_on_append(list, idx, span)?;
         let dummy = self.int_const(0, span);
         self.record_type(dummy, hid);
         Ok(dummy)

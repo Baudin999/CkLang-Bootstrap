@@ -152,9 +152,9 @@ impl LeafRepr {
 
 /// The settled **leaf-repr snapshot** — every declared scalar leaf's
 /// [`TypeId`] → [`LeafRepr`], plus the well-known ids the pass itself
-/// synthesizes types with (a lowered condition records `Bool`; a synthesized
-/// tag records the default int). Built once per compile from the interner
-/// ([`Interner::settle_leaf_reprs`], the `slice_primitives.md` Step 3 settle
+/// synthesizes types with (a lowered condition records `Bool`, a synthesized
+/// tag the default int, a list length `usize`). Built once per compile from
+/// the interner ([`Interner::settle_leaf_reprs`], the `slice_primitives.md` Step 3 settle
 /// pass, modeled on the driver's `build_variant_tags`) and handed down —
 /// `ck_lower` / `ck_codegen` read it and never consult a name.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
@@ -162,6 +162,7 @@ pub struct LeafReprs {
     reprs: HashMap<TypeId, LeafRepr>,
     bool_leaf: Option<TypeId>,
     default_int_leaf: Option<TypeId>,
+    word_leaf: Option<TypeId>,
 }
 
 impl LeafReprs {
@@ -185,6 +186,13 @@ impl LeafReprs {
         self.default_int_leaf
     }
 
+    /// The machine-word `usize` leaf's id, if the floor is loaded — the type
+    /// the pass records on a synthesized length word (`List`'s `len`).
+    #[must_use]
+    pub const fn word_leaf(&self) -> Option<TypeId> {
+        self.word_leaf
+    }
+
     /// Register one leaf (test fixtures; production snapshots come whole from
     /// [`Interner::settle_leaf_reprs`]).
     pub fn insert(&mut self, id: TypeId, repr: LeafRepr) {
@@ -195,6 +203,11 @@ impl LeafReprs {
     pub fn set_well_known(&mut self, bool_leaf: Option<TypeId>, default_int_leaf: Option<TypeId>) {
         self.bool_leaf = bool_leaf;
         self.default_int_leaf = default_int_leaf;
+    }
+
+    /// Pin the well-known machine-word `usize` id (test fixtures).
+    pub fn set_word_leaf(&mut self, word_leaf: Option<TypeId>) {
+        self.word_leaf = word_leaf;
     }
 }
 
@@ -400,8 +413,8 @@ impl Interner {
     }
 
     /// The `slice_primitives.md` **Step 3 settle pass**: snapshot every
-    /// declared leaf's repr (plus the well-known `Bool` / default-int ids the
-    /// pass synthesizes types with) into a [`LeafReprs`] handed down to
+    /// declared leaf's repr (plus the well-known `Bool` / default-int / word
+    /// ids the pass synthesizes types with) into a [`LeafReprs`] handed down to
     /// `ck_lower` / `ck_codegen`. Mirrors the driver's `build_variant_tags`:
     /// settle once, read everywhere, re-derive nothing.
     #[must_use]
@@ -410,6 +423,7 @@ impl Interner {
             reprs: self.leaf_reprs.clone(),
             bool_leaf: self.bool_leaf(),
             default_int_leaf: self.default_int_leaf(),
+            word_leaf: self.word_leaf(),
         }
     }
 }

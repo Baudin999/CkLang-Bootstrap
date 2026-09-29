@@ -1,16 +1,18 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: the write-past-the-length raise, TRAPPED.
+// CELL: the write-past-the-length raise, TRAPPED, and it is the WRITE variant.
 //
 // Law:     capacity is not length (owner ruling, 2026-09-29): a write past the
 //          length raises `IndexBound::WritePastLength` through the ordinary
 //          raise machinery (`Bounds::write_past_length`), so a `trap` in the
 //          enclosing scope intercepts it like any raise.
-// Position: the trap is installed before the refused store, in the same fn;
-//          the store's INDEX (3) would leave slot 2 of `[40, 2]` unwritten.
+// Position: the trap is installed before the refused store, in the same fn,
+//          and its handler matches the variant it caught; the store's INDEX
+//          (3) would leave slot 2 of `[40, 2]` unwritten.
 //
-// Exit 42 comes only from the handler. The untrapped program is
+// Exit 42 comes only from the handler's `WritePastLength` arm. A guard that
+// raised the read variant would exit 9. The untrapped program is
 // `list_element_store_past_the_written_length`, which exits 101; a store
 // that was let through would exit 7.
 
@@ -18,7 +20,10 @@ mod Main
 
 fn main() -> Int {
   trap(e: IndexBound) {
-    42
+    match e {
+      IndexBound::WritePastLength -> 42,
+      IndexBound::ReadPastLength -> 9
+    }
   }
   let mut xs: List<Int, 4> = [40, 2];
   xs[3] with mut 7;

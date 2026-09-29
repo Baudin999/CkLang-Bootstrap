@@ -223,7 +223,19 @@
 // `a_comment_naming_a_boot_site_is_not_a_shell` (runs 6), pins a defect found
 // on the way: a comment naming `Program::entry` made its page a shell. No
 // BROKEN cell pinned any of it, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 561;
+//
+// The write guard knows the capacity, 2026-09-29: 561 -> 564. The write guard
+// tested `i <= len` and never `i < size`, so an append at a run-time index on
+// a full list stored one slot past the reservation and grew `len` to
+// `size + 1`; every later read below that passed its guard. It now tests both
+// and refuses with `IndexBound::WritePastLength`. Three cells land, all WORKS:
+// `list_append_past_the_capacity_in_a_loop_raises` (runs 101, was 7 before
+// the fix), `list_append_in_one_match_arm_carries_its_length` (runs 42),
+// which pins the append's length step now that it is straight-line instead
+// of a branch, and `list_store_evaluates_its_index_then_its_value` (runs 42),
+// which pins the store's order: index, value, then the guard. The two
+// `_is_trappable` cells now match the variant they catch. BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 564;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

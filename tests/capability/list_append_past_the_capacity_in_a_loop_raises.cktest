@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an append at a RUNTIME index one past the capacity, inside a
+// `while<N>` loop, on a list that is already full.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29), and the length
+//          never passes the capacity (Law 1: the reservation is `size` slots,
+//          a number computed from source). A write `xs[i] with mut v` is
+//          lawful only for `i <= len` AND `i < size`. On a full list
+//          `len == size`, so an append at `len` has no slot to land in.
+// Position: the loop appends at `i == len` every iteration; the fourth
+//          iteration writes index 4 of a `List<Int, 4>` holding four elements.
+//
+// Until R1 (`redesign_lists.md`) the write guard tested only `i <= len`: the
+// fourth append stored one slot past the 32-byte reservation and grew `len`
+// to 5, so every later read below 5 passed its `i < len` guard and read
+// whatever sat past the buffer. That program exits 7. Now the capacity test
+// refuses the store with `IndexBound::WritePastLength`; nothing traps it, so
+// the process dies with the crash code, 101. Exit 9 would mean the loop ended
+// early without a raise.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [0];
+  let mut i: Int = 1;
+  while<10> i < 5 {
+    xs[i] with mut i;
+    i with mut i + 1;
+  }
+  match xs.value.len == 5::usize {
+    true -> 7,
+    false -> 9
+  }
+}
+
+# capability
+
+runs: 101

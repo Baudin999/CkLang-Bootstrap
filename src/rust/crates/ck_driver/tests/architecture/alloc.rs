@@ -329,7 +329,7 @@ const SEAM_NAME_LITERALS: &[&str] = &[
 
 /// The name-lookup helpers whose presence on a line turns a literal into a
 /// seam probe rather than a diagnostic label.
-const SEAM_LOOKUP_MARKERS: &[&str] = &["intern(", "arena_fn("];
+const SEAM_LOOKUP_MARKERS: &[&str] = &["intern(", "stdlib_fn("];
 
 /// The frozen Rust seam: workspace-relative path → seam-probe count.
 /// **Shrink-only**, and confining: a probe in any other file is a new site.

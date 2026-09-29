@@ -112,7 +112,9 @@ struct Lowering<'a> {
     /// main` path, where an arena allocation becomes an ordinary `Call` on
     /// the CkLang `Arena::alloc` ([`ArenaFacts`]).
     arena_facts: ArenaFacts,
-    /// The MA1.2 loop-bound facts (the `Bounds::exceeded` target).
+    /// The `Bounds` raise targets: the MA1.2 `while<N>` guard's
+    /// `Bounds::exceeded` and the list index guard's
+    /// `Bounds::read_past_length` / `Bounds::write_past_length`.
     bounds_facts: BoundsFacts,
     /// The product of the enclosing loops' declared bounds — the worst-case
     /// run count of an arena-allocation site emitted here (MA1.2, plan.md

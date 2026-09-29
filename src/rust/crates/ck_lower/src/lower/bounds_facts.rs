@@ -1,13 +1,14 @@
 //! The `Bounds` fact table — the driver-settled targets the pass calls when a
 //! bound is passed at runtime: the MA1.2 `while<N>` iteration bound, and the
-//! list-length bound (owner ruling, 2026-09-29).
+//! list index bound (owner ruling, 2026-09-29).
 //!
 //! The bounded-everything family's uniform rule (`plan.md` §4,
 //! `docs/decisions/decisions-scheduler-model.md` "Loops"): a declared bound is ENFORCED —
 //! `rec<N>` → `StackOverflow`, the arena → `OutOfMemory::Exhausted`, `while<N>`
 //! → `IterationBound::Exceeded`. The list-length ruling joins it: `xs[i]` reads
 //! only `i < len` → `IndexBound::ReadPastLength`, `xs[i] with mut v` writes
-//! only `i <= len` → `IndexBound::WritePastLength`. Each raise is REAL CkLang —
+//! only `i <= len` and `i < size` → `IndexBound::WritePastLength`. Each raise
+//! is REAL CkLang —
 //! the live stdlib's `Bounds.ck` fns (`Panic::raise(…)`) — and the pass merely
 //! injects an ordinary cross-module `Call` on it (the `Alloc` →
 //! `Call(Arena::alloc)` precedent; nothing invented in Rust).
@@ -20,10 +21,13 @@
 
 use ck_hir::FnId;
 
-/// The driver-settled bound facts: the CkLang `Bounds::exceeded` fn the
-/// `while<N>` guard calls when the bound is passed, and the
+/// The driver-settled bound facts, one arm per `Bounds.ck` data type: the
+/// `IterationBound` arm is the `Bounds::exceeded` fn the `while<N>` guard
+/// calls when the bound is passed, and the `IndexBound` arm is the
 /// `Bounds::read_past_length` / `Bounds::write_past_length` pair the list
-/// index guard calls when an index passes the list's length.
+/// index guard calls when a read passes the length or a write passes the
+/// length or the capacity. Each arm is armed on its own, because a closure
+/// may declare one data type without the other.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct BoundsFacts {
     exceeded: Option<FnId>,
@@ -38,20 +42,20 @@ impl BoundsFacts {
         Self::default()
     }
 
-    /// An armed table: the `while<N>` guard's exceeded path calls the CkLang
-    /// `Bounds::exceeded` fn `exceeded`.
+    /// This table with the `IterationBound` arm armed: the `while<N>` guard's
+    /// exceeded path calls `exceeded`.
     #[must_use]
-    pub fn armed(exceeded: FnId) -> Self {
+    pub fn with_iteration_bound(self, exceeded: FnId) -> Self {
         Self {
             exceeded: Some(exceeded),
-            index: None,
+            ..self
         }
     }
 
-    /// This table with the list index guard armed: a read past the length
-    /// calls `read`, a write past it calls `write`.
+    /// This table with the `IndexBound` arm armed: a refused read calls
+    /// `read`, a refused write calls `write`.
     #[must_use]
-    pub fn with_index(self, read: FnId, write: FnId) -> Self {
+    pub fn with_index_bound(self, read: FnId, write: FnId) -> Self {
         Self {
             index: Some((read, write)),
             ..self

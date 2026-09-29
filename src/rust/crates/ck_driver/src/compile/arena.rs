@@ -79,8 +79,8 @@ pub(super) fn arena_wiring(
     let module_sym = interner.intern("Arena");
     let module_id = analysis.linked.modules.module(module_sym)?;
     let scope = analysis.linked.modules.scope(module_id)?;
-    let alloc = arena_fn(analysis, scope, interner, "alloc")?;
-    let install = arena_fn(analysis, scope, interner, "install")?;
+    let alloc = stdlib_fn(analysis, scope, interner, "alloc")?;
+    let install = stdlib_fn(analysis, scope, interner, "install")?;
     Some(ArenaWiring { alloc, install })
 }
 
@@ -89,7 +89,8 @@ pub(super) fn arena_wiring(
 /// [`ck_lower::BoundsFacts`] with them: `exceeded` (MA1.2 — the `while<N>`
 /// guard calls it when the declared bound is passed) and the
 /// `read_past_length` / `write_past_length` pair (owner ruling, 2026-09-29 —
-/// the list index guard calls them when an index passes the list's length).
+/// the list index guard calls them when a read passes the length, or a write
+/// passes the length or the capacity).
 /// The same locate-by-name seam as [`arena_wiring`]. A closure without them
 /// stays inert, and a loop or a list index then errors honestly rather than
 /// lowering an unenforced bound.
@@ -106,19 +107,21 @@ pub(super) fn bounds_wiring(
     else {
         return ck_lower::BoundsFacts::new();
     };
-    let facts = arena_fn(analysis, scope, interner, "exceeded")
-        .map_or_else(ck_lower::BoundsFacts::new, ck_lower::BoundsFacts::armed);
-    let read = arena_fn(analysis, scope, interner, "read_past_length");
-    let write = arena_fn(analysis, scope, interner, "write_past_length");
-    match (read, write) {
-        (Some(read), Some(write)) => facts.with_index(read, write),
-        _ => facts,
+    let mut facts = ck_lower::BoundsFacts::new();
+    if let Some(exceeded) = stdlib_fn(analysis, scope, interner, "exceeded") {
+        facts = facts.with_iteration_bound(exceeded);
     }
+    let read = stdlib_fn(analysis, scope, interner, "read_past_length");
+    let write = stdlib_fn(analysis, scope, interner, "write_past_length");
+    if let (Some(read), Some(write)) = (read, write) {
+        facts = facts.with_index_bound(read, write);
+    }
+    facts
 }
 
 /// The fn `name` in a stdlib unit's `scope` (`Arena`, `Bounds`), when it
 /// resolves to a non-intrinsic `fn`.
-fn arena_fn(
+fn stdlib_fn(
     analysis: &ClosureAnalysis,
     scope: &ck_hir::ModuleScope,
     interner: &mut Interner,

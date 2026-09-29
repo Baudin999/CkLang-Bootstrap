@@ -99,8 +99,9 @@ pub fn lower_body_with(
 /// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
 /// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`)
 /// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
-/// `alloc_lower`) **plus** the MA1.2 [`BoundsFacts`] (the `while<N>`
-/// bound-exceeded target — `loop_lower`; unarmed, a loop errors honestly
+/// `alloc_lower`) **plus** the [`BoundsFacts`] (the `while<N>` guard's
+/// bound-exceeded target, `loop_lower`, and the list index guard's two raise
+/// targets, `list_len`; unarmed, a loop or a list index errors honestly
 /// rather than lowering an unenforced bound). An inert (default) table keeps
 /// each slice out of the way: raise calls lower as plain calls, `trap` stays
 /// unsupported, arena allocations keep the `Alloc` node — the pre-slice honest

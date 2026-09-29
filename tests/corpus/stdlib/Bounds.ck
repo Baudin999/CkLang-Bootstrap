@@ -31,7 +31,9 @@ fn exceeded() -> Unit effect Panic {
 // `xs[i]` reads only below `len`: a slot nobody wrote holds no value, and a 0
 // read out of it would be indistinguishable from a 0 someone stored. `xs[i]
 // with mut v` writes only at or below `len`: below overwrites, at appends and
-// grows `len` by one, above would leave a hole of unwritten slots. The index
+// grows `len` by one, above would leave a hole of unwritten slots. It also
+// writes only below `size`: a full list has `len == size`, and its append
+// would land past the reservation. The index
 // lowering (ck_lower's `list_slot`) calls these when the check fails, the
 // `exceeded` shape: an ordinary cross-module CkLang call, never a native leaf.
 
@@ -45,7 +47,8 @@ fn read_past_length() -> Unit effect Panic {
   Panic::raise(IndexBound::ReadPastLength, "a list read `xs[i]` named a slot at or past the list's length; a slot nobody wrote holds no value")
 }
 
-// The write raise: `xs[i] with mut v` with `i` outside `0..=len`.
+// The write raise: `xs[i] with mut v` with `i` outside `0..=len`, or at
+// `size`.
 fn write_past_length() -> Unit effect Panic {
-  Panic::raise(IndexBound::WritePastLength, "a list write `xs[i] with mut v` named a slot past the list's length; write at `len` to append, below it to overwrite")
+  Panic::raise(IndexBound::WritePastLength, "a list write `xs[i] with mut v` named no writable slot; write below `len` to overwrite, or at `len` below `size` to append")
 }

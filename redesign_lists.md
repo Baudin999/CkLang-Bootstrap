@@ -117,6 +117,10 @@ and `let mut xs: List<Int, 4> = []; xs[0] with mut 40;` stops at
       planning.
 - [ ] `lower_list_buffer` (`list_lower.rs:224`) reserves `size × stride` for
       every list binding (R1), not the literal's element count (`:244`).
+      The write guard's capacity (`MutList::capacity`, `list_len.rs`, from R1)
+      is computed separately today as `bound.unwrap_or(count)` in
+      `mut_lower.rs`; make it the same one number the reservation uses, read
+      once off the type, and delete the fallback.
 - [ ] `list_index_into_an_empty_literal` → `runs: 101`;
       `positional_tuple_list_element_index_read` and
       `let_mut_list_local_from_a_call_does_not_lower`: re-measure and move.
@@ -135,6 +139,14 @@ and no wired regions, so it can only fail. Needs phase 3.
 
 - [ ] `list_slot.rs`: the receiver is any expression of collection type; one
       `lower_element_read` for all of them, with the length guard.
+- [ ] A read's receiver reads `len` (`index_receiver`) before
+      `lower_element_read` lowers the index, so an index expression that
+      appends to the same `let mut` list is guarded against the length from
+      before the append: on `let mut xs: List<Int, 4> = [40]`,
+      `xs[{ xs[1] with mut 2; 1 }]` raises (exit 101) where it should read 2
+      (measured at R1). R1 fixed the write path's order (index, value, `len`,
+      guard; cell `list_store_evaluates_its_index_then_its_value`); the read
+      needs the same: bind the index, then read `len`. Pin it with a cell.
 - [ ] Delete `codegen/list.rs`, `ListMethods`, `ListMutate`, the mock list
       header, `emit_list_buffer`, `emit_append`, and the six
       `ListMethods::default()` driver sites.

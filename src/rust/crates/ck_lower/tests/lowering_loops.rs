@@ -124,7 +124,7 @@ fn lower(facts: BoundsFacts) -> Result<floor_ir::Body, LowerError> {
 /// `42` returned after the exit.
 #[test]
 fn while_lowers_to_a_back_edged_cfg_with_the_enforced_guard() {
-    let floor = lower(BoundsFacts::armed(EXCEEDED)).expect("lowers armed");
+    let floor = lower(BoundsFacts::new().with_iteration_bound(EXCEEDED)).expect("lowers armed");
 
     // The projection: every node spanned.
     assert!(floor.iter().all(|e| e.span.start < e.span.end));

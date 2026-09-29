@@ -192,6 +192,16 @@ impl BodyBuilder {
             .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
     }
 
+    /// The declared machine-word (`usize`) leaf as a [`Ty`] — what the pass
+    /// records on a synthesized list length. [`Ty::Unknown`] (fail-soft) when
+    /// the snapshot is unsettled.
+    #[must_use]
+    pub fn word_ty(&self) -> Ty {
+        self.leafs
+            .word_leaf()
+            .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
+    }
+
     /// The type recorded for `id` so far, if any — the LC1 enrichment the
     /// layout classifier reads mid-lowering (LC3).
     #[must_use]

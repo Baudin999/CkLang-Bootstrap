@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an append in ONE arm of a `match`, and the length read after the
+// merge on both paths.
+//
+// Law:     a `let mut` list's length is a hidden `let mut` word (`list_len`),
+//          so a `match` merge threads it like any mutable scalar (the
+//          register law, `mut_lower`): the arm that appended arrives with
+//          `len + 1`, the arm that did not with the old length.
+// Position: the append's length step is straight-line, `len + (i == len)`,
+//          inside one arm's block; the read is after the merge.
+//
+// grow(50) takes the arm and appends 2 to `[40]`: length 2, answer 40 + 2.
+// grow(1) skips it: length 1, answer 0. The sum is 42. A merge that lost the
+// taken arm's length answers 0 for grow(50); one that leaked it into the
+// skipped arm reads an unwritten slot as 0 and answers 40 for grow(1).
+
+mod Main
+
+fn grow(a: Int) -> Int {
+  let mut xs: List<Int, 4> = [40];
+  match a > 10 {
+    true -> { xs[1] with mut 2; },
+    false -> {}
+  };
+  match xs.value.len == 2::usize {
+    true -> xs[0] + xs[1],
+    false -> 0
+  }
+}
+
+fn main() -> Int {
+  let taken: Int = grow(50);
+  let skipped: Int = grow(1);
+  taken + skipped
+}
+
+# capability
+
+runs: 42

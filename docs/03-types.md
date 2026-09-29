@@ -412,6 +412,11 @@ meaning.
   overwrites. At `len` it appends, and `len` becomes `len + 1`.
 - A write above `len` is refused, because it would leave a hole of slots
   nobody wrote below `i`.
+- A write at `len` on a full list, where `len == size`, is refused, because
+  the append has no slot to land in. So `len ≤ size` holds after every write
+  *(DELIVERED — fixture `docs/examples/list_append_past_the_capacity_refuses`,
+  `runs: 101`, mirroring capability cell
+  `list_append_past_the_capacity_in_a_loop_raises`)*.
 
 ```ck
 let mut xs: List<Int, 4> = [40];   // len 1
@@ -435,10 +440,12 @@ program exits 101. The index is compared unsigned, so a negative index the
 compiler does not know is past the length too *(DELIVERED — capability cell
 `list_index_below_zero_at_run_time`)*.
 
-The capacity check is separate and runs at compile time. An index whose value
-the compiler knows, a literal, a `const`, or arithmetic over them, is `E0756`
-when it is below zero or at or past `size`: both sides name a slot outside the
-reservation, so both carry one code *(DELIVERED — fixture
+The capacity check runs at compile time whenever the compiler knows the index,
+and a write whose index it does not know meets the `i < size` test above at run
+time. An index whose value the compiler knows, a literal, a `const`, or
+arithmetic over them, is `E0756` when it is below zero or at or past `size`:
+both sides name a slot outside the reservation, so both carry one code
+*(DELIVERED — fixture
 `docs/examples/list_index_outside_the_bound_refuses`, and capability cells
 `list_index_past_the_bound_refuses`, `list_index_below_zero` and
 `list_index_past_the_bound_through_a_const_refuses`)*.
