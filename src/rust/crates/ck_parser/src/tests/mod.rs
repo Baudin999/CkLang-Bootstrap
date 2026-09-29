@@ -14,6 +14,7 @@ use ck_lex::lex;
 
 mod actor_decl;
 mod block;
+mod config_block;
 mod const_decl;
 mod data_decl;
 mod effect_decl;

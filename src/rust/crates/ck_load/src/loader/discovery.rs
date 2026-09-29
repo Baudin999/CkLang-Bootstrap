@@ -39,6 +39,33 @@ pub(super) fn discover_modules(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'
     validate_unit(&unit, &mut ctx.diagnostics);
 }
 
+/// Ingest every `<root>/config.{env}.ck` of the ENTRY project as
+/// [`LoadedKind::Config`], so each environment's file parses under the one
+/// `config` production and reports its errors like any page. Which environment
+/// is active is the driver's choice (`ck_driver::config`); a dependency's
+/// environment files configure nothing and are not read.
+pub(super) fn read_env_configs(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
+    let mut paths: Vec<PathBuf> = fs
+        .read_dir(root)
+        .into_iter()
+        .flatten()
+        .filter(|e| !e.is_dir)
+        .map(|e| e.path)
+        .filter(|p| {
+            has_extension(p, "ck")
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("config."))
+        })
+        .collect();
+    paths.sort();
+    for path in paths {
+        if let Ok(src) = fs.read(&path) {
+            ctx.ingest(path, src, LoadedKind::Config);
+        }
+    }
+}
+
 /// `<root>/src` if it is a directory, else `<root>` — "prefer `src/`, fall back
 /// to the root" (`docs/modules.md`).
 fn module_dir(fs: &dyn FileSystem, root: &Path) -> PathBuf {

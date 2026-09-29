@@ -199,17 +199,17 @@ in. See [chapter 9](09-actors.md).
 Everything else is written in CkLang, over these leaves. Nothing above the floor
 is `= intrinsic`.
 
-This repo's oracle standard library (`tests/corpus/stdlib`) holds **43 units**:
+This repo's oracle standard library (`tests/corpus/stdlib`) holds **44 units**:
 
 ```
-Actor          Alloc   Arena        Assert      AssertActor  BootEntry
-Bootstrap      Bounds  Bytes        Clock       Console      Floor
-Grammar        Http    List         LiteralDSL  Log          Mailbox
-Mem            Meta    Net          Operators   Panic        Prelude
-Program        Ring    RouteParser  Slots       Stdio        StdioConsole
-StdoutLog      String  Supervisor   Tcp         Tensor       Test
-TestBootstrap  Tick    Time         Types       Udp          Verdict
-Wayward
+Actor         Alloc          Arena   Assert       AssertActor  BootEntry
+Bootstrap     Bounds         Bytes   Clock        Config       Console
+Floor         Grammar        Http    List         LiteralDSL   Log
+Mailbox       Mem            Meta    Net          Operators    Panic
+Prelude       Program        Ring    RouteParser  Slots        Stdio
+StdioConsole  StdoutLog      String  Supervisor   Tcp          Tensor
+Test          TestBootstrap  Tick    Time         Types        Udp
+Verdict       Wayward
 ```
 
 The tiers, and what each owns:
@@ -234,6 +234,7 @@ The tiers, and what each owns:
 | `Net`, `Tcp`, `Udp`, `Http`, `RouteParser` | the network stack |
 | `String` | the `List<Char>` -> `String` half of the character surface: `from_chars`, UTF-8 through `Show<Char>`, one written-out bound. The view half does not exist ([chapter 3](03-types.md)) |
 | `Grammar.ckx`, `LiteralDSL` | the grammar and the literal DSL ([chapter 15](15-grammar.md)) |
+| `Config` | `record Config`, the schema a project's `config` block is checked against ([chapter 2](02-programs.md#the-two-roots)) |
 
 Three properties hold across the units this book cites, and each is stated in
 the module that owns it:
@@ -362,9 +363,10 @@ reason is the one thing about this repo you have to hold in your head:
 
 | | `tests/corpus/stdlib` (here) | `CkLang:src/cklang/stdlib` (sibling) |
 |---|---|---|
-| units | 43 | 20 |
+| units | 44 | 20 |
 | whose oracle | **this repo's** — what `ckc` is proven against | the self-hosted compiler's |
 | `Alloc` / `Arena` | present | **excised** |
+| `Config` (the `config` block's schema) | present | absent |
 | `Http` / `Net` / `Tcp` / `Udp` / `Tensor` | present | absent |
 | `Collection` impls (`len`) | present | not yet ported |
 | `Types.ck` | 618 lines | 158 lines |

@@ -1,0 +1,36 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_environment_key_overrides_the_manifest";
+const deps: List<String> = [];
+
+config {
+  main: Main::nope,
+}
+
+# page: /config.dev.ck
+
+config {
+  main: Main::main,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a key `config.dev.ck` writes over the key `project.ck` wrote.
+//
+// Law:     `project.ck` holds the defaults and `config.{env}.ck` overrides
+//          them key by key (owner rulings 2026-09-29). The active environment
+//          is `dev`, so `main` is `Main::main` and resolves. The manifest's
+//          `Main::nope` is not resolved at all: were it, this would be E0610,
+//          which is what makes the run the proof that the override holds.
+// Position: the same key in both files.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+runs: 7

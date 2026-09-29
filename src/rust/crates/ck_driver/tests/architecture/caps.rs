@@ -422,8 +422,22 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// until the 2026-08-19 marker retrofit re-based that count, and 74 -> 75 until
 /// the 2026-08-20 string sweep re-based it again; the fallback is
 /// one cell either way, and the absolute number was never the point.
+///
+/// The `config` block (2026-09-29) — the third RAISE, `ck_load/src` 9863 ->
+/// 9968 (+105); `ck_load/src/desugar` does not move. Owner rulings: a
+/// manifest parses and its errors are errors, and the roots live in a
+/// `config { … }` block that `project.ck` and `config.{env}.ck` both hold.
+/// What lands here is the loader's share only: `config.rs` (67: which parser a
+/// page takes, and the two checks that need text the parser lacks, the head
+/// word and where a block may sit), `read_env_configs` (27, the entry's
+/// environment files join the load so they parse under the one production),
+/// and 11 in `loader.rs` / `lib.rs`. The projection went to `ck_syntax`
+/// (`config_block.rs`) and the schema check to `ck_driver`, where the
+/// token-scanning `config.rs` it replaces lived. Not payable by deletion in
+/// this crate: nothing here read a config file before. F3's queued
+/// `Program.ck` shrink still lands in this row.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 9863), ("ck_load/src/desugar", 5232)];
+    &[("ck_load/src", 9968), ("ck_load/src/desugar", 5232)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {

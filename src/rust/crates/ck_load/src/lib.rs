@@ -25,6 +25,9 @@ pub use disk::DiskFs;
 mod manifest;
 pub use manifest::{Dependency, Manifest};
 
+/// How a page that may hold a `config { … }` block is parsed and checked.
+pub mod config;
+
 mod program;
 pub use program::{Instance, InstanceBinding, Roster};
 

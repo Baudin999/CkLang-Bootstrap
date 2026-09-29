@@ -2,7 +2,9 @@
 
 Everything still wrong with this example, measured 2026-09-29 against `ckc`
 built at `b9f700d9`, and re-measured the same day on the commit that delivered
-chapter 5's bounds read off parameters, which closed row 2. `trap.md` holds the same facts with the peeling steps
+chapter 5's bounds read off parameters, which closed row 2, and again on the
+commit that moved the roots into `project.ck`'s `config` block, which gave
+row 6 a diagnostic. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
@@ -20,16 +22,19 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 | 4 | row 4, `let myfile = File::read(…)` is `E0760` | bootstrap: resolve an operation's result type in the size walk. The example leaves it bare, as chapter 12 writes it; an annotation would state the bound twice | cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
 | 5 | row 5, a `List` answered by an effect operation does not lower | bootstrap codegen | measured; needs a capability cell first |
 | 6 | row 6, `Program.ck` never compiled | owner decision: the name stays by ruling today | `ck_load/src/program.rs:60` |
-| 7 | row 7, `main Program::start` ignored | bootstrap: honour the `main` root in `project.ck` | `build`: "no `actor` or `fn main` declared" |
+| 7 | row 7, the `main` root is not acted on | the roots moved into `project.ck`'s `config` block and are checked (2026-09-29); what is left is honouring `main` as the entry, and it needs row 6 first, because `main: Program::start` is now `E0610` | `build`: "no `actor` or `fn main` declared" |
 
-Steps 1 and 4 get `check` clean (2 is done); 3 and 5 get a binary. Every bootstrap step is Rust in this repo, and
-CLAUDE.md §2 reserves that for work `ckc.ck` needs.
+Steps 1, 4 and 6 get `check` clean (2 is done); 3 and 5 get a binary. The
+next stop is step 1, making `project.ck` the module `Project`. Every bootstrap
+step is Rust in this repo, and CLAUDE.md §2 lands each with its capability
+cell.
 
-## Reported by `ckc check` (1 error)
+## Reported by `ckc check` (2 errors)
 
 | # | where | error | gap |
 |---|---|---|---|
 | 1 | `Setup.ck:15:3` | `E0301` | `Project::` is not a module the code can name (probe `14`) |
+| 6 | `project.ck:25:9` | `E0610` | `main: Program::start` names a fn the closure does not hold, because `Program.ck` is never compiled |
 
 ## Hidden behind it
 
@@ -39,8 +44,8 @@ CLAUDE.md §2 reserves that for work `ckc.ck` needs.
 | 3 | `FileSystem.ck:47`, `:72`, `:73` | `monomorphize: UnstampedTemplate` | `read` bounds its result by `bytes` and `write` reads `from.size`, so both are templates stamped per call, and dispatch has no call to stamp them from. `read` is reported first |
 | 4 | `Program.ck:29` | `E0760` | an unannotated `let` bound to an operation's result |
 | 5 | `Program.ck:29` | codegen: unsupported | an effect operation answering a `List`; measured before row 3 covered `read`, now behind it |
-| 6 | `Program.ck` | none | the loader reserves the name for the instance manifest and never compiles it |
-| 7 | `project.ck` `init`, `main` | none | the bootstrap runs only `fn main`; `init` never runs and nothing compares the fence |
+| 6 | `Program.ck` | `E0610` at `project.ck:25:9` since 2026-09-29 | the loader reserves the name for the instance manifest and never compiles it, so `main` names a fn that is not there |
+| 7 | `project.ck` `config` block | none | the roots are parsed and checked but not acted on: the bootstrap runs only `fn main`, `init` never runs and nothing compares the fence |
 
 ## Compiler defects found on the way
 
@@ -64,6 +69,14 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 | 14 | after `read` fills `out` through a `Region`, nothing sets `out.value.len`, so the list claims to hold 0 bytes (read off the code, not measured) | a floor leaf or list operation that sets the length after a raw fill |
 
 ## Fixed
+
+- The roots were two lines, `init Setup::measure` and `main Program::start`,
+  that the grammar refused (`E0013`) and the loader never reported, because it
+  dropped a manifest's parse errors. They are now `project.ck`'s `config`
+  block, `init: Setup::measure` and `main: Program::start`, checked against
+  the stdlib's `record Config`; the manifest's consts end in `;`, and its
+  parse errors are reported. Closing row 7's silence opened row 6's: `main`
+  is `E0610`, because `Program.ck` is not compiled.
 
 - `List<byte, bytes>` in `read`'s signature was `E0742` ×4, in `File.ck` and
   `FileSystem.ck`, and the message offered a `fn` size binder the book does

@@ -1,0 +1,4 @@
+# ch.2 — a `config` block names `main` and binds a provider; `main: Main::main` is
+# resolved and typed against `record Config`. Mirrors cell
+# `config_block_names_the_entry_and_binds_a_provider` (runs: 7).
+check clean

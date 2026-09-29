@@ -82,12 +82,18 @@ constant-foldable.
 | determinism | none, and none is claimed | total, and it is the whole purchase |
 | trusted | **no** | it is the proof |
 
-`project.ck` declares both roots:
+`project.ck` declares both roots in its `config` block
+([chapter 2](02-programs.md#the-two-roots)):
 
 ```ck
-init Prep::measure
-main Main::answer_the_corpus
+config {
+  init: Prep::measure,
+  main: Main::answer_the_corpus,
+}
 ```
+
+The compiler checks both names against the stdlib's `record Config`
+(DELIVERED); it runs neither yet (DESIGNED).
 
 [Chapter 12](12-init.md) defines `init` on one file. This chapter scales it:
 prep walks a directory and answers six numbers instead of one, and each is

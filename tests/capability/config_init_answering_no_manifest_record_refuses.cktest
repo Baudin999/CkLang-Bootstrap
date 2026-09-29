@@ -1,0 +1,42 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_init_answering_no_manifest_record_refuses";
+const deps: List<String> = [];
+
+config {
+  init: Setup::measure,
+}
+
+record Sizes {
+  myfile: Size,
+}
+
+# page: /Setup.ck
+
+mod Setup
+
+fn measure() -> Int = 68
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: the build writes `init`'s answer
+//         below the fence as the manifest's record, so an `Int` has nowhere
+//         to go.
+// CELL: `init` naming a function whose return type is not a record the
+//       manifest declares.
+//
+// Law:     `record Config` types `init` as `Fn() -> Measured`, and `Measured`
+//          is the record `project.ck` declares for the fence
+//          (`docs/12-init.md`). `Setup::measure` answers `Int`, so it is
+//          E0611 on the value.
+// Position: the value of the `init` key in `project.ck`.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0611

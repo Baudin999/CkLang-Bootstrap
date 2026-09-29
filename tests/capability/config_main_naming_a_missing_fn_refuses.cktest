@@ -1,0 +1,29 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_main_naming_a_missing_fn_refuses";
+const deps: List<String> = [];
+
+config {
+  main: Main::start,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: a root that names nothing cannot be
+//         entered.
+// CELL: `main` naming a function the closure does not declare.
+//
+// Law:     a root's value names a function as `Module::fn`, resolved through
+//          the linker like any cross-module reference. `Main` declares
+//          `main`, not `start`, so the value is E0610.
+// Position: the value of the `main` key in `project.ck`.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0610

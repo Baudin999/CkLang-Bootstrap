@@ -15,15 +15,19 @@ const deps: List<String> = [];
 
 // ── the two roots ─────────────────────────────────────────────────────────
 //
-// Two ordinary functions. `init` runs at build time and its answer is written
-// below the fence; `main` is the program.
+// Two ordinary functions, named in the project's `config` block and typed by
+// the stdlib's `record Config`. `init` runs at build time and its answer is
+// written below the fence; `main` is the program. A `config.{env}.ck` may
+// override either key.
 
-init Setup::measure
-main Program::start
+config {
+  init: Setup::measure,
+  main: Program::start,
+}
 
 // ── the shape of what init returns ────────────────────────────────────────
 //
-// `init X::f` type-checks when `f : () -> Sizes`. The build runs it and writes
+// `init: X::f` type-checks when `f : Fn() -> Sizes`. The build runs it and writes
 // the `Sizes` it returns below the fence (chapter 12).
 
 record Sizes {

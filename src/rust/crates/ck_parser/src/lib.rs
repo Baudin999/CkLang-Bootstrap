@@ -33,6 +33,7 @@ pub struct ParseOutput {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+pub use config_block::parse_config;
 pub use expr::LIST_LIT_MAX_ITEMS;
 pub use operator_table::{Desugar, OperatorTable, standard_operator_table};
 
@@ -379,6 +380,8 @@ impl Parser {
                 SyntaxKind::Test => self.parse_test_decl(),
                 SyntaxKind::Actor => self.parse_actor_decl(),
                 SyntaxKind::Operator => self.parse_operator_decl(),
+                // `config { … }`: its head is a contextual word (`config_block.rs`).
+                SyntaxKind::Ident if self.at_config_block() => self.parse_config_block(),
                 // (`mod` is not a top-level item keyword: a `mod` token only
                 // ever starts the file header — a provider module's `provides
                 // Effect` clause hangs off that header (slice 28), and there
@@ -819,6 +822,7 @@ pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
 
 mod actor_decl;
 mod angle;
+mod config_block;
 mod const_decl;
 mod effect_decl;
 mod expr;

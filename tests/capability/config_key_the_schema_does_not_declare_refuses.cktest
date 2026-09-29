@@ -1,0 +1,30 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_key_the_schema_does_not_declare_refuses";
+const deps: List<String> = [];
+
+config {
+  entry: Main::main,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: a key no schema field declares
+//         configures nothing.
+// CELL: a fixed key that `record Config` does not declare.
+//
+// Law:     a `config` block's fixed keys are the fields of the stdlib's
+//          `record Config` (`Config.ckh`: `init`, `main`). `entry` is none
+//          of them, so it is E0609 at the key, and the message names the
+//          fields there are.
+// Position: the key of a `key: value` entry in `project.ck`.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0609

@@ -13,7 +13,9 @@ ckc check tests/examples/reading_files --traps
 trap here that closes stays listed until someone re-runs the command above.
 Measured 2026-09-29 with `ckc` built at `b9f700d9`: 1 error, in `Setup.ck`.
 Re-measured the same day on the commit that delivered chapter 5's bounds read
-off parameters: the same 1 error, the same block.
+off parameters: the same 1 error, the same block. Re-measured on the commit
+that moved the roots into `project.ck`'s `config` block: 2 errors, the new one
+in `project.ck`.
 The block below matches that output exactly, both ways, under the
 `parse_trap_md` rules of `ck_driver/tests/corpus.rs`. A file with no block drew
 no diagnostic, and that is not a claim that it is clean: `check` stops at name
@@ -42,6 +44,19 @@ E0301: 15, 3
 
 The return type `Project::Sizes` on line 13 draws nothing. Only the
 constructor on line 15 is refused.
+
+### project.ck
+
+```trap
+E0610: 25, 9
+```
+
+| trap | source | gap |
+|---|---|---|
+| `E0610: 25, 9` | `main: Program::start` | the named fn is not in the closure: the loader reserves `Program.ck` for the instance manifest and never compiles it (see "Known issue" below) |
+
+`init: Setup::measure` resolves. Its signature check, `Fn() -> Measured`,
+runs in the type stage, which does not run while resolution reports errors.
 
 ### What check hides
 
@@ -159,10 +174,12 @@ running binary that no compiler fix removes.
 
 ### Roots and headers
 
-`init Setup::measure` and `main Program::start` are ignored silently. The
-bootstrap looks for `fn main` or an actor and nothing else: the layer 4 copy
-without `Main.ck` answers "no `actor` or `fn main` declared in the app" at
-`build`. Neither line in `project.ck` draws a diagnostic.
+The roots are `project.ck`'s `config` block now, typed by the stdlib's
+`record Config` (`Config.ckh`). `check` resolves both names and type-checks
+them against the schema: `main: Program::start` is the `E0610` above.
+Nothing acts on them yet. The bootstrap still looks for `fn main` or an actor:
+the layer 4 copy without `Main.ck` answers "no `actor` or `fn main` declared
+in the app" at `build`.
 
 Neither root module has a `.ckh`. `E0302` fires only when another module calls
 the function, which the scratch `Main` does and `project.ck` does not. The

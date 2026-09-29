@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: a block on an ordinary page would
+//         configure nothing, silently.
+// CELL: a `config` block in a module page.
+//
+// Law:     a `config` block belongs in `project.ck` (the project's defaults)
+//          or in a `config.{env}.ck` (one environment's overrides). The
+//          driver reads it from those two files only, so on any other page
+//          it is E0613, at the head word.
+// Position: a top-level item of `Main.ck`.
+
+mod Main
+
+config {
+  main: Main::main,
+}
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0613

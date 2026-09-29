@@ -155,6 +155,16 @@ fn run_type_cascade(
         claim_table.captures_by_fn(),
         &mut diags,
     );
+    // The config roots against the schema's `Fn` field types (E0611): the one
+    // check that needs the lifted signatures, so it lives with them.
+    diags.extend(crate::config::root_signature_diagnostics(
+        loaded,
+        app_root,
+        linked,
+        &tables.signatures,
+        &tables.field_types,
+        interner,
+    ));
     // The const-eval body provider is built over the WHOLE closure (stdlib
     // included) so a size-generic impl head's result arithmetic folds through the
     // cross-page `Add` impl body and `Floor::iadd` leaf during checking.

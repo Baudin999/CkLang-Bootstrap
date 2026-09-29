@@ -163,7 +163,21 @@
 // `list_index_below_zero` moved from `runs: 0` to `runs: 101`, because the
 // guard compares unsigned; its target is still E0756 at compile time, so
 // BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 531;
+//
+// `project.ck` parses, and the roots move into `config`, 2026-09-29: 531 ->
+// 541 (owner rulings). A manifest's parse errors are now reported, and a
+// `config { key: value, Effect <- Provider, }` block is typed by the stdlib's
+// `record Config`. Ten cells, all WORKS: `manifest_parse_error_is_reported`
+// (E0086), `config_block_names_the_entry_and_binds_a_provider` (runs 7),
+// `config_environment_key_overrides_the_manifest` (runs 7), and seven
+// refusals, `config_key_the_schema_does_not_declare_refuses` (E0609),
+// `config_main_naming_a_missing_fn_refuses` (E0610),
+// `config_main_answering_another_type_refuses` and
+// `config_init_answering_no_manifest_record_refuses` (E0611),
+// `config_root_that_is_not_a_fn_path_refuses` (E0612),
+// `config_block_outside_the_configuration_pages_refuses` (E0613) and
+// `config_block_under_another_head_word_refuses` (E0013). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 541;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

@@ -1,0 +1,30 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_block_under_another_head_word_refuses";
+const deps: List<String> = [];
+
+settings {
+  main: Main::main,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: only `config` opens a block.
+// CELL: a block whose head word is not `config`.
+//
+// Law:     the parser holds no source text, so it recognizes a config block
+//          by its shape, `Ident {` at top level, the way an operator's fixity
+//          word is a contextual identifier. The loader reads the word: any
+//          other than `config` is E0013, the same "unexpected token at top
+//          level" that line drew before the block existed.
+// Position: a top-level item of `project.ck`.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0013

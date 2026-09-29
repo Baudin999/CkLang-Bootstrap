@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ModuleId};
+use ck_hir::Interner;
 use ck_lex::LiteralMatcher;
 use ck_load::{DiskFs, LoadedKind, LoadedProject, load_project, load_project_with_matcher};
 use ck_resolve::{
@@ -20,9 +20,13 @@ use ck_resolve::{
     resolve_module_bodies,
 };
 use ck_span::FileId;
-use ck_syntax::SyntaxNode;
 
+use crate::config;
 use crate::matcher_eval::MatcherHarness;
+
+#[path = "load/single_file.rs"]
+mod single_file;
+use single_file::resolve_file_bodies;
 
 /// A `.ck` file's resolved module, ready for `spawn` lookups.
 ///
@@ -104,6 +108,12 @@ pub(crate) fn front_end(path: &Path) -> Result<FrontEnd, String> {
     );
 
     let mut diags = parse_out.diagnostics;
+    let may_configure = path.file_name().is_some_and(|n| n == "project.ck");
+    diags.extend(ck_load::config::block_diagnostics(
+        &parse_out.tree,
+        &src,
+        may_configure,
+    ));
     diags.extend(effects.diagnostics);
     diags.extend(linked.diagnostics);
     diags.extend(body_diagnostics);
@@ -565,6 +575,7 @@ fn closure_load_impl(
 
     let mut diags = closure_diags;
     diags.extend(parse_diagnostics_under(&loaded, app_root));
+    diags.extend(config::check(&loaded, app_root, &linked, &mut interner));
     let (body_diags, interface_ops) =
         resolve_app_bodies(&loaded, app_root, &linked, &effects.table, &mut interner);
     diags.extend(body_diags);
@@ -650,7 +661,7 @@ fn provider_di_diagnostics(
         interner,
     );
     let lowered = crate::compile::compiler_lowered_ops(effects, interner);
-    let env = crate::config::load_env_config(app_root, crate::config::DEFAULT_ENV);
+    let env = config::EnvConfig::from_loaded(loaded, app_root, config::DEFAULT_ENV);
     let instances = crate::instances::ProviderInstances::build(loaded);
     let mut diags = providers.diagnostics;
     diags.extend(crate::dispatch::dispatch_diagnostics(
@@ -664,7 +675,12 @@ fn provider_di_diagnostics(
     diags
 }
 
-/// The parse diagnostics of each module file under `root`, read off the load.
+/// The parse diagnostics of every file under `root`, read off the load: each
+/// module, the `project.ck` manifest and `Program.ck`, and the entry's
+/// `config.{env}.ck` files. A manifest is CkLang and parses under the one
+/// grammar, so its errors are errors (owner ruling, 2026-09-29); it used to be
+/// the one page whose diagnostics were dropped, which is how 215 manifests
+/// came to omit a `;` the grammar requires.
 /// The loader excludes them from its own `diagnostics` (its contract is the
 /// structural L1/L2 checks only — `loader.rs`), so without this the
 /// lexer/parser diagnostics (E0036 statement-`match`, E0048, …) the single-file
@@ -679,7 +695,8 @@ fn provider_di_diagnostics(
 /// destroyed stdlib could report the app "clean" — see [`stdlib_faults`].
 fn parse_diagnostics_under(loaded: &LoadedProject, root: &Path) -> Vec<Diagnostic> {
     loaded
-        .module_files()
+        .files
+        .iter()
         .filter(|f| f.path.starts_with(root))
         .flat_map(|f| f.parse_diagnostics.iter().cloned())
         .collect()
@@ -832,30 +849,4 @@ fn group_diagnostics(
             }
         })
         .collect()
-}
-
-/// Resolve every body in the file's single module, surfacing the diagnostics
-/// for the loader's gate and reporting which module the file declared. A single
-/// file holds exactly one module — the loop visits at most one. The resolved
-/// bodies are not retained: nothing consumes them yet (execution is the codegen
-/// path, not yet landed), so only their diagnostics escape. Pulled out of
-/// [`load_program`] to keep it under the architectural R4 function-LoC cap.
-fn resolve_file_bodies(
-    tree: &SyntaxNode,
-    src: &str,
-    linked: &ck_resolve::LinkedProject,
-    effects: &ck_resolve::ProjectEffectTable,
-    interner: &mut Interner,
-) -> (Option<ModuleId>, Vec<Diagnostic>) {
-    let mut body_diagnostics: Vec<Diagnostic> = Vec::new();
-    let mut file_module_id: Option<ModuleId> = None;
-    for &module_id in &linked.file_modules {
-        if let Some(scope) = linked.modules.scope(module_id) {
-            let resolved =
-                resolve_module_bodies(tree, src, scope, &linked.modules, effects, interner);
-            body_diagnostics.extend(resolved.diagnostics);
-            file_module_id = Some(module_id);
-        }
-    }
-    (file_module_id, body_diagnostics)
 }

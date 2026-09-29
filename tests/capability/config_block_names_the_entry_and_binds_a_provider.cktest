@@ -1,0 +1,38 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_block_names_the_entry_and_binds_a_provider";
+const deps: List<String> = [];
+
+config {
+  main: Main::main,
+  Log <- StdoutLog,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `config` block in `project.ck` holding a fixed key and a provider
+//       binding.
+//
+// Law:     owner rulings 2026-09-29. `project.ck` is an ordinary CkLang page,
+//          and its `config { … }` block is the project's typed JSON: a fixed
+//          key is `key: value`, typed by the stdlib's `record Config`
+//          (`Config.ckh`, `main: Fn() -> Int`), and a provider binding keeps
+//          its own spelling `Effect <- Provider`. Both may sit in one block.
+// Position: the manifest's `config` block, both entry kinds.
+//
+// `main: Main::main` resolves (E0610 otherwise) and `Main::main` answers
+// `Int` (E0611 otherwise). Acting on the key, entering at the named fn, is a
+// later step; the entry is still the app's `fn main`, which is why this cell
+// names the same one. The `Log` binding is read from the manifest's block
+// through the same path `config.dev.ck`'s bindings take.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+runs: 7

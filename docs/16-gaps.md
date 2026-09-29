@@ -187,9 +187,11 @@ ring is the shape waiting for it.
 
 ### `init` and the two roots
 
-`init` and `main` roots in `project.ck` and `List<T, ?>` are designed and not
-implemented. See [chapters 2](02-programs.md), [12](12-init.md) and
-[17](17-calculator.md). A type bounded by an earlier parameter is delivered
+The `init` and `main` roots are named in `project.ck`'s `config` block and
+checked against the stdlib's `record Config` (DELIVERED,
+[chapter 2](02-programs.md#the-two-roots)). Running `init`, writing the fence,
+entering at `main`, and `List<T, ?>` are designed and not implemented. See
+[chapters 12](12-init.md) and [17](17-calculator.md). A type bounded by an earlier parameter is delivered
 ([chapter 5](05-control.md)); the manifest's `Project::measured.myfile` is
 not yet a bound a call can name.
 

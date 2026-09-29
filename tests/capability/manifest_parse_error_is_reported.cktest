@@ -1,0 +1,28 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "manifest_parse_error_is_reported";
+const deps: List<String> = []
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: the manifest is CkLang, so its parse
+//         errors are errors.
+// CELL: a `project.ck` that does not parse.
+//
+// Law:     owner ruling 2026-09-29: nothing is magic, `project.ck` parses under
+//          the one grammar. A top-level `const` ends with `;` (E0086,
+//          `ck_parser/src/const_decl.rs`). The loader used to keep a
+//          manifest's parse diagnostics and never report them, while
+//          `manifest::extract` read `name` and `deps` off the recovered tree;
+//          215 of the tree's manifests omitted this `;` unseen.
+// Position: the manifest's last `const`.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0086

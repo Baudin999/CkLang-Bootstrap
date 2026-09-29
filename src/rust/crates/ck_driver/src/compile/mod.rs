@@ -430,7 +430,7 @@ fn emit_app_fn_main(
 ) -> Result<frames::EmittedProgram, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner, opt);
-    let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
+    let env_config = config::EnvConfig::from_loaded(loaded, app_root, config::DEFAULT_ENV);
     // The run path injects the default stdlib and app-filters stdlib-internal
     // diagnostics, so a stdlib `Literal`-claim reconciliation is never surfaced
     // here — `None` skips the (heavy) capture-synthesis harness on every run.

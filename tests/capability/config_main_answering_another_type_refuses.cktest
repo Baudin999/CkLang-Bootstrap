@@ -1,0 +1,31 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_main_answering_another_type_refuses";
+const deps: List<String> = [];
+
+config {
+  main: Main::run,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: the entry answers the exit code.
+// CELL: `main` naming a function whose lifted signature is not the schema's
+//       `Fn() -> Int`.
+//
+// Law:     `record Config` declares `main: Fn() -> Int`. `Main::run` answers
+//          `Unit`, and the checker compares its lifted signature with the
+//          field's lifted `Fn` type, so the value is E0611.
+// Position: the value of the `main` key in `project.ck`.
+
+mod Main
+
+fn run() -> Unit { }
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0611

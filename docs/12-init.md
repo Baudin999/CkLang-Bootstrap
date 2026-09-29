@@ -1,10 +1,13 @@
 # 12. `init`
 
-> **Status: DESIGNED.** The bootstrap implements neither the `init` root nor the
-> `main` line in `project.ck`, nor `List<T, ?>`. Probes `01`, `02` and `14` in
-> `CkLang:tests/gaps/` carry the pieces it waits on. Nothing in this chapter
-> has a fixture of its own. The signature `read` uses below, a return type
-> bounded by a `Size` parameter, is DELIVERED in [chapter 5](05-control.md)
+> **Status: DESIGNED, with its first piece DELIVERED.** `project.ck` names the
+> roots in its `config` block, and the compiler parses, resolves and
+> type-checks them against the stdlib's `record Config` (DELIVERED,
+> [chapter 2](02-programs.md#the-two-roots)). Running `init` at build time,
+> writing the fence, and entering at `main` are DESIGNED; so is `List<T, ?>`.
+> Probes `01`, `02` and `14` in `CkLang:tests/gaps/` carry the pieces it waits
+> on. The signature `read` uses below, a return type bounded by a `Size`
+> parameter, is DELIVERED in [chapter 5](05-control.md)
 > (`size_param_bounds_the_return_type`); `Project::measured.myfile` as its
 > argument is not, because `Project::` is not a module code can name (probe
 > `14`).
@@ -22,13 +25,15 @@ compiler as a const.
 
 ## The two roots
 
-`project.ck` names both:
+`project.ck` names both, in its `config` block:
 
 ```ck
 mod Project
 
-init Setup::measure
-main Program::start
+config {
+  init: Setup::measure,
+  main: Program::start,
+}
 
 record Sizes {
   myfile: Size,
@@ -43,8 +48,9 @@ const measured: Sizes = Sizes {
 
 The build runs `Setup::measure`, takes the `Sizes` it returns, and writes it
 below the fence. Then it compiles the application, where
-`Project::measured.myfile` is a const like any other. Without a `main` line
-the entry is `Main::main` ([chapter 2](02-programs.md)).
+`Project::measured.myfile` is a const like any other. Without a `main` key
+the entry is `Main::main` ([chapter 2](02-programs.md)). A `config.{env}.ck`
+may name other roots for one environment; its keys win over `project.ck`'s.
 
 `Setup::measure` is an ordinary function. The field is a `Size`, because it
 bounds a plex, and the byte count `lseek` answers is an `Int`, so the
@@ -89,13 +95,20 @@ identifier would be a name with a second meaning (Law 2). The manifest type is
 simply `init`'s return type, one fact in one place:
 
 ```
-init X::f    requires   f : () -> T   for a record T declared in the manifest
+init: X::f   requires   f : Fn() -> T   for a record T declared in the manifest
 the fence    holds      one const of that same T
 ```
 
-`init` runs only when `project.ck` names it, and the type checker is the whole
-gate: `f` must exist and answer `T`. The build runs it and writes the `T` it
-returns below the fence as a const. No serialization schema and no field
+The schema says so in the stdlib's `Config.ckh`: `record Config<Measured>`
+types `init` as `Fn() -> Measured`. `Measured` is the one part no type can
+write down, "a record this project's `project.ck` declares", and the checker
+reads it off the declaration.
+
+The type checker is the whole gate, and it is DELIVERED: `f` must exist
+(`E0610`) and answer `T` (`E0611`, cell
+`config_init_answering_no_manifest_record_refuses`). `init` runs only when
+`project.ck` names it; the build runs it and writes the `T` it returns below
+the fence as a const, which is DESIGNED. No serialization schema and no field
 mapping: the value is written in the same record syntax it was declared in.
 
 What may be a field of `T` needs no rule of its own. A record's field cannot

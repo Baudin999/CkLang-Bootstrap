@@ -131,27 +131,60 @@ const name: String = "cklang";
 const deps: List<String> = [];
 ```
 
-Nothing about `project.ck` is special to the compiler; it is an ordinary module
-read by an ordinary shallow extractor. It is the *convention* that is
+`project.ck` is CkLang and parses under the one grammar. Its parse errors are
+reported like any page's *(DELIVERED — cell `manifest_parse_error_is_reported`,
+`E0086` for the missing `;`)*. The loader reads `name`, `deps` and
+`tickInterval` off the parsed tree. It is the *convention* that is
 load-bearing, not a carve-out.
 
-### The two roots — DESIGNED
+### The two roots
 
-A project may name **two** entry points:
+A project may name **two** entry points. They live in the manifest's `config`
+block, the project's typed configuration:
 
 ```ck
-init Setup::measure
-main Program::start
+config {
+  init: Setup::measure,
+  main: Program::start,
+}
 ```
 
-`main` is the program. Without a `main` line the entry is `Main::main`. Today
-the bootstrap takes the first `fn main` in any module of the app
-(`ck_load/src/loader.rs`, `app_entry`).
+The stdlib declares what the keys are, `record Config` in `Config.ckh`:
 
-`init` runs first, at build time, and measures what the source cannot know,
-such as a file's size. The build writes its answer into `project.ck` below a
-fence, and the program reads it as an ordinary const. [Chapter 12](12-init.md)
-is the whole of it.
+```ck
+record Config<Measured> {
+  init: Fn() -> Measured,
+  main: Fn() -> Int,
+}
+```
+
+`init` names a nullary function answering a record the manifest declares.
+`main` names a nullary function answering `Int`. A `config.{env}.ck` may hold
+the same block and overrides `project.ck` key by key; the same block also
+carries provider bindings, `Effect <- Provider`, which keep their own spelling
+because they are a map keyed by effect name, not fields.
+
+*(DELIVERED)* The block parses in both files, and every key is checked:
+
+| what | refused with | fixture / cell |
+|---|---|---|
+| a key `record Config` does not declare | `E0609` | cell `config_key_the_schema_does_not_declare_refuses` |
+| a root naming no function | `E0610` | `config_root_must_name_a_fn`, cell `config_main_naming_a_missing_fn_refuses` |
+| a root whose signature is not the field's `Fn` | `E0611` | cells `config_main_answering_another_type_refuses`, `config_init_answering_no_manifest_record_refuses` |
+| a value that is not `Module::fn` | `E0612` | cell `config_root_that_is_not_a_fn_path_refuses` |
+
+A valid block checks clean (`config_names_the_entry`, cell
+`config_block_names_the_entry_and_binds_a_provider`), and a key in
+`config.dev.ck` wins over `project.ck`'s (cell
+`config_environment_key_overrides_the_manifest`).
+
+*(DESIGNED)* Acting on the roots. `main` is the program: today the bootstrap
+still takes the first `fn main` in any module of the app
+(`ck_load/src/loader.rs`, `app_entry`), whatever `main` names. `init` runs
+first, at build time, and measures what the source cannot know, such as a
+file's size. The build writes its answer into `project.ck` below a fence, and
+the program reads it as an ordinary const. [Chapter 12](12-init.md) is the
+whole of it.
 
 ## The instance manifest
 

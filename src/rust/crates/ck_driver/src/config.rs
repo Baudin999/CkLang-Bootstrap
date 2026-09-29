@@ -1,38 +1,35 @@
-//! The per-environment resolution config — `config.{env}.ck`, the tie-breaker
-//! that picks one provider when an interface effect has two or more (slice E1).
+//! The project's configuration: the `config { … }` blocks of `project.ck` and
+//! of the active environment's `config.{env}.ck` (owner rulings, 2026-09-29).
 //!
-//! `config.{env}.ck` is CkLang data (like the `project.ck` manifest — see
-//! `crate::load`), and per [`docs/configuration.md`] it answers exactly one
-//! question: *which implementation runs?* Its only content is
-//! `config { Effect <- Provider (, …)* }` bindings — "inject this provider for
-//! this interface, in this environment." The loader deliberately **excludes**
-//! `config.*` from the module closure (`ck_load::loader::is_module_source`), so
-//! this file parses it *separately*, the same way [`ck_load::manifest`] parses
-//! `project.ck` — it is configuration, not a module.
+//! Both files are parsed by the one `config` production and ingested by the
+//! loader ([`LoadedKind::Config`], `ck_syntax::read_config`); this module reads the
+//! two blocks off the [`LoadedProject`] and merges them. `project.ck` holds the
+//! defaults and the environment file overrides them: a fixed key per key, a
+//! provider binding per effect. Two things are read:
 //!
-//! # Scope (E1)
-//!
-//! This reads *only* the `Effect <- Provider` resolution bindings, into a name→
-//! name map the driver's compile-time DI ([`crate::dispatch::build_op_dispatch`])
-//! consults to break a multi-provider tie. Per the locked algorithm
-//! ([`docs/effects.md` · Resolving an effect to a provider], memory
-//! `project_provider_binding_config`) config exists **only** to break the
-//! two-or-more case; a sole-impl effect never consults it. The `.env` *values*
-//! layer (`docs/configuration.md`) is a separate, later concern and is not
-//! touched here.
-//!
-//! The parse is intentionally minimal and tolerant (mirroring the shallow
-//! manifest extractor): it tokenises through the lexer — so comments and
-//! whitespace fall away — and records every `Ident <- Ident` pair it sees. The
-//! `<-` binding operator lexes as two tokens, [`SyntaxKind::LAngle`] then
-//! [`SyntaxKind::Minus`] (the lexer has `->`/`=>` but no single `<-` token), so
-//! the scan matches the four-token window `Ident LAngle Minus Ident`.
+//! - **Provider bindings**, `Effect <- Provider` ([`EnvConfig`]). The driver's
+//!   compile-time DI ([`crate::dispatch::build_op_dispatch`]) consults them
+//!   ONLY to break a tie between two or more providers of one effect
+//!   ([`docs/effects.md` · Resolving an effect to a provider]); a sole-impl
+//!   effect never reads config.
+//! - **Fixed keys**, `key: value` ([`ProjectConfig::entry`]), typed by the
+//!   stdlib's `record Config` (`Config.ckh`). Today that is the two roots,
+//!   `init` and `main`, and `roots.rs` checks them: every key is a declared field
+//!   (**E0609**), every value names a function as `Module::fn` (**E0612**)
+//!   that exists (**E0610**) and whose lifted signature is the field's `Fn`
+//!   type (**E0611**, in the type stage). Acting on them, running `init` at
+//!   build time and entering at `main`, is a later step; the entry is still
+//!   chosen by `ck_load`'s `app_entry`.
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use ck_lex::{SyntaxKind, Token, lex};
-use ck_span::FileId;
+use ck_load::{LoadedKind, LoadedProject};
+use ck_syntax::{ConfigBlock, ConfigEntry};
+
+#[path = "config/roots.rs"]
+mod roots;
+pub(crate) use roots::{check, root_signature_diagnostics};
 
 /// The environment whose `config.{env}.ck` the run/test path reads.
 ///
@@ -44,92 +41,110 @@ use ck_span::FileId;
 pub(crate) const DEFAULT_ENV: &str = "dev";
 
 /// The active environment's resolution bindings — `Effect <- Provider`, keyed by
-/// effect **name**. Built by [`load_env_config`] from `config.{env}.ck`; empty
-/// (and [`is_present`](Self::is_present) `false`) when the app ships no such
-/// file. Consumed by [`crate::dispatch::build_op_dispatch`] to break a
-/// multi-provider tie.
+/// effect **name**, `project.ck`'s defaults overridden by `config.{env}.ck`.
+/// Empty (and [`is_present`](Self::is_present) `false`) when neither file holds
+/// a `config` block. Consumed by [`crate::dispatch::build_op_dispatch`] to
+/// break a multi-provider tie.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct EnvConfig {
     /// Effect name → the provider name the environment selects for it.
     bindings: HashMap<String, String>,
-    /// Whether a `config.{env}.ck` file existed — lets the ambiguity diagnostic
-    /// distinguish "no config file" from "config present but silent on this
-    /// effect".
+    /// Whether any `config` block was present — lets the ambiguity diagnostic
+    /// distinguish "no config" from "config present but silent on this effect".
     present: bool,
 }
 
 impl EnvConfig {
+    /// The `env` environment's bindings for the app rooted at `app_root`.
+    #[must_use]
+    pub(crate) fn from_loaded(loaded: &LoadedProject, app_root: &Path, env: &str) -> Self {
+        let config = ProjectConfig::read(loaded, app_root, env);
+        Self {
+            bindings: config.bindings,
+            present: config.present,
+        }
+    }
+
     /// The provider name this environment binds `effect` to, if any.
     #[must_use]
     pub(crate) fn provider_for(&self, effect: &str) -> Option<&str> {
         self.bindings.get(effect).map(String::as_str)
     }
 
-    /// Whether a `config.{env}.ck` file was present for the app (regardless of
-    /// whether it binds any particular effect).
+    /// Whether a `config` block was present for the app (regardless of whether
+    /// it binds any particular effect).
     #[must_use]
     pub(crate) fn is_present(&self) -> bool {
         self.present
     }
 }
 
-/// Load the `env` environment's resolution bindings for the app rooted at
-/// `app_root`. Reads `<app_root>/config.{env}.ck`; an **absent** file yields an
-/// empty [`EnvConfig`] (a sole-impl app needs no config, so absence is not an
-/// error here — the ambiguity is diagnosed later, only if a multi-provider tie
-/// actually needs breaking). A present-but-malformed file simply contributes the
-/// well-formed `Ident <- Ident` pairs it does contain.
-#[must_use]
-pub(crate) fn load_env_config(app_root: &Path, env: &str) -> EnvConfig {
-    let path = app_root.join(format!("config.{env}.ck"));
-    let Ok(src) = std::fs::read_to_string(&path) else {
-        return EnvConfig::default();
-    };
-    EnvConfig {
-        bindings: parse_bindings(&src),
-        present: true,
-    }
+/// The merged configuration of one app in one environment.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct ProjectConfig {
+    /// Every fixed-key entry as written, `project.ck`'s then the environment
+    /// file's — the set E0609 checks, so an unknown key is refused in either.
+    written: Vec<ConfigEntry>,
+    /// The entry that holds for each key: the environment file's when it
+    /// writes the key, else `project.ck`'s. Source order, one per key.
+    effective: Vec<ConfigEntry>,
+    bindings: HashMap<String, String>,
+    present: bool,
 }
 
-/// Extract every `Effect <- Provider` binding from a `config.{env}.ck` source.
-///
-/// Tokenises `src` (dropping trivia — whitespace and the file's `//` prose) and
-/// records each four-token window `Ident LAngle Minus Ident` as
-/// `effect → provider`. This is deliberately shape-driven rather than a full
-/// grammar: the file's only meaningful content is those bindings, so matching the
-/// `A <- B` window reads them all without a parser for the `config { … }` block.
-fn parse_bindings(src: &str) -> HashMap<String, String> {
-    let lexed = lex(FileId(0), src);
-    let significant: Vec<&Token> = lexed.tokens.iter().filter(|t| !is_trivia(t.kind)).collect();
-    let text = |t: &Token| src[t.span.start.to_usize()..t.span.end.to_usize()].to_owned();
-
-    let mut bindings = HashMap::new();
-    for window in significant.windows(4) {
-        if window[0].kind == SyntaxKind::Ident
-            && window[1].kind == SyntaxKind::LAngle
-            && window[2].kind == SyntaxKind::Minus
-            && window[3].kind == SyntaxKind::Ident
-        {
-            bindings.insert(text(window[0]), text(window[3]));
+impl ProjectConfig {
+    /// Read `<app_root>/project.ck`'s block and `<app_root>/config.{env}.ck`'s
+    /// off the load, the environment's overriding.
+    #[must_use]
+    pub(crate) fn read(loaded: &LoadedProject, app_root: &Path, env: &str) -> Self {
+        let manifest = block_of(loaded, app_root, "project.ck", LoadedKind::Manifest);
+        let env_file = block_of(
+            loaded,
+            app_root,
+            &format!("config.{env}.ck"),
+            LoadedKind::Config,
+        );
+        let mut out = Self::default();
+        for block in [&manifest, &env_file].into_iter().flatten() {
+            out.present = true;
+            out.written.extend(block.entries.iter().cloned());
+            for entry in &block.entries {
+                match out.effective.iter_mut().find(|e| e.key == entry.key) {
+                    Some(slot) => *slot = entry.clone(),
+                    None => out.effective.push(entry.clone()),
+                }
+            }
+            for binding in &block.bindings {
+                out.bindings
+                    .insert(binding.effect.clone(), binding.provider.clone());
+            }
         }
+        out
     }
-    bindings
+
+    /// The entry that holds for `key`, as written in whichever file won: where
+    /// the driver reads a root (`init`, `main`) when it comes to act on it.
+    #[must_use]
+    pub(crate) fn entry(&self, key: &str) -> Option<&ConfigEntry> {
+        self.effective.iter().find(|e| e.key == key)
+    }
 }
 
-/// Whether `kind` is trivia (whitespace, newline, or any comment) — content the
-/// binding scan skips. Mirrors `ck_syntax`'s private `is_trivia`; the config
-/// scan needs a contiguous significant-token stream so the `A <- B` window is not
-/// split by an intervening comment or newline.
-const fn is_trivia(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::Whitespace
-            | SyntaxKind::Newline
-            | SyntaxKind::LineComment
-            | SyntaxKind::BlockComment
-            | SyntaxKind::DocComment
-            | SyntaxKind::ProseBlock
-    )
+/// The `config` block of the file `name` directly in `app_root`, if the load
+/// holds that file as `kind`.
+fn block_of(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    name: &str,
+    kind: LoadedKind,
+) -> Option<ConfigBlock> {
+    let path = app_root.join(name);
+    let file = loaded
+        .files
+        .iter()
+        .find(|f| f.kind == kind && f.path == path)?;
+    let block = ck_syntax::read_config(&file.tree, &file.src);
+    (!block.entries.is_empty() || !block.bindings.is_empty()).then_some(block)
 }
 
 #[cfg(test)]
@@ -150,36 +165,65 @@ impl EnvConfig {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use ck_load::MemFs;
+
     use super::*;
 
-    #[test]
-    fn reads_a_single_binding() {
-        let map = parse_bindings("config {\n  Log <- StdoutLog\n}\n");
-        assert_eq!(map.get("Log").map(String::as_str), Some("StdoutLog"));
-        assert_eq!(map.len(), 1);
+    const MANIFEST: &str =
+        "mod Project\nconst name: String = \"app\";\nconst deps: List<String> = [];\n";
+
+    fn load(files: &[(&str, &str)]) -> LoadedProject {
+        let fs: MemFs = files
+            .iter()
+            .map(|(p, s)| (PathBuf::from(p), (*s).to_owned()))
+            .collect();
+        ck_load::load_project(&fs, Path::new("/app"), None)
     }
 
     #[test]
-    fn reads_multiple_comma_separated_bindings() {
-        let map = parse_bindings("config {\n  Log <- FileLog,\n  Sql <- PgClient,\n}\n");
-        assert_eq!(map.get("Log").map(String::as_str), Some("FileLog"));
-        assert_eq!(map.get("Sql").map(String::as_str), Some("PgClient"));
-        assert_eq!(map.len(), 2);
+    fn reads_bindings_from_the_environment_file() {
+        let loaded = load(&[
+            ("/app/project.ck", MANIFEST),
+            (
+                "/app/config.dev.ck",
+                "config {\n  Log <- FileLog,\n  Sql <- PgClient,\n}\n",
+            ),
+        ]);
+        let cfg = EnvConfig::from_loaded(&loaded, Path::new("/app"), "dev");
+        assert!(cfg.is_present());
+        assert_eq!(cfg.provider_for("Log"), Some("FileLog"));
+        assert_eq!(cfg.provider_for("Sql"), Some("PgClient"));
     }
 
     #[test]
-    fn comments_and_whitespace_do_not_split_a_binding() {
-        // The greeter-shaped file: heavy `//` prose around one binding.
-        let src =
-            "// a comment\nconfig {\n  // among { StdoutLog, FileLog }\n  Log <- StdoutLog\n}\n";
-        let map = parse_bindings(src);
-        assert_eq!(map.get("Log").map(String::as_str), Some("StdoutLog"));
-        assert_eq!(map.len(), 1, "prose lines contribute no spurious bindings");
+    fn the_environment_overrides_the_manifest() {
+        let manifest = format!("{MANIFEST}config {{\n  main: A::a,\n  Log <- StdoutLog,\n}}\n");
+        let loaded = load(&[
+            ("/app/project.ck", &manifest),
+            (
+                "/app/config.dev.ck",
+                "config {\n  main: B::b,\n  Log <- FileLog\n}\n",
+            ),
+        ]);
+        let cfg = ProjectConfig::read(&loaded, Path::new("/app"), "dev");
+        let main = cfg.entry("main").expect("main");
+        assert_eq!(
+            main.path.as_deref(),
+            Some(&["B".to_owned(), "b".to_owned()][..])
+        );
+        assert_eq!(cfg.written.len(), 2, "both writings are checked");
+        assert_eq!(cfg.bindings.get("Log").map(String::as_str), Some("FileLog"));
     }
 
     #[test]
-    fn absent_file_yields_empty_not_present() {
-        let cfg = load_env_config(Path::new("/nonexistent-app-dir"), "dev");
+    fn another_environment_file_is_not_read() {
+        let loaded = load(&[
+            ("/app/project.ck", MANIFEST),
+            ("/app/config.prod.ck", "config {\n  Log <- FileLog\n}\n"),
+        ]);
+        let cfg = EnvConfig::from_loaded(&loaded, Path::new("/app"), "dev");
         assert!(!cfg.is_present());
         assert_eq!(cfg.provider_for("Log"), None);
     }

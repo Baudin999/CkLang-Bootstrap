@@ -26,6 +26,11 @@ pub use ast::{
     effect_row_of,
 };
 
+mod config_block;
+pub use config_block::{
+    ConfigBinding, ConfigBlock, ConfigEntry, config_heads, read_config, written_text,
+};
+
 mod data_variants;
 pub use data_variants::DataVariant;
 

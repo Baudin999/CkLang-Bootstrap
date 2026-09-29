@@ -1,0 +1,29 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_root_that_is_not_a_fn_path_refuses";
+const deps: List<String> = [];
+
+config {
+  main: 7,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: the schema types `main` as a
+//         function, and `7` is a number.
+// CELL: a root whose value is not a `Module::fn` path.
+//
+// Law:     every field of `record Config` is a `Fn` type, so a key's value
+//          names a function as `Module::fn`. A literal names none: E0612 on
+//          the value.
+// Position: the value of the `main` key in `project.ck`.
+
+mod Main
+
+fn main() -> Int = 7
+
+# capability
+
+typecheck: E0612

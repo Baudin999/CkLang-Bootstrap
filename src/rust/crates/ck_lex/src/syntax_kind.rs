@@ -366,8 +366,7 @@ pub enum SyntaxKind {
     /// `Block` a primary expression so nested blocks (`{ { 1 } }`)
     /// share one CST shape with fn bodies. Statements (`let`, `defer`,
     /// `return`, `assert`) fill the empty `Stmt*` slot in slice 12 per
-    /// the dependency cascade in
-    /// docs/impl/03-parser.md.
+    /// the dependency cascade in docs/impl/03-parser.md.
     Block,
     IntrinsicBody, // `= intrinsic` body of a `FnDecl` (`=` + `intrinsic`); floor fn, gaps §3
     /// `= Expr` — the general expression-bodied `FnDecl`: `fn f(...) -> R = expr`
@@ -409,8 +408,7 @@ pub enum SyntaxKind {
     /// construction rather than absent-by-error.
     TraitMethod,
     /// `impl TypePath <TypeArgs> { FnDecl* }` top-level declaration
-    /// (traits.md#implementation).
-    /// Slice 9. Every impl uses the unified `<TypeArgs>` form (todo #4
+    /// (traits.md#implementation). Slice 9. Every impl uses the unified `<TypeArgs>` form (todo #4
     /// locked 2026-05-21); there is no `on` form and no privileged
     /// `self`. Impl-body methods reuse [`FnDecl`] verbatim — an impl
     /// method is a full function with a body, structurally identical
@@ -418,18 +416,20 @@ pub enum SyntaxKind {
     /// walking up to the enclosing node.
     ImplDecl,
     /// `const Name : TypeExpr = Expr ;` module-level constant declaration
-    /// (modules.md). Slice 25. The type
-    /// annotation is mandatory — there is no inference at module
-    /// boundaries, mirroring the no-default / mandatory-annotation rule on
-    /// [`Param`]. The value slot is any [`crate::SyntaxKind::Expr`] via the
-    /// slice-10 Pratt parser, so `const MAX: Int = 4 * 1024;` parses for
-    /// free. The trailing `;` is the statement terminator, uniform with
-    /// [`LetStmt`] — a module-level `const` is a binding, and bindings end
-    /// in `;`.
+    /// (modules.md). Slice 25. The type annotation is mandatory — there is
+    /// no inference at module boundaries, mirroring the mandatory-annotation
+    /// rule on [`Param`]. The value slot is any [`crate::SyntaxKind::Expr`]
+    /// via the slice-10 Pratt parser, so `const MAX: Int = 4 * 1024;` parses
+    /// for free. The trailing `;` is uniform with [`LetStmt`] — a module-level
+    /// `const` is a binding, and bindings end in `;`.
     ConstDecl,
+    /// `config { (key: Expr | Effect <- Provider) ,? … }`, the project config
+    /// block (`docs/12-init.md`); its head word is checked by `ck_load::config`.
+    ConfigBlock,
+    ConfigEntry,   // `key: Expr` — a field of the stdlib's `record Config`
+    ConfigBinding, // `Effect <- Provider` — a provider binding
     /// `effect Name <Generics>? { EffectOp* }` top-level declaration
-    /// (effects.md#effect-declarations).
-    /// Slice 26. An effect body holds operation *signatures* only — the
+    /// (effects.md#effect-declarations). Slice 26. An effect body holds operation *signatures* only — the
     /// bundled `test { }` mock block (effects.md#the-test-block)
     /// lands in slice 27, so slice 26 recovers over a `test` block the same
     /// way [`TraitDecl`] recovers over a stray inner block. Marker effects

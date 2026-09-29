@@ -114,6 +114,28 @@ decl ::= const_decl | fn_decl | record_decl | data_decl | newtype_decl
        | operator_decl | test_decl
 ```
 
+**The `config` block** is parsed by `ckc` and is not yet in `Grammar.ckx`:
+
+```
+config_block   ::=  ident '{' ( ( config_entry | config_binding ) ','? )* '}'
+config_entry   ::=  ident ':' expr
+config_binding ::=  config_path '<' '-' config_path
+config_path    ::=  ident ( '::' ident )*
+config_file    ::=  config_block*
+```
+
+*(DELIVERED — `ck_parser/src/config_block.rs`, cells
+`config_block_names_the_entry_and_binds_a_provider` and
+`config_environment_key_overrides_the_manifest`.)* The head `ident` is the
+word `config`, a contextual word checked by the loader, which has the text
+the parser lacks (another word is `E0013`, cell
+`config_block_under_another_head_word_refuses`). A block is legal in
+`project.ck` and is the whole of a `config.{env}.ck`, which carries no `mod`
+header (`config_file`); anywhere else it is `E0613` (cell
+`config_block_outside_the_configuration_pages_refuses`). The two `*` are unbounded in
+the parser today: a `Grammar.ckx` row would bound them from a corpus
+measurement, and none exists yet.
+
 ---
 
 ## The type rung

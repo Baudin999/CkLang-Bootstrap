@@ -58,6 +58,9 @@ use crate::manifest::{self, Manifest};
 pub enum LoadedKind {
     /// The unit's `project.ck` manifest (not a module; not linked).
     Manifest,
+    /// The entry project's `config.{env}.ck`: `config` blocks and nothing else,
+    /// parsed by `ck_parser::parse_config` (no `mod` header; not linked).
+    Config,
     /// A module source file. `is_header` distinguishes `.ckh` from `.ck`.
     Module { is_header: bool },
 }
@@ -450,7 +453,7 @@ impl Ctx<'_> {
         let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
         let (written_src, lexed) = self.lex_file(file, &path, src);
         let mut typed_literals = lexed.typed_literals.clone();
-        let mut parsed = parse(file, lexed);
+        let mut parsed = crate::config::parse_page(file, lexed, kind, &path, &written_src);
         let mut src = written_src.clone();
         // The dynamic spawn surfaces, read off the tree parsed from the text
         // the AUTHOR wrote — the §2a desugar below rewrites the child start
@@ -595,7 +598,9 @@ impl Ctx<'_> {
             entry_module: entry_module.as_deref(),
         };
         for i in 0..self.files.len() {
-            if !self.files[i].actors.is_empty() {
+            // An actor page is the desugar's output; a config file is not a
+            // module and has no boot site to expand.
+            if !self.files[i].actors.is_empty() || self.files[i].kind == LoadedKind::Config {
                 continue;
             }
             let written = self.files[i].written_src.clone();
@@ -753,6 +758,9 @@ pub(crate) fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>, ent
         }
     }
     discover_modules(fs, root, ctx);
+    if entry {
+        read_env_configs(fs, root, ctx);
+    }
     for dep in &manifest.deps {
         let dep_root = normalize(&root.join(&dep.path));
         if fs.read(&dep_root.join("project.ck")).is_ok() {
@@ -815,7 +823,7 @@ fn dependency_absent(path: &str, span: Span) -> Diagnostic {
 
 #[path = "loader/discovery.rs"]
 mod discovery;
-use discovery::{discover_modules, module_header_name};
+use discovery::{discover_modules, module_header_name, read_env_configs};
 
 #[path = "loader/send_check.rs"]
 mod send_check;
