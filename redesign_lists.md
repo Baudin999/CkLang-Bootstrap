@@ -21,7 +21,7 @@ built before `634e05c5`, so a phase re-measures before it trusts one.
 
 Phases run in this order, one at a time, each merged before the next starts:
 
-G0, G1, G2, G5a, G8, R2, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
+G0, G1, G2, G5a, G8, R2, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, A1, 8, 9, 10, 15,
 11, 12, 13, 14, I1.
 
 G5a comes before 1 because phase 1's element-generic impls (R10) need the
@@ -341,6 +341,19 @@ After R2.
 - [ ] Decide from the Laws what run-time overflow is (Law 4: a refusal, never a
       wrap), then route every compile-time fold through one exact fold and make
       codegen agree.
+- [ ] `./scripts/test.sh` green.
+
+## A1. One annotation handle in HIR
+
+A `let` annotation, a pattern's annotation, a turbofish and (since G1) a
+lambda parameter's annotation are each read back off the CST by span inside
+the type checker (`check_block.rs:414`, `ck_types/src/lambda.rs`, the
+turbofish readers; the rule is documented at `ck_hir/src/expr.rs:399-418`).
+Four readers of one fact. Found by the pre-merge review of G1.
+
+- [ ] HIR carries one annotation handle per annotated position; the checker
+      reads types from it and never from the CST.
+- [ ] Delete the per-site span readers.
 - [ ] `./scripts/test.sh` green.
 
 ## G0. The truth pass
