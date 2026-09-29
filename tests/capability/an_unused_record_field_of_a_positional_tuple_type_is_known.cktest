@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the guard for the positional tuple spelling:
+//       `record R { t: List<Tuple<Int, Int>, 4> }`, never used.
+//
+// Law:     `Tuple<u8, usize>` is the positional tuple's type spelling
+//          (`docs/15-grammar.md`: "an ordinary type path"). No unit declares
+//          it and the lift still reads it as `Unknown` (the BROKEN family
+//          `positional_tuple_local_annotation`), but it names the tuple, not
+//          nothing, so the walk accepts it.
+// Position: a type argument of a record field's type.
+//
+// Discriminates: a walk that took the lift's `Unknown` for "names nothing"
+// answers `typecheck: E0301`.
+
+mod Main
+
+record R { t: List<Tuple<Int, Int>, 4> }
+
+fn main() -> Int {
+  7
+}
+
+# capability
+
+runs: 7

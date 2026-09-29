@@ -1,6 +1,6 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — type positions are not name-resolved at all
+// STATUS: WORKS-AS-REFUSAL — each of the three positions is E0301.
 // CELL: an undeclared type name in a record field, a `fn` parameter, and a
 //       `fn` return type — the three signature positions.
 //
@@ -12,7 +12,11 @@
 //          type position), so splitting them would produce three cells that all
 //          go green on the same commit.
 //
-// All three are ACCEPTED. `Nope` is declared nowhere.
+// `Nope` is declared nowhere. All three were ACCEPTED and the program ran to
+// 42 until 2026-09-29; the eager walk `ck_types::lift::type_heads` now reads
+// every declared type position, used or not, and refuses each with E0301.
+// The `let` position is the body checker's and is still open
+// (`let_annotation_names_an_undeclared_type`, BROKEN).
 //
 // Worth pinning separately from the `let` cell because the fix might plausibly
 // be scoped to statement annotations and miss signatures — this cell is what
@@ -30,4 +34,4 @@ fn main() -> Int { 42 }
 
 # capability
 
-runs: 42
+typecheck: E0301, E0301, E0301

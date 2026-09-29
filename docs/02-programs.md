@@ -171,10 +171,14 @@ record Config<Measured> {
 
 `init` names a nullary function answering a record the manifest declares.
 `main` names a nullary function answering `Int`. `instances` is the one data
-key, the instance roster below. A `config.{env}.ck` may hold
-the same block and overrides `project.ck` key by key; the same block also
-carries provider bindings, `Effect <- Provider`, which keep their own spelling
-because they are a map keyed by effect name, not fields.
+key, the instance roster below. *(DELIVERED — cell
+`an_unused_record_field_of_type_typeref_is_known`.)* Its row type `TypeRef` is a
+value that denotes a type (owner ruling D6), declared opaque in the stdlib's
+`Types.ck`: the loader reads the rows and nothing lowers one. A
+`config.{env}.ck` may hold the same block and overrides `project.ck` key by
+key; the same block also carries provider bindings, `Effect <- Provider`,
+which keep their own spelling because they are a map keyed by effect name,
+not fields.
 
 *(DELIVERED)* The block parses in both files, and every key is checked:
 

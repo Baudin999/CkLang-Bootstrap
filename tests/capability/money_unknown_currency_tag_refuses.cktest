@@ -54,7 +54,8 @@
 //   - `let x: Nope = 1` is a name in a TYPE slot, which has no
 //     `GenericParamDecl` and is still not name-resolved: measured at HEAD, that
 //     program compiles and runs. `fn_signature_names_an_undeclared_type` pins
-//     the sibling position and is likewise unmoved;
+//     the sibling signature positions, which a later walk closed (E0301,
+//     2026-09-29);
 //   - `2237a6a4` moved this cell and left that one exactly where it was.
 //
 // One commit, one cell moved: whatever fixes type-position name resolution, it

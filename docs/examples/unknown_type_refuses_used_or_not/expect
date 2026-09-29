@@ -1,0 +1,2 @@
+# ch.3 — a declared type that names nothing is E0301, used or not
+check E0301

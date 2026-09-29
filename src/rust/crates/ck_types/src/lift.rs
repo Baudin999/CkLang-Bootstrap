@@ -32,12 +32,14 @@ use crate::{ConstValue, Ty, TypeVarId};
 
 mod binders;
 mod impl_head;
+mod type_heads;
 mod value_slot;
 
 pub use binders::binder_list;
 pub(crate) use binders::{decl_binders, value_slot_names_are_bound};
 pub use impl_head::GlyphMethods;
 pub(crate) use impl_head::{lift_impl_head_arg, resolve_head_type_id};
+pub use type_heads::check_type_heads;
 pub(crate) use value_slot::{
     arity_default_args, lift_generic_args, nominal_default_ty, value_param_binding,
     value_slot_const, value_slot_expr, value_slot_tag,

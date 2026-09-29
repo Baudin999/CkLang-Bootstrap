@@ -20,7 +20,9 @@ miscompiles are among the two, so the blast radius reaches past the front end:
 
 1. **Type positions are not name-resolved at all.** A name in type position that
    resolves to nothing is not an error; it lifts to `Ty::Unknown` and everything
-   downstream agrees with everything.
+   downstream agrees with everything. (Since 2026-09-29 every DECLARED type
+   position, used or not, is refused with E0301 by `ck_types::lift::type_heads`;
+   a type inside a `fn` body is still not read.)
 2. **`assignable` is never called on a `let`.** The annotation is decorative.
    (Since 2026-09-29 a value of another scalar class is refused, E0702, and
    so is a record of another record type; two other non-scalar types, a tuple
@@ -47,7 +49,7 @@ two that no fix to holes 1 through 4 will touch.
 | cell | observed | what the program does |
 |---|---|---|
 | `let_annotation_names_an_undeclared_type` | `runs: 42` | binds at a type that does not exist |
-| `fn_signature_names_an_undeclared_type` | `runs: 42` | three signature positions, all undeclared |
+| `fn_signature_names_an_undeclared_type` | `typecheck: E0301, E0301, E0301` | three signature positions, FIXED 2026-09-29 (was `runs: 42`) |
 | `let_annotation_is_compared_to_its_initializer` | `typecheck: E0702` | `let b: Bool = 1`, FIXED 2026-09-29 (was `..._is_not_compared_...`, `runs: 42`) |
 | `money_cross_currency_assignment_is_accepted` | `runs: 42` | EUR bound to a USD slot |
 | `type_member_of_a_record_is_captured_by_a_like_named_nominal` | `runs: 42` | `Person::Age` silently becomes an UNRELATED type |

@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `record R { x: Nonexistent }`, never used, is
+// E0301.
+// CELL: a record field whose type names nothing, in a record no body reaches.
+//
+// Law:     a type error is a type error whether or not the declaration is
+//          used (owner ruling). The type lift fails soft to `Unknown` and runs
+//          lazily, when a body reaches the record; the eager walk
+//          `ck_types::lift::type_heads` now reads every declared type position
+//          and refuses a head that names nothing with E0301, the code an
+//          unresolved name gets in a body.
+// Position: a record field, in a record nothing constructs or names.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: a lazy lift says nothing and answers `runs: 7`.
+
+mod Main
+
+record R { x: Nonexistent }
+
+fn main() -> Int {
+  7
+}
+
+# capability
+
+typecheck: E0301

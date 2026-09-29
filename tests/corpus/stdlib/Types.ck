@@ -641,3 +641,17 @@ impl Show<DateSpan> {
       String((| wide.value.position, wide.value.len |))
    }
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  TypeRef — a value that denotes a type
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Owner ruling D6, 2026-08-13: `TypeRef` is admitted as a const-only value
+// that denotes a type, inhabited at compile time only. It has no run-time
+// representation, so it is declared opaque: nothing lowers one and no program
+// constructs one. Its one reader today is the loader. `record Config` types
+// the roster `instances: List<Tuple<TypeRef, Int>>`, whose rows name an actor
+// by its path, `(| Worker::Worker, 2 |)` (`ck_load::program`), never by a
+// string. DESIGNED, not delivered: `.` on a `TypeRef` reaching the named
+// type's attribute record (`f.ty.size`), and the const evaluator inhabiting it.
+newtype TypeRef

@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the guard of the unknown-type refusal: `record R<T> { x: T }`, never
+//       used, names its own binder.
+//
+// Law:     the walk carries each declaration's binders
+//          (`lift::decl_binders`), so `T` inside `R<T>` names something.
+// Position: a record field whose type is the record's type parameter.
+//
+// Discriminates: a walk that forgot the binder scope answers
+// `typecheck: E0301`.
+
+mod Main
+
+record R<T> { x: T }
+
+fn main() -> Int {
+  7
+}
+
+# capability
+
+runs: 7

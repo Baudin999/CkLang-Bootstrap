@@ -54,7 +54,7 @@ use ck_syntax::{FnDecl, SyntaxNode};
 use ck_types::{
     ParsedModule, Ty, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_trait_methods, check_field_rules, check_fn_body, check_impl_conformance,
-    check_value_param_args, lift_signatures,
+    check_type_heads, check_value_param_args, lift_signatures,
 };
 
 use crate::matcher_eval::MatcherHarness;
@@ -418,6 +418,8 @@ fn check_bodies(
         // harness runs via `type_check_module`.
         if app {
             check_value_param_args(&f.tree, &f.src, scope, interner, diags);
+            // Every type position names a type, used or not (E0301).
+            check_type_heads(&f.tree, &f.src, scope, interner, diags);
         }
         let mut discarded = Vec::new();
         for m in &fns {

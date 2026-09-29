@@ -261,6 +261,29 @@ let written = ints()::List<byte, 4>;    // E0765
 
 ## Declaring types
 
+*(DELIVERED — fixture `docs/examples/unknown_type_refuses_used_or_not`.)* Every
+type a declaration writes names something, whether or not anything uses the
+declaration. A type that names nothing is E0301, the code an unresolved name
+gets in a body:
+
+```ck
+record R { x: Nonexistent }        // E0301, though nothing builds an R
+fn f(a: Nonexistent) -> Int = 1    // E0301, called or not
+data D { A, B(Nonexistent) }       // E0301
+record P<T> { x: T }               // fine: `T` is P's own binder
+```
+
+Before 2026-09-29 all three refusals compiled. The type was read only when a
+body reached it, and a name that resolved to nothing typed as a wildcard, so a
+called `f(1)` ran. The check reads record fields, `data` payloads, `newtype`
+and `type` bodies, `const` annotations and every signature.
+
+*(DESIGNED — fixture `docs/examples/unknown_type_in_a_body_is_not_read_yet`.)*
+A type written inside a `fn` body is not read by that check yet: `let a:
+Nonexistent = 1;` passes. The stdlib's `Bootstrap.ck` pins
+`Spawn::spawn::<Main::Main>` in its body, and in the stdlib-only closure there
+is no `Main`, so a body check needs that pin settled first.
+
 ### `type` — an alias, and only an alias
 
 ```ck

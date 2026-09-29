@@ -79,7 +79,7 @@ data Roles {
 // case-specific data. This is the part the colon-form sketch couldn't
 // express — Option C, the locked direction, can.
 data RoleGrants {
-  AdminGrant::<Admin>(Duration)                     // an admin, granted for D
+  AdminGrant::<Admin>(TimeSpan)                     // an admin, granted for a span
   UserGrant::<User> { apps: List<String, 8> }       // a user, with their apps
 }
 

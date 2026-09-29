@@ -15,8 +15,9 @@ answer its return type. A key this record does not declare is E0609.
 actor, `(| Worker::Worker, 2 |)` for two instances of `Worker`. The loader reads
 the rows (`ck_load::program`) because the boot they drive is expanded before
 anything is type-checked. `TypeRef` is the owner-ruled D6 admission, a
-const-only value denoting a type; the actor is named by its path, never a
-string. Unwritten, the roster is empty and the program has no boot phase.
+const-only value denoting a type, declared opaque in `Types.ck`; the actor is
+named by its path, never a string. Unwritten, the roster is empty and the
+program has no boot phase.
 
 Provider bindings are not fields. `Effect <- Provider` keeps its own spelling
 in the same block, because the bindings are a map keyed by effect name and a

@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `record R { t: TypeRef }`, never used: the type the stdlib's
+//       `record Config` types its `instances` rows with.
+//
+// Law:     owner ruling D6 admits `TypeRef`, a const-only value that denotes a
+//          type. `Config.ckh`'s `instances: List<Tuple<TypeRef, Int>>` used to
+//          name it with nothing declaring it, and passed only because the
+//          field lift failed soft. It is now declared opaque in
+//          `tests/corpus/stdlib/Types.ck`, so the name resolves wherever a
+//          type is expected.
+// Position: a record field in an app page.
+//
+// Before: check clean and ran to 7 through the same fail-soft lift; the walk
+// that refuses an unknown type would answer E0301 without the declaration.
+//
+// Discriminates: an undeclared `TypeRef` answers `typecheck: E0301`.
+
+mod Main
+
+record R { t: TypeRef }
+
+fn main() -> Int {
+  7
+}
+
+# capability
+
+runs: 7

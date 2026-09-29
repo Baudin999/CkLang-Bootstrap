@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `f(1)` into `fn f(a: Nonexistent)` is E0301.
+// CELL: a parameter type that names nothing, in a fn the entry calls.
+//
+// Law:     as `an_unused_fn_signature_of_an_unknown_type_refuses`. Being used
+//          did not help before: the signature lifted `a` to `Unknown`, which
+//          absorbs every comparison, so the argument `1` passed and the
+//          program ran.
+// Position: a parameter type of a called fn.
+//
+// Before: `ckc check` reported only E0760 on `fn main`'s frame, and
+// `ckc outcome` answered `runs: 1` (measured 2026-09-29 at 66cf9eb9).
+//
+// Discriminates: the absorbing `Unknown` answers `runs: 1`.
+
+mod Main
+
+fn f(a: Nonexistent) -> Int = 1
+
+fn main() -> Int {
+  f(1)
+}
+
+# capability
+
+typecheck: E0301

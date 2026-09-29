@@ -83,6 +83,8 @@ pub fn type_check_module(
     // const-parameterised surface is gated on the const-eval fork (OQ#25).
     // A whole-tree walk, independent of the body cursor.
     crate::param_args::check_value_param_args(tree, src, scope, interner, &mut out.diagnostics);
+    // Every type position names a type, used or not (E0301).
+    crate::lift::check_type_heads(tree, src, scope, interner, &mut out.diagnostics);
 
     // Field `= default` values are typed off the span-keyed side-channel,
     // independent of the fn-body cursor above ([`crate::field_defaults`]).

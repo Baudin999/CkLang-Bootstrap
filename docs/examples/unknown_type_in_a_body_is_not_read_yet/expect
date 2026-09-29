@@ -1,0 +1,2 @@
+# ch.3 — DESIGNED: a type inside a fn body is not read by the unknown-type check. This fixture FAILS when the gap closes.
+check clean

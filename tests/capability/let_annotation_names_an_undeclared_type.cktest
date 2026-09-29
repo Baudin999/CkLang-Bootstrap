@@ -33,7 +33,9 @@
 // check refusing a name that does not fill a declared slot — a slot/kind
 // question, not a name-resolution one — and `2237a6a4` closed it while leaving
 // this cell exactly where it stands. Type positions are still not name-resolved;
-// this cell and `fn_signature_names_an_undeclared_type` are what is left of that.
+// the signature positions closed on 2026-09-29
+// (`fn_signature_names_an_undeclared_type`, E0301), and this body position is
+// what is left of that.
 //
 // This is the WIDEST of the three annotation holes and the one to fix first,
 // because the other two assume the annotation is at least a real type:
@@ -41,7 +43,7 @@
 //     resolved but never compared against the value (`let b: Bool = 5`);
 //   - the values-determinism worktree's `let_annotation_is_not_tied_to_its_value`
 //     — the declared BOUND is not enforced against the value's real extent.
-// Sibling positions fail the same way and are pinned by
+// The sibling signature positions are refused since 2026-09-29, pinned by
 // `fn_signature_names_an_undeclared_type`.
 //
 // Not authored-invalid source in the corpus sense: this is the matrix, whose job

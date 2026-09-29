@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `fn f() -> Nonexistent`, never called, is E0301.
+// CELL: a return type that names nothing, in a fn no body calls.
+//
+// Law:     as `an_unused_fn_signature_of_an_unknown_type_refuses`, on the
+//          return type.
+// Position: the return type of an uncalled fn.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: a silent signature lift answers `runs: 7`.
+
+mod Main
+
+fn f() -> Nonexistent = 1
+
+fn main() -> Int {
+  7
+}
+
+# capability
+
+typecheck: E0301

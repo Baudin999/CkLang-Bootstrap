@@ -2,16 +2,31 @@
 
 mod RepBogusComponent
 
-// A rep component's type lifts through the SAME normal type-lift path a
-// record field takes — and that path is fail-soft today: an unresolved head
-// lifts to `Unknown` with no diagnostic, for the rep component exactly as
-// for the record field beside it (the unresolved-type-position diagnostic
-// is a later slice's, uniformly). This fixture pins the measured V3c
-// baseline for both positions.
+// A rep component's type and a record field's type are both declared type
+// positions, and an unknown head in either is E0301, used or not. Neither
+// `Str` nor `R` is used anywhere; the walk that reads them is eager
+// (`ck_types::lift::type_heads`), where the type lift that fails soft to
+// `Unknown` runs only when a body reaches the type. Until 2026-09-29 this
+// fixture pinned no diagnostic for either position.
 newtype Str<size: Size> = (| position: Bogus, len: usize |)
 
 record R { f: AlsoBogus }
 
+# trap
+
+E0301: 9, 40
+E0301: 11, 15
+
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find type `Bogus` in this scope
+error[E0301]: cannot find type `AlsoBogus` in this scope
+  --> /src/RepBogusComponent.ck:9:40
+   |
+ 7 | // `Unknown` runs only when a body reaches the type. Until 2026-09-29 this
+ 8 | // fixture pinned no diagnostic for either position.
+ 9 | newtype Str<size: Size> = (| position: Bogus, len: usize |)
+   |                                        ^^^^^ E0301
+10 |
+11 | record R { f: AlsoBogus }
+   |               ^^^^^^^^^ E0301

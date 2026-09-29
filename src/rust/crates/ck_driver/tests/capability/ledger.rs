@@ -396,7 +396,23 @@
 // `a_local_coerced_to_another_record_type_refuses`; the argument boundary,
 // already E0702, `a_record_argument_of_another_record_type_refuses`; and the
 // guard `let_slot_takes_the_same_record_type` (runs 5). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 622;
+//
+// An unknown type is an error, used or not, 2026-09-29: 622 -> 630. The type
+// lift fails soft to `Unknown` and runs when a body reaches a type, so
+// `record R { x: Nonexistent }` checked clean unused and a called
+// `fn f(a: Nonexistent)` ran. `ck_types::lift::type_heads` now walks every
+// declared type position eagerly and refuses a head that names nothing with
+// E0301. `TypeRef`, which `Config.ckh` named through this hole, is declared
+// opaque in `Types.ck`. Eight cells, all WORKS, the refusals measured at
+// 66cf9eb9: `an_unused_record_field_of_an_unknown_type_refuses` (was runs
+// 7), `an_unused_fn_signature_of_an_unknown_type_refuses` (was runs 7),
+// `a_called_fn_signature_of_an_unknown_type_refuses` (was runs 1),
+// `an_unused_fn_return_of_an_unknown_type_refuses` (was runs 7),
+// `an_unused_data_payload_of_an_unknown_type_refuses` (was runs 7), and the
+// guards `an_unused_record_field_of_a_binder_type_is_known`,
+// `an_unused_record_field_of_a_positional_tuple_type_is_known` and
+// `an_unused_record_field_of_type_typeref_is_known` (runs 7). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 630;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -491,7 +507,15 @@ pub(crate) const CELL_COUNT: usize = 622;
 // `codegen: Unsupported`), `list_fn_all`, `list_fn_any`, `list_fn_find` (were
 // `lower: MutLocalShape`, now behind it), `list_fn_map` and `list_fn_filter`
 // (were `monomorphize: BoundFreeArgument`, now behind it). All stay BROKEN.
-pub(crate) const BROKEN_CELL_COUNT: usize = 69;
+//
+// An unknown type is an error, used or not, 2026-09-29: 69 -> 68.
+// `fn_signature_names_an_undeclared_type` ran a record field, a parameter and
+// a return type naming the undeclared `Nope` to 42. The eager walk
+// `ck_types::lift::type_heads` refuses each with E0301, so the cell is
+// WORKS-AS-REFUSAL at `typecheck: E0301, E0301, E0301`. Its body sibling
+// `let_annotation_names_an_undeclared_type` stays BROKEN: the walk does not
+// read `fn` bodies yet.
+pub(crate) const BROKEN_CELL_COUNT: usize = 68;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

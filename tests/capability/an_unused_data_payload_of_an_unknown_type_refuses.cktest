@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `data D { A, B(Nonexistent) }`, never used, is
+// E0301.
+// CELL: a variant payload type that names nothing, in a `data` no body
+//       constructs.
+//
+// Law:     as `an_unused_record_field_of_an_unknown_type_refuses`: a payload
+//          lifts lazily, when a body constructs the variant; the eager walk
+//          reads it anyway.
+// Position: a positional variant payload.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: a lazy payload lift answers `runs: 7`.
+
+mod Main
+
+data D {
+   A,
+   B(Nonexistent),
+}
+
+fn main() -> Int {
+  7
+}
+
+# capability
+
+typecheck: E0301
