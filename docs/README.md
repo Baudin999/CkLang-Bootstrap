@@ -128,10 +128,9 @@ some chapters' claims depend on which one is loaded. [Chapter 14](14-floor.md)
 sets out the difference in full, and every chapter that touches it says which
 library it means.
 
-The bootstrap exists for exactly one purpose: to compile `ckc.ck` into
-existence. Law 5's corollary — *Rust dies the day `ckc.ck` compiles itself
-against the full oracle* — is the whole roadmap. The bootstrap has no roadmap of
-its own, and work happens there only when the self-hosted compiler needs it.
+The bootstrap compiles the language this book designs, and it compiles
+`ckc.ck`, the self-hosted compiler. A gap between this book and `ckc` is a failing cell,
+and a failing cell is work (`CLAUDE.md` §2).
 
 That is why this book has a chapter 16. A language whose reference manual
 describes only what works is a language whose reference manual is a sales

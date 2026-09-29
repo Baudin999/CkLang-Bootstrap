@@ -3,30 +3,29 @@
 This repo is the Rust bootstrap compiler (`ckc`) and its own oracles. It is
 **not** the language. The language, its design docs, its stdlib, and the
 self-hosted compiler live in the sibling repo `~/Projects/CkLang`, whose
-`CLAUDE.md` carries the Six Laws and governs here too. Where the two seem to
+`CLAUDE.md` carries the Laws and governs here too. Where the two seem to
 differ, that contract wins and this file is the defect.
 
 ## 1. What this repo is for
 
-`ckc` exists to compile `ckc.ck` — the self-hosted compiler — into existence.
-Law 5: **Rust dies the day `ckc.ck` compiles itself against the full oracle.**
-A tool under maintenance, not a codebase under development. It has no roadmap.
+`ckc` compiles CkLang as the book in `docs/` designs it, and it compiles
+`ckc.ck`, the self-hosted compiler. Both are deliverables. The sibling's Laws
+govern what "correct" means here; they do not say when Rust stops.
 
-## 2. The one rule that makes this repo different
+## 2. When work happens here
 
-**Work happens here only when `ckc.ck` needs it.** Demand-driven, never
-speculative:
+**A failing cell is the trigger, not demand from `ckc.ck`.** A gap the book,
+`tests/capability/`, or an example like `tests/examples/reading_files` shows
+between the designed language and `ckc` is fair work, owner ruling 2026-09-29.
+The discipline did not change:
 
-1. The CkLang repo hits a bootstrap defect while building `ckc.ck`.
-2. The minimal probe lands **here**, as a cell in `tests/capability/`.
-3. If it BLOCKS `ckc.ck` — fix it, ratchet `BROKEN_CELL_COUNT` down in the same
-   commit, cut a new pin (§3).
-4. If it does NOT block — the cell stays `STATUS: BROKEN`, the ratchet holds,
-   and the CkLang side routes around it.
-
-`tests/capability/list_index_below_zero.cktest` is the worked example: the
-bootstrap is wrong, the self-hosted compiler is already right, nobody touched
-Rust. That is the policy working, not debt being tolerated.
+1. The minimal probe lands **here**, as a cell in `tests/capability/`.
+2. The fix lands in the same commit as the cell, so the cell arrives `WORKS`
+   and `BROKEN_CELL_COUNT` never rises. A fix that also closes an existing
+   `BROKEN` cell ratchets the count down in that commit.
+3. Speculative work is still out: no feature the book does not design, no
+   refactor a cell does not ask for.
+4. When `ckc.ck` needs a fix, it lands the same way and a new pin is cut (§3).
 
 **`BROKEN_CELL_COUNT` (`src/rust/crates/ck_driver/tests/capability/ledger.rs`) is a
 queue, never a ledger that makes debt lawful.** It only ratchets down.
